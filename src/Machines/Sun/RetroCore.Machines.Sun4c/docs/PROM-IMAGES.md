@@ -10,14 +10,13 @@ nothing fetches at `0xF6000000` because the region is filled with the
 | File | Origin | Size | Real variant | Used by legacy as |
 |---|---|---|---|---|
 | `Emulated.Machines/Sun/Sun4/ROMChips/525-1108-05_1.3_ver_4.bin` | MAME ROM set `sun4_65` (OBP 1.3) | 128 KB | **SPARCstation 1+** | fallback for both SS1+ and SS2 |
-| `ss2-29.rom` (media root `Machines/Sun4c/Roms`, not in the repo) | [oldsilicon.com Sun ROM archive](https://oldsilicon.com/technologies/sun-rom-images/), `ss2_v2.9.zip` → `SS2-29.ROM` (archive gives no original source); SHA1 `EF26AFAFA2800B8E2E5E994B3A76CA17CE1314B1` | 256 KB | **SPARCstation 2**, OBP 2.9 (image contains "SPARCstation 2" and "sun4c-micro-tlb") | first choice for SS2 |
-| `ipx-29.rom` (media root, not in the repo) | same archive, `ssipx_v2.9.zip` → `IPX-29.ROM`; SHA1 `7D8832FEA8E299B89E6EC7137FCDE497673C14F8` | 256 KB | **SPARCstation IPX**, OBP 2.9 (image contains "SPARCstation IPX") | not used by legacy; `ipx` configId loads it |
+| `ss2-29.rom` (media root `Machines/Sun4c/Roms`, not in the repo) | an archive file `ss2_v2.9.zip` → `SS2-29.ROM` (which archive: the private store's Sun-4c PROM sources page); SHA1 `EF26AFAFA2800B8E2E5E994B3A76CA17CE1314B1` | 256 KB | **SPARCstation 2**, OBP 2.9 (image contains "SPARCstation 2" and "sun4c-micro-tlb") | first choice for SS2 |
+| `ipx-29.rom` (media root, not in the repo) | the same archive, `ssipx_v2.9.zip` → `IPX-29.ROM`; SHA1 `7D8832FEA8E299B89E6EC7137FCDE497673C14F8` | 256 KB | **SPARCstation IPX**, OBP 2.9 (image contains "SPARCstation IPX") | not used by legacy; `ipx` configId loads it |
 | `ss1v29.rom` (media root, not in the repo) | same archive, `ss1_v2.9.zip` → `SS1V29.ROM`; SHA1 `5E95835F1090EA94859BD005757F0E7B5E86181B` | 128 KB | SPARCstation 1, OBP 2.9 **per the archive README only** — no readable model string in the image, not yet checked by a boot | first choice for SS1 |
-| `ipc.bin` (media root `Machines/Sun4c/Roms`, not in the repo) | [itomato/NeXTSPARC `ROMs/SPARC`](https://github.com/itomato/NeXTSPARC/tree/master/ROMs/SPARC) (its `dl.sh` names an old earthlink.net page as the first source); SHA1 `277936D32D168B74816AE80639A02A1B635B0700` | 128 KB | **SPARCstation IPC** (Forthmacs OpenBoot, prints "SPARCstation IPC") | not used by legacy; `ipc` configId loads it |
+| `ipc.bin` (media root `Machines/Sun4c/Roms`, not in the repo) | a collection of SPARC PROM images (which one: the private store's Sun-4c PROM sources page); SHA1 `277936D32D168B74816AE80639A02A1B635B0700` | 128 KB | **SPARCstation IPC** (Forthmacs OpenBoot, prints "SPARCstation IPC") | not used by legacy; `ipc` configId loads it |
 
-The other images in that repository and in
-[andarazoroflove/sparc](https://github.com/andarazoroflove/sparc) are Sun-4m or 512 KB parts, not
-Sun-4c. Neither repository has `ss2-29.rom`; the oldsilicon.com archive does. That archive also
+The other images in that collection and in a second one like it are Sun-4m or 512 KB parts, not
+Sun-4c. Neither has `ss2-29.rom`; the archive named above does. That archive also
 has an IPC OBP 2.9 image (`4.40_v2.9.zip`, 256 KB, SHA1 `D86D9E958017B3FECDF510D728A3E46A0CE3281D`),
 not saved because the IPC entry expects a 128 KB part.
 
@@ -48,9 +47,9 @@ card PROM is looked for in the same `Machines/Sun4c/Roms` folder as the boot PRO
 
 | File (media root `Machines/Sun4c/Roms`, not in the repo) | Card | Where to find it | SHA1 | Size | State |
 |---|---|---|---|---|---|
-| `sunw,501-2253.bin` | TurboGX+ (cgsix family), Sun 501-2253, FCode "TurboGX 2.0" | [mdehling/tgx-plus-vesa-mod](https://github.com/mdehling/tgx-plus-vesa-mod), file `sun-tgx+.bin` (the repository states no licence); the same SHA1 is the one MAME lists for `sunw,501-2253.bin` in its `sbus_turbogxp` set | `721FC378D4B952B5CBB271E16BD67BC02439EFDC` | 32 KB | in the media folder since 2026-10-29; used by the cgsix |
-| `sunw,501-2325.bin` | TurboGX (cgsix family), Sun 501-2325 | not found as a single file; MAME lists it in its `sbus_turbogx` set, and the Ultra 1 set-up on [The Machine Emulator's page](https://people.csail.mit.edu/fredette/tme/sun-u1-nbsd.html) names it | `E4A51D78E199CD57F2FCB9D45B25DFAE2BD537E4` | 32 KB | not on disk |
-| `sunw,501-1415.bin` | cgthree, Sun 501-1415, FCode `@(#)cg3.fth 1.2 89/02/24` | the Internet Archive's MAME 0.251 ROM collection, [archive.org/download/mame251/cgthree.zip](https://archive.org/download/mame251/cgthree.zip) (file `sunw,501-1415.bin` inside); also listed on [mdk.cab](https://mdk.cab/game/cgthree) | `9BEF98B2784B6E70167337BB27CD07952B348B5A` (checked on the downloaded file) | 2 KB | in the media folder since 2026-10-29; not used yet (Nuget/BUGS.md "Sun cgthree layout and resolution") |
+| `sunw,501-2253.bin` | TurboGX+ (cgsix family), Sun 501-2253, FCode "TurboGX 2.0" | a file `sun-tgx+.bin` (from where: the private store's Sun-4c PROM sources page; no licence stated there); the same SHA1 is the one MAME lists for `sunw,501-2253.bin` in its `sbus_turbogxp` set | `721FC378D4B952B5CBB271E16BD67BC02439EFDC` | 32 KB | in the media folder since 2026-10-29; used by the cgsix |
+| `sunw,501-2325.bin` | TurboGX (cgsix family), Sun 501-2325 | not found as a single file; MAME lists it in its `sbus_turbogx` set, and The Machine Emulator's Ultra 1 set-up page names it | `E4A51D78E199CD57F2FCB9D45B25DFAE2BD537E4` | 32 KB | not on disk |
+| `sunw,501-1415.bin` | cgthree, Sun 501-1415, FCode `@(#)cg3.fth 1.2 89/02/24` | MAME's `cgthree` ROM set (file `sunw,501-1415.bin` inside; from where: the private store's Sun-4c PROM sources page) | `9BEF98B2784B6E70167337BB27CD07952B348B5A` (checked on the downloaded file) | 2 KB | in the media folder since 2026-10-29; not used yet (Nuget/BUGS.md "Sun cgthree layout and resolution") |
 | bwtwo 525-1081-01 / 525-1124-01 | bwtwo | MAME's `sbus_bwtwo` set lists both as BIOS choices | (not noted) | | not on disk |
 
 The checksums of the files that are not on disk come from MAME's ROM listings, read as a
@@ -99,7 +98,7 @@ regression-gate variant decision is now:
   emulator's current setup. Useful for cross-checking the legacy's
   reachable milestone, but not the cleanest gate.
 - **Future: real SS2**. `ss2-29.rom` is now in the media folder
-  (oldsilicon.com archive, see above). Once the SS2 boots with it, decide
+  (see above). Once the SS2 boots with it, decide
   whether the primary gate moves to SS2. The `0xFFE819A8` anchor does not
   apply to it.
 
