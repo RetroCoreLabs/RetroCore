@@ -8,7 +8,7 @@ PC/XT 8086/8088 box in `RetroCore.Machines.PCXT`.
 |-------|----|-----|-------------|--------|
 | IBM PC/AT (286) | `pcat286` | Intel 80286 | 24-bit (16 MB) | **BOOTS PC-DOS 3.30, MINIX 2.0.4, ELKS 0.9.2, QNX 2 and SCO Xenix 286** with the Award 286 BIOS. |
 | IBM PC/AT (386) | `pcat386` | Intel 80386 | 32-bit (4 GB) | **BOOTS PC-DOS 3.30, MINIX 2.0.4, Slackware 3.3, QNX 2, the QNX 4.0 demo and SCO Xenix 386** with the real DTK 386sx BIOS 4.26 (`3cto001.bin`, you supply it). Faithful 386, no `CPUID`. |
-| IBM PC/AT (486) | `pcat486` | Intel 80486 | 32-bit (4 GB) | **Does not boot since 2026-11-10**: the early i486 SX has no `CPUID` and the LGPL Bochs BIOS restarts for ever (`Nuget/BUGS.md`, "PC/AT 486 with the Bochs BIOS does not boot"). |
+| IBM PC/AT (486) | `pcat486` | Intel 80486 | 32-bit (4 GB) | **BOOTS PC-DOS 3.30** from the 360 KB floppy and the hard disk with the LGPL Bochs BIOS. Its processor is the later 486 DX, which has `CPUID`. A 1.44 MB or 1.2 MB floppy does not boot on it (`BUGS.md`, "PC/AT 486, Bochs BIOS: a 1.44 MB or 1.2 MB floppy cannot be read"). |
 | PC/AT 486 with the Chips and Technologies CS4031 chipset | `pcat486-cs4031` | Intel 80486 | 32-bit (4 GB) | **BOOTS PC-DOS, Windows 3.11, Windows 95, OS/2 Warp 3, MINIX, ELKS, Slackware, QNX and SCO Xenix 386** with its AMI BIOS. |
 
 All four derive from the shared, unsealed `PcAtMachineBase` (the CoCo / AppleII /

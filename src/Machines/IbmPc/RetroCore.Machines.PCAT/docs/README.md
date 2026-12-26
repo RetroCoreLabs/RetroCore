@@ -13,17 +13,18 @@ says that no test or measurement backs is marked "not verified".
 |---|---|---|---|
 | 286 | `pcat286` | Award 286 BIOS | 80286 |
 | 386 | `pcat386` | DTK 386sx BIOS 4.26 (`3cto001.bin`) | 80386 |
-| 486 plain | `pcat486` | the LGPL Bochs BIOS | early i486 SX (no CPUID); `--fpu=true` makes it a 486 DX with the math unit |
+| 486 plain | `pcat486` | the LGPL Bochs BIOS | later 486 DX with the CPUID instruction (an SL Enhanced Intel486 DX); the math unit is always fitted |
 | 486 CS4031 | `pcat486-cs4031` | the board's own AMI BIOS (`CHIPS_1.AMI`), C&T CS4031 chipset | early i486 SX; `--fpu=true` makes it a 486 DX with the math unit |
 
 The ROM files and where they come from are listed in the package [README](../README.md).
 
-**The plain 486 does not start any OS today.** Since 2026-11-10 its CPU is the early i486 SX,
-which has no CPUID instruction; the Bochs BIOS runs CPUID while it starts and restarts for
-ever. Every test on that board is red for that one reason ([BUGS.md](../../BUGS.md), row
-"PC/AT 486 with the Bochs BIOS does not boot"). The tests are listed below anyway, because they
-are what will prove the board again once it has a CPU with CPUID. Use the CS4031 board for a
-486 today.
+**The plain 486 boots PC-DOS only.** Since 2026-12-26 its CPU is the later 486 DX, which has
+the CPUID instruction the Bochs BIOS runs while it starts, so the BIOS starts again and PC-DOS
+3.30 boots from its 360 KB floppy and from the hard disk. A 1.44 MB or 1.2 MB floppy does not
+boot on this board: the Bochs BIOS never sets the floppy data rate, and the floppy controller
+refuses a disk read at the wrong rate ([BUGS.md](../../BUGS.md), row
+"PC/AT 486, Bochs BIOS: a 1.44 MB or 1.2 MB floppy cannot be read"). Every other
+test on that board is red for that reason. Use the CS4031 board for a 486 with those systems.
 
 ## Index: every OS on every board
 
@@ -41,7 +42,7 @@ check saves `...-RED.wav`) and the run's logs. See
 
 | OS | 286 (`pcat286`) | 386 (`pcat386`) | 486 plain (`pcat486`) | 486 CS4031 (`pcat486-cs4031`) | Page |
 |---|---|---|---|---|---|
-| PC-DOS 3.30 | green: floppy and hard disk, `PcAtFloppyBootTests.Boot_286_from_pcdos_floppy`, `PcAtSeaBiosBootTests.Boot_286_from_ide_harddisk` | green: floppy and hard disk, NE2000 ping, `PcAtSeaBiosBootTests.Boot_386_from_pcdos_floppy`, `PcAtSeaBiosBootTests.Boot_386_from_ide_harddisk`, `PcAtNe2000OsTests.PcDos330_Ne2000PacketDriver_PingsTheTestGateway_On386` | red (Bochs BIOS): `PcAtSeaBiosBootTests.Boot_486_from_pcdos_floppy` | green: BIOS setup, then DOS from the floppy, `PcAtCs4031BoardTests.AmiBios_SetupWritesTheCmos_AndBootsDosFromTheFloppy` | [pc-dos-3.30.md](pc-dos-3.30.md) |
+| PC-DOS 3.30 | green: floppy and hard disk, `PcAtFloppyBootTests.Boot_286_from_pcdos_floppy`, `PcAtSeaBiosBootTests.Boot_286_from_ide_harddisk` | green: floppy and hard disk, NE2000 ping, `PcAtSeaBiosBootTests.Boot_386_from_pcdos_floppy`, `PcAtSeaBiosBootTests.Boot_386_from_ide_harddisk`, `PcAtNe2000OsTests.PcDos330_Ne2000PacketDriver_PingsTheTestGateway_On386` | green: floppy and hard disk, `PcAtSeaBiosBootTests.Boot_486_from_pcdos_floppy`, `PcAtSeaBiosBootTests.Boot_486_from_ide_harddisk` | green: BIOS setup, then DOS from the floppy, `PcAtCs4031BoardTests.AmiBios_SetupWritesTheCmos_AndBootsDosFromTheFloppy` | [pc-dos-3.30.md](pc-dos-3.30.md) |
 | MS-DOS 6.22 | — | — | — | green: Setup from floppy 1 to its restart, `PcAtOtherOsBootTests.Diagnose_MsDos622_SetupRestart_OnAmi486Board`; the rest was installed by hand | [ms-dos-6.22.md](ms-dos-6.22.md) |
 | Windows 3.11 | — | gets past the standard-mode fault that stopped Setup (fixed in the CPU), not tried further, `PcAtOtherOsBootTests.Diagnose_Win311_StandardModeFault_On386` (not run here) | — | green: Program Manager in 386 enhanced mode, `PcAtInstalledDesktopBootTests.Windows311_InstalledDisk_OnAmi486Board_EnhancedModeReachesProgramManager`; Sound Blaster, `PcAtWin311SoundBlasterTests.Windows311_InstallsTheSoundBlasterDriver_AndPlaysTheStartSound`; printers, `PcAtWin311PrintCaptureTests.Windows311_InstallsPrinters_AndPrints_ToTheRawFile` | [windows-3.11.md](windows-3.11.md) |
 | Windows 95 | — | — | — | green: the installed disk starts to the desktop, `PcAtInstalledDesktopBootTests.Windows95_InstalledDisk_OnAmi486Board_BootsToTheDesktop`; NE2000 ping, `PcAtNe2000OsTests.Windows95_InstalledDisk_Ne2000_PingsTheTestGateway_OnAmi486Board`; Sound Blaster start sound, `PcAtWin95SoundBlasterTests.Windows95_AddNewHardwareInstallsTheSoundBlaster_AndPlaysTheStartSound` | [windows-95.md](windows-95.md) |
@@ -300,8 +301,9 @@ The list is `src/PcAtDefaultCards.cs`. A page that needs another card says which
 
 Other settings used on these pages: `--ext-ram=N` (KB of memory above 1 MB, on the 286, 386
 and plain 486), `--ram=N` (MB in total, on the CS4031 board: 1, 2, 4, 8, 16 or 32; 16 by
-default), `--tty0=mouse` (a serial mouse on COM1), `--cdrom=true`, `--fpu=true` (on the 486
-boards: fit the math unit, making the processor a 486 DX; without it the 486 is a 486 SX).
+default), `--tty0=mouse` (a serial mouse on COM1), `--cdrom=true`, `--fpu=true` (on the CS4031
+board: fit the math unit, making the processor a 486 DX; without it the 486 is a 486 SX. The
+plain 486 always has the unit).
 
 ### BIOS settings and the setup programs
 

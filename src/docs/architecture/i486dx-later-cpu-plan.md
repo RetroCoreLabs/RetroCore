@@ -1,24 +1,25 @@
 # Plan: a later 486 DX as a second 486 CPU type
 
-**Next:** phase 2 — CPUID, the ID flag and CR4 (phase 3, the math unit, is in; see below).
+**Next:** the board setting that picks which 486 is fitted (phase 1, last item), then phase 5.
 
-## Where it stands (checked 2026-11-12)
+## Where it stands (checked 2026-12-26)
 
-- One 486 type exists: `CpuLevel.Intel80486 = 5`, the early 486 SX. There is no DX level
-  and no DX2.
-- Since 2026-11-18 the math unit exists (phase 3, below) and is FITTED or NOT FITTED on the
-  486 with `Cpu8086.FitMathUnit`, instead of being tied to a separate CPU type: the 486 SX is
-  the 486 DX with its math unit not working (i486 PRM 1992 section 10.2), so an early 486 with
-  the unit fitted is the early 486 DX the 1992 manual describes (still no CPUID). Phase 1's
-  separate type is then needed only for the later parts with CPUID and CR4.
-- What is already in the code for the DX: the CPUID handler `OpCpuid_0FA2` in
-  `InstructionsX486.cs` (answers "GenuineIntel", family 4, math unit only), switched off, so
-  `0F A2` is an invalid instruction today.
-- Red until phase 2 is done: the plain 486 model (`PcAt486Machine`, Bochs BIOS) does not boot,
-  because the Bochs BIOS runs CPUID while starting (`Nuget/BUGS.md`, "PC/AT 486 with the Bochs
-  BIOS does not boot"; tests `Boot_486_runs_bochs_bios_and_records_post_progress`,
-  `Boot_486_from_pcdos_floppy`, `Boot_486_from_ide_harddisk`). The AMI CS4031 486 board is not
-  affected.
+- Two 486 types exist: `CpuLevel.Intel80486 = 5`, the early 486 (SX, or DX with
+  `Cpu8086.FitMathUnit`), and `CpuLevel.Intel80486DX = 6`, the later 486 DX with CPUID (an
+  SL Enhanced Intel486 DX). There is no DX2.
+- The later 486 DX has: CPUID at `0F A2`, the ID flag (POPFD and IRETD can change it), its
+  signature 0415h in EDX after reset, CR4, and the math unit always fitted. It takes the
+  486's clock counts. Tests: `Later486DxTests`; `X486Tests` runs on both 486 types.
+- Sources: CPUID, the ID flag and the reset signature are from Intel's "SL Enhanced Intel486
+  Microprocessor Family" data sheet addendum (241696-002, November 1993, sections 5.4 and
+  5.4.1). NOT from Intel, and in `BUGS.md` by name: the stepping digit of the signature, and
+  CR4 (taken from the DOSBox-X and MAME sources at the owner's word, 2026-12-26).
+- The plain 486 model (`PcAt486Machine`, Bochs BIOS) is on the later 486 DX and boots again:
+  `Boot_486_runs_bochs_bios_and_records_post_progress`, `Boot_486_from_pcdos_floppy` and
+  `Boot_486_from_ide_harddisk` are green. The AMI CS4031 board keeps the early 486.
+- Open: one board cannot yet be switched between the two 486 types. The processor type is
+  fixed when the processor object is built, and the PC/AT builds it once; today the choice
+  is made by picking the model.
 
 ## Why this plan exists
 
@@ -41,7 +42,7 @@ What the early 486 SX change did (tests in `Early486Tests`):
 - the math unit was already absent: ESC instructions with EM clear are skipped. What a real
   486 SX does then is not written in the 1992 manual (see `Nuget/BUGS.md`).
 
-## Phase 1 — the new CPU type
+## Phase 1 — the new CPU type (in since 2026-12-26, except the board setting)
 
 - Add a new value to `CpuLevel`, after `Intel80486` (for example `Intel80486DX = 6`). Every
   `cpu.Level >= Intel80486` test then covers both 486 types without change.
@@ -52,7 +53,10 @@ What the early 486 SX change did (tests in `Early486Tests`):
   ini key and help line, per the runtime-options rule). The default stays the early SX.
 - Tests: the new level builds a dispatch table; every 486 instruction test runs on both.
 
-## Phase 2 — CPUID, the ID flag and CR4
+## Phase 2 — CPUID, the ID flag and CR4 (in since 2026-12-26)
+
+What was found: Intel's addendum gives family 4 and model 1 and sends the reader to Intel for
+the stepping; no Intel document found gives this part a CR4 (`BUGS.md` has both).
 
 - Install `OpCpuid_0FA2` at `0F A2` for the DX level only.
 - Let POPFD and IRET change the ID flag on the DX level only.
@@ -86,7 +90,7 @@ specialization), never through a host `double`. Fitted with `Cpu8086.FitMathUnit
 - Open: an unmasked overflow or underflow to a register fails loudly, and four details the 486
   documents do not settle (`Nuget/BUGS.md`, the two "Intel x87" rows).
 
-## Phase 4 — use it
+## Phase 4 — use it (the plain 486 model is on it since 2026-12-26)
 
 - Boot the PC/AT boards that need a DX (a BIOS or OS that runs CPUID, or uses the math unit)
   with the DX type selected, and lock each with a boot test.

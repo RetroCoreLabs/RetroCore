@@ -37,6 +37,34 @@ namespace RetroCore.Machines.PCAT.Tests
         }
 
         [Test]
+        public void The_plain_486_model_has_the_later_486_dx_with_its_math_unit_wired_from_the_start()
+        {
+            // Its processor is the later 486 DX (CPUID says "bit 0 = FPU"), so the unit, the AT
+            // numeric error circuit and the CMOS bit are there without the fpu setting, and the
+            // setting cannot take them out.
+            PcAt486Machine machine = new PcAt486Machine();
+            Assert.That(machine.Cpu80x86.Level, Is.EqualTo(RetroCore.CPU.Intelx86.CpuLevel.Intel80486DX));
+            Assert.That(machine.MathUnitFitted, Is.True);
+            Assert.That(machine.MathErrorLatch, Is.Not.Null);
+            Assert.That(machine.Rtc.ReadRegisterDirect(0x14) & 0x02, Is.EqualTo(0x02), "CMOS 14h bit 1: coprocessor present");
+
+            machine.ConfigureFromArgs(new[] { "--fpu=true" });
+            Assert.That(machine.MathUnitFitted, Is.True);
+            Assert.That(machine.MathErrorLatch, Is.Not.Null);
+
+            ArgumentException refused = Assert.Throws<ArgumentException>(() => machine.ConfigureFromArgs(new[] { "--fpu=false" }))!;
+            Assert.That(refused.Message, Does.Contain("always has its math unit"));
+            Assert.That(machine.MathUnitFitted, Is.True, "still fitted after the refused setting");
+        }
+
+        [Test]
+        public void The_cs4031_board_keeps_the_early_486()
+        {
+            PcAt486Cs4031Machine machine = AmiCs4031Setup.NewBoard();
+            Assert.That(machine.Cpu80x86.Level, Is.EqualTo(RetroCore.CPU.Intelx86.CpuLevel.Intel80486));
+        }
+
+        [Test]
         public void Fpu_option_is_refused_on_a_386_board()
         {
             PcAt386Machine machine = new PcAt386Machine();

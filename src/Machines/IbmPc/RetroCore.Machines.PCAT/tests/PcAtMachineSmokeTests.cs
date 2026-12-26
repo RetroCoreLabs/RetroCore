@@ -105,13 +105,15 @@ namespace RetroCore.Machines.PCAT.Tests
         /// <summary>
         /// The 486 variant constructs at the 80486 silicon level — the level that has CPUID,
         /// which the Bochs rombios needs (a 386 has no CPUID and must not fake one).
+        /// Since 2026-12-26 that level is the later 486 DX (<see cref="CpuLevel.Intel80486DX"/>);
+        /// <see cref="CpuLevel.Intel80486"/> is the early 486, which has no CPUID.
         /// </summary>
         [Test]
-        public void Construct_486_UsesIntel80486()
+        public void Construct_486_UsesTheLater486DxThatHasCpuid()
         {
             PcAt486Machine machine = new PcAt486Machine();
 
-            Assert.That(machine.Cpu80x86.Level, Is.EqualTo(CpuLevel.Intel80486));
+            Assert.That(machine.Cpu80x86.Level, Is.EqualTo(CpuLevel.Intel80486DX));
             Assert.That(machine.MasterPic, Is.Not.Null);
             Assert.That(machine.SlavePic, Is.Not.Null);
         }

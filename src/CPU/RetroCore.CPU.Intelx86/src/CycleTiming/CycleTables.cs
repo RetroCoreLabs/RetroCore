@@ -698,6 +698,7 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
                 case CpuLevel.Intel80186: return I80186;
                 case CpuLevel.Intel80286: return I80286;
                 case CpuLevel.Intel80386:
+                case CpuLevel.Intel80486DX:   // the later 486 DX: the 486's counts (CpuLevel remarks)
                 case CpuLevel.Intel80486: return I80386;
                 default: return I8086;   // Intel8086 / Intel8088
             }
@@ -732,6 +733,7 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
             {
                 case CpuLevel.Intel80286: return Ea286;
                 case CpuLevel.Intel80386:
+                case CpuLevel.Intel80486DX:   // the later 486 DX: the 486's counts (CpuLevel remarks)
                 case CpuLevel.Intel80486: return EaNone;
                 default: return Ea8086;   // 8086 / 8088 / 80186
             }
@@ -755,6 +757,7 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
             switch (level)
             {
                 case CpuLevel.Intel80386:
+                case CpuLevel.Intel80486DX:   // the later 486 DX: the 486's counts (CpuLevel remarks)
                 case CpuLevel.Intel80486: return 0;
                 default: return For(level)[(int)CycleSlot.Override];
             }
@@ -803,6 +806,7 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
                 // with an empty prefetch queue, and charged running code about 20 clocks an
                 // instruction too many (measured 2026-11-09 in MINIX's floppy driver).
                 case CpuLevel.Intel80386:
+                case CpuLevel.Intel80486DX:   // the later 486 DX: the 486's counts (CpuLevel remarks)
                 case CpuLevel.Intel80486: return 0;
                 default: return 8;                    // 8086 (16-bit bus, 6-byte queue)
             }
@@ -823,6 +827,7 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
                 case CpuLevel.Intel8088: return 4;    // one byte per ~4-clock bus cycle
                 case CpuLevel.Intel80286:
                 case CpuLevel.Intel80386:
+                case CpuLevel.Intel80486DX:   // the later 486 DX: the 486's counts (CpuLevel remarks)
                 case CpuLevel.Intel80486: return 0;   // none: see PrefetchBaseFor
                 default: return 2;                    // 8086 / 80186 (16-bit)
             }

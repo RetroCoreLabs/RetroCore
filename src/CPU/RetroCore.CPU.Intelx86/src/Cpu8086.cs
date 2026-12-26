@@ -463,6 +463,13 @@ namespace RetroCore.CPU.Intelx86
             CpuState8086.RefreshEipMask(ref _regs.State);
 
             _disasm = new Intel8086Disassembler(this, _regs, systemBus);
+
+            // The later 486 DX always has its math unit (CpuLevel.Intel80486DX remarks): fitted
+            // here, so no board has to remember it, and FitMathUnit refuses to take it out.
+            if (level >= CpuLevel.Intel80486DX)
+            {
+                FitMathUnit(true);
+            }
         }
 
         /// <summary>
@@ -527,6 +534,13 @@ namespace RetroCore.CPU.Intelx86
         {
             if (!fitted)
             {
+                // The later 486 DX answers CPUID with "bit 0 = FPU" (SL Enhanced Intel486
+                // data sheet addendum, 241696-002, November 1993, section 5.4.1, page 2-756),
+                // so it cannot be without its unit.
+                if (_level >= CpuLevel.Intel80486DX)
+                {
+                    throw new System.InvalidOperationException("The later 486 DX (the one with CPUID) always has its floating-point unit; pick the early 486 for a processor without one.");
+                }
                 _mathUnit = null;
                 _regs.State.FloatUnit = null;
                 return;
@@ -814,6 +828,20 @@ namespace RetroCore.CPU.Intelx86
             _regs.State.CR2 = 0u;
             _regs.State.CR3 = 0u;
             _regs.State.CR4 = 0u;
+            // The later 486 DX leaves reset with its signature in EDX: "The upper byte of DX
+            // (DH) will contain 04 and the lower byte of DX (DL) will contain a CPU
+            // type/stepping identifier" (SL Enhanced Intel486 data sheet addendum, 241696-002,
+            // November 1993, section 5.4, page 2-755), and "The value returned in EAX after
+            // CPUID instruction execution is identical to the value loaded into EDX upon device
+            // reset" (section 5.4.1, page 2-756). The stepping digit is not Intel's: see
+            // Instructions.CpuidVersion486DX. The ID flag is 0 here, as ResetRegs cleared the
+            // flags: "This bit is reset to zero upon device reset (RESET or SRESET)" (page 2-755).
+            // The other levels keep the 0 ResetRegs left in EDX; what the 80386 and the early
+            // 486 put there is not modelled (BUGS.md).
+            if (_level >= CpuLevel.Intel80486DX)
+            {
+                _regs.State.EDX = Instructions.Instructions.CpuidVersion486DX;
+            }
             _regs.State.DR6 = 0xFFFF0FF0u;
             _regs.State.DR7 = 0x00000400u;
 

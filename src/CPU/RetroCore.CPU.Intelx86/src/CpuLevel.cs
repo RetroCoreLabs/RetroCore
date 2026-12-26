@@ -93,5 +93,28 @@ namespace RetroCore.CPU.Intelx86
         /// separate value in src/docs/architecture/i486dx-later-cpu-plan.md.
         /// </remarks>
         Intel80486 = 5,
+
+        /// <summary>
+        /// The later Intel486 DX that has the CPUID instruction: an "SL Enhanced" Intel486 DX
+        /// (1993). Everything <see cref="Intel80486"/> has, plus CPUID (0x0F 0xA2), the ID flag
+        /// (EFLAGS bit 21) a program flips to find out that CPUID exists, the chip's signature
+        /// in EDX after reset, CR4, and the math unit always on the chip.
+        /// </summary>
+        /// <remarks>
+        /// <para>Source for CPUID, the ID flag and the reset signature: "Intel486 Microprocessor
+        /// Family Data Sheet Addendum: SL Enhanced Intel486 Microprocessor Family", order number
+        /// 241696-002, November 1993, sections 5.4 and 5.4.1 (pages 2-755 and 2-756 of the data
+        /// book "Intel Microprocessors Volume 2", 1994). The answers are in
+        /// <c>Instructions.OpCpuid_0FA2</c>.</para>
+        /// <para>CR4 is NOT from an Intel document: that addendum names no CR4 feature for this
+        /// part. It follows the DOSBox-X and MAME sources at the owner's word (2026-12-26); see
+        /// <c>Instructions.OpMovCrFromReg_0F22</c> and BUGS.md.</para>
+        /// <para>The math unit: the addendum's CPUID answer says "bit 0 = FPU", so this type
+        /// always has the unit fitted (<c>Cpu8086.FitMathUnit</c> refuses to take it out).</para>
+        /// <para>Cycle counts are the 486's: the labels are keyed by level and a higher level
+        /// takes the nearest one below it (<c>CycleLabels.Pick</c>); the 1992 tables they come
+        /// from are the 486 DX's.</para>
+        /// </remarks>
+        Intel80486DX = 6,
     }
 }

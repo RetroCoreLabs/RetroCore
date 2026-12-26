@@ -28,6 +28,10 @@ namespace RetroCore.Machines.PCAT
     /// "PC/AT 486 with the Bochs BIOS"). Before that, <c>CpuLevel.Intel80486</c> implemented <c>CPUID</c> / <c>BSWAP</c> /
     /// <c>CMPXCHG</c> / <c>XADD</c> in <c>InstructionsX486.cs</c>. The 386 variant stays a
     /// faithful 386 and pairs with real 386 AT BIOSes.
+    /// SINCE 2026-12-26 this model's processor is the later 486 DX
+    /// (<c>CpuLevel.Intel80486DX</c>, an SL Enhanced Intel486 DX: CPUID, the ID flag, the math
+    /// unit always fitted), so the Bochs rombios finds its CPUID again. The early 486 stays on
+    /// the CS4031 board (<see cref="PcAt486Cs4031Machine"/>).
     /// </para>
     /// <para>
     /// The clock is 25 MHz, as MAME's AT 486 (src/mame/pc/at.cpp, I486 at 25'000'000). Since
@@ -57,8 +61,8 @@ namespace RetroCore.Machines.PCAT
     [MediaDirectory(MachineMediaType.Programs, "Programs", "DOS programs (.com, .exe, .bat)")]
     [MachineOption(Name = "ext-ram", Default = "8192", Kind = MachineOptionKind.Int, Min = 0, Max = 65535,
         Description = "Memory above 1 MB, in KB (0 to 65535, the size the CMOS memory field can hold). Changing it resets the machine.")]
-    [MachineOption(Name = "fpu", Default = "false", Kind = MachineOptionKind.Bool,
-        Description = FpuOptionHelp)]
+    [MachineOption(Name = "fpu", Default = "true", Kind = MachineOptionKind.Bool,
+        Description = FpuAlwaysOptionHelp)]
     // ── ROM manifest (resolved by the generic RomManager at construction) ──
     // The 486 boots the LGPL Bochs rombios (BIOS-bochs-latest, 128 KB) — the legally-clean
     // firmware Bochs uses; it needs a 486+ (CPUID). A real/clone 486 AT BIOS also works.
@@ -95,7 +99,7 @@ namespace RetroCore.Machines.PCAT
         /// Builds an 80486 AT.
         /// </summary>
         public PcAt486Machine()
-            : base(CpuLevel.Intel80486, Cpu486ClockHz, Ext486RamKb, ResetAliasTop486)
+            : base(CpuLevel.Intel80486DX, Cpu486ClockHz, Ext486RamKb, ResetAliasTop486)
         {
             // The keyboard is the IBM 101/102-key Enhanced keyboard. Its commands are in
             // the IBM PC AT Technical Reference 6183355 (March 1986), chapter 4, pages 4-39 to

@@ -20,21 +20,41 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// handler is kept for the later 486 DX CPU type in
     /// src/docs/architecture/i486dx-later-cpu-plan.md, so its answers stay pinned
     /// here.</para>
+    /// <para>Since 2026-12-26 the fixture runs twice, once on each 486 type
+    /// (<see cref="CpuLevel.Intel80486"/>, the early part, and
+    /// <see cref="CpuLevel.Intel80486DX"/>, the later 486 DX): every 486 instruction is the
+    /// same on both. What only the later one has is in <c>Later486DxTests</c>, where CPUID is
+    /// run as <c>0F A2</c>.</para>
     /// Every CPU constructed here passes <see cref="CpuLevel.Intel80486"/> so
     /// the per-instance dispatch table wires the Secondary slots for these
     /// instructions. On pre-80486 silicon the Secondary slots stay
     /// OpInvalid — that filter is asserted in
     /// <c>DispatchTablePerCpuLevelTests</c>.
     /// </remarks>
-    [TestFixture]
+    [TestFixture(CpuLevel.Intel80486)]
+    [TestFixture(CpuLevel.Intel80486DX)]
     public class X486Tests
     {
         private const int CodeBase = 0x10000;
 
-        private static (Cpu8086 cpu, TestBus bus) MakeCpu486(params byte[] code)
+        // The 486 type this run of the fixture builds.
+        private readonly CpuLevel _level;
+
+        /// <summary>
+        /// Build the fixture for one 486 type.
+        /// </summary>
+        /// <param name="level">
+        /// The 486 type every test in this run uses.
+        /// </param>
+        public X486Tests(CpuLevel level)
+        {
+            _level = level;
+        }
+
+        private (Cpu8086 cpu, TestBus bus) MakeCpu486(params byte[] code)
         {
             var bus = new TestBus();
-            var cpu = new Cpu8086(bus, CpuLevel.Intel80486);
+            var cpu = new Cpu8086(bus, _level);
             cpu.Reset();
             cpu.Registers.CS = 0x1000;
             cpu.Registers.IP = 0x0000;
@@ -88,8 +108,10 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
 
             RunCpuid(cpu);
 
-            // Family=4 (486), Model=0, Stepping=0, Type=0 → 0x00000400.
-            Assert.That(cpu.Registers.EAX, Is.EqualTo((uint)0x00000400),
+            // Family 4, model 1 (i486 DX) from Intel's SL Enhanced Intel486 addendum
+            // (241696-002, section 5.4.1); stepping 5 is not Intel's (Instructions.
+            // CpuidVersion486DX). Until 2026-12-26 this was 0x00000400.
+            Assert.That(cpu.Registers.EAX, Is.EqualTo((uint)0x00000415),
                 "CPUID Function 1 EAX must be the baseline 486DX version word.");
             Assert.That(cpu.Registers.EBX, Is.EqualTo((uint)0),
                 "CPUID Function 1 EBX must be 0 on the baseline 486 (no brand index).");

@@ -947,7 +947,13 @@ namespace RetroCore.Machines.PCAT.Tests
                 }
             }
             string report = "=== MINIX 2.0.4 on the " + machine.GetType().Name + ", from the " + from + " ===\ninstructions=" + total
-                + " login=" + login + " state=" + machine.RunState + "\n" + log;
+                + " login=" + login + " state=" + machine.RunState + "\n" + log
+                // What the BIOS wrote to its debug port (the Bochs BIOS says there why a boot
+                // device was refused), so a boot that never leaves the BIOS explains itself.
+                + "---- BIOS debug log:\n" + machine.BiosDebugLog + "\n"
+                // The floppy controller's status register 1 as the last command left it: bit 0
+                // (01h, missing address mark) is what a read at the wrong data rate ends with.
+                + "---- floppy controller ST1 = " + machine.Fdc.DebugStatusRegister1.ToString("X2") + "h\n";
             string file = Path.Combine(Path.GetTempPath(), "retrocore-minix-" + machine.GetType().Name + "-" + from + ".txt");
             try { File.WriteAllText(file, report); } catch (IOException) { }
             TestContext.Progress.WriteLine(report);

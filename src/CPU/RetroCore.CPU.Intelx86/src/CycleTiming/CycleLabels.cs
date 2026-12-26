@@ -124,7 +124,10 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
         public static bool HasOwnLabel(OpHandler handler, CpuLevel level)
         {
             object[] labels = handler.Method.GetCustomAttributes(typeof(CyclesAttribute), false);
-            CpuLevel own = level == CpuLevel.Intel8088 ? CpuLevel.Intel8086 : level;
+            // The later 486 DX counts the 486 label as its own: Intel's 1992 tables are the 486 DX's.
+            CpuLevel own = level == CpuLevel.Intel8088 ? CpuLevel.Intel8086
+                : level == CpuLevel.Intel80486DX ? CpuLevel.Intel80486
+                : level;
             for (int i = 0; i < labels.Length; i++)
             {
                 if (((CyclesAttribute)labels[i]).Cpu == own)

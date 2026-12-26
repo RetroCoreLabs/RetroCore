@@ -255,6 +255,14 @@ namespace RetroCore.Machines.PCAT
             "false leaves the 486 SX (no math unit). Floating-point errors reach IRQ 13 as on an AT (port F0h clears them). Changing it resets the machine.";
 
         /// <summary>
+        /// The help text of the fpu setting of the plain 486 model, whose processor is the later
+        /// 486 DX.
+        /// </summary>
+        internal const string FpuAlwaysOptionHelp =
+            "The math unit. This model's processor is the later 486 DX (the one with the CPUID instruction), which always has it, " +
+            "so only true is accepted. Floating-point errors reach IRQ 13 as on an AT (port F0h clears them).";
+
+        /// <summary>
         /// The help text of the mouse setting.
         /// </summary>
         internal const string MouseOptionHelp =
@@ -696,6 +704,14 @@ namespace RetroCore.Machines.PCAT
             InstallSerialPorts();
             InstallBiosDebugPorts();
             SetupCmos();
+            // A board built on the later 486 DX has the math unit from the start (the
+            // processor fits its own, CpuLevel.Intel80486DX), so the AT numeric error circuit
+            // and the CMOS "math coprocessor present" bit go in here and not through the fpu
+            // setting.
+            if (_cpu.Level >= CpuLevel.Intel80486DX)
+            {
+                SetMathUnitFitted(true);
+            }
 
             // Resolve + install the external BIOS (no-op when absent → no POST).
             ResolveAndInstallBios();
@@ -3059,6 +3075,10 @@ namespace RetroCore.Machines.PCAT
             if (_cpu.Level < CpuLevel.Intel80486)
             {
                 throw new ArgumentException("fpu fits the 486 DX's math unit; this board's processor is not a 486.", "args");
+            }
+            if (!fit && _cpu.Level >= CpuLevel.Intel80486DX)
+            {
+                throw new ArgumentException("This board's processor is the later 486 DX (the one with the CPUID instruction), which always has its math unit, so fpu cannot be false here.", "args");
             }
             if (_mathErrorLatch != null)
             {

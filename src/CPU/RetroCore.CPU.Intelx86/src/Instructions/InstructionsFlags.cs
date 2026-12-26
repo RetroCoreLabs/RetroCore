@@ -333,6 +333,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 // CPUID exists, then run it. Until 2026-11-10 ID was writable from the 80386 on
                 // (Early486Tests).
                 if (cpu.Level >= (byte)CpuLevel.Intel80486) mask |= FlagCompute.F_AC;
+                // The later 486 DX has CPUID, and with it a writable ID flag: "Support of this
+                // instruction is indicated by the presence of a user-modifiable bit in position
+                // EFLAGS.21, referred to as the EFLAGS.ID bit" (SL Enhanced Intel486 data sheet
+                // addendum, 241696-002, November 1993, section 5.4.1, page 2-755).
+                if (cpu.Level >= (byte)CpuLevel.Intel80486DX) mask |= FlagCompute.F_ID;
             }
             else
             {

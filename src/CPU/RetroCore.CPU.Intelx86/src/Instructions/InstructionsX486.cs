@@ -46,10 +46,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// port can lift these into per-instance fields the same way the legacy does.
     /// </para>
     /// <para>
-    /// Since 2026-11-10 no CPU level installs CPUID: <see cref="CpuLevel.Intel80486"/> is
-    /// the early i486 SX, which has none (Early486Tests). The handler is kept for the later
-    /// 486 DX type in src/docs/architecture/i486dx-later-cpu-plan.md, which must
-    /// also check these answers against a real part.
+    /// <see cref="CpuLevel.Intel80486"/> is the early i486 SX, which has no CPUID
+    /// (Early486Tests). Since 2026-12-26 the later 486 DX (<see cref="CpuLevel.Intel80486DX"/>)
+    /// installs it, with the answers of Intel's SL Enhanced Intel486 data sheet addendum
+    /// (241696-002, November 1993, section 5.4.1); tests <c>Later486DxTests</c>.
     /// </para>
     /// </remarks>
     internal static partial class Instructions
@@ -76,16 +76,35 @@ namespace RetroCore.CPU.Intelx86.Instructions
         private const uint CpuidMaxBasicFunction = 1;
 
         /// <summary>
-        /// Function 1 EAX — CPU version (family=4, model=0, stepping=0,
-        /// type=0 Original OEM). Matches legacy <c>m_cpu_version = 0x00000400</c>.
+        /// Function 1 EAX, and EDX after reset: the signature of the later Intel486 DX
+        /// (<see cref="CpuLevel.Intel80486DX"/>): family 4, model 1, stepping 5 = 0415h.
         /// </summary>
-        private const uint CpuidVersion486DX = 0x00000400;
+        /// <remarks>
+        /// <para>Family and model are Intel's: "EAX[7:4] Model: i486 DX CPU = 1 ... EAX[11:8]
+        /// Family: i486 CPU = 4, EAX[15:12] 0000" (SL Enhanced Intel486 data sheet addendum, order number 241696-002, November 1993,
+        /// section 5.4.1, page 2-756), and for reset "The upper byte of DX (DH) will contain 04
+        /// and the lower byte of DX (DL) will contain a CPU type/stepping identifier", Table 5-1
+        /// "Intel486 DX CPU 04 1x" (section 5.4, page 2-755).</para>
+        /// <para>THE STEPPING DIGIT 5 IS NOT FROM INTEL. The addendum says "Please contact Intel
+        /// for stepping ID details", and no Intel document found gives it. 0415h is the value
+        /// tables on the web that are not Intel's list for the SL Enhanced Intel486 DX; the
+        /// owner chose it on 2026-12-26 (BUGS.md). Until then this constant was 0400h (family 4,
+        /// model 0, stepping 0), which the addendum's model number contradicts.</para>
+        /// </remarks>
+        internal const uint CpuidVersion486DX = 0x00000415;
 
         /// <summary>
         /// Function 1 EDX — feature flags. Bit 0 = FPU on-chip
         /// (486DX integrated x87). All other features disabled in the
         /// legacy baseline 486 configuration.
         /// </summary>
+        /// <remarks>
+        /// "EBX[31:0] 00000000, ECX[31:0] 00000000, EDX[31:0] 00000001, bit 0 = FPU"
+        /// (SL Enhanced Intel486 data sheet addendum, order number 241696-002, November 1993, section 5.4.1, page 2-756).
+        /// The later "Intel486 Processor Family" data sheet (242202-001, December 1994, Appendix
+        /// B) prints "EDX[3:1] 1" for the whole family including the DX4 and sends the reader to
+        /// a confidential appendix; the addendum is the one document that speaks for this part.
+        /// </remarks>
         private const uint CpuidFeatures486DX = 0x00000001;
 
         // ── 0x0F 0xA2 — CPUID ────────────────────────────────────────────
@@ -126,6 +145,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
             {
                 case 0:
                     // Function 0: vendor ID string + max basic function.
+                    // "EAX 1, EBX 756E6547, ECX 6C65746E, EDX 49656E69" (SL Enhanced Intel486 data sheet addendum
+                    // addendum, 241696-002, November 1993, section 5.4.1, page 2-755).
                     cpu.EAX = CpuidMaxBasicFunction;
                     cpu.EBX = CpuidVendorId0;
                     cpu.EDX = CpuidVendorId1;
@@ -141,6 +162,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
                     break;
 
                 default:
+                    // "When the parameter passed in EAX is greater than one, the register
+                    // values returned upon instruction execution are: EAX 00000000, EBX
+                    // 00000000, ECX 00000000, EDX 00000000" (SL Enhanced Intel486 data sheet addendum, order number 241696-002, November 1993,
+                    // section 5.4.1, page 2-756).
                     // Unsupported function. Intel spec says return the
                     // highest-basic-leaf data; the legacy returns zeros
                     // and we mirror to stay byte-identical.

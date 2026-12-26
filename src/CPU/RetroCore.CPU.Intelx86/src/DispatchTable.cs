@@ -423,10 +423,17 @@ namespace RetroCore.CPU.Intelx86
                 Secondary[0x24] = Instructions.Instructions.OpMovRegFromTr_0F24;
                 Secondary[0x26] = Instructions.Instructions.OpMovTrFromReg_0F26;
 
-                // No CPUID: CpuLevel.Intel80486 is the early i486 SX the 1992 manual describes,
-                // which has no CPUID instruction (Early486Tests). OpCpuid_0FA2 is kept for the
-                // later 486 DX CPU type the plan adds (src/docs/architecture/
-                // i486dx-later-cpu-plan.md).
+                // No CPUID on CpuLevel.Intel80486: it is the early i486 SX the 1992 manual
+                // describes, which has no CPUID instruction (Early486Tests). The later 486 DX
+                // (CpuLevel.Intel80486DX, an SL Enhanced part) has it: "The SL Enhanced Intel486
+                // microprocessor family implements a new instruction that makes information
+                // available to software about the family, model and stepping of the
+                // microprocessor on which it is executing" (SL Enhanced Intel486 data sheet
+                // addendum, 241696-002, November 1993, section 5.4.1, page 2-755).
+                if (level >= CpuLevel.Intel80486DX)
+                {
+                    Secondary[0xA2] = Instructions.Instructions.OpCpuid_0FA2;
+                }
                 for (int op = 0xC8; op <= 0xCF; op++)
                 {
                     Secondary[op] = Instructions.Instructions.OpBswap_0FC8; // BSWAP r32
