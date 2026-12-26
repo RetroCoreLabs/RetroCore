@@ -46,6 +46,17 @@ namespace RetroCore.Machines.Accp.Tests
     [TestFixture]
     public sealed class AccpOctobusTraceTests
     {
+        /// <summary>
+        /// The machine holds no firmware bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when the EPROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(AccpMachine));
+        }
+
         /// <summary>Address of the trace flag in SRAM, written by the console command.</summary>
         private const uint TraceFlagAddress = 0x001143B4;
 

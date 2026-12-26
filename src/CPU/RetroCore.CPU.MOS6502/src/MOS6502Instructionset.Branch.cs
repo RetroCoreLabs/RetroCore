@@ -92,7 +92,7 @@ namespace RetroCore.CPU.MOS6502
             // byte is overwritten when SP=$7D pushes return-PC-1 = $017D ← $01.
             // Silicon reads operand-high = $01 (not $13), target = $0155.
             byte operandLow = (byte)(_regs.AddressAbsolute & 0xFF);
-            byte operandHighAfterPush = _bus.ReadMemory((uint)(returnPc - 1));
+            byte operandHighAfterPush = _cpu.ReadBus((uint)(returnPc - 1));
             uint targetPc = (uint)((operandHighAfterPush << 8) | operandLow);
 
             _regs.State.PC = (ushort)targetPc;

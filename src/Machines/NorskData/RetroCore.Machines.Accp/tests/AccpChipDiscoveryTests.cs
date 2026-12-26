@@ -38,6 +38,17 @@ namespace RetroCore.Machines.Accp.Tests
     public sealed class AccpChipDiscoveryTests
     {
         /// <summary>
+        /// The machine holds no firmware bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when the EPROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(AccpMachine));
+        }
+
+        /// <summary>
         /// Every chip the card carries must appear in the bus's discovery list, under
         /// the name the Cli will actually print.
         /// </summary>

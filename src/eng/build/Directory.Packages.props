@@ -1,18 +1,13 @@
 <Project>
   <!-- Central NuGet dependency versions for all RetroCore packages -->
   <ItemGroup>
-    <!-- SourceLink — one provider per host the canonical mirror lives on. The
-         repo is currently mirrored on both GitHub (per RepositoryUrl in each
-         csproj) and Azure DevOps (the active dev remote). Reference both
-         providers so SourceLink resolves the source-link map regardless of
-         which remote the user clones from. -->
+    <!-- SourceLink — the GitHub provider; the repository lives on GitHub only. -->
     <!-- Moved off 8.0.0 on 2026-09-09: NuGet's advisory database began flagging it
          (GHSA-23fw-v26w-5fgq), and this repo treats warnings as errors, so EVERY project
          stopped building. There is no 8.0.1 - the next stable line is 10.0.x, so this is a
          major-version move rather than a patch. SourceLink stays fully enabled; the standard
          forbids disabling it or weakening its properties to dodge an advisory. -->
     <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="10.0.401" />
-    <PackageVersion Include="Microsoft.SourceLink.AzureRepos.Git" Version="10.0.401" />
     <!-- Testing -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.10.1" />
     <PackageVersion Include="NUnit" Version="3.14.0" />

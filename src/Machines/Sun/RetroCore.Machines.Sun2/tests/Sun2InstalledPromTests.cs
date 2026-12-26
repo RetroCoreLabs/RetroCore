@@ -13,16 +13,18 @@ using NUnit.Framework;
 namespace RetroCore.Machines.Sun2.Tests
 {
     /// <summary>
-    /// Stability gate for the Sun-2 test-fixture zip
-    /// (<c>src/Machines/Sun/RetroCore.Machines.Sun2/test-fixtures/sun2-media.zip</c>).
-    /// Three PROM images ship in the zip; this fixture asserts each one's
+    /// Stability gate for the three Sun-2 boot PROM files installed in the
+    /// machine's ROMs folder (<c>&lt;data folder&gt;/Machines/Sun2/ROMs</c>), read
+    /// through the ROM lookup. This fixture asserts each one's
     /// length, MD5, and the documented MC68010 reset-vector pair embedded
     /// in the first eight bytes. The byte SOURCE changed from embedded
-    /// byte[] arrays to the zip; the ASSERTIONS preserve the legacy bytes
-    /// byte-for-byte.
+    /// byte[] arrays to a zip in the repository and then to the installed
+    /// files; the ASSERTIONS preserve the legacy bytes byte-for-byte.
+    /// A PROM that is not installed fails its tests with the standard text
+    /// (which file, which folders were searched).
     /// </summary>
     [TestFixture]
-    public class Sun2MediaZipTests
+    public class Sun2InstalledPromTests
     {
         // ── Expected lengths ────────────────────────────────────────────
         private const int MultibusLength = 65536;  // Rev 1.0F
@@ -112,11 +114,15 @@ namespace RetroCore.Machines.Sun2.Tests
             Assert.That(pc, Is.EqualTo(VmePc));
         }
 
-        /// <summary>The zip helper unpacked all three PROMs under the expected <c>Roms/</c> subdirectory.</summary>
+        /// <summary>All three PROMs are under the <c>ROMs</c> folder of the machine folder the factory names.</summary>
         [Test]
         public void RomsRoot_ContainsAllThreePromsUnderRomsSubdir()
         {
-            string roms = Path.Combine(Sun2TestFixtureFactory.RomsRoot, "Roms");
+            // Fail with the standard text first when a PROM is not installed.
+            Assert.That(Sun2TestFixtureFactory.MultibusPromBytes, Is.Not.Empty);
+            Assert.That(Sun2TestFixtureFactory.MultibusAltPromBytes, Is.Not.Empty);
+            Assert.That(Sun2TestFixtureFactory.VmePromBytes, Is.Not.Empty);
+            string roms = Path.Combine(Sun2TestFixtureFactory.RomsRoot, "ROMs");
             Assert.That(File.Exists(Path.Combine(roms, Sun2Machine.MultibusPromFilename)), Is.True);
             Assert.That(File.Exists(Path.Combine(roms, Sun2Machine.MultibusPromAltFilename)), Is.True);
             Assert.That(File.Exists(Path.Combine(roms, Sun2Machine.VmePromFilename)), Is.True);
@@ -124,11 +130,13 @@ namespace RetroCore.Machines.Sun2.Tests
 
         /// <summary>
         /// <see cref="Sun2Machine.FromRomDirectory"/> resolves the Multibus
-        /// PROM for the <c>"120"</c> configId via the firmware loader.
+        /// PROM for the <c>"120"</c> configId via the ROM lookup.
         /// </summary>
         [Test]
         public void FromRomDirectory_Multibus_LoadsMultibusProm()
         {
+            // Fail with the standard text first when the PROM is not installed.
+            Assert.That(Sun2TestFixtureFactory.MultibusPromBytes, Is.Not.Empty);
             Sun2Machine machine = Sun2Machine.FromRomDirectory("120", Sun2TestFixtureFactory.RomsRoot, out string loadedPath);
             Assert.That(Path.GetFileName(loadedPath), Is.EqualTo(Sun2Machine.MultibusPromFilename));
             machine.Reset();
@@ -137,11 +145,13 @@ namespace RetroCore.Machines.Sun2.Tests
 
         /// <summary>
         /// <see cref="Sun2Machine.FromRomDirectory"/> resolves the VMEbus PROM
-        /// for the <c>"50"</c> configId via the firmware loader.
+        /// for the <c>"50"</c> configId via the ROM lookup.
         /// </summary>
         [Test]
         public void FromRomDirectory_Vme_LoadsVmeProm()
         {
+            // Fail with the standard text first when the PROM is not installed.
+            Assert.That(Sun2TestFixtureFactory.VmePromBytes, Is.Not.Empty);
             Sun2Machine machine = Sun2Machine.FromRomDirectory("50", Sun2TestFixtureFactory.RomsRoot, out string loadedPath);
             Assert.That(Path.GetFileName(loadedPath), Is.EqualTo(Sun2Machine.VmePromFilename));
             machine.Reset();

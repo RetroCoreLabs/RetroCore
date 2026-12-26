@@ -5,236 +5,146 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-using System;
-
 namespace RetroCore.Chips.MOS.CIA.MOS6526
 {
     /// <summary>
-    /// Timer state
+    /// One of the two 16-bit interval timers of the CIA, run one clock at a time.
     /// </summary>
-    internal class m6526_timer
+    /// <remarks>
+    /// A change of the control register passes through a few clocks before it is felt: counting
+    /// starts and stops two clocks later, a forced load happens two clocks later, and one-shot mode
+    /// counts for two clocks after it is switched off. The data sheet does not give these delays;
+    /// other implementations agree on them, and the cia-timer, reload0 and dd0dtest programs of the
+    /// C64 test collection check them.
+    /// </remarks>
+    internal sealed class CiaTimer
     {
-        public const byte PIP_TIMER_COUNT = 0;
-        public const byte PIP_TIMER_ONESHOT = 8;
-        public const byte PIP_TIMER_LOAD = 16;
+        internal const byte Start = 0x01;
+        internal const byte PortBOn = 0x02;
+        internal const byte Toggle = 0x04;
+        internal const byte OneShot = 0x08;
+        internal const byte ForceLoad = 0x10;
 
-        internal ushort latch;     /* 16-bit initial value latch */
-        internal ushort counter;   /* 16-bit counter */
-        internal byte cr;         /* control register */
-        internal bool t_bit;         /* toggles between true and false when counter underflows */
-        internal bool t_out;         /* true for 1 cycle when counter underflow */
-        /* merged delay-pipelines:
-            2-cycle 'counter active':   bits 0..7
-            1-cycle 'oneshot active':   bits 8..15
-            1-cycle 'force load':       bits 16..24
-        */
-        internal uint pip;
+        /// <summary>The value the counter is loaded with.</summary>
+        internal ushort Latch = 0xFFFF;
 
+        /// <summary>The value the CPU reads: $FFFF after a reset.</summary>
+        internal ushort Counter = 0xFFFF;
 
-        /// <summary>
-        /// Ctor
-        /// </summary>
-        public m6526_timer()
+        /// <summary>High for the one clock in which the counter ran out.</summary>
+        internal bool Underflow;
+
+        /// <summary>Changes with every underflow; the toggle form of the port B output.</summary>
+        internal bool ToggleLevel;
+
+        private byte _control;
+        private bool _countClocks = true;
+        private bool _running;          // the start bit; one-shot mode clears it
+        private bool _step;             // one count asked for from outside, for the next clock
+        private bool _countNext, _countNow;
+        private bool _loadAsked, _loadNext, _loadNow;
+        private bool _oneShotNext, _oneShotNow;
+
+        /// <summary>The control register as the CPU reads it: the load bit is always 0.</summary>
+        internal byte Control => (byte)((_control & ~(Start | ForceLoad)) | (_running ? Start : 0));
+
+        /// <summary>The level this timer puts on its port B pin.</summary>
+        internal bool Output => (_control & Toggle) != 0 ? ToggleLevel : Underflow;
+
+        /// <summary>True when the timer drives its port B pin.</summary>
+        internal bool DrivesPortB => (_control & PortBOn) != 0;
+
+        /// <summary>True while the start bit is set.</summary>
+        internal bool Running => _running;
+
+        /// <summary>Writes the control register.</summary>
+        /// <param name="value">Value written.</param>
+        /// <param name="countClocks">True when the register selects the clock as what is counted.</param>
+        internal void WriteControl(byte value, bool countClocks)
         {
-            latch = 0xFFFF;
-            counter = 0;
-            cr = 0;
-            t_bit = false;
-            t_out = false;
-            pip = 0;
-        }
-
-        bool BitSet(byte bit, byte register)
-        {
-
-            return ((register & (1 << bit)) != 0);
-        }
-
-        bool BitClear(byte bit, byte register)
-        {
-
-            return ((register & (1 << bit)) == 0);
-        }
-
-
-        internal bool TIMER_STARTED(byte register)
-        {
-            return BitSet(0, register);
-        }
-
-        internal bool PBON(byte register)
-        {
-            return BitSet(1, register);
-
-        }
-
-        internal bool OUTMODE_TOGGLE(byte register)
-        {
-            return BitSet(2, register);
-
-        }
-        internal bool RUNMODE_ONESHOT(byte register)
-        {
-            return BitSet(3, register);
-
-        }
-        internal bool FORCE_LOAD(byte register)
-        {
-            return BitSet(4, register);
-
-        }
-
-
-        #region Specific for TimerA
-        internal bool TA_INMODE_PHI2(byte register)
-        {
-            return BitClear(5, register);
-
-        }
-        internal bool TA_SPMODE_OUTPUT(byte register)
-        {
-            return BitSet(6, register);
-
-        }
-
-        internal bool TA_TODIN_50HZ(byte register)
-        {
-            return BitSet(7, register);
-
-        }
-        #endregion Specific for TimerA
-
-        #region Specific for TimerB
-
-
-        internal bool TB_INMODE_PHI2(byte register)
-        {
-            // #define M6526_TB_INMODE_PHI2(crb)   (0==((crb)&((1<<6)|(1<<5))))
-            var b = register & ((1 << 6) | (1 << 5));
-            return (b == 0);
-        }
-
-
-        internal bool TB_INMODE_CNT(byte register)
-        {
-            // #define M6526_TB_INMODE_CNT(crb)    ((1<<5)==((crb)&((1<<6)|(1<<5))))
-            var a = (1 << 5);
-            var b = register & ((1 << 6) | (1 << 5));
-            return (a == b);
-        }
-
-        internal bool TB_INMODE_TA(byte register)
-        {
-            // #define M6526_TB_INMODE_TA(crb)     ((1<<6)==((crb)&((1<<6)|(1<<5))))
-            var a = (1 << 6);
-            var b = register & ((1 << 6) | (1 << 5));
-            return (a == b);
-        }
-
-
-        internal bool TB_INMODE_TACNT(byte register)
-        {
-            // #define M6526_TB_INMODE_TACNT(crb)  (((1<<6)|(1<<5))==((crb)&((1<<6)|(1<<5))))
-            var a = (1 << 6) | (1 << 5);
-            var b = register & ((1 << 6) | (1 << 5));
-            return (a == b);
-        }
-
-
-        internal bool TB_ALARM_ALARM(byte register)
-        {
-            // #define M6526_TB_ALARM_ALARM(crb)   (0!=((crb)&(1<<7)))
-            var b = register & (1 << 7);
-            return (b != 0);
-        }
-        #endregion Specific for TimerB
-
-
-
-
-
-        internal void pip_set(ushort offset, ushort pos)
-        {
-            int calc = (int)(offset + pos);
-            pip |= (uint)1 << calc;
-        }
-        internal void pip_clr(ushort offset, ushort pos)
-        {
-            int calc = (int)(offset + pos);
-            // Clear ONLY bit `calc`. NOTE the parentheses: `~(uint)1 << calc` would bind as
-            // `(~1) << calc` and wrongly clear bits 0..calc; we want `~(1 << calc)`.
-            pip &= ~((uint)1 << calc);
-        }
-
-        internal void pip_reset(short offset)
-        {
-            uint calc = (uint)(0xFF << offset);
-            pip &= ~calc;
-        }
-        internal bool pip_test(ushort offset, ushort pos)
-        {
-            int v = offset + pos;
-            int calc = ((int)(pip & (1 << v)));
-
-            return (calc != 0);
-
-        }
-
-
-        /*--- timer implementation ---*/
-
-        /* generic timer tick, doesn't handle counter pipeline input
-           (since this is different for timer A and B)
-           check here for the details: https://ist.uwaterloo.ca/~schepers/MJK/cia6526.html
-        */
-        internal void _m6526_tick_timer()
-        {
-
-            /* decrement counter? */
-            if (pip_test(PIP_TIMER_COUNT, 0))
+            // The toggle output goes high when the timer is started.
+            if ((value & Start) != 0 && (_control & Start) == 0)
             {
-                counter--;
+                ToggleLevel = true;
+            }
+            _control = value;
+            _countClocks = countClocks;
+            _running = (value & Start) != 0;
+            _loadAsked = (value & ForceLoad) != 0;
+        }
+
+        /// <summary>Writes the low byte of the latch.</summary>
+        /// <param name="value">Value written.</param>
+        internal void WriteLow(byte value)
+        {
+            Latch = (ushort)((Latch & 0xFF00) | value);
+            if (_loadNow)
+            {
+                Counter = (ushort)((Counter & 0xFF00) | value);
+            }
+        }
+
+        /// <summary>Writes the high byte of the latch. A stopped timer is loaded with it.</summary>
+        /// <param name="value">Value written.</param>
+        internal void WriteHigh(byte value)
+        {
+            Latch = (ushort)((Latch & 0x00FF) | (value << 8));
+            if (_loadNow || !_running)
+            {
+                Counter = Latch;
+            }
+        }
+
+        /// <summary>Asks for one count on the next clock, when the timer counts something else than clocks.</summary>
+        internal void Step()
+        {
+            _step = _running;
+        }
+
+        /// <summary>Runs one clock.</summary>
+        internal void Clock()
+        {
+            // The common case: running freely, nothing under way.
+            if (_countNow && _countNext && _running && Counter > 1 && !_loadAsked && !_loadNext && !_loadNow
+                && !_step && _countClocks)
+            {
+                Counter--;
+                Underflow = false;
+                _oneShotNow = _oneShotNext;
+                _oneShotNext = (_control & OneShot) != 0;
+                return;
             }
 
-            /* timer undeflow? */
-            t_out = (0 == counter) && pip_test(PIP_TIMER_COUNT, 1);
-            if (t_out)
+            if (_countNow && Counter != 0)
             {
-                t_bit = !t_bit;
-                /* reset started flag if in one-shot mode */
-                if (RUNMODE_ONESHOT(cr) || pip_test(PIP_TIMER_ONESHOT, 0))
+                Counter--;
+            }
+
+            _countNow = _countNext || (_step && _running);
+            _countNext = _running && _countClocks;
+            _loadNow = _loadNext;
+            _loadNext = _loadAsked;
+            _oneShotNow = _oneShotNext;
+            _oneShotNext = (_control & OneShot) != 0;
+            _step = false;
+            _loadAsked = false;
+
+            Underflow = Counter == 0 && _countNow;
+            if (Underflow)
+            {
+                ToggleLevel = !ToggleLevel;
+                _loadNow = true;
+                if (_oneShotNow || _oneShotNext)
                 {
-                    byte calc = (1 << 0);
-                    cr &= (byte)~calc;
+                    _running = false;
+                    _countNext = false;
                 }
-
-                pip_set(PIP_TIMER_LOAD, 0);
             }
-
-            /* reload counter from latch? */
-            if (pip_test(PIP_TIMER_LOAD, 0))
+            if (_loadNow)
             {
-                counter = latch;
-                pip_clr(PIP_TIMER_COUNT, 1);
+                Counter = Latch;
+                _countNow = false;
             }
         }
-
-
-        internal void _m6526_write_cr(byte data)
-        {
-
-            // Calculate if TIMER_STARTED bit (bit 0) is set in the "data"
-            var data_started = (data & 0x01) != 0;
-
-            /* if the start bit goes from 0 to 1, set the current toggle-bit-state to 1 */
-            if (!TIMER_STARTED(cr) && data_started)
-            {
-                t_bit = true;
-            }
-            cr = data;
-        }
-
-
     }
-
 }

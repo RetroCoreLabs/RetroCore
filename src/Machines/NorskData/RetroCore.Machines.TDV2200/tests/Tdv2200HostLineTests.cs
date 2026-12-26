@@ -216,6 +216,8 @@ namespace RetroCore.Machines.TDV2200.Tests
         [Test]
         public void FactorySetup_TextIsShownAndKeysGoToTheHost()
         {
+            // No firmware bytes in the package: fail with the standard text when a ROM file is not installed.
+            RetroCore.Testing.TestRoms.Require(typeof(TDV2200Machine));
             TDV2200Machine machine = new TDV2200Machine();
             machine.NvramDirectoryOverride = s_nvramScratch;
             machine.Cpu.ClockSpeed = 0;
@@ -256,6 +258,8 @@ namespace RetroCore.Machines.TDV2200.Tests
         [Test]
         public void LineAttachedAfterStart_TextIsShownAndKeysGoToTheHost()
         {
+            // No firmware bytes in the package: fail with the standard text when a ROM file is not installed.
+            RetroCore.Testing.TestRoms.Require(typeof(TDV2200Machine));
             TDV2200Machine machine = new TDV2200Machine();
             machine.NvramDirectoryOverride = s_nvramScratch;
             machine.Cpu.ClockSpeed = 0;
@@ -411,6 +415,8 @@ namespace RetroCore.Machines.TDV2200.Tests
         [Test]
         public void KeysGoToTheHost_WhenTheLineIsAttachedTheWayTheHostsDoIt()
         {
+            // No firmware bytes in the package: fail with the standard text when a ROM file is not installed.
+            RetroCore.Testing.TestRoms.Require(typeof(TDV2200Machine));
             TDV2200Machine machine = new TDV2200Machine();
             machine.NvramDirectoryOverride = s_nvramScratch;
             machine.Cpu.ClockSpeed = 0;
@@ -520,6 +526,8 @@ namespace RetroCore.Machines.TDV2200.Tests
 
         private static TDV2200Machine BootedOnline(out IMachineConsole line)
         {
+            // No firmware bytes in the package: fail with the standard text when a ROM file is not installed.
+            RetroCore.Testing.TestRoms.Require(typeof(TDV2200Machine));
             TDV2200Machine machine = new TDV2200Machine();
             machine.NvramDirectoryOverride = s_nvramScratch;
             machine.Cpu.ClockSpeed = 0;

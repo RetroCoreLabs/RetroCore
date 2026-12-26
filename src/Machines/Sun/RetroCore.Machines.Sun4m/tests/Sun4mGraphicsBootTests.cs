@@ -50,10 +50,10 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void SS5_OpenBIOSBootsToGraphics_FramebufferWritten()
         {
-            // Resolve via the same MyDocuments root the parameterless ctor uses.
+            // Resolve via the same data folder the parameterless ctor uses.
             string root = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "Sun4m");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "Sun4m");
 
             string promDir = Path.Combine(root, "Roms");
             string fcodeDir = Path.Combine(root, "Fcode");

@@ -6,7 +6,6 @@
 //
 
 using System.Collections.Generic;
-using RetroCore.Machines.Accp.Rom;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.Accp.Tests
@@ -116,7 +115,7 @@ namespace RetroCore.Machines.Accp.Tests
         /// </returns>
         private static List<AconWrite> SweepAconWrites()
         {
-            byte[] rom = AccpRom.Octo;
+            byte[] rom = AccpTestRoms.Octo;
             List<AconWrite> found = new List<AconWrite>();
 
             for (int a = 0; a + 8 <= rom.Length; a++)
@@ -268,7 +267,7 @@ namespace RetroCore.Machines.Accp.Tests
         [Test]
         public void AddressPhase_WritesThePortThroughA0_NotAbsolute()
         {
-            byte[] rom = AccpRom.Octo;
+            byte[] rom = AccpTestRoms.Octo;
 
             Assert.Multiple(() =>
             {

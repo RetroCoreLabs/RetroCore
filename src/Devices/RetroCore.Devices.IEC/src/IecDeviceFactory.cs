@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 
 using RetroCore.Abstractions.Iec;
 using RetroCore.Buses.IEC;
@@ -28,7 +29,8 @@ namespace RetroCore.Devices.IEC
         /// <summary>
         /// The 32 KB genuine 1571 ROM for the <c>lle1571</c> kind. When <c>null</c>
         /// the factory auto-resolves it from the drive media folder
-        /// (<see cref="Lle1571Drive.ResolveDefaultRom"/>).
+        /// (<see cref="Lle1571Drive.ResolveDefaultRom"/>), and refuses to build the drive
+        /// when no good ROM file is there.
         /// </summary>
         public byte[]? RomBytes { get; set; }
 
@@ -139,6 +141,11 @@ namespace RetroCore.Devices.IEC
         /// <returns>The constructed device, ready to add to an <see cref="IECBus"/>.</returns>
         /// <exception cref="ArgumentException">Thrown when <paramref name="kindId"/> is not a known kind.</exception>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="deviceNumber"/> is outside the kind's valid address range.</exception>
+        /// <exception cref="FileNotFoundException">
+        /// Thrown for <c>lle1571</c> when no ROM bytes were handed in and no good ROM file is in the
+        /// drive's ROM folder. The message names the folder and the file names
+        /// (<see cref="Lle1571Drive.DescribeMissingRom"/>).
+        /// </exception>
         public static IECDevice Create(string kindId, int deviceNumber, IecDeviceOptions options)
         {
             if (!TryGetKind(kindId, out IecDeviceKindInfo? kind) || kind == null)
@@ -182,6 +189,25 @@ namespace RetroCore.Devices.IEC
                     // device number still gets a real ROM (the parameterless drive
                     // constructor only auto-resolves for device #8).
                     byte[]? rom = opts.RomBytes ?? Lle1571Drive.ResolveDefaultRom();
+
+                    // This drive IS its ROM: the 6502 on the drive board runs it. With no ROM
+                    // the board would run on all-zero bytes and answer nothing on the bus, and
+                    // the user would see a drive that is "there" and never works. So no drive
+                    // is built without a good ROM: the caller gets an error that names the
+                    // folder and the file names. (The drive class itself still builds on a
+                    // placeholder when handed null; its wiring tests use that on purpose.)
+                    if (rom == null)
+                    {
+                        throw new FileNotFoundException(Lle1571Drive.DescribeMissingRom());
+                    }
+                    if (rom.Length != Lle1571Drive.RomImageSize)
+                    {
+                        throw new ArgumentException(
+                            "The ROM handed in for the " + Lle1571Drive.DriveDisplayName + " is "
+                            + rom.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + " bytes; a 1571 ROM is "
+                            + Lle1571Drive.RomImageSize.ToString(System.Globalization.CultureInfo.InvariantCulture) + " bytes.",
+                            nameof(options));
+                    }
                     return new Lle1571Drive(rom, deviceNumber);
                 }
 

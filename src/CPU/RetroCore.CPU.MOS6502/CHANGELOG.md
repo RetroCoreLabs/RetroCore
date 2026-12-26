@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- The undocumented read-modify-write opcodes (SLO, RLA, SRE, RRA, DCP, ISC) write the value they read
+  back before the new one, as ASL and INC do (2026-12-26).
+- Two devices holding the IRQ line at once: with a bus clock attached the line is looked at in each
+  clock, so an interrupt is no longer lost when one device lets go while the other still holds it
+  (2026-12-26).
 - Reported cycle counts now match the chip for every opcode (2026-11-01). LDA / LDX / LDY,
   AND / ORA / EOR, CMP, ADC and SBC each added one cycle on top of a table that already held the
   full count, so every one of them ran one cycle long (LDA #imm took 3); the undocumented
@@ -25,6 +30,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- Bus clock (`CpuMOS6502.BusClock.cs`, 2026-12-26): a machine can attach a callback that runs before
+  every bus access, so its chips move on clock by clock inside an instruction. RDY then stops the CPU
+  in read clocks only, and IRQ and NMI are looked at in the last clock but one, with the special cases
+  of CLI, SEI and taken branches. NMOS only. Machines that do not attach one run as before.
+- `CpuMOS6502.AneConstant`: the constant in the undocumented ANE, which differs from chip to chip.
 - Package scaffolded from `src\eng\_template`. Project references wired to `RetroCore.Abstractions`, `RetroCore.Common`, `RetroCore.CPU.Base`, and `RetroCore.Debugger.Abstractions`.
 - `CpuLevel6502` enum — `NMOS` + `CMOS_65C02` (WDC 65C816 reserved for a later revision).
 - `CpuState6502` — mutable struct with public fields for A / X / Y (byte), SP (byte), PC (ushort), individual N / V / B / D / I / Z / C flags (Musashi-style), `CpuLevel` and `stopMode`. No heap references.

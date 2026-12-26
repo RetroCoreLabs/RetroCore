@@ -17,7 +17,7 @@ using RetroCore.Chips.Base;
  *
  * Address 0x00 — Processor port data direction register.
  *     Bit #x: 0 = bit #x is input (read only); 1 = bit #x is output (read/write).
- *     Default: $2F (%00101111).
+ *     0 after a reset; the KERNAL sets $2F (%00101111).
  *
  * Address 0x01 — Processor port.
  *     Bits #0-#2: bank control for $A000-$BFFF, $D000-$DFFF and $E000-$FFFF:
@@ -26,10 +26,10 @@ using RetroCore.Chips.Base;
  *         CHAREN (bit 2): 0 = Character ROM, 1 = I/O at $D000-$DFFF.
  *     Bit #3: Datasette output signal level.
  *     Bit #4: Datasette button status (input): 0 = a button is pressed, 1 = none.
- *     Bit #5: Datasette motor control: 0 = on, 1 = off.
+ *     Bit #5: Datasette motor control: 0 = on, 1 = off. Reads 0 when set to input.
  *     Bits #6-#7: unused. When set to input they "float": a written 1 decays back
  *                 to 0 after roughly 350 ms (see the falloff note below).
- *     Default: $37 (%00110111).
+ *     0 after a reset; the KERNAL sets $37 (%00110111).
  *
  * Ref:
  *     https://sta.c64.org/cbm64mem.html
@@ -71,15 +71,19 @@ namespace RetroCore.Chips.MOS.MMU.MOS6510
 
         // External input pins.
         bool _cassetteButtonPressed;   // drives bit 4 low when true
+        bool _pin6Connected;           // false: bit 6 floats (C64)
+        bool _pin6High;                // level of a connected bit 6
 
         // Unused-bit (6/7) capacitor falloff state, advanced by Tick().
         ulong _cycle;
-        bool _bit6Charged, _bit7Charged;       // currently reading 1
-        ulong _bit6FallOffAt, _bit7FallOffAt;  // cycle at which the charge decays to 0
+        bool _bit3Charged, _bit6Charged, _bit7Charged;         // currently reading 1
+        ulong _bit3FallOffAt, _bit6FallOffAt, _bit7FallOffAt;  // cycle at which the charge decays to 0
 
-        // Power-on defaults (published values).
-        const byte DefaultDdr = 0x2F;   // %00101111
-        const byte DefaultData = 0x37;  // %00110111
+        // Both registers are 0 after a reset, so all pins are inputs and the pull-ups of the board
+        // select the ROMs (the initvalue program of the C64 test programs reads $00/$17 before the
+        // KERNAL writes $2F and $37).
+        const byte ResetDdr = 0x00;
+        const byte ResetData = 0x00;
 
         // $01 bits 6 and 7 fall-off time. The datasette-era 6510 floats these for
         // roughly 350 ms; at ~1 MHz that is ~350000 cycles. A generous value keeps
@@ -93,6 +97,12 @@ namespace RetroCore.Chips.MOS.MMU.MOS6510
         /// PLA bank control from <see cref="PortOutput"/>.
         /// </summary>
         public event CpuPortOutputChanged? OnPortOutputChanged;
+
+        /// <summary>
+        /// Raised on every write to $00 or $01. The CPU signals a write on the bus as well, but keeps
+        /// the value to itself, so the memory at that address stores whatever else is on the data bus.
+        /// </summary>
+        public event CpuPortWritten? OnPortWritten;
 
         private uint _startAddress;
         private uint _endAddress;
@@ -158,6 +168,17 @@ namespace RetroCore.Chips.MOS.MMU.MOS6510
             _cassetteButtonPressed = pressed;
         }
 
+        /// <summary>
+        /// Connects bit 6 to a line on the board, so that it no longer floats. The C64 leaves the pin
+        /// open; the C128 has the CAPS LOCK (ASCII/DIN) key on it, 0 = key down.
+        /// </summary>
+        /// <param name="high">Level of the line.</param>
+        public void SetPin6(bool high)
+        {
+            _pin6Connected = true;
+            _pin6High = high;
+        }
+
         /// <inheritdoc/>
         public override void Tick()
         {
@@ -179,6 +200,7 @@ namespace RetroCore.Chips.MOS.MMU.MOS6510
         public void WriteByte(uint address, byte value)
         {
             uint reg = (address - _startAddress) & 0x01;
+            OnPortWritten?.Invoke((int)reg);
             if (reg == 0x00)
             {
                 // Switching an unused bit from output to input restarts its falloff
@@ -205,11 +227,13 @@ namespace RetroCore.Chips.MOS.MMU.MOS6510
         /// <inheritdoc/>
         public override void Reset()
         {
-            _ddr = DefaultDdr;
-            _data = DefaultData;
+            _ddr = ResetDdr;
+            _data = ResetData;
             _cycle = 0;
+            _bit3Charged = false;
             _bit6Charged = false;
             _bit7Charged = false;
+            _bit3FallOffAt = 0;
             _bit6FallOffAt = 0;
             _bit7FallOffAt = 0;
             RecomputeOutput();
@@ -234,7 +258,7 @@ namespace RetroCore.Chips.MOS.MMU.MOS6510
 
         /// <summary>
         /// Compute the input-pin levels for bits where the DDR selects input. Pulled
-        /// high by default, with bit 4 reflecting the datasette button and bits 6/7
+        /// high by default, with bit 4 reflecting the datasette button, bit 5 low and bits 3/6/7
         /// reflecting the capacitor falloff state.
         /// </summary>
         private byte ReadInputPins(bool peek)
@@ -248,15 +272,22 @@ namespace RetroCore.Chips.MOS.MMU.MOS6510
                 pin &= 0xEF;
             }
 
+            // Bit 5 - datasette motor: the motor transistor on the board pulls the pin low, so it reads
+            // 0 as an input (the cpuport program of the C64 test suite states and checks this).
+            pin &= 0xDF;
+
             // Bits 6/7 — floating unused inputs decay to 0 after the falloff window.
             if (!peek)
             {
+                if (_bit3Charged && _cycle >= _bit3FallOffAt) _bit3Charged = false;
                 if (_bit6Charged && _cycle >= _bit6FallOffAt) _bit6Charged = false;
                 if (_bit7Charged && _cycle >= _bit7FallOffAt) _bit7Charged = false;
             }
+            bool b3 = _bit3Charged && (peek ? _cycle < _bit3FallOffAt : true);
             bool b6 = _bit6Charged && (peek ? _cycle < _bit6FallOffAt : true);
             bool b7 = _bit7Charged && (peek ? _cycle < _bit7FallOffAt : true);
-            if (!b6) pin &= 0xBF;   // clear bit 6
+            if (!b3) pin &= 0xF7;   // clear bit 3
+            if (_pin6Connected ? !_pin6High : !b6) pin &= 0xBF;   // clear bit 6
             if (!b7) pin &= 0x7F;   // clear bit 7
 
             return pin;
@@ -264,6 +295,13 @@ namespace RetroCore.Chips.MOS.MMU.MOS6510
 
         private void ChargeUnusedBitsOnDirectionChange(byte newDdr)
         {
+            // Bit 3 (datasette write line) has no pull-up either, so it keeps the driven value the same
+            // way (cpuport program). How long it lasts is not measured; it gets the time of bits 6 and 7.
+            if ((_ddr & 0x08) != 0 && ((_ddr ^ newDdr) & 0x08) != 0)
+            {
+                _bit3Charged = (_data & 0x08) != 0;
+                _bit3FallOffAt = _cycle + UnusedBitFallOffCycles;
+            }
             // Bit 6: output -> input transition restarts the falloff with the driven value.
             if ((_ddr & 0x40) != 0 && ((_ddr ^ newDdr) & 0x40) != 0)
             {
@@ -281,6 +319,11 @@ namespace RetroCore.Chips.MOS.MMU.MOS6510
         private void ChargeUnusedBitsOnDataWrite(byte newData)
         {
             // Writing an unused bit configured as output (re)charges its capacitor.
+            if ((_ddr & 0x08) != 0)
+            {
+                _bit3Charged = (newData & 0x08) != 0;
+                _bit3FallOffAt = _cycle + UnusedBitFallOffCycles;
+            }
             if ((_ddr & 0x40) != 0)
             {
                 _bit6Charged = (newData & 0x40) != 0;

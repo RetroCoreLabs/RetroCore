@@ -15,9 +15,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
     {
         internal Port pa;
         internal Port pb;
-        internal m6526_timer ta;
-        internal m6526_timer tb;
-        internal m6526_int intr;
+        internal CiaTimer ta;
+        internal CiaTimer tb;
+        internal CiaInterrupt intr;
         internal TimeOfDay tod;
         internal Serial serial;
 
@@ -29,8 +29,8 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             ta = new();
             tb = new();
             intr = new();
-            tod = new();
-            serial = new();
+            tod = new(intr);
+            serial = new(intr);
 
         }
     }

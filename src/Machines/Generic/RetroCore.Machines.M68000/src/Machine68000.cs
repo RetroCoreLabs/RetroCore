@@ -18,7 +18,6 @@ using RetroCore.CPU.Base;
 using RetroCore.CPU.MC68K;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Console;
-using RetroCore.Machines.M68000.Rom;
 using RetroCore.SystemBus;
 
 namespace RetroCore.Machines.M68000
@@ -30,7 +29,10 @@ namespace RetroCore.Machines.M68000
     /// Minimal hardware:
     /// - 16 MB RAM at $000000-$FFFFFF (the entire 24-bit address space)
     /// - Polled UART at $20-$23 (<see cref="Generic68000Serial"/>) shadowing RAM
-    /// - Embedded Tiny BASIC ROM image copied into RAM at $0 on reset
+    /// - Tiny BASIC ROM image copied into RAM at $0 on reset. The image is not in the package:
+    ///   it is the file <c>tinybasic68k.bin</c> in the machine's ROMs folder, found through the
+    ///   required ROM slot <see cref="RomSlot"/>. With no good file nothing is copied, RAM stays
+    ///   empty and the slot is reported missing in <see cref="MachineBase.RomReport"/>.
     ///
     /// The CPU's reset vector lives at the start of the ROM image:
     /// SP = $deadbeef (sentinel — Tiny BASIC initialises its own stack), PC = $00000090.
@@ -66,6 +68,17 @@ namespace RetroCore.Machines.M68000
         XFactor = 1,
         YFactor = 1,
         Tags = new[] { "mc68000", "m68k", "tinybasic", "basic", "interactive" })]
+    // Firmware home: the ROMs folder under this machine's folder in the user's data folder
+    // (<data folder>/Machines/TinyBasic68k/ROMs).
+    [MediaDirectory(MachineMediaType.Firmware, "ROMs", "MC68000 Tiny BASIC v1.2 machine-code image: tinybasic68k.bin (4095 bytes)")]
+    // The Tiny BASIC image is REQUIRED and there are no bytes of it in the code. With no good file
+    // nothing is copied into RAM (it stays all zero bytes), the slot is reported missing in the ROM
+    // report, and the host tells the user which file to put where.
+    [MachineRom(RomSlot, Required = true,
+        Description = "Gordon Brandly's MC68000 Tiny BASIC v1.2 as a machine-code image (4095 bytes): copied into RAM at address 0 on reset; it starts with the reset vectors.",
+        Files = new[] { "tinybasic68k.bin" },
+        Sizes = new[] { RomSize },
+        Md5 = new[] { "71e3738c056854a56343a14b3bb98ff8" })]
     [RetroCore.Abstractions.Machines.MachineOption(Tab = RetroCore.Abstractions.Machines.MachineOptionTab.Ports, Name = "console", Default = RetroCore.Machines.Base.Console.SerialConnectionSetting.Terminal, RequiresReset = false,
         Values = RetroCore.Machines.Base.Console.SerialConnectionSetting.TerminalOrSharedValues, ValueLabels = RetroCore.Machines.Base.Console.SerialConnectionSetting.TerminalOrSharedLabels,
         ValueDescriptions = RetroCore.Machines.Base.Console.SerialConnectionSetting.TerminalOrSharedDescriptions,
@@ -74,6 +87,18 @@ namespace RetroCore.Machines.M68000
     {
         private const uint MemorySizeBytes = 16 * 1024 * 1024;
         private const uint SerialBaseAddress = 0x20;
+
+        /// <summary>ROM slot of the Tiny BASIC image (<c>tinybasic68k.bin</c>); required.</summary>
+        public const string RomSlot = "rom";
+
+        /// <summary>Size of the Tiny BASIC image, in bytes.</summary>
+        public const int RomSize = 4095;
+
+        /// <summary>
+        /// The Tiny BASIC image from the ROM lookup, copied into RAM at 0 on every reset; empty
+        /// when the slot has no good file (then nothing is copied).
+        /// </summary>
+        private readonly byte[] _romImage;
 
         private readonly SystemBus.SystemBus _bus;
         private readonly MC68KCpu _cpu;
@@ -122,7 +147,7 @@ namespace RetroCore.Machines.M68000
         }
 
         /// <summary>
-        /// Default constructor — 16 MB RAM, Tiny BASIC ROM pre-loaded, UART at $20.
+        /// Default constructor — 16 MB RAM, Tiny BASIC ROM pre-loaded from the ROMs folder, UART at $20.
         /// </summary>
         public Machine68000()
             : this(BuildComponents())
@@ -134,6 +159,12 @@ namespace RetroCore.Machines.M68000
         {
             _bus = components.bus;
             _cpu = components.cpu;
+
+            // The ROM lookup's result: the host reads it to tell the user which file is missing
+            // or wrong, and does not start the machine while the required image is missing.
+            RomSlotResult[] romReport = ResolveRomReport();
+            SetRomReport(romReport);
+            _romImage = romReport.Length > 0 && romReport[0].IsSatisfied ? romReport[0].Data : Array.Empty<byte>();
 
             _serial = new Generic68000Serial(SerialBaseAddress, "Generic68000-UART");
             _bus.AttachMemoryDevice(_serial);
@@ -300,9 +331,42 @@ namespace RetroCore.Machines.M68000
             return (bus, cpu);
         }
 
+        /// <summary>
+        /// Runs the ROM lookup for the machine and gives the report the constructor records.
+        /// </summary>
+        /// <remarks>
+        /// One thing is done on top of the plain lookup: an image picked by an override that is
+        /// larger than the machine's RAM is reported as a size mismatch, because the lookup takes
+        /// an override as it is and the image cannot be copied in. A file found by name was already
+        /// checked against the slot's size and MD5.
+        /// </remarks>
+        /// <returns>
+        /// One result: the <see cref="RomSlot"/> slot.
+        /// </returns>
+        private static RomSlotResult[] ResolveRomReport()
+        {
+            IReadOnlyList<RomSlotResult> resolved = RomManager.Resolve(typeof(Machine68000));
+            RomSlotResult[] report = new RomSlotResult[resolved.Count];
+            for (int i = 0; i < resolved.Count; i++)
+            {
+                RomSlotResult result = resolved[i];
+                if (result.IsSatisfied && (uint)result.Data.Length > MemorySizeBytes)
+                {
+                    result = new RomSlotResult(result.Slot, RomSlotState.SizeMismatch, result.Required, result.Description,
+                        result.ResolvedPath, Array.Empty<byte>(), result.Md5,
+                        System.IO.Path.GetFileName(result.ResolvedPath) + " is " + result.Data.Length
+                            + " bytes; the machine's memory is " + MemorySizeBytes + " bytes");
+                }
+                report[i] = result;
+            }
+            return report;
+        }
+
+        // Copies the Tiny BASIC image into RAM at 0. With no good file in the ROM slot the image
+        // is empty and nothing is copied: there is deliberately NO built-in image to use instead.
         private void LoadRomIntoRam()
         {
-            byte[] rom = TinyBasic68kRom.Image;
+            byte[] rom = _romImage;
             for (uint i = 0; i < (uint)rom.Length; i++)
             {
                 _bus.WriteMemory(i, rom[i]);

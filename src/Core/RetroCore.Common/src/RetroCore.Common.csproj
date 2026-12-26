@@ -5,7 +5,6 @@
     <Description>Shared utilities for the RetroCoreLabs Emulation ecosystem — purpose-built static Logger for hardware/CPU/device debug logging (Opcodes/CPU/Device/Machine/Trace/Debug/Information/Warning/Error/Fatal levels, Console/Trace/Event/File/NATS destinations, address-context, partial-line writes), Numeric parsing/formatting, presentation enums.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;logging;numeric;utilities;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Common</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

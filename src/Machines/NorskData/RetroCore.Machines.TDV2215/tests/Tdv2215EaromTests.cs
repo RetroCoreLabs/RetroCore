@@ -5,7 +5,6 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-using RetroCore.Machines.TDV2215.Roms;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.TDV2215.Tests
@@ -31,9 +30,9 @@ namespace RetroCore.Machines.TDV2215.Tests
         public void FactoryTestTable_ChecksumsTheFittedRoms_To0xAA()
         {
             byte[] mem = new byte[0x10000];
-            System.Array.Copy(Tdv2215Roms.U31, 0, mem, 0x0000, 0x2000);
-            System.Array.Copy(Tdv2215Roms.U32, 0, mem, 0x2000, 0x2000);
-            System.Array.Copy(Tdv2215Roms.U33, 0, mem, 0x4000, 0x0800);
+            System.Array.Copy(Tdv2215TestRoms.U31, 0, mem, 0x0000, 0x2000);
+            System.Array.Copy(Tdv2215TestRoms.U32, 0, mem, 0x2000, 0x2000);
+            System.Array.Copy(Tdv2215TestRoms.U33, 0, mem, 0x4000, 0x0800);
 
             byte[] table = TDV2215Machine.FactoryPowerOnTestTable;
             Assert.That(table[0], Is.EqualTo(0x80));
@@ -115,8 +114,8 @@ namespace RetroCore.Machines.TDV2215.Tests
             Assert.That(machine.MemoryMap.Decode(0x5800), Is.EqualTo(TdvMemoryMap.ChipSelect.Ces5));
             Assert.That(machine.MemoryMap.Decode(0x7800), Is.EqualTo(TdvMemoryMap.ChipSelect.Cnvd));
             Assert.That(machine.MemoryMap.Decode(0x8000), Is.EqualTo(TdvMemoryMap.ChipSelect.NotInUse));
-            Assert.That(machine.Bus.ReadMemory(0x0000), Is.EqualTo(Tdv2215Roms.U31[0]));
-            Assert.That(machine.Bus.ReadMemory(0x2000), Is.EqualTo(Tdv2215Roms.U32[0]));
+            Assert.That(machine.Bus.ReadMemory(0x0000), Is.EqualTo(Tdv2215TestRoms.U31[0]));
+            Assert.That(machine.Bus.ReadMemory(0x2000), Is.EqualTo(Tdv2215TestRoms.U32[0]));
         }
     }
 }

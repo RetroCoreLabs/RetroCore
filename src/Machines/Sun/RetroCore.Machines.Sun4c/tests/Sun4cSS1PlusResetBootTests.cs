@@ -8,9 +8,11 @@
 using System;
 using System.IO;
 using System.Text;
+using RetroCore.Abstractions.Paths;
 using RetroCore.Chips.Amd;
 using RetroCore.Chips.Sun;
 using RetroCore.CPU.SPARC;
+using RetroCore.Testing;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.Sun4c.Tests
@@ -42,13 +44,7 @@ namespace RetroCore.Machines.Sun4c.Tests
         [Test]
         public void SS1Plus_FromReset_RunsWithoutEnteringErrorMode()
         {
-            string promRoot = ResolvePromRoot();
-            Sun4cMachine machine = Sun4cMachine.FromRomDirectory("ss1+", promRoot, out string loadedPath);
-            if (string.IsNullOrEmpty(loadedPath))
-            {
-                Assert.Inconclusive($"SS1+ PROM not found under {promRoot}");
-                return;
-            }
+            Sun4cMachine machine = BuildSs1PlusWithItsProm(out string loadedPath);
             machine.Reset();
 
             // The last PCs and the last traps, kept cheaply; disassembled after the run.
@@ -427,13 +423,7 @@ namespace RetroCore.Machines.Sun4c.Tests
         {
             // The test runs at about instruction 18,733,000; the complaint follows within 2,000.
             const int RunFor = 19_000_000;
-            string promRoot = ResolvePromRoot();
-            Sun4cMachine machine = Sun4cMachine.FromRomDirectory("ss1+", promRoot, out string loadedPath);
-            if (string.IsNullOrEmpty(loadedPath))
-            {
-                Assert.Inconclusive($"SS1+ PROM not found under {promRoot}");
-                return;
-            }
+            Sun4cMachine machine = BuildSs1PlusWithItsProm(out _);
             machine.Reset();
             StringBuilder ttya = new StringBuilder();
             machine.SccConsole.OnChannelATransmit += b => ttya.Append(Printable(b));
@@ -501,14 +491,23 @@ namespace RetroCore.Machines.Sun4c.Tests
         }
 
         /// <summary>
-        /// The folder whose <c>Roms</c> subfolder holds the SS1+ PROM, in the legacy tree.
+        /// Builds an SS1+ with its real PROM from the model's ROM folder in the data folder
+        /// (<c>&lt;data folder&gt;/Machines/Sun4c/ROMs</c>), where the machine itself looks.
         /// </summary>
-        private static string ResolvePromRoot()
+        /// <remarks>
+        /// The PROM is not kept in the repository. When it is not installed the test fails with
+        /// the ROM helper's text, which names the file wanted and the folder searched.
+        /// </remarks>
+        /// <param name="loadedPath">The full path of the PROM file that was loaded.</param>
+        /// <returns>The machine, not yet reset.</returns>
+        private static Sun4cMachine BuildSs1PlusWithItsProm(out string loadedPath)
         {
-            string testDir = TestContext.CurrentContext.TestDirectory;
-            // tests/bin/<Config>/net10.0 -> up 4 -> package -> up 2 -> repo root.
-            string repoRoot = Path.GetFullPath(Path.Combine(testDir, "..", "..", "..", "..", "..", ".."));
-            return Path.Combine(repoRoot, "Emulated.Machines", "Sun", "Sun4");
+            TestRoms.Require(typeof(Sun4cSS1PlusMachine));
+            string home = RetroCorePaths.GetMachineHome(typeof(Sun4cSS1PlusMachine));
+            Sun4cMachine machine = Sun4cMachine.FromRomDirectory("ss1+", home, out loadedPath);
+            Assert.That(loadedPath, Is.Not.Empty,
+                "the ROM lookup found the SS1+ PROM, but the machine's own loader did not find it under " + home);
+            return machine;
         }
     }
 }

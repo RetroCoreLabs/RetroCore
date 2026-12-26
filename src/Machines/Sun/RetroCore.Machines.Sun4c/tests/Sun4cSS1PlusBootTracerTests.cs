@@ -9,7 +9,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using RetroCore.Abstractions.Paths;
 using RetroCore.CPU.SPARC;
+using RetroCore.Testing;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.Sun4c.Tests
@@ -43,9 +45,9 @@ namespace RetroCore.Machines.Sun4c.Tests
     /// </list>
     /// <para>
     /// The test is not marked <c>[Ignore]</c> — it should always be
-    /// runnable as long as the legacy PROM file is on disk. If the file
-    /// is missing the test returns <c>Inconclusive</c> rather than
-    /// failing the CI run.
+    /// runnable as long as the SS1+ PROM is in the model's ROM folder in
+    /// the data folder. If the file is missing the test fails and the
+    /// message names the file and the folder.
     /// </para>
     /// </remarks>
     [TestFixture]
@@ -55,13 +57,24 @@ namespace RetroCore.Machines.Sun4c.Tests
         private const int HeadCount = 200;
         private const int TailCount = 200;
 
-        private static string ResolveLegacyPromDirectory()
+        /// <summary>
+        /// Builds an SS1+ with its real PROM from the model's ROM folder in the data folder
+        /// (<c>&lt;data folder&gt;/Machines/Sun4c/ROMs</c>), where the machine itself looks.
+        /// </summary>
+        /// <remarks>
+        /// The PROM is not kept in the repository. When it is not installed the test fails with
+        /// the ROM helper's text, which names the file wanted and the folder searched.
+        /// </remarks>
+        /// <param name="loadedPath">The full path of the PROM file that was loaded.</param>
+        /// <returns>The machine, not yet reset.</returns>
+        private static Sun4cMachine BuildSs1PlusWithItsProm(out string loadedPath)
         {
-            string testDir = TestContext.CurrentContext.TestDirectory;
-            string pkgRoot = Path.GetFullPath(Path.Combine(testDir, "..", "..", "..", ".."));
-            string nugetDir = Path.GetFullPath(Path.Combine(pkgRoot, ".."));
-            string repoRoot = Path.GetFullPath(Path.Combine(nugetDir, ".."));
-            return Path.Combine(repoRoot, "Emulated.Machines", "Sun", "Sun4", "ROMChips");
+            TestRoms.Require(typeof(Sun4cSS1PlusMachine));
+            string home = RetroCorePaths.GetMachineHome(typeof(Sun4cSS1PlusMachine));
+            Sun4cMachine machine = Sun4cMachine.FromRomDirectory("ss1+", home, out loadedPath);
+            Assert.That(loadedPath, Is.Not.Empty,
+                "the ROM lookup found the SS1+ PROM, but the machine's own loader did not find it under " + home);
+            return machine;
         }
 
         /// <summary>
@@ -79,20 +92,7 @@ namespace RetroCore.Machines.Sun4c.Tests
         [Test]
         public void SS1Plus_PromBoot_AdvancesPastSystemEnableWrite_M11Fix()
         {
-            string romDir = ResolveLegacyPromDirectory();
-            string parent = System.IO.Path.GetDirectoryName(romDir) ?? string.Empty;
-            string romsSubdir = System.IO.Path.Combine(parent, "Roms");
-            if (!Directory.Exists(romsSubdir))
-            {
-                Assert.Inconclusive($"PROM not in new-convention layout. Expected: {romsSubdir}\\525-1108-05_1.3_ver_4.bin. Will be satisfied by test-fixture zip.");
-                return;
-            }
-            Sun4cMachine machine = Sun4cMachine.FromRomDirectory("ss1+", parent, out string loadedPath);
-            if (string.IsNullOrEmpty(loadedPath))
-            {
-                Assert.Inconclusive("SS1+ PROM not found");
-                return;
-            }
+            Sun4cMachine machine = BuildSs1PlusWithItsProm(out _);
 
             // From the reset state (PC 0, ET 0, MMU in boot state); nothing set by hand.
             machine.Reset();
@@ -119,19 +119,7 @@ namespace RetroCore.Machines.Sun4c.Tests
         [Test]
         public void SS1Plus_PromBoot_MakesForwardProgress_DumpsTrace()
         {
-            string romDir = ResolveLegacyPromDirectory();
-            if (!Directory.Exists(romDir))
-            {
-                Assert.Inconclusive($"Legacy ROM directory not found: {romDir}");
-                return;
-            }
-
-            Sun4cMachine machine = Sun4cMachine.FromRomDirectory("ss1+", romDir, out string loadedPath);
-            if (string.IsNullOrEmpty(loadedPath))
-            {
-                Assert.Inconclusive("SS1+ PROM file not found in legacy ROM directory; cannot run trace");
-                return;
-            }
+            Sun4cMachine machine = BuildSs1PlusWithItsProm(out string loadedPath);
 
             machine.Reset();
 

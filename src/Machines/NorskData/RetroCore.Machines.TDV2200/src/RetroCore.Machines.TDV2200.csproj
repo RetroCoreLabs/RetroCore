@@ -5,16 +5,12 @@
     <Description>Tandberg TDV 2200/9 S terminal (the Norsk Data ND-320) for the RetroCore emulation framework: the Intel 8085 main board running the real 9 S firmware on the shared TDV 2200 family board, with the 4580 keyboard (layout 965313) read from its own ROM.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;tandberg;tdv2200;nd320;norsk-data;terminal;8085;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Machines.TDV2200</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
-  <ItemGroup>
-    <!-- The built-in ROM dumps (Tandberg ROM archive, folders "TDV-2200S Base Unit TDV-2200-9S" and
-         "TDV-2200S Keyboard 4580"); MD5s in the [MachineRom] slots of TDV2200Machine. -->
-    <EmbeddedResource Include="Roms\*.bin" LogicalName="RetroCore.Machines.TDV2200.Roms.%(Filename)%(Extension)" />
-  </ItemGroup>
+  <!-- No ROM dump is built into the package: every chip is a file in the machine's ROMs folder.
+       MD5s in the [MachineRom] slots of TDV2200Machine. -->
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
     <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />

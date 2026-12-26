@@ -1,0 +1,18 @@
+<Project>
+  <!-- Puts the data file helper for tests (eng/test-helpers/TestDataFiles.cs) into every test
+       project that can find the data folder: one that uses NUnit and RetroCore.Abstractions.
+       Decided from the references MSBuild has resolved, so a project gets it whether its folder
+       is named tests or not and whether the reference is its own or comes through another
+       package. The test project of RetroCore.Abstractions itself gets it too: its reference to
+       that package is a resolved reference like any other. The helper fails a test with one
+       standard text when a data file it needs is not in the user's data folder. -->
+  <Target Name="AddTestDataFiles" AfterTargets="ResolveAssemblyReferences" Condition="'$(IsTestProject)' == 'true'">
+    <ItemGroup>
+      <_TestDataFilesAbstractionsReference Include="@(ReferencePath)" Condition="'%(Filename)' == 'RetroCore.Abstractions'" />
+      <_TestDataFilesNUnitReference Include="@(ReferencePath)" Condition="'%(Filename)' == 'nunit.framework'" />
+    </ItemGroup>
+    <ItemGroup Condition="'@(_TestDataFilesAbstractionsReference)' != '' and '@(_TestDataFilesNUnitReference)' != ''">
+      <Compile Include="$(MSBuildThisFileDirectory)..\test-helpers\TestDataFiles.cs" Link="Shared\TestDataFiles.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

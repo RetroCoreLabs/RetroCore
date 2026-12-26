@@ -5,7 +5,6 @@
     <Description>The ISA plug-in cards of the PC family for the RetroCore emulation framework, shared by every PC-class machine: serial card, AST FourPort, parallel printer adapter with its printer, AdLib, IBM Game Control Adapter, NE2000, the IBM AT fixed disk and diskette adapter, a second IDE channel, the VGA display adapter and the Cirrus Logic CL-GD5428 video card.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;isa;pc;pc-at;pc-xt;expansion-card;serial;ne2000;adlib;vga;svga;cirrus;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Devices.Isa</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RetroCore.Devices.Isa.Tests" />

@@ -5,11 +5,14 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
+using System.Collections.Generic;
 using RetroCore.Chips.GeneralInstruments;
 using RetroCore.Chips.Intel.PIT;
 using RetroCore.Chips.Motorola.ACIA.MC6850;
 using RetroCore.Chips.TexasInstruments;
 using RetroCore.Chips.Zilog.SIO;
+using RetroCore.Machines.Base;
 
 namespace RetroCore.Machines.TdvFamily
 {
@@ -88,6 +91,15 @@ namespace RetroCore.Machines.TdvFamily
         /// Factory set-up memory bytes 0x50 to 0x5F.
         /// </summary>
         public readonly byte[] FactoryTestTable;
+
+        /// <summary>
+        /// The ROM lookup's result for the model's ROM slots, one entry per slot. The model sets it
+        /// when it has looked its ROMs up to build the parts (the base constructor needs the parts
+        /// before the machine exists); <see cref="TdvTerminalMachine"/> records it as the machine's
+        /// ROM report, so the host can tell the user about a missing or wrong ROM file. Empty until
+        /// set.
+        /// </summary>
+        public IReadOnlyList<RomSlotResult> RomReport = Array.Empty<RomSlotResult>();
 
         /// <summary>
         /// Collects the parts.

@@ -5,7 +5,6 @@
     <Description>Cirrus Logic video chips for the RetroCore emulation framework: the CL-GD5428 super-VGA (1993), built on the IBM VGA chip of RetroCore.Chips.Ibm, with its extension registers, unlock and chip ID, bank registers and 1 MB of display memory, the packed 256-colour and 15/16/24-bit picture modes, from the CL-GD542X Technical Reference Manual (January 1994).</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;video;vga;svga;cirrus-logic;cl-gd5428;isa;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Chips.Cirrus</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RetroCore.Chips.Cirrus.Tests" />

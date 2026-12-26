@@ -5,7 +5,6 @@
     <Description>Cli command module that wraps RetroCore.Debugger.Dap.Server — exposes dap.start / dap.stop / dap.status in any Cli-wired host's REPL. Auto-discovered by CliIntegrationBootstrap; the DAP session follows the attached machine via IMachineSession events. Named delegates only; no LINQ; no async.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>cli;dap;debugger;debug-adapter-protocol;retrocore</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Debugger.Dap.Cli</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

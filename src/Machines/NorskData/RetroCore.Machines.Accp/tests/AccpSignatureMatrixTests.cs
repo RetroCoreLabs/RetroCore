@@ -26,6 +26,17 @@ namespace RetroCore.Machines.Accp.Tests
     [TestFixture]
     public sealed class AccpSignatureMatrixTests
     {
+        /// <summary>
+        /// The machine holds no firmware bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when the EPROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(AccpMachine));
+        }
+
         private const int Budget = 40_000_000;
 
         /// <summary>

@@ -21,12 +21,7 @@ namespace RetroCore.Machines.C128.Tests
         [Test]
         public void Config3E_MapsRamAtTopOfMemory_NotKernalRom()
         {
-            C128Machine? c128 = C128TestSupport.BuildBootMachine();
-            if (c128 == null)
-            {
-                Assert.Ignore("C128 ROMs not present — skipping the $3E MMU mapping test.");
-                return;
-            }
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
 
             // After reset the default configuration maps the KERNAL ROM at $C000-$FFFF.
             byte romByte = c128.Peek(0xFFD0);
@@ -49,12 +44,7 @@ namespace RetroCore.Machines.C128.Tests
         [Test]
         public void Config3E_MapsRamAtE000_NotKernalCode()
         {
-            C128Machine? c128 = C128TestSupport.BuildBootMachine();
-            if (c128 == null)
-            {
-                Assert.Ignore("C128 ROMs not present — skipping the $3E MMU mapping test.");
-                return;
-            }
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
 
             byte romByte = c128.Peek(0xE000);
             c128.Poke(0xFF00, 0x3E);

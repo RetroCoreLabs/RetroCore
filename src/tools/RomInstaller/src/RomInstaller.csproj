@@ -9,7 +9,6 @@
     <!-- Copies ROM files from a ROM store folder into each machine's ROMs folder in the RetroCore
          data folder. Not packed. -->
     <IsPackable>false</IsPackable>
-    <IncludeSourceLink>false</IncludeSourceLink>
   </PropertyGroup>
   <ItemGroup>
     <!-- For RetroCoreHome and RetroCorePaths: the data folder is found the same way RetroCore.exe

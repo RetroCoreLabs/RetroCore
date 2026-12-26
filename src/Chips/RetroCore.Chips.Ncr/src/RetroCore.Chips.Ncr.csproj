@@ -5,7 +5,6 @@
     <Description>NCR silicon emulators for the RetroCore ecosystem. Currently ships NCR5380 (modern INcr5380Target plug-in model), NCR5380SCSI (legacy SCSIBus-driven port for Sun-3 / Mac / Sun-2 host adapters) and the NCR53C90 (ESP100) SCSI Protocol Controller.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;chip;ncr;ncr5380;ncr53c9x;esp;scsi;sun;mac;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.Ncr</RepositoryUrl>
     <!--
       NCR53C90 is a verbatim MAME-style state-machine port preserving the
       original MAME ncr53c90_device member names. All public/protected members

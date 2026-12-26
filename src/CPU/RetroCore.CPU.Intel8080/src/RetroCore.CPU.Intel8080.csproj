@@ -5,7 +5,6 @@
     <Description>Intel 8080 / 8085 CPU emulator for the RetroCoreLabs Emulation ecosystem. Inherits from CPU.Base (typed Registers, Instructionset, Disassembler fields — no casts, no generics). Supports attachable debugger, tracer, and the machine-adaptive perf harness out of the box.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;cpu;intel;8080;8085;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.CPU.Intel8080</RepositoryUrl>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>

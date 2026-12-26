@@ -302,7 +302,19 @@ namespace RetroCore.Desktop
                 _status.Text = "Device " + dev + " is not valid for " + item.Kind.DisplayName + " — valid " + FormatAddressRange(item.Kind) + ".";
                 return;
             }
-            if (_iec.AttachIecDevice(dev, item.Kind.KindId))
+            bool attached;
+            try
+            {
+                attached = _iec.AttachIecDevice(dev, item.Kind.KindId);
+            }
+            catch (System.IO.FileNotFoundException ex)
+            {
+                // The kind needs a ROM that is not installed (the genuine-ROM 1571). Nothing on
+                // the bus was changed; the message names the folder and the file names.
+                _status.Text = "Could not attach " + item.Kind.DisplayName + " at device " + dev + ". " + ex.Message;
+                return;
+            }
+            if (attached)
             {
                 _status.Text = "Attached " + item.Kind.DisplayName + " at device " + dev + ".";
                 BuildRows();

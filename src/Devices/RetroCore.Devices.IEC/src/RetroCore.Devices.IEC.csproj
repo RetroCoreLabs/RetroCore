@@ -5,7 +5,6 @@
     <Description>HLE Commodore IEC peripherals for the RetroCore ecosystem: 1541/1571/1581 disk drives serving .d64/.d71 images or a host folder (directory listing, file read, LOAD"$" program generation), and a CP/M directory reader for the C128's 1571. Built on RetroCore.Buses.IEC so a true LLE drive can later drop in beside the HLE ones.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;iec;commodore;c64;c128;vic-20;1541;1571;1581;d64;d71;cpm;disk;drive;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Devices.IEC</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

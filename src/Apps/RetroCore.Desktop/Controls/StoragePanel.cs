@@ -229,15 +229,21 @@ namespace RetroCore.Desktop.Controls
             }
             else
             {
+                // A data folder named for this run only (the environment variable RETROCORE_HOME, or
+                // --home) is said to be so, and cannot be moved from here: moving it would write the
+                // user's own pointer file, which such a run never touches.
+                string? givenBy = home.GivenBy;
                 _homeLine.Text = "Data folder: " + home.Home + (home.IsMissing
                     ? " (NOT THERE: a drive unplugged or renamed?)."
-                    : home.State == RetroFrame.Storage.HomeState.Default
-                        ? " (" + home.DefaultHome + " itself; there is no pointer file)."
-                        : " (named by the pointer file).");
+                    : givenBy != null
+                        ? " (named by " + givenBy + ", for this run only; it cannot be moved from here)."
+                        : home.State == RetroFrame.Storage.HomeState.Default
+                            ? " (" + home.DefaultHome + " itself; there is no pointer file)."
+                            : " (named by the pointer file).");
                 _pointerLine.Text = "Pointer file: " + home.DescribePointer();
                 list.AddRange(home.FolderList());
-                _newHome.IsEnabled = !home.IsMissing;
-                _move.IsEnabled = !home.IsMissing;
+                _newHome.IsEnabled = !home.IsMissing && givenBy == null;
+                _move.IsEnabled = !home.IsMissing && givenBy == null;
             }
             FillFolders(list);
             _refreshing = false;

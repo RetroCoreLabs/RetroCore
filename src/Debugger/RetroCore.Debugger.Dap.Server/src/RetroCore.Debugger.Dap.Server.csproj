@@ -5,7 +5,6 @@
     <Description>Attachable DAP (Debug Adapter Protocol) server for the RetroCoreLabs Emulation ecosystem. Composes a DapDebugSession against any MachineBase + CpuBase and exposes it over in-process, TCP, Unix socket, named pipe, and stdio transports. Implements IDebuggerHost, ICpuTracer, ICallStackTracker, IWatchpointManager, IMemoryHookProvider so attaching auto-wires every debug hook on the target machine.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;dap;debug-adapter-protocol;server;debugger;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Debugger.Dap.Server</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

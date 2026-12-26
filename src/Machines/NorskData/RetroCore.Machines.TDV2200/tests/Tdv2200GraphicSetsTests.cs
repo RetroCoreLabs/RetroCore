@@ -84,7 +84,7 @@ namespace RetroCore.Machines.TDV2200.Tests
             uint[] pixels = display.GetDisplayBuffer()!;
             Tms9927 vtc = rig.Machine.Vtc;
             int scans = vtc.ScansPerDataRow;
-            byte[] u63 = Tdv2200Roms.U63;
+            byte[] u63 = Tdv2200TestRoms.U63;
 
             for (int set = 0; set < Sets; set++)
             {

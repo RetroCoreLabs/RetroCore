@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using NUnit.Framework;
+using RetroCore.Testing;
 
 namespace RetroCore.CPU.MC68K.Tests.SingleStep
 {
@@ -14,70 +15,57 @@ namespace RetroCore.CPU.MC68K.Tests.SingleStep
     /// NUnit test fixture for MC68K single-step processor tests.
     /// Uses TomHarte ProcessorTests format JSON data.
     /// </summary>
+    /// <remarks>
+    /// <para>The data set (the SingleStepTests/680x0 project's 68000 files, about 0.2 GB) is not
+    /// kept in the source code. It is read from <c>&lt;data folder&gt;/TestData/SingleStep68000</c>
+    /// in the RetroCore data folder: the folder the environment variable <c>RETROCORE_HOME</c>
+    /// names, else the user's own RetroCore data folder (see <see cref="TestDataFiles"/>). A file
+    /// that is not there is fetched once, on the first run of the test that needs it, by
+    /// <see cref="TestDataDownloader"/>.</para>
+    /// <para>The whole fixture is marked <c>[Explicit]</c>, so a plain <c>dotnet test</c> neither
+    /// runs it nor fetches anything. A file that is not there and cannot be fetched FAILS the
+    /// test with a text that names the folder and the file; a test is never skipped for a
+    /// missing file.</para>
+    /// </remarks>
     [TestFixture]
     [Timeout(600000)]
+    [Explicit("Needs the SingleStepTests 68000 data set: one packed JSON file per instruction, about 0.2 GB in all. Each file is fetched "
+        + "on its first run into TestData/SingleStep68000 in the RetroCore data folder. Ask for these tests by name.")]
     public class SingleStepTests
     {
+        /// <summary>
+        /// The folder name of this data set under <c>TestData</c> in the RetroCore data folder
+        /// (<c>&lt;data folder&gt;/TestData/SingleStep68000/*.json.gz</c>).
+        /// </summary>
+        internal const string TestDataArea = "SingleStep68000";
+
         private SingleStepTestRunner _runner = null!;
-        private string _testDataPath = "";
 
         [OneTimeSetUp]
         public void Setup()
         {
             _runner = new SingleStepTestRunner();
-
-            // Resolve test data path relative to the mapping JSON file
-            string mappingPath = Path.Combine(TestContext.CurrentContext.TestDirectory,
-                "SingleStep", "instruction-test-mapping.json");
-
-            if (File.Exists(mappingPath))
-            {
-                string json = File.ReadAllText(mappingPath);
-                using (JsonDocument doc = JsonDocument.Parse(json))
-                {
-                    string? relativePath = doc.RootElement.GetProperty("testDataRelativePath").GetString();
-                    if (relativePath != null)
-                    {
-                        string? dir = Path.GetDirectoryName(mappingPath);
-                        if (dir != null)
-                        {
-                            _testDataPath = Path.GetFullPath(Path.Combine(dir, relativePath));
-                        }
-                    }
-                }
-            }
-
-            // Fallback: try known absolute path
-            if (string.IsNullOrEmpty(_testDataPath) || !Directory.Exists(_testDataPath))
-            {
-                _testDataPath = @"F:\AI-DEV\RetroCore\Emulated.Tests\test_data\68000\v1";
-            }
-
-            if (!Directory.Exists(_testDataPath))
-            {
-                Directory.CreateDirectory(_testDataPath);
-            }
+            // The data folder is not looked for or made here: each test asks for the one file
+            // it needs (RunTestFile), and the folder is made when the first file is fetched.
         }
 
-        private string GetTestFilePath(string fileName)
+        /// <summary>
+        /// Gives the full path of one data file, fetching it once when it is not there. Fails
+        /// the test, with a text that names the folder, the file and the address, when it is
+        /// not there and cannot be fetched.
+        /// </summary>
+        /// <param name="fileName">The file's name, for example "NOP.json.gz".</param>
+        /// <returns>The full path of the file, which is there.</returns>
+        private static string GetTestFilePath(string fileName)
         {
-            return Path.Combine(_testDataPath, fileName);
+            return TestDataFiles.RequireOrFetch(TestDataArea, fileName, TestDataDownloader.AddressOf(fileName),
+                target => TestDataDownloader.Fetch(target));
         }
 
         private void RunTestFile(string fileName)
         {
+            // Fetched on the first run when missing. FAILS (never skips) when that does not work.
             string path = GetTestFilePath(fileName);
-
-            // Auto-download if missing — SKIP if download also fails
-            if (!File.Exists(path))
-            {
-                bool downloaded = TestDataDownloader.EnsureTestData(path);
-                if (!downloaded)
-                {
-                    Assert.Ignore($"Test data file not available: {path}");
-                    return;
-                }
-            }
 
             TestResults results = _runner.RunFile(path, silent: false);
 
@@ -666,8 +654,6 @@ namespace RetroCore.CPU.MC68K.Tests.SingleStep
         public void Test_SingleByIndex(string file, int index)
         {
             string path = GetTestFilePath(file);
-            if (!File.Exists(path))
-                Assert.Ignore($"Test data file not found: {path}");
 
             bool passed = _runner.RunSingle(path, index);
             Assert.That(passed, Is.True, $"Test {file}[{index}] failed");
@@ -679,8 +665,6 @@ namespace RetroCore.CPU.MC68K.Tests.SingleStep
         public void Test_Range(string file, int start, int end)
         {
             string path = GetTestFilePath(file);
-            if (!File.Exists(path))
-                Assert.Ignore($"Test data file not found: {path}");
 
             TestResults results = _runner.RunRange(path, start, end);
             Assert.That(results.Failed, Is.EqualTo(0),
@@ -690,7 +674,9 @@ namespace RetroCore.CPU.MC68K.Tests.SingleStep
         [Test, Explicit("Scan all available test data files")]
         public void Test_All_Available()
         {
-            string[] files = Directory.GetFiles(_testDataPath, "*.json.gz");
+            // Every file that is in the folder now; nothing is fetched here. Fails, with the
+            // folder's name, when the folder is not there or holds no such file.
+            string[] files = TestDataFiles.RequireFiles(TestDataArea, "*.json.gz");
             int totalPassed = 0;
             int totalFailed = 0;
             int totalSkipped = 0;

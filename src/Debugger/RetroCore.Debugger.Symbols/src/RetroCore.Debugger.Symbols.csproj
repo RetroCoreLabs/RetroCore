@@ -5,7 +5,6 @@
     <Description>Symbol-table readers (PCC stabs, a.out, nd100-ld linker map, VICE labels) and the default ISymbolProvider implementation for the RetroCoreLabs Emulation ecosystem. Auto-detects format by extension + magic bytes and dispatches to the right reader. The ISymbolProvider interface lives in RetroCore.Debugger.Abstractions; this package is opt-in for machines and tools that want real symbol-resolution behind the interface.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;debugger;symbols;stabs;aout;vice-labels;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Debugger.Symbols</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

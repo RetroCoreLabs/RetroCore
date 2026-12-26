@@ -23,8 +23,8 @@ namespace RetroCore.Machines.BBCMicro.Tests
     public class BbcResetFloppyTests
     {
         private static string ExilePath() => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            "RetroCore", "Machines", "BBCMicro", "Media", "Disks", "Disc040-ExileR.ssd");
+            RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+            "Machines", "BBCMicro", "Media", "Disks", "Disc040-ExileR.ssd");
 
         private static bool TryBootWithDisc(out BBCMicroMachine m)
         {

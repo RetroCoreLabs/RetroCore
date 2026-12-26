@@ -114,14 +114,14 @@ namespace RetroCore.Chips.MOS.Sound.SID
 
         /// <summary>
         /// Side-effect-free register read for the debugger / CLI chip browser.
-        /// SID register reads have no side effects, so this mirrors
-        /// <see cref="ReadByte"/>.
+        /// A write-only register shows the value stored in it; a real read
+        /// (<see cref="ReadByte"/>) gives the last byte on the chip's data lines instead.
         /// </summary>
         /// <param name="address">Full bus address.</param>
         /// <returns>The stored register value.</returns>
         public byte PeekByte(uint address)
         {
-            return _engine.ReadByte((int)((address - _startAddress) & 0x1F));
+            return _engine.PeekByte((int)((address - _startAddress) & 0x1F));
         }
 
         // ── ChipBase ──

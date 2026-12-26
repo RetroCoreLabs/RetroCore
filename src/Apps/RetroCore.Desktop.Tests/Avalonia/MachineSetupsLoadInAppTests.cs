@@ -49,7 +49,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
         [AvaloniaTest]
         public void Load_KeepsTheWindowOpen_AndRestartsNothing()
         {
-            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreSetupsInApp");
+            // The terminal must run its firmware here, so the root gets its ROM files.
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.CreateWithRoms("RetroCoreSetupsInApp", typeof(RetroCore.Machines.TDV2215.TDV2215Machine));
             MainWindow window = Start(out MachineConfigKey key, out Flag programClosed);
             try
             {
@@ -79,7 +80,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
         [AvaloniaTest]
         public void SaveAfterLoad_PutsTheSetupInUse_AndRestarts()
         {
-            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreSetupsInApp");
+            // The terminal must run its firmware here, so the root gets its ROM files.
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.CreateWithRoms("RetroCoreSetupsInApp", typeof(RetroCore.Machines.TDV2215.TDV2215Machine));
             MainWindow window = Start(out MachineConfigKey key, out Flag programClosed);
             try
             {
@@ -107,7 +109,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
         [AvaloniaTest]
         public void CancelAfterLoad_LeavesEverythingAsItWas()
         {
-            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreSetupsInApp");
+            // The terminal must run its firmware here, so the root gets its ROM files.
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.CreateWithRoms("RetroCoreSetupsInApp", typeof(RetroCore.Machines.TDV2215.TDV2215Machine));
             MainWindow window = Start(out MachineConfigKey key, out Flag programClosed);
             try
             {
@@ -135,7 +138,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
         [AvaloniaTest]
         public void SaveAfterLoadingTheSameSettings_DoesNotRestart()
         {
-            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreSetupsInApp");
+            // The terminal must run its firmware here, so the root gets its ROM files.
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.CreateWithRoms("RetroCoreSetupsInApp", typeof(RetroCore.Machines.TDV2215.TDV2215Machine));
             MainWindow window = Start(out MachineConfigKey key, out Flag programClosed);
             try
             {
@@ -163,7 +167,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
         [AvaloniaTest]
         public void ShowSetup_FillsEveryPage()
         {
-            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreSetupsInApp");
+            // The terminal must run its firmware here, so the root gets its ROM files.
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.CreateWithRoms("RetroCoreSetupsInApp", typeof(RetroCore.Machines.TDV2215.TDV2215Machine));
             PcAt386Machine machine = new PcAt386Machine();
             MachineConfigWindow? window = null;
             try
@@ -212,7 +217,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
         [AvaloniaTest]
         public void ShowSetup_FillsTheControllersPage()
         {
-            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreSetupsInApp");
+            // The terminal must run its firmware here, so the root gets its ROM files.
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.CreateWithRoms("RetroCoreSetupsInApp", typeof(RetroCore.Machines.TDV2215.TDV2215Machine));
             RetroCore.Machines.C64.C64Machine machine = new RetroCore.Machines.C64.C64Machine();
             MachineConfigWindow window = new MachineConfigWindow(typeof(RetroCore.Machines.C64.C64Machine), new Dictionary<string, string>(), "Commodore 64", values => { });
             try
@@ -240,7 +246,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
         [AvaloniaTest]
         public void SaveAndReboot_OnAPoweredOffMachine_PowersItOn()
         {
-            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreSetupsInApp");
+            // The terminal must run its firmware here, so the root gets its ROM files.
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.CreateWithRoms("RetroCoreSetupsInApp", typeof(RetroCore.Machines.TDV2215.TDV2215Machine));
             MainWindow window = Start(out MachineConfigKey key, out Flag programClosed);
             try
             {

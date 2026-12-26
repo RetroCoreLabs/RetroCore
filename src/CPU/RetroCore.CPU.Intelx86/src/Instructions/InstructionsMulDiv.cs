@@ -556,7 +556,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         // the host divide gives the same quotient and remainder as the loop.
         //
         // Measured against the hardware-captured SingleStepTests sets
-        // (tests/SingleStep/data in this package):
+        // (TestData/Moo80286 and TestData/Moo80386 in the RetroCore data folder):
         //   * 80386 (386EX, F6.6 + F7.6, 4832 successful DIVs): ALL six flags
         //     are the flags of SUB P, d - 0 mismatches.
         //   * 80286 (F6.6 + F7.6, 4785 successful DIVs): CF = OF = the borrow

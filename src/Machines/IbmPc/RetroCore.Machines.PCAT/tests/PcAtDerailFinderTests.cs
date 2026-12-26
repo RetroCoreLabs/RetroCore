@@ -489,15 +489,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test, Explicit]
         public void Sweep_386_real_bioses()
         {
-            string[] floppyCandidates =
-            {
-                @"E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests\Intel\FDC\TestData\pcdos330.img",
-                @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\Media\Disks\pcdos330.img",
-            };
-            string? img = null;
-            for (int i = 0; i < floppyCandidates.Length; i++)
-                if (File.Exists(floppyCandidates[i])) { img = floppyCandidates[i]; break; }
-            if (img == null) Assert.Ignore("pcdos330.img not found.");
+            string img = PcDosFloppy.RequirePath();
             byte[] floppy = File.ReadAllBytes(img!);
 
             string lib = @"C:\Utils\86Box-Windows-64\roms\machines";
@@ -566,14 +558,7 @@ namespace RetroCore.Machines.PCAT.Tests
             string rom = @"C:\Utils\86Box-Windows-64\roms\machines\dtk386\3cto001.bin";
             if (!File.Exists(rom)) Assert.Ignore("DTK386 ROM missing: " + rom);
 
-            string[] floppyCandidates =
-            {
-                @"E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests\Intel\FDC\TestData\pcdos330.img",
-                @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\Media\Disks\pcdos330.img",
-            };
-            byte[]? floppy = null;
-            for (int i = 0; i < floppyCandidates.Length; i++)
-                if (File.Exists(floppyCandidates[i])) { floppy = File.ReadAllBytes(floppyCandidates[i]); break; }
+            byte[] floppy = File.ReadAllBytes(PcDosFloppy.RequirePath());
 
             PcAt386Machine machine = PcAtTestBios.New386(rom);
 
@@ -597,7 +582,7 @@ namespace RetroCore.Machines.PCAT.Tests
                 log.AppendLine($"| POST={lastPost:X2}");
             };
 
-            if (floppy != null) machine.MountFloppy(0, floppy, "pcdos330.img");
+            machine.MountFloppy(0, floppy, "pcdos330.img");
             machine.Reset();
             const long maxInstr = 2_000_000;
             while (instr < maxInstr)

@@ -5,7 +5,6 @@
     <Description>Norsk Data custom chips and gate arrays. Currently the OBCON OCTObus adapter gate array (NDOBCON) used by the Samson ACCP (ND-324716) and the DIOC.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;chip;norsk-data;nd;obcon;octobus;gate-array;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.NorskData</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

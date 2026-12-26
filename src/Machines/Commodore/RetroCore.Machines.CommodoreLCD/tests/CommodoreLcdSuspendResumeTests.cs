@@ -21,6 +21,17 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
     [TestFixture]
     public class CommodoreLcdSuspendResumeTests
     {
+        /// <summary>
+        /// The machine holds no ROM bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when a required ROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(CommodoreLcdMachine));
+        }
+
         // The KERNAL diverts here when the saved image's validity marker does not check out.
         private const ushort CouldNotRestorePc = 0x8582;
 

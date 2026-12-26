@@ -22,10 +22,10 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
         // physical bank a CPU address resolves to.
         private static CommodoreLcdMmu BuildMmu()
         {
-            byte[] u105 = (byte[])CommodoreLcdRoms.SpreadsheetU105.Clone();
-            byte[] u104 = (byte[])CommodoreLcdRoms.WordProcessorU104.Clone();
-            byte[] u103 = (byte[])CommodoreLcdRoms.ApplicationsU103.Clone();
-            byte[] u102 = (byte[])CommodoreLcdRoms.KernalU102.Clone();
+            byte[] u105 = (byte[])CommodoreLcdTestRoms.SpreadsheetU105.Clone();
+            byte[] u104 = (byte[])CommodoreLcdTestRoms.WordProcessorU104.Clone();
+            byte[] u103 = (byte[])CommodoreLcdTestRoms.ApplicationsU103.Clone();
+            byte[] u102 = (byte[])CommodoreLcdTestRoms.KernalU102.Clone();
 
             // Tag the first byte of each socket → physical $20000/$28000/$30000/$38000.
             u105[0] = 0xA5; // $20000
@@ -60,12 +60,12 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
 
             // $FA00-$FFFF always reads the top 1.5 KB of KERNAL (physical $3FA00 + offset),
             // regardless of mode — write a vector into U102 and read it back through the window.
-            byte[] u102 = (byte[])CommodoreLcdRoms.KernalU102.Clone();
+            byte[] u102 = (byte[])CommodoreLcdTestRoms.KernalU102.Clone();
             u102[0x7FFC] = 0x34; // physical $3FFFC → CPU $FFFC (reset vector low)
             u102[0x7FFD] = 0x12; // physical $3FFFD → CPU $FFFD (reset vector high)
             byte[] rom = CommodoreLcdMmu.AssembleRom(
-                CommodoreLcdRoms.SpreadsheetU105, CommodoreLcdRoms.WordProcessorU104,
-                CommodoreLcdRoms.ApplicationsU103, u102);
+                CommodoreLcdTestRoms.SpreadsheetU105, CommodoreLcdTestRoms.WordProcessorU104,
+                CommodoreLcdTestRoms.ApplicationsU103, u102);
             CommodoreLcdMmu m2 = new CommodoreLcdMmu(rom, 0x20000);
 
             Assert.That(m2.ReadByte(0xFFFC), Is.EqualTo(0x34));

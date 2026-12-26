@@ -18,7 +18,11 @@
     <Copyright>Copyright (c) 1985-$([System.DateTime]::Now.Year) Ronny Hansen</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageIcon>nuget-icon.png</PackageIcon>
-    <PackageProjectUrl>https://github.com/RetroCoreLabs</PackageProjectUrl>
+    <!-- One repository holds every package, so project page and repository address are set
+         here once. No project file carries a RepositoryUrl of its own. -->
+    <PackageProjectUrl>https://github.com/RetroCoreLabs/RetroCore</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/RetroCore</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 
   <!-- Symbol packages + SourceLink (source-level debugging of NuGet packages) -->
@@ -30,13 +34,9 @@
   </PropertyGroup>
 
   <!-- SourceLink — embeds commit-specific source control metadata into PDBs.
-       Reference both the GitHub and Azure-Repos providers so the map resolves
-       regardless of which canonical mirror the working clone points at. Per
-       the SourceLink README, multi-provider references are the supported way
-       to handle a repository hosted on more than one host. -->
+       The repository lives on GitHub only, so the GitHub provider is the one referenced. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="All" />
-    <PackageReference Include="Microsoft.SourceLink.AzureRepos.Git" PrivateAssets="All" />
   </ItemGroup>
 
   <!-- CI builds: set deterministic source paths for reproducible PDBs -->

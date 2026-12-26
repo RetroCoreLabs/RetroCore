@@ -39,6 +39,17 @@ namespace RetroCore.Machines.Accp.Tests
     public sealed class Nd5000RealCpuStartTests
     {
         /// <summary>
+        /// The machine holds no firmware bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when the EPROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(AccpMachine));
+        }
+
+        /// <summary>
         /// The selftest verdict block the start/stop test reads back; word[6] == 0x0100 is the
         /// firmware's only pass condition (carve: HANDOFF-ACCP-LINK-SEAM-CONTRACT-2026-08-04).
         /// </summary>

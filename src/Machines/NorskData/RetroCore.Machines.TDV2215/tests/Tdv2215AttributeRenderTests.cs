@@ -7,7 +7,6 @@
 
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.TexasInstruments;
-using RetroCore.Machines.TDV2215.Roms;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.TDV2215.Tests
@@ -40,7 +39,7 @@ namespace RetroCore.Machines.TDV2215.Tests
             // Park the cursor in the last cell, out of the way of the cells the tests draw in.
             io.WritePort(VtcPort + 0xC, 79);
             io.WritePort(VtcPort + 0xD, 24);
-            TdvDisplay display = new TdvDisplay(vtc, Tdv2215Roms.U63, Tdv2215Roms.U55);
+            TdvDisplay display = new TdvDisplay(vtc, Tdv2215TestRoms.U63, Tdv2215TestRoms.U55);
             display.Reset();
             return (vtc, display);
         }

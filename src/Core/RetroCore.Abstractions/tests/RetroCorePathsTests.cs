@@ -53,14 +53,25 @@ namespace RetroCore.Abstractions.Tests
             Assert.That(RetroCorePaths.HasGivenFolders, Is.True);
         }
 
-        // Without folders from a host or a test, the data root is the platform folder where
-        // everything lived before 2026-12-04 (legacy programs never call UseFolders).
+        // Without folders from a host or a test, the data root is the user's own data folder by
+        // the one rule the programs follow too (RETROCORE_HOME, else the pointer file, else the
+        // fixed folder; RetroCorePathsUserDataRootTests tries each step). Until 2026-12-26 it was
+        // the platform folder of the test below, which never read the pointer file.
         [Test]
-        public void GetRoot_UsesPlatformDefault_WhenNoFoldersWereGiven()
+        public void GetRoot_FollowsTheUserDataRule_WhenNoFoldersWereGiven()
         {
             RetroCorePaths.UseFolders(null, null);
-            string root = RetroCorePaths.GetRoot();
             Assert.That(RetroCorePaths.HasGivenFolders, Is.False);
+
+            Assert.That(RetroCorePaths.GetRoot(), Is.EqualTo(RetroCorePaths.ResolveUserDataRoot()));
+        }
+
+        // The platform folder where everything lived before 2026-12-04 keeps its place and its
+        // meaning (the hosts take it over on their first start), whatever folders were given.
+        [Test]
+        public void GetPlatformRoot_IsTheOldPerSystemPlace()
+        {
+            string root = RetroCorePaths.GetPlatformRoot();
 
             if (OperatingSystem.IsWindows())
             {

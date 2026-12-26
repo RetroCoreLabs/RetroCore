@@ -23,6 +23,17 @@ namespace RetroCore.Machines.M68000.Tests
     [TestFixture]
     public sealed class M68000SharedSerialPortTests
     {
+        /// <summary>
+        /// The machine holds no ROM bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when the Tiny BASIC image is
+        /// not installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(Machine68000));
+        }
+
         /// <summary>Every serial port has the setting, and it reaches the device list.</summary>
         [Test]
         public void EachSerialPort_CanBeOfferedByTheSharedServer()

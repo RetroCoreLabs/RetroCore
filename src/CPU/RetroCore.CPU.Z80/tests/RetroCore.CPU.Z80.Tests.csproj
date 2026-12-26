@@ -14,10 +14,7 @@
   <ItemGroup>
     <Compile Include="..\..\..\eng\test-helpers\DapTestReporter.cs" Link="Shared\DapTestReporter.cs" />
   </ItemGroup>
-  <!-- Z80 zexall/zexdoc CP/M diagnostic ROMs (Frank Cringle exerciser). Small
-       binaries committed to the repo; copied next to the test DLL so the
-       CpuZ80CpmDiagnosticTests fixture can load them at runtime. -->
-  <ItemGroup>
-    <None Include="CpmDiagnostics\*.com" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
+  <!-- The Z80 zexall/zexdoc CP/M programs (Frank Cringle exerciser) are not kept in the
+       source code. The CpuZ80CpmDiagnosticTests fixture reads them from the data folder
+       (TestData/CpmPrograms) through the shared TestDataFiles helper. -->
 </Project>

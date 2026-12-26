@@ -343,8 +343,17 @@ everything RetroCore keeps, in its own layout (`config.json` at the top, `Machin
 data root moved; every package asks `RetroCorePaths` (`GetRoot`, `GetSettingsRoot` (the data root
 itself), `GetThemesRoot`, `GetExportsRoot`, `GetCacheRoot`, `GetDataRoot`, `GetLogsRoot`).
 Machine folders come from each machine class's own description under `Machines`;
-`AppFolders.Create` makes none. Emulation.Abstractions has no RetroFrame dependency, so a program
-that never calls `UseFolders` (the legacy `Emulated.*` programs) gets the old platform folder.
+`AppFolders.Create` makes none. Emulation.Abstractions has no RetroFrame dependency, so for code
+that never calls `UseFolders` (the tests of every package, small tools, the legacy `Emulated.*`
+programs) `RetroCorePaths.ResolveUserDataRoot` reads the same pointer file itself, and only reads
+it. It follows the one rule the programs follow: the environment variable `RETROCORE_HOME` when it
+is set, else the folder the pointer file names, else `%USERPROFILE%\RetroCore` (`~/RetroCore`)
+itself. (Until 2026-12-26 such code got the old platform folder, `GetPlatformRoot`, which is another
+folder on Linux and macOS and never read the pointer file.)
+
+`RetroCoreHome.OpenForThisProcess` reads `RETROCORE_HOME` too: when it is set, the folder it names is
+opened for the run exactly as `--home` is (`AppFolders.ForOneRun`; the user's pointer file is neither
+read nor written), and `Describe` / `DescribePointer` say the variable is in force. `--home` wins.
 
 - First start with no pointer file, a fixed folder never used as a data root (no marker in it), and
   the old `Documents\RetroCore` there (asked from Windows with `SpecialFolder.MyDocuments`): it is

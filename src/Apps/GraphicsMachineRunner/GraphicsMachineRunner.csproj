@@ -11,7 +11,6 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <RootNamespace>RetroCore.Tools.GraphicsMachineRunner</RootNamespace>
     <AssemblyName>graphicsmachinerun</AssemblyName>
-    <IncludeSourceLink>false</IncludeSourceLink>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <!--

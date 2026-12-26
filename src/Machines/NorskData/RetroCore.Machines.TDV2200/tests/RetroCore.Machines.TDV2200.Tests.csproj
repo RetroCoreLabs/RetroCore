@@ -6,10 +6,9 @@
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Machines.TDV2200.csproj" />
   </ItemGroup>
-  <ItemGroup>
-    <!-- NOTIS-BG C04 byte logs (NDInsight Installation/Software/ND-210793/captures/2026-12-05). -->
-    <None Include="data\*.hex.txt" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
+  <!-- The NOTIS-BG byte logs (bg-*.hex.txt) are not kept in the source code.
+       Tdv2200GraphicsLinkTests reads them from the data folder (TestData/NotisBg) through the
+       shared TestDataFiles helper. -->
   <ItemGroup>
     <!-- The PNG writer the host tests use, shared rather than copied. -->
     <Compile Include="..\..\..\..\Apps\RetroCore.Desktop.Tests\ScreenPng.cs" Link="ScreenPng.cs" />

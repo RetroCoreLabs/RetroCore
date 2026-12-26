@@ -31,14 +31,26 @@ namespace RetroCore.Machines.Accp.Tests
     [TestFixture]
     public sealed class AccpConsoleTests
     {
+        /// <summary>
+        /// The machine holds no firmware bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when the EPROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(AccpMachine));
+        }
+
         // Generous: the banner appears early, but the firmware does a lot of octobus
         // work first and every poll costs instructions.
         private const int ConsoleBudget = 40_000_000;
 
-        // No ROM-availability guard: the EPROM ships in the repository as
-        // Rom.AccpRom.Octo, so it is ALWAYS present. The previous Assert.Ignore
-        // guard would silently skip this whole fixture if the image went missing,
-        // which is worse than no test at all - a green run would mean nothing.
+        // The EPROM is a file in the machine's ROMs folder; the package holds no bytes
+        // of it. The fixture's RequireRoms FAILS every test with a plain message when
+        // the file is not installed. It never skips: an Assert.Ignore guard would
+        // silently skip this whole fixture if the image went missing, which is worse
+        // than no test at all - a green run would mean nothing.
         private static AccpMachine NewMachine() => new AccpMachine();
 
         /// <summary>Runs until the console output contains <paramref name="marker"/>, or the budget runs out.</summary>
@@ -760,7 +772,7 @@ namespace RetroCore.Machines.Accp.Tests
 
             // Compare against the SAME image the machine booted, not a copy on disk —
             // if those two ever diverged this assertion would be checking nothing.
-            byte[] rom = Rom.AccpRom.Octo;
+            byte[] rom = AccpTestRoms.Octo;
             ushort word0 = (ushort)((rom[0] << 8) | rom[1]);   // 0x0011
 
             Assert.That(result, Does.Contain(word0.ToString("X4")).IgnoreCase

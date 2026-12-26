@@ -261,8 +261,8 @@ dotnet test $proj -c Debug --filter "FullyQualifiedName~SingleStepTests80386Harn
 ```
 Harness env vars: `SSTEST_OPCODE_FILTER` (regex on stem), `SSTEST_FIRST_FAIL_DETAIL=1`
 (decoded first fail: name/bytes/exp/got/init+final regs), `SSTEST_FAIL_SAMPLES=N`
-(dump first N fails for pattern analysis). Corpora are gitignored and downloaded on
-demand into `tests\SingleStep\data\{80286,80386}\*.MOO[.gz]` — the corpora ARE the
+(dump first N fails for pattern analysis). Corpora are kept outside the repository and downloaded on
+demand into `TestData\Moo80286` and `TestData\Moo80386` in the RetroCore data folder (`*.MOO[.gz]`) — the corpora ARE the
 oracle; iterate against them.
 
 Reference data (clean-room — cite as DATA, never copy code): dosbox-x

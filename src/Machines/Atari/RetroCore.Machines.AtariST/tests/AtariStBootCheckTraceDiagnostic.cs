@@ -30,8 +30,8 @@ namespace RetroCore.Machines.AtariST.Tests
         private static byte[] LoadEmuTosOrIgnore()
         {
             string romFolder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "AtariST", "ROMs");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "AtariST", "ROMs");
             foreach (string name in new[] { "emutos.img", "etos256uk.img", "etos256us.img", "emutos-us.img" })
             {
                 string c = Path.Combine(romFolder, name);
@@ -42,8 +42,8 @@ namespace RetroCore.Machines.AtariST.Tests
         }
 
         private static string DiskPath() => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            "RetroCore", "Machines", "AtariST", "Media", "Disks",
+            RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+            "Machines", "AtariST", "Media", "Disks",
             "Secret of Monkey Island, The (1991)(LucasFilm Games)(Disk 1 of 4)[cr Medway Boys].st");
 
         [Test]

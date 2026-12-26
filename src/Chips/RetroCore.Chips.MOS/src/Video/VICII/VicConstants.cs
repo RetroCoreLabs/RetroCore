@@ -82,16 +82,5 @@ namespace RetroCore.Chips.MOS.Video.VICII
 
         /// <summary>Number of sprites (MOBs — Movable OBject Blocks).</summary>
         public const int NUM_MOBS = 8;
-
-        // ── Internal virtual "pin" bits ──
-        // These mirror the legacy floooh/chips pin layout; they are passed as a
-        // bit field through the per-cycle engine to communicate side-band signal
-        // state (the CPU RDY/BA halt and the AEC bus-grant) without a real pin bus.
-        /// <summary>IRQ output pin (shared with the CPU IRQ input).</summary>
-        public const ulong PIN_IRQ = 1UL << 26;
-        /// <summary>BA (Bus Available) pin — drives the CPU RDY/halt during badlines and sprite DMA.</summary>
-        public const ulong PIN_BA = 1UL << 28;
-        /// <summary>AEC (Address Enable Control) pin — VIC has taken the bus.</summary>
-        public const ulong PIN_AEC = 1UL << 29;
     }
 }

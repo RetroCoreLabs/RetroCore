@@ -41,6 +41,17 @@ namespace RetroCore.Machines.Accp.Tests
     public sealed class Nd5000CsaFailureTraceTests
     {
         /// <summary>
+        /// The machine holds no firmware bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when the EPROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(AccpMachine));
+        }
+
+        /// <summary>
         /// The cell the CSA print fragment reads at ROM 0xC0D6. MEASURED to be a format
         /// selector holding 0x0010, not the printed value.
         /// </summary>

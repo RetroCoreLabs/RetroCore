@@ -11,21 +11,44 @@ using NUnit.Framework;
 namespace RetroCore.Machines.MacIIci.Tests
 {
     /// <summary>
-    /// Validates that <see cref="MacIIciMachine"/> wires the embedded
+    /// Validates that <see cref="MacIIciMachine"/> wires the installed
     /// MacintoshIIci.symmap as the CPU's <see cref="ISymbolProvider"/>,
     /// applies the 0x40000000 ROM base offset, and exposes the
     /// well-known Apple ROM symbol names to DAP consumers.
     /// </summary>
+    /// <remarks>
+    /// The symbol list is Apple's and is not kept in the source code. The machine reads it from
+    /// its data folder (<see cref="MacIIciMachine.RomSymbolFilePath"/>), and these tests need the
+    /// real file there: when it is not installed every test here FAILS, naming the folder and the
+    /// file. What the machine does without the file is tested in
+    /// <see cref="MacIIciSymbolFileTests"/>, in a temporary data folder.
+    /// </remarks>
     [TestFixture]
     public class MacIIciSymbolProviderTests
     {
+        /// <summary>
+        /// Fails the test, with the folder and the file name, when the Mac IIci ROM symbol list
+        /// is not installed where the machine reads it.
+        /// </summary>
+        [SetUp]
+        public void RequireTheInstalledSymbolList()
+        {
+            string path = MacIIciMachine.RomSymbolFilePath;
+            if (!System.IO.File.Exists(path))
+            {
+                Assert.Fail("Symbol list not installed. Wanted: " + MacIIciMachine.RomSymbolFileName
+                    + " in: " + System.IO.Path.GetDirectoryName(path)
+                    + ". Put the file there to run this test.");
+            }
+        }
+
         [Test]
         public void SymbolProvider_IsAttached_ToCpu_AfterConstruction()
         {
             MacIIciMachine machine = new MacIIciMachine();
             ISymbolProvider? sp = machine.Cpu68030.SymbolProvider;
             Assert.That(sp, Is.Not.Null, "MacIIci ctor must wire a symbol provider into _cpu.SymbolProvider.");
-            Assert.That(sp!.HasSymbols, Is.True, "Embedded MacintoshIIci.symmap should load 2000+ symbols.");
+            Assert.That(sp!.HasSymbols, Is.True, "The installed MacintoshIIci.symmap should load 2000+ symbols.");
             Assert.That(sp.EnumerateSymbols().Count, Is.GreaterThan(1000), "Mac IIci ROM has well over 1000 symbols.");
         }
 

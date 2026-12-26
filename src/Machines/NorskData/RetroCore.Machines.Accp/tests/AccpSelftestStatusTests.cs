@@ -64,6 +64,17 @@ namespace RetroCore.Machines.Accp.Tests
     [TestFixture]
     public sealed class AccpSelftestStatusTests
     {
+        /// <summary>
+        /// The machine holds no firmware bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when the EPROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(AccpMachine));
+        }
+
         /// <summary>The single selftest status word, read by both the console and RTEST.</summary>
         private const uint SelftestStatusWord = 0x001131E2;
 

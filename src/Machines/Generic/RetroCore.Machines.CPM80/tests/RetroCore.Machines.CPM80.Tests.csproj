@@ -5,12 +5,8 @@
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Machines.CPM80.csproj" />
   </ItemGroup>
-  <!-- CP/M diagnostic binaries (.COM) copied into the package so the tests work
-       once this folder becomes its own GitHub repo. Sources: standard 8080/8085
-       diagnostic suite (TST8080, CPUTEST, 8080PRE, 8080EXER, 8080EXM, 8085EXM). -->
-  <ItemGroup>
-    <None Include="TestData\cpu_tests\*.COM"
-          CopyToOutputDirectory="PreserveNewest"
-          Link="cpu_tests\%(Filename)%(Extension)" />
-  </ItemGroup>
+  <!-- The CP/M diagnostic programs (.COM) of the standard 8080/8085 diagnostic suite
+       (TST8080, CPUTEST, 8080PRE, 8080EXER, 8080EXM, 8085EXM) are not kept in the source
+       code. Cpm80DiagnosticTests reads 8080PRE and TST8080 from the data folder
+       (TestData/CpmPrograms) through the shared TestDataFiles helper. -->
 </Project>

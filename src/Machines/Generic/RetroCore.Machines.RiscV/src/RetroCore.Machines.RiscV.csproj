@@ -5,7 +5,6 @@
     <Description>RISC-V machines on the QEMU virt memory map for the RetroCore ecosystem: RAM at 0x8000_0000, an NS16550A console UART, the CLINT timer, the PLIC and the SiFive test device. One machine entry per scenario (bare metal, RTOS).</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;risc-v;riscv;qemu-virt;freertos;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.RiscV</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

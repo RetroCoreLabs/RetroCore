@@ -8,6 +8,7 @@ Maintenance scripts that operate across many `Nuget/RetroCoreLabs.*` packages at
 | [`sync-port-status.ps1`](#sync-port-statusps1) | Reconciles `src/PORT-STATUS.md` against each `Machines.*` package's `TODO.md` ` ```status ` fence. Required after editing any machine's status. |
 | [`aggregate-dap-test-report.ps1`](#aggregate-dap-test-reportps1) | Re-runs every CPU's DAP integration tests + stitches per-fixture Markdown into `DOCS/DAP_Integration_Test_Report.md`. |
 | [`expand-dap-doc.ps1`](#expand-dap-docps1) | Regenerates per-CPU `DAP.md` from the shared template + per-CPU tail. |
+| `c64/get-test-programs.sh`, `c64/run-test-programs.sh` | Fetch and run the C64 test program collection (bash). See the "C64 test programs" part of the [C64 README](../../Machines/Commodore/RetroCore.Machines.C64/README.md). |
 
 ---
 

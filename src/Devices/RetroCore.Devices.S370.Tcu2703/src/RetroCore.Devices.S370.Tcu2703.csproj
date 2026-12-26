@@ -5,7 +5,6 @@
     <Description>IBM 2703 Transmission Control as an I/O device of the RetroCore IBM System/370 machines: one subchannel per line, start-stop lines with IBM Terminal Control Type I (2741) and Telegraph Terminal Control Type II (Teletype on TWX), run character by character in machine time. Written from IBM's manuals.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;ibm;mainframe;system370;2703;transmission-control;2741;teletype;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Devices.S370.Tcu2703</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

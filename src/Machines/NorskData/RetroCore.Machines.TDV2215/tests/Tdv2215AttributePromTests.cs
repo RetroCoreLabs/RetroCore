@@ -7,7 +7,6 @@
 
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.TexasInstruments;
-using RetroCore.Machines.TDV2215.Roms;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.TDV2215.Tests
@@ -53,7 +52,7 @@ namespace RetroCore.Machines.TDV2215.Tests
             io.WritePort(VtcPort + 0xD, (byte)cursorRow);
             TdvControlPorts ports = new TdvControlPorts();
             ports.WritePort(0x60, Port2Boot);
-            TdvDisplay display = new TdvDisplay(vtc, Tdv2215Roms.U63, Tdv2215Roms.U55, ports);
+            TdvDisplay display = new TdvDisplay(vtc, Tdv2215TestRoms.U63, Tdv2215TestRoms.U55, ports);
             display.Reset();
             return (vtc, display, ports);
         }
@@ -95,10 +94,10 @@ namespace RetroCore.Machines.TDV2215.Tests
         [Test]
         public void TheDumpIsTheSizeOfAn82S131_WithFourBitValues()
         {
-            Assert.That(Tdv2215Roms.U55.Length, Is.EqualTo(512));
-            for (int i = 0; i < Tdv2215Roms.U55.Length; i++)
+            Assert.That(Tdv2215TestRoms.U55.Length, Is.EqualTo(512));
+            for (int i = 0; i < Tdv2215TestRoms.U55.Length; i++)
             {
-                Assert.That(Tdv2215Roms.U55[i], Is.LessThan(16), $"entry {i:X3} is a nibble");
+                Assert.That(Tdv2215TestRoms.U55[i], Is.LessThan(16), $"entry {i:X3} is a nibble");
             }
         }
 
@@ -112,7 +111,7 @@ namespace RetroCore.Machines.TDV2215.Tests
             for (int address = 0; address < 512; address++)
             {
                 if ((address & 0x80) != 0) continue;
-                Assert.That(Tdv2215Roms.U55[address], Is.EqualTo(0x8), $"entry {address:X3}: normal intensity, invisible, not inverted, not elongated");
+                Assert.That(Tdv2215TestRoms.U55[address], Is.EqualTo(0x8), $"entry {address:X3}: normal intensity, invisible, not inverted, not elongated");
             }
         }
 

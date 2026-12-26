@@ -5,7 +5,6 @@
     <Description>Sinclair ZX Spectrum emulation on the new NuGet stack. Z80A CPU, the Sinclair ULA (Chips.Sinclair) for 256x192 attribute-cell video + 50 Hz interrupt + port $FE keyboard/border/beeper, a 1-bit Beeper, and the AY-3-8912 (Chips.GeneralInstruments) on the 128K. One enum-variant machine covering 48K / ZX Spectrum+ / 128K (Toastrack), with 16K / +2 / +2A / +3 as declared follow-ups. On-screen virtual keyboard, Kempston + Sinclair joysticks.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;zx-spectrum;sinclair;z80;ula;beeper;ay-3-8912;british;1982;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.ZXSpectrum</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

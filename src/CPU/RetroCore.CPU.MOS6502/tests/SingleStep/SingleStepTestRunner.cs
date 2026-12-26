@@ -40,10 +40,18 @@ namespace RetroCore.CPU.MOS6502.Tests.SingleStep
         /// (so e.g. opcode $89 BIT #imm is a real instruction on CMOS, a NOP on NMOS)
         /// and the decimal-mode flag semantics.
         /// </param>
-        public SingleStepTestRunner(CpuLevel6502 cpuLevel = CpuLevel6502.NMOS)
+        /// <param name="busClocked">
+        /// True to run the CPU bus-clocked (<see cref="CpuMOS6502.AttachBusClock"/>), with a clock
+        /// that never holds RDY low.
+        /// </param>
+        public SingleStepTestRunner(CpuLevel6502 cpuLevel = CpuLevel6502.NMOS, bool busClocked = false)
         {
             _bus = new TestBus6502();
             _cpu = new CpuMOS6502(_bus, cpuLevel);
+            if (busClocked)
+            {
+                _cpu.AttachBusClock(() => true);
+            }
             _regs = _cpu.Registers;
         }
 

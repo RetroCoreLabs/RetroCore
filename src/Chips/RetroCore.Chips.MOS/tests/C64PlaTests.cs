@@ -109,6 +109,23 @@ namespace RetroCore.Chips.MOS.Tests
         /// Ultimax (exrom=1, game=0): RAM only at $0000-$0FFF, ROML at $8000, ROMH at
         /// $E000, I/O at $D000, and open bus elsewhere.
         /// </summary>
+        /// <summary>
+        /// $D000 with CHAREN low: a 16K cartridge shows the character ROM only while HIRAM is high; without
+        /// a cartridge or with an 8K one LORAM alone is enough ("The C64 PLA Dissected", terms p3 to p5).
+        /// </summary>
+        /// <param name="loram">The LORAM line.</param>
+        /// <param name="hiram">The HIRAM line.</param>
+        /// <param name="game">The GAME line; low with a 16K cartridge.</param>
+        /// <param name="expected">What the CPU reads.</param>
+        [TestCase(true, false, false, C64BankSource.Ram)]
+        [TestCase(false, true, false, C64BankSource.CharRom)]
+        [TestCase(true, true, false, C64BankSource.CharRom)]
+        [TestCase(true, false, true, C64BankSource.CharRom)]
+        public void CharenLow_WithACartridge(bool loram, bool hiram, bool game, C64BankSource expected)
+        {
+            Assert.That(_pla.Resolve(0xD000, loram, hiram, false, game, exrom: false), Is.EqualTo(expected));
+        }
+
         [Test]
         public void Ultimax_MapsCartridgeAndUnmapsRam()
         {

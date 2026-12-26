@@ -63,6 +63,10 @@ namespace RetroCore.Desktop.Tests
             UnhandledExceptionEventHandler onUnhandled = (_, e) => unhandled = e.ExceptionObject as Exception;
             AppDomain.CurrentDomain.UnhandledException += onUnhandled;
 
+            // The TDV 2215 holds no ROM bytes of its own: say plainly which file is missing before
+            // the host puts its missing-ROM notice up.
+            RetroCore.Testing.TestRoms.Require(typeof(RetroCore.Machines.TDV2215.TDV2215Machine));
+
             RetroCoreHost host = new RetroCoreHost();
             void Capture(string line, bool isError) => lines.Add(line);
             host.Output.LineEmitted += Capture;

@@ -86,7 +86,8 @@ namespace RetroCore.Machines.C128.Tests
             long size = new FileInfo(CpmD64Path).Length;
             Assert.That(size, Is.EqualTo(ExpectedD64Size), "the test disk is a standard 35-track .d64");
 
-            C128Machine c128 = C128TestSupport.BuildBootMachine() ?? new C128Machine();
+            // A missing C128 ROM fails the test inside BuildBootMachine; no ROM-less machine stands in.
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
 
             // Mount the real CP/M disk through the same storage slot the C64 uses.
             IStorageMountable mountable = c128;

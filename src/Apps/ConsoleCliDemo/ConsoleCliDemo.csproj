@@ -9,7 +9,6 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <RootNamespace>RetroCore.Tools.ConsoleCliDemo</RootNamespace>
     <AssemblyName>cli-demo</AssemblyName>
-    <IncludeSourceLink>false</IncludeSourceLink>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>

@@ -5,7 +5,6 @@
     <Description>Runtime for the RetroCoreLabs CLI/scripting framework — command registry, dispatcher, text parser, parameter binder, help index, and completion engine. Depends on RetroCore.Commands.Abstractions only; UI adapters depend on this package for dispatch.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>cli;commands;dispatcher;registry;scripting;retrocore</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Cli.Core</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

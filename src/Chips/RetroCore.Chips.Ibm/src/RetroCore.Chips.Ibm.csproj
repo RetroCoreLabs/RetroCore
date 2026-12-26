@@ -5,7 +5,6 @@
     <Description>IBM PC / XT board-level peripherals (the parts that are IBM motherboard logic, not standalone vendor silicon). Currently ships: MDA/CGA video card (IbmPcVideoCard — MC6845-driven monochrome / colour text + CGA graphics with the CP437 font ROM; reuses RetroCore.Chips.Motorola MC6845CRTC for all timing and register storage), PC Speaker (PCSpeaker — Port-61h + PIT-counter-2 driven 1-bit audio with DC-offset filtering), and the POST diagnostic port (PostCodePort — the port-80h POST card BIOSes write boot-progress codes to). Intended for the PC/XT and other PC/XT-class machines.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;chip;ibm;pc;xt;mda;cga;video;mc6845;pc-speaker;post;cp437;8086;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.Ibm</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RetroCore.Chips.Ibm.Tests" />

@@ -4,9 +4,11 @@
 #  (Mac / Linux sibling of run-appleii.bat).
 #
 #  With no args, the machine's own TryAutoloadRoms() picks the best ROM
-#  from the user's ROMs directory under the AppleII machine home (Mac:
-#  ~/Library/Application Support/RetroCore/Machines/AppleII/ROMs/, Linux:
-#  $XDG_DATA_HOME/retrocore/Machines/AppleII/ROMs/).
+#  from the user's ROMs directory under the AppleII machine home:
+#  <data folder>/Machines/AppleII/ROMs/. The data folder is the same on
+#  Mac and Linux: the folder $RETROCORE_HOME names when it is set, else
+#  the folder the pointer file ~/RetroCore/data-root.json names, else
+#  ~/RetroCore itself.
 #
 #  The home folder is resolved by querying the AppleII machine DLL via
 #     machinerun --dll AppleII.dll --print-path home

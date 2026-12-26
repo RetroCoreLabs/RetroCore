@@ -232,7 +232,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
         {
             // The volumes come from the downloaded TK5 package (never a copy a running RetroCore may
             // hold open) and are only read.
-            string s370 = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive", "Documents", "RetroCore", "Machines", "S370");
+            string s370 = System.IO.Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(), "Machines", "S370");
             string source = System.IO.Path.Combine(s370, "Downloads", "prince-webdesign.nl", "mvs-tk5", "dasd");
             Assert.That(System.IO.Directory.Exists(source), Is.True, "the TK5 volumes are not at " + source);
             using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("s370-tk5");
@@ -349,7 +349,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
         [Explicit]
         public void Tk5_script_given_at_start_attaches_and_boots()
         {
-            string s370 = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive", "Documents", "RetroCore", "Machines", "S370");
+            string s370 = System.IO.Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(), "Machines", "S370");
             string source = System.IO.Path.Combine(s370, "Downloads", "prince-webdesign.nl", "mvs-tk5", "dasd");
             Assert.That(System.IO.Directory.Exists(source), Is.True, "the TK5 volumes are not at " + source);
             using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("s370-tk5-start");

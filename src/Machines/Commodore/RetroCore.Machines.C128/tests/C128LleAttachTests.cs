@@ -21,8 +21,9 @@ namespace RetroCore.Machines.C128.Tests
     /// </summary>
     /// <remarks>
     /// Requires the genuine 1571 ROM (auto-resolved from the drive media folder). When it is not
-    /// present the attach cannot construct the drive, so the test self-ignores rather than failing —
-    /// the burst posture itself is what is under test, not ROM availability.
+    /// installed the attach throws an error that names the folder and the file names, and the
+    /// test fails with that text: a skipped test would look green and prove nothing about the
+    /// burst posture.
     /// </remarks>
     [TestFixture]
     public class C128LleAttachTests
@@ -37,22 +38,10 @@ namespace RetroCore.Machines.C128.Tests
             Assume.That(c128.KernalTrapEnabled, Is.True);
             Assume.That(c128.Z80FirstBoot, Is.False);
 
-            bool attached;
-            try
-            {
-                attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
-            }
-            catch (Exception ex)
-            {
-                Assert.Ignore("Genuine 1571 ROM not available — lle1571 attach skipped: " + ex.Message);
-                return;
-            }
-
-            if (!attached)
-            {
-                Assert.Ignore("Genuine 1571 ROM not available — lle1571 could not be attached; posture test skipped.");
-                return;
-            }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
 
             // Attached: the machine must be in the authentic CP/M burst posture.
             Assert.Multiple(() =>

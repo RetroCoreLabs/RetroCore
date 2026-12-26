@@ -68,7 +68,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
         [AvaloniaTest]
         public void AMachineAttachedByCommand_GetsItsDisksButton()
         {
-            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("toolbar-disks");
+            // The terminal must run its firmware here, so the root gets its ROM files.
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.CreateWithRoms("toolbar-disks", typeof(RetroCore.Machines.TDV2215.TDV2215Machine));
             MainWindow window = new MainWindow();
             try
             {
@@ -101,7 +102,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
         [AvaloniaTest]
         public void Continue_ShowsOnlyWhileTheMachineIsNotRunning()
         {
-            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("toolbar-continue");
+            // The terminal must run its firmware here, so the root gets its ROM files.
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.CreateWithRoms("toolbar-continue", typeof(RetroCore.Machines.TDV2215.TDV2215Machine));
             MainWindow window = new MainWindow();
             try
             {
@@ -137,7 +139,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
         [AvaloniaTest]
         public void ConsoleTopLine_NamesTheMachineTheSessionHasAttached()
         {
-            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("console-machine");
+            // The terminal must run its firmware here, so the root gets its ROM files.
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.CreateWithRoms("console-machine", typeof(RetroCore.Machines.TDV2215.TDV2215Machine));
             MainWindow window = new MainWindow();
             try
             {

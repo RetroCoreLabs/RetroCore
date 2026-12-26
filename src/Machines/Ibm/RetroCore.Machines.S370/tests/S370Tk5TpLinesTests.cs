@@ -233,8 +233,8 @@ namespace RetroCore.Machines.S370.Tests
         public void Boot_TK5_and_connect_tn3270_clients_to_0C0_and_3C0()
         {
             string logFolder = Environment.GetEnvironmentVariable("TK5DIAG_LOG") ?? Path.GetTempPath();
-            string shots = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                "OneDrive", "Documents", "RetroCore", "Machines", "S370", "Screenshots");
+            string shots = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "S370", "Screenshots");
             Directory.CreateDirectory(shots);
             System370Machine m = BootTk5();
             string hardcopy = Path.Combine(_folder, "hardcopy.log");
@@ -423,8 +423,8 @@ namespace RetroCore.Machines.S370.Tests
         /// <returns>The machine, IPL complete.</returns>
         private System370Machine BootTk5(string rom = S370HostFiles.NoFile, int controllers = 8, int runBehindMicroseconds = 0, bool ncpHle = false, string speed = "1000000")
         {
-            string dasd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                "OneDrive", "Documents", "RetroCore", "Machines", "S370", "Downloads", "prince-webdesign.nl", "mvs-tk5", "dasd");
+            string dasd = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "S370", "Downloads", "prince-webdesign.nl", "mvs-tk5", "dasd");
             if (!File.Exists(Path.Combine(dasd, "tk5res.390"))) Assert.Fail("The TK5 volumes are not in " + dasd);
 
             // The addresses of TK5's conf/tk5.cnf and conf/tk5_default.cnf.
@@ -542,8 +542,8 @@ namespace RetroCore.Machines.S370.Tests
         private void RunTk5WithNcpHle(string? logmode, string screenPrefix)
         {
             string logFolder = Environment.GetEnvironmentVariable("TK5DIAG_LOG") ?? Path.GetTempPath();
-            string shots = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                "OneDrive", "Documents", "RetroCore", "Machines", "S370", "Screenshots");
+            string shots = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "S370", "Screenshots");
             Directory.CreateDirectory(shots);
             System370Machine m = BootTk5(ncpHle: true);
             if (logmode != null)

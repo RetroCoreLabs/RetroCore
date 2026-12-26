@@ -5,7 +5,6 @@
     <Description>IBM System/360 and System/370 channel subsystem for the RetroCore emulation framework: channel address word, channel programs (CCWs) with data and command chaining, the channel status word, I/O interruptions and the device interface every S/370 device plugs into. From the IBM Principles of Operation (GA22-7000-4, GA22-6821-8).</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;ibm;mainframe;system360;system370;channel;io;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Buses.S370Channel</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

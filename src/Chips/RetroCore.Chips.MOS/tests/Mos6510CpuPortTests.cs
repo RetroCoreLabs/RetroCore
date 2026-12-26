@@ -28,13 +28,17 @@ namespace RetroCore.Chips.MOS.Tests
             return port;
         }
 
-        /// <summary>Power-on defaults: DDR = $2F, $01 reads $37.</summary>
+        /// <summary>
+        /// After a reset all pins are inputs, and $01 shows the board: pull-ups on bits 0-2, no
+        /// datasette button (CPU/cpuport/initvalue of the C64 test programs). $2F/$37 come from the
+        /// KERNAL.
+        /// </summary>
         [Test]
-        public void Reset_HasPublishedDefaults()
+        public void Reset_LeavesAllPinsAsInputs()
         {
             Mos6510CpuPort port = NewPort();
-            Assert.That(port.ReadByte(0x00), Is.EqualTo((byte)0x2F), "DDR default");
-            Assert.That(port.ReadByte(0x01), Is.EqualTo((byte)0x37), "$01 default");
+            Assert.That(port.ReadByte(0x00), Is.EqualTo((byte)0x00), "direction register");
+            Assert.That(port.ReadByte(0x01), Is.EqualTo((byte)0x17), "pins");
         }
 
         /// <summary>By default all three bank-control lines are high (ROM + I/O visible).</summary>
@@ -52,6 +56,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void WriteData_ClearLoram_RaisesEventAndUpdatesLine()
         {
             Mos6510CpuPort port = NewPort();
+            port.WriteByte(0x00, 0x2F);     // the bank lines are outputs, as the KERNAL sets them
             byte notified = 0xFF;
             port.OnPortOutputChanged += v => notified = v;
 
@@ -105,6 +110,37 @@ namespace RetroCore.Chips.MOS.Tests
             // Advance past the falloff window; the floating bit decays to 0.
             for (int i = 0; i < 350001; i++) port.Tick();
             Assert.That(port.ReadByte(0x01) & 0x40, Is.EqualTo(0), "bit 6 decays to 0 after falloff");
+        }
+
+        /// <summary>
+        /// What $01 reads with every pin an input: bits 0, 1, 2 and 4 are pulled high, bit 5 is pulled low by
+        /// the motor circuit, bits 3, 6 and 7 keep the value last driven (cpuport program of the C64 test suite).
+        /// </summary>
+        /// <param name="driven">The value driven on all eight pins before they become inputs.</param>
+        /// <param name="expected">What $01 then reads.</param>
+        [TestCase(0xFF, 0xDF)]
+        [TestCase(0x00, 0x17)]
+        [TestCase(0x08, 0x1F)]
+        [TestCase(0x40, 0x57)]
+        public void AllInputs_ReadThePinsOfTheBoard(int driven, int expected)
+        {
+            Mos6510CpuPort port = NewPort();
+            port.WriteByte(0x00, 0xFF);
+            port.WriteByte(0x01, (byte)driven);
+            port.WriteByte(0x00, 0x00);
+            Assert.That(port.PeekByte(0x01), Is.EqualTo((byte)expected));
+            Assert.That(port.ReadByte(0x01), Is.EqualTo((byte)expected));
+        }
+
+        /// <summary>A connected bit 6 gives the level of its line, whatever was driven before.</summary>
+        [Test]
+        public void Pin6_Connected_ReadsItsLine()
+        {
+            Mos6510CpuPort port = NewPort();
+            port.SetPin6(true);
+            Assert.That(port.ReadByte(0x01) & 0x40, Is.EqualTo(0x40));
+            port.SetPin6(false);
+            Assert.That(port.ReadByte(0x01) & 0x40, Is.EqualTo(0x00));
         }
 
         /// <summary>PeekByte returns the same value as ReadByte without advancing falloff state.</summary>

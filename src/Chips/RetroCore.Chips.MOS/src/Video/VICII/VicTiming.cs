@@ -16,16 +16,10 @@ namespace RetroCore.Chips.MOS.Video.VICII
     ///  - 6569 (PAL-B): 312 lines, 63 cycles/line, 403 visible pixels/line.
     ///  - 6567R8 (NTSC-M): 263 lines, 65 cycles/line, 418 visible pixels/line.
     ///
-    /// The per-cycle memory-access engine (see <see cref="Vic2Base"/>) is
-    /// identical for the two variants except for the right-border idle tail:
-    /// the 40-column display window (cycles 16-55) and the front sprite/refresh
-    /// sequence (cycles 1-15) are bit-for-bit the same. NTSC merely inserts two
-    /// extra idle cycles between the last graphics access (cycle 55) and the
-    /// sprite-0 access — exactly the "g g g i i i i 0" (NTSC) versus
-    /// "g g g i i 0" (PAL) difference shown in the timing diagrams of §3.6.3.
-    /// That is why <see cref="Sprite0Cycle"/> is always <see cref="LastCycle"/>
-    /// minus 5, and everything from there to end-of-line is positioned relative
-    /// to <see cref="LastCycle"/>.
+    /// The per-cycle memory-access engine (see <see cref="Vic2Base"/>) is the same for the two
+    /// variants up to the last graphics access. The 6569 then has its sprite 0 access in cycle 58,
+    /// the 6567R8 in cycle 59 (timing diagrams of §3.6.3). <see cref="VicCycleTable"/> is built
+    /// from <see cref="LastCycle"/> and <see cref="Sprite0Cycle"/>.
     ///
     /// The visible-area fields (<see cref="VisibleX"/> ... <see cref="VisibleH"/>)
     /// are a cosmetic crop — they only decide which slice of the generated frame
@@ -52,9 +46,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         public readonly int VRetracePos;
 
         /// <summary>
-        /// Cycle of the sprite-0 pointer/data access — always
-        /// <see cref="LastCycle"/> - 5. The idle cycles between the last graphics
-        /// access (55) and this cycle absorb the variant's extra line length.
+        /// Cycle of the sprite 0 pointer access: 58 on the 6569, 59 on the 6567R8.
         /// </summary>
         public readonly byte Sprite0Cycle;
 
@@ -71,14 +63,14 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <summary>Height of the visible window, in raster lines.</summary>
         public readonly ushort VisibleH;
 
-        private VicTiming(string name, byte lastCycle, int vTotal, int vRetracePos,
+        private VicTiming(string name, byte lastCycle, byte sprite0Cycle, int vTotal, int vRetracePos,
             double refreshRate, ushort visibleX, ushort visibleY, ushort visibleW, ushort visibleH)
         {
             Name = name;
             LastCycle = lastCycle;
             VTotal = vTotal;
             VRetracePos = vRetracePos;
-            Sprite0Cycle = (byte)(lastCycle - 5);
+            Sprite0Cycle = sprite0Cycle;
             RefreshRate = refreshRate;
             VisibleX = visibleX;
             VisibleY = visibleY;
@@ -94,6 +86,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
             return new VicTiming(
                 name: "6569 PAL",
                 lastCycle: 63,
+                sprite0Cycle: 58,
                 vTotal: 312,
                 vRetracePos: 303,
                 refreshRate: 50.12,
@@ -118,6 +111,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
             return new VicTiming(
                 name: "6567R8 NTSC",
                 lastCycle: 65,
+                sprite0Cycle: 59,
                 vTotal: 263,
                 vRetracePos: 262,
                 refreshRate: 59.83,

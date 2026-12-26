@@ -21,10 +21,12 @@ built-in office suite (word processor, spreadsheet, calculator, terminal, etc.).
 
 ## ROMs
 
-All five ROMs are built in, as byte arrays in `src/Roms/` (the `13apr` 1985 prototype set). Each
-is also an optional slot: a file of the same size in the `CommodoreLCD/ROMs` folder under the
-RetroCore machines folder (or `--rom:<slot>=PATH`) replaces it; no checksum is checked. The user's
-five files there are byte for byte the built-in arrays. Checksums are of the arrays.
+The five ROMs (the `13apr` 1985 prototype set) are **not in the package**. The user puts the ROM
+files in `<data folder>/Machines/CommodoreLCD/ROMs`, under one of the file names in the table (or
+picks a file with `--rom:<slot>=PATH`). Every slot is required: with a file missing or of the
+wrong size that ROM is empty, the slot is reported in the machine's ROM report, and the host shows
+which file to put where instead of a running machine. The LCD reads its characters from the loaded
+`character` file. No checksum is checked; the checksums below are of the 13apr set.
 
 | Slot | What it is | File names accepted | Size | MD5 | SHA-1 |
 |---|---|---|---|---|---|
@@ -55,9 +57,8 @@ prototype. The on-screen virtual keyboard provides click/tap interaction.
 ## Status
 
 Port in progress. See `Docs/` for the original schematics and hardware/MMU/LCD spec
-scans. The KERNAL and application ROMs (the `13apr` prototype set) are embedded so the
-machine boots out of the box; drop replacement images in the machine ROMs folder to
-override.
+scans. The KERNAL, application and character ROMs (the `13apr` prototype set) are files
+the user puts in the machine ROMs folder; see "ROMs" above.
 
 > Clean-room implementation. MAME's `clcd.cpp` and lgb's `xemu` were used only as
 > behavioural **specifications**; no third-party code was copied. RetroCore is MIT.

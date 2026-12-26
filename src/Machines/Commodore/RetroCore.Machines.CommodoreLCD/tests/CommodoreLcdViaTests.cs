@@ -19,6 +19,17 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
     [TestFixture]
     public class CommodoreLcdViaTests
     {
+        /// <summary>
+        /// The machine holds no ROM bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when a required ROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(CommodoreLcdMachine));
+        }
+
         // VIA register offsets (low nibble): RB=0, RA=1, DDRB=2, DDRA=3.
         private const uint Via0Ddra = 0xF803;
         private const uint Via0DdraMirror = 0xF813; // $70 mirror folds back to $F803

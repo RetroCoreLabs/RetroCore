@@ -54,6 +54,13 @@ namespace RetroCore.CPU.MOS6502.Tests
         /// <summary>Ordered list of byte-level bus accesses recorded while <see cref="Recording"/> is true.</summary>
         public readonly List<BusAccess> Trace = new List<BusAccess>(16);
 
+        /// <summary>A chip register that reacts to being read or written.</summary>
+        /// <param name="address">Address of the access.</param>
+        public delegate void Accessed(uint address);
+
+        /// <summary>Called after every single-byte access.</summary>
+        public Accessed? OnAccess;
+
         /// <summary>Write a contiguous byte sequence starting at <paramref name="address"/>. Used by test helpers to preload programs.</summary>
         public void Load(ushort address, params byte[] bytes)
         {
@@ -69,12 +76,14 @@ namespace RetroCore.CPU.MOS6502.Tests
         {
             byte v = Memory[address & 0xFFFF];
             if (Recording) Trace.Add(new BusAccess((ushort)(address & 0xFFFF), v, false));
+            OnAccess?.Invoke(address);
             return v;
         }
         public void WriteMemory(uint address, byte value)
         {
             if (Recording) Trace.Add(new BusAccess((ushort)(address & 0xFFFF), value, true));
             Memory[address & 0xFFFF] = value;
+            OnAccess?.Invoke(address);
         }
         public ushort ReadMemory16(uint address)
         {

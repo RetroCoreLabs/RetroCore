@@ -5,7 +5,6 @@
     <Description>Per-domain base for the RetroCoreLabs Emulation CPU.* packages — shared runtime enums (IrqType, StopMode, BlockingState, BreakpointType), InstructionFlags + helpers, BreakPoint record. Depends on RetroCore.Abstractions and RetroCore.Common.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;cpu;base;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.CPU.Base</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

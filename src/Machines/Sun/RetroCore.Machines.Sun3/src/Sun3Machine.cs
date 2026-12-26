@@ -101,6 +101,15 @@ namespace RetroCore.Machines.Sun3
     [MediaDirectory(MachineMediaType.Tapes, "Tapes", "Sun-3 SCSI QIC tape images (.tap, CPTP)")]
     [MediaDirectory(MachineMediaType.OpticalDisks, "CD", "Sun-3 SCSI CD-ROM images (.iso)")]
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "Sun-3 PROM images")]
+    // The boot PROM is REQUIRED and there are no bytes of it in the code: it is the file
+    // sun3_60_v3.0.1.bin in the ROMs folder (or one picked in the ROM Manager). With no good file
+    // the PROM is empty (all zero bytes), the slot is reported missing in the ROM report, and the
+    // host tells the user which file to put where.
+    [MachineRom(PromSlot, Required = true,
+        Description = "Sun-3/60 boot PROM, version 3.0.1 (sun3_60_v3.0.1.bin, 64 KB).",
+        Files = new[] { Sun3_60PromFilename },
+        Sizes = new[] { 65536 },
+        Md5 = new[] { "28597f8a7f59b44395a398e152203505" })]
     // User-configurable runtime option, surfaced by the generic config window +
     // machine.info. Mirrors the --display= switch in ConfigureFromArgs, which patches
     // the EEPROM eed_console byte and resets so the PROM re-reads it. Empty default =
@@ -501,11 +510,13 @@ namespace RetroCore.Machines.Sun3
         /// <inheritdoc/>
         System.Collections.Generic.IReadOnlyList<IMachineConsole> IConsoleHost.Consoles => _consoles;
 
+        /// <summary>Name of the boot PROM's ROM slot.</summary>
+        public const string PromSlot = "prom";
+
         /// <summary>
         /// Canonical Sun-3/60 v3.0.1 PROM filename -- the file the
-        /// firmware loader looks up first when <see cref="FromRomDirectory"/>
-        /// is called. Also the file expected inside the per-package test-fixture
-        /// zip (see <c>src/Machines/Sun/RetroCore.Machines.Sun3/test-fixtures/sun3-media.zip</c>).
+        /// ROM lookup looks for, also when <see cref="FromRomDirectory"/>
+        /// is called. The file is in the machine's ROMs folder; it is not in the package.
         /// </summary>
         public const string Sun3_60PromFilename = "sun3_60_v3.0.1.bin";
 
@@ -515,28 +526,88 @@ namespace RetroCore.Machines.Sun3
         /// retrocore-cli host takes via <c>Activator.CreateInstance</c>
         /// (the <c>MachineCatalogue</c> reflection-discovers machine
         /// classes and instantiates them through their parameterless ctor).
-        /// Tests + the <see cref="FromRomDirectory"/> path use the explicit
-        /// <c>Sun3Machine(string, byte[])</c> overload to avoid touching
-        /// <c>MyDocuments</c>.
+        /// Tests use the explicit
+        /// <c>Sun3Machine(string, byte[])</c> overload with bytes they looked up themselves.
         /// </summary>
-        public Sun3Machine() : this("60", AutoResolveDefaultPromImage()) { }
+        /// <remarks>
+        /// The PROM is looked up through the <see cref="PromSlot"/> ROM slot. With no good file
+        /// the PROM is empty and the slot is reported missing in
+        /// <see cref="MachineBase.RomReport"/>, so the host shows which file to put where instead
+        /// of a running machine.
+        /// </remarks>
+        public Sun3Machine() : this(Sun3MachineConfig.ForVariant(Sun3MachineConfig.ParseConfigId("60")), ResolvePromReport(null)) { }
 
-        private static byte[] AutoResolveDefaultPromImage()
+        /// <summary>
+        /// Runs the ROM lookup for the machine and gives the report the constructor records.
+        /// </summary>
+        /// <remarks>
+        /// One thing is done on top of the plain lookup: a PROM picked by an override that is not
+        /// the slot's size is reported as a size mismatch, because the lookup takes an override as
+        /// it is. A file found by name was already checked against the slot's size and MD5.
+        /// </remarks>
+        /// <param name="machineHome">
+        /// The machine's folder (the one that holds the ROMs folder), or <see langword="null"/>
+        /// for the folder in the data folder in use.
+        /// </param>
+        /// <returns>One result: the <see cref="PromSlot"/> slot.</returns>
+        private static RomSlotResult[] ResolvePromReport(string? machineHome)
         {
-            string root = RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome("Sun3");
-            string[] candidates = new[] { Sun3_60PromFilename };
-            if (MachineBase.TryLoadFirmwareByFilename(
-                    typeof(Sun3Machine),
-                    root,
-                    candidates,
-                    out byte[] image,
-                    out _)
-                && image != null && image.Length > 0)
+            System.Collections.Generic.IReadOnlyList<RomSlotResult> resolved = RomManager.Resolve(typeof(Sun3Machine), null, machineHome);
+            RomSlotResult[] report = new RomSlotResult[resolved.Count];
+            for (int i = 0; i < resolved.Count; i++)
             {
-                return image;
+                RomSlotResult result = resolved[i];
+                MachineRomAttribute? declared = MachineRomAttribute.Find(typeof(Sun3Machine), result.Slot);
+                if (result.IsSatisfied && declared != null && declared.Sizes.Length > 0
+                    && Array.IndexOf(declared.Sizes, result.Data.Length) < 0)
+                {
+                    result = new RomSlotResult(result.Slot, RomSlotState.SizeMismatch, result.Required, result.Description,
+                        result.ResolvedPath, Array.Empty<byte>(), result.Md5,
+                        System.IO.Path.GetFileName(result.ResolvedPath) + " is " + result.Data.Length
+                            + " bytes; the boot PROM is " + declared.Sizes[0] + " bytes");
+                }
+                report[i] = result;
             }
-            // Fall back to a 0xFF placeholder; the machine still constructs
-            // (wiring tests pass) but the PROM won't boot.
+            return report;
+        }
+
+        /// <summary>
+        /// Gives the ROM report of a machine whose PROM image was handed to the constructor: no
+        /// entry when an image was given (nothing was looked up), and the PROM slot reported
+        /// missing when the array is null or empty, so a machine with no PROM always says so.
+        /// </summary>
+        /// <param name="promImage">The image given to the constructor.</param>
+        /// <returns>The report.</returns>
+        private static RomSlotResult[] ReportForGivenImage(byte[] promImage)
+        {
+            if (promImage != null && promImage.Length > 0)
+            {
+                return Array.Empty<RomSlotResult>();
+            }
+            MachineRomAttribute? declared = MachineRomAttribute.Find(typeof(Sun3Machine), PromSlot);
+            return new[]
+            {
+                new RomSlotResult(PromSlot, RomSlotState.Missing, true, declared != null ? declared.Description : string.Empty,
+                    null, Array.Empty<byte>(), null, "No boot PROM image was given to the Sun-3 constructor."),
+            };
+        }
+
+        /// <summary>
+        /// Gives the PROM bytes of a report: the slot's bytes when it has a good file, else an
+        /// empty array (the machine then has an empty PROM). There is deliberately NO built-in
+        /// image to give in its place.
+        /// </summary>
+        /// <param name="report">The report from <see cref="ResolvePromReport"/>.</param>
+        /// <returns>The bytes.</returns>
+        private static byte[] PromBytesOf(RomSlotResult[] report)
+        {
+            for (int i = 0; i < report.Length; i++)
+            {
+                if (string.Equals(report[i].Slot, PromSlot, StringComparison.OrdinalIgnoreCase) && report[i].IsSatisfied)
+                {
+                    return report[i].Data;
+                }
+            }
             return Array.Empty<byte>();
         }
 
@@ -544,60 +615,68 @@ namespace RetroCore.Machines.Sun3
         /// Construct a Sun-3 machine for one of the seven within-family
         /// configIds, with the boot PROM image supplied explicitly by the
         /// caller. Throws <see cref="ArgumentException"/> on unknown or
-        /// Sun-3x configIds, and on a null / empty <paramref name="promImage"/>
+        /// Sun-3x configIds. A null / empty <paramref name="promImage"/> gives a machine
+        /// with an empty PROM (all zero bytes) whose ROM report says the PROM slot is missing
         /// (the machine has no embedded fallback bytes -- callers either pass
         /// a real PROM image or use the <see cref="FromRomDirectory"/> factory).
         /// </summary>
         /// <param name="configId">One of <c>50</c>, <c>60</c>, <c>75</c>, <c>110</c>, <c>140</c>, <c>160</c>, <c>260</c>.</param>
         /// <param name="promImage">PROM byte array to install at <see cref="Sun3MachineConfig.PromBase"/>. Length-clipped to <see cref="Sun3MachineConfig.PromSize"/>; any tail beyond the supplied bytes is padded with <c>0xFF</c> (real-silicon convention for short PROMs in a larger window).</param>
         public Sun3Machine(string configId, byte[] promImage)
-            : this(Sun3MachineConfig.ForVariant(Sun3MachineConfig.ParseConfigId(configId)), promImage)
+            : this(Sun3MachineConfig.ForVariant(Sun3MachineConfig.ParseConfigId(configId)), promImage, ReportForGivenImage(promImage))
         {
         }
 
         /// <summary>
         /// Construct a Sun-3 machine for <paramref name="configId"/>, looking up
-        /// the PROM image in <paramref name="romsRoot"/> via the
-        /// <see cref="MachineBase.TryLoadFirmwareByFilename"/> helper. The
-        /// helper walks every [MediaDirectory(Firmware, SUBDIR)]
+        /// the PROM image in <paramref name="romsRoot"/> through the ROM lookup
+        /// (<see cref="RomManager"/>) and the <see cref="PromSlot"/> slot, so the
+        /// file's size and MD5 are checked. The lookup walks every
+        /// [MediaDirectory(Firmware, SUBDIR)]
         /// attribute on <see cref="Sun3Machine"/>, combining each subdir with
-        /// <paramref name="romsRoot"/> to form a candidate directory, and
-        /// returns the first existing file from the per-variant fallback chain.
+        /// <paramref name="romsRoot"/> to form a candidate directory.
         /// </summary>
         /// <param name="configId">One of the seven Sun-3 within-family configIds (see <see cref="Sun3Machine(string,byte[])"/>).</param>
-        /// <param name="romsRoot">Filesystem root the host has populated with PROM files (typically <c>&lt;RetroCore home&gt;\Machines\Sun3</c>, but in unit tests the directory produced by the <c>TestFixtureMediaHelper</c>).</param>
-        /// <param name="loadedPromPath">Out: absolute path of the PROM file that was loaded. Empty when no candidate was found -- which still produces a constructed machine using a <c>0xFF</c> placeholder PROM (matches the Sun4c precedent).</param>
+        /// <param name="romsRoot">Filesystem root the host has populated with PROM files (typically <c>&lt;RetroCore home&gt;\Machines\Sun3</c>, or in unit tests a temporary folder).</param>
+        /// <param name="loadedPromPath">Out: absolute path of the PROM file that was loaded. Empty when no good file was found -- which still produces a constructed machine, with an empty PROM (all zero bytes) and the slot reported missing in its ROM report.</param>
         /// <returns>Constructed <see cref="Sun3Machine"/> instance.</returns>
         public static Sun3Machine FromRomDirectory(string configId, string romsRoot, out string loadedPromPath)
         {
-            string[] candidates = new[] { Sun3_60PromFilename };
-            if (MachineBase.TryLoadFirmwareByFilename(
-                    typeof(Sun3Machine),
-                    romsRoot,
-                    candidates,
-                    out byte[] image,
-                    out string path))
+            Sun3MachineConfig cfg = Sun3MachineConfig.ForVariant(Sun3MachineConfig.ParseConfigId(configId));
+            RomSlotResult[] report = ResolvePromReport(romsRoot);
+            loadedPromPath = string.Empty;
+            for (int i = 0; i < report.Length; i++)
             {
-                loadedPromPath = path;
-                return new Sun3Machine(configId, image);
+                if (report[i].IsSatisfied && report[i].ResolvedPath != null)
+                {
+                    loadedPromPath = report[i].ResolvedPath!;
+                }
             }
 
-            loadedPromPath = string.Empty;
-            // No PROM found -- construct with the 0xFF placeholder. The machine
+            // No PROM found -- the PROM is empty and the report says so. The machine
             // still wires bus / CPU / MMU correctly so wiring tests pass; only
             // boot-from-PROM tests will fail to make forward progress.
-            return new Sun3Machine(configId, Array.Empty<byte>());
+            return new Sun3Machine(cfg, report);
         }
 
-        private Sun3Machine(Sun3MachineConfig config, byte[] promImage)
-            : this(config, BuildBundle(config, promImage))
+        // Builds from a ROM report: the PROM is the slot's bytes, and the report is recorded.
+        private Sun3Machine(Sun3MachineConfig config, RomSlotResult[] romReport)
+            : this(config, PromBytesOf(romReport), romReport)
         {
         }
 
-        private Sun3Machine(Sun3MachineConfig config, Sun3BootBundle bundle)
+        private Sun3Machine(Sun3MachineConfig config, byte[] promImage, RomSlotResult[] romReport)
+            : this(config, BuildBundle(config, promImage), romReport)
+        {
+        }
+
+        private Sun3Machine(Sun3MachineConfig config, Sun3BootBundle bundle, RomSlotResult[] romReport)
             : base(bundle.Bus, bundle.Cpu)
         {
             _config = config;
+            // The per-slot result of the ROM lookup: the host reads it to tell the user which
+            // file is missing or wrong, and shows that instead of a machine with no PROM.
+            SetRomReport(romReport);
             _cpu = bundle.Cpu;
             _typedBus = bundle.Bus;
             _ramData = bundle.RamData;
@@ -996,38 +1075,65 @@ namespace RetroCore.Machines.Sun3
             Reset();
 
             // ── Symbol provider (DAP source-level debugging) ──────────────
-            // Load the bundled SunOS 4.1.1 vmunix symbol table (extracted
+            // Load the SunOS 4.1.1 vmunix symbol table (extracted
             // from the test-fixture disk image, converted to BSD nm(1)
-            // format) so DAP stack frames, symbolList, and module
+            // format) from the machine's data folder
+            // (Machines/Sun3/Symbols) so DAP stack frames, symbolList, and module
             // enumeration return real SunOS kernel symbols (_start,
             // _main, _trap, _swapper, ...) instead of raw hex PCs. The
             // .nm file already holds absolute kernel addresses
             // (text starts at 0x0E004000), so no baseAddress offset.
-            _cpu.SymbolProvider = LoadEmbeddedSymbolProvider();
+            // When the file is not installed the machine runs without
+            // names and says so in the log.
+            _cpu.SymbolProvider = LoadKernelSymbolProvider();
         }
 
         /// <summary>
-        /// Load the embedded SunOS 4.1.1 vmunix symbol table as an
-        /// <c>ISymbolProvider</c>. Falls back to
-        /// <see cref="RetroCore.Debugger.Symbols.Readers.Nm.NmSymbolProvider.Empty"/>
-        /// when the resource is missing (e.g. during a build where the
-        /// fixture wasn't packaged) so tests can still construct.
+        /// The folder under the machine's data folder that holds its symbol lists
+        /// (<c>&lt;data folder&gt;/Machines/Sun3/Symbols</c>).
         /// </summary>
-        private static RetroCore.Debugger.Abstractions.Symbols.ISymbolProvider LoadEmbeddedSymbolProvider()
+        public const string SymbolsSubfolder = "Symbols";
+
+        /// <summary>The file name of the SunOS 4.1.1 kernel symbol list in <see cref="SymbolsSubfolder"/>.</summary>
+        public const string KernelSymbolFileName = "sun3-sunos4.1.1.nm";
+
+        /// <summary>
+        /// Gets the full path the machine reads its SunOS kernel symbol list from:
+        /// <c>&lt;data folder&gt;/Machines/Sun3/Symbols/sun3-sunos4.1.1.nm</c>, in the data folder in
+        /// use. The file need not be there.
+        /// </summary>
+        public static string KernelSymbolFilePath =>
+            System.IO.Path.Combine(
+                RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome(typeof(Sun3Machine)),
+                SymbolsSubfolder,
+                KernelSymbolFileName);
+
+        /// <summary>
+        /// Load the SunOS 4.1.1 vmunix symbol table from <see cref="KernelSymbolFilePath"/> as an
+        /// <c>ISymbolProvider</c>.
+        /// </summary>
+        /// <remarks>
+        /// The list is Sun's, so it is not kept in the source code and is not built into this
+        /// package (it was an embedded resource before). When the file is not there the machine
+        /// works as before, only without symbol names (the debugger shows plain addresses): it
+        /// gets <see cref="RetroCore.Debugger.Symbols.Readers.Nm.NmSymbolProvider.Empty"/> and says
+        /// so in one log line that names the file.
+        /// </remarks>
+        /// <returns>The loaded symbol list, or the empty one when the file is not installed.</returns>
+        private static RetroCore.Debugger.Abstractions.Symbols.ISymbolProvider LoadKernelSymbolProvider()
         {
-            var asm = typeof(Sun3Machine).Assembly;
-            const string resName = "RetroCore.Machines.Sun3.Symbols.sun3-sunos4.1.1.nm";
-            using System.IO.Stream? stream = asm.GetManifestResourceStream(resName);
-            if (stream == null)
+            string path = KernelSymbolFilePath;
+            if (!System.IO.File.Exists(path))
             {
-                Logger.Log("[Sun3] No embedded sun3-sunos4.1.1.nm found — DAP frame names will show raw hex.",
+                Logger.Log("[Sun3] Kernel symbol list not installed: " + KernelSymbolFileName
+                           + " is not in " + System.IO.Path.GetDirectoryName(path)
+                           + ". The machine runs without symbol names; the debugger shows plain addresses.",
                            Logger.LogLevel.Warning);
                 return RetroCore.Debugger.Symbols.Readers.Nm.NmSymbolProvider.Empty;
             }
-            using System.IO.StreamReader reader = new System.IO.StreamReader(stream);
-            string content = reader.ReadToEnd();
+            string content = System.IO.File.ReadAllText(path);
             return RetroCore.Debugger.Symbols.Readers.Nm.NmSymbolReader
-                .LoadFromString(content, moduleName: "SunOS 4.1.1 vmunix (Sun-3)", sourcePath: "sun3-sunos4.1.1.nm");
+                .LoadFromString(content, moduleName: "SunOS 4.1.1 vmunix (Sun-3)", sourcePath: KernelSymbolFileName);
         }
 
         /// <summary>
@@ -2389,10 +2495,9 @@ namespace RetroCore.Machines.Sun3
             // PROM image is supplied by the caller -- the machine no longer
             // ships an embedded byte[]. The reference Sun-3/60 v3.0.1 image
             // (sun3_60_v3.0.1.bin, MD5 = 28597F8A7F59B44395A398E152203505)
-            // is bundled with the test fixtures at
-            //   src/Machines/Sun/RetroCore.Machines.Sun3/test-fixtures/sun3-media.zip
-            // and loaded via the FromRomDirectory factory + the per-package
-            // TestFixtureMediaHelper. Defensive copy so external mutation of
+            // is a file in the machine's ROMs folder, found through the ROM
+            // lookup (the PromSlot slot); it is not in the repository.
+            // Defensive copy so external mutation of
             // the supplied array can't poison the bus surface.
             byte[] promData = new byte[config.PromSize];
             int copyLen = (promImage != null && promImage.Length > 0)
@@ -2402,10 +2507,16 @@ namespace RetroCore.Machines.Sun3
             {
                 Buffer.BlockCopy(promImage!, 0, promData, 0, copyLen);
             }
-            // If the variant declared a larger PROM than the supplied image
-            // (or no image at all), fill the tail with 0xFF (real silicon
-            // convention for unused / unmapped ROM cells).
-            for (int i = copyLen; i < promData.Length; i++) promData[i] = 0xFF;
+            // If the variant declared a larger PROM than the supplied image,
+            // fill the tail with 0xFF (real silicon
+            // convention for unused / unmapped ROM cells). With no image at
+            // all the PROM is left empty (all zero bytes): there is no
+            // stand-in content, and the caller's ROM report says the slot is
+            // missing, which is what the host shows the user.
+            if (copyLen > 0)
+            {
+                for (int i = copyLen; i < promData.Length; i++) promData[i] = 0xFF;
+            }
 
             // RAM byte[] starts zeroed.
             byte[] ramData = new byte[config.RamSizeBytes];

@@ -17,6 +17,17 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
     [TestFixture]
     public class CommodoreLcdDisplayTests
     {
+        /// <summary>
+        /// The machine holds no ROM bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when a required ROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(CommodoreLcdMachine));
+        }
+
         private const uint PenOff = 0xFF7C958F;
         private const uint PenOn = 0xFF364041;
 
@@ -24,7 +35,7 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
         public void GraphicsMode_MapsBitsToPixels_MsbFirst()
         {
             byte[] ram = new byte[0x20000];
-            CommodoreLcdDisplay lcd = new CommodoreLcdDisplay(CommodoreLcdRoms.CharacterRomU16, ram);
+            CommodoreLcdDisplay lcd = new CommodoreLcdDisplay(CommodoreLcdTestRoms.CharacterRomU16, ram);
             lcd.WriteRegister(2, 0x02);   // mode = GRAPH
 
             // First byte of the frame = 0b10000001 → pixels: on, off,off,off,off,off,off, on.
@@ -41,7 +52,7 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
         public void GraphicsMode_ScrollY_OffsetsScanBase()
         {
             byte[] ram = new byte[0x20000];
-            CommodoreLcdDisplay lcd = new CommodoreLcdDisplay(CommodoreLcdRoms.CharacterRomU16, ram);
+            CommodoreLcdDisplay lcd = new CommodoreLcdDisplay(CommodoreLcdTestRoms.CharacterRomU16, ram);
             lcd.WriteRegister(2, 0x02);   // GRAPH
             lcd.WriteRegister(1, 1);      // scrollY = 1 → scan base = 128
 
@@ -55,7 +66,7 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
         [Test]
         public void CharacterMode_RendersGlyphFromCharRom()
         {
-            byte[] charRom = CommodoreLcdRoms.CharacterRomU16;
+            byte[] charRom = CommodoreLcdTestRoms.CharacterRomU16;
             byte[] ram = new byte[0x20000];
             CommodoreLcdDisplay lcd = new CommodoreLcdDisplay(charRom, ram);
             lcd.WriteRegister(2, 0x00);   // character mode
@@ -95,7 +106,7 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
         public void Tick_LatchesNewFrame()
         {
             byte[] ram = new byte[0x20000];
-            CommodoreLcdDisplay lcd = new CommodoreLcdDisplay(CommodoreLcdRoms.CharacterRomU16, ram);
+            CommodoreLcdDisplay lcd = new CommodoreLcdDisplay(CommodoreLcdTestRoms.CharacterRomU16, ram);
             lcd.Tick();
             Assert.That(lcd.HasNewFrame, Is.True);
             Assert.That(lcd.HasNewFrame, Is.False, "HasNewFrame must clear on read.");

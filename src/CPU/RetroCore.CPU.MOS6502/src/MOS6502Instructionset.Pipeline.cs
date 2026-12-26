@@ -360,7 +360,7 @@ namespace RetroCore.CPU.MOS6502
                     break;
 
                 default:
-                    _bus.WriteMemory(_regs.AddressAbsolute, value);
+                    _cpu.WriteBus(_regs.AddressAbsolute, value);
                     _regs.StoredValue = value;
                     break;
             }
@@ -376,7 +376,7 @@ namespace RetroCore.CPU.MOS6502
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal void Push(byte value)
         {
-            _bus.WriteMemory((ushort)(0x0100 | _regs.State.SP), value);
+            _cpu.WriteBus((ushort)(0x0100 | _regs.State.SP), value);
             _regs.State.SP = (byte)((_regs.State.SP - 1) & 0xFF);
         }
 
@@ -389,7 +389,7 @@ namespace RetroCore.CPU.MOS6502
         internal byte Pop()
         {
             _regs.State.SP = (byte)((_regs.State.SP + 1) & 0xFF);
-            return _bus.ReadMemory((ushort)(0x0100 | _regs.State.SP));
+            return _cpu.ReadBus((ushort)(0x0100 | _regs.State.SP));
         }
 
         /// <summary>Push a 16-bit word — high byte first so a following <see cref="Pop16"/> returns the original value.</summary>

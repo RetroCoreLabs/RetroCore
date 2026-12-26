@@ -33,8 +33,8 @@ namespace RetroCore.CPU.IBM3705.Tests
         [Explicit("Needs IBM's 3705 program volume, which is only on this PC.")]
         public void Object_code_of_the_ibm_assembler()
         {
-            string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                "OneDrive", "Documents", "RetroCore", "Machines", "S370", "Downloads", "github.com", "IBM3705_R5-ncpssp.3350", "ncpssp.3350");
+            string path = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "S370", "Downloads", "github.com", "IBM3705_R5-ncpssp.3350", "ncpssp.3350");
             Assert.That(File.Exists(path), Is.True, "IBM's 3705 program volume is not on this PC: " + path);
 
             Ibm3705TestFixture f = Ibm3705TestFixture.Create(Ibm3705Model.Ibm3705IIModelsJToL, 512 * 1024, 0);

@@ -133,8 +133,8 @@ namespace RetroCore.Machines.Tiki100.Tests
             // This test requires the real TIKO floppy image on disk.
             // Skip gracefully if the file isn't present.
             string floppyPath = System.IO.Path.Combine(
-                System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "Tiki100", "Media", "Disks", "tiko_kjerne_v4.01.dsk");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "Tiki100", "Media", "Disks", "tiko_kjerne_v4.01.dsk");
             if (!System.IO.File.Exists(floppyPath))
             {
                 Assert.Ignore($"TIKO floppy image not found: {floppyPath}");
@@ -142,8 +142,8 @@ namespace RetroCore.Machines.Tiki100.Tests
             }
 
             string hddPath = System.IO.Path.Combine(
-                System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "Tiki100", "Media", "HardDisks", "HD0.dsk");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "Tiki100", "Media", "HardDisks", "HD0.dsk");
             if (!System.IO.File.Exists(hddPath))
             {
                 Assert.Ignore($"HDD image not found: {hddPath}");

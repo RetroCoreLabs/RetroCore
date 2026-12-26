@@ -37,6 +37,7 @@ namespace RetroCore.CPU.MOS6502
         /// </summary>
         internal void SLO()
         {
+            store(_regs.FetchedValue);   // the value read is written back first, as in ASL and INC
             byte calculated = _regs.FetchedValue;
             _regs.State.C = (calculated & 0x80) != 0;
             calculated <<= 1;
@@ -47,6 +48,7 @@ namespace RetroCore.CPU.MOS6502
         /// <summary>RLA — ROL + AND. <c>{adr} = rol {adr}; A = A AND {adr}</c>. Flags N / Z / C may update.</summary>
         internal void RLA()
         {
+            store(_regs.FetchedValue);   // the value read is written back first, as in ASL and INC
             ushort calculated = (ushort)((_regs.FetchedValue << 1) | (_regs.State.C ? 1 : 0));
             SetA(_regs.State.A & calculated);
             _regs.State.C = (calculated & 0x100) != 0;
@@ -56,6 +58,7 @@ namespace RetroCore.CPU.MOS6502
         /// <summary>SRE (LSE) — LSR + EOR. <c>{adr} = LSR {adr}; A = A EOR {adr}</c>.</summary>
         internal void SRE()
         {
+            store(_regs.FetchedValue);   // the value read is written back first, as in ASL and INC
             _regs.State.C = (_regs.FetchedValue & 0x1) != 0;
             byte calculated = (byte)(_regs.FetchedValue >> 1);
             SetA(_regs.State.A ^ calculated);
@@ -65,6 +68,7 @@ namespace RetroCore.CPU.MOS6502
         /// <summary>RRA — ROR + ADC. Decimal-mode ADC applies via the shared <see cref="ADC"/> handler.</summary>
         internal void RRA()
         {
+            store(_regs.FetchedValue);   // the value read is written back first, as in ASL and INC
             byte calculated = (byte)(_regs.FetchedValue >> 1);
             if (_regs.State.C) calculated |= 0x80;
             _regs.State.C = (_regs.FetchedValue & 0x1) != 0;
@@ -78,6 +82,7 @@ namespace RetroCore.CPU.MOS6502
         /// <summary>DCP (DCM) — DEC + CMP. <c>{adr} = {adr} - 1; A cmp {adr}</c>.</summary>
         internal void DCP()
         {
+            store(_regs.FetchedValue);   // the value read is written back first, as in ASL and INC
             byte calculated = (byte)(_regs.FetchedValue - 1);
             _regs.FetchedValue = calculated;
             CMP();
@@ -87,6 +92,7 @@ namespace RetroCore.CPU.MOS6502
         /// <summary>ISC (ISB / INS) — INC + SBC.</summary>
         internal void ISC()
         {
+            store(_regs.FetchedValue);   // the value read is written back first, as in ASL and INC
             byte calculated = (byte)(_regs.FetchedValue + 1);
             _regs.FetchedValue = calculated;
             SBC();
@@ -157,13 +163,14 @@ namespace RetroCore.CPU.MOS6502
 
         /// <summary>
         /// ANE (XAA) — A = (A OR CONST) AND X AND #imm. Highly unstable on
-        /// real silicon — CONST is chip- / temperature-dependent. Legacy picks $EE
-        /// so tests have a deterministic reference.
+        /// real silicon — CONST is chip- / temperature-dependent, see
+        /// <see cref="CpuMOS6502.AneConstant"/>. Bit 0 of it drops out when RDY holds the operand
+        /// fetch (the ane program of the C64 test collection, seen on a real C64).
         /// </summary>
         internal void ANE()
         {
-            const byte CONST = 0xEE;
-            SetA((_regs.State.A | CONST) & _regs.State.X & _regs.FetchedValue);
+            int constant = _cpu.LastReadWasHeld ? _cpu.AneConstant & 0xEE : _cpu.AneConstant;
+            SetA((_regs.State.A | constant) & _regs.State.X & _regs.FetchedValue);
         }
 
         /// <summary>LAX — <c>A = X = {adr}</c>. Combines LDA + TAX.</summary>
@@ -289,7 +296,10 @@ namespace RetroCore.CPU.MOS6502
                 targetAddr = (ushort)_regs.AddressAbsolute;
             }
 
-            _bus.WriteMemory(targetAddr, value);
+            // When RDY holds the read before the write, the AND with the high byte is lost from the
+            // value, though not from the address. Seen on real machines by the sha, shs and shxy
+            // programs of the C64 test collection.
+            _cpu.WriteBus(targetAddr, _cpu.LastReadWasHeld ? register : value);
         }
 
         /// <summary>LAS (LAR) — <c>A = X = SP = {adr} AND SP</c>. Flags N / Z updated.</summary>

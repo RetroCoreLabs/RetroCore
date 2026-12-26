@@ -20,11 +20,22 @@ namespace RetroCore.Machines.CpmZ80.Tests
     [TestFixture]
     public class CpmZ80MachineTests
     {
+        /// <summary>
+        /// The machine holds no ROM bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when the monitor ROM file is
+        /// not installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(CpmZ80Machine));
+        }
+
         [Test]
         public void Reset_EnablesRomOverlay_FirstFetchSeesMonitor()
         {
             CpmZ80Machine machine = new CpmZ80Machine();
-            // First byte of the monitor ROM — verified by sampling `Rom.CpmMonitor.monitor_v8_rom[0]`.
+            // First byte of the monitor ROM (the file monitor-v8-rom.bin in the machine's ROMs folder), which is not zero.
             byte first = machine.Bus.ReadMemory(0x0000);
             Assert.That(first, Is.Not.EqualTo((byte)0x00), "Monitor ROM overlay must be active at reset — RAM (zero) should not be visible.");
         }

@@ -31,6 +31,17 @@ namespace RetroCore.Machines.Sun2.Tests
         + "--filter ReportDiagnosticCheckpointProgress, when the machine misbehaves again.")]
     public class Sun2PostProgressDiagTests
     {
+        /// <summary>
+        /// The machine holds no PROM bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when the Sun-2/120 boot PROM
+        /// is not installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(Sun2Machine));
+        }
+
         [Test]
         public void ReportHowFarPostGets()
         {

@@ -21,8 +21,8 @@ namespace RetroCore.Machines.C64.Tests
     ///  - the loader mechanics (DMA + BASIC end-of-program pointer fix-up) are
     ///    deterministic and run without ROMs.
     ///  - the auto-RUN path needs the genuine KERNAL/BASIC to drain the keyboard
-    ///    buffer and execute the program; that test self-skips when the ROMs are
-    ///    not present in the repository ROM library.
+    ///    buffer and execute the program; that test fails when the ROMs are
+    ///    not installed in the C64 ROM folder of the data folder.
     /// </remarks>
     [TestFixture]
     public class C64ProgramLoadTests
@@ -63,6 +63,8 @@ namespace RetroCore.Machines.C64.Tests
                 Assert.That(c64.Peek(0x30), Is.EqualTo(hi), "ARYTAB hi");
                 Assert.That(c64.Peek(0x31), Is.EqualTo(lo), "STREND lo");
                 Assert.That(c64.Peek(0x32), Is.EqualTo(hi), "STREND hi");
+                Assert.That(c64.Peek(0xAE), Is.EqualTo(lo), "end of load lo");
+                Assert.That(c64.Peek(0xAF), Is.EqualTo(hi), "end of load hi");
             });
         }
 
@@ -110,12 +112,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void LoadProgram_AutoRun_ExecutesBasicProgram()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found in the repository ROM library — auto-RUN test skipped.");
-                return;
-            }
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
 
             // Boot well past the READY prompt so BASIC is in its keyboard idle loop.
             for (int i = 0; i < 40; i++)

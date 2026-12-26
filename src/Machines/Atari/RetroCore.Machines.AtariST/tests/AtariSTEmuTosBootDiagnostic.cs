@@ -95,8 +95,8 @@ namespace RetroCore.Machines.AtariST.Tests
             // self-contained and does not depend on the auto-resolver candidate
             // list (which only knows tos.img).
             string romFolder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "AtariST", "ROMs");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "AtariST", "ROMs");
 
             for (int i = 0; i < EmuTosCandidates.Length; i++)
             {
@@ -304,8 +304,8 @@ namespace RetroCore.Machines.AtariST.Tests
             AtariSTMachine machine = BuildWithEmuTos(AtariSTMonitor.Monochrome);
 
             string disksDir = System.IO.Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "AtariST", "Media", "Disks");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "AtariST", "Media", "Disks");
             string? img = null;
             if (System.IO.Directory.Exists(disksDir))
             {
@@ -355,8 +355,8 @@ namespace RetroCore.Machines.AtariST.Tests
             AtariSTMachine machine = BuildWithEmuTos(AtariSTMonitor.Monochrome);
 
             string img = System.IO.Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "AtariST", "HardDisks", "sdcard-acsi.img");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "AtariST", "HardDisks", "sdcard-acsi.img");
             if (!System.IO.File.Exists(img))
                 Assert.Ignore($"No ACSI image at {img}; stage the EmuTOS bootloader sdcard-acsi.img to run this.");
 

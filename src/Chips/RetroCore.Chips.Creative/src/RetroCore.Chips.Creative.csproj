@@ -5,7 +5,6 @@
     <Description>Creative Labs sound cards for the RetroCore emulation framework: the Sound Blaster 2.0 as an ISA card, which runs Creative's own DSP 2.02 program on an emulated Intel 8051 with the board's mailboxes, flags, interrupt and DMA lines, its 8-bit DAC and a YM3812 FM chip. The DSP program is not included: the card loads it through its ROM slot.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;sound;creative;sound-blaster;dsp;8051;isa;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Chips.Creative</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RetroCore.Chips.Creative.Tests" />

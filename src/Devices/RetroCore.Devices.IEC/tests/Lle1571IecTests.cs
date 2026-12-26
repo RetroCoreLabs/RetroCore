@@ -6,13 +6,13 @@
 //
 
 using System.IO;
-using RetroCore.Abstractions.Paths;
 using RetroCore.Buses.IEC;
 using RetroCore.Devices.IEC.Lle;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.C64;
 using RetroCore.Machines.C128;
 using NUnit.Framework;
+using RetroCore.Testing;
 
 namespace RetroCore.Devices.IEC.Tests
 {
@@ -27,8 +27,9 @@ namespace RetroCore.Devices.IEC.Tests
     /// lines the drive pulls, and that bus levels appear on VIA1's input pins. This is the pure
     /// VIA1↔IECBus mapping the higher-level serial handshake is built on, and it is the strongest
     /// guarantee that does not depend on the (Commodore-copyright) drive ROM.</para>
-    /// <para>The real-ROM tests self-skip when the genuine 1571 ROM (and, for the end-to-end LOAD,
-    /// the C64 KERNAL/BASIC ROMs) are absent.</para>
+    /// <para>The real-ROM tests need the genuine 1571 ROM (and, for the end-to-end LOAD, the C64 or
+    /// C128 ROMs) installed in the data folder. They FAIL when one is absent, and the message names
+    /// the file wanted and the folder searched.</para>
     /// </remarks>
     [TestFixture]
     public class Lle1571IecTests
@@ -47,70 +48,30 @@ namespace RetroCore.Devices.IEC.Tests
         private const byte Pb4Atna = 0x10;
         private const byte Pb7AtnIn = 0x80;
 
-        // Build a C64 with the genuine BASIC/KERNAL/CHARGEN ROMs from the repository ROM library,
-        // or null when they are not present (the caller then self-skips). Mirrors the C64 test
-        // suite's own ROM discovery (walk up to Emulated.Machines/ROMS/C64).
-        private static C64Machine? TryBuildC64()
+        // Build a C64 with the genuine BASIC/KERNAL/CHARGEN ROMs. They are not kept in the
+        // repository: they come from the C64's ROM folder in the data folder, through the ROM
+        // lookup the machine itself uses. A ROM that is not installed FAILS the test with the
+        // ROM helper's text (the file wanted and the folder searched); it is never skipped.
+        private static C64Machine BuildC64()
         {
-            string? romDir = FindC64RomDir();
-            if (romDir == null)
-            {
-                return null;
-            }
-            byte[] basic = File.ReadAllBytes(Path.Combine(romDir, "c64-basic.rom"));
-            byte[] kernal = File.ReadAllBytes(Path.Combine(romDir, "c64-kernal.rom"));
-            byte[] chargen = File.ReadAllBytes(Path.Combine(romDir, "c64-chargen.rom"));
+            byte[] basic = TestRoms.Bytes(typeof(C64Machine), "basic");
+            byte[] kernal = TestRoms.Bytes(typeof(C64Machine), "kernal");
+            byte[] chargen = TestRoms.Bytes(typeof(C64Machine), "chargen");
             return new C64Machine(basic, kernal, chargen);
         }
 
-        private static string? FindC64RomDir()
+        // Build a C128 with the genuine BASIC-LO/BASIC-HI/KERNAL/CHARGEN ROMs and the Z80 BIOS
+        // (4 KB; required for any CP/M boot, the Z80 boots from it), from the C128's ROM folder in
+        // the data folder through the ROM lookup. No C64-mode ROM is passed, as before. A ROM that
+        // is not installed FAILS the test with the ROM helper's text; it is never skipped.
+        private static C128Machine BuildC128()
         {
-            string dir = TestContext.CurrentContext.TestDirectory;
-            for (int i = 0; i < 12 && dir != null; i++)
-            {
-                string candidate = Path.Combine(dir, "Emulated.Machines", "ROMS", "C64");
-                if (File.Exists(Path.Combine(candidate, "c64-kernal.rom")))
-                {
-                    return candidate;
-                }
-                dir = Path.GetDirectoryName(dir)!;
-            }
-            return null;
-        }
-
-        // Build a C128 with the genuine BASIC-LO/BASIC-HI/KERNAL/CHARGEN ROMs from the repository
-        // ROM library, or null when they are not present (the caller self-skips). Mirrors the C128
-        // test suite's own ROM discovery (walk up to Emulated.Machines/ROMS/C128Roms).
-        private static C128Machine? TryBuildC128()
-        {
-            string? romDir = FindC128RomDir();
-            if (romDir == null)
-            {
-                return null;
-            }
-            byte[] basicLo = File.ReadAllBytes(Path.Combine(romDir, "basic-4000-lo-part.bin"));
-            byte[] basicHi = File.ReadAllBytes(Path.Combine(romDir, "basic-8000-hi-part.bin"));
-            byte[] kernal = File.ReadAllBytes(Path.Combine(romDir, "kernal.bin"));
-            byte[] chargen = File.ReadAllBytes(Path.Combine(romDir, "characters.bin"));
-            // Pass the Z80 BIOS (4 KB) when present — required for any CP/M boot (the Z80 boots from it).
-            string z80Path = Path.Combine(romDir, "z80bios.bin");
-            byte[]? z80Bios = File.Exists(z80Path) ? File.ReadAllBytes(z80Path) : null;
+            byte[] basicLo = TestRoms.Bytes(typeof(C128Machine), "basic-lo");
+            byte[] basicHi = TestRoms.Bytes(typeof(C128Machine), "basic-hi");
+            byte[] kernal = TestRoms.Bytes(typeof(C128Machine), "kernal");
+            byte[] chargen = TestRoms.Bytes(typeof(C128Machine), "chargen");
+            byte[] z80Bios = TestRoms.Bytes(typeof(C128Machine), "z80bios");
             return new C128Machine(basicLo, basicHi, kernal, chargen, null, z80Bios);
-        }
-
-        private static string? FindC128RomDir()
-        {
-            string dir = TestContext.CurrentContext.TestDirectory;
-            for (int i = 0; i < 12 && dir != null; i++)
-            {
-                string candidate = Path.Combine(dir, "Emulated.Machines", "ROMS", "C128Roms");
-                if (File.Exists(Path.Combine(candidate, "kernal.bin")))
-                {
-                    return candidate;
-                }
-                dir = Path.GetDirectoryName(dir)!;
-            }
-            return null;
         }
 
         // Scan the C128 native 40-col text screen for a screen-code sequence (mirrors C128TestSupport).
@@ -128,23 +89,13 @@ namespace RetroCore.Devices.IEC.Tests
             return false;
         }
 
-        private static byte[]? TryLoad1571Rom()
+        // The genuine 1571 ROM, from the drive's own ROM folder (<data folder>/Drives/1571/ROMs),
+        // under the file names the drive itself accepts. When it is not installed the test FAILS
+        // and the text names the drive, the folder and the file names.
+        private static byte[] Load1571Rom()
         {
-            string romsDir = Path.Combine(RetroCorePaths.GetRoot(), "Drives", "1571", "ROMs");
-            string[] names = { "1571-rom.310654-05.bin", "1571cr-rom.318047-02.bin" };
-            for (int i = 0; i < names.Length; i++)
-            {
-                string path = Path.Combine(romsDir, names[i]);
-                if (File.Exists(path))
-                {
-                    byte[] data = File.ReadAllBytes(path);
-                    if (data.Length == RomSize)
-                    {
-                        return data;
-                    }
-                }
-            }
-            return null;
+            return TestRoms.DriveRomBytes(Lle1571Drive.DriveDisplayName, Lle1571Drive.DriveFolderName,
+                Lle1571Drive.RomFileNames, Lle1571Drive.RomImageSize);
         }
 
         // A passive "controller" that drives ATN/CLK/DATA on the bus from the test, mirroring how a
@@ -426,17 +377,12 @@ namespace RetroCore.Devices.IEC.Tests
         /// CA1 signal that vectors the ROM into its ATN-service handler. We assert the OBSERVABLE
         /// consequence that does not require disassembling the ROM: while ATN is held and the ROM has
         /// not yet acknowledged it (raised ATNA), the drive holds DATA low — i.e. the drive reacted to
-        /// ATN exactly as a listener must (the ATN-ack handshake). Self-skips without the 1571 ROM.
+        /// ATN exactly as a listener must (the ATN-ack handshake). Fails when the 1571 ROM is not installed.
         /// </summary>
         [Test]
         public void RealRom_AtnAsserted_DriveHoldsDataUnderAtn()
         {
-            byte[]? rom = TryLoad1571Rom();
-            if (rom == null)
-            {
-                Assert.Ignore("Genuine 1571 ROM not present — skipping the real-ROM ATN handshake probe.");
-                return;
-            }
+            byte[] rom = Load1571Rom();
 
             IECBus bus = new IECBus();
             IecController controller = AttachController(bus);
@@ -486,24 +432,14 @@ namespace RetroCore.Devices.IEC.Tests
         /// PRG bytes must appear in C64 RAM — proving the whole chain works: ATN command/filename phase,
         /// the drive's GCR seek+read of the directory and the file, the TALK turnaround, and the file
         /// bytes streaming back. This is reflection-light, real-hardware-faithful, and slow (bit-banged
-        /// serial). Self-skips when either the C64 ROMs OR the 1571 ROM are absent.
+        /// serial). Fails when the C64 ROMs or the 1571 ROM are not installed.
         /// </summary>
         [Test]
         public void LoadOverBus_RealKernal_ThroughGenuine1571Rom()
         {
-            byte[]? driveRom = TryLoad1571Rom();
-            if (driveRom == null)
-            {
-                Assert.Ignore("Genuine 1571 ROM not present — skipping the LLE-1571 over-the-bus LOAD test.");
-                return;
-            }
+            byte[] driveRom = Load1571Rom();
 
-            C64Machine? host = TryBuildC64();
-            if (host == null)
-            {
-                Assert.Ignore("C64 ROMs not present — skipping the LLE-1571 over-the-bus LOAD test.");
-                return;
-            }
+            C64Machine host = BuildC64();
 
             // Build a valid, LOAD-able .d64 with a known PRG (load $C000, sentinel AA BB CC).
             byte[] d64 = BuildD64WithPrg("TEST", new byte[] { 0x00, 0xC0, 0xAA, 0xBB, 0xCC });
@@ -564,18 +500,13 @@ namespace RetroCore.Devices.IEC.Tests
         /// burst fast-serial wiring is OFF (the production default) — so this proves the C128↔1571
         /// slow LOAD path works end to end (the drive never arms fast serial because no fast lines are
         /// wired). Burst (P4) is an optimization layered on top and is still being brought up; this is
-        /// the functional baseline. Self-skips when the C128 or 1571 ROMs are absent.
+        /// the functional baseline. Fails when the C128 or 1571 ROMs are not installed.
         /// </summary>
         [Test]
         public void LoadOverBus_C128_RealKernal_ThroughGenuine1571Rom_SlowSerial()
         {
-            byte[]? driveRom = TryLoad1571Rom();
-            C128Machine? host = TryBuildC128();
-            if (driveRom == null || host == null)
-            {
-                Assert.Ignore("C128 or 1571 ROMs not present — skipping the C128 LLE-1571 over-the-bus LOAD test.");
-                return;
-            }
+            byte[] driveRom = Load1571Rom();
+            C128Machine host = BuildC128();
 
             // Sentinel PRG loads to $2000 (plain RAM in every C128 banking config) = AA BB CC.
             byte[] d64 = BuildD64WithPrg("TEST", new byte[] { 0x00, 0x20, 0xAA, 0xBB, 0xCC });
@@ -648,13 +579,8 @@ namespace RetroCore.Devices.IEC.Tests
         [Explicit("Diagnostic: trace a genuine-ROM LOAD over the bit-level IEC bus")]
         public void Diag_LoadOverBus_TraceStall()
         {
-            byte[]? driveRom = TryLoad1571Rom();
-            C64Machine? host = TryBuildC64();
-            if (driveRom == null || host == null)
-            {
-                Assert.Ignore("ROMs not present — diagnostic skipped.");
-                return;
-            }
+            byte[] driveRom = Load1571Rom();
+            C64Machine host = BuildC64();
 
             byte[] d64 = BuildD64WithPrg("TEST", new byte[] { 0x00, 0xC0, 0xAA, 0xBB, 0xCC });
             CbmDiskImage image = new CbmDiskImage(d64);
@@ -765,13 +691,8 @@ namespace RetroCore.Devices.IEC.Tests
         [Explicit("Diagnostic: observe a C128-mode burst LOAD over the bit-level IEC bus")]
         public void Diag_C128_LoadOverBus_TraceBurst()
         {
-            byte[]? driveRom = TryLoad1571Rom();
-            C128Machine? host = TryBuildC128();
-            if (driveRom == null || host == null)
-            {
-                Assert.Ignore("ROMs not present — C128 burst diagnostic skipped.");
-                return;
-            }
+            byte[] driveRom = Load1571Rom();
+            C128Machine host = BuildC128();
 
             // PRG loads to $2000 (low RAM, plain RAM in every C128 banking config so Peek reads it
             // back) with sentinel AA BB CC.
@@ -1096,13 +1017,8 @@ namespace RetroCore.Devices.IEC.Tests
         [Explicit("Diagnostic: decode the C128 boot-time IEC command phase to the LLE 1571 via the bus sniffer")]
         public void Diag_C128_BootProbe_SnifferDecode(bool burst)
         {
-            byte[]? driveRom = TryLoad1571Rom();
-            C128Machine? host = TryBuildC128();
-            if (driveRom == null || host == null)
-            {
-                Assert.Ignore("ROMs not present — C128 boot-probe sniffer diagnostic skipped.");
-                return;
-            }
+            byte[] driveRom = Load1571Rom();
+            C128Machine host = BuildC128();
 
             // PRG sentinel as in the LOAD diagnostic; the disk just needs to be present + readable so
             // the C128's boot-time device-8 probe has something to talk to.
@@ -1358,13 +1274,8 @@ namespace RetroCore.Devices.IEC.Tests
         [Explicit("Validation harness for the whole-byte burst path; run on demand.")]
         public void Diag_C128_BootProbe_WholeByteFastSerial()
         {
-            byte[]? driveRom = TryLoad1571Rom();
-            C128Machine? host = TryBuildC128();
-            if (driveRom == null || host == null)
-            {
-                Assert.Ignore("ROMs not present — whole-byte burst validation skipped.");
-                return;
-            }
+            byte[] driveRom = Load1571Rom();
+            C128Machine host = BuildC128();
 
             byte[] d64 = BuildD64WithPrg("TEST", new byte[] { 0x00, 0x20, 0xAA, 0xBB, 0xCC });
             CbmDiskImage image = new CbmDiskImage(d64);
@@ -1674,11 +1585,11 @@ namespace RetroCore.Devices.IEC.Tests
         // serves; the WD1770/MFM side is only for foreign disks, NOT the CP/M boot. Returns null if absent.
         private static string? FindCpmSystemDisk()
         {
-            string docs = System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyDocuments);
+            string dataRoot = RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot();
             string[] candidates =
             {
-                Path.Combine(docs, "RetroCore", "Machines", "C128", "Disks", "cpm.system.622-3282252.d64"),
-                Path.Combine(docs, "RetroCore", "Machines", "C128", "Disks", "cpm.system.d64"),
+                Path.Combine(dataRoot, "Machines", "C128", "Disks", "cpm.system.622-3282252.d64"),
+                Path.Combine(dataRoot, "Machines", "C128", "Disks", "cpm.system.d64"),
             };
             for (int i = 0; i < candidates.Length; i++)
             {
@@ -1696,19 +1607,14 @@ namespace RetroCore.Devices.IEC.Tests
         /// and observe how far the CP/M auto-boot gets — does the C128 read the boot sector (drive seeks),
         /// hand off to the Z80 (MMU $D505 bit 0 → IsZ80Active), and where does it end up? This maps what
         /// the CP/M-sign-on path still needs (boot-sector exec / Z80 I/O map / KERNAL↔Z80 hand-off).
-        /// Self-skips when the C128/1571 ROMs or the CP/M disk are absent. NOT a pass/fail gate.
+        /// Fails when the C128/1571 ROMs are not installed; self-skips when the CP/M disk is absent. NOT a pass/fail gate.
         /// </summary>
         [Test]
         [Explicit("Diagnostic: trace the real C128 CP/M auto-boot from the real cpm.system.d64 over the LLE 1571")]
         public void Diag_C128_CpmAutoBoot_RealDisk()
         {
-            byte[]? driveRom = TryLoad1571Rom();
-            C128Machine? host = TryBuildC128();
-            if (driveRom == null || host == null)
-            {
-                Assert.Ignore("C128 or 1571 ROMs not present — skipping the CP/M auto-boot diagnostic.");
-                return;
-            }
+            byte[] driveRom = Load1571Rom();
+            C128Machine host = BuildC128();
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null)
             {
@@ -2247,19 +2153,14 @@ namespace RetroCore.Devices.IEC.Tests
         /// leading up to it, and dumps the VIC 40-column screen (so the sign-on and the down-counter are
         /// visible). The 40/80 path is the DEFAULT — the MMU models the 40/80 DISPLAY key as $D505 bit 7
         /// and defaults to released = 40-column (VICE c128mmu.c mmu_read: bit 7 = 40/80 key), which is
-        /// why the live host lands on the VIC 40-col console, not the VDC 80-col. Self-skips without ROMs.
+        /// why the live host lands on the VIC 40-col console, not the VDC 80-col. Fails without the ROMs; self-skips without the CP/M disk.
         /// </summary>
         [Test]
         [Explicit("Diagnostic: catch the C128 CP/M 3.0 40-column sign-on then full reboot ($FF3D/$E000) and its trigger")]
         public void Diag_C128_Cpm40Col_RebootTrigger()
         {
-            byte[]? driveRom = TryLoad1571Rom();
-            C128Machine? host = TryBuildC128();
-            if (driveRom == null || host == null)
-            {
-                Assert.Ignore("C128 or 1571 ROMs not present — skipping the CP/M 40-col reboot diagnostic.");
-                return;
-            }
+            byte[] driveRom = Load1571Rom();
+            C128Machine host = BuildC128();
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null)
             {
@@ -2542,19 +2443,14 @@ namespace RetroCore.Devices.IEC.Tests
         /// Answers, from GROUND TRUTH: (a) does --column=80 actually make CP/M write the console to the
         /// VDC; (b) does a status poll get a bad value / spin; (c) does a VRAM verify read back the WRONG
         /// byte, and does that mismatch immediately precede the reboot. Report:
-        /// <c>%TEMP%\lle1571-c128-cpm-vdc-interaction.txt</c>. Self-skips without ROMs. NOT a pass/fail gate.
+        /// <c>%TEMP%\lle1571-c128-cpm-vdc-interaction.txt</c>. Fails without the ROMs; self-skips without the CP/M disk. NOT a pass/fail gate.
         /// </summary>
         [Test]
         [Explicit("Diagnostic: capture every VDC ($D600/$D601) interaction during 80-column CP/M boot + reboot")]
         public void Diag_C128_Cpm80Col_VdcInteraction()
         {
-            byte[]? driveRom = TryLoad1571Rom();
-            C128Machine? host = TryBuildC128();
-            if (driveRom == null || host == null)
-            {
-                Assert.Ignore("C128 or 1571 ROMs not present — skipping the VDC-interaction diagnostic.");
-                return;
-            }
+            byte[] driveRom = Load1571Rom();
+            C128Machine host = BuildC128();
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null)
             {
@@ -2916,19 +2812,14 @@ namespace RetroCore.Devices.IEC.Tests
         /// <item>shadow (faithful model) is CLEAN but real VRAM is 00 XX → MOS8563 has an implementation bug
         ///   vs. the documented semantics (its block op or auto-increment differs from the model).</item>
         /// </list>
-        /// Report: <c>%TEMP%\lle1571-c128-cpm-vdc-fontload.txt</c>. Self-skips without ROMs. NOT a gate.
+        /// Report: <c>%TEMP%\lle1571-c128-cpm-vdc-fontload.txt</c>. Fails without the ROMs; self-skips without the CP/M disk. NOT a gate.
         /// </summary>
         [Test]
         [Explicit("Diagnostic: capture the VDC font-load (block-op) stream into $2000/$3000 during 80-col CP/M boot")]
         public void Diag_C128_Cpm80Col_VdcFontLoad()
         {
-            byte[]? driveRom = TryLoad1571Rom();
-            C128Machine? host = TryBuildC128();
-            if (driveRom == null || host == null)
-            {
-                Assert.Ignore("C128 or 1571 ROMs not present — skipping the VDC font-load diagnostic.");
-                return;
-            }
+            byte[] driveRom = Load1571Rom();
+            C128Machine host = BuildC128();
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null)
             {

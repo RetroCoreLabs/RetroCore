@@ -25,6 +25,17 @@ namespace RetroCore.Machines.M68000.Tests
     [TestFixture]
     public class Machine68000BootTest
     {
+        /// <summary>
+        /// The machine holds no ROM bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when the Tiny BASIC image is
+        /// not installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(Machine68000));
+        }
+
         [Test]
         public void Boot_PrintsTinyBasicBanner()
         {

@@ -19,7 +19,7 @@ boot-test-passing, done).
 ## Cross-cutting docs
 
 - **Sun-family reference emulators**: [`docs/sun-reference-emulators.md`](docs/sun-reference-emulators.md) — which file in which emulator (QEMU / TME / MAME) implements which Sun chip. Read this before starting a new chip port or cross-checking a behavioural bug.
-- **ROM archive references**: [`docs/rom-archive-references.md`](docs/rom-archive-references.md) — every PROM the machine packages expect, where to grab it on the internet, and which ones are already in the local archive. Update in the same commit as any new machine class declaring a PROM filename.
+- **Adding ROM files**: [`docs/Adding_ROM_Files.md`](docs/Adding_ROM_Files.md) — where the ROM files a machine needs go, what they must be called and how RetroCore checks them. No ROM is part of this repository.
 
 ## Pinned status block convention
 

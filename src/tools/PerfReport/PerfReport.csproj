@@ -11,7 +11,6 @@
     <RootNamespace>RetroCore.Tools.PerfReport</RootNamespace>
     <AssemblyName>perfreport</AssemblyName>
     <!-- No SourceLink noise — this is a local tool. -->
-    <IncludeSourceLink>false</IncludeSourceLink>
     <IsPackable>false</IsPackable>
     <!-- Compiles in the repository folder finder (eng/test-helpers/RepoFolders.cs): the tool
          finds the src folder by the solution file. -->

@@ -25,8 +25,8 @@ namespace RetroCore.Machines.C128.Tests
     /// real ROM, the VDC's framebuffer should contain non-background pixels (the
     /// rendered editor text), proving the 80-column output works end-to-end.
     ///
-    /// The (Commodore-copyright) ROMs are not shipped; the fixture self-skips when
-    /// they are absent from the repository ROM library, so it never fails CI.
+    /// The (Commodore-copyright) ROMs are not shipped; the fixture fails when
+    /// they are not installed in the C128 ROM folder of the data folder.
     /// </remarks>
     [TestFixture]
     public class C128VdcDisplayTests
@@ -81,12 +81,7 @@ namespace RetroCore.Machines.C128.Tests
         [Test]
         public void Vdc_AfterBoot_FramebufferIsNonBlank()
         {
-            C128Machine? c128 = C128TestSupport.BuildBootMachine();
-            if (c128 == null)
-            {
-                Assert.Ignore("C128 ROMs not found in the repository ROM library — VDC display probe skipped.");
-                return;
-            }
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
 
             // Boot into 80-column mode so the BASIC banner renders on the VDC (display 1).
             c128.ConfigureFromArgs(new[] { "--column=80" });

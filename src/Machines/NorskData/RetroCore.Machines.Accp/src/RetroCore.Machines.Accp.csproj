@@ -5,7 +5,6 @@
     <Description>Norsk Data Samson ACCess Processor (ND-324716 / PCB 5616) — the ND-5000's access processor and octobus controller. MC68000, 128 KB EPROM at $000000, 32 KB SRAM at $110000, SCN2681 DUART console at $DD0000 on odd byte addresses. Boots the real card firmware; the firmware's own selftest output is the test oracle.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;nd;norsk-data;nd5000;samson;accp;octobus;mc68000;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.Accp</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

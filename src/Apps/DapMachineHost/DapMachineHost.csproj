@@ -10,7 +10,6 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <RootNamespace>RetroCore.Tools.DapMachineHost</RootNamespace>
     <AssemblyName>dapmachine</AssemblyName>
-    <IncludeSourceLink>false</IncludeSourceLink>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>

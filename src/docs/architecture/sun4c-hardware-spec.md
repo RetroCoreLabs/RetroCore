@@ -17,7 +17,7 @@ carried in the package `TODO.md`.
 | PM8.3 | *SPARCstation 1 Programmer's Model*, June 1989 | checked against v8.4: every compared fact is the same |
 | SBus | 800-5922-10 *SBus Specification B.0* | |
 | SE1E | 800-8137-02 *SPARCengine 1E* manual | a different board; used only to fill gaps, never for the address map |
-| V8 | *The SPARC Architecture Manual, Version 8* | in `CPU.SPARC/docs/sparcv8.pdf`; printed page numbers |
+| V8 | *The SPARC Architecture Manual, Version 8*, SPARC International, Inc., revision SAV080SI9308 | kept outside the repository; printed page numbers |
 
 The text layer in the Sun PDFs is bad OCR. Every bit diagram below was checked against the page
 image (CS pp 11, 12, 15, 16, 19-22, 24, 27-30).

@@ -173,6 +173,15 @@ namespace RetroCore.Machines.C64
         private const int ZpAryTab = 0x002F;   // start of arrays
         private const int ZpStrEnd = 0x0031;   // end of arrays
 
+        // The memory as it is when the power comes on: bytes 0-1 of every 8 are $00, 2-5 are $FF and
+        // 6-7 are $00, and in $4000-$7FFF and $C000-$FFFF it is the other way round. Read out of a real
+        // C64C (board 250469 R4); the pattern differs from board to board. Some tape loaders and disk programs refuse to run when a stretch of memory
+        // holds one value only, because they take that for a freezer cartridge.
+        private const int PowerOnPatternLength = 8;
+        private const int PowerOnPatternFirstSet = 2;
+        private const int PowerOnPatternLastSet = 5;
+        private const int PowerOnPatternInvertBit = 0x4000;
+
         // KERNAL keyboard buffer (KEYD) + its fill count (NDX). Stuffing PETSCII
         // here and setting the count makes the running BASIC idle loop "type" for
         // us — the deterministic auto-RUN path (no matrix-scan timing dependency).
@@ -184,13 +193,21 @@ namespace RetroCore.Machines.C64
         private readonly CpuMOS6502 _cpu;
 
         private readonly Mos6510CpuPort _cpuPort;
+
+        // The DRAM at $0000-$0001. The CPU always reads its own port there; only the VIC sees this.
+        private readonly byte[] _ramUnderPort = new byte[2];
         private readonly C64Pla _pla = new C64Pla();
+        private readonly C64UltimaxMemory _ultimaxMemory;
         private readonly MOS6569 _vic;
+        // Mains frequency where a PAL C64 is used; it drives the time-of-day clocks.
+        private const uint MainsHz = 50;
+
         private readonly MOS6581 _sid;
         private readonly MOS6526 _cia1;
         private readonly MOS6526 _cia2;
         private readonly C64IoBlock _ioBlock;
         private readonly C64KeyboardMatrix _keyboard;
+        private byte _keyboardColumns;          // what CIA1 port A drives onto the columns (0 = selected)
         // The two joystick control ports (CommodoreControlPorts).
         private readonly ControllerPort _controlPort1;
         private readonly ControllerPort _controlPort2;
@@ -351,10 +368,15 @@ namespace RetroCore.Machines.C64
             _cia1.SetAddressRange(0xDC00, 0xDCFF);
             _cia2 = new MOS6526("CIA2");
             _cia2.SetAddressRange(0xDD00, 0xDDFF);
+            // The TOD pins of both chips get the mains frequency: 50 Hz, as this is the PAL machine.
+            _cia1.SetTodPinRate((uint)CpuClockHz, MainsHz);
+            _cia2.SetTodPinRate((uint)CpuClockHz, MainsHz);
 
             _keyboard = new C64KeyboardMatrix(_charGen);
 
             _ioBlock = new C64IoBlock(_vic, _sid, _cia1, _cia2, charGen);
+
+            FillMemoryAsAtPowerOn();
 
             // ── Memory map ──
             // BASIC + KERNAL ROMs as toggled overlays over the underlying RAM.
@@ -389,13 +411,16 @@ namespace RetroCore.Machines.C64
                 if (port == PortType.PORT_A)
                 {
                     _keyboard.SetKeyboardColumn(value);
+                    _keyboardColumns = value;
                 }
+                UpdateLightPen();
             };
             _cia1.OnPortRead += (PortType pt, ref byte value) =>
             {
                 if (pt == PortType.PORT_B)
                 {
-                    value = _keyboard.ReadKeyboardRow();
+                    // A read counts as a scan and moves the queue of typed keys on; a peek must not.
+                    value = _cia1.IsPeeking ? _keyboard.PeekRows(_keyboardColumns) : _keyboard.ReadKeyboardRow();
                 }
             };
 
@@ -421,6 +446,9 @@ namespace RetroCore.Machines.C64
             // ROM overlays or I/O). The colour nibble (bits 8-11, used by c-accesses)
             // comes from the parallel colour RAM, indexed by the low 10 address bits.
             _vic.SetMemoryFetcher(VicFetch);
+            _vic.SetBusCallbacks(IsCharacterRomForVic, () => _cpu.PeekDataBus());
+            _ioBlock.OpenBus = _vic.FirstHalfByte;
+            _ultimaxMemory = new C64UltimaxMemory(_pla, _vic.FirstHalfByte);
             _cia2.OnPortWrite += (port, value) =>
             {
                 if (port == PortType.PORT_A)
@@ -442,6 +470,10 @@ namespace RetroCore.Machines.C64
 
             // ── Banking ──
             _cpuPort.OnPortOutputChanged += _ => ApplyBanking();
+
+            // The CPU does not put the value for $00/$01 on the bus, so the DRAM there takes the byte
+            // the VIC read in the first half of the same cycle.
+            _cpuPort.OnPortWritten += register => _ramUnderPort[register] = _vic.FirstHalfByte();
 
             // ── Interrupt wiring ──
             // Each source drives its own bit and the CPU line is the OR of them — a WIRED-OR,
@@ -494,8 +526,28 @@ namespace RetroCore.Machines.C64
             _cpu.RegisterPcTrap((ushort)KernalLoadEntry, KernalLoadTrap);
             _cpu.RegisterPcTrap((ushort)KernalSaveEntry, KernalSaveTrap);
 
+            // The constant most programs that use ANE count on, as the notes of the ane program in the
+            // C64 test collection work out from the programs themselves; not every C64 has it.
+            _cpu.AneConstant = 0xEF;
+            _cpu.AttachBusClock(ClockChips);
+
             ApplyBanking();
             Reset();
+        }
+
+        /// <summary>
+        /// Advances every chip that runs on the φ2 clock (VIC, SID, both CIAs) and the IEC bus by
+        /// one clock. The CPU calls it before each of its bus accesses, so a register read or
+        /// written in the fourth clock of an instruction sees the chip as it is in that clock.
+        /// </summary>
+        /// <returns>
+        /// The RDY pin of the 6510, which is wired to the VIC's BA output: low while the VIC is
+        /// about to take, or has taken, the bus from the CPU.
+        /// </returns>
+        private bool ClockChips()
+        {
+            DeviceScheduler!.ProcessTick();
+            return !_vic.BaActive;
         }
 
         /// <summary>Read a byte from the CPU's view of memory (honours the current banking).</summary>
@@ -752,6 +804,10 @@ namespace RetroCore.Machines.C64
                 Poke((uint)addr, data[2 + i]);
                 endAddr = addr + 1;
             }
+
+            // The KERNAL LOAD leaves the end address in $AE/$AF, and programs read it there.
+            Poke(ZpLoadEnd, (byte)(endAddr & 0xFF));
+            Poke(ZpLoadEnd + 1, (byte)((endAddr >> 8) & 0xFF));
 
             // BASIC program → fix the end-of-program pointers and optionally RUN.
             if (loadAddr == BasicProgramStart)
@@ -1519,6 +1575,19 @@ namespace RetroCore.Machines.C64
             _cpu.Registers.State.PC = (ushort)(((hi << 8) | lo) + 1);
         }
 
+        // GAME low with EXROM high: the cartridge has taken over most of the memory map.
+        private bool IsUltimax()
+        {
+            return !_game && _exrom;
+        }
+
+        // The character ROM is in the VIC's view at $1000-$1FFF and $9000-$9FFF, except in Ultimax mode
+        // ("The C64 PLA Dissected", T. Giesel: terms p6 and p7 for #CHARROM).
+        private bool IsCharacterRomForVic(ushort vicAddress)
+        {
+            return !IsUltimax() && ((_vicBankBase | (vicAddress & 0x3FFF)) & 0x7000) == 0x1000;
+        }
+
         // VIC memory-fetch callback: char ROM mirror, then DRAM, plus the colour
         // nibble for c-accesses.
         private ushort VicFetch(ushort vicAddress)
@@ -1526,14 +1595,24 @@ namespace RetroCore.Machines.C64
             int full = (_vicBankBase | (vicAddress & 0x3FFF)) & 0xFFFF;
 
             byte data;
-            if ((full & 0x7000) == 0x1000)
+            if (IsCharacterRomForVic(vicAddress))
             {
                 // $1000-$1FFF / $9000-$9FFF in the VIC's view = the character ROM.
                 data = _charGen[full & 0x0FFF];
             }
+            else if (IsUltimax() && (vicAddress & 0x3000) == 0x3000)
+            {
+                // Ultimax: the last 4 KB of every VIC bank are ROMH (term p23). The CPU's address lines
+                // A12-A15 are pulled high while the VIC has the bus, so it is the upper half of ROMH.
+                data = _cartRomHigh[0x1000 | (vicAddress & 0x0FFF)];
+            }
             else if (full >= 0xD000 && full <= 0xDFFF)
             {
                 data = _ioBlock.UnderRam[full & 0x0FFF];
+            }
+            else if (full < _ramUnderPort.Length)
+            {
+                data = _ramUnderPort[full];
             }
             else
             {
@@ -1634,18 +1713,8 @@ namespace RetroCore.Machines.C64
             const int ThrottleBatchSize = 30000;
             while (executed < maxInstructions && !StopRequested)
             {
+                // The chips are advanced inside this call, one clock per bus access: see ClockChips.
                 int cycles = _cpu.ExecuteOne();
-
-                // Advance every φ2-clocked chip (VIC / SID / CIA1 / CIA2) AND the IEC bus
-                // through the ONE device scheduler — one tick per CPU cycle. The IEC bus is
-                // now a registered device rather than being clocked by hand here, so its
-                // handshake timing (EOI window, bit pacing) rides the same tick wheel as
-                // every chip instead of a second loop that could drift from it. It is
-                // registered last, so it still runs after the chips within a tick.
-                DeviceScheduler?.ProcessTicks(cycles);
-
-                // The VIC stalls the CPU on a Bad Line (BA → RDY).
-                _cpu.SetRdy(!_vic.BaActive);
 
                 throttleAcc += cycles;
                 if (throttleAcc >= ThrottleBatchSize)
@@ -1677,6 +1746,7 @@ namespace RetroCore.Machines.C64
             C64BankSource io = _pla.Resolve(0xD000, loram, hiram, charen, _game, _exrom);
             C64BankSource kernal = _pla.Resolve(0xE000, loram, hiram, charen, _game, _exrom);
 
+            _bus.SetMemoryIntercept(IsUltimax() ? _ultimaxMemory : null);
             _bus.SetOverlayEnabled("BASIC", basic == C64BankSource.BasicRom);
             _bus.SetOverlayEnabled("KERNAL", kernal == C64BankSource.KernalRom);
 
@@ -1705,6 +1775,14 @@ namespace RetroCore.Machines.C64
         private void ApplyJoystickMasks()
         {
             CommodoreControlPorts.Drive(_cia1, _controlPort1.State, _controlPort2.State);
+            UpdateLightPen();
+        }
+
+        // The VIC's light pen input is wired to CIA1 port B bit 4, which is also the fire button of
+        // control port 1. Any of the three can pull it low: the port's output, the button or a key.
+        private void UpdateLightPen()
+        {
+            _vic.SetLightPen((_cia1.PeekPortB() & 0x10) == 0);
         }
 
         // Reflect the wired-OR bus CLK/DATA onto CIA2 port A inputs: PA6 = CLK in,
@@ -1867,6 +1945,41 @@ namespace RetroCore.Machines.C64
                 System.Array.Copy(source, result, n);
             }
             return result;
+        }
+
+        /// <inheritdoc/>
+        public override void ColdReset()
+        {
+            // A power cycle: every byte of RAM gets its power-on value, so no program survives it.
+            _bus.ClearVolatileMemory();
+            FillMemoryAsAtPowerOn();
+            Reset();
+        }
+
+        // Fill the memory with what it holds when the power comes on. A reset does not come here: the
+        // memory of a real machine keeps its contents through a reset.
+        private void FillMemoryAsAtPowerOn()
+        {
+            byte[] underIo = _ioBlock.UnderRam;
+            for (int address = 0; address <= 0xFFFF; address++)
+            {
+                int place = address % PowerOnPatternLength;
+                bool set = place >= PowerOnPatternFirstSet && place <= PowerOnPatternLastSet;
+                bool inverted = (address & PowerOnPatternInvertBit) != 0;
+                byte value = set != inverted ? (byte)0xFF : (byte)0x00;
+                if (address < _ramUnderPort.Length)
+                {
+                    _ramUnderPort[address] = value;
+                }
+                else if (address >= 0xD000 && address <= 0xDFFF)
+                {
+                    underIo[address - 0xD000] = value;
+                }
+                else
+                {
+                    _bus.WriteMemory((uint)address, value);
+                }
+            }
         }
 
         // ── Bus construction ──

@@ -126,6 +126,15 @@ namespace RetroCore.Hosting.Machines.Config
             }
             else if (string.Equals(what, "default", StringComparison.OrdinalIgnoreCase))
             {
+                if (home.IsGivenForRun)
+                {
+                    // The data folder of this run was named by RETROCORE_HOME or --home: going back
+                    // to the fixed folder would change the user's own pointer file, which this run
+                    // must not touch. PickHome says the same for a folder.
+                    ctx.Output.WriteError(HomeCommand + ": the data folder " + home.Home + " was named by " + home.GivenBy
+                        + " for this run only; it cannot be changed from here.");
+                    return;
+                }
                 home.UseDefaultHome();
                 problem = null;
             }

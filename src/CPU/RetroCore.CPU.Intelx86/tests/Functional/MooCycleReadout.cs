@@ -16,6 +16,8 @@
 // a spread of cycle counts, not one number.
 //
 // Marked [Explicit]: the operator runs it on demand (the corpora are large).
+// The files are read from TestData/Moo80286 (or Moo80386) in the RetroCore data
+// folder; tests/SingleStep/download-testdata.ps1 fetches them there.
 //
 
 using System;
@@ -24,6 +26,7 @@ using System.IO.Compression;
 using System.Text;
 using RetroCore.CPU.Intelx86.Tests.Functional.Moo;
 using NUnit.Framework;
+using RetroCore.Testing;
 
 namespace RetroCore.CPU.Intelx86.Tests.Functional
 {
@@ -42,7 +45,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
     [TestFixture]
     [Category("Functional")]
     [Category("SingleStepTests")]
-    [Explicit("Cycle-count readout over the MOO corpus — run on demand.")]
+    [Explicit("Needs the SingleStepTests 80286 MOO data set (about 0.3 GB) or the 80386 one (about 0.6 GB) in TestData/Moo80286 or "
+        + "TestData/Moo80386 in the RetroCore data folder; tests/SingleStep/download-testdata.ps1 fetches them. Ask for this test by name.")]
     public class MooCycleReadout
     {
         /// <summary>
@@ -55,12 +59,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
         public void ReportPerOpcodeCycleDistribution()
         {
             string sub = Environment.GetEnvironmentVariable("SSTEST_CYCLE_FOLDER") ?? "80286";
-            string? folder = ResolveDataFolder(sub);
-            if (folder == null)
-            {
-                Assert.Ignore($"MOO corpus '{sub}' not found under tests/SingleStep/data/.");
-                return;
-            }
+            // Fails here, with the folder's name, when the data set is not installed.
+            string[] files = MooHarnessBase.RequireDataFiles(sub);
+            string folder = TestDataFiles.Folder(MooHarnessBase.TestDataAreaPrefix + sub);
 
             string? filter = Environment.GetEnvironmentVariable("SSTEST_OPCODE_FILTER");
             System.Text.RegularExpressions.Regex? rx = string.IsNullOrEmpty(filter)
@@ -70,9 +71,6 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
             int maxCases = 0;
             string? mc = Environment.GetEnvironmentVariable("SSTEST_MAX_CASES");
             if (!string.IsNullOrEmpty(mc) && int.TryParse(mc, out int v)) maxCases = v;
-
-            string[] files = Directory.GetFiles(folder, "*.MOO*");
-            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
 
             StringBuilder report = new StringBuilder();
             report.AppendLine($"Cycle readout — {files.Length} files in {folder}");
@@ -182,18 +180,6 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
                 return name.Substring(0, name.Length - 4);
             }
             return name;
-        }
-
-        private static string? ResolveDataFolder(string cpuFolder)
-        {
-            DirectoryInfo? dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null)
-            {
-                string candidate = Path.Combine(dir.FullName, "tests", "SingleStep", "data", cpuFolder);
-                if (Directory.Exists(candidate)) return candidate;
-                dir = dir.Parent;
-            }
-            return null;
         }
     }
 }

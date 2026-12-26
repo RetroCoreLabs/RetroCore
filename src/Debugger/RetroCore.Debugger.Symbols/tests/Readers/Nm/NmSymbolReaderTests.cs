@@ -142,18 +142,27 @@ namespace RetroCore.Debugger.Symbols.Tests.Readers.Nm
             Assert.That(e.Name, Is.EqualTo("_start"));
         }
 
-        // ── Real-file tests against vendored Sun-2 ksym data ─────────────
+        // ── Real-file tests against Sun-2 ksym data ──────────────────────
+        //
+        // The SunOS kernel symbol lists are Sun's and are not kept in the source code. The two
+        // Sun-2 lists are read from <data folder>/TestData/SunKernelSymbols (no machine reads
+        // them). The Sun-3 list is read from the place the Sun-3 machine itself reads it:
+        // <data folder>/Machines/Sun3/Symbols. A list that is not installed FAILS the test, with
+        // a text that names the folder and the file.
 
-        private static string Sun2_20Path => Path.Combine(
-            TestContext.CurrentContext.TestDirectory, "Fixtures", "Nm", "sun2-sunos2.0.nm");
+        /// <summary>
+        /// The folder of the Sun-2 kernel symbol lists under <c>TestData</c> in the data folder
+        /// (<c>&lt;data folder&gt;/TestData/SunKernelSymbols</c>).
+        /// </summary>
+        private const string SunKernelSymbolsArea = "SunKernelSymbols";
 
-        private static string Sun2_32Path => Path.Combine(
-            TestContext.CurrentContext.TestDirectory, "Fixtures", "Nm", "sun2-sunos3.2.nm");
+        private static string Sun2_20Path => RetroCore.Testing.TestDataFiles.Require(SunKernelSymbolsArea, "sun2-sunos2.0.nm");
+
+        private static string Sun2_32Path => RetroCore.Testing.TestDataFiles.Require(SunKernelSymbolsArea, "sun2-sunos3.2.nm");
 
         [Test]
         public void RealSunOS_2_0_Kernel_LoadsAndResolvesKeySymbols()
         {
-            Assume.That(File.Exists(Sun2_20Path));
             NmSymbolProvider p = NmSymbolReader.FromFile(Sun2_20Path, "SunOS 2.0 vmunix");
             Assert.That(p.HasSymbols, Is.True);
             Assert.That(p.EnumerateSymbols().Count, Is.GreaterThan(2000));
@@ -176,7 +185,6 @@ namespace RetroCore.Debugger.Symbols.Tests.Readers.Nm
         [Test]
         public void RealSunOS_3_2_Kernel_LoadsAndResolvesKeySymbols()
         {
-            Assume.That(File.Exists(Sun2_32Path));
             NmSymbolProvider p = NmSymbolReader.FromFile(Sun2_32Path, "SunOS 3.2 vmunix");
             Assert.That(p.HasSymbols, Is.True);
             Assert.That(p.EnumerateSymbols().Count, Is.GreaterThan(2000));
@@ -197,8 +205,38 @@ namespace RetroCore.Debugger.Symbols.Tests.Readers.Nm
 
         // ── Sun-3 SunOS 4.1.1 — extracted from the real test-fixture image ──
 
-        private static string Sun3_411Path => Path.Combine(
-            TestContext.CurrentContext.TestDirectory, "Fixtures", "Nm", "sun3-sunos4.1.1.nm");
+        /// <summary>
+        /// The Sun-3 machine's folder name under <c>Machines</c> in the data folder (the
+        /// <c>FolderName</c> of <c>Sun3Machine</c>; this test project does not reference the
+        /// machine, so the name is written out here).
+        /// </summary>
+        private const string Sun3MachineFolder = "Sun3";
+
+        /// <summary>The file name of the SunOS 4.1.1 kernel symbol list of the Sun-3.</summary>
+        private const string Sun3_411FileName = "sun3-sunos4.1.1.nm";
+
+        /// <summary>
+        /// Gets the full path of the installed Sun-3 kernel symbol list
+        /// (<c>&lt;data folder&gt;/Machines/Sun3/Symbols/sun3-sunos4.1.1.nm</c>), and fails the test
+        /// with the folder and the file name when it is not there.
+        /// </summary>
+        private static string Sun3_411Path
+        {
+            get
+            {
+                string folder = Path.Combine(
+                    RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome(Sun3MachineFolder),
+                    "Symbols");
+                string path = Path.Combine(folder, Sun3_411FileName);
+                if (!File.Exists(path))
+                {
+                    Assert.Fail("Symbol list not installed. Wanted: " + Sun3_411FileName
+                        + " in: " + folder
+                        + ". Put the file there to run this test.");
+                }
+                return path;
+            }
+        }
 
         [Test]
         public void RealSun3_SunOS_4_1_1_Kernel_LoadsAndResolvesKeySymbols()
@@ -206,7 +244,6 @@ namespace RetroCore.Debugger.Symbols.Tests.Readers.Nm
             // vmunix extracted from the Sun3 disk image, processed through
             // tools/sun-aout-nm.py (Sun a.out parser → nm-format text).
             // 5981 symbols.
-            Assume.That(File.Exists(Sun3_411Path));
             NmSymbolProvider p = NmSymbolReader.FromFile(Sun3_411Path, "SunOS 4.1.1 vmunix (Sun-3)");
             Assert.That(p.HasSymbols, Is.True);
             Assert.That(p.EnumerateSymbols().Count, Is.GreaterThan(5000));
@@ -234,7 +271,6 @@ namespace RetroCore.Debugger.Symbols.Tests.Readers.Nm
             // (t = Label — the file marker) at the same address 0x0e0276d8.
             // FrozenSymbolTable.TryResolveAddress must prefer the Function
             // so DAP frames render as `_main+0x4` not `init_main.o+0x4`.
-            Assume.That(File.Exists(Sun3_411Path));
             NmSymbolProvider p = NmSymbolReader.FromFile(Sun3_411Path, "SunOS 4.1.1 vmunix");
 
             Assert.That(p.TryResolveAddress(0x0e0276d8u, out SymbolEntry e), Is.True);
@@ -252,7 +288,6 @@ namespace RetroCore.Debugger.Symbols.Tests.Readers.Nm
         {
             // This is the path DAP HandleStackTrace takes — pick an
             // address inside a function and ensure we get "name+offset".
-            Assume.That(File.Exists(Sun2_20Path));
             NmSymbolProvider p = NmSymbolReader.FromFile(Sun2_20Path, "SunOS 2.0 vmunix");
 
             // buserr starts at 0x4110. Pick 0x4118.

@@ -112,6 +112,25 @@ namespace RetroCore.Machines.C64.Keyboard
             AddLowercaseLetterAliases();
         }
 
+        /// <summary>
+        /// The rows that the pressed keys pull low, without counting as a scan of the keyboard.
+        /// </summary>
+        /// <param name="columnMask">The column lines (0 = selected).</param>
+        /// <returns>One bit per row, 0 = key down.</returns>
+        public byte PeekRows(byte columnMask)
+        {
+            int pressed = 0;
+            for (int column = 0; column < 8; column++)
+            {
+                if ((columnMask & (1 << column)) != 0) continue;
+                for (int row = 0; row < 8; row++)
+                {
+                    if (PeekKey(column, row)) pressed |= 1 << row;
+                }
+            }
+            return (byte)~pressed;
+        }
+
         private void PopulateMatrix()
         {
             // Each key carries BOTH coordinate systems:

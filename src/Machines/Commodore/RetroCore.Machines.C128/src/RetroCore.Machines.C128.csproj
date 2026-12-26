@@ -5,7 +5,6 @@
     <Description>Commodore 128 machine (native mode, Phase D1 scaffold) — MOS 8502 @ ~1 MHz, 128 KB RAM, MOS 8722 MMU banking, MOS 6569 VIC-II (40-column) + MOS 8563 VDC (80-column) dual displays, MOS 6581 SID, two MOS 6526 CIAs. Built on the canonical SystemBus + MachineBuilder. The Z80 (CP/M) core is constructed but idle.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;commodore;c128;mos6502;8502;z80;vic-ii;vdc;sid;cia;mmu;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.C128</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

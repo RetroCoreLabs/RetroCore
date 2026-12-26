@@ -5,7 +5,6 @@
     <Description>Puts files onto disk images and reads them back, for tests and for the disk.* commands of the RetroCore hosts: floppy images and FAT partitions of PC hard-disk images with an MBR partition table. The FAT code is RetroIO's (RetroIO.Storage.Local).</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;disk-image;fat;fat12;fat16;mbr;floppy;hard-disk;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Media.DiskFiles</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

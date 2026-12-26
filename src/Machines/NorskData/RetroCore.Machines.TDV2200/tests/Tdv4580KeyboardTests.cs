@@ -192,7 +192,7 @@ namespace RetroCore.Machines.TDV2200.Tests
         [Test]
         public void KeyboardLine_IsTheRateTheFirmwareSetsUp()
         {
-            byte[] u93 = Tdv2200Roms.U93;
+            byte[] u93 = Tdv2200TestRoms.U93;
             Assert.That(u93[0x936], Is.EqualTo(0x3E));
             Assert.That(u93[0x937], Is.EqualTo(0x92), "control value");
             Assert.That(u93[0x938], Is.EqualTo(0xD3));
@@ -371,7 +371,7 @@ namespace RetroCore.Machines.TDV2200.Tests
         private Tdv4580Keyboard NewKeyboard()
         {
             _sent.Clear();
-            Tdv4580Keyboard keyboard = new Tdv4580Keyboard(Tdv2200Roms.Keyboard965313);
+            Tdv4580Keyboard keyboard = new Tdv4580Keyboard(Tdv2200TestRoms.Keyboard965313);
             keyboard.OnTransmit += OnTransmit;
             return keyboard;
         }

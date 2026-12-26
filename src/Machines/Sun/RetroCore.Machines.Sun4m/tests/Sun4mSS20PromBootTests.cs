@@ -33,8 +33,8 @@ namespace RetroCore.Machines.Sun4m.Tests
         public void SunProm_ReachesOkPrompt_OnTheSs20()
         {
             string promPath = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "Sun4m", "Roms", "ss20_v2.25_rom");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "Sun4m", "Roms", "ss20_v2.25_rom");
             Assert.That(File.Exists(promPath), Is.True, $"Sun PROM not at {promPath}. This boot needs the real OBP.");
 
             Sun4mMachine machine = new Sun4mMachine("ss20", File.ReadAllBytes(promPath));

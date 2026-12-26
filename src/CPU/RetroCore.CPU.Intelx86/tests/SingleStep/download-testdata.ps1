@@ -5,8 +5,20 @@
 
 .DESCRIPTION
     Fetches the per-opcode MOO test files from the SingleStepTests GitHub repos
-    into tests/SingleStep/data/<cpu>/. The files are large and are git-ignored;
-    they are downloaded on demand, exactly like the legacy 8088 corpus.
+    into the RetroCore data folder: <data folder>/TestData/Moo80286 and
+    <data folder>/TestData/Moo80386. That is where the tests read them. The
+    files are large (80286 about 0.3 GB, 80386 about 0.6 GB) and are not kept
+    in the source code.
+
+    The data folder is found by the same rule the programs and the tests use:
+    the folder the environment variable RETROCORE_HOME names; else the folder
+    the pointer file data-root.json in the RetroCore folder of your own user
+    folder names; else that RetroCore folder itself.
+
+    When the environment variable RETROCORE_TESTDATA is set, the folder it
+    names takes the place of <data folder>/TestData: the files go to
+    <that folder>/Moo80286 and <that folder>/Moo80386, where the tests then
+    read them. It must be a full path.
 
       80286 -> https://github.com/SingleStepTests/80286  (v1_real_mode, *.MOO.gz)
       80386 -> https://github.com/SingleStepTests/80386  (v1_ex_real_mode, *.MOO)
@@ -50,6 +62,48 @@ $corpora = @{
     "80386" = @{ Repo = "SingleStepTests/80386"; Path = "v1_ex_real_mode" }
 }
 
+# Finds the RetroCore data folder by the one rule the programs and the tests
+# follow (RetroCorePaths.ResolveUserDataRoot): RETROCORE_HOME, else the pointer
+# file data-root.json in the RetroCore folder of the user's own folder, else
+# that folder itself. A pointer file that cannot be read stops the script.
+function Get-RetroCoreDataFolder {
+    if (-not [string]::IsNullOrWhiteSpace($env:RETROCORE_HOME)) {
+        return $env:RETROCORE_HOME.Trim().Trim('"').Trim()
+    }
+    $fixed = Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile)) "RetroCore"
+    $pointer = Join-Path $fixed "data-root.json"
+    if (Test-Path -LiteralPath $pointer) {
+        $root = (Get-Content -LiteralPath $pointer -Raw | ConvertFrom-Json).dataRoot
+        if ([string]::IsNullOrWhiteSpace($root)) {
+            throw "The RetroCore pointer file $pointer names no data folder."
+        }
+        return $root
+    }
+    return $fixed
+}
+
+# Finds the folder of the test data files by the one rule the tests and the
+# copy program follow (RetroCorePaths.GetTestDataRoot): the folder the
+# environment variable RETROCORE_TESTDATA names, when it is set (it must be a
+# full path); else TestData in the RetroCore data folder.
+function Get-RetroCoreTestDataFolder {
+    if (-not [string]::IsNullOrWhiteSpace($env:RETROCORE_TESTDATA)) {
+        $folder = $env:RETROCORE_TESTDATA.Trim().Trim('"').Trim()
+        if ($folder.Length -gt 0) {
+            # A full path: a drive letter and a folder, or a network share, on
+            # Windows; a path from / elsewhere. Written out here because Windows
+            # PowerShell 5 has no Path.IsPathFullyQualified.
+            $onWindows = [System.IO.Path]::DirectorySeparatorChar -eq '\'
+            $full = if ($onWindows) { $folder -match '^([A-Za-z]:[\\/]|[\\/]{2})' } else { $folder.StartsWith('/') }
+            if (-not $full) {
+                throw "The environment variable RETROCORE_TESTDATA must name the folder of the test data files by its full path; it is set to '$($env:RETROCORE_TESTDATA)'."
+            }
+            return $folder
+        }
+    }
+    return Join-Path (Get-RetroCoreDataFolder) "TestData"
+}
+
 function Get-CpuList {
     param([string]$Selector)
     if ($Selector -eq "All") { return @("80286", "80386") }
@@ -62,7 +116,7 @@ function Download-Corpus {
     $info = $corpora[$CpuId]
     $repo = $info.Repo
     $srcPath = $info.Path
-    $destDir = Join-Path $PSScriptRoot (Join-Path "data" $CpuId)
+    $destDir = Join-Path (Get-RetroCoreTestDataFolder) ("Moo" + $CpuId)
 
     if (-not (Test-Path $destDir)) {
         New-Item -ItemType Directory -Path $destDir -Force | Out-Null

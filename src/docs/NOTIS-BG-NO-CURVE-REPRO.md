@@ -28,7 +28,9 @@ What has been measured so far:
 
 The terminal side is ruled out, and the curve IS sent. **MEASURED 2026-12-11** by decoding, in
 order, every graphics byte of the recorded chart
-(`src/Machines/NorskData/RetroCore.Machines.TDV2200/screenshots/notis-bg/notis-bg-ex05-ex06.bin`, from the last
+(the file `notis-bg-ex05-ex06.bin`, 14,785 bytes: the host bytes of the recorded EX05/EX06 session. It is
+NOTIS-BG's own output and is kept outside the repository; the picture drawn from it is
+`src/Machines/NorskData/RetroCore.Machines.TDV2200/screenshots/notis-bg/notis-bg-ex05-ex06.png`. From the last
 `ESC "5;1h` to the end; the vector addresses are Tektronix style: GS starts a line, then
 high Y `20-3F`, low Y `60-7F`, high X `20-3F`, low X `40-5F`):
 

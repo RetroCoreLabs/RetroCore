@@ -5,7 +5,6 @@
     <Description>Sun-4m family workstation emulator (WORK IN PROGRESS — does not boot yet). SPARC v8 (SuperSPARC / microSPARC) on the SPARC Reference MMU v8 (SRMMU, 3-level page walk) with IOMMU and SLAVIO chipset. Single [Machine] class covers six variants by configId: SS5, SS4, SS10, SS20, LX, Classic. Currently scaffolds the bus + CPU + RAM + PROM + Z8530 console + NVRAM + LANCE Ethernet + ESP SCSI from existing NuGet chips; SRMMU / Sun4mIommu / SlavioIntCtl / SlavioTimer / SlavioMisc / TCX framebuffer / MK48T08 NVRAM variant are pending — see the package TODO.md. Reference: QEMU hw/sparc/sun4m.c and friends.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;sun;sun-4m;sparc;sparcstation;ss5;ss10;ss20;lx;classic;workstation;retro;wip</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.Sun4m</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added — the test data folder can be outside the data folder, with the RETROCORE_TESTDATA variable (2026-12-26)
+- **`RetroCorePaths.GetTestDataRoot()`** (new) is the one place that says where the test data files
+  are: the folder the environment variable `RETROCORE_TESTDATA` names when it is set and not empty
+  (that folder holds the data set folders itself); else `TestData` in the data root, as before. A
+  value that is not a full path is an `InvalidOperationException` that names the variable and the
+  value. For a PC whose data root is copied to a cloud drive: the recorded processor tests are
+  about 12 GB.
+- New `TestDataEnvironmentVariable`, `TestDataSubfolder` and `GetTestDataFromEnvironment()`.
+
+### Changed — one rule for the data folder, with the RETROCORE_HOME variable (2026-12-26)
+- **`RetroCorePaths.ResolveUserDataRoot()`** (new) is the one rule for where the user's data folder
+  is, the same on Windows, WSL, Linux, macOS and GitHub Actions: the folder the environment variable
+  `RETROCORE_HOME` names when it is set and not empty; else the folder the pointer file
+  `data-root.json` in the user's `RetroCore` folder names; else that folder itself. The pointer file
+  is only read. A pointer file that is there but broken is an `InvalidDataException` that names the
+  file; a `RETROCORE_HOME` that is not a full path is an `InvalidOperationException`.
+- **`GetRoot()`** follows that rule when no host or test gave folders. Before, it fell back to
+  `GetPlatformRoot()` (Windows `Documents\RetroCore`, macOS `~/Library/Application Support/RetroCore`,
+  Linux `$XDG_DATA_HOME/retrocore`), which never read the pointer file, so the tests and the
+  programs looked in different folders on Linux and macOS.
+- New `HomeEnvironmentVariable`, `FixedFolderName`, `PointerFileName`, `GetFixedFolder()`,
+  `GetHomeFromEnvironment()` and `HomeFromVariableValue(value)`.
+- `GetPlatformRoot()` is unchanged: the place the files were in before 2026-12-04, which the hosts
+  take over on their first start.
+
 ### Added — a keyboard's PC keys in its key list (2026-12-09)
 - **`PcKey`**, and `KeyDefinition.Id` / `KeyDefinition.PcKeys` (two optional constructor
   arguments): a key of a `KeyboardLayout` names the PC keys, with modifiers, that press it, so a

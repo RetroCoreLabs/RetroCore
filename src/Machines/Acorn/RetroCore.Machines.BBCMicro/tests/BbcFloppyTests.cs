@@ -98,8 +98,8 @@ namespace RetroCore.Machines.BBCMicro.Tests
             // The game Exile (an 80-track single-sided DFS .ssd). Drop it into the
             // machine's Media/Disks folder to run this; skipped otherwise.
             string path = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "BBCMicro", "Media", "Disks", "Disc040-ExileR.ssd");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "BBCMicro", "Media", "Disks", "Disc040-ExileR.ssd");
             if (!File.Exists(path)) { Assert.Ignore($"Exile disc not present at {path}"); return; }
 
             byte[] image = File.ReadAllBytes(path);
@@ -131,8 +131,8 @@ namespace RetroCore.Machines.BBCMicro.Tests
             // WD1770 — the catalogue (disc title "EXILE") must appear on screen. This is
             // the test that fails if the floppy NMI is gated/broken (DFS hangs forever).
             string path = System.IO.Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "BBCMicro", "Media", "Disks", "Disc040-ExileR.ssd");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "BBCMicro", "Media", "Disks", "Disc040-ExileR.ssd");
 
             BBCMicroMachine m = new BBCMicroMachine("b");
             if (m.HasMissingRequiredRoms) { Assert.Ignore("OS/BASIC ROMs absent"); return; }

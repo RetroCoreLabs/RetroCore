@@ -103,19 +103,8 @@ namespace RetroCore.Machines.PCXT.Tests
         [Test]
         public void Boot_from_pcdos_floppy_loads_dos()
         {
-            // PC-DOS 3.30 boot floppy (360 KB) from the legacy FDC test data.
-            string[] candidates =
-            {
-                @"E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests\Intel\FDC\TestData\pcdos330.img",
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"RetroCore\Machines\PCXT\Media\Disks\pcdos330.img"),
-            };
-            string? img = null;
-            for (int i = 0; i < candidates.Length; i++)
-            {
-                if (File.Exists(candidates[i])) { img = candidates[i]; break; }
-            }
-            if (img == null)
-                Assert.Ignore("pcdos330.img not found — floppy boot diagnostic skipped.");
+            // PC-DOS 3.30 boot floppy (360 KB) from the PC/XT's Disks folder in the data folder.
+            string img = PcDosFloppy.RequirePath();
 
             PcXtMachine machine = new PcXtMachine();
             bool biosResolved = false;
@@ -153,16 +142,7 @@ namespace RetroCore.Machines.PCXT.Tests
         [Test]
         public void Keyboard_input_drives_dos_to_command_prompt()
         {
-            string[] candidates =
-            {
-                @"E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests\Intel\FDC\TestData\pcdos330.img",
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"RetroCore\Machines\PCXT\Media\Disks\pcdos330.img"),
-            };
-            string? img = null;
-            for (int i = 0; i < candidates.Length; i++)
-                if (File.Exists(candidates[i])) { img = candidates[i]; break; }
-            if (img == null)
-                Assert.Ignore("pcdos330.img not found — keyboard diagnostic skipped.");
+            string img = PcDosFloppy.RequirePath();
 
             PcXtMachine machine = new PcXtMachine();
             bool biosResolved = false;
@@ -205,16 +185,7 @@ namespace RetroCore.Machines.PCXT.Tests
         [Test]
         public void Dos_dir_command_lists_disk_contents()
         {
-            string[] candidates =
-            {
-                @"E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests\Intel\FDC\TestData\pcdos330.img",
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"RetroCore\Machines\PCXT\Media\Disks\pcdos330.img"),
-            };
-            string? img = null;
-            for (int i = 0; i < candidates.Length; i++)
-                if (File.Exists(candidates[i])) { img = candidates[i]; break; }
-            if (img == null)
-                Assert.Ignore("pcdos330.img not found — DIR diagnostic skipped.");
+            string img = PcDosFloppy.RequirePath();
 
             PcXtMachine machine = new PcXtMachine();
             bool biosResolved = false;
@@ -257,16 +228,7 @@ namespace RetroCore.Machines.PCXT.Tests
         [Test]
         public void TextInput_echoes_symbols_and_case_correctly_at_dos_prompt()
         {
-            string[] candidates =
-            {
-                @"E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests\Intel\FDC\TestData\pcdos330.img",
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"RetroCore\Machines\PCXT\Media\Disks\pcdos330.img"),
-            };
-            string? img = null;
-            for (int i = 0; i < candidates.Length; i++)
-                if (File.Exists(candidates[i])) { img = candidates[i]; break; }
-            if (img == null)
-                Assert.Ignore("pcdos330.img not found — TextInput echo diagnostic skipped.");
+            string img = PcDosFloppy.RequirePath();
 
             PcXtMachine machine = new PcXtMachine();
             bool biosResolved = false;
@@ -321,16 +283,7 @@ namespace RetroCore.Machines.PCXT.Tests
         [Test]
         public void TextInput_nordic_letters_enter_via_alt_numpad()
         {
-            string[] candidates =
-            {
-                @"E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests\Intel\FDC\TestData\pcdos330.img",
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"RetroCore\Machines\PCXT\Media\Disks\pcdos330.img"),
-            };
-            string? img = null;
-            for (int i = 0; i < candidates.Length; i++)
-                if (File.Exists(candidates[i])) { img = candidates[i]; break; }
-            if (img == null)
-                Assert.Ignore("pcdos330.img not found — Nordic-key diagnostic skipped.");
+            string img = PcDosFloppy.RequirePath();
 
             PcXtMachine machine = new PcXtMachine();
             bool biosResolved = false;

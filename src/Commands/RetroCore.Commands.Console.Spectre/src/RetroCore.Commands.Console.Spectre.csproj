@@ -5,7 +5,6 @@
     <Description>Rich console adapter built on Spectre.Console — styled tables, trees, progress bars, selection prompts, and an interactive help browser. Drop-in upgrade over RetroCore.Commands.Console for the same REPL loop with richer UX; auto-degrades to plain text when stdout is redirected.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>cli;console;spectre;repl;interactive;retrocore</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Cli.Console.Spectre</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

@@ -10,7 +10,6 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <RootNamespace>RetroCore.Tools.DapSmokeRunner</RootNamespace>
     <AssemblyName>dapsmoke</AssemblyName>
-    <IncludeSourceLink>false</IncludeSourceLink>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>

@@ -11,7 +11,11 @@
 // (see eng/build/TestRoms.targets), so there is one copy of the code.
 //
 // WHY IT EXISTS. No ROM bytes are kept in the source code. A machine gets its ROMs from the
-// user's data folder (<data folder>/Machines/<machine>/ROMs), and so does a test. When a
+// user's data folder (<data folder>/Machines/<machine>/ROMs), and so does a test. The data
+// folder is the one the programs use, found by one rule on every operating system: the folder the
+// environment variable RETROCORE_HOME names, else the folder the pointer file data-root.json in
+// the user's RetroCore folder (%USERPROFILE%\RetroCore, ~/RetroCore) names, else that folder
+// itself (RetroCorePaths.ResolveUserDataRoot). When a
 // required ROM is not there the test FAILS, with one standard text that names the machine, the
 // slot, the files wanted and the folders searched. A test is never skipped for a missing ROM:
 // a skipped test looks green and proves nothing.
@@ -38,7 +42,13 @@ namespace RetroCore.Testing
     /// <remarks>
     /// <para><see cref="Require"/>, <see cref="Bytes(Type, string)"/> and <see cref="VersionBytes"/> look where the machine itself will look:
     /// the data folder in use (<see cref="RetroCorePaths.GetRoot"/>), which is the user's own data
-    /// folder unless the test gave a temporary one.</para>
+    /// folder unless the test gave a temporary one. The user's own data folder is found by the one
+    /// rule the programs follow (<see cref="RetroCorePaths.ResolveUserDataRoot()"/>), the same on
+    /// Windows, WSL, Linux, macOS and GitHub Actions: the folder the environment variable
+    /// <c>RETROCORE_HOME</c> names, else the folder the pointer file <c>data-root.json</c> in
+    /// <c>%USERPROFILE%\RetroCore</c> (<c>~/RetroCore</c>) names, else that folder itself.</para>
+    /// <para><see cref="DriveRomBytes"/> does the same for the ROM of a drive, which is not a
+    /// machine and has its own folder (<c>&lt;data folder&gt;/Drives/&lt;drive&gt;/ROMs</c>).</para>
     /// <para><see cref="CopyInto(string, Type)"/> is for a test that runs in a temporary data
     /// folder: it reads the user's own data folder and copies the files into the temporary one.
     /// Nothing here ever writes into the user's own data folder.</para>
@@ -47,6 +57,12 @@ namespace RetroCore.Testing
     {
         /// <summary>The sentence that ends every "ROM not installed" text.</summary>
         public const string ClosingSentence = "Put the file there to run this test.";
+
+        /// <summary>
+        /// The folder under the data folder that holds one folder per drive
+        /// (<c>&lt;data folder&gt;/Drives/&lt;drive&gt;/ROMs</c>).
+        /// </summary>
+        private const string DrivesSubfolder = "Drives";
 
         /// <summary>
         /// Runs the ROM lookup for a machine and fails the test when a required slot has no good
@@ -166,24 +182,76 @@ namespace RetroCore.Testing
         }
 
         /// <summary>
+        /// Gives the bytes of the ROM of a drive (a disk drive with its own processor, such as the
+        /// Commodore 1571), and fails the test when no good file is installed.
+        /// </summary>
+        /// <remarks>
+        /// <para>A drive is not a machine: it has no <c>[MachineRom]</c> lines and the ROM lookup
+        /// (<see cref="RomManager"/>) does not know it. Its ROM is in the data folder in use, in
+        /// <c>&lt;data folder&gt;/Drives/&lt;driveFolder&gt;/ROMs</c>, which is where the drive's own
+        /// code looks (for the 1571: <c>Lle1571Drive</c>).</para>
+        /// <para>The file names are tried in the order given. The first file that is there and has
+        /// the wanted size is the answer; a file of another size is passed over, and named in the
+        /// text when nothing good is found.</para>
+        /// </remarks>
+        /// <param name="driveName">The drive's name for the text, for example "Commodore 1571 disk drive".</param>
+        /// <param name="driveFolder">The drive's folder name under <c>Drives</c>, for example "1571".</param>
+        /// <param name="fileNames">The file names the drive accepts, in the order it tries them.</param>
+        /// <param name="size">The size a good ROM file has, in bytes.</param>
+        /// <returns>The ROM bytes.</returns>
+        public static byte[] DriveRomBytes(string driveName, string driveFolder, IReadOnlyList<string> fileNames, int size)
+        {
+            if (string.IsNullOrWhiteSpace(driveName)) throw new ArgumentException("The drive's name is required.", nameof(driveName));
+            if (string.IsNullOrWhiteSpace(driveFolder)) throw new ArgumentException("The drive's folder name is required.", nameof(driveFolder));
+            if (fileNames == null) throw new ArgumentNullException(nameof(fileNames));
+            if (fileNames.Count == 0) throw new ArgumentException("At least one file name is required.", nameof(fileNames));
+
+            string folder = Path.Combine(RetroCorePaths.GetRoot(), DrivesSubfolder, driveFolder, RetroCorePaths.RomsSubfolder);
+            string wrongSize = string.Empty;
+            for (int i = 0; i < fileNames.Count; i++)
+            {
+                string path = Path.Combine(folder, fileNames[i]);
+                if (!File.Exists(path))
+                {
+                    continue;
+                }
+                byte[] data = File.ReadAllBytes(path);
+                if (data.Length == size)
+                {
+                    return data;
+                }
+                wrongSize += " " + fileNames[i] + " is there but is " + data.Length + " bytes.";
+            }
+
+            Assert.Fail("ROM not installed. Drive: " + driveName
+                + ". Wanted: " + string.Join(" or ", fileNames)
+                + " (" + size + " bytes) in: " + folder
+                + "." + wrongSize
+                + " " + ClosingSentence);
+            return Array.Empty<byte>();
+        }
+
+        /// <summary>
         /// For a test that runs in a temporary data folder: looks the machine's ROM slots up in the
         /// user's own data folder and copies each file found into
         /// <c>&lt;tempDataRoot&gt;/Machines/&lt;FolderName&gt;/ROMs</c>. Fails the test when a required
         /// slot has no good file.
         /// </summary>
         /// <remarks>
-        /// The user's own data folder is taken from <see cref="RetroCorePaths.GetPlatformRoot"/>,
+        /// The user's own data folder is taken from <see cref="RetroCorePaths.ResolveUserDataRoot()"/>,
         /// because <see cref="RetroCorePaths.GetRoot"/> already names the temporary folder at that
-        /// moment. The programs find the data folder through a pointer file (the hosting class
-        /// <c>RetroCoreHome</c>), which needs the RetroFrame package and so cannot be used from
-        /// every test project. On a PC where the pointer file names another folder than the
-        /// platform's own, this method does not see the ROMs in that other folder.
+        /// moment. It is the one rule the programs follow too: the environment variable
+        /// <c>RETROCORE_HOME</c>, else the folder the pointer file names, else the fixed folder
+        /// <c>RetroCore</c> in the user's own folder. So this method reads the ROMs from the same
+        /// folder the programs use, on every operating system. (Until 2026-12-26 it read the
+        /// platform's own folder, <see cref="RetroCorePaths.GetPlatformRoot"/>, and did not see the
+        /// ROMs on a PC whose pointer file named another folder.)
         /// </remarks>
         /// <param name="tempDataRoot">The temporary data folder of the test, a full path.</param>
         /// <param name="machineType">The machine class.</param>
         public static void CopyInto(string tempDataRoot, Type machineType)
         {
-            CopyInto(tempDataRoot, machineType, RetroCorePaths.GetPlatformRoot());
+            CopyInto(tempDataRoot, machineType, RetroCorePaths.ResolveUserDataRoot());
         }
 
         /// <summary>

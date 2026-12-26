@@ -202,6 +202,15 @@ nothing is copied. `%LOCALAPPDATA%\RetroCore` holds the logs and `crash.log`.
 read or changed, an existing data folder is used as it is, and its `Logs` folder holds the logs. A
 folder that is not there is refused, never made (in Docker it is the folder mounted with `-v`).
 
+**The environment variable `RETROCORE_HOME`**, when it is set and not empty, names the data folder
+for the run in the same way (the pointer file is not read or changed), on Windows, WSL, Linux and
+macOS, for the desktop app, retrocore-cli, `retrocore-roms` and the tests alike. `--home` wins over
+it. The value must be a full path; a folder that is not there is refused, never made. The start line
+and the `storage` command say when the variable is in force.
+
+The order is: `--home`, then `RETROCORE_HOME`, then the folder the pointer file names, then
+`%USERPROFILE%\RetroCore` (`~/RetroCore`) itself.
+
 | Console | What it does |
 |---|---|
 | `storage` | List every folder (`storage sizes` adds the sizes) |

@@ -25,7 +25,7 @@ namespace RetroCore.Machines.S370.Tests
         [Explicit]
         public void Load_after_power_on_ipls_tk5_to_its_first_console_message()
         {
-            string dasd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive", "Documents", "RetroCore", "Machines", "S370", "Downloads", "prince-webdesign.nl", "mvs-tk5", "dasd");
+            string dasd = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(), "Machines", "S370", "Downloads", "prince-webdesign.nl", "mvs-tk5", "dasd");
             Assert.That(Directory.Exists(dasd), Is.True, "the TK5 volumes are not at " + dasd);
             string work = Path.Combine(Path.GetTempPath(), "s370-tk5-ipl", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);

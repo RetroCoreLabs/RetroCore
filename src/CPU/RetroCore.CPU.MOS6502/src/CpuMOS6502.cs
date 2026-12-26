@@ -262,6 +262,7 @@ namespace RetroCore.CPU.MOS6502
             _regs.ResetRegs();
             _inst.ResetPipeline();
             _rdy = true;   // RDY released on reset
+            ResetBusClock();
         }
 
         /// <summary>
@@ -290,6 +291,8 @@ namespace RetroCore.CPU.MOS6502
             // BP check at the top — single source of truth. See Cpu8080.cs
             // header note. Zero hot-path cost when no debugger is attached.
             if (CheckBreakpointAndHaltIfHit()) return 0;
+
+            if (_busClock != null) return ExecuteOneClocked();
 
             // RDY held low (e.g. VIC-II bad-line cycle-steal): the CPU is frozen.
             // Return one stall cycle so the scheduler advances time without retiring

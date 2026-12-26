@@ -11,6 +11,7 @@ using System.IO;
 
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Paths;
+using RetroCore.Testing;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.C64.Tests
@@ -20,9 +21,11 @@ namespace RetroCore.Machines.C64.Tests
     /// the one the CPU and the VIC read.
     /// </summary>
     /// <remarks>
-    /// The second version is the free replacement character set kept in the repository's old ROM
-    /// tree (Emulated.Machines/ROMS/C64_OpenRom/chargen_openroms.rom). Each test makes its own
-    /// RetroCore root and gives it to RetroCorePaths for the duration, inside the test body.
+    /// The second version is the free replacement character set (chargen_openroms.rom). Both
+    /// versions, and the BASIC and KERNAL ROMs, are read from the C64 ROM folder of the data folder
+    /// in use through the ROM helper for tests (TestRoms); a missing one fails the test. Each test
+    /// then makes its own RetroCore root and gives it to RetroCorePaths for the duration, inside
+    /// the test body.
     /// </remarks>
     [TestFixture]
     [NonParallelizable]
@@ -145,13 +148,15 @@ namespace RetroCore.Machines.C64.Tests
         {
             private readonly RetroCorePaths.FoldersScope _savedRoot;
             private readonly string _root;
-            private readonly string _repoRoms;
+            private readonly byte[] _basic;
+            private readonly byte[] _kernal;
 
-            private RomFolder(string root, RetroCorePaths.FoldersScope savedRoot, string repoRoms, byte[] standard, byte[] openRoms)
+            private RomFolder(string root, RetroCorePaths.FoldersScope savedRoot, byte[] basic, byte[] kernal, byte[] standard, byte[] openRoms)
             {
                 _root = root;
                 _savedRoot = savedRoot;
-                _repoRoms = repoRoms;
+                _basic = basic;
+                _kernal = kernal;
                 Standard = standard;
                 OpenRoms = openRoms;
                 Roms = RetroCorePaths.GetMachineHome(typeof(C64Machine)) + Path.DirectorySeparatorChar + "ROMs";
@@ -165,20 +170,20 @@ namespace RetroCore.Machines.C64.Tests
 
             public static RomFolder Create()
             {
-                string? repoRoms = C64TestSupport.FindRomDir();
-                if (repoRoms == null)
-                {
-                    Assert.Fail("The C64 ROMs are not in the repository (Emulated.Machines/ROMS/C64).");
-                }
-                string openRomsPath = Path.Combine(Path.GetDirectoryName(repoRoms!)!, "C64_OpenRom", "chargen_openroms.rom");
-                byte[] standard = File.ReadAllBytes(Path.Combine(repoRoms!, "c64-chargen.rom"));
-                byte[] openRoms = File.ReadAllBytes(openRomsPath);
-                Assert.That(RomVariantCatalogue.ComputeSha1(standard), Is.EqualTo(StandardSha1), "repository standard character ROM");
-                Assert.That(RomVariantCatalogue.ComputeSha1(openRoms), Is.EqualTo(OpenRomsSha1), "repository open-roms character set");
+                // Read everything from the data folder in use BEFORE the temporary root below
+                // takes its place: after that the ROM lookup sees the temporary folder only.
+                // Each character ROM version is asked for by name and found by its checksum,
+                // whatever its file is called; a missing ROM fails the test here.
+                byte[] basic = TestRoms.Bytes(typeof(C64Machine), "basic");
+                byte[] kernal = TestRoms.Bytes(typeof(C64Machine), "kernal");
+                byte[] standard = TestRoms.VersionBytes(typeof(C64Machine), "chargen", "standard");
+                byte[] openRoms = TestRoms.VersionBytes(typeof(C64Machine), "chargen", "open-roms");
+                Assert.That(RomVariantCatalogue.ComputeSha1(standard), Is.EqualTo(StandardSha1), "installed standard character ROM");
+                Assert.That(RomVariantCatalogue.ComputeSha1(openRoms), Is.EqualTo(OpenRomsSha1), "installed open-roms character set");
 
                 string root = Path.Combine(Path.GetTempPath(), "RetroCoreC64CharRomTest", Guid.NewGuid().ToString("N"));
                 RetroCorePaths.FoldersScope saved = RetroCorePaths.UseFoldersUntilDisposed(root, root);
-                RomFolder folder = new RomFolder(root, saved, repoRoms!, standard, openRoms);
+                RomFolder folder = new RomFolder(root, saved, basic, kernal, standard, openRoms);
                 Directory.CreateDirectory(folder.Roms);
                 File.WriteAllBytes(Path.Combine(folder.Roms, "c64-chargen.rom"), standard);
                 File.WriteAllBytes(Path.Combine(folder.Roms, "chargen_openroms.rom"), openRoms);
@@ -188,8 +193,8 @@ namespace RetroCore.Machines.C64.Tests
             public C64Machine BuildMachine(byte[] chargen)
             {
                 return new C64Machine(
-                    File.ReadAllBytes(Path.Combine(_repoRoms, "c64-basic.rom")),
-                    File.ReadAllBytes(Path.Combine(_repoRoms, "c64-kernal.rom")),
+                    (byte[])_basic.Clone(),
+                    (byte[])_kernal.Clone(),
                     (byte[])chargen.Clone());
             }
 

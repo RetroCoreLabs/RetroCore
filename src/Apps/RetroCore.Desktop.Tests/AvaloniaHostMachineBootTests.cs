@@ -449,12 +449,18 @@ namespace RetroCore.Desktop.Tests
         {
             // Boots as of 2026-09-02, so no "known blocked" note here any more. If this goes red
             // again, the four faults that had to be fixed are written up in Machines.Sun2/TODO.md.
+            // The Sun-2 holds no PROM bytes of its own: say plainly which file is missing before
+            // the host puts its missing-ROM notice up.
+            RetroCore.Testing.TestRoms.Require(typeof(RetroCore.Machines.Sun2.Sun2Machine));
             AssertDraws("sun2", null);
         }
 
         [Test]
         public void Sun3_DrawsThroughTheAvaloniaHost()
         {
+            // The Sun-3 holds no PROM bytes of its own: say plainly which file is missing before
+            // the host puts its missing-ROM notice up.
+            RetroCore.Testing.TestRoms.Require(typeof(RetroCore.Machines.Sun3.Sun3Machine));
             AssertDraws("sun3",
                 "Reported working (SunOS multi-user) but not previously verified through the "
                 + "Avalonia host path.");
@@ -466,9 +472,12 @@ namespace RetroCore.Desktop.Tests
             // The terminal's power-on screen is black with one blinking cursor cell, so "content"
             // here is a few lit dots against a dark field: the firmware has passed its ROM checksum,
             // left the frame-wait loop on RST 7.5 and is drawing the cursor through the TMS9927.
+            // The TDV 2215 holds no ROM bytes of its own: say plainly which file is missing before
+            // the host puts its missing-ROM notice up.
+            RetroCore.Testing.TestRoms.Require(typeof(RetroCore.Machines.TDV2215.TDV2215Machine));
             AssertDraws("tdv2215",
                 "Boots in retrocore-cli (2026-09-02: machine.start tdv2215, kb.queue echoed on screen). "
-                + "The firmware is embedded, so no ROM files are needed. Steady state measured "
+                + "The firmware is read from the machine's ROMs folder. Steady state measured "
                 + "2026-09-05: an 8-pixel cursor alternating on and off, which is why this "
                 + "machine needs the moving-picture clause and cannot pass on pixel count.");
         }
@@ -479,9 +488,12 @@ namespace RetroCore.Desktop.Tests
             // The TDV 2200/9 S main board on the same family board as the TDV 2215: black screen and
             // a blinking cursor once the 9 S firmware has passed its self test (machine tests in
             // RetroCore.Machines.TDV2200 prove the self test and the set-up screen).
+            // The TDV 2200/9 S holds no ROM bytes of its own: say plainly which file is missing
+            // before the host puts its missing-ROM notice up.
+            RetroCore.Testing.TestRoms.Require(typeof(RetroCore.Machines.TDV2200.TDV2200Machine));
             AssertDraws("tdv2200",
-                "Main board only (graphics board not joined yet). The firmware is embedded, so no "
-                + "ROM files are needed. Like the TDV 2215 the steady picture is a blinking cursor.");
+                "Main board only (graphics board not joined yet). The firmware is read from the "
+                + "machine's ROMs folder. Like the TDV 2215 the steady picture is a blinking cursor.");
         }
 
         [Test]
@@ -671,6 +683,9 @@ namespace RetroCore.Desktop.Tests
         [Test]
         public void CommodoreLCD_DrawsThroughTheAvaloniaHost()
         {
+            // The Commodore LCD holds no ROM bytes of its own: say plainly which file is missing
+            // before the host puts its missing-ROM notice up.
+            RetroCore.Testing.TestRoms.Require(typeof(RetroCore.Machines.CommodoreLCD.CommodoreLcdMachine));
             AssertDraws("commodorelcd",
                 "An LCD panel: every pixel is lit, and the content is 2 780 pixels darker than the "
                 + "background. The old lit-versus-dark check scored this a 100% uniform field and "

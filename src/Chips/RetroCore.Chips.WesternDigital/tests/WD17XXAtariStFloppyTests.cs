@@ -291,8 +291,8 @@ namespace RetroCore.Chips.WesternDigital.Tests
             // the FDC reads the real disk correctly and the "not responding" is NOT a
             // chip read failure (it is geometry-detection in TOS or the DMA path).
             string path = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "AtariST", "Media", "Disks",
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "AtariST", "Media", "Disks",
                 "tos206uk-english-disk-10-01-1991-requires_tos_1_04_or_later.st");
             if (!File.Exists(path))
             {

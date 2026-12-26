@@ -16,9 +16,6 @@
     <RootNamespace>RetroCore.CPU.PowerPC</RootNamespace>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;cpu;powerpc;ppc;g3;g4;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.CPU.PowerPC</RepositoryUrl>
-    <EnableSourceLink>false</EnableSourceLink>
-    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RetroCore.CPU.PowerPC.Tests" />

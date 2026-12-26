@@ -299,6 +299,10 @@ namespace RetroCore.Machines.TdvFamily
             _bus = parts.Bus;
             _cpu = (Cpu8080)Cpu;
 
+            // The model looked its ROMs up while the parts were built. Record the result so the
+            // host can tell the user about a missing or wrong ROM file.
+            SetRomReport(parts.RomReport);
+
             // SID: /ACSUCS, the character RAM access collision flag. Not modelled: the firmware retries
             // a display write while the pin is high, so a low pin means every access succeeded.
             _cpu.OnSerialInput = ReadSerialInputPin;
@@ -827,33 +831,72 @@ namespace RetroCore.Machines.TdvFamily
         }
 
         /// <summary>
-        /// Picks one chip's image: the resolved slot's bytes when the slot is satisfied and the
-        /// file is the size of the chip, else the built-in dump.
+        /// Runs the ROM lookup for a terminal model and gives the report to put in
+        /// <see cref="TdvTerminalParts.RomReport"/>.
+        /// </summary>
+        /// <remarks>
+        /// One thing is done on top of the plain lookup: a ROM picked by an override that
+        /// is not one of the slot's sizes is reported as a size mismatch, because the lookup takes
+        /// an override as it is and the chip cannot be fitted with it. A file found by name was
+        /// already checked against the slot's sizes.
+        /// </remarks>
+        /// <param name="machineType">
+        /// The model's machine class, which carries the <c>[MachineRom]</c> slots.
+        /// </param>
+        /// <returns>
+        /// One result per declared slot, in the order the model declares them.
+        /// </returns>
+        public static RomSlotResult[] ResolveRomReport(Type machineType)
+        {
+            IReadOnlyList<RomSlotResult> resolved = RomManager.Resolve(machineType);
+            RomSlotResult[] report = new RomSlotResult[resolved.Count];
+            for (int i = 0; i < resolved.Count; i++)
+            {
+                RomSlotResult result = resolved[i];
+                MachineRomAttribute? declared = MachineRomAttribute.Find(machineType, result.Slot);
+                if (result.IsSatisfied && declared != null && declared.Sizes.Length > 0
+                    && Array.IndexOf(declared.Sizes, result.Data.Length) < 0)
+                {
+                    result = new RomSlotResult(result.Slot, RomSlotState.SizeMismatch, result.Required, result.Description,
+                        result.ResolvedPath, Array.Empty<byte>(), result.Md5,
+                        System.IO.Path.GetFileName(result.ResolvedPath) + " is " + result.Data.Length
+                            + " bytes; the chip is " + declared.Sizes[0] + " bytes");
+                }
+                report[i] = result;
+            }
+            return report;
+        }
+
+        /// <summary>
+        /// Gives one chip's image from the ROM report: the slot's bytes when the slot has a good
+        /// file of the chip's size, else a chip-sized array of zeros. There is deliberately NO
+        /// built-in dump to fall back to: an empty chip and a slot reported missing are what the
+        /// user gets, and the host says which file to put where.
         /// </summary>
         /// <param name="slots">
-        /// The resolver's report for this machine.
+        /// The report from <see cref="ResolveRomReport"/>.
         /// </param>
         /// <param name="slot">
-        /// The slot id, u27 to u63.
+        /// The slot id, such as u27.
         /// </param>
-        /// <param name="embedded">
-        /// The built-in dump for the chip.
+        /// <param name="size">
+        /// The chip's size in bytes.
         /// </param>
         /// <returns>
         /// The bytes to fit.
         /// </returns>
-        public static byte[] ResolveRom(IReadOnlyList<RomSlotResult> slots, string slot, byte[] embedded)
+        public static byte[] RomOrEmpty(IReadOnlyList<RomSlotResult> slots, string slot, int size)
         {
             for (int i = 0; i < slots.Count; i++)
             {
                 RomSlotResult result = slots[i];
                 if (string.Equals(result.Slot, slot, StringComparison.OrdinalIgnoreCase)
-                    && result.IsSatisfied && result.Data != null && result.Data.Length == embedded.Length)
+                    && result.IsSatisfied && result.Data.Length == size)
                 {
                     return result.Data;
                 }
             }
-            return embedded;
+            return new byte[size];
         }
 
         /// <summary>

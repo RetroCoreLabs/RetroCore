@@ -9,12 +9,13 @@ using System;
 using System.IO;
 
 using RetroCore.Machines.Base;
+using RetroCore.Testing;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.C64.Tests
 {
     /// <summary>
-    /// Shared helpers for the C64 test suite — ROM discovery, building a booted
+    /// Shared helpers for the C64 test suite — building a booted
     /// machine, synthesising folder/PRG/PC64 media, typing into the matrix, and
     /// scanning memory. Centralised here so the individual fixtures never duplicate
     /// this scaffolding.
@@ -54,41 +55,19 @@ namespace RetroCore.Machines.C64.Tests
         public const byte BasicPokeValue = 42;
 
         /// <summary>
-        /// Walks up from the test assembly to the repository ROM library and returns
-        /// the C64 ROM folder, or <c>null</c> when the (Commodore-copyright) ROMs are
-        /// not present.
+        /// Builds a C64 with the genuine BASIC/KERNAL/CHARGEN ROMs, which the machine finds
+        /// itself through its normal ROM lookup (the C64 ROM folder of the data folder in use).
+        /// When a ROM is not installed the test FAILS with the ROM helper's text, which names
+        /// the slot, the files wanted and the folder searched; it is never skipped.
         /// </summary>
-        public static string? FindRomDir()
+        /// <returns>The machine, never <c>null</c>.</returns>
+        public static C64Machine BuildBootMachine()
         {
-            string dir = TestContext.CurrentContext.TestDirectory;
-            for (int i = 0; i < 12 && dir != null; i++)
-            {
-                string candidate = Path.Combine(dir, "Emulated.Machines", "ROMS", "C64");
-                if (File.Exists(Path.Combine(candidate, "c64-kernal.rom")))
-                {
-                    return candidate;
-                }
-                dir = Path.GetDirectoryName(dir)!;
-            }
-            return null;
-        }
-
-        /// <summary>
-        /// Builds a C64 with the genuine BASIC/KERNAL/CHARGEN ROMs, or <c>null</c>
-        /// when the ROMs are not in the repository library (the caller should
-        /// <see cref="Assert.Ignore(string)"/>).
-        /// </summary>
-        public static C64Machine? BuildBootMachine()
-        {
-            string? romDir = FindRomDir();
-            if (romDir == null)
-            {
-                return null;
-            }
-            byte[] basic = File.ReadAllBytes(Path.Combine(romDir, "c64-basic.rom"));
-            byte[] kernal = File.ReadAllBytes(Path.Combine(romDir, "c64-kernal.rom"));
-            byte[] chargen = File.ReadAllBytes(Path.Combine(romDir, "c64-chargen.rom"));
-            return new C64Machine(basic, kernal, chargen);
+            // The (Commodore-copyright) ROMs are not kept in the repository. Require fails the
+            // test here when one of the three is missing, so the machine below never comes up
+            // on empty ROM bytes.
+            TestRoms.Require(typeof(C64Machine));
+            return new C64Machine();
         }
 
         /// <summary>Creates a fresh temp folder containing a single file, and returns its path.</summary>

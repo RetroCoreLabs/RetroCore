@@ -146,8 +146,8 @@ namespace RetroCore.Chips.Atari.Tests.Storage
         public void RealDungeonMaster_ParsesHeaderAndAllTracks()
         {
             string path = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "AtariST", "Media", "Disks", "Dungeon Master.stx");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "AtariST", "Media", "Disks", "Dungeon Master.stx");
             if (!File.Exists(path)) Assert.Ignore($"Dungeon Master.stx not present at {path}");
 
             byte[] bytes = File.ReadAllBytes(path);

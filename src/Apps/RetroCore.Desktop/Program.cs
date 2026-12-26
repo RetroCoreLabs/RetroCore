@@ -91,7 +91,32 @@ namespace RetroCore.Desktop
             // pointer takes over the old Documents\RetroCore (writes its marker and the pointer, copies
             // nothing). A missing data root is asked about in App before the main window is made;
             // nothing is made in its place.
-            RetroCore.Hosting.Machines.Config.RetroCoreHome.OpenForThisProcess();
+            //
+            // The environment variable RETROCORE_HOME, when it is set, names the data root for this
+            // run instead (2026-12-26: one rule for every operating system, the programs and the
+            // tests alike; OpenForThisProcess reads it): the pointer file is neither read nor
+            // written, as with retrocore-cli's --home. Settings > Storage says the variable is in
+            // force. A value that is not a full path, or a folder that is not there, stops the start
+            // with a plain text: the window that asks about a missing data root offers to pick
+            // another folder or use the default, and both would change the user's pointer file,
+            // which a run that was told its folder must not touch.
+            RetroCore.Hosting.Machines.Config.RetroCoreHome opened;
+            try
+            {
+                opened = RetroCore.Hosting.Machines.Config.RetroCoreHome.OpenForThisProcess();
+            }
+            catch (InvalidOperationException ex) when (Environment.GetEnvironmentVariable(RetroCore.Abstractions.Paths.RetroCorePaths.HomeEnvironmentVariable) != null)
+            {
+                ShowStartProblems(new[] { ex.Message });
+                Environment.ExitCode = 1;
+                return;
+            }
+            if (opened.IsGivenForRun && opened.IsMissing)
+            {
+                ShowStartProblems(new[] { opened.MissingMessage() });
+                Environment.ExitCode = 1;
+                return;
+            }
             string crashLog = CrashLog.FilePath;
             AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             {

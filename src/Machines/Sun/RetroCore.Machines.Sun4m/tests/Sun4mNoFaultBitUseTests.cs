@@ -33,8 +33,8 @@ namespace RetroCore.Machines.Sun4m.Tests
         public void SS5_SunPromToOk_NeverSetsNoFault()
         {
             string promPath = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "Sun4m", "Roms", "ss5.bin");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "Sun4m", "Roms", "ss5.bin");
             if (!File.Exists(promPath))
             {
                 Assert.Fail($"Sun PROM not at {promPath}. This measurement needs the real OBP.");
@@ -90,8 +90,8 @@ namespace RetroCore.Machines.Sun4m.Tests
         public void SunProm_DumpFirstSteps(string configId, string promFile)
         {
             string promPath = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "Sun4m", "Roms", promFile);
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "Sun4m", "Roms", promFile);
             byte[] prom = File.ReadAllBytes(promPath);
             Sun4mMachine machine = new Sun4mMachine(configId, prom);
             machine.Reset();
@@ -121,8 +121,8 @@ namespace RetroCore.Machines.Sun4m.Tests
         public void Ss20Prom_RunsAndReportsWhereItEnds()
         {
             string promPath = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "Sun4m", "Roms", "ss20_v2.25_rom");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "Sun4m", "Roms", "ss20_v2.25_rom");
             Assert.That(File.Exists(promPath), Is.True, "SS20 PROM not found at " + promPath);
 
             byte[] prom = File.ReadAllBytes(promPath);

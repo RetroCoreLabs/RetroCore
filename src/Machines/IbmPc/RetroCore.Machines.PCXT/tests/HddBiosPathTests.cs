@@ -205,19 +205,8 @@ namespace RetroCore.Machines.PCXT.Tests
         [Test]
         public void Floppy_preferred_over_hard_disk_at_boot()
         {
-            // Locate the PC-DOS 3.30 boot floppy (legacy FDC test data or MyDocuments).
-            string[] candidates =
-            {
-                @"E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests\Intel\FDC\TestData\pcdos330.img",
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"RetroCore\Machines\PCXT\Media\Disks\pcdos330.img"),
-            };
-            string? img = null;
-            for (int i = 0; i < candidates.Length; i++)
-            {
-                if (File.Exists(candidates[i])) { img = candidates[i]; break; }
-            }
-            if (img == null)
-                Assert.Ignore("pcdos330.img not found — floppy-preference boot test skipped.");
+            // The PC-DOS 3.30 boot floppy, from the PC/XT's Disks folder in the data folder.
+            string img = PcDosFloppy.RequirePath();
 
             PcXtMachine machine = new PcXtMachine();
             // The MDA card: the test reads the screen at B0000h (the defaults have the CGA card since 2026-11-20).

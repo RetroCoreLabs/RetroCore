@@ -69,7 +69,46 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <summary>All VIC-II runtime state (registers + units).</summary>
         protected readonly VicState state = new VicState();
 
-        private bool _lastIrq;
+        // The work of each cycle of a raster line.
+        private readonly VicCycleTable _cycles;
+
+        // Byte read by the latest g-access.
+        private byte _graphicsData;
+
+        // $D011 as it was one cycle ago: the g-access still sees a BMM bit that just went off.
+        private byte _previousCtrl1;
+
+        // Cycles BA must still be low before the VIC-II has the second half of a cycle.
+        private int _busWait = BusWait;
+
+        // What the CPU last put on, or read from, the chip's data pins; $FF when it left them alone.
+        private byte _dataPins = OpenPins;
+
+        // Set by a colour register write. The dots see it from the second dot of the next cycle.
+        private bool _coloursChanged;
+
+        // Dots for which $D01E/$D01F still stay empty after they were read.
+        private int _spriteBlindDots, _dataBlindDots;
+
+        // After a read of a collision register the chip misses the collisions of the next 12 dots.
+        // The spritevssprite program of the C64 test collection measures it for $D01E: windows of
+        // 20 dots between two reads 4 cycles (32 dots) apart. Assumed to be the same for $D01F.
+        private const int BlindDots = 12;
+
+        // True in cycle 1 after the last line of a frame.
+        private bool _frameEnds;
+
+        // Light pen input. A pulse is taken once per frame.
+        private bool _lightPenLow, _lightPenArrived, _lightPenTaken;
+
+        private byte _refreshCounter = 0xFF;
+        private ushort _firstHalfAddress;
+        private VicCpuDataBus? _cpuDataBus;
+
+        private const byte OpenPins = 0xFF;
+
+        // The cycle in which BA goes low counts as the first of the three cycles the CPU may still use.
+        private const int BusWait = 4;
 
         /// <summary>True while the VIC-II IRQ output is asserted.</summary>
         public bool FlagIrq { get; private set; }
@@ -92,6 +131,8 @@ namespace RetroCore.Chips.MOS.Video.VICII
             : base(startAddress, (uint)VReg.NUM_REGS, name)
         {
             Timing = timing;
+            _cycles = new VicCycleTable(timing.LastCycle, timing.Sprite0Cycle);
+            ApplyRegisters();
             state.crt.InitCrtState(timing.VisibleX, timing.VisibleY, timing.VisibleW, timing.VisibleH);
             _displayBuffer = state.crt.rgba8_buffer;
 
@@ -118,6 +159,28 @@ namespace RetroCore.Chips.MOS.Video.VICII
         public void SetMemoryFetcher(VicMemoryFetch fetcher)
         {
             state.mem.SetMemoryFetcher(fetcher);
+        }
+
+        /// <summary>
+        /// Installs the callbacks for the rare accesses that depend on more than the video memory.
+        /// Without them the chip reads $FF from a bus the CPU still has.
+        /// </summary>
+        /// <param name="characterRom">Tells where the chip sees the character ROM.</param>
+        /// <param name="cpuData">Gives the byte the CPU has on the data bus.</param>
+        public void SetBusCallbacks(VicCharacterRomTest characterRom, VicCpuDataBus cpuData)
+        {
+            state.mem.SetCharacterRomTest(characterRom);
+            _cpuDataBus = cpuData;
+        }
+
+        /// <summary>
+        /// The byte the chip read in the first half of the current cycle. It stays on the data bus,
+        /// so the CPU reads it at an address where nothing answers.
+        /// </summary>
+        /// <returns>The byte.</returns>
+        public byte FirstHalfByte()
+        {
+            return state.mem.Peek(_firstHalfAddress);
         }
 
         /// <summary>
@@ -182,7 +245,14 @@ namespace RetroCore.Chips.MOS.Video.VICII
                 case VReg.SPFGCL_mcd:
                     // the collision registers ($D01E/$D01F) are cleared on read
                     data = state.reg[register];
-                    state.reg[register] = 0;
+                    if (register == VReg.SPSPCL_mcm)
+                    {
+                        _spriteBlindDots = BlindDots;
+                    }
+                    else
+                    {
+                        _dataBlindDots = BlindDots;
+                    }
                     break;
 
                 default:
@@ -195,6 +265,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
             {
                 data = 0xFF;
             }
+            _dataPins = data;
             return data;
         }
 
@@ -205,6 +276,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
             byte data = (byte)(value & RegisterMask[(int)register]);
             VicRegisters r = state.reg;
             bool write = true;
+            _dataPins = value;
 
             switch (register)
             {
@@ -256,8 +328,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
                     state.brd.UpdateBorderRSEL(data);
                     state.mem.UpdateMemoryPointers(r[VReg.VMCSB_mem_ptrs], data);
                     state.gunit.UpdateMode(data, r[VReg.SCROLX_ctrl_2]);
-                    // A Bad Line can be created/removed mid-line by changing YSCROLL.
-                    state.rs.UpdateBadline(data);
+                    // A changed YSCROLL can make or end a Bad Line; the next cycle looks at it.
                     break;
 
                 case VReg.RASTER:
@@ -270,6 +341,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
                     break;
 
                 case VReg.XPAND_mye:
+                    state.sunit.WriteExpansion(data, (_cycles.Events[state.rs.h_count] & VicCycleEvents.SpriteCrunch) != 0);
                     for (int i = 0; i < 8; i++)
                     {
                         state.sunit.UpdateSpritePositions(i, r[VReg.SP0X + (i * 2)], r[VReg.MSIGX_mx8], r[VReg.XXPAND_mxe], data);
@@ -300,38 +372,12 @@ namespace RetroCore.Chips.MOS.Video.VICII
                     break;
 
                 case VReg.EXTCOL_ec:
-                    state.brd.bc_index = (byte)(data & 0xF);
-                    state.brd.bc_rgba8 = VicPalette.Colors[data & 0xF];
-                    break;
-
                 case VReg.BGCOL0:
                 case VReg.BGCOL1:
-                    // background colours (alpha clear — they count as MCM BG colours)
-                    state.gunit.bg_index[(int)register - 0x21] = (byte)(data & 0xF);
-                    state.gunit.bg_rgba8[(int)register - 0x21] = VicPalette.Colors[data & 0xF] & 0x00FFFFFF;
-                    break;
-
                 case VReg.BGCOL2:
                 case VReg.BGCOL3:
-                    // background colours (alpha set — they count as MCM FG colours)
-                    state.gunit.bg_index[(int)register - 0x21] = (byte)(data & 0xF);
-                    state.gunit.bg_rgba8[(int)register - 0x21] = VicPalette.Colors[data & 0xF];
-                    break;
-
                 case VReg.SPMCO:
-                    for (int i = 0; i < 8; i++)
-                    {
-                        state.sunit.colors[i, 1] = VicPalette.Colors[data & 0xF] & 0x00FFFFFF;
-                    }
-                    break;
-
                 case VReg.SPMC1:
-                    for (int i = 0; i < 8; i++)
-                    {
-                        state.sunit.colors[i, 3] = VicPalette.Colors[data & 0xF] & 0x00FFFFFF;
-                    }
-                    break;
-
                 case VReg.SP0COL:
                 case VReg.SP1COL:
                 case VReg.SP2COL:
@@ -340,7 +386,12 @@ namespace RetroCore.Chips.MOS.Video.VICII
                 case VReg.SP5COL:
                 case VReg.SP6COL:
                 case VReg.SP7COL:
-                    state.sunit.colors[(int)register - 0x27, 2] = VicPalette.Colors[data & 0xF] & 0x00FFFFFF;
+                    _coloursChanged = true;
+                    break;
+
+                case VReg.LPENX:
+                case VReg.LPENY:
+                    write = false;   // the light pen registers cannot be written
                     break;
 
                 case VReg.CLKRATE:
@@ -355,6 +406,10 @@ namespace RetroCore.Chips.MOS.Video.VICII
             if (write)
             {
                 r[register] = data;
+            }
+            if (register == VReg.VICIRQ_int_latch || register == VReg.IRQMSK_int_mask)
+            {
+                UpdateIrqOutput();   // the output follows the two registers without a delay
             }
         }
 
@@ -391,15 +446,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <inheritdoc/>
         public override void Tick()
         {
-            ulong pins = TickOneCycle(0);
-
-            BaActive = (pins & VicConstants.PIN_BA) != 0;
-
-            if (FlagIrq != _lastIrq)
-            {
-                _lastIrq = FlagIrq;
-                OnInterruptChanged?.Invoke(FlagIrq);
-            }
+            RunCycle();
 
             if (state.rs.vsync_flag)
             {
@@ -428,303 +475,372 @@ namespace RetroCore.Chips.MOS.Video.VICII
             state.gunit.Reset();
             state.sunit.Reset();
             state.reg.InitRegisterConfig();
+            ApplyRegisters();
             ResetVideoChip();
 
-            FlagIrq = false;
+            _graphicsData = 0;
+            _previousCtrl1 = state.reg[VReg.SCROLY_ctrl_1];
+            _refreshCounter = 0xFF;
+            _busWait = BusWait;
+            _dataPins = OpenPins;
+            _spriteBlindDots = 0;
+            _dataBlindDots = 0;
+            _frameEnds = false;
+            _lightPenLow = false;
+            _lightPenArrived = false;
+            _lightPenTaken = false;
             BaActive = false;
-            if (_lastIrq)
+            UpdateIrqOutput();
+        }
+
+        /// <summary>
+        /// Sets the light pen input (LP). A falling edge latches the beam position in $D013/$D014
+        /// and the light pen interrupt, once per frame ("vic-ii.txt" 3.11).
+        /// </summary>
+        /// <param name="low">True while the input is low.</param>
+        public void SetLightPen(bool low)
+        {
+            if (low && !_lightPenLow)
             {
-                _lastIrq = false;
-                OnInterruptChanged?.Invoke(false);
+                _lightPenArrived = true;
             }
+            _lightPenLow = low;
         }
 
         // ── The per-cycle memory-access + render engine ──
 
         /// <summary>
-        /// Advance the VIC by one dot-clock cycle: run the cycle's hard-wired
-        /// memory accesses, update the IRQ line, and decode 8 pixels into the
-        /// framebuffer. Returns the virtual-pin field for this cycle.
+        /// Puts register values that the units keep in their own form into the units.
         /// </summary>
-        /// <param name="pins">Incoming pin field (normally 0).</param>
-        /// <returns>The pin field after this cycle's accesses.</returns>
-        private ulong TickOneCycle(ulong pins)
+        private void ApplyRegisters()
         {
-            FlagIrq = false;
-            pins &= ~VicConstants.PIN_BA;
-            byte g_data = 0x00;
-
-            state.rs.UpdateBadline(state.reg[VReg.SCROLY_ctrl_1]);
-
-            state.rs.h_count++;
-            state.crt.x++;
-
-            // Map the absolute cycle to the legacy 63-cycle (PAL) cycle map. PAL is
-            // identity; NTSC inserts `offset` extra idle cycles after cycle 56 (the
-            // "g g g i i i i 0" right-border idle from app-note §3.6.3), so cycles
-            // 57..(56+offset) are idle and everything after shifts down by offset.
-            int offset = Timing.LastCycle - 63;
-            int h = state.rs.h_count;
-            int legacyCycle = h;
-            if (offset > 0 && h >= 57)
+            VicRegisters r = state.reg;
+            state.brd.UpdateBorderRSEL(r[VReg.SCROLY_ctrl_1]);
+            state.brd.UpdateBorderCSEL(r[VReg.SCROLX_ctrl_2]);
+            state.gunit.UpdateMode(r[VReg.SCROLY_ctrl_1], r[VReg.SCROLX_ctrl_2]);
+            state.mem.UpdateMemoryPointers(r[VReg.VMCSB_mem_ptrs], r[VReg.SCROLY_ctrl_1]);
+            for (int i = 0; i < VicConstants.NUM_MOBS; i++)
             {
-                legacyCycle = (h <= 56 + offset) ? 57 : (h - offset);
+                state.sunit.UpdateSpritePositions(i, r[VReg.SP0X + (i * 2)], r[VReg.MSIGX_mx8], r[VReg.XXPAND_mxe], r[VReg.XPAND_mye]);
             }
+            LoadColours();
+        }
 
-            g_data = RunCycle(legacyCycle, ref pins, g_data);
-
-            // ── main interrupt bit ──
-            if ((state.reg[VReg.VICIRQ_int_latch] & state.reg[VReg.IRQMSK_int_mask] & 0x0F) != 0)
+        /// <summary>Takes the colour registers over into the units that draw with them.</summary>
+        private void LoadColours()
+        {
+            const uint NoAlpha = 0x00FFFFFF;
+            VicRegisters r = state.reg;
+            _coloursChanged = false;
+            state.brd.bc_index = r[VReg.EXTCOL_ec];
+            state.brd.bc_rgba8 = VicPalette.Colors[r[VReg.EXTCOL_ec]];
+            for (int i = 0; i < 4; i++)
             {
-                state.reg[VReg.VICIRQ_int_latch] |= VicConstants.INT_IRQ;
+                // In the multicolour modes $D021 and $D022 count as background (alpha clear) and
+                // $D023 as foreground (alpha set).
+                byte index = r[VReg.BGCOL0 + i];
+                state.gunit.bg_index[i] = index;
+                state.gunit.bg_rgba8[i] = i < 2 ? VicPalette.Colors[index] & NoAlpha : VicPalette.Colors[index];
+            }
+            state.gunit.ColoursChanged();
+            for (int i = 0; i < VicConstants.NUM_MOBS; i++)
+            {
+                state.sunit.colors[i, 1] = VicPalette.Colors[r[VReg.SPMCO]] & NoAlpha;
+                state.sunit.colors[i, 2] = VicPalette.Colors[r[VReg.SP0COL + i]] & NoAlpha;
+                state.sunit.colors[i, 3] = VicPalette.Colors[r[VReg.SPMC1]] & NoAlpha;
+            }
+        }
+
+        /// <summary>
+        /// Works out bit 7 of $D019 and the IRQ output from the interrupt latch and the mask.
+        /// </summary>
+        private void UpdateIrqOutput()
+        {
+            VicRegisters r = state.reg;
+            bool asserted = (r[VReg.VICIRQ_int_latch] & r[VReg.IRQMSK_int_mask] & 0x0F) != 0;
+            if (asserted)
+            {
+                r[VReg.VICIRQ_int_latch] |= VicConstants.INT_IRQ;
             }
             else
             {
-                state.reg[VReg.VICIRQ_int_latch] &= unchecked((byte)~VicConstants.INT_IRQ);
+                r[VReg.VICIRQ_int_latch] &= unchecked((byte)~VicConstants.INT_IRQ);
             }
-
-            if ((state.reg[VReg.VICIRQ_int_latch] & VicConstants.INT_IRQ) != 0)
+            if (asserted != FlagIrq)
             {
-                pins |= VicConstants.PIN_IRQ;
-                FlagIrq = true;
+                FlagIrq = asserted;
+                OnInterruptChanged?.Invoke(asserted);
             }
-
-            // ── decode 8 pixels into the framebuffer ──
-            if (state.crt.rgba8_buffer is not null &&
-                state.crt.x >= state.crt.vis_x0 && state.crt.x < state.crt.vis_x1 &&
-                state.crt.y >= state.crt.vis_y0 && state.crt.y < state.crt.vis_y1)
-            {
-                int x = state.crt.x - state.crt.vis_x0;
-                int y = state.crt.y - state.crt.vis_y0;
-                int w = state.crt.vis_w;
-                uint dst_offset = (uint)((y * w + x) * 8);
-                DecodePixels(g_data, state.crt.rgba8_buffer, dst_offset, state.rs.h_count);
-            }
-
-            state.vm.vmli = state.vm.next_vmli;
-            return pins;
         }
 
         /// <summary>
-        /// Execute the hard-wired memory accesses for one cycle (numbered in the
-        /// 63-cycle PAL scheme). Shared by both variants; NTSC maps its 65 cycles
-        /// onto this scheme before calling.
+        /// Runs one clock cycle. The CPU's access of the cycle comes after this call, so a register
+        /// write is first seen by the next call.
         /// </summary>
-        /// <param name="cycle">Cycle in the 1..63 PAL numbering.</param>
-        /// <param name="pins">Pin field, updated in place.</param>
-        /// <param name="g_data">Current graphics data byte.</param>
-        /// <returns>The (possibly updated) graphics data byte.</returns>
-        private byte RunCycle(int cycle, ref ulong pins, byte g_data)
+        /// <remarks>
+        /// The second half of a cycle belongs to the CPU or to a c- or s-access. The s-accesses of
+        /// the previous cycle are done first here, so that they read what the CPU wrote before them.
+        /// </remarks>
+        private void RunCycle()
         {
-            switch (cycle)
+            RasterUnit rs = state.rs;
+            VicRegisters r = state.reg;
+            int previous = rs.h_count;
+            bool vicHasBus = _busWait == 0;
+
+            int lastSprite = Math.Max(_cycles.PointerSprite[previous], _cycles.DataSprite[previous]);
+            if (lastSprite >= 0)
             {
-                case 1: // Sprite pointer 3
-                    state.mem.p_access(3, state.sunit);
-                    state.mem.s_access(3, state.sunit);
-                    break;
-                case 2: // Sprite data 3
-                    g_data = state.mem.s_i_access(3, state.sunit);
-                    state.mem.s_access(3, state.sunit);
-                    break;
-                case 3: // Sprite pointer 4
-                    state.mem.p_access(4, state.sunit);
-                    state.mem.s_access(4, state.sunit);
-                    break;
-                case 4: // Sprite data 4
-                    state.crt.NextCrtline(state.rs.v_count, Timing.VRetracePos);
-                    g_data = state.mem.s_i_access(4, state.sunit);
-                    state.mem.s_access(4, state.sunit);
-                    break;
-                case 5: // Sprite pointer 5
-                    state.mem.p_access(5, state.sunit);
-                    state.mem.s_access(5, state.sunit);
-                    break;
-                case 6: // Sprite data 5
-                    g_data = state.mem.s_i_access(5, state.sunit);
-                    state.mem.s_access(5, state.sunit);
-                    break;
-                case 7: // Sprite pointer 6
-                    state.mem.p_access(6, state.sunit);
-                    state.mem.s_access(6, state.sunit);
-                    break;
-                case 8: // Sprite data 6
-                    g_data = state.mem.s_i_access(6, state.sunit);
-                    state.mem.s_access(6, state.sunit);
-                    break;
-                case 9: // Sprite pointer 7
-                    state.mem.p_access(7, state.sunit);
-                    state.mem.s_access(7, state.sunit);
-                    break;
-                case 10: // Sprite data 7
-                    g_data = state.mem.s_i_access(7, state.sunit);
-                    state.mem.s_access(7, state.sunit);
-                    break;
-                case 11:
-                    break;
-                case 12:
-                case 13:
-                case 14:
-                    pins = state.rs.RaiseBaOnBadline(pins);
-                    break;
-                case 15:
-                    pins = state.rs.RaiseBaOnBadline(pins);
-                    pins = RaiseAec(pins);
-                    state.rs.Rewind_vc_vmli_rc(state.vm);
-                    break;
-                case 16:
-                    pins = state.rs.RaiseBaOnBadline(pins);
-                    pins = RaiseAec(pins);
-                    state.gunit.enabled = state.rs.display_state;
-                    state.gunit.Rewind((byte)(state.reg[VReg.SCROLX_ctrl_2] & VicConstants.CTRL2_XSCROLL));
-                    state.sunit.UpdateMCBase();
-                    state.mem.c_access(state.rs, state.vm);
-                    g_data = state.mem.g_i_access(state.reg[VReg.SCROLY_ctrl_1], state.rs, state.vm);
-                    state.brd.Left(16, state.rs.v_count, state.reg[VReg.SCROLY_ctrl_1]);
-                    break;
-                case 17:
-                    pins = state.rs.RaiseBaOnBadline(pins);
-                    pins = RaiseAec(pins);
-                    state.gunit.enabled = state.rs.display_state;
-                    state.sunit.DmaDispDisable();
-                    state.mem.c_access(state.rs, state.vm);
-                    g_data = state.mem.g_i_access(state.reg[VReg.SCROLY_ctrl_1], state.rs, state.vm);
-                    state.brd.Left(17, state.rs.v_count, state.reg[VReg.SCROLY_ctrl_1]);
-                    break;
-                case 55:
-                    pins = RaiseAec(pins);
-                    state.gunit.enabled = state.rs.display_state;
-                    state.mem.c_access(state.rs, state.vm);
-                    g_data = state.mem.g_i_access(state.reg[VReg.SCROLY_ctrl_1], state.rs, state.vm);
-                    pins = state.sunit.SpriteDmaSetBA(0, pins);
-                    state.brd.Right(55);
-                    break;
-                case 56:
-                    state.gunit.enabled = false;
-                    state.sunit.Start(state.reg, state.rs.v_count);
-                    g_data = state.mem.i_access();
-                    pins = state.sunit.SpriteDmaSetBA(0, pins);
-                    state.brd.Right(56);
-                    break;
-                case 57:
-                    g_data = state.mem.i_access();
-                    pins = state.sunit.SpriteDmaSetBA(0, pins);
-                    pins = state.sunit.SpriteDmaSetBA(1, pins);
-                    break;
-                case 58:
-                    state.sunit.UpdateMCDispEnable(state.reg, state.rs.v_count);
-                    state.mem.p_access(0, state.sunit);
-                    state.mem.s_access(0, state.sunit);
-                    pins = state.sunit.SpriteDmaSetAEC(0, pins);
-                    pins = state.sunit.SpriteDmaSetBA(0, pins);
-                    pins = state.sunit.SpriteDmaSetBA(1, pins);
-                    break;
-                case 59:
-                    state.rs.UpdateDisplayState();
-                    g_data = state.mem.s_i_access(0, state.sunit);
-                    state.mem.s_access(0, state.sunit);
-                    pins = state.sunit.SpriteDmaSetAEC(0, pins);
-                    pins = state.sunit.SpriteDmaSetBA(0, pins);
-                    pins = state.sunit.SpriteDmaSetBA(1, pins);
-                    pins = state.sunit.SpriteDmaSetBA(2, pins);
-                    break;
-                case 60:
-                    state.mem.p_access(1, state.sunit);
-                    state.mem.s_access(1, state.sunit);
-                    pins = state.sunit.SpriteDmaSetAEC(1, pins);
-                    pins = state.sunit.SpriteDmaSetBA(1, pins);
-                    pins = state.sunit.SpriteDmaSetBA(2, pins);
-                    break;
-                case 61:
-                    g_data = state.mem.s_i_access(1, state.sunit);
-                    state.mem.s_access(1, state.sunit);
-                    pins = state.sunit.SpriteDmaSetAEC(1, pins);
-                    pins = state.sunit.SpriteDmaSetBA(1, pins);
-                    pins = state.sunit.SpriteDmaSetBA(2, pins);
-                    pins = state.sunit.SpriteDmaSetBA(3, pins);
-                    break;
-                case 62:
-                    state.mem.p_access(2, state.sunit);
-                    state.mem.s_access(2, state.sunit);
-                    pins = state.sunit.SpriteDmaSetAEC(2, pins);
-                    pins = state.sunit.SpriteDmaSetBA(2, pins);
-                    pins = state.sunit.SpriteDmaSetBA(3, pins);
-                    break;
-                case 63: // HTOTAL (last cycle)
-                    state.rs.MoveToNextRasterline(Timing.VTotal);
-                    state.rs.CheckIRQ(state.reg);
-                    g_data = state.mem.s_i_access(2, state.sunit);
-                    state.mem.s_access(2, state.sunit);
-                    pins = state.sunit.SpriteDmaSetAEC(2, pins);
-                    pins = state.sunit.SpriteDmaSetBA(2, pins);
-                    pins = state.sunit.SpriteDmaSetBA(3, pins);
-                    pins = state.sunit.SpriteDmaSetBA(4, pins);
-                    state.brd.End(state.rs.v_count, state.reg[VReg.SCROLY_ctrl_1]);
-                    break;
-                default:
-                    // cycles 18..54: graphics fetch window (40 columns)
-                    if (cycle >= 18 && cycle <= 54)
+                state.mem.s_access((uint)lastSprite, state.sunit, vicHasBus, _dataPins);
+            }
+            _dataPins = OpenPins;
+
+            int cycle = previous >= Timing.LastCycle ? 1 : previous + 1;
+            rs.h_count = (byte)cycle;
+            VicCycleEvents events = _cycles.Events[cycle];
+
+            // First half: the VIC-II's own access.
+            if ((events & VicCycleEvents.GraphicsAccess) != 0)
+            {
+                _graphicsData = state.mem.g_i_access(r[VReg.SCROLY_ctrl_1], _previousCtrl1, rs, state.vm);
+            }
+            else if (_cycles.PointerSprite[cycle] >= 0)
+            {
+                state.mem.p_access((uint)_cycles.PointerSprite[cycle], state.sunit);
+            }
+            else if (_cycles.DataSprite[cycle] >= 0)
+            {
+                state.mem.s_i_access((uint)_cycles.DataSprite[cycle], state.sunit);
+            }
+            else if ((events & VicCycleEvents.RefreshAccess) != 0)
+            {
+                state.mem.r_access(_refreshCounter--);
+            }
+            else
+            {
+                state.mem.UnusedAccess();
+            }
+            _firstHalfAddress = state.mem.last_address;
+
+            // The border comparison values count the cycle whose dots are drawn now.
+            state.brd.Left((uint)previous, rs.v_count, r[VReg.SCROLY_ctrl_1]);
+            state.brd.Right((uint)previous);
+            DrawDots(previous);
+
+            CountLines(cycle);
+            rs.CheckIRQ(r);
+            if (cycle == 1)
+            {
+                state.brd.End(rs.v_count, r[VReg.SCROLY_ctrl_1]);
+            }
+            else
+            {
+                state.brd.CompareLine(rs.v_count, r[VReg.SCROLY_ctrl_1]);
+            }
+
+            if ((events & VicCycleEvents.SpriteDataBase) != 0)
+            {
+                state.sunit.UpdateMCBase();
+            }
+            if ((events & VicCycleEvents.SpriteDmaCheck) != 0)
+            {
+                state.sunit.Start(r, rs.v_count);
+            }
+            if ((events & VicCycleEvents.SpriteExpansion) != 0)
+            {
+                state.sunit.ToggleExpansion(r[VReg.XPAND_mye]);
+            }
+            if ((events & VicCycleEvents.SpriteDisplayCheck) != 0)
+            {
+                state.sunit.UpdateMCDispEnable(r, rs.v_count);
+            }
+
+            rs.UpdateBadline(r[VReg.SCROLY_ctrl_1]);
+            if ((events & VicCycleEvents.LoadVideoCounter) != 0)
+            {
+                rs.Rewind_vc_vmli_rc(state.vm);
+            }
+            if ((events & VicCycleEvents.CountRow) != 0)
+            {
+                rs.UpdateDisplayState();
+            }
+
+            // Second half: ask for the bus, and use it when the CPU has had its three cycles.
+            bool matrixRequest = rs.badline && (events & VicCycleEvents.MatrixBusRequest) != 0;
+            BaActive = matrixRequest || (state.sunit.DmaBits() & _cycles.SpriteBusRequest[cycle]) != 0;
+            if (!BaActive)
+            {
+                _busWait = BusWait;
+            }
+            else if (_busWait > 0)
+            {
+                _busWait--;
+            }
+            if ((events & VicCycleEvents.MatrixAccess) != 0)
+            {
+                bool busTaken = _busWait == 0;
+                // While the CPU still has the bus, the colour lines carry the low bits of its data.
+                byte colourPins = rs.badline && !busTaken && _cpuDataBus != null ? _cpuDataBus() : OpenPins;
+                state.mem.c_access(rs, state.vm, busTaken, colourPins);
+            }
+
+            _previousCtrl1 = r[VReg.SCROLY_ctrl_1];
+            if (_lightPenArrived)
+            {
+                LatchLightPen((byte)((_cycles.FirstDotX[cycle] / 2) + 2), cycle);
+            }
+            UpdateIrqOutput();
+        }
+
+        /// <summary>
+        /// Moves to the next raster line in cycle 1. The first line of a frame begins one cycle
+        /// later ("vic-ii.txt" 3.12: the raster interrupt of line 0 comes in cycle 1, not 0).
+        /// </summary>
+        /// <param name="cycle">The current cycle.</param>
+        private void CountLines(int cycle)
+        {
+            RasterUnit rs = state.rs;
+            if (cycle == 1)
+            {
+                _frameEnds = rs.v_count == Timing.VTotal - 1;
+                if (_frameEnds)
+                {
+                    return;
+                }
+                // The DEN bit is looked at until the very end of line $30.
+                rs.LatchDisplayEnable(state.reg[VReg.SCROLY_ctrl_1]);
+                rs.MoveToNextRasterline(Timing.VTotal);
+            }
+            else if (cycle == 2 && _frameEnds)
+            {
+                _frameEnds = false;
+                rs.MoveToNextRasterline(Timing.VTotal);
+                _refreshCounter = 0xFF;   // "vic-ii.txt" 3.13
+                _lightPenTaken = false;
+                if (_lightPenLow)
+                {
+                    // A pen input that stays low counts again in each frame, three steps of X further
+                    // on than a pulse in this cycle would: $D1 on a 6569, as the lightpen program of
+                    // the C64 test collection read from real ones.
+                    LatchLightPen((byte)((_cycles.FirstDotX[cycle] / 2) + 5), cycle);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Latches a light pen pulse: X has a resolution of 2 dots.
+        /// </summary>
+        /// <param name="x">Beam X / 2.</param>
+        /// <param name="cycle">The current cycle.</param>
+        private void LatchLightPen(byte x, int cycle)
+        {
+            _lightPenArrived = false;
+            bool pastLastLine = state.rs.v_count == Timing.VTotal - 1 && cycle > 1;
+            if (_lightPenTaken || pastLastLine)
+            {
+                return;
+            }
+            _lightPenTaken = true;
+            state.reg[VReg.LPENX] = x;
+            state.reg[VReg.LPENY] = (byte)state.rs.v_count;
+            state.reg[VReg.VICIRQ_int_latch] |= VicConstants.INT_ILP;
+        }
+
+        /// <summary>
+        /// Draws the 8 dots of a cycle: the graphics and sprite sequencers, the priority
+        /// multiplexer and the border. The sequencers and the collisions run for every dot of the
+        /// frame, also outside the picture and under the border.
+        /// </summary>
+        /// <param name="drawn">The cycle the dots belong to.</param>
+        private void DrawDots(int drawn)
+        {
+            CrtState crt = state.crt;
+            GraphicsUnit gunit = state.gunit;
+            SpriteUnit sunit = state.sunit;
+            VicRegisters r = state.reg;
+
+            crt.x++;
+            if (drawn == FirstPictureCycle)
+            {
+                crt.NextCrtline(state.rs.v_count, Timing.VRetracePos);
+            }
+            uint[]? picture = crt.rgba8_buffer;
+            bool visible = picture != null &&
+                crt.x >= crt.vis_x0 && crt.x < crt.vis_x1 &&
+                crt.y >= crt.vis_y0 && crt.y < crt.vis_y1;
+            int target = visible ? (((crt.y - crt.vis_y0) * crt.vis_w) + (crt.x - crt.vis_x0)) * 8 : 0;
+
+            VicCycleEvents events = _cycles.Events[drawn];
+            bool displayCheck = (events & VicCycleEvents.SpriteDisplayCheck) != 0;
+            int pointerSprite = _cycles.PointerSprite[drawn];
+            int dataSprite = _cycles.DataSprite[drawn];
+            int cell = (_cycles.FirstDotX[drawn] / 8) + SpriteUnit.FirstCell;
+            int border = state.brd.CoveredDots(r[VReg.SCROLX_ctrl_2]);
+
+            bool sprites = displayCheck || pointerSprite >= 0 || dataSprite >= 0 || sunit.ShowsIn(cell);
+            Span<uint> dots = stackalloc uint[8];
+            int first = 0;
+            int end = _coloursChanged ? 1 : 8;   // a new colour is seen from the second dot on
+            while (first < 8)
+            {
+                gunit.Draw(first, end, dots);
+                for (int dot = first; sprites && dot < end; dot++)
+                {
+                    byte latch = r[VReg.VICIRQ_int_latch];
+                    uint sprite = sunit.Decode(cell, dot, pointerSprite, dataSprite, displayCheck, r);
+                    if (sprite != 0)
                     {
-                        pins = state.rs.RaiseBaOnBadline(pins);
-                        pins = RaiseAec(pins);
-                        state.gunit.enabled = state.rs.display_state;
-                        state.mem.c_access(state.rs, state.vm);
-                        g_data = state.mem.g_i_access(state.reg[VReg.SCROLY_ctrl_1], state.rs, state.vm);
+                        sunit.TestMobDataCollision(dots[dot], sprite, r);
+                        dots[dot] = sunit.ColorMultiplexer(dots[dot], sprite, sunit.Behind);
                     }
-                    break;
+                    HideCollisions(ref _spriteBlindDots, VReg.SPSPCL_mcm, VicConstants.INT_IMMC, latch);
+                    HideCollisions(ref _dataBlindDots, VReg.SPFGCL_mcd, VicConstants.INT_IMBC, latch);
+                }
+                for (int dot = first; visible && dot < end; dot++)
+                {
+                    picture![target + dot] = (border & (1 << dot)) != 0 ? state.brd.bc_rgba8 : dots[dot] | Opaque;
+                }
+                if (_coloursChanged)
+                {
+                    LoadColours();
+                }
+                first = end;
+                end = 8;
             }
-            return g_data;
+            if (!sprites)
+            {
+                sunit.SkipCell(r);
+                for (int dot = 0; dot < 8; dot++)
+                {
+                    HideCollisions(ref _spriteBlindDots, VReg.SPSPCL_mcm, 0, 0);
+                    HideCollisions(ref _dataBlindDots, VReg.SPFGCL_mcd, 0, 0);
+                }
+            }
+
+            bool open = (events & VicCycleEvents.MatrixAccess) != 0 && !state.brd.vert;
+            gunit.Next(open, state.rs.display_state, _graphicsData, (byte)(r[VReg.SCROLX_ctrl_2] & VicConstants.CTRL2_XSCROLL), state.vm);
+            sunit.LatchPositions();
         }
 
-        private static ulong RaiseAec(ulong pins) => pins | VicConstants.PIN_AEC;
-
-        /// <summary>
-        /// Decode 8 pixels for the current cycle into <paramref name="dst"/>,
-        /// running the graphics + sprite sequencers and the priority multiplexer.
-        /// </summary>
-        /// <param name="g_data">The graphics data byte for this cycle.</param>
-        /// <param name="dst">Destination framebuffer.</param>
-        /// <param name="dst_offset">Pixel offset into the framebuffer.</param>
-        /// <param name="hpos">Current cycle within the line.</param>
-        private void DecodePixels(byte g_data, uint[] dst, uint dst_offset, byte hpos)
+        // Empties a collision register over the dots after a read, and takes back the interrupt a
+        // collision in those dots raised.
+        private void HideCollisions(ref int blindDots, VReg register, byte interrupt, byte latchBefore)
         {
-            SpriteUnit su = state.sunit;
-
-            for (int i = 0; i < 8; i++)
+            if (blindDots == 0)
             {
-                if (su.disp_enabled[i] && (hpos == su.h_first[i]))
-                {
-                    su.delay_count[i] = su.h_offset[i];
-                    su.outp2_count[i] = 0;
-                    su.xexp_count[i] = 0;
-                }
+                return;
             }
-
-            // The vertical/main border flip-flops gate the graphics output; the
-            // border (when set) overlays graphics + sprites with the highest
-            // priority. Otherwise the priority multiplexer picks graphics/sprite.
-            bool brd = state.brd.vert | state.brd.main;
-            uint brd_color = state.brd.main ? state.brd.bc_rgba8 : state.gunit.bg_rgba8[0];
-            byte mdp = state.reg[VReg.SPBGPR_mdp];
-            byte mode = state.gunit.mode;
-            uint bmc = 0;
-
-            for (int i = 0; i < 8; i++)
-            {
-                uint sc = state.sunit.Decode(hpos, state.reg);
-
-                state.gunit.Tick(state.vm, g_data);
-                switch (mode)
-                {
-                    case 0: bmc = state.gunit.DecodeMode0(); break;
-                    case 1: bmc = state.gunit.DecodeMode1(); break;
-                    case 2: bmc = state.gunit.DecodeMode2(); break;
-                    case 3: bmc = state.gunit.DecodeMode3(); break;
-                    case 4: bmc = state.gunit.DecodeMode4(); break;
-                }
-                state.sunit.TestMobDataCollision(bmc, sc, state.reg);
-                dst[i + dst_offset] = brd ? brd_color : state.sunit.ColorMultiplexer(bmc, sc, mdp);
-            }
+            blindDots--;
+            VicRegisters r = state.reg;
+            r[register] = 0;
+            r[VReg.VICIRQ_int_latch] = (byte)((r[VReg.VICIRQ_int_latch] & ~interrupt) | (latchBefore & interrupt));
         }
+
+        // The cycle whose dots begin a line of the picture. It lies in the horizontal blanking, and
+        // puts the first dot of the 40-column window (cycle 17) at dot 32 of the picture.
+        private const int FirstPictureCycle = 5;
+
+        private const uint Opaque = 0xFF000000;
 
         // ── Text screen read (debug) ──
 

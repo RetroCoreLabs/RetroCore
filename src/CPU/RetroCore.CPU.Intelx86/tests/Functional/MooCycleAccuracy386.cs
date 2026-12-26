@@ -28,7 +28,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
     [TestFixture]
     [Category("Functional")]
     [Category("SingleStepTests")]
-    [Explicit("80386 cycle-accuracy delta report — run on demand.")]
+    [Explicit("80386 cycle-accuracy delta report. Needs the SingleStepTests/80386 MOO data set: 941 files, about 0.6 GB, in TestData/Moo80386 in the RetroCore data folder; "
+        + "tests/SingleStep/download-testdata.ps1 fetches it. Ask for this test by name.")]
     public class MooCycleAccuracy386 : MooCycleAccuracyBase
     {
         /// <inheritdoc/>

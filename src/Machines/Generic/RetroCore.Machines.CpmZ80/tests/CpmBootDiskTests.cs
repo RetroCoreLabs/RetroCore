@@ -6,8 +6,8 @@
 //
 
 using System.IO;
-using RetroCore.Machines.CpmZ80.Rom;
 using NUnit.Framework;
+using RetroCore.Testing;
 
 namespace RetroCore.Machines.CpmZ80.Tests
 {
@@ -20,6 +20,25 @@ namespace RetroCore.Machines.CpmZ80.Tests
     [TestFixture]
     public class CpmBootDiskTests
     {
+        /// <summary>The boot loader file (<c>cpm_loader.bin</c>) from the machine's ROMs folder.</summary>
+        private byte[] _cpmLoader = System.Array.Empty<byte>();
+
+        /// <summary>The CP/M system file (<c>cpm22.sys</c>) from the machine's ROMs folder.</summary>
+        private byte[] _cpmSystem = System.Array.Empty<byte>();
+
+        /// <summary>
+        /// The package holds no bytes of the loader or of CP/M: reads both files through the ROM
+        /// lookup, and fails the tests of this fixture with the standard text (which file, which
+        /// folders were searched) when one of them, or the monitor ROM, is not installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            TestRoms.Require(typeof(CpmZ80Machine));
+            _cpmLoader = TestRoms.Bytes(typeof(CpmZ80Machine), CpmZ80Machine.CpmLoaderSlot);
+            _cpmSystem = TestRoms.Bytes(typeof(CpmZ80Machine), CpmZ80Machine.CpmSystemSlot);
+        }
+
         [Test]
         public void BuildDisk0_HasCorrectSize()
         {
@@ -32,9 +51,9 @@ namespace RetroCore.Machines.CpmZ80.Tests
         public void BuildDisk0_FirstSectorContainsLoader()
         {
             byte[] image = CpmBootDisk.BuildDisk0();
-            for (int i = 0; i < System.Math.Min(CpmTools.cpm_loader.Length, CpmBootDisk.LogicalRecordSize); i++)
+            for (int i = 0; i < System.Math.Min(_cpmLoader.Length, CpmBootDisk.LogicalRecordSize); i++)
             {
-                Assert.That(image[i], Is.EqualTo(CpmTools.cpm_loader[i]), $"Loader byte {i} must match cpm_loader[{i}].");
+                Assert.That(image[i], Is.EqualTo(_cpmLoader[i]), $"Loader byte {i} must match cpm_loader[{i}].");
             }
         }
 
@@ -46,7 +65,7 @@ namespace RetroCore.Machines.CpmZ80.Tests
             Assert.That(offset, Is.EqualTo(512), "Track 0 sector 2 at byte offset 512.");
             for (int i = 0; i < 16; i++)
             {
-                Assert.That(image[offset + i], Is.EqualTo(CpmOS.cpm22sys[i]), $"System byte {i} should match cpm22sys[{i}].");
+                Assert.That(image[offset + i], Is.EqualTo(_cpmSystem[i]), $"System byte {i} should match cpm22sys[{i}].");
             }
         }
 
@@ -58,17 +77,17 @@ namespace RetroCore.Machines.CpmZ80.Tests
             // Last byte written on track 0 goes into sector 26, offset 127 (end of first 128-byte record).
             int track0LastSrc = 25 * CpmBootDisk.LogicalRecordSize - 1;
             int track0LastDst = CpmBootDisk.SectorOffset(0, 26) + CpmBootDisk.LogicalRecordSize - 1;
-            if (track0LastSrc < CpmOS.cpm22sys.Length)
+            if (track0LastSrc < _cpmSystem.Length)
             {
-                Assert.That(image[track0LastDst], Is.EqualTo(CpmOS.cpm22sys[track0LastSrc]), "Last byte of track 0 segment.");
+                Assert.That(image[track0LastDst], Is.EqualTo(_cpmSystem[track0LastSrc]), "Last byte of track 0 segment.");
             }
 
             // First byte on track 1 sector 1 continues the system image.
             int track1FirstSrc = 25 * CpmBootDisk.LogicalRecordSize;
             int track1FirstDst = CpmBootDisk.SectorOffset(1, 1);
-            if (track1FirstSrc < CpmOS.cpm22sys.Length)
+            if (track1FirstSrc < _cpmSystem.Length)
             {
-                Assert.That(image[track1FirstDst], Is.EqualTo(CpmOS.cpm22sys[track1FirstSrc]), "First byte of track 1 segment.");
+                Assert.That(image[track1FirstDst], Is.EqualTo(_cpmSystem[track1FirstSrc]), "First byte of track 1 segment.");
             }
         }
 
@@ -102,7 +121,7 @@ namespace RetroCore.Machines.CpmZ80.Tests
                     fs.ReadExactly(contents);
                 }
                 Assert.That(CpmBootDisk.IsBlank(contents), Is.False, "--install-cpm should have seeded the image.");
-                Assert.That(contents[0], Is.EqualTo(CpmTools.cpm_loader[0]), "First byte is the boot loader.");
+                Assert.That(contents[0], Is.EqualTo(_cpmLoader[0]), "First byte is the boot loader.");
             }
             finally
             {

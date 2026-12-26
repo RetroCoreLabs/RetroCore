@@ -5,7 +5,6 @@
     <Description>Zero-dependency, pure-C# state models for text-overlay Cli surfaces — ScrollbackBuffer (ring buffer of tagged lines) + LineEditorState (insert/backspace/delete/nav/history/tab state machine). Drives the SDL2 runner's overlay and Avalonia's terminal pane without tying the framework to System.Console or any graphics binding. Named delegates only; no LINQ; no async.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>cli;overlay;scrollback;line-editor;retrocore</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Cli.Overlay</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

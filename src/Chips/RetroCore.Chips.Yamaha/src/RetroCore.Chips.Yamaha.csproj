@@ -5,7 +5,6 @@
     <Description>Yamaha sound chips for the RetroCore emulation framework. Ships the YM3812 (OPL II) FM sound chip used on the AdLib and Sound Blaster cards, built from Yamaha's YM3812 Application Manual.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;chip;yamaha;ym3812;opl2;fm;sound;adlib;sound-blaster;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Chips.Yamaha</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RetroCore.Chips.Yamaha.Tests" />

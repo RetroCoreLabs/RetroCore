@@ -243,8 +243,8 @@ namespace RetroCore.Devices.S370.Display3270.Tests
         [Explicit("Reads TK5's own herclogo.txt from the TK5 download in the machine's media folder (read only).")]
         public void The_real_tk5_greeting_file_fits_on_24_rows_below_our_block()
         {
-            string zip = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                "OneDrive", "Documents", "RetroCore", "Machines", "S370", "Downloads", "prince-webdesign.nl", "mvs-tk5.zip");
+            string zip = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "S370", "Downloads", "prince-webdesign.nl", "mvs-tk5.zip");
             Assert.That(File.Exists(zip), Is.True, "The TK5 download is not at " + zip);
             List<string> lines = new List<string>();
             using (ZipArchive archive = ZipFile.OpenRead(zip))

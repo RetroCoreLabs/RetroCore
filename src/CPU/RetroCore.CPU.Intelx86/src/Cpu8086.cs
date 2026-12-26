@@ -26,9 +26,9 @@
 
     Conformance suite:
         https://github.com/SingleStepTests/8088 — 10000 tests per opcode
-        (the legacy Emulated.Tests/I8088/SingleStepTests/*.json carries the
-         v2 data set; the harness in this package's Tests/Functional/ wires
-         it through the new NuGet CPU.)
+        (the v2 data set is kept outside the source code, in
+         TestData/SingleStep8088 in the RetroCore data folder; the harness in
+         this package's Tests/Functional/ wires it through the new NuGet CPU.)
 */
 
 using System.Runtime.CompilerServices;

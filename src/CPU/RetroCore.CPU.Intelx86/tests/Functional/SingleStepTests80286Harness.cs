@@ -8,8 +8,9 @@
 //
 // Source of truth: https://github.com/SingleStepTests/80286  (v1_real_mode).
 // The corpus is published as gzip-compressed MOO files (XX.MOO.gz), CPU ID
-// "C286", real mode (CPU mode 0). Download into tests/SingleStep/data/80286/
-// via tests/SingleStep/download-testdata.ps1.
+// "C286", real mode (CPU mode 0). The files are read from TestData/Moo80286
+// in the RetroCore data folder; tests/SingleStep/download-testdata.ps1 fetches
+// them there.
 //
 // The CPU is constructed at CpuLevel.Intel80286 and left in real mode (the
 // reset CR0.PE = 0 path), matching the v1_real_mode capture conditions.
@@ -30,7 +31,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
     [TestFixture]
     [Category("Functional")]
     [Category("SingleStepTests")]
-    [Explicit("SingleStepTests/80286 — large MOO corpus; run on demand.")]
+    [Explicit("Needs the SingleStepTests/80286 MOO data set: 326 files, about 0.3 GB, in TestData/Moo80286 in the RetroCore data folder; "
+        + "tests/SingleStep/download-testdata.ps1 fetches it. Ask for this test by name.")]
     public sealed class SingleStepTests80286Harness : MooHarnessBase
     {
         /// <inheritdoc/>

@@ -34,6 +34,17 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
     public class CommodoreLcdTerminalKeyDiagTests
     {
         /// <summary>
+        /// The machine holds no ROM bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when a required ROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(CommodoreLcdMachine));
+        }
+
+        /// <summary>
         /// The KERNAL's decoded-key byte, as used by the cold-init dispatcher.
         /// </summary>
         private const uint DecodedKeyAddress = 0x041D;

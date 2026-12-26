@@ -55,7 +55,7 @@ MC68KCpu cpu = new MC68KCpu();
 - [ ] Folder created under `Nuget\RetroCore.{Category}.{Name}\`
 - [ ] All `TEMPLATE` references replaced in file names and content
 - [ ] `PackageId`, `RootNamespace`, `Description`, `PackageTags` set in `.csproj`
-- [ ] `RepositoryUrl` set to `https://github.com/RetroCoreLabs/Emulation.{Category}.{Name}`
+- [ ] No `RepositoryUrl` line in the `.csproj` (the shared build file sets the one repository address for every package)
 - [ ] `docs\README.md` has package description and install command
 - [ ] `docs\CHANGELOG.md` has initial `[0.1.0] - Unreleased` entry
 - [ ] Solution builds: `dotnet build` succeeds

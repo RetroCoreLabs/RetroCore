@@ -50,6 +50,9 @@ namespace RetroCore.Desktop.Tests
         {
             Report("MacIIci   ", new RetroCore.Machines.MacIIci.MacIIciMachine());
             Report("MacClassic", new RetroCore.Machines.MacClassic.MacClassicMachine());
+            // The Sun-2 holds no PROM bytes of its own: say plainly which file is missing before the
+            // machine is built with an empty PROM.
+            RetroCore.Testing.TestRoms.Require(typeof(RetroCore.Machines.Sun2.Sun2Machine));
             Report("Sun2      ", new RetroCore.Machines.Sun2.Sun2Machine());
 
             // A machine that boots and is known good, for comparison.

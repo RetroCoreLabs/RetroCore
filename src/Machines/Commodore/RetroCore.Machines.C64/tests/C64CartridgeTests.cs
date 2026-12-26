@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using System.IO;
 
 using RetroCore.Machines.Base;
@@ -246,12 +247,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void Insert_8k_MapsRomLowAt8000()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — cartridge insert test skipped.");
-                return;
-            }
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
 
             byte[] rom = Fill(0x2000, 0xEA); // NOP fill, distinct sentinel first byte
             rom[0] = 0x4C;
@@ -282,12 +278,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void Insert_16k_MapsRomHighAtA000()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — cartridge insert test skipped.");
-                return;
-            }
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
 
             byte[] rom = new byte[0x4000];
             rom[0x0000] = 0x11;
@@ -322,12 +313,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void Insert_Ocean_BankSwitchMapsSelectedBank()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — cartridge insert test skipped.");
-                return;
-            }
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
 
             string path = Path.Combine(Path.GetTempPath(), "c64_" + Path.GetRandomFileName() + ".crt");
             File.WriteAllBytes(path, BuildBankedCrt(exromByte: 0, gameByte: 1, hwType: 5, "OCEAN", MakeBanks(8, 0xB0)));
@@ -352,12 +338,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void Insert_MagicDesk_BankAndDisable()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — cartridge insert test skipped.");
-                return;
-            }
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
 
             string path = Path.Combine(Path.GetTempPath(), "c64_" + Path.GetRandomFileName() + ".crt");
             File.WriteAllBytes(path, BuildBankedCrt(exromByte: 0, gameByte: 1, hwType: 19, "MAGICDESK", MakeBanks(4, 0x40)));
@@ -383,12 +364,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void Insert_Ultimax_MapsRomHighAtE000()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — cartridge insert test skipped.");
-                return;
-            }
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
 
             // Ultimax = EXROM high (1), GAME low (0). ROMH loads at $E000.
             byte[] rom = Fill(0x2000, 0x77);
@@ -405,6 +381,54 @@ namespace RetroCore.Machines.C64.Tests
             }
         }
 
+        /// <summary>
+        /// Ultimax mode switches off the RAM from $1000 up: a read there gives the byte the VIC read last,
+        /// a write is lost, and a write to the cartridge does not reach the RAM below it. The VIC still
+        /// sees that RAM, and finds the upper half of ROMH at $3000 in place of its character ROM at $1000
+        /// ("The C64 PLA Dissected", terms p6, p7, p20 and p22 to p28).
+        /// </summary>
+        [Test]
+        public void Insert_Ultimax_SwitchesOffTheRamForTheCpuOnly()
+        {
+            // The character ROM holds the screen code of U, ROMH that of A and, in its upper half, B.
+            C64Machine c64 = new C64Machine(new byte[0x2000], Fill(0x2000, 0xEA), Fill(0x1000, 0x15));
+            byte[] rom = Fill(0x2000, 0x01);
+            Array.Fill(rom, (byte)0x02, 0x1000, 0x1000);
+            string path = Path.Combine(Path.GetTempPath(), "c64_" + Path.GetRandomFileName() + ".crt");
+            File.WriteAllBytes(path, BuildCrt(exromByte: 1, gameByte: 0, "ULTIMAX", 0xE000, rom));
+            try
+            {
+                Assert.That(c64.InsertCartridgeFromFile(path), Is.True);   // the RAM holds its power-on pattern
+                c64.Poke(0xD018, 0x40);
+                Assert.That(c64.ReadScreenText()[0], Does.StartWith("@@????@@"), "VIC at $1000: RAM");
+                c64.Poke(0xD018, 0xC0);
+                Assert.That(c64.ReadScreenText()[0], Does.StartWith("BBBB"), "VIC at $3000: upper half of ROMH");
+                c64.Cpu.ExecuteOne();       // the reset; its clocks make the VIC read at $33F8 or $3F00-$3FFF
+
+                for (uint address = 0x1000; address < 0x2000; address++)
+                {
+                    c64.Poke(address, 0x05);
+                }
+                c64.Poke(0xD018, 0x40);
+                Assert.That(c64.ReadScreenText()[0], Does.StartWith("@@????@@"), "the writes to $1000 are lost");
+                Assert.That(c64.Peek(0x1000), Is.EqualTo(c64.Peek(0xA000)), "both read the open bus");
+                Assert.That(c64.Peek(0x1000), Is.EqualTo(0x02), "the byte the VIC read last");
+
+                c64.Poke(0x0800, 0x55);
+                Assert.That(c64.Peek(0x0800), Is.EqualTo(0x55), "$0000-$0FFF stays RAM");
+
+                c64.Poke(0xE000, 0x05);
+                c64.Poke(0xDD02, 0x03);
+                c64.Poke(0xDD00, 0x00);     // VIC bank $C000
+                c64.Poke(0xD018, 0x80);     // screen at $E000
+                Assert.That(c64.ReadScreenText()[0], Does.StartWith("??@@@@??"), "a write to ROMH does not reach the RAM");
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
         // ── C64GS (type 15) ──
 
         /// <summary>
@@ -414,12 +438,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void Insert_C64Gs_AddressSelectsBank_OnWrite()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — cartridge insert test skipped.");
-                return;
-            }
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
 
             string path = Path.Combine(Path.GetTempPath(), "c64_" + Path.GetRandomFileName() + ".crt");
             // 8K game config: EXROM low (0), GAME high (1). 16 distinct banks.
@@ -445,12 +464,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void Insert_C64Gs_AddressSelectsBank_OnRead()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — cartridge insert test skipped.");
-                return;
-            }
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
 
             string path = Path.Combine(Path.GetTempPath(), "c64_" + Path.GetRandomFileName() + ".crt");
             File.WriteAllBytes(path, BuildBankedCrt(exromByte: 0, gameByte: 1, hwType: 15, "C64GS", MakeBanks(16, 0xC0)));
@@ -477,12 +491,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void Insert_Dinamic_ReadSelectsBank()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — cartridge insert test skipped.");
-                return;
-            }
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
 
             string path = Path.Combine(Path.GetTempPath(), "c64_" + Path.GetRandomFileName() + ".crt");
             // 8K game config: EXROM low (0), GAME high (1). 16 banks.
@@ -517,12 +526,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void Insert_EasyFlash_BankSelectsRomLowAndHigh()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — cartridge insert test skipped.");
-                return;
-            }
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
 
             string path = Path.Combine(Path.GetTempPath(), "c64_" + Path.GetRandomFileName() + ".crt");
             File.WriteAllBytes(path, BuildEasyFlashCrt(exromByte: 1, gameByte: 0, "EASYFLASH",
@@ -558,12 +562,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void Insert_EasyFlash_ModeRegisterFlipsLines()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — cartridge insert test skipped.");
-                return;
-            }
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
 
             string path = Path.Combine(Path.GetTempPath(), "c64_" + Path.GetRandomFileName() + ".crt");
             File.WriteAllBytes(path, BuildEasyFlashCrt(exromByte: 1, gameByte: 0, "EASYFLASH",
@@ -601,12 +600,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void Insert_EasyFlash_CartridgeRamReadBack()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — cartridge insert test skipped.");
-                return;
-            }
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
 
             string path = Path.Combine(Path.GetTempPath(), "c64_" + Path.GetRandomFileName() + ".crt");
             File.WriteAllBytes(path, BuildEasyFlashCrt(exromByte: 1, gameByte: 0, "EASYFLASH",
@@ -620,9 +614,11 @@ namespace RetroCore.Machines.C64.Tests
                 Assert.That(c64.Peek(0xDF00), Is.EqualTo(0x5A), "cart RAM read-back at $DF00");
                 Assert.That(c64.Peek(0xDFFF), Is.EqualTo(0xA5), "cart RAM read-back at $DFFF");
 
-                // Ejecting drops the cartridge RAM; $DF00 reverts to open bus ($FF).
+                // Without a cartridge nothing answers at $DF00, and the CPU gets what the VIC-II read
+                // in the first half of the cycle (general/openio of the C64 test programs checks this).
                 Assert.That(c64.EjectCartridge(), Is.True);
-                Assert.That(c64.Peek(0xDF00), Is.EqualTo(0xFF), "open bus after eject");
+                Assert.That(c64.Peek(0xDF00), Is.Not.EqualTo(0x5A), "the cartridge RAM is gone");
+                Assert.That(c64.Peek(0xDF00), Is.EqualTo(((RetroCore.Chips.MOS.Video.VICII.Vic2Base)((IGraphicsMachine)c64).Display).FirstHalfByte()), "open bus after eject");
             }
             finally
             {
@@ -674,12 +670,7 @@ namespace RetroCore.Machines.C64.Tests
         // Inserts a .crt into a booted machine and hands the reported cartridge to the checks.
         private static void CartridgeDetailsFor(byte[] crt, CartridgeCheck check)
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — cartridge details test skipped.");
-                return;
-            }
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
 
             string path = Path.Combine(Path.GetTempPath(), "c64_" + Path.GetRandomFileName() + ".crt");
             File.WriteAllBytes(path, crt);

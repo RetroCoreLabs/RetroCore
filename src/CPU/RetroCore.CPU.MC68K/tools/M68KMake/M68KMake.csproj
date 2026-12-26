@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <RootNamespace>M68KMake</RootNamespace>
+    <!-- A build tool that writes the 68000 opcode tables. Not a NuGet package. -->
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
 
 </Project>

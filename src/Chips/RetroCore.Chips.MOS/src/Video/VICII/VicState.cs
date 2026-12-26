@@ -38,9 +38,6 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <summary>The 64-slot register file.</summary>
         public VicRegisters reg = new VicRegisters();
 
-        /// <summary>The virtual-pin field produced by the most recent tick.</summary>
-        public ulong pins;
-
         /// <summary>Construct with the power-on register defaults applied.</summary>
         public VicState()
         {

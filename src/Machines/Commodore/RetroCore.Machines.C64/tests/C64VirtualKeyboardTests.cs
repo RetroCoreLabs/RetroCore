@@ -203,26 +203,11 @@ namespace RetroCore.Machines.C64.Tests
 
         // ── End-to-end: type through a controller-equivalent driver into the KERNAL ──
 
-        private static string? FindRomDir()
+        // A C64 with the installed ROMs, run to the READY prompt. A missing ROM fails the test
+        // (see C64TestSupport.BuildBootMachine); it is not skipped.
+        private static C64Machine BootedC64()
         {
-            string dir = TestContext.CurrentContext.TestDirectory;
-            for (int i = 0; i < 12 && dir != null; i++)
-            {
-                string candidate = Path.Combine(dir, "Emulated.Machines", "ROMS", "C64");
-                if (File.Exists(Path.Combine(candidate, "c64-kernal.rom"))) return candidate;
-                dir = Path.GetDirectoryName(dir)!;
-            }
-            return null;
-        }
-
-        private static C64Machine? BootedC64()
-        {
-            string? romDir = FindRomDir();
-            if (romDir == null) return null;
-            C64Machine c64 = new C64Machine(
-                File.ReadAllBytes(Path.Combine(romDir, "c64-basic.rom")),
-                File.ReadAllBytes(Path.Combine(romDir, "c64-kernal.rom")),
-                File.ReadAllBytes(Path.Combine(romDir, "c64-chargen.rom")));
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
             for (int i = 0; i < 30; i++) c64.Run(100_000);
             return c64;
         }
@@ -316,8 +301,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void OnScreen_InstDel_DeletesACharacter()
         {
-            C64Machine? c64 = BootedC64();
-            if (c64 == null) { Assert.Ignore("C64 ROMs not found."); return; }
+            C64Machine c64 = BootedC64();
 
             KeyboardLayout layout = Layout(c64);
             Driver d = new Driver(c64);
@@ -340,8 +324,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void OnScreen_ClrHome_HomesCursor()
         {
-            C64Machine? c64 = BootedC64();
-            if (c64 == null) { Assert.Ignore("C64 ROMs not found."); return; }
+            C64Machine c64 = BootedC64();
 
             KeyboardLayout layout = Layout(c64);
             Driver d = new Driver(c64);
@@ -363,8 +346,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void OnScreen_ShiftClrHome_ClearsScreen()
         {
-            C64Machine? c64 = BootedC64();
-            if (c64 == null) { Assert.Ignore("C64 ROMs not found."); return; }
+            C64Machine c64 = BootedC64();
 
             KeyboardLayout layout = Layout(c64);
             Driver d = new Driver(c64);
@@ -399,12 +381,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void PhysicalShiftPlusLetter_ProducesGraphic()
         {
-            C64Machine? c64 = BootedC64();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — physical-shift test skipped.");
-                return;
-            }
+            C64Machine c64 = BootedC64();
 
             int before = CountScreenCode(c64, 0x41);   // spade screen code
 
@@ -429,12 +406,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void RunStopPlusRestore_WarmResets()
         {
-            C64Machine? c64 = BootedC64();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — RUN/STOP+RESTORE test skipped.");
-                return;
-            }
+            C64Machine c64 = BootedC64();
 
             // Fill the screen with some text first.
             ((IMatrixKeyboardMachine)c64).QueueChar('Q');
@@ -464,12 +436,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void OnScreen_RunStopThenRestore_WarmResets()
         {
-            C64Machine? c64 = BootedC64();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — on-screen RUN/STOP+RESTORE test skipped.");
-                return;
-            }
+            C64Machine c64 = BootedC64();
 
             KeyboardLayout layout = Layout(c64);
             Driver d = new Driver(c64);
@@ -508,12 +475,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void CommodoreHeld_TextPathLetter_ProducesCommodoreGraphic_NotShift()
         {
-            C64Machine? c64 = BootedC64();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — C= text-path test skipped.");
-                return;
-            }
+            C64Machine c64 = BootedC64();
 
             int beforeCmdr = CountScreenCode(c64, 0x6B);   // C=+Q
             int beforeShift = CountScreenCode(c64, 0x51);   // Shift+Q
@@ -536,12 +498,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void CommodorePlusShift_TogglesCharacterSet()
         {
-            C64Machine? c64 = BootedC64();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — C= + Shift charset test skipped.");
-                return;
-            }
+            C64Machine c64 = BootedC64();
 
             byte before = c64.Peek(0xD018);
 
@@ -565,12 +522,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void PhysicalCommodorePlusLetter_ProducesGraphic()
         {
-            C64Machine? c64 = BootedC64();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — physical-C= test skipped.");
-                return;
-            }
+            C64Machine c64 = BootedC64();
 
             int before = CountScreenCode(c64, 0x70);   // C=+A graphic screen code
 
@@ -592,12 +544,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void TypingThroughVirtualKeyboard_ProducesCorrectPetscii()
         {
-            C64Machine? c64 = BootedC64();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — virtual-keyboard typing test skipped.");
-                return;
-            }
+            C64Machine c64 = BootedC64();
 
             KeyboardLayout layout = Layout(c64);
             Driver d = new Driver(c64);

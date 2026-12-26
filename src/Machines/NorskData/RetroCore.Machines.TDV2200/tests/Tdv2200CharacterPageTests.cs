@@ -39,8 +39,8 @@ namespace RetroCore.Machines.TDV2200.Tests
             io.WritePort(VtcPort + 0xE, 0x00);
             io.WritePort(VtcPort + 0xC, 79);
             io.WritePort(VtcPort + 0xD, 24);
-            byte[] u63 = Tdv2200Roms.U63;
-            TdvDisplay display = new TdvDisplay(vtc, u63, Tdv2200Roms.U55, null, 8);
+            byte[] u63 = Tdv2200TestRoms.U63;
+            TdvDisplay display = new TdvDisplay(vtc, u63, Tdv2200TestRoms.U55, null, 8);
             display.Reset();
             display.WriteCharacter(0x6000, 0x02, 0x40);
             display.WriteCharacter(0x6001, 0x02, 0x00);

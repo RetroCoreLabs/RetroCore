@@ -62,6 +62,18 @@ namespace RetroCore.Machines.Accp
         Family = "ND-5000",
         Vendor = "Norsk Data",
         Tags = new[] { "nd", "norsk-data", "nd5000", "samson", "accp", "octobus", "mc68000" })]
+    // Firmware home: the ROMs folder under this machine's folder in the user's data folder.
+    [MediaDirectory(MachineMediaType.Firmware, "ROMs", "ACCP EPROM image: octo.bin (128 KB, the two AM27C512 halves merged)")]
+    // The card firmware is REQUIRED and there are no bytes of it in the code: it is the file
+    // octo.bin in the ROMs folder (or one picked in the ROM Manager, or the explicit file in
+    // AccpMachineConfig.RomPath). With no good file the EPROM is empty (all zero bytes), the slot is
+    // reported missing in the ROM report, and the host tells the user which file to put where.
+    // The MD5 is that of the image every carved address in this package is an offset into.
+    [MachineRom(RomSlot, Required = true,
+        Description = "ACCP EPROM image octo.bin (128 KB): the SAMSON ACCESS PROCESSOR firmware, the two AM27C512 chips 51200J (even bytes) and 51201J (odd bytes) merged.",
+        Files = new[] { "octo.bin" },
+        Sizes = new[] { RomSize },
+        Md5 = new[] { "39a21c86a74bfedfc0b996de7f5adb63" })]
     public sealed class AccpMachine : MachineBase, IConsoleHost
     {
         // ── Memory map ────────────────────────────────────────────────────────
@@ -235,17 +247,14 @@ namespace RetroCore.Machines.Accp
         public const uint TransactionStatusAddress = 0x00660000;
 
         /// <summary>
-        /// Location the EPROM image was originally taken from, kept for provenance.
+        /// The id of the machine's one ROM slot: the 128 KB EPROM image.
         /// </summary>
         /// <remarks>
-        /// <b>Not a load path.</b> The firmware now ships in the repository as
-        /// <see cref="Rom.AccpRom.Octo"/> and is what the machine boots by default,
-        /// so nothing needs to exist on disk. Set
-        /// <see cref="AccpMachineConfig.RomPath"/> only to override the built-in
-        /// image with a different dump.
+        /// The firmware is not in the code. It is the file <c>octo.bin</c> in the machine's ROMs
+        /// folder, found through this slot. Set <see cref="AccpMachineConfig.RomPath"/> only to
+        /// run a different dump from an explicit file.
         /// </remarks>
-        public const string OriginalRomSourcePath =
-            @"E:\Dev\Ronny\NDInsight\Installation\Communication\OctobusAccp\eprom\octo.bin";
+        public const string RomSlot = "eprom";
 
         private readonly MC68KCpu _cpu;
         private readonly SystemBus.SystemBus _bus;
@@ -406,9 +415,13 @@ namespace RetroCore.Machines.Accp
         private AccpMachine((SystemBus.SystemBus bus, MC68KCpu cpu, AccpLoggingStub[] stubs,
                             SCN2681Duart duart, NDOBCON obcon, AccpMachineConfig config,
                             AccpSignatureReadPort? signaturePort,
-                            Nd5000ControlStoreLink? controlStoreLink) c)
+                            Nd5000ControlStoreLink? controlStoreLink,
+                            IReadOnlyList<RomSlotResult> romReport) c)
             : base(c.bus, c.cpu)
         {
+            // The ROM lookup ran while the bus was built. Record its result so the host can tell
+            // the user about a missing or wrong EPROM file.
+            SetRomReport(c.romReport);
             _bus = c.bus;
             _cpu = c.cpu;
             _stubs = c.stubs;
@@ -741,42 +754,57 @@ namespace RetroCore.Machines.Accp
         private static (SystemBus.SystemBus bus, MC68KCpu cpu, AccpLoggingStub[] stubs,
                         SCN2681Duart duart, NDOBCON obcon, AccpMachineConfig config,
                         AccpSignatureReadPort? signaturePort,
-                        Nd5000ControlStoreLink? controlStoreLink)
+                        Nd5000ControlStoreLink? controlStoreLink,
+                        IReadOnlyList<RomSlotResult> romReport)
             BuildComponents(AccpMachineConfig config)
         {
-            // The firmware ships in the repository (Rom\AccpRom.cs), so the machine
-            // boots with nothing installed on the host. A RomPath in the config is an
-            // OVERRIDE for loading a different dump, not the normal path.
+            // There are no firmware bytes in the code. The EPROM is the file the ROM lookup
+            // finds for the slot: octo.bin in the machine's ROMs folder, or one picked in the
+            // ROM Manager. A RomPath in the config is an OVERRIDE for loading a different dump
+            // from an explicit file, not the normal path.
             byte[] rom;
-            string romSource;
+            RomSlotResult[] romReport;
 
             if (config.RomPath == null)
             {
-                rom = Rom.AccpRom.Octo;
-                romSource = "built-in Rom.AccpRom.Octo";
+                romReport = ResolveRomReport(null);
+
+                // With no good file the EPROM is EMPTY: 128 KB of zero bytes, and the slot is
+                // reported missing. Nothing stands in for the firmware.
+                RomSlotResult eprom = romReport[0];
+                rom = eprom.IsSatisfied && eprom.Data.Length == RomSize ? eprom.Data : new byte[RomSize];
             }
             else
             {
-                // Fail loudly on a missing ROM. MemoryBuilder.ROM(...).LoadFile() only
-                // logs a warning and installs a 0xFF-filled region, which the 68000 would
-                // then read as SSP = PC = 0xFFFFFFFF and fault in a baffling way. A clear
-                // exception here beats debugging that.
+                // Fail loudly on a missing explicit file. The caller asked for THIS dump by
+                // name; silently booting something else (or nothing) would make any resulting
+                // behaviour impossible to trust. A clear exception here beats debugging that.
                 if (!File.Exists(config.RomPath))
                 {
                     throw new FileNotFoundException(
                         "ACCP EPROM image not found at the overriding RomPath. Leave " +
-                        "AccpMachineConfig.RomPath null to use the built-in image.", config.RomPath);
+                        "AccpMachineConfig.RomPath null to use the octo.bin in the machine's ROMs folder.", config.RomPath);
                 }
 
-                rom = File.ReadAllBytes(config.RomPath);
-                romSource = config.RomPath;
-            }
-
-            if (rom.Length != RomSize)
-            {
-                throw new InvalidDataException(
-                    $"ACCP EPROM image '{romSource}' is {rom.Length} bytes; expected exactly {RomSize} " +
-                    "(the two AM27C512 halves interleaved even/odd).");
+                // The explicit file goes through the same lookup, as an override of the slot,
+                // so the ROM report names it.
+                Dictionary<string, string> overrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [RomSlot] = config.RomPath,
+                };
+                romReport = ResolveRomReport(overrides);
+                RomSlotResult eprom = romReport[0];
+                if (eprom.State == RomSlotState.SizeMismatch || (eprom.IsSatisfied && eprom.Data.Length != RomSize))
+                {
+                    throw new InvalidDataException(
+                        $"ACCP EPROM image '{config.RomPath}' is {new FileInfo(config.RomPath).Length} bytes; expected exactly {RomSize} " +
+                        "(the two AM27C512 halves interleaved even/odd).");
+                }
+                if (!eprom.IsSatisfied)
+                {
+                    throw new IOException("ACCP EPROM image '" + config.RomPath + "' could not be read: " + eprom.Message);
+                }
+                rom = eprom.Data;
             }
 
             AccpLoggingStub[] stubs = CreateStubs(config.StubReadValue);
@@ -952,7 +980,44 @@ namespace RetroCore.Machines.Accp
             }
 
             MC68KCpu cpu = new MC68KCpu(bus, CpuLevel.M68000);
-            return (bus, cpu, stubs, duart, obcon, config, signaturePort, controlStoreLink);
+            return (bus, cpu, stubs, duart, obcon, config, signaturePort, controlStoreLink, romReport);
+        }
+
+        /// <summary>
+        /// Runs the ROM lookup for the machine's one slot and gives the report the constructor
+        /// records.
+        /// </summary>
+        /// <remarks>
+        /// One thing is done on top of the plain lookup: an image picked by an override that is
+        /// not 128 KB is reported as a size mismatch, because the lookup takes an override as it
+        /// is and the EPROM sockets cannot be fitted with it. A file found by name was already
+        /// checked against the slot's size.
+        /// </remarks>
+        /// <param name="overrides">
+        /// Slot id to file path for an explicit file (<see cref="AccpMachineConfig.RomPath"/>), or
+        /// <see langword="null"/> for the plain lookup (which still reads the user's own
+        /// override file).
+        /// </param>
+        /// <returns>
+        /// One result: the <see cref="RomSlot"/> slot.
+        /// </returns>
+        private static RomSlotResult[] ResolveRomReport(Dictionary<string, string>? overrides)
+        {
+            IReadOnlyList<RomSlotResult> resolved = RomManager.Resolve(typeof(AccpMachine), overrides);
+            RomSlotResult[] report = new RomSlotResult[resolved.Count];
+            for (int i = 0; i < resolved.Count; i++)
+            {
+                RomSlotResult result = resolved[i];
+                if (result.IsSatisfied && result.Data.Length != RomSize)
+                {
+                    result = new RomSlotResult(result.Slot, RomSlotState.SizeMismatch, result.Required, result.Description,
+                        result.ResolvedPath, Array.Empty<byte>(), result.Md5,
+                        Path.GetFileName(result.ResolvedPath) + " is " + result.Data.Length
+                            + " bytes; the EPROM image is " + RomSize + " bytes");
+                }
+                report[i] = result;
+            }
+            return report;
         }
 
         /// <summary>

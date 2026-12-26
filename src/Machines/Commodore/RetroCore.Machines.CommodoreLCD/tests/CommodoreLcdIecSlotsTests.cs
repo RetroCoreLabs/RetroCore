@@ -26,6 +26,17 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
     [TestFixture]
     public class CommodoreLcdIecSlotsTests
     {
+        /// <summary>
+        /// The machine holds no ROM bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when a required ROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(CommodoreLcdMachine));
+        }
+
         private static string MakeFolderWithFile(string fileName, byte[] data)
         {
             string dir = Path.Combine(Path.GetTempPath(), "clcd_slots_" + Guid.NewGuid().ToString("N"));

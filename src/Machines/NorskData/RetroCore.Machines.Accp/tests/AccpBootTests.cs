@@ -33,15 +33,27 @@ namespace RetroCore.Machines.Accp.Tests
     [TestFixture]
     public sealed class AccpBootTests
     {
+        /// <summary>
+        /// The machine holds no firmware bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when the EPROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(AccpMachine));
+        }
+
         // The walk-test writes and reads back every longword in 32 KB twice, then
         // zero-fills. That is well under a million instructions; 8M is generous
         // headroom while still bounding a runaway.
         private const int BootBudget = 8_000_000;
 
-        // No ROM-availability guard: the EPROM ships in the repository as
-        // Rom.AccpRom.Octo, so it is ALWAYS present. The previous Assert.Ignore
-        // guard would silently skip this whole fixture if the image went missing,
-        // which is worse than no test at all - a green run would mean nothing.
+        // The EPROM is a file in the machine's ROMs folder; the package holds no bytes
+        // of it. The fixture's RequireRoms FAILS every test with a plain message when
+        // the file is not installed. It never skips: an Assert.Ignore guard would
+        // silently skip this whole fixture if the image went missing, which is worse
+        // than no test at all - a green run would mean nothing.
         private static AccpMachine NewMachine() => new AccpMachine();
 
         /// <summary>
@@ -334,8 +346,8 @@ namespace RetroCore.Machines.Accp.Tests
         }
 
         /// <summary>
-        /// The firmware shipped in the repository must be the exact image the
-        /// reverse engineering was done against.
+        /// The firmware installed in the machine's ROMs folder must be the exact
+        /// image the reverse engineering was done against.
         /// </summary>
         /// <remarks>
         /// Every carved address in this package — reset vectors, selftest entry
@@ -345,36 +357,37 @@ namespace RetroCore.Machines.Accp.Tests
         /// hash is pinned rather than merely recorded in a comment.
         /// </remarks>
         [Test]
-        public void ShippedRom_IsTheImageOfRecord()
+        public void InstalledRom_IsTheImageOfRecord()
         {
-            Assert.That(Rom.AccpRom.Octo.Length, Is.EqualTo(AccpMachine.RomSize),
-                "the built-in EPROM image must be exactly 128 KB");
+            // The image is the octo.bin in the machine's ROMs folder, read through the ROM lookup.
+            Assert.That(AccpTestRoms.Octo.Length, Is.EqualTo(AccpMachine.RomSize),
+                "the EPROM image must be exactly 128 KB");
 
-            byte[] digest = System.Security.Cryptography.SHA256.HashData(Rom.AccpRom.Octo);
+            byte[] digest = System.Security.Cryptography.SHA256.HashData(AccpTestRoms.Octo);
             string hex = Convert.ToHexString(digest);
 
-            Assert.That(hex, Is.EqualTo(Rom.AccpRom.Sha256).IgnoreCase,
-                "the shipped image no longer matches its recorded SHA256");
             Assert.That(hex, Is.EqualTo(
                 "0EA81716AD81984B64675E9A8CCEB6C1909AB299BE0048857C58F85C3479C5F1").IgnoreCase,
-                "the shipped image is not the octo.bin the firmware carving was done against");
+                "the installed image is not the octo.bin the firmware carving was done against");
         }
 
         /// <summary>
-        /// With no RomPath set the machine boots the built-in image and needs
-        /// nothing on the host filesystem.
+        /// With no RomPath set the machine boots the octo.bin the ROM lookup finds in
+        /// the machine's ROMs folder.
         /// </summary>
         [Test]
-        public void DefaultConfig_BootsTheBuiltInRomWithNoFileOnDisk()
+        public void DefaultConfig_BootsTheRomFromTheRomsFolder()
         {
             AccpMachine machine = new AccpMachine();
 
+            Assert.That(machine.HasMissingRequiredRoms, Is.False, "the EPROM slot is found");
+
             // Reset vectors come straight out of the image, so matching them proves
-            // the ROM region really was populated from AccpRom.Octo.
+            // the ROM region really was populated from the looked-up file.
             Assert.That(machine.ReadLongBE(0x00000000), Is.EqualTo(AccpMachine.ExpectedResetSsp),
-                "longword 0 of the built-in image is the initial SSP");
+                "longword 0 of the image is the initial SSP");
             Assert.That(machine.ReadLongBE(0x00000004), Is.EqualTo(AccpMachine.ExpectedResetPc),
-                "longword 1 of the built-in image is the initial PC");
+                "longword 1 of the image is the initial PC");
             Assert.That(machine.MC68K.State.PC, Is.EqualTo(AccpMachine.ExpectedResetPc),
                 "and the CPU actually fetched that vector at reset");
         }

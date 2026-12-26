@@ -6,9 +6,6 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;cpu;riscv;rv32i;risc-v</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.CPU.RiscV</RepositoryUrl>
-    <EnableSourceLink>false</EnableSourceLink>
-    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RetroCore.CPU.RiscV.Tests" />

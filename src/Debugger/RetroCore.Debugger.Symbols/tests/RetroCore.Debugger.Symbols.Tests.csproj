@@ -10,9 +10,5 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="Fixtures\Vice\c64_basic.lbl" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Fixtures\MacintoshIIci.symmap" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Fixtures\Nm\sun2-sunos2.0.nm" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Fixtures\Nm\sun2-sunos3.2.nm" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Fixtures\Nm\sun3-sunos4.1.1.nm" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -31,8 +31,8 @@ namespace RetroCore.Machines.Sun3.Tests
     {
         /// <summary>The SunOS 4.0 Sun-3 install tape 1 (CPTP, 512-byte records as dumped from QIC).</summary>
         private static readonly string TapePath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            "RetroCore", "Machines", "Sun3", "Media", "Tapes", "sunos40_sun3_tape1.cptp");
+            RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+            "Machines", "Sun3", "Media", "Tapes", "sunos40_sun3_tape1.cptp");
 
         /// <summary>
         /// The PROM must load the whole first tape file (32768 bytes) at PA 0x4000 and run it.

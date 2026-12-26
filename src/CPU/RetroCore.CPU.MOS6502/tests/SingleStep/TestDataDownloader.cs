@@ -16,7 +16,9 @@ namespace RetroCore.CPU.MOS6502.Tests.SingleStep
     /// Downloads the Tom Harte SingleStepTests/65x02 v1 corpus from GitHub on demand.
     /// JSON files are large (~1.1 GB total) — they are NOT committed; this downloader
     /// fetches missing files into the local test-data directory the first time a
-    /// test asks for them. Subsequent runs read the cached copies.
+    /// test asks for them. Subsequent runs read the cached copies. The directory is
+    /// <c>TestData/SingleStep6502</c> or <c>TestData/SingleStep65C02</c> in the
+    /// RetroCore data folder; the tests that fetch are all marked <c>[Explicit]</c>.
     /// </summary>
     public static class TestDataDownloader
     {
@@ -54,17 +56,31 @@ namespace RetroCore.CPU.MOS6502.Tests.SingleStep
             string localPath = Path.Combine(testDataPath, filename);
             if (File.Exists(localPath)) return true;
 
-            if (!Directory.Exists(testDataPath)) Directory.CreateDirectory(testDataPath);
+            return FetchFile(localPath, baseUrl + filename) == null;
+        }
 
+        /// <summary>
+        /// Fetches one file from its address and writes it to the given path, making the folder
+        /// when it is not there. Says why when it could not, so the test can fail with the reason
+        /// in its text instead of a bare "not available".
+        /// </summary>
+        /// <param name="localPath">The full path the file is written to.</param>
+        /// <param name="address">The full address the file is fetched from.</param>
+        /// <returns>Null when the file was written; else a short text saying why it was not.</returns>
+        public static string? FetchFile(string localPath, string address)
+        {
             try
             {
-                string content = _httpClient.GetStringAsync(baseUrl + filename).GetAwaiter().GetResult();
+                string? folder = Path.GetDirectoryName(localPath);
+                if (!string.IsNullOrEmpty(folder) && !Directory.Exists(folder)) Directory.CreateDirectory(folder);
+
+                string content = _httpClient.GetStringAsync(address).GetAwaiter().GetResult();
                 File.WriteAllText(localPath, content);
-                return true;
+                return null;
             }
-            catch
+            catch (Exception ex)
             {
-                return false;
+                return ex.GetType().Name + ": " + ex.Message;
             }
         }
 

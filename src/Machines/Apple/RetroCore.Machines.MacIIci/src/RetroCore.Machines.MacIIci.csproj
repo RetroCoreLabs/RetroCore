@@ -5,13 +5,9 @@
     <Description>Macintosh IIci emulator — 68030 @ 25 MHz + 68882 FPU, RBV built-in video, NCR5380 SCSI, ASC, ADB/CUDA, SWIM1 floppy. 8 MB RAM default. Built on canonical SystemBus + MachineBuilder.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;apple;mac;macintosh;macIIci;mc68030;68882;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/RetroCore.Machines.MacIIci</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />
-  </ItemGroup>
-  <ItemGroup>
-    <EmbeddedResource Include="Symbols\MacintoshIIci.symmap" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />

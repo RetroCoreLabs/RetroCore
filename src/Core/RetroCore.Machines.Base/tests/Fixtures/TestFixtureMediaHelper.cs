@@ -23,7 +23,7 @@ namespace RetroCore.Machines.Base.Tests.Fixtures
     /// <para>
     /// Each NuGet machine package owns a single zip at the conventional path
     /// <c>PACKAGE-ROOT/test-fixtures/MACHINE-NAME-media.zip</c>.
-    /// Example: <c>src/Machines/Sun/RetroCore.Machines.Sun3/test-fixtures/sun3-media.zip</c>.
+    /// Example: <c>src/Core/RetroCore.Machines.Base/test-fixtures/sample-media.zip</c>.
     /// </para>
     /// <para>
     /// The helper locates the zip relative to the running test assembly using

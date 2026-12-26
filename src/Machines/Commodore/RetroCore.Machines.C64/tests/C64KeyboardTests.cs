@@ -286,19 +286,24 @@ namespace RetroCore.Machines.C64.Tests
             Assert.That(f1, Is.GreaterThan(AbsColumn(layout, "Q")), "function column is right of the main block");
         }
 
-        private static string? FindRomDir()
+        /// <summary>
+        /// Only a read of $DC01 is a scan of the keyboard. Selecting a column makes the machine look at
+        /// the light pen line on the same port; that look must not use up the time a typed key is held.
+        /// </summary>
+        [Test]
+        public void SelectingAColumn_DoesNotCountAsAScan()
         {
-            string dir = TestContext.CurrentContext.TestDirectory;
-            for (int i = 0; i < 12 && dir != null; i++)
-            {
-                string candidate = Path.Combine(dir, "Emulated.Machines", "ROMS", "C64");
-                if (File.Exists(Path.Combine(candidate, "c64-kernal.rom")))
-                {
-                    return candidate;
-                }
-                dir = Path.GetDirectoryName(dir)!;
-            }
-            return null;
+            C64Machine c64 = new C64Machine(new byte[0x2000], new byte[0x2000], new byte[0x1000]);
+            c64.Run(1);                              // takes the power-on reset
+            int scans = 0;
+            c64.Keyboard.OnColumnScanned += () => scans++;
+
+            c64.Bus.WriteMemory(0xDC02, 0xFF);
+            c64.Bus.WriteMemory(0xDC00, 0xFD);
+            Assert.That(scans, Is.EqualTo(0), "scans after writes only");
+
+            c64.Bus.ReadMemory(0xDC01);
+            Assert.That(scans, Is.EqualTo(1), "scans after one read of $DC01");
         }
 
         /// <summary>
@@ -309,16 +314,8 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void Cia1_BusLevel_KeyboardScan_SeesHeldKey()
         {
-            string? romDir = FindRomDir();
-            if (romDir == null)
-            {
-                Assert.Ignore("C64 ROMs not found — bus-scan test skipped.");
-                return;
-            }
-            byte[] basic = File.ReadAllBytes(Path.Combine(romDir, "c64-basic.rom"));
-            byte[] kernal = File.ReadAllBytes(Path.Combine(romDir, "c64-kernal.rom"));
-            byte[] chargen = File.ReadAllBytes(Path.Combine(romDir, "c64-chargen.rom"));
-            C64Machine c64 = new C64Machine(basic, kernal, chargen);
+            // The installed ROMs; a missing one fails the test (C64TestSupport.BuildBootMachine).
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
             for (int i = 0; i < 30; i++) c64.Run(100_000);
 
             // 'A' is at column 1, row 2. Hold it, select column 1 ($DC00 = ~bit1),
@@ -342,17 +339,8 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void TypedText_EchoesToScreen_ThroughBootedKernal()
         {
-            string? romDir = FindRomDir();
-            if (romDir == null)
-            {
-                Assert.Ignore("C64 ROMs not found in the repository ROM library — type test skipped.");
-                return;
-            }
-
-            byte[] basic = File.ReadAllBytes(Path.Combine(romDir, "c64-basic.rom"));
-            byte[] kernal = File.ReadAllBytes(Path.Combine(romDir, "c64-kernal.rom"));
-            byte[] chargen = File.ReadAllBytes(Path.Combine(romDir, "c64-chargen.rom"));
-            C64Machine c64 = new C64Machine(basic, kernal, chargen);
+            // The installed ROMs; a missing one fails the test (C64TestSupport.BuildBootMachine).
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
 
             // Boot to READY.
             for (int i = 0; i < 30; i++) c64.Run(100_000);

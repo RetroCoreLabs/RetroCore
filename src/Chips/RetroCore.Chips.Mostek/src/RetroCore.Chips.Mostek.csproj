@@ -5,7 +5,6 @@
     <Description>Mostek chip family. Currently ships: MK48T02 / MK48T08 Timekeeper — battery-backed NVRAM (2 KB or 8 KB) with embedded BCD time-of-day clock at the top of the address space, control register WRITE/READ gating, and host-clock-seeded power-on time. Used by Sun-4c (SS1, SS2 — 2 KB at 0xF2000000) and Sun-4m (SS10, SS20 — 8 KB) for boot device, IDPROM, EEPROM and Ethernet MAC storage.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;chip;mostek;mk48t02;mk48t08;rtc;nvram;timekeeper;sun-4c;sun-4m;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.Mostek</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

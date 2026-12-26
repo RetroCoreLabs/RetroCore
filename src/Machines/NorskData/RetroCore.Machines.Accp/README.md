@@ -7,23 +7,20 @@ the firmware's own self-test output is the test oracle.
 
 ## ROMs
 
-**The card firmware, `octo.bin`** (the "SAMSON ACCESS PROCESSOR" program). It is in the repository,
-built in as `AccpRom.Octo` in `src/Rom/AccpRom.cs`; nothing is read from the RetroCore machines
-folder and there is no ROM slot. Another image can be given with `AccpMachineConfig.RomPath`; it
-must be exactly 131,072 bytes, or the machine stops with an error.
+**The card firmware, `octo.bin`** (the "SAMSON ACCESS PROCESSOR" program). It is **not in the
+package**. The user puts the file `octo.bin` in `<data folder>/Machines/Accp/ROMs`; the machine
+finds it through its one required ROM slot, `eprom`. With the file missing or wrong the EPROM is
+empty, the slot is reported in the machine's ROM report, and the host shows which file to put
+where instead of a running machine. Another image can be given with `AccpMachineConfig.RomPath`;
+it must exist and be exactly 131,072 bytes, or the machine stops with an error.
 
 - What it is: the two AM27C512 EPROMs of the card, labelled 51200J (even bytes) and 51201J (odd
   bytes), merged into one image.
 - Size 131,072 bytes, MD5 `39a21c86a74bfedfc0b996de7f5adb63`, SHA-1
   `be7c6eeb64e421fdced3df9522684ed8fc20db35`, SHA-256
-  `0ea81716ad81984b64675e9a8cceb6c1909ab299be0048857c58f85c3479c5f1` (the SHA-256 is also the
-  `Sha256` constant in the code).
-- Where it came from: copied from the NDInsight repository
-  (`Installation/Communication/OctobusAccp/eprom/octo.bin`), whose READMEs call it a physical
-  EPROM dump and describe how the two chips were merged and checked. **Who read the chips, and from
-  which card, is not recorded** (checked the code, the two NDInsight READMEs and its git history,
-  the commit that brought the file here, `e1cec9a7c`, and the ACCP plans in
-  `src/docs`). There is no public copy to search for.
+  `0ea81716ad81984b64675e9a8cceb6c1909ab299be0048857c58f85c3479c5f1` (the MD5 is the one the
+  slot checks; the SHA-256 is checked by `AccpBootTests`).
+- **Who read the chips, and from which card, is not recorded.**
 - Licence: not known (Norsk Data's copyright).
 
 ## License

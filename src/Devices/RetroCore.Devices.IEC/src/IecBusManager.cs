@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 
 using RetroCore.Abstractions.Iec;
 using RetroCore.Abstractions.Machines;
@@ -102,6 +103,10 @@ namespace RetroCore.Devices.IEC
         /// <param name="kindId">One of the catalogue kind ids.</param>
         /// <param name="options">Per-kind options (ROM bytes, folder path).</param>
         /// <returns><c>true</c> when attached; <c>false</c> when the kind is unknown, the address is out of range, or the machine rejected it.</returns>
+        /// <exception cref="FileNotFoundException">
+        /// Thrown when the kind needs a ROM that is not installed (the genuine-ROM 1571); nothing
+        /// on the bus is changed. The message names the folder and the file names.
+        /// </exception>
         public bool Attach(int deviceNumber, string kindId, IecDeviceOptions options)
         {
             if (!IecDeviceFactory.TryGetKind(kindId, out IecDeviceKindInfo? info) || info == null)
@@ -189,9 +194,20 @@ namespace RetroCore.Devices.IEC
         /// the currently-seeded kind are applied.
         /// </summary>
         /// <param name="reader">The persisted-state source.</param>
+        /// <remarks>
+        /// A saved device that cannot be built because its ROM is not installed (the genuine-ROM
+        /// 1571) is left out: that address keeps the device it has. Every other saved device is
+        /// still attached, and then the first such error is thrown on, so the host can tell the
+        /// user which ROM is missing and where it belongs.
+        /// </remarks>
         /// <param name="optionsFor">Callback that supplies per-kind options (ROM bytes, folder) for a re-attach, or <c>null</c> for none.</param>
+        /// <exception cref="FileNotFoundException">
+        /// Thrown after every saved device was tried, when one of them needs a ROM that is not
+        /// installed. The message names the folder and the file names.
+        /// </exception>
         public void ReadState(IMachineStateReader reader, Func<int, string, IecDeviceOptions>? optionsFor)
         {
+            FileNotFoundException? missingRom = null;
             IEnumerator<string> keys = reader.Keys.GetEnumerator();
             while (keys.MoveNext())
             {
@@ -215,7 +231,24 @@ namespace RetroCore.Devices.IEC
                     continue;
                 }
                 IecDeviceOptions opts = optionsFor != null ? optionsFor(dev, kind) : IecDeviceOptions.None;
-                Attach(dev, kind, opts);
+                try
+                {
+                    Attach(dev, kind, opts);
+                }
+                catch (FileNotFoundException ex)
+                {
+                    // Not swallowed: kept, and thrown on below once the other devices are in.
+                    if (missingRom == null)
+                    {
+                        missingRom = new FileNotFoundException(
+                            "IEC device " + dev.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                            + " (" + kind + ") was not attached. " + ex.Message, ex);
+                    }
+                }
+            }
+            if (missingRom != null)
+            {
+                throw missingRom;
             }
         }
     }

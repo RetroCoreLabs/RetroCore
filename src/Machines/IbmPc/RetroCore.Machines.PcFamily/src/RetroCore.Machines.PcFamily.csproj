@@ -5,7 +5,6 @@
     <Description>The board base shared by every PC-family machine (IBM PC/XT, PC/AT and their clones) for the RetroCore emulation framework: the ISA slots and the card list, the cards built for them, the serial lines and consoles, the printers, the game port joysticks and the NE2000 station addresses. A machine gives only its own data: slot widths, default card list, the cards built around its chips, and how a slot reaches its interrupt and DMA controllers.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;pc;pc-at;pc-xt;isa;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Machines.PcFamily</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

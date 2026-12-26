@@ -160,6 +160,9 @@ namespace RetroCore.Desktop.Tests
             // But it no longer applies here: measured 11 September 2026, Sun-2 publishes its real
             // bwtwo framebuffer at 1152x900 with 1 036 800 lit pixels and no notice. The distinction
             // is the frame GEOMETRY - 640x350 is the notice screen, 1152x900 is the machine.
+            // The Sun-2 holds no PROM bytes of its own: say plainly which file is missing before the
+            // machine is built with an empty PROM.
+            RetroCore.Testing.TestRoms.Require(typeof(RetroCore.Machines.Sun2.Sun2Machine));
             int lit = BestLit("Sun2", new RetroCore.Machines.Sun2.Sun2Machine(), out bool notice);
 
             Assert.That(notice, Is.False,

@@ -460,7 +460,18 @@ namespace RetroCore.Hosting.Machines.Config
             // device (a 1571 at device 8) must exist before an image goes into it. Any later change
             // is kept in the running settings.
             DictionaryMachineState reader = new DictionaryMachineState(config.State);
-            Run(() => machine.LoadPersistentState(reader));
+            try
+            {
+                Run(() => machine.LoadPersistentState(reader));
+            }
+            catch (FileNotFoundException ex)
+            {
+                // A saved device that needs a ROM which is not installed (the genuine-ROM 1571
+                // disk drive). The machine has put every other saved device back and left that
+                // address as it was; the message names the device, the folder and the file names.
+                // Said in a note, so the user knows why the drive of the setup is not there.
+                notes.Add("Setup '" + store.CurrentSetupName(key) + "': " + ex.Message);
+            }
             MachineConfigKey persistKey = key;
             machine.PersistentStateDirty += () => KeepMachineState(store, persistKey, machine);
 

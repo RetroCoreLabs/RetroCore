@@ -50,8 +50,8 @@ blocker: none for the /120, which is the variant that matters. The /50 does not 
 > `[Explicit]`, so it is off the default run but still real and still red when named.
 >
 > **The Sun-2/50 (VMEbus) does NOT boot, and it is a real fault — not a missing PROM.**
-> All three PROM images ship in `test-fixtures/sun2-media.zip` and `Sun2TestFixtureFactory`
-> throws if any is absent, so `Sun2_50_Boot_ReachesPromMonitor` has been running against a
+> `Sun2TestFixtureFactory` reads the PROM images from the machine's ROMs folder through the ROM
+> lookup and fails the test if the one it needs is absent, so `Sun2_50_Boot_ReachesPromMonitor` has been running against a
 > genuine VMEbus image all along. (An earlier note here wrongly blamed a missing file.)
 >
 > Measured 2026-09-02: the /50 reaches 19 DIAG checkpoints, stalls at DIAG `0x00BF` / PC

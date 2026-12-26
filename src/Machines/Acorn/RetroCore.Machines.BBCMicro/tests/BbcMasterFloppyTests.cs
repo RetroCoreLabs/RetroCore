@@ -109,8 +109,8 @@ namespace RetroCore.Machines.BBCMicro.Tests
             // Master's integral DFS drive the WD1770 at $FE24/$FE28 — the disc title
             // "EXILE" must appear. Fails if the Master FDC routing is wrong (DFS hangs).
             string path = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "BBCMicro", "Media", "Disks", "Disc040-ExileR.ssd");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "BBCMicro", "Media", "Disks", "Disc040-ExileR.ssd");
 
             BbcMaster128Machine m = new BbcMaster128Machine();
             if (m.HasMissingRequiredRoms) { Assert.Ignore("Master ROMs absent"); return; }

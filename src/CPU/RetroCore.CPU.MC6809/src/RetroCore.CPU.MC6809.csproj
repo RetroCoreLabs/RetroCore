@@ -5,7 +5,6 @@
     <Description>Motorola 6809 CPU emulator for the RetroCoreLabs Emulation ecosystem. Inherits from CPU.Base with the Musashi-style dual register surface (CpuState6809 struct + [Register]-decorated property wrappers). Implements the full 6809 instruction set including the 0x10 and 0x11 prefix tables (LDX/LDY/LDU/LDS variants, CMPY/CMPU/CMPS, SWI2/SWI3).</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;cpu;motorola;6809;mc6809;dragon;coco;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.CPU.MC6809</RepositoryUrl>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>

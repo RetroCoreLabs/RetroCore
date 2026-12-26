@@ -8,7 +8,6 @@
 using System.Text;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.TexasInstruments;
-using RetroCore.Machines.TDV2215.Roms;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.TDV2215.Tests
@@ -51,7 +50,7 @@ namespace RetroCore.Machines.TDV2215.Tests
             io.WritePort(VtcPort + 0x5, 0x20);
             io.WritePort(VtcPort + 0x6, 0x18);
             io.WritePort(VtcPort + 0xE, 0x00);
-            TdvDisplay display = new TdvDisplay(vtc, characterRom, Tdv2215Roms.U55);
+            TdvDisplay display = new TdvDisplay(vtc, characterRom, Tdv2215TestRoms.U55);
             display.Reset();
             return display;
         }
@@ -63,8 +62,8 @@ namespace RetroCore.Machines.TDV2215.Tests
         /// </summary>
         private static byte[] WithAWorkingUnderscore()
         {
-            byte[] rom = new byte[Tdv2215Roms.U63.Length];
-            System.Array.Copy(Tdv2215Roms.U63, rom, rom.Length);
+            byte[] rom = new byte[Tdv2215TestRoms.U63.Length];
+            System.Array.Copy(Tdv2215TestRoms.U63, rom, rom.Length);
             for (int row = 0; row < 16; row++)
             {
                 rom[(0x5F << 4) | row] = 0x00;
@@ -126,7 +125,7 @@ namespace RetroCore.Machines.TDV2215.Tests
             {
                 report.Append("=== 0x").Append(codes[i].ToString("X2")).Append(" '")
                     .Append((char)codes[i]).Append("' ===\n");
-                report.Append("fitted U63:\n").Append(DrawCell(Tdv2215Roms.U63, codes[i]));
+                report.Append("fitted U63:\n").Append(DrawCell(Tdv2215TestRoms.U63, codes[i]));
                 report.Append("with a working underscore:\n").Append(DrawCell(WithAWorkingUnderscore(), codes[i]));
             }
             TestContext.Out.WriteLine(report.ToString());
@@ -144,13 +143,13 @@ namespace RetroCore.Machines.TDV2215.Tests
             int differing = 0;
             for (int code = 0x20; code < 0x7F; code++)
             {
-                string a = DrawCell(Tdv2215Roms.U63, (byte)code);
+                string a = DrawCell(Tdv2215TestRoms.U63, (byte)code);
                 string b = DrawCell(WithAWorkingUnderscore(), (byte)code);
                 if (a != b)
                 {
                     differing++;
                     report.Append("0x").Append(code.ToString("X2")).Append(" '").Append((char)code)
-                        .Append("' differs: fitted lights ").Append(LitPixels(Tdv2215Roms.U63, (byte)code))
+                        .Append("' differs: fitted lights ").Append(LitPixels(Tdv2215TestRoms.U63, (byte)code))
                         .Append(" pixels, the corrected copy lights ").Append(LitPixels(WithAWorkingUnderscore(), (byte)code))
                         .Append('\n');
                 }
@@ -169,7 +168,7 @@ namespace RetroCore.Machines.TDV2215.Tests
         public void TheLastScanRowOfAGlyph_IsDrawn_WhenNoCursorOrUnderlineIsThere()
         {
             // 0xDF is the solid block: 0xFF across all fourteen displayed rows.
-            byte[] rom = Tdv2215Roms.U63;
+            byte[] rom = Tdv2215TestRoms.U63;
             int lit = LitPixels(rom, 0xDF);
 
             Assert.That(lit, Is.EqualTo(Scans * TdvDisplay.CellWidth),
@@ -202,13 +201,13 @@ namespace RetroCore.Machines.TDV2215.Tests
         [Explicit("Fails until a sound U63 dump is fitted: glyph 0x5F in the shipped image is a solid block.")]
         public void TheFittedDump_HasAnUnderscoreAndNotABlock()
         {
-            int lit = LitPixels(Tdv2215Roms.U63, (byte)'_');
+            int lit = LitPixels(Tdv2215TestRoms.U63, (byte)'_');
             int cell = Scans * TdvDisplay.CellWidth;
 
             Assert.That(lit, Is.GreaterThan(0), "an underscore has to draw something");
             Assert.That(lit, Is.LessThan(cell / 2),
                 "an underscore is a thin line, so it must light far fewer than half the cell's pixels:\n"
-                + DrawCell(Tdv2215Roms.U63, (byte)'_'));
+                + DrawCell(Tdv2215TestRoms.U63, (byte)'_'));
         }
     }
 }

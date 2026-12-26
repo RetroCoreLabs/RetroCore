@@ -506,8 +506,8 @@ namespace RetroCore.Machines.Sun4m.Tests
         public void Ss5Prom_Disassemble()
         {
             string promPath = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "Sun4m", "Roms", "ss5.bin");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "Sun4m", "Roms", "ss5.bin");
             byte[] prom = File.ReadAllBytes(promPath);
             uint from = Convert.ToUInt32(Environment.GetEnvironmentVariable("SS5_DIS_FROM") ?? "0", 16);
             uint to = Convert.ToUInt32(Environment.GetEnvironmentVariable("SS5_DIS_TO") ?? "100", 16);
@@ -527,8 +527,8 @@ namespace RetroCore.Machines.Sun4m.Tests
         {
             bool ss4 = Environment.GetEnvironmentVariable("SS5_MODEL") == "ss4";
             string promPath = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "Sun4m", "Roms", ss4 ? "ss4.bin" : "ss5.bin");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "Sun4m", "Roms", ss4 ? "ss4.bin" : "ss5.bin");
             Assert.That(File.Exists(promPath), Is.True, "PROM not found at " + promPath);
             byte[] prom = File.ReadAllBytes(promPath);
             Sun4mSs5Machine machine = ss4 ? new Sun4mSS4Machine(prom) : new Sun4mSs5Machine(prom);
@@ -986,7 +986,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             Sun4mSs5Machine machine = (Sun4mSs5Machine)Activator.CreateInstance(typeof(Sun4mSs5Machine))!;
             Assert.That(machine.Config.CpuClockHz, Is.EqualTo((uint)entry.CpuClockHz));
             Assert.That(machine.IsRomLoaded, Is.False);
-            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "RetroCore", "Machines", "Sun4m");
+            string folder = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(), "Machines", "Sun4m");
             Assert.That(File.Exists(Path.Combine(folder, "Roms", "ss5.bin")), Is.True, "SS5 PROM not in " + folder);
             Assert.That(machine.TryLoadRomFromDirectory(folder), Is.True);
             Assert.That(machine.IsRomLoaded, Is.True);
@@ -1027,7 +1027,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That(machine.Config.ConfigId, Is.EqualTo("ss4"));
             Assert.That(machine.Config.CpuClockHz, Is.EqualTo((uint)entry.CpuClockHz));
             Assert.That(machine.IsRomLoaded, Is.False);
-            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "RetroCore", "Machines", "Sun4m");
+            string folder = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(), "Machines", "Sun4m");
             Assert.That(File.Exists(Path.Combine(folder, "Roms", "ss4.bin")), Is.True, "SS4 PROM not in " + folder);
             Assert.That(machine.TryLoadRomFromDirectory(folder), Is.True);
             machine.Reset();
@@ -1083,7 +1083,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         public void SunProm_ReachesOkPrompt_OnTheSs5Board(string model)
         {
             Sun4mSs5Machine machine = model == "ss4" ? new Sun4mSS4Machine() : new Sun4mSs5Machine();
-            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "RetroCore", "Machines", "Sun4m");
+            string folder = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(), "Machines", "Sun4m");
             Assert.That(machine.TryLoadRomFromDirectory(folder), Is.True, $"{model} PROM not in {folder}");
             machine.Reset();
 

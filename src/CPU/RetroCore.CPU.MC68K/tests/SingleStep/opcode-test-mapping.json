@@ -1,6 +1,6 @@
 {
   "description": "Maps each opcode variant (mask/match) to its single-step test file(s), valid addressing modes, and CPU info. Used to determine which test files to run when implementing or modifying an instruction.",
-  "testDataRelativePath": "..\\..\\..\\..\\..\\Emulated.Tests\\test_data\\68000\\v1",
+  "testDataRelativePath": "<RetroCore data folder>/TestData/SingleStep68000",
   "legend": {
     "sourceEA": "Valid source EA modes (opcode bits 5:0). null = no EA filtering (fully specified mask)",
     "destEA": "Valid dest EA modes (opcode bits 11:6, reversed). Only MOVE uses this",

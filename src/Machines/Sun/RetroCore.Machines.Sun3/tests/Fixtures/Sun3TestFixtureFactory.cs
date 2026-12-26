@@ -6,45 +6,45 @@
 //
 
 using System;
-using System.IO;
-using System.Threading;
-using RetroCore.Machines.Base.Tests.Fixtures;
+using System.Collections.Generic;
+using RetroCore.Abstractions.Paths;
+using RetroCore.Machines.Base;
+using RetroCore.Testing;
 
 namespace RetroCore.Machines.Sun3.Tests.Fixtures
 {
     /// <summary>
-    /// Per-test-process static accessor that unpacks the
-    /// <c>src/Machines/Sun/RetroCore.Machines.Sun3/test-fixtures/sun3-media.zip</c>
-    /// once via <see cref="TestFixtureMediaHelper"/> and constructs
-    /// <see cref="Sun3Machine"/> instances backed by the unpacked PROM bytes.
+    /// Per-test-process static accessor that reads the Sun-3/60 boot PROM once
+    /// through the ROM lookup (<see cref="TestRoms"/>) from the machine's ROMs
+    /// folder in the data folder in use, and constructs
+    /// <see cref="Sun3Machine"/> instances backed by those PROM bytes. No PROM
+    /// bytes are in the repository; when the file is not there the test FAILS
+    /// with the standard text (which file, which folders were searched).
     /// </summary>
     /// <remarks>
     /// <para>
     /// Every Sun-3 test fixture that previously called <c>new Sun3Machine("60")</c>
-    /// (or any other configId) now calls <see cref="Create"/>. The unpacked
-    /// PROM bytes are loaded once for the test-asm process lifetime; the
-    /// <see cref="TestFixtureMediaHelper"/> registers a process-exit hook to
-    /// clean up the temp directory.
+    /// (or any other configId) now calls <see cref="Create"/>. The
+    /// PROM bytes are loaded once for the test-asm process lifetime.
     /// </para>
     /// <para>
     /// The single-shot byte[] is exposed via <see cref="PromBytes"/> so the
     /// few tests that previously spot-checked
     /// <c>Sun3BootRom.BootRomV3_0_1[N]</c> (the embedded byte[] that no
-    /// longer exists) can compare against the bytes unpacked from the zip
+    /// longer exists) can compare against the bytes of the installed file
     /// instead. The byte SOURCE changed; the ASSERTIONS stay the same.
     /// </para>
     /// </remarks>
     public static class Sun3TestFixtureFactory
     {
         private static readonly object _gate = new object();
-        private static TestFixtureMediaHelper? _media;
         private static byte[]? _promBytes;
         private static string _promPath = string.Empty;
 
         /// <summary>
-        /// Bytes of the canonical Sun-3/60 v3.0.1 PROM, unpacked from the
-        /// per-package test-fixture zip. Same bytes the <c>Sun3BootRom</c>
-        /// embedded byte[] used to expose, now sourced from the zip
+        /// Bytes of the canonical Sun-3/60 v3.0.1 PROM, read from the
+        /// machine's ROMs folder through the ROM lookup. Same bytes the <c>Sun3BootRom</c>
+        /// embedded byte[] used to expose, now sourced from the installed file
         /// instead of a literal.
         /// </summary>
         public static byte[] PromBytes
@@ -56,7 +56,7 @@ namespace RetroCore.Machines.Sun3.Tests.Fixtures
             }
         }
 
-        /// <summary>Absolute path of the PROM file inside the unpacked fixture directory.</summary>
+        /// <summary>Absolute path of the PROM file the ROM lookup found.</summary>
         public static string PromPath
         {
             get
@@ -68,7 +68,7 @@ namespace RetroCore.Machines.Sun3.Tests.Fixtures
 
         /// <summary>
         /// Construct a <see cref="Sun3Machine"/> for <paramref name="configId"/>
-        /// using the unpacked Sun-3/60 v3.0.1 PROM bytes. The PROM image is
+        /// using the looked-up Sun-3/60 v3.0.1 PROM bytes. The PROM image is
         /// the same on every Sun-3 within-family variant -- the legacy
         /// emulator shares the same image across 3/50, 3/60, 3/75, ...
         /// </summary>
@@ -91,7 +91,8 @@ namespace RetroCore.Machines.Sun3.Tests.Fixtures
         }
 
         /// <summary>
-        /// Resolve the unpacked roms directory for callers that want to use
+        /// The Sun-3 machine folder in the data folder in use (it holds the ROMs
+        /// folder; tests only read it), for callers that want to use
         /// <see cref="Sun3Machine.FromRomDirectory"/> directly (factory path)
         /// rather than going through <see cref="Create"/> (pre-loaded bytes
         /// path). Both produce identical machines -- the factory path also
@@ -102,35 +103,36 @@ namespace RetroCore.Machines.Sun3.Tests.Fixtures
         {
             get
             {
-                EnsureUnpacked();
-                return _media!.RomsRoot;
+                return RetroCorePaths.GetMachineHome(typeof(Sun3Machine));
             }
         }
 
+        // Reads the PROM once through the ROM lookup. The name is kept from when the bytes came
+        // out of a zip: every accessor above calls it.
         private static void EnsureUnpacked()
         {
             if (_promBytes != null) return;
             lock (_gate)
             {
                 if (_promBytes != null) return;
-                _media = TestFixtureMediaHelper.Unpack("sun3");
-                _promPath = Path.Combine(_media.RomsRoot, "Roms", Sun3Machine.Sun3_60PromFilename);
-                if (!File.Exists(_promPath))
+                IReadOnlyList<RomSlotResult> report = RomManager.Resolve(typeof(Sun3Machine));
+                RomSlotResult? prom = null;
+                for (int i = 0; i < report.Count; i++)
                 {
-                    throw new FileNotFoundException(
-                        $"Sun-3 PROM not found in unpacked fixture. Expected: {_promPath}",
-                        _promPath);
+                    if (string.Equals(report[i].Slot, Sun3Machine.PromSlot, StringComparison.OrdinalIgnoreCase))
+                    {
+                        prom = report[i];
+                    }
                 }
-                _promBytes = File.ReadAllBytes(_promPath);
-
-                // Best-effort cleanup at process exit. Test fixtures could
-                // also call _media.Cleanup() explicitly but a single shared
-                // unpack across every Sun-3 test fixture is simpler than
-                // threading a OneTimeTearDown through each one.
-                AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+                if (prom == null)
                 {
-                    Interlocked.Exchange(ref _media, null)?.Cleanup();
-                };
+                    throw new InvalidOperationException("Sun3Machine declares no ROM slot named '" + Sun3Machine.PromSlot + "'.");
+                }
+
+                // Fails the test with the standard text when the file is not installed.
+                byte[] bytes = TestRoms.Bytes(typeof(Sun3Machine), prom);
+                _promPath = prom.ResolvedPath ?? string.Empty;
+                _promBytes = bytes;
             }
         }
     }

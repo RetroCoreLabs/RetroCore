@@ -8,7 +8,6 @@
     <AssemblyName>media-pack-builder</AssemblyName>
     <!-- A release tool, run before a RetroCore release to build media-catalogue-pack.zip. Not packed. -->
     <IsPackable>false</IsPackable>
-    <IncludeSourceLink>false</IncludeSourceLink>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\Media\RetroCore.Media.Catalogue\src\RetroCore.Media.Catalogue.csproj" />

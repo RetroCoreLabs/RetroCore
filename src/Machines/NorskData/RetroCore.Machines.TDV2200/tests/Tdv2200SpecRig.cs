@@ -91,6 +91,8 @@ namespace RetroCore.Machines.TDV2200.Tests
         /// </returns>
         public static Tdv2200SpecRig Boot(byte[] setupBytes, string nvramFolder)
         {
+            // No firmware bytes in the package: fail with the standard text when a ROM file is not installed.
+            RetroCore.Testing.TestRoms.Require(typeof(TDV2200Machine));
             TDV2200Machine machine = new TDV2200Machine();
             machine.NvramDirectoryOverride = nvramFolder;
             machine.Cpu.ClockSpeed = 0;

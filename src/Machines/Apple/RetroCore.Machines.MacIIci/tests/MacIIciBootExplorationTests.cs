@@ -38,9 +38,11 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// matches the DAP frame-name convention:
         /// <c>"0x40043914 (GOTM+0x4)"</c> — raw PC first so log grep on a
         /// hex value still works, symbol annotation second for human
-        /// readability. The MacIIci ctor auto-loads the embedded
-        /// MacintoshIIci.symmap so <paramref name="sp"/> is non-null for
-        /// every machine constructed here.
+        /// readability. The MacIIci ctor loads MacintoshIIci.symmap from
+        /// the machine's data folder (Machines/Macintosh/Symbols), so
+        /// <paramref name="sp"/> is non-null for every machine constructed
+        /// here; when the file is not installed it holds no names and the
+        /// plain address is printed.
         /// </summary>
         private static string LabelPc(uint pc, ISymbolProvider? sp)
         {

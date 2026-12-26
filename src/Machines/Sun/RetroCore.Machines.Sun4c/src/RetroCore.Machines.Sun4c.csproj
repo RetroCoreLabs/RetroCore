@@ -5,7 +5,6 @@
     <Description>Sun-4c family workstation emulator — SPARC v7 (MB86900) or SPARC v8 (CY7C601 / microSPARC) on the SPARC Reference MMU (Sun4cMMU). Single [Machine] class covers seven within-family variants by configId: SS1, SS1+, SS2, IPC, IPX, ELC, SLC. OBIO chips: Z8530 × 2 (kbd/mouse + serial console), Mostek MK48T02 NVRAM/TOD, Sun4c Counter/Timer, Interrupt Register, AUX I/O. SBus chips: NCR 53C90 ESP SCSI (when not diskless), framebuffer (bwtwo / cgthree / cgsix). Built on the canonical SystemBus + MachineBuilder; Sun-4m is out of scope.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;sun;sun-4c;sparc;sparcstation;ss1;ss2;ipx;ipc;elc;slc;workstation;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.Sun4c</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

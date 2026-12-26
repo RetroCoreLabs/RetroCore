@@ -5,7 +5,6 @@
     <Description>Apple Macintosh 128K / 512K / Plus / SE machine emulator — MC68000 @ 7.8336 MHz, 128 KB / 512 KB / 1 MB / 4 MB RAM, 512x342 1-bit display, MOS 6522 VIA, Zilog Z8530 SCC, Apple IWM (stub), Apple keyboard (M0110), MacRTC, NCR5380 SCSI (Plus / SE), Basilisk-derived Sony PV disk emulator. Built on the canonical SystemBus + MachineBuilder.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;apple;macintosh;mac128;mac512;macplus;macse;68000;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/RetroCore.Machines.MacClassic</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

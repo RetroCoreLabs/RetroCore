@@ -17,9 +17,6 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <summary>6-bit video-matrix line-buffer index (VMLI).</summary>
         public byte vmli;
 
-        /// <summary>Pending next VMLI, latched at the end of a tick.</summary>
-        public byte next_vmli;
-
         /// <summary>
         /// 40-character line buffer, each entry 8+4 bits (character code + colour).
         /// Sized 64 because VMLI is a 6-bit counter.
@@ -30,7 +27,6 @@ namespace RetroCore.Chips.MOS.Video.VICII
         public void Reset()
         {
             vmli = 0;
-            next_vmli = 0;
             for (int i = 0; i < 64; i++)
             {
                 line[i] = 0;

@@ -5,7 +5,6 @@
     <Description>Sun-2 family workstation emulator (MC68010 @ 10 MHz, 24-bit virtual addressing via Sun-2 MMU, 4 MB RAM ceiling, bwtwo monochrome console, Z8530 SCC keyboard/mouse/serial, Sun-2 Multibus SCSI board (sc0) with SCSI disk and QIC tape targets, MM58167B RTC). Variants: Sun-2/50 (VMEbus desktop) and Sun-2/120 (Multibus deskside). Built on the canonical SystemBus + MachineBuilder.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;sun;sun-2;sun2;mc68010;workstation;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/RetroCore.Machines.Sun2</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

@@ -15,7 +15,8 @@ test) on an Intel 8085.
 | Z80 SIO/2 host line (channels A and B) | `RetroCore.Chips.Zilog` + `Adapters.Console.Zilog` |
 | 8253 baud-rate timer | `RetroCore.Chips.Intel` |
 | 82S129 memory mapper PROM, control ports, character generator display, printer line | `RetroCore.Machines.TdvFamily` (shared with the TDV 2200/9 S) |
-| ND-320 keyboard (layout 129903) and its sounder, the firmware and PROM images | this package |
+| ND-320 keyboard (layout 129903) and its sounder | this package |
+| The firmware, PROM and character generator images | files in the machine's ROMs folder, see "ROM images" |
 
 ## Keys
 
@@ -228,35 +229,27 @@ every code and presses the keys end to end.
 
 ## ROM images
 
-Every image in `Tdv2215Roms` is byte for byte the dump it came from, and `Tdv2215RomImageTests`
-holds each one to its chip's size and its checksum: U27 the mapper PROM (961125, 82S129), U31 and
-U32 the firmware (961264-10 and 49032-2-11, 2764), U33 the EPROM (49032-11-3, 2716), U55 the
-attribute PROM (961127, 82S131), U63 the character generator (961133, 2732) and U67 (961126,
-74S471). A checksum failing there means an image was edited: fetch the dump again rather than
-adjust the number.
+The firmware, the two PROMs and the character generator are **not in the package**. The user puts
+the ROM files in `<data folder>/Machines/TDV2215/ROMs`, one file per chip, under the names in the
+table below (a plain `u27.bin`, `u31.bin`, `u32.bin`, `u33.bin`, `u55.bin`, `u63.bin` is found
+too). All six chips (U27, U31, U32, U33, U55, U63) are required ROM slots: with a file missing or
+wrong that chip is empty, the slot is reported in the machine's ROM report, and the host shows
+which file to put where instead of a running terminal. The display reads its characters from the
+loaded U63 file.
 
-The six chips the machine reads (U27, U31, U32, U33, U55, U63) are also ROM slots, so the host's
-ROM Manager (Machine, ROMs) lists each one with its expected size and MD5. A dump in the machine's
-`ROMs` folder under the archive's own file name (`961133 0.2732.u63`) or a plain `u63.bin` is used
-when it verifies; a file of the right size with other contents is reported as a checksum mismatch
-and the built-in dump stays, so a stray file cannot change the firmware without being asked. To
-run a different dump, pick it as an override in the ROM Manager (or pass it to the CLI), which is
-used as it is. With an empty folder every slot reads "missing" and the machine boots on the
-built-in images, which is the normal state. `Tdv2215RomSlotTests` holds all of that.
+The host's ROM Manager (Machine, ROMs) lists each of the six slots with its expected size and MD5.
+A file of the right size with other contents is reported as a checksum mismatch and is not used,
+so a stray file cannot change the firmware without being asked. To run a different dump, pick it
+as an override in the ROM Manager (or pass it to the CLI), which is used as it is; an override
+that is not the size of the chip is reported as a size mismatch. `Tdv2215RomSlotTests` and
+`Tdv2215MachineRomTests` hold all of that, and `Tdv2215RomImageTests` holds each installed dump to
+its chip's size and its checksum.
 
-### Where the dumps came from
+### The dumps
 
-All seven images are in the repository (`src/Roms/Tdv2215Roms.cs`); the user needs to supply
-nothing. They were taken from the Tandberg ROM collection on GitHub, folder
-<https://github.com/Supermagnum/Tandberg/tree/main/TDV-2200/ROM-Files/TDV-2200%20Base%20Unit%20TDV-2215>,
-which holds all seven files under the names below (plus two pictures of the U63 font). That
-collection does not say who read the chips; its README links
-<https://sites.google.com/site/tingox/tdv2200> as its source site. The collection is marked
-CC-BY-SA-4.0, but it does not say whether that covers the ROM images, so the licence of the images
-is **not known**. The checksums are of the arrays in the source, and each MD5 is the one the slot
-checks.
+Each MD5 is the one the slot checks.
 
-| Chip | File name in the collection | Size | MD5 | SHA-1 |
+| Chip | File name | Size | MD5 | SHA-1 |
 |---|---|---|---|---|
 | U27 mapper PROM 961125 (82S129) | `961125.82S129.u27` | 256 | `73092bda107fc93dc4d823965200c77c` | `73be0667f647e9c16860a25cf486b00e3a33e499` |
 | U31 firmware 961264-10 (2764) | `961264-10.2764.u31` | 8,192 | `05eea96a41fac2df9d013993e93b620d` | `173f99aa249a7a0c511601fffa343735ffec4086` |
@@ -264,12 +257,8 @@ checks.
 | U33 firmware 49032-11-3 (2716) | `49032-11-3-.2716.u33` | 2,048 | `3b9944985133412bfb48144aafe3e53c` | `6f33a9828c89fa23f413dc0b7ae6c70ce6598a3e` |
 | U55 attribute PROM 961127 (82S131) | `961127.82S131.u55` | 512 | `da55c95b991b2360f144ed4d3f61df85` | `f8b8ef96080a0b51a8c6bd6a7f334dce40349a16` |
 | U63 character generator 961133 (2732) | `961133 0.2732.u63` | 4,096 | `096a19fea6b4adff899852b7b1660747` | `5cb3ba788848832878b1575735605e3893b208c2` |
-| U67 PROM 961126 (74S471), stored, not read by the machine | (same folder) | 256 | `0b8e329b195fbe6c978d8f2dff9586f3` | `787e08896b0a897d147bb5438fb14a897aa4bf7f` |
 
-The same source file also keeps three TDV-2200 images (`U32_2200`, `U33_2200`, `U63_2200`) that
-are switched off at compile time and never built. Their comment names
-<http://heim.bitraf.no/tingo/td/tandberg-tdv-2200-9.html> as their source; that page was not
-opened to confirm it. Licence not known.
+U67 (PROM 961126, 74S471, 256 bytes) is not read by the machine and has no slot.
 
 The underscore at 0x5F in U63 is lit on all sixteen rows, and it is the only glyph in that image
 with any data in rows 14 and 15, which the hardware never displays. That is what the real chip

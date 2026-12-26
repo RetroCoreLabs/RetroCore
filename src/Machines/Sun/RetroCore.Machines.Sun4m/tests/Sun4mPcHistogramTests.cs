@@ -37,8 +37,8 @@ namespace RetroCore.Machines.Sun4m.Tests
         {
             string? env = Environment.GetEnvironmentVariable("SUN4M_ROMS_ROOT");
             if (!string.IsNullOrEmpty(env)) return env;
-            string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-            return Path.Combine(docs, "RetroCore", "Machines", "Sun4m");
+            string dataRoot = RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot();
+            return Path.Combine(dataRoot, "Machines", "Sun4m");
         }
 
         /// <summary>Path to the symboled OpenBIOS .syms file. Set <c>SUN4M_SYMS</c> env var to override.</summary>

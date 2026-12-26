@@ -365,8 +365,8 @@ namespace RetroCore.Machines.Sun4m.Tests
         private static byte[] LoadProm(string name)
         {
             string path = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "Sun4m", "Roms", name);
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "Sun4m", "Roms", name);
             Assert.That(File.Exists(path), Is.True, $"PROM not at {path}");
             return File.ReadAllBytes(path);
         }

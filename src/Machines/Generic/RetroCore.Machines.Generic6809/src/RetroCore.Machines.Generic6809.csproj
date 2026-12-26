@@ -5,7 +5,6 @@
     <Description>Minimal Motorola MC6809 machine — flat 64 KB RAM, no peripherals, reset vector at $FFFE/$FFFF (big-endian) pointing to $F000. Built on the canonical SystemBus + MachineBuilder. Intended as the test harness for the complete CPU + debugger + DAP stack; not for emulating any specific real machine.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;mc6809;6809;motorola;harness;cpu-validation;minimal;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.Generic6809</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

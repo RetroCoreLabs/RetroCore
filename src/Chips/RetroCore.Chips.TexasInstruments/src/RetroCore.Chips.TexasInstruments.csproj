@@ -5,7 +5,6 @@
     <Description>Texas Instruments peripheral chip family. Ships the SN76489 PSG (Programmable Sound Generator) — three square-wave tone channels plus a 15-bit-LFSR noise channel, each with 4-bit logarithmic attenuation. Used in the BBC Micro, Sega Master System / Game Gear, ColecoVision, Tandy 1000 and many arcade boards. Implements ISoundChip with both pull (Render) and push (Tick to mixer) audio paths.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;chip;sn76489;sn76496;psg;texas-instruments;sound;bbc-micro;sega;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.TexasInstruments</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

@@ -22,8 +22,8 @@ namespace RetroCore.Machines.C64.Tests
     /// without ROMs: they drive the $FFD5 entry directly (registers + zero page +
     /// stack as the real KERNAL call would have them) and assert the loaded image,
     /// the returned end pointers, and the emulated RTS. One end-to-end test boots
-    /// the genuine KERNAL and issues a real <c>LOAD</c> from BASIC; it self-skips
-    /// when the ROMs are absent.
+    /// the genuine KERNAL and issues a real <c>LOAD</c> from BASIC; it fails
+    /// when the ROMs are not installed.
     /// </remarks>
     [TestFixture]
     public class C64KernalLoadTests
@@ -324,17 +324,12 @@ namespace RetroCore.Machines.C64.Tests
         /// End-to-end with the genuine KERNAL: boot to READY, mount a host folder,
         /// and type <c>LOAD"TEST",8,1</c> + RETURN. The KERNAL's <c>JSR $FFD5</c> hits
         /// the trap, which loads the file to its own address ($C000); the sentinel is
-        /// then read back. Self-skips when the ROMs are not in the repo ROM library.
+        /// then read back. Fails when the ROMs are not in the C64 ROM folder.
         /// </summary>
         [Test]
         public void LoadFromBasic_RealKernal_LoadsFileToOwnAddress()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found in the repository ROM library — BASIC LOAD test skipped.");
-                return;
-            }
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
 
             string folder = C64TestSupport.MakeFolderWithFile("TEST.PRG", C64TestSupport.SentinelPrg);
             try
@@ -422,17 +417,12 @@ namespace RetroCore.Machines.C64.Tests
         /// <summary>
         /// <c>LOAD"$",8</c> (no secondary) relocates the directory into the BASIC area
         /// at $0801 so it is LISTable — the "BLOCKS FREE." footer appears there, and
-        /// NOT in screen RAM. Self-skips without ROMs.
+        /// NOT in screen RAM. Fails without ROMs.
         /// </summary>
         [Test]
         public void LoadDirectoryFromBasic_SecondaryZero_IsListable()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — directory LOAD test skipped.");
-                return;
-            }
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
 
             string folder = C64TestSupport.MakeFolderWithFile("TEST.PRG", C64TestSupport.SentinelPrg);
             try
@@ -459,12 +449,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void LoadDirectoryFromBasic_SecondaryOne_LandsInScreenRam_AuthenticFootgun()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — directory LOAD,1 test skipped.");
-                return;
-            }
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
 
             string folder = C64TestSupport.MakeFolderWithFile("TEST.PRG", C64TestSupport.SentinelPrg);
             try
@@ -499,12 +484,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void LoadOverBus_TrapDisabled_RealKernal_LoadsFile()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — over-the-bus LOAD test skipped.");
-                return;
-            }
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
 
             c64.KernalTrapEnabled = false;       // force the authentic serial path
 

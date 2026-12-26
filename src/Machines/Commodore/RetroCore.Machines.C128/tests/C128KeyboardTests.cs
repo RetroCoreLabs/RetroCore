@@ -179,12 +179,7 @@ namespace RetroCore.Machines.C128.Tests
         [Test]
         public void Cia1_BusLevel_KeyboardScan_SeesHeldKey()
         {
-            C128Machine? c128 = C128TestSupport.BuildBootMachine();
-            if (c128 == null)
-            {
-                Assert.Ignore("C128 ROMs not found in the repository ROM library — bus-scan test skipped.");
-                return;
-            }
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
 
             // Boot for a while so the KERNAL has programmed the CIA data-direction
             // registers (PA = output columns, PB = input rows).
@@ -211,12 +206,7 @@ namespace RetroCore.Machines.C128.Tests
         [Test]
         public void TypedText_EchoesToScreen_ThroughBootedKernal()
         {
-            C128Machine? c128 = C128TestSupport.BuildBootMachine();
-            if (c128 == null)
-            {
-                Assert.Ignore("C128 ROMs not found in the repository ROM library — type test skipped.");
-                return;
-            }
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
 
             // Boot to the BASIC editor.
             for (int i = 0; i < 60; i++) c128.Run(100_000);
@@ -242,16 +232,27 @@ namespace RetroCore.Machines.C128.Tests
         }
 
         /// <summary>
+        /// The CAPS LOCK (ASCII/DIN) key is up: bit 6 of $01 reads 1. With 0 the KERNAL shifts every
+        /// letter, and a national KERNAL uses its own key tables.
+        /// </summary>
+        [Test]
+        public void CapsLockKey_IsUp()
+        {
+            C128Machine c128 = new C128Machine();
+            Assert.That(c128.Bus.ReadMemory(0x01) & 0x40, Is.EqualTo(0x40));
+        }
+
+        /// <summary>
         /// Typed ';' and ':' must reach the screen as ';' and ':' (screen codes $3B and $3A),
-        /// the two keys right of L on the C128 keyboard. RED: Nuget/BUGS.md row "C128 typed ; and
-        /// :". Found 2026-11-18 by the controller end-to-end test: the same text typed on a C64
-        /// arrives right, on the C128 ';' arrives as '[' and ':' as the pound sign.
+        /// the two keys right of L on the C128 keyboard.
+        /// They came out as '[' and the pound sign while the CAPS LOCK (ASCII/DIN) key read as held
+        /// down: the Norwegian KERNAL then uses its own key tables.
         /// </summary>
         [Test]
         public void TypedSemicolonAndColon_EchoAsThemselves()
         {
-            C128Machine? c128 = C128TestSupport.BuildBootMachine();
-            Assert.That(c128, Is.Not.Null, "C128 ROMs not found in the repository ROM library");
+            // A missing C128 ROM fails the test inside BuildBootMachine, with the ROM helper's text.
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
 
             for (int i = 0; i < 60; i++) c128!.Run(100_000);
 

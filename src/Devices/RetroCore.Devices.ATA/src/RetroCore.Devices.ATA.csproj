@@ -5,7 +5,6 @@
     <Description>Concrete ATA drives for the RetroCore ecosystem — an IDE/PATA hard disk and a CompactFlash (True-IDE) card. They subclass AtaDevice from Buses.ATA and back their 512-byte sectors through the StorageManager block callbacks (IStorageCallbackReceiver), so a host machine wires them with AddController exactly like the SCSI and floppy controllers.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;ata;ide;compactflash;cf;harddisk;storage;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Devices.ATA</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

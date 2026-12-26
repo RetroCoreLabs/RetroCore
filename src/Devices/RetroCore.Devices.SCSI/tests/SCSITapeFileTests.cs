@@ -21,17 +21,32 @@ namespace RetroCore.Devices.SCSI.Tests
     [Category("SCSI")]
     public class SCSITapeFileSplitTests
     {
+        /// <summary>
+        /// The folder of the Sun install tape under <c>TestData</c> in the data folder
+        /// (<c>&lt;data folder&gt;/TestData/SunTape</c>). It holds the ten tape files of the tape,
+        /// named <c>01</c> to <c>10</c>. The tape is the folder: the reader takes every file in it
+        /// whose name starts with a digit as one tape file, so no other such file may be there.
+        /// </summary>
+        private const string SunTapeArea = "SunTape";
+
+        /// <summary>The names of the ten tape files, in tape order.</summary>
+        private static readonly string[] s_tapeFiles = { "01", "02", "03", "04", "05", "06", "07", "08", "09", "10" };
+
         private string _testTapeDir = null!;
 
+        /// <summary>
+        /// Finds the tape folder in the data folder. The tape is a Sun install tape and is not
+        /// kept in the source code; when one of its ten files is not installed every test of this
+        /// class fails, with a text that names the folder and the file.
+        /// </summary>
         [OneTimeSetUp]
         public void OneTimeSetUp()
         {
-            _testTapeDir = Path.Combine(TestContext.CurrentContext.TestDirectory,
-                "..", "..", "..", "SCSI", "TestData", "tape1");
-            _testTapeDir = Path.GetFullPath(_testTapeDir);
-
-            if (!Directory.Exists(_testTapeDir))
-                Assert.Ignore($"Test tape directory not found: {_testTapeDir}");
+            for (int i = 0; i < s_tapeFiles.Length; i++)
+            {
+                RetroCore.Testing.TestDataFiles.Require(SunTapeArea, s_tapeFiles[i]);
+            }
+            _testTapeDir = RetroCore.Testing.TestDataFiles.Folder(SunTapeArea);
         }
 
         [Test]

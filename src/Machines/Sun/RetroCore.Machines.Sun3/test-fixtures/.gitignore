@@ -1,5 +1,6 @@
 # Large local-only test-data: raw disk images / tapes / etc.
-# The PROM zip (sun3-media.zip) is committed; everything else here is
+# Nothing here is committed: the PROM is a file in the user's data folder
+# (Machines/Sun3/ROMs), found through the ROM lookup, and everything else here is
 # expected to be sourced from the user's machine and stays out of git.
 *.img
 *.dsk

@@ -23,6 +23,7 @@ using RetroCore.CPU.Z80;
 using RetroCore.Devices.IEC;
 using RetroCore.Devices.IEC.Lle;
 using RetroCore.Machines.Base;
+using RetroCore.Testing;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.C128.Tests
@@ -79,14 +80,14 @@ namespace RetroCore.Machines.C128.Tests
     [TestFixture]
     public class C128CpmHandbackTests
     {
-        // The real CP/M Plus system disk (GCR .d64), shipped under the user's Documents. Not committed.
+        // The real CP/M Plus system disk (GCR .d64), kept in the user's RetroCore data folder. Not committed.
         private static string? FindCpmSystemDisk()
         {
-            string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            string dataRoot = RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot();
             string[] candidates =
             {
-                Path.Combine(docs, "RetroCore", "Machines", "C128", "Disks", "cpm.system.622-3282252.d64"),
-                Path.Combine(docs, "RetroCore", "Machines", "C128", "Disks", "cpm.system.d64"),
+                Path.Combine(dataRoot, "Machines", "C128", "Disks", "cpm.system.622-3282252.d64"),
+                Path.Combine(dataRoot, "Machines", "C128", "Disks", "cpm.system.d64"),
             };
             for (int i = 0; i < candidates.Length; i++)
             {
@@ -98,51 +99,26 @@ namespace RetroCore.Machines.C128.Tests
             return null;
         }
 
-        // Walk up to Emulated.Machines/ROMS/C128Roms (mirrors the C128 + Lle1571 test suites).
-        private static string? FindC128RomDir()
+        // Build a C128 with the genuine BASIC-LO/HI/KERNAL/CHARGEN ROMs AND the real 4 KB Z80 BIOS,
+        // each read from the C128 ROM folder of the data folder in use through the machine's normal
+        // ROM lookup (the ROM helper for tests, TestRoms). The machine gets no C64-mode ROM, as before.
+        // Returns (machine, z80bios). When a ROM or the Z80 BIOS is not installed the test FAILS with
+        // the helper's text, which names the slot, the files wanted and the folder searched.
+        private static (C128Machine machine, byte[] z80bios) BuildC128WithBios()
         {
-            string dir = TestContext.CurrentContext.TestDirectory;
-            for (int i = 0; i < 12 && dir != null; i++)
-            {
-                string candidate = Path.Combine(dir, "Emulated.Machines", "ROMS", "C128Roms");
-                if (File.Exists(Path.Combine(candidate, "kernal.bin")))
-                {
-                    return candidate;
-                }
-                dir = Path.GetDirectoryName(dir)!;
-            }
-            return null;
-        }
-
-        // Build a C128 with the genuine BASIC-LO/HI/KERNAL/CHARGEN ROMs AND the real 4 KB Z80 BIOS.
-        // Returns (machine, z80bios) or (null, null) when the ROMs (or a genuine Z80 BIOS) are absent.
-        private static (C128Machine? machine, byte[]? z80bios) TryBuildC128WithBios()
-        {
-            string? romDir = FindC128RomDir();
-            if (romDir == null)
-            {
-                return (null, null);
-            }
-            byte[] basicLo = File.ReadAllBytes(Path.Combine(romDir, "basic-4000-lo-part.bin"));
-            byte[] basicHi = File.ReadAllBytes(Path.Combine(romDir, "basic-8000-hi-part.bin"));
-            byte[] kernal = File.ReadAllBytes(Path.Combine(romDir, "kernal.bin"));
-            byte[] chargen = File.ReadAllBytes(Path.Combine(romDir, "characters.bin"));
-            string z80Path = Path.Combine(romDir, "z80bios.bin");
-            if (!File.Exists(z80Path))
-            {
-                return (null, null);
-            }
-            byte[] z80 = File.ReadAllBytes(z80Path);
+            byte[] basicLo = TestRoms.Bytes(typeof(C128Machine), "basic-lo");
+            byte[] basicHi = TestRoms.Bytes(typeof(C128Machine), "basic-hi");
+            byte[] kernal = TestRoms.Bytes(typeof(C128Machine), "kernal");
+            byte[] chargen = TestRoms.Bytes(typeof(C128Machine), "chargen");
+            byte[] z80 = TestRoms.Bytes(typeof(C128Machine), "z80bios");
             // Require a genuine (non-placeholder) BIOS — an all-zero image cannot demonstrate the overlay.
             bool anyNonZero = false;
             for (int i = 0; i < z80.Length; i++)
             {
                 if (z80[i] != 0) { anyNonZero = true; break; }
             }
-            if (!anyNonZero || z80.Length < 0x1000)
-            {
-                return (null, null);
-            }
+            Assert.That(anyNonZero && z80.Length >= 0x1000, Is.True,
+                "the installed Z80 BIOS (z80bios.bin) is all zero bytes or shorter than 4 KB; these tests need the genuine image");
             return (new C128Machine(basicLo, basicHi, kernal, chargen, null, z80), z80);
         }
 
@@ -162,12 +138,7 @@ namespace RetroCore.Machines.C128.Tests
         [Test]
         public void Z80BiosOverlay_TurnsOff_WhenConfigRegisterBanksRamAtLowMemory()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null)
-            {
-                Assert.Ignore("C128 ROMs or a genuine 4 KB Z80 BIOS not present — divergence proof skipped.");
-                return;
-            }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
 
             // A distinctive BIOS ROM byte inside $0000-$0FFF (offset $0500 in the 4 KB BIOS).
@@ -241,12 +212,7 @@ namespace RetroCore.Machines.C128.Tests
         [Test]
         public void RamBankSelect_IsHonored_SecondRamBank_DoesNotAliasBank0()
         {
-            (C128Machine? machine, byte[]? _) = TryBuildC128WithBios();
-            if (machine == null)
-            {
-                Assert.Ignore("C128 ROMs not present — RAM-bank proof skipped.");
-                return;
-            }
+            (C128Machine machine, byte[] _) = BuildC128WithBios();
             C128Machine host = machine;
 
             // $2000 is plain base RAM (below the first banked ROM region at $4000, and above any common-RAM
@@ -291,39 +257,23 @@ namespace RetroCore.Machines.C128.Tests
         /// record whether the Z80 ever runs while the configuration register has a RAM bank selected
         /// (CR bit6/7 set) — the exact divergence condition. Also counts the Z80↔8502 hand-backs and
         /// captures the byte our overlay returns at the CP/M base-page vectors when that happens.
-        /// Writes a report to %TEMP%\c128-cpm-handback.txt. Self-skips without the 1571 ROM / CP/M disk.
+        /// Writes a report to %TEMP%\c128-cpm-handback.txt. Fails when the 1571 ROM is not installed; self-skips without the CP/M disk.
         /// NOT a pass/fail gate.
         /// </summary>
         [Test]
         [Explicit("Diagnostic: capture the Z80-active-with-RAM-bank divergence during the real C128 CP/M boot.")]
         public void Diag_CpmHandback_CaptureConfigWhenZ80RunsWithRamBanked()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null)
-            {
-                Assert.Ignore("C128 ROMs / Z80 BIOS not present — CP/M handback diagnostic skipped.");
-                return;
-            }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
 
             // Attach the genuine-ROM lle1571 through the production burst path (sets Z80-first boot,
             // burst inputs, HLE trap off, and the CIA1<->drive fast-serial cross-feed).
             IIecBusMachine iec = host;
-            bool attached;
-            try
-            {
-                attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
-            }
-            catch (Exception ex)
-            {
-                Assert.Ignore("Genuine 1571 ROM not available — CP/M handback diagnostic skipped: " + ex.Message);
-                return;
-            }
-            if (!attached)
-            {
-                Assert.Ignore("Genuine 1571 ROM not available — lle1571 could not be attached.");
-                return;
-            }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
 
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null)
@@ -428,14 +378,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Diagnostic: confirm CP/M requests RAM bank 1 (CR bit6/7) during the real boot.")]
         public void Diag_CpmBankSelect_RequestedDuringBoot()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
 
@@ -510,18 +459,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("End-to-end: boot real CP/M, decode both rendered screens, assert the A> prompt.")]
         public void Cpm_BootsToAPrompt_OnRenderedScreen(int columns)
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null)
-            {
-                Assert.Ignore("C128 ROMs / Z80 BIOS not present.");
-                return;
-            }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
 
@@ -720,14 +664,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Diagnostic: probe the C128 CP/M keyboard path at the A> prompt.")]
         public void Diag_Cpm_Keyboard_AtPrompt()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
             IStorageMountable mount = host;
@@ -946,14 +889,13 @@ namespace RetroCore.Machines.C128.Tests
         [Test]
         public void Cpm_KeyboardTyping_EchoesOnRenderedVdc()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
             IStorageMountable mount = host;
@@ -999,14 +941,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Repro: run SCREEN40 (40-col console switch) and capture loop/reboot behaviour.")]
         public void Diag_Cpm_Screen40_Repro()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
             IStorageMountable mount = host;
@@ -1073,14 +1014,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Repro: run C1571 then another command; is C1571's text repeated / is it re-run?")]
         public void Diag_Cpm_C1571_Repeat()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
             IStorageMountable mount = host;
@@ -1173,14 +1113,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Decisive: compare CP/M keyboard echo + decode table in 40-col vs 80-col mode.")]
         public void Diag_Cpm_Keyboard_ColumnCompare(int columns)
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
             IStorageMountable mount = host;
@@ -1256,14 +1195,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Disambiguate: capture read-vs-write RAM bank (CR) on the $12B8 decode-table cell.")]
         public void Diag_Cpm_Keyboard_TableCellBankRW()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
             IStorageMountable mount = host;
@@ -1361,14 +1299,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Origin: trace where the CONIN decode-table pointer $1290 is computed from.")]
         public void Diag_Cpm_Keyboard_PtrOrigin()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
             IStorageMountable mount = host;
@@ -1461,14 +1398,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Builder trace: capture how the decode-table pointer $1290 is computed.")]
         public void Diag_Cpm_Keyboard_BuilderTrace()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
             IStorageMountable mount = host;
@@ -1504,14 +1440,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("8502 builder trace: decode how the 8502 computes/stores the $1290 decode-table pointer.")]
         public void Diag_Cpm_Keyboard_Builder8502()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
             IStorageMountable mount = host;
@@ -1679,14 +1614,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Deep trace: single-step the CP/M keyboard-scan ISR across one 'A' keypress.")]
         public void Diag_Cpm_Keyboard_TraceScanIsr()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
             IStorageMountable mount = host;
@@ -1853,14 +1787,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Deep trace: capture writes that fill the CP/M keyboard translation table.")]
         public void Diag_Cpm_Keyboard_TableWrites()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
             IStorageMountable mount = host;
@@ -1966,14 +1899,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Root-cause: capture who populates the CP/M keyboard-table source regions ($2160 vs $37B8).")]
         public void Diag_Cpm_Keyboard_SourcePopulate()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
             IStorageMountable mount = host;
@@ -2107,14 +2039,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Root-cause: chronology of fills vs de-interleave reads on the $2100 keyboard-table source.")]
         public void Diag_Cpm_Keyboard_SourceChronology()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
             IStorageMountable mount = host;
@@ -2190,8 +2121,7 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Fast: disassemble the Z80 BIOS keyboard-setup routines (no CP/M boot).")]
         public void Diag_Cpm_Keyboard_BiosDisasm()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             // Select the Z80 (MMU $D505 bit0 = 0) → enables the BIOS ROM overlay at $0000-$0FFF.
             host.Mmu.Write(0xD505, 0x00);
@@ -2241,14 +2171,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Root-cause: capture the call-stack + control vars at the $0C2F clobber of $12B8.")]
         public void Diag_Cpm_Keyboard_DestPointer()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
             IStorageMountable mount = host;
@@ -2320,14 +2249,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Root-cause: trace the CONIN table pointer $FD09 and locate the real decode table.")]
         public void Diag_Cpm_Keyboard_TablePointer()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
             IStorageMountable mount = host;
@@ -2389,14 +2317,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Root-cause: trace MMU preconfig registers ($D501-$D504) for a dropped RAM-bank bit.")]
         public void Diag_Cpm_Keyboard_Preconfig()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
             IStorageMountable mount = host;
@@ -2459,14 +2386,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Root-cause: does the console-scroll state ($2402 vs $2404) stay unequal at idle A>?")]
         public void Diag_Cpm_Keyboard_ScrollState()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
             IStorageMountable mount = host;
@@ -2517,14 +2443,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Root-cause: disassemble the RUNTIME (RAM) de-interleave, not the boot ROM.")]
         public void Diag_Cpm_Keyboard_RuntimeDeint()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
             IStorageMountable mount = host;
@@ -2582,14 +2507,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Deep trace: the CP/M CONIN consumer converting the stored matrix code to ASCII.")]
         public void Diag_Cpm_Keyboard_TraceConin()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
             IStorageMountable mount = host;
@@ -2689,14 +2613,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Diagnostic: trace the CP/M Z80<->8502 hand-off tail and terminal loop.")]
         public void Diag_CpmHandoffTail_Trace()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
             IStorageMountable mount = host;
@@ -2801,14 +2724,13 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Diagnostic: histogram the LLE-1571 drive 6502 PC during CP/M boot (WD1770 $8866 hang check).")]
         public void Diag_CpmDrivePc_NotStuckAtWd1770Wait()
         {
-            (C128Machine? machine, byte[]? z80bios) = TryBuildC128WithBios();
-            if (machine == null || z80bios == null) { Assert.Ignore("C128 ROMs / Z80 BIOS not present."); return; }
+            (C128Machine machine, byte[] z80bios) = BuildC128WithBios();
             C128Machine host = machine;
             IIecBusMachine iec = host;
-            bool attached;
-            try { attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571); }
-            catch (Exception ex) { Assert.Ignore("Genuine 1571 ROM not available: " + ex.Message); return; }
-            if (!attached) { Assert.Ignore("lle1571 could not be attached."); return; }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
             string? cpmPath = FindCpmSystemDisk();
             if (cpmPath == null) { Assert.Ignore("CP/M .d64 not present."); return; }
 

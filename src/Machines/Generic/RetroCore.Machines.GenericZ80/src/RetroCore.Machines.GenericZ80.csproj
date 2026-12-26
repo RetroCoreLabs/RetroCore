@@ -5,7 +5,6 @@
     <Description>Minimal Zilog Z80 machine — flat 64 KB RAM, no peripherals, reset PC = $0000. Built on the canonical SystemBus + MachineBuilder. Intended as the test harness for the complete CPU + debugger + DAP stack; not for emulating any specific real machine.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;z80;zilog;harness;cpu-validation;minimal;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.GenericZ80</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

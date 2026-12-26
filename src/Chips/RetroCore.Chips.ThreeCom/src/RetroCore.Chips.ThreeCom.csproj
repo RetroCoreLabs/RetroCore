@@ -5,7 +5,6 @@
     <Description>3Com silicon emulators for the RetroCore ecosystem. Ships the 3C400 Multibus Ethernet controller (8KB memory-mapped, dual receive buffers).</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;chip;3com;3c400;ethernet;sun;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.ThreeCom</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

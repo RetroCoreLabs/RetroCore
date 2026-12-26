@@ -2518,8 +2518,8 @@ namespace RetroCore.Machines.Sun4m.Tests
         private static byte[] LoadLxProm()
         {
             string promPath = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "Sun4m", "Roms", "lx.bin");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "Sun4m", "Roms", "lx.bin");
             if (!File.Exists(promPath))
             {
                 Assert.Fail($"LX PROM not at {promPath}.");

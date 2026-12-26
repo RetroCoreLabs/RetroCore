@@ -120,8 +120,8 @@ namespace RetroCore.Machines.AtariST.Tests
             if (floppy != null)
                 TestContext.Out.WriteLine($"[live] floppy0 {(machine.MountFile("floppy0", 0, floppy, true) ? "mounted" : "FAILED")}: {floppy}");
             string acsi = System.IO.Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "AtariST", "HardDisks", "sdcard-acsi.img");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "AtariST", "HardDisks", "sdcard-acsi.img");
             if (System.IO.File.Exists(acsi))
                 TestContext.Out.WriteLine($"[live] acsi0 {(machine.MountFile("acsi0", 0, acsi, false) ? "mounted" : "FAILED")}");
 
@@ -190,8 +190,8 @@ namespace RetroCore.Machines.AtariST.Tests
             if (mountAcsi)
             {
                 string acsi = System.IO.Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                    "RetroCore", "Machines", "AtariST", "HardDisks", "sdcard-acsi.img");
+                    RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                    "Machines", "AtariST", "HardDisks", "sdcard-acsi.img");
                 if (!System.IO.File.Exists(acsi))
                     Assert.Ignore($"No ACSI image at {acsi}; stage sdcard-acsi.img to run this.");
                 // Reset first so the monitor strap is sampled, then mount before the run.
@@ -301,8 +301,8 @@ namespace RetroCore.Machines.AtariST.Tests
         private static string? FindFloppyOrNull()
         {
             string home = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "AtariST");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "AtariST");
             if (!Directory.Exists(home)) return null;
 
             string[] hits = Directory.GetFiles(home, "*.st", SearchOption.AllDirectories);

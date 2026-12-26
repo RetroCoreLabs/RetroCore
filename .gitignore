@@ -389,10 +389,11 @@ src/Machines/Sun/RetroCore.Machines.Sun4m/media/CD/*.iso
 
 # Tom Harte SingleStepTests/65x02 JSON corpus (1.1 GB across 256 files).
 # Downloaded on-demand by SingleStepTestRunner from
-# https://github.com/SingleStepTests/65x02. The harness resolves the data
-# path in this order: (1) RETROCORE_6502_TESTDATA env var, (2) legacy
-# Emulated.Tests/MOS6502/SingleStepTests/ when present, (3) this local
-# cache directory. Anything that lands in (3) stays out of git.
+# https://github.com/SingleStepTests/65x02. The harness reads the data from
+# (1) the folder the RETROCORE_6502_TESTDATA env var names, else (2)
+# TestData/SingleStep6502 and TestData/SingleStep65C02 in the RetroCore data
+# folder, outside this repository. The folder below is where the files were
+# kept before; a copy still lying there stays out of git.
 src/CPU/RetroCore.CPU.MOS6502/tests/SingleStep/data/
 src/CPU/RetroCore.CPU.MOS6502/tests/SingleStep/data/**/*.json
 
@@ -400,7 +401,9 @@ src/CPU/RetroCore.CPU.MOS6502/tests/SingleStep/data/**/*.json
 # Downloaded on-demand by tests/SingleStep/download-testdata.ps1 from
 # https://github.com/SingleStepTests/80286 (v1_real_mode, *.MOO.gz) and
 # https://github.com/SingleStepTests/80386 (v1_ex_real_mode, *.MOO). The
-# 80286/80386 harnesses resolve tests/SingleStep/data/<cpu>/ at run time.
+# 80286/80386 harnesses read TestData/Moo80286 and TestData/Moo80386 in the
+# RetroCore data folder, outside this repository. The folder below is where
+# the files were kept before; a copy still lying there stays out of git.
 # These files are large and stay out of git.
 src/CPU/RetroCore.CPU.Intelx86/tests/SingleStep/data/
 src/CPU/RetroCore.CPU.Intelx86/tests/SingleStep/data/**/*.MOO
@@ -410,3 +413,8 @@ src/CPU/RetroCore.CPU.Intelx86/tests/SingleStep/data/**/*.MOO.gz
 # gitfile; if they ever get added to the index git records them as broken
 # gitlinks and every 'git status' dies with 'not a git repository'.
 .claude/worktrees/
+
+# The ROM and media map of one PC: which ROM files, drive ROMs and test data exist, where
+# the originals are kept and where the working copies are. It names folders of that PC, so
+# it is never committed. The rule '*.md' above already ignores it; this line says so by name.
+/ROM-AND-MEDIA-MAP.md

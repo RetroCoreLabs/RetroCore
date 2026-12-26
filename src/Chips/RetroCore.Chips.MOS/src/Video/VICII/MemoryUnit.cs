@@ -23,6 +23,20 @@ namespace RetroCore.Chips.MOS.Video.VICII
     public delegate ushort VicMemoryFetch(ushort address);
 
     /// <summary>
+    /// Tells whether the VIC-II sees the character ROM at an address of its bank. Supplied by the
+    /// owning machine, which knows the bank.
+    /// </summary>
+    /// <param name="address">14-bit VIC address within the selected bank.</param>
+    /// <returns>True for the character ROM, false for RAM.</returns>
+    public delegate bool VicCharacterRomTest(ushort address);
+
+    /// <summary>
+    /// The byte the CPU has on the data bus in the current cycle. Supplied by the owning machine.
+    /// </summary>
+    /// <returns>The byte.</returns>
+    public delegate byte VicCpuDataBus();
+
+    /// <summary>
     /// The VIC-II memory-access unit. Computes the c/g/p/s/i fetch addresses from
     /// the memory-pointer register and the ECM bit, and performs the actual reads
     /// via the machine-supplied <see cref="VicMemoryFetch"/> callback.
@@ -44,10 +58,19 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <summary>OR-mask for p-accesses (sprite pointers).</summary>
         public ushort p_addr_or;
 
+        // Address of an idle access. ECM pulls lines 9 and 10 low only for the ones in the display
+        // window (i_addr); the phi1timing program reads both on a real 6569.
+        private const ushort IdleAddress = 0x3FFF;
+
+        /// <summary>Address of the latest access.</summary>
+        public ushort last_address;
+
         private VicMemoryFetch? _memoryFetcher;
+        private VicCharacterRomTest? _characterRomTest;
 
         private ushort Fetch(ushort address)
         {
+            last_address = address;
             if (_memoryFetcher is not null)
             {
                 return _memoryFetcher(address);
@@ -73,6 +96,13 @@ namespace RetroCore.Chips.MOS.Video.VICII
             _memoryFetcher = fetcher;
         }
 
+        /// <summary>Install the machine's test for the character ROM.</summary>
+        /// <param name="test">Callback telling whether an address is in the character ROM.</param>
+        public void SetCharacterRomTest(VicCharacterRomTest test)
+        {
+            _characterRomTest = test;
+        }
+
         /// <summary>Reset every computed address mask.</summary>
         public void Reset()
         {
@@ -91,42 +121,49 @@ namespace RetroCore.Chips.MOS.Video.VICII
         }
 
         /// <summary>
-        /// Perform a sprite data (s) access if the sprite's DMA is enabled,
-        /// otherwise fall back to an i-access. Shifts the fetched byte into the
-        /// sprite's 24-bit shifter and advances its data counter.
+        /// The middle byte of a sprite line, read in the first half of a cycle: an s-access when
+        /// the sprite's DMA is on, otherwise an i-access. Both put their byte in the sprite's data
+        /// latch.
         /// </summary>
         /// <param name="s_index">Sprite index 0-7.</param>
         /// <param name="su">Sprite unit holding the per-sprite state.</param>
-        /// <returns>0 for an s-access, or the idle byte for an i-access.</returns>
-        public byte s_i_access(uint s_index, SpriteUnit su)
+        public void s_i_access(uint s_index, SpriteUnit su)
         {
-            if (su.dma_enabled[s_index])
-            {
-                ushort addr = (ushort)((su.p_data[s_index] << 6) | su.mc[s_index]);
-                byte s_data = (byte)Fetch(addr);
-                su.shift[s_index] = (su.shift[s_index] << 8) | s_data;
-                su.mc[s_index] = (byte)((su.mc[s_index] + 1) & 0x3F);
-                return 0;
-            }
-
-            return i_access();
+            su.ShiftInDataByte(s_index, su.dma_enabled[s_index] ? FetchSpriteByte(s_index, su) : (byte)Fetch(IdleAddress));
         }
 
         /// <summary>
-        /// Perform a sprite data (s) access when DMA is enabled. Address layout:
-        /// |MP7..MP0|MC5..MC0|.
+        /// The first or third byte of a sprite line, read in the second half of a cycle. That half
+        /// belongs to the CPU until BA has been low for three cycles, and always when the sprite's
+        /// DMA is off; the sprite then takes what is on the chip's data pins.
         /// </summary>
         /// <param name="s_index">Sprite index 0-7.</param>
         /// <param name="su">Sprite unit holding the per-sprite state.</param>
-        public void s_access(uint s_index, SpriteUnit su)
+        /// <param name="busTaken">True when the VIC-II has the bus in the second half.</param>
+        /// <param name="pins">The byte on the data pins when the CPU has the bus.</param>
+        public void s_access(uint s_index, SpriteUnit su, bool busTaken, byte pins)
         {
+            byte data = pins;
             if (su.dma_enabled[s_index])
             {
-                ushort addr = (ushort)((su.p_data[s_index] << 6) | su.mc[s_index]);
-                byte s_data = (byte)Fetch(addr);
-                su.shift[s_index] = (su.shift[s_index] << 8) | s_data;
-                su.mc[s_index] = (byte)((su.mc[s_index] + 1) & 0x3F);
+                if (busTaken)
+                {
+                    data = FetchSpriteByte(s_index, su);
+                }
+                else
+                {
+                    su.CountDataByte(s_index);
+                }
             }
+            su.ShiftInDataByte(s_index, data);
+        }
+
+        // Address layout: |MP7..MP0|MC5..MC0|.
+        private byte FetchSpriteByte(uint s_index, SpriteUnit su)
+        {
+            ushort addr = (ushort)((su.p_data[s_index] << 6) | su.mc[s_index]);
+            su.CountDataByte(s_index);
+            return (byte)Fetch(addr);
         }
 
         /// <summary>
@@ -135,14 +172,25 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// </summary>
         /// <param name="rs">Raster unit (for the badline flag + VC).</param>
         /// <param name="vm">Video-matrix buffer.</param>
-        public void c_access(RasterUnit rs, VideoMatrix vm)
+        /// <param name="busTaken">
+        /// True when the VIC-II has the bus in the second half. In the first three cycles after BA
+        /// went low the CPU still has it, and the access reads $FF ("vic-ii.txt" 3.14.6).
+        /// </param>
+        /// <param name="colourPins">Colour bits on D8-D11 when the CPU has the bus.</param>
+        public void c_access(RasterUnit rs, VideoMatrix vm, bool busTaken, byte colourPins)
         {
-            if (rs.badline)
+            if (!rs.badline)
             {
-                // addr = |VM13|VM12|VM11|VM10|VC9..VC0|
-                ushort addr = (ushort)(rs.vc | c_addr_or);
-                vm.line[vm.vmli] = (ushort)(Fetch(addr) & 0x0FFF);
+                return;
             }
+            if (!busTaken)
+            {
+                vm.line[vm.vmli] = (ushort)(((colourPins & 0x0F) << 8) | 0xFF);
+                return;
+            }
+            // addr = |VM13|VM12|VM11|VM10|VC9..VC0|
+            ushort addr = (ushort)(rs.vc | c_addr_or);
+            vm.line[vm.vmli] = (ushort)(Fetch(addr) & 0x0FFF);
         }
 
         /// <summary>
@@ -161,33 +209,73 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// Perform a graphics (g) access when in display state (else an i-access).
         /// Advances VC and VMLI on a successful g-access.
         /// </summary>
-        /// <param name="ctrl_1">Control register 1 ($D011) for the BMM bit.</param>
+        /// <param name="ctrl_1">Control register 1 ($D011).</param>
+        /// <param name="previous">The same register one cycle ago.</param>
         /// <param name="rs">Raster unit (display state, VC, RC).</param>
         /// <param name="vm">Video-matrix buffer.</param>
         /// <returns>The fetched graphics byte (or idle byte).</returns>
-        public byte g_i_access(byte ctrl_1, RasterUnit rs, VideoMatrix vm)
+        /// <remarks>
+        /// A BMM bit that goes off still counts for one more access, one that goes on counts at
+        /// once. When such a change takes the access from RAM to the character ROM, the ROM gets
+        /// its low eight address lines from the old mode: they were latched for the RAM's row
+        /// address. Not in "vic-ii.txt"; other implementations agree, and the mode change
+        /// programs of the C64 test collection check it.
+        /// </remarks>
+        public byte g_i_access(byte ctrl_1, byte previous, RasterUnit rs, VideoMatrix vm)
         {
-            if (rs.display_state)
+            if (!rs.display_state)
             {
-                ushort addr;
-                if ((ctrl_1 & VicConstants.CTRL1_BMM) != 0)
-                {
-                    // bitmap mode: addr=|CB13|VC9..VC0|RC2|RC1|RC0|
-                    addr = (ushort)(rs.vc << 3 | rs.rc);
-                    addr = (ushort)((addr | (g_addr_or & (1 << 13))) & g_addr_and);
-                }
-                else
-                {
-                    // text mode: addr=|CB13|CB12|CB11|D7..D0|RC2|RC1|RC0|
-                    addr = (ushort)(((vm.line[vm.vmli] & 0xFF) << 3) | rs.rc);
-                    addr = (ushort)((addr | g_addr_or) & g_addr_and);
-                }
-                rs.vc = (ushort)((rs.vc + 1) & 0x3FF);          // VC is a 10-bit counter
-                vm.next_vmli = (byte)((vm.vmli + 1) & 0x3F);    // VMLI is a 6-bit counter
-                return (byte)Fetch(addr);
+                return i_access();
             }
 
-            return i_access();
+            bool bitmap = (ctrl_1 & VicConstants.CTRL1_BMM) != 0;
+            bool bitmapBefore = (previous & VicConstants.CTRL1_BMM) != 0;
+            ushort addr = GraphicsAddress(bitmap || bitmapBefore, rs, vm);
+            if (bitmap != bitmapBefore && _characterRomTest != null)
+            {
+                ushort before = GraphicsAddress(bitmapBefore, rs, vm);
+                ushort now = GraphicsAddress(bitmap, rs, vm);
+                if (!_characterRomTest(before) && _characterRomTest(now))
+                {
+                    addr = (ushort)((before & 0x00FF) | (now & 0x3F00));
+                }
+            }
+
+            rs.vc = (ushort)((rs.vc + 1) & 0x3FF);     // VC is a 10-bit counter
+            vm.vmli = (byte)((vm.vmli + 1) & 0x3F);    // VMLI is a 6-bit counter
+            return (byte)Fetch(addr);
+        }
+
+        private ushort GraphicsAddress(bool bitmap, RasterUnit rs, VideoMatrix vm)
+        {
+            if (bitmap)
+            {
+                // bitmap mode: addr=|CB13|VC9..VC0|RC2|RC1|RC0|
+                return (ushort)(((rs.vc << 3) | rs.rc | (g_addr_or & (1 << 13))) & g_addr_and);
+            }
+            // text mode: addr=|CB13|CB12|CB11|D7..D0|RC2|RC1|RC0|
+            return (ushort)((((vm.line[vm.vmli] & 0xFF) << 3) | rs.rc | g_addr_or) & g_addr_and);
+        }
+
+        /// <summary>A refresh (r) access: |111111|REF7..REF0| ("vic-ii.txt" 3.13).</summary>
+        /// <param name="counter">The refresh counter.</param>
+        public void r_access(byte counter)
+        {
+            last_address = (ushort)(0x3F00 | counter);
+        }
+
+        /// <summary>An idle access whose byte nothing uses; only the address lines change.</summary>
+        public void UnusedAccess()
+        {
+            last_address = IdleAddress;
+        }
+
+        /// <summary>Reads a byte of video memory without counting as an access.</summary>
+        /// <param name="address">14-bit VIC address within the selected bank.</param>
+        /// <returns>The byte.</returns>
+        public byte Peek(ushort address)
+        {
+            return _memoryFetcher is null ? (byte)0 : (byte)_memoryFetcher(address);
         }
 
         /// <summary>
@@ -206,7 +294,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
             g_addr_and = 0xFFFF;
 
             // i-access via 0x3FFF
-            i_addr = 0x3FFF;
+            i_addr = IdleAddress;
 
             // p-access: addr=|VM13|VM12|VM11|VM10|1111111|2..0:sprite-num|
             p_addr_or = (ushort)(((mem_ptrs & 0xF0) << 6) | 0x3F8);

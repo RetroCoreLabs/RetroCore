@@ -383,8 +383,8 @@ namespace RetroCore.Machines.S370.Tests
         [Explicit("Copies the 52 MB TK5 system volume and tries an IPL from it; needs the TK5 download.")]
         public void IPL_TK5_from_a_copy_of_its_system_volume()
         {
-            string original = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                "OneDrive", "Documents", "RetroCore", "Machines", "S370", "Downloads", "prince-webdesign.nl", "mvs-tk5", "dasd", "tk5res.390");
+            string original = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "S370", "Downloads", "prince-webdesign.nl", "mvs-tk5", "dasd", "tk5res.390");
             if (!File.Exists(original)) Assert.Fail("The TK5 volume is not at " + original);
             string copy = Path.Combine(_folder, "tk5res.390");
             File.Copy(original, copy);

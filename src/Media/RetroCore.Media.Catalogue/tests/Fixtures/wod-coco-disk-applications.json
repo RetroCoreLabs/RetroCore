@@ -1,0 +1,61 @@
+{
+ "basename": "CoCo_Disk_Applications",
+ "fileperms": "0705",
+ "filetype": "dir",
+ "is_readable": true,
+ "is_writeable": true,
+ "is_link": false,
+ "is_dir": true,
+ "mime": "directory",
+ "mtime": 1743495226,
+ "path": "downloads/Software/CoCo/CoCo_Disk_Applications",
+ "url_path": "downloads/Software/CoCo/CoCo_Disk_Applications",
+ "dirsize": 8925150,
+ "files_count": 132,
+ "images_count": null,
+ "preview": null,
+ "files": {
+  "BBS-Board Bulletin System.zip": {
+   "basename": "BBS-Board Bulletin System.zip",
+   "fileperms": "0604",
+   "filetype": "file",
+   "filesize": 15348,
+   "is_readable": true,
+   "is_writeable": true,
+   "is_link": false,
+   "is_dir": false,
+   "mtime": 1310765798,
+   "path": "downloads/Software/CoCo/CoCo_Disk_Applications/BBS-Board Bulletin System.zip",
+   "ext": "zip",
+   "url_path": "downloads/Software/CoCo/CoCo_Disk_Applications/BBS-Board Bulletin System.zip"
+  },
+  "C-SEE.zip": {
+   "basename": "C-SEE.zip",
+   "fileperms": "0604",
+   "filetype": "file",
+   "filesize": 27609,
+   "is_readable": true,
+   "is_writeable": true,
+   "is_link": false,
+   "is_dir": false,
+   "mtime": 1310765874,
+   "path": "downloads/Software/CoCo/CoCo_Disk_Applications/C-SEE.zip",
+   "ext": "zip",
+   "url_path": "downloads/Software/CoCo/CoCo_Disk_Applications/C-SEE.zip"
+  },
+  "Car Sign Designer.zip": {
+   "basename": "Car Sign Designer.zip",
+   "fileperms": "0604",
+   "filetype": "file",
+   "filesize": 14478,
+   "is_readable": true,
+   "is_writeable": true,
+   "is_link": false,
+   "is_dir": false,
+   "mtime": 1310765844,
+   "path": "downloads/Software/CoCo/CoCo_Disk_Applications/Car Sign Designer.zip",
+   "ext": "zip",
+   "url_path": "downloads/Software/CoCo/CoCo_Disk_Applications/Car Sign Designer.zip"
+  }
+ }
+}

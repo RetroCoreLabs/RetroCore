@@ -633,6 +633,10 @@ namespace RetroCore.Machines.C128
             // on-chip port (LORAM/HIRAM/CHAREN), exactly like a real C64 — NOT the 8722
             // MMU. Re-evaluate the C64 overlays + I/O-block mode on every port change;
             // a no-op while in native mode (the MMU owns banking there).
+            // The CAPS LOCK (ASCII/DIN) key is on bit 6 of the port. The KERNAL reads it at $C563
+            // (LDA $01, AND #$40, EOR #$40, LSR, LSR, STA $D3), so 0 means down; a national KERNAL
+            // takes its own key tables only then. The key is not on the host keyboard, so it stays up.
+            _cpuPort.SetPin6(true);
             _cpuPort.OnPortOutputChanged += _ =>
             {
                 if (_mode == C128Mode.C64)

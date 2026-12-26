@@ -72,6 +72,42 @@ namespace RetroCore.Desktop.Tests.Avalonia
         }
 
         /// <summary>
+        /// Makes a fresh root like <see cref="Create"/>, with one machine's ROM files copied in
+        /// from the user's own data folder first, for a test that needs that machine to run its
+        /// firmware. A machine holds no ROM bytes of its own, so in an empty root it only shows
+        /// the missing-ROM notice. The test fails with the standard text (which file, which
+        /// folders were searched) when a required ROM is not installed.
+        /// </summary>
+        /// <param name="prefix">
+        /// The folder name that groups this fixture's roots, so a leftover can be told apart.
+        /// </param>
+        /// <param name="machineType">
+        /// The machine class whose ROM files the root gets.
+        /// </param>
+        /// <returns>
+        /// The open scope.
+        /// </returns>
+        public static TempRetroCoreRoot CreateWithRoms(string prefix, Type machineType)
+        {
+            string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), prefix, Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(path);
+            try
+            {
+                // Copied BEFORE the root is pointed at the new folder: the copy reads the ROMs
+                // from the data folder in use, which must still be the user's own.
+                RetroCore.Testing.TestRoms.CopyInto(path, machineType);
+            }
+            catch
+            {
+                // Nothing was started; do not leave the empty folder behind. The failure goes on.
+                Directory.Delete(path, recursive: true);
+                throw;
+            }
+            RetroCorePaths.FoldersScope saved = RetroCorePaths.UseFoldersUntilDisposed(path, path);
+            return new TempRetroCoreRoot(path, saved);
+        }
+
+        /// <summary>
         /// Puts the earlier folders back, then deletes the folder.
         /// </summary>
         public void Dispose()

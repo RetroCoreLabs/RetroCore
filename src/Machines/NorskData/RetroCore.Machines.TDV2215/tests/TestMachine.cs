@@ -45,6 +45,9 @@ namespace RetroCore.Machines.TDV2215.Tests
         /// </returns>
         public static TDV2215Machine New()
         {
+            // The machine holds no firmware bytes of its own: fail the test with the standard text
+            // when a required ROM file is not installed.
+            RetroCore.Testing.TestRoms.Require(typeof(TDV2215Machine));
             TDV2215Machine machine = new TDV2215Machine();
             Isolate(machine);
             machine.Cpu.ClockSpeed = 0;
@@ -62,6 +65,9 @@ namespace RetroCore.Machines.TDV2215.Tests
         /// </returns>
         public static TDV2215Machine New(double pitClockHz)
         {
+            // The machine holds no firmware bytes of its own: fail the test with the standard text
+            // when a required ROM file is not installed.
+            RetroCore.Testing.TestRoms.Require(typeof(TDV2215Machine));
             TDV2215Machine machine = new TDV2215Machine(pitClockHz);
             Isolate(machine);
             machine.Cpu.ClockSpeed = 0;

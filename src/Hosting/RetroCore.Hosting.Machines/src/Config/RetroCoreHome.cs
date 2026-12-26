@@ -47,12 +47,24 @@ namespace RetroCore.Hosting.Machines.Config
     /// <para><b>A missing data root</b> (a drive unplugged): nothing is made in its place.
     /// <see cref="Open"/> returns false and the host offers <see cref="TryAgain"/>,
     /// <see cref="PickHome"/> or <see cref="UseDefaultHome"/>.</para>
+    /// <para><b>The environment variable <c>RETROCORE_HOME</c> wins</b> (Ronny, 2026-12-26: one rule
+    /// for Windows, WSL, Linux, macOS and GitHub Actions, for the programs and the tests alike).
+    /// When it is set and not empty, <see cref="OpenForThisProcess"/> uses the folder it names as
+    /// the data root for this run, exactly as a folder given on the command line with
+    /// <c>--home</c> (<see cref="OpenGivenForThisProcess(string)"/>): the user's pointer file is
+    /// neither read nor written, nothing is taken over, and the data root cannot be moved from
+    /// inside the program. A <c>--home</c> on the command line wins over the variable. The storage
+    /// text (<see cref="Describe"/>, <see cref="DescribePointer"/>) says which of the two is in
+    /// force. The variable is read in one place, <see cref="RetroCorePaths.HomeFromVariableValue"/>,
+    /// which code that never opens a home (the tests) follows too
+    /// (<see cref="RetroCorePaths.ResolveUserDataRoot()"/>).</para>
     /// <para>After every change of place the data root and the hidden folder are given to
     /// <see cref="RetroCorePaths.UseFolders"/>, which every machine and package asks.</para>
     /// <para><b>Tests</b> build an instance over an <see cref="AppFolders"/> made with their own
     /// temporary roots (<c>new AppFolders("RetroCore", homeRoot, localRoot, oldRoot, freeSpace)</c>) and
     /// their own Documents folder, and give it to <see cref="UseForThisProcess"/>; the pointer file
-    /// replaced the <c>RETROCORE_ROOT</c> environment variable, which nothing reads any more. The
+    /// replaced the <c>RETROCORE_ROOT</c> environment variable, which nothing reads any more (the
+    /// variable that is read since 2026-12-26 is <c>RETROCORE_HOME</c>, see above). The
     /// user's folders are never touched.</para>
     /// </remarks>
     public sealed class RetroCoreHome
@@ -68,6 +80,12 @@ namespace RetroCore.Hosting.Machines.Config
 
         /// <summary>The folder the first start takes over (<c>Documents\RetroCore</c>), or null when there is none.</summary>
         private readonly string? _oldHome;
+
+        /// <summary>
+        /// True when the data root of this run was named by the environment variable
+        /// <c>RETROCORE_HOME</c> (<see cref="OpenFromVariableForThisProcess"/>).
+        /// </summary>
+        private bool _fromVariable;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="RetroCoreHome"/> class over RetroFrame's folders.
@@ -123,6 +141,42 @@ namespace RetroCore.Hosting.Machines.Config
             get { return _oldHome; }
         }
 
+        /// <summary>
+        /// Gets a value indicating whether the data root was given for this run only, by
+        /// <c>--home</c> or by the environment variable <c>RETROCORE_HOME</c>: the user's pointer
+        /// file is neither read nor written, and the data root cannot be moved or changed from
+        /// inside the program.
+        /// </summary>
+        public bool IsGivenForRun
+        {
+            get { return _folders.IsGivenForRun; }
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether the data root of this run was named by the environment
+        /// variable <c>RETROCORE_HOME</c>.
+        /// </summary>
+        public bool IsFromVariable
+        {
+            get { return _fromVariable; }
+        }
+
+        /// <summary>
+        /// Gets what gave the data root for this run only, in words for the screen ("the
+        /// environment variable RETROCORE_HOME" or "--home on the command line"), or null when the
+        /// data root is the user's own (the pointer file or the fixed folder).
+        /// </summary>
+        public string? GivenBy
+        {
+            get
+            {
+                if (!_folders.IsGivenForRun) return null;
+                return _fromVariable
+                    ? "the environment variable " + RetroCorePaths.HomeEnvironmentVariable
+                    : "--home on the command line";
+            }
+        }
+
         /// <summary>Gets whether the home is where it starts, moved, or missing.</summary>
         public HomeState State
         {
@@ -165,17 +219,33 @@ namespace RetroCore.Hosting.Machines.Config
         /// it <see cref="Current"/>.
         /// </summary>
         /// <remarks>
-        /// When a home is already in use in this process (a test gave its own with
+        /// <para>When a home is already in use in this process (a test gave its own with
         /// <see cref="UseForThisProcess"/>), that one is returned and the user's folders are not read
-        /// or written: no pointer, no marker.
+        /// or written: no pointer, no marker.</para>
+        /// <para>Otherwise, when the environment variable <c>RETROCORE_HOME</c> is set and not
+        /// empty, the folder it names is the data root for this run
+        /// (<see cref="OpenFromVariableForThisProcess"/>): the user's pointer file is neither read
+        /// nor written. A program that was given <c>--home</c> on the command line does not call
+        /// this method (it calls <see cref="OpenGivenForThisProcess(string)"/>), so the command line
+        /// wins over the variable.</para>
         /// </remarks>
         /// <returns>The home; check <see cref="IsMissing"/>.</returns>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when <c>RETROCORE_HOME</c> is set to something that is not a full path.
+        /// </exception>
         public static RetroCoreHome OpenForThisProcess()
         {
             RetroCoreHome? given = _current;
             if (given != null)
             {
                 return given;
+            }
+
+            RetroCoreHome? fromVariable = OpenFromVariableForThisProcess(
+                Environment.GetEnvironmentVariable(RetroCorePaths.HomeEnvironmentVariable));
+            if (fromVariable != null)
+            {
+                return fromVariable;
             }
 
             RetroCoreHome home = new RetroCoreHome(AppFolders.For(AppName), DocumentsFolder);
@@ -202,6 +272,39 @@ namespace RetroCore.Hosting.Machines.Config
         public static RetroCoreHome OpenGivenForThisProcess(string folder)
         {
             RetroCoreHome home = new RetroCoreHome(AppFolders.ForOneRun(AppName, folder), oldHome: null);
+            home.Open();
+            UseForThisProcess(home);
+            return home;
+        }
+
+        /// <summary>
+        /// Opens the data root the environment variable <c>RETROCORE_HOME</c> names, for this run
+        /// only, exactly as <see cref="OpenGivenForThisProcess(string)"/> opens a folder given with
+        /// <c>--home</c>: the user's pointer file is neither read nor written and nothing is taken
+        /// over. It becomes <see cref="Current"/>, and remembers that the variable chose it
+        /// (<see cref="IsFromVariable"/>), so the storage text can say so.
+        /// </summary>
+        /// <param name="variableValue">
+        /// The value of <c>RETROCORE_HOME</c>, or null when it is not set. The programs pass the
+        /// real value; a test passes its own, so the real variable of the machine is never set.
+        /// </param>
+        /// <returns>
+        /// The home (<see cref="IsMissing"/> when the folder is not there, and then nothing was
+        /// made); null when the value is null, empty or blank, and then nothing was opened.
+        /// </returns>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when the value is not a full path.
+        /// </exception>
+        public static RetroCoreHome? OpenFromVariableForThisProcess(string? variableValue)
+        {
+            string? folder = RetroCorePaths.HomeFromVariableValue(variableValue);
+            if (folder == null)
+            {
+                return null;
+            }
+
+            RetroCoreHome home = new RetroCoreHome(AppFolders.ForOneRun(AppName, folder), oldHome: null);
+            home._fromVariable = true;
             home.Open();
             UseForThisProcess(home);
             return home;
@@ -279,6 +382,12 @@ namespace RetroCore.Hosting.Machines.Config
             {
                 return "Name the folder.";
             }
+            if (_folders.IsGivenForRun)
+            {
+                // RetroFrame refuses this with an exception (it would write the user's pointer file
+                // for a folder that was only lent to this run); said in words for the screen here.
+                return GivenForRunRefusal("changed");
+            }
             string? problem = _folders.UseHome(folder.Trim());
             if (problem != null)
             {
@@ -312,6 +421,13 @@ namespace RetroCore.Hosting.Machines.Config
             if (string.IsNullOrWhiteSpace(folder) || !Path.IsPathFullyQualified(folder.Trim()))
             {
                 message = "The new data folder must be a full path, such as D:\\RetroCore.";
+                return false;
+            }
+
+            if (_folders.IsGivenForRun)
+            {
+                // As in PickHome: RetroFrame refuses to move a data root given for one run.
+                message = GivenForRunRefusal("moved");
                 return false;
             }
 
@@ -364,9 +480,19 @@ namespace RetroCore.Hosting.Machines.Config
         /// <summary>
         /// Says whether there is a pointer file and what it means, in words for the screen.
         /// </summary>
-        /// <returns>The pointer file's path, with "(none: ...)" when there is none.</returns>
+        /// <returns>
+        /// The pointer file's path, with "(none: ...)" when there is none; or, when the data root
+        /// was given for this run only (the environment variable <c>RETROCORE_HOME</c>, or
+        /// <c>--home</c>), that the pointer file is not used in this run and what names the data
+        /// folder instead.
+        /// </returns>
         public string DescribePointer()
         {
+            string? givenBy = GivenBy;
+            if (givenBy != null)
+            {
+                return "not used in this run: " + givenBy + " names the data folder, " + _folders.Home;
+            }
             return File.Exists(PointerPath)
                 ? PointerPath
                 : PointerPath + " (none: the data folder is " + _folders.DefaultHome + " itself)";
@@ -399,6 +525,15 @@ namespace RetroCore.Hosting.Machines.Config
         /// <returns>The sentence.</returns>
         public string MissingMessage()
         {
+            string? givenBy = GivenBy;
+            if (givenBy != null)
+            {
+                return "The RetroCore data folder " + _folders.Home + " (named by " + givenBy + ") is not there. "
+                    + (_fromVariable
+                        ? "Make the folder, or change or clear the variable. "
+                        : "Give a folder that is there (in Docker: is it mounted with -v?). ")
+                    + "Nothing is made in its place.";
+            }
             return "The RetroCore data folder " + _folders.Home + " (named by " + PointerPath + ") is not there (a drive unplugged or renamed?). "
                 + "Try again when it is back, pick the folder where it is now, or use " + _folders.DefaultHome + " instead. "
                 + "Nothing is made in its place.";
@@ -503,12 +638,31 @@ namespace RetroCore.Hosting.Machines.Config
         /// <summary>The home's state in words.</summary>
         private string StateWords()
         {
+            string? givenBy = GivenBy;
+            if (givenBy != null && _folders.State != HomeState.Missing)
+            {
+                return "named by " + givenBy + ", for this run only; the pointer file is not read";
+            }
             switch (_folders.State)
             {
                 case HomeState.Default: return "the fixed folder itself; there is no pointer file";
                 case HomeState.Moved: return "named by the pointer file";
                 default: return "MISSING";
             }
+        }
+
+        /// <summary>
+        /// Says why a data root given for this run only cannot be moved or changed from inside the
+        /// program, in words for the screen.
+        /// </summary>
+        /// <param name="what">"moved" or "changed".</param>
+        /// <returns>The sentence.</returns>
+        private string GivenForRunRefusal(string what)
+        {
+            return "The data folder " + _folders.Home + " was named by " + GivenBy + " for this run only; it cannot be " + what + " from here. "
+                + (_fromVariable
+                    ? "Change or clear the variable and start RetroCore again."
+                    : "Start RetroCore without --home to use your own data folder.");
         }
 
         /// <summary>

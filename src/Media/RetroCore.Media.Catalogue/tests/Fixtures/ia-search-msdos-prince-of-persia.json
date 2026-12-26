@@ -1,0 +1,48 @@
+{
+ "responseHeader": {
+  "status": 0,
+  "QTime": 31,
+  "params": {
+   "query": "collection:softwarelibrary_msdos AND mediatype:software AND title:(prince of persia)",
+   "qin": "collection:softwarelibrary_msdos AND mediatype:software AND title:(prince of persia)",
+   "fields": "identifier,title,year,creator,publisher",
+   "wt": "json",
+   "rows": 5,
+   "start": 0
+  }
+ },
+ "response": {
+  "numFound": 10,
+  "start": 0,
+  "docs": [
+   {
+    "creator": "Jordan Mechner",
+    "identifier": "prince_of_persia_1990",
+    "title": "Prince of Persia",
+    "year": 1990
+   },
+   {
+    "creator": "Broderbund",
+    "identifier": "PERSIA_CGA",
+    "title": "MS-DOS: Prince of Persia (CGA Graphics and PC Speaker)",
+    "year": 1990
+   },
+   {
+    "creator": "Broderbund",
+    "identifier": "PERSIA_TDY",
+    "title": "MS-DOS: Prince of Persia (Tandy Graphics and Sound)",
+    "year": 1990
+   },
+   {
+    "identifier": "msdos_Prince_of_Persia_2_-_The_Shadow__The_Flame_1993",
+    "title": "Prince of Persia 2 - The Shadow & The Flame",
+    "year": 1993
+   },
+   {
+    "identifier": "msdos_4D_Prince_of_Persia_1994",
+    "title": "4D Prince of Persia",
+    "year": 1994
+   }
+  ]
+ }
+}

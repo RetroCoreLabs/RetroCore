@@ -5,7 +5,6 @@
     <Description>IBM 3704 and 3705 communications controller processor: 51 instructions, five program levels, storage protection, CRC, interval timer. Written from IBM's manuals.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;cpu;ibm;3705;3704;communications-controller</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/CPU.IBM3705</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RetroCore.CPU.IBM3705.Tests" />

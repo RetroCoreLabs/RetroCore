@@ -39,9 +39,10 @@ namespace RetroCore.Machines.C64
     ///  - <c>$DC00-$DCFF</c> CIA1, <c>$DD00-$DDFF</c> CIA2 (mirror every 16 bytes),
     ///  - <c>$DE00-$DFFF</c> expansion I/O (open bus when no cartridge).
     ///
-    /// Writes while in I/O mode also fall through to the RAM underneath (real
-    /// hardware always latches the write into DRAM), so the VIC can read values a
-    /// program stored "under" the I/O.
+    /// A write in I/O mode reaches the chip only, never the RAM underneath: the PLA does not
+    /// select the DRAM while it selects another device ("The C64 PLA Dissected", T. Giesel,
+    /// "Additional Product Terms for #CASRAM"). A write in character ROM mode does reach the RAM,
+    /// because the PLA selects that ROM for reads only.
     /// </remarks>
     public sealed class C64IoBlock : IMemoryDevice
     {
@@ -78,6 +79,16 @@ namespace RetroCore.Machines.C64
 
         /// <summary>Cartridge handler for reads from $DE00-$DFFF, or <c>null</c> (open bus) when none.</summary>
         public ExpansionRead? OnExpansionRead { get; set; }
+
+        /// <summary>
+        /// Gives the byte that is on the data bus when nothing answers a read: the one the VIC-II
+        /// read in the first half of the cycle.
+        /// </summary>
+        /// <returns>The byte.</returns>
+        public delegate byte OpenBusRead();
+
+        /// <summary>Source of the open bus byte, or <c>null</c> to read $FF.</summary>
+        public OpenBusRead? OpenBus { get; set; }
 
         /// <summary>Construct the I/O block with its chips and the character ROM.</summary>
         /// <param name="vic">VIC-II chip (mapped at $D000).</param>
@@ -156,6 +167,26 @@ namespace RetroCore.Machines.C64
             }
         }
 
+        /// <summary>
+        /// What a read would give, without what a read does: looking at $DC0D here must not clear the
+        /// interrupt flags of the CIA. The debugger uses it, and so does the CPU core when the VIC-II
+        /// needs to know what is on the data bus.
+        /// </summary>
+        /// <param name="address">Address to look at.</param>
+        /// <returns>The byte.</returns>
+        public byte PeekByte(uint address)
+        {
+            int off = (int)(address - Base) & 0x0FFF;
+            if (Mode != C64IoMode.Io || (off >= 0x0800 && off < 0x0C00) || off >= 0x0E00)
+            {
+                // Memory and colour RAM do not change when read. A cartridge has no peek, so a cartridge
+                // that switches banks on a read of its I/O pages still does so here.
+                return ReadByte(address);
+            }
+            IMemoryDevice chip = off < 0x0400 ? _vic : off < 0x0800 ? _sid : off < 0x0D00 ? _cia1 : _cia2;
+            return chip.PeekByte(address);
+        }
+
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
@@ -169,8 +200,6 @@ namespace RetroCore.Machines.C64
                     break;
                 default:
                     WriteIo(address, off, value);
-                    // Real hardware always latches the write into the DRAM underneath.
-                    _underRam[off] = value;
                     break;
             }
         }
@@ -187,8 +216,8 @@ namespace RetroCore.Machines.C64
             }
             if (off < 0x0C00)
             {
-                // Colour RAM: low nibble is real, high nibble floats (open bus).
-                return (byte)(_colorRam[off & 0x03FF] | 0xF0);
+                // The colour RAM is 4 bits wide. Nothing drives the other four.
+                return (byte)((_colorRam[off & 0x03FF] & 0x0F) | (ReadOpenBus() & 0xF0));
             }
             if (off < 0x0D00)
             {
@@ -199,7 +228,12 @@ namespace RetroCore.Machines.C64
                 return _cia2.ReadByte(address);
             }
             // $DE00-$DFFF expansion I/O — a fitted cartridge answers, else open bus.
-            return OnExpansionRead != null ? OnExpansionRead(address) : (byte)0xFF;
+            return OnExpansionRead != null ? OnExpansionRead(address) : ReadOpenBus();
+        }
+
+        private byte ReadOpenBus()
+        {
+            return OpenBus != null ? OpenBus() : (byte)0xFF;
         }
 
         private void WriteIo(uint address, int off, byte value)

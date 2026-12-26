@@ -67,6 +67,41 @@ namespace RetroCore.CPU.Base.Tests
             Assert.That(Addresses(lines), Is.EqualTo(new uint[] { 0x103, 0x104, 0x105 }));
         }
 
+        /// <summary>
+        /// Every line carries its own length, and the LAST line too: it is measured against the
+        /// instruction after it, which the builder decodes for that purpose and does not return.
+        /// </summary>
+        [Test]
+        public void EveryLine_CarriesItsLength_TheLastOneToo()
+        {
+            // 0x100: 3 bytes, 0x103: 1, 0x104: 2, 0x106: 3 bytes (the last line asked for),
+            // 0x109: 1 (decoded only to measure the line before it).
+            LengthDisassembler dis = new LengthDisassembler(0x100, new byte[] { 3, 0, 0, 1, 2, 0, 3, 0, 0, 1 }, 4, 1);
+            List<DisassemblyLine> lines = DisassemblyWindow.Build(dis, ReadOnlySpan<uint>.Empty, null, 0x100, 0, 4, 0x100);
+
+            Assert.That(Addresses(lines), Is.EqualTo(new uint[] { 0x100, 0x103, 0x104, 0x106 }));
+            Assert.That(lines[0].Length, Is.EqualTo(3));
+            Assert.That(lines[1].Length, Is.EqualTo(1));
+            Assert.That(lines[2].Length, Is.EqualTo(2));
+            Assert.That(lines[3].Length, Is.EqualTo(3), "the last line is not cut to one byte");
+        }
+
+        /// <summary>
+        /// The lines before the address carry their lengths too; the last of them ends where the
+        /// address line starts.
+        /// </summary>
+        [Test]
+        public void LinesBeforeTheAddress_CarryTheirLengths()
+        {
+            LengthDisassembler dis = new LengthDisassembler(0x200, new byte[] { 2, 0, 2, 0, 2, 0, 2, 0 }, 4, 1);
+            List<DisassemblyLine> lines = DisassemblyWindow.Build(dis, ReadOnlySpan<uint>.Empty, null, 0x206, 2, 1, 0x206);
+
+            Assert.That(Addresses(lines), Is.EqualTo(new uint[] { 0x202, 0x204, 0x206 }));
+            Assert.That(lines[0].Length, Is.EqualTo(2));
+            Assert.That(lines[1].Length, Is.EqualTo(2));
+            Assert.That(lines[2].Length, Is.EqualTo(2));
+        }
+
         private static uint[] Addresses(List<DisassemblyLine> lines)
         {
             uint[] a = new uint[lines.Count];

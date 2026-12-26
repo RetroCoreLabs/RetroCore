@@ -113,6 +113,247 @@ namespace RetroCore.Hosting.Machines.Tests
             Assert.That(Directory.Exists(given), Is.False);
         }
 
+        // ── RETROCORE_HOME: the environment variable names the data root (2026-12-26) ──────
+
+        // The variable's value is handed in by the test (OpenFromVariableForThisProcess), so the
+        // real variable of the machine is not set; only the one test of OpenForThisProcess itself
+        // sets it, and puts it back.
+
+        /// <summary>
+        /// The folder the variable names is the data root for this run, exactly as with --home:
+        /// RetroCorePaths answers with it, it is marked as given for this run and as coming from
+        /// the variable, and no pointer file is written anywhere.
+        /// </summary>
+        [Test]
+        public void HomeFromTheVariable_IsTheDataRoot_AndWritesNoPointer()
+        {
+            string given = Path.Combine(_temp, "from-variable");
+            Directory.CreateDirectory(Path.Combine(given, "Machines", "Sun3"));
+
+            RetroCoreHome? home = RetroCoreHome.OpenFromVariableForThisProcess(given);
+
+            Assert.That(home, Is.Not.Null);
+            Assert.That(home!.IsMissing, Is.False);
+            Assert.That(RetroCoreHome.Current, Is.SameAs(home));
+            Assert.That(home.Home, Is.EqualTo(given));
+            Assert.That(home.IsFromVariable, Is.True);
+            Assert.That(home.IsGivenForRun, Is.True);
+            Assert.That(home.GivenBy, Does.Contain("RETROCORE_HOME"));
+            Assert.That(RetroCorePaths.GetRoot(), Is.EqualTo(given));
+            Assert.That(RetroCorePaths.GetMachineHome("Sun3"), Is.EqualTo(Path.Combine(given, "Machines", "Sun3")));
+            Assert.That(File.Exists(Path.Combine(given, AppFolders.PointerName)), Is.False);
+            Assert.That(Directory.Exists(Path.Combine(_homeRoot, "RetroCore")), Is.False, "the test's stand-in user folder was not touched");
+        }
+
+        /// <summary>
+        /// A variable that is not set, empty or blank opens nothing: the program then goes on to
+        /// the pointer file and the fixed folder.
+        /// </summary>
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("   ")]
+        public void HomeFromTheVariable_NotSetOrEmpty_OpensNothing(string? value)
+        {
+            Assert.That(RetroCoreHome.OpenFromVariableForThisProcess(value), Is.Null);
+            Assert.That(RetroCoreHome.Current, Is.Null);
+            Assert.That(RetroCorePaths.HasGivenFolders, Is.False);
+        }
+
+        /// <summary>
+        /// A folder the variable names that is not there is missing, nothing is made in its place,
+        /// and the text says the variable named it.
+        /// </summary>
+        [Test]
+        public void HomeFromTheVariable_NotThere_IsMissing_NothingIsMade_AndTheTextNamesTheVariable()
+        {
+            string given = Path.Combine(_temp, "not-there");
+
+            RetroCoreHome? home = RetroCoreHome.OpenFromVariableForThisProcess(given);
+
+            Assert.That(home, Is.Not.Null);
+            Assert.That(home!.IsMissing, Is.True);
+            Assert.That(Directory.Exists(given), Is.False);
+            Assert.That(home.MissingMessage(), Does.Contain(given).And.Contain("RETROCORE_HOME").And.Contain("Nothing is made"));
+            Assert.That(home.MissingMessage(), Does.Not.Contain("data-root.json"), "no pointer file is in play");
+        }
+
+        /// <summary>
+        /// A value that is not a full path is refused with a text that names the variable.
+        /// </summary>
+        [Test]
+        public void HomeFromTheVariable_NotAFullPath_IsRefused()
+        {
+            InvalidOperationException? ex = Assert.Throws<InvalidOperationException>(
+                () => RetroCoreHome.OpenFromVariableForThisProcess("relative-folder"));
+
+            Assert.That(ex!.Message, Does.Contain("RETROCORE_HOME"));
+            Assert.That(RetroCoreHome.Current, Is.Null);
+        }
+
+        /// <summary>
+        /// The storage text (the <c>storage</c> command, Settings > Storage) says the variable is
+        /// in force: on the data folder's line and on the pointer file's line.
+        /// </summary>
+        [Test]
+        public void StorageCommand_SaysTheVariableIsInForce()
+        {
+            string given = Path.Combine(_temp, "from-variable");
+            Directory.CreateDirectory(given);
+            RetroCoreHome home = RetroCoreHome.OpenFromVariableForThisProcess(given)!;
+            Sink sink = new Sink();
+            CliBootstrapResult boot = Boot(sink);
+
+            boot.Dispatcher.InvokeText("storage", boot.Context);
+
+            string all = string.Join("\n", sink.Lines);
+            Assert.That(all, Does.Contain("Data folder: " + given + " (named by the environment variable RETROCORE_HOME, for this run only"));
+            Assert.That(all, Does.Contain("Pointer file (names the data folder): not used in this run: the environment variable RETROCORE_HOME names the data folder"));
+            Assert.That(home.DescribePointer(), Does.Contain("RETROCORE_HOME"));
+        }
+
+        /// <summary>
+        /// A folder given with --home says so in the same places, and does not name the variable.
+        /// </summary>
+        [Test]
+        public void StorageText_ForAHomeGivenOnTheCommandLine_SaysSo()
+        {
+            string given = Path.Combine(_temp, "data");
+            Directory.CreateDirectory(given);
+
+            RetroCoreHome home = RetroCoreHome.OpenGivenForThisProcess(given);
+
+            Assert.That(home.IsFromVariable, Is.False);
+            Assert.That(home.IsGivenForRun, Is.True);
+            Assert.That(home.Describe(), Does.Contain("--home").And.Not.Contain("RETROCORE_HOME"));
+            Assert.That(home.DescribePointer(), Does.Contain("not used in this run").And.Contain("--home"));
+        }
+
+        /// <summary>
+        /// A data root named for this run only cannot be moved or changed from inside the program
+        /// (that would write the user's pointer file): each way says so in words, and none throws.
+        /// </summary>
+        [Test]
+        public void HomeFromTheVariable_CannotBeMovedOrChanged_AndSaysWhy()
+        {
+            string given = Path.Combine(_temp, "from-variable");
+            Directory.CreateDirectory(given);
+            RetroCoreHome home = RetroCoreHome.OpenFromVariableForThisProcess(given)!;
+            Sink sink = new Sink();
+            CliBootstrapResult boot = Boot(sink);
+            string target = Path.Combine(_temp, "D", "RetroCore");
+
+            Assert.That(home.MoveHome(target, out string message), Is.False);
+            Assert.That(message, Does.Contain("RETROCORE_HOME").And.Contain("cannot be moved"));
+            Assert.That(home.PickHome(Path.Combine(_temp, "other")), Does.Contain("RETROCORE_HOME").And.Contain("cannot be changed"));
+            boot.Dispatcher.InvokeText("storage.home default", boot.Context);
+            boot.Dispatcher.InvokeText("storage.move \"" + target + "\"", boot.Context);
+
+            string errors = string.Join("\n", sink.Errors);
+            Assert.That(errors, Does.Contain("storage.home").And.Contain("cannot be changed"));
+            Assert.That(errors, Does.Contain("storage.move").And.Contain("cannot be moved"));
+            Assert.That(home.Home, Is.EqualTo(given));
+            Assert.That(Directory.Exists(target), Is.False);
+            Assert.That(RetroCorePaths.GetRoot(), Is.EqualTo(given));
+        }
+
+        /// <summary>
+        /// The programs' own entry (<see cref="RetroCoreHome.OpenForThisProcess"/>) reads the
+        /// variable: with it set, the folder it names is opened and the user's folders are not.
+        /// </summary>
+        /// <remarks>
+        /// Sets RETROCORE_HOME for this test process and puts it back; the fixture runs alone.
+        /// </remarks>
+        [Test]
+        public void OpenForThisProcess_WithTheVariableSet_OpensTheFolderItNames()
+        {
+            string given = Path.Combine(_temp, "from-variable");
+            Directory.CreateDirectory(given);
+            string? saved = Environment.GetEnvironmentVariable(RetroCorePaths.HomeEnvironmentVariable);
+            try
+            {
+                Environment.SetEnvironmentVariable(RetroCorePaths.HomeEnvironmentVariable, given);
+
+                RetroCoreHome home = RetroCoreHome.OpenForThisProcess();
+
+                Assert.That(home.Home, Is.EqualTo(given));
+                Assert.That(home.IsFromVariable, Is.True);
+                Assert.That(RetroCorePaths.GetRoot(), Is.EqualTo(given));
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(RetroCorePaths.HomeEnvironmentVariable, saved);
+            }
+        }
+
+        // ── The rule in RetroCorePaths and RetroFrame's AppFolders agree ──────
+
+        // Code that never opens a home (the tests of every package) finds the user's data folder
+        // with RetroCorePaths.ResolveUserDataRoot, which has no RetroFrame in it and reads the
+        // pointer file itself. These hold it against RetroFrame, which the programs use.
+
+        /// <summary>
+        /// On this machine: the fixed folder and the pointer file's path are the same ones
+        /// RetroFrame's <c>AppFolders.For("RetroCore")</c> uses.
+        /// </summary>
+        [Test]
+        public void RetroCorePaths_FixedFolderAndPointerFile_AreTheOnesRetroFrameUses()
+        {
+            // AppFolders.For reads the user's pointer file; it makes nothing on disk.
+            AppFolders real = AppFolders.For(RetroCoreHome.AppName);
+
+            Assert.That(RetroCorePaths.FixedFolderName, Is.EqualTo(RetroCoreHome.AppName));
+            Assert.That(RetroCorePaths.PointerFileName, Is.EqualTo(AppFolders.PointerName));
+            Assert.That(RetroCorePaths.GetFixedFolder(), Is.EqualTo(real.DefaultHome));
+            Assert.That(Path.Combine(RetroCorePaths.GetFixedFolder(), RetroCorePaths.PointerFileName), Is.EqualTo(real.Pointer));
+        }
+
+        /// <summary>
+        /// On this machine, with the variable not set: the data root the rule gives is the one
+        /// RetroFrame gives for the real user.
+        /// </summary>
+        /// <remarks>
+        /// Clears RETROCORE_HOME for this test process while it asks, and puts it back.
+        /// </remarks>
+        [Test]
+        public void RetroCorePaths_UserDataRoot_IsTheOneRetroFrameGives_OnThisMachine()
+        {
+            AppFolders real = AppFolders.For(RetroCoreHome.AppName);
+            string? saved = Environment.GetEnvironmentVariable(RetroCorePaths.HomeEnvironmentVariable);
+            try
+            {
+                Environment.SetEnvironmentVariable(RetroCorePaths.HomeEnvironmentVariable, null);
+
+                Assert.That(RetroCorePaths.ResolveUserDataRoot(), Is.EqualTo(real.Home));
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(RetroCorePaths.HomeEnvironmentVariable, saved);
+            }
+        }
+
+        /// <summary>
+        /// Over the same temporary user folder: with no pointer file both give the fixed folder,
+        /// and after RetroFrame itself wrote the pointer file (the data root was moved) both give
+        /// the folder it names. So the file RetroFrame writes is the file the rule reads.
+        /// </summary>
+        [Test]
+        public void RetroCorePaths_UserDataRoot_FollowsThePointerFileRetroFrameWrites()
+        {
+            AppFolders folders = new AppFolders("RetroCore", _homeRoot, _localRoot, null, _ => long.MaxValue);
+            Assert.That(RetroCorePaths.ResolveUserDataRoot(_homeRoot, null), Is.EqualTo(folders.Home), "no pointer file: the fixed folder");
+            Assert.That(folders.Home, Is.EqualTo(Path.Combine(_homeRoot, "RetroCore")));
+
+            string moved = Path.Combine(_temp, "D", "RetroCore");
+            Directory.CreateDirectory(moved);
+            Assert.That(folders.UseHome(moved), Is.Null);
+
+            Assert.That(File.Exists(folders.Pointer), Is.True, "RetroFrame wrote the pointer file");
+            Assert.That(RetroCorePaths.ResolveUserDataRoot(_homeRoot, null), Is.EqualTo(moved));
+            Assert.That(RetroCorePaths.ResolveUserDataRoot(_homeRoot, null), Is.EqualTo(folders.Home));
+            Assert.That(RetroCorePaths.ResolveUserDataRoot(_homeRoot, Path.Combine(_temp, "from-variable")),
+                Is.EqualTo(Path.Combine(_temp, "from-variable")), "the variable still wins");
+        }
+
         // ── First start: the existing Documents\RetroCore is taken over ──────
 
         [Test]

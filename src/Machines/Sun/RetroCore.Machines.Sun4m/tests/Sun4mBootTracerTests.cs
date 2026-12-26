@@ -20,7 +20,7 @@ namespace RetroCore.Machines.Sun4m.Tests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// PROM source: see <c>src/docs/rom-archive-references.md</c>
+    /// PROM source: the ROM sources list (kept outside this repository)
     /// — the SPARC32 OpenBIOS image is the file <c>openbios-sparc32</c>.
     /// Drop the file anywhere on a host-supplied roms-root then run with
     /// <c>SUN4M_ROMS_ROOT</c> set to the parent of <c>Roms/</c>.
@@ -52,8 +52,8 @@ namespace RetroCore.Machines.Sun4m.Tests
         {
             string? env = Environment.GetEnvironmentVariable("SUN4M_ROMS_ROOT");
             if (!string.IsNullOrEmpty(env)) return env;
-            string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-            return Path.Combine(docs, "RetroCore", "Machines", "Sun4m");
+            string dataRoot = RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot();
+            return Path.Combine(dataRoot, "Machines", "Sun4m");
         }
 
         [Test]
@@ -67,7 +67,7 @@ namespace RetroCore.Machines.Sun4m.Tests
                     $"OpenBIOS not in expected layout. Expected one of: " +
                     $"{romsSubdir}\\ss5.bin / openbios-sparc32. " +
                     "Set SUN4M_ROMS_ROOT or drop the image into the MyDocuments path. " +
-                    "Get the openbios-sparc32 image (see rom-archive-references.md).");
+                    "Get the openbios-sparc32 image (docs/Adding_ROM_Files.md says where ROM files go).");
                 return;
             }
 

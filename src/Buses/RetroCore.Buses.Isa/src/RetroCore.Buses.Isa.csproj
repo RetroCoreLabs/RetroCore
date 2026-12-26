@@ -5,7 +5,6 @@
     <Description>The PC's ISA bus for the RetroCore emulation framework: plug-in cards with jumpers, numbered 8-bit and 16-bit slots, the resources a card claims (ports, memory, interrupts, DMA), a check that warns when two cards clash, and a catalogue that finds every card by its attribute.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;isa;pc;pc-at;bus;expansion-card;jumper;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Buses.Isa</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RetroCore.Buses.Isa.Tests" />

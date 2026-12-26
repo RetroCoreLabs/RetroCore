@@ -35,6 +35,16 @@ public sealed class Sun3ChipBrowserTests
         typeof(Sun3Machine),
     };
 
+    /// <summary>
+    /// The machine holds no PROM bytes of its own: fails the tests of this fixture with the
+    /// standard text (which file, which folders were searched) when the boot PROM is not installed.
+    /// </summary>
+    [OneTimeSetUp]
+    public void RequireRoms()
+    {
+        RetroCore.Testing.TestRoms.Require(typeof(Sun3Machine));
+    }
+
     // Every chip on the Sun-3 bus that carries a [Chip] Name, with the
     // number of chip.ports rows its register map gives (0 = no flat map,
     // so chip.ports prints "declares no register map" and no table).

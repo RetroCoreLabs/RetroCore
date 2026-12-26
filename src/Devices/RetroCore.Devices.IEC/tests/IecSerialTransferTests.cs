@@ -70,6 +70,49 @@ namespace RetroCore.Devices.IEC.Tests
         }
 
         /// <summary>
+        /// A program may close a file before its end. The drive is then holding CLK for the next byte
+        /// and must let go of it when ATN arrives, or the computer waits for ever.
+        /// </summary>
+        [Test]
+        public void ClosingAFileEarly_LetsGoOfClock()
+        {
+            string folder = MakeFolderWithFile("DEMO.PRG", new byte[] { 0x01, 0x08, 0xAA, 0xBB });
+            try
+            {
+                IECBus bus = new IECBus();
+                IecController controller = new IecController();
+                bus.AddDevice(controller);
+                IECDiskDrive drive = new IECDiskDrive(8);
+                bus.AddDevice(drive);
+                IecSerialController host = new IecSerialController(bus, controller);
+                drive.Mount(folder);
+
+                host.Open(8, 2, "DEMO");
+                host.Talk(8);
+                host.SendCommand(0x62);
+                controller.SetDataOut(true);
+                host.AtnRelease();
+                controller.SetClockOut(false);
+
+                // Ready for a byte: the drive answers by pulling CLK, and is stopped right there.
+                for (int i = 0; i < 1000 && !controller.ClockIn; i++) bus.Clock();
+                for (int i = 0; i < 1000 && controller.ClockIn; i++) bus.Clock();
+                controller.SetDataOut(false);
+                for (int i = 0; i < 1000 && !controller.ClockIn; i++) bus.Clock();
+                Assert.That(controller.ClockIn, Is.True, "the drive has started on a byte");
+
+                controller.SetAtn(true);
+                bus.Clock();
+                Assert.That(controller.ClockIn, Is.False, "CLK is free after ATN");
+                Assert.That(controller.DataIn, Is.True, "the drive answers ATN on DATA");
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        /// <summary>
         /// LOAD"$",8 over the wire: the directory program is sent back byte-for-byte
         /// (matching what the drive builds).
         /// </summary>

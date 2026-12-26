@@ -26,6 +26,17 @@ namespace RetroCore.Machines.Accp.Tests
     public sealed class Nd5000RealControlStoreTests
     {
         /// <summary>
+        /// The machine holds no firmware bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when the EPROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(AccpMachine));
+        }
+
+        /// <summary>
         /// Adapts the ND-5000's control store to the ACCP's sink interface.
         /// <para>
         /// This is the whole reason <see cref="IControlStoreSink"/> exists as an interface: the

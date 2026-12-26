@@ -5,7 +5,6 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-using RetroCore.Machines.Accp.Rom;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.Accp.Tests
@@ -17,7 +16,7 @@ namespace RetroCore.Machines.Accp.Tests
     /// <para><b>Why this exists</b></para>
     /// The command table in
     /// <c>NDInsight\SINTRAN\ND5000\ACCP-OCTOBUS-COMMAND-TABLE-2026-08-02.md</c> is a document, and
-    /// documents drift. These tests re-extract the dispatcher from <see cref="AccpRom.Octo"/> at
+    /// documents drift. These tests re-extract the dispatcher from the installed EPROM image (<see cref="AccpTestRoms.Octo"/>) at
     /// run time and compare it against the table, so a drift fails a build instead of misleading a
     /// reader.
     /// <para><b>What the firmware dispatcher looks like</b></para>
@@ -81,7 +80,7 @@ namespace RetroCore.Machines.Accp.Tests
         /// </returns>
         private static int ExtractArms(byte[] codes, int[] addresses)
         {
-            byte[] rom = AccpRom.Octo;
+            byte[] rom = AccpTestRoms.Octo;
             int found = 0;
             for (int addr = DispatcherStart; addr < DispatcherEnd; addr++)
             {
@@ -206,7 +205,7 @@ namespace RetroCore.Machines.Accp.Tests
         [Test]
         public void AconCommand08_IsIssuedByTheFirmware_ThoughUndocumented()
         {
-            byte[] rom = AccpRom.Octo;
+            byte[] rom = AccpTestRoms.Octo;
 
             // move.w #0x0008,(0x00220000).l  =  33 FC 00 08 00 22 00 00
             int sites = 0;
@@ -239,7 +238,7 @@ namespace RetroCore.Machines.Accp.Tests
         [Test]
         public void DisKick_IssuesMaskAibf_MakingTheEnKickPairSymmetric()
         {
-            byte[] rom = AccpRom.Octo;
+            byte[] rom = AccpTestRoms.Octo;
 
             // move.w #0x0007,(0x00220000).l at 0x6540, inside the DISKICK arm (0x6534-0x6562).
             const int DisKickMaskSite = 0x6540;

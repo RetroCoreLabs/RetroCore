@@ -36,6 +36,17 @@ namespace RetroCore.Machines.Accp.Tests
     [TestFixture]
     public sealed class AccpNd500MonStartupHandshakeTests
     {
+        /// <summary>
+        /// The machine holds no firmware bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when the EPROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(AccpMachine));
+        }
+
         /// <summary>"Microprogram running" flag (MRUN shadow) in ACCP RAM.</summary>
         private const uint MicroprogramRunning = 0x001143AC;
 

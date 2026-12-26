@@ -23,17 +23,10 @@ namespace RetroCore.Machines.C128.Tests
         [Test]
         public void Z80FirstBoot_HandsOffToM8502_AndReachesBasic()
         {
-            C128Machine? c128 = C128TestSupport.BuildBootMachine();
-            if (c128 == null)
-            {
-                Assert.Ignore("C128 ROMs not present — skipping the Z80-first boot diagnostic.");
-                return;
-            }
-            if (!c128.Z80BiosAvailable)
-            {
-                Assert.Ignore("Z80 BIOS (z80bios.bin) not present — skipping the Z80-first boot diagnostic.");
-                return;
-            }
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
+            // BuildBootMachine fails the test when the Z80 BIOS (z80bios.bin) is not installed,
+            // so the machine must have it here.
+            Assert.That(c128.Z80BiosAvailable, Is.True, "the machine must have loaded the installed Z80 BIOS");
 
             c128.Z80FirstBoot = true;
             c128.Reset();

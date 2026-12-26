@@ -253,7 +253,10 @@ namespace RetroCore.Desktop.Tests.Avalonia
         [AvaloniaTest]
         public void F11_GoesToAMachineThatClaimsIt_AndCtrlAltEnterStillTogglesFullScreen()
         {
-            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("full-screen-f11-claimed");
+            // The Sun-3 holds no PROM bytes of its own, so its PROM file is copied from the user's
+            // data folder into the temporary one (the test fails with the standard text when it is
+            // not installed); without it the host shows its missing-ROM notice, not a running Sun.
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.CreateWithRoms("full-screen-f11-claimed", typeof(RetroCore.Machines.Sun3.Sun3Machine));
             MainWindow window = ShowWindow();
             bool closed = false;
             window.Closed += (_, _) => closed = true;

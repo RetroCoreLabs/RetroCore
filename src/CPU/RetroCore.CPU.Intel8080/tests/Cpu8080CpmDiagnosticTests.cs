@@ -21,6 +21,8 @@ namespace RetroCore.CPU.Intel8080.Tests
     /// <item><description><b>CPUTEST.COM</b> — SuperSoft Associates' extensive diagnostic, prints "CPU TESTS OK" on success.</description></item>
     /// <item><description><b>8080EXM.COM</b> — Ian Bartholomew's full instruction exerciser. ≈30+ seconds. The 8080 equivalent of zexall.</description></item>
     /// </list>
+    /// The four files are not kept in the source code: each test reads its file from
+    /// <c>&lt;data folder&gt;/TestData/CpmPrograms</c> and fails when it is not there.
     /// All four run as standard CP/M <c>.COM</c> programs loaded at <c>$0100</c>.
     /// A tiny BDOS shim at <c>$0005</c> intercepts function 2 (print char in E)
     /// and function 9 (print $-terminated string at DE) — enough to capture all
@@ -51,6 +53,12 @@ namespace RetroCore.CPU.Intel8080.Tests
         // need ~hundreds of millions; this cap is generous (1G) so the slowest
         // finishes.
         private const long MaxInstructions = 1_000_000_000L;
+
+        /// <summary>
+        /// The folder of the CP/M test programs under <c>TestData</c> in the data folder
+        /// (<c>&lt;data folder&gt;/TestData/CpmPrograms</c>). The Z80 and CPM80 tests use the same one.
+        /// </summary>
+        private const string CpmProgramsArea = "CpmPrograms";
 
         [Test]
         [Category("Quick")]
@@ -94,15 +102,10 @@ namespace RetroCore.CPU.Intel8080.Tests
 
         private static string RunDiagnostic(string comFileName)
         {
-            string testDir = TestContext.CurrentContext.TestDirectory;
-            string path = Path.Combine(testDir, "CpmDiagnostics", comFileName);
-            if (!File.Exists(path))
-            {
-                Assert.Ignore("Diagnostic ROM not present in test output: " + path);
-                return string.Empty;
-            }
-
-            byte[] com = File.ReadAllBytes(path);
+            // The diagnostic programs are other people's work and are not kept in the source
+            // code. They are read from <data folder>/TestData/CpmPrograms; a missing file fails
+            // the test with a text that names that folder and the file.
+            byte[] com = RetroCore.Testing.TestDataFiles.Bytes(CpmProgramsArea, comFileName);
 
             Generic8080Machine machine = new Generic8080Machine();
             byte[] memory = machine.Ram.Memory;

@@ -11,6 +11,7 @@ using System.IO;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Paths;
 using RetroCore.Machines.Base;
+using RetroCore.Testing;
 
 using NUnit.Framework;
 
@@ -28,24 +29,15 @@ namespace RetroCore.Machines.C128.Tests
     /// </summary>
     /// <remarks>
     /// The production path resolves ROMs from <c>&lt;RetroCorePaths root&gt;\Machines\C128\ROMs</c>.
-    /// These tests give RetroCorePaths a temp media root (<c>RetroCorePaths.UseFoldersUntilDisposed</c>) staged with the repo's own
-    /// C128 ROMs, so they are deterministic and CI-safe (the repo always carries the images).
-    /// If the repo ROMs cannot be located the boot test is Ignored rather than failing.
+    /// These tests give RetroCorePaths a temp media root (<c>RetroCorePaths.UseFoldersUntilDisposed</c>) staged with the
+    /// C128 ROMs installed in the user's own data folder (copied by the ROM helper for tests,
+    /// <c>TestRoms.CopyInto</c>; the repository holds no ROM images).
+    /// If a required ROM is not installed the boot test FAILS with the helper's text, which
+    /// names the slot, the files wanted and the folder searched.
     /// </remarks>
     [TestFixture]
     public sealed class C128RealBootTests
     {
-        // The six ROM images the C128 [MachineRom] slots name, with the exact filenames the
-        // production resolver expects. All live in the repo under Emulated.Machines\ROMS\C128Roms.
-        private static readonly string[] s_romFiles =
-        {
-            "basic-4000-lo-part.bin",
-            "basic-8000-hi-part.bin",
-            "kernal.bin",
-            "characters.bin",
-            "c128_c64part.kernal.bin",
-            "z80bios.bin",
-        };
 
         /// <summary>
         /// The real app path: parameterless ctor → RomManager resolves the ROMs from the media
@@ -55,17 +47,14 @@ namespace RetroCore.Machines.C128.Tests
         [Test]
         public void ParameterlessCtor_ResolvesRomsFromMediaRoot_Boots_PcNonZero_AndRenders()
         {
-            string? repoRoms = FindRepoRomDir();
-            if (repoRoms == null)
-            {
-                Assert.Ignore("Repo C128 ROMs (Emulated.Machines/ROMS/C128Roms/kernal.bin) not found — skipping the real-boot test.");
-                return;
-            }
-
-            string tempRoot = StageMediaRoot(repoRoms);
-            RetroCorePaths.FoldersScope previousRoot = RetroCorePaths.UseFoldersUntilDisposed(tempRoot, tempRoot);
+            string tempRoot = Path.Combine(Path.GetTempPath(), "rc-c128-boot-" + Guid.NewGuid().ToString("N"));
+            RetroCorePaths.FoldersScope? previousRoot = null;
             try
             {
+                // Stage <temp>\Machines\C128\ROMs with every C128 ROM installed in the user's own
+                // data folder. A missing required ROM fails the test here.
+                TestRoms.CopyInto(tempRoot, typeof(C128Machine));
+                previousRoot = RetroCorePaths.UseFoldersUntilDisposed(tempRoot, tempRoot);
 
                 // Build EXACTLY as machine.create does: the parameterless ctor, which runs the
                 // RomManager media-root resolution these tests are here to cover.
@@ -91,7 +80,7 @@ namespace RetroCore.Machines.C128.Tests
             }
             finally
             {
-                previousRoot.Dispose();
+                previousRoot?.Dispose();
                 TryDelete(tempRoot);
             }
         }
@@ -156,42 +145,6 @@ namespace RetroCore.Machines.C128.Tests
         }
 
         // ── helpers ──
-
-        /// <summary>Walks up from the test bin dir to the repo's C128 ROM folder, or null if absent.</summary>
-        /// <returns>The absolute path of <c>Emulated.Machines\ROMS\C128Roms</c>, or <c>null</c>.</returns>
-        private static string? FindRepoRomDir()
-        {
-            string? dir = TestContext.CurrentContext.TestDirectory;
-            while (dir != null)
-            {
-                string candidate = Path.Combine(dir, "Emulated.Machines", "ROMS", "C128Roms");
-                if (File.Exists(Path.Combine(candidate, "kernal.bin")))
-                {
-                    return candidate;
-                }
-                dir = Directory.GetParent(dir)?.FullName;
-            }
-            return null;
-        }
-
-        /// <summary>Stages a temp media root <c>&lt;temp&gt;\Machines\C128\ROMs</c> with the repo ROMs copied in.</summary>
-        /// <param name="repoRoms">The repo ROM source folder.</param>
-        /// <returns>The temp media root to give RetroCorePaths.</returns>
-        private static string StageMediaRoot(string repoRoms)
-        {
-            string tempRoot = Path.Combine(Path.GetTempPath(), "rc-c128-boot-" + Guid.NewGuid().ToString("N"));
-            string romsDst = Path.Combine(tempRoot, "Machines", "C128", "ROMs");
-            Directory.CreateDirectory(romsDst);
-            for (int i = 0; i < s_romFiles.Length; i++)
-            {
-                string source = Path.Combine(repoRoms, s_romFiles[i]);
-                if (File.Exists(source))
-                {
-                    File.Copy(source, Path.Combine(romsDst, s_romFiles[i]), overwrite: true);
-                }
-            }
-            return tempRoot;
-        }
 
         /// <summary>Counts pixels whose RGB is non-zero in a display chip's rendered framebuffer.</summary>
         /// <param name="display">The display chip to sample.</param>

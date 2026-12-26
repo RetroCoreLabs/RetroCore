@@ -37,6 +37,15 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <summary>Vertical border flip-flop.</summary>
         public bool vert;
 
+        /// <summary>
+        /// True once the bottom comparison line was seen. It sets <see cref="vert"/> at the next
+        /// start of a line or left comparison, whichever comes first.
+        /// </summary>
+        public bool vert_pending;
+
+        /// <summary>Main flip-flop as it was for the last dot drawn.</summary>
+        private bool _main_drawn;
+
         /// <summary>Border colour as palette index (for external inspection).</summary>
         public byte bc_index;
 
@@ -48,6 +57,8 @@ namespace RetroCore.Chips.MOS.Video.VICII
         {
             main = false;
             vert = false;
+            vert_pending = false;
+            _main_drawn = false;
         }
 
         /// <summary>
@@ -91,23 +102,35 @@ namespace RetroCore.Chips.MOS.Video.VICII
         }
 
         /// <summary>
-        /// Cycle-63 check: set the vertical flip-flop at the bottom comparison
-        /// line, clear it at the top comparison line if DEN is set.
+        /// Compares the raster line with the top and bottom lines. The comparison is made in every
+        /// cycle: opening the vertical border works at once, closing it waits for
+        /// <see cref="End"/> or <see cref="Left"/>.
+        /// </summary>
+        /// <param name="v_count">Current raster line.</param>
+        /// <param name="ctrl_1">Control register 1 ($D011).</param>
+        public void CompareLine(ushort v_count, byte ctrl_1)
+        {
+            if (v_count == bottom)
+            {
+                vert_pending = true;
+            }
+            else if ((v_count == top) && ((ctrl_1 & VicConstants.CTRL1_DEN) != 0))
+            {
+                vert = false;
+                vert_pending = false;
+            }
+        }
+
+        /// <summary>
+        /// The check between two lines: set the vertical flip-flop at the bottom comparison
+        /// line, clear it at the top comparison line if DEN is set ("vic-ii.txt" 3.9 rules 2, 3).
         /// </summary>
         /// <param name="v_count">Current raster line.</param>
         /// <param name="ctrl_1">Control register 1 ($D011).</param>
         public void End(ushort v_count, byte ctrl_1)
         {
-            // 2. If the Y coordinate reaches the bottom comparison value in cycle 63, the vertical border flip flop is set.
-            if (v_count == bottom)
-            {
-                vert = true;
-            }
-            // 3. If the Y coordinate reaches the top comparison value in cycle 63 and the DEN bit in register $d011 is set, the vertical border flip flop is reset.
-            else if ((v_count == top) && ((ctrl_1 & VicConstants.CTRL1_DEN) != 0))
-            {
-                vert = false;
-            }
+            CompareLine(v_count, ctrl_1);
+            vert = vert_pending;
         }
 
         /// <summary>
@@ -135,22 +158,31 @@ namespace RetroCore.Chips.MOS.Video.VICII
         {
             if (hpos == left)
             {
-                // 4. If the X coordinate reaches the left comparison value and the Y coordinate reaches the bottom one, the vertical border flip flop is set.
-                if (v_count == bottom)
-                {
-                    vert = true;
-                }
-                // 5. If the X coordinate reaches the left comparison value and the Y coordinate reaches the top one and the DEN bit in register $d011 is set, the vertical border flip flop is reset.
-                else if ((v_count == top) && ((ctrl_1 & VicConstants.CTRL1_DEN) != 0))
-                {
-                    vert = false;
-                }
+                // 4. and 5. If the X coordinate reaches the left comparison value, the vertical border flip flop is set in the bottom line and reset in the top line when DEN is set.
+                End(v_count, ctrl_1);
                 // 6. If the X coordinate reaches the left comparison value and the vertical border flip flop is not set, the main flip flop is reset.
                 if (!vert)
                 {
                     main = false;
                 }
             }
+        }
+
+        /// <summary>
+        /// Tells which of the 8 dots of a cycle the border covers. With 40 columns the main
+        /// flip-flop changes between two cycles, with 38 columns one dot earlier, before dot 7.
+        /// </summary>
+        /// <param name="ctrl_2">Control register 2 ($D016).</param>
+        /// <returns>One bit per dot, bit 0 for the first; 1 is border.</returns>
+        public byte CoveredDots(byte ctrl_2)
+        {
+            bool before = _main_drawn;
+            _main_drawn = main;
+            if ((ctrl_2 & VicConstants.CTRL2_CSEL) != 0)
+            {
+                return (byte)(before ? 0xFF : 0x00);
+            }
+            return (byte)((before ? 0x7F : 0x00) | (main ? 0x80 : 0x00));
         }
     }
 }

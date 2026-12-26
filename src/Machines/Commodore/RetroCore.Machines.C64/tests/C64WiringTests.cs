@@ -9,6 +9,7 @@ using System;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.C64;
+using RetroCore.Testing;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.C64.Tests
@@ -92,17 +93,16 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void Parameterless_Ctor_AutoLoadsRoms_AndBoots()
         {
+            // If the home-folder ROMs aren't installed on this host the test FAILS here, with
+            // the ROM helper's text naming the slot, the files wanted and the folder searched.
+            TestRoms.Require(typeof(C64Machine));
             C64Machine c64 = new C64Machine();
 
             // Placeholder (no-ROM) machines leave the KERNAL reset vector at $0000;
-            // a real KERNAL points it at the cold-start entry ($FCE2). If the
-            // home-folder ROMs aren't installed on this host, skip rather than fail.
+            // a real KERNAL points it at the cold-start entry ($FCE2).
             ushort resetVector = (ushort)(c64.Peek(0xFFFC) | (c64.Peek(0xFFFD) << 8));
-            if (resetVector == 0x0000)
-            {
-                Assert.Ignore("C64 ROMs not installed in the machine-home folder — auto-load boot test skipped.");
-                return;
-            }
+            Assert.That(resetVector, Is.Not.EqualTo(0x0000),
+                "the parameterless ctor should have loaded the installed KERNAL, not a placeholder");
 
             // Screen codes for "COMMODORE" — proves the KERNAL printed the banner.
             byte[] commodore = { 3, 15, 13, 13, 15, 4, 15, 18, 5 };

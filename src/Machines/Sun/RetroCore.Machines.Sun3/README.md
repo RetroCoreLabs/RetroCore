@@ -354,20 +354,18 @@ behaviour.
 ## Boot PROM
 
 Every Sun-3 model boots the same PROM file, `sun3_60_v3.0.1.bin` (the Sun-3/60 PROM, version
-3.0.1), read from the `Sun3/ROMs` folder under the RetroCore machines folder. No checksum is
-checked. A copy is in the repository inside `test-fixtures/sun3-media.zip` for the tests (and in
-the old machine's `Emulated.Machines/Sun/Sun3/ROMChips/`); a real launch needs the user's copy.
+3.0.1). **It is not in the package or the repository.** The user puts a file they own in
+`<data folder>/Machines/Sun3/ROMs`; the machine finds it through its one required ROM slot,
+`prom`, which checks the size and MD5 below. With the file missing or wrong the PROM is empty,
+the slot is reported in the machine's ROM report, and the host shows which file to put where
+instead of a running machine. The tests read the same file through the ROM lookup, and fail
+with a text that names the file and the folders searched when it is not installed.
 
 - Size 65,536 bytes, MD5 `28597f8a7f59b44395a398e152203505`, SHA-1
-  `6e48414ce2139282e69f57612b20f7d5c475e74c` (the user's file, measured 2026-11-16; the copy in
-  the zip has the same MD5).
-- Where it came from: the Sun-3 archive at sun3arc.org, <https://www.sun3arc.org/ROMs/3_60/>,
-  which lists `sun3_60_v3.0.1.gz`; `src/docs/rom-archive-references.md` records the
-  same SHA-1.
+  `6e48414ce2139282e69f57612b20f7d5c475e74c`.
 - Licence: not known (Sun's copyright).
 
-The folder also holds about two dozen other Sun-3 PROMs from the same archive (3/50, 3/60,
-3/80, 3/110, 3/160, 3/260, 3/E); no code reads them today. The ID PROM is not a file:
+No code reads any other Sun-3 PROM (3/50, 3/80, 3/110, 3/160, 3/260, 3/E) today. The ID PROM is not a file:
 `Sun3IdpromChip` builds it in code.
 
 ## Regression gate

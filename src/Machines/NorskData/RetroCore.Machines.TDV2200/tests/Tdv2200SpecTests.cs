@@ -67,7 +67,7 @@ namespace RetroCore.Machines.TDV2200.Tests
             }
             Tdv2200SpecGenerator.HeaderWriter header = MakeHeader(setupA, setupB, menuRows, commit, dirty);
 
-            Tdv4580Keyboard keyboard = new Tdv4580Keyboard(Tdv2200Roms.Keyboard965313);
+            Tdv4580Keyboard keyboard = new Tdv4580Keyboard(Tdv2200TestRoms.Keyboard965313);
             List<Tdv2200SpecGenerator.KeyCase> keyCases = Tdv2200SpecGenerator.BuildKeyCases(keyboard);
             Tdv2200SpecGenerator.MeasureKeyCases(keyCases, setupA, setupB, s_scratch, parallel);
             TestContext.Out.WriteLine("key cases " + keyCases.Count + " at " + clock.Elapsed);
@@ -127,7 +127,7 @@ namespace RetroCore.Machines.TDV2200.Tests
             byte[] setupB = Tdv2200SpecGenerator.MakeStateBSetup(Path.Combine(s_scratch, "menu"), out string[] menuRows);
             string commit = Tdv2200SpecGenerator.RetroCoreCommit(PackageFolder(), out bool dirty);
             Tdv2200SpecGenerator.HeaderWriter header = MakeHeader(setupA, setupB, menuRows, commit, dirty);
-            Tdv4580Keyboard keyboard = new Tdv4580Keyboard(Tdv2200Roms.Keyboard965313);
+            Tdv4580Keyboard keyboard = new Tdv4580Keyboard(Tdv2200TestRoms.Keyboard965313);
             Tdv2200SpecOutputs.WritePcKeymap(Path.Combine(OutputFolder, "pc-keymap.json"), keyboard, header, out int conflicts);
             Tdv2200SpecOutputs.WriteSpecMarkdown(OutputFolder);
             TestContext.Out.WriteLine("state B " + Tdv2200SpecGenerator.Hex(setupB) + ", conflicts decided " + conflicts);
@@ -141,7 +141,7 @@ namespace RetroCore.Machines.TDV2200.Tests
         [Test]
         public void GeneratorKeyPath_GivesWhatAKeyPressGives()
         {
-            Tdv4580Keyboard keyboard = new Tdv4580Keyboard(Tdv2200Roms.Keyboard965313);
+            Tdv4580Keyboard keyboard = new Tdv4580Keyboard(Tdv2200TestRoms.Keyboard965313);
             Span<byte> codes = stackalloc byte[2];
             int position = Tdv4580Keyboard.PositionOf("A49");
             int n = keyboard.CodesFor(position, false, false, false, codes);
@@ -224,6 +224,8 @@ namespace RetroCore.Machines.TDV2200.Tests
 
         private static TDV2200Machine PlainBoot(out IMachineConsole line)
         {
+            // No firmware bytes in the package: fail with the standard text when a ROM file is not installed.
+            RetroCore.Testing.TestRoms.Require(typeof(TDV2200Machine));
             TDV2200Machine machine = new TDV2200Machine();
             machine.NvramDirectoryOverride = Path.Combine(s_scratch, "plain");
             machine.Cpu.ClockSpeed = 0;

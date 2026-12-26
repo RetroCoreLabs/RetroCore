@@ -46,7 +46,11 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
     /// </remarks>
     public abstract class MooCycleAccuracyBase
     {
-        /// <summary>Corpus sub-folder under <c>tests/SingleStep/data/</c> — e.g. <c>"80286"</c>.</summary>
+        /// <summary>
+        /// The processor's number, which names the data set — e.g. <c>"80286"</c>. The files are
+        /// in <c>&lt;data folder&gt;/TestData/Moo80286</c> of the RetroCore data folder (see
+        /// <see cref="MooHarnessBase.RequireDataFiles"/>).
+        /// </summary>
         protected abstract string CpuFolder { get; }
 
         /// <summary>Silicon level to execute the corpus at.</summary>
@@ -76,12 +80,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
         /// </summary>
         protected void RunReport()
         {
-            string? folder = ResolveDataFolder(CpuFolder);
-            if (folder == null)
-            {
-                Assert.Ignore($"{CpuFolder} MOO corpus not found under tests/SingleStep/data/{CpuFolder}.");
-                return;
-            }
+            // Fails here, with the folder's name, when the data set is not installed.
+            string[] files = MooHarnessBase.RequireDataFiles(CpuFolder);
 
             string? filter = Environment.GetEnvironmentVariable("SSTEST_OPCODE_FILTER");
             System.Text.RegularExpressions.Regex? rx = string.IsNullOrEmpty(filter)
@@ -91,9 +91,6 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
             int maxCases = 0;
             string? mc = Environment.GetEnvironmentVariable("SSTEST_MAX_CASES");
             if (!string.IsNullOrEmpty(mc) && int.TryParse(mc, out int v)) maxCases = v;
-
-            string[] files = Directory.GetFiles(folder, "*.MOO*");
-            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
 
             MooFlatBus bus = new MooFlatBus();
             List<FileStat> stats = new List<FileStat>();
@@ -327,18 +324,6 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
             if (name.EndsWith(".MOO.gz", StringComparison.OrdinalIgnoreCase)) return name.Substring(0, name.Length - 7);
             if (name.EndsWith(".MOO", StringComparison.OrdinalIgnoreCase)) return name.Substring(0, name.Length - 4);
             return name;
-        }
-
-        private static string? ResolveDataFolder(string cpuFolder)
-        {
-            DirectoryInfo? dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null)
-            {
-                string candidate = Path.Combine(dir.FullName, "tests", "SingleStep", "data", cpuFolder);
-                if (Directory.Exists(candidate)) return candidate;
-                dir = dir.Parent;
-            }
-            return null;
         }
     }
 }

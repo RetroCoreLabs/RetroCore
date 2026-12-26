@@ -19,8 +19,9 @@ namespace RetroCore.Machines.Sun2
     // deprioritised"). It is in the catalogue so it can be started and looked at, and its name and
     // description say it does not boot.
     //
-    // [Machine] is not inherited, so the subclass declares it. The [MediaDirectory] folders are
-    // inherited, so both models share the "Sun2" folder.
+    // [Machine] and [MachineRom] are not inherited, so the subclass declares both. The
+    // [MediaDirectory] folders are inherited, so both models share the "Sun2" folder: the PROMs
+    // sit together in its ROMs folder and each model picks its own by name.
 
     /// <summary>
     /// Sun-2/50: MC68010 at 10 MHz, VMEbus desktop. Does not boot yet.
@@ -43,6 +44,14 @@ namespace RetroCore.Machines.Sun2
         XFactor = 1,
         YFactor = 1,
         Tags = new[] { "sun", "sun-2", "mc68010", "workstation", "vmebus", "sun2-50" })]
+    // The boot PROM is REQUIRED and there are no bytes of it in the code. With no good file the
+    // PROM is empty, the slot is reported missing in the ROM report, and the host tells the user
+    // which file to put where.
+    [MachineRom(PromSlot, Required = true,
+        Description = "Sun-2/50 VMEbus boot PROM, Rev Q (Sun2_vme_bootrom.bin, 32 KB).",
+        Files = new[] { VmePromFilename },
+        Sizes = new[] { 32768 },
+        Md5 = new[] { "7c3c88f21e215bb41c88abd8b70e2d9e" })]
     public sealed class Sun2Model50Machine : Sun2Machine
     {
         /// <summary>

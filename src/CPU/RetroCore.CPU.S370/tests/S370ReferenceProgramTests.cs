@@ -28,8 +28,8 @@ namespace RetroCore.CPU.S370.Tests
     {
         /// <summary>Folder holding the images.</summary>
         private static readonly string Folder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            "OneDrive", "Documents", "RetroCore", "Machines", "S370", "Downloads", "hercules-tests");
+            RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+            "Machines", "S370", "Downloads", "hercules-tests");
 
         [Test]
         public void Float_program_ends_in_the_success_wait_with_the_expected_registers()

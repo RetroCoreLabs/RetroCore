@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Paths;
@@ -1308,6 +1309,38 @@ namespace RetroCore.Devices.IEC.Lle
             return ResolveRomBytes();
         }
 
+        /// <summary>The drive's name for a message to the user.</summary>
+        public const string DriveDisplayName = "Commodore 1571 disk drive";
+
+        /// <summary>The drive's folder name under <c>&lt;RetroCore root&gt;/Drives</c>.</summary>
+        public const string DriveFolderName = DriveFolder;
+
+        /// <summary>The size of a good 1571 ROM file, in bytes (32 KB).</summary>
+        public const int RomImageSize = RomSize;
+
+        /// <summary>The ROM file names the drive accepts, in the order it tries them.</summary>
+        public static IReadOnlyList<string> RomFileNames => RomFilenames;
+
+        /// <summary>
+        /// The folder the drive's ROM is looked for in:
+        /// <c>&lt;RetroCore root&gt;/Drives/1571/ROMs</c> under the data folder in use.
+        /// </summary>
+        public static string RomFolder => Path.Combine(RetroCorePaths.GetRoot(), "Drives", DriveFolder, RomsSubfolder);
+
+        /// <summary>
+        /// Says in plain words that the drive's ROM is not installed: the drive, the file names
+        /// wanted, the size and the folder searched. For the error a caller gives when it will
+        /// not build a drive without its ROM (<c>IecDeviceFactory</c>).
+        /// </summary>
+        /// <returns>The text.</returns>
+        public static string DescribeMissingRom()
+        {
+            return "The " + DriveDisplayName + " needs its ROM and none is installed. Wanted: "
+                + string.Join(" or ", RomFilenames)
+                + " (" + RomSize.ToString(System.Globalization.CultureInfo.InvariantCulture) + " bytes) in: "
+                + RomFolder + ".";
+        }
+
         /// <summary>
         /// Resolve the genuine 1571 ROM bytes from <c>&lt;RetroCore root&gt;/Drives/1571/ROMs</c>,
         /// trying each known filename in order. Returns <c>null</c> when no image of the correct
@@ -1319,7 +1352,7 @@ namespace RetroCore.Devices.IEC.Lle
             // There is no per-DRIVE home helper on RetroCorePaths (only per-MACHINE homes), so
             // resolve under the same root as machines: <root>/Drives/<model>/ROMs. Mirror the
             // machine-home pattern with a "1571" folder.
-            string romsDir = Path.Combine(RetroCorePaths.GetRoot(), "Drives", DriveFolder, RomsSubfolder);
+            string romsDir = RomFolder;
             for (int i = 0; i < RomFilenames.Length; i++)
             {
                 string path = Path.Combine(romsDir, RomFilenames[i]);

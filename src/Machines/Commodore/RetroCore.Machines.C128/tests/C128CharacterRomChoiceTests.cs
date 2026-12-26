@@ -11,6 +11,7 @@ using System.IO;
 
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Paths;
+using RetroCore.Testing;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.C128.Tests
@@ -21,11 +22,13 @@ namespace RetroCore.Machines.C128.Tests
     /// </summary>
     /// <remarks>
     /// <para>Asked for 2026-11-17: the machine configuration window gets a dropdown of the C128
-    /// character ROMs (standard 390059-01, Norwegian, and any other version present). The
-    /// repository's characters.bin is the Norwegian chip and Ronny's ROM folder holds the standard
-    /// one as characters.bin with the Norwegian one beside it as characters.norwegian.bin.bak; the
-    /// test folder below is laid out the same way, so the Norwegian file is only found by its
-    /// checksum.</para>
+    /// character ROMs (standard 390059-01, Norwegian, and any other version present). Ronny's
+    /// ROM folder holds the standard one as characters.bin with the Norwegian one beside it as
+    /// characters.norwegian.bin.bak; the test folder below is laid out the same way, so the
+    /// Norwegian file is only found by its checksum.</para>
+    /// <para>Both versions, and the BASIC and KERNAL ROMs, are read from the C128 ROM folder of
+    /// the data folder in use through the ROM helper for tests (TestRoms), each character ROM
+    /// version by its name; a missing one fails the test.</para>
     /// <para>Each test makes its own RetroCore root and gives it to RetroCorePaths for the
     /// duration, inside the test body.</para>
     /// </remarks>
@@ -191,13 +194,17 @@ namespace RetroCore.Machines.C128.Tests
         {
             private readonly RetroCorePaths.FoldersScope _savedRoot;
             private readonly string _root;
-            private readonly string _repoRoms;
+            private readonly byte[] _basicLo;
+            private readonly byte[] _basicHi;
+            private readonly byte[] _kernal;
 
-            private RomFolder(string root, RetroCorePaths.FoldersScope savedRoot, string repoRoms, byte[] standard, byte[] norwegian)
+            private RomFolder(string root, RetroCorePaths.FoldersScope savedRoot, byte[] basicLo, byte[] basicHi, byte[] kernal, byte[] standard, byte[] norwegian)
             {
                 _root = root;
                 _savedRoot = savedRoot;
-                _repoRoms = repoRoms;
+                _basicLo = basicLo;
+                _basicHi = basicHi;
+                _kernal = kernal;
                 Standard = standard;
                 Norwegian = norwegian;
                 Roms = RetroCorePaths.GetMachineHome(typeof(C128Machine)) + Path.DirectorySeparatorChar + "ROMs";
@@ -211,19 +218,22 @@ namespace RetroCore.Machines.C128.Tests
 
             public static RomFolder Create()
             {
-                string? repoRoms = C128TestSupport.FindRomDir();
-                if (repoRoms == null)
-                {
-                    Assert.Fail("The C128 ROMs are not in the repository (Emulated.Machines/ROMS/C128Roms).");
-                }
-                byte[] standard = File.ReadAllBytes(Path.Combine(repoRoms!, "K", "characters.rom"));
-                byte[] norwegian = File.ReadAllBytes(Path.Combine(repoRoms!, "characters.bin"));
-                Assert.That(RomVariantCatalogue.ComputeSha1(standard), Is.EqualTo(StandardSha1), "repository standard character ROM");
-                Assert.That(RomVariantCatalogue.ComputeSha1(norwegian), Is.EqualTo(NorwegianSha1), "repository Norwegian character ROM");
+                // Read everything from the data folder in use BEFORE the temporary root below
+                // takes its place: after that the ROM lookup sees the temporary folder only.
+                // Each character ROM version is asked for by name and found by its checksum,
+                // whatever its file is called (characters.bin holds the standard version on one
+                // PC and the Norwegian one on another); a missing ROM fails the test here.
+                byte[] basicLo = TestRoms.Bytes(typeof(C128Machine), "basic-lo");
+                byte[] basicHi = TestRoms.Bytes(typeof(C128Machine), "basic-hi");
+                byte[] kernal = TestRoms.Bytes(typeof(C128Machine), "kernal");
+                byte[] standard = TestRoms.VersionBytes(typeof(C128Machine), "chargen", "standard");
+                byte[] norwegian = TestRoms.VersionBytes(typeof(C128Machine), "chargen", "norwegian");
+                Assert.That(RomVariantCatalogue.ComputeSha1(standard), Is.EqualTo(StandardSha1), "installed standard character ROM");
+                Assert.That(RomVariantCatalogue.ComputeSha1(norwegian), Is.EqualTo(NorwegianSha1), "installed Norwegian character ROM");
 
                 string root = Path.Combine(Path.GetTempPath(), "RetroCoreC128CharRomTest", Guid.NewGuid().ToString("N"));
                 RetroCorePaths.FoldersScope saved = RetroCorePaths.UseFoldersUntilDisposed(root, root);
-                RomFolder folder = new RomFolder(root, saved, repoRoms!, standard, norwegian);
+                RomFolder folder = new RomFolder(root, saved, basicLo, basicHi, kernal, standard, norwegian);
                 Directory.CreateDirectory(folder.Roms);
                 File.WriteAllBytes(Path.Combine(folder.Roms, "characters.bin"), standard);
                 File.WriteAllBytes(Path.Combine(folder.Roms, "characters.norwegian.bin.bak"), norwegian);
@@ -233,9 +243,9 @@ namespace RetroCore.Machines.C128.Tests
             public C128Machine BuildMachine(byte[] chargen)
             {
                 return new C128Machine(
-                    File.ReadAllBytes(Path.Combine(_repoRoms, "basic-4000-lo-part.bin")),
-                    File.ReadAllBytes(Path.Combine(_repoRoms, "basic-8000-hi-part.bin")),
-                    File.ReadAllBytes(Path.Combine(_repoRoms, "kernal.bin")),
+                    (byte[])_basicLo.Clone(),
+                    (byte[])_basicHi.Clone(),
+                    (byte[])_kernal.Clone(),
                     (byte[])chargen.Clone());
             }
 

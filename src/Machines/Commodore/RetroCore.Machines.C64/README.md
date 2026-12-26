@@ -193,6 +193,41 @@ Joysticks: control ports `control1` and `control2` through the shared controller
 
 `machine.screen.text` prints the text screen (the VIC-II screen memory read as characters, upper case or lower case set as the machine shows it).
 
+## Memory below the ROMs and the I/O area
+
+- A write to a ROM address, or to `$D000-$DFFF` while the character ROM is shown, goes to the RAM below.
+  A write to `$D000-$DFFF` while the I/O is shown reaches the chip only.
+- `$00/$01` are the CPU port. The RAM there is seen by the VIC only, and a write to the port leaves the
+  byte the VIC read in the same clock in it.
+- With an Ultimax cartridge only `$0000-$0FFF` is RAM for the CPU. The VIC still sees all RAM, has no
+  character ROM, and finds the upper 4 KB of ROMH at `$3000-$3FFF` of its bank.
+- At the first start the RAM holds `00 00 FF FF FF FF 00 00`, over and over, and the inverse in
+  `$4000-$7FFF` and `$C000-$FFFF`, as read out of a real C64C. Other boards have other patterns. A reset keeps the RAM; a cold reset clears it to `00`.
+
+Source for the first three: "The C64 PLA Dissected", Thomas Giesel.
+
+## C64 test programs
+
+A public collection of C64 programs checks the machine against real ones: the chip timing down to
+single clocks and dots, the undocumented opcodes, and the sound registers. A program reports its own
+result by writing `$00` (right) or `$FF` (wrong) to `$D7FF`, or is judged by comparing the screen
+with a reference picture. Each one has its own cycle limit.
+
+The programs are not in this repository. Two scripts in `src/eng/scripts/c64/` handle them:
+
+    src/eng/scripts/c64/get-test-programs.sh              # fetch them, once
+    src/eng/scripts/c64/run-test-programs.sh              # run all of them (hours)
+    src/eng/scripts/c64/run-test-programs.sh CIA/tod/     # run those whose name holds this text
+    src/eng/scripts/c64/run-test-programs.sh VICII/ 12000000   # stop each one after 12 million clocks
+
+They are kept in `Machines/C64/test-programs` under the RetroCore data folder, or in the folder
+named by `C64_TEST_PROGRAMS`; the C64 ROMs are needed too. `JOBS` sets how many run at once. The run
+ends with the count for each group and the name of a table with every program. Without the programs
+the tests are skipped. The code is in `tests/TestPrograms/`.
+
+A picture that differs is not always a fault: some show another chip version. Those are listed in
+`src/BUGS.md`.
+
 ## Test reports
 
 Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\C64\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\C64\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../docs/OS-Test-Reports.md).

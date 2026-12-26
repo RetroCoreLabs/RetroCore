@@ -599,7 +599,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
         public void Pictures()
         {
             string folder = System.IO.Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive", "Documents", "RetroCore", "Screenshots", "frame-2026-12-03");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(), "Screenshots", "frame-2026-12-03");
             System.IO.Directory.CreateDirectory(folder);
 
             using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreFrame");

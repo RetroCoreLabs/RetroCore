@@ -5,7 +5,6 @@
     <Description>Zilog Z80 CPU emulator for the RetroCoreLabs Emulation ecosystem. Inherits from CPU.Base with the Musashi-style dual register surface (CpuStateZ80 struct + [Register]-decorated property wrappers). Supports the full Z80 register file: main + shadow AF/BC/DE/HL, IX, IY, I, R, SP, PC, IFF1/IFF2, interrupt modes 0/1/2.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;cpu;zilog;z80;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.CPU.Z80</RepositoryUrl>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>

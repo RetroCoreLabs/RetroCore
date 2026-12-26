@@ -944,7 +944,7 @@ namespace RetroCore.Abstractions.Tests
         // The CJet samples are GPL version 2 and the cups test file has no licence stated, so they
         // are not in this MIT repository. These tests run only by name and fail when the files are
         // missing.
-        private static readonly string s_samples = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "RetroCore", "Machines", "Printers", "TestFiles", "PCL");
+        private static readonly string s_samples = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(), "Machines", "Printers", "TestFiles", "PCL");
 
         [Test]
         [Explicit("Reads the CJet samples (GPL v2) from the media folder outside the repository.")]

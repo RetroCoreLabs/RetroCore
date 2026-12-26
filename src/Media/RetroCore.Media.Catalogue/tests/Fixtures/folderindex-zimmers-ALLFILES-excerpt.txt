@@ -1,0 +1,400 @@
+Files under /pub/cbm
+
+The HTML version is in /pub/cbm/ALLFILES.html
+
+
+* Welcome to the Commodore 8-bit file area at ftp.zimmers.net!
+* See the FTP site list in the faq/ directory for more sites.
+ALLDIRS
+- Index of all directories under the /pub/cbm tree, text version.
+ALLDIRS.html
+- Index of all directories under the /pub/cbm tree, HTML version.
+ALLFILES
+- Index of all files under the /pub/cbm tree, text version.
+ALLFILES.html
+- Index of all files under the /pub/cbm tree, HTML version.
+ALLFILES_BYDATE
+- Index of all files under the /pub/cbm tree sorted by date.
+FILETYPES.html
+- Information about archiving formats used on this area.
+MIRRORS.html
+- List of public mirrors of this archive.
+README.html
+- General information.  READ THIS FIRST!
+index2html.tar.gz
+- Perl scripts for generating the HTML navigation files used in this archive.
+b/
+  * The Commodore Model B computer was designed for serious business use, but
+  * it didn't do very well on the market.
+  * See also <URL:http://www.insectria.org/b128.html>.
+  ukb700-demo.d80.gz
+c128/
+  128pointers.lnx
+  - GEOS 128 alternative pointer pref files
+  ALLFILES
+  - Index of all files under this area, text version.
+  ALLFILES.html
+  geosramboot128v004.zip
+  - Program to boot GEOS 128 from an REU. Index of all files under this area,
+  - HTML version.
+    c128/games/40/
+      * All games in this directory are for the 40-column screen of the
+      * Commodore 128 and have been written in BASIC, unless otherwise
+      * specified.
+      128Crush.prg
+      - Breakout clone, compiled with Abacus Software's BASIC 128 v1.00,
+      - joystick port 2.
+      Cluecastle.prg
+      - Solve a murder in this graphic mystery game.  Use joystick in port 2.
+      - Graphics and parser by L. K. Snyder, original program by Jim
+      - Butterfield.
+      Demon Dungeon.prg
+      - Explore a dark dungeon with only a small torch, retrieve 10 treasure
+      - chests before your time runs out.  Avoid goblins.  Use joystick in port
+      - 2.
+      Eggsaway.prg
+      - Catch the eggs in the basket.  Eggs speed up every 60 eggs.  The game
+      - might require North American firmware.  Compiled with Abacus Software's
+      - BASIC 128 v1.00.  Use joystick in port 2.
+      Hungry Hawk.prg
+      - All Harry Hawk wants to do is catch rabbits, but his is not an easy
+      - life.  In the sky killer eagles and balloons make flying hazardous. In
+      - the grass below is a hidden electric fence.  Also if he misses 5
+      - rabbits in a row, he will starve.  Press the fire button of joystick in
+      - port 2 to go up, release to fall.
+      Java Jail.lnx
+      - A large run-and-jump game © 1990 L. K. Snyder.  Use joystick in port
+      - 2. Compiled with Abacus Software's Basic 128 v1.00.  Although the
+      - release note says that the source code is included, it isn't.  The fire
+      - button uses spell to frighten ghost.  Press the joystick up at angle to
+      - jump.
+      Jman.lnx
+      - Janet Pack(s) them away Man, a Pac-Man clone.  © 1998 Nightstalker
+      - Software / L. K. Snyder.  Compiled with Abacus Software's BASIC 128
+      - v1.00. Use joystick in port 2.
+      Mah-Jongg.sfx
+      - Mah-Jongg v2.0, July 29, 1989 by Kurt Tappe.  A tile matching game.
+      - Includes online help.  Controlled by a 1351 mouse in port 1 or a
+      - joystick in port 2.
+      Mikes-maze-v2.prg
+      - Mikes Maze v2 is an all ml game that runs in the 40 column mode of the
+      - 128. The concept is very simple, just get through the maze with out
+      - touching the sides. Nothing chases you, no time limit, but with each
+      - level the walls are thicker. If you touch the walls you get sent back
+      - to the start.  Programmed by m.deming@genie.com.
+      Millifoot.prg
+      - Centipede clone by L. K. Snyder/Nightstalker Software. Make a snake
+      - disappear by shooting it before it reaches the bottom of the screen.
+      - Compiled with Abacus Software's Basic 128 v1.00. Use joystick in port
+      - 2.
+      Sea Hunt 128.prg
+      - Joystick port 2.  Pick up the diamonds at the bottom of the sea, return
+      - them to the boat ladder, watch the sharks.  Compiled with Abacus
+      - Software's Basic 128 v1.00.
+      Sea Wolf 128.prg
+      - Sink as many ships as you can before you run out of time.  Joystick
+      - port 2.  Compiled with Abacus Software's Basic 128 v1.00.
+      Snapsnake.lnx
+      - Eat the bugs, avoid the weasels.  Press fire to retract snake.  Use
+      - joystick in port 2.
+      Taxman.prg
+      - Gather as much of the money as you can without being caught by the tax
+      - collector.  The value of the $ rise with each round completed. Use
+      - joystick in port 2.
+      Zeeslag.lnx
+      - A boat-sinking game in Dutch.  Controlled by the keyboard.
+      adventure.d81.gz
+      - German language text adventures collection.
+      brainstorm128_d64.zip
+      brettgames.d81.gz
+      - German language games collection
+      dice poker.d64.gz
+      - Dice Poker game
+      dragon.d64.gz
+      - Dragons Tower
+      kikstart 128.d64.gz
+      - Two player motorcycle racing game.
+      last v8.d64.gz
+      - The Last V8 - car adventure game
+      mindmaster128.d64.gz
+      - Mine Master guessing game by Kelly Fox
+      qwak.prg
+      - Quak! Platform game in 40 cols.
+      rockyh.d64.gz
+      - The Rocky Horror Show game
+      thaiboxing.d64.gz
+      - Thai Boxing game
+      volleyfortwo128.d64.gz
+      - 2-player volleyball game
+      world at war.prg
+      - World At War - risk type game
+    c128/games/80/
+      * All games in this directory are for the 80-column screen of the
+      * Commodore 128 and have been written in BASIC, unless otherwise
+      * specified.
+      Crypt.prg
+      - Enter the monster infested rooms, retrieve the treasure, and escape.
+      - Joystick port 2.
+      Landslide.prg
+      - A financial game.  Created by Tim. P von Pein and converted to 80
+      - columns by Tim C. Dotson.  Switch to the 80 column screen first by
+      - pressing ESC and X or by issuing the statement GRAPHIC 5.
+      Millifoot.lnx
+      - Centipede clone by L. K. Snyder/Nightstalker Software. Make a snake
+      - disappear by shooting it before it reaches the bottom of the screen.
+      - Compiled with Abacus Software's Basic 128 v1.00. Use joystick in port
+      - 2.
+      Smash.prg
+      - A simple Breakout game, joystick port 2.
+      Solitaire.sfx
+      - An implementation of Solitaire by Aaron Peromsik.  Supports both
+      - keyboard and mouse input.  Switch to the 80 column screen first by
+      - pressing ESC and X or by issuing the statement GRAPHIC 5.
+      Wormquest.prg
+      - Guide the ever-growing worm through various rooms.  Joystick port 2.
+      a mind forever_d64.zip
+      - A Mind Forever text adventure
+      beyond zork_d64.zip
+      - Beyond Zork text adventure
+      blackjack 80.prg
+      - Blackjack game
+      bureaucracy_d64.zip
+      - Bureaucracy text adventure
+      burger 80.d64.gz
+      - Burger Whop platform game
+      games 128.d64.gz
+      - Assorted 128 column shareware games
+      heart 128.d64.gz
+      - Single player Hearts card game
+      herdle.d64.gz
+      - WORDLE for 40/80 cols on C128
+      invaders.prg
+      - Space Invaders clone for 80 col
+      knights_quest.d64.gz
+      - Graphical strategy game by John Mattson
+      labyrinth.d64.gz
+      - Labyrinth - dungeon crawler by John Mattson
+      madlib128.d64.gz
+      - MadLib 128, uploaded by Joseph Rose
+      palace gate_d64.zip
+      - Palace Gate text adventure
+      phazer.prg
+      - Phazer - resource management text game
+      rockfall128.prg
+      - A PAL port of Boulderdash to C128 80 columns
+      starfleet-simulator-128.d64.gz
+      - Starfleet Simulator Star Trek game
+      starfleet-simulator.d64.gz
+      - Star Trek-like turn-based space battle
+      tetris 128.d64.gz
+      - Tetris blocks game
+      trinity_d64.zip
+      - Trinity text adventure
+      uniquest.prg
+      - UniQuest text adventure
+      wumpus 2.0.d64.gz
+      - German language graphical adventure
+      xshoot_128_80col.d64.gz
+      - XShoot - for 80 columns
+      yahtzee.prg
+      - Yahtzee game
+  c64/games/
+    * All games you can find here are freely distributable.  If you are looking
+    * for commercial games, you are looking at the wrong place.  Try e.g.
+    * <URL:http://arnold.c64.org/>.
+    10000meters.d64.gz
+    - 10000 meters, a realtime 10000 meters racing game in the style of
+    - Decathlon.  Written 2001.  See also <URL:http://www.zefix.tv/10000/>.
+    6fourdle.d64.gz
+    - Wordle clone for the C64
+    Agricola.sfx
+    - Agricola is a farm simulation (in German). It is somehow similar to the
+    - commercial games "Hanse" or "Kaiser", if someone happens to know them.
+    Armageddon-Files.prg
+    - A public domain game developed with the Shoot-Em-Up Construction Kit
+    - (SEUCK).
+    Backgammon.sfx
+    - Backgammon game written by Peter Weighill <stuce@csv.warwick.ac.uk>.
+    Balloonacy2+9m.d64.gz
+    - Balloonacy 2 with 9 trainers Freeware as per the author, Richard Bayliss
+    Bash.sda
+    - Trivia game written by Troy Rutter <techy@iastate.edu>. Allows you to
+    - write your own modules.
+    Berania-install.lnx
+    - Installs the role game Berania by Amos to a hard disk partition.  The
+    - instructions are in German.
+    Black Magic+4Trainer.d64.gz
+    Blow Up the Earth.lnx
+    Bombsweeper-NV.prg
+    - Bombsweeper 64 NV by Matthias Hensler 1995-1996
+    CastleQuest.prg
+    Cloud King.lnx
+    - A shooting game by Andrea Canobbio <regiovane@libero.it>.  See also
+    - <URL:http://www.anatomika.com/>.
+    Cool.games.prg
+    - Pong like Games, Works in PAL but I was unable to get past the intro
+    - screen on an NTSC 64.
+    Crush +5.d64.gz
+    - A multi-load space game by Smash Designs.
+    Daedalus.prg
+    - A vertically scrolling shooting game by Andrew Smith for Commodore Format
+    Dark Sky.prg
+    Darkon.help.prg
+    Darkon.lnx
+    - A shareware role playing game written in BASIC.
+    Donnie_Russell_II_d64.zip
+    - Collection of games from Donnie Russel II.  Includes: Adventure, Archer,
+    - Tetris, Berzerk, Blackjack, Chopper Command, Clue, Haunted House,
+    - Lemmings, Old Maid, Q-Bert
+    Draughts.sfx
+    Elite-cheats.txt
+    - Some cheats for Elite.
+    Elite-deutsch.prg
+    - A German version of Elite.
+    Elite.d64.gz
+    - Elite, the famous space trade game, downloaded from Ian Bell's home page
+    - <URL:http://people.netcom.co.uk/i.bell/elite/c64/Default.html>.
+    Elite.txt
+    - Project 64 e-text for Elite user's manual.
+    FlappyBird.prg
+    - Flappy Bird for the C64, ported by Sos
+    Fourcell.readme
+    Fourcell.sda
+    - A Freecell variant (solitaire game) for the Commodore 64.  Programmed by
+    - Dick Trissel <rtrissel@slonet.org>.
+    GameBoy Tetris.prg
+    - GameBoy Tetris.  Only the standard game is emulated. Press SHIFT-LOCK to
+    - start the game.
+    Goldrunner.prg
+    - Vertical shoot-em-up game preview. Weak graphics and digitized speech.
+    Hawk.mission.prg
+    - Commando clone.
+    Hawk.prg
+    - A vertical shoot-em-up. Documentation is in German.
+    MadLib64_d64.zip
+    Maija.prg
+    - A Finnish card game "musta maija"
+    - <URL:http://www.students.tut.fi/~seres/Mustamaija.htm>, with computer-
+    - guided players implemented in BASIC.
+    Minesweeper.prg
+    Minesweeper.readme
+    - The infamous Windoze game
+    Monopoly.prg
+    - Monopoly game.
+    Mr Shit Strikes Back.lnx
+    Mr Shit's Space War.lnx
+    Night Flight.prg
+    - This is an I.F.R. flight simulation program from 1986, written in BASIC,
+    - but still quite nice.
+    Paranoid's Empire.prg
+    Paranoid's Empire.readme
+    - A shooting game for the C64.
+    PoolORad-trnr.prg
+    Psy.xx.prg
+    - This is PAL game that also works with NTSC. It is a Game Construction Set
+    - game that suffers from slowdown when intense sprite activity occurs.
+    Richtofen's Revenge.prg
+    - Horizontal shoot-em-up. Very primitive graphics that funnily reminds of
+    - early BASIC games.
+    S.G.A. II.lnx
+    - A public domain game developed with the Shoot-Em-Up Construction Kit
+    - (SEUCK).
+    ScudBusters.prg
+    Shoot'em.Wild.prg
+    Shoot'em.Wild.readme
+    - Shoot-em up game for PAL C64's.
+    Slime+1HD Commodore 64 by Mr. NOP_d64.zip
+    - Port of SLIME for the PET, includes source
+    Solitaire.prg
+    - The infamous Windoze game
+    Sort of Darts.prg
+    - Shareware darts game
+    SpacePope.readme
+    SpacePope.sda
+    - A shoot-em-up game made with SEUCK.
+    Splat_and_Shout.lnx
+    Star Trek-Klingon Attack.prg
+    - A two-dimensional static-screen shooting game
+    Star Trek-Romulan Attack.prg
+    - A two-dimensional static-screen shooting game
+    Station Wagon Blues.readme
+    Station Wagon Blues.sfx
+    - Station Wagon Blues text adventure
+    TV-game.lnx
+    - A Pong clone written in BASIC.  A compiled version generated with Austro-
+    - comp is included.  "Ye Olde TV Game" for the CBM-64. One of the oldest
+    - games for the television set, when these were black/white. Written in
+    - 1999 by Michael Husted in veneration towards the CBM-64 and this
+    - marvellous although simple game.  Positive comments to
+    - husted@login.dknet.dk.  Negative to anybody else :-)
+    Tetrix.lnx
+    - A shareware Tetris clone by Ryan Thompson. Many options, also for two
+    - players.
+    The Scoop.prg
+    TheSlartiandStashSpaceSaga_d64.zip
+    - A shootemup contributed by Wanderer
+    Tiger-helicopter.prg
+    - A vertical shoot-em up game.
+    Tomb.lzh
+    Tomb.readme
+    - A multi-part adventure game.
+    War.readme
+    War.sda
+    - Two player 'artillery' game.
+    Warlords.lnx
+    - A shareware multi-player strategy game by Perry Daymon Foster.
+    Wet Paint.prg
+    Wet Paint.readme
+    - A Tron like game. Works in both PAL and NTSC.
+    Whitewash.sfx
+    Work-games.prg
+    - Work day in a nuclear weapon factory. Up to 5 players.
+    Zauberland.prg
+    - This is a text adventure (text only) from the earlier days of the C64
+    - (January 1985). The game is in German.
+    ecafreeze.txt
+    - Instructions for hacking many games made by E.C.A. and Gremlin.
+    games.lzh
+    games.readme
+    - Some PD games written by Mark Rejhon.
+    geoGames.readme
+    geoGames.sfx
+    - Miscellanous games for the GEOS.
+    ordeal+2100p.d64.gz
+    - Shootemup game contributed by Wanderer
+    phassine.lnx
+    - Petri Hassinen's games from 1987-1991.  See his home page at
+    - <URL:http://www.hut.fi/home/phassine/C64/C64.html> for more information.
+    rose64.d64.gz
+    - Hangman and two screen demos by Joseph Rose
+    shooting gallery.prg
+    - Game by Jeri Cosyn
+    space_inv_basic.d64.gz
+    - Space Invaders in all BASIC
+    spriteinvaders.prg
+    - Space Invaders clone
+    star hawx   -tnd.prg
+    - Space Invaders type shooter.
+    c128/os/ace/
+      * ACE is an operating system for the C64 and C128 that provides a Unix-
+      * like command-shell environment.
+      * The ace16*.sfx archives were created by Ismael Cordeiro
+      * (ismael@cam.org) from the original files which are now available at
+      * <URL:ftp://ftp.jbrain.com/pub/cbm/os/ace/>. More files can be found on
+      * that site.
+      ace-r8.uua
+      - Version 8 of ACE
+      ace-r9-ker-src.txt
+      - Assembler source for ACE r9 kernel
+      ace-r9.uua
+      - Version 9 of ACE
+      ace16a.sfx
+      ace16b.sfx
+      ace16c.sfx
+      ace16d.sfx
+      ace16e.sfx
+      - Advanced Computing Environment, Revision 16
+      ace16prg.sfx
+      - ACE 16 Programmer's Reference Guide
+    c128/os/cpm@ -> ../cpm
+    c128/os/cs-dos/

@@ -23,7 +23,6 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <RootNamespace>RetroCore.Cli</RootNamespace>
     <AssemblyName>retrocore-cli</AssemblyName>
-    <IncludeSourceLink>false</IncludeSourceLink>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <!--

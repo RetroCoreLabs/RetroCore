@@ -11,7 +11,9 @@ namespace RetroCore.CPU.MC68K.Tests.SingleStep
 {
     /// <summary>
     /// Downloads missing SingleStepTests test data files from GitHub.
-    /// Files are cached locally after first download.
+    /// Files are cached locally after first download, in
+    /// <c>TestData/SingleStep68000</c> in the RetroCore data folder. Only tests
+    /// marked <c>[Explicit]</c> call this, so a plain test run fetches nothing.
     /// Source: https://github.com/SingleStepTests/680x0/tree/main/68000/v1
     /// </summary>
     internal static class TestDataDownloader
@@ -81,27 +83,54 @@ namespace RetroCore.CPU.MC68K.Tests.SingleStep
         /// </summary>
         internal static bool EnsureTestData(string filePath)
         {
-            if (File.Exists(filePath))
-                return true;
+            return Fetch(filePath) == null;
+        }
 
-            string localFileName = Path.GetFileName(filePath);
-
+        /// <summary>
+        /// Gives the name a test file has in the SingleStepTests repo, which differs from our
+        /// name for the files listed in <see cref="NameTranslation"/>.
+        /// </summary>
+        /// <param name="localFileName">Our name of the file, for example "MOVEQ.json.gz".</param>
+        /// <returns>The repo's name of the file, for example "MOVE.q.json.gz".</returns>
+        private static string RepoFileNameOf(string localFileName)
+        {
             // Translate to repo file name if needed
-            string repoFileName;
             if (!NameTranslation.TryGetValue(localFileName, out string? translated))
             {
-                repoFileName = localFileName;
+                return localFileName;
             }
-            else
-            {
-                repoFileName = translated;
-            }
+            return translated;
+        }
+
+        /// <summary>
+        /// Gives the address one test file is fetched from, for the text of a failure.
+        /// </summary>
+        /// <param name="localFileName">Our name of the file, for example "NOP.json.gz".</param>
+        /// <returns>The full address of the file in the SingleStepTests repo.</returns>
+        internal static string AddressOf(string localFileName)
+        {
+            return BaseUrl + RepoFileNameOf(localFileName);
+        }
+
+        /// <summary>
+        /// Does the work of <see cref="EnsureTestData"/>, and says why when the file could not
+        /// be fetched, so the test can fail with the reason in its text.
+        /// </summary>
+        /// <param name="filePath">The full path the file is written to.</param>
+        /// <returns>Null when the file is there (it was, or it was fetched); else a short text saying why it is not.</returns>
+        internal static string? Fetch(string filePath)
+        {
+            if (File.Exists(filePath))
+                return null;
+
+            string localFileName = Path.GetFileName(filePath);
+            string repoFileName = RepoFileNameOf(localFileName);
 
             lock (Lock)
             {
                 // Double-check after acquiring lock (another thread may have downloaded it)
                 if (File.Exists(filePath))
-                    return true;
+                    return null;
 
                 // Ensure directory exists
                 string? dir = Path.GetDirectoryName(filePath);
@@ -118,7 +147,7 @@ namespace RetroCore.CPU.MC68K.Tests.SingleStep
                     {
                         Console.WriteLine($"  Linking {localFileName} -> {repoFileName} (same test data)");
                         File.Copy(parentPath, filePath);
-                        return true;
+                        return null;
                     }
                 }
 
@@ -142,17 +171,17 @@ namespace RetroCore.CPU.MC68K.Tests.SingleStep
                     File.WriteAllBytes(filePath, data);
 
                     Console.WriteLine($"  Downloaded: {localFileName} ({data.Length:N0} bytes)");
-                    return true;
+                    return null;
                 }
                 catch (HttpRequestException ex)
                 {
                     Console.WriteLine($"  Download failed for {localFileName}: {ex.Message}");
-                    return false;
+                    return "download failed: " + ex.Message;
                 }
                 catch (Exception ex)
                 {
                     Console.WriteLine($"  Error downloading {localFileName}: {ex.Message}");
-                    return false;
+                    return ex.GetType().Name + ": " + ex.Message;
                 }
             }
         }

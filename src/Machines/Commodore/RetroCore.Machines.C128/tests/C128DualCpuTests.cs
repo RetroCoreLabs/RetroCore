@@ -141,18 +141,18 @@ namespace RetroCore.Machines.C128.Tests
 
         /// <summary>
         /// With the Z80 selected it executes instructions from its $0000 BIOS view
-        /// without throwing. When a genuine 4 KB Z80 BIOS image is present in the
-        /// repository ROM library the first opcode at $0000 is asserted non-$00 (real
-        /// BIOS code, not the inert placeholder); when it is absent the BIOS-content
-        /// assertion self-skips but the run-without-throw mechanic is still verified.
+        /// without throwing. The genuine 4 KB Z80 BIOS image comes from the C128 ROM
+        /// folder of the data folder, and the first opcode at $0000 is asserted non-$00
+        /// (real BIOS code, not the inert placeholder); when the image is not installed
+        /// the test fails with the ROM helper's text.
         /// </summary>
         [Test]
         public void Z80_ExecutesFromBiosAt0000_WithoutThrowing()
         {
-            // Prefer the booted machine (with ROMs incl. the optional Z80 BIOS) so we can
-            // assert real BIOS content; fall back to a no-ROM machine for the mechanic.
-            C128Machine? booted = C128TestSupport.BuildBootMachine();
-            C128Machine c128 = booted ?? NewMachine();
+            // The booted machine (with ROMs incl. the Z80 BIOS) so we can assert real BIOS
+            // content. BuildBootMachine fails the test when a ROM, the Z80 BIOS included,
+            // is not installed; there is no no-ROM machine to fall back to.
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
 
             // Select the Z80 (bit 0 clear). SwitchActiveCpu resets it to PC = $0000, where
             // its BIOS is visible.
@@ -161,19 +161,13 @@ namespace RetroCore.Machines.C128.Tests
             Assert.That(c128.Z80.Registers.State.PC, Is.EqualTo(0),
                 "the Z80 resets to PC = $0000 on selection");
 
-            if (c128.Z80BiosAvailable)
-            {
-                // Real BIOS present — $0000 must hold real code, not the all-zero
-                // placeholder. (A $00 there would be a Z80 NOP, i.e. an empty BIOS.)
-                byte first = c128.Peek(0x0000);
-                Assert.That(first, Is.Not.EqualTo(0x00),
-                    "with a genuine Z80 BIOS the first opcode at $0000 should be non-zero");
-            }
-            else
-            {
-                Assert.Ignore("Z80 BIOS image not present — asserting only the run-without-throw mechanic "
-                    + "(the BIOS-content check self-skips, as the framework spec allows).");
-            }
+            Assert.That(c128.Z80BiosAvailable, Is.True, "the machine must have loaded the installed Z80 BIOS");
+
+            // Real BIOS present — $0000 must hold real code, not the all-zero
+            // placeholder. (A $00 there would be a Z80 NOP, i.e. an empty BIOS.)
+            byte first = c128.Peek(0x0000);
+            Assert.That(first, Is.Not.EqualTo(0x00),
+                "with a genuine Z80 BIOS the first opcode at $0000 should be non-zero");
 
             // Run the Z80 for a batch from $0000 — must not throw.
             Assert.DoesNotThrow(() => c128.Run(64),

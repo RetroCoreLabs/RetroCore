@@ -22,6 +22,17 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
     [TestFixture]
     public class CommodoreLcdScaffoldTests
     {
+        /// <summary>
+        /// The machine holds no ROM bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when a required ROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(CommodoreLcdMachine));
+        }
+
         [Test]
         public void Construct_ParameterlessCtor_Succeeds()
         {
@@ -33,13 +44,14 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
         }
 
         [Test]
-        public void EmbeddedRoms_HaveExpectedSizes()
+        public void InstalledRoms_HaveExpectedSizes()
         {
-            Assert.That(CommodoreLcdRoms.KernalU102.Length, Is.EqualTo(CommodoreLcdRoms.ApplicationRomSize));
-            Assert.That(CommodoreLcdRoms.ApplicationsU103.Length, Is.EqualTo(CommodoreLcdRoms.ApplicationRomSize));
-            Assert.That(CommodoreLcdRoms.WordProcessorU104.Length, Is.EqualTo(CommodoreLcdRoms.ApplicationRomSize));
-            Assert.That(CommodoreLcdRoms.SpreadsheetU105.Length, Is.EqualTo(CommodoreLcdRoms.ApplicationRomSize));
-            Assert.That(CommodoreLcdRoms.CharacterRomU16.Length, Is.EqualTo(CommodoreLcdRoms.CharacterRomSize));
+            // The ROMs are files in the machine's ROMs folder now, read through the ROM lookup.
+            Assert.That(CommodoreLcdTestRoms.KernalU102.Length, Is.EqualTo(CommodoreLcdRoms.ApplicationRomSize));
+            Assert.That(CommodoreLcdTestRoms.ApplicationsU103.Length, Is.EqualTo(CommodoreLcdRoms.ApplicationRomSize));
+            Assert.That(CommodoreLcdTestRoms.WordProcessorU104.Length, Is.EqualTo(CommodoreLcdRoms.ApplicationRomSize));
+            Assert.That(CommodoreLcdTestRoms.SpreadsheetU105.Length, Is.EqualTo(CommodoreLcdRoms.ApplicationRomSize));
+            Assert.That(CommodoreLcdTestRoms.CharacterRomU16.Length, Is.EqualTo(CommodoreLcdRoms.CharacterRomSize));
         }
 
         [Test]

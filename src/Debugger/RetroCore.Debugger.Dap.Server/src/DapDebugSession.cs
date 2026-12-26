@@ -1921,8 +1921,10 @@ namespace RetroCore.Debugger.Dap.Server
             // returns mnemonic only — not instruction length, so iterating
             // single-step would advance one byte and break multi-byte opcodes).
             // Disassemble(start, end) returns a dict keyed by instruction
-            // START addresses; adjacent keys give us the per-instruction byte
-            // length without the CPU exposing a separate length API.
+            // START addresses; adjacent keys give the per-instruction byte
+            // length without the CPU exposing a separate length API. That
+            // sum is done ONCE, in the shared window builder, which hands
+            // each line over with its length (DisassemblyLine.Length).
             CPU.Base.DisassemblerBase? dis = DebugCpu?.DebuggerDisassembler;
             if (dis != null && _machine != null)
             {
@@ -1949,12 +1951,13 @@ namespace RetroCore.Debugger.Dap.Server
 
                 // Drop the lines a positive instructionOffset skips.
                 int first = instrOffset > 0 ? instrOffset : 0;
-                int maxLen = dis.MaxInstructionLength;
                 for (int i = first; i < lines.Count && list.Count < count; i++)
                 {
                     uint a = lines[i].Address;
-                    int len = (i + 1 < lines.Count && lines[i + 1].Address > a) ? (int)(lines[i + 1].Address - a) : 1;
-                    if (len > maxLen) len = maxLen;
+                    // The shared builder gives every line its length, the last line included.
+                    // This code used to work it out again from the next line's address and gave
+                    // the last line of every listing one byte (JMP came back as "4C").
+                    int len = lines[i].Length;
 
                     System.Text.StringBuilder bytesText = new System.Text.StringBuilder(len * 3);
                     for (int k = 0; k < len; k++)

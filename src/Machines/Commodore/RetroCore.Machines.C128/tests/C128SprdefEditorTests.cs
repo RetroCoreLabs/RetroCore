@@ -80,12 +80,7 @@ namespace RetroCore.Machines.C128.Tests
         [Test]
         public void Sprdef_DrawsTheSpriteEditorGrid()
         {
-            C128Machine? c128 = C128TestSupport.BuildBootMachine();
-            if (c128 == null)
-            {
-                Assert.Ignore("C128 ROMs not present");
-                return;
-            }
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
 
             c128.Reset();
             for (int i = 0; i < 200; i++) c128.Run(20_000);

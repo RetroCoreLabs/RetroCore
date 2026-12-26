@@ -12,10 +12,11 @@ using System;
 //  Reference behaviour (validated against the MOS 6526 datasheet and the
 //  schepers/MJK CIA notes):
 //   - The TOD is a BCD up-counter: tenths (0..9), seconds/minutes (BCD 00..59),
-//     hours (BCD 1..12 with bit 7 = PM). On real silicon it is clocked by the
-//     external TOD pin fed at 50/60 Hz; here it is derived from the φ2 tick at a
-//     fixed ten tenths per second (settable via SetCyclesPerTenth), which yields
-//     the same observable register behaviour.
+//     hours (BCD 1..12 with bit 7 = PM). It is clocked by the TOD pin, fed with
+//     the 50 or 60 Hz of the mains (SetPinRate). CRA bit 7 says whether five or
+//     six of those pulses make a tenth: with the wrong setting the clock runs
+//     slow or fast. A machine that does not give a pin rate gets a tenth every
+//     fixed number of φ2 clocks (SetCyclesPerTenth), whatever CRA bit 7 says.
 //   - Writing the HOURS register stops the clock; it restarts only when the
 //     TENTHS register is written (datasheet).
 //   - Reading the HOURS register latches all four registers; the latch is
@@ -64,30 +65,44 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         uint cyclesPerTenth = 100000;
         uint divider;
 
+        // The TOD pin: φ2 clocks a second and pulses a second; 0 pulses = no pin rate given.
+        uint pinClockRate;
+        uint pinRate;
+        uint pinPhase;
+        int pulses;          // pulses counted towards the next tenth
+        bool fiftyHertz;     // CRA bit 7
+
+        readonly CiaInterrupt interrupts;
+
         bool stopped;        // clock halted (set by writing HOURS, cleared by writing TENTHS)
         bool latched;        // read-latch armed (set by reading HOURS, cleared by reading TENTHS)
-        bool pendingIrq;     // alarm match pending (ICR bit 2)
 
         TodRegs tod;
         TodRegs latch;
         TodRegs alarm;
 
-        public TimeOfDay()
+        /// <summary>Creates the clock.</summary>
+        /// <param name="interrupts">Where the alarm interrupt goes.</param>
+        public TimeOfDay(CiaInterrupt interrupts)
         {
+            this.interrupts = interrupts;
             Reset();
         }
 
         internal void Reset()
         {
             divider = 0;
+            pinPhase = 0;
+            pulses = 0;
             stopped = true;     // TOD is halted at power-on until TENTHS is written
             latched = false;
-            pendingIrq = false;
 
             // Power-on time is 1:00.0 AM, matching the legacy "1 hr at reset".
             tod = new TodRegs { tenths = 0, seconds = 0x00, minutes = 0x00, hours = 0x01 };
             latch = tod;
-            alarm = new TodRegs { tenths = 0, seconds = 0x00, minutes = 0x00, hours = 0x01 };
+            // The alarm is all zeros, a time the clock never shows by itself (the hammerfist0 and
+            // powerup programs of the C64 test programs check this).
+            alarm = new TodRegs { tenths = 0, seconds = 0x00, minutes = 0x00, hours = 0x00 };
         }
 
         /// <summary>
@@ -100,7 +115,49 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             if (cycles > 0) cyclesPerTenth = cycles;
         }
 
+        /// <summary>
+        /// Set how the TOD pin is fed.
+        /// </summary>
+        /// <param name="clockRate">φ2 clocks a second.</param>
+        /// <param name="pulseRate">Pulses a second on the TOD pin, 50 or 60.</param>
+        internal void SetPinRate(uint clockRate, uint pulseRate)
+        {
+            pinClockRate = clockRate;
+            pinRate = pulseRate;
+        }
+
+        /// <summary>
+        /// Writes a register of the clock or of the alarm. The two are compared all the time, so a
+        /// write that makes them equal raises the alarm interrupt at once.
+        /// </summary>
+        /// <param name="value">Value written.</param>
+        /// <param name="setAlarm">True to write the alarm (CRB bit 7).</param>
+        /// <param name="register">Register written.</param>
         internal void SetTod(byte value, bool setAlarm, TimeOfDayRegister register)
+        {
+            TodRegs oldTime = tod;
+            TodRegs oldAlarm = alarm;
+            WriteTod(value, setAlarm, register);
+            if (!SameTime(oldTime, tod) || !SameTime(oldAlarm, alarm))
+            {
+                CompareAlarm();
+            }
+        }
+
+        private static bool SameTime(in TodRegs a, in TodRegs b)
+        {
+            return a.tenths == b.tenths && a.seconds == b.seconds && a.minutes == b.minutes && a.hours == b.hours;
+        }
+
+        private void CompareAlarm()
+        {
+            if (SameTime(tod, alarm))
+            {
+                interrupts.Request(CiaInterruptSource.Alarm);
+            }
+        }
+
+        private void WriteTod(byte value, bool setAlarm, TimeOfDayRegister register)
         {
             // CRB bit 7 routes register writes to the ALARM set instead of the clock.
             if (setAlarm)
@@ -119,8 +176,13 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             {
                 case TimeOfDayRegister.Tenths:
                     tod.tenths = (byte)(value & 0x0F);
-                    // The clock does not start again until the tenths register is written.
-                    stopped = false;
+                    // The clock does not start again until the tenths register is written. The
+                    // pulse counter stands at zero while it is stopped.
+                    if (stopped)
+                    {
+                        pulses = 0;
+                        stopped = false;
+                    }
                     break;
                 case TimeOfDayRegister.Seconds:
                     tod.seconds = (byte)(value & 0x7F);
@@ -130,6 +192,12 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
                     break;
                 case TimeOfDayRegister.Hours:
                     tod.hours = (byte)(value & 0x9F);
+                    // Writing 12 to the clock, not to the alarm, turns the AM/PM flag over. Not in
+                    // the datasheet; the ampmtest program of the C64 test collection checks it.
+                    if ((value & 0x1F) == 0x12)
+                    {
+                        tod.hours ^= 0x80;
+                    }
                     // Writing the hours register stops the clock.
                     stopped = true;
                     break;
@@ -158,8 +226,11 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
                 case TimeOfDayRegister.Hours:
                     // Reading the hours register latches the whole time until the
                     // tenths register is read.
-                    latch = tod;
-                    latched = true;
+                    if (!latched)
+                    {
+                        latch = tod;
+                        latched = true;
+                    }
                     return latch.hours;
 
                 default:
@@ -167,41 +238,63 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             }
         }
 
-        // IRQ flags
-        internal bool IrqRequest()
+        /// <summary>The value a read would give, without latching or releasing anything.</summary>
+        /// <param name="register">Register to look at.</param>
+        /// <returns>The register value.</returns>
+        internal byte PeekTod(TimeOfDayRegister register)
         {
-            return pendingIrq;
-        }
-
-        internal void ClearIrqRequest()
-        {
-            pendingIrq = false;
+            TodRegs shown = latched ? latch : tod;
+            return register switch
+            {
+                TimeOfDayRegister.Tenths => shown.tenths,
+                TimeOfDayRegister.Seconds => shown.seconds,
+                TimeOfDayRegister.Minutes => shown.minutes,
+                _ => shown.hours
+            };
         }
 
         /// <summary>
-        /// Advance the TOD by one φ2 cycle. Every <c>cyclesPerTenth</c> cycles the
-        /// tenths register increments with full BCD carry into seconds, minutes and
-        /// hours, and an alarm match raises the pending interrupt.
+        /// Advance the TOD by one φ2 cycle. Every tenth of a second the time moves on, with BCD
+        /// carry into seconds, minutes and hours, and is compared with the alarm.
         /// </summary>
         internal void tick_timer()
         {
-            if (stopped) return;
-
-            divider++;
-            if (divider < cyclesPerTenth) return;
-            divider = 0;
+            if (pinRate != 0)
+            {
+                pinPhase += pinRate;
+                if (pinPhase < pinClockRate)
+                {
+                    return;
+                }
+                pinPhase -= pinClockRate;
+                if (stopped)
+                {
+                    return;
+                }
+                if (pulses != (fiftyHertz ? 4 : 5))
+                {
+                    // The counter has six states, so it finds its way back when CRA bit 7 changes.
+                    pulses = pulses == 5 ? 0 : pulses + 1;
+                    return;
+                }
+                pulses = 0;
+            }
+            else
+            {
+                if (stopped)
+                {
+                    return;
+                }
+                divider++;
+                if (divider < cyclesPerTenth)
+                {
+                    return;
+                }
+                divider = 0;
+            }
 
             IncrementBcd();
-
-            // Alarm compare: every TOD tick, when the running time equals the alarm
-            // registers, raise the alarm interrupt (ICR bit 2).
-            if (tod.tenths == alarm.tenths &&
-                tod.seconds == alarm.seconds &&
-                tod.minutes == alarm.minutes &&
-                tod.hours == alarm.hours)
-            {
-                pendingIrq = true;
-            }
+            CompareAlarm();
         }
 
         /// <summary>
@@ -210,18 +303,26 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// </summary>
         private void IncrementBcd()
         {
-            // Tenths: plain 0..9 decimal (not BCD-packed — single nibble).
-            tod.tenths++;
-            if (tod.tenths < 10) return;
+            // Each digit is a counter of its own that is only compared with its last value: one that
+            // was written with a value past it counts on until it wraps.
+            tod.tenths = (byte)((tod.tenths + 1) & 0x0F);
+            if (tod.tenths != 10)
+            {
+                return;
+            }
             tod.tenths = 0;
 
             tod.seconds = BcdInc60(tod.seconds, out bool secCarry);
-            if (!secCarry) return;
+            if (!secCarry)
+            {
+                return;
+            }
 
             tod.minutes = BcdInc60(tod.minutes, out bool minCarry);
-            if (!minCarry) return;
-
-            IncrementHours();
+            if (minCarry)
+            {
+                IncrementHours();
+            }
         }
 
         /// <summary>
@@ -230,26 +331,20 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// </summary>
         private static byte BcdInc60(byte value, out bool carry)
         {
-            byte lo = (byte)(value & 0x0F);
-            byte hi = (byte)((value >> 4) & 0x0F);
-
-            lo++;
-            if (lo > 9)
+            int low = ((value & 0x0F) + 1) & 0x0F;
+            int high = (value >> 4) & 0x07;
+            carry = false;
+            if (low == 10)
             {
-                lo = 0;
-                hi++;
+                low = 0;
+                high = (high + 1) & 0x07;
+                if (high == 6)
+                {
+                    high = 0;
+                    carry = true;
+                }
             }
-            if (hi > 5)
-            {
-                hi = 0;
-                lo = 0;
-                carry = true;
-            }
-            else
-            {
-                carry = false;
-            }
-            return (byte)((hi << 4) | lo);
+            return (byte)((high << 4) | low);
         }
 
         /// <summary>
@@ -258,48 +353,33 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// </summary>
         private void IncrementHours()
         {
-            byte ampm = (byte)(tod.hours & 0x80);
-            byte hr = (byte)(tod.hours & 0x1F);
-
-            if (hr == 0x11)
+            int flag = tod.hours & 0x80;
+            int high = (tod.hours >> 4) & 0x01;
+            int low = tod.hours & 0x0F;
+            if ((high == 1 && low == 2) || (high == 0 && low == 9))
             {
-                // 11 -> 12: toggle the AM/PM flag.
-                ampm ^= 0x80;
-                hr = 0x12;
-            }
-            else if (hr == 0x12)
-            {
-                // 12 -> 1.
-                hr = 0x01;
+                // 12 -> 01 and 09 -> 10.
+                low = high;
+                high ^= 1;
             }
             else
             {
-                // BCD increment of the 1..9 / 10..11 range.
-                byte lo = (byte)(hr & 0x0F);
-                byte hi = (byte)((hr >> 4) & 0x0F);
-                lo++;
-                if (lo > 9)
+                low = (low + 1) & 0x0F;
+                if (high == 1 && low == 2)
                 {
-                    lo = 0;
-                    hi++;
+                    flag ^= 0x80;
                 }
-                hr = (byte)((hi << 4) | lo);
             }
-
-            tod.hours = (byte)(ampm | hr);
+            tod.hours = (byte)(flag | (high << 4) | low);
         }
 
         /// <summary>
-        /// Records the CRA bit 7 TOD input-frequency selection (0 = 60 Hz, 1 = 50 Hz).
-        /// The tenths rate is derived from φ2 here, so the selection does not change
-        /// the divisor; it is kept for completeness should a machine later drive a
-        /// real 50/60 Hz TOD pin.
+        /// Takes the CRA bit 7 TOD input-frequency selection (0 = 60 Hz, 1 = 50 Hz).
         /// </summary>
         /// <param name="timerA_control_register">Current CRA value.</param>
         internal void SetClockRate(byte timerA_control_register)
         {
-            // Bit 7: Real Time Clock, 0 = 60 Hz, 1 = 50 Hz.
-            // No divisor change in the φ2-derived model (see remarks above).
+            fiftyHertz = (timerA_control_register & 0x80) != 0;
         }
     }
 }

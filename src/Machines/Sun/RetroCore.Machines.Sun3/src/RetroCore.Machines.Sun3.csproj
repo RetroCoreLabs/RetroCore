@@ -5,13 +5,9 @@
     <Description>Sun-3 family workstation emulator — Motorola 68020 on the Sun custom MMU (Sun3MMU). Single [Machine] class covers seven within-family variants by configId: 50, 60, 75, 110, 140, 160, 260. OBIO chips: Z8530 SCC x2 (console + keyboard/mouse), Intersil ICM7170 TOD, EEPROM/IDPROM, NCR5380 SCSI host (Sun3SIBoard), AMD Am7990 LANCE Ethernet (SunLance). Default display: bwtwo monochrome (1152x900). Built on the canonical SystemBus + MachineBuilder; Sun-3x (MC68030/PMMU) is out of scope.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;sun;sun-3;mc68020;workstation;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.Sun3</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />
-  </ItemGroup>
-  <ItemGroup>
-    <EmbeddedResource Include="Symbols\sun3-sunos4.1.1.nm" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />

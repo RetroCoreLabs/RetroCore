@@ -57,8 +57,8 @@ namespace RetroCore.Machines.Sun4m.Tests
         public void SS5_BootThroughput_FullStack_RecordsHistory()
         {
             string romsRoot = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "Sun4m");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "Sun4m");
             if (!Directory.Exists(Path.Combine(romsRoot, "Roms")))
             {
                 Assert.Inconclusive($"PROM not in {romsRoot}\\Roms. Put the openbios-sparc32 image there.");
@@ -145,8 +145,8 @@ namespace RetroCore.Machines.Sun4m.Tests
         public void SS5_TlbHitRate_AbovePercentThreshold()
         {
             string romsRoot = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "Sun4m");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "Sun4m");
             if (!Directory.Exists(Path.Combine(romsRoot, "Roms")))
             {
                 Assert.Inconclusive($"PROM not in {romsRoot}\\Roms.");

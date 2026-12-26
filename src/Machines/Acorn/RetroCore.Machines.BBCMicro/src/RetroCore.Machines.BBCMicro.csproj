@@ -5,7 +5,6 @@
     <Description>Acorn BBC Micro (Model A / Model B) machine — MOS6502 @ 2 MHz, 16/32 KB RAM, 16 sideways ROM slots, HD6845 CRTC + SAA5050 teletext (MODE 7) video, dual MOS6522 VIAs, SN76489 sound, MC6850 cassette/serial, Acorn 1770 (WD17XX) DFS/ADFS floppy. Built on the canonical SystemBus + MachineBuilder.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;bbc-micro;acorn;mos6502;6502;mode7;teletext;british;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.BBCMicro</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

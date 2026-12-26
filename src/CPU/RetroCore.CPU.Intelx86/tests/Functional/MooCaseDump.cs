@@ -11,6 +11,7 @@ using System.IO.Compression;
 using System.Text;
 using RetroCore.CPU.Intelx86.Tests.Functional.Moo;
 using NUnit.Framework;
+using RetroCore.Testing;
 
 namespace RetroCore.CPU.Intelx86.Tests.Functional
 {
@@ -21,11 +22,14 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
     /// </summary>
     /// <remarks>
     /// Set SSTEST_DUMP_FILE to the file stem (for example 0FA3) and SSTEST_DUMP_INDEXES to a
-    /// comma-separated list of case numbers. The text goes to the test output.
+    /// comma-separated list of case numbers. The text goes to the test output. The file is read
+    /// from <c>TestData/Moo80386</c> in the RetroCore data folder; a file that is not there fails
+    /// the test with a text that names the folder and the file.
     /// </remarks>
     [TestFixture]
     [Category("Functional")]
-    [Explicit("diagnostic: prints chosen SingleStepTests/80386 cases in full")]
+    [Explicit("Diagnostic: prints chosen SingleStepTests/80386 cases in full. Needs the 80386 MOO data set (about 0.6 GB) in "
+        + "TestData/Moo80386 in the RetroCore data folder; tests/SingleStep/download-testdata.ps1 fetches it. Ask for this test by name.")]
     public sealed class MooCaseDump
     {
         private static readonly string[] s_reg32Names =
@@ -41,10 +45,11 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
             string? stem = Environment.GetEnvironmentVariable("SSTEST_DUMP_FILE");
             string? list = Environment.GetEnvironmentVariable("SSTEST_DUMP_INDEXES");
             Assert.That(string.IsNullOrEmpty(stem) || string.IsNullOrEmpty(list), Is.False, "set SSTEST_DUMP_FILE and SSTEST_DUMP_INDEXES");
-            string folder = Path.Combine(TestContext.CurrentContext.TestDirectory, "..", "..", "..", "SingleStep", "data", "80386");
-            string path = Path.Combine(folder, stem + ".MOO.gz");
-            if (!File.Exists(path)) path = Path.Combine(folder, stem + ".MOO");
-            Assert.That(File.Exists(path), Is.True, "no MOO file " + path);
+            // The data set has the file packed (.MOO.gz) or plain (.MOO). When neither is
+            // there, the plain name is asked for, which fails the test with the folder's name.
+            const string Area = MooHarnessBase.TestDataAreaPrefix + "80386";
+            string path = Path.Combine(TestDataFiles.Folder(Area), stem + ".MOO.gz");
+            if (!File.Exists(path)) path = TestDataFiles.Require(Area, stem + ".MOO");
 
             byte[] bytes;
             if (path.EndsWith(".gz", StringComparison.OrdinalIgnoreCase))

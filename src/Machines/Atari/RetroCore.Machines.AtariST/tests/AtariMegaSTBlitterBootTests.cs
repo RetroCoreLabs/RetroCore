@@ -45,8 +45,8 @@ namespace RetroCore.Machines.AtariST.Tests
         private static byte[] LoadEmuTosOrIgnore()
         {
             string romFolder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "AtariST", "ROMs");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "AtariST", "ROMs");
 
             for (int i = 0; i < EmuTosCandidates.Length; i++)
             {

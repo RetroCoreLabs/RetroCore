@@ -40,6 +40,17 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
     [Explicit("Reports emulated time advanced per host frame; run by name.")]
     public class CommodoreLcdHostFrameRateDiagTests
     {
+        /// <summary>
+        /// The machine holds no ROM bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when a required ROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(CommodoreLcdMachine));
+        }
+
         /// <summary>The machine's rated clock, which the host uses to size a frame.</summary>
         private const double CpuClockHz = 1_000_000.0;
 

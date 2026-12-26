@@ -143,6 +143,9 @@ System.Collections.Generic.IReadOnlyList<string> dapCpuSpecs = startOptions.DapC
 // pointer, copies nothing).
 // --home <folder> (Docker: a folder mounted from outside) is the data root for this run only: the
 // pointer file is neither read nor written. The folder was checked when the command line was read.
+// Without --home, the environment variable RETROCORE_HOME names the data root for this run in the
+// same way when it is set (2026-12-26: one rule for every operating system, the programs and the
+// tests alike; RetroCoreHome.OpenForThisProcess reads it). --home wins over the variable.
 if (startOptions.Home != null)
 {
     RetroCore.Hosting.Machines.Config.RetroCoreHome given = RetroCore.Hosting.Machines.Config.RetroCoreHome.OpenGivenForThisProcess(System.IO.Path.GetFullPath(startOptions.Home.Trim('"').Trim()));
@@ -154,10 +157,33 @@ if (startOptions.Home != null)
 }
 else
 {
-    RetroCore.Hosting.Machines.Config.RetroCoreHome home = RetroCore.Hosting.Machines.Config.RetroCoreHome.OpenForThisProcess();
+    RetroCore.Hosting.Machines.Config.RetroCoreHome home;
+    try
+    {
+        home = RetroCore.Hosting.Machines.Config.RetroCoreHome.OpenForThisProcess();
+    }
+    catch (InvalidOperationException ex) when (Environment.GetEnvironmentVariable(RetroCore.Abstractions.Paths.RetroCorePaths.HomeEnvironmentVariable) != null)
+    {
+        // RETROCORE_HOME is set to something that is not a full path: said in one line, not started.
+        Console.Error.WriteLine("[retrocore-cli] " + ex.Message);
+        return 1;
+    }
     if (home.StartNote != null)
     {
         Console.WriteLine("[retrocore-cli] " + home.StartNote);
+    }
+    if (home.IsFromVariable)
+    {
+        // Said at every start, so nobody wonders why their own data folder is not the one in use.
+        Console.WriteLine("[retrocore-cli] The data folder is " + home.Home + ": the environment variable "
+            + RetroCore.Abstractions.Paths.RetroCorePaths.HomeEnvironmentVariable + " names it for this run. The pointer file is not read.");
+    }
+    if (home.IsMissing && home.IsGivenForRun)
+    {
+        // The folder the variable names is not there. As with --home nothing is made in its place,
+        // and there is nothing to choose: the choices below would change the user's pointer file.
+        Console.Error.WriteLine("[retrocore-cli] " + home.MissingMessage());
+        return 1;
     }
     if (home.IsMissing)
     {
@@ -484,7 +510,9 @@ DisplaySelectionState displaySel = new DisplaySelectionState();
 // machine the machine.* commands attach gets its board's setup in use (options, cards, printers,
 // controllers, port connections, cartridge and disks) before its CPU runs, and keeps its BIOS
 // settings in that setup's folder. Before 2026-11-18 this program started every machine with no
-// saved settings at all. The root is RETROCORE_ROOT, else the user's RetroCore folder.
+// saved settings at all. The root is the data folder opened above (RetroCoreHome): --home, else the
+// environment variable RETROCORE_HOME, else the folder the pointer file names, else the user's
+// RetroCore folder. (The RETROCORE_ROOT variable this comment once named went away on 2026-12-04.)
 RetroCore.Hosting.Machines.Config.MachineStartSettings startSettings = new RetroCore.Hosting.Machines.Config.MachineStartSettings(
     new RetroCore.Abstractions.Printing.PrinterSettingsKeeper(),
     new RetroCore.Abstractions.Controllers.ControllerSettingsKeeper())

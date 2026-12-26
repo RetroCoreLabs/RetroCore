@@ -5,7 +5,6 @@
     <Description>Commodore 64 machine — MOS6502 @ ~1 MHz, 64 KB RAM, PLA + 6510-port memory banking, MOS6569/6567 VIC-II + colour RAM, MOS6581 SID, two MOS6526 CIAs, IEC serial bus. Built on the canonical SystemBus + MachineBuilder.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;commodore;c64;mos6502;6510;vic-ii;sid;cia;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.C64</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

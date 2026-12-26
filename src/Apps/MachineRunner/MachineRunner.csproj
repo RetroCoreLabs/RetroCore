@@ -10,7 +10,6 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <RootNamespace>RetroCore.Tools.MachineRunner</RootNamespace>
     <AssemblyName>machinerun</AssemblyName>
-    <IncludeSourceLink>false</IncludeSourceLink>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>

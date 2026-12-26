@@ -136,8 +136,11 @@ namespace RetroCore.Hosting.Machines.Config
         /// <summary>
         /// Throws when settings would be read or written in the user's own folders while that is
         /// refused (<see cref="RefuseUserSettingsFolder"/>): the Documents folder
-        /// (<see cref="RetroCorePaths.GetPlatformRoot"/>), and the fixed folder and the data root as
-        /// RetroFrame's <c>AppFolders</c> gives them (the data root is where the pointer file says).
+        /// (<see cref="RetroCorePaths.GetPlatformRoot"/>), the fixed folder and the data root as
+        /// RetroFrame's <c>AppFolders</c> gives them (the data root is where the pointer file says),
+        /// and the user's data root by the one rule of
+        /// <see cref="RetroCorePaths.ResolveUserDataRoot()"/> (the folder the environment variable
+        /// <c>RETROCORE_HOME</c> names, when it is set).
         /// </summary>
         /// <param name="root">The settings root about to be used.</param>
         public static void RefuseIfUserFolder(string root)
@@ -153,6 +156,9 @@ namespace RetroCore.Hosting.Machines.Config
                 RetroCorePaths.GetPlatformRoot(),
                 real.DefaultHome,
                 real.Home,
+                // The folder RETROCORE_HOME names is the user's data folder too (2026-12-26); without
+                // the variable this is the same folder as real.Home or real.DefaultHome.
+                RetroCorePaths.ResolveUserDataRoot(),
             };
             for (int i = 0; i < users.Length; i++)
             {

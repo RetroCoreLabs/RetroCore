@@ -254,7 +254,7 @@ namespace RetroCore.Machines.C128.Tests
         }
 
         /// <summary>
-        /// Boot-and-scan integration (self-skips without ROMs): after the KERNAL boots,
+        /// Boot-and-scan integration (fails without ROMs): after the KERNAL boots,
         /// the editor periodically strobes the extended K-lines via <c>$D02F</c>. Hold a
         /// dedicated cursor key through the extended path and confirm the matrix continues
         /// to expose it on its K-line while the booted machine runs — proving the
@@ -263,12 +263,7 @@ namespace RetroCore.Machines.C128.Tests
         [Test]
         public void Boot_ExtendedCursorKey_VisibleOnKLine_WhileRunning()
         {
-            C128Machine? c128 = C128TestSupport.BuildBootMachine();
-            if (c128 == null)
-            {
-                Assert.Ignore("C128 ROMs not found in the repository ROM library — boot extended-key test skipped.");
-                return;
-            }
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
 
             // Boot to the BASIC editor.
             for (int i = 0; i < 60; i++) c128.Run(100_000);

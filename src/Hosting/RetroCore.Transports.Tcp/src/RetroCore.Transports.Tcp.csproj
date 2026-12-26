@@ -11,7 +11,6 @@
     <Description>Layer-3 console transports — moves bytes between an IMachineConsole port and the outside world over TCP, plus headless / stdin-stdout transports. Ships NullTransport (discards output, useful for tests), StdInOutTransport (wires host stdin/stdout), and stubs for TcpListenTransport / TcpConnectTransport (telnet-style listen/connect, Wave 3) plus TelnetIacFilter for RFC 854 IAC stripping. Implements IConsoleTransport from RetroCore.Abstractions.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;transport;console;serial;tcp;telnet;modem;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Transports.Tcp</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

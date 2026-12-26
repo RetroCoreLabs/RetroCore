@@ -5,7 +5,6 @@
     <Description>Microcode-level ND-5000 (SAMSON) CPU emulator for the RetroCoreLabs Emulation ecosystem. Executes the real MICRO-5800 128-bit control-store images: SINTRAN loads the control store through the ACCP, and every macro instruction, trap, and mailbox operation runs as genuine microcode. Field decode tables are generated from the same microcode-5000-def.json the ND110Compile assembler uses.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;cpu;norsk-data;nd-5000;nd-5800;samson;microcode;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.CPU.ND5000</RepositoryUrl>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>

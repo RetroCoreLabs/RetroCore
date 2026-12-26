@@ -15,9 +15,9 @@ namespace RetroCore.Machines.C128.Tests
     /// the "COMMODORE 64 BASIC V2" banner.
     /// </summary>
     /// <remarks>
-    /// The (Commodore-copyright) C128 ROMs are not shipped; every test self-skips when
-    /// they are absent from the repository ROM library, exactly like the native boot
-    /// fixture.
+    /// The (Commodore-copyright) C128 ROMs are not shipped; every test fails when
+    /// they (the C64-mode ROM included) are not installed in the C128 ROM folder of
+    /// the data folder, exactly like the native boot fixture.
     /// </remarks>
     [TestFixture]
     public class C128Go64Tests
@@ -35,12 +35,7 @@ namespace RetroCore.Machines.C128.Tests
         [Test]
         public void EnterC64Mode_SwitchesPersonality()
         {
-            C128Machine? c128 = C128TestSupport.BuildBootMachine();
-            if (c128 == null || !c128.C64ModeAvailable)
-            {
-                Assert.Ignore("C128 C64-mode ROM not found in the repository ROM library — GO64 test skipped.");
-                return;
-            }
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
 
             Assert.That(c128.Mode, Is.EqualTo(C128Mode.Native), "machine powers on in native mode");
 
@@ -59,12 +54,7 @@ namespace RetroCore.Machines.C128.Tests
         [Test]
         public void C64Mode_DefaultPort_BanksLikeC64()
         {
-            C128Machine? c128 = C128TestSupport.BuildBootMachine();
-            if (c128 == null || !c128.C64ModeAvailable)
-            {
-                Assert.Ignore("C128 C64-mode ROM not found in the repository ROM library — GO64 banking test skipped.");
-                return;
-            }
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
 
             c128.EnterC64Mode();
 
@@ -72,6 +62,7 @@ namespace RetroCore.Machines.C128.Tests
             // KERNAL would set to $37 (all three control lines high) → BASIC, KERNAL and
             // I/O all banked in. Drive $01 = $37 explicitly so the test does not depend
             // on the reset-default and reflects the standard running configuration.
+            c128.Poke(0x0000, 0x2F);   // the bank lines are outputs, as the KERNAL sets them
             c128.Poke(0x0001, 0x37);
 
             // The C64 KERNAL reset vector at $FFFC/$FFFD points into the C64 KERNAL ROM.
@@ -127,12 +118,7 @@ namespace RetroCore.Machines.C128.Tests
         [Test]
         public void C64Mode_RealRoms_PrintsC64Banner()
         {
-            C128Machine? c128 = C128TestSupport.BuildBootMachine();
-            if (c128 == null || !c128.C64ModeAvailable)
-            {
-                Assert.Ignore("C128 C64-mode ROM not found in the repository ROM library — GO64 boot test skipped.");
-                return;
-            }
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
 
             c128.EnterC64Mode();
 
@@ -169,8 +155,7 @@ namespace RetroCore.Machines.C128.Tests
             //
             // Banner tests cannot catch this — the banner is printed before any of it matters.
             // Interactivity has to be asserted directly.
-            C128Machine? c128 = C128TestSupport.BuildBootMachine();
-            if (c128 == null) { Assert.Ignore("C128 ROMs not present"); return; }
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
 
             c128.Reset();
             for (int i = 0; i < 200; i++) c128.Run(20_000);

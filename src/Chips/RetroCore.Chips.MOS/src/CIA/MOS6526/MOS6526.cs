@@ -138,7 +138,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// fast-serial LISTENER. The whole-byte shortcut only delivers into a CIA that is listening
         /// (clean-room reference: the SDR shortcut guards on serial-port = input mode).
         /// </summary>
-        public bool SerialInputMode => (state.ta.cr & 0x40) == 0;
+        public bool SerialInputMode => (state.ta.Control & 0x40) == 0;
 
         /// <summary>
         /// Read the raw Port A latch value (what was written, before DDR masking).
@@ -167,6 +167,25 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <param name="mask">Active-low pin mask (1 = pin free, 0 = pin forced low).</param>
         public void SetPortBInputMask(byte mask) => state.pb.regs.mask_value = mask;
 
+        /// <summary>
+        /// The level of the port B pins, without the side effects of a register read: outputs drive
+        /// their latch, inputs follow what is connected.
+        /// </summary>
+        /// <returns>The port B pins (bit 0 is PB0).</returns>
+        public byte PeekPortB()
+        {
+            IsPeeking = true;
+            byte pins = _m6526_merge_pb67(state, state.pb.ReadPort());
+            IsPeeking = false;
+            return pins;
+        }
+
+        /// <summary>
+        /// True while <see cref="OnPortRead"/> is raised for a peek and not for a register read. A
+        /// board that counts reads (the keyboard queue counts them as scans) must not count this one.
+        /// </summary>
+        public bool IsPeeking { get; private set; }
+
 
         /// <summary>
         /// Set if the Cia has triggered IRQ
@@ -179,7 +198,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// the serial shift register's CNT clock when it has armed the SP interrupt (i.e. it is
         /// genuinely listening for a fast-serial byte), not from idle bus-clock chatter.
         /// </summary>
-        public bool SerialInterruptEnabled => (state.intr.imr1 & 0x08) != 0;
+        public bool SerialInterruptEnabled => (state.intr.Mask & 0x08) != 0;
 
 
         /// <summary>
@@ -194,7 +213,6 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         // sets ICR bit 4. On the C64 it connects to the IEC SRQ line; on the C128
         // it is part of the fast serial handshake.
         bool _flagLine = true;        // current FLAG pin level (idles high)
-        bool _flagNegEdge;            // a negative edge occurred since the last tick
 
         /* chip-specific control pins (kept for reference) */
         const UInt64 M6526_CS = (1 << 40);
@@ -222,6 +240,10 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         const byte M6526_REG_ICR = 13;    /* interrupt control register */
         const byte M6526_REG_CRA = 14;    /* control register A */
         const byte M6526_REG_CRB = 15;    /* control register B */
+
+        // How the board feeds the TOD pin; it stays so through a reset.
+        private uint _todClockRate;
+        private uint _todPulseRate;
 
         private uint _startAddress;
         private uint _endAddress;
@@ -263,6 +285,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         private void WireState()
         {
             state = new();
+            state.tod.SetPinRate(_todClockRate, _todPulseRate);
 
             state.pa.OnPortRead += OnPortReadHandler;
             state.pa.OnPortWrite += OnPortWriteHandler;
@@ -349,6 +372,20 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         public void SetTodCyclesPerTenth(uint cyclesPerTenth) => state.tod.SetCyclesPerTenth(cyclesPerTenth);
 
         /// <summary>
+        /// Say how the TOD pin of the chip is fed: the time-of-day clock then counts its pulses, five
+        /// or six to a tenth as CRA bit 7 says. Without this the clock runs from φ2, see
+        /// <see cref="SetTodCyclesPerTenth"/>.
+        /// </summary>
+        /// <param name="clockRate">φ2 clocks a second.</param>
+        /// <param name="pulseRate">Pulses a second on the pin: the mains frequency, 50 or 60.</param>
+        public void SetTodPinRate(uint clockRate, uint pulseRate)
+        {
+            _todClockRate = clockRate;
+            _todPulseRate = pulseRate;
+            state.tod.SetPinRate(clockRate, pulseRate);
+        }
+
+        /// <summary>
         /// Drive the /FLAG input pin. A negative (high-to-low) edge sets ICR bit 4
         /// (FLG) and may raise the interrupt. On the C64 this is the IEC SRQ line.
         /// </summary>
@@ -357,9 +394,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         {
             if (_flagLine && !level)
             {
-                // High-to-low transition: latch a FLAG edge to be serviced on the
-                // next tick (matches the negative-edge trigger in the datasheet).
-                _flagNegEdge = true;
+                state.intr.Request(CiaInterruptSource.Flag);
             }
             _flagLine = level;
         }
@@ -375,286 +410,58 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <returns></returns>
         byte _m6526_merge_pb67(State c, byte data)
         {
-            /* merge timer state bits into data byte */
-            if (c.ta.PBON(c.ta.cr))
+            if (c.ta.DrivesPortB)
             {
-                data &= (byte)(~(1 << 6) & 0xFF);
-
-                if (c.ta.OUTMODE_TOGGLE(c.ta.cr))
-                {
-                    /* timer A toggle state into bit 6 */
-                    if (c.ta.t_bit)
-                    {
-                        data |= (1 << 6);
-                    }
-                }
-                else
-                {
-                    /* timer A output state into bit 6 */
-                    if (c.ta.t_out)
-                    {
-                        data |= (1 << 6);
-                    }
-                }
+                data = (byte)(c.ta.Output ? data | 0x40 : data & ~0x40);
             }
-            if (c.tb.PBON(c.tb.cr))
+            if (c.tb.DrivesPortB)
             {
-
-                data &= (~(1 << 7) & 0xFF);
-
-                if (c.tb.OUTMODE_TOGGLE(c.tb.cr))
-                {
-                    /* timer B toggle state into bit 7 */
-                    if (c.tb.t_bit)
-                    {
-                        data |= (1 << 7);
-                    }
-                }
-                else
-                {
-                    /* timer B output state into bit 7 */
-                    if (c.tb.t_out)
-                    {
-                        data |= (1 << 7);
-                    }
-                }
+                data = (byte)(c.tb.Output ? data | 0x80 : data & ~0x80);
             }
             return data;
         }
 
-
-        /* Interrupt implementation */
-
-        /// <summary>
-        /// Write Interrupt control register
-        /// </summary>
-        /// <param name="c"></param>
-        /// <param name="data"></param>
-        void _m6526_write_icr(State c, byte data)
+        // True when timer B counts the underflows of timer A (CRB bit 6). With bit 5 set as well it
+        // counts them only while CNT is high; CNT is always high here.
+        private static bool TimerBCountsTimerA(State c)
         {
-            /* from datasheet: When writing to the MASK register, if bit 7 (SET/CLEAR)
-               of data written is a ZERO, any mask bit written with a on will be cleared,
-               while those mask bits written with a zero will be unaffected. If bit 7
-               of the data written is a ONE, any mask bit written with a one will be set,
-               while those mask bits written with a zero will be unaffected.
-            */
-
-            // Bit 0-4 = MASK bits
-            byte mask = (byte)(data & 0b00011111);
-
-            if ((data & 0x80) == 0)
-            {
-                // Bit 7=0, bits 0..4 are clearing the according mask bit.
-                c.intr.imr1 &= (byte)~mask;
-
-            }
-            else
-            {
-                //  Bit7=1, bits 0..4 are setting the according mask bit.
-                //  If all bits 0..4 are cleared, there will be no change to the mask.
-                c.intr.imr1 |= mask;
-            }
-
-            /* from WLorenz Test Suite readme:
-                When a condition in the ICR is true, setting the corresponding bit in
-                the IMR must also set the interrupt. Clearing the bit in the IMR may
-                not clear the interrupt. Only reading the ICR may clear the interrupt.
-            */
-            if ((c.intr.icr & c.intr.imr1) > 0)
-            {
-                c.intr.pip_set(m6526_int.M6526_PIP_IRQ, 1);
-            }
+            return (c.tb.Control & 0x40) != 0;
         }
 
-
-
-        byte _m6526_read_icr(State c)
+        // Runs one clock. The serial register and the clock of day finish the clock before first:
+        // what they do then comes after the CPU's access of that clock.
+        private static void _m6526_tick(State c)
         {
-            /* the icr register is cleared after reading, this will also cause the
-               IRQ line to go inactive, also the irq 1-cycle-delay pipeline is
-               set to cleared state.
-               see Figure 5 https://ist.uwaterloo.ca/~schepers/MJK/cia6526.html
-            */
-            byte data = c.intr.icr;
-            c.intr.icr = 0;
-
-            /* cancel an interrupt pending in the pipeline */
-            c.intr.pip_reset(m6526_int.M6526_PIP_IRQ);
-
-            /* remember reads from ICR to implement "Timer B Bug" */
-            c.intr.pip_set(m6526_int.M6526_PIP_READ_ICR, 0);
-
-            return data;
-        }
-
-
-        void _m6526_update_irq(State c)
-        {
-            /* see Figure 5 https://ist.uwaterloo.ca/~schepers/MJK/cia6526.html */
-
-            /* timer A underflow interrupt? */
-            if (c.ta.t_out)
-            {
-                c.intr.icr |= (1 << 0);
-
-                // Every A timer underflow we advance the serial shift register
-                c.serial.OnTimerAUnderflow();
-            }
-            /* timer B underflow interrupt flag? */
-            if (c.tb.t_out)
-            {
-                /* "Timer B Bug": reads from ICR block timer B interrupt generation */
-
-                if (!c.intr.pip_test(m6526_int.M6526_PIP_READ_ICR, 0))
-                {
-                    c.intr.icr |= (1 << 1);
-                }
-            }
-
-
-            if (c.tod.IrqRequest())
-            {
-                c.intr.icr |= (1 << 2);
-                c.tod.ClearIrqRequest();
-            }
-
-            if (c.serial.IrqRequest())
-            {
-                c.intr.icr |= (1 << 3);
-                c.serial.ClearIrqRequest();
-            }
-
-            /* check for FLAG pin trigger (negative edge) */
-            // The /FLAG pin is defined as a negative-edge IRQ input. On the C64 it
-            // is wired to the IEC bus SRQ line; the C128 uses it for the fast serial
-            // handshake. SetFlagInput latches the negative edge for us.
-            if (_flagNegEdge)
-            {
-                c.intr.icr |= (1 << 4);
-                _flagNegEdge = false;
-            }
-
-            /* FIXME: ALARM, SP interrupt conditions */
-
-            /* handle main interrupt bit */
-            if (c.intr.pip_test(m6526_int.M6526_PIP_IRQ, 0))
-            {
-                c.intr.icr |= (1 << 7);
-            }
-
-
-            // ADDED logic: Set the IRQ flag
-
-            /* update IRQ pin */
-            if ((c.intr.icr & (1 << 7)) != 0)
-            {
-                FlagIrq = true;
-            }
-            else
-            {
-                FlagIrq = false;
-            }
-        }
-
-
-
-        static void _m6526_tick_pipeline(State c)
-        {
-            /* timer A counter pipeline (FIXME: CNT) */
-            if (c.ta.TA_INMODE_PHI2(c.ta.cr))
-            {
-                c.ta.pip_set(m6526_timer.PIP_TIMER_COUNT, 2);
-            }
-
-            if (!c.ta.TIMER_STARTED(c.ta.cr))
-            {
-                c.ta.pip_clr(m6526_timer.PIP_TIMER_COUNT, 2);
-            }
-            /* timer A load-from-latch pipeline */
-
-            if (c.ta.FORCE_LOAD(c.ta.cr))
-            {
-                byte v4 = (1 << 4);
-                c.ta.pip_set(m6526_timer.PIP_TIMER_LOAD, 1);
-
-                c.ta.cr &= (byte)~v4;
-            }
-            /* timer A oneshot pipeline */
-            if (c.ta.RUNMODE_ONESHOT(c.ta.cr))
-            {
-                c.ta.pip_set(m6526_timer.PIP_TIMER_ONESHOT, 1);
-            }
-
-
-            /* timer B counter pipeline (FIMXE: CNT) */
-            bool tb_active = false;
-            if (c.tb.TB_INMODE_PHI2(c.tb.cr))
-            {
-                tb_active = true;
-            }
-            else if (c.tb.TB_INMODE_TA(c.tb.cr))
-            {
-                tb_active = c.ta.t_out;
-            }
-            else if (c.tb.TB_INMODE_CNT(c.tb.cr))
-            {
-                tb_active = false;   // FIXME: CNT always high for now
-            }
-            else if (c.tb.TB_INMODE_TACNT(c.tb.cr))
-            {
-                tb_active = c.ta.t_out; // FIXME: CNT always high for now
-            }
-            if (tb_active)
-            {
-                c.tb.pip_set(m6526_timer.PIP_TIMER_COUNT, 2);
-            }
-            else
-            {
-                c.tb.pip_clr(m6526_timer.PIP_TIMER_COUNT, 2);
-            }
-
-
-            if (!c.tb.TIMER_STARTED(c.tb.cr))
-            {
-                c.tb.pip_clr(m6526_timer.PIP_TIMER_COUNT, 2);
-            }
-
-            /* timer B load-from-latch pipeline */
-            if (c.tb.FORCE_LOAD(c.tb.cr))
-            {
-                c.tb.pip_set(m6526_timer.PIP_TIMER_LOAD, 1);
-
-                c.tb.cr &= (byte)(~(1 << 4) & 0xFF);
-            }
-
-            /* timer B oneshot pipeline */
-            if (c.tb.RUNMODE_ONESHOT(c.tb.cr))
-            {
-                c.tb.pip_set(m6526_timer.PIP_TIMER_ONESHOT, 1);
-            }
-
-            /* interrupt pipeline */
-            if ((c.intr.icr & c.intr.imr) > 0)
-            {
-                c.intr.pip_set(m6526_int.M6526_PIP_IRQ, 1);                // TODO: Trigger IRQ ?
-            }
-            c.intr.imr = c.intr.imr1;
-
-            /* tick pipelines forward */
-            c.ta.pip = (c.ta.pip >> 1) & 0x7F7F7F7F;
-            c.tb.pip = (c.tb.pip >> 1) & 0x7F7F7F7F;
-            c.intr.pip = (c.intr.pip >> 1) & 0x7F7F7F7F;
-        }
-
-        void _m6526_tick(State c)
-        {
-            c.ta._m6526_tick_timer();
-            c.tb._m6526_tick_timer();
+            c.serial.Clock();
             c.tod.tick_timer();
 
-            _m6526_update_irq(c);
+            c.ta.Clock();
+            c.tb.Clock();
+            if (c.ta.Underflow)
+            {
+                c.intr.Request(CiaInterruptSource.TimerA);
+                c.serial.OnTimerAUnderflow();
+                if (TimerBCountsTimerA(c))
+                {
+                    c.tb.Step();
+                }
+            }
+            if (c.tb.Underflow)
+            {
+                c.intr.Request(CiaInterruptSource.TimerB);
+            }
+            c.intr.Clock();
+        }
 
-            _m6526_tick_pipeline(c);
+        // Hands a change of the interrupt line to the board.
+        private void UpdateInterruptLine()
+        {
+            FlagIrq = state.intr.Line;
+            if (FlagIrq != _lastIrq)
+            {
+                _lastIrq = FlagIrq;
+                OnInterruptChanged?.Invoke(FlagIrq);
+            }
         }
 
 
@@ -695,16 +502,16 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
                     data = c.pb.ReadDDR();
                     break;
                 case M6526_REG_TALO:
-                    data = (byte)(c.ta.counter & 0xFF);
+                    data = (byte)(c.ta.Counter & 0xFF);
                     break;
                 case M6526_REG_TAHI:
-                    data = (byte)(c.ta.counter >> 8);
+                    data = (byte)(c.ta.Counter >> 8);
                     break;
                 case M6526_REG_TBLO:
-                    data = (byte)(c.tb.counter & 0xFF);
+                    data = (byte)(c.tb.Counter & 0xFF);
                     break;
                 case M6526_REG_TBHI:
-                    data = (byte)(c.tb.counter >> 8);
+                    data = (byte)(c.tb.Counter >> 8);
                     break;
 
 
@@ -726,15 +533,14 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
                     break;
 
                 case M6526_REG_ICR:
-                    data = _m6526_read_icr(c);
+                    data = c.intr.Read();
+                    UpdateInterruptLine();
                     break;
                 case M6526_REG_CRA:
-                    /* force-load bit always returns zero */
-                    data = (byte)(c.ta.cr & ~(1 << 4));
+                    data = c.ta.Control;
                     break;
                 case M6526_REG_CRB:
-                    /* force-load bit always returns zero */
-                    data = (byte)(c.tb.cr & ~(1 << 4));
+                    data = c.tb.Control;
                     break;
             }
             return data;
@@ -778,40 +584,29 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
                     c.pb.WriteDDR(data);
                     break;
                 case M6526_REG_TALO:
-                    c.ta.latch = (ushort)((c.ta.latch & 0xFF00) | data);
+                    c.ta.WriteLow(data);
                     break;
                 case M6526_REG_TAHI:
-                    c.ta.latch = (ushort)((data << 8) | (c.ta.latch & 0x00FF));
-                    /* if timer is not running, writing hi-byte load counter form latch */
-                    if (!c.ta.TIMER_STARTED(c.ta.cr))
-                    {
-                        c.ta.pip_set(m6526_timer.PIP_TIMER_LOAD, 1);
-                    }
+                    c.ta.WriteHigh(data);
                     break;
                 case M6526_REG_TBLO:
-                    c.tb.latch = (ushort)((c.tb.latch & 0xFF00) | data);
+                    c.tb.WriteLow(data);
                     break;
                 case M6526_REG_TBHI:
-                    c.tb.latch = (ushort)((data << 8) | (c.tb.latch & 0x00FF));
-                    /* if timer is not running, writing hi-byte writes latch */
-
-                    if (!c.tb.TIMER_STARTED(c.tb.cr))
-                    {
-                        c.tb.pip_set(m6526_timer.PIP_TIMER_LOAD, 1);
-                    }
+                    c.tb.WriteHigh(data);
                     break;
 
                 case M6526_REG_TOD10TH:   // 10ths of seconds register
-                    c.tod.SetTod(data, (c.tb.cr & 0x80) != 0, TimeOfDayRegister.Tenths);
+                    c.tod.SetTod(data, (c.tb.Control & 0x80) != 0, TimeOfDayRegister.Tenths);
                     break;
                 case M6526_REG_TODSEC:   // seconds register
-                    c.tod.SetTod(data, (c.tb.cr & 0x80) != 0, TimeOfDayRegister.Seconds);
+                    c.tod.SetTod(data, (c.tb.Control & 0x80) != 0, TimeOfDayRegister.Seconds);
                     break;
                 case M6526_REG_TODMIN:   // minutes register
-                    c.tod.SetTod(data, (c.tb.cr & 0x80) != 0, TimeOfDayRegister.Minutes);
+                    c.tod.SetTod(data, (c.tb.Control & 0x80) != 0, TimeOfDayRegister.Minutes);
                     break;
                 case M6526_REG_TODHR:   // hours am/pm register
-                    c.tod.SetTod(data, (c.tb.cr & 0x80) != 0, TimeOfDayRegister.Hours);
+                    c.tod.SetTod(data, (c.tb.Control & 0x80) != 0, TimeOfDayRegister.Hours);
                     break;
 
                 case M6526_REG_SDR:
@@ -823,15 +618,15 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
                     break;
 
                 case M6526_REG_ICR:
-                    _m6526_write_icr(c, data);
+                    c.intr.WriteMask(data);
                     break;
                 case M6526_REG_CRA:
-                    c.ta._m6526_write_cr(data);
-                    c.serial.SetSerialShiftDirection(c.ta.cr);
-                    c.tod.SetClockRate(c.ta.cr);
+                    c.ta.WriteControl(data, (data & 0x20) == 0);
+                    c.serial.SetSerialShiftDirection(data);
+                    c.tod.SetClockRate(data);
                     break;
                 case M6526_REG_CRB:
-                    c.tb._m6526_write_cr(data);
+                    c.tb.WriteControl(data, (data & 0x60) == 0);
                     break;
             }
         }
@@ -847,12 +642,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         public override void Tick()
         {
             _m6526_tick(state);
-
-            if (FlagIrq != _lastIrq)
-            {
-                _lastIrq = FlagIrq;
-                OnInterruptChanged?.Invoke(FlagIrq);
-            }
+            UpdateInterruptLine();
         }
 
         /// <inheritdoc/>
@@ -880,8 +670,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             // Delete and re-create state object, then re-wire its events.
             WireState();
             _flagLine = true;
-            _flagNegEdge = false;
-            if (FlagIrq)
+                        if (FlagIrq)
             {
                 FlagIrq = false;
             }
@@ -913,11 +702,12 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             switch (addr)
             {
                 case M6526_REG_PRA:
+                    IsPeeking = true;
                     data = state.pa.ReadPort();
+                    IsPeeking = false;
                     break;
                 case M6526_REG_PRB:
-                    data = state.pb.ReadPort();
-                    data = _m6526_merge_pb67(state, data);
+                    data = PeekPortB();
                     break;
                 case M6526_REG_DDRA:
                     data = state.pa.ReadDDR();
@@ -926,41 +716,41 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
                     data = state.pb.ReadDDR();
                     break;
                 case M6526_REG_TALO:
-                    data = (byte)(state.ta.counter & 0xFF);
+                    data = (byte)(state.ta.Counter & 0xFF);
                     break;
                 case M6526_REG_TAHI:
-                    data = (byte)(state.ta.counter >> 8);
+                    data = (byte)(state.ta.Counter >> 8);
                     break;
                 case M6526_REG_TBLO:
-                    data = (byte)(state.tb.counter & 0xFF);
+                    data = (byte)(state.tb.Counter & 0xFF);
                     break;
                 case M6526_REG_TBHI:
-                    data = (byte)(state.tb.counter >> 8);
+                    data = (byte)(state.tb.Counter >> 8);
                     break;
                 case M6526_REG_TOD10TH:
-                    data = state.tod.ReadTod(TimeOfDayRegister.Tenths);
+                    data = state.tod.PeekTod(TimeOfDayRegister.Tenths);
                     break;
                 case M6526_REG_TODSEC:
-                    data = state.tod.ReadTod(TimeOfDayRegister.Seconds);
+                    data = state.tod.PeekTod(TimeOfDayRegister.Seconds);
                     break;
                 case M6526_REG_TODMIN:
-                    data = state.tod.ReadTod(TimeOfDayRegister.Minutes);
+                    data = state.tod.PeekTod(TimeOfDayRegister.Minutes);
                     break;
                 case M6526_REG_TODHR:
-                    data = state.tod.ReadTod(TimeOfDayRegister.Hours);
+                    data = state.tod.PeekTod(TimeOfDayRegister.Hours);
                     break;
                 case M6526_REG_SDR:
                     data = state.serial.ReadSDR();
                     break;
                 case M6526_REG_ICR:
                     // Return current ICR value without clearing it (debug safe)
-                    data = state.intr.icr;
+                    data = state.intr.Peeked;
                     break;
                 case M6526_REG_CRA:
-                    data = (byte)(state.ta.cr & ~(1 << 4)); // Force-load bit always returns zero
+                    data = state.ta.Control;
                     break;
                 case M6526_REG_CRB:
-                    data = (byte)(state.tb.cr & ~(1 << 4)); // Force-load bit always returns zero
+                    data = state.tb.Control;
                     break;
             }
 

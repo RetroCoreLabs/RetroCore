@@ -83,14 +83,10 @@ namespace RetroCore.Desktop.Tests
             /// <returns>The running host.</returns>
             public static HostRun StartToBanner()
             {
-                string prom = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                    "RetroCore", "Machines", "Sun2", "ROMs", Sun2Machine.MultibusPromFilename);
-                if (!File.Exists(prom))
-                {
-                    Assert.Ignore("The Sun-2/120 boot PROM is not installed for the app on this computer ("
-                        + Sun2Machine.MultibusPromFilename + " under Documents/RetroCore/Machines/Sun2/ROMs).");
-                }
+                // The Sun-2 holds no PROM bytes of its own. A missing boot PROM FAILS the test with
+                // the standard text (which file, which folders were searched); it is not skipped,
+                // because a skipped test looks green and proves nothing.
+                RetroCore.Testing.TestRoms.Require(typeof(Sun2Machine));
 
                 RetroCoreHost.SuppressBackgroundServices = true;
                 RetroCoreHost host = new RetroCoreHost();

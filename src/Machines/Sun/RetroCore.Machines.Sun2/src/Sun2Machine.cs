@@ -90,6 +90,17 @@ namespace RetroCore.Machines.Sun2
     [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", "Sun-2 SCSI disk images")]
     [MediaDirectory(MachineMediaType.Tapes, "Tapes", "Sun-2 SCSI QIC tape images")]
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "Sun-2 PROM images")]
+    // The boot PROM is REQUIRED and there are no bytes of it in the code: it is a file in the ROMs
+    // folder (or one picked in the ROM Manager). This class is the Sun-2/120 (Multibus), which
+    // takes the Rev 1.0F image, or else the Rev R image. With no good file the PROM is empty (all
+    // zero bytes), the slot is reported missing in the ROM report, and the host tells the user
+    // which file to put where. [MachineRom] is not inherited: the Sun-2/50 (Sun2Variants.cs)
+    // declares its own slot for the VMEbus PROM.
+    [MachineRom(PromSlot, Required = true,
+        Description = "Sun-2/120 Multibus boot PROM: Rev 1.0F (Sun2_multi_bootrom_10f.bin, 64 KB) or Rev R (Sun2_multi_bootrom_R.bin, 32 KB).",
+        Files = new[] { MultibusPromFilename, MultibusPromAltFilename },
+        Sizes = new[] { 65536, 32768 },
+        Md5 = new[] { "04b2f4a8ca50b7eb470cade5f8febf78", "ff07ea27859ea275e0789edc1cfa057f" })]
     // Not sealed: the Sun-2/50 is a thin subclass with its own catalogue entry (Sun2Variants.cs).
     // What serial port B (ttyb) is connected to: a terminal tab or a serial printer. Sun-2
     // Architecture Manual (15 December 1983), section 6.6 "Serial Port" (p.15-16): the serial ports
@@ -366,17 +377,21 @@ namespace RetroCore.Machines.Sun2
         public new E3C400? Ethernet => _ethernet;
 
         /// <summary>
+        /// Name of the boot PROM's ROM slot. The Sun-2/120 class and the Sun-2/50 class each
+        /// declare a slot of this name with their own PROM files.
+        /// </summary>
+        public const string PromSlot = "prom";
+
+        /// <summary>
         /// Multibus PROM filename (Sun-2/120 Rev 1.0F, 64 KB). Looked up first
         /// by <see cref="FromRomDirectory"/> when the configId resolves to a
-        /// Multibus variant. Must exist inside the per-package test-fixture zip
-        /// at <c>src/Machines/Sun/RetroCore.Machines.Sun2/test-fixtures/sun2-media.zip</c>.
+        /// Multibus variant. The file is in the machine's ROMs folder; it is not in the package.
         /// </summary>
         public const string MultibusPromFilename = "Sun2_multi_bootrom_10f.bin";
 
         /// <summary>
         /// Alternate Multibus PROM filename (Sun-2/120 Rev R, 32 KB). Probed
-        /// after <see cref="MultibusPromFilename"/> as a fallback. Bundled in
-        /// the test-fixture zip for completeness; the legacy emulator carried
+        /// after <see cref="MultibusPromFilename"/> as a fallback. The legacy emulator carried
         /// both Multibus PROM revisions.
         /// </summary>
         public const string MultibusPromAltFilename = "Sun2_multi_bootrom_R.bin";
@@ -395,14 +410,15 @@ namespace RetroCore.Machines.Sun2
         /// <see cref="ArgumentException"/> on unknown configIds.
         /// </summary>
         /// <param name="configId">Sun-2 within-family configId.</param>
-        /// <param name="promImage">PROM byte array to install at <see cref="Sun2MachineConfig.PromBaseAddress"/>. The machine uses the supplied array's length verbatim (no fixed window size) -- pass the real PROM image (32 or 64 KB) the variant expects.</param>
+        /// <param name="promImage">PROM byte array to install at <see cref="Sun2MachineConfig.PromBaseAddress"/>. The machine uses the supplied array's length verbatim (no fixed window size) -- pass the real PROM image (32 or 64 KB) the variant expects. A null or empty array gives a machine with an empty PROM (all zero bytes) whose ROM report says the PROM slot is missing.</param>
         /// <param name="clock">
         /// Where the MM58167B time-of-day clock takes its time. Null keeps the host's wall clock
         /// (<see cref="MM58167BClockSource.Host"/>). Tests pass
         /// <see cref="MM58167BClockSource.Machine"/> so every run sees the same times.
         /// </param>
         public Sun2Machine(string configId, byte[] promImage, MM58167BClockSource? clock = null)
-            : this(Sun2MachineConfig.ForVariant(Sun2MachineConfig.ParseConfigId(configId)), promImage, clock)
+            : this(Sun2MachineConfig.ForVariant(Sun2MachineConfig.ParseConfigId(configId)), promImage,
+                  ReportForGivenImage(Sun2MachineConfig.ForVariant(Sun2MachineConfig.ParseConfigId(configId)), promImage), clock)
         {
         }
 
@@ -418,8 +434,12 @@ namespace RetroCore.Machines.Sun2
         /// vector out of unmapped memory and died with an address error at
         /// <c>PC=$FFFFFFFF</c> on the first instruction. That looked like an emulation bug and was
         /// really a missing file plus the wrong default variant.</para>
+        /// <para>The PROM is looked up through this class's <see cref="PromSlot"/> ROM slot (the
+        /// Multibus Rev 1.0F image, or else Rev R). With no good file the PROM is empty and the
+        /// slot is reported missing in <see cref="MachineBase.RomReport"/>, so the host shows which
+        /// file to put where instead of a running machine.</para>
         /// </remarks>
-        public Sun2Machine() : this("120", AutoResolveDefaultPromImage())
+        public Sun2Machine() : this(Sun2MachineVariant.Sun2_120)
         {
         }
 
@@ -428,125 +448,170 @@ namespace RetroCore.Machines.Sun2
         /// <c>&lt;RetroCore home&gt;\Machines\Sun2\</c>, picked by bus type as <see cref="FromRomDirectory"/> picks it.
         /// The per-model catalogue entries in Sun2Variants.cs use it.
         /// </summary>
+        /// <remarks>
+        /// The PROM comes from the <see cref="PromSlot"/> ROM slot of the model's own class
+        /// (<see cref="MachineTypeFor"/>), looked up in the data folder in use. With no good file
+        /// the PROM is empty and the slot is reported missing in <see cref="MachineBase.RomReport"/>.
+        /// </remarks>
         /// <param name="variant">
         /// The model to build.
         /// </param>
         protected Sun2Machine(Sun2MachineVariant variant)
-            : this(Sun2MachineConfig.ForVariant(variant).ConfigId, AutoResolveVariantPromImage(Sun2MachineConfig.ForVariant(variant)))
+            : this(Sun2MachineConfig.ForVariant(variant), ResolvePromReport(Sun2MachineConfig.ForVariant(variant), null), null)
         {
-        }
-
-        // The PROM for one model, by bus type: Multibus models take the 1.0F image (or the R image), VMEbus models the VME image.
-        // A miss is logged loudly for the same reason as in AutoResolveDefaultPromImage.
-        private static byte[] AutoResolveVariantPromImage(Sun2MachineConfig cfg)
-        {
-            string root = RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome("Sun2");
-            string[] candidates = cfg.BusType == Sun2BusType.Multibus
-                ? new[] { MultibusPromFilename, MultibusPromAltFilename }
-                : new[] { VmePromFilename };
-
-            if (MachineBase.TryLoadFirmwareByFilename(
-                    typeof(Sun2Machine), root, candidates, out byte[] image, out string found)
-                && image.Length > 0)
-            {
-                Logger.Log("[Sun2] Boot PROM loaded: " + found + " (" + (image.Length / 1024) + " KB).",
-                    Logger.LogLevel.Machine);
-                return image;
-            }
-
-            Logger.Log("[Sun2] No boot PROM for the Sun-2/" + cfg.ConfigId + " under " + root
-                + " — tried " + string.Join(", ", candidates)
-                + ". Without a PROM the 68010 reads its reset vector from unmapped memory and dies "
-                + "immediately with an address error at PC=$FFFFFFFF; that is a missing file, not a "
-                + "CPU fault. Put one of those images in the ROMs subfolder.",
-                Logger.LogLevel.Error);
-
-            return Array.Empty<byte>();
         }
 
         /// <summary>
-        /// Find any known Sun-2 boot PROM for the discovery constructor.
+        /// Gives the catalogue class of a Sun-2 model: the class whose <c>[MachineRom]</c> line
+        /// names that model's boot PROM files.
         /// </summary>
-        /// <returns>The PROM bytes, or an empty array when none is present.</returns>
-        /// <remarks>
-        /// Probes EVERY known PROM filename rather than just one variant's. A host that discovered
-        /// the machine has no way to say which variant it wanted, so refusing to look at a PROM
-        /// that is sitting right there serves nobody. A miss is logged loudly, because a silent
-        /// empty PROM is indistinguishable from a broken CPU.
-        /// </remarks>
-        private static byte[] AutoResolveDefaultPromImage()
+        /// <param name="variant">The model.</param>
+        /// <returns><see cref="Sun2Model50Machine"/> for the Sun-2/50, else <see cref="Sun2Machine"/> (the Sun-2/120).</returns>
+        public static Type MachineTypeFor(Sun2MachineVariant variant)
         {
-            string root = RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome("Sun2");
+            return variant == Sun2MachineVariant.Sun2_50 ? typeof(Sun2Model50Machine) : typeof(Sun2Machine);
+        }
 
-            string[] candidates =
+        /// <summary>
+        /// Runs the ROM lookup for one model and gives the report the constructor records.
+        /// </summary>
+        /// <remarks>
+        /// One thing is done on top of the plain lookup: a PROM picked by an override that is not
+        /// one of the slot's sizes is reported as a size mismatch, because the lookup takes an
+        /// override as it is. A file found by name was already checked against the slot's sizes
+        /// and MD5 sums.
+        /// </remarks>
+        /// <param name="config">The model's configuration.</param>
+        /// <param name="machineHome">
+        /// The machine's folder (the one that holds the ROMs folder), or <see langword="null"/>
+        /// for the folder in the data folder in use.
+        /// </param>
+        /// <returns>One result: the <see cref="PromSlot"/> slot.</returns>
+        private static RomSlotResult[] ResolvePromReport(Sun2MachineConfig config, string? machineHome)
+        {
+            Type machineType = MachineTypeFor(config.Variant);
+            System.Collections.Generic.IReadOnlyList<RomSlotResult> resolved = RomManager.Resolve(machineType, null, machineHome);
+            RomSlotResult[] report = new RomSlotResult[resolved.Count];
+            for (int i = 0; i < resolved.Count; i++)
             {
-                MultibusPromFilename,
-                MultibusPromAltFilename,
-                VmePromFilename,
-            };
-
-            if (MachineBase.TryLoadFirmwareByFilename(
-                    typeof(Sun2Machine), root, candidates, out byte[] image, out string found)
-                && image.Length > 0)
-            {
-                Logger.Log("[Sun2] Boot PROM loaded: " + found + " (" + (image.Length / 1024) + " KB).",
-                    Logger.LogLevel.Machine);
-                return image;
+                RomSlotResult result = resolved[i];
+                MachineRomAttribute? declared = MachineRomAttribute.Find(machineType, result.Slot);
+                if (result.IsSatisfied && declared != null && declared.Sizes.Length > 0
+                    && Array.IndexOf(declared.Sizes, result.Data.Length) < 0)
+                {
+                    result = new RomSlotResult(result.Slot, RomSlotState.SizeMismatch, result.Required, result.Description,
+                        result.ResolvedPath, Array.Empty<byte>(), result.Md5,
+                        System.IO.Path.GetFileName(result.ResolvedPath) + " is " + result.Data.Length
+                            + " bytes; a Sun-2/" + config.ConfigId + " boot PROM is " + SizesText(declared.Sizes) + " bytes");
+                }
+                if (result.IsSatisfied)
+                {
+                    Logger.Log("[Sun2] Boot PROM loaded: " + result.ResolvedPath + " (" + (result.Data.Length / 1024) + " KB).",
+                        Logger.LogLevel.Machine);
+                }
+                report[i] = result;
             }
+            return report;
+        }
 
-            Logger.Log("[Sun2] No boot PROM found under " + root
-                + " — tried " + string.Join(", ", candidates)
-                + ". Without a PROM the 68010 reads its reset vector from unmapped memory and dies "
-                + "immediately with an address error at PC=$FFFFFFFF; that is a missing file, not a "
-                + "CPU fault. Put one of those images in the ROMs subfolder.",
-                Logger.LogLevel.Error);
+        /// <summary>
+        /// Gives the ROM report of a machine whose PROM image was handed to the constructor: no
+        /// entry when an image was given (nothing was looked up), and the PROM slot reported
+        /// missing when the array is null or empty, so a machine with no PROM always says so.
+        /// </summary>
+        /// <param name="config">The model's configuration.</param>
+        /// <param name="promImage">The image given to the constructor.</param>
+        /// <returns>The report.</returns>
+        private static RomSlotResult[] ReportForGivenImage(Sun2MachineConfig config, byte[] promImage)
+        {
+            if (promImage != null && promImage.Length > 0)
+            {
+                return Array.Empty<RomSlotResult>();
+            }
+            MachineRomAttribute? declared = MachineRomAttribute.Find(MachineTypeFor(config.Variant), PromSlot);
+            return new[]
+            {
+                new RomSlotResult(PromSlot, RomSlotState.Missing, true, declared != null ? declared.Description : string.Empty,
+                    null, Array.Empty<byte>(), null, "No boot PROM image was given to the Sun-2/" + config.ConfigId + " constructor."),
+            };
+        }
 
+        /// <summary>
+        /// Gives the PROM bytes of a report: the slot's bytes when it has a good file, else an
+        /// empty array (the machine then has an empty PROM). There is deliberately NO built-in
+        /// image to give in its place.
+        /// </summary>
+        /// <param name="report">The report from <see cref="ResolvePromReport"/>.</param>
+        /// <returns>The bytes.</returns>
+        private static byte[] PromBytesOf(RomSlotResult[] report)
+        {
+            for (int i = 0; i < report.Length; i++)
+            {
+                if (string.Equals(report[i].Slot, PromSlot, StringComparison.OrdinalIgnoreCase) && report[i].IsSatisfied)
+                {
+                    return report[i].Data;
+                }
+            }
             return Array.Empty<byte>();
+        }
+
+        // The sizes of a slot as text, for a message: "65536 or 32768".
+        private static string SizesText(int[] sizes)
+        {
+            string text = string.Empty;
+            for (int i = 0; i < sizes.Length; i++)
+            {
+                text += (i == 0 ? string.Empty : " or ") + sizes[i];
+            }
+            return text;
         }
 
         /// <summary>
         /// Construct a Sun-2 machine for <paramref name="configId"/>, looking up
         /// the variant-appropriate PROM image in <paramref name="romsRoot"/>
-        /// via <see cref="MachineBase.TryLoadFirmwareByFilename"/>. Multibus
+        /// through the ROM lookup (<see cref="RomManager"/>) and the model's
+        /// <see cref="PromSlot"/> slot, so the file's size and MD5 are checked. Multibus
         /// variants (Sun-2/120) probe <see cref="MultibusPromFilename"/> first
         /// then <see cref="MultibusPromAltFilename"/>; VMEbus variants
         /// (Sun-2/50) probe <see cref="VmePromFilename"/>.
         /// </summary>
         /// <param name="configId">Sun-2 within-family configId.</param>
-        /// <param name="romsRoot">Filesystem root the host has populated with PROM files (typically <c>&lt;RetroCore home&gt;\Machines\Sun2</c>; in unit tests the directory produced by <c>TestFixtureMediaHelper</c>).</param>
-        /// <param name="loadedPromPath">Out: absolute path of the PROM file that was loaded. Empty when no candidate was found (machine still constructs with an empty PROM array).</param>
+        /// <param name="romsRoot">Filesystem root the host has populated with PROM files (typically <c>&lt;RetroCore home&gt;\Machines\Sun2</c>; in unit tests the directory produced by a temporary folder).</param>
+        /// <param name="loadedPromPath">Out: absolute path of the PROM file that was loaded. Empty when no good file was found: the machine still constructs, with an empty PROM (all zero bytes) and the slot reported missing in its ROM report.</param>
         /// <returns>Constructed <see cref="Sun2Machine"/> instance.</returns>
         public static Sun2Machine FromRomDirectory(string configId, string romsRoot, out string loadedPromPath)
         {
             Sun2MachineConfig cfg = Sun2MachineConfig.ForVariant(Sun2MachineConfig.ParseConfigId(configId));
-            string[] candidates = cfg.BusType == Sun2BusType.Multibus
-                ? new[] { MultibusPromFilename, MultibusPromAltFilename }
-                : new[] { VmePromFilename };
-
-            if (MachineBase.TryLoadFirmwareByFilename(
-                    typeof(Sun2Machine),
-                    romsRoot,
-                    candidates,
-                    out byte[] image,
-                    out string path))
-            {
-                loadedPromPath = path;
-                return new Sun2Machine(configId, image);
-            }
-
+            RomSlotResult[] report = ResolvePromReport(cfg, romsRoot);
             loadedPromPath = string.Empty;
-            return new Sun2Machine(configId, Array.Empty<byte>());
+            for (int i = 0; i < report.Length; i++)
+            {
+                if (report[i].IsSatisfied && report[i].ResolvedPath != null)
+                {
+                    loadedPromPath = report[i].ResolvedPath!;
+                }
+            }
+            return new Sun2Machine(cfg, report, null);
         }
 
-        private Sun2Machine(Sun2MachineConfig config, byte[] promImage, MM58167BClockSource? clock)
-            : this(config, Build(config, promImage, clock))
+        // Builds from a ROM report: the PROM is the slot's bytes, and the report is recorded.
+        private Sun2Machine(Sun2MachineConfig config, RomSlotResult[] romReport, MM58167BClockSource? clock)
+            : this(config, PromBytesOf(romReport), romReport, clock)
         {
         }
 
-        private Sun2Machine(Sun2MachineConfig config, BuildBundle bundle)
+        private Sun2Machine(Sun2MachineConfig config, byte[] promImage, RomSlotResult[] romReport, MM58167BClockSource? clock)
+            : this(config, Build(config, promImage, clock), romReport)
+        {
+        }
+
+        private Sun2Machine(Sun2MachineConfig config, BuildBundle bundle, RomSlotResult[] romReport)
             : base(bundle.Bus, bundle.Cpu)
         {
             _config = config;
+            // The per-slot result of the ROM lookup: the host reads it to tell the user which
+            // file is missing or wrong, and shows that instead of a machine with no PROM.
+            SetRomReport(romReport);
             _cpu = bundle.Cpu;
             _ramData = bundle.RamData;
             _promData = bundle.PromData;
@@ -798,14 +863,13 @@ namespace RetroCore.Machines.Sun2
             // PROMs (Sun2_multi_bootrom_10f.bin, Sun2_multi_bootrom_R.bin,
             // Sun2_vme_bootrom.bin -- verbatim copies of the legacy
             // Emulated.Machines/Sun/Sun2/ROMChips/.cs byte[] literals) are
-            // bundled with the test fixtures at
-            //   src/Machines/Sun/RetroCore.Machines.Sun2/test-fixtures/sun2-media.zip
-            // and loaded via the FromRomDirectory factory + the per-package
-            // TestFixtureMediaHelper. Defensive copy so external mutation
+            // files in the machine's ROMs folder, found through the ROM
+            // lookup (the PromSlot slot); they are not in the repository.
+            // Defensive copy so external mutation
             // can't poison the bus surface. Empty / null images produce an
             // empty PROM byte[] -- the machine still constructs (so wiring
             // tests pass) but boot-from-PROM tests cannot make forward
-            // progress.
+            // progress, and the ROM report says the PROM slot is missing.
             byte[] promData;
             if (promImage != null && promImage.Length > 0)
             {
@@ -815,10 +879,11 @@ namespace RetroCore.Machines.Sun2
             else
             {
                 // Allocate the documented PROM size for the variant so bus
-                // installs still succeed; fill with 0xFF (silicon convention
-                // for unmapped ROM cells).
+                // installs still succeed. The PROM is left empty (all zero
+                // bytes): there is no stand-in content, and the caller's ROM
+                // report says the slot is missing (ResolvePromReport /
+                // ReportForGivenImage), which is what the host shows the user.
                 promData = new byte[config.PromSize];
-                for (int i = 0; i < promData.Length; i++) promData[i] = 0xFF;
             }
 
             byte[] ramData = new byte[config.RamSizeBytes];

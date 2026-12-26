@@ -5,7 +5,6 @@
     <Description>Per-domain base classes for the RetroCoreLabs Emulation Chips.* packages — ChipBase and shared chip scaffolding. Depends on RetroCore.Abstractions and RetroCore.Common.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;chips;base;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.Base</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

@@ -40,6 +40,9 @@ namespace RetroCore.Machines.TDV2215.Tests
                 Assert.That(option!.Values, Is.EqualTo(SerialConnectionSetting.TerminalOrSharedValues), ports[i]);
                 Assert.That(option.Tab, Is.EqualTo(MachineOptionTab.Ports), ports[i]);
 
+                // The machine holds no firmware bytes of its own: fail with the standard text when
+                // a required ROM file is not installed.
+                RetroCore.Testing.TestRoms.Require(typeof(TDV2215Machine));
                 TDV2215Machine machine = new TDV2215Machine();
                 Assert.That(machine.CharacterDevices.IsShared(ports[i]), Is.False, ports[i] + ": a terminal at first");
                 machine.ConfigureFromArgs(new[] { "--" + ports[i] + "=shared" });

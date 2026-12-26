@@ -5,79 +5,39 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-using System.IO;
-
-using NUnit.Framework;
+using RetroCore.Testing;
 
 namespace RetroCore.Machines.C128.Tests
 {
     /// <summary>
-    /// Shared helpers for the C128 test suite — ROM discovery and building a booted
-    /// machine from the repository ROM library. Centralised so the individual
+    /// Shared helpers for the C128 test suite — building a booted machine from the
+    /// installed ROMs, and scanning the screen. Centralised so the individual
     /// fixtures never duplicate this scaffolding.
     /// </summary>
     internal static class C128TestSupport
     {
         /// <summary>
-        /// Walks up from the test assembly to the repository ROM library and returns
-        /// the C128 ROM folder, or <c>null</c> when the (Commodore-copyright) ROMs are
-        /// not present.
+        /// Builds a C128 with the genuine ROMs, which the machine finds itself through its
+        /// normal ROM lookup (the C128 ROM folder of the data folder in use): BASIC low and
+        /// high, KERNAL, character ROM, the C64-mode ROM and the Z80 BIOS. When one of them
+        /// is not installed the test FAILS with the ROM helper's text, which names the slot,
+        /// the files wanted and the folder searched; it is never skipped.
         /// </summary>
-        public static string? FindRomDir()
+        /// <returns>The machine, never <c>null</c>.</returns>
+        public static C128Machine BuildBootMachine()
         {
-            string dir = TestContext.CurrentContext.TestDirectory;
-            for (int i = 0; i < 12 && dir != null; i++)
-            {
-                string candidate = Path.Combine(dir, "Emulated.Machines", "ROMS", "C128Roms");
-                if (File.Exists(Path.Combine(candidate, "kernal.bin")))
-                {
-                    return candidate;
-                }
-                dir = Path.GetDirectoryName(dir)!;
-            }
-            return null;
-        }
+            // The (Commodore-copyright) ROMs are not kept in the repository. Require fails the
+            // test here when one of the four required ROMs is missing.
+            TestRoms.Require(typeof(C128Machine));
 
-        /// <summary>
-        /// Builds a C128 with the genuine BASIC/KERNAL/CHARGEN ROMs, or <c>null</c>
-        /// when the ROMs are not in the repository library (the caller should
-        /// <see cref="Assert.Ignore(string)"/>).
-        /// </summary>
-        public static C128Machine? BuildBootMachine()
-        {
-            string? romDir = FindRomDir();
-            if (romDir == null)
-            {
-                return null;
-            }
-            byte[] basicLo = File.ReadAllBytes(Path.Combine(romDir, "basic-4000-lo-part.bin"));
-            byte[] basicHi = File.ReadAllBytes(Path.Combine(romDir, "basic-8000-hi-part.bin"));
-            byte[] kernal = File.ReadAllBytes(Path.Combine(romDir, "kernal.bin"));
-            byte[] chargen = File.ReadAllBytes(Path.Combine(romDir, "characters.bin"));
+            // The machine itself can run without the C64-mode ROM (16 KB = C64 BASIC + C64
+            // KERNAL) and without the 4 KB Z80 BIOS, but the tests built on this machine boot
+            // the C64 personality (GO64) and fetch real BIOS code on the Z80, so here a
+            // missing one fails the test too.
+            TestRoms.Bytes(typeof(C128Machine), "c64rom");
+            TestRoms.Bytes(typeof(C128Machine), "z80bios");
 
-            // The C64-mode ROM (16 KB = C64 BASIC + C64 KERNAL) is optional; load it
-            // when present so the GO64 tests can boot the C64 personality.
-            string c64RomPath = Path.Combine(romDir, "c128_c64part.kernal.bin");
-            byte[]? c64Rom = File.Exists(c64RomPath) ? File.ReadAllBytes(c64RomPath) : null;
-
-            // The 4 KB Z80 BIOS is optional (deferred CP/M path); load it when present so
-            // the dual-CPU tests can exercise real BIOS fetches.
-            byte[]? z80Bios = LoadZ80Bios(romDir);
-
-            return new C128Machine(basicLo, basicHi, kernal, chargen, c64Rom, z80Bios);
-        }
-
-        /// <summary>
-        /// Loads the optional 4 KB Z80 BIOS image from the C128 ROM folder, or
-        /// <c>null</c> when it is not present (the dual-CPU tests then exercise the
-        /// framework with a synthetic Z80 program instead of real BIOS content).
-        /// </summary>
-        /// <param name="romDir">The C128 ROM folder returned by <see cref="FindRomDir"/>.</param>
-        /// <returns>The Z80 BIOS bytes, or <c>null</c>.</returns>
-        public static byte[]? LoadZ80Bios(string romDir)
-        {
-            string z80Path = Path.Combine(romDir, "z80bios.bin");
-            return File.Exists(z80Path) ? File.ReadAllBytes(z80Path) : null;
+            return new C128Machine();
         }
 
         /// <summary>Scans the screen matrix at <paramref name="screenBase"/> for a screen-code sequence.</summary>

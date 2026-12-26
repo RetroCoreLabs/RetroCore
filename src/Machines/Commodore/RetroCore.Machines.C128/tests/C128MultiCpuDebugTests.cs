@@ -175,21 +175,10 @@ namespace RetroCore.Machines.C128.Tests
             C128Machine c128 = new C128Machine();
             IIecBusMachine iec = c128;
 
-            bool attached;
-            try
-            {
-                attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
-            }
-            catch (Exception ex)
-            {
-                Assert.Ignore("Genuine 1571 ROM not available — lle1571 attach skipped: " + ex.Message);
-                return;
-            }
-            if (!attached)
-            {
-                Assert.Ignore("Genuine 1571 ROM not available — drive8 CPU test skipped.");
-                return;
-            }
+            // The genuine-ROM 1571 needs its ROM in <data folder>/Drives/1571/ROMs. When it is not
+            // installed the attach throws, and the test fails with the folder and the file names.
+            bool attached = iec.AttachIecDevice(8, IecDeviceFactory.KindLle1571);
+            Assert.That(attached, Is.True, "the C128 refused the lle1571 drive at device 8");
 
             // With the drive attached, its 6502 appears as 'drive8'.
             IReadOnlyList<DebuggableCpu> cpus = ((IMultiCpuDebugMachine)c128).GetDebuggableCpus();

@@ -16,9 +16,9 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
     /// <summary>
     /// Validates the Commodore LCD's <c>[MachineRom]</c> slots: a matching-size ROM image dropped in the
     /// per-machine ROMs folder (<c>&lt;Documents&gt;\RetroCore\Machines\CommodoreLCD\ROMs</c>) resolves
-    /// through <see cref="RomManager"/> so it overrides the embedded 13apr prototype array, and — because
-    /// every slot is <c>Required = false</c> — an absent image is NOT critical (the machine still boots
-    /// on the embedded fallback). BuildComponents feeds these resolved bytes into the MMU / display.
+    /// through <see cref="RomManager"/>, and — because every slot is <c>Required = true</c> and there are
+    /// no ROM bytes in the code — an absent image IS critical (the slot is reported missing and the ROM
+    /// is empty). BuildComponents feeds these resolved bytes into the MMU / display.
     /// </summary>
     [TestFixture]
     public sealed class CommodoreLcdRomSlotTests
@@ -76,14 +76,19 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
         }
 
         [Test]
-        public void Absent_rom_is_not_critical_because_the_machine_falls_back_to_the_embedded_set()
+        public void Absent_rom_is_critical_because_there_is_no_embedded_set_to_fall_back_to()
         {
-            // Empty ROMs folder — the slot is Missing but NOT critical (Required = false), so Start is
-            // never blocked: the machine boots on the embedded 13apr prototype array.
-            RomSlotResult slot = Find(RomManager.Resolve(typeof(CommodoreLcdMachine), null, _home), "kernal");
-
-            Assert.That(slot.State, Is.EqualTo(RomSlotState.Missing));
-            Assert.That(slot.IsCritical, Is.False);
+            // Empty ROMs folder — every slot is Missing AND critical (Required = true): the machine
+            // holds no ROM bytes of its own, so the host must tell the user which file to put where.
+            IReadOnlyList<RomSlotResult> results = RomManager.Resolve(typeof(CommodoreLcdMachine), null, _home);
+            string[] slots = { "kernal", "applications", "wordprocessor", "spreadsheet", "character" };
+            Assert.That(results.Count, Is.EqualTo(slots.Length));
+            for (int i = 0; i < slots.Length; i++)
+            {
+                RomSlotResult slot = Find(results, slots[i]);
+                Assert.That(slot.State, Is.EqualTo(RomSlotState.Missing), slots[i]);
+                Assert.That(slot.IsCritical, Is.True, slots[i]);
+            }
         }
 
         private static RomSlotResult Find(IReadOnlyList<RomSlotResult> results, string slot)

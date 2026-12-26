@@ -5,7 +5,6 @@
     <Description>Optional starter command modules for the RetroCoreLabs CLI framework — help, exit, echo, version, clear, script run/stop, diagnostics, machine.* (list/info/start/stop/switch/current/rescan) and display.* (open/close/status). Reference this for a working baseline CLI without writing any modules yourself.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>cli;commands;builtins;retrocore</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Cli.BuiltInCommands</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="RetroIO.Network.Ethernet" />

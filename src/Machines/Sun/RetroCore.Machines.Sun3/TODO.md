@@ -24,8 +24,8 @@ blocker: none for keyboard. Keyboard input verified reaching guest at `login:` (
 >
 > - the FC=3 chip wrappers exist (`src/Mmu/Sun3{Segmap,Pagemap,Context,Enable}Register.cs`,
 >   `Sun3IdpromChip.cs`);
-> - the PROM is real, not a `0xFF` placeholder — it comes from the checked-in
->   `test-fixtures/sun3-media.zip` and from the machine ROM folder at runtime;
+> - the PROM is real, not a `0xFF` placeholder — it comes from the machine ROM folder, for the
+>   tests and at runtime (found through the ROM lookup);
 > - `Sun3_60BootTests` is a plain `[Test]`, not `[Ignore]`d.
 >
 > **Measured 2026-09-02:** 264 tests pass, 0 fail, 0 skipped (5 further `[Explicit]`

@@ -24,26 +24,40 @@
 // if a different build is dropped in. On a trap at any other PC the harness
 // reports that PC so the operator can look it up in the listing.
 //
+// The two .bin files are not kept in the source code. They are read from
+// TestData/Klaus6502 in the RetroCore data folder; download-testdata.ps1 -Cpu klaus
+// fetches them there. A file that is not there FAILS the test with a text that
+// names the folder and the file.
+//
 
 using System;
 using System.Globalization;
 using System.IO;
 using NUnit.Framework;
+using RetroCore.Testing;
 
 namespace RetroCore.CPU.MOS6502.Tests.SingleStep
 {
     /// <summary>
     /// Runs the Klaus Dormann functional-test binaries to completion (or to a
     /// failing self-loop) as an end-to-end CPU correctness check. Marked
-    /// <c>[Explicit]</c>; calls <see cref="Assert.Ignore(string)"/> when the
-    /// binary is missing so CI stays green without the downloaded data.
+    /// <c>[Explicit]</c>, so a plain test run never asks for the binaries. When it
+    /// is asked for and a binary is missing, the test fails with a text that names
+    /// the folder and the file; it is never skipped.
     /// </summary>
     [TestFixture]
     [Category("Functional")]
     [Category("SingleStepTests")]
-    [Explicit("Klaus Dormann functional tests — tens of millions of instructions; run on demand after download-testdata.ps1.")]
+    [Explicit("Needs the two Klaus Dormann functional test programs (64 KB each) in TestData/Klaus6502 in the RetroCore data folder; "
+        + "tests/SingleStep/download-testdata.ps1 -Cpu klaus fetches them. Runs tens of millions of instructions. Ask for this test by name.")]
     public sealed class KlausDormann6502Tests
     {
+        /// <summary>
+        /// The folder name of the two test programs under <c>TestData</c> in the RetroCore data
+        /// folder (<c>&lt;data folder&gt;/TestData/Klaus6502</c>).
+        /// </summary>
+        private const string TestDataArea = "Klaus6502";
+
         /// <summary>Entry PC for both functional-test images (per the listings).</summary>
         private const ushort StartAddress = 0x0400;
 
@@ -79,16 +93,9 @@ namespace RetroCore.CPU.MOS6502.Tests.SingleStep
         /// </summary>
         private static void RunBinary(string binName, CpuLevel6502 level, ushort successPc)
         {
-            string? path = ResolveBinary(binName);
-            if (path == null)
-            {
-                Assert.Ignore(
-                    $"Klaus functional binary '{binName}' not found. Expected at " +
-                    "tests/SingleStep/data/klaus/. Run tests/SingleStep/download-testdata.ps1 -Cpu klaus first.");
-                return;
-            }
-
-            byte[] image = File.ReadAllBytes(path);
+            // Fails here, with the folder's and the file's name, when the program is not
+            // installed (tests/SingleStep/download-testdata.ps1 -Cpu klaus fetches it).
+            byte[] image = TestDataFiles.Bytes(TestDataArea, binName);
             if (image.Length != 0x10000)
             {
                 Assert.Fail($"'{binName}' is {image.Length} bytes; expected a full 64K (65536-byte) image.");
@@ -159,18 +166,6 @@ namespace RetroCore.CPU.MOS6502.Tests.SingleStep
             if (sv.StartsWith("$", StringComparison.Ordinal)) sv = sv.Substring(1);
             if (ushort.TryParse(sv, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ushort v)) return v;
             return fallback;
-        }
-
-        private static string? ResolveBinary(string binName)
-        {
-            DirectoryInfo? dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null)
-            {
-                string candidate = Path.Combine(dir.FullName, "tests", "SingleStep", "data", "klaus", binName);
-                if (File.Exists(candidate)) return candidate;
-                dir = dir.Parent;
-            }
-            return null;
         }
     }
 }

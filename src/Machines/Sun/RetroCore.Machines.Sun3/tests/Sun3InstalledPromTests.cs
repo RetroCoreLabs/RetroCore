@@ -13,15 +13,18 @@ using NUnit.Framework;
 namespace RetroCore.Machines.Sun3.Tests
 {
     /// <summary>
-    /// Stability gate for the Sun-3 test-fixture zip
-    /// (<c>src/Machines/Sun/RetroCore.Machines.Sun3/test-fixtures/sun3-media.zip</c>).
+    /// Stability gate for the Sun-3/60 boot PROM file installed in the
+    /// machine's ROMs folder (<c>&lt;data folder&gt;/Machines/Sun3/ROMs</c>), read
+    /// through the ROM lookup.
     /// Replaces the legacy <c>Sun3BootRomTests</c> that asserted the same
     /// length, MD5, and reset-vector pair against the embedded
     /// <c>Sun3BootRom.BootRomV3_0_1</c> byte[]. The byte SOURCE changed
-    /// (embedded -> zip-unpacked); the ASSERTIONS are identical.
+    /// (embedded -> a zip in the repository -> the installed file); the ASSERTIONS are identical.
+    /// When the PROM is not installed the tests fail with the standard text
+    /// (which file, which folders were searched).
     /// </summary>
     [TestFixture]
-    public class Sun3MediaZipTests
+    public class Sun3InstalledPromTests
     {
         /// <summary>MD5 hash of the canonical sun3_60_v3.0.1.bin (verified against the legacy .bin file in <c>Emulated.Machines/Sun/Sun3/ROMChips/</c>).</summary>
         private const string ExpectedMd5 = "28597F8A7F59B44395A398E152203505";
@@ -35,7 +38,7 @@ namespace RetroCore.Machines.Sun3.Tests
         /// <summary>PC word at PROM+0x0004 -- PROM entry point.</summary>
         private const uint ExpectedPc = 0x0FEF00EEu;
 
-        /// <summary>The unpacked PROM image is 64 KB.</summary>
+        /// <summary>The installed PROM image is 64 KB.</summary>
         [Test]
         public void UnpackedPromImage_Is64KB()
         {
@@ -43,7 +46,7 @@ namespace RetroCore.Machines.Sun3.Tests
             Assert.That(Sun3TestFixtureFactory.PromBytes.Length, Is.EqualTo(ExpectedLength));
         }
 
-        /// <summary>The unpacked PROM hash matches the canonical sun3_60_v3.0.1.bin MD5.</summary>
+        /// <summary>The installed PROM hash matches the canonical sun3_60_v3.0.1.bin MD5.</summary>
         [Test]
         public void UnpackedPromImage_Md5Matches()
         {
@@ -51,7 +54,7 @@ namespace RetroCore.Machines.Sun3.Tests
             byte[] hash = md5.ComputeHash(Sun3TestFixtureFactory.PromBytes);
             string hex = System.BitConverter.ToString(hash).Replace("-", string.Empty);
             Assert.That(hex, Is.EqualTo(ExpectedMd5),
-                "Unpacked PROM hash must match the canonical sun3_60_v3.0.1.bin.");
+                "Installed PROM hash must match the canonical sun3_60_v3.0.1.bin.");
         }
 
         /// <summary>The first 8 bytes of the PROM decode (big-endian) to the documented MC68020 reset-vector pair.</summary>
@@ -69,14 +72,16 @@ namespace RetroCore.Machines.Sun3.Tests
         }
 
         /// <summary>
-        /// The fixture helper unpacked the zip under the expected <c>Roms/</c>
-        /// subdirectory, matching the <c>[MediaDirectory(Firmware, "Roms")]</c>
-        /// attribute on <see cref="Sun3Machine"/>.
+        /// The PROM file is under the <c>ROMs/</c> folder of the machine folder
+        /// the factory names, matching the <c>[MediaDirectory(Firmware, "ROMs")]</c>
+        /// attribute on <see cref="Sun3Machine"/>, and it is the file the lookup found.
         /// </summary>
         [Test]
         public void RomsRoot_HasSun3PromFileUnderRomsSubdir()
         {
-            string expected = Path.Combine(Sun3TestFixtureFactory.RomsRoot, "Roms", Sun3Machine.Sun3_60PromFilename);
+            // Fail with the standard text first when the PROM is not installed.
+            Assert.That(Sun3TestFixtureFactory.PromBytes, Is.Not.Empty);
+            string expected = Path.Combine(Sun3TestFixtureFactory.RomsRoot, "ROMs", Sun3Machine.Sun3_60PromFilename);
             Assert.That(File.Exists(expected), Is.True,
                 $"Sun-3 PROM should exist under <RomsRoot>/Roms/. Expected: {expected}");
             Assert.That(Sun3TestFixtureFactory.PromPath, Is.EqualTo(expected));
@@ -84,15 +89,17 @@ namespace RetroCore.Machines.Sun3.Tests
 
         /// <summary>
         /// <see cref="Sun3Machine.FromRomDirectory"/> resolves the PROM through
-        /// the firmware loader (which walks <c>[MediaDirectory(Firmware, "Roms")]</c>)
+        /// the ROM lookup (which walks <c>[MediaDirectory(Firmware, "ROMs")]</c>)
         /// and constructs a working machine with the loaded path reported.
         /// </summary>
         [Test]
         public void FromRomDirectory_LoadsPromAndConstructsMachine()
         {
+            // Fail with the standard text first when the PROM is not installed.
+            Assert.That(Sun3TestFixtureFactory.PromBytes, Is.Not.Empty);
             Sun3Machine machine = Sun3Machine.FromRomDirectory("60", Sun3TestFixtureFactory.RomsRoot, out string loadedPath);
             Assert.That(loadedPath, Is.Not.Empty,
-                "FromRomDirectory must resolve the PROM under <RomsRoot>/Roms/sun3_60_v3.0.1.bin");
+                "FromRomDirectory must resolve the PROM under <RomsRoot>/ROMs/sun3_60_v3.0.1.bin");
             Assert.That(Path.GetFileName(loadedPath), Is.EqualTo(Sun3Machine.Sun3_60PromFilename));
             // Sun3Machine's ctor now calls Reset() as the last step so the
             // Cli host (Activator.CreateInstance + machine.Run) can start the

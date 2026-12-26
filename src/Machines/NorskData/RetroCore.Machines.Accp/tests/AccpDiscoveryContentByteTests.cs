@@ -67,6 +67,17 @@ namespace RetroCore.Machines.Accp.Tests
     public sealed class AccpDiscoveryContentByteTests
     {
         /// <summary>
+        /// The machine holds no firmware bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when the EPROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(AccpMachine));
+        }
+
+        /// <summary>
         /// Station numbers to sweep. The firmware masks the byte at 0x1260 with
         /// <c>0x1F</c>, and local nodes are 20-37 octal, so these are the extremes and a
         /// middle value of the expressible range.

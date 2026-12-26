@@ -5,7 +5,6 @@
     <Description>VirtIO devices for the RetroCore ecosystem: the virtio-mmio transport (version 2, split virtqueues) and the virtio-blk block device, as on QEMU's virt boards.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;chip;virtio;virtio-mmio;virtio-blk;block-device;risc-v;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.VirtIO</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="RetroIO.Network.Ethernet" />

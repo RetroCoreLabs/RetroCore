@@ -5,7 +5,6 @@
     <Description>Acorn Econet bus emulation for the RetroCore ecosystem. Provides the frame-routed Econet network (stations addressed 1-254, 255 broadcast), the abstract Econet station base, the host-adapter contract a machine wires its MC6854 ADLC to, and a passive frame sniffer. Mirrors the Buses.IEC two-tier debug-hook pattern; a later LLE bit-level wire can drop in beside the HLE frame router.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;econet;network;bus;acorn;bbc;master;atom;6854;adlc;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Buses.Econet</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

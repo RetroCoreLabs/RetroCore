@@ -3,9 +3,12 @@
     <PackageId>RetroCore.Network.DialUp</PackageId>
     <RootNamespace>RetroCore.Network.DialUp</RootNamespace>
     <Description>The emulated dial-up ISP: answers a call from an emulated modem, gives an optional text login, then carries the guest's IP packets over SLIP to the built-in NAT, through RetroIO.Network.DialUp.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;modem;dial-up;isp;slip;nat;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Network.DialUp</RepositoryUrl>
   </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="RetroIO.Network.Nat" />
     <PackageReference Include="RetroIO.Network.DialUp" />

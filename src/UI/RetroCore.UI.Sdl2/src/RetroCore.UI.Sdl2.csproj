@@ -5,7 +5,6 @@
     <Description>SDL2 glue for the RetroCoreLabs Cli framework — connects Cli.Overlay state models to an SDL window owned by the runner. Sdl2DisplaySurface, Sdl2OverlayState (composes ScrollbackBuffer + LineEditorState + F12 toggle), Sdl2ScrollbackSink. The runner keeps the SDL event pump, pixel rendering, and window lifecycle; this package is just the wiring. Depends on RetroCore.Sdl2 (SDL2-CS / flibitijibibo) for the native bindings.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>cli;sdl2;overlay;hosts;retrocore</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Cli.Hosts.Sdl2</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

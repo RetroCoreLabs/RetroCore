@@ -26,6 +26,17 @@ namespace RetroCore.Machines.Sun2.Tests
         + "--filter ReportDiagnosticCheckpointProgress, when the machine misbehaves again.")]
     public class Sun2StallDisasmDiagTests
     {
+        /// <summary>
+        /// The machine holds no PROM bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when the Sun-2/120 boot PROM
+        /// is not installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(Sun2Machine));
+        }
+
         [TestCase(0x0F90u)]
         [TestCase(0x51A0u)]
         [TestCase(0x5200u)]
@@ -798,7 +809,7 @@ namespace RetroCore.Machines.Sun2.Tests
         /// Does the DISCOVERY constructor find a PROM on disk and boot?
         /// </summary>
         /// <remarks>
-        /// <para>Every other test here hands the machine a PROM from the fixture zip. A real
+        /// <para>Every other test here hands the machine PROM bytes the fixture factory looked up. A real
         /// launch does not: the SDL host, the Avalonia UI and the CLI all construct
         /// <c>new Sun2Machine()</c>, which resolves the PROM from
         /// <c>Documents\RetroCore\Machines\Sun2\ROMs</c>. Nothing exercised that path, so the
@@ -811,8 +822,8 @@ namespace RetroCore.Machines.Sun2.Tests
         public void ReportDiscoveryConstructorFindsPromOnDisk()
         {
             string root = System.IO.Path.Combine(
-                System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "Sun2", "ROMs");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "Sun2", "ROMs");
 
             TestContext.Out.WriteLine("looking in: " + root);
             if (System.IO.Directory.Exists(root))

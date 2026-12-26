@@ -10,6 +10,7 @@ using System.Text;
 using RetroCore.Abstractions.Paths;
 using RetroCore.Chips.Sun;
 using NUnit.Framework;
+using RetroCore.Testing;
 
 namespace RetroCore.Machines.Sun4c.Tests
 {
@@ -52,7 +53,11 @@ namespace RetroCore.Machines.Sun4c.Tests
             Sun4cMachine m = new Sun4cMachine("ss2");
             string root = RetroCorePaths.GetMachineHome("Sun4c");
             m.ConfigureFromArgs(new[] { "--display=cgsix" });
-            if (!m.TryLoadRomFromDirectory(root)) Assert.Inconclusive($"ss2 PROM not found under {root}");
+            // The SS2 PROM is not kept in the repository; it is in the machine's ROM folder in the
+            // data folder. Require fails the test, naming the file and the folder, when it is missing.
+            TestRoms.Require(typeof(Sun4cMachine));
+            Assert.That(m.TryLoadRomFromDirectory(root), Is.True,
+                $"the ROM lookup found the ss2 PROM, but the machine's own loader did not find it under {root}");
             m.Reset();
 
             SystemBus.SystemBus bus = (SystemBus.SystemBus)m.Bus;

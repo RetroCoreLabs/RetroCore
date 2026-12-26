@@ -25,26 +25,11 @@ namespace RetroCore.Machines.C64.Tests
     [TestFixture]
     public class C64SoundTests
     {
-        private static string? FindRomDir()
+        // A C64 with the installed ROMs, run to the READY prompt. A missing ROM fails the test
+        // (see C64TestSupport.BuildBootMachine); it is not skipped.
+        private static C64Machine BootedC64()
         {
-            string dir = TestContext.CurrentContext.TestDirectory;
-            for (int i = 0; i < 12 && dir != null; i++)
-            {
-                string candidate = Path.Combine(dir, "Emulated.Machines", "ROMS", "C64");
-                if (File.Exists(Path.Combine(candidate, "c64-kernal.rom"))) return candidate;
-                dir = Path.GetDirectoryName(dir)!;
-            }
-            return null;
-        }
-
-        private static C64Machine? BootedC64()
-        {
-            string? romDir = FindRomDir();
-            if (romDir == null) return null;
-            C64Machine c64 = new C64Machine(
-                File.ReadAllBytes(Path.Combine(romDir, "c64-basic.rom")),
-                File.ReadAllBytes(Path.Combine(romDir, "c64-kernal.rom")),
-                File.ReadAllBytes(Path.Combine(romDir, "c64-chargen.rom")));
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
             for (int i = 0; i < 30; i++) c64.Run(100_000);
             return c64;
         }
@@ -57,12 +42,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void Sid_GatedVoice_MixerRendersNonSilentAudio()
         {
-            C64Machine? c64 = BootedC64();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found — SID audio test skipped.");
-                return;
-            }
+            C64Machine c64 = BootedC64();
 
             SoundMixer mixer = (SoundMixer)((IAudioMachine)c64).Mixer;
             float[] buf = new float[256 * 2];   // interleaved L,R
@@ -73,6 +53,13 @@ namespace RetroCore.Machines.C64.Tests
             // Program SID voice 1: volume = 15; mid-range frequency; instant attack;
             // full sustain; triangle waveform with the GATE bit set (note on).
             c64.Poke(0xD418, 0x0F);   // filter mode / master volume = 15
+            // The volume change is a click by itself. Let it fade, so only the voice is measured.
+            for (int i = 0; i < 100; i++)
+            {
+                c64.Run(2_000);
+                mixer.Render(buf, 0, 256);
+            }
+            for (int i = 0; i < 64; i++) mixer.Render(buf, 0, 256);   // empty the ring again
             c64.Poke(0xD400, 0x00);   // voice-1 frequency low
             c64.Poke(0xD401, 0x20);   // voice-1 frequency high
             c64.Poke(0xD405, 0x00);   // attack = 0, decay = 0

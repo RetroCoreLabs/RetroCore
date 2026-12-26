@@ -198,7 +198,8 @@ copy of the installed Windows 3.11 disk on the 486 CS4031 board, installs "HP La
 keyboard, and prints from Write (a three-page document: TrueType fonts in several sizes, bold,
 italic, underline, the printer's own fonts, a table on tab stops with underlined rows) and from
 Paintbrush (WINLOGO.BMP) on each; the parallel card's raw-file output keeps every byte. The four
-jobs are in the Abstractions tests' `TestData` as `win311-*`, read by `Win311PrintCaptureTests`.
+jobs are named `win311-*` and are read by `Win311PrintCaptureTests` from the data folder
+(`TestData/Win311Printer`); they are kept outside the repository.
 
 The Epson jobs print all their pages on the FX-850 model (`fx850`); on the FX-80 model they stop
 at the job's `ESC t 1`, by Ronny's decision of 2026-11-17 (BUGS.md, FX-80 row, item 3).

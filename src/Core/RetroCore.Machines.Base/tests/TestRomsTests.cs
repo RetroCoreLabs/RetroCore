@@ -33,6 +33,12 @@ namespace RetroCore.Machines.Base.Tests
         /// <summary>The folder name of the marker machine under <c>Machines</c>.</summary>
         private const string MarkerFolder = "TestRomsMarker";
 
+        /// <summary>The folder name of the marker drive under <c>Drives</c>.</summary>
+        private const string MarkerDriveFolder = "TestRomsMarkerDrive";
+
+        /// <summary>The two file names the marker drive accepts, in the order they are tried.</summary>
+        private static readonly string[] s_driveFiles = { "drive-a.bin", "drive-b.bin" };
+
         private string _tempRoot = string.Empty;
         private string _dataRoot = string.Empty;
         private string _romsDir = string.Empty;
@@ -261,6 +267,95 @@ namespace RetroCore.Machines.Base.Tests
         }
 
         /// <summary>
+        /// <see cref="TestRoms.DriveRomBytes"/> gives the bytes of the drive's ROM file in
+        /// <c>&lt;data folder&gt;/Drives/&lt;drive&gt;/ROMs</c>.
+        /// </summary>
+        [Test]
+        public void DriveRomBytes_RomInstalled_GivesTheFileBytes()
+        {
+            string folder = MakeDriveRomFolder();
+            File.WriteAllBytes(Path.Combine(folder, "drive-b.bin"), Seq(8));
+
+            byte[] bytes = TestRoms.DriveRomBytes("Marker drive", MarkerDriveFolder, s_driveFiles, 8);
+
+            Assert.That(bytes, Is.EqualTo(Seq(8)));
+        }
+
+        /// <summary>
+        /// With two good files there, the one named first in the list is the answer: the same
+        /// order the drive itself tries them in.
+        /// </summary>
+        [Test]
+        public void DriveRomBytes_TwoFilesInstalled_GivesTheOneNamedFirst()
+        {
+            string folder = MakeDriveRomFolder();
+            byte[] second = Seq(8);
+            second[0] = 0x80;
+            File.WriteAllBytes(Path.Combine(folder, "drive-a.bin"), Seq(8));
+            File.WriteAllBytes(Path.Combine(folder, "drive-b.bin"), second);
+
+            byte[] bytes = TestRoms.DriveRomBytes("Marker drive", MarkerDriveFolder, s_driveFiles, 8);
+
+            Assert.That(bytes, Is.EqualTo(Seq(8)));
+        }
+
+        /// <summary>
+        /// With no ROM file the test fails (it is not skipped), and the text names the drive,
+        /// both file names, the size, the folder searched, and ends with the standard sentence.
+        /// </summary>
+        [Test]
+        public void DriveRomBytes_RomMissing_FailsWithTheDriveTheFolderAndTheFileNames()
+        {
+            string folder = Path.Combine(_dataRoot, "Drives", MarkerDriveFolder, RetroCorePaths.RomsSubfolder);
+
+            AssertionException? failure = Assert.Throws<AssertionException>(
+                () => TestRoms.DriveRomBytes("Marker drive", MarkerDriveFolder, s_driveFiles, 8));
+
+            Assert.That(failure, Is.Not.Null);
+            string text = failure!.Message;
+            Assert.That(text, Does.Contain("ROM not installed. Drive: Marker drive."));
+            Assert.That(text, Does.Contain("drive-a.bin"));
+            Assert.That(text, Does.Contain("drive-b.bin"));
+            Assert.That(text, Does.Contain("8 bytes"));
+            Assert.That(text, Does.Contain(folder));
+            Assert.That(text.TrimEnd(), Does.EndWith(TestRoms.ClosingSentence));
+        }
+
+        /// <summary>
+        /// A file of the wrong size is not a good file: the test fails and the text says which
+        /// file it is and how big it is.
+        /// </summary>
+        [Test]
+        public void DriveRomBytes_RomOfTheWrongSize_FailsAndSaysWhichFile()
+        {
+            string folder = MakeDriveRomFolder();
+            File.WriteAllBytes(Path.Combine(folder, "drive-a.bin"), Seq(7));
+
+            AssertionException? failure = Assert.Throws<AssertionException>(
+                () => TestRoms.DriveRomBytes("Marker drive", MarkerDriveFolder, s_driveFiles, 8));
+
+            Assert.That(failure, Is.Not.Null);
+            Assert.That(failure!.Message, Does.Contain("drive-a.bin is there but is 7 bytes"));
+            Assert.That(failure.Message.TrimEnd(), Does.EndWith(TestRoms.ClosingSentence));
+        }
+
+        /// <summary>
+        /// A file of the wrong size under the first name does not hide a good file under the
+        /// second name.
+        /// </summary>
+        [Test]
+        public void DriveRomBytes_FirstFileWrongSize_SecondFileGood_GivesTheSecond()
+        {
+            string folder = MakeDriveRomFolder();
+            File.WriteAllBytes(Path.Combine(folder, "drive-a.bin"), Seq(7));
+            File.WriteAllBytes(Path.Combine(folder, "drive-b.bin"), Seq(8));
+
+            byte[] bytes = TestRoms.DriveRomBytes("Marker drive", MarkerDriveFolder, s_driveFiles, 8);
+
+            Assert.That(bytes, Is.EqualTo(Seq(8)));
+        }
+
+        /// <summary>
         /// <see cref="TestRoms.CopyInto(string, Type, string)"/> copies every ROM found, required
         /// or not, into the ROM folder of the machine under the temporary data folder, and leaves
         /// the folder it read from as it was.
@@ -335,16 +430,93 @@ namespace RetroCore.Machines.Base.Tests
         }
 
         /// <summary>
-        /// The overload tests use reads the user's own data folder of the platform, so a temporary
-        /// folder inside that one is refused before anything is written.
+        /// The overload tests use reads the user's own data folder (the one rule of
+        /// <see cref="RetroCorePaths.ResolveUserDataRoot()"/>), so a temporary folder inside that
+        /// one is refused before anything is written.
         /// </summary>
         [Test]
         public void CopyInto_TargetInsideTheUsersOwnDataFolder_Throws()
         {
-            string inside = Path.Combine(RetroCorePaths.GetPlatformRoot(), "TestRomsTests-never-made");
+            string inside = Path.Combine(RetroCorePaths.ResolveUserDataRoot(), "TestRomsTests-never-made");
 
             Assert.Throws<ArgumentException>(() => TestRoms.CopyInto(inside, typeof(MarkerMachine)));
             Assert.That(Directory.Exists(inside), Is.False);
+        }
+
+        /// <summary>
+        /// The overload tests use reads the ROMs from the data folder the programs use: with the
+        /// environment variable <c>RETROCORE_HOME</c> set, that is the folder the variable names,
+        /// on every operating system. (Until 2026-12-26 it read the platform's own folder and
+        /// would not have found the file here.)
+        /// </summary>
+        /// <remarks>
+        /// Sets the variable for this test process and puts it back; the fixture runs alone.
+        /// </remarks>
+        [Test]
+        public void CopyInto_ReadsTheDataFolderTheVariableNames()
+        {
+            File.WriteAllBytes(Path.Combine(_romsDir, "sys.rom"), Seq(16));
+            string target = Path.Combine(_tempRoot, "copy");
+            string? saved = Environment.GetEnvironmentVariable(RetroCorePaths.HomeEnvironmentVariable);
+            try
+            {
+                Environment.SetEnvironmentVariable(RetroCorePaths.HomeEnvironmentVariable, _dataRoot);
+
+                TestRoms.CopyInto(target, typeof(MarkerMachine));
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(RetroCorePaths.HomeEnvironmentVariable, saved);
+            }
+
+            string targetRoms = Path.Combine(target, RetroCorePaths.MachinesSubfolder, MarkerFolder, RetroCorePaths.RomsSubfolder);
+            Assert.That(File.ReadAllBytes(Path.Combine(targetRoms, "sys.rom")), Is.EqualTo(Seq(16)));
+        }
+
+        /// <summary>
+        /// With no temporary data folder given, the helper looks in the data folder the programs
+        /// use: with <c>RETROCORE_HOME</c> set, the "ROM not installed" text names the ROM folder
+        /// under the folder the variable names.
+        /// </summary>
+        /// <remarks>
+        /// Sets the variable for this test process and puts it back; the fixture runs alone.
+        /// </remarks>
+        [Test]
+        public void Require_WithNoFolderGiven_LooksInTheDataFolderTheVariableNames()
+        {
+            string fromVariable = Path.Combine(_tempRoot, "from-variable");
+            string? saved = Environment.GetEnvironmentVariable(RetroCorePaths.HomeEnvironmentVariable);
+            AssertionException? failure;
+            using (RetroCorePaths.UseFoldersUntilDisposed(_dataRoot, _dataRoot))
+            {
+                try
+                {
+                    RetroCorePaths.UseFolders(null, null);
+                    Environment.SetEnvironmentVariable(RetroCorePaths.HomeEnvironmentVariable, fromVariable);
+
+                    failure = Assert.Throws<AssertionException>(() => TestRoms.Require(typeof(MarkerMachine)));
+                }
+                finally
+                {
+                    Environment.SetEnvironmentVariable(RetroCorePaths.HomeEnvironmentVariable, saved);
+                }
+            }
+
+            Assert.That(failure, Is.Not.Null);
+            Assert.That(failure!.Message, Does.Contain(
+                Path.Combine(fromVariable, RetroCorePaths.MachinesSubfolder, MarkerFolder, RetroCorePaths.RomsSubfolder)));
+        }
+
+        /// <summary>
+        /// Makes the ROM folder of the marker drive under the temporary data folder
+        /// (<c>&lt;data folder&gt;/Drives/TestRomsMarkerDrive/ROMs</c>).
+        /// </summary>
+        /// <returns>The folder's full path.</returns>
+        private string MakeDriveRomFolder()
+        {
+            string folder = Path.Combine(_dataRoot, "Drives", MarkerDriveFolder, RetroCorePaths.RomsSubfolder);
+            Directory.CreateDirectory(folder);
+            return folder;
         }
 
         /// <summary>

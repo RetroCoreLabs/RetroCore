@@ -137,8 +137,8 @@ namespace RetroCore.Machines.S370.Tests
         /// s370.log parts machine, cpu, dasd and console are written to a file beside the log.</param>
         private void MeasureIpl(bool allVolumes, long limit, string? reply, string tag = "", params string[] settings)
         {
-            string dasd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                "OneDrive", "Documents", "RetroCore", "Machines", "S370", "Downloads", "prince-webdesign.nl", "mvs-tk5", "dasd");
+            string dasd = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "S370", "Downloads", "prince-webdesign.nl", "mvs-tk5", "dasd");
             if (!File.Exists(Path.Combine(dasd, "tk5res.390"))) Assert.Fail("The TK5 volume is not in " + dasd);
 
             string logFolder = Environment.GetEnvironmentVariable("TK5DIAG_LOG") ?? Path.GetTempPath();

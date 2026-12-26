@@ -211,7 +211,15 @@ namespace RetroCore.Buses.IEC
             // ATN edges override everything.
             if (atn && !_atnPrev)
             {
+                bool heldClock = (OutputLines & IECLine.Clk) != 0;
                 EnterCommandMode();
+                if (heldClock)
+                {
+                    // The bus still shows the CLK this device just let go of, which would pass for the
+                    // controller's. Letting go makes the bus call again with the real level.
+                    _atnPrev = true;
+                    return;
+                }
             }
             else if (!atn && _atnPrev)
             {
@@ -225,7 +233,10 @@ namespace RetroCore.Buses.IEC
         private void EnterCommandMode()
         {
             // Acknowledge ATN: pull DATA true and prepare to receive command bytes.
+            // A device that was talking lets go of CLK: the controller drives it from here on. A
+            // program may close a file at any byte, and the device can be holding CLK for the next one.
             _commandMode = true;
+            Release(IECLine.Clk);
             Assert(IECLine.Data);
             StartReceive();
         }

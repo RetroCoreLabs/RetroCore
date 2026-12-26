@@ -715,7 +715,7 @@ Every migration from `Emulated.HW` into a new NuGet package follows this checkli
    - `<PackageId>` = `RetroCore.{Category}.{Name}`
    - `<RootNamespace>` = same
    - `<Description>`, `<PackageTags>`
-   - `<RepositoryUrl>` = `https://github.com/RetroCoreLabs/Emulation.{Category}.{Name}`
+   - No `<RepositoryUrl>`, `<PackageProjectUrl>`, `<Authors>`, `<Company>`, licence or icon lines: `eng\build\Directory.Build.props` sets them once for every package (one repository, `https://github.com/RetroCoreLabs/RetroCore`). A package sets a repository address of its own only when it is split out into its own repository (section 10).
    - Add minimum `ProjectReference`s per §4.
 4. **Move** source files from `Emulated.HW\...` into `src\`. Rewrite namespaces to the new root. **Preserve every comment verbatim.**
 5. **Inherit from CpuBase** (§6.9): `ConcreteCpu : CpuBase`, `Reset` overrides, `ExecuteOne`/`ExecuteMany` stay non-virtual.

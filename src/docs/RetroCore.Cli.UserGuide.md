@@ -723,6 +723,16 @@ RetroCore keeps its files like this (house UI guide section 17, RetroFrame `AppF
   `Downloads`, `Screenshots`, and the marker file `retro-home.json` that says the folder is
   RetroCore's.
 - **The hidden folder** `%LOCALAPPDATA%\RetroCore`: `Logs` and `crash.log` only. It never moves.
+- **The environment variable `RETROCORE_HOME`**, when it is set and not empty, names the data
+  folder for the run and wins over the pointer file, on Windows, WSL, Linux and macOS, for both
+  programs, the `retrocore-roms` tool and the tests. The pointer file is then not read or changed,
+  the logs go in the data folder's `Logs` folder, and the data folder cannot be moved from inside
+  the program (as with retrocore-cli's `--home <folder>`, which wins over the variable). The value
+  must be a full path. A folder that is not there is refused, never made. The `storage` command and
+  Settings > Storage say when the variable is in force.
+
+The order, first match wins: `--home <folder>` (retrocore-cli), `RETROCORE_HOME`, the folder the
+pointer file names, `%USERPROFILE%\RetroCore` (`~/RetroCore`) itself.
 
 On a PC that had RetroCore before 2026-12-04 the first start finds no pointer file and the old
 folder `Documents\RetroCore` (the Documents folder Windows reports, so a Documents folder in OneDrive

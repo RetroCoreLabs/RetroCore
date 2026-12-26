@@ -118,6 +118,8 @@ namespace RetroCore.Machines.TDV2200.Tests
 
         private static TDV2200Machine BootedOnline(out IMachineConsole line)
         {
+            // No firmware bytes in the package: fail with the standard text when a ROM file is not installed.
+            RetroCore.Testing.TestRoms.Require(typeof(TDV2200Machine));
             TDV2200Machine machine = new TDV2200Machine();
             machine.CpuSpeedFactor = 1;
             machine.NvramDirectoryOverride = s_nvramScratch;

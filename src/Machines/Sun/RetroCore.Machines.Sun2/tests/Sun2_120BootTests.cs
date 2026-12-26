@@ -239,9 +239,9 @@ namespace RetroCore.Machines.Sun2.Tests
         /// <remarks>
         /// <para>Left FAILING rather than <c>[Ignore]</c>'d so the gap stays visible. An earlier
         /// version of this test claimed the /50 was blocked for want of a
-        /// <c>Sun2_vme_bootrom.bin</c>. That was wrong: all three PROMs ship in
-        /// <c>test-fixtures/sun2-media.zip</c> and <see cref="Sun2TestFixtureFactory"/> throws if
-        /// any is absent, so this test has been running against a genuine VMEbus image all
+        /// <c>Sun2_vme_bootrom.bin</c>. That was wrong: <see cref="Sun2TestFixtureFactory"/> reads the
+        /// VMEbus PROM from the machine's ROMs folder through the ROM lookup and fails the test
+        /// if it is absent, so this test has been running against a genuine VMEbus image all
         /// along.</para>
         /// <para>What differs from the working /120 is the memory layout — PROM at
         /// <c>0x40_0000</c> rather than <c>0x7F_0000</c>, bwtwo at OBMEM <c>0x00_0000</c> rather
@@ -267,8 +267,8 @@ namespace RetroCore.Machines.Sun2.Tests
             }
 
             Assert.That(machine.SystemEnable.BootState, Is.False,
-                "Sun-2/50 POST must leave boot state. The VMEbus PROM image IS present (it ships "
-                + "in test-fixtures/sun2-media.zip), so this is a real fault in the /50 memory "
+                "Sun-2/50 POST must leave boot state. The VMEbus PROM image IS present (the "
+                + "fixture factory fails the test when it is not installed), so this is a real fault in the /50 memory "
                 + "layout, not a missing file. Start from the per-variant addresses in "
                 + "Sun2MachineConfig: PROM 0x40_0000, bwtwo OBMEM 0x00_0000, SCC1 0x08_0000.");
         }

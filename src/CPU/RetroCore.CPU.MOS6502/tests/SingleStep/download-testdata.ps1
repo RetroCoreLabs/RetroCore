@@ -3,8 +3,24 @@
     Download the conformance test corpora for the MOS 6502 / WDC 65C02 CPU package.
 
 .DESCRIPTION
-    Two independent corpora are fetched on demand into tests/SingleStep/data/
-    (which is git-ignored — these files are large and regenerable):
+    Two independent corpora are fetched on demand into the RetroCore data
+    folder, where the tests read them (these files are large and are not kept
+    in the source code):
+
+      <data folder>/TestData/SingleStep6502    NMOS 6502 vectors   (about 1.1 GB)
+      <data folder>/TestData/SingleStep65C02   WDC 65C02 vectors   (about 1.0 GB)
+      <data folder>/TestData/Klaus6502         the two Klaus Dormann programs
+
+    The data folder is found by the same rule the programs and the tests use:
+    the folder the environment variable RETROCORE_HOME names; else the folder
+    the pointer file data-root.json in the RetroCore folder of your own user
+    folder names; else that RetroCore folder itself.
+
+    When the environment variable RETROCORE_TESTDATA is set, the folder it
+    names takes the place of <data folder>/TestData: the three folders above
+    are made in it, where the tests then read them. It must be a full path.
+
+    The sources:
 
       SingleStepTests (Tom Harte) per-opcode JSON vectors
         6502     -> https://github.com/SingleStepTests/65x02  (6502/v1/*.json)      [NMOS]
@@ -56,10 +72,53 @@ param(
 $ErrorActionPreference = "Stop"
 [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
 
-# Map each SingleStepTests CPU id to its GitHub repo + source directory.
+# Map each SingleStepTests CPU id to its GitHub repo + source directory, and to
+# the folder name of its data set under TestData in the RetroCore data folder.
 $corpora = @{
-    "6502"     = @{ Repo = "SingleStepTests/65x02"; Path = "6502/v1" }
-    "wdc65c02" = @{ Repo = "SingleStepTests/65x02"; Path = "wdc65c02/v1" }
+    "6502"     = @{ Repo = "SingleStepTests/65x02"; Path = "6502/v1";     Area = "SingleStep6502" }
+    "wdc65c02" = @{ Repo = "SingleStepTests/65x02"; Path = "wdc65c02/v1"; Area = "SingleStep65C02" }
+}
+
+# Finds the RetroCore data folder by the one rule the programs and the tests
+# follow (RetroCorePaths.ResolveUserDataRoot): RETROCORE_HOME, else the pointer
+# file data-root.json in the RetroCore folder of the user's own folder, else
+# that folder itself. A pointer file that cannot be read stops the script.
+function Get-RetroCoreDataFolder {
+    if (-not [string]::IsNullOrWhiteSpace($env:RETROCORE_HOME)) {
+        return $env:RETROCORE_HOME.Trim().Trim('"').Trim()
+    }
+    $fixed = Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile)) "RetroCore"
+    $pointer = Join-Path $fixed "data-root.json"
+    if (Test-Path -LiteralPath $pointer) {
+        $root = (Get-Content -LiteralPath $pointer -Raw | ConvertFrom-Json).dataRoot
+        if ([string]::IsNullOrWhiteSpace($root)) {
+            throw "The RetroCore pointer file $pointer names no data folder."
+        }
+        return $root
+    }
+    return $fixed
+}
+
+# Finds the folder of the test data files by the one rule the tests and the
+# copy program follow (RetroCorePaths.GetTestDataRoot): the folder the
+# environment variable RETROCORE_TESTDATA names, when it is set (it must be a
+# full path); else TestData in the RetroCore data folder.
+function Get-RetroCoreTestDataFolder {
+    if (-not [string]::IsNullOrWhiteSpace($env:RETROCORE_TESTDATA)) {
+        $folder = $env:RETROCORE_TESTDATA.Trim().Trim('"').Trim()
+        if ($folder.Length -gt 0) {
+            # A full path: a drive letter and a folder, or a network share, on
+            # Windows; a path from / elsewhere. Written out here because Windows
+            # PowerShell 5 has no Path.IsPathFullyQualified.
+            $onWindows = [System.IO.Path]::DirectorySeparatorChar -eq '\'
+            $full = if ($onWindows) { $folder -match '^([A-Za-z]:[\\/]|[\\/]{2})' } else { $folder.StartsWith('/') }
+            if (-not $full) {
+                throw "The environment variable RETROCORE_TESTDATA must name the folder of the test data files by its full path; it is set to '$($env:RETROCORE_TESTDATA)'."
+            }
+            return $folder
+        }
+    }
+    return Join-Path (Get-RetroCoreDataFolder) "TestData"
 }
 
 # Curated representative subset (file stems, lower-case hex). Covers loads,
@@ -99,7 +158,7 @@ function Download-SingleStep {
     $info = $corpora[$CpuId]
     $repo = $info.Repo
     $srcPath = $info.Path
-    $destDir = Join-Path $PSScriptRoot (Join-Path "data" $CpuId)
+    $destDir = Join-Path (Get-RetroCoreTestDataFolder) $info.Area
 
     if (-not (Test-Path $destDir)) {
         New-Item -ItemType Directory -Path $destDir -Force | Out-Null
@@ -151,7 +210,7 @@ function Download-SingleStep {
 }
 
 function Download-Klaus {
-    $destDir = Join-Path $PSScriptRoot (Join-Path "data" "klaus")
+    $destDir = Join-Path (Get-RetroCoreTestDataFolder) "Klaus6502"
     if (-not (Test-Path $destDir)) {
         New-Item -ItemType Directory -Path $destDir -Force | Out-Null
     }

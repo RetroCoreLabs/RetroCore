@@ -19,8 +19,8 @@ namespace RetroCore.Machines.C64.Tests
     /// </summary>
     /// <remarks>
     /// The BASIC/KERNAL/CHARGEN ROMs are Commodore copyright and are not shipped in
-    /// this package; the test loads them from the repository's ROM library if
-    /// present and is skipped otherwise.
+    /// this package; the machine loads them from the C64 ROM folder of the data
+    /// folder, and the test fails with a text naming the missing file otherwise.
     /// </remarks>
     [TestFixture]
     public class C64BootTests
@@ -32,12 +32,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void Boot_RealRoms_PrintsBasicBanner()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found in the repository ROM library — boot test skipped.");
-                return;
-            }
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
 
             // Run enough cycles for RESET → RAMTAS → IOINIT → CINT → BASIC cold start.
             for (int batch = 0; batch < 50; batch++)
@@ -62,12 +57,7 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void Boot_RealRoms_RendersScreen()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            if (c64 == null)
-            {
-                Assert.Ignore("C64 ROMs not found in the repository ROM library — render test skipped.");
-                return;
-            }
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
 
             // Boot, then run more so the VIC scans complete frames of the banner.
             for (int i = 0; i < 60; i++)

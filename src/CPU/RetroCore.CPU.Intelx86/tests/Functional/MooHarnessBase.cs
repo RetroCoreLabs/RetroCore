@@ -16,6 +16,7 @@ using System.IO.Compression;
 using System.Text;
 using RetroCore.CPU.Intelx86.Tests.Functional.Moo;
 using NUnit.Framework;
+using RetroCore.Testing;
 
 namespace RetroCore.CPU.Intelx86.Tests.Functional
 {
@@ -49,7 +50,18 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
         /// </summary>
         protected const ushort ModeledFlagsMask = 0x0FD7;
 
-        /// <summary>Data sub-folder under <c>tests/SingleStep/data/</c> — e.g. <c>"80286"</c> or <c>"80386"</c>.</summary>
+        /// <summary>
+        /// The start of the folder name of a MOO data set under <c>TestData</c> in the RetroCore
+        /// data folder; the processor's number follows it: <c>TestData/Moo80286</c>,
+        /// <c>TestData/Moo80386</c>.
+        /// </summary>
+        internal const string TestDataAreaPrefix = "Moo";
+
+        /// <summary>
+        /// The processor's number, which names the data set: <c>"80286"</c> or <c>"80386"</c>. The
+        /// files are in <c>&lt;data folder&gt;/TestData/Moo80286</c> (or <c>Moo80386</c>) of the
+        /// RetroCore data folder.
+        /// </summary>
         protected abstract string CpuFolderName { get; }
 
         /// <summary>Human-readable suite name for report headers.</summary>
@@ -77,20 +89,15 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
         protected abstract bool RunCase(MooFile file, MooTest test, out bool ipMatched, out string reason);
 
         /// <summary>
-        /// Walk the corpus and assert 100% conformance. Calls
-        /// <c>Assert.Ignore</c> when the data folder is absent (so the fixture
-        /// is skipped, not failed, on a machine without the downloaded corpus).
+        /// Walk the corpus and assert 100% conformance. FAILS, with a text that
+        /// names the folder, when the data set is not in the RetroCore data folder
+        /// (<c>tests/SingleStep/download-testdata.ps1</c> fetches it there). It is
+        /// never skipped for missing data: a skipped run looks green and proves
+        /// nothing.
         /// </summary>
         protected void RunCorpus()
         {
-            string? folder = ResolveDataFolder(CpuFolderName);
-            if (folder == null)
-            {
-                Assert.Ignore(
-                    $"{SuiteName} MOO corpus not found. Expected at " +
-                    $"tests/SingleStep/data/{CpuFolderName}/. Run tests/SingleStep/download-testdata.ps1 first.");
-                return;
-            }
+            string folder = TestDataFiles.Folder(TestDataAreaPrefix + CpuFolderName);
 
             int maxCases = ReadIntEnv("SSTEST_MAX_CASES", 0);
             string? filter = Environment.GetEnvironmentVariable("SSTEST_OPCODE_FILTER");
@@ -105,8 +112,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
             // "*.MOO*" glob covers both forms without the Windows 3-char
             // wildcard quirk that makes "*.MOO" also match "*.MOO.gz" (which
             // would double-count every gzipped file).
-            string[] files = Directory.GetFiles(folder, "*.MOO*");
-            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+            string[] files = RequireDataFiles(CpuFolderName);
 
             StringBuilder report = new StringBuilder();
             report.AppendLine($"{SuiteName} conformance — {files.Length} files in {folder}");
@@ -427,21 +433,16 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
         }
 
         /// <summary>
-        /// Walk up from the test binary to locate
-        /// <c>tests/SingleStep/data/&lt;cpuFolder&gt;</c> within the package.
+        /// Gives every MOO file (<c>.MOO</c> and <c>.MOO.gz</c>) of one processor's data set,
+        /// sorted by name, from <c>&lt;data folder&gt;/TestData/Moo&lt;cpuFolder&gt;</c> of the
+        /// RetroCore data folder. Fails the test, with a text that names the folder, when the
+        /// folder is not there or holds no MOO file.
         /// </summary>
-        /// <param name="cpuFolder">The CPU sub-folder (e.g. "80286").</param>
-        /// <returns>The absolute folder path, or null when not found.</returns>
-        private static string? ResolveDataFolder(string cpuFolder)
+        /// <param name="cpuFolder">The processor's number (e.g. "80286").</param>
+        /// <returns>The full paths of the MOO files; never empty.</returns>
+        internal static string[] RequireDataFiles(string cpuFolder)
         {
-            DirectoryInfo? dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null)
-            {
-                string candidate = Path.Combine(dir.FullName, "tests", "SingleStep", "data", cpuFolder);
-                if (Directory.Exists(candidate)) return candidate;
-                dir = dir.Parent;
-            }
-            return null;
+            return TestDataFiles.RequireFiles(TestDataAreaPrefix + cpuFolder, "*.MOO*");
         }
     }
 }

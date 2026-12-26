@@ -7,9 +7,14 @@
 // SingleStepTests/8088 conformance harness (v2 JSON format).
 //
 // Source of truth: https://github.com/SingleStepTests/8088
-// Test data set:   Emulated.Tests/I8088/SingleStepTests/*.json  (324 files,
-//                  10000 tests per opcode, hardware-generated against a real
-//                  AMD D8088 in maximum mode).
+// Test data set:   <data folder>/TestData/SingleStep8088/*.json  (323 files,
+//                  about 8.2 GB, 10000 tests per opcode, hardware-generated
+//                  against a real AMD D8088 in maximum mode). The files are
+//                  not kept in the source code: they are the unpacked v2 files
+//                  of the project above, put into that folder of the RetroCore
+//                  data folder by hand. Nothing here fetches them. (Before the
+//                  move to this repository they sat in the old repository's
+//                  Emulated.Tests/I8088/SingleStepTests folder.)
 //
 // The harness is marked [Explicit] for two reasons:
 //   1. The scaffolded Cpu8086 in this drop has the ExecuteOne pipeline wired
@@ -38,6 +43,7 @@ using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Diagnostics;
 using RetroCore.Abstractions.Memory;
 using NUnit.Framework;
+using RetroCore.Testing;
 
 namespace RetroCore.CPU.Intelx86.Tests.Functional
 {
@@ -50,9 +56,16 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
     [TestFixture]
     [Category("Functional")]
     [Category("SingleStepTests")]
-    [Explicit("SingleStepTests/8088 — 3.24M tests; run on demand once handlers are wired.")]
+    [Explicit("Needs the SingleStepTests/8088 v2 data set: 323 JSON files, about 8.2 GB unpacked, 3.24 million tests. "
+        + "The files are not fetched: put them in TestData/SingleStep8088 in the RetroCore data folder, then ask for this test by name.")]
     public class SingleStepTests8088Harness
     {
+        /// <summary>
+        /// The folder name of this data set under <c>TestData</c> in the RetroCore data folder
+        /// (<c>&lt;data folder&gt;/TestData/SingleStep8088/*.json</c>, one file per opcode group).
+        /// </summary>
+        internal const string TestDataArea = "SingleStep8088";
+
         // -----------------------------------------------------------------
         // Per-opcode "officially undefined flag" suppression & pass-rate
         // thresholds. Ported VERBATIM from the legacy harness at
@@ -317,22 +330,16 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
         }
 
         /// <summary>
-        /// Resolve the legacy SingleStepTests/8088 v2 JSON folder. The data
-        /// already lives in the repo at
-        /// <c>Emulated.Tests/I8088/SingleStepTests/*.json</c>; we walk up
-        /// from the test binary to find it rather than duplicating the
-        /// data set.
+        /// Gives every SingleStepTests/8088 v2 JSON file, sorted by name. The files are in
+        /// <c>&lt;data folder&gt;/TestData/SingleStep8088</c> of the RetroCore data folder (the
+        /// folder the environment variable <c>RETROCORE_HOME</c> names, else the user's own
+        /// RetroCore data folder). When the folder is not there or holds no JSON file the test
+        /// FAILS with a text that names the folder; it is never skipped.
         /// </summary>
-        private static string? ResolveTestDataFolder()
+        /// <returns>The full paths of the JSON files; never empty.</returns>
+        private static string[] RequireTestDataFiles()
         {
-            DirectoryInfo? dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null)
-            {
-                string candidate = Path.Combine(dir.FullName, "Emulated.Tests", "I8088", "SingleStepTests");
-                if (Directory.Exists(candidate)) return candidate;
-                dir = dir.Parent;
-            }
-            return null;
+            return TestDataFiles.RequireFiles(TestDataArea, "*.json");
         }
 
         /// <summary>
@@ -347,15 +354,10 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
         [Test]
         public void RunAllOpcodes_ReportPassFailRate()
         {
-            string? folder = ResolveTestDataFolder();
-            if (folder == null)
-            {
-                Assert.Ignore(
-                    "SingleStepTests/8088 v2 data not found. Expected at " +
-                    "Emulated.Tests/I8088/SingleStepTests/. Download from " +
-                    "https://github.com/SingleStepTests/8088 (v2 subdir).");
-                return;
-            }
+            // Fails here, with the folder's name, when the data set is not installed. The
+            // files are published at https://github.com/SingleStepTests/8088 (v2 folder,
+            // packed with gzip; this harness reads them unpacked).
+            string[] files = RequireTestDataFiles();
 
             int maxCases = 0;
             string? maxCasesStr = Environment.GetEnvironmentVariable("SSTEST_MAX_CASES");
@@ -377,8 +379,6 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
 
             var report = new System.Text.StringBuilder();
 
-            string[] files = Directory.GetFiles(folder, "*.json");
-            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
             int totalPass = 0;
             int totalFail = 0;
             int totalIgnoredOpcode = 0;

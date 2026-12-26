@@ -5,7 +5,6 @@
     <Description>IBM 3270 display station on a locally attached (non-SNA, channel) 3274 control unit for the RetroCore IBM System/360 and System/370 machines: the 3274 channel commands, sense and attention, with the screen served to a normal TN3270 client over TCP. From IBM GA23-0061-2, GA23-0059-4 and RFC 1576.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;ibm;mainframe;system370;3270;3274;tn3270;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Devices.S370.Display3270</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

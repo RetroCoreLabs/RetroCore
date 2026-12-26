@@ -146,17 +146,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Explicit("Diagnostic — traces the 286 disk-boot attempt.")]
         public void Diag_286_boot_attempt()
         {
-            string[] candidates =
-            {
-                @"E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests\Intel\FDC\TestData\pcdos330.img",
-                @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCXT\pcdos330.img",
-            };
-            string? img = null;
-            for (int i = 0; i < candidates.Length; i++)
-            {
-                if (File.Exists(candidates[i])) { img = candidates[i]; break; }
-            }
-            if (img == null) Assert.Ignore("pcdos330.img not found.");
+            string img = PcDosFloppy.RequirePath();
 
             PcAt286Machine machine = PcAtTestBios.New286(PcAtTestBios.Award286);
             byte[] floppy = File.ReadAllBytes(img!);
@@ -367,17 +357,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Explicit("Diagnostic — identifies the 0x7C00 boot-sector read command.")]
         public void Diag_286_boot_read_identify()
         {
-            string[] candidates =
-            {
-                @"E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests\Intel\FDC\TestData\pcdos330.img",
-                @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCXT\pcdos330.img",
-            };
-            string? img = null;
-            for (int i = 0; i < candidates.Length; i++)
-            {
-                if (File.Exists(candidates[i])) { img = candidates[i]; break; }
-            }
-            if (img == null) Assert.Ignore("pcdos330.img not found.");
+            string img = PcDosFloppy.RequirePath();
 
             PcAt286Machine machine = PcAtTestBios.New286(PcAtTestBios.Award286);
             Assert.That(machine.MountFloppy(0, File.ReadAllBytes(img!), "pcdos330.img"), Is.True);

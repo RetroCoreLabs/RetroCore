@@ -31,6 +31,17 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
     [TestFixture]
     public class CommodoreLcdIecLoadTests
     {
+        /// <summary>
+        /// The machine holds no ROM bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when a required ROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(CommodoreLcdMachine));
+        }
+
         // KERNAL jump-table entries (standard CBM ABI, confirmed in the CLCD KERNAL disasm).
         private const int SetLfs = 0xFFBA;
         private const int SetNam = 0xFFBD;

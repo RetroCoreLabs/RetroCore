@@ -180,13 +180,13 @@ namespace RetroCore.Machines.TDV2200.Tests
         /// </param>
         public static void WriteFont(string path, int scansPerRow, Tdv2200SpecGenerator.HeaderWriter header)
         {
-            byte[] rom = Tdv2200Roms.U63;
+            byte[] rom = Tdv2200TestRoms.U63;
             using FileStream stream = File.Create(path);
             using Utf8JsonWriter w = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
             w.WriteStartObject();
             header(w, "font");
             w.WriteString("source", "rom");
-            w.WriteString("reference", "U63 965115 (27128, 16 KB) as built into RetroCore (Tdv2200Roms.U63), bytes 0000-0FFF");
+            w.WriteString("reference", "U63 965115 (27128, 16 KB), the dump in the machine's ROMs folder, bytes 0000-0FFF");
             w.WriteNumber("glyphCount", 256);
             w.WriteNumber("bytesPerGlyph", 16);
             w.WriteNumber("scanLinesUsed", scansPerRow);

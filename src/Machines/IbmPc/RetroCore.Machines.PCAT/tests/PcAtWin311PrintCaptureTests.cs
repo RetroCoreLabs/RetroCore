@@ -30,10 +30,11 @@ namespace RetroCore.Machines.PCAT.Tests
     /// <para>A copy of the installed disk is booted, so the kept image is never written.</para>
     /// <para>The run writes laserjet2-write.prn, laserjet2-paintbrush.prn, fx80-write.prn and
     /// fx80-paintbrush.prn to the same folder: the bytes of each print, cut from what the port
-    /// received. They are kept in the Abstractions tests' TestData as
+    /// received. Win311PrintCaptureTests (the Abstractions tests) reads them under the names
     /// win311-hppcl-laserjet2-write.pcl, win311-hppcl-laserjet2-paintbrush.pcl,
-    /// win311-epson9-fx80-write.prn and win311-epson9-fx80-paintbrush.prn, read by
-    /// Win311PrintCaptureTests. Two runs on 2026-11-17 gave the same LaserJet bytes.</para>
+    /// win311-epson9-fx80-write.prn and win311-epson9-fx80-paintbrush.prn from the data folder
+    /// (TestData/Win311Printer); they are not kept in the source code.
+    /// Two runs on 2026-11-17 gave the same LaserJet bytes.</para>
     /// <para>The capture is taken with the plain text printer model on the port, so a printer
     /// model that stops on a command it does not have cannot cut the job short.</para>
     /// </remarks>

@@ -5,7 +5,6 @@
     <Description>Communication lines of the RetroCore IBM System/370 machines: line clock, modem signals, a line end over TCP (bits as records, or an SDLC line's frames as HDLC frames), start-stop terminals (Teletype Model 33, IBM 2741) reached over telnet, and an IBM 3274 as SDLC secondary station. Written from IBM's manuals.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;ibm;mainframe;system370;sdlc;3274;modem;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Devices.S370.CommLines</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

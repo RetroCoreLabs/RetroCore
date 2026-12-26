@@ -13,36 +13,33 @@ See the [API reference](api/index.md) for the full surface area exposed by this 
 
 ### Where the boot PROM comes from
 
-Two separate paths, and they are easy to confuse:
+**No PROM bytes are in the package or the repository.** The user puts PROM files they own in
+`<data folder>/Machines/Sun2/ROMs`, and each model finds its own through one required ROM slot,
+`prom`. A file found by name must have the size and MD5 below.
 
-- **Tests** get the PROM handed to them by `Sun2TestFixtureFactory`, which unpacks
-  `test-fixtures/sun2-media.zip` to a temp directory. This throws if an image is missing, so a
-  test can never silently run without one.
 - **A real launch** (SDL host, Avalonia UI, CLI) calls the discovery constructor
-  `new Sun2Machine()`, which looks for the PROM in the machine media root — resolved from
-  `Environment.SpecialFolder.MyDocuments`, so on a OneDrive-redirected profile that is
-  `…\OneDrive\Documents\RetroCore\Machines\Sun2\ROMs\`, **not** `…\Documents\…`, which may be a
-  separate and quite different tree. Filenames tried: `Sun2_multi_bootrom_10f.bin`,
-  `Sun2_multi_bootrom_R.bin`, `Sun2_vme_bootrom.bin`.
+  `new Sun2Machine()` (the Sun-2/120) or `new Sun2Model50Machine()`, which runs the ROM lookup.
+  The data folder is resolved from `Environment.SpecialFolder.MyDocuments`, so on a
+  OneDrive-redirected profile that is `…\OneDrive\Documents\RetroCore\Machines\Sun2\ROMs\`,
+  **not** `…\Documents\…`, which may be a separate and quite different tree.
+- With the file missing or wrong the PROM is empty, the slot is reported in the machine's ROM
+  report, and the host shows which file to put where instead of a running machine.
+- **Tests** get the PROM bytes from `Sun2TestFixtureFactory`, which reads the same folder through
+  the ROM lookup. A test that needs a PROM that is not installed fails with a text that names
+  the file and the folders searched, so a test can never silently run without one.
 
-The PROMs are installed there as of 2026-09-02, so the discovery path boots. It had never been
-exercised before — every test supplied a PROM directly, so the machine could have passed the
-whole suite and still started dead for a user. `Sun2StallDisasmDiagTests.ReportDiscoveryConstructorFindsPromOnDisk`
-(`[Explicit]`, since it depends on the user's Documents folder) prints the resolved root and
-confirms POST runs from a PROM found on disk.
+`Sun2StallDisasmDiagTests.ReportDiscoveryConstructorFindsPromOnDisk` (`[Explicit]`) prints the
+resolved root and confirms POST runs from a PROM found on disk.
 
-### The PROM files: checksums and where they came from
+### The PROM files
 
-The three PROMs are in the repository only inside `test-fixtures/sun2-media.zip`, for the tests; a
-real launch needs the user's copy in the `Sun2/ROMs` folder under the RetroCore machines folder.
-No checksum is checked. The checksums below are of the user's files (measured 2026-11-16); the
-copies in the zip have the same MD5. Licence of all three: **not known** (Sun's copyright).
+Licence of all three: **not known** (Sun's copyright).
 
-| File | What it is | Size | MD5 | SHA-1 | Where it came from |
-|---|---|---|---|---|---|
-| `Sun2_multi_bootrom_10f.bin` (tried first) | Multibus boot PROM, Sun-2/120, revision 1.0F | 65,536 | `04b2f4a8ca50b7eb470cade5f8febf78` | `99f8b491ad124c0f626ff0b28966488a5e7c7269` | `src/docs/rom-archive-references.md` names the `media/rom` folder of `github.com/wfjm/emulator-sun-2`, but that repository no longer exists (checked 2026-11-16), and the forks checked hold only the Rev R file. **Source not confirmed.** |
-| `Sun2_multi_bootrom_R.bin` | Multibus boot PROM, revision R | 32,768 | `ff07ea27859ea275e0789edc1cfa057f` | `4d6bcf09ddc9cc8f5823847b8ea88f98fe4a642e` | the old (pre-NuGet) Sun-2 code names <https://people.csail.mit.edu/fredette/tme/sun2-multi-rev-R.bin>; a file of that name and size is also in `media/rom` of <https://github.com/lisper/emulator-sun-2>. Neither was compared byte for byte |
-| `Sun2_vme_bootrom.bin` | VMEbus boot PROM, Sun-2/50, revision Q | 32,768 | `7c3c88f21e215bb41c88abd8b70e2d9e` | `5d9cfb14f96d609c5d5fbca3e4dc7c8d7b8f6aa0` | the old Sun-2 code names <https://www.mrynet.com/FTP/operatingsystems/SUN3/ROMs/2_50/>, which holds two chip files, `250_Q_0.rom.gz` and `250_Q_8.rom.gz`; how they were joined into this one file is not recorded |
+| Model | Slot | File | What it is | Size | MD5 | SHA-1 |
+|---|---|---|---|---|---|---|
+| Sun-2/120 (`sun2`) | `prom` | `Sun2_multi_bootrom_10f.bin` (tried first) | Multibus boot PROM, revision 1.0F | 65,536 | `04b2f4a8ca50b7eb470cade5f8febf78` | `99f8b491ad124c0f626ff0b28966488a5e7c7269` |
+| Sun-2/120 (`sun2`) | `prom` | `Sun2_multi_bootrom_R.bin` (used when the 1.0F file is not there) | Multibus boot PROM, revision R | 32,768 | `ff07ea27859ea275e0789edc1cfa057f` | `4d6bcf09ddc9cc8f5823847b8ea88f98fe4a642e` |
+| Sun-2/50 (`sun2-50`) | `prom` | `Sun2_vme_bootrom.bin` | VMEbus boot PROM, revision Q | 32,768 | `7c3c88f21e215bb41c88abd8b70e2d9e` | `5d9cfb14f96d609c5d5fbca3e4dc7c8d7b8f6aa0` |
 
 The ID PROM (machine type, Ethernet address, serial number) is not a file: `Sun2IdpromChip` builds
 its 32 bytes in code.
@@ -64,8 +61,8 @@ look hung.
 
 ### Sun-2/50 — not working, deprioritised
 
-The VMEbus variant does not boot. This is a **real fault, not a missing ROM** — all three PROM
-images ship in `test-fixtures/sun2-media.zip`, and the test fixture throws if any is absent.
+The VMEbus variant does not boot. This is a **real fault, not a missing ROM** — the test reads
+the VMEbus PROM from the ROMs folder and fails when it is absent.
 
 Measured: 19 DIAG checkpoints, then a stall at DIAG `0x00BF` / PC `0xEF0DF4`. It never leaves
 boot state, paints nothing, and reads unclaimed OBIO `0x7F021F` about 6.5 million times —

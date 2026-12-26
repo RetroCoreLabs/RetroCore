@@ -206,19 +206,20 @@ namespace RetroCore.Machines.TDV2215.Tests
         }
 
         /// <summary>
-        /// Backspace and the left arrow both reach the host as 0x08, which is the firmware's own
-        /// doing and not the keyboard's.
+        /// A PC's Backspace reaches the host as DEL (0x7F) and the left arrow as 0x08; the other
+        /// arrows keep codes of their own.
         /// </summary>
         /// <remarks>
-        /// Reported as "Backspace sends left arrow". The keyboard sends two different codes for
-        /// them, 0x08 for E13 Backspace and 0xB4 for B47 Left in layout 129903, and this test
-        /// holds that: what converges them is the terminal firmware, which puts 0x08 on the line
-        /// for both. A host cannot tell the two keys apart on a real TDV-2215 either. The other
-        /// arrows keep their own codes, which is the proof that this is a translation and not a
-        /// mapping accident on our side.
+        /// 0x08 is cursor left, not backspace. The PC Backspace key is the key that sends DEL
+        /// (0x7F), which is what SINTRAN erases on, the same as in every TDV emulator (decided
+        /// 2026-12-11; see <c>TdvKeyboard</c>, "PC Backspace = DEL"). Until 2026-12-26 this test
+        /// still expected 0x08 for Backspace, the state before that decision, and so failed.
+        /// The terminal's own keyboard is another matter: its E13 key sends 0x08 and its B47 Left
+        /// sends 0xB4, and the firmware puts 0x08 on the line for both. The left arrow here goes
+        /// that way, which is why it arrives as 0x08.
         /// </remarks>
         [Test]
-        public void BackspaceAndLeftArrow_BothReachTheHostAs08_AndTheOtherArrowsDoNot()
+        public void BackspaceReachesTheHostAsDel_LeftArrowAs08_AndTheOtherArrowsKeepTheirOwnCodes()
         {
             TDV2215Machine machine = BootedOnline();
             IMachineConsole line = ((IConsoleHost)machine).PrimaryConsole;
@@ -233,7 +234,7 @@ namespace RetroCore.Machines.TDV2215.Tests
                 machine.Run(1_500_000);
             }
 
-            Assert.That(sent.ToString().TrimEnd(), Is.EqualTo("08 08 18 1C 0B"),
+            Assert.That(sent.ToString().TrimEnd(), Is.EqualTo("7F 08 18 1C 0B"),
                 "Backspace, Left, Right, Up, Down as the host sees them");
         }
 

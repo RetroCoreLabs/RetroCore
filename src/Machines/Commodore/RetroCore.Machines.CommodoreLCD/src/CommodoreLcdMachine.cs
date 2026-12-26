@@ -34,7 +34,7 @@ namespace RetroCore.Machines.CommodoreLCD
     /// </summary>
     /// <remarks>
     /// <para><b>Port status.</b> This is the Phase 0 scaffold: the package, machine
-    /// decoration, embedded ROM set and run loop are in place, but the bus is still a
+    /// decoration, ROM slots and run loop are in place, but the bus is still a
     /// temporary flat 64 KB RAM. The real <c>LcdMmu</c> gate array (Phase 1) replaces
     /// <see cref="BuildComponents"/>'s memory wiring; the <c>LcdGateArray</c> display
     /// (Phase 2), VIAs (Phase 3), keyboard (Phase 4) and ACIA/RTC (Phase 5) attach
@@ -57,30 +57,33 @@ namespace RetroCore.Machines.CommodoreLCD
         ScreenWidth = 480, ScreenHeight = 128,
         XFactor = 2, YFactor = 2)]
     // Firmware home: <Documents>\RetroCore\Machines\CommodoreLCD\ROMs (FolderName + this subfolder).
-    // Drop matching-size dumps here to override the embedded 13apr prototype set; absent, the machine
-    // boots on the embedded fallback. RomManager.Resolve (in BuildComponents) wires this per slot.
-    [MediaDirectory(MachineMediaType.Firmware, "ROMs", "Commodore LCD ROM images (optional — override the embedded 13apr prototype set): U102 KERNAL (kizapr-u102.bin), U103 applications (sizapr-u103.bin), U104 word-processor (sept-M-13apr-u104.bin), U105 spreadsheet (SS-CALC-13apr-u105.bin), U16 character generator (lcd-char-rom-u16.bin).")]
+    // The machine holds no ROM bytes of its own: the five dumps of the 13apr prototype set are files
+    // in this folder. RomManager.Resolve (in BuildComponents) looks each slot up; with a file missing
+    // that ROM is empty and the slot is reported missing in the ROM report.
+    [MediaDirectory(MachineMediaType.Firmware, "ROMs", "Commodore LCD ROM images (the 13apr prototype set): U102 KERNAL (kizapr-u102.bin), U103 applications (sizapr-u103.bin), U104 word-processor (sept-M-13apr-u104.bin), U105 spreadsheet (SS-CALC-13apr-u105.bin), U16 character generator (lcd-char-rom-u16.bin).")]
     [MediaDirectory(MachineMediaType.Programs, "Programs", "Program files (.prg, .p00)")]
     [MediaDirectory(MachineMediaType.Disks, "Disks", "IEC disk images (.d64, .d81)")]
-    // Embedded prototype ROM set — Required = false so the machine still constructs on a
-    // CI box with no external images; an external drop wins only when its size matches.
-    [MachineRom("kernal", Required = false,
+    // All five slots are REQUIRED: there are no ROM bytes in the code. With no good file a ROM is
+    // empty (all zero bytes), the slot is reported missing, and the host tells the user which file
+    // to put where. That goes for the character generator U16 too: the LCD reads its characters
+    // from the loaded file's bytes.
+    [MachineRom("kernal", Required = true,
         Description = "U102 KERNAL ROM (32 KB) — holds the reset/IRQ vectors.",
         Files = new[] { "kizapr-u102.bin", "k12apr.u102" },
         Sizes = new[] { CommodoreLcdRoms.ApplicationRomSize })]
-    [MachineRom("applications", Required = false,
+    [MachineRom("applications", Required = true,
         Description = "U103 applications ROM (32 KB).",
         Files = new[] { "sizapr-u103.bin", "s12apr.u103" },
         Sizes = new[] { CommodoreLcdRoms.ApplicationRomSize })]
-    [MachineRom("wordprocessor", Required = false,
+    [MachineRom("wordprocessor", Required = true,
         Description = "U104 word-processor / terminal / memo ROM (32 KB).",
         Files = new[] { "sept-M-13apr-u104.bin", "wp-t-m-13apr.u104" },
         Sizes = new[] { CommodoreLcdRoms.ApplicationRomSize })]
-    [MachineRom("spreadsheet", Required = false,
+    [MachineRom("spreadsheet", Required = true,
         Description = "U105 spreadsheet / calculator ROM (32 KB).",
         Files = new[] { "SS-CALC-13apr-u105.bin", "ss-calc-13apr.u105" },
         Sizes = new[] { CommodoreLcdRoms.ApplicationRomSize })]
-    [MachineRom("character", Required = false,
+    [MachineRom("character", Required = true,
         Description = "U16 LCD character generator ROM (4 KB).",
         Files = new[] { "lcd-char-rom-u16.bin" },
         Sizes = new[] { CommodoreLcdRoms.CharacterRomSize })]
@@ -347,12 +350,16 @@ namespace RetroCore.Machines.CommodoreLCD
         {
         }
 
-        private CommodoreLcdMachine((SystemBus.SystemBus bus, CpuMOS6502 cpu, CommodoreLcdMmu mmu, byte[] charRom) components)
+        private CommodoreLcdMachine((SystemBus.SystemBus bus, CpuMOS6502 cpu, CommodoreLcdMmu mmu, byte[] charRom, RomSlotResult[] romReport) components)
             : base(components.bus, components.cpu)
         {
             _bus = components.bus;
             _cpu = components.cpu;
             _mmu = components.mmu;
+
+            // The ROM lookup ran while the bus was built. Record its result so the host can tell
+            // the user about a missing or wrong ROM file.
+            SetRomReport(components.romReport);
 
             // The scheduler owns every chip's Tick() — registered here at the 1 MHz
             // peripheral bus rate. The LCD gate array ticks at its own 80 Hz field rate;
@@ -1516,26 +1523,24 @@ namespace RetroCore.Machines.CommodoreLCD
         }
 
         // ── Bus construction ───────────────────────────────────────────────
-        private static (SystemBus.SystemBus bus, CpuMOS6502 cpu, CommodoreLcdMmu mmu, byte[] charRom) BuildComponents()
+        private static (SystemBus.SystemBus bus, CpuMOS6502 cpu, CommodoreLcdMmu mmu, byte[] charRom, RomSlotResult[] romReport) BuildComponents()
         {
-            // Resolve the five ROM slots once. An external image dropped in the per-machine ROMs folder
+            // Resolve the five ROM slots once. Each ROM is the file in the per-machine ROMs folder
             // — <Documents>\RetroCore\Machines\CommodoreLCD\ROMs (the [MediaDirectory] firmware home) —
-            // or a RomManager override wins when its size matches the slot; otherwise the embedded 13apr
-            // prototype array is used, so the machine still boots out of the box and a wrong-size drop
-            // can't brick boot.
-            System.Collections.Generic.IReadOnlyList<RomSlotResult> roms = RomManager.Resolve(typeof(CommodoreLcdMachine));
+            // or a RomManager override. There are no ROM bytes in the code: with no good file the ROM is
+            // empty (all zero bytes) and the slot is reported missing in the ROM report.
+            RomSlotResult[] roms = ResolveRoms();
 
             // Assemble the 128 KB ROM from the resolved sockets (low-to-high so the KERNAL/U102 lands at
-            // the top of the physical space, where the reset vectors live — taken from the RESOLVED
-            // bytes, never the embedded constant, so an external KERNAL's vectors win).
+            // the top of the physical space, where the reset vectors live).
             byte[] rom = CommodoreLcdMmu.AssembleRom(
-                ResolveRom(roms, "spreadsheet", CommodoreLcdRoms.SpreadsheetU105),
-                ResolveRom(roms, "wordprocessor", CommodoreLcdRoms.WordProcessorU104),
-                ResolveRom(roms, "applications", CommodoreLcdRoms.ApplicationsU103),
-                ResolveRom(roms, "kernal", CommodoreLcdRoms.KernalU102));
+                RomOrEmpty(roms, "spreadsheet", CommodoreLcdRoms.ApplicationRomSize),
+                RomOrEmpty(roms, "wordprocessor", CommodoreLcdRoms.ApplicationRomSize),
+                RomOrEmpty(roms, "applications", CommodoreLcdRoms.ApplicationRomSize),
+                RomOrEmpty(roms, "kernal", CommodoreLcdRoms.ApplicationRomSize));
 
             // The 4 KB LCD character generator (resolved the same way) feeds the display in the ctor.
-            byte[] charRom = ResolveRom(roms, "character", CommodoreLcdRoms.CharacterRomU16);
+            byte[] charRom = RomOrEmpty(roms, "character", CommodoreLcdRoms.CharacterRomSize);
 
             // The MMU gate array IS the memory system — it owns the whole $0000-$FFFF CPU window,
             // banks the 256 KB physical space, and decodes the on-chip I/O and control registers.
@@ -1549,39 +1554,72 @@ namespace RetroCore.Machines.CommodoreLCD
 
             // GTE G65SC102 is a CMOS 65C02-class part → CMOS_65C02 variant.
             CpuMOS6502 cpu = new CpuMOS6502(bus, CpuLevel6502.CMOS_65C02);
-            return (bus, cpu, mmu, charRom);
+            return (bus, cpu, mmu, charRom, roms);
         }
 
         /// <summary>
-        /// Resolve one <c>[MachineRom]</c> slot: return an external image (a matching-size file in the
-        /// ROMs folder, or a RomManager override) when present, otherwise the embedded prototype array.
+        /// Runs the ROM lookup for the machine and gives the report the constructor records.
         /// </summary>
-        /// <param name="resolved">
-        /// The RomManager resolution report for this machine.
+        /// <remarks>
+        /// One thing is done on top of the plain lookup: a ROM picked by an override that is not
+        /// the slot's size is reported as a size mismatch, because the lookup takes an override as
+        /// it is and the socket cannot be fitted with it. A file found by name was already checked
+        /// against the slot's size.
+        /// </remarks>
+        /// <returns>
+        /// One result per declared slot, in the order the slots are declared.
+        /// </returns>
+        private static RomSlotResult[] ResolveRoms()
+        {
+            System.Collections.Generic.IReadOnlyList<RomSlotResult> resolved = RomManager.Resolve(typeof(CommodoreLcdMachine));
+            RomSlotResult[] report = new RomSlotResult[resolved.Count];
+            for (int i = 0; i < resolved.Count; i++)
+            {
+                RomSlotResult result = resolved[i];
+                MachineRomAttribute? declared = MachineRomAttribute.Find(typeof(CommodoreLcdMachine), result.Slot);
+                if (result.IsSatisfied && declared != null && declared.Sizes.Length > 0
+                    && Array.IndexOf(declared.Sizes, result.Data.Length) < 0)
+                {
+                    result = new RomSlotResult(result.Slot, RomSlotState.SizeMismatch, result.Required, result.Description,
+                        result.ResolvedPath, Array.Empty<byte>(), result.Md5,
+                        System.IO.Path.GetFileName(result.ResolvedPath) + " is " + result.Data.Length
+                            + " bytes; the ROM is " + declared.Sizes[0] + " bytes");
+                }
+                report[i] = result;
+            }
+            return report;
+        }
+
+        /// <summary>
+        /// Gives one ROM's image from the ROM report: the slot's bytes when the slot has a good file
+        /// of the ROM's size, else a ROM-sized array of zeros. There is deliberately NO built-in dump
+        /// to fall back to: an empty ROM and a slot reported missing are what the user gets, and the
+        /// host says which file to put where.
+        /// </summary>
+        /// <param name="report">
+        /// The report from <see cref="ResolveRoms"/>.
         /// </param>
         /// <param name="slot">
         /// The slot id (<c>kernal</c> / <c>applications</c> / <c>wordprocessor</c> / <c>spreadsheet</c> / <c>character</c>).
         /// </param>
-        /// <param name="embedded">
-        /// The built-in fallback bytes for the slot.
+        /// <param name="size">
+        /// The ROM's size in bytes.
         /// </param>
         /// <returns>
-        /// The external bytes when they are present and match the embedded size; otherwise <paramref name="embedded"/>.
+        /// The bytes to fit.
         /// </returns>
-        private static byte[] ResolveRom(
-            System.Collections.Generic.IReadOnlyList<RomSlotResult> resolved, string slot, byte[] embedded)
+        private static byte[] RomOrEmpty(RomSlotResult[] report, string slot, int size)
         {
-            for (int i = 0; i < resolved.Count; i++)
+            for (int i = 0; i < report.Length; i++)
             {
-                RomSlotResult r = resolved[i];
+                RomSlotResult r = report[i];
                 if (string.Equals(r.Slot, slot, StringComparison.OrdinalIgnoreCase)
-                    && r.Data != null && r.Data.Length == embedded.Length)
+                    && r.IsSatisfied && r.Data.Length == size)
                 {
-                    // External image present and the right size — it overrides the embedded array.
                     return r.Data;
                 }
             }
-            return embedded;
+            return new byte[size];
         }
 
         // ── Nested types ───────────────────────────────────

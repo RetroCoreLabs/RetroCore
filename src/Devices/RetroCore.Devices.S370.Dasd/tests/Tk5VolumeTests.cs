@@ -28,8 +28,8 @@ namespace RetroCore.Devices.S370.Dasd.Tests
         [Explicit("Needs the TK5 download on this machine; copies a 3390 volume (large file).")]
         public void Read_VOL1_of_tk5res_through_the_channel()
         {
-            string source = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                "OneDrive", "Documents", "RetroCore", "Machines", "S370", "Downloads", "prince-webdesign.nl", "mvs-tk5", "dasd", "tk5res.390");
+            string source = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "S370", "Downloads", "prince-webdesign.nl", "mvs-tk5", "dasd", "tk5res.390");
             Assert.That(File.Exists(source), Is.True, "TK5 volume not found: " + source);
 
             string folder = Path.Combine(Path.GetTempPath(), "retrocore-dasd-tk5-" + Guid.NewGuid().ToString("N"));

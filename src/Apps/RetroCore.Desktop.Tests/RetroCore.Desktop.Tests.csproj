@@ -14,7 +14,6 @@
     <!-- Reading a captured frame's pixels needs a raw framebuffer pointer. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <IncludeSourceLink>false</IncludeSourceLink>
   </PropertyGroup>
 
   <ItemGroup>

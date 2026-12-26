@@ -53,12 +53,8 @@
     <RootNamespace>RetroCore.CPU.MC68K</RootNamespace>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;cpu;motorola;68000;68k;m68k;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.CPU.MC68K</RepositoryUrl>
     <!-- Write source-generated files to disk for debugging/inspection -->
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
-    <!-- SourceLink disabled: package is nested inside monorepo, will enable when extracted to own repo -->
-    <EnableSourceLink>false</EnableSourceLink>
-    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RetroCore.CPU.MC68K.Tests" />

@@ -19,7 +19,8 @@ namespace RetroCore.Machines.PCAT.Tests
     /// Phase-A floppy boot: mount a PC-DOS boot floppy on the 286 and run the BIOS
     /// INT 19h → INT 13h → uPD765 → DMA-channel-2 → 0x7C00 → 0xAA55 → jump chain, then
     /// look for DOS coming up on the text page. Uses the same PC-DOS 3.30 image the
-    /// PC/XT floppy test uses. Skips when the BIOS or image is absent.
+    /// PC/XT floppy test uses (the copy in the PC/AT's Disks folder in the data folder, see
+    /// <see cref="PcDosFloppy"/>). Skips when the BIOS is absent; fails when the image is absent.
     /// </summary>
     [TestFixture]
     public class PcAtFloppyBootTests
@@ -27,11 +28,6 @@ namespace RetroCore.Machines.PCAT.Tests
         private const string ScratchDir =
             @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Repos-Ronny-RetroCore-Nuget\72b53099-9b94-4e66-b8d8-0aad392ee7b8\scratchpad";
 
-        private static readonly string[] FloppyCandidates =
-        {
-            @"E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests\Intel\FDC\TestData\pcdos330.img",
-            @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCXT\pcdos330.img",
-        };
 
         /// <summary>
         /// Regression anchor for the DEVICE-side POST. With the Award 286 BIOS, every test that
@@ -103,10 +99,7 @@ namespace RetroCore.Machines.PCAT.Tests
         {
             string rom = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\sweep_award286.rom";
             if (!File.Exists(rom)) Assert.Ignore("Award 286 ROM not staged — diskette-mismatch regression skipped.");
-            string? img = null;
-            for (int i = 0; i < FloppyCandidates.Length; i++)
-                if (File.Exists(FloppyCandidates[i])) { img = FloppyCandidates[i]; break; }
-            if (img == null) Assert.Ignore("pcdos330.img (360 KB) not found — diskette-mismatch regression skipped.");
+            string img = PcDosFloppy.RequirePath();
 
             string finalScreen;
             // Marker first-appearance trackers (the four late-POST config errors + the F1 prompt).
@@ -292,10 +285,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test]
         public void Boot_286_from_pcdos_floppy()
         {
-            string? img = null;
-            for (int i = 0; i < FloppyCandidates.Length; i++)
-                if (File.Exists(FloppyCandidates[i])) { img = FloppyCandidates[i]; break; }
-            if (img == null) Assert.Ignore("pcdos330.img not found — floppy boot skipped.");
+            string img = PcDosFloppy.RequirePath();
 
             PcAt286Machine machine = PcAtTestBios.New286(PcAtTestBios.Award286);
             bool resolved = false;
@@ -410,10 +400,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test, Explicit]
         public void Trace_286_int14_if_history()
         {
-            string? img = null;
-            for (int i = 0; i < FloppyCandidates.Length; i++)
-                if (File.Exists(FloppyCandidates[i])) { img = FloppyCandidates[i]; break; }
-            if (img == null) Assert.Ignore("pcdos330.img not found.");
+            string img = PcDosFloppy.RequirePath();
             PcAt286Machine machine = PcAtTestBios.New286(PcAtTestBios.Award286);
             bool resolved = false;
             for (int i = 0; i < machine.RomReport.Count; i++)
@@ -486,10 +473,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test, Explicit]
         public void Trace_286_sysvue_hang_io()
         {
-            string? img = null;
-            for (int i = 0; i < FloppyCandidates.Length; i++)
-                if (File.Exists(FloppyCandidates[i])) { img = FloppyCandidates[i]; break; }
-            if (img == null) Assert.Ignore("pcdos330.img not found.");
+            string img = PcDosFloppy.RequirePath();
 
             PcAt286Machine machine = PcAtTestBios.New286(PcAtTestBios.Award286);
             bool resolved = false;
@@ -585,10 +569,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test, Explicit]
         public void Trace_286_floppy_dos_load()
         {
-            string? img = null;
-            for (int i = 0; i < FloppyCandidates.Length; i++)
-                if (File.Exists(FloppyCandidates[i])) { img = FloppyCandidates[i]; break; }
-            if (img == null) Assert.Ignore("pcdos330.img not found.");
+            string img = PcDosFloppy.RequirePath();
 
             PcAt286Machine machine = PcAtTestBios.New286(PcAtTestBios.Award286);
             bool resolved = false;
@@ -692,10 +673,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test, Explicit]
         public void Find_286_if_deadlock()
         {
-            string? img = null;
-            for (int i = 0; i < FloppyCandidates.Length; i++)
-                if (File.Exists(FloppyCandidates[i])) { img = FloppyCandidates[i]; break; }
-            if (img == null) Assert.Ignore("pcdos330.img not found.");
+            string img = PcDosFloppy.RequirePath();
             PcAt286Machine machine = PcAtTestBios.New286(PcAtTestBios.Award286);
             bool resolved = false;
             for (int i = 0; i < machine.RomReport.Count; i++)
@@ -843,10 +821,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test, Explicit]
         public void Experiment_286_force_if_unblocks_dos()
         {
-            string? img = null;
-            for (int i = 0; i < FloppyCandidates.Length; i++)
-                if (File.Exists(FloppyCandidates[i])) { img = FloppyCandidates[i]; break; }
-            if (img == null) Assert.Ignore("pcdos330.img not found.");
+            string img = PcDosFloppy.RequirePath();
             PcAt286Machine machine = PcAtTestBios.New286(PcAtTestBios.Award286);
             bool resolved = false;
             for (int i = 0; i < machine.RomReport.Count; i++)
@@ -889,10 +864,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test, Explicit]
         public void Experiment_286_try_each_bios()
         {
-            string? img = null;
-            for (int i = 0; i < FloppyCandidates.Length; i++)
-                if (File.Exists(FloppyCandidates[i])) { img = FloppyCandidates[i]; break; }
-            if (img == null) Assert.Ignore("pcdos330.img not found.");
+            string img = PcDosFloppy.RequirePath();
             string romDir = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs";
             string[] roms = { "ami286.rom", "openat.rom", "atbios.rom" };
             StringBuilder all = new StringBuilder();
@@ -930,10 +902,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test, Explicit]
         public void Experiment_286_try_86box_bioses()
         {
-            string img = null!;
-            for (int i = 0; i < FloppyCandidates.Length; i++)
-                if (File.Exists(FloppyCandidates[i])) { img = FloppyCandidates[i]; break; }
-            if (img == null) Assert.Ignore("pcdos330.img not found.");
+            string img = PcDosFloppy.RequirePath();
 
             string lib = @"C:/Utils/86Box-Windows-64/roms/machines";
             // 64KB single-file 286 AT BIOSes (drop-in at 0xF0000).
@@ -1155,10 +1124,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test, Explicit]
         public void Sweep_286_bioses_for_a_booting_one()
         {
-            string? img = null;
-            for (int i = 0; i < FloppyCandidates.Length; i++)
-                if (File.Exists(FloppyCandidates[i])) { img = FloppyCandidates[i]; break; }
-            if (img == null) Assert.Ignore("pcdos330.img not found.");
+            string img = PcDosFloppy.RequirePath();
             byte[] floppy = File.ReadAllBytes(img!);
 
             string romDir = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs";
@@ -1223,10 +1189,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test, Explicit]
         public void Boot_286_award_long()
         {
-            string? img = null;
-            for (int i = 0; i < FloppyCandidates.Length; i++)
-                if (File.Exists(FloppyCandidates[i])) { img = FloppyCandidates[i]; break; }
-            if (img == null) Assert.Ignore("pcdos330.img not found.");
+            string img = PcDosFloppy.RequirePath();
             string rom = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\sweep_award286.rom";
             if (!File.Exists(rom)) Assert.Ignore("award rom not staged.");
 
@@ -1515,12 +1478,10 @@ namespace RetroCore.Machines.PCAT.Tests
             string rom = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\sweep_award286.rom";
             if (!File.Exists(rom)) Assert.Ignore("award rom not staged.");
 
-            string? img = null;
-            for (int i = 0; i < FloppyCandidates.Length; i++)
-                if (File.Exists(FloppyCandidates[i])) { img = FloppyCandidates[i]; break; }
+            string img = PcDosFloppy.RequirePath();
 
             PcAt286Machine machine = PcAtTestBios.New286(rom);
-            if (img != null) machine.MountFloppy(0, File.ReadAllBytes(img!), "pcdos330.img");
+            machine.MountFloppy(0, File.ReadAllBytes(img), "pcdos330.img");
 
             // CMOS index latch (last value written to port 0x70, low 7 bits).
             int cmosIndex = 0;

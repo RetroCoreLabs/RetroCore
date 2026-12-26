@@ -7,6 +7,8 @@
 
 using System.IO;
 using NUnit.Framework;
+using RetroCore.Abstractions.Paths;
+using RetroCore.Testing;
 
 namespace RetroCore.Machines.Sun4c.Tests
 {
@@ -55,43 +57,20 @@ namespace RetroCore.Machines.Sun4c.Tests
         /// <summary>Maximum instructions to retire before declaring the boot path stuck.</summary>
         private const int MaxBootInstructions = 200_000_000;
 
-        // The legacy PROM lives in the original Emulated.* tree. The boot
-        // test walks the repo to find it so test runs work without any
-        // host-side path resolver setup.
-        private static string ResolveLegacyPromDirectory()
-        {
-            string testDir = TestContext.CurrentContext.TestDirectory;
-            // <pkg>/tests/bin/<Config>/net10.0 → up 4 → <pkg> → up 1 → Nuget → up 1 → repo root.
-            string pkgRoot = Path.GetFullPath(Path.Combine(testDir, "..", "..", "..", ".."));
-            string nugetDir = Path.GetFullPath(Path.Combine(pkgRoot, ".."));
-            string repoRoot = Path.GetFullPath(Path.Combine(nugetDir, ".."));
-            return Path.Combine(repoRoot, "Emulated.Machines", "Sun", "Sun4", "ROMChips");
-        }
-
         [Test]
-        public void PromImage_LoadsFromLegacyRomDirectory()
+        public void PromImage_LoadsFromTheMachinesRomFolder()
         {
-            // New convention: TryLoadFirmwareByFilename resolves through the
-            // [MediaDirectory(Firmware, "Roms")] subdir off the romsRoot the
-            // caller passes. The legacy layout puts PROMs in ROMChips/ flat,
-            // so we walk up one level and pass the parent — the helper then
-            // looks under <parent>/Roms/. Inconclusive when that subdir isn't
-            // populated locally (will be replaced by the test-fixture zip
-            // pattern under tracking elsewhere).
-            string romDir = ResolveLegacyPromDirectory();
-            string parent = Path.GetDirectoryName(romDir) ?? string.Empty;
-            string romsSubdir = Path.Combine(parent, "Roms");
-            if (!Directory.Exists(romsSubdir))
-            {
-                Assert.Inconclusive(
-                    $"PROM not available in new-convention layout. Expected: {romsSubdir}\\525-1108-05_1.3_ver_4.bin. " +
-                    "Will be satisfied by the test-fixture zip when that lands (see handoff to Sun-3 agent).");
-                return;
-            }
+            // The PROM is not kept in the repository. It is in the SS1+ model's ROM folder in the
+            // data folder (<data folder>/Machines/Sun4c/ROMs), where the machine itself looks.
+            // Require fails this test, naming the file and the folder, when it is not there.
+            TestRoms.Require(typeof(Sun4cSS1PlusMachine));
 
-            Sun4cMachine machine = Sun4cMachine.FromRomDirectory("ss1+", parent, out string loadedPath);
+            // FromRomDirectory takes the machine's home folder and looks in the folders the
+            // [MediaDirectory(Firmware, ...)] lines name under it.
+            string home = RetroCorePaths.GetMachineHome(typeof(Sun4cSS1PlusMachine));
+            Sun4cMachine machine = Sun4cMachine.FromRomDirectory("ss1+", home, out string loadedPath);
             Assert.That(loadedPath, Is.Not.Empty,
-                "TryLoadFirmwareByFilename must find 525-1108-05_1.3_ver_4.bin under <root>/Roms/");
+                "TryLoadFirmwareByFilename must find 525-1108-05_1.3_ver_4.bin under <machine home>/ROMs/");
             // The EPROM is type 1 physical space at 0xF6000000 (S4 Chip Set PDF p21), big
             // endian: its first word must be the file's first four bytes.
             byte[] image = File.ReadAllBytes(loadedPath);
@@ -104,13 +83,10 @@ namespace RetroCore.Machines.Sun4c.Tests
         [Test]
         public void SS1Plus_Boot_ReachesPostMainInit()
         {
-            // FromRomDirectory looks under <root>/Roms/, so pass the folder above ROMChips,
-            // as PromImage_LoadsFromLegacyRomDirectory does.
-            string romDir = ResolveLegacyPromDirectory();
-            string parent = Path.GetDirectoryName(romDir) ?? string.Empty;
-            Sun4cMachine machine = Sun4cMachine.FromRomDirectory("ss1+", parent, out string loadedPath);
-            Assert.That(loadedPath, Is.Not.Empty,
-                "SS1+ PROM must load before the boot test can run");
+            // The SS1+ PROM through the ROM lookup; a missing PROM fails the test with the
+            // helper's text (the file wanted and the folder searched).
+            byte[] prom = TestRoms.Bytes(typeof(Sun4cSS1PlusMachine), "prom");
+            Sun4cMachine machine = new Sun4cMachine("ss1+", prom);
             machine.Reset();
 
             bool reached = false;

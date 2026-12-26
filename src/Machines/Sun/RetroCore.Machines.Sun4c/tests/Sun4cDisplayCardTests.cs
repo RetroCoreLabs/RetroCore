@@ -11,6 +11,7 @@ using System.Text;
 using RetroCore.Abstractions.Paths;
 using RetroCore.Chips.Sun;
 using NUnit.Framework;
+using RetroCore.Testing;
 
 namespace RetroCore.Machines.Sun4c.Tests
 {
@@ -262,11 +263,20 @@ namespace RetroCore.Machines.Sun4c.Tests
         {
             string root = RetroCorePaths.GetMachineHome("Sun4c");
             if (turboGxInSlot1) m.ConfigureFromArgs(new[] { "--display=cgsix" });
-            if (!m.TryLoadRomFromDirectory(root)
-                || (turboGxInSlot1 && !File.Exists(Path.Combine(root, "Roms", CardPromFile))))
+
+            // The PROMs are not kept in the repository. The model's own boot PROM is asked for
+            // through the ROM lookup, which fails the test naming the file and the folder when it
+            // is missing. The TurboGX+ card PROM is not a ROM slot of the machine (the machine
+            // boots without it and only warns), so it is checked here by its full path.
+            TestRoms.Require(m.GetType());
+            if (turboGxInSlot1)
             {
-                Assert.Inconclusive($"{tag} PROM or {CardPromFile} not found under {root}");
+                string cardProm = Path.Combine(root, "Roms", CardPromFile);
+                Assert.That(File.Exists(cardProm), Is.True,
+                    $"ROM not installed. The TurboGX+ card PROM is not at {cardProm}. {TestRoms.ClosingSentence}");
             }
+            Assert.That(m.TryLoadRomFromDirectory(root), Is.True,
+                $"the ROM lookup found the {tag} PROM, but the machine's own loader did not find it under {root}");
             m.Reset();
 
             StringBuilder ttya = new StringBuilder();

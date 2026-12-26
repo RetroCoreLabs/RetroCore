@@ -25,6 +25,12 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <summary>Current raster line.</summary>
         public ushort v_count;
 
+        /// <summary>
+        /// True while the raster line equals the compare line, so that the interrupt comes once
+        /// per match and not in every cycle of the line.
+        /// </summary>
+        public bool irqline_matched;
+
         /// <summary>Raster-compare interrupt line.</summary>
         public ushort v_irqline;
 
@@ -55,8 +61,11 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <summary>Reset every counter and flag.</summary>
         public void Reset()
         {
-            h_count = 0;
+            // Line 0 begins in cycle 2 (the line counter is cleared one cycle late in the first
+            // line of a frame), so the state "a frame has just begun" is cycle 2 of line 0.
+            h_count = 2;
             v_count = 0;
+            irqline_matched = false;
             v_irqline = 0;
             vc = 0;
             vc_base = 0;
@@ -106,12 +115,12 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <param name="vTotal">Variant-specific total raster lines.</param>
         public void MoveToNextRasterline(int vTotal)
         {
-            h_count = 0;
             hsync_flag = true;  // HSYNC fires at end of every scanline
 
             if (v_count == (vTotal - 1))
             {
                 v_count = 0;
+                vc = 0;
                 vc_base = 0;
                 vsync_flag = true;  // VSYNC fires at end of last rasterline
             }
@@ -122,21 +131,36 @@ namespace RetroCore.Chips.MOS.Video.VICII
         }
 
         /// <summary>
-        /// Cycle-63 raster-compare check: latch the raster interrupt when the
-        /// current line equals the compare line.
+        /// Compares the raster line with the compare line and latches the raster interrupt when
+        /// they become equal. That happens when the line changes, and also when $D011 or $D012 is
+        /// written ("vic-ii.txt" 3.12), so the owner calls this in every cycle.
         /// </summary>
         /// <param name="reg">Register file (to set the interrupt latch).</param>
         public void CheckIRQ(VicRegisters reg)
         {
-            if (v_count == v_irqline)
+            bool matched = v_count == v_irqline;
+            if (matched && !irqline_matched)
             {
                 reg[VReg.VICIRQ_int_latch] |= VicConstants.INT_IRST;
             }
+            irqline_matched = matched;
         }
 
         private bool RastRange(ushort r0, ushort r1) => (v_count >= r0) && (v_count <= r1);
 
         private bool Rast(ushort r) => v_count == r;
+
+        /// <summary>
+        /// Allows Bad Lines for this frame when the DEN bit is set in raster line $30.
+        /// </summary>
+        /// <param name="ctrl_1">Control register 1 ($D011).</param>
+        public void LatchDisplayEnable(byte ctrl_1)
+        {
+            if (Rast(0x30) && (ctrl_1 & VicConstants.CTRL1_DEN) != 0)
+            {
+                frame_badlines_enabled = true;
+            }
+        }
 
         /// <summary>
         /// Update the Bad-Line condition from the current raster line and YSCROLL.
@@ -147,11 +171,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         {
             if (RastRange(0x30, 0xF7))
             {
-                // DEN bit must have been set in raster line $30.
-                if (Rast(0x30) && (ctrl_1 & VicConstants.CTRL1_DEN) != 0)
-                {
-                    frame_badlines_enabled = true;
-                }
+                LatchDisplayEnable(ctrl_1);
 
                 // A Bad Line is active when the low 3 raster bits match YSCROLL.
                 bool yscroll_match = (v_count & 7) == (byte)(ctrl_1 & 7);
@@ -177,25 +197,10 @@ namespace RetroCore.Chips.MOS.Video.VICII
         {
             vc = vc_base;
             vm.vmli = 0;
-            vm.next_vmli = 0;
             if (badline)
             {
                 rc = 0;
             }
-        }
-
-        /// <summary>
-        /// Set the BA pin in the supplied pin field when the line is a Bad Line.
-        /// </summary>
-        /// <param name="pins">Current virtual-pin field.</param>
-        /// <returns>The pin field with BA possibly asserted.</returns>
-        public ulong RaiseBaOnBadline(ulong pins)
-        {
-            if (badline)
-            {
-                pins |= VicConstants.PIN_BA;
-            }
-            return pins;
         }
     }
 }

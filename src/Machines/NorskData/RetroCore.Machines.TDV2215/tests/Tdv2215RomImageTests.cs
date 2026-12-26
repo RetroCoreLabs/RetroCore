@@ -8,7 +8,6 @@
 using System;
 using System.Security.Cryptography;
 using System.Text;
-using RetroCore.Machines.TDV2215.Roms;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.TDV2215.Tests
@@ -25,6 +24,13 @@ namespace RetroCore.Machines.TDV2215.Tests
     /// 49032-2-11.2764.u32, 49032-11-3-.2716.u33, 961127.82S131.u55, "961133 0.2732.u63" and
     /// 961126.74S471.u67. A checksum here failing means an image was edited: fetch the dump again
     /// rather than adjusting the number.
+    /// <para>
+    /// No image is an array in the code any more. U27, U31, U32, U33, U55 and U63 are files in
+    /// the machine's ROMs folder, read here through the ROM lookup
+    /// (<see cref="RetroCore.Testing.TestRoms"/>); the test fails with the standard text when one
+    /// is not installed. U67 is not read by the machine, has no ROM slot and is no longer in the
+    /// code, so it is not checked here any more.
+    /// </para>
     /// </remarks>
     [TestFixture]
     public class Tdv2215RomImageTests
@@ -50,13 +56,13 @@ namespace RetroCore.Machines.TDV2215.Tests
         [Test]
         public void EveryRomImage_IsItsChipsSizeAndItsOwnDump()
         {
-            Check("U27 mapper PROM 961125 (82S129)", Tdv2215Roms.U27, 256, "73092bda107fc93dc4d823965200c77c");
-            Check("U31 firmware 961264-10 (2764)", Tdv2215Roms.U31, 8192, "05eea96a41fac2df9d013993e93b620d");
-            Check("U32 firmware 49032-2-11 (2764)", Tdv2215Roms.U32, 8192, "a4a2204128035f625e55728d9ceac725");
-            Check("U33 firmware 49032-11-3 (2716)", Tdv2215Roms.U33, 2048, "3b9944985133412bfb48144aafe3e53c");
-            Check("U55 PROM 961127 (82S131)", Tdv2215Roms.U55, 512, "da55c95b991b2360f144ed4d3f61df85");
-            Check("U63 character generator 961133 (2732)", Tdv2215Roms.U63, 4096, "096a19fea6b4adff899852b7b1660747");
-            Check("U67 PROM 961126 (74S471)", Tdv2215Roms.U67, 256, "0b8e329b195fbe6c978d8f2dff9586f3");
+            Type machine = typeof(TDV2215Machine);
+            Check("U27 mapper PROM 961125 (82S129)", RetroCore.Testing.TestRoms.Bytes(machine, "u27"), 256, "73092bda107fc93dc4d823965200c77c");
+            Check("U31 firmware 961264-10 (2764)", RetroCore.Testing.TestRoms.Bytes(machine, "u31"), 8192, "05eea96a41fac2df9d013993e93b620d");
+            Check("U32 firmware 49032-2-11 (2764)", RetroCore.Testing.TestRoms.Bytes(machine, "u32"), 8192, "a4a2204128035f625e55728d9ceac725");
+            Check("U33 firmware 49032-11-3 (2716)", RetroCore.Testing.TestRoms.Bytes(machine, "u33"), 2048, "3b9944985133412bfb48144aafe3e53c");
+            Check("U55 PROM 961127 (82S131)", RetroCore.Testing.TestRoms.Bytes(machine, "u55"), 512, "da55c95b991b2360f144ed4d3f61df85");
+            Check("U63 character generator 961133 (2732)", Tdv2215TestRoms.U63, 4096, "096a19fea6b4adff899852b7b1660747");
         }
     }
 }

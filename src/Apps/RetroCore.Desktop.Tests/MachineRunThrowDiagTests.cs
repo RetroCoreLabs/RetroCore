@@ -62,6 +62,9 @@ namespace RetroCore.Desktop.Tests
         public void ShowWhatTheRunLoopIsSwallowing()
         {
             Probe("MacClassic", new RetroCore.Machines.MacClassic.MacClassicMachine(), 130_560);
+            // The Sun-2 holds no PROM bytes of its own: say plainly which file is missing before the
+            // machine is built with an empty PROM.
+            RetroCore.Testing.TestRoms.Require(typeof(RetroCore.Machines.Sun2.Sun2Machine));
             Probe("Sun2      ", new RetroCore.Machines.Sun2.Sun2Machine(), 17_000);
             Probe("MacIIci   ", new RetroCore.Machines.MacIIci.MacIIciMachine(), 416_666);
 

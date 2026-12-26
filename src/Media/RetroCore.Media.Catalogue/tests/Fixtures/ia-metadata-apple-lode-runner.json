@@ -1,0 +1,153 @@
+{
+ "server": "ia600906.us.archive.org",
+ "dir": "/19/items/a2_Lode_Runner_1983_Broderbund_cr_Clean_Crack_Band_a",
+ "metadata": {
+  "identifier": "a2_Lode_Runner_1983_Broderbund_cr_Clean_Crack_Band_a",
+  "title": "Lode Runner ",
+  "creator": "Broderbund",
+  "date": "1983",
+  "collection": [
+   "softwarelibrary_apple_games",
+   "softwarelibrary_apple",
+   "softwarelibrary",
+   "emulation"
+  ],
+  "emulator": "apple2e",
+  "emulator_ext": "dsk"
+ },
+ "files": [
+  {
+   "name": "00_coverscreenshot.jpg",
+   "source": "original",
+   "format": "JPEG",
+   "mtime": "1473731181",
+   "size": "152168",
+   "rotation": "0",
+   "md5": "36d1369a4f8957307a722a18cde6d405",
+   "crc32": "25491391",
+   "sha1": "5b95612305aeddfc853d99b1f4c98be75f261d72"
+  },
+  {
+   "name": "00_coverscreenshot_thumb.jpg",
+   "source": "derivative",
+   "format": "JPEG Thumb",
+   "original": "00_coverscreenshot.jpg",
+   "mtime": "1473731794",
+   "size": "8608",
+   "md5": "c16956ca8b986f476dc2ad6f3927b919",
+   "crc32": "5821dc62",
+   "sha1": "d25b74a45b8fb3a247b207cb4aeae10f39d84659"
+  },
+  {
+   "name": "Lode_Runner_1983_Broderbund_cr_Clean_Crack_Band_a.dsk",
+   "source": "original",
+   "format": "Unknown",
+   "mtime": "1402603163",
+   "size": "143360",
+   "md5": "539e59719583081741bac76452907b4f",
+   "crc32": "9e195aa6",
+   "sha1": "8bbd46bc876bbfe762e35f2c0660238812f7784d"
+  },
+  {
+   "name": "Lode_Runner_1983_Broderbund_cr_Clean_Crack_Band_a_screenshot.gif",
+   "source": "original",
+   "format": "Emulator Screenshot",
+   "mtime": "1473731314",
+   "size": "584829",
+   "md5": "f5fd984407a2eb853c80e3dedbf37726",
+   "crc32": "2a2666a3",
+   "sha1": "488587e1de38a82362fd481b4699bd64674f4b1c"
+  },
+  {
+   "name": "__ia_thumb.jpg",
+   "source": "original",
+   "mtime": "1646335037",
+   "size": "20392",
+   "md5": "ad6d03c159f6e709c7a04d8217a658b8",
+   "crc32": "6e52f117",
+   "sha1": "c07666c757a1478b6eef3a522fbd800444fca049",
+   "format": "Item Tile",
+   "rotation": "0"
+  },
+  {
+   "name": "a2_Lode_Runner_1983_Broderbund_cr_Clean_Crack_Band_a.gif",
+   "source": "original",
+   "format": "Animated GIF",
+   "mtime": "1473731305",
+   "size": "15265",
+   "md5": "e54084de019547a844fc4cbe2ef5c5bf",
+   "crc32": "f82a4373",
+   "sha1": "f1692d2a1138346304f607d35797b9984a89bc50"
+  },
+  {
+   "name": "a2_Lode_Runner_1983_Broderbund_cr_Clean_Crack_Band_a_archive.torrent",
+   "source": "metadata",
+   "btih": "f18e9e706a7a69852c713d387f391215c8216b14",
+   "mtime": "1727733249",
+   "size": "17180",
+   "md5": "ca6208e5aa1c352c1c9699bd5ce1ed62",
+   "crc32": "3bc9b093",
+   "sha1": "18ae21a8d780845d667facf5fe3a5aa02eb94d7e",
+   "format": "Archive BitTorrent"
+  },
+  {
+   "name": "a2_Lode_Runner_1983_Broderbund_cr_Clean_Crack_Band_a_files.xml",
+   "source": "original",
+   "format": "Metadata",
+   "md5": "553599907a823f76b76899ddeb5774a2",
+   "summation": "md5"
+  },
+  {
+   "name": "a2_Lode_Runner_1983_Broderbund_cr_Clean_Crack_Band_a_meta.sqlite",
+   "source": "original",
+   "format": "Metadata",
+   "mtime": "1473731760",
+   "size": "47104",
+   "md5": "bb691bf9ddef343636e852c88108e979",
+   "crc32": "690088d7",
+   "sha1": "7e7b019b5d2247cf68480e9508a3d38831dc3bed"
+  },
+  {
+   "name": "a2_Lode_Runner_1983_Broderbund_cr_Clean_Crack_Band_a_meta.xml",
+   "source": "original",
+   "format": "Metadata",
+   "mtime": "1727733247",
+   "size": "871",
+   "md5": "b58860e9b5e7675a5bec41fab47dd56b",
+   "crc32": "3178bd11",
+   "sha1": "30a4829e94e11ba0360e5dd099c660590e832724"
+  },
+  {
+   "name": "a2_Lode_Runner_1983_Broderbund_cr_Clean_Crack_Band_a_reviews.xml",
+   "source": "original",
+   "mtime": "1646335036",
+   "size": "959",
+   "md5": "cc9d1a13128dd453c9a13716b9aa8c4d",
+   "crc32": "63acb886",
+   "sha1": "abd7daf5b4f9c9d3dd04ebfd454b5e8abbd8a4bb",
+   "format": "Metadata"
+  },
+  {
+   "name": "screenshot_00.jpg",
+   "source": "original",
+   "mtime": "1473731183",
+   "size": "18495",
+   "md5": "a2d4419440d454e336c35e3af1fb6284",
+   "crc32": "29ebf19c",
+   "sha1": "579df3d012d86ba94e5da17948d235855d594ca4",
+   "format": "JPEG",
+   "rotation": "0"
+  },
+  {
+   "name": "screenshot_00_thumb.jpg",
+   "source": "derivative",
+   "format": "JPEG Thumb",
+   "original": "screenshot_00.jpg",
+   "mtime": "1473731777",
+   "size": "2267",
+   "md5": "cb443163a160655c2417da560f841251",
+   "crc32": "ded0d2e1",
+   "sha1": "ec052c3864b5d5a2f8bdd8ea4752bf445f489c44"
+  }
+ ]
+}

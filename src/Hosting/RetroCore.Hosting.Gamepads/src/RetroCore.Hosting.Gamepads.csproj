@@ -5,7 +5,6 @@
     <Description>The host's game pad reader for the RetroCore emulation framework: one SDL3 reader that both front ends use, with hot-plug by instance id and any number of pads. It publishes each pad's state into the shared GamepadInbox, which the controller router maps onto the machine's controller ports.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;gamepad;joystick;controller;sdl3;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Hosting.Gamepads</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RetroCore.Hosting.Gamepads.Tests" />

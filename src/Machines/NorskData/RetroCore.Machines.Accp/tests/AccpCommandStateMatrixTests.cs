@@ -29,6 +29,17 @@ namespace RetroCore.Machines.Accp.Tests
     [TestFixture]
     public sealed class AccpCommandStateMatrixTests
     {
+        /// <summary>
+        /// The machine holds no firmware bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when the EPROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(AccpMachine));
+        }
+
         private static readonly byte[] CmSysPar = { 0x0E, 0x01, 0x08, 0x00, 0x00, 0x00, 0x00 };
         private static readonly byte[] LParP = { 0x11, 0x00, 0x00, 0x08, 0x00 };
         private static readonly byte[] StartMic = { 0x36, 0x00, 0x00 };

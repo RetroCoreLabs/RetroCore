@@ -17,20 +17,53 @@ namespace RetroCore.Debugger.Symbols.Tests.Readers.MacRom
     /// produced by MacTest's <c>build-rom-symbols.py</c> from Apple MPW
     /// 3.5 sources, and verify the reader can resolve known symbols.
     /// </summary>
+    /// <remarks>
+    /// The symbol list is Apple's and is not kept in the source code. It is read from the place
+    /// the Mac IIci machine itself reads it:
+    /// <c>&lt;data folder&gt;/Machines/Macintosh/Symbols/MacintoshIIci.symmap</c>. When the file
+    /// is not installed there every test here FAILS, naming the folder and the file.
+    /// </remarks>
     [TestFixture]
     public class MacRomSymMapRealFileTests
     {
-        private static string FixturePath => Path.Combine(
-            TestContext.CurrentContext.TestDirectory,
-            "Fixtures",
-            "MacintoshIIci.symmap");
+        /// <summary>
+        /// The Mac IIci machine's folder name under <c>Machines</c> in the data folder (the
+        /// <c>FolderName</c> of <c>MacIIciMachine</c>; this test project does not reference the
+        /// machine, so the name is written out here).
+        /// </summary>
+        private const string MacIIciMachineFolder = "Macintosh";
+
+        /// <summary>The folder under the machine's folder that holds its symbol lists.</summary>
+        private const string SymbolsSubfolder = "Symbols";
+
+        /// <summary>The file name of the Mac IIci ROM symbol list.</summary>
+        private const string SymbolFileName = "MacintoshIIci.symmap";
+
+        /// <summary>
+        /// Gets the full path of the installed Mac IIci ROM symbol list, and fails the test with
+        /// the folder and the file name when it is not there.
+        /// </summary>
+        private static string FixturePath
+        {
+            get
+            {
+                string folder = Path.Combine(
+                    RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome(MacIIciMachineFolder),
+                    SymbolsSubfolder);
+                string path = Path.Combine(folder, SymbolFileName);
+                if (!File.Exists(path))
+                {
+                    Assert.Fail("Symbol list not installed. Wanted: " + SymbolFileName
+                        + " in: " + folder
+                        + ". Put the file there to run this test.");
+                }
+                return path;
+            }
+        }
 
         [Test]
         public void RealMacintoshIIciSymMap_Loads()
         {
-            Assume.That(File.Exists(FixturePath),
-                "MacintoshIIci.symmap fixture missing — copy from MacTest.");
-
             MacRomSymMapProvider p = MacRomSymMapReader.FromFile(FixturePath, "MacintoshIIci ROM");
             Assert.That(p.HasSymbols, Is.True);
             Assert.That(p.EnumerateSymbols(), Is.Not.Empty);
@@ -46,7 +79,6 @@ namespace RetroCore.Debugger.Symbols.Tests.Readers.MacRom
             // The MacTest doc Docs/rom-tm-symbols/MacIIciROM.md lists these
             // test-manager handler candidates with their ROM offsets. The
             // reader should find them by name (case-sensitive).
-            Assume.That(File.Exists(FixturePath));
             MacRomSymMapProvider p = MacRomSymMapReader.FromFile(FixturePath, "MacintoshIIci ROM");
 
             // These were documented as known TM handlers in the MacTest digest.
@@ -84,7 +116,6 @@ namespace RetroCore.Debugger.Symbols.Tests.Readers.MacRom
         [Test]
         public void RealSymMap_NearestPrecedingResolutionWorksAcrossLargeAddressSpace()
         {
-            Assume.That(File.Exists(FixturePath));
             MacRomSymMapProvider p = MacRomSymMapReader.FromFile(FixturePath, "MacintoshIIci ROM");
 
             var all = p.EnumerateSymbols();

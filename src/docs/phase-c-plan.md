@@ -304,6 +304,10 @@ Recommend option 2 or 4 at A.8 time.
   against MacTest-generated MacintoshIIci.symmap (2081 symbols, all 6
   documented TM handlers resolve at their published offsets).
   Fixture committed at `tests/Fixtures/MacintoshIIci.symmap`.
+  (Changed 2026-12-26: the file is Apple's list and is no longer in the
+  repository. The real-file tests read it from the data folder,
+  `Machines/Macintosh/Symbols/MacintoshIIci.symmap`, and fail when it is
+  not there.)
 
 #### A.6b — BSD nm reader (DONE 2026-05-29 — supersedes stabs as the Sun-3 path)
 
@@ -357,6 +361,10 @@ the simpler, more portable path than stabs:
   GOTM=0x40043910, STARTTESTFLAGS=0x40000908), nearest-preceding
   lookup works (PC=0x40001244 resolves to GOOFYDOEJECT+0x4),
   EnumerateModules returns one entry with status "loaded".
+  (Changed 2026-12-26: no longer embedded and no longer in the
+  repository. The machine reads the file from its data folder,
+  `Machines/Macintosh/Symbols/MacintoshIIci.symmap`; without it the
+  machine runs with no symbol names and says so in the log.)
 
 - [x] (2026-05-29) **Sun-3** loads vmunix symbols. EMBEDDED in the
   Sun3 package as `src/Symbols/sun3-sunos4.1.1.nm` (134 KB, 5981
@@ -369,6 +377,12 @@ the simpler, more portable path than stabs:
   → `_kmem_avail+4`; chose a mid-file PC to avoid BSD nm `.o`
   compilation-unit-marker collisions). EnumerateModules returns
   "SunOS 4.1.1 vmunix (Sun-3)" status=loaded.
+  (Changed 2026-12-26: no longer embedded and no longer in the
+  repository. The machine reads the file from its data folder,
+  `Machines/Sun3/Symbols/sun3-sunos4.1.1.nm`; without it the machine
+  runs with no symbol names and says so in the log. The nm reader's
+  real-file tests read the Sun-3 list from that same place and the two
+  Sun-2 lists from `TestData/SunKernelSymbols` in the data folder.)
 
 ### A.7 — Implement: DAP handlers (replace the six stubs)
 

@@ -14,21 +14,23 @@ namespace RetroCore.Machines.Accp
     {
         /// <summary>
         /// Absolute path to an alternative 128 KB ACCP EPROM image, or
-        /// <see langword="null"/> (the default) to use the firmware built into
-        /// this package.
+        /// <see langword="null"/> (the default) to use the <c>octo.bin</c> the ROM
+        /// lookup finds in the machine's ROMs folder.
         /// </summary>
         /// <remarks>
         /// <para>
         /// <b>Leave this null unless you are testing a different dump.</b> The
-        /// EPROM ships in the repository as <see cref="Rom.AccpRom.Octo"/>
-        /// (131072 bytes, SHA256
-        /// 0EA81716AD81984B64675E9A8CCEB6C1909AB299BE0048857C58F85C3479C5F1), so
-        /// the machine boots with nothing installed on the host.
+        /// EPROM is not in the code: it is the file <c>octo.bin</c> in the
+        /// machine's ROMs folder (131072 bytes, SHA256
+        /// 0EA81716AD81984B64675E9A8CCEB6C1909AB299BE0048857C58F85C3479C5F1),
+        /// found through the machine's <see cref="AccpMachine.RomSlot"/> ROM slot.
+        /// With that file missing the EPROM is empty and the slot is reported
+        /// missing.
         /// </para>
         /// <para>
         /// A non-null path that does not exist throws rather than falling back to
-        /// the built-in image — silently booting different firmware than the one
-        /// asked for would make any resulting behaviour impossible to trust.
+        /// the file in the ROMs folder — silently booting different firmware than
+        /// the one asked for would make any resulting behaviour impossible to trust.
         /// </para>
         /// </remarks>
         public string? RomPath { get; set; }

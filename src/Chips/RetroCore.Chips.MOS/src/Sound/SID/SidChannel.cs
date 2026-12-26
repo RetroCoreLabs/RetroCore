@@ -5,340 +5,329 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-using System;
-
 namespace RetroCore.Chips.MOS.Sound.SID
 {
     /// <summary>
-    /// One of the three SID voices: a 24-bit phase-accumulating oscillator with
-    /// triangle / sawtooth / pulse / noise waveforms, an ADSR envelope generator,
-    /// and hard-sync / ring-modulation wiring to its neighbour voices.
+    /// One of the three SID voices, run one clock at a time: a 24-bit phase counter with
+    /// triangle, sawtooth, pulse and noise outputs, hard sync and ring modulation from the voice
+    /// before it, and an envelope.
     /// </summary>
+    /// <remarks>
+    /// The waveforms, sync and ring modulation are those of the 6581 data sheet. The delays (noise
+    /// two clocks after its phase bit, pulse one clock after its compare), what the test bit does
+    /// to the noise register, and what joined waveforms do are not in it: other implementations
+    /// agree on them, and the SID programs of the C64 test collection check them.
+    /// </remarks>
     internal sealed class SidChannel
     {
-        /// <summary>ADSR envelope phases.</summary>
-        public enum ADSRState
+        private const byte Sync = (byte)VoiceControlBits.SYNC;
+        private const byte Ring = (byte)VoiceControlBits.RINGMOD;
+        private const byte Test = (byte)VoiceControlBits.TEST;
+        private const byte Triangle = (byte)VoiceControlBits.TRI;
+        private const byte Saw = (byte)VoiceControlBits.SAW;
+        private const byte Pulse = (byte)VoiceControlBits.PUL;
+        private const byte Noise = (byte)VoiceControlBits.NOI;
+        private const byte WaveformBits = Triangle | Saw | Pulse | Noise;
+
+        private const uint PhaseMask = 0xFFFFFF;
+        private const uint PhaseTop = 0x800000;
+        private const uint NoiseClockBit = 0x080000;    // phase bit 19 clocks the noise register
+
+        // The bits of the noise register that reach the output.
+        private const uint NoiseTaps = 1 << 20 | 1 << 18 | 1 << 14 | 1 << 11 | 1 << 9 | 1 << 5 | 1 << 2 | 1 << 0;
+
+        // A 6581 noise register held by the test bit fills with ones, starting after so many
+        // clocks and going on in steps of so many. It hangs on the temperature of the chip.
+        private const int NoiseFillStart = 35000;
+        private const int NoiseFillStep = 1000;
+
+        // The 12 output bits of noise and pulse on their way up from zero, as the test bit lets go.
+        private const uint NoiseAndPulseRisen = 0xF80;
+
+        // The output with no waveform selected stays and then fades, after and in steps of so many clocks.
+        private const int FadeStart = 182000;
+        private const int FadeStep = 1500;
+
+        private SidChannel _source = null!;     // the voice that syncs and ring-modulates this one
+
+        private byte _control;
+        private uint _frequency;
+        private uint _pulseWidth;
+        private uint _phase = 0x555555;     // every other bit is high at power-on; reset does not change it
+        private bool _topRose;          // phase bit 23 went from 0 to 1 on this clock
+        private uint _noise;
+        private int _noiseWait;         // clocks until the noise register shifts; 0 = none waiting
+        private int _noiseFill;
+        private int _fade;
+        private uint _pulseLevel;       // $FFF or 0, as compared on the previous clock
+        private uint _output;           // the 12 bits sent to the converter
+
+        /// <summary>The envelope of this voice.</summary>
+        public readonly SidEnvelope Envelope = new SidEnvelope();
+
+        /// <summary>The top eight output bits, as $D41B shows them for voice 3.</summary>
+        public byte Shown => (byte)(_output >> 4);
+
+        /// <summary>The sound level now, about -1.0 to +1.0 before the volume.</summary>
+        public float Amplitude => ((int)_output - 0x800) * Envelope.Level * (1f / (0x800 * 512));
+
+        /// <summary>Connects the voice whose phase syncs and ring-modulates this one.</summary>
+        /// <param name="source">The voice before this one; voice 3 for voice 1.</param>
+        public void SetSource(SidChannel source)
         {
-            /// <summary>Rising to peak amplitude.</summary>
-            Attack = 0,
-
-            /// <summary>Falling from peak to the sustain level.</summary>
-            Decay,
-
-            /// <summary>Falling from the sustain level to zero.</summary>
-            Release
+            _source = source;
         }
 
-        // ADSR rate counter targets (period in SID clocks) and the 4-bit sustain
-        // levels, from the 6581 datasheet / reSID measurements.
-        private static readonly ushort[] adsrRateTable = { 9, 32, 63, 95, 149, 220, 267, 313, 392, 977, 1954, 3126, 3907, 11720, 19532, 31251 };
-        private static readonly byte[] sustainLevels = { 0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff };
-        private static readonly byte[] expTargetTable =
-        {
-            1,30,30,30,30,30,16,16,16,16,16,16,16,16,8,8,8,8,8,8,8,8,8,8,8,8,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,
-            2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2
-        };
-
-        /// <summary>Voice this one hard-syncs (its accumulator overflow resets the target).</summary>
-        public SidChannel syncTarget = null!;
-
-        /// <summary>Voice that feeds this one's ring modulation / sync source.</summary>
-        public SidChannel syncSource = null!;
-
-        /// <summary>16-bit oscillator frequency.</summary>
-        public ushort frequency;
-
-        /// <summary>Attack (high nibble) / decay (low nibble).</summary>
-        public byte ad;
-
-        /// <summary>Sustain (high nibble) / release (low nibble).</summary>
-        public byte sr;
-
-        /// <summary>12-bit pulse width.</summary>
-        public ushort pulse;
-
-        /// <summary>Control register (gate/sync/ring/test + waveform select).</summary>
-        public byte waveform;
-
-        /// <summary>Set true on the clock where this voice's accumulator overflowed (drives sync).</summary>
-        public bool doSync;
-
-        private ADSRState state = ADSRState.Release;
-        private uint accumulator;
-        private uint noiseGenerator = 0x7ffff8;
-        private ushort adsrCounter;
-        private byte adsrExpCounter;
-        private byte volumeLevel;
-
-        /// <summary>The 24-bit phase accumulator (exposed for the neighbour's ring/sync read).</summary>
-        public uint Accumulator => accumulator;
-
-        /// <summary>
-        /// Advance the oscillator and envelope by <paramref name="cycles"/> SID
-        /// clocks.
-        /// </summary>
-        /// <param name="cycles">Number of SID clocks to advance.</param>
-        public void Clock(int cycles)
-        {
-            if ((waveform & 0x1) != 0)
-            {
-                if (state == ADSRState.Release)
-                {
-                    state = ADSRState.Attack;
-                }
-            }
-            else
-            {
-                state = ADSRState.Release;
-            }
-
-            int adsrCycles = cycles;
-
-            while (adsrCycles > 0)
-            {
-                // How long until the ADSR counter reaches its target for this phase.
-                ushort adsrTarget = state == ADSRState.Attack ? adsrRateTable[ad >> 4]
-                    : state == ADSRState.Decay ? adsrRateTable[ad & 0xf]
-                    : adsrRateTable[sr & 0xf];
-                int adsrCyclesNow = Math.Min(adsrCycles, adsrCounter < adsrTarget ? adsrTarget - adsrCounter : 0x8000 + adsrTarget - adsrCounter);
-
-                adsrCounter += (ushort)adsrCyclesNow;
-                adsrCounter &= 0x7fff;
-
-                if (adsrCounter == adsrTarget)
-                {
-                    adsrCounter = 0;
-
-                    switch (state)
-                    {
-                        case ADSRState.Attack:
-                            adsrExpCounter = 0;
-                            ++volumeLevel;
-                            if (volumeLevel == 0xff)
-                            {
-                                state = ADSRState.Decay;
-                            }
-                            break;
-
-                        case ADSRState.Decay:
-                        {
-                            byte adsrExpTarget = volumeLevel < 0x5d ? expTargetTable[volumeLevel] : (byte)1;
-                            ++adsrExpCounter;
-                            if (adsrExpCounter >= adsrExpTarget)
-                            {
-                                adsrExpCounter = 0;
-                                if (volumeLevel > sustainLevels[sr >> 4])
-                                {
-                                    --volumeLevel;
-                                }
-                            }
-                        }
-                        break;
-
-                        case ADSRState.Release:
-                            if (volumeLevel > 0)
-                            {
-                                byte adsrExpTarget = volumeLevel < 0x5d ? expTargetTable[volumeLevel] : (byte)1;
-                                ++adsrExpCounter;
-                                if (adsrExpCounter >= adsrExpTarget)
-                                {
-                                    adsrExpCounter = 0;
-                                    --volumeLevel;
-                                }
-                            }
-                            break;
-                    }
-                }
-
-                adsrCycles -= adsrCyclesNow;
-            }
-
-            // Test bit: hold the oscillator at zero.
-            if ((waveform & 0x8) != 0)
-            {
-                accumulator = 0;
-                return;
-            }
-
-            if (frequency == 0)
-            {
-                return;
-            }
-
-            // Fast path: no noise and no sync consumer → bulk-advance the accumulator.
-            if ((waveform & 0x80) == 0 && (syncTarget.waveform & 0x2) == 0)
-            {
-                accumulator += frequency * (uint)cycles;
-                accumulator &= 0xffffff;
-            }
-            else
-            {
-                // Otherwise step in chunks bounded by the next noise-shift or sync event.
-                int accumulatorCycles = cycles;
-
-                while (accumulatorCycles > 0)
-                {
-                    int accumulatorCyclesNow = accumulatorCycles;
-
-                    if ((waveform & 0x80) != 0)
-                    {
-                        if ((accumulator & 0xfffff) < 0x80000)
-                        {
-                            accumulatorCyclesNow = Math.Min(accumulatorCyclesNow, (int)(0x80000 - (accumulator & 0xfffff)) / frequency + 1);
-                        }
-                        else
-                        {
-                            accumulatorCyclesNow = Math.Min(accumulatorCyclesNow, (int)(0x180000 - (accumulator & 0xfffff)) / frequency + 1);
-                        }
-                    }
-
-                    if ((syncTarget.waveform & 0x2) != 0)
-                    {
-                        if (accumulator < 0x800000)
-                        {
-                            accumulatorCyclesNow = Math.Min(accumulatorCyclesNow, (int)(0x800000 - accumulator) / frequency + 1);
-                        }
-                        else
-                        {
-                            accumulatorCyclesNow = Math.Min(accumulatorCyclesNow, (int)(0x1800000 - accumulator) / frequency + 1);
-                        }
-                    }
-
-                    uint lastAccumulator = accumulator;
-
-                    accumulator += frequency * (uint)accumulatorCyclesNow;
-                    accumulator &= 0xffffff;
-
-                    // Clock the noise LFSR on the rising edge of accumulator bit 19.
-                    if ((waveform & 0x80) != 0 && (lastAccumulator & 0x80000) == 0 && (accumulator & 0x80000) != 0)
-                    {
-                        uint temp = noiseGenerator;
-                        uint step = (temp & 0x400000) ^ ((temp & 0x20000) << 5);
-                        temp <<= 1;
-                        if (step > 0)
-                        {
-                            temp |= 1;
-                        }
-                        noiseGenerator = temp & 0x7fffff;
-                    }
-
-                    // Sync fires when accumulator bit 23 rises.
-                    doSync = (lastAccumulator & 0x800000) == 0 && (accumulator & 0x800000) != 0;
-
-                    accumulatorCycles -= accumulatorCyclesNow;
-                }
-            }
-        }
-
-        /// <summary>Reset the phase accumulator (used by a hard-sync source).</summary>
-        public void ResetAccumulator()
-        {
-            accumulator = 0;
-        }
-
-        /// <summary>
-        /// Produce this voice's current audio sample, scaled by the envelope level.
-        /// </summary>
-        /// <returns>Sample in roughly the range -1.0 .. +1.0.</returns>
-        public float GetOutput()
-        {
-            if (volumeLevel == 0)
-            {
-                return 0f;
-            }
-
-            uint waveOutput = 0;
-
-            switch (waveform & 0xf0)
-            {
-                case 0x10:
-                    waveOutput = Triangle();
-                    break;
-                case 0x20:
-                    waveOutput = Sawtooth();
-                    break;
-                case 0x40:
-                    waveOutput = Pulse();
-                    break;
-                case 0x50:
-                {
-                    uint triangle = Triangle();
-                    uint pulseWave = Pulse();
-                    waveOutput = (pulseWave & triangle & (triangle >> 1) & (triangle << 1)) << 1;
-                    if (waveOutput > 0xffff)
-                    {
-                        waveOutput = 0xffff;
-                    }
-                }
-                break;
-                case 0x60:
-                {
-                    uint saw = Sawtooth();
-                    uint pulseWave = Pulse();
-                    waveOutput = (pulseWave & saw & (saw >> 1) & (saw << 1)) << 1;
-                    if (waveOutput > 0xffff)
-                    {
-                        waveOutput = 0xffff;
-                    }
-                }
-                break;
-                case 0x70:
-                {
-                    uint triSaw = Triangle() & Sawtooth();
-                    uint pulseWave = Pulse();
-                    waveOutput = (pulseWave & triSaw & (triSaw >> 1) & (triSaw << 1)) << 1;
-                    if (waveOutput > 0xffff)
-                    {
-                        waveOutput = 0xffff;
-                    }
-                }
-                break;
-                case 0x80:
-                    waveOutput = Noise();
-                    break;
-            }
-
-            return ((int)waveOutput - 0x8000) * volumeLevel / 16777216f;
-        }
-
-        /// <summary>Reset the voice to power-on state.</summary>
+        /// <summary>Resets the voice. The phase keeps its value, as on the chip.</summary>
         public void Reset()
         {
-            state = ADSRState.Release;
-            accumulator = 0;
-            noiseGenerator = 0x7ffff8;
-            adsrCounter = 0;
-            adsrExpCounter = 0;
-            volumeLevel = 0;
-            frequency = 0;
-            ad = 0;
-            sr = 0;
-            pulse = 0;
-            waveform = 0;
-            doSync = false;
+            _control = 0;
+            _frequency = 0;
+            _pulseWidth = 0;
+            _topRose = false;
+            _noise = 0x7FFFFE;  // all ones, shifted once when reset ends
+            _noiseWait = 0;
+            _noiseFill = 0;
+            _fade = 0;
+            _pulseLevel = 0xFFF;
+            _output = 0;
+            Envelope.Reset();
         }
 
-        private uint Triangle()
+        /// <summary>Writes one of the voice's seven registers.</summary>
+        /// <param name="register">Register number within the voice, 0-6.</param>
+        /// <param name="value">Value written.</param>
+        public void Write(int register, byte value)
         {
-            uint temp = accumulator ^ ((waveform & 0x4) != 0 ? syncSource.accumulator : 0);
-            return ((temp >= 0x800000 ? accumulator ^ 0xffffff : accumulator) >> 7) & 0xffff;
+            switch (register)
+            {
+                case 0:
+                    _frequency = (_frequency & 0xFF00) | value;
+                    break;
+                case 1:
+                    _frequency = (_frequency & 0x00FF) | (uint)(value << 8);
+                    break;
+                case 2:
+                    _pulseWidth = (_pulseWidth & 0xF00) | value;
+                    ComparePulse();
+                    break;
+                case 3:
+                    _pulseWidth = (_pulseWidth & 0x0FF) | (uint)((value & 0x0F) << 8);
+                    ComparePulse();
+                    break;
+                case 4:
+                    WriteControl(value);
+                    break;
+                case 5:
+                    Envelope.SetAttackDecay(value);
+                    break;
+                case 6:
+                    Envelope.SetSustainRelease(value);
+                    break;
+            }
         }
 
-        private uint Sawtooth()
+        /// <summary>Moves the phase and the noise register on by one clock.</summary>
+        public void Clock()
         {
-            return accumulator >> 8;
+            Envelope.Clock();
+
+            if ((_control & Test) != 0)
+            {
+                // The phase stands at zero. The top bit cannot rise.
+                _topRose = false;
+                _pulseLevel = 0xFFF;
+                if (_noiseFill != 0 && --_noiseFill == 0)
+                {
+                    _noise |= 1;
+                    _noise = (_noise | (_noise << 1)) & 0x7FFFFF;
+                    _noiseFill = _noise == 0x7FFFFF ? 0 : NoiseFillStep;
+                }
+                return;
+            }
+
+            uint next = (_phase + _frequency) & PhaseMask;
+            uint risen = next & ~_phase;
+            _phase = next;
+            _topRose = (risen & PhaseTop) != 0;
+            if ((risen & NoiseClockBit) != 0)
+            {
+                _noiseWait = 2;
+            }
+            else if (_noiseWait != 0 && --_noiseWait == 0)
+            {
+                ShiftNoise((_noise >> 22) & 1);
+            }
         }
 
-        private uint Pulse()
+        /// <summary>
+        /// Starts this voice again when its source passes the middle of its cycle. Called when all
+        /// three phases have moved. A source that is itself restarted on this clock does not count.
+        /// </summary>
+        public void Synchronize()
         {
-            return (uint)((accumulator >> 12) >= (pulse & 0xfff) ? 0xffff : 0x0);
+            if ((_control & Sync) != 0 && _source._topRose
+                && !((_source._control & Sync) != 0 && _source._source._topRose))
+            {
+                _phase = 0;
+            }
         }
 
-        private uint Noise()
+        /// <summary>Works out the 12 output bits of this clock.</summary>
+        public void MakeOutput()
         {
-            return ((noiseGenerator & 0x100000) >> 5) + ((noiseGenerator & 0x40000) >> 4) + ((noiseGenerator & 0x4000) >> 1) +
-                   ((noiseGenerator & 0x800) << 1) + ((noiseGenerator & 0x200) << 2) + ((noiseGenerator & 0x20) << 5) +
-                   ((noiseGenerator & 0x04) << 7) + ((noiseGenerator & 0x01) << 8);
+            if ((_control & WaveformBits) != 0)
+            {
+                Mix();
+            }
+            else if (_fade != 0 && --_fade == 0)
+            {
+                _output &= _output >> 1;
+                _fade = _output == 0 ? 0 : FadeStep;
+            }
+
+            // The compare is heard one clock later.
+            ComparePulse();
+        }
+
+        private void ComparePulse()
+        {
+            if ((_control & Test) == 0)
+            {
+                _pulseLevel = (_phase >> 12) >= _pulseWidth ? 0xFFFu : 0u;
+            }
+        }
+
+        private void WriteControl(byte value)
+        {
+            byte before = _control;
+            _control = value;
+
+            bool held = (before & Test) != 0;
+            bool holds = (value & Test) != 0;
+            if (holds && !held)
+            {
+                _phase = 0;
+                _noiseWait = 0;
+                _noiseFill = NoiseFillStart;
+                _pulseLevel = 0xFFF;
+            }
+            else if (held && !holds)
+            {
+                // Letting go shifts the noise register once, with a one in place of its top bit.
+                // Until then the waveforms selected both before and after pull it low. The rules
+                // are worked out from the noise_writeback_check programs of the C64 test
+                // collection, which hold what real 6581 chips gave for every pair of waveforms.
+                byte kept = (byte)(before & value);
+                if (PullsNoise(kept))
+                {
+                    WriteNoiseBack(_output);
+                }
+                else if (PullsNoise(before) && (kept & (Noise | Pulse)) == (Noise | Pulse))
+                {
+                    // The lines were held at zero, and noise and pulse alone let them rise this far.
+                    WriteNoiseBack(NoiseAndPulseRisen);
+                }
+                ShiftNoise(1);
+            }
+
+            if ((value & WaveformBits) != 0)
+            {
+                Mix();
+            }
+            else if ((before & WaveformBits) != 0)
+            {
+                _fade = FadeStart;
+            }
+
+            Envelope.SetGate((value & (byte)VoiceControlBits.GATE) != 0);
+        }
+
+        // The new bottom bit is the top bit, or a one while the test bit lets go, against bit 17.
+        private void ShiftNoise(uint top)
+        {
+            _noise = ((_noise << 1) | (top ^ ((_noise >> 17) & 1))) & 0x7FFFFF;
+        }
+
+        // The eight noise bits at the top of the 12 output bits.
+        private uint NoiseOutput()
+        {
+            return ((_noise >> 9) & 0x800) | ((_noise >> 8) & 0x400) | ((_noise >> 5) & 0x200) | ((_noise >> 3) & 0x100)
+                | ((_noise >> 2) & 0x080) | ((_noise << 1) & 0x040) | ((_noise << 3) & 0x020) | ((_noise << 4) & 0x010);
+        }
+
+        // Joined waveforms pull output lines low, and the noise register bits on them with it.
+        private void WriteNoiseBack(uint o)
+        {
+            _noise &= ~NoiseTaps | ((o & 0x800) << 9) | ((o & 0x400) << 8) | ((o & 0x200) << 5) | ((o & 0x100) << 3)
+                | ((o & 0x080) << 2) | ((o & 0x040) >> 1) | ((o & 0x020) >> 3) | ((o & 0x010) >> 4);
+        }
+
+        // True when noise is joined with triangle or sawtooth. Noise with pulse alone leaves the
+        // noise register as it is on a 6581.
+        private static bool PullsNoise(byte control)
+        {
+            return (control & Noise) != 0 && (control & (Triangle | Saw)) != 0;
+        }
+
+        // Joins the selected waveforms into the output.
+        private void Mix()
+        {
+            uint output = 0xFFF;
+            uint saw = _phase >> 12;
+
+            if ((_control & Triangle) != 0)
+            {
+                // The top phase bit folds the ramp. Ring modulation swaps the fold with the top bit
+                // of the source, but not while sawtooth is selected too.
+                bool fold = (_phase & PhaseTop) != 0;
+                if ((_control & (Ring | Saw)) == Ring)
+                {
+                    fold ^= (_source._phase & PhaseTop) == 0;
+                }
+                output = ((fold ? ~_phase : _phase) >> 11) & 0xFFE;
+            }
+            if ((_control & Saw) != 0)
+            {
+                output &= saw;
+                if ((_control & Triangle) != 0)
+                {
+                    // Triangle and sawtooth together tie each output line to its neighbours: a bit
+                    // stays high only when the four below it are high. An approximation, on average
+                    // 16 of 4096 away from samples taken of a 6581.
+                    output &= (output << 1) & (output << 2) & (output << 3) & (output << 4);
+                }
+            }
+            if ((_control & Pulse) != 0)
+            {
+                if ((_control & (Triangle | Saw)) != 0)
+                {
+                    // The pulse line ties neighbouring bits together: a low bit pulls down the ones
+                    // beside it. An approximation; a real chip differs from piece to piece.
+                    output &= (output >> 1) & (output << 1);
+                    output = System.Math.Min(output << 1, 0xFFFu);
+                }
+                output &= _pulseLevel;
+            }
+            if ((_control & Noise) != 0)
+            {
+                output &= NoiseOutput();
+                if ((_control & Pulse) != 0)
+                {
+                    output = output < 0xF00 ? 0 : output & (output << 1) & (output << 2);
+                }
+            }
+            _output = output;
+
+            // Sawtooth joined with another waveform can pull the top phase bit low.
+            if ((_control & Saw) != 0 && (_control & (Triangle | Pulse | Noise)) != 0)
+            {
+                _phase &= (output << 12) | 0x7FFFFF;
+            }
+            if (PullsNoise(_control) && (_control & Test) == 0 && _noiseWait != 1)
+            {
+                WriteNoiseBack(_output);
+            }
         }
     }
 }

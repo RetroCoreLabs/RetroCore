@@ -23,7 +23,6 @@ using RetroCore.Chips.Zilog.SIO;
 using RetroCore.Common;
 using RetroCore.CPU.Intel8080;
 using RetroCore.Machines.Base;
-using RetroCore.Machines.TDV2215.Roms;
 using RetroCore.SystemBus;
 using RetroCore.Transports.Tcp;
 using RetroCore.Machines.TdvFamily;
@@ -47,9 +46,9 @@ namespace RetroCore.Machines.TDV2215
     ///  - Control latches, status buffer and attribute register at 0x50 / 0x60 / 0x70.
     ///  - The 82S129 mapper PROM U27 decodes the memory map; the 82S131 attribute PROM U55 decodes
     ///    the attributes, the cursor and the underline (see <see cref="TdvDisplay"/>).
-    /// The firmware, the two PROMs and the character generator are embedded (<see cref="Tdv2215Roms"/>);
-    /// each is also a ROM slot, so a dump in the machine's ROMs folder, or one picked in the host's
-    /// ROM Manager, replaces the built-in image when it is the size of the chip.
+    /// The firmware, the two PROMs and the character generator are files in the machine's ROMs folder
+    /// (or picked in the host's ROM Manager), one ROM slot per chip; no bytes of them are in the code.
+    /// With a file missing that chip is empty and the slot is reported missing.
     /// <para><b>Legacy source</b></para>
     /// A port of <c>Emulated.Machines.ND.TDV2215</c>. The EAROM protocol, the power-on test table and
     /// the checksum rule are in DOCS/TDV2215_ER3400_EAROM_ANALYSIS_2026-09-02.md; the firmware listing
@@ -69,38 +68,41 @@ namespace RetroCore.Machines.TDV2215
         Family = "8085",
         Vendor = "Tandberg",
         Tags = new[] { "terminal", "8085", "tandberg", "norsk-data", "nd-320", "1982" })]
-    [MediaDirectory(MachineMediaType.Firmware, "ROMs", "ROM dumps (optional; the firmware is embedded)")]
-    // The six chips the machine reads. Each slot is optional: the built-in dump (Tdv2215Roms) is
-    // used unless a file of the chip's size is found, so the machine boots out of the box and a
-    // wrong-size file cannot stop it. The MD5s are those of the dumps in the Tandberg ROM archive
-    // (TDV-2200 Base Unit TDV-2215); the file names are the archive's, with a plain u<n>.bin beside.
-    [MachineRom("u27", Required = false,
-        Description = "U27 memory mapper PROM 961125 (82S129, 256 bytes). Optional; overrides the built-in dump.",
+    [MediaDirectory(MachineMediaType.Firmware, "ROMs", "ROM dumps: the firmware, the PROMs and the character generator")]
+    // The six chips the machine reads. All six are REQUIRED: the machine holds no bytes of them.
+    // Each is a file in the ROMs folder (or one picked in the ROM Manager); with no good file the
+    // chip is empty, the slot is reported missing in the ROM report, and the host tells the user
+    // which file to put where. That goes for the character generator U63 too: the display reads
+    // its characters from the loaded file's bytes. The MD5s are those of the dumps in the Tandberg
+    // ROM archive (TDV-2200 Base Unit TDV-2215); the file names are the archive's, with a plain
+    // u<n>.bin beside.
+    [MachineRom("u27", Required = true,
+        Description = "U27 memory mapper PROM 961125 (82S129, 256 bytes).",
         Files = new[] { "961125.82S129.u27", "u27.bin" },
         Sizes = new[] { 256 },
         Md5 = new[] { "73092bda107fc93dc4d823965200c77c" })]
-    [MachineRom("u31", Required = false,
-        Description = "U31 firmware 961264-10, part 1 of 3 (2764, 8 KB at 0x0000). Optional; overrides the built-in dump.",
+    [MachineRom("u31", Required = true,
+        Description = "U31 firmware 961264-10, part 1 of 3 (2764, 8 KB at 0x0000).",
         Files = new[] { "961264-10.2764.u31", "u31.bin" },
         Sizes = new[] { 0x2000 },
         Md5 = new[] { "05eea96a41fac2df9d013993e93b620d" })]
-    [MachineRom("u32", Required = false,
-        Description = "U32 firmware 49032-2-11, part 2 of 3 (2764, 8 KB at 0x2000). Optional; overrides the built-in dump.",
+    [MachineRom("u32", Required = true,
+        Description = "U32 firmware 49032-2-11, part 2 of 3 (2764, 8 KB at 0x2000).",
         Files = new[] { "49032-2-11.2764.u32", "u32.bin" },
         Sizes = new[] { 0x2000 },
         Md5 = new[] { "a4a2204128035f625e55728d9ceac725" })]
-    [MachineRom("u33", Required = false,
-        Description = "U33 firmware 49032-11-3, part 3 of 3 (2716, 2 KB at 0x4000). Optional; overrides the built-in dump.",
+    [MachineRom("u33", Required = true,
+        Description = "U33 firmware 49032-11-3, part 3 of 3 (2716, 2 KB at 0x4000).",
         Files = new[] { "49032-11-3-.2716.u33", "u33.bin" },
         Sizes = new[] { 0x800 },
         Md5 = new[] { "3b9944985133412bfb48144aafe3e53c" })]
-    [MachineRom("u55", Required = false,
-        Description = "U55 attribute lookup PROM 961127 (82S131, 512 x 4). Optional; overrides the built-in dump.",
+    [MachineRom("u55", Required = true,
+        Description = "U55 attribute lookup PROM 961127 (82S131, 512 x 4).",
         Files = new[] { "961127.82S131.u55", "u55.bin" },
         Sizes = new[] { 512 },
         Md5 = new[] { "da55c95b991b2360f144ed4d3f61df85" })]
-    [MachineRom("u63", Required = false,
-        Description = "U63 character generator 961133 (2732, 4 KB). Optional; overrides the built-in dump.",
+    [MachineRom("u63", Required = true,
+        Description = "U63 character generator 961133 (2732, 4 KB).",
         Files = new[] { "961133 0.2732.u63", "u63.bin" },
         Sizes = new[] { 0x1000 },
         Md5 = new[] { "096a19fea6b4adff899852b7b1660747" })]
@@ -119,9 +121,9 @@ namespace RetroCore.Machines.TDV2215
     public sealed class TDV2215Machine : TdvTerminalMachine
     {
         /// <summary>
-        /// Creates the machine with the embedded firmware (or the ROM dumps in the machine's ROMs
-        /// folder, see the <c>[MachineRom]</c> slots) and the factory setup memory, then loads a
-        /// saved setup memory image when one exists.
+        /// Creates the machine with the ROM dumps in the machine's ROMs folder (see the
+        /// <c>[MachineRom]</c> slots) and the factory setup memory, then loads a saved setup memory
+        /// image when one exists.
         /// </summary>
         public TDV2215Machine()
             : this(PitClockHz)
@@ -156,22 +158,23 @@ namespace RetroCore.Machines.TDV2215
 
         /// <summary>
         /// The ROM images to build the machine from: for each slot, the file in the machine's ROMs
-        /// folder (or the ROM Manager's override) when one of the chip's size is there, else the
-        /// built-in dump.
+        /// folder (or the ROM Manager's override) when one of the chip's size is there. With no
+        /// good file a chip is empty (all zero bytes): there is no built-in dump of any of them.
         /// </summary>
         /// <returns>
-        /// The six images.
+        /// The six images and the ROM lookup's report.
         /// </returns>
         private static RomImages ResolveRoms()
         {
-            IReadOnlyList<RomSlotResult> slots = RomManager.Resolve(typeof(TDV2215Machine));
+            RomSlotResult[] slots = ResolveRomReport(typeof(TDV2215Machine));
             return new RomImages(
-                ResolveRom(slots, "u27", Tdv2215Roms.U27),
-                ResolveRom(slots, "u31", Tdv2215Roms.U31),
-                ResolveRom(slots, "u32", Tdv2215Roms.U32),
-                ResolveRom(slots, "u33", Tdv2215Roms.U33),
-                ResolveRom(slots, "u55", Tdv2215Roms.U55),
-                ResolveRom(slots, "u63", Tdv2215Roms.U63));
+                RomOrEmpty(slots, "u27", 256),
+                RomOrEmpty(slots, "u31", 0x2000),
+                RomOrEmpty(slots, "u32", 0x2000),
+                RomOrEmpty(slots, "u33", 0x800),
+                RomOrEmpty(slots, "u55", 512),
+                RomOrEmpty(slots, "u63", 0x1000),
+                slots);
         }
 
         /// <summary>
@@ -179,15 +182,17 @@ namespace RetroCore.Machines.TDV2215
         /// generator, the 4076 keyboard and the 2215's factory set-up memory.
         /// </summary>
         /// <param name="roms">
-        /// The six images.
+        /// The six images and the ROM lookup's report.
         /// </param>
         /// <returns>
-        /// The parts.
+        /// The parts, carrying the ROM report for the base constructor to record.
         /// </returns>
         private static TdvTerminalParts BuildTdv2215Parts(RomImages roms)
         {
-            return BuildParts(roms.U27, TdvMemoryMap.BuildTdv2215Selects(roms.U31, roms.U32, roms.U33), roms.U63, roms.U55,
+            TdvTerminalParts parts = BuildParts(roms.U27, TdvMemoryMap.BuildTdv2215Selects(roms.U31, roms.U32, roms.U33), roms.U63, roms.U55,
                 new TdvKeyboard(), FactoryParameters, FactoryPowerOnTestTable, attributeBits: 4);
+            parts.RomReport = roms.Report;
+            return parts;
         }
 
         /// <summary>
@@ -229,7 +234,7 @@ namespace RetroCore.Machines.TDV2215
         };
 
         /// <summary>
-        /// The six ROM images a machine is built from.
+        /// The six ROM images a machine is built from, and the ROM lookup's report they came from.
         /// </summary>
         private sealed class RomImages
         {
@@ -240,7 +245,10 @@ namespace RetroCore.Machines.TDV2215
             public readonly byte[] U55;
             public readonly byte[] U63;
 
-            public RomImages(byte[] u27, byte[] u31, byte[] u32, byte[] u33, byte[] u55, byte[] u63)
+            /// <summary>The ROM lookup's result, one entry per slot.</summary>
+            public readonly RomSlotResult[] Report;
+
+            public RomImages(byte[] u27, byte[] u31, byte[] u32, byte[] u33, byte[] u55, byte[] u63, RomSlotResult[] report)
             {
                 U27 = u27;
                 U31 = u31;
@@ -248,6 +256,7 @@ namespace RetroCore.Machines.TDV2215
                 U33 = u33;
                 U55 = u55;
                 U63 = u63;
+                Report = report;
             }
         }
     }

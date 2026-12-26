@@ -7,7 +7,6 @@
 
 using System.Collections.Generic;
 using RetroCore.Machines.Accp.Devices;
-using RetroCore.Machines.Accp.Rom;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.Accp.Tests
@@ -39,6 +38,17 @@ namespace RetroCore.Machines.Accp.Tests
     [Category("Slow")]
     public sealed class Nd5000FirmwareLoadTests
     {
+        /// <summary>
+        /// The machine holds no firmware bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when the EPROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(AccpMachine));
+        }
+
         /// <summary>Offset of the embedded selftest microcode blob in the EPROM.</summary>
         private const int BlobOffset = 0x13C30;
 
@@ -78,12 +88,12 @@ namespace RetroCore.Machines.Accp.Tests
             ulong lo = 0;
             for (int i = 0; i < 4; i++)
             {
-                ushort word = (ushort)((AccpRom.Octo[offset + (i * 2)] << 8) | AccpRom.Octo[offset + (i * 2) + 1]);
+                ushort word = (ushort)((AccpTestRoms.Octo[offset + (i * 2)] << 8) | AccpTestRoms.Octo[offset + (i * 2) + 1]);
                 hi = (hi << 16) | word;
             }
             for (int i = 4; i < 8; i++)
             {
-                ushort word = (ushort)((AccpRom.Octo[offset + (i * 2)] << 8) | AccpRom.Octo[offset + (i * 2) + 1]);
+                ushort word = (ushort)((AccpTestRoms.Octo[offset + (i * 2)] << 8) | AccpTestRoms.Octo[offset + (i * 2) + 1]);
                 lo = (lo << 16) | word;
             }
             return (hi, lo);

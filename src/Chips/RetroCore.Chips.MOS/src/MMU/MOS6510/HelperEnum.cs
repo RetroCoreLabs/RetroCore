@@ -16,4 +16,8 @@ namespace RetroCore.Chips.MOS.MMU.MOS6510
     /// </summary>
     /// <param name="portValue">Effective $01 output (driven bits from the latch, input bits high).</param>
     public delegate void CpuPortOutputChanged(byte portValue);
+
+    /// <summary>Called when the CPU writes one of the two port registers.</summary>
+    /// <param name="register">0 for the direction register ($00), 1 for the data register ($01).</param>
+    public delegate void CpuPortWritten(int register);
 }

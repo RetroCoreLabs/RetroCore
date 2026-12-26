@@ -125,6 +125,12 @@ namespace RetroCore.Chips.MOS.PLA.C64
                 {
                     return C64BankSource.Ram;
                 }
+                // With a 16K cartridge the character ROM needs HIRAM; LORAM alone leaves RAM
+                // ("The C64 PLA Dissected", T. Giesel: terms p3 to p5 for #CHARROM).
+                if (!charen && !game && !hiram)
+                {
+                    return C64BankSource.Ram;
+                }
                 // Otherwise CHAREN selects I/O (high) vs. character ROM (low).
                 return charen ? C64BankSource.Io : C64BankSource.CharRom;
             }

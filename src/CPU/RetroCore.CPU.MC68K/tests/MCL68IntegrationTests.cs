@@ -16,10 +16,24 @@ namespace RetroCore.CPU.MC68K.Tests
     /// The test binary runs to ALL_DONE ($F000) on success, or loops at a FAIL label on failure.
     /// Source: https://github.com/MicroCoreLabs/Projects/tree/master/MCL68/MC68000_Test_Code
     /// </summary>
+    /// <remarks>
+    /// The test program and its listing are not kept in the source code. They are fetched once,
+    /// on the first run, into <c>&lt;data folder&gt;/TestData/Mcl68000</c> in the RetroCore data
+    /// folder (the folder the environment variable <c>RETROCORE_HOME</c> names, else the user's
+    /// own RetroCore data folder) and read from there ever after. Both tests are marked
+    /// <c>[Explicit]</c>, so a plain <c>dotnet test</c> neither runs them nor fetches anything.
+    /// A file that is not there and cannot be fetched FAILS the test; it is never skipped.
+    /// </remarks>
     [TestFixture]
     [Timeout(60000)]
     public class MCL68IntegrationTests
     {
+        /// <summary>
+        /// The folder name of the two MCL68 files under <c>TestData</c> in the RetroCore data
+        /// folder (<c>&lt;data folder&gt;/TestData/Mcl68000</c>).
+        /// </summary>
+        private const string TestDataArea = "Mcl68000";
+
         private const string BaseUrl =
             "https://raw.githubusercontent.com/MicroCoreLabs/Projects/master/MCL68/MC68000_Test_Code/";
 
@@ -28,9 +42,6 @@ namespace RetroCore.CPU.MC68K.Tests
 
         private const uint ALL_DONE_ADDR = 0x00F000;
         private const int MAX_INSTRUCTIONS = 50_000_000;
-
-        private static readonly string CacheDir = Path.Combine(
-            Path.GetTempPath(), "mc68k_test_data", "mcl68");
 
         // NOP opcode for patching
         private const ushort NOP = 0x4E71;
@@ -70,7 +81,8 @@ namespace RetroCore.CPU.MC68K.Tests
         /// this test will automatically start passing.
         /// </summary>
         [Test]
-        [Explicit("Known BCD carry limitation — fails at ABCD section. Run manually to check if BCD algorithms have been fixed.")]
+        [Explicit("Known BCD carry limitation — fails at ABCD section. Run manually to check if BCD algorithms have been fixed. "
+            + "Needs the MCL68 test program and its listing (two small files), fetched on the first run into TestData/Mcl68000 in the RetroCore data folder.")]
         public void MCL68_TestSuite_AllOpcodes()
         {
             RunMCL68TestSuite(patchBcd: false);
@@ -82,6 +94,8 @@ namespace RetroCore.CPU.MC68K.Tests
         /// while documenting the known BCD limitation for invalid inputs.
         /// </summary>
         [Test]
+        [Explicit("Needs the MCL68 test program and its listing (two small files, under 1 MB together). They are fetched on the first run "
+            + "into TestData/Mcl68000 in the RetroCore data folder. Ask for this test by name.")]
         public void MCL68_TestSuite_WithBcdPatches()
         {
             RunMCL68TestSuite(patchBcd: true);
@@ -89,15 +103,13 @@ namespace RetroCore.CPU.MC68K.Tests
 
         private void RunMCL68TestSuite(bool patchBcd)
         {
-            // 1. Download test data (cached after first run)
-            byte[] binary = DownloadBinaryOrCache(BinFileName);
-            if (binary == null || binary.Length == 0)
-            {
-                Assert.Inconclusive("Could not download Test_Suite.bin from GitHub");
-                return;
-            }
+            // 1. Download test data (cached after first run). A file that is not there and
+            //    cannot be fetched fails the test with the folder, the file and the address
+            //    in its text; neither file is ever replaced by empty content.
+            byte[] binary = File.ReadAllBytes(RequireOrFetchFile(BinFileName));
+            Assert.That(binary.Length, Is.GreaterThan(0), BinFileName + " is empty");
 
-            string l68Text = DownloadTextOrCache(L68FileName);
+            string l68Text = File.ReadAllText(RequireOrFetchFile(L68FileName));
 
             // 2. Parse labels from L68 listing for failure diagnosis
             uint[] labelAddresses;
@@ -228,69 +240,40 @@ namespace RetroCore.CPU.MC68K.Tests
 
         // ===== File download with local caching =====
 
-        private static byte[] DownloadBinaryOrCache(string fileName)
+        /// <summary>
+        /// Gives the full path of one MCL68 file in <c>TestData/Mcl68000</c> of the RetroCore
+        /// data folder, fetching it once when it is not there. The bytes are written as they
+        /// arrive (the listing too), so the file on disk is the published one. Fails the test,
+        /// with the folder, the file, the address and the reason in its text, when the file is
+        /// not there and cannot be fetched.
+        /// </summary>
+        /// <param name="fileName">The file's name, for example "Test_Suite.bin".</param>
+        /// <returns>The full path of the file, which is there.</returns>
+        private static string RequireOrFetchFile(string fileName)
         {
-            string cachePath = Path.Combine(CacheDir, fileName);
-
-            if (File.Exists(cachePath))
-            {
-                TestContext.Out.WriteLine($"Using cached: {cachePath}");
-                return File.ReadAllBytes(cachePath);
-            }
-
             string url = BaseUrl + fileName;
-            TestContext.Out.WriteLine($"Downloading: {url}");
-
-            try
+            return RetroCore.Testing.TestDataFiles.RequireOrFetch(TestDataArea, fileName, url, target =>
             {
-                using (var client = new HttpClient())
+                TestContext.Out.WriteLine($"Downloading: {url}");
+                try
                 {
-                    client.Timeout = TimeSpan.FromSeconds(30);
-                    byte[] data = client.GetByteArrayAsync(url).GetAwaiter().GetResult();
+                    using (var client = new HttpClient())
+                    {
+                        client.Timeout = TimeSpan.FromSeconds(30);
+                        byte[] data = client.GetByteArrayAsync(url).GetAwaiter().GetResult();
 
-                    Directory.CreateDirectory(CacheDir);
-                    File.WriteAllBytes(cachePath, data);
+                        File.WriteAllBytes(target, data);
 
-                    TestContext.Out.WriteLine($"Cached to: {cachePath} ({data.Length} bytes)");
-                    return data;
+                        TestContext.Out.WriteLine($"Cached to: {target} ({data.Length} bytes)");
+                        return null;
+                    }
                 }
-            }
-            catch (Exception ex)
-            {
-                TestContext.Out.WriteLine($"Download failed: {ex.Message}");
-                return Array.Empty<byte>();
-            }
-        }
-
-        private static string DownloadTextOrCache(string fileName)
-        {
-            string cachePath = Path.Combine(CacheDir, fileName);
-
-            if (File.Exists(cachePath))
-            {
-                return File.ReadAllText(cachePath);
-            }
-
-            string url = BaseUrl + fileName;
-
-            try
-            {
-                using (var client = new HttpClient())
+                catch (Exception ex)
                 {
-                    client.Timeout = TimeSpan.FromSeconds(30);
-                    string text = client.GetStringAsync(url).GetAwaiter().GetResult();
-
-                    Directory.CreateDirectory(CacheDir);
-                    File.WriteAllText(cachePath, text);
-
-                    return text;
+                    TestContext.Out.WriteLine($"Download failed for {fileName}: {ex.Message}");
+                    return ex.GetType().Name + ": " + ex.Message;
                 }
-            }
-            catch (Exception ex)
-            {
-                TestContext.Out.WriteLine($"Download failed for {fileName}: {ex.Message}");
-                return string.Empty;
-            }
+            });
         }
 
         // ===== L68 listing parser =====

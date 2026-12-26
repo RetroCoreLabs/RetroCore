@@ -5,7 +5,6 @@
     <Description>The board parts shared by the Tandberg TDV 2200 family of terminals (TDV 2215, TDV 2200/9 S, the Norsk Data ND-320) for the RetroCore emulation framework: the control latches and status buffer, the character generator display with its attribute PROM, the memory map behind the 82S129 mapper PROM, and the printer line. A terminal model gives its own data: firmware, PROM and character generator images, keyboard, and what is fitted.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;tandberg;tdv2200;tdv2215;nd320;norsk-data;terminal;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Machines.TdvFamily</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

@@ -1,0 +1,498 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+using System.Runtime.CompilerServices;
+using RetroCore.Abstractions.Memory;
+using RetroCore.CPU.Base;
+
+namespace RetroCore.CPU.MOS6502
+{
+    /// <summary>
+    /// The bus-clocked way of running the NMOS 6502: every clock is one bus access, and the rest of
+    /// the machine is advanced one clock before each of them.
+    /// </summary>
+    /// <remarks>
+    /// The normal <see cref="ExecuteOne"/> does all bus accesses of an instruction at once and
+    /// hands back a cycle count, so a chip register is read or written up to six clocks early. That
+    /// is not good enough where a program counts clocks against a chip, such as a raster split on a
+    /// C64.
+    ///
+    /// The 6502 has no idle bus clocks: it reads or writes in every one ("MCS6500 Family Hardware
+    /// Manual", appendix A, lists the address on the bus for each clock of each instruction). The
+    /// accesses the instruction has no use for are done here too, because a chip register that
+    /// changes when read sees them.
+    ///
+    /// The instruction handlers are shared with the normal path. Only the order of the bus accesses,
+    /// the RDY pin and the moment the interrupt lines are looked at live here.
+    /// </remarks>
+    public partial class CpuMOS6502
+    {
+        // Null while the machine uses the normal, instruction-stepped path.
+        private BusClock? _busClock;
+
+        // Clocks spent since the current ExecuteOne call began, with the ones lost to RDY.
+        private int _clocksThisStep;
+
+        // True when RDY held the latest read for at least one clock. A few undocumented opcodes come
+        // out different then.
+        internal bool LastReadWasHeld;
+
+        // The access of the current clock, for a machine that needs to know what is on the bus.
+        private uint _clockAddress;
+        private bool _clockWrites;
+        private byte _clockWriteValue;
+
+        // The interrupt lines are looked at in every clock, and an instruction acts on what they
+        // were in the clock BEFORE its last one. "Now" is the latest clock, "before" the one ahead
+        // of it.
+        private bool _irqNow;
+        private bool _irqBefore;
+        private bool _nmiNow;
+        private bool _nmiBefore;
+
+        // The NMI input reacts to the edge: once seen it stays until taken, whatever the line does.
+        private bool _nmiEdge;
+
+        /// <summary>
+        /// Advances everything outside the CPU by one clock.
+        /// </summary>
+        /// <returns>
+        /// The level of the RDY pin in that clock: <see langword="false"/> stops the CPU if the
+        /// clock is a read.
+        /// </returns>
+        public delegate bool BusClock();
+
+        /// <summary>
+        /// The bits the undocumented opcode ANE ($8B) mixes into the accumulator: A = (A | this) AND
+        /// X AND operand. They differ from chip to chip, so the machine says which it wants.
+        /// </summary>
+        public byte AneConstant { get; set; } = 0xEE;
+
+        /// <summary>
+        /// Switches the CPU to bus-clocked execution.
+        /// </summary>
+        /// <param name="clock">Called once per clock, before the bus access of that clock.</param>
+        /// <remarks>
+        /// The machine must not advance its devices by the value <see cref="ExecuteOne"/> returns
+        /// any more: they have already been advanced. The IRQ flag of the CPU is then the level of
+        /// the IRQ pin, so the machine sets it while any chip asserts the line and clears it when
+        /// the last one lets go.
+        /// </remarks>
+        /// <exception cref="NotSupportedException">
+        /// Thrown for the 65C02, whose unused bus accesses differ and are not covered here.
+        /// </exception>
+        public void AttachBusClock(BusClock clock)
+        {
+            if (_cpuLevel != CpuLevel6502.NMOS)
+            {
+                throw new NotSupportedException("Bus-clocked execution covers the NMOS 6502 only.");
+            }
+            _busClock = clock ?? throw new ArgumentNullException(nameof(clock));
+        }
+
+        /// <inheritdoc/>
+        public override void RaiseInterrupt(IrqType type)
+        {
+            if (type == IrqType.NMI && !_regs.ReadIrqFlag(IrqType.NMI))
+            {
+                _nmiEdge = true;
+            }
+            base.RaiseInterrupt(type);
+        }
+
+        /// <summary>Reads memory for an instruction handler, in its own clock when bus-clocked.</summary>
+        /// <param name="address">Address to read.</param>
+        /// <returns>The byte read.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal byte ReadBus(uint address)
+        {
+            return _busClock == null ? Bus.ReadMemory(address) : ClockedRead(address);
+        }
+
+        /// <summary>Writes memory for an instruction handler, in its own clock when bus-clocked.</summary>
+        /// <param name="address">Address to write.</param>
+        /// <param name="value">Byte to write.</param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal void WriteBus(uint address, byte value)
+        {
+            if (_busClock == null)
+            {
+                Bus.WriteMemory(address, value);
+            }
+            else
+            {
+                ClockedWrite(address, value);
+            }
+        }
+
+        // RDY low stops the CPU in a read clock only; the read is done again until RDY is high
+        // (MCS6500 Hardware Manual, 1.4.1.2.6 "Ready").
+        private byte ClockedRead(uint address)
+        {
+            _clockAddress = address;
+            _clockWrites = false;
+            LastReadWasHeld = false;
+            while (!_busClock!())
+            {
+                LastReadWasHeld = true;
+                _clocksThisStep++;
+                SampleInterrupts();
+            }
+            _clocksThisStep++;
+            SampleInterrupts();
+            return Bus.ReadMemory(address);
+        }
+
+        private void ClockedWrite(uint address, byte value)
+        {
+            _clockAddress = address;
+            _clockWrites = true;
+            _clockWriteValue = value;
+            _busClock!();
+            _clocksThisStep++;
+            SampleInterrupts();
+            Bus.WriteMemory(address, value);
+        }
+
+        // A clock with nothing on the bus that the machine could notice (halted CPU, host trap).
+        private void IdleClock()
+        {
+            _busClock!();
+            _clocksThisStep++;
+            SampleInterrupts();
+        }
+
+        // Runs before the access of its clock: an access that makes a chip let go of its line is too
+        // late to hide the interrupt from that clock. Measured on real chips, see the tables of the
+        // cia-int and irq-ack-vicii programs of the C64 test collection.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void SampleInterrupts()
+        {
+            _irqBefore = _irqNow;
+            _irqNow = !_regs.State.I && _regs.ReadIrqFlag(IrqType.IRQ);
+            _nmiBefore = _nmiNow;
+            _nmiNow = _nmiEdge;
+        }
+
+        /// <summary>
+        /// The byte the access of the current clock has on the data bus. Meant for the machine's
+        /// <see cref="BusClock"/> callback, which runs before the access itself; it reads without
+        /// side effects.
+        /// </summary>
+        /// <returns>The byte written, or the byte at the address being read.</returns>
+        public byte PeekDataBus()
+        {
+            return _clockWrites ? _clockWriteValue : Bus.ReadMemory(_clockAddress, ReadFlags.Debugger);
+        }
+
+        private byte ClockedFetch()
+        {
+            byte value = ClockedRead(_regs.State.PC);
+            _regs.State.PC = (ushort)(_regs.State.PC + 1);
+            return value;
+        }
+
+        private void ResetBusClock()
+        {
+            _irqNow = false;
+            _irqBefore = false;
+            _nmiNow = false;
+            _nmiBefore = false;
+            _nmiEdge = false;
+        }
+
+        // One instruction or one interrupt entry, with every bus access in its own clock.
+        private int ExecuteOneClocked()
+        {
+            _clocksThisStep = 0;
+
+            if ((_regs.State.stopMode & (StopMode.STOP | StopMode.HALT | StopMode.CRASHED)) != 0)
+            {
+                IdleClock();
+                return _clocksThisStep;
+            }
+
+            if (_regs.ReadIrqFlag(IrqType.RESET))
+            {
+                int resetClocks = _inst.CheckAndServiceInterrupt();
+                for (int i = 0; i < resetClocks; i++)
+                {
+                    IdleClock();
+                }
+                AccountInstruction(_clocksThisStep);
+                return _clocksThisStep;
+            }
+
+            if (_nmiBefore || _irqBefore)
+            {
+                ClockedRead(_regs.State.PC);
+                ClockedRead(_regs.State.PC);
+                EnterInterrupt(isBreak: false);
+                AccountInstruction(_clocksThisStep);
+                return _clocksThisStep;
+            }
+
+            uint currentPc = _regs.State.PC;
+            if (_pcTrapMap != null && _pcTrapMap[(int)currentPc]
+                && _pcTraps![(ushort)currentPc]())
+            {
+                IdleClock();
+                IdleClock();
+                AccountInstruction(_clocksThisStep);
+                return _clocksThisStep;
+            }
+
+            byte opcode = ClockedFetch();
+            // Every opcode of the NMOS table is filled in, the undocumented ones included.
+            MOS6502Instruction instr = _inst.Lookup(opcode)!;
+            _regs.CurrentInstruction = instr;
+
+            bool trace = TraceActive;
+            CpuTraceEvent evt = default;
+            if (trace)
+            {
+                evt = new CpuTraceEvent(currentPc, opcode, 1, instr.Flags, this);
+                TraceInstruction(in evt, CpuTraceStage.BeforeExecution);
+            }
+
+            RunClocked(instr, opcode);
+
+            if (trace)
+            {
+                TraceInstruction(in evt, CpuTraceStage.AfterExecution);
+            }
+
+            _regs.State.Cycles = _clocksThisStep;
+            AccountInstruction(_clocksThisStep);
+            _regs.State.TotalInstructionsExecuted = TotalInstructionsExecuted;
+            return _clocksThisStep;
+        }
+
+        // The bus accesses after the opcode fetch, in the order of appendix A of the MCS6500
+        // Hardware Manual.
+        private void RunClocked(MOS6502Instruction instr, byte opcode)
+        {
+            byte low;
+            byte pointer;
+            ushort address;
+            ushort indexed;
+
+            switch (instr.AddressingMode)
+            {
+                case AddressingMode.Implicit:
+                case AddressingMode.Accumulator:
+                    RunClockedImplied(instr, opcode);
+                    return;
+
+                case AddressingMode.Immediate:
+                    _regs.AddressAbsolute = (ushort)_regs.State.PC;
+                    _regs.FetchedValue = ClockedFetch();
+                    instr.Execute!.Invoke();
+                    return;
+
+                case AddressingMode.Relative:
+                    RunClockedBranch(instr);
+                    return;
+
+                case AddressingMode.ZeroPage:
+                    RunClockedOperand(instr, ClockedFetch());
+                    return;
+
+                case AddressingMode.ZeroPageX:
+                case AddressingMode.ZeroPageY:
+                    pointer = ClockedFetch();
+                    ClockedRead(pointer);   // read while the index is added
+                    RunClockedOperand(instr, (byte)(pointer
+                        + (instr.AddressingMode == AddressingMode.ZeroPageX ? _regs.State.X : _regs.State.Y)));
+                    return;
+
+                case AddressingMode.Absolute:
+                    low = ClockedFetch();
+                    if (opcode == 0x20)
+                    {
+                        // JSR reads the high byte last, after the pushes; the handler does that.
+                        ClockedRead(StackAddress);
+                        _regs.State.PC = (ushort)(_regs.State.PC + 1);
+                        _regs.AddressAbsolute = low;
+                        instr.Execute!.Invoke();
+                        return;
+                    }
+                    address = (ushort)(low | (ClockedFetch() << 8));
+                    if (opcode == 0x4C)
+                    {
+                        _regs.AddressAbsolute = address;   // JMP
+                        instr.Execute!.Invoke();
+                        return;
+                    }
+                    RunClockedOperand(instr, address);
+                    return;
+
+                case AddressingMode.AbsoluteX:
+                case AddressingMode.AbsoluteY:
+                    low = ClockedFetch();
+                    address = (ushort)(low | (ClockedFetch() << 8));
+                    indexed = (ushort)(address
+                        + (instr.AddressingMode == AddressingMode.AbsoluteX ? _regs.State.X : _regs.State.Y));
+                    ReadBeforeCarry(instr, address, indexed);
+                    RunClockedOperand(instr, indexed);
+                    return;
+
+                case AddressingMode.Indirect:
+                    low = ClockedFetch();
+                    address = (ushort)(low | (ClockedFetch() << 8));
+                    low = ClockedRead(address);
+                    // The pointer's high byte comes from the same page: there is no carry.
+                    _regs.AddressAbsolute = (ushort)(low
+                        | (ClockedRead((uint)((address & 0xFF00) | ((address + 1) & 0x00FF))) << 8));
+                    instr.Execute!.Invoke();
+                    return;
+
+                case AddressingMode.IndirectX:
+                    pointer = ClockedFetch();
+                    ClockedRead(pointer);
+                    pointer = (byte)(pointer + _regs.State.X);
+                    low = ClockedRead(pointer);
+                    RunClockedOperand(instr, (ushort)(low | (ClockedRead((byte)(pointer + 1)) << 8)));
+                    return;
+
+                case AddressingMode.IndirectY:
+                    pointer = ClockedFetch();
+                    low = ClockedRead(pointer);
+                    address = (ushort)(low | (ClockedRead((byte)(pointer + 1)) << 8));
+                    indexed = (ushort)(address + _regs.State.Y);
+                    ReadBeforeCarry(instr, address, indexed);
+                    RunClockedOperand(instr, indexed);
+                    return;
+            }
+        }
+
+        private uint StackAddress => (uint)(0x0100 | _regs.State.SP);
+
+        // An indexed address is put on the bus before the carry into its high byte is added. A read
+        // whose address needed no carry already has its data; everything else spends the clock.
+        private void ReadBeforeCarry(MOS6502Instruction instr, ushort address, ushort indexed)
+        {
+            if (instr.WritesMemoryOperand || (address & 0xFF00) != (indexed & 0xFF00))
+            {
+                ClockedRead((uint)((address & 0xFF00) | (indexed & 0x00FF)));
+            }
+        }
+
+        private void RunClockedOperand(MOS6502Instruction instr, ushort address)
+        {
+            _regs.AddressAbsolute = address;
+            if (instr.IsReadModifyWrite || !instr.WritesMemoryOperand)
+            {
+                _regs.FetchedValue = ClockedRead(address);
+            }
+            // The handler's writes go through WriteBus, one clock each. A read-modify-write does
+            // two: the value read is written back while the new one is worked out.
+            instr.Execute!.Invoke();
+        }
+
+        private void RunClockedImplied(MOS6502Instruction instr, byte opcode)
+        {
+            if (opcode == 0x00)
+            {
+                ClockedFetch();   // BRK skips the byte after it
+                EnterInterrupt(isBreak: true);
+                return;
+            }
+
+            // The I flag changes at the start of the second clock, too late for the interrupt lines
+            // to be looked at with the new value - unless RDY holds that clock. Then a CLI is felt at
+            // once, and the held clocks of a SEI find the interrupt already shut out. Measured on
+            // a real C64: programs 6 and 7 of the irqdma folder of the test collection.
+            bool irqBeforeSei = _irqNow;
+            if (opcode == 0x58)
+            {
+                _regs.State.I = false;
+            }
+            ClockedRead(_regs.State.PC);   // the byte after a one-byte instruction, not used
+            if (opcode == 0x78)
+            {
+                _irqBefore = irqBeforeSei;
+            }
+            _regs.FetchedValue = instr.AddressingMode == AddressingMode.Accumulator ? _regs.State.A : (byte)0;
+            switch (opcode)
+            {
+                case 0x28:   // PLP
+                case 0x40:   // RTI
+                case 0x60:   // RTS
+                case 0x68:   // PLA
+                    ClockedRead(StackAddress);   // read while the stack pointer is increased
+                    break;
+            }
+            instr.Execute!.Invoke();
+            if (opcode == 0x60)
+            {
+                ClockedRead((ushort)(_regs.State.PC - 1));   // RTS: read while PC is increased
+            }
+        }
+
+        private void RunClockedBranch(MOS6502Instruction instr)
+        {
+            _regs.AddressRelative = (ushort)(sbyte)ClockedFetch();
+            ushort next = (ushort)_regs.State.PC;
+            instr.Execute!.Invoke();
+            if (!BranchTaken)
+            {
+                return;
+            }
+
+            // A taken branch looks at the interrupt lines in its first clock, not in its second, so
+            // an interrupt that came in the second clock waits for one more instruction unless the
+            // branch crosses a page. Clocks in which RDY holds the third one do not count either
+            // (measured on a real C64: program 5 of the irqdma folder of the test collection).
+            bool irqInTime = _irqBefore;
+            bool nmiInTime = _nmiBefore;
+            ClockedRead(next);
+            _irqBefore = irqInTime;
+            _nmiBefore = nmiInTime;
+
+            ushort target = (ushort)_regs.State.PC;
+            if ((next & 0xFF00) != (target & 0xFF00))
+            {
+                ClockedRead((uint)((next & 0xFF00) | (target & 0x00FF)));
+            }
+        }
+
+        // The last five clocks shared by BRK, IRQ and NMI: three pushes and the vector. Which vector
+        // is used is decided after the pushes, so an NMI that arrives in time takes over a BRK or an
+        // IRQ that has already begun.
+        private void EnterInterrupt(bool isBreak)
+        {
+            uint returnPc = _regs.State.PC;
+            _inst.Push16((ushort)returnPc);
+            bool nmi = _nmiEdge;
+
+            bool savedB = _regs.State.B;
+            _regs.State.B = isBreak;
+            _inst.Push(_regs.GetStatusRegister());
+            _regs.State.B = isBreak && savedB;
+            _regs.State.I = true;
+
+            uint vector = nmi ? MOS6502Instructionset.VECTOR_NMI : MOS6502Instructionset.VECTOR_IRQ;
+            if (nmi)
+            {
+                _nmiEdge = false;
+            }
+            byte low = ClockedRead(vector);
+            uint target = (uint)(low | (ClockedRead(vector + 1) << 8));
+            _regs.State.PC = (ushort)target;
+
+            // The first instruction of a handler always runs: the lines are looked at again from its
+            // first clock on.
+            _irqNow = false;
+            _irqBefore = false;
+            _nmiNow = false;
+            _nmiBefore = false;
+            CallStack?.OnCall(callerPc: returnPc, targetPc: target, returnPc: returnPc);
+        }
+    }
+}

@@ -25,10 +25,24 @@ namespace RetroCore.Chips.MOS.Tests
 
         private static uint Reg(SidRegister r) => Base + (uint)r;
 
-        // Drive a gated, full-volume voice 1 sawtooth for a number of ticks and
-        // return the peak absolute sample the engine produced.
+        // One step of a 16-bit sample. Anything smaller is silence.
+        private const float Silence = 1f / 32768;
+
+        // Setting the volume is a click by itself, which fades in about 10 ms. After this many clocks
+        // (0.2 s) nothing of it is left.
+        private static void LetTheClickFade(MOS6581 sid)
+        {
+            for (int i = 0; i < 200000; i++)
+            {
+                sid.Tick();
+            }
+        }
+
+        // Let the click of the volume fade, run the voices for a number of ticks and return the
+        // loudest sample of that time.
         private static float RunVoiceAndPeak(MOS6581 sid, int ticks)
         {
+            LetTheClickFade(sid);
             float peak = 0f;
             CapturingMixer mixer = new CapturingMixer();
             sid.RegisterWithSoundMixer(mixer);
@@ -46,16 +60,16 @@ namespace RetroCore.Chips.MOS.Tests
 
         // ── Register file ──
 
-        /// <summary>Registers round-trip through the bus interface.</summary>
+        /// <summary>A peek shows the values stored in write-only registers.</summary>
         [Test]
-        public void Registers_RoundTrip()
+        public void Peek_ShowsTheStoredValues()
         {
             MOS6581 sid = new MOS6581(Base);
             sid.Reset();
             sid.WriteByte(Reg(SidRegister.FREQ1LO), 0x34);
             sid.WriteByte(Reg(SidRegister.FREQ1HI), 0x12);
-            Assert.That(sid.ReadByte(Reg(SidRegister.FREQ1LO)), Is.EqualTo(0x34));
-            Assert.That(sid.ReadByte(Reg(SidRegister.FREQ1HI)), Is.EqualTo(0x12));
+            Assert.That(sid.PeekByte(Reg(SidRegister.FREQ1LO)), Is.EqualTo(0x34));
+            Assert.That(sid.PeekByte(Reg(SidRegister.FREQ1HI)), Is.EqualTo(0x12));
         }
 
         /// <summary>The SID decodes only 5 address lines — registers mirror every 32 bytes.</summary>
@@ -65,18 +79,34 @@ namespace RetroCore.Chips.MOS.Tests
             MOS6581 sid = new MOS6581(Base);
             sid.Reset();
             sid.WriteByte(Base + 0x00, 0xAB);
-            Assert.That(sid.ReadByte(Base + 0x20), Is.EqualTo(0xAB), "offset 0x20 mirrors offset 0x00");
-            Assert.That(sid.ReadByte(Base + 0x40), Is.EqualTo(0xAB), "offset 0x40 mirrors offset 0x00");
+            Assert.That(sid.PeekByte(Base + 0x20), Is.EqualTo(0xAB), "offset 0x20 mirrors offset 0x00");
+            Assert.That(sid.PeekByte(Base + 0x40), Is.EqualTo(0xAB), "offset 0x40 mirrors offset 0x00");
         }
 
-        /// <summary>PeekByte returns the register without side effects.</summary>
+        /// <summary>
+        /// A read of a write-only register gives the last byte written to or read from the chip,
+        /// whatever the register, until it fades (SID/busvalue of the C64 test programs). A peek
+        /// leaves that byte alone.
+        /// </summary>
         [Test]
-        public void PeekByte_MatchesRead()
+        public void WriteOnlyRegister_ReadsTheLastByteOnTheDataLines()
         {
             MOS6581 sid = new MOS6581(Base);
             sid.Reset();
-            sid.WriteByte(Reg(SidRegister.SIGVOL), 0x0F);
-            Assert.That(sid.PeekByte(Reg(SidRegister.SIGVOL)), Is.EqualTo(sid.ReadByte(Reg(SidRegister.SIGVOL))));
+            sid.WriteByte(Reg(SidRegister.FREQ1LO), 0x34);
+            sid.WriteByte(Reg(SidRegister.PW3LO), 0xA5);
+            Assert.That(sid.ReadByte(Reg(SidRegister.FREQ1LO)), Is.EqualTo(0xA5), "last byte written");
+
+            sid.PeekByte(Reg(SidRegister.POTX));
+            Assert.That(sid.ReadByte(Reg(SidRegister.FREQ1LO)), Is.EqualTo(0xA5), "after a peek");
+            sid.ReadByte(Reg(SidRegister.POTX));
+            Assert.That(sid.ReadByte(Reg(SidRegister.FREQ1LO)), Is.EqualTo(0xFF), "last byte read");
+
+            for (int i = 0; i < 20000; i++)
+            {
+                sid.Tick();
+            }
+            Assert.That(sid.ReadByte(Reg(SidRegister.FREQ1LO)), Is.EqualTo(0x00), "faded");
         }
 
         /// <summary>The chip maps a 32-byte window from its base address.</summary>
@@ -112,7 +142,7 @@ namespace RetroCore.Chips.MOS.Tests
             sid.WriteByte(Reg(SidRegister.VCREG1), (byte)(VoiceControlBits.SAW | VoiceControlBits.GATE));
 
             float peak = RunVoiceAndPeak(sid, 40000);
-            Assert.That(peak, Is.GreaterThan(0.0f), "gated voice should be audible");
+            Assert.That(peak, Is.GreaterThan(0.1f), "gated voice should be audible");
         }
 
         /// <summary>With master volume 0 the output is silent even when a voice is gated.</summary>
@@ -144,7 +174,60 @@ namespace RetroCore.Chips.MOS.Tests
             sid.WriteByte(Reg(SidRegister.VCREG1), (byte)VoiceControlBits.SAW); // waveform but no GATE
 
             float peak = RunVoiceAndPeak(sid, 20000);
-            Assert.That(peak, Is.EqualTo(0.0f));
+            Assert.That(peak, Is.LessThan(Silence));
+        }
+
+        /// <summary>
+        /// Changing the volume makes a sound with no voice playing, which is how programs play
+        /// samples through $D418. The level then fades in about 10 ms: 10 uF into 1 kOhm.
+        /// </summary>
+        [Test]
+        public void VolumeStep_IsHeardWithoutAVoice()
+        {
+            MOS6581 sid = new MOS6581(Base);
+            sid.Reset();
+            LetTheClickFade(sid);
+            CapturingMixer mixer = new CapturingMixer();
+            sid.RegisterWithSoundMixer(mixer);
+            sid.WriteByte(Reg(SidRegister.SIGVOL), 0x0F);
+            for (int i = 0; i < 20000; i++)
+            {
+                sid.Tick();
+            }
+
+            float start = mixer.Samples[1];     // sample 0 holds clocks from before the write
+            Assert.That(start, Is.GreaterThan(0.3f));
+            Assert.That(mixer.Samples[442] / start, Is.EqualTo(0.368f).Within(0.01f), "10 ms later");
+        }
+
+        /// <summary>Three full voices that start together with the volume stay inside the range of a sample.</summary>
+        [Test]
+        public void ThreeFullVoices_AndTheVolumeStep_AreNotCutOff()
+        {
+            MOS6581 sid = new MOS6581(Base);
+            sid.Reset();
+            for (int voice = 0; voice < 3; voice++)
+            {
+                uint first = Base + (uint)(voice * 7);
+                sid.WriteByte(first + 1, 0x20);
+                sid.WriteByte(first + 6, 0xF0);
+                sid.WriteByte(first + 4, (byte)(VoiceControlBits.SAW | VoiceControlBits.GATE));
+            }
+            LetTheClickFade(sid);
+            CapturingMixer mixer = new CapturingMixer();
+            sid.RegisterWithSoundMixer(mixer);
+            sid.WriteByte(Reg(SidRegister.SIGVOL), 0x0F);
+            for (int i = 0; i < 100000; i++)
+            {
+                sid.Tick();
+            }
+
+            float peak = 0f;
+            for (int i = 0; i < mixer.Samples.Count; i++)
+            {
+                peak = Math.Max(peak, Math.Abs(mixer.Samples[i]));
+            }
+            Assert.That(peak, Is.InRange(0.7f, 1f));
         }
 
         /// <summary>Each waveform selection produces audible output when gated.</summary>
@@ -165,7 +248,220 @@ namespace RetroCore.Chips.MOS.Tests
             sid.WriteByte(Reg(SidRegister.VCREG1), (byte)(waveform | VoiceControlBits.GATE));
 
             float peak = RunVoiceAndPeak(sid, 60000);
-            Assert.That(peak, Is.GreaterThan(0.0f), $"{waveform} should be audible");
+            Assert.That(peak, Is.GreaterThan(0.1f), $"{waveform} should be audible");
+        }
+
+        // ── One clock at a time, read back through $D41B and $D41C ──
+
+        // Runs voice 3 until $D41C shows a level, and returns the clocks that took.
+        private static int ClocksUntilLevel(MOS6581 sid, byte level, int limit)
+        {
+            for (int clocks = 1; clocks <= limit; clocks++)
+            {
+                sid.Tick();
+                if (sid.ReadByte(Reg(SidRegister.ENV3)) == level)
+                {
+                    return clocks;
+                }
+            }
+            Assert.Fail($"level {level} not reached in {limit} clocks");
+            return 0;
+        }
+
+        /// <summary>
+        /// $D41C shows the envelope of voice 3, which rises one step per rate period. The data
+        /// sheet's 2, 8 and 100 ms attack settings are 9, 32 and 392 clocks a step.
+        /// </summary>
+        [TestCase(0x00, 9)]
+        [TestCase(0x10, 32)]
+        [TestCase(0x80, 392)]
+        public void Envelope_Attack_TakesOnePeriodPerStep(int attackDecay, int period)
+        {
+            MOS6581 sid = new MOS6581(Base);
+            sid.WriteByte(Reg(SidRegister.ATDCY3), (byte)attackDecay);
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)VoiceControlBits.GATE);
+
+            ClocksUntilLevel(sid, 1, 2 * period + 10);
+            Assert.That(ClocksUntilLevel(sid, 255, 255 * period), Is.EqualTo(254 * period));
+        }
+
+        /// <summary>
+        /// The rate counter is never restarted: a period set below its value is met only after the
+        /// counter has run through all its 32767 values.
+        /// </summary>
+        [Test]
+        public void Envelope_ShorterRateThanTheCount_WaitsForTheCounterToWrap()
+        {
+            MOS6581 sid = new MOS6581(Base);
+            sid.WriteByte(Reg(SidRegister.ATDCY3), 0xF0);   // 31251 clocks a step
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)VoiceControlBits.GATE);
+            for (int i = 0; i < 1000; i++)
+            {
+                sid.Tick();
+            }
+            sid.WriteByte(Reg(SidRegister.ATDCY3), 0x00);   // 9 clocks a step
+
+            int clocks = ClocksUntilLevel(sid, 1, 40000);
+            Assert.That(clocks, Is.InRange(32767 - 1000, 32767 - 1000 + 20));
+        }
+
+        /// <summary>A sustain level raised while a note is held does not raise the envelope: it falls to zero.</summary>
+        [Test]
+        public void Envelope_SustainRaisedWhileHeld_FallsToZero()
+        {
+            MOS6581 sid = new MOS6581(Base);
+            sid.WriteByte(Reg(SidRegister.SUREL3), 0x40);
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)VoiceControlBits.GATE);
+            ClocksUntilLevel(sid, 0xFF, 5000);
+            ClocksUntilLevel(sid, 0x44, 20000);
+            sid.WriteByte(Reg(SidRegister.SUREL3), 0x80);
+            ClocksUntilLevel(sid, 0x00, 20000);
+        }
+
+        /// <summary>$D41B shows the top eight bits of voice 3's waveform.</summary>
+        [Test]
+        public void Oscillator3_Sawtooth_ShowsThePhase()
+        {
+            MOS6581 sid = new MOS6581(Base);
+            sid.WriteByte(Reg(SidRegister.FREQ3HI), 0x10);  // $1000 a clock: one step of $D41B in 16 clocks
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)VoiceControlBits.TEST);    // phase to zero
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)VoiceControlBits.SAW);
+            for (int clock = 1; clock <= 4096; clock++)
+            {
+                sid.Tick();
+                Assert.That(sid.ReadByte(Reg(SidRegister.OSC3)), Is.EqualTo((byte)(clock >> 4)), $"clock {clock}");
+            }
+        }
+
+        /// <summary>
+        /// Triangle and sawtooth together never raise the top bit on a 6581. Programs tell the two
+        /// models of the chip apart by it (detect-1-old of the C64 test collection).
+        /// </summary>
+        [Test]
+        public void Oscillator3_TriangleWithSawtooth_NeverRaisesTheTopBit()
+        {
+            MOS6581 sid = new MOS6581(Base);
+            sid.WriteByte(Reg(SidRegister.FREQ3HI), 0x02);
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)(VoiceControlBits.TRI | VoiceControlBits.SAW));
+            byte seen = 0;
+            for (int i = 0; i < 40000; i++)
+            {
+                sid.Tick();
+                seen |= sid.ReadByte(Reg(SidRegister.OSC3));
+            }
+            Assert.That(seen, Is.LessThan(0x80).And.GreaterThan(0));
+        }
+
+        /// <summary>The noise register moves on while another waveform is selected.</summary>
+        [Test]
+        public void Noise_RunsWhileNotSelected()
+        {
+            MOS6581 sid = new MOS6581(Base);
+            sid.WriteByte(Reg(SidRegister.FREQ3HI), 0x80);
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)VoiceControlBits.NOI);
+            sid.Tick();
+            byte first = sid.ReadByte(Reg(SidRegister.OSC3));
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)VoiceControlBits.SAW);
+            for (int i = 0; i < 32 * 40; i++)   // the noise register shifts every 32 clocks
+            {
+                sid.Tick();
+            }
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)VoiceControlBits.NOI);
+            Assert.That(sid.ReadByte(Reg(SidRegister.OSC3)), Is.Not.EqualTo(first));
+        }
+
+        /// <summary>
+        /// Noise joined with triangle wipes bits of the noise register, but only when triangle is
+        /// still selected as the test bit lets go. The values are those of real 6581 chips, from
+        /// the noise_writeback_check programs of the C64 test collection.
+        /// </summary>
+        [TestCase(VoiceControlBits.TRI, VoiceControlBits.TRI, 0x6C)]
+        [TestCase(VoiceControlBits.TRI, VoiceControlBits.SAW, 0xFE)]
+        [TestCase(VoiceControlBits.TRI, (VoiceControlBits)0, 0xFE)]
+        [TestCase(VoiceControlBits.PUL, VoiceControlBits.PUL, 0xFE)]
+        [TestCase(VoiceControlBits.PUL | VoiceControlBits.TRI, VoiceControlBits.PUL, 0xFC)]
+        [TestCase(VoiceControlBits.PUL | VoiceControlBits.SAW, VoiceControlBits.PUL, 0xFC)]
+        [TestCase(VoiceControlBits.PUL | VoiceControlBits.TRI | VoiceControlBits.SAW, VoiceControlBits.PUL, 0xFC)]
+        [TestCase(VoiceControlBits.PUL | VoiceControlBits.TRI, VoiceControlBits.PUL | VoiceControlBits.SAW, 0xFC)]
+        public void Noise_JoinedWaveforms_WipeTheNoiseRegister(VoiceControlBits before, VoiceControlBits after, int expected)
+        {
+            MOS6581 sid = new MOS6581(Base);
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)(VoiceControlBits.NOI | VoiceControlBits.TEST));
+            for (int i = 0; i < 100000; i++)    // the noise register fills with ones
+            {
+                sid.Tick();
+            }
+            byte[] steps =
+            {
+                (byte)(VoiceControlBits.NOI | VoiceControlBits.TEST | before),
+                (byte)(VoiceControlBits.NOI | after),
+                (byte)(VoiceControlBits.NOI | VoiceControlBits.TEST),
+                (byte)VoiceControlBits.NOI
+            };
+            for (int i = 0; i < steps.Length; i++)
+            {
+                sid.WriteByte(Reg(SidRegister.VCREG3), steps[i]);
+                for (int clock = 0; clock < 6; clock++)
+                {
+                    sid.Tick();
+                }
+            }
+            Assert.That(sid.ReadByte(Reg(SidRegister.OSC3)), Is.EqualTo((byte)expected));
+        }
+
+        /// <summary>
+        /// A sample is the mean over its clocks, so a pulse edge inside it gives a value between
+        /// the two levels. Without that, high tones fold back into the audible range.
+        /// </summary>
+        [Test]
+        public void Sample_WithAnEdgeInside_LiesBetweenTheTwoLevels()
+        {
+            MOS6581 sid = new MOS6581(Base);
+            CapturingMixer mixer = new CapturingMixer();
+            sid.RegisterWithSoundMixer(mixer);
+            sid.WriteByte(Reg(SidRegister.SIGVOL), 0x0F);
+            sid.WriteByte(Reg(SidRegister.FREQ1HI), 0xF0);
+            sid.WriteByte(Reg(SidRegister.PW1HI), 0x08);
+            sid.WriteByte(Reg(SidRegister.SUREL1), 0xF0);
+            sid.WriteByte(Reg(SidRegister.VCREG1), (byte)(VoiceControlBits.PUL | VoiceControlBits.GATE));
+            LetTheClickFade(sid);
+            mixer.Samples.Clear();
+            for (int i = 0; i < 40000; i++)
+            {
+                sid.Tick();
+            }
+
+            float high = 0f;
+            for (int i = 1000; i < mixer.Samples.Count; i++)
+            {
+                high = Math.Max(high, mixer.Samples[i]);
+            }
+            int between = 0;
+            for (int i = 1000; i < mixer.Samples.Count; i++)
+            {
+                if (Math.Abs(mixer.Samples[i]) < high * 0.9f)
+                {
+                    between++;
+                }
+            }
+            // An edge every 136.5 clocks and a sample every 22.3: about one sample in six holds one.
+            Assert.That(between, Is.GreaterThan((mixer.Samples.Count - 1000) / 10));
+        }
+
+        /// <summary>Bit 7 of the volume register silences voice 3, but not when it goes through the filter.</summary>
+        [TestCase(0x00, 0x8F, false)]
+        [TestCase(0x00, 0x0F, true)]
+        [TestCase(0x04, 0x9F, true)]
+        public void Voice3Off_SilencesOnlyTheDirectPath(int filter, int volume, bool heard)
+        {
+            MOS6581 sid = new MOS6581(Base);
+            sid.WriteByte(Reg(SidRegister.FCHI), 0x80);
+            sid.WriteByte(Reg(SidRegister.RESFILT), (byte)filter);
+            sid.WriteByte(Reg(SidRegister.SIGVOL), (byte)volume);
+            sid.WriteByte(Reg(SidRegister.FREQ3HI), 0x08);
+            sid.WriteByte(Reg(SidRegister.SUREL3), 0xF0);
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)(VoiceControlBits.SAW | VoiceControlBits.GATE));
+            Assert.That(RunVoiceAndPeak(sid, 40000) > Silence, Is.EqualTo(heard));
         }
 
         // ── Render (pull path) ──

@@ -15,7 +15,6 @@ using RetroCore.Abstractions.Storage;
 using RetroCore.CPU.Z80;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Console;
-using RetroCore.Machines.CpmZ80.Rom;
 using RetroCore.SystemBus;
 
 namespace RetroCore.Machines.CpmZ80
@@ -25,16 +24,21 @@ namespace RetroCore.Machines.CpmZ80
     /// Cpuville-compatible Z80 CP/M machine on the new NuGet stack.
     /// Built around <see cref="RetroCore.CPU.Z80.CpuZ80"/>, a
     /// canonical <see cref="RetroCore.SystemBus.SystemBus"/>
-    /// composed via <see cref="MachineBuilder"/>, and the real cpuville
-    /// monitor ROM + CP/M BIOS + DUMP.COM shipped as byte arrays in
-    /// <c>RetroCore.Machines.CpmZ80.Rom</c>.
+    /// composed via <see cref="MachineBuilder"/>. The package holds no bytes of
+    /// the cpuville programs: the monitor ROM, the CP/M BIOS, DUMP.COM, the CP/M
+    /// system and its loader are files in the machine's ROMs folder, found through
+    /// the ROM lookup (<see cref="RomManager"/>), one <c>[MachineRom]</c> slot each.
+    /// Only the monitor ROM is required. With no good monitor file the ROM region
+    /// is empty (all zero bytes) and the slot is reported missing in
+    /// <see cref="MachineBase.RomReport"/>, so the host shows which file to put
+    /// where instead of a running machine.
     ///
     /// <para><b>Memory map</b>:</para>
     /// <list type="bullet">
     ///   <item><description><c>0x0000</c>..<c>0xFFFF</c> — 64 KB flat RAM.</description></item>
     ///   <item><description><c>0x0000</c>..<c>0x07FF</c> — 2 KB monitor ROM installed as a toggleable overlay (enabled at reset; I/O write to port 0 enables, port 1 disables).</description></item>
-    ///   <item><description><c>0x0100</c> — DUMP.COM preloaded as a demonstration CP/M transient.</description></item>
-    ///   <item><description><c>0xFA00</c> — CP/M BIOS entry point loaded into RAM.</description></item>
+    ///   <item><description><c>0x0100</c> — DUMP.COM preloaded as a demonstration CP/M transient, when its file is in the ROMs folder.</description></item>
+    ///   <item><description><c>0xFA00</c> — CP/M BIOS entry point loaded into RAM, when its file is in the ROMs folder.</description></item>
     /// </list>
     ///
     /// <para><b>I/O map</b>:</para>
@@ -56,7 +60,7 @@ namespace RetroCore.Machines.CpmZ80
         CpuClockHz = 2_000_000,
         FolderName = "CpmZ80",
         WindowTitle = "Z80 CP/M Emulator",
-        Description = "Cpuville Z80 CP/M machine on the new NuGet stack — real CP/M monitor ROM, BIOS, and DUMP.COM.",
+        Description = "Cpuville Z80 CP/M machine on the new NuGet stack — runs the cpuville monitor ROM, CP/M BIOS and DUMP.COM from files in the machine's ROMs folder.",
         XFactor = 2,
         YFactor = 2,
         Id = "cpmz80",
@@ -64,12 +68,67 @@ namespace RetroCore.Machines.CpmZ80
         Family = "Z80",
         Vendor = "Cpuville",
         Tags = new[] { "z80", "cp/m", "hobbyist" })]
+    // Firmware home: the ROMs folder under this machine's folder in the user's data folder
+    // (<data folder>/Machines/CpmZ80/ROMs). The machine holds no bytes of the cpuville programs:
+    // every one it uses is a file in this folder, looked up by RomManager.Resolve (in
+    // BuildComponents).
+    [MediaDirectory(MachineMediaType.Firmware, "ROMs", "Cpuville Z80 programs: the monitor ROM (monitor-v8-rom.bin), the CP/M BIOS (z80_cbios.bin), DUMP.COM (dump.com), the CP/M 2.2 system (cpm22.sys) and its boot loader (cpm_loader.bin).")]
+    // The monitor ROM is REQUIRED: it is what the Z80 runs from reset. With no good file the ROM
+    // region is empty (all zero bytes), the slot is reported missing in the ROM report, and the host
+    // tells the user which file to put where. There is no built-in monitor to run in its place.
+    [MachineRom(MonitorSlot, Required = true,
+        Description = "Cpuville ROM monitor, version 8, ROM build (2026 bytes): mapped at 0x0000 from reset, the program the Z80 starts in.",
+        Files = new[] { "monitor-v8-rom.bin" },
+        Sizes = new[] { 2026 },
+        Md5 = new[] { "145d50384625a99cfc2c2e3255dcf940" })]
+    // The other four are NOT required: the machine starts in the monitor without them. Each is
+    // reported missing in the ROM report when its file is not there, and the thing that needs it
+    // is then not done: nothing is written to RAM for a missing BIOS or DUMP.COM, and
+    // --install-cpm stops with an error that names the missing file (CpmBootDisk.BuildDisk0).
+    [MachineRom(BiosSlot, Required = false,
+        Description = "Cpuville CP/M BIOS (z80_cbios, 1138 bytes): written to RAM at 0xFA00 when the machine is built, where the cpuville format and putsys tools call it. Without it nothing is written there.",
+        Files = new[] { "z80_cbios.bin" },
+        Sizes = new[] { 1138 },
+        Md5 = new[] { "6882a39307963ac7c389c62f5a9d9209" })]
+    [MachineRom(DumpSlot, Required = false,
+        Description = "CP/M DUMP.COM (512 bytes): written to RAM at 0x0100 when the machine is built, as a program for the monitor to look at with no disk mounted. Without it nothing is written there.",
+        Files = new[] { "dump.com" },
+        Sizes = new[] { 512 },
+        Md5 = new[] { "b2691187dd5d19e71193a0d9f690b018" })]
+    [MachineRom(CpmSystemSlot, Required = false,
+        Description = "CP/M 2.2 system image for the cpuville board (cpm22.sys, 5683 bytes): written to the system tracks of drive 0 by --install-cpm. Without it --install-cpm stops with an error.",
+        Files = new[] { "cpm22.sys" },
+        Sizes = new[] { 5683 },
+        Md5 = new[] { "064b6eabef000aeb3b29bef023b0f696" })]
+    [MachineRom(CpmLoaderSlot, Required = false,
+        Description = "Cpuville CP/M boot loader (cpm_loader, 136 bytes): written to the first sector of drive 0 by --install-cpm; the monitor's cpm command reads and runs it. Without it --install-cpm stops with an error.",
+        Files = new[] { "cpm_loader.bin" },
+        Sizes = new[] { 136 },
+        Md5 = new[] { "f6f05a3f46ea0eddfa768653106c5a99" })]
     [RetroCore.Abstractions.Machines.MachineOption(Tab = RetroCore.Abstractions.Machines.MachineOptionTab.Ports, Name = "console", Default = RetroCore.Machines.Base.Console.SerialConnectionSetting.Terminal, RequiresReset = false,
         Values = RetroCore.Machines.Base.Console.SerialConnectionSetting.TerminalOrSharedValues, ValueLabels = RetroCore.Machines.Base.Console.SerialConnectionSetting.TerminalOrSharedLabels,
         ValueDescriptions = RetroCore.Machines.Base.Console.SerialConnectionSetting.TerminalOrSharedDescriptions,
         Description = "What the console serial port is connected to: " + RetroCore.Machines.Base.Console.SerialConnectionSetting.TerminalOrSharedHelp + ". In an .ini script: machine.start ID --args \"--console=shared\".")]
     public sealed class CpmZ80Machine : MachineBase, IConfigurableMachine, IConsoleHost
     {
+        /// <summary>ROM slot of the cpuville ROM monitor (<c>monitor-v8-rom.bin</c>); required.</summary>
+        public const string MonitorSlot = "monitor";
+
+        /// <summary>ROM slot of the CP/M BIOS (<c>z80_cbios.bin</c>), written to RAM at 0xFA00.</summary>
+        public const string BiosSlot = "bios";
+
+        /// <summary>ROM slot of DUMP.COM (<c>dump.com</c>), written to RAM at 0x0100.</summary>
+        public const string DumpSlot = "dump";
+
+        /// <summary>ROM slot of the CP/M 2.2 system image (<c>cpm22.sys</c>), used by <c>--install-cpm</c>.</summary>
+        public const string CpmSystemSlot = "cpm-system";
+
+        /// <summary>ROM slot of the CP/M boot loader (<c>cpm_loader.bin</c>), used by <c>--install-cpm</c>.</summary>
+        public const string CpmLoaderSlot = "cpm-loader";
+
+        /// <summary>Size of the monitor ROM region at 0x0000..0x07FF, in bytes.</summary>
+        private const int MonitorRegionBytes = 0x0800;
+
         // The console port's connection setting (--console=terminal|shared).
         private readonly RetroCore.Machines.Base.Console.TerminalPortConnections _portConnections;
 
@@ -104,14 +163,17 @@ namespace RetroCore.Machines.CpmZ80
 
         /// <summary>Construct the machine with its default memory map. The host subscribes to <see cref="PrimaryConsole"/> for output, and pushes input via <see cref="IMachineConsole.TryWriteByte"/>.</summary>
         public CpmZ80Machine()
-            : this(BuildBus())
+            : this(BuildComponents())
         {
         }
 
-        private CpmZ80Machine(SystemBus.SystemBus bus)
-            : base(bus, new CpuZ80(bus))
+        private CpmZ80Machine((SystemBus.SystemBus bus, RomSlotResult[] romReport) components)
+            : base(components.bus, new CpuZ80(components.bus))
         {
-            _bus = bus;
+            _bus = components.bus;
+            // The per-slot result of the ROM lookup: the host reads it to tell the user which
+            // file is missing or wrong, and does not start a machine whose monitor ROM is missing.
+            SetRomReport(components.romReport);
             _cpu = (CpuZ80)Cpu;
             _disk = new CpmDiskController();
             _consolePort = new MachineConsole("console", ConsoleKind.Serial);
@@ -125,7 +187,7 @@ namespace RetroCore.Machines.CpmZ80
             AddController("disk0", _disk);
 
             InstallPeripherals();
-            LoadBootImages();
+            LoadBootImages(components.romReport);
             Reset();
         }
 
@@ -185,7 +247,7 @@ namespace RetroCore.Machines.CpmZ80
         /// <list type="bullet">
         ///   <item><description><c>--dir PATH</c> — base directory for subsequent <c>--disk</c> paths.</description></item>
         ///   <item><description><c>--disk N=file</c> — mount <c>file</c> as drive <c>N</c> (0..3) in read-write mode. Non-absolute paths resolve against the most recent <c>--dir</c>.</description></item>
-        ///   <item><description><c>--install-cpm</c> — if drive 0 is blank on mount, populate it with a fresh bootable cpuville CP/M disk built from the embedded ROM data. Persisted to the underlying file so subsequent boots skip the install step.</description></item>
+        ///   <item><description><c>--install-cpm</c> — if drive 0 is blank on mount, populate it with a fresh bootable cpuville CP/M disk built from the CP/M system and boot loader files in the machine's ROMs folder (see <see cref="CpmBootDisk.BuildDisk0()"/>; an error that names the file when one is missing). Persisted to the underlying file so subsequent boots skip the install step.</description></item>
         /// </list>
         /// </summary>
         public void ConfigureFromArgs(string[] args)
@@ -255,15 +317,86 @@ namespace RetroCore.Machines.CpmZ80
 
         // ── Bus composition ────────────────────────────────────────────────
 
-        private static SystemBus.SystemBus BuildBus()
+        private static (SystemBus.SystemBus bus, RomSlotResult[] romReport) BuildComponents()
         {
+            // Look the five slots up once. Each is the file in the per-machine ROMs folder
+            // (<data folder>/Machines/CpmZ80/ROMs) or a RomManager override. There are no bytes of
+            // these programs in the code.
+            RomSlotResult[] roms = ResolveRoms();
+
+            // The monitor: the file's bytes as they are (the version 8 ROM build is 2026 bytes in
+            // a 2 KB region). With no good file the region is empty (all zero bytes) and the slot
+            // is reported missing; there is deliberately NO built-in monitor to fall back to.
+            byte[] monitor = SlotBytes(roms, MonitorSlot) ?? new byte[MonitorRegionBytes];
+
             // 64KB flat RAM plus a toggleable 2KB monitor ROM overlay at 0x0000.
-            return new MachineBuilder()
+            SystemBus.SystemBus bus = new MachineBuilder()
                 .WithCpuType(CpuArchitecture.Z80)
                 .Memory()
                     .Ram(0x0000, 0xFFFF, "RAM")
-                    .ROM(0x0000, 0x07FF, "Monitor").LoadArrayAsOverlay(CpmMonitor.monitor_v8_rom, enabledAtBoot: true)
+                    .ROM(0x0000, 0x07FF, "Monitor").LoadArrayAsOverlay(monitor, enabledAtBoot: true)
                 .Build();
+            return (bus, roms);
+        }
+
+        /// <summary>
+        /// Runs the ROM lookup for the machine and gives the report the constructor records.
+        /// </summary>
+        /// <remarks>
+        /// One thing is done on top of the plain lookup: a monitor picked by an override that is
+        /// larger than the 2 KB ROM region is reported as a size mismatch, because the lookup
+        /// takes an override as it is and the region cannot hold it. A file found by name was
+        /// already checked against the slot's size and MD5.
+        /// </remarks>
+        /// <returns>
+        /// One result per declared slot, in the order the slots are declared.
+        /// </returns>
+        private static RomSlotResult[] ResolveRoms()
+        {
+            IReadOnlyList<RomSlotResult> resolved = RomManager.Resolve(typeof(CpmZ80Machine));
+            RomSlotResult[] report = new RomSlotResult[resolved.Count];
+            for (int i = 0; i < resolved.Count; i++)
+            {
+                RomSlotResult result = resolved[i];
+                if (result.IsSatisfied
+                    && string.Equals(result.Slot, MonitorSlot, StringComparison.OrdinalIgnoreCase)
+                    && result.Data.Length > MonitorRegionBytes)
+                {
+                    result = new RomSlotResult(result.Slot, RomSlotState.SizeMismatch, result.Required, result.Description,
+                        result.ResolvedPath, Array.Empty<byte>(), result.Md5,
+                        Path.GetFileName(result.ResolvedPath) + " is " + result.Data.Length
+                            + " bytes; the monitor ROM region is " + MonitorRegionBytes + " bytes");
+                }
+                report[i] = result;
+            }
+            return report;
+        }
+
+        /// <summary>
+        /// Gives the bytes of one slot from the ROM report, or <see langword="null"/> when the
+        /// slot has no good file. There is no built-in copy to give in its place.
+        /// </summary>
+        /// <param name="report">
+        /// The report from <see cref="ResolveRoms"/>.
+        /// </param>
+        /// <param name="slot">
+        /// The slot name (<see cref="MonitorSlot"/>, <see cref="BiosSlot"/>, <see cref="DumpSlot"/>,
+        /// <see cref="CpmSystemSlot"/> or <see cref="CpmLoaderSlot"/>).
+        /// </param>
+        /// <returns>
+        /// The file's bytes, or <see langword="null"/>.
+        /// </returns>
+        private static byte[]? SlotBytes(RomSlotResult[] report, string slot)
+        {
+            for (int i = 0; i < report.Length; i++)
+            {
+                RomSlotResult r = report[i];
+                if (string.Equals(r.Slot, slot, StringComparison.OrdinalIgnoreCase) && r.IsSatisfied)
+                {
+                    return r.Data;
+                }
+            }
+            return null;
         }
 
         private void InstallPeripherals()
@@ -299,12 +432,17 @@ namespace RetroCore.Machines.CpmZ80
             _bus.AttachIODevice(disk);
         }
 
-        private void LoadBootImages()
+        private void LoadBootImages(RomSlotResult[] romReport)
         {
             // Preload a couple of known-good CP/M artefacts directly into RAM so the ROM monitor has
             // something to look at without requiring a mounted disk on first boot.
-            LoadIntoRam(0x0100, CpmCommands.dump_com);
-            LoadIntoRam(0xFA00, CpmBios.z80_cbios);
+            // Both come from the ROMs folder and neither is required: when a file is not there
+            // nothing is written to that part of RAM, and the slot is reported missing in the ROM
+            // report (RomManager logs it as a warning).
+            byte[]? dump = SlotBytes(romReport, DumpSlot);
+            if (dump != null) LoadIntoRam(0x0100, dump);
+            byte[]? bios = SlotBytes(romReport, BiosSlot);
+            if (bios != null) LoadIntoRam(0xFA00, bios);
         }
 
         private void LoadIntoRam(ushort startAddress, byte[] data)

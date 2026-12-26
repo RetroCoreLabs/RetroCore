@@ -267,6 +267,82 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(ntsc.Capabilities.RefreshRate, Is.EqualTo(59.83).Within(0.01));
         }
 
+        // -- Sprite position --
+
+        /// <summary>
+        /// A solid sprite covers exactly its 24 pixels (48 when X-expanded), starting at its X
+        /// coordinate: X = 24 is the first pixel of the 40-column window ("vic-ii.txt" 3.6.3, the
+        /// "X coo." and "Graph." lines), and "vic-ii.txt" 3.8.1 rule 6 starts the shift register
+        /// when the beam reaches the sprite's X.
+        /// </summary>
+        /// <param name="x">Sprite X register value.</param>
+        /// <param name="expanded">True to set the sprite's bit in $D01D.</param>
+        /// <param name="multicolour">True to set the sprite's bit in $D01C.</param>
+        [TestCase(0x50, false, false)]
+        [TestCase(0x54, false, false)]
+        [TestCase(0x57, false, false)]
+        [TestCase(0x50, true, false)]
+        [TestCase(0x53, true, false)]
+        [TestCase(0x50, false, true)]
+        [TestCase(0x55, true, true)]
+        public void Sprite_SolidData_CoversItsFullWidthFromX(int x, bool expanded, bool multicolour)
+        {
+            const byte SpriteColour = 2;
+            const byte SpriteY = 100;
+            MOS6569 vic = new MOS6569(Base);
+            vic.Reset();
+            // Everything the video matrix and character fetches read is 0 (background); the sprite
+            // pointer is $0D, so its data is at $0340-$037E, all bits set.
+            vic.SetMemoryFetcher(addr => (ushort)(addr == 0x07F8 ? 0x0D : (addr >= 0x0340 && addr < 0x0380 ? 0xFF : 0)));
+            vic.Write(Reg(VReg.SCROLY_ctrl_1), 0x1B);
+            vic.Write(Reg(VReg.SCROLX_ctrl_2), 0x08);
+            vic.Write(Reg(VReg.VMCSB_mem_ptrs), 0x14);
+            vic.Write(Reg(VReg.SP0X), (byte)x);
+            vic.Write(Reg(VReg.SP0Y), SpriteY);
+            vic.Write(Reg(VReg.SP0COL), SpriteColour);
+            vic.Write(Reg(VReg.SPMC1), SpriteColour);
+            vic.Write(Reg(VReg.XXPAND_mxe), (byte)(expanded ? 1 : 0));
+            vic.Write(Reg(VReg.SPMC_mmc), (byte)(multicolour ? 1 : 0));
+            vic.Write(Reg(VReg.SPENA_me), 1);
+            RunOneFrame(vic);
+            RunOneFrame(vic);
+
+            uint[]? picture = vic.GetDisplayBuffer();
+            Assert.That(picture, Is.Not.Null);
+            int width = VicTiming.Pal().VisibleW;
+            int height = VicTiming.Pal().VisibleH;
+            uint colour = VicPalette.Colors[SpriteColour];
+
+            // Pixel 32 of a row is the first pixel of the 40-column window, which is sprite X 24.
+            int expectedFirst = x - 24 + 32;
+            int expectedWidth = expanded ? 48 : 24;
+            int spriteRows = 0;
+            for (int row = 0; row < height; row++)
+            {
+                int first = -1;
+                int last = -1;
+                int count = 0;
+                for (int col = 0; col < width; col++)
+                {
+                    if (picture![(row * width) + col] == colour)
+                    {
+                        first = first < 0 ? col : first;
+                        last = col;
+                        count++;
+                    }
+                }
+                if (count == 0)
+                {
+                    continue;
+                }
+                spriteRows++;
+                Assert.That(first, Is.EqualTo(expectedFirst), "first sprite pixel in row " + row);
+                Assert.That(count, Is.EqualTo(expectedWidth), "sprite pixels in row " + row);
+                Assert.That(last, Is.EqualTo(expectedFirst + expectedWidth - 1), "last sprite pixel in row " + row);
+            }
+            Assert.That(spriteRows, Is.EqualTo(21), "a sprite is 21 lines high");
+        }
+
         // ── Raster IRQ output ──
 
         /// <summary>A crossed, enabled raster compare asserts the IRQ output + event.</summary>

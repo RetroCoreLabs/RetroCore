@@ -344,6 +344,8 @@ namespace RetroCore.Machines.TDV2200.Tests
                 Directory.Delete(folder, true);
             }
             Directory.CreateDirectory(folder);
+            // No firmware bytes in the package: fail with the standard text when a ROM file is not installed.
+            RetroCore.Testing.TestRoms.Require(typeof(TDV2200Machine));
             TDV2200Machine first = new TDV2200Machine();
             first.NvramDirectoryOverride = folder;
             first.Cpu.ClockSpeed = 0;
@@ -400,6 +402,8 @@ namespace RetroCore.Machines.TDV2200.Tests
             string[] files = Directory.GetFiles(folder);
             Assert.That(files.Length, Is.GreaterThan(0), "the set-up memory file was written");
 
+            // No firmware bytes in the package: fail with the standard text when a ROM file is not installed.
+            RetroCore.Testing.TestRoms.Require(typeof(TDV2200Machine));
             TDV2200Machine second = new TDV2200Machine();
             second.NvramDirectoryOverride = folder;
             Assert.That(second.LoadNonVolatileMemory(), Is.GreaterThan(0), "loaded from the file");
@@ -481,6 +485,8 @@ namespace RetroCore.Machines.TDV2200.Tests
 
         private static TDV2200Machine NewMachine()
         {
+            // No firmware bytes in the package: fail with the standard text when a ROM file is not installed.
+            RetroCore.Testing.TestRoms.Require(typeof(TDV2200Machine));
             TDV2200Machine machine = new TDV2200Machine();
             machine.NvramDirectoryOverride = s_nvramScratch;
             machine.Cpu.ClockSpeed = 0;

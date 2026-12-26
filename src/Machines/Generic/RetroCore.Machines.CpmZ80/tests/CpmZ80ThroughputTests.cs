@@ -41,6 +41,17 @@ namespace RetroCore.Machines.CpmZ80.Tests
         /// </remarks>
         private const long MinInstructionsPerSecond = 200_000;
 
+        /// <summary>
+        /// The machine holds no ROM bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when the monitor ROM file is
+        /// not installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(CpmZ80Machine));
+        }
+
         [Test]
         public void TheGuestIsNotThrottledByItsOwnConsolePolling()
         {

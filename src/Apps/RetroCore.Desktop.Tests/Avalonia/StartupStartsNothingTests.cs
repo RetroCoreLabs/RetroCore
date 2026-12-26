@@ -91,7 +91,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
         [AvaloniaTest]
         public void LaunchWithAMachine_StartsThatMachine()
         {
-            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreStartup");
+            // The terminal must run its firmware here, so the root gets its ROM files.
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.CreateWithRoms("RetroCoreStartup", typeof(RetroCore.Machines.TDV2215.TDV2215Machine));
             MainWindow window = new MainWindow(TerminalId);
             try
             {
@@ -154,7 +155,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
         [AvaloniaTest]
         public void SwitchFromARunningMachine_SavedDiskIsInBeforeTheFirstInstruction()
         {
-            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreStartup");
+            // The terminal must run its firmware here, so the root gets its ROM files.
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.CreateWithRoms("RetroCoreStartup", typeof(RetroCore.Machines.TDV2215.TDV2215Machine));
             MainWindow window = new MainWindow((string?)null);
             RunGateProbe? probe = null;
             try

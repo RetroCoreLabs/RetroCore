@@ -18,7 +18,6 @@
     <!-- Avalonia XAML + nullable can surface benign warnings; do not fail the app build on them. -->
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <IncludeSourceLink>false</IncludeSourceLink>
     <!-- Fast framebuffer blit copies pixels through a pinned pointer. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>

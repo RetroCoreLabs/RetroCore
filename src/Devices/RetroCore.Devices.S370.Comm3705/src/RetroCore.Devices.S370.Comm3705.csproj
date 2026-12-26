@@ -5,7 +5,6 @@
     <Description>IBM 3705 communications controller as an I/O device of the RetroCore IBM System/370 machines: storage, panel, load from a read-only storage file, and the type 2 channel adapter. Written from IBM's manuals.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;ibm;mainframe;system370;3705;communications-controller;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Devices.S370.Comm3705</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

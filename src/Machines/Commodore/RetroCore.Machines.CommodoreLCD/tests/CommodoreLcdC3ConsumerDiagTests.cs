@@ -33,6 +33,17 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
     public class CommodoreLcdC3ConsumerDiagTests
     {
         /// <summary>
+        /// The machine holds no ROM bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when a required ROM file is
+        /// not installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(CommodoreLcdMachine));
+        }
+
+        /// <summary>
         /// Reports every ROM site that touches the wait flags.
         /// </summary>
         [Test]
@@ -45,10 +56,10 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
 
             // The four ROM sockets, low to high, exactly as the MMU assembles them.
             byte[] rom = CommodoreLcdMmu.AssembleRom(
-                CommodoreLcdRoms.SpreadsheetU105,
-                CommodoreLcdRoms.WordProcessorU104,
-                CommodoreLcdRoms.ApplicationsU103,
-                CommodoreLcdRoms.KernalU102);
+                CommodoreLcdTestRoms.SpreadsheetU105,
+                CommodoreLcdTestRoms.WordProcessorU104,
+                CommodoreLcdTestRoms.ApplicationsU103,
+                CommodoreLcdTestRoms.KernalU102);
             StringBuilder report = new StringBuilder();
             report.Append(Environment.NewLine)
                   .Append("ROM is ").Append(rom.Length).Append(" bytes").Append(Environment.NewLine);

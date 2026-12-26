@@ -5,7 +5,6 @@
     <Description>SD memory card in SPI mode for the RetroCore ecosystem. An SDHC card that answers the SPI-mode command set (CMD0, CMD8, ACMD41, CMD58, CMD9/10, CMD17/18/12, CMD24/25, CMD13, CMD16, CMD59) on an SpiBus, with real CRC7 and CRC16, and backs its 512-byte blocks through the StorageManager block callbacks (IStorageCallbackReceiver).</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;sd;sdhc;sdcard;spi;storage;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Devices.SD</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

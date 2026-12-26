@@ -33,6 +33,27 @@ namespace RetroCore.Machines.TDV2200.Tests
     {
         private const int BootInstructions = 21_000_000;
 
+        /// <summary>
+        /// The folder of the recorded NOTIS-BG sessions under <c>TestData</c> in the data folder
+        /// (<c>&lt;data folder&gt;/TestData/NotisBg</c>).
+        /// </summary>
+        /// <remarks>
+        /// The recordings (<c>bg-*.hex.txt</c>) are RetroTerm byte logs of what Norsk Data's
+        /// NOTIS-BG sent to its terminal: NOTIS-BG C04 byte logs (NDInsight
+        /// Installation/Software/ND-210793/captures/2026-12-05), and one of NOTIS-BG B04 recorded
+        /// 2026-12-14. What NOTIS-BG sent is Norsk Data's output, so the files are not kept in the
+        /// source code. A test that needs one fails, naming the folder and the file, when it is
+        /// not installed.
+        /// </remarks>
+        private const string NotisBgArea = "NotisBg";
+
+        /// <summary>
+        /// The folder the replay test writes the host bytes of each chart to (<c>name.bin</c>):
+        /// <c>retrocore-notis-bg</c> in the system's temporary folder. Those bytes are NOTIS-BG's
+        /// own output, so they are not written into the source tree, where they were kept before.
+        /// </summary>
+        private static readonly string s_hostBytesFolder = Path.Combine(Path.GetTempPath(), "retrocore-notis-bg");
+
         private static readonly string s_nvramScratch =
             Path.Combine(Path.GetTempPath(), "RetroCore.TDV2200.GraphicsLinkTests", Guid.NewGuid().ToString("N"));
 
@@ -239,7 +260,7 @@ namespace RetroCore.Machines.TDV2200.Tests
         [Explicit("Minutes of machine time: about 18 KB at 9600 baud through both firmwares.")]
         public void NotisBgLineChart_AfterOldText_PictureShowsOnlyTheScreenRam()
         {
-            byte[] host = HostBytesUntil(Path.Combine(TestContext.CurrentContext.TestDirectory, "data", "bg-ex05-ex06.hex.txt"),
+            byte[] host = HostBytesUntil(RetroCore.Testing.TestDataFiles.Require(NotisBgArea, "bg-ex05-ex06.hex.txt"),
                 "[20:15:17.102]");
             TDV2200Machine machine = BootedOnline(out IMachineConsole line);
             for (int n = 0; n < 30; n++)
@@ -307,7 +328,7 @@ namespace RetroCore.Machines.TDV2200.Tests
         [Explicit("Minutes of machine time: about 18 KB at 9600 baud through both firmwares.")]
         public void NotisBgLineChart_Replayed_DrawsTheChart()
         {
-            byte[] host = HostBytesUntil(Path.Combine(TestContext.CurrentContext.TestDirectory, "data", "bg-ex05-ex06.hex.txt"),
+            byte[] host = HostBytesUntil(RetroCore.Testing.TestDataFiles.Require(NotisBgArea, "bg-ex05-ex06.hex.txt"),
                 "[20:15:17.102]");
             TestContext.Out.WriteLine("host bytes replayed: " + host.Length);
             TDV2200Machine machine = BootedOnline(out IMachineConsole line);
@@ -343,12 +364,14 @@ namespace RetroCore.Machines.TDV2200.Tests
         /// <summary>
         /// The three NOTIS-BG example charts (EX01/02 bar chart, EX03/04 pie chart, EX05/06 line
         /// chart), recorded on D102 on 2026-12-05, replayed through both firmwares. Each stream ends
-        /// at the operator's first CR after the chart was drawn. Writes, per chart, the host bytes
-        /// (name.bin) and the combined picture (name.png) to screenshots/notis-bg, as reference
-        /// data for other TDV 2200 graphics implementations.
+        /// at the operator's first CR after the chart was drawn. Writes, per chart, the combined
+        /// picture (name.png) to screenshots/notis-bg and the host bytes (name.bin) to
+        /// <see cref="s_hostBytesFolder"/>, as reference data for other TDV 2200 graphics
+        /// implementations. The host bytes are NOTIS-BG's own output and are not kept in the
+        /// source tree.
         /// </summary>
         /// <param name="log">
-        /// The capture file in tests/data.
+        /// The capture file in the data folder (<see cref="NotisBgArea"/>).
         /// </param>
         /// <param name="stopAt">
         /// Time stamp of the first line not replayed.
@@ -365,7 +388,7 @@ namespace RetroCore.Machines.TDV2200.Tests
         [Explicit("Minutes of machine time per chart through both firmwares; writes reference files.")]
         public void NotisBgExampleChart_Replayed_WritesStreamAndPicture(string log, string stopAt, string name)
         {
-            byte[] host = HostBytesUntil(Path.Combine(TestContext.CurrentContext.TestDirectory, "data", log), stopAt);
+            byte[] host = HostBytesUntil(RetroCore.Testing.TestDataFiles.Require(NotisBgArea, log), stopAt);
             TDV2200Machine machine = BootedOnline(out IMachineConsole line);
             for (int i = 0; i < host.Length; i++)
             {
@@ -376,7 +399,10 @@ namespace RetroCore.Machines.TDV2200.Tests
 
             string folder = Path.Combine(PackageFolder(), "screenshots", "notis-bg");
             Directory.CreateDirectory(folder);
-            File.WriteAllBytes(Path.Combine(folder, name + ".bin"), host);
+            Directory.CreateDirectory(s_hostBytesFolder);
+            string bin = Path.Combine(s_hostBytesFolder, name + ".bin");
+            File.WriteAllBytes(bin, host);
+            TestContext.Out.WriteLine(name + ": host bytes written to " + bin);
             string png = Path.Combine(folder, name + ".png");
             RetroCore.Desktop.Tests.ScreenPng.Write(png, machine.CombinedDisplay.GetDisplayBuffer()!,
                 Tdv2200CombinedDisplay.PixelWidth, Tdv2200CombinedDisplay.PixelHeight);
@@ -434,7 +460,7 @@ namespace RetroCore.Machines.TDV2200.Tests
         /// The light pen with scaling ON (ESC "5;0h, Tektronix units; the scaling-off case is the test
         /// above): a click is reported, the report is sent back as a point, and the point must light the
         /// dot that was clicked. NOTIS-BG itself sends ESC "5;1h (scaling off) before a chart and
-        /// ESC "5;0h after it (every bg-*.hex.txt capture in tests/data). Written 2026-12-10 when lines
+        /// ESC "5;0h after it (every bg-*.hex.txt capture; they are in the data folder, TestData/NotisBg). Written 2026-12-10 when lines
         /// between clicks landed in the wrong place; that was in RetroTerm's Tektronix replies, not here.
         /// </summary>
         [TestCase(200, 100)]
@@ -499,7 +525,7 @@ namespace RetroCore.Machines.TDV2200.Tests
         [Explicit("Timing measurement; run in Release.")]
         public void NotisBgLineChart_Replayed_Speed()
         {
-            byte[] host = HostBytesUntil(Path.Combine(TestContext.CurrentContext.TestDirectory, "data", "bg-ex05-ex06.hex.txt"),
+            byte[] host = HostBytesUntil(RetroCore.Testing.TestDataFiles.Require(NotisBgArea, "bg-ex05-ex06.hex.txt"),
                 "[20:15:17.102]");
             TDV2200Machine machine = BootedOnline(out IMachineConsole line);
             long startCycles = machine.Cpu.TotalCycles;
@@ -533,6 +559,8 @@ namespace RetroCore.Machines.TDV2200.Tests
         [Test]
         public void GraphicsNone_ClearsTheSetupByte_AndTheBoardStaysStill()
         {
+            // No firmware bytes in the package: fail with the standard text when a ROM file is not installed.
+            RetroCore.Testing.TestRoms.Require(typeof(TDV2200Machine));
             TDV2200Machine machine = new TDV2200Machine();
             machine.NvramDirectoryOverride = s_nvramScratch;
             machine.Cpu.ClockSpeed = 0;
@@ -586,7 +614,7 @@ namespace RetroCore.Machines.TDV2200.Tests
         [Explicit("Two full chart replays through both firmwares.")]
         public void NotisBgChartAt19200Baud_WithXonXoff_DrawsTheSamePicture(int factor, bool hostObeysXoff)
         {
-            byte[] host = HostBytesUntil(Path.Combine(TestContext.CurrentContext.TestDirectory, "data", "bg-ex01-ex02-gifrun.hex.txt"), "[20:16:46.633]");
+            byte[] host = HostBytesUntil(RetroCore.Testing.TestDataFiles.Require(NotisBgArea, "bg-ex01-ex02-gifrun.hex.txt"), "[20:16:46.633]");
 
             TDV2200Machine slow = BootedOnline(out IMachineConsole slowLine);
             for (int i = 0; i < host.Length; i++)
@@ -750,6 +778,8 @@ namespace RetroCore.Machines.TDV2200.Tests
 
         private static TDV2200Machine BootedOnline(out IMachineConsole line, int cpuSpeedFactor)
         {
+            // No firmware bytes in the package: fail with the standard text when a ROM file is not installed.
+            RetroCore.Testing.TestRoms.Require(typeof(TDV2200Machine));
             TDV2200Machine machine = new TDV2200Machine();
             machine.CpuSpeedFactor = cpuSpeedFactor;
             machine.NvramDirectoryOverride = s_nvramScratch;

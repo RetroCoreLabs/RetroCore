@@ -12,9 +12,12 @@ using System.Text;
 using RetroCore.Abstractions.Printing;
 using NUnit.Framework;
 
-// The files in TestData named win311-* are what Windows 3.11's own printer drivers sent to LPT1
+// The files named win311-* are what Windows 3.11's own printer drivers sent to LPT1
 // of our PC/AT (machine pcat486-cs4031), kept byte for byte by the parallel printer card's
-// raw-file output. They are our own output. The run that made them is the [Explicit] test
+// raw-file output. They came out of our own run, but the bytes were made by Microsoft's printer
+// drivers and hold Windows' own picture and fonts, so they are not kept in the source code: the
+// tests read them from <data folder>/TestData/Win311Printer and fail when one is not there.
+// The run that made them is the [Explicit] test
 // PcAtWin311PrintCaptureTests in the PC/AT package: Windows 3.11 installs the HP LaserJet
 // Series II (HPPCL.DRV) and Epson FX-80 (EPSON9.DRV) drivers from its disk 6, and prints from
 // Write and Paintbrush.
@@ -37,6 +40,12 @@ namespace RetroCore.Abstractions.Tests
 
         private const double Dot = 0.24;
         private const double Tolerance = 1e-6;
+
+        /// <summary>
+        /// The folder of the captured Windows 3.11 print jobs under <c>TestData</c> in the data
+        /// folder (<c>&lt;data folder&gt;/TestData/Win311Printer</c>).
+        /// </summary>
+        private const string Win311PrinterArea = "Win311Printer";
 
         // ── HP LaserJet Series II (HPPCL.DRV) ──
 
@@ -346,10 +355,11 @@ namespace RetroCore.Abstractions.Tests
             return text.ToString();
         }
 
-        // The bytes of a captured job in TestData.
+        // The bytes of a captured job, read from <data folder>/TestData/Win311Printer. A job that is
+        // not installed there fails the test with a text that names the folder and the file.
         private static byte[] Capture(string name)
         {
-            return File.ReadAllBytes(Path.Combine(TestContext.CurrentContext.TestDirectory, "TestData", name));
+            return RetroCore.Testing.TestDataFiles.Bytes(Win311PrinterArea, name);
         }
 
         // How many times part occurs in text.

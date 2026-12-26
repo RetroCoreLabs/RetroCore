@@ -33,9 +33,10 @@
 
 .PARAMETER Destination
     The file to write. Default: the shared PC card ROM folder named above. The machines folder is
-    the one the emulator uses: RetroCore\Machines in your Documents folder on Windows and macOS
-    (Library/Application Support/RetroCore on macOS), $XDG_DATA_HOME/retrocore on Linux, unless
-    the pointer file RetroCore/data-root.json in your user folder names another data root.
+    the one the emulator uses, Machines in the RetroCore data folder. The data folder is, on every
+    operating system: the folder the environment variable RETROCORE_HOME names when it is set; else
+    the folder the pointer file RetroCore/data-root.json in your user folder names; else the
+    folder RetroCore in your user folder itself.
 
 .PARAMETER As31
     Use an as31 you already have (its path) instead of building one.
@@ -62,23 +63,33 @@ $ExpectedSha1 = 'b3a03c38395af16a1885e30c272bf8ac8c44f7b8'
 $ExpectedSize = 4096
 
 function Get-MachinesRoot {
-    # The same folder the programs use: the data root the pointer file %USERPROFILE%\RetroCore\data-root.json
-    # names ({"dataRoot": "..."}; house UI guide section 17, it replaced the RETROCORE_ROOT
-    # environment variable on 2026-12-04), else the platform folder they take over on their first start.
-    $pointer = Join-Path ([Environment]::GetFolderPath('UserProfile')) (Join-Path 'RetroCore' 'data-root.json')
-    if (Test-Path $pointer) {
-        $dataRoot = (Get-Content -Raw $pointer | ConvertFrom-Json).dataRoot
-        if ($dataRoot) { return Join-Path $dataRoot 'Machines' }
+    # The same folder the programs and the tests use, by the one rule of the C# code
+    # (RetroCorePaths.ResolveUserDataRoot, 2026-12-26), the same on every operating system:
+    #   1. the folder the environment variable RETROCORE_HOME names, when it is set and not empty;
+    #   2. else the data root the pointer file %USERPROFILE%\RetroCore\data-root.json names
+    #      ({"dataRoot": "..."}; house UI guide section 17, it replaced the RETROCORE_ROOT
+    #      environment variable on 2026-12-04);
+    #   3. else, with no pointer file, the folder RetroCore in the user's folder itself.
+    # A pointer file that is there but names no folder is an error, as in the C# code: it is never
+    # passed over. (Until 2026-12-26 step 3 here was a folder of its own per operating system:
+    # Documents\RetroCore, ~/Library/Application Support/RetroCore, $XDG_DATA_HOME/retrocore.)
+    if ($env:RETROCORE_HOME -and $env:RETROCORE_HOME.Trim()) {
+        $fromVariable = $env:RETROCORE_HOME.Trim().Trim('"').Trim()
+        if (-not [System.IO.Path]::IsPathFullyQualified($fromVariable)) {
+            throw "The environment variable RETROCORE_HOME must name the RetroCore data folder by its full path; it is set to '$($env:RETROCORE_HOME)'."
+        }
+        return Join-Path $fromVariable 'Machines'
     }
-    if ($IsWindows -or $env:OS -eq 'Windows_NT') {
-        return Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'RetroCore\Machines'
+    $fixedFolder = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'RetroCore'
+    $pointer = Join-Path $fixedFolder 'data-root.json'
+    if (Test-Path -LiteralPath $pointer) {
+        $dataRoot = (Get-Content -Raw -LiteralPath $pointer | ConvertFrom-Json).dataRoot
+        if (-not $dataRoot -or -not [System.IO.Path]::IsPathFullyQualified([string]$dataRoot)) {
+            throw "The RetroCore pointer file $pointer names no data folder by its full path. Mend the file, delete it, or set RETROCORE_HOME."
+        }
+        return Join-Path $dataRoot 'Machines'
     }
-    if ($IsMacOS) {
-        return Join-Path $HOME 'Library/Application Support/RetroCore/Machines'
-    }
-    $xdg = $env:XDG_DATA_HOME
-    if (-not $xdg) { $xdg = Join-Path $HOME '.local/share' }
-    return Join-Path $xdg 'retrocore/Machines'
+    return Join-Path $fixedFolder 'Machines'
 }
 
 function Get-Hash([string]$path, [string]$algorithm) {

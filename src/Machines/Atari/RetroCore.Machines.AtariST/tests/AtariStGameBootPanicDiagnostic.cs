@@ -48,8 +48,8 @@ namespace RetroCore.Machines.AtariST.Tests
         private static byte[] LoadEmuTosOrIgnore()
         {
             string romFolder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "AtariST", "ROMs");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "AtariST", "ROMs");
             foreach (string name in new[] { "emutos.img", "etos256uk.img", "etos256us.img", "emutos-us.img" })
             {
                 string c = Path.Combine(romFolder, name);
@@ -63,8 +63,8 @@ namespace RetroCore.Machines.AtariST.Tests
         /// Absolute path of the Monkey Island disk-1 image under the AtariST media folder.
         /// </summary>
         private static string DiskPath() => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            "RetroCore", "Machines", "AtariST", "Media", "Disks",
+            RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+            "Machines", "AtariST", "Media", "Disks",
             "Secret of Monkey Island, The (1991)(LucasFilm Games)(Disk 1 of 4)[cr Medway Boys].st");
 
         [Test]
@@ -423,8 +423,8 @@ namespace RetroCore.Machines.AtariST.Tests
         /// crashed the live run.
         /// </summary>
         private static string DungeonMasterDiskPath() => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            "RetroCore", "Machines", "AtariST", "Media", "Disks", "Dungeon Master.stx");
+            RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+            "Machines", "AtariST", "Media", "Disks", "Dungeon Master.stx");
 
         /// <summary>
         /// Regression probe for the live crash: launch the desktop game loader
@@ -473,8 +473,8 @@ namespace RetroCore.Machines.AtariST.Tests
         [Test]
         public void RealTos_DungeonMasterStx_RunsOrCrashes()
         {
-            string romFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "AtariST", "ROMs");
+            string romFolder = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "AtariST", "ROMs");
             byte[]? tos = null; string tosName = "";
             foreach (string name in new[] { "tos206.img", "tos.img", "tos206.rom", "tos.rom" })
             { string p = Path.Combine(romFolder, name); if (File.Exists(p)) { tos = File.ReadAllBytes(p); tosName = name; break; } }
@@ -914,8 +914,8 @@ namespace RetroCore.Machines.AtariST.Tests
 
             // --- Real Atari TOS (if present) ---
             string romFolder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "AtariST", "ROMs");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "AtariST", "ROMs");
             byte[]? tos = null; string tosName = "";
             foreach (string name in new[] { "tos206.img", "tos.img", "tos206.rom", "tos.rom" })
             {

@@ -27,8 +27,8 @@ namespace RetroCore.Machines.AtariST.Tests
         private static byte[] LoadEmuTosOrIgnore()
         {
             string romFolder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "AtariST", "ROMs");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "AtariST", "ROMs");
             foreach (string name in new[] { "emutos.img", "etos256uk.img", "etos256us.img" })
             {
                 string c = Path.Combine(romFolder, name);
@@ -39,8 +39,8 @@ namespace RetroCore.Machines.AtariST.Tests
         }
 
         private static string DiskPath() => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            "RetroCore", "Machines", "AtariST", "Media", "Disks",
+            RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+            "Machines", "AtariST", "Media", "Disks",
             "tos206uk-english-disk-10-01-1991-requires_tos_1_04_or_later.st");
 
         [Test]

@@ -8,8 +8,9 @@
 //
 // Source of truth: https://github.com/SingleStepTests/80386  (v1_ex_real_mode,
 // derived from the 386EX). Published as plain (uncompressed) MOO files, CPU ID
-// "386E", real mode. Download into tests/SingleStep/data/80386/ via
-// tests/SingleStep/download-testdata.ps1.
+// "386E", real mode. The files are read from TestData/Moo80386 in the
+// RetroCore data folder; tests/SingleStep/download-testdata.ps1 fetches them
+// there.
 //
 // The CPU is constructed at CpuLevel.Intel80386 and left in real mode. The
 // 386 corpus uses the 32-bit RG32 register layout (cr0, cr3, eax..esp,
@@ -31,7 +32,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
     [TestFixture]
     [Category("Functional")]
     [Category("SingleStepTests")]
-    [Explicit("SingleStepTests/80386 — large MOO corpus; run on demand.")]
+    [Explicit("Needs the SingleStepTests/80386 MOO data set: 941 files, about 0.6 GB, in TestData/Moo80386 in the RetroCore data folder; "
+        + "tests/SingleStep/download-testdata.ps1 fetches it. Ask for this test by name.")]
     public sealed class SingleStepTests80386Harness : MooHarnessBase
     {
         /// <inheritdoc/>

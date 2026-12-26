@@ -18,6 +18,17 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
     [TestFixture]
     public class CommodoreLcdStubLaunchProbe
     {
+        /// <summary>
+        /// The machine holds no ROM bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when a required ROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(CommodoreLcdMachine));
+        }
+
         [Test]
         [Explicit("Diagnostic — launch an app by driving L840F/L8420 from a stub.")]
         public void Probe_StubLaunch([Values(3, 4, 5, 6, 7, 8, 9)] int appIndex)

@@ -73,6 +73,26 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(lastValue, Is.EqualTo((byte)0x55));
         }
 
+        /// <summary>The board can tell a peek at a port from a register read.</summary>
+        [Test]
+        public void Peek_IsMarkedAsAPeek_AndAReadIsNot()
+        {
+            MOS6526 cia = NewChip();
+            int peeks = 0;
+            int reads = 0;
+            cia.OnPortRead += (PortType p, ref byte v) => { if (cia.IsPeeking) peeks++; else reads++; };
+
+            cia.PeekByte(PRA);
+            cia.PeekByte(PRB);
+            cia.PeekPortB();
+            Assert.That(peeks, Is.EqualTo(3));
+            Assert.That(reads, Is.EqualTo(0));
+
+            cia.ReadByte(PRB);
+            Assert.That(peeks, Is.EqualTo(3));
+            Assert.That(reads, Is.EqualTo(1));
+        }
+
         /// <summary>Reading an all-input port returns the host-supplied pin levels.</summary>
         [Test]
         public void PortA_Input_ReturnsExternalPins()
@@ -271,6 +291,9 @@ namespace RetroCore.Chips.MOS.Tests
 
             // Program the alarm (CRB bit 7 routes TOD writes to the alarm registers).
             cia.WriteByte(CRB, CRB_ALARM);
+            cia.WriteByte(TODHR, 0x01);     // the clock starts at 1:00:00.0, the alarm at 0:00:00.0
+            cia.WriteByte(TODMIN, 0x00);
+            cia.WriteByte(TODSEC, 0x00);
             cia.WriteByte(TOD10TH, 0x03);   // alarm tenths = 3 (does not start the clock)
             cia.WriteByte(CRB, 0x00);
 
@@ -287,7 +310,43 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(alarm, Is.True, "alarm interrupt (ICR bit 2) must fire when TOD == alarm");
         }
 
+        /// <summary>
+        /// The alarm is 0:00:00.0 after a reset and the clock 1:00:00.0, so a clock set to zero meets
+        /// the alarm at once (CIA/tod/hammerfist0 of the C64 test programs).
+        /// </summary>
+        [Test]
+        public void Tod_AlarmAfterReset_IsAllZeros()
+        {
+            MOS6526 cia = NewChip();
+            cia.WriteByte(TODMIN, 0x00);
+            cia.WriteByte(TODSEC, 0x00);
+            cia.WriteByte(TOD10TH, 0x00);
+            for (int i = 0; i < 4; i++)
+            {
+                cia.Tick();
+            }
+            Assert.That(cia.PeekByte(ICR) & ICR_ALRM, Is.EqualTo(0), "1:00:00.0 is not the alarm");
+
+            cia.WriteByte(TODHR, 0x00);
+            for (int i = 0; i < 4; i++)
+            {
+                cia.Tick();
+            }
+            Assert.That(cia.PeekByte(ICR) & ICR_ALRM, Is.EqualTo((int)ICR_ALRM), "0:00:00.0 is");
+        }
+
         // ── Reset / debug ──
+
+        /// <summary>Both timers read $FFFF after a reset (C64/autostart/defaults of the C64 test programs).</summary>
+        [Test]
+        public void Timers_AfterReset_ReadAllOnes()
+        {
+            MOS6526 cia = NewChip();
+            for (uint register = TALO; register <= TBHI; register++)
+            {
+                Assert.That(cia.ReadByte(register), Is.EqualTo((byte)0xFF), $"register {register}");
+            }
+        }
 
         /// <summary>PeekByte never clears the ICR (unlike a real read).</summary>
         [Test]

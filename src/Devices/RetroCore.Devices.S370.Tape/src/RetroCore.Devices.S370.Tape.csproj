@@ -5,7 +5,6 @@
     <Description>IBM 3420 magnetic tape units on a 3803 Model 2 tape control for the RetroCore IBM System/370 machines: read, read backward, write, tape marks, spacing, rewind, sense and mode set, with tapes in the AWS and HET (zlib and bzip2) image formats. From IBM GA32-0021-1 and S229-6019-2.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;ibm;mainframe;system370;tape;3420;3803;aws;het;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Devices.S370.Tape</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

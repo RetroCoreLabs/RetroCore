@@ -11,20 +11,55 @@ namespace RetroCore.Chips.MOS.Sound.SID
 {
     /// <summary>
     /// The SID sample-generation core: the 32-byte register file, the three
-    /// voices, the multimode (LP/BP/HP) filter, and the cycle-to-sample
-    /// resampler. Drives one mono output sample every <c>cpuClock / sampleRate</c>
-    /// SID clocks.
+    /// voices, the multimode (LP/BP/HP) filter, and the clock-to-sample converter. The voices run
+    /// on every clock. A sample is the mean of the voices over its <c>cpuClock / sampleRate</c>
+    /// clocks: taking their value at one moment only would fold tones above half the sample rate
+    /// back into the audible range.
     /// </summary>
     internal sealed class SidEngine
     {
         private readonly byte[] _regs = new byte[0x20];
         private readonly SidChannel[] _channels = new SidChannel[3];
 
-        private float _cutoffRatio;
         private float _cyclesPerSample;
         private float _cycleAccumulator;
         private float _prevBandPass;
         private float _prevLowPass;
+
+        // Sums over the clocks of the sample being made: voices sent past and into the filter.
+        private float _directSum;
+        private float _filterSum;
+        private int _clocksInSample;
+
+        // Worked out from registers $15-$18 when they are written.
+        private float _masterVolume;
+        private float _cutoff;
+        private float _resonance;
+
+        // The amplifier of the 6581 sits at a constant level, and the volume register scales that level
+        // with the voices, so a quick change of the volume is heard: programs play samples that way.
+        // Size against a voice at full level: a reference model of the chip gives 0.89 of its swing;
+        // not measured on a real chip.
+        private const float OutputLevel = 0.89f;
+
+        // At full volume a sample of 1 is three voices at full level (half their swing each) on top of a
+        // step of the constant level. Less room than that cuts off the peaks of loud music.
+        private const float VolumeScale = 1f / (15f * (3f * 0.5f + OutputLevel));
+
+        // The board passes the output on through 10 uF into 1 kOhm, which takes a constant level away
+        // in about 10 ms.
+        private const float CouplingSeconds = 0.01f;
+
+        private float _volumeSum;
+        private float _couplingStep;
+        private double _coupled;     // a float would stop short of the level and leave a remainder
+
+        // The chip keeps the last byte of a transfer on its data lines, and that is what a read of a
+        // write-only register gives until it fades. Other implementations use this many clocks for the
+        // 6581; not measured here.
+        private const int BusHoldClocks = 0x1D00;
+        private byte _busValue;
+        private int _busClocks;
 
         private int _sampleRate = 44100;
         private float _cpuClockSpeed = 985248.0f; // PAL C64 φ2
@@ -44,6 +79,7 @@ namespace RetroCore.Chips.MOS.Sound.SID
             }
             WireVoices();
             UpdateSampleRate();
+            Reset();
         }
 
         /// <summary>Target output sample rate in Hz.</summary>
@@ -71,11 +107,11 @@ namespace RetroCore.Chips.MOS.Sound.SID
             }
         }
 
-        /// <summary>Recompute the resampler ratio and filter cutoff scaling.</summary>
+        /// <summary>Recompute the number of clocks in one sample.</summary>
         public void UpdateSampleRate()
         {
             _cyclesPerSample = _cpuClockSpeed / _sampleRate;
-            _cutoffRatio = -2f * MathF.PI * (18000f / 256f) / _sampleRate; // 6581 filter scaling
+            _couplingStep = 1f / (1f + CouplingSeconds * _sampleRate);
         }
 
         /// <summary>Reset the register file, voices, and filter state.</summary>
@@ -89,7 +125,14 @@ namespace RetroCore.Chips.MOS.Sound.SID
             {
                 _channels[i].Reset();
             }
-            WireVoices();
+            UpdateFilter();
+            _directSum = 0f;
+            _filterSum = 0f;
+            _volumeSum = 0f;
+            _coupled = 0.0;
+            _busValue = 0;
+            _busClocks = 0;
+            _clocksInSample = 0;
             _cycleAccumulator = 0f;
             _prevBandPass = 0f;
             _prevLowPass = 0f;
@@ -98,11 +141,44 @@ namespace RetroCore.Chips.MOS.Sound.SID
         }
 
         /// <summary>Read a register (offset 0-31 within the SID block).</summary>
+        /// <remarks>
+        /// The data sheet has four registers that can be read: the two paddle inputs, which show
+        /// $FF with nothing connected, and the waveform and envelope of voice 3. The others are
+        /// write only: a read gives the last byte that went to or came from the chip, until it fades.
+        /// </remarks>
         /// <param name="address">Register offset.</param>
-        /// <returns>The stored register value.</returns>
+        /// <returns>What the CPU gets.</returns>
         public byte ReadByte(int address)
         {
-            return _regs[address & 0x1F];
+            int register = address & 0x1F;
+            if (register >= (int)SidRegister.POTX && register <= (int)SidRegister.ENV3)
+            {
+                HoldOnBus(PeekByte(register));
+            }
+            return _busValue;
+        }
+
+        /// <summary>
+        /// Look at a register without a trace. A write-only one shows the value stored in it, which the
+        /// CPU cannot see.
+        /// </summary>
+        /// <param name="address">Register offset.</param>
+        /// <returns>The register value.</returns>
+        public byte PeekByte(int address)
+        {
+            int register = address & 0x1F;
+            switch ((SidRegister)register)
+            {
+                case SidRegister.POTX:
+                case SidRegister.POTY:
+                    return 0xFF;
+                case SidRegister.OSC3:
+                    return _channels[2].Shown;
+                case SidRegister.ENV3:
+                    return _channels[2].Envelope.Shown;
+                default:
+                    return _regs[register];
+            }
         }
 
         /// <summary>Write a register (offset 0-31 within the SID block).</summary>
@@ -110,124 +186,142 @@ namespace RetroCore.Chips.MOS.Sound.SID
         /// <param name="data">Value to store.</param>
         public void WriteByte(int address, byte data)
         {
-            _regs[address & 0x1F] = data;
+            int register = address & 0x1F;
+            _regs[register] = data;
+            HoldOnBus(data);
+            if (register < (int)SidRegister.FCLO)
+            {
+                _channels[register / 7].Write(register % 7, data);
+            }
+            else if (register <= (int)SidRegister.SIGVOL)
+            {
+                UpdateFilter();
+            }
+        }
+
+        private void HoldOnBus(byte value)
+        {
+            _busValue = value;
+            _busClocks = BusHoldClocks;
         }
 
         /// <summary>
         /// Advance the SID by <paramref name="cpuCycles"/> SID clocks, emitting
         /// at most one finished sample (signalled via <see cref="SampleReady"/> /
-        /// <see cref="LastSample"/>) per call when the resampler crosses a sample
-        /// boundary.
+        /// <see cref="LastSample"/>) per call when a sample is complete.
         /// </summary>
         /// <param name="cpuCycles">Number of SID clocks to run (typically 1).</param>
         public void Clock(int cpuCycles = 1)
         {
-            if (cpuCycles == 0)
+            for (int i = 0; i < cpuCycles; i++)
+            {
+                ClockOnce();
+            }
+        }
+
+        private void ClockOnce()
+        {
+            SidChannel first = _channels[0];
+            SidChannel second = _channels[1];
+            SidChannel third = _channels[2];
+
+            first.Clock();
+            second.Clock();
+            third.Clock();
+            first.Synchronize();
+            second.Synchronize();
+            third.Synchronize();
+            first.MakeOutput();
+            second.MakeOutput();
+            third.MakeOutput();
+
+            byte filtered = _regs[(int)SidRegister.RESFILT];
+            AddVoice(first, (filtered & (byte)ResonanceFilterBits.FILT1) != 0);
+            AddVoice(second, (filtered & (byte)ResonanceFilterBits.FILT2) != 0);
+            // Bit 7 of the volume register silences voice 3, unless it goes through the filter.
+            bool thirdFiltered = (filtered & (byte)ResonanceFilterBits.FILT3) != 0;
+            if (thirdFiltered || (_regs[(int)SidRegister.SIGVOL] & (byte)ModeVolumeBits.VOICE3OFF) == 0)
+            {
+                AddVoice(third, thirdFiltered);
+            }
+
+            if (_busClocks != 0 && --_busClocks == 0)
+            {
+                _busValue = 0;
+            }
+
+            _volumeSum += _masterVolume;
+            _clocksInSample++;
+            _cycleAccumulator += 1f;
+            if (_cycleAccumulator >= _cyclesPerSample)
+            {
+                _cycleAccumulator -= _cyclesPerSample;
+                FinishSample();
+            }
+        }
+
+        private void AddVoice(SidChannel voice, bool filtered)
+        {
+            if (voice.Envelope.Level == 0)
             {
                 return;
             }
-
-            // Latch the per-voice control parameters from the register file.
-            for (int i = 0; i < 3; i++)
+            if (filtered)
             {
-                int ioBase = i * 7;
-                _channels[i].frequency = (ushort)(_regs[ioBase] | (_regs[ioBase + 1] << 8));
-                _channels[i].pulse = (ushort)(_regs[ioBase + 2] | (_regs[ioBase + 3] << 8));
-                _channels[i].waveform = _regs[ioBase + 4];
-                _channels[i].ad = _regs[ioBase + 5];
-                _channels[i].sr = _regs[ioBase + 6];
+                _filterSum += voice.Amplitude;
             }
+            else
+            {
+                _directSum += voice.Amplitude;
+            }
+        }
 
-            float masterVol = (_regs[0x18] & 0xf) / 22.5f;
-            byte filterSelect = (byte)(_regs[0x18] & 0x70);
-            byte filterCtrl = _regs[0x17];
-
-            // Filter cutoff & resonance (tuned slightly darker than jsSID).
+        // Works out the volume and the filter settings (tuned slightly darker than jsSID).
+        private void UpdateFilter()
+        {
+            _masterVolume = (_regs[0x18] & 0xf) * VolumeScale;
             float cutoff = 0.05f + 0.85f * (MathF.Sin((_regs[0x16] / 255.0f - 0.5f) * MathF.PI) * 0.5f + 0.5f);
-            cutoff = MathF.Pow(cutoff, 1.3f);
-            float resonance = _regs[0x17] > 0x3f ? 7.0f / (_regs[0x17] >> 4) : 1.75f;
+            _cutoff = MathF.Pow(cutoff, 1.3f);
+            _resonance = _regs[0x17] > 0x3f ? 7.0f / (_regs[0x17] >> 4) : 1.75f;
+        }
 
-            while (cpuCycles > 0)
+        // Filters the mean of the voices and hands over the sample.
+        private void FinishSample()
+        {
+            float output = _directSum / _clocksInSample;
+            float filterInput = _filterSum / _clocksInSample;
+            float volume = _volumeSum / _clocksInSample;
+            _volumeSum = 0f;
+            _directSum = 0f;
+            _filterSum = 0f;
+            _clocksInSample = 0;
+            byte filterSelect = _regs[0x18];
+
+            // High-pass
+            float temp = filterInput + _prevBandPass * _resonance + _prevLowPass;
+            if ((filterSelect & 0x40) != 0)
             {
-                int cyclesToRun = Math.Min(cpuCycles, (int)MathF.Ceiling(_cyclesPerSample - _cycleAccumulator));
-
-                for (int j = 0; j < 3; j++)
-                {
-                    _channels[j].Clock(cyclesToRun);
-                }
-                for (int j = 0; j < 3; j++)
-                {
-                    if (_channels[j].doSync && (_channels[j].syncTarget.waveform & 0x2) != 0)
-                    {
-                        _channels[j].syncTarget.ResetAccumulator();
-                    }
-                }
-
-                _cycleAccumulator += cyclesToRun;
-
-                if (_cycleAccumulator >= _cyclesPerSample)
-                {
-                    _cycleAccumulator -= _cyclesPerSample;
-
-                    float output = 0f;
-                    float filterInput = 0f;
-
-                    if ((filterCtrl & 1) == 0)
-                    {
-                        output += _channels[0].GetOutput();
-                    }
-                    else
-                    {
-                        filterInput += _channels[0].GetOutput();
-                    }
-
-                    if ((filterCtrl & 2) == 0)
-                    {
-                        output += _channels[1].GetOutput();
-                    }
-                    else
-                    {
-                        filterInput += _channels[1].GetOutput();
-                    }
-
-                    if ((filterCtrl & 4) == 0)
-                    {
-                        output += _channels[2].GetOutput();
-                    }
-                    else
-                    {
-                        filterInput += _channels[2].GetOutput();
-                    }
-
-                    // High-pass
-                    float temp = filterInput + _prevBandPass * resonance + _prevLowPass;
-                    if ((filterSelect & 0x40) != 0)
-                    {
-                        output -= temp;
-                    }
-                    // Band-pass
-                    temp = _prevBandPass - temp * cutoff;
-                    _prevBandPass = temp;
-                    if ((filterSelect & 0x20) != 0)
-                    {
-                        output -= temp;
-                    }
-                    // Low-pass
-                    temp = _prevLowPass + temp * cutoff;
-                    _prevLowPass = temp;
-                    if ((filterSelect & 0x10) != 0)
-                    {
-                        output += temp;
-                    }
-
-                    output *= masterVol;
-
-                    SampleReady = true;
-                    LastSample = output;
-                }
-
-                cpuCycles -= cyclesToRun;
+                output -= temp;
             }
+            // Band-pass
+            temp = _prevBandPass - temp * _cutoff;
+            _prevBandPass = temp;
+            if ((filterSelect & 0x20) != 0)
+            {
+                output -= temp;
+            }
+            // Low-pass
+            temp = _prevLowPass + temp * _cutoff;
+            _prevLowPass = temp;
+            if ((filterSelect & 0x10) != 0)
+            {
+                output += temp;
+            }
+
+            float amplified = (output + OutputLevel) * volume;
+            _coupled += (amplified - _coupled) * _couplingStep;
+            LastSample = (float)(amplified - _coupled);
+            SampleReady = true;
         }
 
         /// <summary>
@@ -249,12 +343,9 @@ namespace RetroCore.Chips.MOS.Sound.SID
 
         private void WireVoices()
         {
-            _channels[0].syncTarget = _channels[1];
-            _channels[1].syncTarget = _channels[2];
-            _channels[2].syncTarget = _channels[0];
-            _channels[0].syncSource = _channels[2];
-            _channels[1].syncSource = _channels[0];
-            _channels[2].syncSource = _channels[1];
+            _channels[0].SetSource(_channels[2]);
+            _channels[1].SetSource(_channels[0]);
+            _channels[2].SetSource(_channels[1]);
         }
     }
 }

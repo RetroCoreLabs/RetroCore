@@ -213,8 +213,8 @@ namespace RetroCore.Machines.AtariST.Tests
         public void ProbeEmuTosFillColour()
         {
             string romFolder = System.IO.Path.Combine(
-                System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "AtariST", "ROMs");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "AtariST", "ROMs");
             string emutosPath = System.IO.Path.Combine(romFolder, "emutos.img");
             if (!System.IO.File.Exists(emutosPath))
             {

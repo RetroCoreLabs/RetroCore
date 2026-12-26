@@ -5,7 +5,6 @@
     <Description>Script interpreter for the RetroCoreLabs CLI framework — LABEL/GOTO/GOSUB/RETURN, VAR/%VAR%, IF, MENUSTART/MENUCHOICE/MENUEND, INCLUDE, echo, comments, EOF. Ports the RetroCore debugger .ini DSL verbatim. Runs every non-directive line through ICommandDispatcher so interactive and scripted invocation share one code path.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>cli;scripting;dsl;ini;menu;retrocore</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Cli.Scripting</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

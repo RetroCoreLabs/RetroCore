@@ -359,7 +359,7 @@ namespace RetroCore.Machines.TDV2200.Tests
 
             public Harness()
             {
-                Board = new Td720GraphicsBoard(Tdv2200Roms.U61, Tdv2200Roms.U53, Link, TestCpuHz);
+                Board = new Td720GraphicsBoard(Tdv2200TestRoms.U61, Tdv2200TestRoms.U53, Link, TestCpuHz);
             }
 
             public void Feed(byte value) => _toBoard.Enqueue(value);

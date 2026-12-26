@@ -64,6 +64,27 @@ namespace RetroCore.Tools.RomInstaller.Tests
             Assert.That(File.Exists(Path.Combine(_machines, "Tiki100", "ROMs", "README.md")), Is.False, "the set's description is not a ROM");
         }
 
+        // SOURCE-NOTES.md says where the files beside it came from. Like README.md it is about the
+        // ROM files, not one of them, wherever in the set it sits.
+        [Test]
+        public void SourceNotesAndAReadmeDeeperInASet_AreNotCopiedEither()
+        {
+            Put("Tiki/roms/Tiki100/v2.03w/kontiki.rom", 1);
+            Put("Tiki/roms/Tiki100/v2.03w/SOURCE-NOTES.md", 8);
+            Put("Tiki/roms/Tiki100/v2.03w/extra/font.rom", 2);
+            Put("Tiki/roms/Tiki100/v2.03w/extra/README.md", 9);
+
+            RomStoreInstaller installer = New(dryRun: false);
+            installer.Run();
+
+            Assert.That(installer.Copied, Is.EqualTo(2));
+            string roms = Path.Combine(_machines, "Tiki100", "ROMs");
+            Assert.That(File.Exists(Path.Combine(roms, "kontiki.rom")), Is.True);
+            Assert.That(File.Exists(Path.Combine(roms, "extra", "font.rom")), Is.True);
+            Assert.That(File.Exists(Path.Combine(roms, "SOURCE-NOTES.md")), Is.False);
+            Assert.That(File.Exists(Path.Combine(roms, "extra", "README.md")), Is.False);
+        }
+
         [Test]
         public void AFileThatIsThereWithOtherBytes_IsLeftAlone_AndReportedAsAClash()
         {

@@ -5,7 +5,6 @@
     <Description>Runtime implementations of the RetroCoreLabs Cli host-integration contracts — MachineCatalogue (reflection-scans [Machine]-decorated DLLs across five discovery paths), MachineSession (atomic attach/detach/switch), NullDisplaySurface, RunnerServiceCollection, and CliIntegrationBootstrap. Shared by the console, SDL2, and Avalonia runners.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>cli;hosts;catalogue;session;bootstrap;retrocore</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Cli.Hosts</RepositoryUrl>
     <!-- IL3000 (single-file analyzer): MachineCatalogue / MachineCatalogueScanner /
          CliIntegrationBootstrap read Assembly.Location to discover an OPTIONAL on-disk
          "Machines" plugin folder next to the host. In a single-file publish that property

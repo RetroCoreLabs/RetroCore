@@ -14,10 +14,7 @@
   <ItemGroup>
     <Compile Include="..\..\..\eng\test-helpers\DapTestReporter.cs" Link="Shared\DapTestReporter.cs" />
   </ItemGroup>
-  <!-- CP/M diagnostic ROMs (TST8080, 8080PRE, CPUTEST, 8080EXM). Small binaries
-       committed to the repo; copied next to the test DLL so Cpu8080CpmDiagnosticTests
-       can load them at runtime. -->
-  <ItemGroup>
-    <None Include="CpmDiagnostics\*.COM" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
+  <!-- The CP/M diagnostic programs (TST8080, 8080PRE, CPUTEST, 8080EXM) are not kept in the
+       source code. Cpu8080CpmDiagnosticTests reads them from the data folder
+       (TestData/CpmPrograms) through the shared TestDataFiles helper. -->
 </Project>

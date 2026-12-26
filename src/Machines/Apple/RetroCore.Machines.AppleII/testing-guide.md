@@ -129,15 +129,18 @@ dotnet test RetroCore.CPU.MOS6502\tests\RetroCore.CPU.MOS6502.Tests.csproj `
 ### Test data (~1.1 GB, not committed)
 
 `TestDataDownloader` fetches each opcode's JSON from
-`https://github.com/SingleStepTests/65x02` on first use and caches it. Resolution
-order:
+`https://github.com/SingleStepTests/65x02` on first use and keeps it. The files are
+read from, in this order:
 
-1. `%RETROCORE_6502_TESTDATA%` (env var) if set,
-2. `…\Emulated.Tests\MOS6502\SingleStepTests` (legacy in-repo cache) if present,
-3. `…\tests\SingleStep\data\` next to the built test DLL.
+1. the folder `%RETROCORE_6502_TESTDATA%` (env var) names, if it is set,
+2. `<data folder>\TestData\SingleStep6502` in the RetroCore data folder (the 65C02
+   set is in `TestData\SingleStep65C02`). The data folder is the one the environment
+   variable `RETROCORE_HOME` names, else your own RetroCore data folder.
 
-If offline with no cache, the cases `Assert.Ignore` rather than fail. To point at an
-existing download:
+The tests that read this data are marked `[Explicit]`: a plain `dotnet test` does not
+run them and fetches nothing; ask for them by name, as above. A file that is not there
+and cannot be fetched makes its case **fail** with a message that names the folder and
+the file; it is not skipped. To point at an existing download:
 
 ```powershell
 $env:RETROCORE_6502_TESTDATA = "D:\path\to\65x02\v1"

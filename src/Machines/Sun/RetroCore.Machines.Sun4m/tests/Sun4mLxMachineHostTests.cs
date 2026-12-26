@@ -54,7 +54,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         public void ParameterlessMachine_HasNoPromUntilTheHostLoadsIt()
         {
             string root = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "RetroCore", "Machines", "Sun4m");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(), "Machines", "Sun4m");
             string promPath = Path.Combine(root, "Roms", "lx.bin");
             if (!File.Exists(promPath))
             {

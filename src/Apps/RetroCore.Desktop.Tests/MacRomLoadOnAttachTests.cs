@@ -36,8 +36,8 @@ namespace RetroCore.Desktop.Tests
         private static string MacRomRoot()
         {
             return Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "Macintosh");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "Macintosh");
         }
 
         /// <summary>Count pixels with any colour in them.</summary>

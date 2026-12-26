@@ -5,7 +5,6 @@
     <Description>Minimal Motorola MC68000 machine — flat 1 MB RAM, no peripherals, reset vectors at $000000 (SSP) and $000004 (PC), big-endian. Built on the canonical SystemBus + MachineBuilder. Intended as the test harness for the complete MC68K CPU + debugger + DAP stack; not for emulating any specific real machine.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;mc68000;68k;motorola;harness;cpu-validation;minimal;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.Generic68K</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

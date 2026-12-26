@@ -5,7 +5,6 @@
     <Description>Canonical ISystemBus implementation for the RetroCoreLabs Emulation ecosystem. Three-tier dispatch — runtime-toggleable overlays (ROM banking), fast-path byte[] memory (RAM/ROM), slow-path device mappers (memory-mapped + I/O port). Machines compose by calling InstallFastMemory / InstallOverlay / AttachMemoryDevice / AttachIODevice; they must NOT subclass ISystemBus.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;system-bus;memory;io;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.SystemBus</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

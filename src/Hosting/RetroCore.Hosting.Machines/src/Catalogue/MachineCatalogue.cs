@@ -67,7 +67,7 @@ namespace RetroCore.Hosting.Machines.Catalogue
         ///     <description><c>EXE-DIR/Machines/</c> next to the entry assembly.</description>
         ///   </item>
         ///   <item>
-        ///     <description><see cref="RetroCorePaths.GetMachinesRoot"/> — the per-platform user-asset root resolved by <see cref="RetroCorePaths"/> (Windows Documents, macOS Application Support, Linux XDG), or the data root a host gave it (the pointer file <c>%USERPROFILE%\RetroCore\data-root.json</c>).</description>
+        ///     <description><see cref="RetroCorePaths.GetMachinesRoot"/> — the <c>Machines</c> folder of the data root: the one a host gave <see cref="RetroCorePaths"/>, else the user's data root by the one rule of <see cref="RetroCorePaths.ResolveUserDataRoot()"/> (the environment variable <c>RETROCORE_HOME</c>, else the folder the pointer file <c>%USERPROFILE%\RetroCore\data-root.json</c> names, else <c>%USERPROFILE%\RetroCore</c> itself; the same on Windows, Linux and macOS).</description>
         ///   </item>
         /// </list>
         /// </remarks>
@@ -99,8 +99,10 @@ namespace RetroCore.Hosting.Machines.Catalogue
             }
 
             // Cross-platform user-asset root — single source of truth.
-            // RetroCorePaths handles Windows Documents (incl. OneDrive redirect),
-            // macOS ~/Library/Application Support, Linux XDG, and the data root the pointer file names.
+            // RetroCorePaths gives the data root a host gave it, else the user's data root by one
+            // rule on every operating system: RETROCORE_HOME, else the folder the pointer file
+            // names, else the RetroCore folder of the user's own folder. (Until 2026-12-26 the
+            // fallback was Windows Documents, macOS ~/Library/Application Support or Linux XDG.)
             chain.Add(RetroCorePaths.GetMachinesRoot());
 
             return new MachineCatalogue(chain);

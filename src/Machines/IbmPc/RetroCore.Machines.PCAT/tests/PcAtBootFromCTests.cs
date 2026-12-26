@@ -28,12 +28,6 @@ namespace RetroCore.Machines.PCAT.Tests
         private const string ScratchDir =
             @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Repos-Ronny-RetroCore-Nuget\0a31fdab-f6d4-4ab7-816a-9e99e32fd23c\scratchpad";
 
-        private static readonly string[] FloppyCandidates =
-        {
-            @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\Media\Disks\pcdos330.img",
-            @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCXT\Media\Disks\pcdos330.img",
-            @"E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests\Intel\FDC\TestData\pcdos330.img",
-        };
 
         private static string ReadScreen(PcAt286Machine m)
         {
@@ -65,9 +59,7 @@ namespace RetroCore.Machines.PCAT.Tests
         public void Fdisk_format_and_boot_from_C()
         {
             if (!File.Exists(Rom)) Assert.Ignore("Award 286 ROM not staged.");
-            string? img = null;
-            foreach (string f in FloppyCandidates) if (File.Exists(f)) { img = f; break; }
-            if (img == null) Assert.Ignore("pcdos330.img not found.");
+            string img = PcDosFloppy.RequirePath();
 
             string hdd = Path.Combine(Path.GetTempPath(), "pcat-bootc-" + Guid.NewGuid().ToString("N") + ".img");
             File.WriteAllBytes(hdd, new byte[10 * 1024 * 1024]);

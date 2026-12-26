@@ -5,7 +5,6 @@
     <Description>MOS Technology 6502 / WDC 65C02 CPU emulator for the RetroCoreLabs Emulation ecosystem. Ports the legacy Emulated.HW\MOS\CPU\MOS6502 implementation onto the new NuGet CPU.Base infrastructure (dual-surface CpuState6502 + [Register] property wrappers, flat per-variant dispatch tables, non-virtual ExecuteOne, attachable debugger/tracer, machine-adaptive perf gate). Includes the full 81-opcode NMOS undocumented / illegal set and the 65C02 extensions. The WDC 65C816 is reserved as a future variant but not yet implemented.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;cpu;mos;6502;65c02;wdc;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.CPU.MOS6502</RepositoryUrl>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>

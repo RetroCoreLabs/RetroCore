@@ -91,7 +91,7 @@ sources state none.
 | `sunw,501-2253.bin` | the TurboGX+ card's FCode PROM, loaded with `--display=cgsix` | 32,768 | `6b43b40d94ea67ef39c2ef5b6ce6e5a7` | `721fc378d4b952b5cbb271e16bd67bc02439efdc` |
 | `sunw,501-1415.bin` | the cgthree card's FCode PROM; no code loads it today | 2,048 | `40ed1f26309a4584a19903f2120cdc44` | `9bef98b2784b6e70167337bb27cd07952b348b5a` |
 
-- `525-1108-05_1.3_ver_4.bin` (SPARCstation 1+): `src/docs/rom-archive-references.md`
+- `525-1108-05_1.3_ver_4.bin` (SPARCstation 1+): the ROM sources list (kept outside this repository)
   names planetemu.net (`planetemu.net/rom/mame-roms/sun4-65`) and the SunShack boot ROM mirror on
   the Internet Archive (<https://ia600303.us.archive.org/34/items/sunshack_bootroms/bootroms.html>)
   and records this SHA-1. A copy with the same MD5 is in the repository, in the old machine's

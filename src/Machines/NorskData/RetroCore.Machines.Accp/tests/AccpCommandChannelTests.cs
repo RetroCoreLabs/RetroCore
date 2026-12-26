@@ -53,6 +53,17 @@ namespace RetroCore.Machines.Accp.Tests
     public sealed class AccpCommandChannelTests
     {
         /// <summary>
+        /// The machine holds no firmware bytes of its own: fails the tests of this fixture with the
+        /// standard text (which file, which folders were searched) when the EPROM file is not
+        /// installed.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RequireRoms()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(AccpMachine));
+        }
+
+        /// <summary>
         /// <c>CMSYSPAR</c> / <c>LSYSPAR</c> — 016B. Sent by <c>CON5IDENT</c>, the alive
         /// handshake. Body captured from the ND-100 trace: command, then six parameter
         /// bytes (N100IDENT = 1, 5OMDNO = 3, then the error/host station-OMD pairs).

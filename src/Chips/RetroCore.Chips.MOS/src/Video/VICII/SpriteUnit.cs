@@ -13,13 +13,17 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// detectors (sprite-sprite and sprite-data).
     /// </summary>
     /// <remarks>
-    /// The sequencer follows the sprite rules in the C64 VIC-II reference
-    /// (zimmers.net "vic-ii.txt" §3.8) with the display-disable correction noted
-    /// in the VICE VIC-Addendum (display is turned off in cycle 58, not cycle 16,
-    /// otherwise a sprite's last line is dropped).
+    /// The sequencer follows the sprite rules of "vic-ii.txt" 3.8.1, with one correction: the
+    /// display is switched off in cycle 58, not in cycle 16, because a sprite's last line would be
+    /// lost otherwise.
     /// </remarks>
     public sealed class SpriteUnit
     {
+        /// <summary>
+        /// The value of <see cref="h_first"/> for X 0-7; it goes up by one for every 8 dots.
+        /// </summary>
+        public const int FirstCell = 13;
+
         /// <summary>First horizontal visible cycle, per sprite.</summary>
         public byte[] h_first = new byte[8];
 
@@ -47,23 +51,35 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <summary>6-bit MOB-data counter base, per sprite.</summary>
         public byte[] mc_base = new byte[8];
 
-        /// <summary>Pixel delay count (0-7), per sprite.</summary>
-        public byte[] delay_count = new byte[8];
+        /// <summary>
+        /// The three bytes of the latest s-accesses, per sprite, in bits 23-0. They go to
+        /// <see cref="shift"/> together, in the cycle after the last one was read.
+        /// </summary>
+        public uint[] data = new uint[8];
 
-        /// <summary>Half-frequency output toggle counter, per sprite.</summary>
-        public byte[] outp2_count = new byte[8];
-
-        /// <summary>X-expansion shift gate counter, per sprite.</summary>
-        public byte[] xexp_count = new byte[8];
-
-        /// <summary>24-bit shift register, per sprite.</summary>
+        /// <summary>24-bit shift register, per sprite; bit 23 is the next dot.</summary>
         public uint[] shift = new uint[8];
 
-        /// <summary>Current shifter output (bit 31), per sprite.</summary>
-        public uint[] outp = new uint[8];
+        /// <summary>
+        /// The dot each sprite shows now: 0 none, 1 multicolour 0, 2 sprite colour, 3 multicolour 1.
+        /// </summary>
+        public byte[] outp = new byte[8];
 
-        /// <summary>Half-frequency shifter output (bits 31/30), per sprite.</summary>
-        public uint[] outp2 = new uint[8];
+        // One bit per sprite in all of these. "Waiting": the display is on and the sprite starts
+        // when the beam reaches its X. "Running": it has started and still has dots left.
+        // "Held": its data is being read, so it neither starts nor shifts.
+        private byte _waiting, _running, _held;
+
+        // The X-expansion flip-flops (shift when set) and the first-dot-of-a-pair flip-flops.
+        private byte _shiftNow, _pairStart;
+
+        // Registers as the dots see them; a write reaches them in the middle of a cycle.
+        private byte _expandX, _multicolour, _behind;
+
+        // The X position as the comparator sees it, one cycle after the register.
+        private readonly byte[] _startCell = new byte[8];
+        private readonly byte[] _startDot = new byte[8];
+        private bool _positionsChanged;
 
         /// <summary>
         /// Per-sprite colours: [sprite, slot] where slot 0 unused, 1 = multicolour
@@ -86,217 +102,371 @@ namespace RetroCore.Chips.MOS.Video.VICII
                 expand[i] = false;
                 mc[i] = 0;
                 mc_base[i] = 0;
-                delay_count[i] = 0;
-                outp2_count[i] = 0;
-                xexp_count[i] = 0;
+                data[i] = 0;
                 shift[i] = 0;
                 outp[i] = 0;
-                outp2[i] = 0;
+                _startCell[i] = 0;
+                _startDot[i] = 0;
                 for (int j = 0; j < 4; j++)
                 {
                     colors[i, j] = 0;
                 }
             }
+            _waiting = 0;
+            _running = 0;
+            _held = 0;
+            _shiftNow = 0;
+            _pairStart = 0;
+            _expandX = 0;
+            _multicolour = 0;
+            _behind = 0;
+            _positionsChanged = true;
         }
 
         /// <summary>
-        /// Cycle-55/56 sprite setup: toggle expansion flip-flops, and for each
-        /// enabled sprite whose Y matches the current raster, switch DMA on and
-        /// clear MCBASE.
+        /// Switches DMA on for each enabled sprite whose Y matches the current raster line, and
+        /// clears its MCBASE ("vic-ii.txt" 3.8.1 rule 3).
         /// </summary>
         /// <param name="reg">Register file.</param>
         /// <param name="v_count">Current raster line.</param>
         public void Start(VicRegisters reg, uint v_count)
         {
-            byte me = reg[VReg.SPENA_me];   // sprite enable
-            byte mye = reg[VReg.XPAND_mye]; // sprite Y expansion
-
-            for (byte i = 0; i < 8; i++)
+            byte me = reg[VReg.SPENA_me];
+            for (int i = 0; i < 8; i++)
             {
-                byte mask = (byte)(1 << i);
-                if ((mye & mask) != 0)
+                if (!dma_enabled[i] && (me & (1 << i)) != 0 && (v_count & 0xFF) == reg[VReg.SP0Y + (i * 2)])
                 {
-                    expand[i] = !expand[i];
-                }
-
-                if (((me & mask) != 0) && (v_count & 0xFF) == reg[VReg.SP0Y + (i * 2)])
-                {
-                    if (!dma_enabled[i])
-                    {
-                        dma_enabled[i] = true;
-                        mc_base[i] = 0;
-                        if ((mye & mask) != 0)
-                        {
-                            expand[i] = false;
-                        }
-                    }
-                }
-
-                // NOTE: differs from the recipe — disable display here when DMA is off.
-                if (!dma_enabled[i])
-                {
-                    disp_enabled[i] = false;
+                    dma_enabled[i] = true;
+                    mc_base[i] = 0;
+                    expand[i] = true;
                 }
             }
         }
 
         /// <summary>
-        /// Cycle-58 update: load MC from MCBASE for every sprite and enable display
-        /// for any DMA-active sprite whose Y matches the current raster.
+        /// Changes over the expansion flip-flop of each Y-expanded sprite with DMA on ("vic-ii.txt"
+        /// 3.8.1 rule 2).
+        /// </summary>
+        /// <param name="mye">Sprite Y-expansion register ($D017).</param>
+        public void ToggleExpansion(byte mye)
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                if (dma_enabled[i] && (mye & (1 << i)) != 0)
+                {
+                    expand[i] = !expand[i];
+                }
+            }
+        }
+
+        /// <summary>
+        /// Loads MC from MCBASE for every sprite. The display goes on for a sprite with DMA on
+        /// whose Y matches the current raster line, and off for a sprite with DMA off.
         /// </summary>
         /// <param name="reg">Register file.</param>
         /// <param name="v_count">Current raster line.</param>
         public void UpdateMCDispEnable(VicRegisters reg, ushort v_count)
         {
-            for (byte i = 0; i < 8; i++)
+            byte me = reg[VReg.SPENA_me];
+            for (int i = 0; i < 8; i++)
             {
                 mc[i] = mc_base[i];
-                if (dma_enabled[i] && (v_count & 0xFF) == reg[VReg.SP0Y + (i * 2)])
+                if (!dma_enabled[i])
+                {
+                    disp_enabled[i] = false;
+                }
+                else if ((me & (1 << i)) != 0 && (v_count & 0xFF) == reg[VReg.SP0Y + (i * 2)])
                 {
                     disp_enabled[i] = true;
                 }
             }
         }
 
-        /// <summary>Cycle-15 update: increment MCBASE by 2 for expanded sprites.</summary>
-        public void UpdateMCBase()
-        {
-            for (byte i = 0; i < 8; i++)
-            {
-                if (expand[i])
-                {
-                    mc_base[i] = (byte)((mc_base[i] + 2) & 0x3F);
-                }
-            }
-        }
-
         /// <summary>
-        /// Cycle-16 update: increment MCBASE by 1 for expanded sprites, then turn
-        /// off DMA for any sprite whose MCBASE reached 63.
+        /// Loads MCBASE from MC for each sprite whose expansion flip-flop is set, and ends DMA
+        /// when it reached 63, the end of the sprite data. ("vic-ii.txt" 3.8.1 rules 7 and 8 say
+        /// "add 2, then 1"; the counter has gone 3 further by then, and the load also covers a
+        /// line with missing accesses.)
         /// </summary>
-        public void DmaDispDisable()
+        public void UpdateMCBase()
         {
             for (int i = 0; i < 8; i++)
             {
                 if (expand[i])
                 {
-                    mc_base[i] = (byte)((mc_base[i] + 1) & 0x3F);
+                    mc_base[i] = mc[i];
+                    if (mc_base[i] == 0x3F)
+                    {
+                        dma_enabled[i] = false;
+                    }
                 }
-                if (mc_base[i] == 0x3F)
-                {
-                    dma_enabled[i] = false;
-                }
             }
-        }
-
-        /// <summary>Assert the BA pin if the given sprite's DMA is enabled.</summary>
-        /// <param name="s_index">Sprite index 0-7.</param>
-        /// <param name="pins">Current virtual-pin field.</param>
-        /// <returns>The pin field with BA possibly asserted.</returns>
-        public ulong SpriteDmaSetBA(uint s_index, ulong pins)
-        {
-            if (dma_enabled[s_index])
-            {
-                pins |= VicConstants.PIN_BA;
-            }
-            return pins;
-        }
-
-        /// <summary>Assert the AEC pin if the given sprite's DMA is enabled.</summary>
-        /// <param name="s_index">Sprite index 0-7.</param>
-        /// <param name="pins">Current virtual-pin field.</param>
-        /// <returns>The pin field with AEC possibly asserted.</returns>
-        public ulong SpriteDmaSetAEC(uint s_index, ulong pins)
-        {
-            if (dma_enabled[s_index])
-            {
-                pins |= VicConstants.PIN_AEC;
-            }
-            return pins;
         }
 
         /// <summary>
-        /// Tick every sprite for one pixel and return the highest-priority sprite
-        /// colour, or 0 if none produced a colour. The alpha bits carry a bitmask
-        /// of which sprite produced the colour. Also latches sprite-sprite
-        /// collisions.
+        /// A write to $D017. Clearing a bit sets the sprite's expansion flip-flop. When that
+        /// happens in the cycle before MCBASE is loaded, MC and MCBASE meet on the same lines and
+        /// MC becomes a mix of the two: AND on its odd bits, OR on its even bits.
         /// </summary>
-        /// <param name="hpos">Current cycle within the line.</param>
-        /// <param name="reg">Register file.</param>
-        /// <returns>The multiplexed sprite colour (alpha = producer bitmask).</returns>
-        public uint Decode(byte hpos, VicRegisters reg)
+        /// <param name="mye">New value of the register.</param>
+        /// <param name="crunchCycle">True in the cycle before MCBASE is loaded.</param>
+        public void WriteExpansion(byte mye, bool crunchCycle)
         {
-            uint c = 0;
-            bool collision = false;
-            byte mxe = reg[VReg.XXPAND_mxe];
-            byte mmc = reg[VReg.SPMC_mmc];
-
-            for (byte i = 0; i < 8; i++)
+            const int OddBits = 0x2A;
+            const int EvenBits = 0x15;
+            for (int i = 0; i < 8; i++)
             {
-                if (disp_enabled[i] && (hpos >= h_first[i]) && (hpos <= h_last[i]))
+                if ((mye & (1 << i)) == 0 && !expand[i])
                 {
-                    if (delay_count[i] == 0)
+                    if (crunchCycle)
                     {
-                        if ((0 == (xexp_count[i]++ & 1)) || (0 == (mxe & (1 << i))))
-                        {
-                            // bit 31 of outp is the current shifter output
-                            outp[i] = shift[i];
-                            // bits 31/30 of outp2 is the half-frequency output
-                            if (0 == (outp2_count[i]++ & 1))
-                            {
-                                outp2[i] = shift[i];
-                            }
-                            shift[i] <<= 1;
-                        }
-                        if ((mmc & (1 << i)) != 0)
-                        {
-                            // multicolour mode
-                            uint ci = (uint)((outp2[i] & ((1u << 31) | (1u << 30))) >> 30);
-                            if (ci != 0)
-                            {
-                                // don't overwrite higher-priority colours
-                                if (0 == c)
-                                {
-                                    c = colors[i, ci];
-                                }
-                                else
-                                {
-                                    collision = true;
-                                }
-                                c |= (uint)(1 << (24 + i));
-                            }
-                        }
-                        else
-                        {
-                            // standard colour mode
-                            if ((outp[i] & (1u << 31)) != 0)
-                            {
-                                if (0 == c)
-                                {
-                                    c = colors[i, 2] | (uint)(1 << (24 + i));
-                                }
-                                else
-                                {
-                                    collision = true;
-                                }
-                                c |= (uint)(1 << (24 + i));
-                            }
-                        }
+                        mc[i] = (byte)((OddBits & mc[i] & mc_base[i]) | (EvenBits & (mc[i] | mc_base[i])));
                     }
-                    else
+                    expand[i] = true;
+                }
+            }
+        }
+
+        /// <summary>Moves a sprite's data counter on by one; it has 6 bits.</summary>
+        /// <param name="s_index">Sprite index 0-7.</param>
+        public void CountDataByte(uint s_index)
+        {
+            mc[s_index] = (byte)((mc[s_index] + 1) & 0x3F);
+        }
+
+        /// <summary>
+        /// Puts the next byte of a sprite line into the sprite's data latch. After three bytes the
+        /// first one is in the upper 8 bits, which is the byte shown first ("vic-ii.txt" 3.8.1
+        /// rule 5).
+        /// </summary>
+        /// <param name="s_index">Sprite index 0-7.</param>
+        /// <param name="value">The byte read from memory.</param>
+        public void ShiftInDataByte(uint s_index, byte value)
+        {
+            data[s_index] = ((data[s_index] << 8) | value) & 0x00FFFFFF;
+        }
+
+        /// <summary>The sprites (one bit each) whose DMA is on.</summary>
+        /// <returns>Bit 0 for sprite 0.</returns>
+        public byte DmaBits()
+        {
+            return Bits(dma_enabled);
+        }
+
+        private static byte Bits(bool[] flags)
+        {
+            int bits = 0;
+            for (int i = 0; i < flags.Length; i++)
+            {
+                bits |= flags[i] ? 1 << i : 0;
+            }
+            return (byte)bits;
+        }
+
+        /// <summary>
+        /// Moves every sprite on by one dot and returns the colour of the front sprite, or 0 when
+        /// no sprite has a dot here. The alpha bits carry one bit for each sprite with a dot.
+        /// Also latches sprite-sprite collisions.
+        /// </summary>
+        /// <param name="cell">
+        /// The 8 dots the beam is in, on the scale of <see cref="h_first"/>.
+        /// </param>
+        /// <param name="dot">Dot of the cycle, 0-7.</param>
+        /// <param name="pointerSprite">Sprite whose first data byte is read in this cycle, or -1.</param>
+        /// <param name="dataSprite">Sprite whose last data bytes are read in this cycle, or -1.</param>
+        /// <param name="displayCheck">True in the cycle that switches the sprite display.</param>
+        /// <param name="reg">Register file.</param>
+        /// <returns>The front sprite's colour (alpha = sprites with a dot).</returns>
+        public uint Decode(int cell, int dot, int pointerSprite, int dataSprite, bool displayCheck, VicRegisters reg)
+        {
+            // The dots at which data and registers arrive are not in "vic-ii.txt". They are the
+            // ones the reference pictures of the sprite tests ask for.
+            switch (dot)
+            {
+                case 2:
+                    if (dataSprite >= 0)
                     {
-                        delay_count[i]--;
+                        _running &= (byte)~(1 << dataSprite);
                     }
+                    break;
+                case 3:
+                    if (pointerSprite >= 0)
+                    {
+                        _held |= (byte)(1 << pointerSprite);
+                    }
+                    break;
+                case 4:
+                    if (displayCheck)
+                    {
+                        _waiting = Bits(disp_enabled);
+                    }
+                    if (dataSprite >= 0)
+                    {
+                        shift[dataSprite] = data[dataSprite];
+                    }
+                    break;
+                case 6:
+                    FollowPriority(reg);
+                    break;
+                case 7:
+                    FollowMulticolour(reg);
+                    if (dataSprite >= 0)
+                    {
+                        _held &= (byte)~(1 << dataSprite);
+                    }
+                    break;
+            }
+
+            int ready = _waiting & ~_running & ~_held;
+            for (int i = 0; ready != 0; i++, ready >>= 1)
+            {
+                if ((ready & 1) != 0 && _startCell[i] == cell && _startDot[i] == dot)
+                {
+                    byte bit = (byte)(1 << i);
+                    _running |= bit;
+                    _shiftNow |= bit;
+                    _pairStart |= bit;
                 }
             }
 
-            if (collision)
-            {
-                reg[VReg.SPSPCL_mcm] |= (byte)(c >> 24);
-                reg[VReg.VICIRQ_int_latch] |= VicConstants.INT_IMMC;
-            }
-            return c;
+            return _running == 0 ? 0 : ShiftRunning(reg);
         }
+
+        private void FollowPriority(VicRegisters reg)
+        {
+            _behind = reg[VReg.SPBGPR_mdp];
+            _expandX = reg[VReg.XXPAND_mxe];
+        }
+
+        // A sprite that changes its colour mode takes its next dot as the second of a pair.
+        private void FollowMulticolour(VicRegisters reg)
+        {
+            byte multicolour = reg[VReg.SPMC_mmc];
+            _pairStart &= (byte)~(multicolour ^ _multicolour);
+            _multicolour = multicolour;
+        }
+
+        /// <summary>
+        /// Tells whether any sprite can show a dot in the next 8 dots. Only for a cycle without
+        /// sprite accesses and without the display check.
+        /// </summary>
+        /// <param name="cell">The 8 dots, on the scale of <see cref="h_first"/>.</param>
+        /// <returns>False when <see cref="SkipCell"/> can take the place of 8 dots.</returns>
+        public bool ShowsIn(int cell)
+        {
+            if (_running != 0)
+            {
+                return true;
+            }
+            for (int i = 0, waiting = _waiting; waiting != 0; i++, waiting >>= 1)
+            {
+                if ((waiting & 1) != 0 && _startCell[i] == cell)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Does for 8 dots without a sprite what <see cref="Decode"/> does besides drawing.
+        /// </summary>
+        /// <param name="reg">Register file.</param>
+        public void SkipCell(VicRegisters reg)
+        {
+            FollowPriority(reg);
+            FollowMulticolour(reg);
+        }
+
+        private uint ShiftRunning(VicRegisters reg)
+        {
+            uint colour = 0;
+            int showing = 0;
+            for (int i = 0; i < 8; i++)
+            {
+                byte bit = (byte)(1 << i);
+                if ((_running & bit) == 0)
+                {
+                    continue;
+                }
+                if (shift[i] == 0 && outp[i] == 0)
+                {
+                    _running &= (byte)~bit;   // nothing left to show
+                    continue;
+                }
+                if ((_held & bit) == 0)
+                {
+                    ShiftOne(i, bit);
+                }
+                if (outp[i] != 0)
+                {
+                    if (showing == 0)
+                    {
+                        colour = colors[i, outp[i]];   // the lowest number is in front
+                    }
+                    showing |= bit;
+                }
+            }
+
+            if ((showing & (showing - 1)) != 0)
+            {
+                if (reg[VReg.SPSPCL_mcm] == 0)
+                {
+                    // Only the first collision after the register was read gives an interrupt.
+                    reg[VReg.VICIRQ_int_latch] |= VicConstants.INT_IMMC;
+                }
+                reg[VReg.SPSPCL_mcm] |= (byte)showing;
+            }
+            return colour | ((uint)showing << 24);
+        }
+
+        private void ShiftOne(int i, byte bit)
+        {
+            if ((_shiftNow & bit) != 0)
+            {
+                if ((_multicolour & bit) == 0)
+                {
+                    outp[i] = (byte)((shift[i] >> 22) & 2);
+                }
+                else
+                {
+                    if ((_pairStart & bit) != 0)
+                    {
+                        outp[i] = (byte)((shift[i] >> 22) & 3);
+                    }
+                    _pairStart ^= bit;
+                }
+                shift[i] = (shift[i] << 1) & 0x00FFFFFF;
+            }
+            if ((_expandX & bit) != 0)
+            {
+                _shiftNow ^= bit;
+            }
+            else
+            {
+                _shiftNow |= bit;
+            }
+        }
+
+        /// <summary>
+        /// Ends a cycle of dots: the comparators take over the X positions of the registers.
+        /// </summary>
+        public void LatchPositions()
+        {
+            if (!_positionsChanged)
+            {
+                return;
+            }
+            _positionsChanged = false;
+            for (int i = 0; i < 8; i++)
+            {
+                _startCell[i] = h_first[i];
+                _startDot[i] = h_offset[i];
+            }
+        }
+
+        /// <summary>Priority bits ($D01B) as the current dot sees them.</summary>
+        public byte Behind => _behind;
 
         /// <summary>
         /// Check for a sprite-to-data collision between the bitmap colour
@@ -310,8 +480,12 @@ namespace RetroCore.Chips.MOS.Video.VICII
         {
             if ((sc & bmc & 0xFF000000) != 0)
             {
+                if (reg[VReg.SPFGCL_mcd] == 0)
+                {
+                    // Only the first collision after the register was read gives an interrupt.
+                    reg[VReg.VICIRQ_int_latch] |= VicConstants.INT_IMBC;
+                }
                 reg[VReg.SPFGCL_mcd] |= (byte)(sc >> 24);
-                reg[VReg.VICIRQ_int_latch] |= VicConstants.INT_IMBC;
             }
         }
 
@@ -326,12 +500,14 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <returns>The final opaque pixel.</returns>
         public uint ColorMultiplexer(uint bmc, uint sc, byte mdp)
         {
+            uint sprites = sc >> 24;
+            uint front = sprites & (~sprites + 1);   // the lowest numbered sprite with a dot here
             uint c;
             if (sc == 0)
             {
                 c = bmc; // no sprite colour, use the bitmap colour
             }
-            else if (((sc >> 24) & mdp) != 0)
+            else if ((front & mdp) != 0)   // the front sprite decides, also when another one shows through
             {
                 if ((bmc & 0xFF000000) == 0) // data priority set, sprite behind foreground
                 {
@@ -363,8 +539,9 @@ namespace RetroCore.Chips.MOS.Video.VICII
             // mxb: MSB for each X position
             ushort xpos = (ushort)(((mx8 & (1 << i)) << (8 - i)) | mx);
 
-            int hFirst = (xpos / 8) + 13;
+            int hFirst = (xpos / 8) + FirstCell;
             h_first[i] = (byte)hFirst;
+            _positionsChanged = true;
             h_offset[i] = (byte)(xpos & 7);
 
             bool xExpanded = (mxe & (1 << i)) != 0;

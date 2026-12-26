@@ -1023,7 +1023,19 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
 
-            if (iec.AttachIecDevice(dev, kind))
+            bool attached;
+            try
+            {
+                attached = iec.AttachIecDevice(dev, kind);
+            }
+            catch (System.IO.FileNotFoundException ex)
+            {
+                // The kind needs a ROM that is not installed (the genuine-ROM 1571). Nothing on
+                // the bus was changed; the message names the folder and the file names.
+                ctx.Output.WriteError("Could not attach '" + kind + "' at device " + dev + ". " + ex.Message);
+                return;
+            }
+            if (attached)
             {
                 ctx.Output.WriteLine("Attached '" + kind + "' at device " + dev + ".");
             }

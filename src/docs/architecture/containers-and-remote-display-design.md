@@ -105,12 +105,14 @@ same menu and list, a real login, a kept host key, Linux.
 
 ### ROMs, media and where files are written
 
-- The media root is, in order: the data root named by the pointer file
+- The media root is, in order: the folder `--home` names; the folder the environment variable
+  `RETROCORE_HOME` names (since 2026-12-26); the data root named by the pointer file
   `<user folder>/RetroCore/data-root.json` (`{"dataRoot": "..."}`; it replaced the environment
-  variable `RETROCORE_ROOT` on 2026-12-04, house UI guide section 17); on Linux
-  `$XDG_DATA_HOME/retrocore` or `~/.local/share/retrocore` (lower-case `retrocore` on Linux,
-  `RetroCore` on Windows). A container gives its data root by placing that pointer file (or by
-  mounting its data at the user folder's `RetroCore`, which is the data root when there is no pointer). Below it: `Machines/<Folder>/ROMs`, `Machines/<Folder>/Nvram`,
+  variable `RETROCORE_ROOT` on 2026-12-04, house UI guide section 17); with no pointer file the
+  folder `<user folder>/RetroCore` itself (`RetroCore` with capitals on every operating system;
+  the lower-case `$XDG_DATA_HOME/retrocore` and `~/.local/share/retrocore` are not looked in).
+  A container gives its data root with `--home` or `RETROCORE_HOME`, by placing that pointer file, or by
+  mounting its data at the user folder's `RetroCore`, which is the data root when there is no pointer. Below it: `Machines/<Folder>/ROMs`, `Machines/<Folder>/Nvram`,
   `Machines/<Folder>/Media/{Disks,Tapes,HardDisks,...}`.
   `src/Core/RetroCore.Abstractions/src/Paths/RetroCorePaths.cs:24-50`, `:110-136`.
   There is **no command-line flag and no ini key** for it, only the environment variable, which the
@@ -250,9 +252,10 @@ there, and loopback stays the default on a desktop.
 ### 1.7 Choosing the machine and its options
 
 House rule: every runtime option is a command-line flag, an ini key and a help line; an
-environment variable alone is never enough. The media root is no longer an environment variable:
-since 2026-12-04 the pointer file `<user folder>/RetroCore/data-root.json` names it (and
-`storage.move` / `storage.home` change it). `retrocore-cli` has no ini file at all. The windowless host needs:
+environment variable alone is never enough. The media root is named by the pointer file
+`<user folder>/RetroCore/data-root.json` since 2026-12-04 (and `storage.move` / `storage.home`
+change it); the `--home` flag, or since 2026-12-26 the environment variable `RETROCORE_HOME`, names
+another one for a run. `retrocore-cli` has no ini file at all. The windowless host needs:
 
 - a `--config <file.ini>` flag and an ini file whose keys mirror every flag (`machine`,
   `machine-args`, `root`, `script`, `speed`, `log-to`, telnet / SSH / VNC / MCP / DAP ports and

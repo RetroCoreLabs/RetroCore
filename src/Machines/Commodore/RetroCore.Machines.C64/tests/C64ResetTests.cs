@@ -16,10 +16,8 @@ namespace RetroCore.Machines.C64.Tests
     /// cold-booting to the BASIC "READY." prompt).
     /// </summary>
     /// <remarks>
-    /// The fix lives in the GENERIC path — <c>SystemBus.ClearVolatileMemory()</c>
-    /// (zeroes every writable RAM range/overlay) called from
-    /// <c>MachineBase.ColdReset()</c> BEFORE <c>Reset()</c>. The C64 machine itself
-    /// is unchanged; these tests prove the generic behaviour reaches C64 RAM.
+    /// <c>C64Machine.ColdReset()</c> clears the writable memory, fills the RAM with its power-on
+    /// pattern and then resets.
     ///
     /// We probe RAM through the bus (<see cref="C64Machine.Peek"/> /
     /// <see cref="C64Machine.Poke"/>). The chosen addresses are plain DRAM in the
@@ -39,11 +37,11 @@ namespace RetroCore.Machines.C64.Tests
         private const byte HighMarker = 0x5A;
 
         /// <summary>
-        /// A cold reset (power cycle) MUST zero RAM, so a RAM-resident program cannot
-        /// survive the power-off. This is the regression lock for the reported bug.
+        /// A cold reset (power cycle) gives the RAM the same contents as switching the machine on, so
+        /// a program in memory cannot survive it. That is a pattern of $00 and $FF, not all zeros.
         /// </summary>
         [Test]
-        public void ColdReset_Zeroes_Ram()
+        public void ColdReset_GivesRamItsPowerOnContents()
         {
             C64Machine c64 = new C64Machine();
 
@@ -56,9 +54,18 @@ namespace RetroCore.Machines.C64.Tests
             // Power-cycle.
             c64.ColdReset();
 
-            // RAM must be blank — the game is gone, the KERNAL will cold-boot to "READY.".
-            Assert.That(c64.Peek(LowRamSentinel), Is.EqualTo((byte)0), "cold reset must zero low RAM");
-            Assert.That(c64.Peek(HighRamSentinel), Is.EqualTo((byte)0), "cold reset must zero high RAM");
+            C64Machine fresh = new C64Machine();
+            int filled = 0;
+            for (uint address = 0x0400; address < 0xD000; address++)
+            {
+                byte value = c64.Peek(address);
+                Assert.That(value, Is.EqualTo(fresh.Peek(address)), $"${address:X4}");
+                if (value == 0xFF)
+                {
+                    filled++;
+                }
+            }
+            Assert.That(filled, Is.GreaterThan(1000), "the power-on pattern is there");
         }
 
         /// <summary>

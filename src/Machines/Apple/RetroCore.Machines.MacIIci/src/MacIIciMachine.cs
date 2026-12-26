@@ -994,14 +994,16 @@ namespace RetroCore.Machines.MacIIci
             _fpu.AttachTo(_cpu);
 
             // ── Symbol provider (DAP source-level debugging) ──────────────
-            // Load the bundled MacintoshIIci.symmap (Apple MPW 3.5 ROM map
-            // vendored from the RetroCoreLabs MacTest project) so DAP
+            // Load MacintoshIIci.symmap (Apple MPW 3.5 ROM map, made by
+            // the RetroCoreLabs MacTest project) from the machine's data
+            // folder (Machines/Macintosh/Symbols) so DAP
             // stack frames, symbolList, and module enumeration return real
             // Apple ROM symbols (GOOFYDOEJECT, GOTM, PMGRDISPATCH, ...)
             // instead of raw hex PCs. The .symmap holds ROM-relative
             // offsets; baseAddress=0x40000000 promotes them to the CPU
-            // view where the ROM is mapped.
-            _cpu.SymbolProvider = LoadEmbeddedSymbolProvider();
+            // view where the ROM is mapped. When the file is not installed
+            // the machine runs without names and says so in the log.
+            _cpu.SymbolProvider = LoadRomSymbolProvider();
 
             // ── Device scheduler ──────────────────────────────────────────────
             // Clock VIA1 at its real asynchronous rate (783.36 kHz) instead of once
@@ -2367,34 +2369,71 @@ namespace RetroCore.Machines.MacIIci
 
         #region Symbol provider
 
-        // Loaded from the embedded MacintoshIIci.symmap resource (Apple
-        // MPW 3.5 ROM map, vendored from RetroCoreLabs MacTest). 2081
-        // symbols covering every named ROM routine and data table on the
-        // Mac IIci. Promoted from ROM-relative offsets to the CPU view
-        // by adding ROM_BASE.
+        // Loaded from the file MacintoshIIci.symmap in the machine's own data
+        // folder (Apple MPW 3.5 ROM map, made by the RetroCoreLabs MacTest
+        // project). 2081 symbols covering every named ROM routine and data
+        // table on the Mac IIci. Promoted from ROM-relative offsets to the
+        // CPU view by adding ROM_BASE.
+        //
+        // The list is Apple's, so it is not kept in the source code and is
+        // not built into this package (it was an embedded resource before).
         private const uint Mac_IIci_RomBase = 0x40000000u;
 
-        private static RetroCore.Debugger.Abstractions.Symbols.ISymbolProvider LoadEmbeddedSymbolProvider()
+        /// <summary>
+        /// The folder under the machine's data folder that holds its symbol lists
+        /// (<c>&lt;data folder&gt;/Machines/Macintosh/Symbols</c>).
+        /// </summary>
+        public const string SymbolsSubfolder = "Symbols";
+
+        /// <summary>The file name of the Mac IIci ROM symbol list in <see cref="SymbolsSubfolder"/>.</summary>
+        public const string RomSymbolFileName = "MacintoshIIci.symmap";
+
+        /// <summary>
+        /// Gets the full path the machine reads its ROM symbol list from:
+        /// <c>&lt;data folder&gt;/Machines/Macintosh/Symbols/MacintoshIIci.symmap</c>, in the data folder
+        /// in use. The file need not be there.
+        /// </summary>
+        public static string RomSymbolFilePath =>
+            System.IO.Path.Combine(
+                RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome(typeof(MacIIciMachine)),
+                SymbolsSubfolder,
+                RomSymbolFileName);
+
+        /// <summary>
+        /// Loads the Mac IIci ROM symbol list from <see cref="RomSymbolFilePath"/>.
+        /// </summary>
+        /// <remarks>
+        /// When the file is not there the machine works as before, only without symbol names (the
+        /// debugger shows plain addresses), and says so in one log line that names the file.
+        /// A file that is there but is not a symbol list is an error: it is not passed over.
+        /// </remarks>
+        /// <returns>The loaded symbol list, or the empty one when the file is not installed.</returns>
+        /// <exception cref="System.IO.InvalidDataException">
+        /// Thrown when the file is there but is not a good <c>.symmap</c> file; the text names the file.
+        /// </exception>
+        private static RetroCore.Debugger.Abstractions.Symbols.ISymbolProvider LoadRomSymbolProvider()
         {
-            var asm = typeof(MacIIciMachine).Assembly;
-            const string resName = "RetroCore.Machines.MacIIci.Symbols.MacintoshIIci.symmap";
-            using System.IO.Stream? stream = asm.GetManifestResourceStream(resName);
-            if (stream == null)
+            string path = RomSymbolFilePath;
+            if (!System.IO.File.Exists(path))
             {
-                Logger.Log("[MacIIci] No embedded MacintoshIIci.symmap found — DAP frame names will show raw hex.",
+                Logger.Log("[MacIIci] ROM symbol list not installed: " + RomSymbolFileName
+                           + " is not in " + System.IO.Path.GetDirectoryName(path)
+                           + ". The machine runs without symbol names; the debugger shows plain addresses.",
                            Logger.LogLevel.Warning);
                 return RetroCore.Debugger.Symbols.Readers.MacRom.MacRomSymMapProvider.Empty;
             }
-            byte[] buf = new byte[stream.Length];
-            int read = 0;
-            while (read < buf.Length)
+
+            byte[] buf = System.IO.File.ReadAllBytes(path);
+            try
             {
-                int n = stream.Read(buf, read, buf.Length - read);
-                if (n <= 0) break;
-                read += n;
+                return RetroCore.Debugger.Symbols.Readers.MacRom.MacRomSymMapReader
+                    .FromBytes(buf, modulePath: RomSymbolFileName, moduleName: "MacintoshIIci ROM", baseAddress: Mac_IIci_RomBase);
             }
-            return RetroCore.Debugger.Symbols.Readers.MacRom.MacRomSymMapReader
-                .FromBytes(buf, modulePath: "MacintoshIIci.symmap", moduleName: "MacintoshIIci ROM", baseAddress: Mac_IIci_RomBase);
+            catch (System.IO.InvalidDataException bad)
+            {
+                // Same error, with the file named: the reader's own text does not say which file.
+                throw new System.IO.InvalidDataException("The Mac IIci ROM symbol list " + path + " cannot be read: " + bad.Message, bad);
+            }
         }
 
         #endregion Symbol provider

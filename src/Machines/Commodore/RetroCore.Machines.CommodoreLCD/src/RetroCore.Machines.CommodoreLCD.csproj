@@ -5,7 +5,6 @@
     <Description>Commodore LCD prototype (1985) — GTE G65SC102 (CMOS 65C02) @ 1 MHz bus, custom MMU + LCD gate arrays, 480x128 mono LCD, two R65C22 VIAs, MOS6551 ACIA, MSM58321 RTC. 256 KB banked address space (128 KB RAM / 128 KB ROM), 96 KB built-in software (BASIC 3.6 + office apps). Built on the canonical SystemBus + MachineBuilder.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;commodore;clcd;commodore-lcd;65c02;6502;lcd;prototype;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.CommodoreLCD</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

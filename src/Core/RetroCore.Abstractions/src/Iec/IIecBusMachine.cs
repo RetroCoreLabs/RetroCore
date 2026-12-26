@@ -59,6 +59,10 @@ namespace RetroCore.Abstractions.Iec
         /// <param name="deviceNumber">Target IEC device number (drives 8-11, printers 4-7).</param>
         /// <param name="kindId">One of <see cref="AvailableIecKinds"/>.</param>
         /// <returns><c>true</c> when attached.</returns>
+        /// <exception cref="System.IO.FileNotFoundException">
+        /// Thrown when the kind needs a ROM that is not installed (the genuine-ROM 1571 disk
+        /// drive); the bus is left as it was. The message names the folder and the file names.
+        /// </exception>
         bool AttachIecDevice(int deviceNumber, string kindId);
 
         /// <summary>

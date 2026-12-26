@@ -46,8 +46,7 @@ namespace RetroCore.Machines.C128.Tests
             // page. It proved nothing: the KERNAL's 60 Hz IRQ rewrites $D018 every frame (read
             // back $15, not the poked $79), so the VIC never moved and the measurement was of
             // the blinking cursor. Only the real command puts the VIC where SPRDEF puts it.
-            C128Machine? c128 = C128TestSupport.BuildBootMachine();
-            if (c128 == null) { Assert.Ignore("C128 ROMs not present"); return; }
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
 
             c128.Reset();
             for (int i = 0; i < 200; i++) c128.Run(20_000);
@@ -85,8 +84,7 @@ namespace RetroCore.Machines.C128.Tests
         [Explicit("Superseded by Report_Sprdef_RenderedContent; kept while the expectation settles.")]
         public void NativeMode_VicSeesDramAt1000_NotTheCharacterRom()
         {
-            C128Machine? c128 = C128TestSupport.BuildBootMachine();
-            if (c128 == null) { Assert.Ignore("C128 ROMs not present"); return; }
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
 
             c128.Reset();
             for (int i = 0; i < 200; i++) c128.Run(20_000);

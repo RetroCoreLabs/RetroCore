@@ -29,7 +29,7 @@ namespace RetroCore.Machines.C128.Tests
     /// and assert the loaded image, the returned end pointers, and the emulated RTS.
     ///
     /// One end-to-end test boots the genuine C128 KERNAL and issues a real <c>LOAD</c>
-    /// from BASIC; it self-skips when the ROMs are absent.
+    /// from BASIC; it fails when the ROMs are not installed.
     /// </remarks>
     [TestFixture]
     public class C128DiskLoadTests
@@ -254,7 +254,7 @@ namespace RetroCore.Machines.C128.Tests
         /// purely over the bit-level IEC serial bus (CIA2 &#8596; IECBus &#8596; the drive's
         /// serial FSM) — the real C128 KERNAL bit-bangs CLK/DATA/ATN on CIA2 and the
         /// drive's Butterfield handshake answers it. Proves HLE-over-the-real-bus on the
-        /// C128, the same authentic path the C64 exercises. Self-skips without ROMs.
+        /// C128, the same authentic path the C64 exercises. Fails without ROMs.
         /// </summary>
         /// <remarks>
         /// Best-effort like <see cref="LoadFromBasic_RealKernal_LoadsFileToOwnAddress"/>:
@@ -265,12 +265,7 @@ namespace RetroCore.Machines.C128.Tests
         [Test]
         public void LoadOverBus_TrapDisabled_RealKernal_LoadsFile()
         {
-            C128Machine? c128 = C128TestSupport.BuildBootMachine();
-            if (c128 == null)
-            {
-                Assert.Ignore("C128 ROMs not found — over-the-bus LOAD test skipped.");
-                return;
-            }
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
 
             c128.KernalTrapEnabled = false;        // force the authentic serial path
 
@@ -337,7 +332,7 @@ namespace RetroCore.Machines.C128.Tests
         /// End-to-end with the genuine C128 KERNAL: boot, mount a host folder, and type
         /// <c>LOAD"TEST",8,1</c> + RETURN into the matrix. The KERNAL's <c>JSR $FFD5</c>
         /// hits the trap, which loads the file to its own address ($C000); the sentinel
-        /// is then read back. Self-skips when the ROMs are not in the repo ROM library.
+        /// is then read back. Fails when the ROMs are not in the C128 ROM folder.
         /// </summary>
         /// <remarks>
         /// NOTE: this test is best-effort and self-skips. The C128 native-mode boot to
@@ -350,12 +345,7 @@ namespace RetroCore.Machines.C128.Tests
         [Test]
         public void LoadFromBasic_RealKernal_LoadsFileToOwnAddress()
         {
-            C128Machine? c128 = C128TestSupport.BuildBootMachine();
-            if (c128 == null)
-            {
-                Assert.Ignore("C128 ROMs not found in the repository ROM library — BASIC LOAD test skipped.");
-                return;
-            }
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
 
             string folder = MakeFolderWithFile("TEST.PRG", SentinelPrg);
             try

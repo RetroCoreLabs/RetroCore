@@ -39,15 +39,36 @@ namespace RetroCore.CPU.Base
         /// <summary>How sure the line is (see <see cref="DisassemblyLineKind"/>).</summary>
         public readonly DisassemblyLineKind Kind;
 
-        /// <summary>Create a line.</summary>
+        /// <summary>
+        /// How many bytes the instruction takes: the distance to the start of the instruction
+        /// after it. <see cref="DisassemblyWindow"/> fills it in for every line it returns, the
+        /// last one included, so that nobody who shows a listing has to work a length out again
+        /// (the DAP <c>disassemble</c> answer did, from the next line's address, and gave the
+        /// last line one byte because it has no next line). 0 only on a line made outside the
+        /// builder.
+        /// </summary>
+        public readonly int Length;
+
+        /// <summary>Create a line whose length is not known yet.</summary>
         /// <param name="address">Instruction address.</param>
         /// <param name="text">Disassembled text.</param>
         /// <param name="kind">How sure the line is.</param>
         public DisassemblyLine(uint address, string text, DisassemblyLineKind kind)
+            : this(address, text, kind, 0)
+        {
+        }
+
+        /// <summary>Create a line.</summary>
+        /// <param name="address">Instruction address.</param>
+        /// <param name="text">Disassembled text.</param>
+        /// <param name="kind">How sure the line is.</param>
+        /// <param name="length">Bytes the instruction takes.</param>
+        public DisassemblyLine(uint address, string text, DisassemblyLineKind kind, int length)
         {
             Address = address;
             Text = text;
             Kind = kind;
+            Length = length;
         }
     }
 
@@ -196,11 +217,18 @@ namespace RetroCore.CPU.Base
             }
 
             // ── The address and after ────────────────────────────────────
+            // The address right after the last line: where the instruction after it starts.
+            // The lines before the address end at the address itself.
+            long endOfLast = address;
             if (linesAfter > 0)
             {
-                Dictionary<uint, string> fwd = dis.Disassemble(address, (uint)Math.Min((long)address + (long)linesAfter * maxLen, uint.MaxValue));
+                // One instruction more than asked for is decoded, so that the start of the
+                // instruction AFTER the last line is known and the last line gets its real
+                // length. (linesAfter + 1) * maxLen bytes always hold linesAfter + 1 instructions.
+                Dictionary<uint, string> fwd = dis.Disassemble(address, (uint)Math.Min((long)address + ((long)linesAfter + 1) * maxLen, uint.MaxValue));
                 List<uint> keys = new List<uint>(fwd.Keys);
                 keys.Sort();
+                int taken = 0;
                 for (int i = 0; i < keys.Count && i < linesAfter; i++)
                 {
                     uint a = keys[i];
@@ -208,7 +236,40 @@ namespace RetroCore.CPU.Base
                         : executed.Contains(a) ? DisassemblyLineKind.Executed
                         : DisassemblyLineKind.Decoded;
                     result.Add(new DisassemblyLine(a, fwd[a], kind));
+                    taken++;
                 }
+
+                if (taken > 0)
+                {
+                    if (taken < keys.Count)
+                    {
+                        endOfLast = keys[taken];
+                    }
+                    else
+                    {
+                        // No instruction was decoded after the last line: the decode stopped at
+                        // the top of the address space. The last line then runs to that top, and
+                        // never past the longest instruction this CPU has.
+                        long top = Math.Min((long)keys[taken - 1] + maxLen, (long)uint.MaxValue + 1);
+                        endOfLast = top;
+                    }
+                }
+            }
+
+            // Every line's length: the distance to the line after it; for the last, to endOfLast.
+            for (int i = 0; i < result.Count; i++)
+            {
+                DisassemblyLine line = result[i];
+                long next = i + 1 < result.Count ? result[i + 1].Address : endOfLast;
+                long length = next - line.Address;
+                if (length < 1 || length > maxLen)
+                {
+                    throw new InvalidOperationException(
+                        "Disassembly window: the line at 0x" + line.Address.ToString("X") + " would be " + length
+                        + " bytes long, and an instruction of this CPU is 1 to " + maxLen
+                        + " bytes. The disassembler's answer and its MaxInstructionLength do not agree.");
+                }
+                result[i] = new DisassemblyLine(line.Address, line.Text, line.Kind, (int)length);
             }
             return result;
         }

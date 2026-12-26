@@ -159,6 +159,40 @@ namespace RetroCore.Desktop.Tests.Avalonia
         }
 
         /// <summary>
+        /// With the data folder named by the environment variable RETROCORE_HOME (2026-12-26) the
+        /// page says the variable is in force, on the data folder's line and the pointer file's
+        /// line, and the data folder cannot be moved from here: the field is off.
+        /// </summary>
+        /// <remarks>
+        /// The variable's value is handed to the shared home by the test
+        /// (<see cref="RetroCoreHome.OpenFromVariableForThisProcess"/>); the real variable of the
+        /// machine is not set.
+        /// </remarks>
+        [AvaloniaTest]
+        public void StoragePage_SaysTheVariableNamesTheDataFolder_AndItCannotBeMoved()
+        {
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreStorageUi");
+            string given = Path.Combine(temp.Path, "from-variable");
+            Directory.CreateDirectory(given);
+            RetroCoreHome home = RetroCoreHome.OpenFromVariableForThisProcess(given)!;
+            StoragePanel storage = new StoragePanel();
+            Window window = new Window { Content = storage };
+            window.Show();
+            try
+            {
+                Assert.That(home.IsFromVariable, Is.True);
+                Assert.That(storage.HomeLine.Text, Does.Contain(given).And.Contain("the environment variable RETROCORE_HOME").And.Contain("for this run only"));
+                Assert.That(storage.PointerLine.Text, Does.Contain("not used in this run").And.Contain("RETROCORE_HOME"));
+                Assert.That(storage.NewHomeField.IsEnabled, Is.False, "a data folder named for one run is not moved from here");
+            }
+            finally
+            {
+                window.Close();
+                RetroCoreHome.UseForThisProcess(null);
+            }
+        }
+
+        /// <summary>
         /// On the first start the old Documents folder is taken over as the data folder: the page
         /// shows it, says the pointer file names it, and shows where the pointer file is.
         /// </summary>

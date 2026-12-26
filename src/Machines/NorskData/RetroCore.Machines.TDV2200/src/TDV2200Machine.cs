@@ -55,46 +55,50 @@ namespace RetroCore.Machines.TDV2200
         Family = "8085",
         Vendor = "Tandberg",
         Tags = new[] { "terminal", "8085", "tandberg", "norsk-data", "nd-320", "1984" })]
-    [MediaDirectory(MachineMediaType.Firmware, "ROMs", "ROM dumps (optional; the firmware is built in)")]
-    // Each slot is optional: the built-in dump is used unless a file of the chip's size is found.
+    [MediaDirectory(MachineMediaType.Firmware, "ROMs", "ROM dumps: the firmware, the PROMs, the character generator and the keyboard ROM")]
+    // Every slot is REQUIRED: the machine holds no bytes of any chip. Each is a file in the ROMs
+    // folder (or one picked in the ROM Manager); with no good file the chip is empty, the slot is
+    // reported missing in the ROM report, and the host tells the user which file to put where.
+    // That goes for the character generator U63 too: the display reads its characters from the
+    // loaded file's bytes.
     // MD5s are those of the Tandberg ROM archive's dumps; the file names are the archive's.
-    [MachineRom("u93", Required = false,
-        Description = "U93 firmware 965090-24, part 1 (27128, 16 KB at 0x0000). Optional; overrides the built-in dump.",
+    [MachineRom("u93", Required = true,
+        Description = "U93 firmware 965090-24, part 1 (27128, 16 KB at 0x0000).",
         Files = new[] { "965090-24 -1-.27128.u93", "u93.bin" },
         Sizes = new[] { 0x4000 },
         Md5 = new[] { "6f4961cbcd83e53a961bfc311e66f3a5" })]
-    [MachineRom("u32", Required = false,
-        Description = "U32 firmware 965094-24, part 2 (2764, 8 KB at 0x8000). Optional; overrides the built-in dump.",
+    [MachineRom("u32", Required = true,
+        Description = "U32 firmware 965094-24, part 2 (2764, 8 KB at 0x8000).",
         Files = new[] { "965094-24 -3-.2764.u32", "u32.bin" },
         Sizes = new[] { 0x2000 },
         Md5 = new[] { "9552fe2a7a18acb3c70233cae73d9e99" })]
-    [MachineRom("u27", Required = false,
-        Description = "U27 memory mapper PROM 965190 (82S129, 256 bytes). Optional; overrides the built-in dump.",
+    [MachineRom("u27", Required = true,
+        Description = "U27 memory mapper PROM 965190 (82S129, 256 bytes).",
         Files = new[] { "965190 -0-.82S129.u27", "u27.bin" },
         Sizes = new[] { 256 },
         Md5 = new[] { "258ea6e326013cced61fec35b3b65f8d" })]
-    [MachineRom("u55", Required = false,
-        Description = "U55 attribute lookup PROM 961127 (82S131, 512 x 4). Optional; overrides the built-in dump.",
+    [MachineRom("u55", Required = true,
+        Description = "U55 attribute lookup PROM 961127 (82S131, 512 x 4).",
         Files = new[] { "961127 -0-.82S131.u55", "u55.bin" },
         Sizes = new[] { 512 },
         Md5 = new[] { "da55c95b991b2360f144ed4d3f61df85" })]
-    [MachineRom("u63", Required = false,
-        Description = "U63 character generator 965115 (27128, 16 KB). Optional; overrides the built-in dump.",
+    [MachineRom("u63", Required = true,
+        Description = "U63 character generator 965115 (27128, 16 KB).",
         Files = new[] { "965115 -2-.27128.u63", "u63.bin" },
         Sizes = new[] { 0x4000 },
         Md5 = new[] { "1c46e32bf277cc0fa5d95367b49580d4" })]
-    [MachineRom("kbd", Required = false,
-        Description = "4580 keyboard ROM 965313 (2716, 2 KB): the key tables. Optional; overrides the built-in dump.",
+    [MachineRom("kbd", Required = true,
+        Description = "4580 keyboard ROM 965313 (2716, 2 KB): the key tables.",
         Files = new[] { "965313 -0-.2716.u8", "keyboard-965313.bin" },
         Sizes = new[] { 0x800 },
         Md5 = new[] { "196f06270444166a040b291b88f37209" })]
-    [MachineRom("u61", Required = false,
-        Description = "U61 graphics board firmware 067141, part 1 (2764, 8 KB at Z80 0x0000, sum 92AF). Optional; overrides the built-in dump.",
+    [MachineRom("u61", Required = true,
+        Description = "U61 graphics board firmware 067141, part 1 (2764, 8 KB at Z80 0x0000, sum 92AF).",
         Files = new[] { "067141 92AF.2764.u61", "u61.bin" },
         Sizes = new[] { 0x2000 },
         Md5 = new[] { "fdf91cda6786736df0c918ff8a9f84ee" })]
-    [MachineRom("u53", Required = false,
-        Description = "U53 graphics board firmware 067142, part 2 (2764, 8 KB at Z80 0x2000, sum 229C). Optional; overrides the built-in dump.",
+    [MachineRom("u53", Required = true,
+        Description = "U53 graphics board firmware 067142, part 2 (2764, 8 KB at Z80 0x2000, sum 229C).",
         Files = new[] { "067142 229C.2764.u53", "u53.bin" },
         Sizes = new[] { 0x2000 },
         Md5 = new[] { "19a82d17491d8d94eb8b6ae834ac943c" })]
@@ -270,8 +274,9 @@ namespace RetroCore.Machines.TDV2200
         };
 
         /// <summary>
-        /// Creates the machine with the built-in firmware (or the dumps in the machine's ROMs
-        /// folder) and the factory set-up memory, then loads a saved set-up memory when one exists.
+        /// Creates the machine with the ROM dumps in the machine's ROMs folder (see the
+        /// <c>[MachineRom]</c> slots) and the factory set-up memory, then loads a saved set-up
+        /// memory when one exists.
         /// </summary>
         public TDV2200Machine()
             : this(new Td720Link())
@@ -282,8 +287,11 @@ namespace RetroCore.Machines.TDV2200
             : base(BuildTdv2200Parts(link), Tdv2200PitClockHz, "TDV2200")
         {
             _link = link;
-            IReadOnlyList<RomSlotResult> slots = RomManager.Resolve(typeof(TDV2200Machine));
-            _board = new Td720GraphicsBoard(ResolveRom(slots, "u61", Tdv2200Roms.U61), ResolveRom(slots, "u53", Tdv2200Roms.U53),
+            // The graphics board's two firmware chips come from the ROM report the base constructor
+            // recorded (the one lookup made while the main board's parts were built). With no good
+            // file a chip is empty: there is no built-in dump.
+            IReadOnlyList<RomSlotResult> slots = RomReport;
+            _board = new Td720GraphicsBoard(RomOrEmpty(slots, "u61", 0x2000), RomOrEmpty(slots, "u53", 0x2000),
                 link, Td720AssumedCpuHz);
             _screen = new Tdv2200CombinedDisplay(Display, _board.Memory, _board.DisplayChip);
             Vtc.OnVSync += OnFrameTick;
@@ -656,15 +664,19 @@ namespace RetroCore.Machines.TDV2200
 
         private static TdvTerminalParts BuildTdv2200Parts(Td720Link link)
         {
-            IReadOnlyList<RomSlotResult> slots = RomManager.Resolve(typeof(TDV2200Machine));
-            byte[] u93 = ResolveRom(slots, "u93", Tdv2200Roms.U93);
-            byte[] u32 = ResolveRom(slots, "u32", Tdv2200Roms.U32);
-            byte[] u27 = ResolveRom(slots, "u27", Tdv2200Roms.U27);
-            byte[] u55 = ResolveRom(slots, "u55", Tdv2200Roms.U55);
-            byte[] u63 = ResolveRom(slots, "u63", Tdv2200Roms.U63);
-            byte[] keyboardRom = ResolveRom(slots, "kbd", Tdv2200Roms.Keyboard965313);
+            // One ROM lookup for the whole machine. Every chip is its file's bytes, or an empty
+            // chip when the file is missing: there is no built-in dump of any of them.
+            RomSlotResult[] slots = ResolveRomReport(typeof(TDV2200Machine));
+            byte[] u93 = RomOrEmpty(slots, "u93", 0x4000);
+            byte[] u32 = RomOrEmpty(slots, "u32", 0x2000);
+            byte[] u27 = RomOrEmpty(slots, "u27", 256);
+            byte[] u55 = RomOrEmpty(slots, "u55", 512);
+            byte[] u63 = RomOrEmpty(slots, "u63", 0x4000);
+            byte[] keyboardRom = RomOrEmpty(slots, "kbd", 0x800);
             TdvTerminalParts parts = BuildParts(u27, BuildSelects(u93, u32), u63, u55, new Tdv4580Keyboard(keyboardRom),
                 FactoryParameters, FactoryPowerOnTestTable, attributeBits: 8);
+            // The base constructor records this as the machine's ROM report.
+            parts.RomReport = slots;
             parts.Bus.AttachIODevice(new Td720MainPorts(link));
             return parts;
         }

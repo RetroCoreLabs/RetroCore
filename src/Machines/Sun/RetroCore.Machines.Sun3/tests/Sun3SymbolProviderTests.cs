@@ -12,22 +12,45 @@ using NUnit.Framework;
 namespace RetroCore.Machines.Sun3.Tests
 {
     /// <summary>
-    /// Validates that <see cref="Sun3Machine"/> wires the embedded
+    /// Validates that <see cref="Sun3Machine"/> wires the installed
     /// SunOS 4.1.1 vmunix symbol table as the CPU's
     /// <see cref="ISymbolProvider"/>. With this in place, DAP stack
     /// frames, symbolList responses, and boot exploration trace lines
     /// resolve real SunOS kernel function names instead of raw hex PCs.
     /// </summary>
+    /// <remarks>
+    /// The symbol list is Sun's and is not kept in the source code. The machine reads it from its
+    /// data folder (<see cref="Sun3Machine.KernelSymbolFilePath"/>), and these tests need the real
+    /// file there: when it is not installed every test here FAILS, naming the folder and the
+    /// file. What the machine does without the file is tested in
+    /// <see cref="Sun3SymbolFileTests"/>, in a temporary data folder.
+    /// </remarks>
     [TestFixture]
     public class Sun3SymbolProviderTests
     {
+        /// <summary>
+        /// Fails the test, with the folder and the file name, when the SunOS kernel symbol list
+        /// is not installed where the machine reads it.
+        /// </summary>
+        [SetUp]
+        public void RequireTheInstalledSymbolList()
+        {
+            string path = Sun3Machine.KernelSymbolFilePath;
+            if (!System.IO.File.Exists(path))
+            {
+                Assert.Fail("Symbol list not installed. Wanted: " + Sun3Machine.KernelSymbolFileName
+                    + " in: " + System.IO.Path.GetDirectoryName(path)
+                    + ". Put the file there to run this test.");
+            }
+        }
+
         [Test]
         public void SymbolProvider_IsAttached_ToCpu_AfterConstruction()
         {
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
             ISymbolProvider? sp = machine.M68K.SymbolProvider;
             Assert.That(sp, Is.Not.Null, "Sun3 ctor must wire a symbol provider into _cpu.SymbolProvider.");
-            Assert.That(sp!.HasSymbols, Is.True, "Embedded sun3-sunos4.1.1.nm should load 5000+ symbols.");
+            Assert.That(sp!.HasSymbols, Is.True, "The installed sun3-sunos4.1.1.nm should load 5000+ symbols.");
             Assert.That(sp.EnumerateSymbols().Count, Is.GreaterThan(5000), "SunOS 4.1.1 kernel has 5981 symbols.");
         }
 

@@ -5,7 +5,6 @@
     <Description>IBM count-key-data disk drives (3330 on a 3830, 3350 and 3380 on a 3880, 3390 on a 3990) for the RetroCore IBM System/370 machines: the channel commands, search and multitrack, rotational position, sense, with volumes in the CKD image format. From IBM GA26-1592-5, GA26-1661-9, GX20-1983-0, GA26-1664-3 and GX26-4577-0.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;ibm;mainframe;system370;dasd;ckd;3330;3350;3380;3390;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Devices.S370.Dasd</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

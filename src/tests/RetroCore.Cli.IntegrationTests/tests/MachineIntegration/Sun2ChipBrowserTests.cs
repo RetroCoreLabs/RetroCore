@@ -36,6 +36,16 @@ public sealed class Sun2ChipBrowserTests
         typeof(Sun2Machine),
     };
 
+    /// <summary>
+    /// The machine holds no PROM bytes of its own: fails the tests of this fixture with the
+    /// standard text (which file, which folders were searched) when the boot PROM is not installed.
+    /// </summary>
+    [OneTimeSetUp]
+    public void RequireRoms()
+    {
+        RetroCore.Testing.TestRoms.Require(typeof(Sun2Machine));
+    }
+
     // Every chip on the Sun-2/120 bus decorated in this package set, with the
     // number of chip.ports rows its register map gives (0 = no flat map, so
     // chip.ports prints "declares no register map" and no table).

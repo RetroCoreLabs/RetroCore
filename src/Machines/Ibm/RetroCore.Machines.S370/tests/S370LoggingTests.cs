@@ -310,7 +310,7 @@ namespace RetroCore.Machines.S370.Tests
         [Explicit("Copies about 70 MB of TK5 volumes and IPLs them with every log part on; needs the TK5 download.")]
         public void TK5_IPL_with_every_part_logged_to_a_file()
         {
-            string dasd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive", "Documents", "RetroCore", "Machines", "S370", "Downloads", "prince-webdesign.nl", "mvs-tk5", "dasd");
+            string dasd = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(), "Machines", "S370", "Downloads", "prince-webdesign.nl", "mvs-tk5", "dasd");
             Assert.That(Directory.Exists(dasd), Is.True, "the TK5 volumes are not at " + dasd);
             string root = TestContext.Parameters.Get("s370-work", Path.GetTempPath());
             string work = Path.Combine(root, "s370-tk5-log-" + Guid.NewGuid().ToString("N"));

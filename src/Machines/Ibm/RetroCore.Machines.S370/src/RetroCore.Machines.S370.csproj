@@ -5,7 +5,6 @@
     <Description>Generic IBM System/360 and System/370 machines for the RetroCore emulation framework: main storage and the S370 CPU, with a program image loaded at address 0 and started from the PSW at 0, the way an initial program load ends. Intended for running and debugging stand-alone programs; devices (consoles, 3270 displays, disks, tape, card readers and punches, printers, channel-to-channel adapters) come from a configurable device list.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;ibm;mainframe;system360;system370;s360;s370;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Machines.S370</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

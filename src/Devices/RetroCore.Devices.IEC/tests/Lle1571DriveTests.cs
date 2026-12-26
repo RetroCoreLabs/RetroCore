@@ -7,9 +7,9 @@
 
 using System;
 using System.IO;
-using RetroCore.Abstractions.Paths;
 using RetroCore.Devices.IEC.Lle;
 using NUnit.Framework;
+using RetroCore.Testing;
 
 namespace RetroCore.Devices.IEC.Tests
 {
@@ -22,27 +22,16 @@ namespace RetroCore.Devices.IEC.Tests
     [TestFixture]
     public class Lle1571DriveTests
     {
-        // The genuine 1571 ROM is Commodore copyright and is not in the repo. When it is
-        // present in <root>/Drives/1571/ROMs the boot test runs; otherwise it self-skips.
+        // The genuine 1571 ROM is Commodore copyright and is not in the repo. The real-ROM tests
+        // take it from <root>/Drives/1571/ROMs, under the file names the drive itself accepts.
+        // When it is not installed they FAIL, and the text names the drive, the folder and the
+        // file names.
         private const int RomSize = 0x8000;
 
-        private static byte[]? TryLoadRealRom()
+        private static byte[] LoadRealRom()
         {
-            string romsDir = Path.Combine(RetroCorePaths.GetRoot(), "Drives", "1571", "ROMs");
-            string[] names = { "1571-rom.310654-05.bin", "1571cr-rom.318047-02.bin" };
-            for (int i = 0; i < names.Length; i++)
-            {
-                string path = Path.Combine(romsDir, names[i]);
-                if (File.Exists(path))
-                {
-                    byte[] data = File.ReadAllBytes(path);
-                    if (data.Length == RomSize)
-                    {
-                        return data;
-                    }
-                }
-            }
-            return null;
+            return TestRoms.DriveRomBytes(Lle1571Drive.DriveDisplayName, Lle1571Drive.DriveFolderName,
+                Lle1571Drive.RomFileNames, Lle1571Drive.RomImageSize);
         }
 
         // ── Phase 2: read head / GCR media ──
@@ -176,7 +165,7 @@ namespace RetroCore.Devices.IEC.Tests
         /// million instructions, observing whether the stock ROM — without any host command driving
         /// its job queue — spins the motor and consumes head bytes on its own. This documents how
         /// far the un-commanded ROM gets; it is NOT a sector-read assertion (that needs the job
-        /// queue, the remaining Phase-2 step). Self-skips when the (copyright) ROM is absent.
+        /// queue, the remaining Phase-2 step). Fails when the (copyright) ROM is not installed.
         /// </summary>
         /// <remarks>
         /// Observed behaviour is asserted softly: the ROM must not derail (halt) with a disk
@@ -186,12 +175,7 @@ namespace RetroCore.Devices.IEC.Tests
         [Test]
         public void RealRom_WithDisk_DoesNotDerail()
         {
-            byte[]? rom = TryLoadRealRom();
-            if (rom == null)
-            {
-                Assert.Ignore("Genuine 1571 ROM not present — skipping the real-ROM disk probe.");
-                return;
-            }
+            byte[] rom = LoadRealRom();
 
             Lle1571Drive drive = new Lle1571Drive(rom);
             drive.MountDisk(BuildSyntheticGcrDisk());
@@ -292,17 +276,12 @@ namespace RetroCore.Devices.IEC.Tests
         /// unmapped $1000-$17FF / $2000-$3FFF windows, both of which this test catches. The idle PC
         /// band is deliberately NOT required to be tight: with the 6526 CIA mapped at $4000 the
         /// drive services its periodic VIA2 Timer-1 controller IRQ while idle, so the PC sweeps the
-        /// whole main-loop + IRQ-handler range in ROM. Self-skips when the (copyright) ROM is absent.
+        /// whole main-loop + IRQ-handler range in ROM. Fails when the (copyright) ROM is not installed.
         /// </remarks>
         [Test]
         public void RealRom_BootsToStableIdleLoop()
         {
-            byte[]? rom = TryLoadRealRom();
-            if (rom == null)
-            {
-                Assert.Ignore("Genuine 1571 ROM not present in <root>/Drives/1571/ROMs — skipping the boot test.");
-                return;
-            }
+            byte[] rom = LoadRealRom();
 
             Lle1571Drive drive = new Lle1571Drive(rom);
             drive.Reset();

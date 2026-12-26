@@ -154,10 +154,13 @@ namespace RetroCore.Desktop.Tests.Avalonia
             // machine does — so against a real user's folder it RESUMES whatever app was last
             // running rather than showing the picker. That is correct behaviour and not something
             // to defeat, but a test that depends on it is a test that depends on whatever the
-            // user was last doing. Its ROMs are embedded, so a temporary root still boots.
+            // user was last doing. The machine holds no ROM bytes of its own, so its ROM files are
+            // copied from the user's data folder into the temporary root first (the test fails
+            // with the standard text when a required ROM is not installed).
             string tempRoot = System.IO.Path.Combine(
                 System.IO.Path.GetTempPath(), "retrocore-click-" + System.IO.Path.GetRandomFileName());
             System.IO.Directory.CreateDirectory(tempRoot);
+            RetroCore.Testing.TestRoms.CopyInto(tempRoot, typeof(CommodoreLcdMachine));
             RetroCore.Abstractions.Paths.RetroCorePaths.FoldersScope previousRoot =
                 RetroCore.Abstractions.Paths.RetroCorePaths.UseFoldersUntilDisposed(tempRoot, tempRoot);
 

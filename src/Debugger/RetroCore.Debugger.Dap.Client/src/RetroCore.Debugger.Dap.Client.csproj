@@ -5,7 +5,6 @@
     <Description>Transport-agnostic DAP (Debug Adapter Protocol) client for the RetroCoreLabs Emulation ecosystem. Ships five IDapTransport implementations (in-process / TCP / Unix socket / named pipe / stdio), plus request-response correlation, named-delegate event dispatch, and typed convenience wrappers for every DAP request. Does not reference the Server package — in-process transport talks through IDapRequestSink from Protocol.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;dap;debug-adapter-protocol;client;debugger;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Debugger.Dap.Client</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

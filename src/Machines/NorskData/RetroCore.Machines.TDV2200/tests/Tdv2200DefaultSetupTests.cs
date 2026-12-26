@@ -134,7 +134,7 @@ namespace RetroCore.Machines.TDV2200.Tests
             Send(machine, line, new byte[] { 0x1B, (byte)'[', (byte)'A' });
             Assert.That(CursorRow(machine), Is.EqualTo(rowBefore - 1), "CSI A moved the cursor up a row");
 
-            Tdv4580Keyboard keyboard = new Tdv4580Keyboard(Tdv2200Roms.Keyboard965313);
+            Tdv4580Keyboard keyboard = new Tdv4580Keyboard(Tdv2200TestRoms.Keyboard965313);
             Span<byte> codes = stackalloc byte[2];
             int n = keyboard.CodesFor(Tdv4580Keyboard.PositionOf("A49"), false, false, false, codes);
             Assert.That(n, Is.EqualTo(1));
@@ -183,6 +183,8 @@ namespace RetroCore.Machines.TDV2200.Tests
         public void Dialed_Replug_OnlineKeyBringsTheLineBack()
         {
             FakeTransport cable = new FakeTransport();
+            // No firmware bytes in the package: fail with the standard text when a ROM file is not installed.
+            RetroCore.Testing.TestRoms.Require(typeof(TDV2200Machine));
             TDV2200Machine machine = new TDV2200Machine();
             machine.NvramDirectoryOverride = Path.Combine(s_scratch, Guid.NewGuid().ToString("N"));
             machine.Cpu.ClockSpeed = 0;
@@ -289,6 +291,8 @@ namespace RetroCore.Machines.TDV2200.Tests
         [Test]
         public void SetupOptionTdv2115_GivesTheOlderSetup()
         {
+            // No firmware bytes in the package: fail with the standard text when a ROM file is not installed.
+            RetroCore.Testing.TestRoms.Require(typeof(TDV2200Machine));
             TDV2200Machine machine = new TDV2200Machine();
             machine.NvramDirectoryOverride = Path.Combine(s_scratch, "old");
             machine.Cpu.ClockSpeed = 0;
@@ -306,6 +310,8 @@ namespace RetroCore.Machines.TDV2200.Tests
 
         private static TDV2200Machine BootedOnline(FakeTransport cable, out IMachineConsole line)
         {
+            // No firmware bytes in the package: fail with the standard text when a ROM file is not installed.
+            RetroCore.Testing.TestRoms.Require(typeof(TDV2200Machine));
             TDV2200Machine machine = new TDV2200Machine();
             machine.NvramDirectoryOverride = Path.Combine(s_scratch, Guid.NewGuid().ToString("N"));
             machine.Cpu.ClockSpeed = 0;

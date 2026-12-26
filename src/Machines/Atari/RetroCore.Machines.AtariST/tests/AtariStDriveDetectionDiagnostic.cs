@@ -27,8 +27,8 @@ namespace RetroCore.Machines.AtariST.Tests
         private static byte[] LoadEmuTosOrIgnore()
         {
             string romFolder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "AtariST", "ROMs");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "AtariST", "ROMs");
             foreach (string name in new[] { "emutos.img", "etos256uk.img", "etos256us.img", "emutos-us.img" })
             {
                 string c = Path.Combine(romFolder, name);
@@ -39,8 +39,8 @@ namespace RetroCore.Machines.AtariST.Tests
         }
 
         private static string FloppyPath() => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            "RetroCore", "Machines", "AtariST", "Media", "Disks",
+            RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+            "Machines", "AtariST", "Media", "Disks",
             "ST_UK-_ca026249-002 rev d_1987.ST");
 
         private static ushort Read16(AtariSTMachine m, uint a)
@@ -136,8 +136,8 @@ namespace RetroCore.Machines.AtariST.Tests
             // (in-memory, no file lock — safe under parallel construction), so drive C:
             // must appear without any explicit mount. Needs the sdcard-acsi.img on disk.
             string hdd = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "AtariST", "HardDisks", "sdcard-acsi.img");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "AtariST", "HardDisks", "sdcard-acsi.img");
             if (!File.Exists(hdd)) Assert.Ignore($"Default ACSI image not present at {hdd}");
             byte[] emutos = LoadEmuTosOrIgnore();
 
@@ -165,8 +165,8 @@ namespace RetroCore.Machines.AtariST.Tests
             machine.Reset();
 
             string hdd = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "AtariST", "HardDisks", "sdcard-acsi.img");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "AtariST", "HardDisks", "sdcard-acsi.img");
             bool mounted = File.Exists(hdd) && machine.MountFile("acsi0", 0, hdd, readOnly: false);
             TestContext.Out.WriteLine($"ACSI image mounted: {mounted} ({hdd})");
 

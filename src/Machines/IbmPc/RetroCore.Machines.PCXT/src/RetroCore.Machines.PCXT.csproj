@@ -5,7 +5,6 @@
     <Description>IBM PC/XT-class machine for the RetroCoreLabs Emulation ecosystem — the integration capstone that composes the Intel 8086 CPU with the 8259 PIC, 8253 PIT, 8255 PPI, 8237A DMA, an MDA/CGA video card (MC6845 CRTC), a uPD765 floppy controller, the PC speaker and a POST diagnostic port over the canonical SystemBus + fluent MachineBuilder. The system BIOS is loaded externally via RomManager (no embedded BIOS).</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;ibm;pc;xt;8086;8088;x86;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.PCXT</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" Condition="Exists('..\README.md')" />

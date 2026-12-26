@@ -7,7 +7,6 @@
 
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.TexasInstruments;
-using RetroCore.Machines.TDV2215.Roms;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.TDV2215.Tests
@@ -36,7 +35,7 @@ namespace RetroCore.Machines.TDV2215.Tests
             io.WritePort(VtcPort + 0x5, 0x20);
             io.WritePort(VtcPort + 0x6, 0x18);
             io.WritePort(VtcPort + 0xE, 0x00);   // start timing chain
-            TdvDisplay display = new TdvDisplay(vtc, Tdv2215Roms.U63, Tdv2215Roms.U55);
+            TdvDisplay display = new TdvDisplay(vtc, Tdv2215TestRoms.U63, Tdv2215TestRoms.U55);
             display.Reset();
             return (vtc, display);
         }

@@ -57,7 +57,9 @@ namespace RetroCore.Desktop.Tests
             // Attach a machine first: several modules are capability-gated
             // (VideoCommandModule requires "chip:IDisplayChip", SoundCommandModule a sound chip),
             // so with nothing attached they are correctly inactive and would look "missing".
-            // tinybasic68k needs no external ROM, so this works on any box.
+            // tinybasic68k holds no ROM bytes of its own: say plainly which file is missing
+            // before the host puts its missing-ROM notice up.
+            RetroCore.Testing.TestRoms.Require(typeof(RetroCore.Machines.M68000.Machine68000));
             host.RunCommand("machine.start tinybasic68k");
             lines.Clear();
 

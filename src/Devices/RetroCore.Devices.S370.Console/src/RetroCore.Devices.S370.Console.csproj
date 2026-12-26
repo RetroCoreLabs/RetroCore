@@ -5,7 +5,6 @@
     <Description>IBM 3215, 3210 and 1052 console printer-keyboards for the RetroCore IBM System/360 and System/370 machines: write with and without carrier return, read, sense, no-op and audible alarm on the channel, the request key giving attention, EBCDIC (code page 037) to and from the host console. From IBM GA24-3550, GA24-3557 and GA22-6942.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;ibm;mainframe;system360;system370;console;3215;1052;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Devices.S370.Console</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

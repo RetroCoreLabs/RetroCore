@@ -16,6 +16,7 @@ using RetroCore.Abstractions.Paths;
 using RetroCore.Machines.C128;
 using RetroCore.Desktop.Controls;
 using RetroCore.Desktop.Hosting.Config;
+using RetroCore.Testing;
 using NUnit.Framework;
 
 namespace RetroCore.Desktop.Tests.Avalonia
@@ -28,7 +29,9 @@ namespace RetroCore.Desktop.Tests.Avalonia
     /// <remarks>
     /// Asked for 2026-11-17. The ROM folder is laid out like Ronny's: the standard character ROM
     /// as characters.bin, the Norwegian one beside it as characters.norwegian.bin.bak (found by its
-    /// checksum). The bytes come from the repository's old ROM tree.
+    /// checksum). The bytes of both versions come from the C128's ROM folder in the user's data
+    /// folder, through the ROM helper for tests (<see cref="TestRoms"/>); no ROM is kept in the
+    /// repository.
     /// </remarks>
     [TestFixture]
     [NonParallelizable]
@@ -42,12 +45,18 @@ namespace RetroCore.Desktop.Tests.Avalonia
         [AvaloniaTest]
         public void Dropdown_ListsTheVersionsPresent_AndTheSavedChoiceIsShownAgain()
         {
+            // The two ROM versions are read from the C128's ROM folder in the user's data folder,
+            // each asked for by name and found by its checksum, BEFORE the temporary folder is put
+            // in use: after that the lookup reads the temporary folder. A version that is not
+            // installed fails the test with the ROM helper's text.
+            byte[] standard = TestRoms.VersionBytes(typeof(C128Machine), "chargen", "standard");
+            byte[] norwegian = TestRoms.VersionBytes(typeof(C128Machine), "chargen", "norwegian");
+
             using TempRetroCoreRoot root = TempRetroCoreRoot.Create("RetroCoreCharRomDropdownTest");
-            string repoRoms = FindRepoC128Roms();
             string roms = Path.Combine(RetroCorePaths.GetMachineHome(typeof(C128Machine)), "ROMs");
             Directory.CreateDirectory(roms);
-            File.Copy(Path.Combine(repoRoms, "K", "characters.rom"), Path.Combine(roms, "characters.bin"));
-            File.Copy(Path.Combine(repoRoms, "characters.bin"), Path.Combine(roms, "characters.norwegian.bin.bak"));
+            File.WriteAllBytes(Path.Combine(roms, "characters.bin"), standard);
+            File.WriteAllBytes(Path.Combine(roms, "characters.norwegian.bin.bak"), norwegian);
 
             Dictionary<string, string>? saved = null;
             MachineConfigWindow window = new MachineConfigWindow(typeof(C128Machine), new Dictionary<string, string>(), "Commodore 128",
@@ -85,21 +94,6 @@ namespace RetroCore.Desktop.Tests.Avalonia
             again.Close();
         }
 
-        private static string FindRepoC128Roms()
-        {
-            string? dir = TestContext.CurrentContext.TestDirectory;
-            for (int i = 0; i < 12 && dir != null; i++)
-            {
-                string candidate = Path.Combine(dir, "Emulated.Machines", "ROMS", "C128Roms");
-                if (File.Exists(Path.Combine(candidate, "characters.bin")))
-                {
-                    return candidate;
-                }
-                dir = Path.GetDirectoryName(dir);
-            }
-            Assert.Fail("The C128 ROMs are not in the repository (Emulated.Machines/ROMS/C128Roms).");
-            return "";
-        }
 
         private static List<Control> Controls(Window window)
         {

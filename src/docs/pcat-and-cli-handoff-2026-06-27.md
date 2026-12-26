@@ -193,5 +193,5 @@ pwsh src\eng\scripts\sync-port-status.ps1
 
 ## Cross-references
 - `[[project_pcat_at_boot]]` (memory) — full PCAT boot history incl. the REFRESH conclusion.
-- `src\docs\pcat-award286-bios-disasm.txt` — Ghidra disasm of the Award 286 BIOS.
+- `pcat-award286-bios-disasm.txt` — Ghidra disasm of the Award 286 BIOS. The listing is kept outside the repository: it holds every byte of the BIOS.
 - `Machines.PCAT\HANDOFF-at-boot.md` — earlier AT-boot handoff (protected-mode / exception test).

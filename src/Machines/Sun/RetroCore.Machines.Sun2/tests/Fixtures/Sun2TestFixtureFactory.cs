@@ -6,25 +6,29 @@
 //
 
 using System;
-using System.IO;
-using System.Threading;
+using RetroCore.Abstractions.Machines;
+using RetroCore.Abstractions.Paths;
 using RetroCore.Chips.NationalSemi;
-using RetroCore.Machines.Base.Tests.Fixtures;
+using RetroCore.Machines.Base;
+using RetroCore.Testing;
 
 namespace RetroCore.Machines.Sun2.Tests.Fixtures
 {
     /// <summary>
-    /// Per-test-process static accessor that unpacks the
-    /// <c>src/Machines/Sun/RetroCore.Machines.Sun2/test-fixtures/sun2-media.zip</c>
-    /// once via <see cref="TestFixtureMediaHelper"/> and constructs
-    /// <see cref="Sun2Machine"/> instances backed by the unpacked PROM bytes.
+    /// Per-test-process static accessor that reads the Sun-2 boot PROMs once
+    /// through the ROM lookup (<see cref="TestRoms"/>) from the machine's ROMs
+    /// folder in the data folder in use, and constructs
+    /// <see cref="Sun2Machine"/> instances backed by those PROM bytes.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The zip ships three PROM images -- the Multibus Rev 1.0F (64 KB), the
-    /// alternate Multibus Rev R (32 KB), and the VMEbus Rev Q (32 KB) --
-    /// verbatim copies of the legacy
-    /// <c>Emulated.Machines/Sun/Sun2/ROMChips/*.cs</c> byte[] literals.
+    /// No PROM bytes are in the repository. The three PROM images -- the Multibus
+    /// Rev 1.0F (64 KB), the alternate Multibus Rev R (32 KB), and the VMEbus
+    /// Rev Q (32 KB), verbatim copies of the legacy
+    /// <c>Emulated.Machines/Sun/Sun2/ROMChips/*.cs</c> byte[] literals -- are
+    /// files the user puts in that folder. When one is not there, the test that
+    /// asks for it FAILS with the standard text (which file, which folders
+    /// were searched); it is never skipped.
     /// </para>
     /// <para>
     /// <see cref="Create"/> picks the per-variant PROM (Multibus 1.0F for
@@ -35,15 +39,13 @@ namespace RetroCore.Machines.Sun2.Tests.Fixtures
     public static class Sun2TestFixtureFactory
     {
         private static readonly object _gate = new object();
-        private static TestFixtureMediaHelper? _media;
         private static byte[]? _multibusPromBytes;
         private static byte[]? _multibusAltPromBytes;
         private static byte[]? _vmePromBytes;
-        private static string _romsRoot = string.Empty;
 
         /// <summary>
         /// Bytes of the canonical Sun-2/120 Multibus Rev 1.0F PROM
-        /// (64 KB), unpacked from the per-package test-fixture zip.
+        /// (64 KB), read from the machine's ROMs folder through the ROM lookup.
         /// Equivalent to the legacy embedded
         /// <c>Sun2BootRomMulti.Image</c> byte[].
         /// </summary>
@@ -51,8 +53,14 @@ namespace RetroCore.Machines.Sun2.Tests.Fixtures
         {
             get
             {
-                EnsureUnpacked();
-                return _multibusPromBytes!;
+                if (_multibusPromBytes == null)
+                {
+                    lock (_gate)
+                    {
+                        _multibusPromBytes ??= OneFile(typeof(Sun2Machine), Sun2Machine.MultibusPromFilename, 65536, "04b2f4a8ca50b7eb470cade5f8febf78");
+                    }
+                }
+                return _multibusPromBytes;
             }
         }
 
@@ -67,42 +75,54 @@ namespace RetroCore.Machines.Sun2.Tests.Fixtures
         {
             get
             {
-                EnsureUnpacked();
-                return _multibusAltPromBytes!;
+                if (_multibusAltPromBytes == null)
+                {
+                    lock (_gate)
+                    {
+                        _multibusAltPromBytes ??= OneFile(typeof(Sun2Machine), Sun2Machine.MultibusPromAltFilename, 32768, "ff07ea27859ea275e0789edc1cfa057f");
+                    }
+                }
+                return _multibusAltPromBytes;
             }
         }
 
         /// <summary>
         /// Bytes of the canonical Sun-2/50 VMEbus Rev Q PROM (32 KB),
-        /// unpacked from the per-package test-fixture zip. Equivalent
+        /// read from the machine's ROMs folder through the ROM lookup. Equivalent
         /// to the legacy embedded <c>Sun2BootRomVme.Image</c> byte[].
         /// </summary>
         public static byte[] VmePromBytes
         {
             get
             {
-                EnsureUnpacked();
-                return _vmePromBytes!;
+                if (_vmePromBytes == null)
+                {
+                    lock (_gate)
+                    {
+                        _vmePromBytes ??= OneFile(typeof(Sun2Model50Machine), Sun2Machine.VmePromFilename, 32768, "7c3c88f21e215bb41c88abd8b70e2d9e");
+                    }
+                }
+                return _vmePromBytes;
             }
         }
 
         /// <summary>
-        /// Unpack-directory root passed to
-        /// <see cref="Sun2Machine.FromRomDirectory"/> -- the firmware loader
-        /// resolves PROMs under ROMSROOT/Roms/.
+        /// The folder passed to
+        /// <see cref="Sun2Machine.FromRomDirectory"/>: the Sun-2 machine folder in the
+        /// data folder in use -- the ROM lookup
+        /// resolves PROMs under ROMSROOT/ROMs/. Tests only read it.
         /// </summary>
         public static string RomsRoot
         {
             get
             {
-                EnsureUnpacked();
-                return _romsRoot;
+                return RetroCorePaths.GetMachineHome(typeof(Sun2Machine));
             }
         }
 
         /// <summary>
         /// Construct a <see cref="Sun2Machine"/> for <paramref name="configId"/>
-        /// using the unpacked per-variant PROM bytes. Multibus configIds
+        /// using the looked-up per-variant PROM bytes. Multibus configIds
         /// ("120") get the 1.0F PROM; VMEbus configIds ("50") get the Q PROM.
         /// </summary>
         /// <param name="configId">Sun-2 configId (see <see cref="Sun2Machine(string,byte[])"/>).</param>
@@ -128,9 +148,8 @@ namespace RetroCore.Machines.Sun2.Tests.Fixtures
         /// <returns>Constructed <see cref="Sun2Machine"/>.</returns>
         public static Sun2Machine Create(string configId, MM58167BClockSource clock)
         {
-            EnsureUnpacked();
             Sun2MachineConfig cfg = Sun2MachineConfig.ForVariant(Sun2MachineConfig.ParseConfigId(configId));
-            byte[] image = cfg.BusType == Sun2BusType.Multibus ? _multibusPromBytes! : _vmePromBytes!;
+            byte[] image = cfg.BusType == Sun2BusType.Multibus ? MultibusPromBytes : VmePromBytes;
             return new Sun2Machine(configId, image, clock);
         }
 
@@ -157,35 +176,33 @@ namespace RetroCore.Machines.Sun2.Tests.Fixtures
             return Create("120");
         }
 
-        private static void EnsureUnpacked()
+        /// <summary>
+        /// Gives the bytes of one named PROM file from the Sun-2 ROMs folder, through the ROM
+        /// lookup, and fails the test with the standard text when it is not there or is not the
+        /// known image.
+        /// </summary>
+        /// <remarks>
+        /// The Sun-2/120's own slot takes Rev 1.0F or else Rev R, so asking the slot would give
+        /// whichever is found first. A test that names one revision must get that revision: the
+        /// same lookup is run here for the one file, with its size and MD5.
+        /// </remarks>
+        /// <param name="machineType">The model's class (it names the ROM folders).</param>
+        /// <param name="fileName">The PROM file's name.</param>
+        /// <param name="size">The file's size in bytes.</param>
+        /// <param name="md5">The file's MD5, lower case.</param>
+        /// <returns>The PROM bytes.</returns>
+        private static byte[] OneFile(Type machineType, string fileName, int size, string md5)
         {
-            if (_multibusPromBytes != null) return;
-            lock (_gate)
+            MachineRomAttribute slot = new MachineRomAttribute(Sun2Machine.PromSlot)
             {
-                if (_multibusPromBytes != null) return;
-                _media = TestFixtureMediaHelper.Unpack("sun2");
-                _romsRoot = _media.RomsRoot;
-                _multibusPromBytes = ReadOrThrow(Sun2Machine.MultibusPromFilename);
-                _multibusAltPromBytes = ReadOrThrow(Sun2Machine.MultibusPromAltFilename);
-                _vmePromBytes = ReadOrThrow(Sun2Machine.VmePromFilename);
-
-                AppDomain.CurrentDomain.ProcessExit += (_, _) =>
-                {
-                    Interlocked.Exchange(ref _media, null)?.Cleanup();
-                };
-            }
-        }
-
-        private static byte[] ReadOrThrow(string filename)
-        {
-            string path = Path.Combine(_media!.RomsRoot, "Roms", filename);
-            if (!File.Exists(path))
-            {
-                throw new FileNotFoundException(
-                    $"Sun-2 PROM not found in unpacked fixture. Expected: {path}",
-                    path);
-            }
-            return File.ReadAllBytes(path);
+                Required = true,
+                Description = "Sun-2 boot PROM " + fileName,
+                Files = new[] { fileName },
+                Sizes = new[] { size },
+                Md5 = new[] { md5 },
+            };
+            RomSlotResult result = RomManager.ResolveSlot(machineType, slot, null, null, searchSubfolders: false);
+            return TestRoms.Bytes(machineType, result);
         }
     }
 }

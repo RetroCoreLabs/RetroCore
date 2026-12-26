@@ -36,24 +36,23 @@ namespace RetroCore.Machines.CPM80.Tests
     /// CPM80); for TST8080 it's 3 saved (651 → 648). This offset is
     /// deterministic and fully explained.</para>
     ///
-    /// <para>The <c>.COM</c> files ship in the monorepo at
-    /// <c>Emulated.Tests\I8080\cpu_tests\</c>; the test csproj links them
-    /// into this package's output folder. Tests gracefully skip when the
-    /// file is not present (external consumers of the NuGet package).</para>
+    /// <para>The <c>.COM</c> files are not kept in the source code. Each test
+    /// reads its file from <c>&lt;data folder&gt;/TestData/CpmPrograms</c> and
+    /// FAILS, naming that folder and the file, when it is not there.</para>
     /// </summary>
     [TestFixture]
     public class Cpm80DiagnosticTests
     {
+        /// <summary>
+        /// The folder of the CP/M test programs under <c>TestData</c> in the data folder
+        /// (<c>&lt;data folder&gt;/TestData/CpmPrograms</c>). The 8080 and Z80 CPU tests use the same one.
+        /// </summary>
+        private const string CpmProgramsArea = "CpmPrograms";
+
         [Test]
         public void Test_8080PRE_PrintsPassMessage_AndRetiresExpectedInstructions()
         {
-            string path = Path.Combine(TestContext.CurrentContext.TestDirectory, "cpu_tests", "8080PRE.COM");
-            if (!File.Exists(path))
-            {
-                Assert.Ignore($"Diagnostic binary not present: {path}.");
-            }
-
-            byte[] com = File.ReadAllBytes(path);
+            byte[] com = RetroCore.Testing.TestDataFiles.Bytes(CpmProgramsArea, "8080PRE.COM");
             CPM80Machine m = new CPM80Machine();
             m.Reset();
             m.LoadCom(com);
@@ -86,13 +85,7 @@ namespace RetroCore.Machines.CPM80.Tests
         [Test]
         public void Test_TST8080_PrintsCpuIsOperational_AndRetiresExpectedInstructions()
         {
-            string path = Path.Combine(TestContext.CurrentContext.TestDirectory, "cpu_tests", "TST8080.COM");
-            if (!File.Exists(path))
-            {
-                Assert.Ignore($"Diagnostic binary not present: {path}.");
-            }
-
-            byte[] com = File.ReadAllBytes(path);
+            byte[] com = RetroCore.Testing.TestDataFiles.Bytes(CpmProgramsArea, "TST8080.COM");
             CPM80Machine m = new CPM80Machine();
             m.Reset();
             m.LoadCom(com);

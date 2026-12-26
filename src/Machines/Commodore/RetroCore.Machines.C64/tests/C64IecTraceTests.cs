@@ -29,8 +29,8 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void BitLevelLoad_IsRecordedLineByLine()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            Assert.That(c64, Is.Not.Null, "This test needs the C64 ROMs in the repository ROM library.");
+            // A missing C64 ROM fails the test inside BuildBootMachine, with the ROM helper's text.
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
             c64!.KernalTrapEnabled = false;
             string folder = C64TestSupport.MakeFolderWithFile("TEST.PRG", C64TestSupport.SentinelPrg);
             try
@@ -87,8 +87,8 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void BitLevelLoad_ReadsAsTheCommandsAndBytesItCarried()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            Assert.That(c64, Is.Not.Null, "This test needs the C64 ROMs in the repository ROM library.");
+            // A missing C64 ROM fails the test inside BuildBootMachine, with the ROM helper's text.
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
             c64!.KernalTrapEnabled = false;
             string folder = C64TestSupport.MakeFolderWithFile("TEST.PRG", C64TestSupport.SentinelPrg);
             try
@@ -152,8 +152,8 @@ namespace RetroCore.Machines.C64.Tests
         [Test]
         public void FastLoad_LeavesARecordSayingItSkippedTheBus()
         {
-            C64Machine? c64 = C64TestSupport.BuildBootMachine();
-            Assert.That(c64, Is.Not.Null, "This test needs the C64 ROMs in the repository ROM library.");
+            // A missing C64 ROM fails the test inside BuildBootMachine, with the ROM helper's text.
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
             Assert.That(c64!.KernalTrapEnabled, Is.True);
             string folder = C64TestSupport.MakeFolderWithFile("TEST.PRG", C64TestSupport.SentinelPrg);
             try

@@ -5,7 +5,6 @@
     <Description>System/370 channel-to-channel adapter for the RetroCore IBM System/370 machines, with the two sides in two emulators joined over TCP: control, read, read backward, write, write end-of-file, sense command byte, sense adapter state, no-operation, attention, compatibility and extended modes. From IBM GA22-6983-0.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;ibm;mainframe;system370;ctc;channel-to-channel;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Devices.S370.Ctc</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

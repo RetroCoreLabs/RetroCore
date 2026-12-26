@@ -19,8 +19,8 @@ namespace RetroCore.Machines.C128.Tests
     /// honest about its status: it is marked <see cref="ExplicitAttribute"/> and, when
     /// run, <see cref="Assert.Pass(string)"/> / <see cref="Assert.Ignore(string)"/>
     /// rather than failing the suite if the prompt is not reached. The
-    /// (Commodore-copyright) ROMs are not shipped; the test self-skips when they are
-    /// absent from the repository ROM library.
+    /// (Commodore-copyright) ROMs are not shipped; the test fails when they are
+    /// not installed in the C128 ROM folder of the data folder.
     /// </remarks>
     [TestFixture]
     [Explicit("Phase D1 scaffold: boot-to-READY is the next phase; this probe never fails the suite.")]
@@ -39,12 +39,7 @@ namespace RetroCore.Machines.C128.Tests
         [Test]
         public void NativeBoot_RealRoms_BestEffort_ReachesReady()
         {
-            C128Machine? c128 = C128TestSupport.BuildBootMachine();
-            if (c128 == null)
-            {
-                Assert.Ignore("C128 ROMs not found in the repository ROM library — native boot probe skipped.");
-                return;
-            }
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
 
             bool reached = false;
             for (int batch = 0; batch < 80 && !reached; batch++)

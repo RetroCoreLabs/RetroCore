@@ -5,7 +5,6 @@
     <Description>Sun Microsystems custom chips and Sun-specific glue around third-party silicon. Currently ships: Sun-4c Counter/Timer, Sun bwtwo / cgthree / cgfour / cgsix / cgtwo / video board framebuffers, Sun keyboard mapper, Sun serial mouse, and the Sun-3 SI (SCSI Interface) board wrapping NCR5380SCSI with the AM9516 UDC chain-mode DMA model used by Sun-3/50 and Sun-3/60 (onboard) and the Sun-3 Carrera (VME). More Sun chips land here as they are extracted from the legacy Emulated.HW tree.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;chip;sun;sun-3;sun-4;sun-4c;sun-4m;sparc;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.Sun</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

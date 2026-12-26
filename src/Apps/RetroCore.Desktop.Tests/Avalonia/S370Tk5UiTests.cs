@@ -51,7 +51,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
         [Explicit("Copies about 285 MB of TK5 volumes and IPLs MVS; minutes")]
         public void Tk5_Ipl_MvsMessagesOnScreen_LoadLamp_PanelAddress()
         {
-            string source = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive", "Documents", "RetroCore", "Machines", "S370", "Downloads", "prince-webdesign.nl", "mvs-tk5", "dasd");
+            string source = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(), "Machines", "S370", "Downloads", "prince-webdesign.nl", "mvs-tk5", "dasd");
             Assert.That(Directory.Exists(source), Is.True, "the TK5 volumes are not at " + source);
             S370UiSession.Run(null, nameof(Tk5_Ipl_MvsMessagesOnScreen_LoadLamp_PanelAddress), ui => Body(ui, source));
         }

@@ -233,6 +233,37 @@ namespace RetroCore.Hosting.Machines.Tests
         }
 
         /// <summary>
+        /// A setup whose saved machine state names a device that needs a file which is not
+        /// installed (the genuine-ROM 1571 disk drive without its ROM): the start says so, naming
+        /// the setup and passing the machine's own text on, and still puts the setup's disk in.
+        /// </summary>
+        [Test]
+        public void A_saved_device_whose_file_is_not_installed_is_said_and_the_disk_still_goes_in()
+        {
+            string image = MakeImage("HardDisks", "work.img");
+            MachineConfigStore store = new MachineConfigStore(_root);
+            MachineConfig config = store.GetMachine(Board);
+            config.Storage = new StorageConfig
+            {
+                Disks = new[] { new MountedImage { SlotId = DiskTestMachine.Slot, Unit = 0, Path = image } },
+            };
+            config.State = new Dictionary<string, string>
+            {
+                [DiskTestMachine.MissingFileStateKey] = "The test drive needs its ROM and none is installed.",
+            };
+            store.MarkChanged(Board);
+            Assert.That(store.SaveSetupAs(Board, "Work", out string? problem), Is.True, problem);
+
+            Stack s = Build();
+            s.Boot.Dispatcher.InvokeText("machine.start " + BoardId, s.Boot.Context);
+
+            DiskTestMachine machine = (DiskTestMachine)s.Boot.Session.Current!;
+            string said = string.Join(" | ", s.Sink.Errors) + " | " + string.Join(" | ", s.Sink.Lines);
+            Assert.That(said, Does.Contain("Setup 'Work': The test drive needs its ROM and none is installed."));
+            Assert.That(machine.Storage.IsMounted(DiskTestMachine.Slot, 0), Is.True, "the setup's disk is still put in");
+        }
+
+        /// <summary>
         /// Each setup keeps its own BIOS settings: loading another setup with <c>--restart</c>
         /// builds the machine again with that setup's, and the first setup's file is not touched.
         /// </summary>
@@ -592,6 +623,13 @@ namespace RetroCore.Hosting.Machines.Tests
         /// <summary>The hard-disk slot.</summary>
         public const string Slot = "hd";
 
+        /// <summary>
+        /// The saved-state key that makes the board fail to put its saved state back, the way a
+        /// Commodore machine does for a saved disk drive whose ROM is not installed. Its value is
+        /// the error text.
+        /// </summary>
+        public const string MissingFileStateKey = "test.missing-file";
+
         /// <summary>Builds the board and reads its BIOS settings.</summary>
         public DiskTestMachine() : this(new RetroCore.SystemBus.SystemBus())
         {
@@ -635,6 +673,15 @@ namespace RetroCore.Hosting.Machines.Tests
 
         /// <inheritdoc/>
         public override long Run(int maxInstructions) => 0;
+
+        /// <inheritdoc/>
+        protected override void ReadPersistentState(IMachineStateReader reader)
+        {
+            if (reader.TryRead(MissingFileStateKey, out string text))
+            {
+                throw new FileNotFoundException(text);
+            }
+        }
 
         /// <summary>A CPU that never runs.</summary>
         private sealed class IdleCpu : RetroCore.CPU.Base.CpuBase

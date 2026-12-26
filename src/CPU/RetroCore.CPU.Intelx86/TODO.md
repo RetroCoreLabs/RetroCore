@@ -36,7 +36,8 @@ corpora, both published in dbalsom's **MOO binary format**
  - `tests/Functional/MooHarnessBase.cs` — shared walk/gzip/report + 100% gate.
  - `tests/Functional/SingleStepTests80286Harness.cs` / `...80386Harness.cs`.
  - `tests/SingleStep/download-testdata.ps1` (`-Cpu 80286|80386|All`); data is
-   git-ignored under `tests/SingleStep/data/<cpu>/` (`.MOO.gz`).
+   kept outside the repository, in `TestData/Moo80286` and `TestData/Moo80386`
+   in the RetroCore data folder (`.MOO.gz`).
 
 **Two real CPU bugs found + fixed this session (zero regression, 717 tests):**
  1. **FLAGS reserved-bit baseline was 8086-only.** `FlagCompute.PackFlags`

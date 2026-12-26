@@ -5,7 +5,6 @@
     <Description>Zero-dependency contracts for the RetroCoreLabs CLI/scripting framework — attributes, interfaces, enums, and default value types that command authors annotate and UIs reflect over. Host UIs (console, Terminal.Gui, Avalonia, Blazor) depend on this package alone without pulling in the runtime. Named delegates only; no LINQ; RetroCore coding-standards compliant.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>cli;commands;scripting;abstractions;metadata;retrocore</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Cli.Abstractions</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

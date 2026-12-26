@@ -253,10 +253,10 @@ dotnet test RetroCore.CPU.SPARC.sln
 
 | Document | Location |
 |----------|----------|
-| SPARC v8 Architecture Manual | `docs/sparcv8.pdf` |
-| SPARC v9 Architecture Manual | `docs/sparcv9.pdf` |
-| UltraSPARC User Manual | `docs/ultrasparc_user_manual.pdf` |
-| SPARC Assembly Reference | `docs/sparc_asm_reference.pdf` |
+| SPARC v8 Architecture Manual | *The SPARC Architecture Manual, Version 8*, SPARC International, Inc., revision SAV080SI9308. Kept outside the repository. |
+| SPARC v9 Architecture Manual | *The SPARC Architecture Manual, Version 9*, SPARC International, Inc. (editors David L. Weaver and Tom Germond), PTR Prentice Hall 1994, SAV09R1459912, ISBN 0-13-825001-4. Kept outside the repository. |
+| UltraSPARC User Manual | *UltraSPARC IIi User's Manual*, Sun Microelectronics (Sun Microsystems), 1999, part number 805-0087-02. Kept outside the repository. |
+| SPARC Assembly Reference | *SPARC Assembly Language Reference Manual*, SunSoft (Sun Microsystems), 1995. Kept outside the repository. |
 | Sun-4c MMU Port Plan | `docs/sun4c_mmu_port_plan.md` |
 | Ghidra SPARC Processor | `C:\Utils\Ghidra\...\Processors\Sparc\data\languages\SparcV9.sinc` |
 

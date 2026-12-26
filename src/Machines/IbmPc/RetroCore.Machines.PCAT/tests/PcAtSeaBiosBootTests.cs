@@ -295,15 +295,7 @@ namespace RetroCore.Machines.PCAT.Tests
         /// docs/images/pc-dos-3.30 (written only with the docs switch on), or null for none.</param>
         private static void BootFromPcDosFloppy(PcAtMachineBase machine, string variant, string? docsPicture)
         {
-            string[] floppyCandidates =
-            {
-                @"E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests\Intel\FDC\TestData\pcdos330.img",
-                @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\Media\Disks\pcdos330.img",
-            };
-            string? img = null;
-            for (int i = 0; i < floppyCandidates.Length; i++)
-                if (File.Exists(floppyCandidates[i])) { img = floppyCandidates[i]; break; }
-            if (img == null) Assert.Ignore($"pcdos330.img not found — {variant} floppy boot skipped.");
+            string img = PcDosFloppy.RequirePath();
 
             bool biosResolved = false;
             IReadOnlyList<RomSlotResult> report = machine.RomReport;

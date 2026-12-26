@@ -47,8 +47,8 @@ namespace RetroCore.Machines.Sun2.Tests
             if (!string.IsNullOrEmpty(fromEnv) && File.Exists(fromEnv)) return fromEnv;
 
             string disks = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "RetroCore", "Machines", "Sun2", "Media", "HardDisks");
+                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
+                "Machines", "Sun2", "Media", "HardDisks");
             string collection = Path.Combine(disks, "sun2-sunos-collection", "micropolis1355-sun2-sunos4.0.3.img");
             if (File.Exists(collection)) return collection;
             string single = Path.Combine(disks, "micropolis1355-sun2-sunos4.0.3.img");

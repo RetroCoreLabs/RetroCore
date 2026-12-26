@@ -5,7 +5,6 @@
     <Description>Intel x86 family CPU emulator (8086 / 8088 / 80186 / 80286 / 80386 / 80486, real-mode) for the RetroCoreLabs Emulation ecosystem. The silicon level is selected at construction time via the CpuLevel ctor parameter. Option-E IAddressTranslator plug-in wired from day 1 via RealModeSegmenter ((seg&lt;&lt;4)+off). Inherits from CPU.Base.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;cpu;intel;8086;8088;80186;80286;80386;80486;x86;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.CPU.Intelx86</RepositoryUrl>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>

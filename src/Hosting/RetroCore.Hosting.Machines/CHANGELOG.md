@@ -5,6 +5,17 @@ this file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Added — the RETROCORE_HOME variable names the data folder (2026-12-26)
+
+- `RetroCoreHome.OpenForThisProcess` reads the environment variable `RETROCORE_HOME`: when it is set
+  and not empty, the folder it names is the data root for the run, opened as `--home` is (the
+  user's pointer file is neither read nor written). `--home` wins over it. New
+  `OpenFromVariableForThisProcess(value)`, `IsFromVariable`, `IsGivenForRun` and `GivenBy`.
+- `Describe`, `DescribePointer` and `MissingMessage` say when the variable (or `--home`) is in force.
+  `MoveHome`, `PickHome` and `storage.home default` say in words that such a data root cannot be
+  moved or changed from inside the program, where RetroFrame's refusal was an exception before.
+- `MachineConfigStore.RefuseIfUserFolder` also refuses the folder `RETROCORE_HOME` names.
+
 ### Added — a recorder for a slow window loop (2026-12-10)
 
 - `LoopStallRecorder` (Session): the window loop names the step it is in, and a thread of its own

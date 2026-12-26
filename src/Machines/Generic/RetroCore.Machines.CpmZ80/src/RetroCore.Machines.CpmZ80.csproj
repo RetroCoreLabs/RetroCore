@@ -2,10 +2,9 @@
   <PropertyGroup>
     <PackageId>RetroCore.Machines.CpmZ80</PackageId>
     <RootNamespace>RetroCore.Machines.CpmZ80</RootNamespace>
-    <Description>Cpuville-compatible Z80 CP/M machine — Zilog Z80 CPU + flat 64KB RAM + 2KB monitor ROM overlay at 0x0000 + 8251A-style serial UART + IDE-style disk controller. Ships with the real cpuville CP/M monitor, BIOS, and DUMP.COM commands embedded as byte arrays.</Description>
+    <Description>Cpuville-compatible Z80 CP/M machine — Zilog Z80 CPU + flat 64KB RAM + 2KB monitor ROM overlay at 0x0000 + 8251A-style serial UART + IDE-style disk controller. Holds no ROM bytes: the cpuville monitor ROM, CP/M BIOS, DUMP.COM, CP/M system and boot loader are files the user puts in the machine's ROMs folder.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;cpm;z80;zilog;cpuville;retro</PackageTags>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.CpmZ80</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

@@ -176,21 +176,22 @@ queue obeyed XOFF, factor 1 left 6,283 picture bytes wrong, factor 2 left 3,620,
 
 ## ROMs
 
-All chips are built in. Each is also a ROM slot: a dump of the chip's size in the machine's ROMs
-folder replaces the built-in one.
+The firmware, the PROMs, the character generator and the keyboard ROM are **not in the package**.
+The user puts the ROM files in `<data folder>/Machines/TDV2200/ROMs`, one file per chip, under one
+of the names in the table. Every slot is required: with a file missing or wrong that chip is
+empty, the slot is reported in the machine's ROM report, and the host shows which file to put
+where instead of a running terminal. The display reads its characters from the loaded `u63` file.
 
-| Slot | Chip | Size | MD5 |
-|---|---|---|---|
-| u93 | 965090-24, firmware part 1 | 16 KB | 6f4961cbcd83e53a961bfc311e66f3a5 |
-| u32 | 965094-24, firmware part 2 | 8 KB | 9552fe2a7a18acb3c70233cae73d9e99 |
-| u27 | 965190, memory map PROM | 256 B | 258ea6e326013cced61fec35b3b65f8d |
-| u55 | 961127, attribute PROM | 512 B | da55c95b991b2360f144ed4d3f61df85 |
-| u63 | 965115, character generator | 16 KB | 1c46e32bf277cc0fa5d95367b49580d4 |
-| kbd | 965313, 4580 keyboard | 2 KB | 196f06270444166a040b291b88f37209 |
-| u61 | 067141, graphics board firmware part 1 | 8 KB | fdf91cda6786736df0c918ff8a9f84ee |
-| u53 | 067142, graphics board firmware part 2 | 8 KB | 19a82d17491d8d94eb8b6ae834ac943c |
-
-Source of the dumps: the Tandberg ROM archive (GitHub Supermagnum/Tandberg).
+| Slot | Chip | File names | Size | MD5 |
+|---|---|---|---|---|
+| u93 | 965090-24, firmware part 1 | `965090-24 -1-.27128.u93`, `u93.bin` | 16 KB | 6f4961cbcd83e53a961bfc311e66f3a5 |
+| u32 | 965094-24, firmware part 2 | `965094-24 -3-.2764.u32`, `u32.bin` | 8 KB | 9552fe2a7a18acb3c70233cae73d9e99 |
+| u27 | 965190, memory map PROM | `965190 -0-.82S129.u27`, `u27.bin` | 256 B | 258ea6e326013cced61fec35b3b65f8d |
+| u55 | 961127, attribute PROM | `961127 -0-.82S131.u55`, `u55.bin` | 512 B | da55c95b991b2360f144ed4d3f61df85 |
+| u63 | 965115, character generator | `965115 -2-.27128.u63`, `u63.bin` | 16 KB | 1c46e32bf277cc0fa5d95367b49580d4 |
+| kbd | 965313, 4580 keyboard | `965313 -0-.2716.u8`, `keyboard-965313.bin` | 2 KB | 196f06270444166a040b291b88f37209 |
+| u61 | 067141, graphics board firmware part 1 | `067141 92AF.2764.u61`, `u61.bin` | 8 KB | fdf91cda6786736df0c918ff8a9f84ee |
+| u53 | 067142, graphics board firmware part 2 | `067142 229C.2764.u53`, `u53.bin` | 8 KB | 19a82d17491d8d94eb8b6ae834ac943c |
 
 ## Hardware facts
 
