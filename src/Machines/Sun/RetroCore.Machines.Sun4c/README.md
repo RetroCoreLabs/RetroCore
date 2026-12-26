@@ -63,19 +63,8 @@ chips do not exist in the legacy emulator. Constructing
 
 The PROMs are not in this repository. The host loads them from the machine's media folder,
 `Machines/Sun4c/Roms` under the RetroCore media root (the file names each variant looks for are in
-`Sun4cMachineConfig.PromFileNames`). Where to get them:
-
-| Source | Sun-4c images there |
-|---|---|
-| [itomato/NeXTSPARC, `ROMs/SPARC`](https://github.com/itomato/NeXTSPARC/tree/master/ROMs/SPARC) | `ipc.bin` — SPARCstation IPC, OpenBoot, 128 KB, SHA1 `277936D32D168B74816AE80639A02A1B635B0700` |
-| [andarazoroflove/sparc](https://github.com/andarazoroflove/sparc) | none — same set without `ipc.bin` |
-| MAME ROM set `sun4_65` | `525-1108-05_1.3_ver_4.bin` — SPARCstation 1+, OBP 1.3, 128 KB |
-| [oldsilicon.com Sun ROM archive](https://oldsilicon.com/technologies/sun-rom-images/) | `ss2_v2.9.zip` → `SS2-29.ROM`, saved as `ss2-29.rom` — SPARCstation 2, OBP 2.9, 256 KB, SHA1 `EF26AFAFA2800B8E2E5E994B3A76CA17CE1314B1`; `ssipx_v2.9.zip` → `IPX-29.ROM`, saved as `ipx-29.rom` — SPARCstation IPX, OBP 2.9, 256 KB, SHA1 `7D8832FEA8E299B89E6EC7137FCDE497673C14F8`; `ss1_v2.9.zip` → `SS1V29.ROM`, saved as `ss1v29.rom` — SPARCstation 1, OBP 2.9 per its README, 128 KB, SHA1 `5E95835F1090EA94859BD005757F0E7B5E86181B` (no readable model string in the image, so the model is the README's claim only); `4.40_v2.9.zip` — SPARCstation IPC 2.9, 256 KB, SHA1 `D86D9E958017B3FECDF510D728A3E46A0CE3281D`, not saved (twice the 128 KB the IPC entry expects). The archive does not name where its images came from |
-
-Both GitHub repositories also hold Sun-4m PROMs (`lx.bin`, `ss4.bin`, `ss5.bin`, `ss10_v2.25_rom`,
-`ss20_v2.25_rom`, `voyager.bin`) and 512 KB images (`cpu10.bin`, `cpu24.bin`, `lx564.bin`,
-`ross225r.bin`, `ss600mp.bin`, `ss5-170.bin`); none of those is a Sun-4c part. Neither has a
-SPARCstation 2 PROM; that one comes from the oldsilicon.com archive. Details per image: [`docs/PROM-IMAGES.md`](docs/PROM-IMAGES.md).
+`Sun4cMachineConfig.PromFileNames`). The user supplies every file; what each image is,
+is in [`docs/PROM-IMAGES.md`](docs/PROM-IMAGES.md).
 
 Checksums of the files in the user's `Sun4c/Roms` folder (measured 2026-11-16; the user supplies
 every one, and no checksum is checked by the code). Licence of all of them: **not known**; the
@@ -91,15 +80,6 @@ sources state none.
 | `sunw,501-2253.bin` | the TurboGX+ card's FCode PROM, loaded with `--display=cgsix` | 32,768 | `6b43b40d94ea67ef39c2ef5b6ce6e5a7` | `721fc378d4b952b5cbb271e16bd67bc02439efdc` |
 | `sunw,501-1415.bin` | the cgthree card's FCode PROM; no code loads it today | 2,048 | `40ed1f26309a4584a19903f2120cdc44` | `9bef98b2784b6e70167337bb27cd07952b348b5a` |
 
-- `525-1108-05_1.3_ver_4.bin` (SPARCstation 1+): the ROM sources list (kept outside this repository)
-  names planetemu.net (`planetemu.net/rom/mame-roms/sun4-65`) and the SunShack boot ROM mirror on
-  the Internet Archive (<https://ia600303.us.archive.org/34/items/sunshack_bootroms/bootroms.html>)
-  and records this SHA-1. A copy with the same MD5 is in the repository, in the old machine's
-  `Emulated.Machines/Sun/Sun4/ROMChips/`.
-- `sunw,501-2253.bin`: from <https://github.com/mdehling/tgx-plus-vesa-mod>, file `sun-tgx+.bin`
-  (recorded in `docs/PROM-IMAGES.md`).
-- `sunw,501-1415.bin`: from `archive.org/download/mame251/cgthree.zip` (recorded in
-  `docs/PROM-IMAGES.md`).
 - The ID PROM is not a file: the MK48T02 NVRAM code builds it.
 
 ## Reference
