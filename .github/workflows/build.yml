@@ -1,8 +1,8 @@
 name: build
+# Started by hand only (Actions > build > Run workflow). Not on every push: most tests need
+# ROM files, which are not in this repository, so a run on GitHub cannot pass as it stands.
 on:
-  push:
-    branches: [ main ]
-  pull_request:
+  workflow_dispatch:
 defaults:
   run:
     working-directory: src
