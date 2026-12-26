@@ -1,0 +1,140 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:svc="clr-namespace:RetroCore.Desktop.Debugger.Services">
+
+    <!--
+         Semantic Debug.* brushes, one value per theme variant (UI-spec §7.2 token table).
+         Views bind these with {DynamicResource Debug.*} so a runtime variant switch repaints without
+         reload. "Amber" is a custom ThemeVariant that inherits Dark fallbacks.
+    -->
+    <ResourceDictionary.ThemeDictionaries>
+
+        <!-- Dark (default) -->
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="Debug.CurrentLineBrush" Color="#E8C34A" />
+            <SolidColorBrush x:Key="Debug.CurrentLineBackground" Color="#26E8C34A" />
+            <SolidColorBrush x:Key="Debug.ChangedValueBrush" Color="#FF9D4D" />
+            <SolidColorBrush x:Key="Debug.VerifiedBrush" Color="#3FB950" />
+            <SolidColorBrush x:Key="Debug.PendingBrush" Color="#D9B53F" />
+            <SolidColorBrush x:Key="Debug.BreakpointBrush" Color="#F14C4C" />
+            <SolidColorBrush x:Key="Debug.SymbolBrush" Color="#56C8D8" />
+            <SolidColorBrush x:Key="Debug.RunningBrush" Color="#0078D4" />
+            <SolidColorBrush x:Key="Debug.TerminalBg" Color="#0C0F0C" />
+            <SolidColorBrush x:Key="Debug.TerminalFg" Color="#46D160" />
+        </ResourceDictionary>
+
+        <!-- Light -->
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="Debug.CurrentLineBrush" Color="#8A5E00" />
+            <SolidColorBrush x:Key="Debug.CurrentLineBackground" Color="#4DE8C34A" />
+            <SolidColorBrush x:Key="Debug.ChangedValueBrush" Color="#C2540A" />
+            <SolidColorBrush x:Key="Debug.VerifiedBrush" Color="#1A7F37" />
+            <SolidColorBrush x:Key="Debug.PendingBrush" Color="#8A5E00" />
+            <SolidColorBrush x:Key="Debug.BreakpointBrush" Color="#D11A1A" />
+            <SolidColorBrush x:Key="Debug.SymbolBrush" Color="#0A7C8C" />
+            <SolidColorBrush x:Key="Debug.RunningBrush" Color="#0067C0" />
+            <SolidColorBrush x:Key="Debug.TerminalBg" Color="#0C0F0C" />
+            <SolidColorBrush x:Key="Debug.TerminalFg" Color="#1F9D4D" />
+        </ResourceDictionary>
+
+        <!-- Amber (custom ThemeVariant — keyed via x:Static; string keys only work for built-in variants) -->
+        <ResourceDictionary x:Key="{x:Static svc:ThemeService.Amber}">
+            <SolidColorBrush x:Key="Debug.CurrentLineBrush" Color="#FFCF6B" />
+            <SolidColorBrush x:Key="Debug.CurrentLineBackground" Color="#29FFCF6B" />
+            <SolidColorBrush x:Key="Debug.ChangedValueBrush" Color="#FF8C42" />
+            <SolidColorBrush x:Key="Debug.VerifiedBrush" Color="#A3C93A" />
+            <SolidColorBrush x:Key="Debug.PendingBrush" Color="#E8C34A" />
+            <SolidColorBrush x:Key="Debug.BreakpointBrush" Color="#FF5C5C" />
+            <SolidColorBrush x:Key="Debug.SymbolBrush" Color="#6BD0C2" />
+            <SolidColorBrush x:Key="Debug.RunningBrush" Color="#E8A33D" />
+            <SolidColorBrush x:Key="Debug.TerminalBg" Color="#120D08" />
+            <SolidColorBrush x:Key="Debug.TerminalFg" Color="#FFB454" />
+        </ResourceDictionary>
+
+
+        <!--
+             The five below are the rest of the suite's catalogue, so RetroCore offers the same
+             eight themes as RetroTerm, RetroCommander and RetroServe. Their values are DERIVED
+             from the shared nineteen-colour palette rather than hand-picked: the current line and
+             pending marker take the theme's warning colour, a changed value takes its error text,
+             verified takes success, a breakpoint takes the error border, and symbol and running
+             both take the accent - the palette has no second informational colour, and those two
+             never appear next to each other.
+
+             Dark, Light and Amber above are NOT generated. They were tuned by hand and are left
+             exactly as they were.
+        -->
+
+        <!-- Solarized Dark -->
+        <ResourceDictionary x:Key="{x:Static svc:ThemeService.SolarizedDark}">
+            <SolidColorBrush x:Key="Debug.CurrentLineBrush" Color="#B58900" />
+            <SolidColorBrush x:Key="Debug.CurrentLineBackground" Color="#26B58900" />
+            <SolidColorBrush x:Key="Debug.ChangedValueBrush" Color="#E8857F" />
+            <SolidColorBrush x:Key="Debug.VerifiedBrush" Color="#859900" />
+            <SolidColorBrush x:Key="Debug.PendingBrush" Color="#B58900" />
+            <SolidColorBrush x:Key="Debug.BreakpointBrush" Color="#DC322F" />
+            <SolidColorBrush x:Key="Debug.SymbolBrush" Color="#268BD2" />
+            <SolidColorBrush x:Key="Debug.RunningBrush" Color="#268BD2" />
+            <SolidColorBrush x:Key="Debug.TerminalBg" Color="#002B36" />
+            <SolidColorBrush x:Key="Debug.TerminalFg" Color="#93A1A1" />
+        </ResourceDictionary>
+
+        <!-- Nord -->
+        <ResourceDictionary x:Key="{x:Static svc:ThemeService.Nord}">
+            <SolidColorBrush x:Key="Debug.CurrentLineBrush" Color="#EBCB8B" />
+            <SolidColorBrush x:Key="Debug.CurrentLineBackground" Color="#26EBCB8B" />
+            <SolidColorBrush x:Key="Debug.ChangedValueBrush" Color="#D99CA3" />
+            <SolidColorBrush x:Key="Debug.VerifiedBrush" Color="#A3BE8C" />
+            <SolidColorBrush x:Key="Debug.PendingBrush" Color="#EBCB8B" />
+            <SolidColorBrush x:Key="Debug.BreakpointBrush" Color="#BF616A" />
+            <SolidColorBrush x:Key="Debug.SymbolBrush" Color="#88C0D0" />
+            <SolidColorBrush x:Key="Debug.RunningBrush" Color="#88C0D0" />
+            <SolidColorBrush x:Key="Debug.TerminalBg" Color="#2E3440" />
+            <SolidColorBrush x:Key="Debug.TerminalFg" Color="#ECEFF4" />
+        </ResourceDictionary>
+
+        <!-- Retro Green -->
+        <ResourceDictionary x:Key="{x:Static svc:ThemeService.RetroGreen}">
+            <SolidColorBrush x:Key="Debug.CurrentLineBrush" Color="#FFFF00" />
+            <SolidColorBrush x:Key="Debug.CurrentLineBackground" Color="#26FFFF00" />
+            <SolidColorBrush x:Key="Debug.ChangedValueBrush" Color="#FF6644" />
+            <SolidColorBrush x:Key="Debug.VerifiedBrush" Color="#00FF00" />
+            <SolidColorBrush x:Key="Debug.PendingBrush" Color="#FFFF00" />
+            <SolidColorBrush x:Key="Debug.BreakpointBrush" Color="#FF3300" />
+            <SolidColorBrush x:Key="Debug.SymbolBrush" Color="#00FF00" />
+            <SolidColorBrush x:Key="Debug.RunningBrush" Color="#00FF00" />
+            <SolidColorBrush x:Key="Debug.TerminalBg" Color="#001100" />
+            <SolidColorBrush x:Key="Debug.TerminalFg" Color="#00FF00" />
+        </ResourceDictionary>
+
+        <!-- Synthwave '84 -->
+        <ResourceDictionary x:Key="{x:Static svc:ThemeService.Synthwave}">
+            <SolidColorBrush x:Key="Debug.CurrentLineBrush" Color="#FEDE5D" />
+            <SolidColorBrush x:Key="Debug.CurrentLineBackground" Color="#26FEDE5D" />
+            <SolidColorBrush x:Key="Debug.ChangedValueBrush" Color="#F97E72" />
+            <SolidColorBrush x:Key="Debug.VerifiedBrush" Color="#72F1B8" />
+            <SolidColorBrush x:Key="Debug.PendingBrush" Color="#FEDE5D" />
+            <SolidColorBrush x:Key="Debug.BreakpointBrush" Color="#FE4450" />
+            <SolidColorBrush x:Key="Debug.SymbolBrush" Color="#FF7EDB" />
+            <SolidColorBrush x:Key="Debug.RunningBrush" Color="#FF7EDB" />
+            <SolidColorBrush x:Key="Debug.TerminalBg" Color="#262335" />
+            <SolidColorBrush x:Key="Debug.TerminalFg" Color="#FFFFFF" />
+        </ResourceDictionary>
+
+        <!-- High Contrast -->
+        <ResourceDictionary x:Key="{x:Static svc:ThemeService.HighContrast}">
+            <SolidColorBrush x:Key="Debug.CurrentLineBrush" Color="#FFFF00" />
+            <SolidColorBrush x:Key="Debug.CurrentLineBackground" Color="#26FFFF00" />
+            <SolidColorBrush x:Key="Debug.ChangedValueBrush" Color="#FF6666" />
+            <SolidColorBrush x:Key="Debug.VerifiedBrush" Color="#00FF00" />
+            <SolidColorBrush x:Key="Debug.PendingBrush" Color="#FFFF00" />
+            <SolidColorBrush x:Key="Debug.BreakpointBrush" Color="#FF0000" />
+            <SolidColorBrush x:Key="Debug.SymbolBrush" Color="#1F6FEB" />
+            <SolidColorBrush x:Key="Debug.RunningBrush" Color="#1F6FEB" />
+            <SolidColorBrush x:Key="Debug.TerminalBg" Color="#000000" />
+            <SolidColorBrush x:Key="Debug.TerminalFg" Color="#FFFFFF" />
+        </ResourceDictionary>
+
+    </ResourceDictionary.ThemeDictionaries>
+
+</ResourceDictionary>

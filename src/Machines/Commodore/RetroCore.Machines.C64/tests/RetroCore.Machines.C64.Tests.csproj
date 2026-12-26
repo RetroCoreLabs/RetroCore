@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Machines.C64.Tests</RootNamespace>
+    <!-- Every [Explicit] OS/screen test writes Machines/C64/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <OsTestReportMachine>C64</OsTestReportMachine>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Machines.C64.csproj" />
+    <ProjectReference Include="..\..\..\..\Media\RetroCore.Media.Catalogue\src\RetroCore.Media.Catalogue.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+  </ItemGroup>
+</Project>

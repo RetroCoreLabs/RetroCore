@@ -1,0 +1,123 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+
+namespace RetroCore.Machines.AppleII
+{
+    /// <summary>
+    /// The Apple II peripheral-slot bus: holds the cards plugged into slots 1-7
+    /// and decodes the three address windows on their behalf. The
+    /// <see cref="AppleIISoftSwitches"/> routes device-I/O accesses
+    /// (<c>$C090-$C0FF</c>) here, and the <see cref="AppleIIMemoryMap"/> routes
+    /// the slot-ROM / expansion-ROM windows (<c>$C100-$CFFF</c>) here when the
+    /// IIe <c>INTCXROM</c> switch is not forcing internal firmware.
+    ///
+    /// <para><b>Expansion-ROM arbitration</b>: the shared 2 KB window at
+    /// <c>$C800-$CFFF</c> belongs to whichever slot's <c>$Cn00</c> ROM was last
+    /// accessed; a read of <c>$CFFF</c> releases it (so the next card can claim
+    /// it). This mirrors the real <c>$CFFF</c> "expansion ROM disable" soft
+    /// switch.</para>
+    /// </summary>
+    public sealed class AppleIISlotManager
+    {
+        // Slots 1..7 (index 0 unused — slot 0 was the language-card slot on the
+        // ][ / ][+ and does not exist on the //e).
+        private readonly IAppleIICard?[] _cards = new IAppleIICard?[8];
+
+        // Which slot currently owns the $C800-$CFFF expansion ROM window (0 = none).
+        private int _expansionSlot;
+
+        /// <summary>True when at least one slot has a card installed.</summary>
+        public bool HasAnyCard
+        {
+            get
+            {
+                for (int s = 1; s <= 7; s++) if (_cards[s] != null) return true;
+                return false;
+            }
+        }
+
+        /// <summary>Install <paramref name="card"/> into <paramref name="slot"/> (1-7), replacing any card already there.</summary>
+        /// <param name="slot">Slot number 1..7.</param>
+        /// <param name="card">The card to install.</param>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="slot"/> is outside 1..7.</exception>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="card"/> is null.</exception>
+        public void Install(int slot, IAppleIICard card)
+        {
+            if (slot < 1 || slot > 7) throw new ArgumentOutOfRangeException(nameof(slot), slot, "Apple II slots are 1..7.");
+            _cards[slot] = card ?? throw new ArgumentNullException(nameof(card));
+        }
+
+        /// <summary>Remove any card from <paramref name="slot"/>.</summary>
+        /// <param name="slot">Slot number 1..7.</param>
+        public void Remove(int slot)
+        {
+            if (slot >= 1 && slot <= 7) _cards[slot] = null;
+        }
+
+        /// <summary>Return the card in <paramref name="slot"/>, or <c>null</c> when empty / out of range.</summary>
+        /// <param name="slot">Slot number 1..7.</param>
+        public IAppleIICard? CardInSlot(int slot) => (slot >= 1 && slot <= 7) ? _cards[slot] : null;
+
+        /// <summary>Reset every installed card and release the expansion-ROM window.</summary>
+        public void Reset()
+        {
+            _expansionSlot = 0;
+            for (int s = 1; s <= 7; s++) _cards[s]?.Reset();
+        }
+
+        // ── Device I/O: $C090-$C0FF ($C080 + slot*16) ────────────────────────
+
+        /// <summary>Read a slot device-I/O byte in <c>$C090-$C0FF</c>.</summary>
+        /// <param name="address">Full bus address (low byte <c>$90-$FF</c>).</param>
+        public byte ReadDeviceIo(uint address)
+        {
+            int slot = (int)((address >> 4) & 0x0F) - 8;   // $9x→1 … $Fx→7
+            IAppleIICard? card = CardInSlot(slot);
+            return card != null ? card.ReadIo((byte)(address & 0x0F)) : (byte)0;
+        }
+
+        /// <summary>Write a slot device-I/O byte in <c>$C090-$C0FF</c>.</summary>
+        /// <param name="address">Full bus address (low byte <c>$90-$FF</c>).</param>
+        /// <param name="value">Byte written by the CPU.</param>
+        public void WriteDeviceIo(uint address, byte value)
+        {
+            int slot = (int)((address >> 4) & 0x0F) - 8;
+            CardInSlot(slot)?.WriteIo((byte)(address & 0x0F), value);
+        }
+
+        // ── Slot ROM: $C100-$C7FF, and expansion ROM: $C800-$CFFF ─────────────
+
+        /// <summary>
+        /// Read the slot-ROM / expansion-ROM space (<c>$C100-$CFFF</c>). Accessing
+        /// a card's <c>$Cn00</c> page selects that slot's expansion ROM; a read of
+        /// <c>$CFFF</c> releases the expansion window.
+        /// </summary>
+        /// <param name="address">Full bus address in <c>$C100-$CFFF</c>.</param>
+        /// <returns>The ROM byte, or 0 when no card / no ROM serves it.</returns>
+        public byte ReadRom(uint address)
+        {
+            if (address >= 0xC800)
+            {
+                // Shared expansion ROM. $CFFF releases the window (then reads 0).
+                if (address == 0xCFFF) { _expansionSlot = 0; return 0; }
+                IAppleIICard? exp = CardInSlot(_expansionSlot);
+                byte[]? rom = exp?.ExpansionRom;
+                uint off = address - 0xC800;
+                return (rom != null && off < rom.Length) ? rom[off] : (byte)0;
+            }
+
+            // Per-slot 256-byte ROM at $Cn00. Touching it claims the expansion window.
+            int slot = (int)((address >> 8) & 0x07);   // $C1xx→1 … $C7xx→7
+            _expansionSlot = slot;
+            IAppleIICard? card = CardInSlot(slot);
+            byte[]? slotRom = card?.SlotRom;
+            return slotRom != null ? slotRom[address & 0xFF] : (byte)0;
+        }
+    }
+}

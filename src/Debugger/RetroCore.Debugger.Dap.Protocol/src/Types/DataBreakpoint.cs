@@ -1,0 +1,52 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System.Text.Json.Serialization;
+using RetroCore.Debugger.Dap.Protocol.Enums;
+using RetroCore.Debugger.Dap.Protocol.Serialization;
+
+namespace RetroCore.Debugger.Dap.Protocol.Types
+{
+    /// <summary>
+    /// Data breakpoint (watchpoint) request DTO. The <see cref="AddressSpace"/>
+    /// field is a <c>libdap</c> extension — upstream DAP only has a single
+    /// (implicit virtual) address space.
+    /// </summary>
+    [DapWireType("Type")]
+    public class DataBreakpoint
+    {
+        /// <summary>Opaque data identifier returned by <c>dataBreakpointInfo</c>.</summary>
+        [JsonPropertyName("dataId")]
+        public string DataId { get; set; } = "";
+
+        /// <summary>Read / Write / ReadWrite.</summary>
+        [JsonPropertyName("accessType")]
+        public DapDataAccessType AccessType { get; set; }
+
+        /// <summary>Conditional expression.</summary>
+        [JsonPropertyName("condition")]
+        public string? Condition { get; set; }
+
+        /// <summary>Hit-count expression.</summary>
+        [JsonPropertyName("hitCondition")]
+        public string? HitCondition { get; set; }
+
+        /// <summary>Virtual (default) / physical / ispace / dspace — libdap extension.</summary>
+        [JsonPropertyName("addressSpace")]
+        public DapDataAddressSpace AddressSpace { get; set; }
+
+        /// <summary>
+        /// Program Interrupt Level (libdap extension). Used by ND-100 to filter
+        /// watchpoints to a specific PIL context. Wire encoding: optional <c>@N</c>
+        /// suffix on the <see cref="DataId"/> string, or this structured field.
+        /// -1 = match any PIL / current PIL; 0–15 = specific level. Machines
+        /// without PIL support report <c>verified=false</c> when this is non-negative.
+        /// </summary>
+        [JsonPropertyName("pil")]
+        public sbyte Pil { get; set; } = -1;
+    }
+}

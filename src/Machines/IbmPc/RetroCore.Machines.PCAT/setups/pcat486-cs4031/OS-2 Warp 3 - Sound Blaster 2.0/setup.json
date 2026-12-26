@@ -1,0 +1,57 @@
+{
+  "Name": "OS/2 Warp 3 - Sound Blaster 2.0",
+  "Model": "pcat486-cs4031",
+  "Description": "OS/2 Warp 3 with a Sound Blaster 2.0 in slot 3 (IRQ 5); Selective Install adds multimedia from the CD",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/os2-warp3.img",
+        "ReadOnly": false
+      },
+      {
+        "SlotId": "cdrom",
+        "Unit": 0,
+        "Path": "CD/os2-warp3-blue-8200-en.iso",
+        "ReadOnly": true
+      }
+    ]
+  },
+  "Options": {
+    "cdrom": "true"
+  },
+  "IsaSlots": [
+    {
+      "Slot": 1,
+      "Card": "serial"
+    },
+    {
+      "Slot": 3,
+      "Card": "sb20",
+      "Jumpers": {
+        "irq": "5"
+      }
+    },
+    {
+      "Slot": 5,
+      "Card": "vga"
+    },
+    {
+      "Slot": 6,
+      "Card": "atdisk"
+    },
+    {
+      "Slot": 7,
+      "Card": "serial",
+      "Jumpers": {
+        "port": "COM2"
+      }
+    },
+    {
+      "Slot": 8,
+      "Card": "ide2"
+    }
+  ],
+  "IsaSlotsVersion": 3
+}

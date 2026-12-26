@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Devices.S370.Tcu2703</PackageId>
+    <RootNamespace>RetroCore.Devices.S370.Tcu2703</RootNamespace>
+    <Description>IBM 2703 Transmission Control as an I/O device of the RetroCore IBM System/370 machines: one subchannel per line, start-stop lines with IBM Terminal Control Type I (2741) and Telegraph Terminal Control Type II (Teletype on TWX), run character by character in machine time. Written from IBM's manuals.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;ibm;mainframe;system370;2703;transmission-control;2741;teletype;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Devices.S370.Tcu2703</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.S370Channel\src\RetroCore.Buses.S370Channel.csproj" />
+    <ProjectReference Include="..\..\RetroCore.Devices.S370.CommLines\src\RetroCore.Devices.S370.CommLines.csproj" />
+  </ItemGroup>
+</Project>

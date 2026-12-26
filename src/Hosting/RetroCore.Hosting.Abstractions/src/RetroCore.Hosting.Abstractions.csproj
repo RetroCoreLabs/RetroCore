@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Hosting.Abstractions</PackageId>
+    <RootNamespace>RetroCore.Hosting.Abstractions</RootNamespace>
+    <Description>Zero-dependency host-integration contracts for the RetroCoreLabs CLI framework — IDisplaySurface, IMachineSession, IMachineCatalogue, ILogBridge, and a minimal service-collection shim. Host adapters (console runner, SDL2 runner, Avalonia runner) implement these interfaces; Cli command modules consume them through the service container. Named delegates only; no LINQ; RetroCore coding-standards compliant.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>cli;hosts;abstractions;display;machine;catalogue;retrocore</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Cli.Hosts.Abstractions</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

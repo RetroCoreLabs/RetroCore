@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.M68000</PackageId>
+    <RootNamespace>RetroCore.Machines.M68000</RootNamespace>
+    <Description>Generic Motorola 68000 test-bench machine — 16 MB RAM, polled UART at $20-$23, embedded Tiny BASIC ROM (Gordon's MC68000 Tiny BASIC v1.2). Built on the canonical SystemBus + MachineBuilder. The minimal Nuget host that proves the MC68K stack runs end-to-end through MachineBase + the CLI runner. Pattern reference for porting larger 68K machines (Mac IIci, Atari ST, Sun-2/3) into Nuget.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;machine;mc68000;m68k;motorola;tinybasic;harness;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/RetroCore.Machines.M68000</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.MC68K\src\RetroCore.CPU.MC68K.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Terminal\src\RetroCore.Chips.Terminal.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

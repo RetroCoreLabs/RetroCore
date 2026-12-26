@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Chips.Cirrus.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Chips.Cirrus.csproj" />
+    <!-- Every IBM VGA test also runs against the CL-GD5428 with its extensions locked. -->
+    <ProjectReference Include="..\..\RetroCore.Chips.Ibm\tests\RetroCore.Chips.Ibm.Tests.csproj" />
+  </ItemGroup>
+</Project>

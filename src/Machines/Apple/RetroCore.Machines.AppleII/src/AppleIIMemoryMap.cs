@@ -1,0 +1,328 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+using RetroCore.Abstractions.Chips;
+
+namespace RetroCore.Machines.AppleII
+{
+    /// <summary>
+    /// Apple II / IIe complete memory-map routing chip — the single
+    /// <see cref="IMemoryDevice"/> that owns every byte outside the
+    /// <c>$C000..$C0FF</c> I/O page. Route decisions are driven by
+    /// <see cref="AppleIISoftSwitches"/> state.
+    ///
+    /// <para><b>Backing storage</b></para>
+    /// <list type="bullet">
+    ///   <item><description>48 KB main RAM at <c>$0000..$BFFF</c>.</description></item>
+    ///   <item><description>48 KB aux RAM at <c>$0000..$BFFF</c> (Apple IIe only; selected by RAMRD/RAMWRT + ALTZP + 80STORE).</description></item>
+    ///   <item><description>Language-Card RAM: two <c>$D000..$DFFF</c> banks + one <c>$E000..$FFFF</c> shared region, per memory bank (main + aux).</description></item>
+    ///   <item><description>16 KB internal ROM window at <c>$C000..$FFFF</c> — the <c>$C000..$C0FF</c> byte range is never used (the I/O page chips own it).</description></item>
+    ///   <item><description>4 KB peripheral-slot ROM window at <c>$C000..$CFFF</c> — populated only when <c>INTCXROM=0</c> / <c>SLOTC3ROM=1</c>. Empty (zero) for the minimal machine without slot cards.</description></item>
+    /// </list>
+    ///
+    /// <para><b>Routing summary</b> (read path; writes follow the same rules except
+    /// LC-RAM writes obey <see cref="AppleIISoftSwitches.LcWriteRam"/> and ROM writes are silently dropped):</para>
+    /// <list type="bullet">
+    ///   <item><description><c>$0000..$01FF</c> — zero page + stack. Aux when <see cref="AppleIISoftSwitches.AltZp"/>, else main.</description></item>
+    ///   <item><description><c>$0400..$07FF</c> — text page 1. Aux when 80STORE + PAGE2, else <see cref="AppleIISoftSwitches.AuxRead"/> selects.</description></item>
+    ///   <item><description><c>$2000..$3FFF</c> — hi-res page 1. Aux when 80STORE + HIRES + PAGE2, else <see cref="AppleIISoftSwitches.AuxRead"/> selects.</description></item>
+    ///   <item><description><c>$0200..$03FF</c>, <c>$0800..$1FFF</c>, <c>$4000..$BFFF</c> — <see cref="AppleIISoftSwitches.AuxRead"/> / <see cref="AppleIISoftSwitches.AuxWrite"/> alone.</description></item>
+    ///   <item><description><c>$C100..$CFFF</c> — internal ROM when <see cref="AppleIISoftSwitches.IntCxRom"/>; otherwise slot firmware (with the IIe quirk that <c>$C300..$C3FF</c> still serves internal unless <see cref="AppleIISoftSwitches.SlotC3Rom"/> is set).</description></item>
+    ///   <item><description><c>$D000..$DFFF</c> — LC RAM bank 1 or bank 2 (aux when ALTZP) if <see cref="AppleIISoftSwitches.LcReadRam"/>; otherwise internal ROM.</description></item>
+    ///   <item><description><c>$E000..$FFFF</c> — LC shared RAM (aux when ALTZP) if <see cref="AppleIISoftSwitches.LcReadRam"/>; otherwise internal ROM.</description></item>
+    /// </list>
+    /// </summary>
+    public sealed class AppleIIMemoryMap : IMemoryDevice
+    {
+        /// <summary>Size of the main/aux RAM window (<c>$0000..$BFFF</c>).</summary>
+        public const int MainRamSize = 0xC000;
+
+        /// <summary>Size of the internal ROM window (<c>$C000..$FFFF</c>) — only <c>$C100..$FFFF</c> is actually used.</summary>
+        public const int InternalRomSize = 0x4000;
+
+        /// <summary>Size of the peripheral slot ROM window (<c>$C000..$CFFF</c>) — only <c>$C100..$CFFF</c> is actually used.</summary>
+        public const int SlotRomSize = 0x1000;
+
+        private readonly AppleIISoftSwitches _sw;
+
+        private readonly byte[] _mainRam = new byte[MainRamSize];
+        private readonly byte[] _auxRam = new byte[MainRamSize];
+
+        // Language Card RAM: $D000..$DFFF bank 1 and bank 2 (4 KB each),
+        // $E000..$FFFF shared region (8 KB). One set for main, one for aux.
+        private readonly byte[] _lcMainBank1 = new byte[0x1000];
+        private readonly byte[] _lcMainBank2 = new byte[0x1000];
+        private readonly byte[] _lcMainShared = new byte[0x2000];
+        private readonly byte[] _lcAuxBank1 = new byte[0x1000];
+        private readonly byte[] _lcAuxBank2 = new byte[0x1000];
+        private readonly byte[] _lcAuxShared = new byte[0x2000];
+
+        private readonly byte[] _internalRom = new byte[InternalRomSize];
+        private readonly byte[] _slotRom = new byte[SlotRomSize];
+
+        private ushort _memoryType;
+
+        /// <summary>Construct the memory map bound to <paramref name="softSwitches"/>. The switches drive every routing decision; both chips must be installed on the same bus.</summary>
+        public AppleIIMemoryMap(AppleIISoftSwitches softSwitches)
+        {
+            _sw = softSwitches ?? throw new ArgumentNullException(nameof(softSwitches));
+        }
+
+        /// <summary>Main (first-bank) RAM — 48 KB, indexed by address <c>0..$BFFF</c>. ROM loaders, display chip, and tests may access this directly.</summary>
+        public byte[] MainRam => _mainRam;
+
+        /// <summary>Aux (second-bank) RAM — 48 KB, indexed by address <c>0..$BFFF</c>. Apple IIe 80-column firmware and double-hi-res code use this; Apple II+ leaves it untouched.</summary>
+        public byte[] AuxRam => _auxRam;
+
+        /// <summary>Internal ROM — 16 KB covering <c>$C000..$FFFF</c>. Index <c>offset-0</c> corresponds to address <c>$C000</c>; the first 256 bytes are unused because the I/O page chips own them.</summary>
+        public byte[] InternalRom => _internalRom;
+
+        /// <summary>Peripheral-slot ROM window — 4 KB covering <c>$C000..$CFFF</c>. Empty on the minimal machine; populated when peripheral cards are installed. Index <c>offset-0</c> corresponds to address <c>$C000</c>.</summary>
+        public byte[] SlotRom => _slotRom;
+
+        /// <summary>
+        /// Peripheral-slot bus. When set, slot ROM / expansion ROM accesses in
+        /// <c>$C100-$CFFF</c> (with <c>INTCXROM</c> not forcing internal firmware)
+        /// are routed to the installed cards instead of the flat <see cref="SlotRom"/>
+        /// buffer. Null on a machine with no slot bus wired.
+        /// </summary>
+        public AppleIISlotManager? SlotManager { get; set; }
+
+        /// <summary>
+        /// Flat byte-view compatibility helper — exposes a <c>Memory[address]</c>
+        /// indexer that maps a 16-bit address to the right backing array
+        /// (main RAM for <c>$0000..$BFFF</c>, internal ROM for <c>$C000..$FFFF</c>).
+        /// Preserves the byte-array API the legacy <c>FlatAppleIIBus.Memory[]</c>
+        /// exposed so existing tests that sample ROM/RAM contents continue to
+        /// work. Aux memory, LC RAM, and slot ROM need their own accessors.
+        /// </summary>
+        public MemoryView Memory => new MemoryView(this);
+
+        /// <summary>Byte indexer that bridges the legacy flat <c>Memory[addr]</c> API to the routed backing arrays. Writes currently target main RAM / internal ROM per the same split; the slot firmware and aux / LC regions need explicit accessors (<see cref="AuxRam"/>, <see cref="SlotRom"/>).</summary>
+        public readonly struct MemoryView
+        {
+            private readonly AppleIIMemoryMap _owner;
+            internal MemoryView(AppleIIMemoryMap owner) { _owner = owner; }
+
+            /// <summary>Read / write a byte by 16-bit address. Main RAM for <c>$0000..$BFFF</c>, internal ROM for <c>$C000..$FFFF</c>.</summary>
+            public byte this[uint address]
+            {
+                get => address < 0xC000 ? _owner._mainRam[address] : _owner._internalRom[address - 0xC000];
+                set
+                {
+                    if (address < 0xC000) _owner._mainRam[address] = value;
+                    else _owner._internalRom[address - 0xC000] = value;
+                }
+            }
+        }
+
+        // ── IChip ─────────────────────────────────────────────────────────────
+
+        /// <inheritdoc/>
+        public string Name => "AppleIIMemoryMap";
+
+        /// <inheritdoc/>
+        public string ChipType => "AppleIIMemoryMap";
+
+        /// <inheritdoc/>
+        public bool IsEnabled { get; set; } = true;
+
+        // ── IMemoryDevice ─────────────────────────────────────────────────────
+
+        /// <inheritdoc/>
+        public uint StartAddress => 0x0000;
+
+        /// <inheritdoc/>
+        public uint EndAddress => 0xFFFF;
+
+        /// <inheritdoc/>
+        public uint Size => 0x10000;
+
+        /// <summary>Mapped for every 16-bit address except the I/O page <c>$C000..$C0FF</c>, which the keyboard and soft-switch chips claim via the mapper's first-match-wins policy.</summary>
+        public bool IsMappedAddress(uint address)
+        {
+            if (address > 0xFFFF) return false;
+            if (address >= 0xC000 && address <= 0xC0FF) return false;
+            return true;
+        }
+
+        /// <inheritdoc/>
+        public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
+
+        /// <summary>Zero all RAM arrays; leave ROM contents untouched. Invoked by <see cref="AppleIIMachine.Reset"/>.</summary>
+        public void Reset()
+        {
+            Array.Clear(_mainRam);
+            Array.Clear(_auxRam);
+            Array.Clear(_lcMainBank1);
+            Array.Clear(_lcMainBank2);
+            Array.Clear(_lcMainShared);
+            Array.Clear(_lcAuxBank1);
+            Array.Clear(_lcAuxBank2);
+            Array.Clear(_lcAuxShared);
+        }
+
+        /// <inheritdoc/>
+        public byte ReadByte(uint address)
+        {
+            if (address < 0xC000)
+            {
+                return ReadRamBank(address, writing: false)[address];
+            }
+
+            // $C000..$C0FF is not mapped here (keyboard + soft switches handle it).
+            if (address <= 0xC0FF)
+            {
+                return 0;
+            }
+
+            if (address <= 0xCFFF)
+            {
+                return ReadCxRom(address);
+            }
+
+            return ReadLanguageCardRead(address);
+        }
+
+        /// <inheritdoc/>
+        public void WriteByte(uint address, byte value)
+        {
+            if (address < 0xC000)
+            {
+                ReadRamBank(address, writing: true)[address] = value;
+                return;
+            }
+
+            if (address <= 0xC0FF)
+            {
+                // Not our range.
+                return;
+            }
+
+            if (address <= 0xCFFF)
+            {
+                // Slot firmware / CxROM is read-only.
+                return;
+            }
+
+            WriteLanguageCard(address, value);
+        }
+
+        // ── Main / aux RAM routing ($0000..$BFFF) ─────────────────────────────
+
+        private byte[] ReadRamBank(uint address, bool writing)
+        {
+            // Zero page + stack: ALTZP selects.
+            if (address < 0x0200)
+            {
+                return _sw.AltZp ? _auxRam : _mainRam;
+            }
+
+            // 80STORE carves out the video pages:
+            //   $0400..$07FF (text page 1) routes to aux when 80STORE && PAGE2.
+            //   $2000..$3FFF (hi-res page 1) routes to aux when 80STORE && HIRES && PAGE2.
+            if (_sw.Store80)
+            {
+                if (address >= 0x0400 && address <= 0x07FF)
+                {
+                    return _sw.Page2 ? _auxRam : _mainRam;
+                }
+                if (_sw.HiRes && address >= 0x2000 && address <= 0x3FFF)
+                {
+                    return _sw.Page2 ? _auxRam : _mainRam;
+                }
+            }
+
+            // Everything else: RAMRD for reads, RAMWRT for writes.
+            if (writing)
+            {
+                return _sw.AuxWrite ? _auxRam : _mainRam;
+            }
+            return _sw.AuxRead ? _auxRam : _mainRam;
+        }
+
+        // ── CxROM routing ($C100..$CFFF) ─────────────────────────────────────
+
+        private byte ReadCxRom(uint address)
+        {
+            bool serveInternal;
+
+            if (address >= 0xC300 && address <= 0xC3FF)
+            {
+                // IIe quirk: $C3xx serves internal firmware (80-col card) unless
+                // SLOTC3ROM is set AND INTCXROM is clear.
+                serveInternal = _sw.IntCxRom || !_sw.SlotC3Rom;
+            }
+            else
+            {
+                serveInternal = _sw.IntCxRom;
+            }
+
+            if (serveInternal)
+            {
+                return _internalRom[address - 0xC000];
+            }
+
+            // Slot space ($C100-$CFFF). Dispatch to the installed cards when a
+            // slot bus is wired; otherwise fall back to the flat ROM buffer.
+            if (SlotManager != null && address >= 0xC100)
+            {
+                return SlotManager.ReadRom(address);
+            }
+            return _slotRom[address - 0xC000];
+        }
+
+        // ── Language Card routing ($D000..$FFFF) ─────────────────────────────
+
+        private byte ReadLanguageCardRead(uint address)
+        {
+            if (_sw.LcReadRam)
+            {
+                byte[] bank = SelectLanguageCardBank(address, forWrite: false);
+                return bank[LanguageCardOffset(address)];
+            }
+            return _internalRom[address - 0xC000];
+        }
+
+        private void WriteLanguageCard(uint address, byte value)
+        {
+            if (!_sw.LcWriteRam)
+            {
+                // ROM is read-only; write-disabled LC silently drops writes (silicon decodes read-only).
+                return;
+            }
+            byte[] bank = SelectLanguageCardBank(address, forWrite: true);
+            bank[LanguageCardOffset(address)] = value;
+        }
+
+        private byte[] SelectLanguageCardBank(uint address, bool forWrite)
+        {
+            bool altZp = _sw.AltZp;
+            if (address >= 0xE000)
+            {
+                return altZp ? _lcAuxShared : _lcMainShared;
+            }
+
+            // $D000..$DFFF: bank 1 vs bank 2 decided by LcBank2.
+            if (_sw.LcBank2)
+            {
+                return altZp ? _lcAuxBank2 : _lcMainBank2;
+            }
+            return altZp ? _lcAuxBank1 : _lcMainBank1;
+        }
+
+        private static uint LanguageCardOffset(uint address)
+        {
+            if (address >= 0xE000)
+            {
+                return address - 0xE000;
+            }
+            return address - 0xD000;
+        }
+    }
+}

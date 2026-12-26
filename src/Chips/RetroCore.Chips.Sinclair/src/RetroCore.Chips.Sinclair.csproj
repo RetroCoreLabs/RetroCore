@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Chips.Sinclair</PackageId>
+    <RootNamespace>RetroCore.Chips.Sinclair</RootNamespace>
+    <Description>Sinclair Research custom silicon. Ships the ULA (Uncommitted Logic Array) — the Ferranti gate array driving the ZX Spectrum's 256x192 attribute-cell colour video, 50 Hz IM 1 interrupt, port $FE keyboard / border / beeper multiplexer, in 48K (224 T-states/line) and 128K (228 T-states/line) timing variants — plus a generic 1-bit Beeper sound chip (also usable by Apple II and other 1-bit speaker systems).</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;chip;ula;zx-spectrum;sinclair;beeper;video;1-bit-sound;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.Sinclair</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+  </ItemGroup>
+</Project>

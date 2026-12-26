@@ -1,0 +1,114 @@
+[
+  {
+    "file": "FLOAT_MATH_sqrt.json",
+    "opcode": "0xFCD4-0xFCDB (F1-F4 831, D1-D4 833)",
+    "adjudication": "OPEN",
+    "independentManualTest": "SqrtF1_Value_Manual_sqrt4_is_2_OPEN",
+    "notes": "Native single-float ARITHMETIC codec broken (fault @CS 0o20400): sqrt returns Sign-set/wrong mantissa. Manual sqrt(4.0)=2.0=0x40800000 (EXACT, ND-500 Ref 7.2.5) asserted independently via ND500Float.FromDoubleNative; test runs the real B30 microprogram and self-heals to a hard PASS when the codec lands (Assert.Ignore until then). Dispatch+execution-to-boundary already locked by TranscendentalDispatchLockTests. Corpus is functional-generated => sweep blind to codec bug shared by both cores."
+  },
+  {
+    "file": "FLOAT_MATH_sin.json",
+    "opcode": "0xFF58-0xFF5B / 0xFF84-0xFF87 (SI1 748/750)",
+    "adjudication": "OPEN",
+    "independentManualTest": "Transcendental_Value_Manual_OPEN",
+    "notes": "Transcendental value = FromDoubleNative(Math.Sin(x)); microword native-float codec broken @CS 0o20400. Manual value reported, self-healing. Dispatch locked by TranscendentalDispatchLockTests (SI1 truncated label)."
+  },
+  {
+    "file": "FLOAT_MATH_cos.json",
+    "opcode": "0xFF60-0xFF63 / 0xFF8C-0xFF8F (756/758)",
+    "adjudication": "OPEN",
+    "independentManualTest": "Transcendental_Value_Manual_OPEN",
+    "notes": "COS 0.5 manual value FromDoubleNative(Math.Cos(0.5)) reported; codec broken @CS 0o20400. Self-healing OPEN test executes real microcode to boundary."
+  },
+  {
+    "file": "FLOAT_MATH_exp.json",
+    "opcode": "0xFF74-0xFF77 / 0xFFA0-0xFFA3 (783/785)",
+    "adjudication": "OPEN",
+    "independentManualTest": "Transcendental_Value_Manual_OPEN",
+    "notes": "EXP 1.0 manual value FromDoubleNative(Math.Exp(1.0)) reported; codec broken @CS 0o20400."
+  },
+  {
+    "file": "FLOAT_MATH_tan.json",
+    "opcode": "0xFF68-0xFF6B / 0xFF94-0xFF97 (TA1 764/766)",
+    "adjudication": "OPEN",
+    "independentManualTest": "SqrtF1_Value_Manual_sqrt4_is_2_OPEN",
+    "notes": "Same codec-broken class; no dedicated per-op value test added (representative SQRT/COS/EXP/SIN cover the codec). Dispatch locked (TA1 label) by TranscendentalDispatchLockTests. Recommend adding TAN to the OPEN value-case source once the codec lands."
+  },
+  {
+    "file": "FLOAT_MATH_asin.json",
+    "opcode": "0xFF5C-0xFF5F / 0xFF88-0xFF8B (ASI1 752/754)",
+    "adjudication": "OPEN",
+    "independentManualTest": "SqrtF1_Value_Manual_sqrt4_is_2_OPEN",
+    "notes": "Inverse-trig; codec broken @CS 0o20400. Dispatch locked (ASI1). Value coverage rides the representative OPEN cases; add asin case at codec-fix time."
+  },
+  {
+    "file": "FLOAT_MATH_acos.json",
+    "opcode": "0xFF64-0xFF67 / 0xFF90-0xFF93 (760/762)",
+    "adjudication": "OPEN",
+    "independentManualTest": "SqrtF1_Value_Manual_sqrt4_is_2_OPEN",
+    "notes": "Inverse-trig; codec broken. Dispatch locked. Representative OPEN value coverage."
+  },
+  {
+    "file": "FLOAT_MATH_atan.json",
+    "opcode": "0xFF6C-0xFF6F / 0xFF98-0xFF9B (ATA1 768/771)",
+    "adjudication": "OPEN",
+    "independentManualTest": "SqrtF1_Value_Manual_sqrt4_is_2_OPEN",
+    "notes": "Inverse-trig; codec broken. Dispatch locked (ATA1). NOTE ATAN2 (2-arg, entry 776) is mapped-but-unswept, gated separately by TranscendentalDispatchLockTests.MappedButUnswept_Atan2AndBiconv."
+  },
+  {
+    "file": "FLOAT_MATH_alog.json",
+    "opcode": "0xFF78-0xFF7B / 0xFFA4-0xFFA7 (787/789)",
+    "adjudication": "OPEN",
+    "independentManualTest": "SqrtF1_Value_Manual_sqrt4_is_2_OPEN",
+    "notes": "Natural log; codec broken. Dispatch locked."
+  },
+  {
+    "file": "FLOAT_MATH_alog2.json",
+    "opcode": "0xFF7C-0xFF7F / 0xFFA8-0xFFAB (791/793)",
+    "adjudication": "OPEN",
+    "independentManualTest": "SqrtF1_Value_Manual_sqrt4_is_2_OPEN",
+    "notes": "Base-2 log; codec broken. Dispatch locked."
+  },
+  {
+    "file": "FLOAT_MATH_alog10.json",
+    "opcode": "0xFF80-0xFF83 / 0xFFAC-0xFFAF (795/797)",
+    "adjudication": "OPEN",
+    "independentManualTest": "SqrtF1_Value_Manual_sqrt4_is_2_OPEN",
+    "notes": "Base-10 log; codec broken. Dispatch locked."
+  },
+  {
+    "file": "FLOAT_MATH_poly.json",
+    "opcode": "0xFCE0-0xFCE7",
+    "adjudication": "OPEN",
+    "independentManualTest": "SqrtF1_Value_Manual_sqrt4_is_2_OPEN",
+    "notes": "POLY (polynomial eval) is native-float arithmetic on the same broken codec. No independent scalar manual value derivable without the coefficient-vector operand layout (a memory-operand form the raw harness does not set up). Value coverage rides the codec answer-key; RECOMMEND a dedicated poly memory-operand corpus case + manual Horner-scheme expected value once the codec lands."
+  },
+  {
+    "file": "FLOAT_MATH_hconv.json",
+    "opcode": "0xFD45 BI 862, 0xFD4A BY 866, 0xFD55 W 869, 0xFD5A F 1472, 0xFD5F D 1476",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "FHconv_SourceWidthStatusRule_FromNativeCodec, FHconv_PositiveSource_HalfwordSignBitSet_ButStatusSignClear",
+    "notes": "Integer/float->halfword CONVERT. Status saved at SOURCE type width (ND-500 Ref ch.15 + Microprogram Guide p.28/29): S = source sign, NOT (short)halfword<0. The +32768 case (halfword 0x8000 bit15 SET, source positive => S=0) is the discriminating edge and is hard-pinned independently from the native codec. Microword EXECUTION of this rule is gated by JsonVectorSweepTests (FLOAT_MATH_hconv 17 match / 1 open) with B30 single-step citations: W-hconv S=0 word-width @001545->003220, BY-hconv byte sign-extension @001543. A raw StepOneMacroInstruction harness did NOT reproduce the register-operand source routing (result read as 0), so live-CPU HCONV coverage intentionally stays with the sweep; this file asserts the architectural answer-key the goldens must satisfy. SEPARATE known-open: BI HCONV 0xFFFFFFFE is a PERMANENT microword-vs-manual divergence (manual=0 per bit0; microword faithfully returns 1 reproducing the real MICRO-5800 ROM CONV_TO_RBI @003172/@001541 which tests the whole low halfword) - adjudicated faithful-silicon, functional stays the architectural answer key."
+  },
+  {
+    "file": "FLOAT_MATH_pwconv.json",
+    "opcode": "0xFEBC-0xFEBF",
+    "adjudication": "BLIND-SPOT",
+    "independentManualTest": null,
+    "notes": "PWCONV = packed-BCD -> binary word (ND-500 Ref 17.9). Requires a packed-BCD memory source DESCRIPTOR (string-descriptor operand form) the current raw harness does not build, and packed-BCD is owned by another agent (project_nd5000_bcd_owned_by_other_agent). Manual status rule documented for the serial merge: value=0->Z, value.signbit->S, integer overflow->O, IVO or O -> K; fractional part lost (no rounding); on overflow result = least-significant 32 bits. RECOMMEND a BCD-descriptor manual corpus case coordinated with the BCD owner."
+  },
+  {
+    "file": "FLOAT_MATH_wpconv.json",
+    "opcode": "0xFEB8-0xFEBB",
+    "adjudication": "BLIND-SPOT",
+    "independentManualTest": null,
+    "notes": "WPCONV = binary word -> packed-BCD (ND-500 Ref 17.10). Requires a packed-BCD DESTINATION descriptor + BCD hardware-option microprogram; packed-BCD owned by another agent. Manual status rule for the merge: value=0->Z, value.signbit->S, BCD overflow->BO, BO->K; negative dest scaling loses least-significant digits (extend with zeros). RECOMMEND a BCD-descriptor manual corpus case coordinated with the BCD owner."
+  },
+  {
+    "file": "(cross-cutting) native float FORMAT answer-key",
+    "opcode": "all FLOAT operands/results (ND-500 Ref 2.5.1.4 / 7.2.5 / 7.2.6)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "NativeSingle_ExponentFieldZero_IsExactlyZero, NativeSingle_PositiveAndNegativeZero_BothValueZero, NativeSingle_IntegerBitPatterns_MatchManualFormat, NativeSingle_SignBoundary_OnlySignBitDiffers, NativeSingle_SmallestExponent_AndUnderflowToZero, NativeSingle_LargestExponent_AndOverflowToMax, NativeDouble_FormatEdges_MatchManual",
+    "notes": "Independent, manual-derived edge-input lock for the bias-256 native codec every FLOAT golden encodes operands+results in: exp-field-zero = exactly zero (NOT IEEE denormal), +0.0/-0.0 both zero, smallest exponent (eField=1 = 2^-256) + underflow(FU)->zero sign-kept, largest exponent (eField=511) + overflow(FO)->0x7FFFFFFF sign-kept, sign boundary = single-bit flip, hand-computed 0.5/1.0/2.0/4.0/32768/-1.0 bit patterns (0x40400000==1.0 cross-checks FLOAT_MATH_hconv.json a1). Closes the audit's 'missing edge inputs' gap for the whole category since it pins the representation itself."
+  }
+]

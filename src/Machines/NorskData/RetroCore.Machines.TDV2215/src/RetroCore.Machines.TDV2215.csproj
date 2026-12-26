@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.TDV2215</PackageId>
+    <RootNamespace>RetroCore.Machines.TDV2215</RootNamespace>
+    <Description>Tandberg TDV-2215 terminal (TDV-2200 family, the Norsk Data ND-320 console) on the NuGet stack. Intel 8085 running the real TDV-2215 firmware, TMS9927 video timer (Chips.TexasInstruments), ER3400 EAROM setup memory (Chips.GeneralInstruments), two MC6850 ACIAs for the serial keyboard and printer (Chips.Motorola), a Z80 SIO/2 host line exposed as console ports (Chips.Zilog + Adapters.Console.Zilog), an 8253 baud-rate timer (Chips.Intel), and machine-local glue for the 82S129 memory mapper, the character generator display and the ND-320 keyboard.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;machine;tandberg;tdv2215;tdv2200;nd320;norsk-data;terminal;8085;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.TDV2215</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.Intel8080\src\RetroCore.CPU.Intel8080.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.TexasInstruments\src\RetroCore.Chips.TexasInstruments.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.GeneralInstruments\src\RetroCore.Chips.GeneralInstruments.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Motorola\src\RetroCore.Chips.Motorola.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Zilog\src\RetroCore.Chips.Zilog.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Intel\src\RetroCore.Chips.Intel.csproj" />
+    <ProjectReference Include="..\..\..\..\Hosting\RetroCore.Adapters.Console.Zilog\src\RetroCore.Adapters.Console.Zilog.csproj" />
+    <ProjectReference Include="..\..\..\..\Hosting\RetroCore.Transports.Tcp\src\RetroCore.Transports.Tcp.csproj" />
+    <!-- The board parts the TDV 2200 family shares: control latches, display, memory map, printer line. -->
+    <ProjectReference Include="..\..\RetroCore.Machines.TdvFamily\src\RetroCore.Machines.TdvFamily.csproj" />
+  </ItemGroup>
+</Project>

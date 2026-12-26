@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.CPU.RiscV</PackageId>
+    <Description>RISC-V CPU emulator for RetroCore: RV32 and RV64 with M, A, F, D, C, Zba, Zbb, Zbs, Zicsr, Zifencei, Zicntr, Zihpm, and machine, supervisor and user mode.</Description>
+    <RootNamespace>RetroCore.CPU.RiscV</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;cpu;riscv;rv32i;risc-v</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.CPU.RiscV</RepositoryUrl>
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RetroCore.CPU.RiscV.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <!-- F and D arithmetic: Berkeley SoftFloat-3e with the RISC-V specialization. -->
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common.SoftFloat\src\RetroCore.Common.SoftFloat.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
+    <!-- Option-E MMU plug-in: CpuStateRiscV.PhysicalBus is typed against the concrete
+         SystemBus so SystemBus.ReadPhysical*/WritePhysical* inline on the hot path. -->
+    <ProjectReference Include="..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <!-- Generated x86-64 code (the JIT plan, src/docs/architecture/riscv-jit-plan.md). -->
+    <ProjectReference Include="..\..\RetroCore.CPU.Jit\src\RetroCore.CPU.Jit.csproj" />
+  </ItemGroup>
+</Project>

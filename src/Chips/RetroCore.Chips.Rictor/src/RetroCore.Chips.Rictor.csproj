@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Chips.Rictor</PackageId>
+    <RootNamespace>RetroCore.Chips.Rictor</RootNamespace>
+    <Description>Chips designed by Daryl Rictor for 65xx-family buses. Currently ships the 65SPI SPI master (in the four-select /B form by Andre Fachat): data, status/control, SCLK divisor and slave-select/IRQ-enable registers, fast receive mode, a timed shifter clocked from PHI2 or an external clock, and the TC/IER and INT0-3 interrupt logic. It drives an SpiBus from Buses.SPI.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;chip;65spi;spi;rictor;6502;6809;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.Rictor</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.SPI\src\RetroCore.Buses.SPI.csproj" />
+  </ItemGroup>
+</Project>

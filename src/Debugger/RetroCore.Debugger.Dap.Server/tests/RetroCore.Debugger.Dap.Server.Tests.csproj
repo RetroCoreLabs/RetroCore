@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Debugger.Dap.Server.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Debugger.Dap.Server.csproj" />
+    <ProjectReference Include="..\..\RetroCore.Debugger.Dap.Client\src\RetroCore.Debugger.Dap.Client.csproj" />
+    <ProjectReference Include="..\..\RetroCore.Debugger.Symbols\src\RetroCore.Debugger.Symbols.csproj" />
+  </ItemGroup>
+</Project>

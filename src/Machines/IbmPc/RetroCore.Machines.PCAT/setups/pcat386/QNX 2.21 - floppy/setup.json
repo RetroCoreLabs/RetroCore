@@ -1,0 +1,15 @@
+{
+  "Name": "QNX 2.21 - floppy",
+  "Model": "pcat386",
+  "Description": "QNX 2.21 AT floppy",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/qnx-2.21-at.img",
+        "ReadOnly": true
+      }
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Machines.S370.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Machines.S370.csproj" />
+    <!-- Test only: the shared serial server, to show the machine's 3215 consoles and 3270s on it. -->
+    <ProjectReference Include="..\..\..\..\Hosting\RetroCore.Transports.Tcp\src\RetroCore.Transports.Tcp.csproj" />
+    <!-- Test only: the command registry and dispatcher, to run the operator-key commands. -->
+    <ProjectReference Include="..\..\..\..\Commands\RetroCore.Commands\src\RetroCore.Commands.csproj" />
+    <!-- The shared command stack both hosts build (panel.* through CliIntegrationBootstrap). -->
+    <ProjectReference Include="..\..\..\..\Hosting\RetroCore.Hosting.Machines\src\RetroCore.Hosting.Machines.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\..\eng\test-helpers\ReleaseCheck.cs" Link="Helpers\ReleaseCheck.cs" />
+  </ItemGroup>
+</Project>

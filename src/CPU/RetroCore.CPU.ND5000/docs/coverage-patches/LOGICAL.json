@@ -1,0 +1,436 @@
+{
+  "category": "LOGICAL",
+  "generatedBy": "LOGICAL coverage-audit agent 2026-07-29",
+  "testFile": "tests\\LogicalManualCoverageTests.cs",
+  "summary": {
+    "totalVariants": 53,
+    "verified": 44,
+    "open": 9
+  },
+  "rows": [
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFC91",
+      "mnemonic": "and",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "And_AllTargetsAllWidths_Routing",
+      "notes": "AND BY: bitwise and, ST,SAVA (@000341). Manual hard-asserts: Z both polarities, S from datatype MSB (bit7) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x AND 0=0) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFDCF",
+      "mnemonic": "and",
+      "adjudication": "OPEN",
+      "independentManualTest": "AndBit_ManualFlags_CoverageGap",
+      "notes": "AND-BI (0xFDCF): NO DispatchMapB30 entry -> microword throws (undecoded two-byte opcode). Recorded coverage gap; guarded HARD-FAIL test carries the manual-derived expectation (AND_BI @003250) and flips green when the opcode is decoded. NOT skipped."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFDCE",
+      "mnemonic": "and",
+      "adjudication": "OPEN",
+      "independentManualTest": "AndBit_ManualFlags_CoverageGap",
+      "notes": "AND-BI (0xFDCE): NO DispatchMapB30 entry -> microword throws (undecoded two-byte opcode). Recorded coverage gap; guarded HARD-FAIL test carries the manual-derived expectation (AND_BI @003250) and flips green when the opcode is decoded. NOT skipped."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xE4",
+      "mnemonic": "and",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "AndWord_TruthTable_And_FlagPolarities, And_AllTargetsAllWidths_Routing",
+      "notes": "AND W: bitwise and, ST,SAVA (@000341). Manual hard-asserts: Z both polarities, S from datatype MSB (bit31) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x AND 0=0) and b.0 MEMORY-operand form. n=1 pinned with edge cases; target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFC96",
+      "mnemonic": "and",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "And_AllTargetsAllWidths_Routing",
+      "notes": "AND H: bitwise and, ST,SAVA (@000341). Manual hard-asserts: Z both polarities, S from datatype MSB (bit15) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x AND 0=0) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xE6",
+      "mnemonic": "and",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "And_AllTargetsAllWidths_Routing",
+      "notes": "AND W: bitwise and, ST,SAVA (@000341). Manual hard-asserts: Z both polarities, S from datatype MSB (bit31) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x AND 0=0) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFC90",
+      "mnemonic": "and",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "AndByte_TruthTable_And_FlagPolarities, And_AllTargetsAllWidths_Routing",
+      "notes": "AND BY: bitwise and, ST,SAVA (@000341). Manual hard-asserts: Z both polarities, S from datatype MSB (bit7) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x AND 0=0) and b.0 MEMORY-operand form. n=1 pinned with edge cases; target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xE7",
+      "mnemonic": "and",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "And_AllTargetsAllWidths_Routing",
+      "notes": "AND W: bitwise and, ST,SAVA (@000341). Manual hard-asserts: Z both polarities, S from datatype MSB (bit31) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x AND 0=0) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFDCD",
+      "mnemonic": "and",
+      "adjudication": "OPEN",
+      "independentManualTest": "AndBit_ManualFlags_CoverageGap",
+      "notes": "AND-BI (0xFDCD): NO DispatchMapB30 entry -> microword throws (undecoded two-byte opcode). Recorded coverage gap; guarded HARD-FAIL test carries the manual-derived expectation (AND_BI @003250) and flips green when the opcode is decoded. NOT skipped."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xE5",
+      "mnemonic": "and",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "And_AllTargetsAllWidths_Routing",
+      "notes": "AND W: bitwise and, ST,SAVA (@000341). Manual hard-asserts: Z both polarities, S from datatype MSB (bit31) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x AND 0=0) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFDCC",
+      "mnemonic": "and",
+      "adjudication": "OPEN",
+      "independentManualTest": "AndBit_ManualFlags_CoverageGap",
+      "notes": "AND-BI (0xFDCC): NO DispatchMapB30 entry -> microword throws (undecoded two-byte opcode). Recorded coverage gap; guarded HARD-FAIL test carries the manual-derived expectation (AND_BI @003250) and flips green when the opcode is decoded. NOT skipped."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFC94",
+      "mnemonic": "and",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "AndHalf_TruthTable_And_FlagPolarities, And_AllTargetsAllWidths_Routing",
+      "notes": "AND H: bitwise and, ST,SAVA (@000341). Manual hard-asserts: Z both polarities, S from datatype MSB (bit15) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x AND 0=0) and b.0 MEMORY-operand form. n=1 pinned with edge cases; target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFC92",
+      "mnemonic": "and",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "And_AllTargetsAllWidths_Routing",
+      "notes": "AND BY: bitwise and, ST,SAVA (@000341). Manual hard-asserts: Z both polarities, S from datatype MSB (bit7) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x AND 0=0) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFC97",
+      "mnemonic": "and",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "And_AllTargetsAllWidths_Routing",
+      "notes": "AND H: bitwise and, ST,SAVA (@000341). Manual hard-asserts: Z both polarities, S from datatype MSB (bit15) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x AND 0=0) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFC93",
+      "mnemonic": "and",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "And_AllTargetsAllWidths_Routing",
+      "notes": "AND BY: bitwise and, ST,SAVA (@000341). Manual hard-asserts: Z both polarities, S from datatype MSB (bit7) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x AND 0=0) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFC95",
+      "mnemonic": "and",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "And_AllTargetsAllWidths_Routing",
+      "notes": "AND H: bitwise and, ST,SAVA (@000341). Manual hard-asserts: Z both polarities, S from datatype MSB (bit15) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x AND 0=0) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFE14",
+      "mnemonic": "inv",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "InvByte_ManualFlags",
+      "notes": "INV BY (~Rn, register-only, ALU,ADIRC @000260). Manual hard-asserts: Z both polarities, S from datatype MSB both polarities, C=0 and O=0 UNCONDITIONALLY (logical complement; rule 4040). BI form single-bit complement of Rn.0, upper cleared (mapped @000257/003247)."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFE10",
+      "mnemonic": "inv",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "InvBit_ManualFlags",
+      "notes": "INV BI (~Rn, register-only, ALU,ADIRC @000260). Manual hard-asserts: Z both polarities, S from datatype MSB both polarities, C=0 and O=0 UNCONDITIONALLY (logical complement; rule 4040). BI form single-bit complement of Rn.0, upper cleared (mapped @000257/003247)."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFE18",
+      "mnemonic": "inv",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "InvHalf_ManualFlags",
+      "notes": "INV H (~Rn, register-only, ALU,ADIRC @000260). Manual hard-asserts: Z both polarities, S from datatype MSB both polarities, C=0 and O=0 UNCONDITIONALLY (logical complement; rule 4040). BI form single-bit complement of Rn.0, upper cleared (mapped @000257/003247)."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0x98",
+      "mnemonic": "inv",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "InvWord_ManualFlags",
+      "notes": "INV W (~Rn, register-only, ALU,ADIRC @000260). Manual hard-asserts: Z both polarities, S from datatype MSB both polarities, C=0 and O=0 UNCONDITIONALLY (logical complement; rule 4040). BI form single-bit complement of Rn.0, upper cleared (mapped @000257/003247)."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFF10",
+      "mnemonic": "invc",
+      "adjudication": "OPEN",
+      "independentManualTest": "InvcWord_CarryAndOverflow_ManualFlags",
+      "notes": "INVC W1: Rn:=~Rn+C. C and O are GENUINE (carry-out / signed overflow); the single golden records C,O CLEAR only. Manual-derived test drives C and O in BOTH polarities. EXPECTED DIVERGENCE/HARD-FAIL: microcode @000261 forms ~Rn as SC14-Rn needing A,SC14=0xFFFFFFFF, but the bare oracle harness does not preload SC14 (Wrf[23]); nd500x Invc.c also omits O and the overflow trap. Stays RED until SC14 seeded or divergence adjudicated."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xA3",
+      "mnemonic": "or",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Or_AllTargetsAllWidths_Routing",
+      "notes": "OR W: bitwise or, ST,SAVA (@000344). Manual hard-asserts: Z both polarities, S from datatype MSB (bit31) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x OR -1=-1) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFDF9",
+      "mnemonic": "or",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "OrBit_ManualFlags",
+      "notes": "OR-BI: Rn.0:=Rn.0 OR memBit, upper cleared (OR_BI @003252, MAPPED). Manual hard-asserts Z both polarities, S=0, C=0, O=0; source byte seeded uniform so the expectation is independent of the addressed bit index; b-relative bit MEMORY operand."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xA1",
+      "mnemonic": "or",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Or_AllTargetsAllWidths_Routing",
+      "notes": "OR W: bitwise or, ST,SAVA (@000344). Manual hard-asserts: Z both polarities, S from datatype MSB (bit31) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x OR -1=-1) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xA0",
+      "mnemonic": "or",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "OrWord_TruthTable_And_FlagPolarities, Or_AllTargetsAllWidths_Routing",
+      "notes": "OR W: bitwise or, ST,SAVA (@000344). Manual hard-asserts: Z both polarities, S from datatype MSB (bit31) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x OR -1=-1) and b.0 MEMORY-operand form. n=1 pinned with edge cases; target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFDFA",
+      "mnemonic": "or",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "OrBit_ManualFlags",
+      "notes": "OR-BI: Rn.0:=Rn.0 OR memBit, upper cleared (OR_BI @003252, MAPPED). Manual hard-asserts Z both polarities, S=0, C=0, O=0; source byte seeded uniform so the expectation is independent of the addressed bit index; b-relative bit MEMORY operand."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFDF8",
+      "mnemonic": "or",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "OrBit_ManualFlags",
+      "notes": "OR-BI: Rn.0:=Rn.0 OR memBit, upper cleared (OR_BI @003252, MAPPED). Manual hard-asserts Z both polarities, S=0, C=0, O=0; source byte seeded uniform so the expectation is independent of the addressed bit index; b-relative bit MEMORY operand."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFDFB",
+      "mnemonic": "or",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "OrBit_ManualFlags",
+      "notes": "OR-BI: Rn.0:=Rn.0 OR memBit, upper cleared (OR_BI @003252, MAPPED). Manual hard-asserts Z both polarities, S=0, C=0, O=0; source byte seeded uniform so the expectation is independent of the addressed bit index; b-relative bit MEMORY operand."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFC9A",
+      "mnemonic": "or",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Or_AllTargetsAllWidths_Routing",
+      "notes": "OR BY: bitwise or, ST,SAVA (@000344). Manual hard-asserts: Z both polarities, S from datatype MSB (bit7) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x OR -1=-1) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFC9B",
+      "mnemonic": "or",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Or_AllTargetsAllWidths_Routing",
+      "notes": "OR BY: bitwise or, ST,SAVA (@000344). Manual hard-asserts: Z both polarities, S from datatype MSB (bit7) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x OR -1=-1) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFC9D",
+      "mnemonic": "or",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Or_AllTargetsAllWidths_Routing",
+      "notes": "OR H: bitwise or, ST,SAVA (@000344). Manual hard-asserts: Z both polarities, S from datatype MSB (bit15) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x OR -1=-1) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFC98",
+      "mnemonic": "or",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "OrByte_TruthTable_And_FlagPolarities, Or_AllTargetsAllWidths_Routing",
+      "notes": "OR BY: bitwise or, ST,SAVA (@000344). Manual hard-asserts: Z both polarities, S from datatype MSB (bit7) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x OR -1=-1) and b.0 MEMORY-operand form. n=1 pinned with edge cases; target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFC9F",
+      "mnemonic": "or",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Or_AllTargetsAllWidths_Routing",
+      "notes": "OR H: bitwise or, ST,SAVA (@000344). Manual hard-asserts: Z both polarities, S from datatype MSB (bit15) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x OR -1=-1) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFC9C",
+      "mnemonic": "or",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "OrHalf_TruthTable_And_FlagPolarities, Or_AllTargetsAllWidths_Routing",
+      "notes": "OR H: bitwise or, ST,SAVA (@000344). Manual hard-asserts: Z both polarities, S from datatype MSB (bit15) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x OR -1=-1) and b.0 MEMORY-operand form. n=1 pinned with edge cases; target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFC99",
+      "mnemonic": "or",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Or_AllTargetsAllWidths_Routing",
+      "notes": "OR BY: bitwise or, ST,SAVA (@000344). Manual hard-asserts: Z both polarities, S from datatype MSB (bit7) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x OR -1=-1) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFC9E",
+      "mnemonic": "or",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Or_AllTargetsAllWidths_Routing",
+      "notes": "OR H: bitwise or, ST,SAVA (@000344). Manual hard-asserts: Z both polarities, S from datatype MSB (bit15) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x OR -1=-1) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xA2",
+      "mnemonic": "or",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Or_AllTargetsAllWidths_Routing",
+      "notes": "OR W: bitwise or, ST,SAVA (@000344). Manual hard-asserts: Z both polarities, S from datatype MSB (bit31) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x OR -1=-1) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xA5",
+      "mnemonic": "xor",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Xor_AllTargetsAllWidths_Routing",
+      "notes": "XOR W: bitwise xor, ST,SAVA (@000347). Manual hard-asserts: Z both polarities, S from datatype MSB (bit31) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x XOR x=0) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFDFC",
+      "mnemonic": "xor",
+      "adjudication": "OPEN",
+      "independentManualTest": "XorBit_ManualFlags_CoverageGap",
+      "notes": "XOR-BI (0xFDFC): NO DispatchMapB30 entry -> microword throws (undecoded two-byte opcode). Recorded coverage gap; guarded HARD-FAIL test carries the manual-derived expectation (XOR_BI @003255) and flips green when the opcode is decoded. NOT skipped."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFDFF",
+      "mnemonic": "xor",
+      "adjudication": "OPEN",
+      "independentManualTest": "XorBit_ManualFlags_CoverageGap",
+      "notes": "XOR-BI (0xFDFF): NO DispatchMapB30 entry -> microword throws (undecoded two-byte opcode). Recorded coverage gap; guarded HARD-FAIL test carries the manual-derived expectation (XOR_BI @003255) and flips green when the opcode is decoded. NOT skipped."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFCA5",
+      "mnemonic": "xor",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Xor_AllTargetsAllWidths_Routing",
+      "notes": "XOR H: bitwise xor, ST,SAVA (@000347). Manual hard-asserts: Z both polarities, S from datatype MSB (bit15) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x XOR x=0) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFDFE",
+      "mnemonic": "xor",
+      "adjudication": "OPEN",
+      "independentManualTest": "XorBit_ManualFlags_CoverageGap",
+      "notes": "XOR-BI (0xFDFE): NO DispatchMapB30 entry -> microword throws (undecoded two-byte opcode). Recorded coverage gap; guarded HARD-FAIL test carries the manual-derived expectation (XOR_BI @003255) and flips green when the opcode is decoded. NOT skipped."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFCA3",
+      "mnemonic": "xor",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Xor_AllTargetsAllWidths_Routing",
+      "notes": "XOR BY: bitwise xor, ST,SAVA (@000347). Manual hard-asserts: Z both polarities, S from datatype MSB (bit7) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x XOR x=0) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xA7",
+      "mnemonic": "xor",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Xor_AllTargetsAllWidths_Routing",
+      "notes": "XOR W: bitwise xor, ST,SAVA (@000347). Manual hard-asserts: Z both polarities, S from datatype MSB (bit31) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x XOR x=0) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFCA6",
+      "mnemonic": "xor",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Xor_AllTargetsAllWidths_Routing",
+      "notes": "XOR H: bitwise xor, ST,SAVA (@000347). Manual hard-asserts: Z both polarities, S from datatype MSB (bit15) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x XOR x=0) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFCA1",
+      "mnemonic": "xor",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Xor_AllTargetsAllWidths_Routing",
+      "notes": "XOR BY: bitwise xor, ST,SAVA (@000347). Manual hard-asserts: Z both polarities, S from datatype MSB (bit7) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x XOR x=0) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFCA7",
+      "mnemonic": "xor",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Xor_AllTargetsAllWidths_Routing",
+      "notes": "XOR H: bitwise xor, ST,SAVA (@000347). Manual hard-asserts: Z both polarities, S from datatype MSB (bit15) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x XOR x=0) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFCA0",
+      "mnemonic": "xor",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "XorByte_TruthTable_And_FlagPolarities, Xor_AllTargetsAllWidths_Routing",
+      "notes": "XOR BY: bitwise xor, ST,SAVA (@000347). Manual hard-asserts: Z both polarities, S from datatype MSB (bit7) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x XOR x=0) and b.0 MEMORY-operand form. n=1 pinned with edge cases; target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xA6",
+      "mnemonic": "xor",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Xor_AllTargetsAllWidths_Routing",
+      "notes": "XOR W: bitwise xor, ST,SAVA (@000347). Manual hard-asserts: Z both polarities, S from datatype MSB (bit31) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x XOR x=0) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xA4",
+      "mnemonic": "xor",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "XorWord_TruthTable_And_FlagPolarities, Xor_AllTargetsAllWidths_Routing",
+      "notes": "XOR W: bitwise xor, ST,SAVA (@000347). Manual hard-asserts: Z both polarities, S from datatype MSB (bit31) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x XOR x=0) and b.0 MEMORY-operand form. n=1 pinned with edge cases; target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFCA2",
+      "mnemonic": "xor",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Xor_AllTargetsAllWidths_Routing",
+      "notes": "XOR BY: bitwise xor, ST,SAVA (@000347). Manual hard-asserts: Z both polarities, S from datatype MSB (bit7) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x XOR x=0) and b.0 MEMORY-operand form. target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFCA4",
+      "mnemonic": "xor",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "XorHalf_TruthTable_And_FlagPolarities, Xor_AllTargetsAllWidths_Routing",
+      "notes": "XOR H: bitwise xor, ST,SAVA (@000347). Manual hard-asserts: Z both polarities, S from datatype MSB (bit15) both polarities, C=0 and O=0 UNCONDITIONALLY (logical ALU -> carry/overflow 0; rule 4040). Includes identity/annihilator (x XOR x=0) and b.0 MEMORY-operand form. n=1 pinned with edge cases; target-register routing across n=1..4 proves this opcode writes the correct Rn with the manual flags."
+    },
+    {
+      "file": "tests\\LogicalManualCoverageTests.cs",
+      "opcode": "0xFDFD",
+      "mnemonic": "xor",
+      "adjudication": "OPEN",
+      "independentManualTest": "XorBit_ManualFlags_CoverageGap",
+      "notes": "XOR-BI (0xFDFD): NO DispatchMapB30 entry -> microword throws (undecoded two-byte opcode). Recorded coverage gap; guarded HARD-FAIL test carries the manual-derived expectation (XOR_BI @003255) and flips green when the opcode is decoded. NOT skipped."
+    }
+  ]
+}

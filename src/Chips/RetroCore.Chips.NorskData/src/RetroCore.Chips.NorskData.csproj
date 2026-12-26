@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Chips.NorskData</PackageId>
+    <RootNamespace>RetroCore.Chips.NorskData</RootNamespace>
+    <Description>Norsk Data custom chips and gate arrays. Currently the OBCON OCTObus adapter gate array (NDOBCON) used by the Samson ACCP (ND-324716) and the DIOC.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;chip;norsk-data;nd;obcon;octobus;gate-array;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.NorskData</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+  </ItemGroup>
+</Project>

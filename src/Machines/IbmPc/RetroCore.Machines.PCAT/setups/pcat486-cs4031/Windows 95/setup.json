@@ -1,0 +1,24 @@
+{
+  "Name": "Windows 95",
+  "Model": "pcat486-cs4031",
+  "Description": "Installed Windows 95 disk (type 32, 127.5 MB), VGA, the Windows 95 CD in the CD drive",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/windows-95-ami486.img",
+        "ReadOnly": false
+      },
+      {
+        "SlotId": "cdrom",
+        "Unit": 0,
+        "Path": "CD/windows-95-oem-a-000-27722.iso",
+        "ReadOnly": true
+      }
+    ]
+  },
+  "Options": {
+    "cdrom": "true"
+  }
+}

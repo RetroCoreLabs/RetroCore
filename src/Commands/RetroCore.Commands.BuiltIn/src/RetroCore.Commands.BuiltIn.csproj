@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Commands.BuiltIn</PackageId>
+    <RootNamespace>RetroCore.Commands.BuiltIn</RootNamespace>
+    <Description>Optional starter command modules for the RetroCoreLabs CLI framework — help, exit, echo, version, clear, script run/stop, diagnostics, machine.* (list/info/start/stop/switch/current/rescan) and display.* (open/close/status). Reference this for a working baseline CLI without writing any modules yourself.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>cli;commands;builtins;retrocore</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Cli.BuiltInCommands</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="RetroIO.Network.Ethernet" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\RetroCore.Commands\src\RetroCore.Commands.csproj" />
+    <ProjectReference Include="..\..\RetroCore.Commands.Scripting\src\RetroCore.Commands.Scripting.csproj" />
+    <ProjectReference Include="..\..\..\Hosting\RetroCore.Hosting.Abstractions\src\RetroCore.Hosting.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <!-- disk.*: files on disk images, through RetroIO's FAT code (needs the RetroIO local feed, see nuget.config). -->
+    <ProjectReference Include="..\..\..\Media\RetroCore.Media.DiskFiles\src\RetroCore.Media.DiskFiles.csproj" />
+    <ProjectReference Include="..\..\..\Hosting\RetroCore.Logging.Nats\src\RetroCore.Logging.Nats.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Dap.Protocol\src\RetroCore.Debugger.Dap.Protocol.csproj" />
+    <!-- Machines.Base provides IInputMachine / IMatrixKeyboardMachine /
+         MachineBase / PasteQueue / MachineInputHelper for the kb.*
+         keyboard-injection commands. Heavier dep than the rest of this
+         package's refs (drags CPU.Base + Debugger.Abstractions +
+         Scheduler), but the alternative is per-host duplication of the
+         kb.* commands. -->
+    <ProjectReference Include="..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <!-- media.*: the online media catalogue (search web archives, download, mount). -->
+    <ProjectReference Include="..\..\..\Media\RetroCore.Media.Catalogue\src\RetroCore.Media.Catalogue.csproj" />
+    <!-- isa.*: the attached machine's ISA cards, through the shared card list model. -->
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.Isa\src\RetroCore.Buses.Isa.csproj" />
+  </ItemGroup>
+</Project>

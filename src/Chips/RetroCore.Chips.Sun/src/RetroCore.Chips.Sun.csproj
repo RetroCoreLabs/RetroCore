@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Chips.Sun</PackageId>
+    <RootNamespace>RetroCore.Chips.Sun</RootNamespace>
+    <Description>Sun Microsystems custom chips and Sun-specific glue around third-party silicon. Currently ships: Sun-4c Counter/Timer, Sun bwtwo / cgthree / cgfour / cgsix / cgtwo / video board framebuffers, Sun keyboard mapper, Sun serial mouse, and the Sun-3 SI (SCSI Interface) board wrapping NCR5380SCSI with the AM9516 UDC chain-mode DMA model used by Sun-3/50 and Sun-3/60 (onboard) and the Sun-3 Carrera (VME). More Sun chips land here as they are extracted from the legacy Emulated.HW tree.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;chip;sun;sun-3;sun-4;sun-4c;sun-4m;sparc;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.Sun</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <!-- SunSerialMouse uses Z8530 SCC Channel B as its serial transport. -->
+    <ProjectReference Include="..\..\RetroCore.Chips.Zilog\src\RetroCore.Chips.Zilog.csproj" />
+    <!-- Sun3SIBoard wraps NCR5380SCSI on a Buses.SCSI bus, hosting Devices.SCSI targets. -->
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.SCSI\src\RetroCore.Buses.SCSI.csproj" />
+    <ProjectReference Include="..\..\RetroCore.Chips.Ncr\src\RetroCore.Chips.Ncr.csproj" />
+    <!-- SunLance wraps the AMD Am7990 LANCE Ethernet controller. -->
+    <ProjectReference Include="..\..\RetroCore.Chips.Amd\src\RetroCore.Chips.Amd.csproj" />
+    <!-- SunOBIE wraps the Intel 82586 LAN Coprocessor. -->
+    <ProjectReference Include="..\..\RetroCore.Chips.Intel\src\RetroCore.Chips.Intel.csproj" />
+    <!-- EthernetE3C400 wraps the 3Com 3C400 Multibus Ethernet controller. -->
+    <ProjectReference Include="..\..\RetroCore.Chips.ThreeCom\src\RetroCore.Chips.ThreeCom.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Debugger.Dap.Protocol</PackageId>
+    <RootNamespace>RetroCore.Debugger.Dap.Protocol</RootNamespace>
+    <Description>Pure DAP (Debug Adapter Protocol) contract package — every request / response / event DTO, enum, constant, Content-Length message framer, and JsonSerializerContext for the RetroCoreLabs Emulation ecosystem. Zero I/O, zero threads, zero runtime dependencies beyond System.Text.Json.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;dap;debug-adapter-protocol;protocol;contracts;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Debugger.Dap.Protocol</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

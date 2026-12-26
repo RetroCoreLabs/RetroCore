@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.CpmZ80</PackageId>
+    <RootNamespace>RetroCore.Machines.CpmZ80</RootNamespace>
+    <Description>Cpuville-compatible Z80 CP/M machine — Zilog Z80 CPU + flat 64KB RAM + 2KB monitor ROM overlay at 0x0000 + 8251A-style serial UART + IDE-style disk controller. Ships with the real cpuville CP/M monitor, BIOS, and DUMP.COM commands embedded as byte arrays.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;machine;cpm;z80;zilog;cpuville;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.CpmZ80</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.Z80\src\RetroCore.CPU.Z80.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Chips.Base</PackageId>
+    <RootNamespace>RetroCore.Chips.Base</RootNamespace>
+    <Description>Per-domain base classes for the RetroCoreLabs Emulation Chips.* packages — ChipBase and shared chip scaffolding. Depends on RetroCore.Abstractions and RetroCore.Common.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;chips;base;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.Base</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+  </ItemGroup>
+</Project>

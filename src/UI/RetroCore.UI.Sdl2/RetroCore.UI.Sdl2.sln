@@ -1,0 +1,30 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.5.2.0
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RetroCore.UI.Sdl2", "src\RetroCore.UI.Sdl2.csproj", "{EE6B3DD1-D646-F7CF-F7E8-4CE267F7490F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RetroCore.UI.Sdl2.Tests", "tests\RetroCore.UI.Sdl2.Tests.csproj", "{D1C3C1D4-7880-AEE2-1FF6-17F0E2C586CE}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{EE6B3DD1-D646-F7CF-F7E8-4CE267F7490F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EE6B3DD1-D646-F7CF-F7E8-4CE267F7490F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EE6B3DD1-D646-F7CF-F7E8-4CE267F7490F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EE6B3DD1-D646-F7CF-F7E8-4CE267F7490F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D1C3C1D4-7880-AEE2-1FF6-17F0E2C586CE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D1C3C1D4-7880-AEE2-1FF6-17F0E2C586CE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D1C3C1D4-7880-AEE2-1FF6-17F0E2C586CE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D1C3C1D4-7880-AEE2-1FF6-17F0E2C586CE}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {8D3744C5-7852-47D3-AD30-3B3C6F6E1F54}
+	EndGlobalSection
+EndGlobal

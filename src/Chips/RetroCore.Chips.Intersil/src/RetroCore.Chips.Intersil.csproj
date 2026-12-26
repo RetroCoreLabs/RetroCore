@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Chips.Intersil</PackageId>
+    <RootNamespace>RetroCore.Chips.Intersil</RootNamespace>
+    <Description>Intersil chip family. Currently ships: ICM7170 Real-Time Clock — 18 BCD/binary time-of-day registers with periodic and alarm interrupts, edge-detected interrupt output and host-clock seeded power-on time. Used on Sun-3 OBIO boards and other 1980s 68K systems.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;chip;intersil;icm7170;rtc;real-time-clock;sun-3;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.Intersil</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+  </ItemGroup>
+</Project>

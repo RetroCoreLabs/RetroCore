@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.RiscV</PackageId>
+    <RootNamespace>RetroCore.Machines.RiscV</RootNamespace>
+    <Description>RISC-V machines on the QEMU virt memory map for the RetroCore ecosystem: RAM at 0x8000_0000, an NS16550A console UART, the CLINT timer, the PLIC and the SiFive test device. One machine entry per scenario (bare metal, RTOS).</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;machine;risc-v;riscv;qemu-virt;freertos;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.RiscV</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.RiscV\src\RetroCore.CPU.RiscV.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.NationalSemi\src\RetroCore.Chips.NationalSemi.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.RiscV\src\RetroCore.Chips.RiscV.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.VirtIO\src\RetroCore.Chips.VirtIO.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

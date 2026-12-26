@@ -1,0 +1,15 @@
+{
+  "Name": "MS-DOS 6.22",
+  "Model": "pcat486-cs4031",
+  "Description": "Installed MS-DOS 6.22 disk (type 36, 68 MB)",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/msdos-6.22-ami486.img",
+        "ReadOnly": false
+      }
+    ]
+  }
+}

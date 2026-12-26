@@ -1,0 +1,248 @@
+{
+  "category": "BRANCH",
+  "generatedBy": "BRANCH coverage-audit agent (COVERAGE-AUDIT-PLAN-2026-07-29.md, Phase 1)",
+  "independentManualTestFile": "tests/BranchManualCoverageTests.cs",
+  "authoritySources": [
+    "ND-500 Reference Manual ch.13 (13.1 GO, 13.2 JUMPG, 13.3 conditional jumps + IF ST GO, 13.4 LOOPI, 13.5 LOOPD, 13.6 LOOP, 13.9 displacement 'distance from first byte of current instruction', 16.34 JUMPS); rule 4040 (unmentioned status bits cleared)",
+    "MICRO-5800-A30/B30 microcode: JUMPEND 000541 (GO), JUMPG 000542->003114, JUMPS 001045->011026, IF<rel>GO 000544-000557, IFSTB/IFNSTB 000560-000567 + IFST_CHK MARG=035, LOOPIB 000570-000577, LOOPDB 000612-000621, LOOPB 000634-000643 (step-sign dispatch 003706, IOV LOOP_IOV_B 003674); loop write cell D,ALU,REG37 + ST,SAVA",
+    "nd500x docs/instruction-reference/BRANCH.md (microcode-traced) and src/cpu/instructions/BRANCH/*.c",
+    "ST1 flag layout (nd5000-microcode skill / NDIX trap.h): Z=bit5, C=bit6, S=bit7, K=bit8, O=bit9"
+  ],
+  "keyFindings": [
+    "CORPUS BLIND SPOT (severe, structural): the BRANCH corpus NEVER seeds the status flags - every one of the 1416 cases starts Z=S=C=O=0. So each of the twelve conditional jumps is exercised in EXACTLY ONE polarity (the outcome the all-zero flag state yields). The other polarity of every condition is completely untested by the sweep. The new tests SEED the flags and drive taken AND not-taken for every conditional.",
+    "P/PC is EXCLUDED from the oracle semantic diff and the microword step leaves P one instruction-fetch ahead (a constant skew = decode length of the byte at the destination). Branch targets are therefore asserted by the SKEW-CANCELLING DELTA method: two runs of the same jump differing only in displacement, both landing on 1-byte 0x03 NOOP padding, give P-difference == displacement-difference exactly. Taken => P tracks displacement; not-taken => P independent of displacement.",
+    "FUNCTIONAL-CORE FINDING (unsigned/carry branches 0xD4/0xD6/0xD8/0xDA): the corpus goldens start C=0 yet record TAKEN/not-taken outcomes inconsistent with the manual carry polarity (e.g. golden IF>>GO with C=0 branches; IF<<GO with C=0 does not). This points at an INVERTED carry test in the functional CpuND500 that the sweep bakes into the goldens and is blind to. The new tests assert the MANUAL polarity on the microword; if the microword shares the inversion they go red (a real finding).",
+    "ORACLE-STATE GAP: MacroOracleState carries Z/S/C/O but NOT K (ST1 bit8). IF K GO / IF -K GO (0xD0) can only be driven in the K=0 (not-taken) polarity. The K=1 taken polarity is an explicit blind spot until the oracle state grows a K field.",
+    "LOOP-family flag semantics (manual 13.4/13.5/13.6 + microcode ST,SAVA): the modified index sets Z=(new==0), S=signbit(new), and CLEARS C and O. nd500x's committed Loopi.c/Loopd.c/Loop.c INTEGER paths fail to set Z/S ('LOOP does NOT modify status flags') - a documented C-emulator bug vs microcode; RetroCore's corpus goldens DO show Z/S (st=32/128), so RetroCore's functional core is aligned there. The microword runs ST,SAVA and is the authority.",
+    "LOOP corpus is weak: BRANCH_loop.json's 780 cases are all the SAME vector (B.10,1,100) using a MEMORY index, and the golden even shows a fall-through where a loop-back is expected (index in [B+10]=0, new=1<=100 should loop) - a likely functional bug. The new LOOP tests use a REGISTER index so the modified count is directly observable, and cover step>0 (increment compare), step<0 (decrement compare), Z=1 and S=1.",
+    "LOOPI/LOOPD corpus never reaches Z=1 or (for LOOPI) S=1 from a modified index; the new tests add the negative/boundary inputs (index=-1 -> new=0 Z=1; index=INT_MAX -> new sign set S=1; index=0 decrement -> new=-1 S=1).",
+    "IF -ST GO (0xFD65) and IF ST GO: nd500x's committed IfStackGo.c / Ifstgo.c INVERT the bit condition vs manual 13.3 + microcode (IFNSTB branches when the bit is SET = IF ST GO; the IF -ST GO instruction must branch when the bit is CLEAR). Tested against the ground-truth microword using bit 5 (= the Z flag), driving both polarities via the seedable Z."
+  ],
+  "rows": [
+    {
+      "file": "BRANCH_go.json",
+      "opcode": "0xC0",
+      "variant": "GO (unconditional relative)",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Go_UnconditionalTarget_TracksDisplacement",
+      "notes": "Target = addr + displacement (JUMPEND 000541), asserted by skew-cancelling P-delta; flags unaffected (seeded 1,1,1,1 survive)."
+    },
+    {
+      "file": "BRANCH_jumpg.json",
+      "opcode": "0xB4",
+      "variant": "JUMPG (unconditional absolute)",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Jumpg_AbsoluteTarget_TracksOperand",
+      "notes": "P = absolute operand (JUMPG 000542->003114), P-delta tracks operand; flags unaffected. ALT-prefix IOS trap not exercised (bare harness)."
+    },
+    {
+      "file": "BRANCH_jumps.json",
+      "opcode": "0xB9",
+      "variant": "JUMPS (call supervisor)",
+      "adjudication": "OPEN",
+      "independentManualTest": "Jumps_AbsoluteTarget_TracksOperand",
+      "notes": "Only P<-operand (manual 16.34 step 3) checked. Context save (P/B), W1<-cpuno and SOLO-mode entry NOT modelled/checked here. RECORDED DISCREPANCY: nd500x Jumps.c models it as a plain JUMPG."
+    },
+    {
+      "file": "BRANCH_if=go.json",
+      "opcode": "0xC4",
+      "variant": "IF = GO (Z=1)",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "IfEqualGo_BothPolarities",
+      "notes": "IFEQL 000544 COND,ZRO,T. Both polarities driven (Z=1 taken / Z=0 not-taken); flags unaffected. Corpus only ever tested the Z=0 not-taken side."
+    },
+    {
+      "file": "BRANCH_ifgtltgo.json",
+      "opcode": "0xC6",
+      "variant": "IF <> GO (Z=0)",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "IfNotEqualGo_BothPolarities",
+      "notes": "IFUEQ 000545 COND,ZRO,F. Both polarities; flags unaffected."
+    },
+    {
+      "file": "BRANCH_ifgtgo.json",
+      "opcode": "0xC8",
+      "variant": "IF > GO (S=0 AND Z=0)",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "IfGreaterGo_BothPolarities",
+      "notes": "IFGR 000546 COND,SORZ,F. Taken S=0&Z=0; not-taken via S=1 AND separately via Z=1 (S-OR-Z disqualifier both ways)."
+    },
+    {
+      "file": "BRANCH_ifltgo.json",
+      "opcode": "0xCA",
+      "variant": "IF < GO (S=1)",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "IfLessGo_BothPolarities",
+      "notes": "IFLS 000547 COND,SGN,T. Both polarities; flags unaffected. Corpus only tested the S=0 not-taken side."
+    },
+    {
+      "file": "BRANCH_ifgt=go.json",
+      "opcode": "0xCC",
+      "variant": "IF >= GO (S=0)",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "IfGreaterEqualGo_BothPolarities",
+      "notes": "IFGRE 000550 COND,SGN,F. Both polarities; flags unaffected."
+    },
+    {
+      "file": "BRANCH_iflt=go.json",
+      "opcode": "0xCE",
+      "variant": "IF <= GO (S=1 OR Z=1)",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "IfLessEqualGo_BothPolarities",
+      "notes": "IFLSE 000551 COND,SORZ,T. Taken via S=1 AND separately via Z=1 (both OR terms); not-taken S=0&Z=0."
+    },
+    {
+      "file": "BRANCH_ifgtgtgo.json",
+      "opcode": "0xD4",
+      "variant": "IF >> GO unsigned (C=1 AND Z=0)",
+      "adjudication": "BLIND-SPOT",
+      "independentManualTest": "IfUnsignedGreaterGo_BothPolarities",
+      "notes": "IFGRM 000554 COND,CNZ,T. Manual polarity asserted on microword. FINDING: corpus golden takes this with C=0 (functional carry inversion). Also asserts Z=1 blocks even with C=1."
+    },
+    {
+      "file": "BRANCH_ifgtgt=go.json",
+      "opcode": "0xD6",
+      "variant": "IF C GO / >= unsigned (C=1)",
+      "adjudication": "BLIND-SPOT",
+      "independentManualTest": "IfUnsignedGreaterEqualGo_BothPolarities",
+      "notes": "IFC 000555 COND,CRY,T. Manual polarity asserted on microword. FINDING: corpus golden takes with C=0 (functional carry inversion)."
+    },
+    {
+      "file": "BRANCH_ifltltgo.json",
+      "opcode": "0xD8",
+      "variant": "IF << GO unsigned (C=0)",
+      "adjudication": "BLIND-SPOT",
+      "independentManualTest": "IfUnsignedLessGo_BothPolarities",
+      "notes": "IFNC 000556 COND,CRY,F. Manual polarity asserted on microword. FINDING: corpus golden does NOT take with C=0 (functional carry inversion)."
+    },
+    {
+      "file": "BRANCH_ifltlt=go.json",
+      "opcode": "0xDA",
+      "variant": "IF <= GO unsigned (C=0 OR Z=1)",
+      "adjudication": "BLIND-SPOT",
+      "independentManualTest": "IfUnsignedLessEqualGo_BothPolarities",
+      "notes": "IFLSEM 000557 COND,CNZ,F. Taken C=0; not-taken C=1&Z=0; Z=1 must take even with C=1. FINDING: corpus golden not-taken with C=0 (functional carry inversion)."
+    },
+    {
+      "file": "BRANCH_ifkgo.json",
+      "opcode": "0xD0",
+      "variant": "IF K GO (K=1)",
+      "adjudication": "OPEN",
+      "independentManualTest": "IfKGo_NotTakenWhenKClear",
+      "notes": "IFK 000552 COND,K,T. ORACLE GAP: MacroOracleState has no K field, so only the K=0 not-taken polarity is verifiable. K=1 taken polarity is a blind spot pending a K field on the oracle state."
+    },
+    {
+      "file": "BRANCH_if_sub_kgo.json",
+      "opcode": "0xD0",
+      "variant": "IF K GO (duplicate opcode of ifkgo)",
+      "adjudication": "OPEN",
+      "independentManualTest": "IfKGo_NotTakenWhenKClear",
+      "notes": "Same 0xD0 IFK cell as BRANCH_ifkgo.json. Same K-seed oracle gap; only not-taken verified."
+    },
+    {
+      "file": "BRANCH_if_sub_stgo.json",
+      "opcode": "0xFD65",
+      "variant": "IF -ST GO (jump if status bit CLEAR)",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "IfNotStGo_Bit5IsZero_BothPolarities",
+      "notes": "IFNSTB 000565 body + IFST_CHK MARG=035. Tests bit 5 (= Z) both polarities via seedable Z: Z=0 (bit clear) TAKEN, Z=1 (bit set) not-taken. RECORDED DISCREPANCY: nd500x Ifstgo.c inverts the condition. bitno>29 IOV path not exercised."
+    },
+    {
+      "file": "BRANCH_loopi.json",
+      "opcode": "0xFCDE",
+      "variant": "LOOPI:B BY (index + 1)",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "LoopiByte_IncrementLoopAndTerminalAndFlags",
+      "notes": "LOOPIB 000570-000573 ST,SAVA. Register index. Taken(new<=limit)/terminal + Z=1 (index=-1->0) and S=1 (127->0x80) - both NEW polarities the corpus never reaches. C=O=0 asserted."
+    },
+    {
+      "file": "BRANCH_loopi.json",
+      "opcode": "0xFCDF",
+      "variant": "LOOPI:B H (index + 1)",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "LoopiHalf_IncrementLoopAndFlags",
+      "notes": "Half width. Taken + Z=1 (0xFFFF->0) + S=1 (0x7FFF->0x8000). C=O=0."
+    },
+    {
+      "file": "BRANCH_loopi.json",
+      "opcode": "0xBF",
+      "variant": "LOOPI:B W (index + 1)",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "LoopiWord_IncrementLoopAndFlags",
+      "notes": "Word width. Taken/terminal + Z=1 (0xFFFFFFFF->0). C=O=0."
+    },
+    {
+      "file": "BRANCH_loopd.json",
+      "opcode": "0xFD23",
+      "variant": "LOOPD:B BY (index - 1)",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "LoopdByte_DecrementLoopAndTerminalAndFlags",
+      "notes": "LOOPDB 000612-000615 ST,SAVA; loop-back test COND,MSGN (new>=limit). Taken(5->4)/Z=1(1->0,taken)/terminal+S=1(0->0xFF). C=O=0. This is the decrement family the swapper loops with."
+    },
+    {
+      "file": "BRANCH_loopd.json",
+      "opcode": "0xFD24",
+      "variant": "LOOPD:B H (index - 1)",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "LoopdHalf_DecrementAndFlags",
+      "notes": "Half width. Z=1 (1->0) + terminal S=1 (0->0xFFFF). C=O=0."
+    },
+    {
+      "file": "BRANCH_loopd.json",
+      "opcode": "0xFD25",
+      "variant": "LOOPD:B W (index - 1)",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "LoopdWord_DecrementAndFlags",
+      "notes": "Word width. Taken(5->4)/Z=1(1->0)/terminal S=1(0->0xFFFFFFFF). C=O=0."
+    },
+    {
+      "file": "BRANCH_loop.json",
+      "opcode": "0xFD2D",
+      "variant": "LOOP:B BY (index + step)",
+      "adjudication": "OPEN",
+      "independentManualTest": "LoopByte_StepPositive_Flags",
+      "notes": "LOOPB 000634 step-sign dispatch. Corpus only exercises the (buggy) MEMORY-index form; new test uses a REGISTER index (guarded - unsupported register route is a real gap). step=+1 taken + Z=1 (byte wrap). step==0 IOV (LOOP_IOV_B 003674) NOT yet exercised."
+    },
+    {
+      "file": "BRANCH_loop.json",
+      "opcode": "0xFD2E",
+      "variant": "LOOP:B H (index + step)",
+      "adjudication": "OPEN",
+      "independentManualTest": "LoopHalf_StepPositive_Flags",
+      "notes": "Half width, register index (guarded). step=+1 taken + Z=1 (half wrap)."
+    },
+    {
+      "file": "BRANCH_loop.json",
+      "opcode": "0xFD2F",
+      "variant": "LOOP:B W (index + step)",
+      "adjudication": "OPEN",
+      "independentManualTest": "LoopWord_StepPositive_LoopAndTerminalAndFlags, LoopWord_StepNegative_UsesDecrementCompare",
+      "notes": "Word, register index (guarded). step>0 increment-compare (taken/terminal/Z=1) AND step<0 decrement-compare (taken/terminal S=1) - the step-sign dispatch both ways. step==0 IOV not yet exercised."
+    },
+    {
+      "file": "BRANCH_loop.json",
+      "opcode": "0xFD32",
+      "variant": "LOOP:H BY (index + step, :H displacement)",
+      "adjudication": "OPEN",
+      "independentManualTest": "LoopByteHdisp_StepPositive_Flags",
+      "notes": ":H-displacement form of LOOP BY; decode + register/flag semantics exercised (guarded)."
+    },
+    {
+      "file": "BRANCH_loop.json",
+      "opcode": "0xFD33",
+      "variant": "LOOP:H H (index + step, :H displacement)",
+      "adjudication": "OPEN",
+      "independentManualTest": "LoopHalfHdisp_StepPositive_Flags",
+      "notes": ":H-displacement form of LOOP H; decode + register/flag semantics exercised (guarded)."
+    }
+  ],
+  "recommendedCorpusAdditions": [
+    "Seed the status flags in the BRANCH generator. Every conditional jump (0xC4..0xDA) must emit BOTH a taken and a not-taken vector by presetting Z/S/C/O; today all 1416 cases start with flags=0 and only one polarity per branch is represented.",
+    "For the unsigned/carry branches (0xD4/0xD6/0xD8/0xDA): AUDIT the functional CpuND500 carry-test polarity before regenerating - the current goldens branch/don't-branch in a way inconsistent with the manual (C AND NOT Z / C etc.). A reversed functional core would bake the wrong direction into the corpus; align to the microword/microcode.",
+    "LOOP (0xFD2D..0xFD36): replace the single repeated (B.10,1,100) memory-index vector with REGISTER-index vectors covering step>0 (increment compare), step<0 (decrement compare), the loop-back and fall-through boundaries, and step==0 (Illegal-Operand-Value trap, destination/index unchanged). The current memory-index golden even fall-throughs where a loop-back is expected - verify the functional LOOP before regenerating.",
+    "LOOPI/LOOPD: add Z=1 (modified index == 0) and S=1 (modified index sign set) vectors for every width (BY/H/W); the corpus never reaches those from a modified index. Include the negative/boundary inputs (index=-1, index=INT_MAX, index=0-decrement).",
+    "Assert LOOP-family status: Z from modified index, S from its sign, C=0, O=0 (rule 4040 + ST,SAVA). A generator that leaves LOOP flags unaffected (as some nd500x C paths do) is WRONG per the microcode.",
+    "Add a K field to MacroOracleState (ST1 bit8) so IF K GO / IF -K GO (0xD0/0xD2) can be exercised in the K=1 taken polarity - currently impossible through the oracle.",
+    "Add IF ST GO / IF -ST GO out-of-range bit-number vectors (bitno>29) to exercise the IOV path (IFST_CHK MARG=035); the manual says the jump is NOT made for IF ST GO and IS made for IF -ST GO on an out-of-range bit."
+  ]
+}

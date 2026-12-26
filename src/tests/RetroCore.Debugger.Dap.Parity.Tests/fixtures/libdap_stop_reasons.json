@@ -1,0 +1,14 @@
+{
+  "_comment": "libdap stop reasons — wire strings used by the 'stopped' event. Must match DapStopReason enum [EnumMember] values.",
+  "stop_reasons": [
+    "step",
+    "breakpoint",
+    "exception",
+    "pause",
+    "entry",
+    "goto",
+    "function breakpoint",
+    "data breakpoint",
+    "instruction breakpoint"
+  ]
+}

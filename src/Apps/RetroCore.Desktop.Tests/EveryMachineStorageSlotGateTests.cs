@@ -1,0 +1,229 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Text;
+
+using RetroCore.Hosting.Abstractions;
+using RetroCore.Hosting.Machines.Catalogue;
+using RetroCore.Abstractions.Machines;
+using RetroCore.Abstractions.Storage;
+using RetroCore.Machines.Base;
+
+using NUnit.Framework;
+
+namespace RetroCore.Desktop.Tests
+{
+    /// <summary>
+    /// One storage rule for every machine the app offers: a machine that declares a disk, tape or
+    /// hard-disk folder must show a storage slot of that kind through a <see cref="MachineBase"/>
+    /// reference.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The main window holds the running machine as <see cref="MachineBase"/> and shows the Disks
+    /// button only when <see cref="MachineBase.GetStorageSlots"/> returns something; the Storage
+    /// window mounts through the same base members. A machine that keeps its drives behind private
+    /// interface members, or never registers them at all, has media folders on disk and no way to
+    /// put anything in a drive. That is how the C64, the C128 and the Commodore LCD lost their Disks
+    /// button (fixed 2026-10-31 by registering the shared IEC drive bay into the base registry).
+    /// </para>
+    /// <para>
+    /// The machines are found the way the app finds them: every non-hidden <c>[Machine]</c> class in
+    /// the machine DLLs next to this test. Each is built with its parameterless constructor, which
+    /// is where every machine registers its slots, and is not run.
+    /// </para>
+    /// </remarks>
+    [TestFixture]
+    [NonParallelizable]
+    public sealed class EveryMachineStorageSlotGateTests
+    {
+        private const string MachineDllPattern = "RetroCore.Machines.*.dll";
+
+        [Test]
+        public void EveryDeclaredDiskTapeOrHardDiskFolder_HasAMatchingSlot_ThroughMachineBase()
+        {
+            List<Type> machines = FindMachineTypes();
+            Assert.That(machines.Count, Is.GreaterThan(20), "the machine DLLs were not found next to the test");
+
+            StringBuilder problems = new StringBuilder();
+            StringBuilder report = new StringBuilder();
+            for (int i = 0; i < machines.Count; i++)
+            {
+                CheckMachine(machines[i], problems, report);
+            }
+            TestContext.Out.WriteLine(report.ToString());
+            Assert.That(problems.ToString(), Is.Empty, "machines whose declared media cannot be mounted");
+        }
+
+        /// <summary>
+        /// Every machine in the catalogue is released once it was built, looked at and disposed, and
+        /// the memory is given back: the test above builds them all in one go.
+        /// </summary>
+        [Test]
+        public void EveryMachine_IsReleasedOnceDisposed()
+        {
+            List<Type> machines = FindMachineTypes();
+            long before = GC.GetTotalMemory(true);
+            global::RetroCore.TestHelpers.ReleaseCheck check = new global::RetroCore.TestHelpers.ReleaseCheck();
+            long peak = 0;
+            for (int i = 0; i < machines.Count; i++)
+            {
+                long allocated = GC.GetAllocatedBytesForCurrentThread();
+                BuildAndDispose(machines[i], check);
+                allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+                if (allocated > 100L << 20) TestContext.Out.WriteLine(machines[i].Name + " allocates " + (allocated >> 20) + " MB");
+                peak = Math.Max(peak, GC.GetTotalMemory(false));
+
+                // Collect before the next: some machines have 1 GiB of RAM, and 67 of them in one go
+                // reach 3.6 GB before the collector runs by itself.
+                GC.Collect();
+            }
+
+            long after = GC.GetTotalMemory(true);
+            TestContext.Out.WriteLine(machines.Count + " machine types: managed heap before " + (before >> 20) + " MB, highest " + (peak >> 20) + " MB, after a collection " + (after >> 20) + " MB");
+            check.AssertReleased();
+        }
+
+        /// <summary>Build one machine, remember it weakly and dispose it; not inlined, so no local keeps it.</summary>
+        /// <param name="type">The machine type.</param>
+        /// <param name="check">Where it is remembered.</param>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void BuildAndDispose(Type type, global::RetroCore.TestHelpers.ReleaseCheck check)
+        {
+            MachineBase machine;
+            try
+            {
+                machine = (MachineBase)Activator.CreateInstance(type)!;
+            }
+            catch (TargetInvocationException ex)
+            {
+                TestContext.Out.WriteLine(type.Name + " could not be built: " + ex.InnerException?.Message);
+                return;
+            }
+
+            check.Add(type.Name, machine);
+            machine.GetStorageSlots();
+            if (machine is IDisposable disposable) disposable.Dispose();
+        }
+
+        private static void CheckMachine(Type type, StringBuilder problems, StringBuilder report)
+        {
+            MediaDirectoryAttribute[] attrs = MediaDirectoryAttribute.ForMachine(type);
+            bool wantsDisks = false;
+            bool wantsTapes = false;
+            bool wantsHardDisks = false;
+            for (int i = 0; i < attrs.Length; i++)
+            {
+                MachineMediaType kind = attrs[i].MediaType;
+                wantsDisks |= kind == MachineMediaType.Disks;
+                wantsTapes |= kind == MachineMediaType.Tapes;
+                wantsHardDisks |= kind == MachineMediaType.HardDisks;
+            }
+            if (!wantsDisks && !wantsTapes && !wantsHardDisks)
+            {
+                return;
+            }
+
+            Stopwatch sw = Stopwatch.StartNew();
+            MachineBase machine;
+            try
+            {
+                machine = (MachineBase)Activator.CreateInstance(type)!;
+            }
+            catch (Exception ex)
+            {
+                Exception inner = ex is TargetInvocationException && ex.InnerException != null ? ex.InnerException : ex;
+                problems.AppendLine($"{type.FullName}: could not be built ({inner.GetType().Name}: {inner.Message})");
+                return;
+            }
+
+            try
+            {
+                IReadOnlyList<StorageSlotDescriptor> slots = machine.GetStorageSlots();
+                bool hasDisks = false;
+                bool hasTapes = false;
+                bool hasHardDisks = false;
+                StringBuilder names = new StringBuilder();
+                for (int i = 0; i < slots.Count; i++)
+                {
+                    MachineMediaType kind = slots[i].MediaCategory;
+                    hasDisks |= kind == MachineMediaType.Disks;
+                    hasTapes |= kind == MachineMediaType.Tapes;
+                    hasHardDisks |= kind == MachineMediaType.HardDisks;
+                    names.Append(' ').Append(slots[i].SlotId).Append('=').Append(kind);
+
+                    // A slot that offers device kinds (a Sun SCSI target that can be a disk, a QIC
+                    // tape or a CD-ROM) takes each kind's media too.
+                    StorageDeviceType[]? deviceTypes = slots[i].DeviceTypes;
+                    if (deviceTypes != null)
+                    {
+                        for (int j = 0; j < deviceTypes.Length; j++)
+                        {
+                            MachineMediaType sub = deviceTypes[j].MediaCategory;
+                            hasDisks |= sub == MachineMediaType.Disks;
+                            hasTapes |= sub == MachineMediaType.Tapes;
+                            hasHardDisks |= sub == MachineMediaType.HardDisks;
+                            names.Append(j == 0 ? "(" : ",").Append(deviceTypes[j].Id).Append(j == deviceTypes.Length - 1 ? ")" : "");
+                        }
+                    }
+                }
+                report.AppendLine($"{type.Name}: slots{names} ({sw.ElapsedMilliseconds} ms)");
+
+                if (wantsDisks && !hasDisks)
+                {
+                    problems.AppendLine($"{type.FullName}: declares a Disks folder but has no disk slot");
+                }
+                if (wantsTapes && !hasTapes)
+                {
+                    problems.AppendLine($"{type.FullName}: declares a Tapes folder but has no tape slot");
+                }
+                if (wantsHardDisks && !hasHardDisks)
+                {
+                    problems.AppendLine($"{type.FullName}: declares a HardDisks folder but has no hard-disk slot");
+                }
+            }
+            finally
+            {
+                if (machine is IDisposable disposable)
+                {
+                    disposable.Dispose();
+                }
+            }
+        }
+
+        private static List<Type> FindMachineTypes()
+        {
+            List<Type> found = new List<Type>();
+            // Machine packages under both name roots (RetroCore.Machines.* since the PC/XT, 2026-11-19).
+            string[] oldRoot = Directory.GetFiles(AppContext.BaseDirectory, MachineDllPattern);
+            string[] newRoot = Directory.GetFiles(AppContext.BaseDirectory, "RetroCore.Machines.*.dll");
+            string[] dlls = new string[oldRoot.Length + newRoot.Length];
+            Array.Copy(oldRoot, dlls, oldRoot.Length);
+            Array.Copy(newRoot, 0, dlls, oldRoot.Length, newRoot.Length);
+            Array.Sort(dlls, StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < dlls.Length; i++)
+            {
+                Assembly asm = Assembly.LoadFrom(dlls[i]);
+                List<MachineCatalogueEntry> entries = MachineCatalogueScanner.ScanAssembly(asm, dlls[i]);
+                for (int j = 0; j < entries.Count; j++)
+                {
+                    Type? t = asm.GetType(entries[j].MachineTypeFullName);
+                    if (t != null && typeof(MachineBase).IsAssignableFrom(t) && found.IndexOf(t) < 0)
+                    {
+                        found.Add(t);
+                    }
+                }
+            }
+            return found;
+        }
+    }
+}

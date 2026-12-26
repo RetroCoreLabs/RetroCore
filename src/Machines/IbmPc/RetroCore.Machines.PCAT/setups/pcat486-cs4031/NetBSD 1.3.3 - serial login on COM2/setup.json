@@ -1,0 +1,18 @@
+{
+  "Name": "NetBSD 1.3.3 - serial login on COM2",
+  "Model": "pcat486-cs4031",
+  "Description": "Installed NetBSD 1.3.3 disk with logins on COM1 and COM2 turned on and a user tester with no password; no mouse, so COM1 is a terminal",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/netbsd-1.3.3-serial.img",
+        "ReadOnly": false
+      }
+    ]
+  },
+  "Options": {
+    "mouse": "none"
+  }
+}

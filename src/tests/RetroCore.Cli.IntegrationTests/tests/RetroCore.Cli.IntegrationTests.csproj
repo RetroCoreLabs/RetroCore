@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Cli.IntegrationTests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The built-in NAT, which retrocore-cli registers at start (NetForwardSetupTests). -->
+    <PackageReference Include="RetroIO.Network.Nat" />
+    <ProjectReference Include="..\..\..\Commands\RetroCore.Commands.Abstractions\src\RetroCore.Commands.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Commands\RetroCore.Commands\src\RetroCore.Commands.csproj" />
+    <ProjectReference Include="..\..\..\Commands\RetroCore.Commands.Scripting\src\RetroCore.Commands.Scripting.csproj" />
+    <ProjectReference Include="..\..\..\Commands\RetroCore.Commands.Console\src\RetroCore.Commands.Console.csproj" />
+    <ProjectReference Include="..\..\..\Commands\RetroCore.Commands.Console.Spectre\src\RetroCore.Commands.Console.Spectre.csproj" />
+    <ProjectReference Include="..\..\..\Commands\RetroCore.Commands.BuiltIn\src\RetroCore.Commands.BuiltIn.csproj" />
+    <ProjectReference Include="..\..\..\Hosting\RetroCore.Hosting.Machines\src\RetroCore.Hosting.Machines.csproj" />
+    <ProjectReference Include="..\..\..\Hosting\RetroCore.Hosting.Abstractions\src\RetroCore.Hosting.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Machines\DragonData\RetroCore.Machines.Dragon\src\RetroCore.Machines.Dragon.csproj" />
+    <ProjectReference Include="..\..\..\Machines\Sun\RetroCore.Machines.Sun2\src\RetroCore.Machines.Sun2.csproj" />
+    <ProjectReference Include="..\..\..\Machines\Sun\RetroCore.Machines.Sun3\src\RetroCore.Machines.Sun3.csproj" />
+    <ProjectReference Include="..\..\..\Machines\Sun\RetroCore.Machines.Sun4c\src\RetroCore.Machines.Sun4c.csproj" />
+    <ProjectReference Include="..\..\..\Machines\Tiki\RetroCore.Machines.Tiki100\src\RetroCore.Machines.Tiki100.csproj" />
+    <ProjectReference Include="..\..\..\Machines\Apple\RetroCore.Machines.AppleI\src\RetroCore.Machines.AppleI.csproj" />
+    <ProjectReference Include="..\..\..\Machines\Apple\RetroCore.Machines.AppleII\src\RetroCore.Machines.AppleII.csproj" />
+    <ProjectReference Include="..\..\..\Machines\Generic\RetroCore.Machines.RiscV\src\RetroCore.Machines.RiscV.csproj" />
+    <!-- The PC/XT, started by id in PcXtStartTests. -->
+    <ProjectReference Include="..\..\..\Machines\IbmPc\RetroCore.Machines.PCXT\src\RetroCore.Machines.PCXT.csproj" />
+    <!-- The PC/AT, whose CD-ROM drive PcAtCdRomMountTests mounts a CUE sheet into. -->
+    <ProjectReference Include="..\..\..\Machines\IbmPc\RetroCore.Machines.PCAT\src\RetroCore.Machines.PCAT.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
+  </ItemGroup>
+</Project>

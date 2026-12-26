@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Devices.SCSI</PackageId>
+    <RootNamespace>RetroCore.Devices.SCSI</RootNamespace>
+    <Description>SCSI target devices for the RetroCore ecosystem. Ships the data-driven SCSIConfigurableHDD that subclasses SCSIFullDevice from RetroCore.Buses.SCSI and exposes ISCSIConfigurable for runtime introspection. Storage flows through the ISCSIStorageBackend plug-in supplied by the host machine. Sibling devices (SCSIFloppy, SCSIHDD+Micropolis, SCSICDROM, SCSITape) land in subsequent commits.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;scsi;hard-disk;storage;target;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Devices.SCSI</RepositoryUrl>
+    <NoWarn>$(NoWarn)</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.SCSI\src\RetroCore.Buses.SCSI.csproj" />
+  </ItemGroup>
+</Project>

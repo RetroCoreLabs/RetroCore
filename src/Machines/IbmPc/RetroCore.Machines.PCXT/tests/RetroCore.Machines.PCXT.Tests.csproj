@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Machines.PCXT.Tests</RootNamespace>
+    <!-- Every [Explicit] OS/BIOS test writes Machines/PCXT/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <UseOsTestReport>true</UseOsTestReport>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Machines.PCXT.csproj" />
+    <ProjectReference Include="..\..\..\..\Media\RetroCore.Media.Catalogue\src\RetroCore.Media.Catalogue.csproj" />
+    <!-- The isa.slots command of retrocore-cli, run at the XT (XtIsaSlotsCommandTests). -->
+    <ProjectReference Include="..\..\..\..\Commands\RetroCore.Commands.BuiltIn\src\RetroCore.Commands.BuiltIn.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\Generic\RetroCore.Machines.RiscV\tests\GatewayResponder.cs" Link="GatewayResponder.cs" />
+    <!-- Files put onto a test floppy through RetroCore.Media.DiskFiles (which comes in through
+         RetroCore.Commands.BuiltIn): one copy for PC/AT and PC/XT. -->
+    <Compile Include="..\..\RetroCore.Machines.PCAT\tests\FloppyFiles.cs" Link="FloppyFiles.cs" />
+    <!-- The machine and its ISA cards, written into the test report: one copy for PC/AT and PC/XT. -->
+    <Compile Include="..\..\RetroCore.Machines.PCAT\tests\PcFamilyReport.cs" Link="PcFamilyReport.cs" />
+    <!-- Writes the PNG pictures of the docs pages (XtQnx2Tests, run setting DocsPictures=1). -->
+    <Compile Include="..\..\..\Sun\RetroCore.Machines.Sun4m\tests\FrameProof.cs" Link="FrameProof.cs" />
+  </ItemGroup>
+</Project>

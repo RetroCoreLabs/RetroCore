@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Machines.Base.Tests</RootNamespace>
+    <!-- Compiles in the shared OS/screen test report (its own unit tests are here). -->
+    <UseOsTestReport>true</UseOsTestReport>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Machines.Base.csproj" />
+  </ItemGroup>
+</Project>

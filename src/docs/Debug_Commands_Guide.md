@@ -1,0 +1,412 @@
+# RetroCore Debug Commands — How-To Guide
+
+Every CLI debugger command in the RetroCore stack routes through the
+**Debug Adapter Protocol (DAP)**. The same protocol drives:
+
+- the in-process CLI overlay (retrocore-cli, future Avalonia host)
+- VS Code's debug panel
+- any external tool that speaks DAP
+
+This guide covers:
+
+1. **Command reference** — every command, its arguments, aliases, and the underlying DAP request.
+2. **How-to scenarios** — step a ROM, set a breakpoint, watch memory, inspect registers, recover from a crash.
+3. **External-debugger transports** — TCP / Unix domain socket / named pipe / stdio, with VS Code `launch.json` snippets.
+4. **Numeric formatting** — `radix` and what the `0x`/`$`/`o`/`d` prefixes do.
+
+> Every command in this guide assumes a machine is attached. Type
+> `machine.list` to see candidates, then `machine.start <id>` (e.g.
+> `machine.start dragon32`).
+
+---
+
+## 1. Command reference
+
+All debug commands marshal automatically onto the machine thread (they
+are tagged `RequiresMachineThread = true`), so when you type
+`cpu.regs` from the UI thread the framework guarantees CPU state is
+quiescent before the read happens.
+
+### CPU execution control
+
+| Command          | Aliases                  | DAP request    | What it does                                              |
+|------------------|--------------------------|----------------|-----------------------------------------------------------|
+| `cpu.continue`   | `c`, `g`, `run`, `cont`  | `continue`     | Resume execution.                                          |
+| `cpu.pause`      | `p`                      | `pause`        | Stop the CPU at the next instruction boundary.            |
+| `cpu.step`       | `s`, `stepi`, `si`       | `stepIn`       | Step one instruction, descending into calls.              |
+| `cpu.next`       | `n`                      | `next`         | Step over — execute one instruction without descending.   |
+| `cpu.stepout`    | `so`                     | `stepOut`      | Run until the current frame returns.                      |
+| `cpu.reset`      | —                        | `restart`      | Reset machine, clear breakpoints + call stack.            |
+| `cpu.stack`      | `bt`, `where`            | `stackTrace`   | Show call stack (frame 0 = current PC).                    |
+
+### Registers
+
+| Command                                  | Aliases                  | DAP request          | What it does                                              |
+|------------------------------------------|--------------------------|----------------------|-----------------------------------------------------------|
+| `cpu.regs`                               | `regs`, `r`              | `scopes` + `variables` | Dump every register with value + type (e.g. `8-bit`).   |
+| `cpu.pc`                                 | `pc`                     | `evaluate "PC"`      | Show the program counter only.                            |
+| `cpu.reg <name>`                         | —                        | `evaluate <name>`    | Show one register by name (case-insensitive).             |
+| `cpu.reg.set <name> <value>`             | `set`                    | `setVariable`        | Write a register. Value supports `0x`, `$`, `o`, `d`.     |
+
+### Memory
+
+| Command                                  | Aliases       | DAP request    | What it does                                              |
+|------------------------------------------|---------------|----------------|-----------------------------------------------------------|
+| `mem.read <addr> [--count=N]`            | —             | `readMemory`   | Read raw bytes — output is base64 + length.               |
+| `mem.write <addr> <hex>`                 | —             | `writeMemory`  | Write raw bytes. `<hex>` is `0AFF01` or `0A,FF,01`.       |
+| `mem.dump <addr> [--count=N]`            | `m`, `dm`     | `readMemory`   | Hex + ASCII side-by-side. Best for human reading.         |
+
+### Disassembly
+
+| Command                                          | Aliases             | DAP request    | What it does                                              |
+|--------------------------------------------------|---------------------|----------------|-----------------------------------------------------------|
+| `cpu.disasm [--addr=X] [--count=N]`              | `d`, `u`, `disasm`  | `disassemble`  | Disassemble N (default 10) instructions starting at addr (default PC). |
+
+### Breakpoints
+
+| Command                       | Aliases       | DAP request                       | What it does                                              |
+|-------------------------------|---------------|-----------------------------------|-----------------------------------------------------------|
+| `break.set <addr>`            | `b`, `bp`     | `setInstructionBreakpoints`       | Add an instruction breakpoint.                            |
+| `break.clear [--addr=X]`      | `bc`          | `setInstructionBreakpoints`       | Remove one (`--addr`) or all breakpoints.                |
+| `break.list`                  | `bl`          | `listInstructionBreakpoints`      | List currently-installed breakpoints (authoritative).    |
+
+### Watchpoints (data breakpoints)
+
+| Command                                   | Aliases       | DAP request                | What it does                                              |
+|-------------------------------------------|---------------|----------------------------|-----------------------------------------------------------|
+| `watch.set <addr> [--mode=read\|write\|readwrite]` | `w`, `wp`     | `setDataBreakpoints`       | Add a watchpoint.  Default mode: `readwrite`.            |
+| `watch.clear`                             | `wc`          | `setDataBreakpoints`       | Clear every watchpoint.                                  |
+| `watch.list`                              | `wl`          | `listDataBreakpoints`      | List currently-installed watchpoints.                    |
+
+### Inspection
+
+| Command            | Aliases               | DAP request      | What it does                                              |
+|--------------------|-----------------------|------------------|-----------------------------------------------------------|
+| `eval <expr>`      | `?`, `print`          | `evaluate`       | Evaluate a register name or numeric literal.             |
+| `modules`          | —                     | `modules`        | List hardware modules / devices attached to the machine. |
+| `sources`          | —                     | `loadedSources`  | List loaded source files (when symbols are present).     |
+
+### CPU execution tracing (RetroCore extension)
+
+| Command                          | DAP request          | What it does                                              |
+|----------------------------------|----------------------|-----------------------------------------------------------|
+| `trace.on [--ring=N]`            | `setCpuTracing`      | Enable trace + allocate ring buffer (default 1024 entries).|
+| `trace.off`                      | `setCpuTracing`      | Disable trace.                                            |
+| `trace [--count=N]`              | `getCpuTraceRing`    | Dump the most-recent N (default: all retained) trace lines. |
+
+### DAP transport (in `dap.*` module)
+
+| Command                              | What it does                                              |
+|--------------------------------------|-----------------------------------------------------------|
+| `dap.start [--port=N]`               | Start a TCP listener (default port `4711`).               |
+| `dap.stop`                           | Tear down every transport.                                |
+| `dap.status`                         | Show attach state + listener port.                        |
+
+### Host-local commands (do NOT touch DAP)
+
+| Command                                 | What it does                                              |
+|-----------------------------------------|-----------------------------------------------------------|
+| `radix [hex \| dec \| oct \| cmbhex]`   | Set the global number-display radix.                      |
+| `hex` / `dec` / `oct`                   | Shorthand for `radix <value>`.                            |
+| `log.on [--level=N]`                    | Route the diagnostic logger to the console.               |
+| `log.off`                               | Silence the diagnostic logger.                            |
+| `log.level <N>`                         | Set the log level only.                                   |
+| `log.dest <console \| trace \| disabled>` | Route logs to a specific destination.                  |
+
+### CLI-framework introspection
+
+| Command          | Aliases                | What it does                                              |
+|------------------|------------------------|-----------------------------------------------------------|
+| `diag.modules`   | `debug.modules`        | List every command module the dispatcher has registered. |
+| `diag.commands`  | `debug.commands`       | List every active command path.                           |
+
+---
+
+## 2. How-to scenarios
+
+### 2.1 Step into a ROM at boot
+
+```text
+machine.create dragon32        # attach paused — auto-tick OFF
+cpu.regs                       # see the reset PC + initial register state
+cpu.disasm --count=10          # 10 instructions at PC
+cpu.step                       # step one instruction
+cpu.regs                       # confirm the register changes
+cpu.disasm --count=5           # next 5 instructions
+machine.run                    # resume the auto-tick when you're done poking
+```
+
+### 2.2 Set a breakpoint, run to it, examine state
+
+```text
+machine.start dragon32
+cpu.pause                      # stop wherever the CPU happens to be
+break.set $A027                # break when PC == $A027
+cpu.continue                   # auto-tick resumes; CPU stops at the bp
+cpu.regs                       # registers at the breakpoint
+mem.dump $0400 --count=128     # examine screen RAM
+break.clear --addr=$A027       # tidy up
+cpu.continue
+```
+
+The `$` prefix is the Commodore-style hex prefix; `0xA027` works equally
+well, and so does `o24047` (octal) or `d40999` (decimal-forced).
+
+### 2.3 Watch a memory location for any access
+
+```text
+watch.set $0400 --mode=write   # break when anything writes to screen RAM[0]
+cpu.continue                   # CPU stops the moment a write hits $0400
+cpu.stack                      # see who did the write
+cpu.disasm --count=1           # the writing instruction itself
+```
+
+> Watchpoints are listed by `watch.list` (aliased `wl`). The DAP
+> server's stop-event side for watchpoints is still being wired up;
+> see `DOCS/DAP_Extensions_Needed.md` for status.
+
+### 2.4 Read and write registers
+
+```text
+cpu.reg PC                     # show one register
+cpu.reg.set PC 0xC000          # jump the CPU to $C000 (cold)
+cpu.continue
+```
+
+`cpu.reg.set` works for any register the concrete CPU exposes — A, X,
+Y, S, U, DP, CC on Dragon32 (MC6809E); A, B, C, D, E, H, L on Z80; etc.
+
+### 2.5 Trace ring — answer "what did the CPU just do?"
+
+```text
+trace.on --ring=2048
+machine.run
+# ... it crashes / hangs / behaves wrong ...
+cpu.pause
+trace --count=64               # last 64 instructions before the freeze
+trace.off                      # stop collecting
+```
+
+The trace ring is a circular buffer in `CpuBase`; `trace.on` allocates
+it, `trace.off` releases. `trace --count=N` dumps the most recent N
+entries (default: all retained).
+
+### 2.6 Recovering after a crash / hang
+
+```text
+cpu.pause                      # stop everything
+cpu.regs                       # what state were we in?
+cpu.stack                      # call chain
+cpu.disasm --count=4           # the stuck instruction + a few after
+trace --count=32               # the last 32 instructions before the hang
+mem.dump <stack-pointer> --count=64   # peek at the stack
+cpu.reset                      # nuclear option: full reset
+```
+
+### 2.7 Change number display per machine
+
+Different ecosystems have different conventions. Switch the global
+display once and every numeric output reflects it:
+
+```text
+radix cmbhex      # Commodore-style $FFFF
+radix oct         # PDP / Norsk Data 0177777
+radix hex         # everyone else
+radix             # show current
+```
+
+The setting affects display only — input still accepts every prefix
+(`0x`, `$`, leading-`0` for octal, `o`, `d`) regardless of current
+radix.
+
+---
+
+## 3. External DAP debuggers — connection options
+
+`DapDebugSession` supports four wire transports. Pick whichever suits
+your environment. None of them affect the CLI — both can drive the
+same session simultaneously.
+
+### 3.1 TCP (most common — VS Code, IntelliJ, web UIs)
+
+Inside the running emulator (CLI):
+
+```text
+dap.start --port=4711          # default port; pass 0 for OS-assigned
+dap.status                     # confirm "listening: yes  tcp-port: 4711"
+```
+
+VS Code `launch.json`:
+
+```jsonc
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Attach to RetroCore (TCP)",
+      "type": "debug-adapter",         // your VS Code DAP-bridge extension
+      "request": "attach",
+      "debugServer": 4711              // matches dap.start --port
+    }
+  ]
+}
+```
+
+### 3.2 Unix domain socket (Linux / macOS, lower latency than TCP)
+
+The CLI command exposes only TCP today; Unix sockets are reachable via
+the underlying API. From a host program embedding `DapDebugSession`:
+
+```csharp
+session.StartUnixSocket("/tmp/retrocore-dap.sock");
+```
+
+VS Code:
+
+```jsonc
+{
+  "name": "Attach to RetroCore (UDS)",
+  "type": "debug-adapter",
+  "request": "attach",
+  "debugServer": "/tmp/retrocore-dap.sock"
+}
+```
+
+### 3.3 Named pipe (Windows, lower latency than TCP)
+
+Embedding host:
+
+```csharp
+session.StartNamedPipe("retrocore-dap");
+```
+
+VS Code:
+
+```jsonc
+{
+  "name": "Attach to RetroCore (named pipe)",
+  "type": "debug-adapter",
+  "request": "attach",
+  "debugServer": "\\\\.\\pipe\\retrocore-dap"
+}
+```
+
+### 3.4 Stdio (adapter mode — VS Code launches the emulator)
+
+Run the emulator with a stdio adapter so VS Code spawns it as a child
+process. Embedding host:
+
+```csharp
+session.StartStdio();             // reads stdin, writes stdout
+```
+
+VS Code:
+
+```jsonc
+{
+  "name": "Launch RetroCore (stdio)",
+  "type": "debug-adapter",
+  "request": "launch",
+  "program": "C:\\Path\\To\\retrocore-cli.exe",
+  "args": ["--dap-stdio"]            // your launcher's flag
+}
+```
+
+### 3.5 In-process (the CLI's own usage)
+
+retrocore-cli (and any future Avalonia host) registers the
+`DapDebugSession` instance through `IDapRequestSink` in its DI
+container. Both `DebugCommandModule` and `DapCommandModule` resolve
+the SAME instance, so a CLI command and a TCP debugger see the same
+breakpoints, the same paused CPU, the same memory.
+
+```csharp
+DapDebugSession dapSession = new DapDebugSession();
+CliBootstrapResult boot = CliIntegrationBootstrap.Create(new CliBootstrapOptions
+{
+    // ... other options ...
+    ExtraServices = new object[] { dapSession },
+});
+```
+
+`RunnerServiceCollection.AddByRuntimeType` registers the instance
+under both its concrete type AND every non-system interface it
+implements, so a single `ExtraServices` entry makes it resolvable as
+both `DapDebugSession` and `IDapRequestSink`.
+
+---
+
+## 4. Numeric input formats
+
+Every address / value argument runs through `Numeric.TryParseUInt32`,
+which understands these prefixes:
+
+| Prefix      | Base    | Example     | Notes                                     |
+|-------------|---------|-------------|-------------------------------------------|
+| `0x` / `0X` | hex     | `0xC000`    | Standard.                                  |
+| `$`         | hex     | `$C000`     | Commodore convention.                     |
+| `0`         | octal   | `0177777`   | Leading zero (PDP / Norsk Data).          |
+| `o`         | octal   | `o177777`   | Explicit.                                 |
+| `d`         | decimal | `d49152`    | Force decimal even when radix is hex.     |
+| (none)      | radix   | `49152`     | Whatever the current `radix` is set to.   |
+
+Counts and sizes (the `--count=N`, `--ring=N` options) parse strictly
+as decimal regardless of `radix`, so `--count=1024` always means
+exactly 1024.
+
+---
+
+## 5. Aliases — legacy single-letter compatibility
+
+Most aliases come from the legacy `Emulated.Debugger` CLI. They live
+on the new commands so old muscle memory still works:
+
+| Legacy | New                | Example                        |
+|--------|--------------------|--------------------------------|
+| `R`    | `cpu.regs`         | `r` shows registers             |
+| `D`    | `cpu.disasm`       | `d --count=20`                  |
+| `M`    | `mem.dump`         | `m $C000`                       |
+| `B`    | `break.set`        | `b $A027`                       |
+| `BC`   | `break.clear`      | `bc`                            |
+| `BL`   | `break.list`       | `bl`                            |
+| `W`    | `watch.set`        | `w $0400 --mode=write`          |
+| `WC`   | `watch.clear`      | `wc`                            |
+| `WL`   | `watch.list`       | `wl`                            |
+| `S`    | `cpu.step`         | `s` step in                     |
+| `N`    | `cpu.next`         | `n` step over                   |
+| `SO`   | `cpu.stepout`      | `so`                            |
+| `C`    | `cpu.continue`     | `c` go                          |
+| `G`    | `cpu.continue`     | `g` go (same as c)              |
+| `P`    | `cpu.pause`        | `p`                             |
+| `PC`   | `cpu.pc`           | `pc`                            |
+| `BT`   | `cpu.stack`        | `bt`                            |
+| `?`    | `eval`             | `? PC + 4`                      |
+| `SET`  | `cpu.reg.set`      | `set A 0xFF`                    |
+
+---
+
+## 6. Where to look when something doesn't work
+
+| Symptom                                                                    | Likely cause                                                                                        |
+|----------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------|
+| "DAP X failed: No machine attached"                                       | You ran a command without `machine.start <id>` first.                                              |
+| Address shows `0x4-bit` etc.                                               | Old version — pull latest; the bit-width fix lives at `DapDebugSession.HandleVariables`.            |
+| `break.set` accepted but the breakpoint never fires                        | The DAP server's `ShouldBreak` runs on every fetch; verify `cpu.continue` was issued.               |
+| Watchpoint set but never trips                                             | Stop-event for watchpoints is a DAP-server gap — see `DOCS/DAP_Extensions_Needed.md`.               |
+| `cpu.disasm` shows `.db 0xNN` byte records                                 | Adapter-level disassembler hook isn't installed for that machine — see same doc.                    |
+| `--count=1024` interpreted as `0x1024`                                     | Old version. Counts force decimal in current code.                                                  |
+| `dap.start` fails with port-in-use                                         | Another listener already bound. `dap.stop` first, or pass `--port=0` for OS-assigned.               |
+
+---
+
+## 7. Files that own this surface
+
+| File                                                                                                         | Owns                                                  |
+|--------------------------------------------------------------------------------------------------------------|-------------------------------------------------------|
+| `src/Commands/RetroCore.Commands.BuiltIn/src/Modules/DebugCommandModule.cs`                                | All `cpu.*` / `mem.*` / `break.*` / `watch.*` / `trace.*` / `radix` / `log.*` commands. |
+| `src/Debugger/RetroCore.Debugger.Dap.Cli/src/DapCommandModule.cs`                                   | `dap.start` / `dap.stop` / `dap.status`.              |
+| `src/Debugger/RetroCore.Debugger.Dap.Server/src/DapDebugSession.cs`                                 | DAP request dispatch, transport listeners, attach/detach. |
+| `src/Debugger/RetroCore.Debugger.Dap.Protocol/src/`                                                 | Wire DTOs (Requests/Responses/Types/Constants).       |
+| `src/Core/RetroCore.Common/src/Numeric.cs`                                                      | Numeric parser + formatter (the radix engine).        |
+| `src/Core/RetroCore.CPU.Base/src/CpuBase.cs`                                                    | Trace ring, `TracingEnabled`, `GetTraceRingSnapshot`. |
+| `DOCS/DAP_Extensions_Needed.md`                                                                              | Running list of DAP gaps + proposed wire shapes.       |

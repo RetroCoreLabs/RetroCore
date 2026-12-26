@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Media.Catalogue</PackageId>
+    <RootNamespace>RetroCore.Media.Catalogue</RootNamespace>
+    <Description>Finds software images (tapes, floppies, cartridges) for emulated machines on web archives, downloads them into the machine's media folder and mounts them in a storage slot. A machine declares its archives with [OnlineMediaSource]; this package holds the site providers (World of Dragon), the merged search, the on-disk index and download cache, zip unpacking and the slot matcher. UI-framework-neutral and synchronous: hosts run it on a worker thread.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;media;catalogue;download;archive;tape;floppy;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Media.Catalogue</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The shared media metadata (platforms, CPUs, emulator names, ratings names); MediaMetadata.LoadShipped reads it by this name. -->
+    <EmbeddedResource Include="Metadata\media-metadata.json" LogicalName="RetroCore.Media.Catalogue.Metadata.media-metadata.json" />
+    <EmbeddedResource Include="Sources\online-sources.json" LogicalName="RetroCore.Media.Catalogue.Sources.online-sources.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Contracts: IMediaCatalogueProvider, MediaCatalogueItem/File, [OnlineMediaSource], IStorageMountable, RetroCorePaths. -->
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <!-- ICartridgeMachine / IProgramLoadable: the two mount routes that are not storage slots. -->
+    <ProjectReference Include="..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+  </ItemGroup>
+</Project>

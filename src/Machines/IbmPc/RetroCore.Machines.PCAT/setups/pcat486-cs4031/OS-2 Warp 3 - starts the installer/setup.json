@@ -1,0 +1,24 @@
+{
+  "Name": "OS/2 Warp 3 - starts the installer",
+  "Model": "pcat486-cs4031",
+  "Description": "OS/2 Warp 3 install: boot disk 0 in A: (disk 1 when asked), the CD in the drive; add a blank hard disk (type 32) first",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/os2-warp3-cd-boot-disk0.img",
+        "ReadOnly": true
+      },
+      {
+        "SlotId": "cdrom",
+        "Unit": 0,
+        "Path": "CD/os2-warp3-blue-8200-en.iso",
+        "ReadOnly": true
+      }
+    ]
+  },
+  "Options": {
+    "cdrom": "true"
+  }
+}

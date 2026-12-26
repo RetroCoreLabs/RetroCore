@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Machines.AtariST.Tests</RootNamespace>
+    <!-- Every [Explicit] OS/screen test writes Machines/AtariST/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <OsTestReportMachine>AtariST</OsTestReportMachine>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Machines.AtariST.csproj" />
+    <ProjectReference Include="..\..\..\..\Media\RetroCore.Media.Catalogue\src\RetroCore.Media.Catalogue.csproj" />
+  </ItemGroup>
+</Project>

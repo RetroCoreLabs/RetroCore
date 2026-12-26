@@ -1,0 +1,99 @@
+{
+  "category": "SHIFT",
+  "generatedBy": "SHIFT coverage-audit agent (COVERAGE-AUDIT-PLAN-2026-07-29.md, Phase 1)",
+  "independentManualTestFile": "tests/ShiftManualCoverageTests.cs",
+  "authoritySources": [
+    "ND-500 Reference Manual §10.24 SHL / §10.25 SHA / §10.26 SHR; rule 4040 (unmentioned status bits cleared); 6.5.3.1 (IOV: destination unchanged)",
+    "MICRO-5800-A30/B30 microcode: SHL_C_1 003260, SHA_C_1 003277, SHR_C_1 003316; _PSC (left) / _NSC (right) branches; IOV set 003132 / clear 003131; write cell ALU,A + ST,SAVA",
+    "nd500x docs/instruction-reference/SHIFT.md and src/cpu/instructions/SHIFT/{Shl,Sha,Shr}.c"
+  ],
+  "keyFindings": [
+    "CORPUS BLIND SPOT (severe): all 3 SHIFT corpus files (972 cases) use ONLY shift count $1 (left-by-one) with a b.0 memory operand. Never exercised by the corpus: shift-by-0 identity, ANY right shift (negative count), SHA sign extension, SHR rotation, IOV (abs(count)>=width), Z=1 result, S=1 result, C/O both-polarity. The JsonVectorSweep is doubly blind here (functional-generated AND single-count).",
+    "FLAG-MODEL FINDING: the audit-plan generic premise 'C = last bit shifted out' is WRONG for ND-500. Manual lists only Z,S for SHL/SHA/SHR; rule 4040 clears K,C,O. Microcode write cell is ALU,A (pass-through, carry/ovfl=0). C is UNCONDITIONALLY 0 regardless of the shifted/rotated-out bit. The new tests drive out-bit=1 and out-bit=0 and assert C stays 0 both times.",
+    "SHR is a ROTATE, not a logical right shift (manual §10.26 'Rotational shift'). Direction: positive=rotate LEFT, negative=rotate RIGHT per BOTH microcode (Q,Q*ROT/Q,Q/ROT) and manual §10.26 line 5214. nd500x Shr.c once had this reversed ('empirical vs nd500-as'); tests assert the microcode/manual direction against the ground-truth microword.",
+    "Direction for SHL/SHA is signed-count driven: positive=left, negative=right (SHL zero-fill both ways; SHA left=zero-fill, right=sign-extend).",
+    "IOV boundary: abs(count) >= width (BY 8 / H 16 / W 32) raises Illegal Operand Value; destination NOT modified (manual 6.5.3.1). Corpus has zero IOV cases."
+  ],
+  "rows": [
+    {
+      "file": "SHIFT_shl.json",
+      "opcode": "0xFCA8",
+      "variant": "BY SHL",
+      "adjudication": "BLIND-SPOT",
+      "independentManualTest": "ShlByteHalf_BoundaryFlags, Shl_IllegalOperandValue_DestinationUnchanged",
+      "notes": "Corpus only tests $1 left. Added: <<1 boundary (0xFF,0x40,0x80 zero), right shift (>>1, >>with out-bit=1 C=0), IOV count $8 dest-unchanged. C/O asserted 0."
+    },
+    {
+      "file": "SHIFT_shl.json",
+      "opcode": "0xFCA9",
+      "variant": "H SHL",
+      "adjudication": "BLIND-SPOT",
+      "independentManualTest": "ShlByteHalf_BoundaryFlags",
+      "notes": "Corpus only $1 left. Added <<1 (0x8000->0 Z=1 out=1 C=0; 0x4000->0x8000 S=1) and logical right >>8."
+    },
+    {
+      "file": "SHIFT_shl.json",
+      "opcode": "0xFCAA",
+      "variant": "W SHL",
+      "adjudication": "BLIND-SPOT",
+      "independentManualTest": "ShlWord_LeftRightZeroFillFlags, Shl_IllegalOperandValue_DestinationUnchanged",
+      "notes": "Added identity(<<0), left/right zero-fill, Z & S both polarities, out-bit=1/0 both -> C=0, max-valid shift(31), IOV count $-32 dest-unchanged."
+    },
+    {
+      "file": "SHIFT_sha.json",
+      "opcode": "0xFCAB",
+      "variant": "BY SHA",
+      "adjudication": "BLIND-SPOT",
+      "independentManualTest": "ShaByteHalf_SignFill",
+      "notes": "Corpus only $1 left. Added arithmetic right sign-fill (0x80>>1=0xC0, -16>>2=0xFC), max-valid left(1<<7=0x80 S=1), left-to-zero."
+    },
+    {
+      "file": "SHIFT_sha.json",
+      "opcode": "0xFCAC",
+      "variant": "H SHA",
+      "adjudication": "BLIND-SPOT",
+      "independentManualTest": "ShaByteHalf_SignFill",
+      "notes": "Added arithmetic right full sign-fill (INT_MIN>>15=0xFFFF S=1) and 1<<15=0x8000 S=1."
+    },
+    {
+      "file": "SHIFT_sha.json",
+      "opcode": "0xFCAD",
+      "variant": "W SHA",
+      "adjudication": "BLIND-SPOT",
+      "independentManualTest": "ShaWord_SignPreserveAndFill",
+      "notes": "Added identity, left (-4<<1 S=1), right sign-preserve (-16>>1=-8), right positive zero-top(16>>1=8), full sign fill(INT_MIN>>31=-1), -1>>1 stays -1, positive>>1 to zero. C,O=0."
+    },
+    {
+      "file": "SHIFT_shr.json",
+      "opcode": "0xFCAE",
+      "variant": "BY SHR",
+      "adjudication": "BLIND-SPOT",
+      "independentManualTest": "ShrByteHalf_RotateWrap",
+      "notes": "Corpus only $1. Added rotate-left wrap (0x81 rotL1=0x03) and rotate-right wrap (0x01 rotR1=0x80 S=1). SHR is ROTATE."
+    },
+    {
+      "file": "SHIFT_shr.json",
+      "opcode": "0xFCAF",
+      "variant": "H SHR",
+      "adjudication": "BLIND-SPOT",
+      "independentManualTest": "ShrByteHalf_RotateWrap",
+      "notes": "Added rotL1 (0x8000->0x0001) and rotR1 (0x0001->0x8000 S=1) wrap."
+    },
+    {
+      "file": "SHIFT_shr.json",
+      "opcode": "0xFCB0",
+      "variant": "W SHR",
+      "adjudication": "BLIND-SPOT",
+      "independentManualTest": "ShrWord_RotateLeftRightWrap",
+      "notes": "Added identity, rotate LEFT (0x80000000->1 MSB wrap), rotate RIGHT (1->0x80000000 LSB wrap), all-ones invariant (out-bit=1 C=0), zero-only-to-zero Z. Asserts microcode/manual direction positive=LEFT (nd500x Shr.c documented divergence)."
+    }
+  ],
+  "recommendedCorpusAdditions": [
+    "SHIFT generator currently emits only shift count $1. Extend the count set to at least: 0 (identity), a positive count that sets S, a positive count that produces Z (whole value out), max-valid positive (width-1), and NEGATIVE counts (-1, -(width-1), -(width)) to cover right shifts.",
+    "For each mnemonic add negative-count vectors so SHL right zero-fill, SHA right sign-extend, and SHR rotate-right are represented.",
+    "Add IOV vectors: count == width and count == -(width) with an assertion that the destination is unchanged (manual 6.5.3.1). Currently zero IOV coverage.",
+    "Add S=1 and Z=1 result vectors (corpus $1-only rarely reaches either); add all-ones and INT_MIN operands.",
+    "Do NOT add C=out-bit expectations: ND-500 SHIFT clears C unconditionally (rule 4040). Any generator that sets C from the shifted-out bit would be WRONG.",
+    "SHR direction: generator must match the microcode/manual (positive=rotate LEFT). Verify the functional CpuND500 SHR direction before regenerating goldens, since a reversed functional core would bake the wrong direction into the corpus."
+  ]
+}

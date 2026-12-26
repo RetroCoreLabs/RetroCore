@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Devices.IEC</PackageId>
+    <RootNamespace>RetroCore.Devices.IEC</RootNamespace>
+    <Description>HLE Commodore IEC peripherals for the RetroCore ecosystem: 1541/1571/1581 disk drives serving .d64/.d71 images or a host folder (directory listing, file read, LOAD"$" program generation), and a CP/M directory reader for the C128's 1571. Built on RetroCore.Buses.IEC so a true LLE drive can later drop in beside the HLE ones.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;iec;commodore;c64;c128;vic-20;1541;1571;1581;d64;d71;cpm;disk;drive;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Devices.IEC</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.IEC\src\RetroCore.Buses.IEC.csproj" />
+    <!-- LLE drive board (Lle1571Drive): the genuine drive computer = 6502 + 2x6522 VIA
+         on its own SystemBus, composed via MachineBuilder. These references bring in the
+         reused CPU + VIA chips + the canonical bus builder. No cycle: Machines.* depend on
+         Devices.IEC, never the reverse, and none of these packages reference Devices.IEC. -->
+    <ProjectReference Include="..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\CPU\RetroCore.CPU.MOS6502\src\RetroCore.CPU.MOS6502.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <ProjectReference Include="..\..\..\Chips\RetroCore.Chips.MOS\src\RetroCore.Chips.MOS.csproj" />
+    <!-- The LLE 1571's WD1770 FDC (the MFM side at drive $2000-$2FFF) reuses the shared
+         Western Digital FD179X/WD177x controller. It is seated on the drive's 6502 memory
+         bus through Wd1770MemoryWindow. No cycle: Chips.WesternDigital depends only on
+         Abstractions/Common/Chips.Base and never references Devices.IEC. -->
+    <ProjectReference Include="..\..\..\Chips\RetroCore.Chips.WesternDigital\src\RetroCore.Chips.WesternDigital.csproj" />
+    <!-- The DeviceScheduler owns each VIA's Tick() — HARD RULE #0 (no hand-ticking). The
+         scheduler package is standalone (depends only on Common), so the LLE drive can use it
+         without dragging in the full Machines.Base runtime (the drive is a board, not a MachineBase). -->
+    <ProjectReference Include="..\..\..\Core\RetroCore.Machines.Base.Scheduler\src\RetroCore.Machines.Base.Scheduler.csproj" />
+  </ItemGroup>
+</Project>

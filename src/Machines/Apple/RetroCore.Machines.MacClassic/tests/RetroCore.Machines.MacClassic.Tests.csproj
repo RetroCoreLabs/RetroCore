@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Machines.MacClassic.Tests</RootNamespace>
+    <!-- Every [Explicit] OS/screen test writes Machines/Macintosh/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <OsTestReportMachine>Macintosh</OsTestReportMachine>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Machines.MacClassic.csproj" />
+    <ProjectReference Include="..\..\..\..\Media\RetroCore.Media.Catalogue\src\RetroCore.Media.Catalogue.csproj" />
+  </ItemGroup>
+</Project>

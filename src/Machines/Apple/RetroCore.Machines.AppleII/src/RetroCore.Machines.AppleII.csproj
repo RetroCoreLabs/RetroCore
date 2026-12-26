@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.AppleII</PackageId>
+    <RootNamespace>RetroCore.Machines.AppleII</RootNamespace>
+    <Description>Minimal Apple II machine for complete-stack validation of the RetroCoreLabs Emulation ecosystem — composes a MOS 6502 CPU, a flat 64KB RAM bus with ROM regions at $D000–$F7FF (System ROM) and $F800–$FFFF (Monitor ROM), and a MachineBase Run loop. Intended as the thin smoke-test harness for the CPU.MOS6502 package; the full Apple II peripherals (keyboard, soft switches, video, speaker, Disk II) live in a separate drop.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;machine;apple;appleii;6502;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.AppleII</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.MOS6502\src\RetroCore.CPU.MOS6502.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <!-- Authored on-screen keyboard layout for the Apple family (latch keyboard, no matrix). -->
+    <ProjectReference Include="..\..\..\..\UI\RetroCore.Keyboards.Apple\src\RetroCore.Keyboards.Apple.csproj" />
+  </ItemGroup>
+</Project>

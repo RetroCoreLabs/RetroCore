@@ -1,0 +1,12 @@
+# known-red baseline for the ACCP test project (read by scripts\Assert-KnownRed.ps1 via test.ps1).
+#
+# One SUBSTRING per line, matched against the TRX testName; blank lines and #-comments ignored.
+#
+# STATUS 2026-08-09: this suite has ZERO deliberate red tests. A full run passed 142/142
+#   (6 [Explicit] tests not executed, incl. Nd5000RealCpuStartTests which is blocked on the
+#   real-card 0x0100 engine status - see CARVER-REQUEST-ACCP-STARTMIC-ENGINE-READBACK).
+#
+# Because there are no active lines below, Assert-KnownRed falls back to the RAW test exit:
+# for this suite a non-zero exit IS a regression - do not call it green. If a test is ever made
+# a DELIBERATE red (an oracle stand-in, a documented-open blocker), add its name substring here
+# with a one-line reason so the wrapper stops treating it as a regression.

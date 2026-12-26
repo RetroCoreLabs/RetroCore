@@ -1,0 +1,99 @@
+[
+  {
+    "file": "CALL_ret.json",
+    "opcode": "0x80",
+    "adjudication": "VERIFIED",
+    "independentManualTest": [
+      "Ret_RestoresFrame_ManualLinkage",
+      "Ret_UnderflowSentinel_PrevBZero_LeavesFrame"
+    ],
+    "notes": "ND-500 RM 13.11 (0->K; B.RETA->P->L; B.PREVB->B). DRIVABLE + GREEN: FrameOps==Macro intercepts RET via TryHandleFrameOp (the real stand-in). CORPUS BLIND SPOT closed: CALL_ret.json[0] runs B=0 with an all-zero frame -> RET underflow no-op, so NO real PREVB->B / RETA->P/L restore is ever exercised. Manual test seeds a REAL frame (B=0x2000, PREVB=0x1000, RETA=0x6000) and hard-asserts the restore, plus the PREVB=0 underflow-sentinel no-op. K-clear polarity NOT asserted (K is not in MacroOracleState) - see OPEN note below."
+  },
+  {
+    "file": "CALL_retd.json",
+    "opcode": "0x82",
+    "adjudication": "OPEN",
+    "independentManualTest": "Retd_LoadsPFromL_ManualLinkage",
+    "notes": "ND-500 RM 13.11 (L->P; return from ENTD, no frame). Real-microcode dispatch (entry 448); the ENTER/RETURN frame path is BLOCKED on the unmodelled DAC-descriptor indirection (project_nd5000_call_ents_ret_frame). Guarded manual test asserts L->P and flips green when the microcode path works. Corpus CALL_retd.json only ever runs L->P with B=0 (still valid but trivially covered)."
+  },
+  {
+    "file": "CALL_retk.json",
+    "opcode": "0x81",
+    "adjudication": "OPEN",
+    "independentManualTest": "Retk_RestoresFrame_ManualLinkage",
+    "notes": "ND-500 RM 13.11 (1->K; then B.RETA->P->L; B.PREVB->B). Real-microcode dispatch (entry 450), frame path BLOCKED (guarded HARD-FAIL). CORPUS BLIND SPOT: CALL_retk.json[0] runs B=0 (underflow) so no real restore. Manual test seeds a real frame and asserts B/L. The '1->K' polarity is UNVERIFIABLE through the oracle (K not in MacroOracleState)."
+  },
+  {
+    "file": "CALL_ifkret.json",
+    "opcode": "0x9D",
+    "adjudication": "OPEN",
+    "independentManualTest": [
+      "Ifkret_KClear_FallsThrough_NoFrameChange",
+      "Ifkret_KSet_TakenReturn_CannotBeDriven_HardFail"
+    ],
+    "notes": "ND-500 RM 13.11 'IF K RET' (if K=1: B.RETA->P->L, B.PREVB->B, K REMAINS set; else no-op). Real-microcode dispatch (entry 451). Only the K=0 FALL-THROUGH is drivable (asserts no frame change, guarded). The K=1 TAKEN path is NOT drivable and is an explicit HARD-FAIL: MacroOracleState/Oracle expose no K flag to seed. Closing needs K added to the oracle state (both bridges)."
+  },
+  {
+    "file": "CALL_callg.json",
+    "opcode": "0xB5",
+    "adjudication": "OPEN",
+    "independentManualTest": "Callg_JumpsToEntryPoint_SetsL_ManualLinkage",
+    "notes": "ND-500 RM 13.7 (resolve general <subr addr>, validate ENTER entry point, return address->L, entry->P). Real-microcode dispatch (entry 424), transfer/frame path BLOCKED (guarded HARD-FAIL). CORPUS BLIND SPOT: CALL_callg.json[0] runs [B+0]=0 -> target 0 -> 'call failed' early return (NO jump, NO L set). Manual test seeds a real target ([B+0]=0x6000 holding an ENTS 0xB8 entry) and asserts L<-return, P<-entry."
+  },
+  {
+    "file": "CALL_chain.json",
+    "opcode": "0xFD6C (W1)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "Chain_LevelsZero_LoadsEffectiveAddress_SClear",
+    "notes": "ND-500 RM 15.7 (<address>->Wn then follow static link; levels=0 == LADDR, S=EA.signbit). Real-microcode dispatch (entry 491) and it WORKS (LADDR-class, no DAC frame indirection). Locks X1<-EA(op0)=B+100=0x2064 and the S=0 CLEAR polarity the corpus misses (matrix sSet=false). OPEN sub-gap: the S=1 SET polarity is not drivable with the golden encoding (bit31-set EA needs B>=0x80000000, which pushes CHAIN's B.300 levels-operand memory read out of range) - needs a CHAIN encoding with a register/immediate levels operand."
+  },
+  {
+    "file": "CALL_retb.json",
+    "opcode": "0xFE1C",
+    "adjudication": "OPEN",
+    "independentManualTest": "Retb_FreesBlockAndReturns_ManualLinkage",
+    "notes": "ND-500 RM 3.3 (free ENTB heap block via buddy list at B.LOG, then B.PREVB->B, B.RETA->P->L, 0->K). Real-microcode dispatch (entry 454). Doubly blocked: (a) the real-microcode frame path is not modelled, and (b) FreeHeapBlock needs a valid TOS-anchored free-list the oracle cannot seed (no TOS in MacroOracleState). Guarded manual test asserts B/L restore; flips green once both exist."
+  },
+  {
+    "file": "CALL_retbk.json",
+    "opcode": "0xFE1D",
+    "adjudication": "OPEN",
+    "independentManualTest": "Retbk_FreesBlockAndReturns_ManualLinkage",
+    "notes": "ND-500 RM 3.3 (as RETB but 1->K). Real-microcode dispatch (entry 455). Same double blocker as RETB (unmodelled frame path + no heap/free-list seed). Guarded manual test asserts B/L restore; K-set polarity unverifiable (K not in MacroOracleState)."
+  },
+  {
+    "file": "CALL_entd.json",
+    "opcode": "0x9C",
+    "adjudication": "OPEN",
+    "independentManualTest": "Entd_EstablishesFrame_CannotBeDriven_HardFail",
+    "notes": "ND-500 RM 13.10 (return address->L; no stack frame). NOT DRIVABLE by the single-instruction oracle: ENTD establishes the frame FROM the pending-call state a preceding CALL/CALLG arms (PendingCallReturn), which MacroOracleState cannot seed (one-instruction step, no pending-call field). Standalone ENTD is an ISE no-op (Entd.cs). Corpus CALL_entd.json[0] is exactly that degenerate no-op. HARD-FAIL, not skipped. Closing needs a CALL+ENTD two-instruction oracle or a pending-call seed."
+  },
+  {
+    "file": "CALL_entm.json",
+    "opcode": "0xDF",
+    "adjudication": "OPEN",
+    "independentManualTest": "Entm_EstablishesFrame_CannotBeDriven_HardFail",
+    "notes": "ND-500 RM 13.10 (<<bottom>>->B, oldB->B.PREVB, return addr->B.RETA->L, <<bottom>>+demand->B.SP, N + arg EAs written; STO check). NOT DRIVABLE: consumes the pending-call state (return address + argument EAs) a preceding CALL arms, unseedable in the single-instruction oracle. HARD-FAIL, not skipped."
+  },
+  {
+    "file": "CALL_entsn.json",
+    "opcode": "0xBA",
+    "adjudication": "OPEN",
+    "independentManualTest": "Entsn_EstablishesFrame_CannotBeDriven_HardFail",
+    "notes": "ND-500 RM 13.10 (B.SP->B, oldB->B.PREVB, return addr->B.RETA->L, newB+demand->B.SP, min(actual,max)->B.N, arg EAs copied; STO/ISE). NOT DRIVABLE: consumes the pending-call state (return address + arg count/EAs + arg-limit) a preceding CALL arms, unseedable in the single-instruction oracle. HARD-FAIL, not skipped."
+  },
+  {
+    "file": "CALL_entt.json",
+    "opcode": "0xBC",
+    "adjudication": "OPEN",
+    "independentManualTest": "Entt_TrapFrame_CannotBeDriven_HardFail",
+    "notes": "ND-500 RM 6.4/13.10 (build trap-handler local data field at THA+256, save full pre-trap register block: arg1=trapping P, arg2=resume P, arg3=L, arg4=B, I/A/E/ST/TOS/... ; N=50; clear trap bit). NOT DRIVABLE: requires in-trap-handler context (pcb.InsideTrapHandler + PendingTrapNumber/TrappingPC/ResumePC + THA) set only by a real trap dispatch, unseedable in the oracle. HARD-FAIL, not skipped."
+  },
+  {
+    "file": "CALL_rett.json",
+    "opcode": "0x83",
+    "adjudication": "OPEN",
+    "independentManualTest": "Rett_TrapReturn_CannotBeDriven_HardFail",
+    "notes": "ND-500 RM 6.4/13.11 (restore the register block ENTT saved: arg2->P, arg3->L, arg4->B, I/A/E/ST/TOS/... ; clear trap bit; clear InsideTrapHandler). NOT DRIVABLE: requires in-trap-handler context and a populated THA+256 trap frame set only by a real trap dispatch, unseedable in the oracle. HARD-FAIL, not skipped."
+  }
+]

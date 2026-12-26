@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Debugger.Symbols</PackageId>
+    <RootNamespace>RetroCore.Debugger.Symbols</RootNamespace>
+    <Description>Symbol-table readers (PCC stabs, a.out, nd100-ld linker map, VICE labels) and the default ISymbolProvider implementation for the RetroCoreLabs Emulation ecosystem. Auto-detects format by extension + magic bytes and dispatches to the right reader. The ISymbolProvider interface lives in RetroCore.Debugger.Abstractions; this package is opt-in for machines and tools that want real symbol-resolution behind the interface.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;debugger;symbols;stabs;aout;vice-labels;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Debugger.Symbols</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

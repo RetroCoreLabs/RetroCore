@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Commands.Mcp</PackageId>
+    <RootNamespace>RetroCore.Commands.Mcp</RootNamespace>
+    <Description>Model Context Protocol (MCP) server for the RetroCoreLabs CLI framework. Exposes any ICommandDispatcher command surface to an LLM over a synchronous JSON-RPC 2.0 / newline-delimited TCP transport — no async, no external dependencies beyond System.Text.Json. Ships a CliMcpBridge that turns the dispatcher into the cli_run / cli_commands / cli_output MCP tools, plus a generic McpServer + tool registry any Cli host can extend with structured tools.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>cli;mcp;llm;json-rpc;tcp;retrocore</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Cli.Mcp</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Cli.Abstractions: ICommandDispatcher / ICommandContext / ICommandOutputSink
+         the bridge wraps. Zero-dep contracts package — no runtime drag. -->
+    <ProjectReference Include="..\..\RetroCore.Commands.Abstractions\src\RetroCore.Commands.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

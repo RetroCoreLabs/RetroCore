@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Buses.SCSI</PackageId>
+    <RootNamespace>RetroCore.Buses.SCSI</RootNamespace>
+    <Description>SCSI bus protocol emulation for the RetroCore ecosystem. Provides the wired-OR control bus, REQ/ACK byte handshake, target FSM (SCSIFullDevice), SCSI message/command/status/sense plumbing, and the ISCSIStorageBackend contract that lets a host machine plug storage into emulated SCSI peripherals.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;scsi;bus;ncr5380;ncr53c9x;esp;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Buses.SCSI</RepositoryUrl>
+    <NoWarn>$(NoWarn)</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+  </ItemGroup>
+</Project>

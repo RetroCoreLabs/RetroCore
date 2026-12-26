@@ -1,0 +1,21 @@
+{
+  "Name": "Slackware 3.3 - floppies",
+  "Model": "pcat486-cs4031",
+  "Description": "Slackware 3.3 boot floppy (bare.i) in A:, the root disk in B:",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/slackware-3.3-boot-bare.img",
+        "ReadOnly": true
+      },
+      {
+        "SlotId": "floppy",
+        "Unit": 1,
+        "Path": "Disks/slackware-3.3-root-color.img",
+        "ReadOnly": true
+      }
+    ]
+  }
+}

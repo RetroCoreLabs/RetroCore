@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Chips.Intel</PackageId>
+    <RootNamespace>RetroCore.Chips.Intel</RootNamespace>
+    <Description>Intel silicon emulators for the RetroCore ecosystem. Ships: i82586 LAN Coprocessor (DMA-driven Ethernet MAC, used on the Sun-2/Sun-3 Carrera boards); 8259A PIC (Programmable Interrupt Controller — 8 prioritised IRQs, cascadable to 64); 8253/8254 PIT (Programmable Interval Timer — three 16-bit counters, six modes, binary/BCD); 8255A PPI (Programmable Peripheral Interface — three 8-bit ports with handshaking); 8237A DMA (Programmable DMA Controller — four channels, single/block/demand/cascade). The PIC/PIT/PPI/DMA set is the IBM PC/XT interrupt-timer-I/O-DMA core.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;chip;intel;i82586;ethernet;8259;8253;8254;8255;8237;pic;pit;ppi;dma;pc;xt;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.Intel</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+  </ItemGroup>
+</Project>

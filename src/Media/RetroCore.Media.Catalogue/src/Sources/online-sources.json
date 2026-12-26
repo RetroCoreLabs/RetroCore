@@ -1,0 +1,306 @@
+{
+  "version": 1,
+  "about": "The web archives each machine's software is fetched from, shipped inside RetroCore.Media.Catalogue. Moved here from the [OnlineMediaSource] attributes on the machine classes (Ronny, 2026-10-31: move them into shipped JSON), each source's 'about' is the comment that stood above its attribute. A machine is named by the Id of its [Machine] attribute. The user's own Media/online-sources.json under the RetroCore root adds sources, switches one of these off (enabled false) or adds params to it (Demozoo's apikey).",
+
+  "groups": [
+    {
+      "name": "Apple II",
+      "machines": [ "appleii", "appleii-original", "appleiiplus", "appleii-jplus", "appleiie", "appleiie-enhanced", "appleii-clone" ],
+      "sources": [
+        { "site": "internetarchive",
+          "root": "collection:softwarelibrary_apple",
+          "description": "Internet Archive Apple II software library" },
+        { "site": "internetarchive",
+          "root": "collection:wozaday",
+          "description": "Internet Archive: A Woz-a-day, original disks as .woz (2 834)",
+          "about": "A Woz-a-day, measured 2026-10-31: 2 834 items, flux-level .woz images of original disks." },
+        { "site": "folderindex",
+          "root": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/games/",
+          "description": "Asimov Apple II archive: games",
+          "params": { "index": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/site_files.txt" },
+          "about": "The Asimov mirror's games tree, read from its own one-file index (site_files.txt, one request) instead of a walk; robots.txt allows us (checked 2026-10-31)." },
+        { "site": "folderindex",
+          "root": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/masters/",
+          "description": "Asimov Apple II archive: system and master disks",
+          "params": { "index": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/site_files.txt" },
+          "about": "The Asimov mirror's masters branch, read from the same site_files.txt as the games (the provider reads that file once for every branch); robots.txt allows everything for * (checked 2026-11-01)." },
+        { "site": "folderindex",
+          "root": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/educational/",
+          "description": "Asimov Apple II archive: educational programs",
+          "params": { "index": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/site_files.txt" },
+          "about": "The Asimov mirror's educational branch, read from the same site_files.txt as the games (the provider reads that file once for every branch); robots.txt allows everything for * (checked 2026-11-01)." },
+        { "site": "folderindex",
+          "root": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/productivity/",
+          "description": "Asimov Apple II archive: productivity programs",
+          "params": { "index": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/site_files.txt" },
+          "about": "The Asimov mirror's productivity branch, read from the same site_files.txt as the games (the provider reads that file once for every branch); robots.txt allows everything for * (checked 2026-11-01)." },
+        { "site": "folderindex",
+          "root": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/programming/",
+          "description": "Asimov Apple II archive: programming languages and tools",
+          "params": { "index": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/site_files.txt" },
+          "about": "The Asimov mirror's programming branch, read from the same site_files.txt as the games (the provider reads that file once for every branch); robots.txt allows everything for * (checked 2026-11-01)." },
+        { "site": "folderindex",
+          "root": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/disk_utils/",
+          "description": "Asimov Apple II archive: disk utilities",
+          "params": { "index": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/site_files.txt" },
+          "about": "The Asimov mirror's disk_utils branch, read from the same site_files.txt as the games (the provider reads that file once for every branch); robots.txt allows everything for * (checked 2026-11-01)." },
+        { "site": "folderindex",
+          "root": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/demos/",
+          "description": "Asimov Apple II archive: demos",
+          "params": { "index": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/site_files.txt" },
+          "about": "The Asimov mirror's demos branch, read from the same site_files.txt as the games (the provider reads that file once for every branch); robots.txt allows everything for * (checked 2026-11-01)." },
+        { "site": "demozoo",
+          "root": "platform=67&production_type=1",
+          "description": "Demozoo: Apple II demos",
+          "about": "Demozoo demos for this platform (platform 67, type 1). From 1 November 2026 Demozoo needs the user's own key: apikey in online-sources.json." }
+      ]
+    },
+    {
+      "name": "Atari ST and Mega ST",
+      "machines": [ "megast", "atarist" ],
+      "sources": [
+        { "site": "internetarchive",
+          "root": "collection:softwarelibrary_atari_st_games",
+          "description": "Internet Archive Atari ST games",
+          "about": "Measured 2026-10-31: 884 items, every one a .st disk image." },
+        { "site": "demozoo",
+          "root": "platform=9&production_type=1",
+          "description": "Demozoo: Atari ST demos",
+          "about": "Demozoo demos for this platform (platform 9, type 1). From 1 November 2026 Demozoo needs the user's own key: apikey in online-sources.json." },
+        { "site": "listpage",
+          "root": "https://ataristdb.sidecartridge.com/db/a.csv",
+          "description": "SidecarTridge Atari ST floppy database",
+          "params": { "base": "https://ataristdb.sidecartridge.com/", "pages": "b.csv,c.csv,d.csv,e.csv,f.csv,g.csv,h.csv,i.csv,j.csv,k.csv,l.csv,m.csv,n.csv,o.csv,p.csv,q.csv,r.csv,s.csv,t.csv,u.csv,v.csv,w.csv,x.csv,y.csv,z.csv,0.csv,1.csv,2.csv,3.csv,4.csv,5.csv,6.csv,7.csv,8.csv,9.csv", "group": "5", "extensions": "st" },
+          "about": "The public floppy database of the SidecarTridge cartridge, read 2026-11-01: one semicolon CSV per first letter (a.csv to z.csv, 0.csv to 9.csv), rows of name; status; description; tags; group; path, each path relative to the site root, as its own repository (sidecartridge/atarist-public-floppy-db) says. _.csv only repeats the newest 300 rows and is not read. The group (Automation, D-Bug, Pompey Pirates) is the menu disk series and shows as the publisher. robots.txt holds comments only." }
+      ]
+    },
+    {
+      "name": "BBC Micro and Electron",
+      "machines": [ "bbcmicro", "bbcmicroa", "bbcmicrobplus64", "bbcmicrobplus128", "bbcmaster128" ],
+      "sources": [
+        { "site": "bbcmicro",
+          "root": "games",
+          "description": "Complete BBC Micro Games Archive (bbcmicro.co.uk)",
+          "about": "bbcmicro.co.uk has no API; the provider reads its search page. About 4600 games as .ssd disc images (measured 2026-10-31). The Internet Archive has no BBC library. Since then its robots.txt forbids every program (Disallow: / for *, read 2026-11-01), so this source is refused at run time. The site offers everything as one zip for people instead (Links page, All files with original disc names, BBCMicroDiscs.zip, 49 MB, with a table of 4 559 games): the user downloads it in a browser and adds it with the Sites window's Add a downloaded archive, which makes it an archive source of every BBC model." },
+        { "site": "demozoo",
+          "root": "platform=66&production_type=1",
+          "description": "Demozoo: BBC Micro demos",
+          "about": "Demozoo demos for this platform (platform 66, type 1). From 1 November 2026 Demozoo needs the user's own key: apikey in online-sources.json." },
+        { "site": "listpage",
+          "root": "https://www.stairwaytohell.com/bbc/archive/diskimages/reclist.php?sort=name&filter=.zip",
+          "description": "Stairway to Hell BBC Micro disk archive",
+          "about": "Stairway to Hell's list of every disk in its archive, linked from its disk images page, read 2026-11-01: 1 608 zips on one page, each holding one .ssd disk, in a folder per publisher. The archive folder itself answers 403, so this page is the way in. robots.txt is an empty group for *." }
+      ]
+    },
+    {
+      "name": "Commodore 128",
+      "machines": [ "c128" ],
+      "sources": [
+        { "site": "demozoo",
+          "root": "platform=55&production_type=1",
+          "description": "Demozoo: C128 demos",
+          "about": "Demozoo demos for this platform (platform 55, type 1). From 1 November 2026 Demozoo needs the user's own key: apikey in online-sources.json." },
+        { "site": "folderindex",
+          "root": "https://retro-bobbel.de/zimmers/cbm/c128/",
+          "description": "Zimmers Commodore archive (mirror): C128 programs and disks",
+          "params": { "index": "https://retro-bobbel.de/zimmers/cbm/ALLFILES", "extensions": "d64,d71,d81,prg" },
+          "about": "The retro-bobbel.de mirror of ftp.zimmers.net/pub/cbm (listed on zimmers' MIRRORS.html), read from its one ALLFILES tree index; recorded 2026-11-01: 100 files the C128 takes (.prg, .d64 and .d81, many gzipped). The mirror has no robots.txt; zimmers.net itself refuses robots on .gz and .d64." }
+      ]
+    },
+    {
+      "name": "Commodore 64",
+      "machines": [ "c64" ],
+      "sources": [
+        { "site": "internetarchive",
+          "root": "collection:softwarelibrary_c64",
+          "description": "Internet Archive C64 software library",
+          "about": "The Internet Archive C64 library: measured 2026-10-31, its items are .d64 disk images (8877 items named d64_*, none crt_*, t64_*, tap_* or prg_*), so it feeds the drives; no .crt cartridges." },
+        { "site": "internetarchive",
+          "root": "collection:softwarelibrary_c64_games",
+          "description": "Internet Archive C64 games (17 946 disk images)",
+          "about": "The library's sub-collections, measured 2026-10-31: each gives its releases a category (games, demos, ...) and the tape archive adds .tap images the main library lacks." },
+        { "site": "internetarchive",
+          "root": "collection:softwarelibrary_c64_demos",
+          "description": "Internet Archive C64 demos (30 498)" },
+        { "site": "internetarchive",
+          "root": "collection:softwarelibrary_c64_musicdisks",
+          "description": "Internet Archive C64 music disks (604)" },
+        { "site": "internetarchive",
+          "root": "collection:softwarelibrary_c64_cracktros",
+          "description": "Internet Archive C64 cracktros (291)" },
+        { "site": "internetarchive",
+          "root": "collection:softwarelibrary_c64_diskmags_scene",
+          "description": "Internet Archive C64 scene disk magazines (2 681)" },
+        { "site": "internetarchive",
+          "root": "collection:softwarelibrary_c64_cracks",
+          "description": "Internet Archive C64 cracks (26 028)" },
+        { "site": "internetarchive",
+          "root": "collection:softwarelibrary_c64_educational",
+          "description": "Internet Archive C64 educational (1 072)" },
+        { "site": "internetarchive",
+          "root": "collection:softwarelibrary_c64_applications",
+          "description": "Internet Archive C64 applications (3 203)" },
+        { "site": "internetarchive",
+          "root": "collection:ultimatetapearchive",
+          "description": "Ultimate Tape Archive: C64 tapes as .tap (2 514)" },
+        { "site": "demozoo",
+          "root": "platform=3&production_type=1",
+          "description": "Demozoo: C64 demos",
+          "about": "Demozoo, C64 (platform 3) demos (type 1, 15 950 on 2026-10-31) and intros (type 4). From 1 November 2026 Demozoo needs the user's own key: apikey in online-sources.json." },
+        { "site": "demozoo",
+          "root": "platform=3&production_type=4",
+          "description": "Demozoo: C64 intros" },
+        { "site": "folderindex",
+          "root": "https://retro-bobbel.de/zimmers/cbm/c64/",
+          "description": "Zimmers Commodore archive (mirror): C64 programs and disks",
+          "params": { "index": "https://retro-bobbel.de/zimmers/cbm/ALLFILES", "extensions": "crt,d64,d71,d81,prg" },
+          "about": "The retro-bobbel.de mirror of ftp.zimmers.net/pub/cbm (listed on zimmers' MIRRORS.html), read from its one ALLFILES tree index; recorded 2026-11-01: 2377 files the C64 takes (games, demos, music, magazines, tools; .prg and .d64, many gzipped). The mirror has no robots.txt; zimmers.net itself refuses robots on .gz and .d64." }
+      ]
+    },
+    {
+      "name": "TRS-80 Color Computer",
+      "machines": [ "coco3", "coco1", "coco2" ],
+      "sources": [
+        { "site": "internetarchive",
+          "root": "collection:softwarelibrary_coco2",
+          "description": "Internet Archive Color Computer 2 and 3 library",
+          "about": "Measured 2026-10-31: softwarelibrary_coco2 holds 146 items (120 .ccc cartridges, 26 .dsk); basic-games-coco holds 163 .dsk." },
+        { "site": "internetarchive",
+          "root": "collection:basic-games-coco",
+          "description": "Internet Archive: Vintage BASIC games for the Color Computer" },
+        { "site": "worldofdragon",
+          "root": "downloads/Software/CoCo",
+          "description": "World of Dragon software archive, CoCo section",
+          "about": "Where this machine's software can be fetched from online. The site id names a provider in RetroCore.Media.Catalogue; the root is that site's folder for this machine." },
+        { "site": "folderindex",
+          "root": "https://colorcomputerarchive.com/repo/Disks/Games/",
+          "description": "Color Computer Archive: disk games",
+          "about": "The Color Computer Archive's disk games, walked folder by folder (no index file on the site); robots.txt allows everything (checked 2026-10-31)." }
+      ]
+    },
+    {
+      "name": "Dragon 32 and 64",
+      "machines": [ "dragon32", "dragon64" ],
+      "sources": [
+        { "site": "worldofdragon",
+          "root": "downloads/Software/Dragon",
+          "description": "World of Dragon software archive, Dragon section",
+          "about": "Where this machine's software can be fetched from online. The site id names a provider in RetroCore.Media.Catalogue; the root is that site's folder for this machine." }
+      ]
+    },
+    {
+      "name": "Compact Macintosh",
+      "machines": [ "macclassic", "mac128", "mac512", "macse" ],
+      "sources": [
+        { "site": "internetarchive",
+          "root": "collection:softwarelibrary_mac",
+          "description": "Internet Archive Macintosh software library" }
+      ]
+    },
+    {
+      "name": "Macintosh IIci",
+      "machines": [ "macIIci" ],
+      "sources": [
+        { "site": "internetarchive",
+          "root": "collection:softwarelibrary_mac",
+          "description": "Internet Archive Macintosh software library" }
+      ]
+    },
+    {
+      "name": "IBM PC/AT",
+      "machines": [ "pcat286", "pcat386", "pcat486", "pcat486-cs4031" ],
+      "sources": [
+        { "site": "internetarchive",
+          "root": "collection:softwarelibrary_msdos",
+          "description": "Internet Archive MS-DOS software library" },
+        { "site": "internetarchive",
+          "root": "collection:TGODFloppyCollection",
+          "description": "The Good Old Days IBM PC floppy collection: a raw disk image per title, listed out of its 7z on the archive" },
+        { "site": "folderindex",
+          "root": "https://apps.irata.online/IBM_PC/",
+          "description": "IRATA: raw IBM PC floppy images",
+          "params": { "extensions": "img,ima" },
+          "about": "apps.irata.online/IBM_PC/, recorded 2026-11-01: 20 raw .img floppies at the top and 10 folders of more (PC-DOS 2.10 and 3.30, C compilers, WordStar; one folder is WordStar for the PCjr). The site has no robots.txt." },
+        { "site": "folderindex",
+          "root": "https://vtda.org/bits/floppy_images/PC/Bootdisks/allbootdisks/",
+          "description": "VTDA: DOS and Windows NT boot floppies",
+          "params": { "extensions": "img,ima", "walk": "no", "pause": "60" },
+          "about": "vtda.org boot disks, recorded 2026-11-01: 27 .ima/.img floppies (DOS 3.3 to 6.22, Windows NT) beside .iso CDs. robots.txt asks for Crawl-delay: 60, so the one folder is read and never walked." },
+        { "site": "internetarchive",
+          "root": "identifier:(minix-2.0-combo-1440kB OR ibm-pc-xenix-1.00 OR ibm-pc-xenix-2.00 OR sco-xenix-86-286-3860-collection OR qnx-v4.0-demo-disc)",
+          "description": "Internet Archive: MINIX 2.0, IBM PC Xenix 1.00 and 2.00, SCO Xenix 286 and 386, QNX 4.0 demo",
+          "about": "Five archive items, recorded 2026-11-02: MINIX 2.0 is a raw 1.44 MB floppy; IBM PC Xenix 1.00 and 2.00 are one zip of raw 1.2 MB floppies each; SCO Xenix *86 holds a 7z of SCO Xenix 286 2.1.3 (360 KB floppies) and zips of SCO Xenix 386 2.3.4 (1.44 MB floppies) beside two rar files the catalogue cannot open; the QNX 4.0 demo is a raw 1.44 MB floppy. Left out: qnx_2.21_86box (one tar.xz holding a hard disk, which the catalogue cannot open) and qnx303 (zips of a DOS-hosted demo). The readmes inside some archives carry serial numbers; nothing of them is copied here." }
+      ]
+    },
+    {
+      "name": "PC/XT",
+      "machines": [ "pcxt" ],
+      "sources": [
+        { "site": "folderindex",
+          "root": "https://apps.irata.online/IBM_PC/",
+          "description": "IRATA: raw IBM PC floppy images",
+          "params": { "extensions": "img,ima" },
+          "about": "apps.irata.online/IBM_PC/, recorded 2026-11-01: 20 raw .img floppies at the top and 10 folders of more (PC-DOS 2.10 and 3.30, C compilers, WordStar; one folder is WordStar for the PCjr). The site has no robots.txt." },
+        { "site": "folderindex",
+          "root": "https://vtda.org/bits/floppy_images/PC/Bootdisks/allbootdisks/",
+          "description": "VTDA: DOS and Windows NT boot floppies",
+          "params": { "extensions": "img,ima", "walk": "no", "pause": "60" },
+          "about": "vtda.org boot disks, recorded 2026-11-01: 27 .ima/.img floppies (DOS 3.3 to 6.22, Windows NT) beside .iso CDs. robots.txt asks for Crawl-delay: 60, so the one folder is read and never walked." }
+      ]
+    },
+    {
+      "name": "Sun-2/120",
+      "machines": [ "sun2" ],
+      "sources": [
+        { "site": "folderindex",
+          "root": "https://www.mirrorservice.org/pub/NetBSD/arch/sun2/tme/",
+          "description": "NetBSD 5.1 SCSI disk image for a Sun-2/120 (gzip, 199 MB)",
+          "params": { "extensions": "img", "walk": "no" },
+          "about": "The UK Mirror Service copy of the NetBSD sun2 tree, recorded 2026-11-01: one my-sun2-disk.img.gz beside its README, MD5 and SHA512. The site has no robots.txt (404); cdn.netbsd.org and ftp.netbsd.org refuse robots on .gz. Not for the Sun-2/50: that model has no SCSI slot to mount it on." },
+        { "site": "folderindex",
+          "root": "https://www.mirrorservice.org/sites/www.bitsavers.org/bits/Sun/sun2/",
+          "description": "Bitsavers (mirror): SunOS 3.5 install tapes for the Sun-2 (SIMH .tap)",
+          "params": { "extensions": "tap", "walk": "no" },
+          "about": "The UK Mirror Service copy of bitsavers bits/Sun/sun2/, recorded 2026-11-01: the five SunOS 3.5 MC68010 tapes and the 3.5.2 update, SIMH tape images of 512-byte records (the update matched the bitsavers.computerhistory.org copy byte for byte). bitsavers.org asks people to use a mirror; this one has no robots.txt and, unlike the computerhistory.org mirror, answers over https." }
+      ]
+    },
+    {
+      "name": "SPARCstation LX",
+      "machines": [ "sun4m-lx" ],
+      "sources": [
+        { "site": "internetarchive",
+          "root": "subject:bluescsi AND (subject:sparc OR title:sparcstation)",
+          "description": "Bootable SPARCstation LX SCSI disk images (Solaris, OpenBSD, Debian)",
+          "about": "Four BlueSCSI disk images for the SPARCstation LX on the archive (measured 2026-10-31: Solaris 2.6, Solaris 7, OpenBSD 5.2, Debian Etch; raw .hda, about 1 GB each). A root of several terms; the provider brackets it." }
+      ]
+    },
+    {
+      "name": "Tiki 100",
+      "machines": [ "tiki100" ],
+      "sources": [
+        { "site": "folderindex",
+          "root": "https://www.djupdal.org/tiki/program/disk/",
+          "description": "djupdal.org: Tiki 100 programs (disk zips)",
+          "about": "djupdal.org's Tiki-100 programs: 92 disk zips, one .dsk each (recorded 2026-10-31); the site has no robots.txt." }
+      ]
+    },
+    {
+      "name": "ZX Spectrum",
+      "machines": [ "zxspectrum", "zxspectrum128", "zxspectrumplus" ],
+      "sources": [
+        { "site": "internetarchive",
+          "root": "collection:softwarelibrary_zx_spectrum",
+          "description": "Internet Archive ZX Spectrum software library",
+          "about": "Measured 2026-10-31: 12305 items; the first 500 are 496 .z80 snapshots, 3 .tap and 1 .tzx, so almost all load through the program loader." },
+        { "site": "internetarchive",
+          "root": "collection:zx_spectrum_library_games",
+          "description": "Internet Archive ZX Spectrum games (9 664)",
+          "about": "The games collection, measured 2026-10-31: 9 664 items, .z80 snapshots." },
+        { "site": "demozoo",
+          "root": "platform=2&production_type=1",
+          "description": "Demozoo: ZX Spectrum demos",
+          "about": "Demozoo demos for this platform (platform 2, type 1). From 1 November 2026 Demozoo needs the user's own key: apikey in online-sources.json." }
+      ]
+    }
+  ]
+}

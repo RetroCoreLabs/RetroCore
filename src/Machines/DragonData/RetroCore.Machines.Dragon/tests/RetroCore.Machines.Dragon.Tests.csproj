@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Machines.Dragon.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Machines.Dragon.csproj" />
+    <ProjectReference Include="..\..\..\..\Hosting\RetroCore.Hosting\src\RetroCore.Hosting.csproj" />
+  </ItemGroup>
+</Project>

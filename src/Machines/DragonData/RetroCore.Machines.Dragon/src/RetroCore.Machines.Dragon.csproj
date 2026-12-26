@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.Dragon</PackageId>
+    <RootNamespace>RetroCore.Machines.Dragon</RootNamespace>
+    <Description>Dragon 32 / Dragon 64 machine — MC6809E @ 0.89 MHz, MC6883 SAM, dual MC6821 PIAs, MC6847 VDG, 32 KB (Dragon 32) or 64 KB (Dragon 64) RAM, 16 KB BASIC ROM (a file in the ROMs folder), 8x7 keyboard matrix, 6-bit DAC + 1-bit sound, cassette tape, cartridge slot, DragonDOS floppy (via Chips.WesternDigital). Built on the canonical SystemBus + MachineBuilder — no SystemBusAdapter.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;machine;dragon;dragon32;dragon64;coco;tandy;mc6809;motorola;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.Dragon</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.MC6809\src\RetroCore.CPU.MC6809.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Motorola\src\RetroCore.Chips.Motorola.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.WesternDigital\src\RetroCore.Chips.WesternDigital.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Rictor\src\RetroCore.Chips.Rictor.csproj" />
+    <ProjectReference Include="..\..\..\..\Buses\RetroCore.Buses.SPI\src\RetroCore.Buses.SPI.csproj" />
+    <ProjectReference Include="..\..\..\..\Devices\RetroCore.Devices.SD\src\RetroCore.Devices.SD.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

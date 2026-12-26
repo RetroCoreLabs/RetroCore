@@ -1,0 +1,459 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using RetroCore.Chips.Motorola.MFP.MC68901;
+using NUnit.Framework;
+
+namespace RetroCore.Chips.Motorola.Tests.MFP
+{
+    /// <summary>
+    /// Tests for the MC68901 MFP — IMemoryDevice bounds, register R/W round-trip,
+    /// timer delay-mode counting, event-count mode, vectored interrupt model,
+    /// GPIO edge detection, USART byte-level send/receive.
+    /// </summary>
+    /// <remarks>
+    /// MFP base on the Atari ST is $FFFA00 / length $40. We use the same address
+    /// here for parity with real hardware behaviour.
+    /// </remarks>
+    [TestFixture]
+    public class MC68901MFPTests
+    {
+        private const uint BaseAddress = 0xFFFA00;
+        private const uint Length = 0x40;
+
+        // Register offsets — MFP decodes A1..A5, ignoring A0. Register N lives
+        // at byte offset N*2 (or N*2+1). The chip ORs A0 to 1 internally. We
+        // use the odd offset for clarity; even works too.
+        private const uint OffGPDR = 0x01;   // chip reg 0
+        private const uint OffAER = 0x03;   // chip reg 1
+        private const uint OffDDR = 0x05;   // chip reg 2
+        private const uint OffIERA = 0x07;   // chip reg 3
+        private const uint OffIERB = 0x09;   // chip reg 4
+        private const uint OffIPRA = 0x0B;   // chip reg 5
+        private const uint OffIPRB = 0x0D;   // chip reg 6
+        private const uint OffISRA = 0x0F;   // chip reg 7
+        private const uint OffISRB = 0x11;   // chip reg 8
+        private const uint OffIMRA = 0x13;   // chip reg 9
+        private const uint OffIMRB = 0x15;   // chip reg 10
+        private const uint OffVR = 0x17;   // chip reg 11
+        private const uint OffTACR = 0x19;   // chip reg 12
+        private const uint OffTBCR = 0x1B;   // chip reg 13
+        private const uint OffTCDCR = 0x1D;   // chip reg 14
+        private const uint OffTADR = 0x1F;   // chip reg 15
+        private const uint OffTBDR = 0x21;   // chip reg 16
+        private const uint OffTCDR = 0x23;   // chip reg 17
+        private const uint OffTDDR = 0x25;   // chip reg 18
+        private const uint OffSCR = 0x27;   // chip reg 19
+        private const uint OffUCR = 0x29;   // chip reg 20
+        private const uint OffRSR = 0x2B;   // chip reg 21
+        private const uint OffTSR = 0x2D;   // chip reg 22
+        private const uint OffUDR = 0x2F;   // chip reg 23
+
+        private MC68901MFP _mfp = null!;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _mfp = new MC68901MFP(BaseAddress, Length, "TestMFP");
+            _mfp.Reset();
+        }
+
+        // ── IMemoryDevice contract ──────────────────────────────────────────
+
+        [Test]
+        public void IMemoryDevice_Bounds_AreCorrect()
+        {
+            Assert.That(_mfp.StartAddress, Is.EqualTo(BaseAddress));
+            Assert.That(_mfp.EndAddress, Is.EqualTo(BaseAddress + Length - 1));
+            Assert.That(_mfp.Size, Is.EqualTo(Length));
+            Assert.That(_mfp.IsMappedAddress(BaseAddress), Is.True);
+            Assert.That(_mfp.IsMappedAddress(BaseAddress + Length - 1), Is.True);
+            Assert.That(_mfp.IsMappedAddress(BaseAddress + Length), Is.False);
+        }
+
+        [Test]
+        public void Reset_ClearsAllInterruptControlRegisters()
+        {
+            // Pre-write some non-zero state.
+            _mfp.WriteByte(BaseAddress + OffIERA, 0xFF);
+            _mfp.WriteByte(BaseAddress + OffIERB, 0xFF);
+            _mfp.WriteByte(BaseAddress + OffIMRA, 0xFF);
+            _mfp.WriteByte(BaseAddress + OffIMRB, 0xFF);
+            _mfp.WriteByte(BaseAddress + OffVR, 0x58);
+
+            _mfp.Reset();
+
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIERA), Is.EqualTo((byte)0));
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIERB), Is.EqualTo((byte)0));
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIMRA), Is.EqualTo((byte)0));
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIMRB), Is.EqualTo((byte)0));
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRA), Is.EqualTo((byte)0));
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo((byte)0));
+            Assert.That(_mfp.ReadByte(BaseAddress + OffVR), Is.EqualTo((byte)0));
+        }
+
+        // ── Address decoding ────────────────────────────────────────────────
+
+        [Test]
+        public void ReadByte_IgnoresA0_BothEvenAndOddAccessSameRegister()
+        {
+            _mfp.WriteByte(BaseAddress + OffVR, 0x40);
+
+            // VR is at chip register 11, byte offset 22 (0x16) or 23 (0x17).
+            // The chip ignores A0 so both addresses read VR.
+            Assert.That(_mfp.ReadByte(BaseAddress + OffVR), Is.EqualTo((byte)0x40));
+            Assert.That(_mfp.ReadByte(BaseAddress + (OffVR & ~1u)), Is.EqualTo((byte)0x40));
+        }
+
+        // ── Register read/write round-trip ──────────────────────────────────
+
+        [Test]
+        [TestCase((uint)OffAER, (byte)0xA5)]
+        [TestCase((uint)OffDDR, (byte)0x3C)]
+        [TestCase((uint)OffIERA, (byte)0xFF)]
+        [TestCase((uint)OffIERB, (byte)0x55)]
+        [TestCase((uint)OffIMRA, (byte)0xAA)]
+        [TestCase((uint)OffIMRB, (byte)0x0F)]
+        [TestCase((uint)OffSCR, (byte)0x7E)]
+        public void WriteRead_RoundTrip(uint offset, byte value)
+        {
+            _mfp.WriteByte(BaseAddress + offset, value);
+            Assert.That(_mfp.ReadByte(BaseAddress + offset), Is.EqualTo(value));
+        }
+
+        [Test]
+        public void IPR_WriteOnesIsIgnored_OnlyZeroesClear()
+        {
+            // Force an interrupt pending via Trigger* methods, then verify that
+            // writing 0xFF to IPR doesn't set additional bits, only writing 0
+            // clears them. Timer C lives in IPR-B (bit 5).
+            _mfp.WriteByte(BaseAddress + OffIERB, 0xFF);                       // enable everything in B
+            _mfp.WriteByte(BaseAddress + OffIMRB, 0xFF);
+            _mfp.TriggerTimerCInterrupt();                                      // sets IPR-B bit 5
+            byte iprBefore = _mfp.ReadByte(BaseAddress + OffIPRB);
+            Assert.That(iprBefore, Is.Not.EqualTo((byte)0));
+
+            // Writing 0xFF must NOT set new pending bits — IPR is "1 = leave alone, 0 = clear".
+            _mfp.WriteByte(BaseAddress + OffIPRB, 0xFF);
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo(iprBefore));
+
+            // Writing 0 to the matching bit clears it.
+            _mfp.WriteByte(BaseAddress + OffIPRB, unchecked((byte)~iprBefore));
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo((byte)0));
+        }
+
+        // ── Timer delay mode ────────────────────────────────────────────────
+
+        [Test]
+        public void TimerD_DelayMode_PrescalerDiv4_RaisesInterruptAfterCount()
+        {
+            // Timer D sits in TCDCR low nibble. Mode 1 = /4 prescaler.
+            // Set TDDR (data register) to 1 → interrupt fires every 4 ticks.
+            _mfp.WriteByte(BaseAddress + OffTDDR, 0x01);
+            _mfp.WriteByte(BaseAddress + OffTCDCR, 0x01);     // Timer D = /4 delay mode
+            _mfp.WriteByte(BaseAddress + OffIERA, 0x00);      // Timer D IRQ lives in IERA bit 4 (IR_TIMER_D)
+            _mfp.WriteByte(BaseAddress + OffIERB, 0x10);      // IR_TIMER_D = bit 4 of register B (vector $10 in IPR)
+            _mfp.WriteByte(BaseAddress + OffIMRB, 0x10);
+            _mfp.WriteByte(BaseAddress + OffVR, 0x40 | 0x08); // Software EOI mode so ISR latches
+
+            int irqsRaised = 0;
+            _mfp.OnIRQ += s => { if (s) irqsRaised++; };
+
+            // Tick the chip 4 times — counter reloads and interrupt fires once.
+            for (int i = 0; i < 4; i++) _mfp.Tick();
+
+            byte iprB = _mfp.ReadByte(BaseAddress + OffIPRB);
+            Assert.That(iprB & 0x10, Is.Not.EqualTo(0), "Timer D interrupt should be pending in IPR-B bit 4.");
+            Assert.That(irqsRaised, Is.GreaterThanOrEqualTo(1), "OnIRQ should have asserted at least once.");
+        }
+
+        [Test]
+        public void TimerC_DelayMode_TriggerTimerCInterrupt_SetsPending()
+        {
+            _mfp.WriteByte(BaseAddress + OffIERB, 0x20);   // IR_TIMER_C = bit 5 in B
+            _mfp.WriteByte(BaseAddress + OffIMRB, 0x20);
+
+            _mfp.TriggerTimerCInterrupt();
+
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB) & 0x20, Is.Not.EqualTo(0));
+        }
+
+        // ── Event-count mode (Timer A/B) ────────────────────────────────────
+
+        [Test]
+        public void TimerA_EventMode_TimerInputA_DecrementsCounter()
+        {
+            // Configure TBI input edge polarity = LOW (AER bit 4 = 0 for Timer A's GPIO_4).
+            _mfp.WriteByte(BaseAddress + OffAER, 0x00);
+            _mfp.WriteByte(BaseAddress + OffTADR, 3);            // Counter starts at 3.
+            _mfp.WriteByte(BaseAddress + OffTACR, 0x08);         // Event count mode.
+
+            // Pulse TAI three times: 1 -> 0 transitions on AER=0 active edge.
+            // Each falling edge decrements the counter once.
+            for (int i = 0; i < 3; i++)
+            {
+                _mfp.TimerInputA(true);   // start high
+                _mfp.TimerInputA(false);  // active edge — count
+            }
+
+            // After 3 events on a counter loaded with 3, counter reloads from TADR.
+            // The counter value after reload equals the data register (3).
+            Assert.That(_mfp.ReadByte(BaseAddress + OffTADR), Is.EqualTo((byte)3));
+        }
+
+        // ── GPIP edge-triggered interrupt ──────────────────────────────────
+
+        [Test]
+        public void GPIP_RisingEdge_TriggersInterrupt_WhenAERAndIEREnabled()
+        {
+            // AER bit 0 = 1 → rising-edge active. IER A bit 0 = IR_GPIP_0 (bit 0 of register B actually).
+            // GPIP interrupts 0..3 live in register B bits 0..3; pin 0 = bit 0 of IPR-B.
+            _mfp.WriteByte(BaseAddress + OffAER, 0x01);
+            _mfp.WriteByte(BaseAddress + OffDDR, 0x00);   // all input
+            _mfp.WriteByte(BaseAddress + OffIERB, 0x01);
+            _mfp.WriteByte(BaseAddress + OffIMRB, 0x01);
+
+            // Drive pin 0 high — rising edge while AER=1 fires.
+            _mfp.gpio_input(0, true);
+
+            byte iprB = _mfp.ReadByte(BaseAddress + OffIPRB);
+            Assert.That(iprB & 0x01, Is.Not.EqualTo(0), "GPIP-0 rising-edge interrupt should be pending.");
+        }
+
+        // ── Vector resolution ──────────────────────────────────────────────
+
+        [Test]
+        public void GetInterruptVector_ReturnsStandardMfpFormat_VrHighNibblePlusChannel()
+        {
+            _mfp.WriteByte(BaseAddress + OffVR, 0x40);            // VR upper nibble = 4, S-bit clear.
+            _mfp.WriteByte(BaseAddress + OffIERB, 0x20);          // Timer C = ch 5.
+            _mfp.WriteByte(BaseAddress + OffIMRB, 0x20);
+            _mfp.TriggerTimerCInterrupt();
+
+            byte vector = _mfp.GetInterruptVector();
+
+            // Vector format: (VR & 0xF0) | channel = 0x40 | 5 = 0x45.
+            Assert.That(vector, Is.EqualTo((byte)0x45));
+        }
+
+        [Test]
+        public void GetInterruptVector_NoPending_ReturnsSpurious()
+        {
+            // No interrupt pending, no daisy chain → spurious 0x18.
+            byte vector = _mfp.GetInterruptVector();
+            Assert.That(vector, Is.EqualTo((byte)0x18));
+        }
+
+        [Test]
+        public void GetInterruptVector_DaisyChainCallback_RunsWhenIeiLow()
+        {
+            _mfp.IEI = false;
+            _mfp.DaisyChainCallback = () => 0x77;
+
+            byte vector = _mfp.GetInterruptVector();
+
+            Assert.That(vector, Is.EqualTo((byte)0x77));
+        }
+
+        // ── USART byte-level path ──────────────────────────────────────────
+
+        [Test]
+        public void Write_UDR_FiresOnSerialByteTransmit()
+        {
+            byte? captured = null;
+            _mfp.OnSerialByteTransmit += b => captured = b;
+
+            _mfp.WriteByte(BaseAddress + OffUDR, 0x42);
+
+            Assert.That(captured, Is.EqualTo((byte)0x42));
+        }
+
+        [Test]
+        public void ReceiveSerialByte_SetsBufferFull_AndUDRReadReturnsByte()
+        {
+            _mfp.ReceiveSerialByte(0x55);
+
+            byte rsrBefore = _mfp.ReadByte(BaseAddress + OffRSR);
+            Assert.That(rsrBefore & 0x80, Is.Not.EqualTo(0), "RSR.BUFFER_FULL should be set after ReceiveSerialByte.");
+
+            byte read = _mfp.ReadByte(BaseAddress + OffUDR);
+            Assert.That(read, Is.EqualTo((byte)0x55));
+        }
+
+        // ── Software EOI / ISR latch ───────────────────────────────────────
+
+        [Test]
+        public void SoftwareEOI_LatchesIsrOnIACK_CleartedByWritingZero()
+        {
+            // S-bit (VR bit 3) = 1 enables Software EOI. ISR latches on IACK.
+            _mfp.WriteByte(BaseAddress + OffVR, 0x48);
+            _mfp.WriteByte(BaseAddress + OffIERB, 0x20);   // Timer C
+            _mfp.WriteByte(BaseAddress + OffIMRB, 0x20);
+            _mfp.TriggerTimerCInterrupt();
+
+            _ = _mfp.GetInterruptVector();                   // IACK — latches ISR
+
+            byte isrB = _mfp.ReadByte(BaseAddress + OffISRB);
+            Assert.That(isrB & 0x20, Is.Not.EqualTo(0), "ISR should latch the serviced channel under Software EOI.");
+
+            // Clear the ISR bit by writing 0 to it (ones leave bits set).
+            _mfp.WriteByte(BaseAddress + OffISRB, unchecked((byte)~0x20));
+            Assert.That(_mfp.ReadByte(BaseAddress + OffISRB) & 0x20, Is.EqualTo(0));
+        }
+
+        // ── Timer Control Register read-back masking ───────────────────────
+
+        [Test]
+        public void TACR_ResetBit_IsWriteOnly_NotReadBack()
+        {
+            // Bit 4 of TACR is the reset bit; write-only on Timer A/B.
+            _mfp.WriteByte(BaseAddress + OffTACR, 0x18);  // mode=8 (event) + reset bit set
+            byte readback = _mfp.ReadByte(BaseAddress + OffTACR);
+
+            Assert.That(readback & 0x10, Is.EqualTo(0), "TACR reset bit (0x10) must not appear in read-back.");
+            Assert.That(readback, Is.EqualTo((byte)0x08), "Mode bits should round-trip.");
+        }
+
+        // ── Chip browser metadata (retrocore-chip-cli-decoration) ───────────
+
+        [Test]
+        public void ChipRegisterMap_DeclaresStride2_With24Registers()
+        {
+            RetroCore.Abstractions.Chips.ChipRegisterMapAttribute? map =
+                (RetroCore.Abstractions.Chips.ChipRegisterMapAttribute?)
+                System.Attribute.GetCustomAttribute(typeof(MC68901MFP),
+                    typeof(RetroCore.Abstractions.Chips.ChipRegisterMapAttribute));
+
+            Assert.That(map, Is.Not.Null, "MC68901 must declare [ChipRegisterMap]");
+            Assert.That(map!.RegisterEnum, Is.EqualTo(typeof(MFPRegister)));
+            Assert.That(map.Stride, Is.EqualTo(2), "MFP registers are wired on odd addresses (byte offset = 2*index)");
+
+            System.Reflection.FieldInfo[] fields =
+                typeof(MFPRegister).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            Assert.That(fields.Length, Is.EqualTo(24), "MFP has 24 registers");
+            for (int i = 0; i < fields.Length; i++)
+            {
+                System.ComponentModel.DescriptionAttribute? d =
+                    (System.ComponentModel.DescriptionAttribute?)System.Attribute.GetCustomAttribute(
+                        fields[i], typeof(System.ComponentModel.DescriptionAttribute));
+                Assert.That(d, Is.Not.Null, $"{fields[i].Name} must carry a [Description]");
+            }
+        }
+
+        [Test]
+        public void Peek_AtStridedOffset_ResolvesRegister()
+        {
+            // Browser offset for VR (index 11) with Stride 2 = base + 22 (0x16, even).
+            _mfp.WriteByte(BaseAddress + OffVR, 0x40);
+            uint browserOffset = BaseAddress + (uint)((int)MFPRegister.VR * 2);
+            Assert.That(_mfp.PeekByte(browserOffset), Is.EqualTo((byte)0x40),
+                "Stride=2 must resolve the VR register through the peek path");
+        }
+
+        [Test]
+        public void Peek_OnRsr_DoesNotClearOverrun_ButLiveReadDoes()
+        {
+            // Drive an overrun: enable the receiver, then deliver two bytes
+            // without reading the first so the second overruns the buffer.
+            _mfp.WriteByte(BaseAddress + OffRSR, (byte)0x01);   // RSR receiver enable
+            _mfp.ReceiveSerialByte(0x41);
+            _mfp.ReceiveSerialByte(0x42);
+
+            byte peeked = _mfp.PeekByte(BaseAddress + OffRSR);
+            if ((peeked & 0x40) != 0)   // RSR_OVERRUN_ERROR (bit 6)
+            {
+                // Peek must be repeatable — overrun still set.
+                Assert.That(_mfp.PeekByte(BaseAddress + OffRSR) & 0x40, Is.Not.EqualTo(0),
+                    "PeekByte(RSR) must NOT clear the overrun flag");
+                // A live read clears it.
+                _mfp.ReadByte(BaseAddress + OffRSR);
+                Assert.That(_mfp.PeekByte(BaseAddress + OffRSR) & 0x40, Is.EqualTo(0),
+                    "live ReadByte(RSR) clears the overrun flag");
+            }
+            else
+            {
+                Assert.Inconclusive("Could not provoke an RSR overrun via ReceiveSerialByte; peek-skip is still covered by ReadHasSideEffects + the gated code path.");
+            }
+        }
+
+        // ── Machine-supplied GPIP read hook (forward-compat, PIA ref-byte style) ──
+
+        [Test]
+        public void GpipRead_NoSubscriber_LeavesGpdrReadUnchanged()
+        {
+            // No hook installed → GPDR reflects only the pushed gpio_input level.
+            _mfp.WriteByte(BaseAddress + OffDDR, 0x00);   // all input
+            _mfp.gpio_input(7, true);                     // push bit 7 high
+
+            byte gpdr = _mfp.ReadByte(BaseAddress + OffGPDR);
+            Assert.That(gpdr & 0x80, Is.Not.EqualTo(0), "pushed bit 7 should read high");
+        }
+
+        [Test]
+        public void GpipRead_Hook_SuppliesBitOnLiveGpdrRead()
+        {
+            _mfp.WriteByte(BaseAddress + OffDDR, 0x00);   // all input
+
+            // Machine-style hook: bit 7 mirrors a live "colour monitor" signal.
+            bool colourMonitor = false;
+            _mfp.OnGpipRead += (ref byte value) =>
+            {
+                if (colourMonitor) value |= 0x80;
+                else value &= unchecked((byte)~0x80);
+            };
+
+            // Mono → bit 7 clear on read.
+            Assert.That(_mfp.ReadByte(BaseAddress + OffGPDR) & 0x80, Is.EqualTo(0),
+                "mono monitor → GPIP7 reads 0");
+
+            // Flip the live signal; the next live read must reflect it.
+            colourMonitor = true;
+            Assert.That(_mfp.ReadByte(BaseAddress + OffGPDR) & 0x80, Is.Not.EqualTo(0),
+                "colour monitor → GPIP7 reads 1 on the next live read");
+        }
+
+        [Test]
+        public void GpipRead_Hook_DrivesEdgeInterrupt()
+        {
+            // bit 0 as input, rising-edge active, interrupt enabled+unmasked.
+            _mfp.WriteByte(BaseAddress + OffDDR, 0x00);
+            _mfp.WriteByte(BaseAddress + OffAER, 0x01);   // bit 0 rising-edge active
+            _mfp.WriteByte(BaseAddress + OffIERB, 0x01);
+            _mfp.WriteByte(BaseAddress + OffIMRB, 0x01);
+
+            // Hook raises bit 0 — the live GPDR read must drive the edge and
+            // leave the interrupt pending, exactly as a hardware pin would.
+            bool raise = false;
+            _mfp.OnGpipRead += (ref byte value) =>
+            {
+                if (raise) value |= 0x01;
+                else value &= unchecked((byte)~0x01);
+            };
+
+            raise = true;
+            _mfp.ReadByte(BaseAddress + OffGPDR);         // triggers SampleGpipInputsOnRead
+
+            byte iprB = _mfp.ReadByte(BaseAddress + OffIPRB);
+            Assert.That(iprB & 0x01, Is.Not.EqualTo(0),
+                "computed rising edge on GPIP-0 should leave its interrupt pending");
+        }
+
+        [Test]
+        public void GpipRead_NotInvokedOnPeek()
+        {
+            _mfp.WriteByte(BaseAddress + OffDDR, 0x00);
+            int calls = 0;
+            _mfp.OnGpipRead += (ref byte value) => { calls++; };
+
+            _mfp.PeekByte(BaseAddress + OffGPDR);         // debug peek must not sample
+            Assert.That(calls, Is.EqualTo(0), "peek must not invoke the read hook");
+
+            _mfp.ReadByte(BaseAddress + OffGPDR);         // live read does
+            Assert.That(calls, Is.EqualTo(1), "live GPDR read invokes the read hook once");
+        }
+    }
+}

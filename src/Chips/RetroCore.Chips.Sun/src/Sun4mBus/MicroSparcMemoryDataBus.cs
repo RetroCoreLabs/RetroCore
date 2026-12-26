@@ -1,0 +1,156 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+
+namespace RetroCore.Chips.Sun.Sun4mBus
+{
+    /// <summary>
+    /// The 64-bit memory data bus of the microSPARC: what each byte lane last carried, when that is known.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Why it exists</b></para>
+    /// TMS390S10 section 7.0.2.2 says a read from an empty bank completes with an unknown result.
+    /// No DRAM drives the data lines on such a read, so this model returns what the lines last
+    /// carried. That choice was made by Ronny on 2026-10-29. It rests on reading the boot PROM: its
+    /// sizing code (lx.bin 0x70007A54) stores 0 into the bank just before it reads the bank back,
+    /// which only makes sense if that 0 is what an empty bank returns. The manual does not say so.
+    /// <para><b>Who drives it</b></para>
+    /// Every memory operation of Table 7.1 goes through <see cref="MicroSparcMemorySystem"/>, which
+    /// drives the lanes it moves: an 8-byte read or a cache fill drives all eight, a word write or a
+    /// read-modify-write drives the four lanes of its word. The table does not say what the other
+    /// word of the bus carries during a word operation, so those four lanes become unknown.
+    /// <para><b>Unknown lanes</b></para>
+    /// A lane is unknown at reset and after any operation that may have driven it with a value this
+    /// model does not have. Reading an unknown lane throws: the model never makes up a value.
+    /// <para><b>Lanes</b></para>
+    /// Table 13: PA bit 2 picks the upper or lower word of the 64-bit bus, so a lane is PA bits 2:0.
+    /// </remarks>
+    public sealed class MicroSparcMemoryDataBus
+    {
+        private readonly byte[] _lanes = new byte[LaneCount];
+
+        // Bit n set: lane n is known.
+        private byte _known;
+
+        private const int LaneCount = 8;
+        private const byte AllLanes = 0xFF;
+
+        /// <summary>
+        /// Creates the bus with every lane unknown.
+        /// </summary>
+        public MicroSparcMemoryDataBus()
+        {
+            Reset();
+        }
+
+        /// <summary>
+        /// Makes every lane unknown.
+        /// </summary>
+        public void Reset()
+        {
+            for (int i = 0; i < LaneCount; i++)
+            {
+                _lanes[i] = 0;
+            }
+            _known = 0;
+        }
+
+        /// <summary>
+        /// Records a byte carried on its lane.
+        /// </summary>
+        /// <param name="physicalAddress">
+        /// The address of the byte; bits 2:0 pick the lane.
+        /// </param>
+        /// <param name="value">
+        /// The byte on the lane.
+        /// </param>
+        public void Drive(uint physicalAddress, byte value)
+        {
+            int lane = (int)(physicalAddress & (LaneCount - 1));
+            _lanes[lane] = value;
+            _known |= (byte)(1 << lane);
+        }
+
+        /// <summary>
+        /// Records the eight bytes of one doubleword carried on all eight lanes.
+        /// </summary>
+        /// <param name="bytes">
+        /// The eight bytes, lane 0 (PA bits 2:0 = 0) first.
+        /// </param>
+        /// <remarks>
+        /// The same as eight calls of <see cref="Drive"/>, one per lane, for an 8-byte read or a
+        /// cache fill doubleword.
+        /// </remarks>
+        public void DriveDoubleword(ReadOnlySpan<byte> bytes)
+        {
+            bytes.Slice(0, LaneCount).CopyTo(_lanes);
+            _known = AllLanes;
+        }
+
+        /// <summary>
+        /// Makes the four lanes of the other word of the bus unknown.
+        /// </summary>
+        /// <param name="physicalAddress">
+        /// An address in the word the operation moves; bit 2 picks it.
+        /// </param>
+        /// <remarks>
+        /// For a word operation of Table 7.1, which says nothing about the other half of the bus.
+        /// </remarks>
+        public void ForgetOtherWord(uint physicalAddress)
+        {
+            // The four lanes of the other word: lanes 4-7 for a word at PA bit 2 = 0, lanes 0-3 otherwise.
+            int other = (int)(~physicalAddress & 4u);
+            _known &= (byte)~(0x0F << other);
+        }
+
+        /// <summary>
+        /// Gives the byte a lane holds, when it is known.
+        /// </summary>
+        /// <param name="physicalAddress">
+        /// The address read; bits 2:0 pick the lane.
+        /// </param>
+        /// <param name="value">
+        /// The byte on the lane, or 0 when it is not known.
+        /// </param>
+        /// <returns>
+        /// True when the lane is known.
+        /// </returns>
+        public bool TryReadHeld(uint physicalAddress, out byte value)
+        {
+            int lane = (int)(physicalAddress & (LaneCount - 1));
+            value = _lanes[lane];
+            return (_known & (1 << lane)) != 0;
+        }
+
+        /// <summary>
+        /// Returns the byte still held on a lane.
+        /// </summary>
+        /// <param name="physicalAddress">
+        /// The address read; bits 2:0 pick the lane.
+        /// </param>
+        /// <param name="who">
+        /// The bank name for the error text.
+        /// </param>
+        /// <returns>
+        /// The byte last carried on the lane.
+        /// </returns>
+        /// <exception cref="NotSupportedException">
+        /// The lane is unknown.
+        /// </exception>
+        public byte ReadHeld(uint physicalAddress, string who)
+        {
+            if (!TryReadHeld(physicalAddress, out byte value))
+            {
+                throw new NotSupportedException(
+                    $"{who}: read from empty DRAM bank at PA 0x{physicalAddress:X8}, and what this byte lane of the memory data bus last carried is not known. " +
+                    "TMS390S10 section 7.0.2.2: the result of an empty-bank read is unknown; this model returns the held lane only when it knows it.");
+            }
+            return value;
+        }
+    }
+}

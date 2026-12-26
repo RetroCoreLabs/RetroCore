@@ -1,0 +1,428 @@
+Test run for E:\Dev\Repos\Ronny\RetroCore\src\Machines\Atari\RetroCore.Machines.AtariST\tests\bin\Release\net9.0\RetroCore.Machines.AtariST.Tests.dll (.NETCoreApp,Version=v9.0)
+A total of 1 test files matched the specified pattern.
+[ADDR-SET] dma=0x000004 (mid=0x00 low=0x04) mode=0x0080 sc=0
+[ADDR-SET] dma=0x001004 (mid=0x10 low=0x04) mode=0x0080 sc=0
+[ADDR-SET] dma=0x001004 (mid=0x10 low=0x04) mode=0x0080 sc=0
+[ADDR-SET] dma=0x001004 (mid=0x10 low=0x04) mode=0x0080 sc=0
+[ADDR-SET] dma=0x001004 (mid=0x10 low=0x04) mode=0x0080 sc=0
+[ADDR-SET] dma=0x001004 (mid=0x10 low=0x04) mode=0x0080 sc=0
+[ADDR-SET] dma=0x001004 (mid=0x10 low=0x04) mode=0x0080 sc=0
+[ADDR-SET] dma=0x001004 (mid=0x10 low=0x04) mode=0x0080 sc=0
+[ADDR-SET] dma=0x001004 (mid=0x10 low=0x04) mode=0x0080 sc=0
+[ADDR-SET] dma=0x001004 (mid=0x10 low=0x04) mode=0x0080 sc=0
+[ADDR-SET] dma=0x001004 (mid=0x10 low=0x04) mode=0x0080 sc=0
+[ADDR-SET] dma=0x001004 (mid=0x10 low=0x04) mode=0x0080 sc=0
+[ADDR-SET] dma=0x001004 (mid=0x10 low=0x04) mode=0x0080 sc=0
+[ADDR-SET] dma=0x001004 (mid=0x10 low=0x04) mode=0x0080 sc=0
+[ADDR-SET] dma=0x001004 (mid=0x10 low=0x04) mode=0x0080 sc=0
+[ADDR-SET] dma=0x001004 (mid=0x10 low=0x04) mode=0x0080 sc=0
+[ADDR-SET] dma=0x001004 (mid=0x10 low=0x04) mode=0x0084 sc=0
+[STX-READ] track=0 side=0 TR=0 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[DMA-XFER] start=0x001004 sc=1 mode=0x0080
+[ADDR-SET] dma=0x001204 (mid=0x12 low=0x04) mode=0x0084 sc=0
+[STX-READ] track=0 side=0 TR=0 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[DMA-XFER] start=0x001004 sc=1 mode=0x0080
+[ADDR-SET] dma=0x001204 (mid=0x12 low=0x04) mode=0x0084 sc=0
+[STX-READ] track=0 side=0 TR=0 SR=2 multi=0 -> id=2 size=512 fuzzy=0 crc=0
+[DMA-XFER] start=0x001204 sc=1 mode=0x0080
+[ADDR-SET] dma=0x001404 (mid=0x14 low=0x04) mode=0x0084 sc=0
+[STX-READ] track=0 side=0 TR=0 SR=3 multi=0 -> id=3 size=512 fuzzy=0 crc=0
+[DMA-XFER] start=0x001404 sc=1 mode=0x0080
+[ADDR-SET] dma=0x001604 (mid=0x16 low=0x04) mode=0x0084 sc=0
+[STX-READ] track=0 side=0 TR=0 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[DMA-XFER] start=0x001604 sc=1 mode=0x0080
+[ADDR-SET] dma=0x001804 (mid=0x18 low=0x04) mode=0x0084 sc=0
+[STX-READ] track=0 side=0 TR=0 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[DMA-XFER] start=0x001804 sc=1 mode=0x0080
+[ADDR-SET] dma=0x001A04 (mid=0x1A low=0x04) mode=0x0084 sc=0
+[STX-READ] track=0 side=0 TR=0 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[DMA-XFER] start=0x001A04 sc=1 mode=0x0080
+[ADDR-SET] dma=0x001CCC (mid=0x1C low=0xCC) mode=0x0084 sc=0
+[STX-READ] track=0 side=0 TR=0 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[STX-READ] track=0 side=0 TR=0 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[STX-READ] track=0 side=0 TR=0 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=0 side=0 TR=0 SR=9 multi=0 -> id=9 size=512 fuzzy=0 crc=0
+[STX-READ] track=0 side=0 TR=0 SR=10 multi=0 -> id=10 size=512 fuzzy=0 crc=0
+[STX-READ] track=1 side=0 TR=1 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[STX-READ] track=1 side=0 TR=1 SR=2 multi=0 -> id=2 size=512 fuzzy=0 crc=0
+[STX-READ] track=1 side=0 TR=1 SR=3 multi=0 -> id=3 size=512 fuzzy=0 crc=0
+[STX-READ] track=1 side=0 TR=1 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[STX-READ] track=0 side=0 TR=0 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[DMA-XFER] start=0x001004 sc=1 mode=0x0080
+[ADDR-SET] dma=0x001204 (mid=0x12 low=0x04) mode=0x0084 sc=0
+[STX-READ] track=0 side=0 TR=0 SR=2 multi=0 -> id=2 size=512 fuzzy=0 crc=0
+[DMA-XFER] start=0x001204 sc=1 mode=0x0080
+[ADDR-SET] dma=0x001404 (mid=0x14 low=0x04) mode=0x0084 sc=0
+[STX-READ] track=0 side=0 TR=0 SR=3 multi=0 -> id=3 size=512 fuzzy=0 crc=0
+[DMA-XFER] start=0x001404 sc=1 mode=0x0080
+[ADDR-SET] dma=0x001604 (mid=0x16 low=0x04) mode=0x0084 sc=0
+[STX-READ] track=0 side=0 TR=0 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[DMA-XFER] start=0x001604 sc=1 mode=0x0080
+[ADDR-SET] dma=0x001804 (mid=0x18 low=0x04) mode=0x0084 sc=0
+[STX-READ] track=0 side=0 TR=0 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[DMA-XFER] start=0x001804 sc=1 mode=0x0080
+[ADDR-SET] dma=0x001A04 (mid=0x1A low=0x04) mode=0x0084 sc=0
+[STX-READ] track=0 side=0 TR=0 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[DMA-XFER] start=0x001A04 sc=1 mode=0x0080
+[ADDR-SET] dma=0x001CCC (mid=0x1C low=0xCC) mode=0x0084 sc=0
+[STX-READ] track=0 side=0 TR=0 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=1 side=0 TR=1 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[STX-READ] track=1 side=0 TR=1 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=0 side=0 TR=0 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=54 side=0 TR=54 SR=9 multi=0 -> id=9 size=512 fuzzy=0 crc=0
+[STX-READ] track=0 side=0 TR=0 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[STX-READ] track=0 side=0 TR=0 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[STX-READ] track=54 side=0 TR=54 SR=10 multi=0 -> id=10 size=512 fuzzy=0 crc=0
+[STX-READ] track=55 side=0 TR=55 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[STX-READ] track=55 side=0 TR=55 SR=2 multi=0 -> id=2 size=512 fuzzy=0 crc=0
+[STX-READ] track=55 side=0 TR=55 SR=3 multi=0 -> id=3 size=512 fuzzy=0 crc=0
+[STX-READ] track=55 side=0 TR=55 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[STX-READ] track=55 side=0 TR=55 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[STX-READ] track=55 side=0 TR=55 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=55 side=0 TR=55 SR=7 multi=0 -> id=7 size=512 fuzzy=0 crc=0
+[STX-READ] track=55 side=0 TR=55 SR=8 multi=0 -> id=8 size=512 fuzzy=0 crc=0
+[STX-READ] track=55 side=0 TR=55 SR=9 multi=0 -> id=9 size=512 fuzzy=0 crc=0
+[STX-READ] track=55 side=0 TR=55 SR=10 multi=0 -> id=10 size=512 fuzzy=0 crc=0
+[STX-READ] track=56 side=0 TR=56 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[STX-READ] track=56 side=0 TR=56 SR=2 multi=0 -> id=2 size=512 fuzzy=0 crc=0
+[STX-READ] track=56 side=0 TR=56 SR=3 multi=0 -> id=3 size=512 fuzzy=0 crc=0
+[STX-READ] track=56 side=0 TR=56 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[STX-READ] track=56 side=0 TR=56 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[STX-READ] track=56 side=0 TR=56 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=56 side=0 TR=56 SR=7 multi=0 -> id=7 size=512 fuzzy=0 crc=0
+[STX-READ] track=56 side=0 TR=56 SR=8 multi=0 -> id=8 size=512 fuzzy=0 crc=0
+[STX-READ] track=56 side=0 TR=56 SR=9 multi=0 -> id=9 size=512 fuzzy=0 crc=0
+[STX-READ] track=56 side=0 TR=56 SR=10 multi=0 -> id=10 size=512 fuzzy=0 crc=0
+[STX-READ] track=57 side=0 TR=57 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[STX-READ] track=57 side=0 TR=57 SR=2 multi=0 -> id=2 size=512 fuzzy=0 crc=0
+[STX-READ] track=57 side=0 TR=57 SR=3 multi=0 -> id=3 size=512 fuzzy=0 crc=0
+[STX-READ] track=57 side=0 TR=57 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[STX-READ] track=57 side=0 TR=57 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[STX-READ] track=57 side=0 TR=57 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=57 side=0 TR=57 SR=7 multi=0 -> id=7 size=512 fuzzy=0 crc=0
+[STX-READ] track=57 side=0 TR=57 SR=8 multi=0 -> id=8 size=512 fuzzy=0 crc=0
+[STX-READ] track=57 side=0 TR=57 SR=9 multi=0 -> id=9 size=512 fuzzy=0 crc=0
+[STX-READ] track=57 side=0 TR=57 SR=10 multi=0 -> id=10 size=512 fuzzy=0 crc=0
+[STX-READ] track=58 side=0 TR=58 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[STX-READ] track=58 side=0 TR=58 SR=2 multi=0 -> id=2 size=512 fuzzy=0 crc=0
+[STX-READ] track=58 side=0 TR=58 SR=3 multi=0 -> id=3 size=512 fuzzy=0 crc=0
+[STX-READ] track=58 side=0 TR=58 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[STX-READ] track=58 side=0 TR=58 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[STX-READ] track=58 side=0 TR=58 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=58 side=0 TR=58 SR=7 multi=0 -> id=7 size=512 fuzzy=0 crc=0
+[STX-READ] track=58 side=0 TR=58 SR=8 multi=0 -> id=8 size=512 fuzzy=0 crc=0
+[STX-READ] track=58 side=0 TR=58 SR=9 multi=0 -> id=9 size=512 fuzzy=0 crc=0
+[STX-READ] track=58 side=0 TR=58 SR=10 multi=0 -> id=10 size=512 fuzzy=0 crc=0
+[STX-READ] track=59 side=0 TR=59 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[STX-READ] track=59 side=0 TR=59 SR=2 multi=0 -> id=2 size=512 fuzzy=0 crc=0
+[STX-READ] track=59 side=0 TR=59 SR=3 multi=0 -> id=3 size=512 fuzzy=0 crc=0
+[STX-READ] track=59 side=0 TR=59 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[STX-READ] track=59 side=0 TR=59 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[STX-READ] track=59 side=0 TR=59 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=59 side=0 TR=59 SR=7 multi=0 -> id=7 size=512 fuzzy=0 crc=0
+[STX-READ] track=59 side=0 TR=59 SR=8 multi=0 -> id=8 size=512 fuzzy=0 crc=0
+[STX-READ] track=59 side=0 TR=59 SR=9 multi=0 -> id=9 size=512 fuzzy=0 crc=0
+[STX-READ] track=59 side=0 TR=59 SR=10 multi=0 -> id=10 size=512 fuzzy=0 crc=0
+[STX-READ] track=60 side=0 TR=60 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[STX-READ] track=60 side=0 TR=60 SR=2 multi=0 -> id=2 size=512 fuzzy=0 crc=0
+[STX-READ] track=60 side=0 TR=60 SR=3 multi=0 -> id=3 size=512 fuzzy=0 crc=0
+[STX-READ] track=60 side=0 TR=60 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[STX-READ] track=60 side=0 TR=60 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[STX-READ] track=60 side=0 TR=60 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=60 side=0 TR=60 SR=7 multi=0 -> id=7 size=512 fuzzy=0 crc=0
+[STX-READ] track=60 side=0 TR=60 SR=8 multi=0 -> id=8 size=512 fuzzy=0 crc=0
+[STX-READ] track=60 side=0 TR=60 SR=9 multi=0 -> id=9 size=512 fuzzy=0 crc=0
+[STX-READ] track=60 side=0 TR=60 SR=10 multi=0 -> id=10 size=512 fuzzy=0 crc=0
+[STX-READ] track=61 side=0 TR=61 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[STX-READ] track=61 side=0 TR=61 SR=2 multi=0 -> id=2 size=512 fuzzy=0 crc=0
+[STX-READ] track=61 side=0 TR=61 SR=3 multi=0 -> id=3 size=512 fuzzy=0 crc=0
+[STX-READ] track=61 side=0 TR=61 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[STX-READ] track=61 side=0 TR=61 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[STX-READ] track=61 side=0 TR=61 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=61 side=0 TR=61 SR=7 multi=0 -> id=7 size=512 fuzzy=0 crc=0
+[STX-READ] track=61 side=0 TR=61 SR=8 multi=0 -> id=8 size=512 fuzzy=0 crc=0
+[STX-READ] track=61 side=0 TR=61 SR=9 multi=0 -> id=9 size=512 fuzzy=0 crc=0
+[STX-READ] track=61 side=0 TR=61 SR=10 multi=0 -> id=10 size=512 fuzzy=0 crc=0
+[STX-READ] track=62 side=0 TR=62 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[STX-READ] track=62 side=0 TR=62 SR=2 multi=0 -> id=2 size=512 fuzzy=0 crc=0
+[STX-READ] track=62 side=0 TR=62 SR=3 multi=0 -> id=3 size=512 fuzzy=0 crc=0
+[STX-READ] track=62 side=0 TR=62 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[STX-READ] track=62 side=0 TR=62 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[STX-READ] track=62 side=0 TR=62 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=62 side=0 TR=62 SR=7 multi=0 -> id=7 size=512 fuzzy=0 crc=0
+[STX-READ] track=62 side=0 TR=62 SR=8 multi=0 -> id=8 size=512 fuzzy=0 crc=0
+[STX-READ] track=62 side=0 TR=62 SR=9 multi=0 -> id=9 size=512 fuzzy=0 crc=0
+[STX-READ] track=62 side=0 TR=62 SR=10 multi=0 -> id=10 size=512 fuzzy=0 crc=0
+[STX-READ] track=63 side=0 TR=63 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[STX-READ] track=63 side=0 TR=63 SR=2 multi=0 -> id=2 size=512 fuzzy=0 crc=0
+[STX-READ] track=63 side=0 TR=63 SR=3 multi=0 -> id=3 size=512 fuzzy=0 crc=0
+[STX-READ] track=63 side=0 TR=63 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[STX-READ] track=63 side=0 TR=63 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[STX-READ] track=63 side=0 TR=63 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=63 side=0 TR=63 SR=7 multi=0 -> id=7 size=512 fuzzy=0 crc=0
+[STX-READ] track=63 side=0 TR=63 SR=8 multi=0 -> id=8 size=512 fuzzy=0 crc=0
+[STX-READ] track=63 side=0 TR=63 SR=9 multi=0 -> id=9 size=512 fuzzy=0 crc=0
+[STX-READ] track=63 side=0 TR=63 SR=10 multi=0 -> id=10 size=512 fuzzy=0 crc=0
+[STX-READ] track=64 side=0 TR=64 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[STX-READ] track=64 side=0 TR=64 SR=2 multi=0 -> id=2 size=512 fuzzy=0 crc=0
+[STX-READ] track=64 side=0 TR=64 SR=3 multi=0 -> id=3 size=512 fuzzy=0 crc=0
+[STX-READ] track=64 side=0 TR=64 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[STX-READ] track=64 side=0 TR=64 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[STX-READ] track=64 side=0 TR=64 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=64 side=0 TR=64 SR=7 multi=0 -> id=7 size=512 fuzzy=0 crc=0
+[STX-READ] track=64 side=0 TR=64 SR=8 multi=0 -> id=8 size=512 fuzzy=0 crc=0
+[STX-READ] track=64 side=0 TR=64 SR=9 multi=0 -> id=9 size=512 fuzzy=0 crc=0
+[STX-READ] track=64 side=0 TR=64 SR=10 multi=0 -> id=10 size=512 fuzzy=0 crc=0
+[STX-READ] track=65 side=0 TR=65 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[STX-READ] track=65 side=0 TR=65 SR=2 multi=0 -> id=2 size=512 fuzzy=0 crc=0
+[STX-READ] track=65 side=0 TR=65 SR=3 multi=0 -> id=3 size=512 fuzzy=0 crc=0
+[STX-READ] track=65 side=0 TR=65 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[STX-READ] track=65 side=0 TR=65 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[STX-READ] track=65 side=0 TR=65 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=65 side=0 TR=65 SR=7 multi=0 -> id=7 size=512 fuzzy=0 crc=0
+[STX-READ] track=65 side=0 TR=65 SR=8 multi=0 -> id=8 size=512 fuzzy=0 crc=0
+[STX-READ] track=65 side=0 TR=65 SR=9 multi=0 -> id=9 size=512 fuzzy=0 crc=0
+[STX-READ] track=65 side=0 TR=65 SR=10 multi=0 -> id=10 size=512 fuzzy=0 crc=0
+[STX-READ] track=66 side=0 TR=66 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[STX-READ] track=66 side=0 TR=66 SR=2 multi=0 -> id=2 size=512 fuzzy=0 crc=0
+[STX-READ] track=66 side=0 TR=66 SR=3 multi=0 -> id=3 size=512 fuzzy=0 crc=0
+[STX-READ] track=66 side=0 TR=66 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[STX-READ] track=66 side=0 TR=66 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[STX-READ] track=66 side=0 TR=66 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=66 side=0 TR=66 SR=7 multi=0 -> id=7 size=512 fuzzy=0 crc=0
+[STX-READ] track=66 side=0 TR=66 SR=8 multi=0 -> id=8 size=512 fuzzy=0 crc=0
+[STX-READ] track=66 side=0 TR=66 SR=9 multi=0 -> id=9 size=512 fuzzy=0 crc=0
+[STX-READ] track=66 side=0 TR=66 SR=10 multi=0 -> id=10 size=512 fuzzy=0 crc=0
+[STX-READ] track=67 side=0 TR=67 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[STX-READ] track=67 side=0 TR=67 SR=2 multi=0 -> id=2 size=512 fuzzy=0 crc=0
+[STX-READ] track=67 side=0 TR=67 SR=3 multi=0 -> id=3 size=512 fuzzy=0 crc=0
+[STX-READ] track=67 side=0 TR=67 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[STX-READ] track=67 side=0 TR=67 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[STX-READ] track=67 side=0 TR=67 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=67 side=0 TR=67 SR=7 multi=0 -> id=7 size=512 fuzzy=0 crc=0
+[STX-READ] track=67 side=0 TR=67 SR=8 multi=0 -> id=8 size=512 fuzzy=0 crc=0
+[STX-READ] track=67 side=0 TR=67 SR=9 multi=0 -> id=9 size=512 fuzzy=0 crc=0
+[STX-READ] track=67 side=0 TR=67 SR=10 multi=0 -> id=10 size=512 fuzzy=0 crc=0
+[STX-READ] track=68 side=0 TR=68 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[STX-READ] track=68 side=0 TR=68 SR=2 multi=0 -> id=2 size=512 fuzzy=0 crc=0
+[STX-READ] track=68 side=0 TR=68 SR=3 multi=0 -> id=3 size=512 fuzzy=0 crc=0
+[STX-READ] track=68 side=0 TR=68 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[STX-READ] track=68 side=0 TR=68 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[STX-READ] track=68 side=0 TR=68 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=68 side=0 TR=68 SR=7 multi=0 -> id=7 size=512 fuzzy=0 crc=0
+[STX-READ] track=68 side=0 TR=68 SR=8 multi=0 -> id=8 size=512 fuzzy=0 crc=0
+[STX-READ] track=68 side=0 TR=68 SR=9 multi=0 -> id=9 size=512 fuzzy=0 crc=0
+[STX-READ] track=68 side=0 TR=68 SR=10 multi=0 -> id=10 size=512 fuzzy=0 crc=0
+[STX-READ] track=69 side=0 TR=69 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[STX-READ] track=69 side=0 TR=69 SR=2 multi=0 -> id=2 size=512 fuzzy=0 crc=0
+[STX-READ] track=69 side=0 TR=69 SR=3 multi=0 -> id=3 size=512 fuzzy=0 crc=0
+[STX-READ] track=69 side=0 TR=69 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[STX-READ] track=69 side=0 TR=69 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[STX-READ] track=69 side=0 TR=69 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=69 side=0 TR=69 SR=7 multi=0 -> id=7 size=512 fuzzy=0 crc=0
+[STX-READ] track=69 side=0 TR=69 SR=8 multi=0 -> id=8 size=512 fuzzy=0 crc=0
+[STX-READ] track=69 side=0 TR=69 SR=9 multi=0 -> id=9 size=512 fuzzy=0 crc=0
+[STX-READ] track=69 side=0 TR=69 SR=10 multi=0 -> id=10 size=512 fuzzy=0 crc=0
+[STX-READ] track=70 side=0 TR=70 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[STX-READ] track=70 side=0 TR=70 SR=2 multi=0 -> id=2 size=512 fuzzy=0 crc=0
+[STX-READ] track=70 side=0 TR=70 SR=3 multi=0 -> id=3 size=512 fuzzy=0 crc=0
+[STX-READ] track=70 side=0 TR=70 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[STX-READ] track=70 side=0 TR=70 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[STX-READ] track=70 side=0 TR=70 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=70 side=0 TR=70 SR=7 multi=0 -> id=7 size=512 fuzzy=0 crc=0
+[STX-READ] track=70 side=0 TR=70 SR=8 multi=0 -> id=8 size=512 fuzzy=0 crc=0
+[STX-READ] track=70 side=0 TR=70 SR=9 multi=0 -> id=9 size=512 fuzzy=0 crc=0
+[STX-READ] track=70 side=0 TR=70 SR=10 multi=0 -> id=10 size=512 fuzzy=0 crc=0
+[STX-READ] track=71 side=0 TR=71 SR=1 multi=0 -> id=1 size=512 fuzzy=0 crc=0
+[STX-READ] track=71 side=0 TR=71 SR=2 multi=0 -> id=2 size=512 fuzzy=0 crc=0
+[STX-READ] track=71 side=0 TR=71 SR=3 multi=0 -> id=3 size=512 fuzzy=0 crc=0
+[STX-READ] track=71 side=0 TR=71 SR=4 multi=0 -> id=4 size=512 fuzzy=0 crc=0
+[STX-READ] track=71 side=0 TR=71 SR=5 multi=0 -> id=5 size=512 fuzzy=0 crc=0
+[STX-READ] track=71 side=0 TR=71 SR=6 multi=0 -> id=6 size=512 fuzzy=0 crc=0
+[STX-READ] track=71 side=0 TR=71 SR=7 multi=0 -> id=7 size=512 fuzzy=0 crc=0
+[STX-READ] track=71 side=0 TR=71 SR=8 multi=0 -> id=8 size=512 fuzzy=0 crc=0
+[STX-READ] track=71 side=0 TR=71 SR=9 multi=0 -> id=9 size=512 fuzzy=0 crc=0
+[STX-READ] track=71 side=0 TR=71 SR=10 multi=0 -> id=10 size=512 fuzzy=0 crc=0
+[DMA-XFER] start=0x00AA16 sc=1 mode=0x0080
+[ADDR-SET] dma=0x00ACCC (mid=0xAC low=0xCC) mode=0x0084 sc=0
+[DMA-XFER] start=0x00AE16 sc=1 mode=0x0080
+[ADDR-SET] dma=0x00B0B8 (mid=0xB0 low=0xB8) mode=0x0084 sc=0
+[DMA-XFER] start=0x0084C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0086C4 (mid=0x86 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0086C4 sc=1 mode=0x0080
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008800 val=0x04 cpuPC=0xE0589E dmaAddr=0x008800 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008801 val=0xC0 cpuPC=0xE0589E dmaAddr=0x008801 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008802 val=0x28 cpuPC=0xE0589E dmaAddr=0x008802 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008803 val=0x23 cpuPC=0xE0589E dmaAddr=0x008803 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008804 val=0x5F cpuPC=0xE0589E dmaAddr=0x008804 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008805 val=0x1E cpuPC=0xE0589E dmaAddr=0x008805 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008806 val=0x3A cpuPC=0xE0589E dmaAddr=0x008806 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008807 val=0x60 cpuPC=0xE0589E dmaAddr=0x008807 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008808 val=0xD2 cpuPC=0xE0589E dmaAddr=0x008808 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008809 val=0x8D cpuPC=0xE0589E dmaAddr=0x008809 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00880A val=0x09 cpuPC=0xE0589E dmaAddr=0x00880A sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00880B val=0x0C cpuPC=0xE0589E dmaAddr=0x00880B sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00880C val=0x32 cpuPC=0xE0589E dmaAddr=0x00880C sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00880D val=0x81 cpuPC=0xE0589E dmaAddr=0x00880D sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00880E val=0x61 cpuPC=0xE0589E dmaAddr=0x00880E sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00880F val=0x3B cpuPC=0xE0589E dmaAddr=0x00880F sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008810 val=0x02 cpuPC=0xE0589E dmaAddr=0x008810 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008811 val=0x62 cpuPC=0xE0589E dmaAddr=0x008811 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008812 val=0x12 cpuPC=0xE0589E dmaAddr=0x008812 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008813 val=0x05 cpuPC=0xE0589E dmaAddr=0x008813 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008814 val=0x28 cpuPC=0xE0589E dmaAddr=0x008814 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008815 val=0xB0 cpuPC=0xE0589E dmaAddr=0x008815 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008816 val=0x08 cpuPC=0xE0589E dmaAddr=0x008816 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008817 val=0x02 cpuPC=0xE0589E dmaAddr=0x008817 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008818 val=0x0A cpuPC=0xE0589E dmaAddr=0x008818 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008819 val=0xB6 cpuPC=0xE0589E dmaAddr=0x008819 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00881A val=0x68 cpuPC=0xE0589E dmaAddr=0x00881A sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00881B val=0x40 cpuPC=0xE0589E dmaAddr=0x00881B sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00881C val=0x42 cpuPC=0xE0589E dmaAddr=0x00881C sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00881D val=0x85 cpuPC=0xE0589E dmaAddr=0x00881D sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00881E val=0x19 cpuPC=0xE0589E dmaAddr=0x00881E sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00881F val=0xD2 cpuPC=0xE0589E dmaAddr=0x00881F sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008820 val=0x98 cpuPC=0xE0589E dmaAddr=0x008820 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008821 val=0xE4 cpuPC=0xE0589E dmaAddr=0x008821 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008822 val=0x20 cpuPC=0xE0589E dmaAddr=0x008822 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008823 val=0x15 cpuPC=0xE0589E dmaAddr=0x008823 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008824 val=0xC4 cpuPC=0xE0589E dmaAddr=0x008824 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008825 val=0x38 cpuPC=0xE0589E dmaAddr=0x008825 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008826 val=0xC8 cpuPC=0xE0589E dmaAddr=0x008826 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008827 val=0x03 cpuPC=0xE0589E dmaAddr=0x008827 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008828 val=0x26 cpuPC=0xE0589E dmaAddr=0x008828 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008829 val=0x45 cpuPC=0xE0589E dmaAddr=0x008829 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00882A val=0x80 cpuPC=0xE0589E dmaAddr=0x00882A sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00882B val=0x02 cpuPC=0xE0589E dmaAddr=0x00882B sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00882C val=0x48 cpuPC=0xE0589E dmaAddr=0x00882C sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00882D val=0x07 cpuPC=0xE0589E dmaAddr=0x00882D sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00882E val=0x0E cpuPC=0xE0589E dmaAddr=0x00882E sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00882F val=0x62 cpuPC=0xE0589E dmaAddr=0x00882F sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008830 val=0x01 cpuPC=0xE0589E dmaAddr=0x008830 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008831 val=0x90 cpuPC=0xE0589E dmaAddr=0x008831 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008832 val=0x56 cpuPC=0xE0589E dmaAddr=0x008832 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008833 val=0xA2 cpuPC=0xE0589E dmaAddr=0x008833 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008834 val=0xF0 cpuPC=0xE0589E dmaAddr=0x008834 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008835 val=0x1F cpuPC=0xE0589E dmaAddr=0x008835 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008836 val=0x06 cpuPC=0xE0589E dmaAddr=0x008836 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008837 val=0x6F cpuPC=0xE0589E dmaAddr=0x008837 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008838 val=0x4A cpuPC=0xE0589E dmaAddr=0x008838 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x008839 val=0x06 cpuPC=0xE0589E dmaAddr=0x008839 sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00883A val=0x07 cpuPC=0xE0589E dmaAddr=0x00883A sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00883B val=0x46 cpuPC=0xE0589E dmaAddr=0x00883B sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00883C val=0xE4 cpuPC=0xE0589E dmaAddr=0x00883C sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00883D val=0x8D cpuPC=0xE0589E dmaAddr=0x00883D sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00883E val=0xE9 cpuPC=0xE0589E dmaAddr=0x00883E sectorCount=1
+[DMA-TRIPWIRE] DMA write into EmuTOS timer-var window: addr=0x00883F val=0xE1 cpuPC=0xE0589E dmaAddr=0x00883F sectorCount=1
+[ADDR-SET] dma=0x0088B8 (mid=0x88 low=0xB8) mode=0x0084 sc=0
+[DMA-XFER] start=0x0084C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0086C4 (mid=0x86 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0086C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0088C4 (mid=0x88 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0084C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0086C4 (mid=0x86 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0086C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0088B8 (mid=0x88 low=0xB8) mode=0x0084 sc=0
+[DMA-XFER] start=0x0084C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0086C4 (mid=0x86 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0086C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0088C4 (mid=0x88 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0084C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0086C4 (mid=0x86 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0086C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0088C4 (mid=0x88 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0084C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0086C4 (mid=0x86 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0086C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0088C4 (mid=0x88 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0084C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0086C4 (mid=0x86 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0086C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0088C4 (mid=0x88 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0084C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0086C4 (mid=0x86 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0086C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0088C4 (mid=0x88 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0084C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0086C4 (mid=0x86 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0086C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0088C4 (mid=0x88 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0084C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0086C4 (mid=0x86 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0086C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0088C4 (mid=0x88 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0084C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0086C4 (mid=0x86 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0086C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0088C4 (mid=0x88 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0084C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0086C4 (mid=0x86 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0086C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0088C4 (mid=0x88 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0084C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0086C4 (mid=0x86 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0086C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0088C4 (mid=0x88 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0084C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0086C4 (mid=0x86 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0086C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0088B8 (mid=0x88 low=0xB8) mode=0x0084 sc=0
+[DMA-XFER] start=0x0084C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0086C4 (mid=0x86 low=0xC4) mode=0x0084 sc=0
+[DMA-XFER] start=0x0086C4 sc=1 mode=0x0080
+[ADDR-SET] dma=0x0088CC (mid=0x88 low=0xCC) mode=0x0084 sc=0
+=== DM START.PRG + simulated mouse — Timer C interrupt corruption probe ===
+post-boot PC = 0xE13CA2
+--- EmuTOS DMA setup $E05860..$E058C0 ---
+  0xE05860: ORI.B #$10,D1
+  0xE05864: ANDI.L #$0000FFFF,D0
+  0xE0586A: LEA ($0FBE,PC),A0
+  0xE0586E: MOVE.B ($00,A0,D0.L),D0
+  0xE05872: BRA.B $00E05876
+  0xE05874: MOVEQ #7,D0
+  0xE05876: TST.W D1
+  0xE05878: BEQ.B $00E0587E
+  0xE0587A: ANDI.B #$FE,D0
+  0xE0587E: ANDI.W #$00FF,D0
+  0xE05882: MOVE.W D0,($0004,A7)
+  0xE05886: BRA.B $00E05820
+  0xE05888: MOVE.W ($0004,A7),($8606).W
+  0xE0588E: MOVE.L ($0000313C).L,D0
+  0xE05894: SUBQ.L #1,D0
+  0xE05896: BPL.B $00E05894
+  0xE05898: MOVE.W ($0006,A7),($8604).W
+  0xE0589E: RTS
+  0xE058A0: MOVE.L A2,-(A7)
+  0xE058A2: MOVE.W ($0008,A7),D0
+  0xE058A6: MOVE.W D0,A0
+  0xE058A8: LEA ($00,A0,A0.L),A2
+  0xE058AC: ADDA.W A0,A2
+  0xE058AE: ADDA.W A2,A2
+  0xE058B0: ADDA.W A2,A2
+  0xE058B2: SUBA.W A0,A2
+  0xE058B4: ADDA.W A2,A2
+  0xE058B6: ADDA.W #$0000,A2
+  0xE058BA: MOVE.W A0,($33FC,A0)
+  0xE058BE: ORI.B #$00,D1
+_dskbufp ($4C6) = 0x001004
+_membot  ($432) = 0x0108CC
+_memtop  ($436) = 0x0F8000
+phystop  ($42E) = 0x100000
+_v_bas_ad($44E) = 0x0F8000
+stub entry = 0x0F7F00
+START.PRG ran its own code: True (PC samples — game=20, stub=5974, rom=6)
+PC range during loop: 0x0117E4..0xE067D2
+D0 after launch (Pexec result / child exit) = 0xFFFFFFD9 (-39)
+address errors (vec 3): 0, bus errors (vec 2): 0
+first fault: vec=-1 pc=0x000000 fault=0x00000000
+final PC = 0x0F7F34
+EmuTOS Timer C handler vars:
+  0x8866 = 0x88780A47
+  0x886A = 0x9802980A
+  0x886E = 0x49006479
+  0x8872 = 0x79805969
+
+
+  Skipped LaunchStartPrg_WithSimulatedMouse_DoesNotCrashInTimerInterrupt [45 s]
+
+Skipped! - Failed:     0, Passed:     0, Skipped:     1, Total:     1, Duration: 45 s - RetroCore.Machines.AtariST.Tests.dll (net9.0)

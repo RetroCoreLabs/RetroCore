@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Local dev tool — not packed, no XML docs enforced. -->
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <RootNamespace>RetroCore.Tools.GraphicsMachineRunner</RootNamespace>
+    <AssemblyName>graphicsmachinerun</AssemblyName>
+    <IncludeSourceLink>false</IncludeSourceLink>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <!--
+    GENERIC RUNNER. The runner compiles against the ABSTRACT surfaces only
+    (Abstractions, Common, Machines.Base) + SDL2. Concrete machines are loaded
+    at runtime from a DLL path supplied by the user — no compile-time
+    dependency on any specific Machines.* package.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <ProjectReference Include="..\..\UI\RetroCore.Sdl2\src\RetroCore.Sdl2.csproj" />
+    <ProjectReference Include="..\..\UI\RetroCore.UI.Sdl2\src\RetroCore.UI.Sdl2.csproj" />
+  </ItemGroup>
+</Project>

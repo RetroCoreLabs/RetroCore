@@ -1,0 +1,9 @@
+# Kernel configuration on top of the RISC-V arch defconfig, for build_linux in build-guests.sh.
+#
+# The arch defconfig builds DRM and the virtio-gpu driver as modules (=m). The BusyBox
+# initramfs never loads a module, so a module driver never binds and nothing draws. Built in,
+# the driver finds the virtio-gpu screen of the riscv64-linux-screen machine, and the
+# framebuffer console (already built in by the defconfig: FB, FRAMEBUFFER_CONSOLE, VT) prints
+# the kernel log on it. On riscv64-linux, which has no screen, the driver finds no device.
+CONFIG_DRM=y
+CONFIG_DRM_VIRTIO_GPU=y

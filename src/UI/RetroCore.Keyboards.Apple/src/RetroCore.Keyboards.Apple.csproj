@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Keyboards.Apple</PackageId>
+    <RootNamespace>RetroCore.Keyboards.Apple</RootNamespace>
+    <Description>Authored virtual-keyboard layouts for the Apple family (Apple I, Apple II / II+). Built with the universal KeyboardLayoutBuilder from RetroCore.Abstractions and shared across the family's machines, so the on-screen keyboard matches the real hardware. Depends only on the abstractions.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;keyboard;apple;appleii;virtual-keyboard;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Keyboards.Apple</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

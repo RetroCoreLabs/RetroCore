@@ -1,0 +1,7 @@
+<Project>
+  <!--
+    Root Directory.Packages.props for NuGet Central Package Management.
+    NuGet auto-discovers this walking up from each project.
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)eng\build\Directory.Packages.props" />
+</Project>

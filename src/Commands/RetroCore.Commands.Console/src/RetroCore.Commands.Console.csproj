@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Commands.Console</PackageId>
+    <RootNamespace>RetroCore.Commands.Console</RootNamespace>
+    <Description>Plain-text console adapter for the RetroCoreLabs CLI framework. Owns the REPL loop, line-editing with tab completion and history, and a plain-text output sink that renders tables and trees without ANSI. Zero external dependencies.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>cli;console;repl;readline;retrocore</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Cli.Console</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\RetroCore.Commands\src\RetroCore.Commands.csproj" />
+    <ProjectReference Include="..\..\RetroCore.Commands.Scripting\src\RetroCore.Commands.Scripting.csproj" />
+  </ItemGroup>
+</Project>

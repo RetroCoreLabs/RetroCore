@@ -1,0 +1,91 @@
+{
+  "category": "CONTROL",
+  "generatedBy": "CONTROL coverage-audit agent (COVERAGE-AUDIT-PLAN-2026-07-29.md, Phase 1)",
+  "testFile": "tests/ControlManualCoverageTests.cs",
+  "sources": [
+    "nd500x docs/instruction-reference/CONTROL.md (cell-by-cell microcode trace)",
+    "ND-500 Reference Manual §10.18/§13.9/§15.10/§15.11/§16.1/§16.3/§16.4/§16.5/§16.6",
+    "nd5000-microcode skill: ST1 bit layout Z=5,C=6,S=7,K=8,O=9",
+    "Corpus goldens (encoding only, NOT expected values)"
+  ],
+  "note": "The audit-plan prose named a 'tutti' CONTROL instruction, but NO CONTROL_tutti corpus file exists; tutti (§16.2, 177001B, the SOLO pair that re-enables process switching) is absent from the corpus. The 9th CONTROL file is 'tset'. MacroOracleState carries only Z/S/C/O + X/A/E/B/L/R banks - it does NOT carry the K flag, the PSD bit, the OTE register, or trap-record bits, so setk/solo/sete/clte/bp changes are only partially observable (data-status-unaffected contract is the pinned claim).",
+  "rows": [
+    {
+      "file": "CONTROL_noop.json",
+      "opcode": "0x03",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Noop_ChangesNothing",
+      "notes": "§15.10 microcode 000202 (ALU,FZRO, no dest, no ST,SAVA). Seeds full canary (all X/A/E + Z/S/C/O SET) and hard-asserts byte-identical survival. Fully observable."
+    },
+    {
+      "file": "CONTROL_set1.json",
+      "opcode": "0x4D",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Set1Word_WritesOneClearsAllFlags",
+      "notes": "W SET1 (§10.18) into X1: X1:=1, other banks untouched, Z/C/O/S all CLEARED (ST,SAVA on +1). Seeds flags SET to prove clearing. Fully observable."
+    },
+    {
+      "file": "CONTROL_set1.json",
+      "opcode": "0xFC87",
+      "adjudication": "OPEN",
+      "independentManualTest": "Set1Byte_WritesOneClearsAllFlags",
+      "notes": "BY SET1 is two-byte opcode 0FC87H (octal 176207). Test is GUARDED: if the reconstructed dispatch map has no entry it throws/parks and the guard forces a RED fail (coverage gap, not a skip). Manual expectation (X1:=1, flags cleared) validates once decoded."
+    },
+    {
+      "file": "CONTROL_set1.json",
+      "opcode": "0xFC88",
+      "adjudication": "OPEN",
+      "independentManualTest": "Set1Half_WritesOneClearsAllFlags",
+      "notes": "H SET1 is two-byte opcode 0FC88H (octal 176210). Same guarded-gap treatment as 0FC87H."
+    },
+    {
+      "file": "CONTROL_setk.json",
+      "opcode": "0xFE02",
+      "adjudication": "BLIND-SPOT",
+      "independentManualTest": "Setk_DataStatusUnaffected",
+      "notes": "§15.11 microcode 000774 (K,ONE) sets the K flag ONLY. K is NOT carried by MacroOracleState, so the K-set itself is a genuine oracle blind spot. Test pins the observable manual claim: Z/S/C/O + X/A/E banks UNAFFECTED (guarded). RECOMMEND adding K to the macro state to close this."
+    },
+    {
+      "file": "CONTROL_solo.json",
+      "opcode": "0xFE00",
+      "adjudication": "BLIND-SPOT",
+      "independentManualTest": "Solo_DataStatusUnaffected",
+      "notes": "§16.1 microcode 000711->004524 sets PSD (process-switch-disable, ST bit4/T). PSD is NOT carried by MacroOracleState -> blind spot. Test pins data-status/banks UNAFFECTED (guarded). Corpus final st=0x10 confirms bit4."
+    },
+    {
+      "file": "CONTROL_sete.json",
+      "opcode": "0xFD39",
+      "adjudication": "OPEN",
+      "independentManualTest": "Sete_DataStatusUnaffected",
+      "notes": "§16.5 sets one OTE bit via TEMM gate + CED_TO_DIT domain-table code. OTE not oracle-visible; without a seeded domain the routine may raise IOV / park. GUARDED -> red finding if it does. Data-status-unaffected is the pinned manual claim."
+    },
+    {
+      "file": "CONTROL_clte.json",
+      "opcode": "0xFD3A",
+      "adjudication": "OPEN",
+      "independentManualTest": "Clte_DataStatusUnaffected",
+      "notes": "§16.6 clears one OTE bit (mirror of SETE, same TEMM/CED_TO_DIT path). Same guarded treatment. Data-status-unaffected pinned."
+    },
+    {
+      "file": "CONTROL_bp.json",
+      "opcode": "0x02",
+      "adjudication": "OPEN",
+      "independentManualTest": "Bp_DataStatusUnaffected",
+      "notes": "§16.4 raises BPT/IIC trap; no architectural register/memory write, data status UNAFFECTED. The trap dispatch is not oracle-visible and may park the bare harness (no BPT handler). GUARDED. Corpus functional st=0x100000 (bit20) is a trap-record bit outside the Z/S/C/O oracle window."
+    },
+    {
+      "file": "CONTROL_init.json",
+      "opcode": "0xDC",
+      "adjudication": "OPEN",
+      "independentManualTest": "Init_DataStatusUnaffected",
+      "notes": "§13.9 sets B/TOS/L + writes stack header; data status UNAFFECTED. B/L legitimately change so are NOT asserted; test pins X/A/E banks + Z/S/C/O unaffected (guarded). Corpus is DEGENERATE (all 36 cases identical, functional B=0xC2000000 is the raw operand-spec byte, st=0x8000000 bit27) - a functional-core defect the sweep is blind to; the B/TOS/L result value needs a decoded operand layout before it can be pinned."
+    },
+    {
+      "file": "CONTROL_tset.json",
+      "opcode": "0xFD40",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "TsetByte_ZeroOld_SetsZeroClearsSign|TsetByte_PositiveOld_ClearsBoth|TsetByte_NegativeOld_SetsSign",
+      "notes": "§16.3 atomic byte RMW: old:=mem[B]; Z:=(old==0); S:=(old bit7); C,O CLEARED; mem[B]:=0FFH. Fully observable (memory + flags). Drives Z BOTH polarities (00 vs 01/7F) and S BOTH polarities (7F vs 80/FE/FF), and both-polarity C/O clear (seeded SET). Matches corpus st: 00->0x20(Z), 80/FE/FF->0x80(S), 01/7F->0. Also independently confirms the emulator-vs-manual S-flag DISCREPANCY noted in nd500x CONTROL.md is now resolved (S is set for negative old)."
+    }
+  ]
+}

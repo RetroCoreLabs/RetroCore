@@ -1,0 +1,6 @@
+<Project>
+  <!-- Centralized version for all RetroCore packages -->
+  <PropertyGroup>
+    <VersionPrefix>0.1.0</VersionPrefix>
+  </PropertyGroup>
+</Project>

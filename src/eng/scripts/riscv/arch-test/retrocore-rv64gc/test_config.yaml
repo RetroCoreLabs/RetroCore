@@ -1,0 +1,9 @@
+# riscv-arch-test (ACT4) config for the RetroCore RISC-V hart. Built by
+# src/eng/scripts/riscv/build-guests.ps1 -Only archtest; run by RiscVArchTests in Machines.RiscV.
+name: retrocore-rv64gc
+compiler_exe: riscv64-unknown-elf-gcc # GCC 15 or later; build-guests.sh puts it on PATH
+objdump_exe: riscv64-unknown-elf-objdump # executable name on $PATH or full path to executable, optional
+ref_model_exe: sail_riscv_sim # executable name on $PATH or full path to executable
+udb_config: retrocore-rv64gc.yaml
+linker_script: link.ld
+dut_include_dir: . # Directory containing DUT specific rvmodel_macros.h header

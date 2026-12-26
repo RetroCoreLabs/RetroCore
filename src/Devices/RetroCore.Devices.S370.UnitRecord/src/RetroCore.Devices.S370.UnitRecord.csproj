@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Devices.S370.UnitRecord</PackageId>
+    <RootNamespace>RetroCore.Devices.S370.UnitRecord</RootNamespace>
+    <Description>IBM unit-record devices for the RetroCore IBM System/360 and System/370 machines: the 2540 card reader and card punch on a 2821 control unit, the 1403 printer on a 2821 and the 3211 printer on a 3811, with decks read from host files and punch and print output written to host files. From IBM GA24-3312-9, GA24-3073-8 and GA24-3543-0.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;ibm;mainframe;system360;system370;unit-record;2540;1403;3211;card-reader;printer;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Devices.S370.UnitRecord</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.S370Channel\src\RetroCore.Buses.S370Channel.csproj" />
+  </ItemGroup>
+</Project>

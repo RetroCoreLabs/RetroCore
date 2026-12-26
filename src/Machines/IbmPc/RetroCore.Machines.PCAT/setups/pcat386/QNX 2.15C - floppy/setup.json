@@ -1,0 +1,21 @@
+{
+  "Name": "QNX 2.15C - floppy",
+  "Model": "pcat386",
+  "Description": "QNX 2.15C boot floppy, utilities in B:",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/qnx-2.15c-boot.img",
+        "ReadOnly": true
+      },
+      {
+        "SlotId": "floppy",
+        "Unit": 1,
+        "Path": "Disks/qnx-2.15c-bootutil.img",
+        "ReadOnly": true
+      }
+    ]
+  }
+}

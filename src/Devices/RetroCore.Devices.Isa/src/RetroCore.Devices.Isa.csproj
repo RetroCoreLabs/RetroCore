@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Devices.Isa</PackageId>
+    <RootNamespace>RetroCore.Devices.Isa</RootNamespace>
+    <Description>The ISA plug-in cards of the PC family for the RetroCore emulation framework, shared by every PC-class machine: serial card, AST FourPort, parallel printer adapter with its printer, AdLib, IBM Game Control Adapter, NE2000, the IBM AT fixed disk and diskette adapter, a second IDE channel, the VGA display adapter and the Cirrus Logic CL-GD5428 video card.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;isa;pc;pc-at;pc-xt;expansion-card;serial;ne2000;adlib;vga;svga;cirrus;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Devices.Isa</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RetroCore.Devices.Isa.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <!-- Serial consoles (Machines.Base.Console) and the host network (Machines.Base.Network). -->
+    <ProjectReference Include="..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <!-- The 8237 DMA channel contract (the diskette adapter's DMA 2). -->
+    <ProjectReference Include="..\..\..\Chips\RetroCore.Chips.Intel\src\RetroCore.Chips.Intel.csproj" />
+    <!-- The VGA chip of the display adapter. -->
+    <ProjectReference Include="..\..\..\Chips\RetroCore.Chips.Ibm\src\RetroCore.Chips.Ibm.csproj" />
+    <!-- The CL-GD5428 of the Cirrus video card. -->
+    <ProjectReference Include="..\..\..\Chips\RetroCore.Chips.Cirrus\src\RetroCore.Chips.Cirrus.csproj" />
+    <!-- The uPD765 floppy controller of the diskette adapter. -->
+    <ProjectReference Include="..\..\..\Chips\RetroCore.Chips.Nec\src\RetroCore.Chips.Nec.csproj" />
+    <!-- The NS16450/16550 serial chip of the serial card and the FourPort: in
+         RetroCore.Chips.NationalSemi, referenced below with the DP8390 (one package since 2026-12-22). -->
+    <!-- The IDE channels of the disk cards. -->
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.ATA\src\RetroCore.Buses.ATA.csproj" />
+    <!-- The YM3812 of the AdLib card. -->
+    <ProjectReference Include="..\..\..\Chips\RetroCore.Chips.Yamaha\src\RetroCore.Chips.Yamaha.csproj" />
+    <!-- The DP8390 of the NE2000, and the NS16450/16550 serial chip of the serial card and the FourPort. -->
+    <ProjectReference Include="..\..\..\Chips\RetroCore.Chips.NationalSemi\src\RetroCore.Chips.NationalSemi.csproj" />
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.Isa\src\RetroCore.Buses.Isa.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,300 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+using NUnit.Framework;
+using RetroCore.Abstractions.Chips;
+using RetroCore.Chips.MOS.Video.VICI;
+
+namespace RetroCore.Chips.MOS.Tests
+{
+    /// <summary>
+    /// Validation of the MOS 6560/6561 VIC-I: register read/write + masks, the
+    /// raster counter (register 4 + register 3 bit 0), the character-cell renderer
+    /// (normal and multicolour decode), the analog (paddle / light-pen) reads, the
+    /// sound enable/volume gating, and the PAL/NTSC geometry.
+    /// </summary>
+    [TestFixture]
+    public class Vic1Tests
+    {
+        private const uint Base = 0x9000;
+
+        private static uint Reg(Vic1Register r) => Base + (uint)r;
+
+        // Run a full frame's worth of ticks (PAL geometry).
+        private static void RunFrame(Vic1Base vic, int lines, int cyclesPerLine)
+        {
+            for (int i = 0; i < lines * cyclesPerLine; i++)
+            {
+                vic.Tick();
+            }
+        }
+
+        // ── Register file ──
+
+        /// <summary>Writable registers round-trip.</summary>
+        [Test]
+        public void Registers_RoundTrip()
+        {
+            MOS6561 vic = new MOS6561(Base);
+            vic.Reset();
+            vic.Write(Reg(Vic1Register.COLUMNS), 22);
+            vic.Write(Reg(Vic1Register.COLORS), 0x1B);
+            Assert.That(vic.Read(Reg(Vic1Register.COLUMNS)), Is.EqualTo(22));
+            Assert.That(vic.Read(Reg(Vic1Register.COLORS)), Is.EqualTo(0x1B));
+        }
+
+        /// <summary>The raster, light-pen and paddle registers are read-only — writes are ignored.</summary>
+        [Test]
+        public void ReadOnlyRegisters_IgnoreWrites()
+        {
+            MOS6561 vic = new MOS6561(Base);
+            vic.Reset();
+            vic.Write(Reg(Vic1Register.RASTER), 0xFF);
+            Assert.That(vic.Read(Reg(Vic1Register.RASTER)), Is.EqualTo(0x00), "raster is read-only / live");
+        }
+
+        /// <summary>The colour register decodes border, reverse and background fields.</summary>
+        [Test]
+        public void Colors_DecodeFields()
+        {
+            MOS6561 vic = new MOS6561(Base);
+            vic.Reset();
+            // border = 3 (cyan), reverse on (bit 3), background = 6 (blue).
+            vic.Write(Reg(Vic1Register.COLORS), (byte)(3 | 0x08 | (6 << 4)));
+            Assert.That(vic.Read(Reg(Vic1Register.COLORS)), Is.EqualTo(0x6B));
+        }
+
+        // ── Raster counter ──
+
+        /// <summary>
+        /// Register 4 returns the raster line shifted right by one, and register 3
+        /// bit 0 holds the raster LSB; together they reconstruct the line.
+        /// </summary>
+        [Test]
+        public void Raster_Reg4PlusReg3Bit0()
+        {
+            MOS6561 vic = new MOS6561(Base);
+            vic.Reset();
+
+            // Advance ~100 raster lines (71 cycles/line PAL).
+            for (int i = 0; i < 71 * 100; i++)
+            {
+                vic.Tick();
+            }
+
+            int reg4 = vic.Read(Reg(Vic1Register.RASTER));
+            int reg3Bit0 = vic.Read(Reg(Vic1Register.ROWS)) & 0x01;
+            int reconstructed = (reg4 << 1) | reg3Bit0;
+            Assert.That(reconstructed, Is.EqualTo(vic.RasterLine & 0x1FF));
+            Assert.That(vic.RasterLine, Is.EqualTo(100));
+        }
+
+        /// <summary>Register 3's row/char-size bits survive the live raster-bit merge.</summary>
+        [Test]
+        public void Reg3_RowsBitsPreservedUnderRasterMerge()
+        {
+            MOS6561 vic = new MOS6561(Base);
+            vic.Reset();
+            vic.Write(Reg(Vic1Register.ROWS), 0xAE); // rows + char-size bits, bit0 irrelevant on write
+            byte read = vic.Read(Reg(Vic1Register.ROWS));
+            Assert.That(read & 0xFE, Is.EqualTo(0xAE & 0xFE), "stored bits 1-7 preserved");
+        }
+
+        // ── Renderer ──
+
+        /// <summary>
+        /// In normal (hires) mode a solid glyph paints the foreground colour from
+        /// the colour nibble across the cell.
+        /// </summary>
+        [Test]
+        public void Render_NormalMode_PaintsForeground()
+        {
+            MOS6561 vic = new MOS6561(Base);
+            vic.Reset();
+
+            // 1 column x 1 row, origin 0, normal video, char size 8.
+            vic.Write(Reg(Vic1Register.ORIGIN_X), 0x00);
+            vic.Write(Reg(Vic1Register.ORIGIN_Y), 0x00);
+            vic.Write(Reg(Vic1Register.COLUMNS), 1);
+            vic.Write(Reg(Vic1Register.ROWS), 1 << 1);   // 1 row, 8x8
+            vic.Write(Reg(Vic1Register.MEMORY), 0x01);   // screen base 0, char base $0400
+            vic.Write(Reg(Vic1Register.COLORS), 0x08);   // border 0, normal video, background 0
+
+            // Screen code 0 at screen base 0; char glyph 0 (8 bytes 0xFF) at char base $0400.
+            vic.SetMemoryFetcher(addr => addr >= 0x0400 ? (byte)0xFF : (byte)0x00);
+            vic.SetColorFetcher(cell => 0x01);            // foreground colour 1 (white), no multicolour
+
+            vic.RenderFrame();
+
+            uint white = Vic1Palette.Colors[1];
+            uint[]? fb = vic.GetDisplayBuffer();
+            Assert.That(fb![0], Is.EqualTo(white), "top-left pixel is the foreground colour");
+        }
+
+        /// <summary>In multicolour mode the 2-bit pixel pairs select bg / border / fg / aux.</summary>
+        [Test]
+        public void Render_MulticolorMode_SelectsFourColors()
+        {
+            MOS6561 vic = new MOS6561(Base);
+            vic.Reset();
+
+            vic.Write(Reg(Vic1Register.ORIGIN_X), 0x00);
+            vic.Write(Reg(Vic1Register.ORIGIN_Y), 0x00);
+            vic.Write(Reg(Vic1Register.COLUMNS), 1);
+            vic.Write(Reg(Vic1Register.ROWS), 1 << 1);
+            vic.Write(Reg(Vic1Register.MEMORY), 0x01);    // screen base 0, char base $0400
+            vic.Write(Reg(Vic1Register.COLORS), (byte)(2 | 0x08 | (5 << 4))); // border 2, bg 5
+            vic.Write(Reg(Vic1Register.VOLUME_AUX), 0x70); // aux colour 7
+
+            // Screen code 0; glyph byte 0b00_01_10_11 → selectors bg, border, fg, aux.
+            vic.SetMemoryFetcher(addr => addr >= 0x0400 ? (byte)0b00_01_10_11 : (byte)0x00);
+            vic.SetColorFetcher(cell => (byte)(0x08 | 0x03)); // multicolour, fg colour 3
+
+            vic.RenderFrame();
+            uint[]? fb = vic.GetDisplayBuffer();
+
+            Assert.That(fb![0], Is.EqualTo(Vic1Palette.Colors[5]), "pair 0 → background (5)");
+            Assert.That(fb[2], Is.EqualTo(Vic1Palette.Colors[2]), "pair 1 → border (2)");
+            Assert.That(fb[4], Is.EqualTo(Vic1Palette.Colors[3]), "pair 2 → foreground (3)");
+            Assert.That(fb[6], Is.EqualTo(Vic1Palette.Colors[7]), "pair 3 → auxiliary (7)");
+        }
+
+        /// <summary>The border colour fills the framebuffer outside the grid.</summary>
+        [Test]
+        public void Render_BorderFillsBackground()
+        {
+            MOS6561 vic = new MOS6561(Base);
+            vic.Reset();
+            vic.Write(Reg(Vic1Register.COLORS), 0x04); // border = 4 (purple)
+            vic.SetMemoryFetcher(addr => 0);
+            vic.RenderFrame();
+            uint[]? fb = vic.GetDisplayBuffer();
+            // Bottom-right corner is always border (grid never reaches it here).
+            Assert.That(fb![fb.Length - 1], Is.EqualTo(Vic1Palette.Colors[4]));
+        }
+
+        // ── Analog inputs ──
+
+        /// <summary>The paddle and light-pen reads pull from the host callbacks.</summary>
+        [Test]
+        public void AnalogReads_PullFromHost()
+        {
+            MOS6561 vic = new MOS6561(Base);
+            vic.Reset();
+            vic.OnReadPaddleX += () => 0x42;
+            vic.OnReadPaddleY += () => 0x84;
+            vic.OnReadLightPenX += () => 0x11;
+            vic.OnReadLightPenY += () => 0x22;
+
+            Assert.That(vic.Read(Reg(Vic1Register.POTX)), Is.EqualTo(0x42));
+            Assert.That(vic.Read(Reg(Vic1Register.POTY)), Is.EqualTo(0x84));
+            Assert.That(vic.Read(Reg(Vic1Register.LIGHTPEN_X)), Is.EqualTo(0x11));
+            Assert.That(vic.Read(Reg(Vic1Register.LIGHTPEN_Y)), Is.EqualTo(0x22));
+        }
+
+        /// <summary>With no paddle handler the A/D reads the idle high value.</summary>
+        [Test]
+        public void PaddleRead_DefaultsHigh()
+        {
+            MOS6561 vic = new MOS6561(Base);
+            vic.Reset();
+            Assert.That(vic.Read(Reg(Vic1Register.POTX)), Is.EqualTo(0xFF));
+        }
+
+        // ── Sound ──
+
+        private static float PeakSound(Vic1Base vic, int ticks)
+        {
+            CapturingMixer mixer = new CapturingMixer();
+            vic.RegisterWithSoundMixer(mixer);
+            for (int i = 0; i < ticks; i++)
+            {
+                vic.Tick();
+            }
+            float peak = 0f;
+            for (int i = 0; i < mixer.Samples.Count; i++)
+            {
+                float a = Math.Abs(mixer.Samples[i]);
+                if (a > peak) peak = a;
+            }
+            return peak;
+        }
+
+        /// <summary>An enabled tone voice with volume produces audible output.</summary>
+        [Test]
+        public void Sound_EnabledVoice_Audible()
+        {
+            MOS6561 vic = new MOS6561(Base);
+            vic.Reset();
+            vic.Write(Reg(Vic1Register.VOLUME_AUX), 0x0F);    // volume 15
+            vic.Write(Reg(Vic1Register.SOUND_ALTO), 0xC0);    // enabled, mid frequency
+            Assert.That(PeakSound(vic, 60000), Is.GreaterThan(0.0f));
+        }
+
+        /// <summary>Volume 0 silences the sound even with a voice enabled.</summary>
+        [Test]
+        public void Sound_ZeroVolume_Silent()
+        {
+            MOS6561 vic = new MOS6561(Base);
+            vic.Reset();
+            vic.Write(Reg(Vic1Register.VOLUME_AUX), 0x00);    // volume 0
+            vic.Write(Reg(Vic1Register.SOUND_ALTO), 0xC0);
+            Assert.That(PeakSound(vic, 20000), Is.EqualTo(0.0f));
+        }
+
+        /// <summary>A disabled voice (bit 7 clear) is silent.</summary>
+        [Test]
+        public void Sound_DisabledVoice_Silent()
+        {
+            MOS6561 vic = new MOS6561(Base);
+            vic.Reset();
+            vic.Write(Reg(Vic1Register.VOLUME_AUX), 0x0F);
+            vic.Write(Reg(Vic1Register.SOUND_ALTO), 0x40);    // frequency set but bit 7 clear
+            Assert.That(PeakSound(vic, 20000), Is.EqualTo(0.0f));
+        }
+
+        // ── Geometry ──
+
+        /// <summary>The PAL and NTSC variants report their distinct geometry + refresh.</summary>
+        [Test]
+        public void Variants_DistinctGeometry()
+        {
+            MOS6561 pal = new MOS6561(Base);
+            MOS6560 ntsc = new MOS6560(Base);
+
+            Assert.That(pal.Capabilities.RefreshRate, Is.EqualTo(50.0));
+            Assert.That(ntsc.Capabilities.RefreshRate, Is.EqualTo(60.0));
+
+            // PAL frame = 312 lines, NTSC = 261 lines: count raster wraps.
+            pal.Reset();
+            RunFrame(pal, 312, 71);
+            Assert.That(pal.RasterLine, Is.EqualTo(0), "PAL wraps after 312 lines");
+        }
+
+        /// <summary>A VSYNC fires once per frame.</summary>
+        [Test]
+        public void Vsync_FiresOncePerFrame()
+        {
+            MOS6561 vic = new MOS6561(Base);
+            vic.Reset();
+            vic.SetMemoryFetcher(addr => 0);
+            int vsyncs = 0;
+            vic.OnVsync += active => vsyncs++;
+            RunFrame(vic, 312, 71);
+            Assert.That(vsyncs, Is.EqualTo(1));
+        }
+
+        private sealed class CapturingMixer : ISoundMixer
+        {
+            public System.Collections.Generic.List<float> Samples { get; } = new System.Collections.Generic.List<float>();
+            public int SampleRate => 44100;
+            public void PushSample(ISoundChip chip, float sample) => Samples.Add(sample);
+            public void Render(float[] outputBuffer, int offset, int frameCount) { }
+        }
+    }
+}

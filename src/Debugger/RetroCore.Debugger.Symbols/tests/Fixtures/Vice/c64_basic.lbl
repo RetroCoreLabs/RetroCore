@@ -1,0 +1,27 @@
+; VICE labels fixture — sample C64 BASIC ROM addresses.
+; Mixes VICE add_label form with assembler equ form to exercise both paths.
+
+add_label C:$a000 .basic_start
+add_label C:$a474 .basic_ready_msg
+add_label C:$bfff .basic_end
+
+; Equ form with hex
+chrout = $ffd2
+getin  = $ffe4
+
+; Equ form with 0x prefix
+ioarea  = 0xd000
+vic_ii  = 0xd000
+
+; Equ form with decimal
+zeropage = 0
+stackpage = 256
+
+// C++-style comment line — should be skipped.
+   ; Indented comment
+
+  add_label  C:$e394   .reset_vector   ; trailing comment ignored on add_label too
+
+garbage_no_equals
+= no_name_before_equals
+no_address_after_equals =

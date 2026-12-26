@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Adapters.Console.Zilog</PackageId>
+    <RootNamespace>RetroCore.Adapters.Console.Zilog</RootNamespace>
+    <Description>Layer-2 console adapters bridging Zilog Z8530 SCC channels to IMachineConsole. Ships Z8530ChannelConsole — subscribes to the chip's OnChannelATransmit/OnChannelBTransmit and forwards TryWriteByte into TryQueueReceiveData so the channel's 16-byte hardware RX FIFO provides real back-pressure. No buffering, no policy: machines wrap with HistoryBufferedConsole when late-attach replay is wanted. Sun-3, Sun-4m, Mac SE/30, NeXT, Atari TT all consume this adapter.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;console;adapter;serial;scc;z8530;zilog;sun;mac;next;atari;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Adapters.Console.Zilog</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Chips\RetroCore.Chips.Zilog\src\RetroCore.Chips.Zilog.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+  </ItemGroup>
+</Project>

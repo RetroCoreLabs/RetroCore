@@ -1,0 +1,144 @@
+<Project>
+  <!-- Central NuGet dependency versions for all RetroCore packages -->
+  <ItemGroup>
+    <!-- SourceLink — one provider per host the canonical mirror lives on. The
+         repo is currently mirrored on both GitHub (per RepositoryUrl in each
+         csproj) and Azure DevOps (the active dev remote). Reference both
+         providers so SourceLink resolves the source-link map regardless of
+         which remote the user clones from. -->
+    <!-- Moved off 8.0.0 on 2026-09-09: NuGet's advisory database began flagging it
+         (GHSA-23fw-v26w-5fgq), and this repo treats warnings as errors, so EVERY project
+         stopped building. There is no 8.0.1 - the next stable line is 10.0.x, so this is a
+         major-version move rather than a patch. SourceLink stays fully enabled; the standard
+         forbids disabling it or weakening its properties to dodge an advisory. -->
+    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="10.0.401" />
+    <PackageVersion Include="Microsoft.SourceLink.AzureRepos.Git" Version="10.0.401" />
+    <!-- Testing -->
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.10.1" />
+    <PackageVersion Include="NUnit" Version="3.14.0" />
+    <PackageVersion Include="NUnit3TestAdapter" Version="6.3.0" />
+    <PackageVersion Include="NUnit.Analyzers" Version="4.10.0" />
+    <PackageVersion Include="coverlet.collector" Version="10.1.0" />
+    <!-- Roslyn — referenced by source-generator metadata smoke tests. Pinned
+         to the same version the generator targets so no binding-redirect dance. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.3.1" />
+    <!-- Benchmarking -->
+    <PackageVersion Include="BenchmarkDotNet" Version="0.14.0" />
+    <!-- Iced (MIT): x86-64 assembler. Test projects only, for the RISC-V JIT measurements. -->
+    <PackageVersion Include="Iced" Version="1.21.0" />
+    <!-- NATS.Net (Apache 2.0): NATS client, used only by RetroCore.Logging.Nats. Same version as the legacy Emulated.Lib logger. -->
+    <PackageVersion Include="NATS.Net" Version="2.6.11" />
+    <!-- Spectre.Console — rich terminal rendering (RetroCore.Commands.Console.Spectre) -->
+    <PackageVersion Include="Spectre.Console" Version="0.49.1" />
+    <PackageVersion Include="Spectre.Console.Testing" Version="0.49.1" />
+    <!-- Avalonia desktop UI — consumed ONLY by RetroCore.Desktop (the
+         cross-platform Avalonia front end). Moved from 11.3.11 to the versions RetroTerm
+         uses on 2026-12-02 (RetroFrame.Avalonia is built for them). Dock.Avalonia 12.1.0.9
+         asks for Avalonia 12.1.3; a later Dock asks for a newer Avalonia, so the two move
+         together. DataGrid 12.1.2 is RetroTerm's too. The legacy Emulated.* projects do
+         not read this file: they carry their own Avalonia 11 versions in their csproj. None
+         of the headless emulation packages reference these — keep it that way
+         (Avalonia is a UI-tier dependency only). -->
+    <PackageVersion Include="Avalonia" Version="12.1.3" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.1.3" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.1.3" />
+    <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.1.3" />
+    <PackageVersion Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
+    <!-- No 12.x of Avalonia.Diagnostics exists (checked 2026-12-02); RetroTerm uses this one too. -->
+    <PackageVersion Include="Avalonia.Diagnostics" Version="11.3.22" />
+    <!-- Headless render harness for the Avalonia UI tests: builds the real style stack in-process
+         so a theme or template that silently fails to apply is caught by a test, not by eye. -->
+    <PackageVersion Include="Avalonia.Headless" Version="12.1.3" />
+    <PackageVersion Include="Avalonia.Headless.NUnit" Version="12.1.3" />
+    <PackageVersion Include="Avalonia.Skia" Version="12.1.3" />
+    <!-- CommunityToolkit.Mvvm — MVVM substrate for the RetroCore Avalonia shell
+         (ObservableObject / [ObservableProperty] / [RelayCommand]). Pinned to 8.4.2
+         (latest stable); Dock.Model.Mvvm 12.1.0.9 pulls 8.4.0 transitively, so this
+         is an upgrade, never a downgrade. Consumed ONLY by RetroCore.Desktop. -->
+    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <!-- Dock.Avalonia — dockable-panel framework for the RetroCore shell
+         (resolved design decision, see memory project_cli_hosts_decisions.md).
+         Pinned to 12.1.0.9, RetroTerm's version (MIT); it requires Avalonia >= 12.1.3,
+         which is why the Avalonia stack above is on 12.1.3.
+         Dock.Avalonia.Themes.Fluent supplies the DockFluentTheme
+         markup element used in App.axaml — the path-based DockFluentTheme.axaml
+         StyleInclude is brittle (AVLN:0004 / unstyled) so we use the typed form. -->
+    <PackageVersion Include="Dock.Avalonia" Version="12.1.0.9" />
+    <PackageVersion Include="Dock.Avalonia.Themes.Fluent" Version="12.1.0.9" />
+    <PackageVersion Include="Dock.Model.Mvvm" Version="12.1.0.9" />
+    <!-- Dock.Serializer.SystemTextJson — persists the debugger window's dock layout (and floating
+         windows) to JSON for user-savable named layouts. System.Text.Json variant (no Newtonsoft). -->
+    <PackageVersion Include="Dock.Serializer.SystemTextJson" Version="12.1.0.9" />
+    <!-- PortAudioSharp — cross-platform (Windows/Linux/macOS) audio output backend
+         for the Avalonia app. Chosen over SDL2 audio (the Avalonia app must NOT
+         depend on SDL2) and over NAudio (Windows-only). Same lib the legacy
+         Emulated.UI.Avalon used. -->
+    <PackageVersion Include="PortAudioSharp" Version="0.3.0" />
+    <!-- SDL3-CS — the game pad reader both front ends share (RetroCore.Hosting.Gamepads). Only
+         its gamepad subsystem is used; the console program's window, audio and keyboard stay on
+         SDL2. SDL3-CS.Windows carries the native SDL3.dll. -->
+    <PackageVersion Include="SDL3-CS" Version="3.4.20" />
+    <PackageVersion Include="SDL3-CS.Windows" Version="3.4.20" />
+    <!-- Blazor WebAssembly host (RetroCore.Web + RetroCore.Hosting.Machines.WASM).
+         The browser front end runs the same UI-neutral Emulation.Hosting engine the Avalonia/SDL2
+         hosts use, driven single-threaded from requestAnimationFrame via EmulationEngine.TickFrame().
+         Pinned to the 10.0.x line to match the net10.0 target the rest of the repo uses. -->
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.12" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.12" />
+    <!-- FxSsh (MIT): the SSH server of the shared serial server (Transports.Tcp, desktop only).
+         1.4.0 chosen by Ronny on 2026-11-18: it offers only current algorithms (no SHA-1, no CBC),
+         reads host keys as PEM on every OS and has password and key login. Was a local 1.1.0
+         override (SHA-1 only, Windows-only host keys). -->
+    <PackageVersion Include="FxSsh" Version="1.4.0" />
+    <!-- SSH.NET (MIT): an SSH CLIENT, used ONLY by the Transports.Tcp tests to log in to that
+         server. 2026.0.1 has no known security problems (checked on nuget.org 2026-11-18);
+         2024.2.0 and the 2025 versions each have two high-severity ones, so never go back. -->
+    <PackageVersion Include="SSH.NET" Version="2026.0.1" />
+    <!-- RetroIO storage (FAT12/16/32 file systems, MBR partitions, disk image blocks), used by
+         RetroCore.Media.DiskFiles to put files onto and read files from disk images. Not on
+         nuget.org yet: RetroIO's pack script fills the git-ignored folder src/eng/localfeed
+         (see RetroIoLocalFeed.targets for the command), and only the projects that need these
+         packages name that folder in their nuget.config. "0.1.0-local.*" takes the newest pack;
+         after a new pack, restore with dotnet restore force-evaluate (a floating version is
+         chosen at restore). -->
+    <PackageVersion Include="RetroIO.Storage.Core" Version="0.1.0-local.*" />
+    <PackageVersion Include="RetroIO.Storage.Local" Version="0.1.0-local.*" />
+    <!-- RetroIO's SLIP line protocol, used by RetroCore.Network.DialUp (the emulated ISP of
+         Nuget/TODO.md item 18). Same local folder and floating version as above. -->
+    <PackageVersion Include="RetroIO.Protocols.Slip" Version="0.1.0-local.*" />
+    <!-- RetroIO's network packages: the host side of a network card (backends, links), the
+         built-in NAT, and the real-adapter bridge through Npcap. Moved out of RetroCore
+         2026-11-22. Same local folder and floating version as above. -->
+    <PackageVersion Include="RetroIO.Network.Ethernet" Version="0.1.0-local.*" />
+    <PackageVersion Include="RetroIO.Network.Nat" Version="0.1.0-local.*" />
+    <PackageVersion Include="RetroIO.Network.Pcap" Version="0.1.0-local.*" />
+    <!-- RetroIO's dial-up session (login, then SLIP), used by RetroCore.Network.DialUp. -->
+    <PackageVersion Include="RetroIO.Network.DialUp" Version="0.1.0-local.*" />
+    <!-- RetroFrame: the shared window frame, side menu, settings tab and themes of every Retro
+         desktop app (house UI style guide). Used by the desktop app (RetroCore.Desktop),
+         which gets AppFolders (the pointer file that names the data root, and the hidden logs
+         folder, house UI guide section 17) through RetroFrame.Storage below; RetroCore.Hosting.Machines uses
+         RetroFrame.Storage alone, so retrocore-cli and the desktop app share one answer.
+         Packed by the RetroFrame repository into the same git-ignored local folder
+         (RetroFrameLocalFeed.targets has the command). Pinned on 2026-12-04 to the build of
+         RetroFrame commit 4f05956 (section 17 as settled that day: %USERPROFILE%\<app>\data-root.json
+         names the data root, AppFolders.UseHome takeOver, no machine folders made, logs only in the
+         hidden folder), moved to the build of RetroFrame commit bd62830 the same day (theme picker
+         with picture tiles, house UI guide section 9), so an older package in the folder can never be picked. -->
+    <PackageVersion Include="RetroFrame.Avalonia" Version="0.1.0-local.20261206125207" />
+    <!-- RetroFrame.Storage: RetroFrame's folder code (AppFolders, house UI guide section 17) on its
+         own, with no Avalonia in it. Split out of RetroFrame.Avalonia on 2026-12-04 so
+         RetroCore.Hosting.Machines and retrocore-cli get the data root without pulling in a window
+         toolkit. RetroFrame.Avalonia of the same build depends on it, so both are pinned together.
+         Exception from 2026-12-10: Storage alone moved to the build of RetroFrame commit 3fb8897
+         (AppFolders.ForOneRun, for the retrocore-cli home option); that commit only adds to Storage, so
+         RetroFrame.Avalonia 20261206125207 works with it, and the desktop app's window code stays
+         on the build it was tested with. -->
+    <PackageVersion Include="RetroFrame.Storage" Version="0.1.0-local.20261210145820" />
+  </ItemGroup>
+  <PropertyGroup>
+    <!-- Central package management refuses a floating version (NU1011) unless this is on; the
+         RetroIO packages above are the only floating ones. -->
+    <CentralPackageFloatingVersionsEnabled>true</CentralPackageFloatingVersionsEnabled>
+  </PropertyGroup>
+</Project>

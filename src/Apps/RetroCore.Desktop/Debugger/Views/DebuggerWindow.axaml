@@ -1,0 +1,136 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:RetroCore.Desktop.Debugger.ViewModels"
+        xmlns:svc="clr-namespace:RetroCore.Desktop.Debugger.Services"
+        xmlns:dock="clr-namespace:Dock.Avalonia.Controls;assembly=Dock.Avalonia"
+        x:Class="RetroCore.Desktop.Debugger.Views.DebuggerWindow"
+        x:DataType="vm:DebuggerWindowViewModel"
+        Width="1200" Height="720" MinWidth="800" MinHeight="480"
+        Title="DAP Debugger">
+
+    <!-- Execution-control keyboard shortcuts (UI-spec §5.2 / AVALONIA_PORT_SPEC §1.7). -->
+    <Window.KeyBindings>
+        <KeyBinding Gesture="F5" Command="{Binding ContinueCommand}" />
+        <KeyBinding Gesture="F6" Command="{Binding BreakCommand}" />
+        <KeyBinding Gesture="F10" Command="{Binding StepOverCommand}" />
+        <KeyBinding Gesture="F11" Command="{Binding StepInCommand}" />
+        <KeyBinding Gesture="Shift+F11" Command="{Binding StepOutCommand}" />
+        <KeyBinding Gesture="F9" Command="{Binding StepBackCommand}" />
+    </Window.KeyBindings>
+
+    <!--
+         The debugger is its own top-level window: four stacked chrome rows (title via OS, menu,
+         toolbar, status bar) above a Dock.Avalonia DockControl bound to the VM's Layout. Chrome is
+         data-bound to DebuggerWindowViewModel commands + the DapSession state (UI-spec §5).
+    -->
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+
+        <!-- Menu bar (UI-spec §5.2). View menu items / dialogs land in later phases. -->
+        <Menu Grid.Row="0">
+            <MenuItem Header="_File">
+                <MenuItem Header="_Connect…" />
+                <MenuItem Header="_Attach to Running…" />
+                <MenuItem Header="_Launch…" />
+                <Separator />
+                <MenuItem Header="_Disconnect" />
+            </MenuItem>
+            <MenuItem Header="_Debug">
+                <MenuItem Header="_Run" InputGesture="F5" Command="{Binding ContinueCommand}" />
+                <MenuItem Header="_Break" InputGesture="F6" Command="{Binding BreakCommand}" />
+                <Separator />
+                <MenuItem Header="Step _Over" InputGesture="F10" Command="{Binding StepOverCommand}" />
+                <MenuItem Header="Step _In" InputGesture="F11" Command="{Binding StepInCommand}" />
+                <MenuItem Header="Step O_ut" InputGesture="Shift+F11" Command="{Binding StepOutCommand}" />
+                <MenuItem Header="Step _Back" InputGesture="F9" Command="{Binding StepBackCommand}" />
+            </MenuItem>
+            <!-- No theme menu. The debugger used to offer Dark, Light and Amber here, and saved the
+                 pick in its own prefs. The app has one theme, chosen in Preferences, and this window
+                 follows it like every other window. -->
+            <MenuItem Header="_Help" />
+        </Menu>
+
+        <!-- Toolbar (UI-spec §5.3). -->
+        <Border Grid.Row="1" Height="44" Background="{DynamicResource PanelBackgroundBrush}" Padding="8,4">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <!-- Connected-state badge. Deliberately not themed: like an LED, the green ground IS
+                     the signal, and recolouring it per theme would erase what it says. -->
+                <Border Background="#1F3D24" CornerRadius="4" Padding="8,4" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="●" Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Session.ConnectionLabel}" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+                <Border Width="1" Background="{DynamicResource BorderBrush}" Margin="2,4" />
+                <Button Content="▶ Continue  F5" Command="{Binding ContinueCommand}" />
+                <Button Content="⏸ Break  F6" Command="{Binding BreakCommand}" />
+                <Border Width="1" Background="{DynamicResource BorderBrush}" Margin="2,4" />
+                <Button Content="Step Over" Command="{Binding StepOverCommand}" />
+                <Button Content="Step In" Command="{Binding StepInCommand}" />
+                <Button Content="Step Out" Command="{Binding StepOutCommand}" />
+                <Button Content="Step Back" Command="{Binding StepBackCommand}"
+                        ToolTip.Tip="Server does not support reverse execution" />
+                <Border Width="1" Background="{DynamicResource BorderBrush}" Margin="2,4" />
+                <!-- Layout segmented control + Layouts flyout + Theme tokens land in P5/P6/P8. -->
+                <TextBlock Text="LAYOUT" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                <Button Content="Source" Command="{Binding SwitchPresetCommand}" CommandParameter="source" />
+                <Button Content="Disasm" Command="{Binding SwitchPresetCommand}" CommandParameter="disasm" />
+                <Button Content="Memory" Command="{Binding SwitchPresetCommand}" CommandParameter="memory" />
+                <Button Content="Triage" Command="{Binding SwitchPresetCommand}" CommandParameter="triage" />
+                <Button Content="Layouts ▾">
+                    <Button.Flyout>
+                        <Flyout>
+                            <!-- Reflection bindings inside the flyout (its own namescope). -->
+                            <StackPanel Width="270" Spacing="4" x:CompileBindings="False">
+                                <TextBlock Text="BUILT-IN PRESETS" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" />
+                                <Button Content="Source debugging" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SwitchPresetCommand}" CommandParameter="source" />
+                                <Button Content="Disassembly · CPU" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SwitchPresetCommand}" CommandParameter="disasm" />
+                                <Button Content="Memory · Terminal" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SwitchPresetCommand}" CommandParameter="memory" />
+                                <Button Content="Triage · crash" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SwitchPresetCommand}" CommandParameter="triage" />
+                                <Separator />
+                                <TextBlock Text="YOUR LAYOUTS" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" />
+                                <ItemsControl ItemsSource="{Binding SavedLayouts}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="*,Auto" Margin="0,1">
+                                                <Button Grid.Column="0" Content="{Binding Name}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                        Command="{Binding $parent[ItemsControl].DataContext.ApplyLayoutCommand}" CommandParameter="{Binding}" />
+                                                <Button Grid.Column="1" Content="✕"
+                                                        Command="{Binding $parent[ItemsControl].DataContext.DeleteLayoutCommand}" CommandParameter="{Binding}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Separator />
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBox Grid.Column="0" Text="{Binding NewLayoutName}" PlaceholderText="＋ Save current arrangement…" />
+                                    <Button Grid.Column="1" Content="Save" Margin="4,0,0,0" Command="{Binding SaveLayoutCommand}" />
+                                </Grid>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <!-- Dock host. -->
+        <dock:DockControl Grid.Row="2" Layout="{Binding Layout}" />
+
+        <!-- Status bar (UI-spec §5.4). State color by phase lands with the theme phase. -->
+        <Border Grid.Row="3" Height="26" Background="{DynamicResource SectionBackgroundBrush}">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <!-- Connected-state badge, deliberately not themed (see above). -->
+                <Border Grid.Column="0" Background="#1F3D24" CornerRadius="3" Padding="8,1" Margin="6,2" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Session.StateText}" Foreground="{DynamicResource SuccessBrush}" />
+                </Border>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Session.StopReason}" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    <TextBlock Text="{Binding Session.Location}" Foreground="{DynamicResource PrimaryTextBrush}" FontFamily="Consolas,Menlo,monospace" />
+                    <TextBlock Text="{Binding Session.ProcessName}" Foreground="{DynamicResource SecondaryTextBrush}" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="Source debugging · Fluent Dark" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
+    </Grid>
+
+</Window>

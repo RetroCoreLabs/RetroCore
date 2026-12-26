@@ -1,0 +1,15 @@
+{
+  "Name": "SCO Xenix 286 2.1.3 - serial login on COM2",
+  "Model": "pcat286",
+  "Description": "Installed SCO Xenix 286 2.1.3 disk with logins on COM1 and COM2 turned on and a user guest with no password; root has no password",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/sco-xenix-286-2.1.3-serial.img",
+        "ReadOnly": false
+      }
+    ]
+  }
+}

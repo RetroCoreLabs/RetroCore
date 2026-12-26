@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.Tiki100</PackageId>
+    <RootNamespace>RetroCore.Machines.Tiki100</RootNamespace>
+    <Description>TIKI-100 emulation on the new NuGet stack — the Norwegian Z80 CP/M machine launched in 1984. 4 MHz Z80, 64 KB RAM + 32 KB graphics RAM + 8 KB ROM. Uses RetroCore.CPU.Z80 with peripheral chips from Chips.GeneralInstruments (AY-3-8912 sound), Chips.Zilog (Z80CTC timers + Z80PIO parallel I/O), and Chips.WesternDigital (WD1797 floppy + optional WD1010 hard disk). Machine-local glue includes the discrete TTL video logic (TikiDisplay), the Tiki keyboard matrix, and the optional 8088 expansion card.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;machine;tiki100;tikidata;cpm;z80;norwegian;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.Tiki100</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.Z80\src\RetroCore.CPU.Z80.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.GeneralInstruments\src\RetroCore.Chips.GeneralInstruments.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Zilog\src\RetroCore.Chips.Zilog.csproj" />
+    <ProjectReference Include="..\..\..\..\Hosting\RetroCore.Adapters.Console.Zilog\src\RetroCore.Adapters.Console.Zilog.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.WesternDigital\src\RetroCore.Chips.WesternDigital.csproj" />
+  </ItemGroup>
+</Project>

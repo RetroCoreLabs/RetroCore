@@ -1,0 +1,22 @@
+{
+  "_comment": "libdap event names extracted from libdap/include/dap_protocol.h DAPEventType. Each entry must resolve to a constant on RetroCore.Debugger.Dap.Protocol.Constants.DapEventNames.",
+  "events": [
+    "initialized",
+    "stopped",
+    "continued",
+    "exited",
+    "terminated",
+    "breakpoint",
+    "output",
+    "thread",
+    "module",
+    "process",
+    "capabilities",
+    "progressStart",
+    "progressUpdate",
+    "progressEnd",
+    "invalidated",
+    "memory",
+    "loadedSource"
+  ]
+}

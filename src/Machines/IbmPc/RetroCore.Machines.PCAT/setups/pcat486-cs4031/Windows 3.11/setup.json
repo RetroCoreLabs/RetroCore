@@ -1,0 +1,15 @@
+{
+  "Name": "Windows 3.11",
+  "Model": "pcat486-cs4031",
+  "Description": "MS-DOS 6.22 + Windows 3.11 installed disk, VGA",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/msdos-6.22-windows-3.11-ami486.img",
+        "ReadOnly": false
+      }
+    ]
+  }
+}

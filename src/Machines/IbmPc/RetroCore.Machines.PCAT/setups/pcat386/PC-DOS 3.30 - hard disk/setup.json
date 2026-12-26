@@ -1,0 +1,15 @@
+{
+  "Name": "PC-DOS 3.30 - hard disk",
+  "Model": "pcat386",
+  "Description": "PC-DOS 3.30 on the 10 MB hard disk (type 1)",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/hd10.img",
+        "ReadOnly": false
+      }
+    ]
+  }
+}

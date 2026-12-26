@@ -1,0 +1,15 @@
+{
+  "Name": "PC-DOS 3.30 - floppy",
+  "Model": "pcat286",
+  "Description": "PC-DOS 3.30 from the 360 KB floppy",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/pcdos330.img",
+        "ReadOnly": true
+      }
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "Name": "NetWare 3.12",
+  "Model": "pcat486-cs4031",
+  "Description": "Installed NetWare 3.12 server: MS-DOS 6.22 with the server files as C: (type 36), the SYS volume disk as D:; the server starts by itself, NE2000 at 300h IRQ 2",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/netware-3.12.img",
+        "ReadOnly": false
+      },
+      {
+        "SlotId": "hdd",
+        "Unit": 1,
+        "Path": "HardDisks/netware-3.12-sys.img",
+        "ReadOnly": false
+      }
+    ]
+  }
+}

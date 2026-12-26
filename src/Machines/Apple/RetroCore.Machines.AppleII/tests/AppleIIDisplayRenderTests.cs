@@ -1,0 +1,94 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using NUnit.Framework;
+
+namespace RetroCore.Machines.AppleII.Tests
+{
+    /// <summary>
+    /// Display-rendering regression tests: normal vs inverse polarity, blank
+    /// space, and that a glyph actually draws — locking the text renderer that the
+    /// cursor / flash / mask fixes touched.
+    /// </summary>
+    [TestFixture]
+    public class AppleIIDisplayRenderTests
+    {
+        private const uint White = 0xFFFFFFFF;
+        private const int ScreenWidth = 280;
+
+        // Count foreground (white) pixels in a 7x8 character cell at column `col`, row 0.
+        private static int WhitePixels(uint[] fb, int col)
+        {
+            int x0 = col * 7;
+            int n = 0;
+            for (int y = 0; y < 8; y++)
+                for (int x = 0; x < 7; x++)
+                    if (fb[y * ScreenWidth + (x0 + x)] == White) n++;
+            return n;
+        }
+
+        [Test]
+        public void NormalLetter_IsGlyphOnBlack_InverseLetter_IsGlyphCutFromWhite()
+        {
+            AppleIIMachine m = new AppleIIMachine();
+            m.Reset();
+            for (int i = 0; i < 40; i++) m.Bus.WriteMemory((uint)(0x0400 + i), 0xA0); // clear row to spaces
+            m.Bus.WriteMemory(0x0400, 0xC1);   // col 0: normal 'A'
+            m.Bus.WriteMemory(0x0401, 0x01);   // col 1: inverse 'A'
+            m.Bus.WriteMemory(0x0402, 0xA0);   // col 2: normal space
+
+            m.Video.RenderFrame();
+            uint[] fb = m.Video.GetDisplayBuffer()!;
+
+            int normal = WhitePixels(fb, 0);
+            int inverse = WhitePixels(fb, 1);
+            int space = WhitePixels(fb, 2);
+
+            Assert.That(normal, Is.GreaterThan(0), "a normal letter must light some pixels");
+            Assert.That(normal, Is.LessThan(56), "a normal letter is not a solid block");
+            Assert.That(space, Is.EqualTo(0), "a normal space is all background");
+            // Inverse = the glyph cut out of a white field → far more white than normal.
+            Assert.That(inverse, Is.GreaterThan(normal),
+                "inverse video should have more foreground than the same normal glyph");
+        }
+
+        [Test]
+        public void InverseSpace_IsSolidWhiteBlock()
+        {
+            AppleIIMachine m = new AppleIIMachine();
+            m.Reset();
+            for (int i = 0; i < 40; i++) m.Bus.WriteMemory((uint)(0x0400 + i), 0xA0);
+            m.Bus.WriteMemory(0x0400, 0x20);   // $20 = inverse space → solid block
+
+            m.Video.RenderFrame();
+            uint[] fb = m.Video.GetDisplayBuffer()!;
+            Assert.That(WhitePixels(fb, 0), Is.EqualTo(56), "inverse space fills the whole 7x8 cell");
+        }
+
+        /// <summary>
+        /// The text page reads back as text: $C1 (normal), $01 (inverse) and $41 (flashing) are
+        /// all 'A', $B0 is '0', and row 8 starts at $0428 (the interleaved layout).
+        /// </summary>
+        [Test]
+        public void ReadTextScreen_ReadsTheInterleavedTextPage()
+        {
+            AppleIIMachine m = new AppleIIMachine();
+            m.Reset();
+            m.Bus.WriteMemory(0x0400, 0xC1);
+            m.Bus.WriteMemory(0x0401, 0x01);
+            m.Bus.WriteMemory(0x0402, 0x41);
+            m.Bus.WriteMemory(0x0403, 0xB0);
+            m.Bus.WriteMemory(0x0428, 0xDA);
+
+            string[] rows = m.ReadScreenText();
+            Assert.That(rows.Length, Is.EqualTo(24));
+            Assert.That(rows[0].Length, Is.EqualTo(40));
+            Assert.That(rows[0].Substring(0, 4), Is.EqualTo("AAA0"));
+            Assert.That(rows[8][0], Is.EqualTo('Z'));
+        }
+    }
+}

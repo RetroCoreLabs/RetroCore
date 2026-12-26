@@ -1,0 +1,5 @@
+# Runtime artifacts produced when the machine is launched from a host tool
+# (retrocore-cli / DapMachineHost) inside the package directory — not source.
+cfg/
+nvram/
+snap/

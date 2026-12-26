@@ -1,0 +1,18 @@
+{
+  "Name": "Slackware 3.3 - hard disk",
+  "Model": "pcat386",
+  "Description": "Installed Slackware 3.3 disk (type 28, 68 MB); 16 MB",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/slackware-3.3-installed.img",
+        "ReadOnly": false
+      }
+    ]
+  },
+  "Options": {
+    "ext-ram": "15232"
+  }
+}

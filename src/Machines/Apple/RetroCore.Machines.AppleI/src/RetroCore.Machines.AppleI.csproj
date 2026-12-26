@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.AppleI</PackageId>
+    <RootNamespace>RetroCore.Machines.AppleI</RootNamespace>
+    <Description>Apple I machine (1976) — Steve Wozniak's original. 6502 CPU + PIA-based keyboard/display at $D010..$D013, flat 48 KB RAM, and an 8 KB ROM at $E000..$FFFF read from a file in the machine's ROMs folder: Apple Integer BASIC ($E000..$EFFF) + Krusader ($F000..$FEFF) + WozMon ($FF00..$FFFF). Boots into WozMon on reset; press RETURN to see the prompt, then type "E000R" to start BASIC.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;machine;apple;appleI;6502;wozmon;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.AppleI</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.MOS6502\src\RetroCore.CPU.MOS6502.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

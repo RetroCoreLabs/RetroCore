@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:RetroCore.Desktop.Debugger.ViewModels"
+             x:Class="RetroCore.Desktop.Debugger.Views.DebugStatusToolView"
+             x:DataType="vm:DebugStatusToolViewModel">
+
+    <ScrollViewer Background="{DynamicResource WindowBackgroundBrush}">
+        <TextBlock Text="{Binding Dap.StatusReport}" FontFamily="Consolas,Menlo,monospace" FontSize="12"
+                   Foreground="{DynamicResource PrimaryTextBrush}" Margin="10" />
+    </ScrollViewer>
+
+</UserControl>

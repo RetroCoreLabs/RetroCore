@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Chips.WesternDigital.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Chips.WesternDigital.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Real disk-image fixtures consumed by the boot/run tests. Copied next to
+         the test assembly so File.ReadAllBytes(AppContext.BaseDirectory + ...) finds them. -->
+    <None Include="TestData\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+</Project>

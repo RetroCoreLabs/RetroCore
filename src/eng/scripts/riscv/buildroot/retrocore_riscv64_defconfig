@@ -1,0 +1,33 @@
+# Buildroot configuration for the riscv64-linux machine (RISC-V plan Phase 4).
+# RV64IMAC, no F or D, so everything is soft-float (lp64). The root file system is a BusyBox
+# initramfs built into the kernel Image; OpenSBI is built separately (build-guests --only opensbi).
+# Used by build-guests.sh build_linux through BR2_DEFCONFIG.
+
+# Target: rv64imac, ABI lp64
+BR2_riscv=y
+BR2_riscv_custom=y
+BR2_RISCV_ISA_RVM=y
+BR2_RISCV_ISA_RVA=y
+BR2_RISCV_ISA_RVC=y
+BR2_RISCV_64=y
+BR2_RISCV_ABI_LP64=y
+
+# Buildroot's own toolchain, glibc
+BR2_TOOLCHAIN_BUILDROOT_GLIBC=y
+
+# System: BusyBox init, a shell on the first 16550 UART
+BR2_TARGET_GENERIC_HOSTNAME="retrocore"
+BR2_TARGET_GENERIC_ISSUE="Welcome to RetroCore RISC-V Linux"
+BR2_TARGET_GENERIC_GETTY_PORT="ttyS0"
+BR2_TARGET_GENERIC_ROOT_PASSWD=""
+BR2_SYSTEM_DHCP=""
+
+# Kernel: the version this Buildroot release pins, the architecture's defconfig, Image format
+BR2_LINUX_KERNEL=y
+BR2_LINUX_KERNEL_USE_ARCH_DEFAULT_CONFIG=y
+BR2_LINUX_KERNEL_IMAGE=y
+
+# Root file system: cpio, built into the kernel as its initramfs
+BR2_TARGET_ROOTFS_CPIO=y
+BR2_TARGET_ROOTFS_INITRAMFS=y
+# BR2_TARGET_ROOTFS_TAR is not set

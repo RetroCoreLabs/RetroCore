@@ -1,0 +1,179 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using RetroCore.CPU.Base;
+
+namespace RetroCore.CPU.Z80
+{
+    /// <summary>
+    /// DD- and FD-prefix dispatch — the IX / IY index-register variants of
+    /// HL-based opcodes. Both families share the same opcode layout and
+    /// behaviour — only the backing index register differs — so a single
+    /// set of handlers parameterized on <c>isIY</c> populates both tables.
+    ///
+    /// <para>Coverage is the documented opcode set plus the
+    /// <c>ADD IX/IY,rp</c>, <c>LD IX/IY,nn</c>, <c>LD (nn),IX/IY</c>,
+    /// <c>LD IX/IY,(nn)</c>, <c>INC/DEC IX/IY</c>, <c>PUSH/POP IX/IY</c>,
+    /// <c>EX (SP),IX/IY</c>, <c>JP (IX/IY)</c>, <c>LD SP,IX/IY</c> group,
+    /// plus the indexed (IX+d) / (IY+d) load/store, ALU, INC/DEC, and LD n
+    /// variants. Undocumented <c>IXH/IXL/IYH/IYL</c> access is not registered
+    /// — instructions that hit those slots fall through to the root handler
+    /// via the <c>IsPrefixFallback</c> path (prefix cost 4 T-states).</para>
+    /// </summary>
+    public partial class Z80Instructionset
+    {
+        /// <summary>Register every DD-prefix and FD-prefix handler. Called from <see cref="initializeInstructions"/>.</summary>
+        private void RegisterDDFDPrefix()
+        {
+            RegisterIndexPrefix(isIY: false);
+            RegisterIndexPrefix(isIY: true);
+        }
+
+        private void RegisterIndexPrefix(bool isIY)
+        {
+            // ── 16-bit register-pair ops on IX/IY ──
+            AddIndex(isIY, 0x09, "ADD IX,BC",  () => DoAddIdxRp(isIY, BC),        cycles: 15);
+            AddIndex(isIY, 0x19, "ADD IX,DE",  () => DoAddIdxRp(isIY, DE),        cycles: 15);
+            AddIndex(isIY, 0x29, "ADD IX,IX",  () => DoAddIdxRp(isIY, GetIX(isIY)), cycles: 15);
+            AddIndex(isIY, 0x39, "ADD IX,SP",  () => DoAddIdxRp(isIY, _regs.State.SP), cycles: 15);
+
+            AddIndex(isIY, 0x21, "LD IX,nn",   () => SetIX(isIY, _regs.fetched!.OperandData), cycles: 14, operand: Z80OperandKind.Immediate16);
+            AddIndex(isIY, 0x22, "LD (nn),IX", () => _bus.WriteMemory16(_regs.fetched!.OperandData, GetIX(isIY)), cycles: 20, operand: Z80OperandKind.Address16);
+            AddIndex(isIY, 0x2A, "LD IX,(nn)", () => SetIX(isIY, _bus.ReadMemory16(_regs.fetched!.OperandData)), cycles: 20, operand: Z80OperandKind.Address16);
+            AddIndex(isIY, 0x23, "INC IX",     () => SetIX(isIY, (ushort)(GetIX(isIY) + 1)), cycles: 10);
+            AddIndex(isIY, 0x2B, "DEC IX",     () => SetIX(isIY, (ushort)(GetIX(isIY) - 1)), cycles: 10);
+
+            AddIndex(isIY, 0xE5, "PUSH IX",    () => PushWord(GetIX(isIY)), cycles: 15);
+            AddIndex(isIY, 0xE1, "POP IX",     () => SetIX(isIY, PopWord()), cycles: 14);
+            AddIndex(isIY, 0xE3, "EX (SP),IX", () => DoExSpIdx(isIY),        cycles: 23);
+            AddIndex(isIY, 0xE9, "JP (IX)",    () => _regs.State.PC = GetIX(isIY), cycles: 8);
+            AddIndex(isIY, 0xF9, "LD SP,IX",   () => _regs.State.SP = GetIX(isIY), cycles: 10);
+
+            // ── (IX+d) / (IY+d) 8-bit loads — LD r,(IX+d) and LD (IX+d),r ──
+            // Opcode 0x46/0x4E/0x56/0x5E/0x66/0x6E/0x7E handle LD r,(IX+d); 0x70-0x77 handle LD (IX+d),r (no 0x76 — that would collide with HALT).
+            byte[] ldRIdxOps = { 0x46, 0x4E, 0x56, 0x5E, 0x66, 0x6E, 0x7E };
+            int[]  ldRIdxDst = { 0,    1,    2,    3,    4,    5,    7    };
+            for (int i = 0; i < ldRIdxOps.Length; i++)
+            {
+                int dst = ldRIdxDst[i];
+                AddIndex(isIY, ldRIdxOps[i], $"LD r,(IX+d)", () => DoLd_r_IdxD(isIY, dst), cycles: 19, operand: Z80OperandKind.Displacement8);
+            }
+            for (int src = 0; src < 8; src++)
+            {
+                if (src == 6) continue; // no LD (IX+d),(HL)
+                int srcCopy = src;
+                AddIndex(isIY, (byte)(0x70 | src), $"LD (IX+d),r", () => DoLd_IdxD_r(isIY, srcCopy), cycles: 19, operand: Z80OperandKind.Displacement8);
+            }
+
+            // ── LD (IX+d),n — immediate store ──
+            // Special two-operand case: displacement byte THEN immediate value.
+            // The fetch pipeline's Displacement8 kind only reads the displacement;
+            // the immediate is read inline from OperandData by adjusting
+            // InstructionSize after the displacement is consumed.
+            AddIndex(isIY, 0x36, "LD (IX+d),n", () => DoLd_IdxD_n(isIY), cycles: 19, operand: Z80OperandKind.Displacement8);
+
+            // ── ALU with (IX+d) — ADD/ADC/SUB/SBC/AND/XOR/OR/CP A,(IX+d) ──
+            AddIndex(isIY, 0x86, "ADD A,(IX+d)", () => DoAluIdx(isIY, OpAdd), cycles: 19, operand: Z80OperandKind.Displacement8);
+            AddIndex(isIY, 0x8E, "ADC A,(IX+d)", () => DoAluIdx(isIY, OpAdc), cycles: 19, operand: Z80OperandKind.Displacement8);
+            AddIndex(isIY, 0x96, "SUB (IX+d)",   () => DoAluIdx(isIY, OpSub), cycles: 19, operand: Z80OperandKind.Displacement8);
+            AddIndex(isIY, 0x9E, "SBC A,(IX+d)", () => DoAluIdx(isIY, OpSbc), cycles: 19, operand: Z80OperandKind.Displacement8);
+            AddIndex(isIY, 0xA6, "AND (IX+d)",   () => DoAluIdx(isIY, OpAnd), cycles: 19, operand: Z80OperandKind.Displacement8);
+            AddIndex(isIY, 0xAE, "XOR (IX+d)",   () => DoAluIdx(isIY, OpXor), cycles: 19, operand: Z80OperandKind.Displacement8);
+            AddIndex(isIY, 0xB6, "OR (IX+d)",    () => DoAluIdx(isIY, OpOr),  cycles: 19, operand: Z80OperandKind.Displacement8);
+            AddIndex(isIY, 0xBE, "CP (IX+d)",    () => DoAluIdx(isIY, OpCp),  cycles: 19, operand: Z80OperandKind.Displacement8);
+
+            // ── INC/DEC (IX+d) — 23 T-states, read-modify-write ──
+            AddIndex(isIY, 0x34, "INC (IX+d)", () => DoIncDecIdx(isIY, isInc: true),  cycles: 23, operand: Z80OperandKind.Displacement8);
+            AddIndex(isIY, 0x35, "DEC (IX+d)", () => DoIncDecIdx(isIY, isInc: false), cycles: 23, operand: Z80OperandKind.Displacement8);
+        }
+
+        /// <summary>Thin wrapper so the call sites above read as DD-like without cluttering with isIY conditionals.</summary>
+        private void AddIndex(bool isIY, byte opcode, string name, InstructionExecute handler, byte cycles, Z80OperandKind operand = Z80OperandKind.None)
+        {
+            if (isIY) AddFD(opcode, name.Replace("IX", "IY"), handler, cycles, operand);
+            else      AddDD(opcode, name,                     handler, cycles, operand);
+        }
+
+        // ─── IX / IY accessors ─────────────────────────────────────────────
+        private ushort GetIX(bool isIY) => isIY ? _regs.State.IY : _regs.State.IX;
+        private void SetIX(bool isIY, ushort value)
+        {
+            if (isIY) _regs.State.IY = value; else _regs.State.IX = value;
+        }
+
+        // ─── ADD IX/IY,rp — 16-bit add, affects H and C only ──────────────
+        private void DoAddIdxRp(bool isIY, ushort rp)
+        {
+            ushort ix = GetIX(isIY);
+            int sum = ix + rp;
+            ushort result = (ushort)sum;
+
+            Z80Flags preserve = _regs.State.F & (Z80Flags.S | Z80Flags.Z | Z80Flags.P);
+            Z80Flags f = preserve;
+            if (((ix ^ rp ^ result) & 0x1000) != 0) f |= Z80Flags.H;
+            if (sum > 0xFFFF) f |= Z80Flags.C;
+            f |= (Z80Flags)((result >> 8) & 0x28);  // X/U from high byte of result
+            _regs.State.F = f;
+
+            SetIX(isIY, result);
+        }
+
+        // ─── EX (SP),IX/IY ─────────────────────────────────────────────────
+        private void DoExSpIdx(bool isIY)
+        {
+            ushort sp = _regs.State.SP;
+            byte lo = _bus.ReadMemory(sp);
+            byte hi = _bus.ReadMemory((ushort)(sp + 1));
+            ushort ix = GetIX(isIY);
+            _bus.WriteMemory(sp,               (byte)(ix & 0xFF));
+            _bus.WriteMemory((ushort)(sp + 1), (byte)(ix >> 8));
+            SetIX(isIY, (ushort)((hi << 8) | lo));
+        }
+
+        // ─── (IX+d) addressing — effective-address helper ──────────────────
+        private ushort EffIdx(bool isIY) => (ushort)(GetIX(isIY) + _regs.fetched!.DisplacementOperand);
+
+        private void DoLd_r_IdxD(bool isIY, int dstReg)
+        {
+            byte v = _bus.ReadMemory(EffIdx(isIY));
+            WriteGpr(dstReg, v);
+        }
+
+        private void DoLd_IdxD_r(bool isIY, int srcReg)
+        {
+            byte v = ReadGpr(srcReg);
+            _bus.WriteMemory(EffIdx(isIY), v);
+        }
+
+        private void DoLd_IdxD_n(bool isIY)
+        {
+            // Two-operand encoding: DD 36 d n. The fetch pipeline stopped at
+            // d (Displacement8). Pull n inline from PC.
+            ushort ea = EffIdx(isIY);
+            byte n = _bus.ReadMemory(_regs.State.PC);
+            _regs.State.PC = (ushort)(_regs.State.PC + 1);
+            _bus.WriteMemory(ea, n);
+        }
+
+        /// <summary>Delegate type matching the ALU op handlers in Z80Instructionset.Arithmetic.cs.</summary>
+        private delegate void ByteAluOp(byte operand);
+
+        private void DoAluIdx(bool isIY, ByteAluOp op)
+        {
+            byte v = _bus.ReadMemory(EffIdx(isIY));
+            op(v);
+        }
+
+        private void DoIncDecIdx(bool isIY, bool isInc)
+        {
+            ushort ea = EffIdx(isIY);
+            byte v = _bus.ReadMemory(ea);
+            byte result = isInc ? AluInc8(v) : AluDec8(v);
+            _bus.WriteMemory(ea, result);
+        }
+    }
+}

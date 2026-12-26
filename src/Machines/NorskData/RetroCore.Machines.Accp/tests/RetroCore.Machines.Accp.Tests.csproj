@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Machines.Accp.Tests</RootNamespace>
+    <!-- Every [Explicit] OS/screen test writes Machines/Accp/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <OsTestReportMachine>Accp</OsTestReportMachine>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Machines.Accp.csproj" />
+
+    <!--
+      The ND-5000 CPU, for the tests that put a REAL control store behind the ACCP's link.
+      Deliberately a TEST-only reference: the ACCP package itself must not depend on the CPU
+      package, or every ACCP consumer would drag the CPU in. The production seam is the
+      IControlStoreSink interface; this reference exists only to prove a real ControlStore
+      satisfies it.
+    -->
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.ND5000\src\RetroCore.CPU.ND5000.csproj" />
+  </ItemGroup>
+</Project>

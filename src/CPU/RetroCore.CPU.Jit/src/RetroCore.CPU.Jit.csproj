@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.CPU.Jit</PackageId>
+    <RootNamespace>RetroCore.CPU.Jit</RootNamespace>
+    <Description>The shared part of the RetroCore CPU JITs: executable memory for generated x86-64 code, the block cache, and the x86-64 pieces every CPU's translator uses, with its own x86-64 assembler. x86-64 Windows and Linux.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;cpu;jit;x86-64</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/CPU.Jit</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RetroCore.CPU.Jit.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

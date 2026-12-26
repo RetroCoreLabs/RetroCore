@@ -1,0 +1,9 @@
+  F6.4: pass=82 fail=118
+  F6.5: pass=29 fail=171
+  F6.6: pass=0 fail=200
+  F6.7: pass=5 fail=195
+  F7.4: pass=45 fail=155
+  F7.5: pass=34 fail=166
+  F7.6: pass=5 fail=195
+  F7.7: pass=7 fail=193
+SingleStepTests/8088 totals: pass=207 fail=1393 groups-all-fail=1

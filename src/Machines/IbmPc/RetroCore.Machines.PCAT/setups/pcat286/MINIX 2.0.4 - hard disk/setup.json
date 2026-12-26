@@ -1,0 +1,15 @@
+{
+  "Name": "MINIX 2.0.4 - hard disk",
+  "Model": "pcat286",
+  "Description": "Installed MINIX 2.0.4 disk (type 29, 68 MB)",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/minix-2.0.4-64MB.img",
+        "ReadOnly": false
+      }
+    ]
+  }
+}

@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# ─────────────────────────────────────────────────────────────────────
+#  Start the Apple II machine in the generic SDL2 graphics runner
+#  (Mac / Linux sibling of run-appleii.bat).
+#
+#  With no args, the machine's own TryAutoloadRoms() picks the best ROM
+#  from the user's ROMs directory under the AppleII machine home (Mac:
+#  ~/Library/Application Support/RetroCore/Machines/AppleII/ROMs/, Linux:
+#  $XDG_DATA_HOME/retrocore/Machines/AppleII/ROMs/).
+#
+#  The home folder is resolved by querying the AppleII machine DLL via
+#     machinerun --dll AppleII.dll --print-path home
+#  (single source of truth: RetroCorePaths).
+#
+#  Pass --rom=<path> to force a specific ROM.
+#
+#  Examples:
+#    ./run-appleii.sh
+#    ./run-appleii.sh --rom=/path/to/APPLE2E.ROM
+#    ./run-appleii.sh iie                   # shortcut: load default APPLE2E.ROM
+#    ./run-appleii.sh ii+                   # shortcut: load default apple.rom
+# ─────────────────────────────────────────────────────────────────────
+
+set -euo pipefail
+
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RUNNER="${DIR}/bin/Debug/net10.0/graphicsmachinerun"
+APPLEII_DLL="${DIR}/../../RetroCore.Machines.AppleII/src/bin/Debug/net10.0/RetroCore.Machines.AppleII.dll"
+MACHINERUN="${DIR}/../MachineRunner/bin/Debug/net10.0/machinerun"
+
+if [[ ! -f "${RUNNER}" ]]; then
+    echo "Runner not built. Building GraphicsMachineRunner..."
+    (cd "${DIR}" && dotnet build -nologo)
+fi
+
+if [[ ! -f "${APPLEII_DLL}" ]]; then
+    echo "Apple II DLL not built. Building Machines.AppleII..."
+    (cd "${DIR}/../../RetroCore.Machines.AppleII" && dotnet build -nologo)
+fi
+
+if [[ ! -f "${MACHINERUN}" ]]; then
+    echo "MachineRunner not built. Building it for --print-path queries..."
+    (cd "${DIR}/../MachineRunner" && dotnet build -nologo)
+fi
+
+# Resolve the canonical AppleII home folder, then append /ROMs/<rom>.
+APPLEII_HOME="$("${MACHINERUN}" --dll "${APPLEII_DLL}" --print-path home)"
+if [[ -z "${APPLEII_HOME}" ]]; then
+    echo "Failed to resolve AppleII home folder via --print-path." >&2
+    exit 2
+fi
+DEFAULT_IIE="${APPLEII_HOME}/ROMs/APPLE2E.ROM"
+DEFAULT_IIPLUS="${APPLEII_HOME}/ROMs/apple.rom"
+
+# Accept "iie" / "ii+" / "iiplus" shortcuts — expand to --rom= with the default path.
+if [[ $# -gt 0 ]]; then
+    case "${1,,}" in
+        iie)            set -- "--rom=${DEFAULT_IIE}" ;;
+        ii+|iiplus)     set -- "--rom=${DEFAULT_IIPLUS}" ;;
+    esac
+fi
+
+exec "${RUNNER}" --dll "${APPLEII_DLL}" "$@"

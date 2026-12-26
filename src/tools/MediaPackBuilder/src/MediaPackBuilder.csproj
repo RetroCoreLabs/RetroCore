@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>RetroCore.Tools.MediaPackBuilder</RootNamespace>
+    <AssemblyName>media-pack-builder</AssemblyName>
+    <!-- A release tool, run before a RetroCore release to build media-catalogue-pack.zip. Not packed. -->
+    <IsPackable>false</IsPackable>
+    <IncludeSourceLink>false</IncludeSourceLink>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Media\RetroCore.Media.Catalogue\src\RetroCore.Media.Catalogue.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The sample ini, every key commented out; copied beside the program. -->
+    <None Include="MediaPackBuilder.ini" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

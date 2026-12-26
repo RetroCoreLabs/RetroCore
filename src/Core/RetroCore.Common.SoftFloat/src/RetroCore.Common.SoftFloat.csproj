@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Common.SoftFloat</PackageId>
+    <RootNamespace>RetroCore.Common.SoftFloat</RootNamespace>
+    <Description>IEEE 754 binary16, binary32 and binary64 arithmetic, and the x87 80-bit extended format, in software, translated from Berkeley SoftFloat Release 3e (John R. Hauser) with the RISC-V specialization (the 80-bit format with the 8086 specialization): add, subtract, multiply, divide, square root, fused multiply-add, comparisons and conversions, five rounding modes and five exception flags, over raw bit patterns. No host floating point.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;softfloat;ieee754;floating-point;risc-v;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Common.SoftFloat</RepositoryUrl>
+    <!-- A translation of SoftFloat stays under SoftFloat's licence, not the MIT default. -->
+    <PackageLicenseExpression>BSD-3-Clause</PackageLicenseExpression>
+    <Copyright>Copyright 2011-2018 The Regents of the University of California; C# translation copyright (c) 2026 Ronny Hansen</Copyright>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\LICENSE" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RetroCore.Common.SoftFloat.Tests" />
+  </ItemGroup>
+</Project>

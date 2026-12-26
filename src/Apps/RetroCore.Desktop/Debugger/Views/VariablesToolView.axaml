@@ -1,0 +1,42 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:RetroCore.Desktop.Debugger.ViewModels"
+             xmlns:m="clr-namespace:RetroCore.Desktop.Debugger.Models"
+             x:Class="RetroCore.Desktop.Debugger.Views.VariablesToolView"
+             x:DataType="vm:VariablesToolViewModel">
+
+    <UserControl.Styles>
+        <!-- Changed register value: semantic orange (repaints live on a theme-variant switch). -->
+        <Style Selector="TextBlock.changed">
+            <Setter Property="Foreground" Value="{DynamicResource Debug.ChangedValueBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <DockPanel LastChildFill="True">
+        <TextBlock DockPanel.Dock="Top" Text="Registers" Margin="8,6" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
+        <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding Dap.Registers}">
+                <!-- Only the rows in view get a container. Lists here can be long (67,876 stack
+                     frames once hung the window), and a plain StackPanel builds every row. -->
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="m:RegisterItem">
+                        <Grid ColumnDefinitions="80,*,70" Margin="8,2">
+                            <TextBlock Grid.Column="0" Text="{Binding Name}" FontFamily="Consolas,Menlo,monospace" Foreground="{DynamicResource PrimaryTextBrush}" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                <TextBlock Classes.changed="{Binding Changed}" Text="{Binding Value}" FontFamily="Consolas,Menlo,monospace" Foreground="{DynamicResource PrimaryTextBrush}" />
+                                <TextBlock Classes.changed="{Binding Changed}" Text="*" IsVisible="{Binding Changed}" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Text="{Binding Width}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+
+</UserControl>

@@ -1,0 +1,3 @@
+# Apple ADB-modem firmware (342S0440-B, copyright Apple) — kept local, not committed.
+# The LLE cross-validation tests load it from here and Assert.Ignore when it is absent.
+*.bin

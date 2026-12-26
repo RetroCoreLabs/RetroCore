@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.CPU.MCS51</PackageId>
+    <RootNamespace>RetroCore.CPU.MCS51</RootNamespace>
+    <Description>Intel MCS-51 (8051, 8052, 80C51, 80C52) microcontroller CPU core for the RetroCore emulation framework, built from Intel's MCS-51 Microcontroller Family User's Manual (272383-002, February 1994): all 255 instructions with their machine-cycle counts, the special function registers, the register banks and bit space, code and external data as two memory spaces of the system bus, timers 0 and 1 in all four modes, the two-level interrupt system, the four ports as latches and pins, and the serial port.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;cpu;intel;8051;8052;mcs51;microcontroller;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/CPU.MCS51</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RetroCore.CPU.MCS51.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Hosting</PackageId>
+    <RootNamespace>RetroCore.Hosting</RootNamespace>
+    <Description>UI-framework-neutral hosting layer for RetroCoreLabs emulated machines. Runs a MachineBase on a dedicated background thread and exposes thread-safe surfaces for any front end (Avalonia desktop, Blazor web, SDL2): triple-buffered framebuffer hand-off, a single-producer/single-consumer input ring, an audio pull-pump (IAudioOutput), a lazily-attached DAP debug gate (zero cost until a debugger opens), and a storage-activity hub for disk LEDs. Depends only on the emulation abstractions, MachineBase, and the DAP server — never on a specific UI toolkit.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;hosting;runner;threading;framebuffer;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Hosting</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Contracts: IDisplayChip, IInputMachine, IPointerInputMachine, ISoundMixer, HostKey, JoystickKey. -->
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <!-- MachineBase + the capability interfaces (IGraphicsMachine, IAudioMachine, IInputMachine, ...). -->
+    <ProjectReference Include="..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <!-- Bus activity sources: the host maps each DebugBuses entry to the bus package that can watch it. -->
+    <ProjectReference Include="..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.IEC\src\RetroCore.Buses.IEC.csproj" />
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.SCSI\src\RetroCore.Buses.SCSI.csproj" />
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.ATA\src\RetroCore.Buses.ATA.csproj" />
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.Econet\src\RetroCore.Buses.Econet.csproj" />
+    <!-- TerminalDisplay + NoticeScreen: the surface the engine paints a host notice on (missing
+         required ROM, and anything else the machine itself cannot report). A chip package, not a
+         UI toolkit — the engine stays framework-neutral. -->
+    <ProjectReference Include="..\..\..\Chips\RetroCore.Chips.Terminal\src\RetroCore.Chips.Terminal.csproj" />
+    <!-- DapDebugSession for the gated in-process / optional-TCP debugger attach. -->
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
+  </ItemGroup>
+</Project>

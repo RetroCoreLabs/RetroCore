@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="700" viewBox="0 0 1000 700" font-family="Segoe UI, Arial, sans-serif">
+  <title>6P6C (RJ12) modular plug: standard contact numbering, and a blank ring-out chart for the 4580 cable</title>
+  <defs>
+    <linearGradient id="clear" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef6fb"/><stop offset="1" stop-color="#cfe2ee"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b8860b"/><stop offset="0.5" stop-color="#f3d36b"/><stop offset="1" stop-color="#b8860b"/></linearGradient>
+  </defs>
+  <rect width="1000" height="700" fill="#fff"/>
+
+  <text x="500" y="36" text-anchor="middle" font-size="23" font-weight="bold" fill="#222">6-contact modular plug (6P6C, "RJ12"): which contact is 1 and which is 6</text>
+  <text x="500" y="60" text-anchor="middle" font-size="14" fill="#555">The NUMBERING is standard. WHICH SIGNAL is on which contact on the 4580 is NOT known: measure it.</text>
+
+  <!-- Plug drawing: contacts facing viewer, latch away, cable down -->
+  <text x="250" y="100" text-anchor="middle" font-size="15" font-weight="bold">Hold it like this:</text>
+  <text x="250" y="120" text-anchor="middle" font-size="13" fill="#444">gold contacts facing YOU, latch tab on the BACK (away from you),</text>
+  <text x="250" y="137" text-anchor="middle" font-size="13" fill="#444">cable hanging DOWN</text>
+
+  <!-- cable -->
+  <rect x="215" y="390" width="70" height="140" fill="#9a9a9a" stroke="#555" stroke-width="2"/>
+  <text x="250" y="470" text-anchor="middle" font-size="13" fill="#fff" transform="rotate(-90 250 470)">cable</text>
+  <!-- plug body -->
+  <path d="M120,170 L380,170 L380,350 L300,395 L200,395 L120,350 z" fill="url(#clear)" stroke="#6a8aa0" stroke-width="3"/>
+  <!-- latch hint (behind) -->
+  <path d="M215,175 L285,175 L285,330 L215,330 z" fill="none" stroke="#9ab" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="250" y="320" text-anchor="middle" font-size="11" fill="#789">latch is behind</text>
+  <!-- contacts at top edge -->
+  <g>
+    <rect x="140" y="178" width="26" height="70" fill="url(#gold)" stroke="#7a5a00"/>
+    <rect x="180" y="178" width="26" height="70" fill="url(#gold)" stroke="#7a5a00"/>
+    <rect x="220" y="178" width="26" height="70" fill="url(#gold)" stroke="#7a5a00"/>
+    <rect x="260" y="178" width="26" height="70" fill="url(#gold)" stroke="#7a5a00"/>
+    <rect x="300" y="178" width="26" height="70" fill="url(#gold)" stroke="#7a5a00"/>
+    <rect x="340" y="178" width="26" height="70" fill="url(#gold)" stroke="#7a5a00"/>
+  </g>
+  <g font-size="22" font-weight="bold" text-anchor="middle">
+    <text x="153" y="275" fill="#c00000">1</text>
+    <text x="193" y="275">2</text>
+    <text x="233" y="275">3</text>
+    <text x="273" y="275">4</text>
+    <text x="313" y="275">5</text>
+    <text x="353" y="275" fill="#c00000">6</text>
+  </g>
+  <text x="153" y="160" text-anchor="middle" font-size="13" font-weight="bold" fill="#c00000">pin 1 LEFT</text>
+  <text x="353" y="160" text-anchor="middle" font-size="13" font-weight="bold" fill="#c00000">pin 6 RIGHT</text>
+
+  <!-- Warnings -->
+  <rect x="470" y="90" width="500" height="300" rx="10" fill="#fff3b0" stroke="#c00000" stroke-width="3"/>
+  <text x="720" y="122" text-anchor="middle" font-size="18" font-weight="bold" fill="#c00000">Three traps</text>
+  <g font-size="14" fill="#222">
+    <text x="490" y="155" font-weight="bold">1. The two ends of a modular cable are often MIRRORED.</text>
+    <text x="508" y="176">Ordinary flat phone cables are crossed: contact 1 at one</text>
+    <text x="508" y="196">end lands on contact 6 at the other. Ring each end on its own.</text>
+    <text x="490" y="228" font-weight="bold">2. The signal order is NOT standard here.</text>
+    <text x="508" y="249">The 4580 trace that exists (Mammux) is for a DE-9 cable.</text>
+    <text x="508" y="269">Its colours (red +5 V, black GND) may not match yours.</text>
+    <text x="490" y="301" font-weight="bold">3. Check against the keyboard's chips, not the colours.</text>
+    <text x="508" y="322">+5 V rings to AM26LS31 pin 16, GND to AM26LS31 pin 8,</text>
+    <text x="508" y="342">the keyboard's send pair to AM26LS31 pins 2 and 3,</text>
+    <text x="508" y="362">its receive pair to AM26LS32 pins 1 and 2.</text>
+  </g>
+
+  <!-- Ring-out chart -->
+  <text x="500" y="438" text-anchor="middle" font-size="18" font-weight="bold" fill="#222">Ring-out chart: fill in with the meter, keyboard unplugged and unpowered</text>
+  <g font-size="14">
+    <rect x="70" y="455" width="860" height="34" fill="#e9edf2" stroke="#999"/>
+    <text x="95" y="478" font-weight="bold">Contact</text>
+    <text x="210" y="478" font-weight="bold">Wire colour</text>
+    <text x="370" y="478" font-weight="bold">Rings to (chip, pin) in the keyboard</text>
+    <text x="720" y="478" font-weight="bold">Signal</text>
+  </g>
+  <g font-size="18" font-weight="bold" fill="#222">
+    <rect x="70" y="489" width="860" height="32" fill="#fff" stroke="#bbb"/><text x="110" y="512">1</text>
+    <rect x="70" y="521" width="860" height="32" fill="#fafafa" stroke="#bbb"/><text x="110" y="544">2</text>
+    <rect x="70" y="553" width="860" height="32" fill="#fff" stroke="#bbb"/><text x="110" y="576">3</text>
+    <rect x="70" y="585" width="860" height="32" fill="#fafafa" stroke="#bbb"/><text x="110" y="608">4</text>
+    <rect x="70" y="617" width="860" height="32" fill="#fff" stroke="#bbb"/><text x="110" y="640">5</text>
+    <rect x="70" y="649" width="860" height="32" fill="#fafafa" stroke="#bbb"/><text x="110" y="672">6</text>
+  </g>
+  <g stroke="#ccc"><line x1="190" y1="489" x2="190" y2="681"/><line x1="350" y1="489" x2="350" y2="681"/><line x1="700" y1="489" x2="700" y2="681"/></g>
+</svg>

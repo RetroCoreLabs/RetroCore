@@ -1,0 +1,58 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:dockFluent="clr-namespace:Dock.Avalonia.Themes.Fluent;assembly=Dock.Avalonia.Themes.Fluent"
+             xmlns:local="clr-namespace:RetroCore.Desktop"
+             x:Class="RetroCore.Desktop.App"
+             RequestedThemeVariant="Default">
+
+    <!--
+         ViewLocator maps FooViewModel -> FooView by convention. Registered application-wide so the
+         Dock.Avalonia host (and any ContentControl) materializes a panel view from its view model.
+    -->
+    <Application.DataTemplates>
+        <local:ViewLocator />
+    </Application.DataTemplates>
+
+    <!-- Semantic Debug.* brushes for the DAP debugger window (per-variant: Dark / Light / Amber). -->
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://RetroCore/Debugger/Themes/DebugSemanticBrushes.axaml" />
+                <ResourceInclude Source="avares://RetroCore/Debugger/Themes/SuiteBrushes.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+
+    <!--
+         RetroCore desktop shell. Theme is Fluent (dark) with the Inter font, mirroring the
+         legacy Emulated.UI.Avalon look-and-feel.
+
+         Style order is significant:
+          - FluentTheme first establishes the base control templates / brushes.
+          - DockFluentTheme then layers the Dock.Avalonia dockable-panel styling on top
+            so the dock matches the Fluent look. It is referenced via the typed markup
+            element (dockFluent:DockFluentTheme), NOT the brittle path-based
+            StyleInclude Source="avares://Dock.Avalonia/Themes/DockFluentTheme.axaml"
+            form which throws AVLN:0004 or renders the dock unstyled.
+            CacheDocumentTabContent="True" keeps document views alive across tab switches,
+            which matters for the live terminal / display surfaces hosted as documents.
+          - DataGrid Fluent styles last so the Device Manager / debugger grids render
+            correctly (Avalonia DataGrid requires its StyleInclude, per project convention).
+    -->
+    <Application.Styles>
+        <FluentTheme />
+        <dockFluent:DockFluentTheme CacheDocumentTabContent="True" />
+        <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
+        <!-- The shared frame, side menu, settings tab and pop-up parts of every Retro app. Its colours
+             come from RetroFrame's theme manager, which Themes/ThemeManager keeps on the same theme. -->
+        <StyleInclude Source="avares://RetroFrame.Avalonia/Styles/RetroFrame.axaml" />
+        <!-- The suite's shared look: type scale, corner radii, transitions and the fluent-*
+             control vocabulary, identical to RetroTerm, RetroCommander and RetroServe. -->
+        <StyleInclude Source="avares://RetroCore/Debugger/Themes/FluentTheme.axaml" />
+        <!-- RetroTerm's control styles on top of the shared vocabulary — the same look the rest of
+             the suite has. Order matters: the later include wins. Colours themselves come from the
+             ThemeManager dictionary, merged at runtime so a theme switch recolours everything. -->
+        <StyleInclude Source="avares://RetroCore/Styles/DarkTheme.axaml" />
+    </Application.Styles>
+
+</Application>

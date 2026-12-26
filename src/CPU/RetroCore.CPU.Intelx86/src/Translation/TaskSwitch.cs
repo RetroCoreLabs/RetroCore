@@ -1,0 +1,626 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System.Runtime.CompilerServices;
+using RetroCore.Common;
+
+namespace RetroCore.CPU.Intelx86.Translation
+{
+    /// <summary>
+    /// Phase C-16 (2026-05-19) — hardware task switching (Intel SDM
+    /// Vol 3A §7.3). A task switch is triggered by:
+    /// <list type="bullet">
+    ///   <item><description>Far CALL / far JMP through a TSS descriptor (type 0x9 available / 0xB busy).</description></item>
+    ///   <item><description>Far CALL / far JMP through a task gate descriptor (type 0x5) — gate's selector field names the target TSS.</description></item>
+    ///   <item><description>INT (or fault) delivered through an IDT task gate.</description></item>
+    ///   <item><description>IRET when <c>EFLAGS.NT = 1</c> (task return — read previous link from current TSS+0).</description></item>
+    /// </list>
+    /// The switch saves the entire architectural state to the
+    /// current TSS, then loads the new TSS contents into the CPU.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Scope:</b> v1 supports 32-bit TSS descriptors only
+    /// (type 0x9 / 0xB). The 16-bit TSS form (type 0x1 / 0x3) was
+    /// only used by 80286-era OSes and pre-i386 BIOS POST flows; it
+    /// logs and refuses to switch.
+    /// </para>
+    /// <para>
+    /// <b>32-bit TSS layout</b> per Intel SDM Vol 3A §7.2.1 (104
+    /// bytes, all offsets in bytes):
+    /// </para>
+    /// <code>
+    /// 0x00 Prev-Task-Link selector + reserved word
+    /// 0x04 ESP0          0x08 SS0 + reserved
+    /// 0x0C ESP1          0x10 SS1
+    /// 0x14 ESP2          0x18 SS2
+    /// 0x1C CR3 (PDBR)
+    /// 0x20 EIP           0x24 EFLAGS
+    /// 0x28 EAX 0x2C ECX 0x30 EDX 0x34 EBX
+    /// 0x38 ESP 0x3C EBP 0x40 ESI 0x44 EDI
+    /// 0x48 ES  0x4C CS  0x50 SS  0x54 DS  0x58 FS  0x5C GS
+    /// 0x60 LDT selector  0x64 T-bit + I/O map base
+    /// </code>
+    /// <para>
+    /// <b>EFLAGS.NT and busy-bit management:</b> CALL/INT entry sets
+    /// the new TSS descriptor's busy bit and writes the old TR
+    /// selector to the new TSS's Prev-Task-Link slot, then sets
+    /// EFLAGS.NT in the new state. JMP entry clears the old TSS's
+    /// busy bit and does NOT set NT (no return expected). IRET-NT
+    /// clears NT and the old (current) busy bit before loading the
+    /// linked task.
+    /// </para>
+    /// </remarks>
+    internal static class TaskSwitch
+    {
+        private const ushort EflagsNtBit = 0x4000;
+
+        // 32-bit TSS layout offsets (Intel SDM Vol 3A §7.2.1).
+        private const uint TssOffPrevLink = 0x00;
+        private const uint TssOffEsp0     = 0x04;
+        private const uint TssOffSs0      = 0x08;
+        private const uint TssOffCr3      = 0x1C;
+        private const uint TssOffEip      = 0x20;
+        private const uint TssOffEflags   = 0x24;
+        private const uint TssOffEax      = 0x28;
+        private const uint TssOffEs       = 0x48;
+        private const uint TssOffCs       = 0x4C;
+        private const uint TssOffSs       = 0x50;
+        private const uint TssOffDs       = 0x54;
+        private const uint TssOffFs       = 0x58;
+        private const uint TssOffGs       = 0x5C;
+        private const uint TssOffLdtr     = 0x60;
+
+        // 16-bit (80286) TSS layout: 80286 Programmer's Reference Manual (1987), Figure 8-1
+        // (286prm.txt lines 6700-6775). Back link 0, SP0/SS0 2/4, SP1/SS1 6/8, SP2/SS2 10/12,
+        // then the dynamic part: IP 14, FLAGS 16, AX CX DX BX SP BP SI DI 18-32, ES CS SS DS
+        // 34-40, and the LDT selector 42. The limit "must be at least 002BH (43)" (line 6825).
+        private const uint Tss16OffIp     = 0x0E;
+        private const uint Tss16OffFlags  = 0x10;
+        private const uint Tss16OffAx     = 0x12;
+        private const uint Tss16OffEs     = 0x22;
+        private const uint Tss16OffCs     = 0x24;
+        private const uint Tss16OffSs     = 0x26;
+        private const uint Tss16OffDs     = 0x28;
+        private const uint Tss16OffLdtr   = 0x2A;
+        private const uint Tss16MinLimit  = 0x2B;
+        private const uint Tss32MinLimit  = 0x67;
+        private const uint EflagsVmBit    = 0x00020000;
+        // What the upper halves of EAX-EDI read after loading a 16-bit TSS. Intel says only
+        // that they are "modified" (see LoadStateFromTss16); FFFF is NOT measured.
+        private const uint Tss16UpperHalf = 0xFFFF0000u;
+
+        /// <summary>
+        /// Attempt to dispatch a far CALL or far JMP as a task
+        /// switch. Returns <c>true</c> if the selector named either
+        /// a TSS descriptor (type 0x9 / 0xB) or a task gate
+        /// (type 0x5); returns <c>false</c> if it named anything
+        /// else (caller falls through to its regular code-segment
+        /// load).
+        /// </summary>
+        /// <param name="cpu">CPU state.</param>
+        /// <param name="selector">Selector from the far transfer operand.</param>
+        /// <param name="isCall">True for CALL (sets EFLAGS.NT + back-link); false for JMP (clears old busy bit, no back-link).</param>
+        /// <param name="callerCs">Caller's CS at the moment of the transfer (saved into old TSS).</param>
+        /// <param name="callerEip">Return EIP saved into old TSS.</param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static bool TryDispatchFar(ref CpuState8086 cpu, ushort selector, bool isCall, ushort callerCs, uint callerEip)
+        {
+            if ((cpu.CR0 & 0x1u) == 0) return false;
+            // Virtual-8086 mode: the segment value is not a selector; CS loads the
+            // real-mode way (80386 PRM section 15.1.2). Until 2026-11-09 only CR0.PE was
+            // tested here, so a far JMP or CALL in DOS under Windows 3.11 enhanced mode
+            // looked the segment up as a descriptor and faulted (tests V86FarTransferTests).
+            if (cpu.Vm) return false;
+            if ((selector & 0xFFFCu) == 0) return false;
+
+            if (!ReadDescriptorBytes(ref cpu, selector, out uint descAddr, out System.Span<byte> _,
+                out byte access5, out byte _))
+            {
+                return false;
+            }
+
+            // System descriptor (S=0). Distinguish TSS vs task gate.
+            if ((access5 & 0x10) != 0) return false;
+            byte type = (byte)(access5 & 0x0F);
+
+            // Direct TSS reference: a 32-bit TSS (9 available, B busy) or a 16-bit one (1, 3).
+            if (type == 0x9 || type == 0xB || type == 0x1 || type == 0x3)
+            {
+                SwitchToTss(ref cpu, selector, isCall, callerCs, callerEip, oldNtLinkBack: isCall);
+                return true;
+            }
+            // Task gate — read embedded TSS selector at bytes 2..3 and dispatch.
+            if (type == 0x5)
+            {
+                byte gateB2 = SystemMemory.ReadByte(ref cpu, descAddr + 2u);
+                byte gateB3 = SystemMemory.ReadByte(ref cpu, descAddr + 3u);
+                ushort tssSel = (ushort)(gateB2 | (gateB3 << 8));
+                SwitchToTss(ref cpu, tssSel, isCall, callerCs, callerEip, oldNtLinkBack: isCall);
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Dispatch an INT through an IDT task gate (gate type 0x5).
+        /// Called from <c>RaiseProtectedInterruptInternal</c> when
+        /// the IDT slot's gate type field is 0x5.
+        /// </summary>
+        /// <param name="cpu">The CPU state.</param>
+        /// <param name="gateTssSelector">The TSS selector held in the task gate.</param>
+        /// <param name="errorCode">The exception's error code, pushed when <paramref name="hasErrorCode"/> is set.</param>
+        /// <param name="hasErrorCode">True when the exception carries an error code.</param>
+        /// <remarks>
+        /// "Some exceptions return an error code. If the task switch is caused by one of these,
+        /// the processor pushes the code onto the stack corresponding to the privilege level of
+        /// the interrupt handler" (i486 PRM 1992, section 9.7, 486prm.txt lines 10472-10474; INT
+        /// pseudocode, TASK-GATE, lines 29161-29173: the push comes after SWITCH-TASKS, so it
+        /// goes onto the new task's stack). Into a 32-bit task it is a doubleword: "The error
+        /// code is pushed on the stack as a doubleword" (section 9.8, line 10514). Into a 16-bit
+        /// (80286) task the i486 PRM does not give the width; a word is pushed, the only width
+        /// the 80286 has (NOT verified on a real 486). Until 2026-11-10 the code was not pushed.
+        /// </remarks>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static void DispatchIdtTaskGate(ref CpuState8086 cpu, ushort gateTssSelector, ushort errorCode, bool hasErrorCode)
+        {
+            // INT entry is always "call-like" (linkBack=true, NT set).
+            bool switched = SwitchToTss(ref cpu, gateTssSelector, isCall: true,
+                callerCs: cpu.CS, callerEip: cpu.EIP, oldNtLinkBack: true);
+            if (!switched || !hasErrorCode)
+            {
+                return;
+            }
+            if ((cpu.TrAccess & 0x8) != 0)
+            {
+                Instructions.Instructions.PushDword(ref cpu, errorCode);
+            }
+            else
+            {
+                Instructions.Instructions.PushWord(ref cpu, errorCode);
+            }
+        }
+
+        /// <summary>
+        /// IRET when EFLAGS.NT=1: task return. Reads the prev-link
+        /// selector from the CURRENT TSS+0, clears the current
+        /// task's busy bit and EFLAGS.NT, then loads the linked
+        /// task's state — without setting the linked task's busy
+        /// bit or NT (the link target is already busy and is the
+        /// outer task we're returning to).
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static void TaskReturn(ref CpuState8086 cpu)
+        {
+            if (cpu.TrBase == 0 && cpu.TrLimit == 0)
+            {
+                Logger.Log(
+                    "[8086] IRET-NT: no TR loaded; cannot perform task return",
+                    Logger.LogLevel.CPU);
+                return;
+            }
+
+            // Read prev-link selector from current TSS.
+            byte b0 = SystemMemory.ReadByte(ref cpu, cpu.TrBase + TssOffPrevLink);
+            byte b1 = SystemMemory.ReadByte(ref cpu, cpu.TrBase + TssOffPrevLink + 1u);
+            ushort prevSel = (ushort)(b0 | (b1 << 8));
+
+            // Clear current task's busy bit and EFLAGS.NT BEFORE
+            // saving state, so the saved EFLAGS reflects NT=0.
+            ClearBusyBit(ref cpu, cpu.TrSelector);
+            // Phase 1 (mode-handling fix): NT is a typed field now.
+            cpu.Nt = false;
+
+            // Switch to linked task. Do NOT set new busy bit (it's
+            // already busy — we're returning into it) and do NOT
+            // set NT on the new state.
+            SwitchToTss(ref cpu, prevSel, isCall: false,
+                callerCs: cpu.CS, callerEip: cpu.EIP,
+                oldNtLinkBack: false,
+                forTaskReturn: true);
+        }
+
+        // ── Core switch ─────────────────────────────────────────────────
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool SwitchToTss(
+            ref CpuState8086 cpu,
+            ushort newTssSelector,
+            bool isCall,
+            ushort callerCs,
+            uint callerEip,
+            bool oldNtLinkBack,
+            bool forTaskReturn = false)
+        {
+            // Resolve new TSS descriptor.
+            if (!ReadDescriptorBytes(ref cpu, newTssSelector, out uint newDescAddr, out System.Span<byte> newRaw,
+                out byte newAccess, out byte _))
+            {
+                Logger.Log(
+                    $"[8086] TaskSwitch: new TSS selector {newTssSelector:X4} out of range — #GP",
+                    Logger.LogLevel.CPU);
+                Instructions.Instructions.RaiseFault(ref cpu,
+                    Instructions.Instructions.VectorGeneralProtection,
+                    errorCode: (ushort)(newTssSelector & 0xFFFC), hasErrorCode: true);
+                return false;
+            }
+
+            byte newType = (byte)(newAccess & 0x0F);
+            // A TSS: 32-bit (type 9 available, B busy) or 16-bit (1 available, 3 busy; i486 PRM
+            // 1992, 486prm.txt lines 7521-7525). Until 2026-11-10 a 16-bit TSS raised #GP here.
+            bool new32 = (newType & 0x8) != 0;
+            if (newType != 0x9 && newType != 0xB && newType != 0x1 && newType != 0x3)
+            {
+                Logger.Log(
+                    $"[8086] TaskSwitch: descriptor type {newType:X1} is not a TSS — #GP",
+                    Logger.LogLevel.CPU);
+                Instructions.Instructions.RaiseFault(ref cpu,
+                    Instructions.Instructions.VectorGeneralProtection,
+                    errorCode: (ushort)(newTssSelector & 0xFFFC), hasErrorCode: true);
+                return false;
+            }
+
+            // Present check.
+            if ((newAccess & 0x80) == 0)
+            {
+                Instructions.Instructions.RaiseFault(ref cpu,
+                    Instructions.Instructions.VectorSegmentNotPresent,
+                    errorCode: (ushort)(newTssSelector & 0xFFFC), hasErrorCode: true);
+                return false;
+            }
+
+            // For a CALL/INT entry the new TSS must be AVAILABLE
+            // (busy bit clear). JMP and task-return paths accept
+            // either. Refuse if a CALL targets a busy TSS.
+            if (isCall && (newType & 0x2) != 0 && !forTaskReturn)
+            {
+                Logger.Log(
+                    $"[8086] TaskSwitch CALL: new TSS {newTssSelector:X4} already busy — #GP",
+                    Logger.LogLevel.CPU);
+                Instructions.Instructions.RaiseFault(ref cpu,
+                    Instructions.Instructions.VectorGeneralProtection,
+                    errorCode: (ushort)(newTssSelector & 0xFFFC), hasErrorCode: true);
+                return false;
+            }
+
+            // Extract new TSS base + limit (newRaw is the 8-byte
+            // descriptor blob; we already parsed it via the helper).
+            SegmentDescriptor newDesc = SegmentDescriptor.Parse(newRaw);
+            uint newTssBase = newDesc.Base;
+            uint newTssLimit = newDesc.Limit;
+            uint minLimit = new32 ? Tss32MinLimit : Tss16MinLimit;
+            if (newTssLimit < minLimit)
+            {
+                Logger.Log(
+                    $"[8086] TaskSwitch: new TSS limit {newTssLimit:X} < {minLimit:X} — #TS",
+                    Logger.LogLevel.CPU);
+                Instructions.Instructions.RaiseFault(ref cpu,
+                    Instructions.Instructions.VectorInvalidTss,
+                    errorCode: (ushort)(newTssSelector & 0xFFFC), hasErrorCode: true);
+                return false;
+            }
+
+            // SAVE the current task's state to the OLD TSS (only if
+            // TR is loaded — first task switch from a fresh CPU has
+            // no outgoing state to preserve).
+            uint oldTssBase = cpu.TrBase;
+            ushort oldTrSelector = cpu.TrSelector;
+            if (oldTssBase != 0 || cpu.TrLimit != 0)
+            {
+                // The outgoing task's state goes into its own TSS, in that TSS's format.
+                if ((cpu.TrAccess & 0x8) != 0)
+                {
+                    SaveStateToTss(ref cpu, oldTssBase, callerCs, callerEip);
+                }
+                else
+                {
+                    SaveStateToTss16(ref cpu, oldTssBase, callerCs, callerEip);
+                }
+            }
+
+            // JMP-flavoured switch clears the OLD task's busy bit
+            // (the outgoing task is no longer running and no return
+            // is expected). CALL/INT keeps it set (we'll come back).
+            // For IRET-NT (task return) the old busy bit was already
+            // cleared by TaskReturn() before this call.
+            if (!isCall && !forTaskReturn)
+            {
+                ClearBusyBit(ref cpu, oldTrSelector);
+            }
+
+            // Set the NEW TSS descriptor's busy bit unless this is
+            // a task-return (the link target is already busy).
+            if (!forTaskReturn)
+            {
+                SetBusyBit(ref cpu, newDescAddr);
+            }
+
+            // LOAD the new task's state. CR3 changes first so the
+            // page tables for the new task are active before segment
+            // shadows are populated through SegmentLoader's GDT walk.
+            if (new32)
+            {
+                LoadStateFromTss(ref cpu, newTssBase);
+            }
+            else
+            {
+                LoadStateFromTss16(ref cpu, newTssBase);
+            }
+
+            // Update TR to point at the new TSS.
+            cpu.TrSelector = (ushort)(newTssSelector & 0xFFFC);
+            cpu.TrBase = newTssBase;
+            cpu.TrLimit = newTssLimit;
+            cpu.TrAccess = (ushort)(newAccess | 0x02);   // mark busy in the shadow too
+
+            // CALL/INT entry: write old TR selector into the new
+            // TSS's Prev-Task-Link slot and set EFLAGS.NT so a
+            // future IRET in the new task knows to do a task return.
+            if (oldNtLinkBack && !forTaskReturn)
+            {
+                SystemMemory.WriteByte(ref cpu, newTssBase + TssOffPrevLink, (byte)oldTrSelector);
+                SystemMemory.WriteByte(ref cpu, newTssBase + TssOffPrevLink + 1u, (byte)(oldTrSelector >> 8));
+                // Phase 1 (mode-handling fix): set the typed NT field so a
+                // future IRET in the new task takes the task-return path.
+                cpu.Nt = true;
+            }
+
+            // CR0.TS is set on every task switch (Intel SDM Vol 3A
+            // §7.3) so the next FPU instruction faults if the FPU
+            // state belongs to a different task — lazy-save support.
+            cpu.CR0 |= 0x8u;
+            return true;
+        }
+
+        // ── Save / Load helpers ─────────────────────────────────────────
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void SaveStateToTss(ref CpuState8086 cpu, uint tssBase, ushort callerCs, uint callerEip)
+        {
+            WriteDword(ref cpu, tssBase + TssOffEip, callerEip);
+            // Phase 1 (mode-handling fix): derive the saved EFLAGS image from
+            // the live flag fields (PackEFlags) rather than the stale shadow.
+            WriteDword(ref cpu, tssBase + TssOffEflags, RetroCore.CPU.Intelx86.FlagCompute.PackEFlags(ref cpu));
+            WriteDword(ref cpu, tssBase + TssOffEax + 0,  cpu.EAX);
+            WriteDword(ref cpu, tssBase + TssOffEax + 4,  cpu.ECX);
+            WriteDword(ref cpu, tssBase + TssOffEax + 8,  cpu.EDX);
+            WriteDword(ref cpu, tssBase + TssOffEax + 12, cpu.EBX);
+            WriteDword(ref cpu, tssBase + TssOffEax + 16, cpu.ESP);
+            WriteDword(ref cpu, tssBase + TssOffEax + 20, cpu.EBP);
+            WriteDword(ref cpu, tssBase + TssOffEax + 24, cpu.ESI);
+            WriteDword(ref cpu, tssBase + TssOffEax + 28, cpu.EDI);
+            WriteWord(ref cpu, tssBase + TssOffEs, callerCs == cpu.CS ? cpu.ES : cpu.ES);
+            WriteWord(ref cpu, tssBase + TssOffCs, callerCs);
+            WriteWord(ref cpu, tssBase + TssOffSs, cpu.SS);
+            WriteWord(ref cpu, tssBase + TssOffDs, cpu.DS);
+            WriteWord(ref cpu, tssBase + TssOffFs, cpu.FS);
+            WriteWord(ref cpu, tssBase + TssOffGs, cpu.GS);
+            WriteWord(ref cpu, tssBase + TssOffLdtr, cpu.LdtrSelector);
+            // CR3 and prev-link are NOT updated on save — CR3 is
+            // task-static (changes only via explicit MOV CR3 inside
+            // the task) and prev-link is written by the LOAD side
+            // of CALL/INT entries.
+        }
+
+        // The dynamic part of a 16-bit TSS: IP, FLAGS, the eight word registers and ES, CS, SS,
+        // DS (80286 PRM, Figure 8-1). The LDT selector and the initial stacks are static and
+        // are not written.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void SaveStateToTss16(ref CpuState8086 cpu, uint tssBase, ushort callerCs, uint callerEip)
+        {
+            WriteWord(ref cpu, tssBase + Tss16OffIp, (ushort)callerEip);
+            WriteWord(ref cpu, tssBase + Tss16OffFlags, (ushort)RetroCore.CPU.Intelx86.FlagCompute.PackEFlags(ref cpu));
+            WriteWord(ref cpu, tssBase + Tss16OffAx + 0,  (ushort)cpu.EAX);
+            WriteWord(ref cpu, tssBase + Tss16OffAx + 2,  (ushort)cpu.ECX);
+            WriteWord(ref cpu, tssBase + Tss16OffAx + 4,  (ushort)cpu.EDX);
+            WriteWord(ref cpu, tssBase + Tss16OffAx + 6,  (ushort)cpu.EBX);
+            WriteWord(ref cpu, tssBase + Tss16OffAx + 8,  (ushort)cpu.ESP);
+            WriteWord(ref cpu, tssBase + Tss16OffAx + 10, (ushort)cpu.EBP);
+            WriteWord(ref cpu, tssBase + Tss16OffAx + 12, (ushort)cpu.ESI);
+            WriteWord(ref cpu, tssBase + Tss16OffAx + 14, (ushort)cpu.EDI);
+            WriteWord(ref cpu, tssBase + Tss16OffEs, cpu.ES);
+            WriteWord(ref cpu, tssBase + Tss16OffCs, callerCs);
+            WriteWord(ref cpu, tssBase + Tss16OffSs, cpu.SS);
+            WriteWord(ref cpu, tssBase + Tss16OffDs, cpu.DS);
+        }
+
+        // Loading a 16-bit TSS. What it holds comes from the 80286 PRM, Figure 8-1. What it does
+        // not hold:
+        //  - CR3: "switching to a 286 task does not change the value of the PDBR register"
+        //    (i486 PRM 1992, 486prm.txt line 19965).
+        //  - The upper word of EFLAGS: the processor clears the VM flag in this case (line
+        //    20973). The other upper bits keep their values.
+        //  - The upper halves of EAX-EDI: "When the general-purpose registers are loaded or
+        //    saved from a 16-bit TSS, the upper 16 bits of the registers are modified and not
+        //    maintained" (Intel SDM vol. 3A, Task Management, page 7-16). Intel does not say
+        //    what they become. They are set to FFFF: the only concrete value any source gives
+        //    (one other emulator, since 2001, with no source cited; test386.asm copied it).
+        //    NOT measured on a real 386 or 486 (owner's decision of 2026-11-10; BUGS.md).
+        //  - FS and GS: a 16-bit TSS has no fields for them, and no Intel text says what they
+        //    hold. They are loaded with the null selector, from the same source as FFFF. NOT
+        //    measured (owner's decision of 2026-11-10; BUGS.md).
+        //  - EIP is the 16-bit IP, zero-extended.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void LoadStateFromTss16(ref CpuState8086 cpu, uint tssBase)
+        {
+            cpu.EAX = Tss16UpperHalf | ReadWord(ref cpu, tssBase + Tss16OffAx + 0);
+            cpu.ECX = Tss16UpperHalf | ReadWord(ref cpu, tssBase + Tss16OffAx + 2);
+            cpu.EDX = Tss16UpperHalf | ReadWord(ref cpu, tssBase + Tss16OffAx + 4);
+            cpu.EBX = Tss16UpperHalf | ReadWord(ref cpu, tssBase + Tss16OffAx + 6);
+            cpu.EBP = Tss16UpperHalf | ReadWord(ref cpu, tssBase + Tss16OffAx + 10);
+            cpu.ESI = Tss16UpperHalf | ReadWord(ref cpu, tssBase + Tss16OffAx + 12);
+            cpu.EDI = Tss16UpperHalf | ReadWord(ref cpu, tssBase + Tss16OffAx + 14);
+            // SP is put in AFTER the SS load, as in the 32-bit path.
+            ushort newSp = ReadWord(ref cpu, tssBase + Tss16OffAx + 8);
+
+            cpu.EIP = ReadWord(ref cpu, tssBase + Tss16OffIp);
+            MemoryAccess.DropFetchBlock(ref cpu);
+            uint flags = RetroCore.CPU.Intelx86.FlagCompute.PackEFlags(ref cpu);
+            flags = (flags & 0xFFFF0000u & ~EflagsVmBit) | ReadWord(ref cpu, tssBase + Tss16OffFlags);
+            RetroCore.CPU.Intelx86.FlagCompute.UnpackEFlags(ref cpu, flags);
+
+            ushort ldtrSel = ReadWord(ref cpu, tssBase + Tss16OffLdtr);
+            cpu.LdtrSelector = ldtrSel;
+            if ((ldtrSel & 0xFFFCu) != 0 && DescriptorReader.TryRead(ref cpu, ldtrSel, out SegmentDescriptor ldtDesc))
+            {
+                cpu.LdtrBase = ldtDesc.Base;
+                cpu.LdtrLimit = ldtDesc.Limit;
+                cpu.LdtrAccess = ldtDesc.AccessByte;
+            }
+
+            SegmentLoader.Load(ref cpu, 0, ReadWord(ref cpu, tssBase + Tss16OffEs));
+            SegmentLoader.Load(ref cpu, 1, ReadWord(ref cpu, tssBase + Tss16OffCs));
+            SegmentLoader.Load(ref cpu, 2, ReadWord(ref cpu, tssBase + Tss16OffSs));
+            SegmentLoader.Load(ref cpu, 3, ReadWord(ref cpu, tssBase + Tss16OffDs));
+            SegmentLoader.Load(ref cpu, 4, 0);
+            SegmentLoader.Load(ref cpu, 5, 0);
+
+            cpu.ESP = Tss16UpperHalf | newSp;
+            cpu.InterruptInhibit = false;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void LoadStateFromTss(ref CpuState8086 cpu, uint tssBase)
+        {
+            // Load CR3 first so page tables for the new task become
+            // active before any segment-shadow GDT walk that may
+            // (via the protected-mode segmenter) need translation.
+            uint newCr3 = ReadDword(ref cpu, tssBase + TssOffCr3);
+            if (newCr3 != cpu.CR3)
+            {
+                cpu.CR3 = newCr3;
+                cpu.OwningCpu?.OnCr3Changed();
+            }
+
+            // GPRs.
+            cpu.EAX = ReadDword(ref cpu, tssBase + TssOffEax + 0);
+            cpu.ECX = ReadDword(ref cpu, tssBase + TssOffEax + 4);
+            cpu.EDX = ReadDword(ref cpu, tssBase + TssOffEax + 8);
+            cpu.EBX = ReadDword(ref cpu, tssBase + TssOffEax + 12);
+            cpu.EBP = ReadDword(ref cpu, tssBase + TssOffEax + 20);
+            cpu.ESI = ReadDword(ref cpu, tssBase + TssOffEax + 24);
+            cpu.EDI = ReadDword(ref cpu, tssBase + TssOffEax + 28);
+            // ESP is restored AFTER the SS load so that ES/CS/SS
+            // shadow population sees the new SS.
+            uint newEsp = ReadDword(ref cpu, tssBase + TssOffEax + 16);
+
+            cpu.EIP = ReadDword(ref cpu, tssBase + TssOffEip);
+            MemoryAccess.DropFetchBlock(ref cpu);
+            // Phase 1 (mode-handling fix): unpack the TSS EFLAGS image into the
+            // typed flag fields (including IOPL/NT/VM) — the source of truth.
+            RetroCore.CPU.Intelx86.FlagCompute.UnpackEFlags(ref cpu, ReadDword(ref cpu, tssBase + TssOffEflags));
+
+            // LDTR — load LDT selector then walk GDT to populate
+            // LdtrBase/Limit/Access (mirrors what LLDT does).
+            ushort ldtrSel = ReadWord(ref cpu, tssBase + TssOffLdtr);
+            cpu.LdtrSelector = ldtrSel;
+            if ((ldtrSel & 0xFFFCu) != 0 && DescriptorReader.TryRead(ref cpu, ldtrSel, out SegmentDescriptor ldtDesc))
+            {
+                cpu.LdtrBase = ldtDesc.Base;
+                cpu.LdtrLimit = ldtDesc.Limit;
+                cpu.LdtrAccess = ldtDesc.AccessByte;
+            }
+
+            // Segment registers via SegmentLoader so shadows update.
+            // Order per Intel SDM Vol 3A §7.3: ES, CS, SS, DS, FS, GS.
+            SegmentLoader.Load(ref cpu, 0, ReadWord(ref cpu, tssBase + TssOffEs));
+            SegmentLoader.Load(ref cpu, 1, ReadWord(ref cpu, tssBase + TssOffCs));
+            SegmentLoader.Load(ref cpu, 2, ReadWord(ref cpu, tssBase + TssOffSs));
+            SegmentLoader.Load(ref cpu, 3, ReadWord(ref cpu, tssBase + TssOffDs));
+            SegmentLoader.Load(ref cpu, 4, ReadWord(ref cpu, tssBase + TssOffFs));
+            SegmentLoader.Load(ref cpu, 5, ReadWord(ref cpu, tssBase + TssOffGs));
+
+            cpu.ESP = newEsp;
+            cpu.InterruptInhibit = false;
+        }
+
+        // ── Busy bit ────────────────────────────────────────────────────
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void SetBusyBit(ref CpuState8086 cpu, uint descAddr)
+        {
+            // Busy bit = bit 1 of the access byte (descriptor byte 5).
+            byte access = SystemMemory.ReadByte(ref cpu, descAddr + 5u);
+            SystemMemory.WriteByte(ref cpu, descAddr + 5u, (byte)(access | 0x02));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void ClearBusyBit(ref CpuState8086 cpu, ushort selector)
+        {
+            if ((selector & 0xFFFCu) == 0) return;
+            bool useLdt = (selector & 0x4u) != 0;
+            uint tableBase = useLdt ? cpu.LdtrBase : cpu.GdtrBase;
+            uint tableLimit = useLdt ? cpu.LdtrLimit : cpu.GdtrLimit;
+            uint slotOffset = (uint)(selector & 0xFFF8);
+            if (slotOffset + 7u > tableLimit) return;
+            uint descAddr = tableBase + slotOffset;
+            byte access = SystemMemory.ReadByte(ref cpu, descAddr + 5u);
+            SystemMemory.WriteByte(ref cpu, descAddr + 5u, (byte)(access & ~0x02));
+        }
+
+        // ── Descriptor + memory helpers ─────────────────────────────────
+
+        private static bool ReadDescriptorBytes(ref CpuState8086 cpu, ushort selector,
+            out uint descAddr, out System.Span<byte> raw, out byte access5, out byte _flags)
+        {
+            descAddr = 0;
+            raw = default;
+            access5 = 0;
+            _flags = 0;
+            if ((selector & 0xFFFCu) == 0) return false;
+            bool useLdt = (selector & 0x4u) != 0;
+            uint tableBase = useLdt ? cpu.LdtrBase : cpu.GdtrBase;
+            uint tableLimit = useLdt ? cpu.LdtrLimit : cpu.GdtrLimit;
+            uint slotOffset = (uint)(selector & 0xFFF8);
+            if (slotOffset + 7u > tableLimit) return false;
+            descAddr = tableBase + slotOffset;
+            byte[] buf = new byte[8];
+            for (int i = 0; i < 8; i++)
+            {
+                buf[i] = SystemMemory.ReadByte(ref cpu, descAddr + (uint)i);
+            }
+            raw = buf;
+            access5 = buf[5];
+            _flags = (byte)((buf[6] >> 4) & 0x0F);
+            return true;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static uint ReadDword(ref CpuState8086 cpu, uint addr)
+        {
+            byte b0 = SystemMemory.ReadByte(ref cpu, addr);
+            byte b1 = SystemMemory.ReadByte(ref cpu, addr + 1u);
+            byte b2 = SystemMemory.ReadByte(ref cpu, addr + 2u);
+            byte b3 = SystemMemory.ReadByte(ref cpu, addr + 3u);
+            return (uint)(b0 | (b1 << 8) | (b2 << 16) | (b3 << 24));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static ushort ReadWord(ref CpuState8086 cpu, uint addr)
+        {
+            byte b0 = SystemMemory.ReadByte(ref cpu, addr);
+            byte b1 = SystemMemory.ReadByte(ref cpu, addr + 1u);
+            return (ushort)(b0 | (b1 << 8));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void WriteDword(ref CpuState8086 cpu, uint addr, uint v)
+        {
+            SystemMemory.WriteByte(ref cpu, addr, (byte)v);
+            SystemMemory.WriteByte(ref cpu, addr + 1u, (byte)(v >> 8));
+            SystemMemory.WriteByte(ref cpu, addr + 2u, (byte)(v >> 16));
+            SystemMemory.WriteByte(ref cpu, addr + 3u, (byte)(v >> 24));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void WriteWord(ref CpuState8086 cpu, uint addr, ushort v)
+        {
+            SystemMemory.WriteByte(ref cpu, addr, (byte)v);
+            SystemMemory.WriteByte(ref cpu, addr + 1u, (byte)(v >> 8));
+        }
+    }
+}

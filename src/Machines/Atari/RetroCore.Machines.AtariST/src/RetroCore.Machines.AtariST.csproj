@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.AtariST</PackageId>
+    <RootNamespace>RetroCore.Machines.AtariST</RootNamespace>
+    <Description>Atari ST family emulation (520ST / 1040ST / Mega ST 2 / Mega ST 4) — MC68000 @ 8 MHz, 512 KB / 1 MB / 2 MB / 4 MB RAM, TOS 1.x or 2.x ROM, Shifter video (320x200x16 / 640x200x4 / 640x400x2), YM2149 PSG, MC68901 MFP, two MC6850 ACIAs (keyboard + MIDI), WD1772 floppy + custom DMA, IKBD keyboard / mouse / joystick controller. Built on the canonical SystemBus + MachineBuilder.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;machine;atari;atari-st;520st;1040st;mega-st;mc68000;tos;shifter;ym2149;mfp;ikbd;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/RetroCore.Machines.AtariST</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.MC68K\src\RetroCore.CPU.MC68K.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Motorola\src\RetroCore.Chips.Motorola.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.GeneralInstruments\src\RetroCore.Chips.GeneralInstruments.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.WesternDigital\src\RetroCore.Chips.WesternDigital.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Atari\src\RetroCore.Chips.Atari.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

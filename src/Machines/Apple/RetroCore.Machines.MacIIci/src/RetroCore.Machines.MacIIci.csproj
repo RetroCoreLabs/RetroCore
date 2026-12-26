@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.MacIIci</PackageId>
+    <RootNamespace>RetroCore.Machines.MacIIci</RootNamespace>
+    <Description>Macintosh IIci emulator — 68030 @ 25 MHz + 68882 FPU, RBV built-in video, NCR5380 SCSI, ASC, ADB/CUDA, SWIM1 floppy. 8 MB RAM default. Built on canonical SystemBus + MachineBuilder.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;machine;apple;mac;macintosh;macIIci;mc68030;68882;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/RetroCore.Machines.MacIIci</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Symbols\MacintoshIIci.symmap" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Symbols\src\RetroCore.Debugger.Symbols.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.MC68K\src\RetroCore.CPU.MC68K.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Apple\src\RetroCore.Chips.Apple.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.MOS\src\RetroCore.Chips.MOS.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Zilog\src\RetroCore.Chips.Zilog.csproj" />
+    <ProjectReference Include="..\..\..\..\Hosting\RetroCore.Adapters.Console.Zilog\src\RetroCore.Adapters.Console.Zilog.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Ncr\src\RetroCore.Chips.Ncr.csproj" />
+    <!-- Devices.SCSI: SCSIConfigurableHDD factory registration; SCSIConfigurableHDDRegistration.Register() wires the HardDiskFactory hook so machine.mount scsi creates a real SCSI target. -->
+    <ProjectReference Include="..\..\..\..\Devices\RetroCore.Devices.SCSI\src\RetroCore.Devices.SCSI.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base.Scheduler\src\RetroCore.Machines.Base.Scheduler.csproj" />
+  </ItemGroup>
+</Project>

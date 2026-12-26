@@ -1,0 +1,8 @@
+{"direction":"client->server","seq":1,"type":"request","command":"initialize","arguments":{"adapterID":"retrocore","clientID":"test","clientName":"parity","pathFormat":"path","linesStartAt1":true,"columnsStartAt1":true}}
+{"direction":"server->client","seq":1,"request_seq":1,"type":"response","success":true,"command":"initialize","body":{"supportsConfigurationDoneRequest":true,"supportsInstructionBreakpoints":true}}
+{"direction":"server->client","seq":2,"type":"event","event":"initialized"}
+{"direction":"client->server","seq":2,"type":"request","command":"configurationDone"}
+{"direction":"server->client","seq":3,"request_seq":2,"type":"response","success":true,"command":"configurationDone"}
+{"direction":"client->server","seq":3,"type":"request","command":"disconnect","arguments":{}}
+{"direction":"server->client","seq":4,"request_seq":3,"type":"response","success":true,"command":"disconnect"}
+{"direction":"server->client","seq":5,"type":"event","event":"terminated","body":{}}

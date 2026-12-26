@@ -1,0 +1,207 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+using RetroCore.Abstractions.Chips;
+using RetroCore.Chips.Base;
+
+namespace RetroCore.Chips.Sun.Sun4mBus
+{
+    /// <summary>
+    /// The memory space as one kind of CPU access sees it: fetch or data, cached or not.
+    /// </summary>
+    /// <remarks>
+    /// The MMU sorts each translated access to main memory into one of four bus spaces
+    /// (<see cref="MicroSparcMmu.BusSpaceFetch"/> and the three after it), because it is the MMU
+    /// that knows the page's C bit and the cache enables (5.0.10, 6.0.8). One port sits in each of
+    /// those spaces and hands its bytes to <see cref="MicroSparcMemorySystem"/>.
+    /// </remarks>
+    public sealed class MicroSparcMemoryPort : ChipBase, IMemoryDevice
+    {
+        private readonly MicroSparcMemorySystem _memory;
+        private readonly MicroSparcMemoryAccess _access;
+
+        /// <summary>
+        /// Creates a port covering the whole memory space.
+        /// </summary>
+        /// <param name="memory">
+        /// The memory path.
+        /// </param>
+        /// <param name="access">
+        /// The kind of access this space carries.
+        /// </param>
+        public MicroSparcMemoryPort(MicroSparcMemorySystem memory, MicroSparcMemoryAccess access)
+        {
+            _memory = memory;
+            _access = access;
+            Name = $"microSPARC memory ({access})";
+        }
+
+        /// <inheritdoc/>
+        public uint StartAddress => 0;
+
+        /// <inheritdoc/>
+        public uint EndAddress => MicroSparcMemorySystem.MemorySpaceEnd - 1;
+
+        /// <inheritdoc/>
+        public uint Size => MicroSparcMemorySystem.MemorySpaceEnd;
+
+        /// <summary>
+        /// Memory-type tag.
+        /// </summary>
+        public ushort MemoryType { get; set; }
+
+        /// <inheritdoc/>
+        public bool IsMappedAddress(uint address) => address < MicroSparcMemorySystem.MemorySpaceEnd;
+
+        /// <summary>
+        /// No state of its own; the caches and the data bus belong to the memory path.
+        /// </summary>
+        public override void Reset() { }
+
+        /// <summary>
+        /// Reads one byte of a fetch or a load.
+        /// </summary>
+        /// <param name="address">
+        /// The physical address.
+        /// </param>
+        /// <returns>
+        /// The byte.
+        /// </returns>
+        public byte ReadByte(uint address)
+        {
+            return _access switch
+            {
+                MicroSparcMemoryAccess.InstructionFetch => _memory.ReadInstruction(address, cached: false),
+                MicroSparcMemoryAccess.InstructionFetchCached => _memory.ReadInstruction(address, cached: true),
+                MicroSparcMemoryAccess.Data => _memory.ReadData(address, cached: false),
+                _ => _memory.ReadData(address, cached: true),
+            };
+        }
+
+        /// <summary>
+        /// Reads a halfword fetch or load as the one access it is.
+        /// </summary>
+        /// <remarks>
+        /// The SPARC bus is big-endian and the CPU traps a misaligned halfword before it reaches
+        /// the bus, so an access that is little-endian or misaligned does not come from the CPU:
+        /// it is read byte by byte, as the bus did before it had this method.
+        /// </remarks>
+        /// <param name="address">
+        /// The physical address of the first byte.
+        /// </param>
+        /// <param name="bigEndian">
+        /// True when the first byte is the high byte.
+        /// </param>
+        /// <returns>
+        /// The halfword.
+        /// </returns>
+        public ushort Read16(uint address, bool bigEndian)
+        {
+            if (!bigEndian || (address & 1) != 0)
+            {
+                byte b0 = ReadByte(address);
+                byte b1 = ReadByte(address + 1);
+                return bigEndian ? (ushort)((b0 << 8) | b1) : (ushort)((b1 << 8) | b0);
+            }
+            return (ushort)ReadAligned(address, 2);
+        }
+
+        /// <summary>
+        /// Reads a word fetch or load as the one access it is.
+        /// </summary>
+        /// <remarks>
+        /// On the same terms as <see cref="Read16"/>.
+        /// </remarks>
+        /// <param name="address">
+        /// The physical address of the first byte.
+        /// </param>
+        /// <param name="bigEndian">
+        /// True when the first byte is the most significant.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        public uint Read32(uint address, bool bigEndian)
+        {
+            if (!bigEndian || (address & 3) != 0)
+            {
+                uint b0 = ReadByte(address);
+                uint b1 = ReadByte(address + 1);
+                uint b2 = ReadByte(address + 2);
+                uint b3 = ReadByte(address + 3);
+                return bigEndian ? (b0 << 24) | (b1 << 16) | (b2 << 8) | b3 : (b3 << 24) | (b2 << 16) | (b1 << 8) | b0;
+            }
+            return ReadAligned(address, 4);
+        }
+
+        /// <summary>
+        /// Writes one byte of a store.
+        /// </summary>
+        /// <param name="address">
+        /// The physical address.
+        /// </param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        /// <exception cref="InvalidOperationException">
+        /// The port carries instruction fetches, which never write.
+        /// </exception>
+        public void WriteByte(uint address, byte value)
+        {
+            switch (_access)
+            {
+                case MicroSparcMemoryAccess.Data:
+                    _memory.WriteData(address, value, cached: false);
+                    return;
+                case MicroSparcMemoryAccess.DataCached:
+                    _memory.WriteData(address, value, cached: true);
+                    return;
+                default:
+                    throw new InvalidOperationException($"{Name}: a write at PA 0x{address:X8} on the instruction fetch path.");
+            }
+        }
+
+        // A big-endian access of 2 or 4 bytes at an address aligned to its size.
+        private uint ReadAligned(uint address, int widthBytes)
+        {
+            return _access switch
+            {
+                MicroSparcMemoryAccess.InstructionFetch => _memory.ReadInstruction(address, widthBytes, cached: false),
+                MicroSparcMemoryAccess.InstructionFetchCached => _memory.ReadInstruction(address, widthBytes, cached: true),
+                MicroSparcMemoryAccess.Data => _memory.ReadData(address, widthBytes, cached: false),
+                _ => _memory.ReadData(address, widthBytes, cached: true),
+            };
+        }
+    }
+
+    /// <summary>
+    /// The four kinds of CPU access to main memory.
+    /// </summary>
+    public enum MicroSparcMemoryAccess
+    {
+        /// <summary>
+        /// An instruction fetch the instruction cache does not take.
+        /// </summary>
+        InstructionFetch,
+
+        /// <summary>
+        /// A cacheable instruction fetch.
+        /// </summary>
+        InstructionFetchCached,
+
+        /// <summary>
+        /// A load or store the data cache does not take.
+        /// </summary>
+        Data,
+
+        /// <summary>
+        /// A cacheable load or store.
+        /// </summary>
+        DataCached,
+    }
+}

@@ -1,0 +1,24 @@
+<Project>
+  <!--
+    Writes the name of every project this exe references (imported by the desktop app and by retrocore-cli; moved here from the desktop app's project file on 2026-12-10 so both one-file programs find their machines) into the exe itself, as
+    [assembly: AssemblyMetadata("RetroCore.BundledAssembly", "<name>")].
+
+    Why: the published exe is single-file, so the machine DLLs live INSIDE the exe and
+    there are no DLL files beside it to scan. .NET loads a bundled DLL only when code
+    first touches one of its types, and the compiler drops a project reference that no
+    code touches from the exe's reference list (measured 2026-11-01: 3 of 26 machine
+    projects survived). Without this list the machine gallery came up empty.
+    CliIntegrationBootstrap.LoadBundledAssemblies reads these entries at start-up and
+    loads each one by name, which works whether the DLL is bundled or on disk.
+    The project file name is the assembly name: none of these projects sets AssemblyName.
+  -->
+  <Target Name="RecordBundledAssemblies" BeforeTargets="GetAssemblyAttributes">
+    <ItemGroup>
+      <_RetroCoreBundled Include="@(ProjectReference->'%(Filename)')" />
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'%(_RetroCoreBundled.Identity)' != ''">
+        <_Parameter1>RetroCore.BundledAssembly</_Parameter1>
+        <_Parameter2>%(_RetroCoreBundled.Identity)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+</Project>

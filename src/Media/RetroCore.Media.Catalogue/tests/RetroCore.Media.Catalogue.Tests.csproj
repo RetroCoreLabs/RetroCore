@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Media.Catalogue.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Media.Catalogue.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Replies recorded from the live sites on 2026-10-31 (World of Dragon, Internet Archive, the folder-index sites, Demozoo), some trimmed to a few entries. -->
+    <Content Include="Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fixtures\*.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fixtures\*.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fixtures\*.xml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fixtures\*.csv" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

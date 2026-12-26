@@ -1,0 +1,1126 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+using RetroCore.Abstractions;
+using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Controllers;
+using RetroCore.Abstractions.Machines;
+using RetroCore.Chips.Base;
+using RetroCore.CPU.Base;
+using RetroCore.CPU.MOS6502;
+using RetroCore.Machines.Base;
+using RetroCore.SystemBus;
+
+namespace RetroCore.Machines.AppleII
+{
+    /// <summary>
+    /// Apple II / IIe machine composed via the canonical
+    /// <see cref="RetroCore.SystemBus.SystemBus"/> + fluent
+    /// <see cref="MachineBuilder"/>. Ties together a
+    /// <see cref="CpuMOS6502"/>, the <see cref="AppleIIKeyboard"/> and
+    /// <see cref="AppleIISoftSwitches"/> I/O chips, and the
+    /// <see cref="AppleIIMemoryMap"/> routing chip that owns main RAM, aux RAM,
+    /// Language-Card RAM, and the internal ROM window.
+    ///
+    /// <para><b>Memory map</b> (driven by <see cref="AppleIISoftSwitches"/>):</para>
+    /// <list type="bullet">
+    ///   <item><description><c>$0000..$01FF</c> — zero page + stack (aux when ALTZP).</description></item>
+    ///   <item><description><c>$0200..$BFFF</c> — 48 KB RAM (aux when RAMRD/RAMWRT; 80STORE carves text/hi-res pages).</description></item>
+    ///   <item><description><c>$C000..$C01F</c> — keyboard chip.</description></item>
+    ///   <item><description><c>$C020..$C0FF</c> — soft-switch chip.</description></item>
+    ///   <item><description><c>$C100..$CFFF</c> — internal ROM (INTCXROM) or slot firmware.</description></item>
+    ///   <item><description><c>$D000..$DFFF</c> — LC RAM bank 1/2 or internal ROM (LCREADRAM + LCBANK2).</description></item>
+    ///   <item><description><c>$E000..$FFFF</c> — LC shared RAM or internal ROM (RESET vector at <c>$FFFC/$FFFD</c>).</description></item>
+    /// </list>
+    /// </summary>
+    [Machine(
+        CpuClockHz = 1_022_727,
+        FolderName = "AppleII",
+        WindowTitle = "Apple ][ Emulator",
+        Description = "Apple II machine — 6502 CPU, 48 KB main RAM + 48 KB aux RAM (IIe), Language Card, internal ROM, soft switches, memory-mapped keyboard at $C000, text-mode display.",
+        ScreenWidth = 280,
+        ScreenHeight = 192,
+        XFactor = 2,
+        YFactor = 2,
+        Id = "appleii",
+        DisplayName = "Apple II",
+        Family = "6502",
+        Vendor = "Apple Computer",
+        Tags = new[] { "micro", "6502", "1977", "diskii" })]
+    [MediaDirectory(MachineMediaType.Firmware, "ROMs", "Apple II ROMs: the system ROM (Monitor / Applesoft / IIe) and the optional video character ROM")]
+    [MediaDirectory(MachineMediaType.Disks, "Disks", "Floppy disk images (.dsk, .nib, .do, .po, .2mg, .woz)")]
+    [MediaDirectory(MachineMediaType.Tapes, "Tapes", "Cassette tape files (.wav, .cas)")]
+    [MediaDirectory(MachineMediaType.Programs, "Programs", "Apple II programs (.bas, .prg, .bin)")]
+    // ── ROM manifest (resolved by the generic RomManager at construction) ──
+    // The system ROM is REQUIRED — the Apple II cannot boot without it; a
+    // missing file is surfaced through MachineBase.RomReport so the host can
+    // tell the user exactly which file to drop into the ROMs folder. To pin a
+    // specific image, add its MD5 to the Md5 list (compute with
+    // RomManager.ComputeMd5); leaving it empty accepts any image of an
+    // expected size, which LoadRomAutoDetect then maps by length.
+    [MachineRom("system",
+        Required = true,
+        Description = "System ROM: 2 KB Monitor, 10 KB Applesoft, 12 KB BASIC+Monitor, 16 KB IIe, or 32 KB IIe Enhanced.",
+        Files = new[]
+        {
+            "apple.rom", "apple2o.rom", "apple2plus.rom", "appleII+.rom", "appleii+.rom",
+            "APPLE2.ROM", "apple2.rom", "appleII.rom",
+            "APPLE2E.ROM", "apple2e.rom", "appleIIe.rom",
+        },
+        Sizes = new[] { 0x0800, 0x2800, 0x3000, 0x4000, 0x8000 })]
+    // The video character ROM is OPTIONAL — without it the renderer uses the
+    // baked fallback glyphs. When present it gives authentic IIe glyphs +
+    // MouseText. 2 KB = primary only, 4 KB = 342-0265-A (primary + alternate).
+    [MachineRom("video",
+        Required = false,
+        Description = "Video character generator ROM (Apple IIe 342-0265-A). Optional — baked glyphs are used when absent.",
+        Files = new[]
+        {
+            "APPLE2E_VIDEO.ROM", "apple2e_video.rom",
+            "342-0265-A.bin", "342-0265.bin", "3420265A.bin",
+        },
+        Sizes = new[] { 0x0800, 0x1000 })]
+    public class AppleIIMachine : MachineBase, IGraphicsMachine, IInputMachine, IVirtualKeyboardMachine, IAudioMachine, IConfigurableMachine, IScreenTextMachine
+    {
+        private const int NominalCpuClockHz = 1022727;             // Apple II NTSC clock.
+        private const int InstructionsPerFrame = 17060;     // 1.022727 MHz / 60 Hz ≈ 17060 cycles per frame.
+        private const int AudioSampleRate = 44100;
+
+        // ~23 CPU cycles per audio sample (1022727 / 44100). Use a scaled
+        // accumulator instead of a plain counter so the emit rate is exact
+        // over long windows.
+        private const int CpuCyclesPerAudioSampleScaled = (NominalCpuClockHz * 256 + (AudioSampleRate / 2)) / AudioSampleRate;
+
+        private readonly AppleIIModelConfig _config;
+        private readonly RetroCore.SystemBus.SystemBus _bus;
+        private readonly CpuMOS6502 _cpu;
+        private readonly AppleIIKeyboard _keyboard;
+        private readonly AppleIIDisplay _display;
+        private readonly AppleIISoftSwitches _softSwitches;
+        private readonly AppleIIMemoryMap _memory;
+        private readonly AppleIISpeaker _speaker;
+        private readonly AppleIICassette _cassette;
+        private readonly AppleIISlotManager _slots;
+        private readonly SoundMixer _mixer;
+
+        private int _instructionsSinceLastFrame;
+        private int _audioAccumulatorScaled;
+        private bool _shiftDown;
+        private bool _ctrlDown;
+
+        /// <summary>The Apple II family member this instance emulates.</summary>
+        public AppleIIModel Model => _config.Model;
+
+        /// <summary>Strongly-typed accessor for the 6502 CPU.</summary>
+        public CpuMOS6502 MOS6502 => _cpu;
+
+        /// <summary>Accessor for the memory routing chip — exposes <see cref="AppleIIMemoryMap.MainRam"/> / <see cref="AppleIIMemoryMap.AuxRam"/> / <see cref="AppleIIMemoryMap.InternalRom"/> for tests and ROM loaders.</summary>
+        public AppleIIMemoryMap Memory => _memory;
+
+        /// <summary>Backwards-compatible alias for existing tests that used <c>Ram</c> to reach memory. Now returns the memory-map chip.</summary>
+        public AppleIIMemoryMap Ram => _memory;
+
+        /// <summary>Strongly-typed accessor for the keyboard chip (<c>$C000..$C01F</c>).</summary>
+        public AppleIIKeyboard Keyboard => _keyboard;
+
+        /// <summary>Strongly-typed accessor for the video display chip — reads text memory at <c>$0400..$07FF</c> (page 1) and renders 280×192 ARGB pixels.</summary>
+        public AppleIIDisplay Video => _display;
+
+        /// <summary>Strongly-typed accessor for the soft-switch state machine (<c>$C020..$C0FF</c>).</summary>
+        public AppleIISoftSwitches SoftSwitches => _softSwitches;
+
+        /// <summary>Strongly-typed accessor for the 1-bit speaker (<c>$C030</c> toggle).</summary>
+        public AppleIISpeaker Speaker => _speaker;
+
+        /// <summary>Strongly-typed accessor for the cassette interface (<c>$C020</c> TAPEOUT / <c>$C060</c> TAPEIN).</summary>
+        public AppleIICassette Cassette => _cassette;
+
+        /// <summary>The peripheral-slot bus. Install cards with <see cref="InstallCard"/>.</summary>
+        public AppleIISlotManager Slots => _slots;
+
+        /// <summary>Install a peripheral <paramref name="card"/> into expansion <paramref name="slot"/> (1-7).</summary>
+        /// <param name="slot">Slot number 1..7 (Disk II conventionally slot 6).</param>
+        /// <param name="card">The card to install.</param>
+        public void InstallCard(int slot, IAppleIICard card) => _slots.Install(slot, card);
+
+        private DiskIICard? _diskII;
+
+        /// <summary>
+        /// Mount a 5.25" disk image on a Disk II controller in slot 6, creating the
+        /// controller (with the real 341-0027 boot ROM resolved from the machine's
+        /// <c>ROMs</c> folder) on first use. Order is taken from the extension:
+        /// <c>.po</c> = ProDOS order, <c>.dsk</c>/<c>.do</c> = DOS 3.3 order.
+        /// </summary>
+        /// <remarks>
+        /// The sectors are turned into the bits a drive leaves on the disk and read through the
+        /// card's own sequencer PROM (341-0028, "P6"), as a <c>.woz</c> disk is, so that dump must
+        /// be in the ROMs folder too. Every disk is mounted write protected, whatever
+        /// <paramref name="readOnly"/> says, because writing to a disk is not modelled yet
+        /// (Nuget/BUGS.md). A missing ROM or a wrong-sized image is logged in plain words and
+        /// nothing is mounted.
+        /// </remarks>
+        /// <param name="image">Raw 143,360-byte sector image.</param>
+        /// <param name="prodosOrder">True for ProDOS (<c>.po</c>) sector order.</param>
+        /// <param name="readOnly">The mount's read-only request; see the remarks.</param>
+        /// <returns><c>true</c> when mounted; <c>false</c> when a Disk II ROM could not be found or the image is not a sector image.</returns>
+        public bool LoadDisk(byte[] image, bool prodosOrder, bool readOnly = false)
+        {
+            if (image == null) return false;
+            WozImage disk;
+            try
+            {
+                disk = WozImage.FromSectorImage(image, prodosOrder);
+            }
+            catch (System.IO.InvalidDataException e)
+            {
+                RetroCore.Common.Logger.Log("[Apple II] " + e.Message, RetroCore.Common.Logger.LogLevel.Error);
+                return false;
+            }
+            return MountOnDiskII(disk);
+        }
+
+        /// <summary>
+        /// Mounts a <c>.woz</c> bit-stream disk on the Disk II in slot 6, write protected.
+        /// </summary>
+        /// <remarks>
+        /// A WOZ disk is read the way the hardware reads it, through the card's own sequencer
+        /// PROM (341-0028, "P6"), so that dump must be in the machine's ROMs folder beside the
+        /// boot ROM. Without it, or with a damaged or unsupported file, the error is logged in
+        /// plain words and nothing is mounted.
+        /// </remarks>
+        /// <param name="data">
+        /// The whole <c>.woz</c> file.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when mounted.
+        /// </returns>
+        public bool LoadWoz(byte[] data)
+        {
+            if (data == null) return false;
+            WozImage image;
+            try
+            {
+                image = WozImage.Parse(data);
+            }
+            catch (System.IO.InvalidDataException e)
+            {
+                RetroCore.Common.Logger.Log("[Apple II] " + e.Message, RetroCore.Common.Logger.LogLevel.Error);
+                return false;
+            }
+            return MountOnDiskII(image);
+        }
+
+        // Put a disk in the slot-6 Disk II and re-enter the boot ROM. Needs both Disk II ROMs:
+        // the boot ROM to start from the disk, the sequencer PROM to read it.
+        private bool MountOnDiskII(WozImage disk)
+        {
+            if (!EnsureDiskII())
+            {
+                return false;
+            }
+            if (!_diskII!.HasSequencerRom)
+            {
+                RetroCore.Common.Logger.Log(
+                    "[Apple II] The Disk II sequencer PROM (341-0028, the P6 chip, 256 bytes) is not in the machine's ROMs folder, so no disk can be read. Put it there as 3410028A.bin and start the machine again.",
+                    RetroCore.Common.Logger.LogLevel.Error);
+                return false;
+            }
+            _diskII.MountWoz(disk);
+            Reset();   // re-enter the boot ROM with the disk present
+            return true;
+        }
+
+        // Mount any 5.25" disk file: a WOZ image by its header, otherwise a sector image whose order
+        // comes from the extension (.po = ProDOS, .dsk/.do = DOS 3.3).
+        private bool LoadDiskFile(byte[] bytes, string? name, bool readOnly)
+        {
+            if (WozImage.LooksLikeWoz(bytes))
+            {
+                return LoadWoz(bytes);
+            }
+            bool prodos = name != null && name.EndsWith(".po", System.StringComparison.OrdinalIgnoreCase);
+            return LoadDisk(bytes, prodos, readOnly);
+        }
+
+        // Create the slot-6 Disk II on first use, with the real boot ROM and, when its dump is
+        // there too, the real sequencer PROM, which every disk is read through. Without it the
+        // card is still installed (its boot ROM is in the slot) but no disk can be mounted.
+        private bool EnsureDiskII()
+        {
+            if (_diskII != null)
+            {
+                return true;
+            }
+            if (!TryResolveDiskIIBootRom(out byte[] bootRom))
+            {
+                RetroCore.Common.Logger.Log(
+                    "[Apple II] Disk II boot ROM (341-0027 / DISK2.ROM) not found in the machine's ROMs folder — cannot mount a floppy.",
+                    RetroCore.Common.Logger.LogLevel.Error);
+                return false;
+            }
+            _diskII = TryResolveDiskIISequencerRom(out byte[] sequencerRom)
+                ? new DiskIICard(bootRom, sequencerRom, ReadCpuCycles, NominalCpuClockHz)
+                : new DiskIICard(bootRom);
+            // Forward the drive motor state to the block manager's drive-active lamp so the host
+            // shows a steady "in use" LED while the motor spins (read + write), dark when idle.
+            _diskII.MotorChanged += OnDiskMotorChanged;
+            _slots.Install(6, _diskII);
+            return true;
+        }
+
+        // The CPU's cycle count, for the Disk II sequencer.
+        private long ReadCpuCycles() => _cpu.TotalCycles;
+
+        // Declare the Disk II floppy slot (drive 1, slot 6). It takes sector images (.dsk/.do = DOS
+        // 3.3 order, .po = ProDOS order) and WOZ bit-stream images (.woz); both are read through the
+        // card's real sequencer PROM. Nibble images (.nib) are not read.
+        private void RegisterStorageSlots()
+        {
+            Storage.RegisterSlot(
+                new RetroCore.Abstractions.Storage.StorageSlotDescriptor(
+                    "disk", RetroCore.Abstractions.Machines.MachineMediaType.Disks, 1,
+                    "Disk II drive 1 (slot 6)", new[] { ".dsk", ".do", ".po", ".woz" }),
+                mountHandler: (unit, stream, name, readOnly) =>
+                {
+                    byte[] bytes = ReadAllBytes(stream);
+                    if (bytes.Length == 0)
+                    {
+                        return false;
+                    }
+
+                    return LoadDiskFile(bytes, name, readOnly);
+                },
+                unmountHandler: _ =>
+                {
+                    _diskII?.Eject();
+                    return true;
+                },
+                isMountedHandler: _ => _diskII != null && _diskII.HasDisk);
+
+            // The cassette port ($C020 TAPEOUT / $C060 TAPEIN). Insert runs the same LoadCassette the
+            // --tape flag and a dropped .wav run: a .wav is decoded as audio, a .cas is a raw payload
+            // the standard tape waveform is built around.
+            Storage.RegisterSlot(
+                new RetroCore.Abstractions.Storage.StorageSlotDescriptor(
+                    "tape", RetroCore.Abstractions.Machines.MachineMediaType.Tapes, 1,
+                    "Cassette", new[] { ".wav", ".cas" }),
+                mountHandler: (unit, stream, name, readOnly) =>
+                {
+                    byte[] bytes = ReadAllBytes(stream);
+                    if (bytes.Length == 0)
+                    {
+                        return false;
+                    }
+                    bool isWav = name != null && name.EndsWith(".wav", System.StringComparison.OrdinalIgnoreCase);
+                    return LoadCassette(bytes, isWav);
+                },
+                unmountHandler: _ => _cassette.Eject(),
+                isMountedHandler: _ => _cassette.IsMounted);
+        }
+
+        // Forward the Disk II motor on/off to the block manager's drive-active lamp. The slot id /
+        // unit must match the declared storage slot ("disk", unit 0) so the host lights that bay's LED.
+        private void OnDiskMotorChanged(bool on)
+        {
+            StorageManager.SetDriveActive("disk", 0, on);
+        }
+
+        // Read a mount stream fully into a byte array (the Disk II card holds the whole image).
+        private static byte[] ReadAllBytes(System.IO.Stream stream)
+        {
+            if (stream is System.IO.MemoryStream ms)
+            {
+                return ms.ToArray();
+            }
+
+            using System.IO.MemoryStream copy = new System.IO.MemoryStream();
+            stream.CopyTo(copy);
+            return copy.ToArray();
+        }
+
+        // Locate the real Disk II P5 boot ROM (256 bytes) in the machine's ROMs
+        // folder. The card NEVER synthesises firmware — the dump must be present.
+        private bool TryResolveDiskIIBootRom(out byte[] rom)
+        {
+            rom = Array.Empty<byte>();
+            string romsRoot;
+            try { romsRoot = RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineRomsRoot(GetType()); }
+            catch { return false; }
+
+            string[] names = { "3410027A.bin", "341-0027A.bin", "341-0027.bin", "3410027.bin", "DISK2.ROM", "disk2.rom", "diskii.rom" };
+            for (int i = 0; i < names.Length; i++)
+            {
+                string path = System.IO.Path.Combine(romsRoot, names[i]);
+                if (System.IO.File.Exists(path))
+                {
+                    byte[] data = System.IO.File.ReadAllBytes(path);
+                    if (data.Length == 256) { rom = data; return true; }
+                }
+            }
+            return false;
+        }
+
+        // Locate the real Disk II P6 sequencer PROM (341-0028, 256 bytes) in the machine's ROMs
+        // folder. Never made up: without the dump the card reads sector images only.
+        private bool TryResolveDiskIISequencerRom(out byte[] rom)
+        {
+            rom = Array.Empty<byte>();
+            string romsRoot;
+            try { romsRoot = RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineRomsRoot(GetType()); }
+            catch { return false; }
+
+            string[] names = { "3410028A.bin", "341-0028A.bin", "341-0028.bin", "3410028.bin" };
+            for (int i = 0; i < names.Length; i++)
+            {
+                string path = System.IO.Path.Combine(romsRoot, names[i]);
+                if (System.IO.File.Exists(path))
+                {
+                    byte[] data = System.IO.File.ReadAllBytes(path);
+                    if (data.Length == DiskIISequencer.RomSize) { rom = data; return true; }
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Mount a cassette tape. A <c>.wav</c> recording is decoded as audio
+        /// (TAPEIN follows the waveform); any other file is treated as a raw
+        /// payload and the standard Apple II cassette waveform is synthesised
+        /// around it. Playback starts immediately; the guest reads it with the
+        /// Monitor <c>READ</c> command (or cassette BASIC <c>LOAD</c>).
+        /// </summary>
+        /// <param name="data">Tape file bytes.</param>
+        /// <param name="isWav">True to decode as a PCM <c>.wav</c>; false to synthesise from the raw payload.</param>
+        /// <returns><c>true</c> when a tape was mounted.</returns>
+        public bool LoadCassette(byte[] data, bool isWav)
+        {
+            if (data == null) return false;
+            if (isWav) return _cassette.MountWav(data);
+            _cassette.MountPayload(data);
+            return true;
+        }
+
+        /// <inheritdoc/>
+        RetroCore.Abstractions.Chips.IDisplayChip IGraphicsMachine.Display => _display;
+
+        /// <inheritdoc/>
+        ISoundMixer IAudioMachine.Mixer => _mixer;
+
+        /// <summary>
+        /// Host → Apple II key-mapping summary (applies to every PC keyboard
+        /// driving the runner, regardless of layout):
+        /// <list type="table">
+        ///   <listheader><term>PC key</term><description>Apple II effect</description></listheader>
+        ///   <item><term>A-Z / 0-9 / punctuation</term>
+        ///         <description>ASCII character (layout-correct when <c>--input=text</c>).</description></item>
+        ///   <item><term>CTRL + letter</term>
+        ///         <description>ASCII $01-$1A — generates the control character the Apple II's CTRL key produces. <b>CTRL-C ($03)</b> breaks a running BASIC program. CTRL-G ($07) rings the bell. ETC.</description></item>
+        ///   <item><term>Shift</term><description>Shift modifier (shifted-symbol row, uppercase).</description></item>
+        ///   <item><term>Return / Enter</term><description>CR ($0D).</description></item>
+        ///   <item><term>Escape</term><description>ESC ($1B). Applesoft editor enters cursor-movement mode; NOT a program-stop. Use CTRL-C to stop BASIC.</description></item>
+        ///   <item><term>Backspace</term><description>$08 (← / Ctrl-H) — delete char left.</description></item>
+        ///   <item><term>Delete</term><description>$7F (DEL) — IIe forward-delete; II+ ignores.</description></item>
+        ///   <item><term>Tab / arrows</term><description>$09 / $08 $15 $0B $0A.</description></item>
+        ///   <item><term>Left Alt</term>
+        ///         <description>Open Apple (OA) — IIe paddle button 0 at <c>$C061</c> bit 7 while held. ProDOS / AppleWorks use this for menu shortcuts. On II+ this is Paddle(0) button.</description></item>
+        ///   <item><term>Right Alt / AltGr</term>
+        ///         <description>Solid Apple (SA) — IIe paddle button 1 at <c>$C062</c> bit 7 while held.</description></item>
+        ///   <item><term>Shift+Escape</term><description>exits the SDL2 runner (not the emulated machine).</description></item>
+        /// </list>
+        /// </summary>
+        void IInputMachine.KeyDown(RetroCore.Abstractions.Input.HostKey key)
+        {
+            RetroCore.Abstractions.Input.HostKey hk = key;
+
+            // Track modifier state (affects subsequent character keys).
+            if (hk == RetroCore.Abstractions.Input.HostKey.LeftShift
+                || hk == RetroCore.Abstractions.Input.HostKey.RightShift)
+            {
+                _shiftDown = true;
+                return;
+            }
+            // Caps Lock is a latching toggle on the //e (uppercase-lock). Each
+            // host Caps-Lock press flips it. Ignored on the ][ / ][+ (which are
+            // uppercase-only regardless), but harmless to toggle there too.
+            if (hk == RetroCore.Abstractions.Input.HostKey.CapsLock)
+            {
+                _keyboard.CapsLock = !_keyboard.CapsLock;
+                return;
+            }
+            if (hk == RetroCore.Abstractions.Input.HostKey.LeftCtrl
+                || hk == RetroCore.Abstractions.Input.HostKey.RightCtrl)
+            {
+                _ctrlDown = true;
+                return;
+            }
+            if (hk == RetroCore.Abstractions.Input.HostKey.LeftAlt)
+            {
+                _softSwitches.OpenAppleDown = true;
+                return;
+            }
+            if (hk == RetroCore.Abstractions.Input.HostKey.RightAlt)
+            {
+                _softSwitches.SolidAppleDown = true;
+                return;
+            }
+
+            // CTRL + letter — generate the corresponding Apple II control character.
+            // Apple II's CTRL key produces ASCII codes $01-$1A for A-Z. CTRL-C ($03)
+            // stops a running BASIC program. CTRL-G ($07) rings the bell.
+            if (_ctrlDown
+                && hk >= RetroCore.Abstractions.Input.HostKey.A
+                && hk <= RetroCore.Abstractions.Input.HostKey.Z)
+            {
+                byte ctrlCode = (byte)(1 + (hk - RetroCore.Abstractions.Input.HostKey.A));
+                _keyboard.SetKeyboardInput(ctrlCode);
+                return;
+            }
+
+            _keyboard.HostKeyDown(hk, _shiftDown);
+        }
+
+        /// <summary>
+        /// Accept a layout-correct character from the host UI — invoked by
+        /// the generic runner when it's in <c>--input=text</c> mode, or by
+        /// paste operations. The character is whatever the user actually
+        /// typed (on a Norwegian keyboard Shift+2 delivers '"'; AltGr+2
+        /// delivers '@'), so the Apple II receives exactly what the physical
+        /// key cap shows.
+        /// <para>Apple II+ is uppercase-only; letters are folded to uppercase
+        /// so II+ firmware behaves like the real machine. Non-ASCII characters
+        /// (Nordic æ/ø/å, German umlauts, etc.) are dropped since the Apple
+        /// II character set cannot represent them. This call overrides any
+        /// value that <see cref="IInputMachine.KeyDown"/> just latched — SDL
+        /// fires KEYDOWN then TEXTINPUT before the next CPU slice runs, so
+        /// the machine ends up with the layout-correct character.</para>
+        /// </summary>
+        void IInputMachine.TextInput(char c)
+        {
+            // While CTRL is held the KeyDown handler has already latched the
+            // Apple II control character ($01-$1A). Some platforms still fire
+            // SDL_TEXTINPUT with the letter itself (eg 'g' on CTRL+G), which
+            // would otherwise overwrite the control code with a printable
+            // letter. Skip TextInput entirely when CTRL is held so CTRL-G
+            // reliably rings the bell and CTRL-C stops BASIC.
+            if (_ctrlDown) return;
+
+            byte ascii;
+            if (c >= 0x20 && c < 0x7F)
+            {
+                ascii = (byte)c;
+                // The ][ / ][+ keyboard is uppercase-only, so fold a-z → A-Z for
+                // those models. The //e keeps lowercase UNLESS its Caps-Lock latch
+                // is engaged (matching a real //e with Caps Lock down — the usual
+                // setup for Applesoft, whose keywords are uppercase).
+                bool foldUpper = !_config.AllowLowercase || _keyboard.CapsLock;
+                if (foldUpper && ascii >= (byte)'a' && ascii <= (byte)'z') ascii -= 0x20;
+            }
+            else if (c == 0x08     // Backspace
+                  || c == 0x09     // Tab
+                  || c == 0x0D     // Return / Enter
+                  || c == 0x1B)    // Escape
+            {
+                // Accept the four control chars the Apple II keyboard latches
+                // natively. SDL may or may not fire SDL_TEXTINPUT for these
+                // depending on platform; accepting them here matches the
+                // KeyDown path so both converge on the same latch value when
+                // both fire (no race-condition ambiguity).
+                ascii = (byte)c;
+            }
+            else
+            {
+                // c >= 0x7F (DEL, Nordic / accented letters, MouseText) — not
+                // representable on the Apple II+ keyboard; silently dropped.
+                return;
+            }
+            _keyboard.SetKeyboardInput(ascii);
+        }
+
+        /// <inheritdoc/>
+        void IInputMachine.KeyUp(RetroCore.Abstractions.Input.HostKey key)
+        {
+            if (key == RetroCore.Abstractions.Input.HostKey.LeftShift
+                || key == RetroCore.Abstractions.Input.HostKey.RightShift)
+            {
+                _shiftDown = false;
+                return;
+            }
+            if (key == RetroCore.Abstractions.Input.HostKey.LeftCtrl
+                || key == RetroCore.Abstractions.Input.HostKey.RightCtrl)
+            {
+                _ctrlDown = false;
+                return;
+            }
+            if (key == RetroCore.Abstractions.Input.HostKey.LeftAlt)
+            {
+                _softSwitches.OpenAppleDown = false;
+                return;
+            }
+            if (key == RetroCore.Abstractions.Input.HostKey.RightAlt)
+            {
+                _softSwitches.SolidAppleDown = false;
+                return;
+            }
+            _keyboard.HostKeyUp(key);
+        }
+
+        // ── Host joystick / gamepad → Apple II game I/O ──────────────────────
+        //
+        // The Apple II game port has four paddle inputs and three pushbuttons. The
+        // shared controller code maps a host pad onto the port: its stick drives
+        // PDL0 and PDL1 as resistances (AppleIISoftSwitches.SetGamePort); fire
+        // buttons 1-3 drive PB0-2 (PB0/PB1 share the Open/Solid-Apple lines).
+
+        private void OnGamePortChanged(ControllerPort port)
+        {
+            _softSwitches.SetGamePort(port.State);
+        }
+
+        /// <summary>
+        /// Returns the authored Apple II on-screen keyboard layout (the Apple II latches a single
+        /// ASCII byte and has no scanned matrix, so the layout is authored, not matrix-generated).
+        /// </summary>
+        /// <returns>
+        /// The Apple II keyboard as a <see cref="RetroCore.Abstractions.Input.KeyboardLayout"/>.
+        /// </returns>
+        RetroCore.Abstractions.Input.KeyboardLayout RetroCore.Machines.Base.IVirtualKeyboardMachine.GetKeyboardLayout()
+            // The //e-class models (lowercase + full keyboard) get the richer //e
+            // layout — lowercase letters, Caps Lock, Tab, Delete, four arrows,
+            // Open/Solid-Apple, and the Platinum numeric keypad. The ][ / ][+ /
+            // J-Plus use the uppercase-only classic layout.
+            => _config.FullKeyboard
+                ? RetroCore.Keyboards.Apple.AppleKeyboards.AppleIIe()
+                : RetroCore.Keyboards.Apple.AppleKeyboards.AppleII();
+
+        /// <summary>
+        /// Parameterless constructor required by reflection-based machine discovery
+        /// (e.g., the generic graphics runner's <c>Activator.CreateInstance</c>).
+        /// Defaults to the Apple ][+ — the original NMOS-6502 silicon.
+        /// </summary>
+        public AppleIIMachine() : this(AppleIIModel.AppleIIPlus)
+        {
+        }
+
+        /// <summary>
+        /// Construct the machine by silicon variant (legacy entry point). NMOS
+        /// maps to the Apple ][+; <see cref="CpuLevel6502.CMOS_65C02"/> maps to the
+        /// Enhanced //e (the variant that shipped the 65C02). For precise control
+        /// use <see cref="AppleIIMachine(AppleIIModel)"/>.
+        /// </summary>
+        /// <param name="cpuLevel">Silicon variant.</param>
+        public AppleIIMachine(CpuLevel6502 cpuLevel)
+            : this(cpuLevel == CpuLevel6502.CMOS_65C02 ? AppleIIModel.AppleIIeEnhanced : AppleIIModel.AppleIIPlus)
+        {
+        }
+
+        /// <summary>Construct a specific Apple II family member. Drives CPU, video model, soft-switch behaviour, keyboard, and ROM slots.</summary>
+        /// <param name="model">The Apple II model to emulate.</param>
+        public AppleIIMachine(AppleIIModel model)
+            : this(AppleIIModelConfigs.For(model))
+        {
+        }
+
+        private AppleIIMachine(AppleIIModelConfig config)
+            : this(Build(out AppleIIKeyboard kb, out AppleIISoftSwitches sw, out AppleIIMemoryMap mem, out AppleIIDisplay disp, out AppleIISpeaker spk, config),
+                   config, kb, sw, mem, disp, spk)
+        {
+        }
+
+        private AppleIIMachine(
+            RetroCore.SystemBus.SystemBus bus,
+            AppleIIModelConfig config,
+            AppleIIKeyboard keyboard,
+            AppleIISoftSwitches softSwitches,
+            AppleIIMemoryMap memory,
+            AppleIIDisplay display,
+            AppleIISpeaker speaker)
+            : base(bus, new CpuMOS6502(bus, config.Cpu))
+        {
+            _config = config;
+            _bus = bus;
+            _cpu = (CpuMOS6502)Cpu;
+            _keyboard = keyboard;
+            _softSwitches = softSwitches;
+            _memory = memory;
+            _display = display;
+            _speaker = speaker;
+
+            _mixer = new SoundMixer(AudioSampleRate, bufferSize: 512);
+            _speaker.SetSampleRate(AudioSampleRate);
+            _mixer.AddChip(_speaker);
+            _speaker.RegisterWithSoundMixer(_mixer);
+
+            // Soft switches need a back-reference to the speaker so $C030
+            // accesses toggle the cone. Wired here (not in Build) because
+            // the speaker instance is owned by the machine.
+            _softSwitches.Speaker = _speaker;
+
+            // Cassette interface ($C020 TAPEOUT / $C060 TAPEIN), timed against
+            // real CPU cycles like the paddles.
+            _cassette = new AppleIICassette();
+            _cassette.SetCpuCycleSource(() => _cpu.TotalCycles);
+            _softSwitches.Cassette = _cassette;
+
+            // Peripheral-slot bus: device I/O ($C090-$C0FF) routes via the soft
+            // switches; slot/expansion ROM ($C100-$CFFF) via the memory map.
+            _slots = new AppleIISlotManager();
+            _softSwitches.SlotManager = _slots;
+            _memory.SlotManager = _slots;
+
+            // Game I/O: time the paddle 558 one-shots against real CPU cycles, and
+            // route host joystick/gamepad input to the paddles + pushbuttons.
+            _softSwitches.SetCpuCycleSource(() => _cpu.TotalCycles);
+            // One game port: a joystick on two paddle inputs (PDL0 across, PDL1 up/down), each 0 to
+            // 150K ohms (Apple IIe Technical Reference Manual, page 41), and the three pushbuttons.
+            AddControllerPort(AppleIISoftSwitches.GamePort, OnGamePortChanged);
+
+            // Throttle the 6502 to its real 1.022727 MHz NTSC clock.
+            // Ported from Emulated.Machines/Apple/Apple_II/AppleIIMachine.cs
+            // (cpu.ClockSpeed = 1_022_727.0f). CpuBase.DelayClockSpeedTicks
+            // is called once per batch in Run below.
+            CpuClockHz = NominalCpuClockHz;   // the machine-wide declared clock
+            _cpu.ClockSpeed = NominalCpuClockHz;
+
+            TryAutoloadRoms();
+
+            // Declare the Disk II floppy slot so the host UI (and drag-and-drop) can attach a disk
+            // image the same way every other machine's media does — the handler routes to LoadDisk,
+            // which lazily creates the Disk II card (resolving its boot ROM) and resets into it.
+            RegisterStorageSlots();
+
+            // Service the RESET pin now — Activator.CreateInstance callers
+            // (the Cli session, the generic runners) expect a ready-to-run
+            // machine without remembering Reset(). Matches Dragon32Machine.
+            Reset();
+        }
+
+        // Build the SystemBus with the canonical fluent builder. Output parameters
+        // return the chip instances so the ctor can store typed references.
+        private static RetroCore.SystemBus.SystemBus Build(
+            out AppleIIKeyboard keyboard,
+            out AppleIISoftSwitches softSwitches,
+            out AppleIIMemoryMap memory,
+            out AppleIIDisplay display,
+            out AppleIISpeaker speaker,
+            AppleIIModelConfig config)
+        {
+            // Soft switches are self-contained state (no display ref needed).
+            // Memory map is linked to switches so switch state drives routing.
+            // Gate the IIe memory-management switches for the pre-IIe models.
+            AppleIISoftSwitches sw = new AppleIISoftSwitches
+            {
+                IIeMemoryManagement = config.IIeMemoryManagement,
+            };
+            AppleIIMemoryMap mem = new AppleIIMemoryMap(sw);
+            AppleIIKeyboard kb = new AppleIIKeyboard
+            {
+                AllowLowercase = config.AllowLowercase,
+                FullKeyboard = config.FullKeyboard,
+            };
+            AppleIISpeaker spk = new AppleIISpeaker();
+
+            RetroCore.SystemBus.SystemBus bus = new MachineBuilder()
+                .WithCpuType(CpuArchitecture.MOS6502)
+                .Memory()
+                    // Keyboard first — first-installed wins $C000-$C01F via MemoryMapper's first-match policy.
+                    .Chip(kb, "Keyboard")
+                    // Soft switches claim the remainder of the I/O page ($C020-$C0FF);
+                    // their IsMappedAddress covers $C000-$C0FF but keyboard wins the overlap.
+                    .Chip(sw, "SoftSwitches")
+                    // Memory map owns everything else: main/aux RAM $0000-$BFFF,
+                    // CxROM $C100-$CFFF, LC + internal ROM $D000-$FFFF.
+                    .Chip(mem, "Memory")
+                .Build();
+
+            // Display reads video memory through the bus and Page2/TextMode/HiRes
+            // straight from the soft switches — no back-reference from switches needed.
+            // The video-rendering personality comes from the model config.
+            AppleIIDisplay disp = new AppleIIDisplay(bus, sw)
+            {
+                VideoModel = config.Video,
+            };
+
+            keyboard = kb;
+            softSwitches = sw;
+            memory = mem;
+            display = disp;
+            speaker = spk;
+            return bus;
+        }
+
+        // Per-slot CLI overrides (--rom:<slot>=<path>) captured by
+        // ConfigureFromArgs. Re-applied by re-resolving after construction.
+        private readonly System.Collections.Generic.Dictionary<string, string> _romOverrides =
+            new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Resolve and install this machine's ROM slots through the generic
+        /// <see cref="RomManager"/>:
+        /// <list type="bullet">
+        ///   <item><description><b>system</b> (required) — fed to <see cref="LoadRomAutoDetect"/>, which maps the image by length.</description></item>
+        ///   <item><description><b>video</b> (optional) — injected into the display's character generator via <see cref="AppleIIDisplay.LoadCharacterRom"/>.</description></item>
+        /// </list>
+        /// The full per-slot outcome (including a MISSING required system ROM) is
+        /// recorded in <see cref="MachineBase.RomReport"/> so the host can tell the
+        /// user exactly which file to drop into the machine's <c>ROMs</c> folder.
+        /// There is deliberately NO built-in fallback ROM — a missing system ROM
+        /// is a critical condition, not something to paper over.
+        /// </summary>
+        private void TryAutoloadRoms()
+        {
+            System.Collections.Generic.IReadOnlyList<RomSlotResult> report = RomManager.Resolve(GetType(), _romOverrides);
+            SetRomReport(report);
+            ApplyRomSlots(report);
+        }
+
+        // Install the bytes from each satisfied slot. Unsatisfied slots are left
+        // alone (already logged + recorded in the report by SetRomReport).
+        private void ApplyRomSlots(System.Collections.Generic.IReadOnlyList<RomSlotResult> report)
+        {
+            for (int i = 0; i < report.Count; i++)
+            {
+                RomSlotResult r = report[i];
+                if (!r.IsSatisfied) continue;
+
+                if (string.Equals(r.Slot, "system", StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        LoadRomAutoDetect(r.Data);
+                    }
+                    catch (ArgumentException ex)
+                    {
+                        // A user override of an unexpected size lands here. Surface
+                        // it loudly rather than silently booting on a zeroed ROM.
+                        RetroCore.Common.Logger.Log(
+                            $"[Apple II] system ROM '{System.IO.Path.GetFileName(r.ResolvedPath)}' rejected: {ex.Message}",
+                            RetroCore.Common.Logger.LogLevel.Error);
+                    }
+                }
+                else if (string.Equals(r.Slot, "video", StringComparison.OrdinalIgnoreCase))
+                {
+                    _display.LoadCharacterRom(r.Data);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Forward <paramref name="args"/> to the machine. Supported flags:
+        /// <list type="bullet">
+        ///   <item><description><c>--rom:&lt;slot&gt;=PATH</c> — override a declared <c>[MachineRom]</c> slot (<c>system</c> or <c>video</c>) with a specific file, then re-resolve. This is the generic per-slot override that works for any machine.</description></item>
+        ///   <item><description><c>--rom=PATH</c> — legacy: auto-detect and load the system ROM by size (2 KB Monitor, 10 KB Applesoft, 12 KB combined, 16 KB IIe, 32 KB IIe Enhanced).</description></item>
+        ///   <item><description><c>--monitor-rom=PATH</c> — force-load a 2 KB Monitor ROM at <c>$F800..$FFFF</c>.</description></item>
+        ///   <item><description><c>--system-rom=PATH</c> — force-load a 10 KB Applesoft / Integer BASIC ROM at <c>$D000..$F7FF</c>.</description></item>
+        ///   <item><description><c>--tape=PATH</c> — mount a cassette: a <c>.wav</c> is decoded as audio, anything else is synthesised as a raw payload tape.</description></item>
+        /// </list>
+        /// </summary>
+        public void ConfigureFromArgs(string[] args)
+        {
+            bool slotOverrideChanged = false;
+            for (int i = 0; i < args.Length; i++)
+            {
+                string a = args[i];
+
+                // --rom:<slot>=<path> — generic per-slot override. Checked before
+                // "--rom=" so the colon form is not swallowed by the legacy flag.
+                if (a.StartsWith("--rom:", StringComparison.OrdinalIgnoreCase))
+                {
+                    string rest = a.Substring("--rom:".Length);
+                    int eq = rest.IndexOf('=');
+                    if (eq > 0)
+                    {
+                        string slot = rest.Substring(0, eq).Trim();
+                        string path = rest.Substring(eq + 1).Trim();
+                        if (slot.Length > 0 && path.Length > 0)
+                        {
+                            _romOverrides[slot] = path;
+                            slotOverrideChanged = true;
+                        }
+                    }
+                }
+                else if (a.StartsWith("--rom=", StringComparison.OrdinalIgnoreCase))
+                {
+                    string path = a.Substring("--rom=".Length);
+                    if (System.IO.File.Exists(path))
+                    {
+                        LoadRomAutoDetect(System.IO.File.ReadAllBytes(path));
+                    }
+                }
+                else if (a.StartsWith("--monitor-rom=", StringComparison.OrdinalIgnoreCase))
+                {
+                    string path = a.Substring("--monitor-rom=".Length);
+                    if (System.IO.File.Exists(path))
+                    {
+                        LoadMonitorRom(System.IO.File.ReadAllBytes(path));
+                    }
+                }
+                else if (a.StartsWith("--system-rom=", StringComparison.OrdinalIgnoreCase))
+                {
+                    string path = a.Substring("--system-rom=".Length);
+                    if (System.IO.File.Exists(path))
+                    {
+                        LoadSystemRom(System.IO.File.ReadAllBytes(path));
+                    }
+                }
+                else if (a.StartsWith("--tape=", StringComparison.OrdinalIgnoreCase))
+                {
+                    // --tape=PATH — mount a cassette. .wav is decoded as audio;
+                    // anything else is laid down as a synthesised payload tape.
+                    string path = a.Substring("--tape=".Length);
+                    if (System.IO.File.Exists(path))
+                    {
+                        bool isWav = path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase);
+                        LoadCassette(System.IO.File.ReadAllBytes(path), isWav);
+                    }
+                }
+                else if (a.StartsWith("--disk=", StringComparison.OrdinalIgnoreCase))
+                {
+                    // --disk=PATH — mount a 5.25" floppy on the slot-6 Disk II (sector image or WOZ).
+                    string path = a.Substring("--disk=".Length);
+                    if (System.IO.File.Exists(path))
+                    {
+                        LoadDiskFile(System.IO.File.ReadAllBytes(path), path, readOnly: false);
+                    }
+                }
+            }
+
+            // A new per-slot override means re-resolving every slot (the override
+            // dictionary now wins) and re-installing — then power-cycle so the CPU
+            // restarts from the freshly-loaded ROM's reset vector.
+            if (slotOverrideChanged)
+            {
+                TryAutoloadRoms();
+                Reset();
+            }
+        }
+
+        /// <summary>
+        /// Handle a dropped / loaded file. A <c>.wav</c> is mounted as a cassette
+        /// tape (the only format unambiguously a tape); everything else falls
+        /// through to the runner's default handling.
+        /// </summary>
+        /// <param name="path">Absolute path to the file.</param>
+        /// <returns><c>true</c> when the file was consumed as a tape.</returns>
+        public override bool TryLoadFile(string path)
+        {
+            if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)) return false;
+
+            if (path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+            {
+                return LoadCassette(System.IO.File.ReadAllBytes(path), isWav: true);
+            }
+            if (path.EndsWith(".dsk", StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith(".do", StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith(".po", StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith(".woz", StringComparison.OrdinalIgnoreCase))
+            {
+                return LoadDiskFile(System.IO.File.ReadAllBytes(path), path, readOnly: false);
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Load an Apple II ROM image, auto-detecting the layout from its size.
+        /// ROM images target the memory-map chip's <see cref="AppleIIMemoryMap.InternalRom"/>
+        /// array (for <c>$C000..$FFFF</c> images) or <see cref="AppleIIMemoryMap.InternalRom"/>
+        /// offset <c>$1000</c> (for Monitor/Applesoft images). Supported sizes:
+        /// <list type="bullet">
+        ///   <item><description><b>2048 bytes</b> (<c>0x0800</c>) — Monitor ROM, loaded at <c>$F800..$FFFF</c>.</description></item>
+        ///   <item><description><b>10240 bytes</b> (<c>0x2800</c>) — Applesoft / Integer BASIC, loaded at <c>$D000..$F7FF</c>.</description></item>
+        ///   <item><description><b>12288 bytes</b> (<c>0x3000</c>) — BASIC + Monitor combined, loaded at <c>$D000..$FFFF</c>.</description></item>
+        ///   <item><description><b>16384 bytes</b> (<c>0x4000</c>) — Apple IIe 16 KB ROM. Byte 0..0xFF skipped (I/O chips own that range). Bytes 0x0100..0x3FFF loaded at <c>$C100..$FFFF</c>.</description></item>
+        ///   <item><description><b>32768 bytes</b> (<c>0x8000</c>) — Apple IIe Enhanced dual-bank ROM. Upper 16 KB (<c>offset 0x4000..0x7FFF</c>) taken as the main internal ROM and loaded per the 16 KB rule.</description></item>
+        /// </list>
+        /// </summary>
+        public void LoadRomAutoDetect(byte[] image)
+        {
+            if (image == null) throw new ArgumentNullException(nameof(image));
+            byte[] rom = _memory.InternalRom;
+
+            switch (image.Length)
+            {
+                case 0x0800:
+                    LoadMonitorRom(image);
+                    break;
+
+                case 0x2800:
+                    LoadSystemRom(image);
+                    break;
+
+                case 0x3000:
+                    // 12 KB BASIC + Monitor combined: $D000..$FFFF → offset $1000 of InternalRom (which starts at $C000).
+                    Buffer.BlockCopy(image, 0, rom, 0x1000, 0x3000);
+                    break;
+
+                case 0x4000:
+                    // 16 KB Apple IIe ROM layout — see XML docs above for structure.
+                    Buffer.BlockCopy(image, 0x0100, rom, 0x0100, 0x0F00);   // $C100..$CFFF
+                    Buffer.BlockCopy(image, 0x1000, rom, 0x1000, 0x3000);   // $D000..$FFFF
+                    break;
+
+                case 0x8000:
+                    // 32 KB Apple IIe dual-image ROM — upper half is the "INTCXROM=1" view, which is what we want (real 80-col firmware at $C3xx, BASIC+Monitor at $D000-$FFFF).
+                    Buffer.BlockCopy(image, 0x4000 + 0x0100, rom, 0x0100, 0x0F00);
+                    Buffer.BlockCopy(image, 0x4000 + 0x1000, rom, 0x1000, 0x3000);
+                    break;
+
+                default:
+                    throw new ArgumentException(
+                        $"Unsupported ROM size {image.Length} bytes. Expected 2048 (Monitor), 10240 (Applesoft), 12288 (BASIC+Monitor), 16384 (IIe), or 32768 (IIe Enhanced).",
+                        nameof(image));
+            }
+        }
+
+        /// <summary>
+        /// Load a Monitor ROM image into <c>$F800..$FFFF</c>. The image must be
+        /// exactly 2048 bytes.
+        /// </summary>
+        /// <param name="image">2048-byte Monitor ROM image.</param>
+        public void LoadMonitorRom(byte[] image)
+        {
+            if (image == null) throw new ArgumentNullException(nameof(image));
+            if (image.Length != 0x0800)
+                throw new ArgumentException("Monitor ROM must be exactly 2048 bytes ($F800..$FFFF).", nameof(image));
+            // InternalRom covers $C000..$FFFF; $F800 is offset $3800.
+            Buffer.BlockCopy(image, 0, _memory.InternalRom, 0x3800, 0x0800);
+        }
+
+        /// <summary>
+        /// Load a System ROM image into <c>$D000..$F7FF</c>. The image must be
+        /// exactly 10240 bytes (Integer BASIC or Applesoft BASIC size).
+        /// </summary>
+        /// <param name="image">10240-byte System ROM image.</param>
+        public void LoadSystemRom(byte[] image)
+        {
+            if (image == null) throw new ArgumentNullException(nameof(image));
+            if (image.Length != 0x2800)
+                throw new ArgumentException("System ROM must be exactly 10240 bytes ($D000..$F7FF).", nameof(image));
+            Buffer.BlockCopy(image, 0, _memory.InternalRom, 0x1000, 0x2800);
+        }
+
+        /// <summary>
+        /// Reads the 40 x 24 text page as text (<see cref="AppleIIDisplay.ReadTextScreen"/>). A
+        /// debug read.
+        /// </summary>
+        /// <returns>24 rows of 40 characters.</returns>
+        public string[] ReadScreenText() => _display.ReadTextScreen();
+
+        /// <summary>
+        /// Reset the machine. Preserves ROM contents, zeroes RAM, resets the
+        /// CPU (which reads PC from the reset vector at <c>$FFFC/$FFFD</c> in
+        /// the Monitor ROM), and transitions <see cref="MachineBase.RunState"/>
+        /// back to <see cref="MachineRunState.Stopped"/>.
+        /// </summary>
+        public override void Reset()
+        {
+            _memory.Reset();
+            _cpu.Reset();
+            _keyboard.Reset();
+            _display.Reset();
+            _softSwitches.Reset();
+            _slots?.Reset();
+            _instructionsSinceLastFrame = 0;
+            _shiftDown = false;
+
+            // CpuMOS6502.Reset only clears base counters — it does NOT read the reset
+            // vector. Service the RESET pin explicitly so PC jumps to [$FFFC].
+            _cpu.Instructionset.ServiceReset();
+
+            // The reset vector lives at $FFFC in ROM — read via the bus so the
+            // soft-switch routing (LC RAM / internal ROM) is respected.
+            byte resetLo = _bus.ReadMemory(0xFFFC);
+            byte resetHi = _bus.ReadMemory(0xFFFD);
+            RetroCore.Common.Logger.Log(
+                $"[Apple II] Reset vector @ $FFFC/$FFFD = ${resetHi:X2}{resetLo:X2} → PC=${_cpu.Registers.State.PC:X4}",
+                RetroCore.Common.Logger.LogLevel.Machine);
+
+            RunState = MachineRunState.Stopped;
+        }
+
+        /// <summary>
+        /// Run up to <paramref name="maxInstructions"/> 6502 instructions. Bails early
+        /// when <see cref="MachineBase.Stop"/> is requested or when the CPU enters
+        /// <see cref="StopMode.STOP"/> (JAM opcode) / <see cref="StopMode.HALT"/> /
+        /// <see cref="StopMode.CRASHED"/>. WAIT (65C02 WAI) is treated the same way
+        /// since this minimal machine has no peripherals to raise an interrupt.
+        /// </summary>
+        /// <param name="maxInstructions">Upper bound on retired instructions this invocation.</param>
+        /// <returns>Number of instructions actually retired.</returns>
+        public override long Run(int maxInstructions)
+        {
+            if (maxInstructions <= 0)
+            {
+                RunState = MachineRunState.Stopped;
+                return 0;
+            }
+
+            EnterRunning();
+            long executed = 0;
+            // Throttle accumulator — one DelayClockSpeedTicks per ~30 K
+            // cycles (legacy ThrottleBatchSize default). The 6502
+            // averages a couple of cycles per instruction; we approximate
+            // 1 instr = 1 cycle to stay consistent with the audio
+            // sample-rate scaling above.
+            int throttleAcc = 0;
+            const int ThrottleBatchSize = 30000;
+            try
+            {
+                while (executed < maxInstructions && !StopRequested)
+                {
+                    int batch = Math.Min(1024, maxInstructions - (int)executed);
+                    for (int i = 0; i < batch; i++)
+                    {
+                        _cpu.ExecuteOne();
+                        executed++;
+                        _instructionsSinceLastFrame++;
+
+                        // Drive the speaker at the mixer's sample rate. We
+                        // approximate 1 instruction ≈ 1 CPU cycle (the 6502
+                        // averages ~2-3 cycles per instruction but for a
+                        // 1-bit click track this is good enough). Scaled
+                        // accumulator keeps the rate exact over long runs.
+                        _audioAccumulatorScaled += 256;
+                        if (_audioAccumulatorScaled >= CpuCyclesPerAudioSampleScaled)
+                        {
+                            _audioAccumulatorScaled -= CpuCyclesPerAudioSampleScaled;
+                            _speaker.EmitSample();
+                        }
+
+                        if (_instructionsSinceLastFrame >= InstructionsPerFrame)
+                        {
+                            _instructionsSinceLastFrame = 0;
+                            _display.RenderFrame();
+                        }
+
+                        throttleAcc++;
+                        if (throttleAcc >= ThrottleBatchSize)
+                        {
+                            _cpu.DelayClockSpeedTicks(throttleAcc);
+                            throttleAcc = 0;
+                        }
+
+                        StopMode mode = _cpu.Registers.State.stopMode;
+                        if ((mode & (StopMode.STOP | StopMode.HALT | StopMode.CRASHED | StopMode.WAIT)) != 0)
+                        {
+                            EnterHalted();
+                            return executed;
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                if (RunState == MachineRunState.Running)
+                {
+                    EnterStopped();
+                }
+            }
+            return executed;
+        }
+    }
+}

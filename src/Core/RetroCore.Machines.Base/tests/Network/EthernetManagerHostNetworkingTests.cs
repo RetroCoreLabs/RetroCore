@@ -1,0 +1,296 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+using System.Collections.Generic;
+using RetroIO.Network.Ethernet;
+using RetroCore.Machines.Base.Network;
+using NUnit.Framework;
+
+namespace RetroCore.Machines.Base.Tests.Network
+{
+    /// <summary>
+    /// Two things every machine gets from <see cref="EthernetManager"/>: short received frames
+    /// padded to the 60 bytes a real wire delivers, and one shared way to apply the
+    /// <c>net</c> / <c>net-device</c> options.
+    /// </summary>
+    [TestFixture]
+    public class EthernetManagerHostNetworkingTests
+    {
+        [SetUp]
+        public void Reset() => EthernetBackends.Clear();
+
+        [TearDown]
+        public void Cleanup() => EthernetBackends.Clear();
+
+        [Test]
+        public void AShortReceivedFrameIsPaddedTo60BytesWithZeros()
+        {
+            // A 42-byte ARP reply, as a software adapter delivers it (measured 2026-09-27).
+            EthernetManager mgr = new EthernetManager();
+            RecordingController nic = new RecordingController();
+            PushBackend backend = new PushBackend();
+            mgr.Register(nic);
+            mgr.SetBackend(backend);
+
+            byte[] arp = new byte[42];
+            for (int i = 0; i < arp.Length; i++)
+            {
+                arp[i] = 0x5A;
+            }
+            backend.Push(arp, 0, arp.Length);
+
+            Assert.That(nic.Delivered.Count, Is.EqualTo(1));
+            Assert.That(nic.Delivered[0].Length, Is.EqualTo(EthernetManager.MinEthernetFrameBytes));
+            Assert.That(nic.Delivered[0][41], Is.EqualTo(0x5A));
+            for (int i = arp.Length; i < EthernetManager.MinEthernetFrameBytes; i++)
+            {
+                Assert.That(nic.Delivered[0][i], Is.EqualTo(0), "pad byte " + i);
+            }
+            Assert.That(mgr.RuntFramesPadded, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void PaddingHonoursTheOffsetAndLeavesNoOldBytesBehind()
+        {
+            EthernetManager mgr = new EthernetManager();
+            RecordingController nic = new RecordingController();
+            PushBackend backend = new PushBackend();
+            mgr.Register(nic);
+            mgr.SetBackend(backend);
+
+            // First a 50-byte frame of 0xEE, then a 20-byte frame of 0x11 starting at offset 3:
+            // the second one must not carry 0xEE from the first in its padding.
+            byte[] first = new byte[50];
+            Array.Fill(first, (byte)0xEE);
+            backend.Push(first, 0, first.Length);
+
+            byte[] buffer = new byte[30];
+            Array.Fill(buffer, (byte)0x11);
+            buffer[0] = 0x99;
+            backend.Push(buffer, 3, 20);
+
+            byte[] second = nic.Delivered[1];
+            Assert.That(second.Length, Is.EqualTo(EthernetManager.MinEthernetFrameBytes));
+            Assert.That(second[0], Is.EqualTo(0x11));
+            Assert.That(second[19], Is.EqualTo(0x11));
+            Assert.That(second[20], Is.EqualTo(0x00));
+            Assert.That(second[49], Is.EqualTo(0x00));
+        }
+
+        [Test]
+        public void A60ByteOrLongerFrameIsPassedThroughUntouched()
+        {
+            EthernetManager mgr = new EthernetManager();
+            RecordingController nic = new RecordingController();
+            PushBackend backend = new PushBackend();
+            mgr.Register(nic);
+            mgr.SetBackend(backend);
+
+            backend.Push(new byte[60], 0, 60);
+            backend.Push(new byte[1514], 0, 1514);
+
+            Assert.That(nic.Delivered[0].Length, Is.EqualTo(60));
+            Assert.That(nic.Delivered[1].Length, Is.EqualTo(1514));
+            Assert.That(mgr.RuntFramesPadded, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void ApplyHostNetworking_None_DetachesAndStopsTheOldBackend()
+        {
+            EthernetManager mgr = new EthernetManager();
+            PushBackend backend = new PushBackend();
+            mgr.SetBackend(backend);
+            mgr.Start();
+
+            mgr.ApplyHostNetworking("none", "");
+
+            Assert.That(mgr.Backend, Is.Null);
+            Assert.That(backend.IsRunning, Is.False, "the adapter the old backend held must be closed");
+        }
+
+        [Test]
+        public void ApplyHostNetworking_Pcap_AsksTheFactoryAndStartsTheBackend()
+        {
+            PushBackend fake = new PushBackend();
+            string? seen = null;
+            EthernetBackends.Register(spec => { seen = spec; return fake; });
+            EthernetManager mgr = new EthernetManager();
+
+            mgr.ApplyHostNetworking("PCAP", " Ethernet 2 ");
+
+            Assert.That(seen, Is.EqualTo("pcap:Ethernet 2"));
+            Assert.That(mgr.Backend, Is.SameAs(fake));
+            Assert.That(fake.IsRunning, Is.True);
+        }
+
+        [Test]
+        public void ApplyHostNetworking_Nat_AsksTheFactoryForNatWithoutTheAdapter()
+        {
+            PushBackend fake = new PushBackend();
+            string? seen = null;
+            EthernetBackends.Register(spec => { seen = spec; return fake; });
+            EthernetManager mgr = new EthernetManager();
+
+            mgr.ApplyHostNetworking("NAT", "Ethernet 2");
+
+            Assert.That(seen, Is.EqualTo("nat"), "net-device names a pcap adapter only");
+            Assert.That(mgr.Backend, Is.SameAs(fake));
+            Assert.That(fake.IsRunning, Is.True);
+        }
+
+        [Test]
+        public void ApplyHostNetworking_LinksToOtherEmulators_AskTheFactoryWithTheWholeValueAndNoAdapter()
+        {
+            string[] values = { "tcp:gateway:3094", "listen:4000", "hub", "udp:239.3.9.4:3094" };
+            for (int i = 0; i < values.Length; i++)
+            {
+                EthernetBackends.Clear();
+                PushBackend fake = new PushBackend();
+                string? seen = null;
+                EthernetBackends.Register(spec => { seen = spec; return fake; });
+                EthernetManager mgr = new EthernetManager();
+
+                mgr.ApplyHostNetworking(values[i].ToUpperInvariant(), "Ethernet 2");
+
+                Assert.That(seen, Is.EqualTo(values[i]), "net-device names a pcap adapter only");
+                Assert.That(mgr.Backend, Is.SameAs(fake));
+                Assert.That(fake.IsRunning, Is.True);
+            }
+        }
+
+        [Test]
+        public void ApplyHostNetworking_Tap_KeepsTheInterfaceNameAsWritten()
+        {
+            // Linux interface names are case-sensitive: "Rc0" and "rc0" are two interfaces.
+            PushBackend fake = new PushBackend();
+            string? seen = null;
+            EthernetBackends.Register(spec => { seen = spec; return fake; });
+            EthernetManager mgr = new EthernetManager();
+
+            mgr.ApplyHostNetworking(" TAP:Rc0 ", "Ethernet 2");
+
+            Assert.That(seen, Is.EqualTo("tap:Rc0"));
+            Assert.That(mgr.Backend, Is.SameAs(fake));
+            string mode = "";
+            string device = "";
+            Assert.That(HostNetworkOptions.TryRead("--net=Tap:Rc0", ref mode, ref device), Is.True);
+            Assert.That(mode, Is.EqualTo("tap:Rc0"));
+        }
+
+        [Test]
+        public void ApplyHostNetworking_ALinkWithNoFactory_IsRefusedByName()
+        {
+            // Unlike pcap (a driver the computer may lack), a link needs nothing outside this
+            // program, so a host that did not register it is a mistake that must show.
+            EthernetManager mgr = new EthernetManager();
+
+            ArgumentException? ex = Assert.Throws<ArgumentException>(() => mgr.ApplyHostNetworking("tcp:gateway", ""));
+
+            Assert.That(ex!.Message, Does.Contain("tcp:gateway"));
+            Assert.That(mgr.Backend, Is.Null);
+        }
+
+        [Test]
+        public void ApplyHostNetworking_PcapWithNoFactory_IsNoBackendAndNoError()
+        {
+            EthernetManager mgr = new EthernetManager();
+            Assert.DoesNotThrow(() => mgr.ApplyHostNetworking("pcap", ""));
+            Assert.That(mgr.Backend, Is.Null);
+        }
+
+        [Test]
+        public void ApplyHostNetworking_AnUnknownValueIsRefused()
+        {
+            // Even when some factory would take the spec: the value is not one the machines offer.
+            EthernetBackends.Register(spec => new PushBackend());
+            EthernetManager mgr = new EthernetManager();
+
+            ArgumentException? ex = Assert.Throws<ArgumentException>(() => mgr.ApplyHostNetworking("slirp", ""));
+
+            Assert.That(ex!.Message, Does.Contain("slirp"));
+            Assert.That(ex.Message, Does.Contain("none, nat, pcap"), "the message lists every value the machines offer, nat included since phase 1 of the NAT");
+            Assert.That(mgr.Backend, Is.Null);
+        }
+
+        [Test]
+        public void TryRead_ReadsBothOptionsAndNothingElse()
+        {
+            string mode = "";
+            string device = "";
+
+            Assert.That(HostNetworkOptions.TryRead("--net=PCAP", ref mode, ref device), Is.True);
+            Assert.That(HostNetworkOptions.TryRead("--net-device= Ethernet 2 ", ref mode, ref device), Is.True);
+            Assert.That(HostNetworkOptions.TryRead("--display=bw", ref mode, ref device), Is.False);
+
+            Assert.That(mode, Is.EqualTo("pcap"));
+            Assert.That(device, Is.EqualTo("Ethernet 2"));
+        }
+
+        [Test]
+        public void TryReadAll_ReadsBothOptionsFromAList_LaterWins()
+        {
+            bool seen = HostNetworkOptions.TryReadAll(
+                new[] { "--display=bw", "--net=none", "--net-device=eth0", "--net=PCAP" },
+                out string mode, out string device);
+
+            Assert.That(seen, Is.True);
+            Assert.That(mode, Is.EqualTo("pcap"));
+            Assert.That(device, Is.EqualTo("eth0"));
+        }
+
+        [Test]
+        public void TryReadAll_ListWithoutEitherOption_ReportsNotSeen()
+        {
+            Assert.That(HostNetworkOptions.TryReadAll(new[] { "--display=bw" }, out string mode, out string device), Is.False);
+            Assert.That(mode, Is.Empty);
+            Assert.That(device, Is.Empty);
+            Assert.That(HostNetworkOptions.TryReadAll(null, out _, out _), Is.False);
+        }
+
+        /// <summary>
+        /// A controller that keeps a copy of every frame it is given.
+        /// </summary>
+        private sealed class RecordingController : IEthernetController
+        {
+            public readonly List<byte[]> Delivered = new List<byte[]>();
+
+            public event EthernetFrameHandler? FrameTransmitted;
+
+            public string Name => "test";
+
+            public void DeliverFrame(byte[] frame, int offset, int length)
+            {
+                byte[] copy = new byte[length];
+                Array.Copy(frame, offset, copy, 0, length);
+                Delivered.Add(copy);
+            }
+
+            public void Transmit(byte[] frame) => FrameTransmitted?.Invoke(frame, 0, frame.Length);
+        }
+
+        /// <summary>
+        /// A backend the test pushes received frames through.
+        /// </summary>
+        private sealed class PushBackend : IEthernetBackend
+        {
+            public event EthernetFrameHandler? OnFrameReceived;
+
+            public bool IsRunning { get; private set; }
+
+            public void Send(byte[] frame, int offset, int length) { }
+
+            public void Poll() { }
+
+            public void Start() => IsRunning = true;
+
+            public void Stop() => IsRunning = false;
+
+            public void Push(byte[] frame, int offset, int length) => OnFrameReceived?.Invoke(frame, offset, length);
+        }
+    }
+}

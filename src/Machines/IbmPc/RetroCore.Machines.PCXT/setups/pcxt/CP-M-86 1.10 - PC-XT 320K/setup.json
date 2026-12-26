@@ -1,0 +1,15 @@
+{
+  "Name": "CP-M-86 1.10 - PC-XT 320K",
+  "Model": "pcxt",
+  "Description": "CP/M-86 1.10 for the IBM PC and XT, 320 KB system floppy in A: (no hard-disk controller fitted)",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/cpm86-1.10-pcxt-320k.img",
+        "ReadOnly": true
+      }
+    ]
+  }
+}

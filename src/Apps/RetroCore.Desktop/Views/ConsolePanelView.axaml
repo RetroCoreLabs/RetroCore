@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:RetroCore.Desktop.ViewModels"
+             x:Class="RetroCore.Desktop.Views.ConsolePanelView"
+             x:DataType="vm:ConsolePanelViewModel">
+
+    <!-- Hosts the VM-owned ConsoleControl; its scrollback / editing internals are untouched. -->
+    <!-- The top line names the machine the commands act on, read from the machine session. -->
+    <Border Background="{DynamicResource WindowBackgroundBrush}">
+        <DockPanel>
+            <Border DockPanel.Dock="Top"
+                    Background="{DynamicResource SectionBackgroundBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="0,0,0,1"
+                    Padding="6,3">
+                <TextBlock Text="{Binding MachineText}"
+                           Foreground="{DynamicResource PrimaryTextBrush}" />
+            </Border>
+            <ContentControl Content="{Binding Console}" />
+        </DockPanel>
+    </Border>
+
+</UserControl>

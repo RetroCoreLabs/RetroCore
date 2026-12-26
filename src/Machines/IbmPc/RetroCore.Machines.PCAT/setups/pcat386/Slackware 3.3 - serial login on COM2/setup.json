@@ -1,0 +1,18 @@
+{
+  "Name": "Slackware 3.3 - serial login on COM2",
+  "Model": "pcat386",
+  "Description": "Installed Slackware 3.3 disk with logins on COM1 and COM2 turned on and a user tester with no password; 16 MB",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/slackware-3.3-serial.img",
+        "ReadOnly": false
+      }
+    ]
+  },
+  "Options": {
+    "ext-ram": "15232"
+  }
+}

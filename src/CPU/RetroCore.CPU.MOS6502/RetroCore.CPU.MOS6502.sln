@@ -1,0 +1,36 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{6D4AD074-C3C6-4890-ABB1-E7F659291F18}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{914F8C8D-4CDA-4108-B9D2-5275D0CA347E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RetroCore.CPU.MOS6502", "src\RetroCore.CPU.MOS6502.csproj", "{291FD6BF-B6C4-4E10-BC15-A711EC59FF3F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RetroCore.CPU.MOS6502.Tests", "tests\RetroCore.CPU.MOS6502.Tests.csproj", "{609B1D6F-D88E-48AE-8216-98B0C6CBEFC7}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{291FD6BF-B6C4-4E10-BC15-A711EC59FF3F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{291FD6BF-B6C4-4E10-BC15-A711EC59FF3F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{291FD6BF-B6C4-4E10-BC15-A711EC59FF3F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{291FD6BF-B6C4-4E10-BC15-A711EC59FF3F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{609B1D6F-D88E-48AE-8216-98B0C6CBEFC7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{609B1D6F-D88E-48AE-8216-98B0C6CBEFC7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{609B1D6F-D88E-48AE-8216-98B0C6CBEFC7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{609B1D6F-D88E-48AE-8216-98B0C6CBEFC7}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{291FD6BF-B6C4-4E10-BC15-A711EC59FF3F} = {6D4AD074-C3C6-4890-ABB1-E7F659291F18}
+		{609B1D6F-D88E-48AE-8216-98B0C6CBEFC7} = {914F8C8D-4CDA-4108-B9D2-5275D0CA347E}
+	EndGlobalSection
+EndGlobal

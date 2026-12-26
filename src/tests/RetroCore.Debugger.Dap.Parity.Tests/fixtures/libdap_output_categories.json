@@ -1,0 +1,12 @@
+{
+  "_comment": "libdap output categories. Must match DapOutputCategory enum [EnumMember] values.",
+  "output_categories": [
+    "console",
+    "stdout",
+    "stderr",
+    "telemetry",
+    "important",
+    "progress",
+    "log"
+  ]
+}

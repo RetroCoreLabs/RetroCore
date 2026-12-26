@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Devices.S370.Ctc</PackageId>
+    <RootNamespace>RetroCore.Devices.S370.Ctc</RootNamespace>
+    <Description>System/370 channel-to-channel adapter for the RetroCore IBM System/370 machines, with the two sides in two emulators joined over TCP: control, read, read backward, write, write end-of-file, sense command byte, sense adapter state, no-operation, attention, compatibility and extended modes. From IBM GA22-6983-0.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;ibm;mainframe;system370;ctc;channel-to-channel;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Devices.S370.Ctc</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.S370Channel\src\RetroCore.Buses.S370Channel.csproj" />
+  </ItemGroup>
+</Project>

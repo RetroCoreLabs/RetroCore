@@ -1,0 +1,27 @@
+{
+  "Name": "NetWare 3.12 - starts the installer",
+  "Model": "pcat486-cs4031",
+  "Description": "A copy of the MS-DOS 6.22 disk as C: (type 36), a blank 68 MB disk as D: for the SYS volume, the NetWare 3.12 INSTALL disk in A:; type A: and INSTALL",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/netware-3.12-install-dos.img",
+        "ReadOnly": false
+      },
+      {
+        "SlotId": "hdd",
+        "Unit": 1,
+        "Path": "HardDisks/netware-3.12-install-sys.img",
+        "ReadOnly": false
+      },
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/netware-3.12-install.img",
+        "ReadOnly": true
+      }
+    ]
+  }
+}

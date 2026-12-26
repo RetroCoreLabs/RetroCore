@@ -1,0 +1,53 @@
+# Azure Static Web Apps deploy for the RetroCore Blazor WebAssembly front end.
+#
+# TEMPLATE — copy to `.github/workflows/` in whichever repository contains the full Nuget source tree
+# (the app references sibling projects via <ProjectReference>, so the checkout must include them — this
+# does NOT work from a per-package split repo unless the referenced projects are present).
+#
+# One-time setup:
+#   1. Create the Static Web App in Azure (az staticwebapp create ... --sku Free).
+#   2. Add its deployment token to the repo secrets as AZURE_STATIC_WEB_APPS_API_TOKEN.
+#   3. Adjust `app_location` / paths below if your checkout root differs.
+#
+# The build is an AOT Release publish (RunAOTCompilation is on for Release in the .csproj) — slow on CI
+# (several minutes) but produces the near-native, linked, small payload.
+
+name: Deploy RetroCore WASM to Azure Static Web Apps
+
+on:
+  push:
+    branches: [ master ]
+    paths:
+      - 'Nuget/**'
+  workflow_dispatch:
+
+jobs:
+  build_and_deploy:
+    runs-on: ubuntu-latest
+    name: Build (AOT) and Deploy
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Set up .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # AOT for browser-wasm needs the wasm-tools workload (provides the Emscripten toolchain).
+      - name: Install wasm-tools workload
+        run: dotnet workload install wasm-tools
+
+      - name: Publish (AOT, Release)
+        run: dotnet publish src/Apps/RetroCore.Web/RetroCore.Web.csproj -c Release -o ${{ runner.temp }}/wasm-publish
+
+      - name: Deploy to Azure Static Web Apps
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: upload
+          # The published Blazor WASM static site (its wwwroot, incl. staticwebapp.config.json).
+          app_location: ${{ runner.temp }}/wasm-publish/wwwroot
+          skip_app_build: true
+          skip_api_build: true

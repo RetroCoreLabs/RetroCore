@@ -1,0 +1,24 @@
+{
+  "Name": "FreeDOS 1.3 - starts the installer",
+  "Model": "pcat486-cs4031",
+  "Description": "FreeDOS 1.3 Legacy CD with its boot floppy",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/freedos-1.3-legacy-cd-boot.img",
+        "ReadOnly": true
+      },
+      {
+        "SlotId": "cdrom",
+        "Unit": 0,
+        "Path": "CD/freedos-1.3-legacy-cd.iso",
+        "ReadOnly": true
+      }
+    ]
+  },
+  "Options": {
+    "cdrom": "true"
+  }
+}

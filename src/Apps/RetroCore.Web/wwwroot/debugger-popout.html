@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RetroCore Debugger</title>
+    <style>
+        /* Standalone pop-out debugger — pure HTML/JS, no emulator of its own. It talks to the main RetroCore
+           window over a BroadcastChannel: it sends execution commands / breakpoint toggles / watches and
+           renders the snapshot the main window sends back. Layout follows WASM-DEBUGGER-SPEC.md §2. */
+        :root { --bg:#0b0d11; --panel:#0f1218; --line:#20242c; --fg:#e6e8ec; --dim:#7f8694; --accent:#4f8cff; --hot:#e0a042; --cur:#2a3550; }
+        html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+        .bar { display: flex; align-items: center; gap: .5rem; padding: .35rem .6rem; background: #11141a; border-bottom: 1px solid var(--line); height: 34px; box-sizing: border-box; }
+        .bar .spacer { flex: 1 1 auto; }
+        .pill { font-family: "Cascadia Mono", Consolas, monospace; font-size: .76rem; color: var(--dim); }
+        .pill b { color: var(--fg); font-weight: 600; }
+        .state { padding: .1rem .5rem; border-radius: 10px; font-size: .7rem; font-weight: 600; }
+        .state.running { background: #1d3a24; color: #7ee08a; }
+        .state.stopped { background: #3a2a1d; color: #e0b072; }
+        .state.none { background: #2a2e36; color: var(--dim); }
+        .btn { display: inline-flex; align-items: center; gap: .3rem; padding: .25rem .5rem; border: 1px solid #2c3340; border-radius: 6px; background: #161a22; color: var(--fg); font-size: .76rem; cursor: pointer; }
+        .btn:hover { background: #1d2330; border-color: #3a4252; }
+        .btn:disabled { opacity: .4; cursor: default; }
+        .sep { width: 1px; height: 20px; background: var(--line); margin: 0 .2rem; }
+
+        .grid { position: absolute; top: 34px; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: 1fr 380px; gap: 1px; background: var(--line); }
+        .col { display: flex; flex-direction: column; gap: 1px; min-height: 0; overflow: hidden; }
+        .col.right { overflow-y: auto; background: var(--panel); }
+        .pane { background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+        .pane > h3 { margin: 0; padding: .3rem .6rem; font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: .5rem; position: sticky; top: 0; background: var(--panel); }
+        .pane > h3 input { margin-left: auto; width: 92px; background: #0b0d11; border: 1px solid var(--line); color: var(--fg); border-radius: 4px; font-family: "Cascadia Mono", monospace; font-size: .72rem; padding: .1rem .3rem; }
+        .pane > h3 .mini { margin-left: auto; }
+        .content { padding: .25rem .5rem; font-family: "Cascadia Mono", Consolas, monospace; font-size: .78rem; line-height: 1.4; overflow: auto; }
+
+        #disasmPane { flex: 1 1 auto; }   #disasm { flex: 1 1 auto; }
+        #tracePane { flex: 0 0 32%; border-top: 1px solid var(--line); }
+        .dline { white-space: pre; padding: 0 .3rem; border-radius: 3px; cursor: pointer; }
+        .dline:hover { background: #161c28; } .dline.cur { background: var(--cur); }
+        .dline .gut { color: var(--hot); width: 1ch; display: inline-block; }
+        .dline .ad { color: var(--dim); } .dline .tx { color: var(--fg); }
+
+        table.kv { border-collapse: collapse; width: 100%; }
+        table.kv td { padding: .03rem .4rem; white-space: nowrap; }
+        .rn { color: var(--accent); } .rv { color: var(--fg); } .rw { color: var(--dim); font-size: .72rem; text-align: right; }
+        tr.chg .rv { color: var(--hot); font-weight: 600; }
+        .memrow .ma { color: var(--dim); } .memrow .mh { color: var(--fg); } .memrow .mc { color: var(--accent); }
+        .frame .fi { color: var(--dim); } .frame .fa { color: var(--fg); }
+        .row { display: flex; align-items: center; gap: .4rem; }
+        .row .x { color: var(--dim); cursor: pointer; } .row .x:hover { color: #e06060; }
+        .bp .ba { color: var(--hot); }
+        .wexpr { color: var(--accent); } .wval { color: var(--fg); margin-left: auto; }
+        .tline .tp { color: var(--dim); } .tline .tt { color: var(--fg); }
+        .empty { color: var(--dim); font-style: italic; }
+    </style>
+</head>
+<body>
+    <div class="bar">
+        <button class="btn" id="cmdContinue" title="Continue (F5)">▶</button>
+        <button class="btn" id="cmdPause" title="Break (F6)">⏸</button>
+        <button class="btn" id="cmdStep" title="Step one instruction (F11)">⤼ Step</button>
+        <button class="btn" id="cmdRestart" title="Restart (reset)">⟳</button>
+        <span class="sep"></span>
+        <span class="state none" id="state">—</span>
+        <span class="pill">PC <b id="pc">—</b></span>
+        <span class="pill"><b id="machine">—</b> · <span id="cpu">—</span></span>
+        <span class="pill"><b id="mhz">—</b>MHz <b id="fps">—</b>FPS</span>
+        <span class="spacer"></span>
+        <button class="btn" id="close" title="Close">✕</button>
+    </div>
+
+    <div class="grid">
+        <div class="col">
+            <div class="pane" id="disasmPane">
+                <h3>Disassembly <span class="mini pill" style="margin-left:auto">click a line to toggle a breakpoint</span></h3>
+                <div class="content" id="disasm"></div>
+            </div>
+            <div class="pane" id="tracePane">
+                <h3>CPU Trace <button class="btn mini" id="traceToggle" style="margin-left:auto">Enable</button></h3>
+                <div class="content" id="trace"></div>
+            </div>
+        </div>
+        <div class="col right">
+            <div class="pane"><h3>Registers</h3><div class="content"><table class="kv"><tbody id="regs"></tbody></table></div></div>
+            <div class="pane"><h3>Memory <input id="memAddr" placeholder="addr (hex)" /></h3><div class="content" id="mem"></div></div>
+            <div class="pane"><h3>Call stack</h3><div class="content" id="stack"></div></div>
+            <div class="pane"><h3>Breakpoints</h3><div class="content" id="bps"></div></div>
+            <div class="pane">
+                <h3>Watch <input id="watchInput" placeholder="A or *0xC000" /></h3>
+                <div class="content" id="watch"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        var channel = new BroadcastChannel('retrocore-debugger');
+        function $(id) { return document.getElementById(id); }
+        function set(id, v) { var e = $(id); if (e) e.textContent = v; }
+        function esc(s) { return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+        var memAddrInput = $('memAddr');
+        var traceOn = false;
+
+        function render(s) {
+            var st = $('state'); st.textContent = s.state || '—'; st.className = 'state ' + (s.state || 'none');
+            set('pc', s.pc || '—'); set('machine', s.machine || '—'); set('cpu', s.cpu || '—');
+            set('mhz', s.mhz || '—'); set('fps', s.fps || '—');
+
+            var running = s.state === 'running';
+            $('cmdContinue').disabled = running; $('cmdPause').disabled = !running;
+            $('cmdStep').disabled = running;
+
+            // Registers
+            var rows = '';
+            (s.regs || []).forEach(function (r) {
+                rows += '<tr class="' + (r.changed ? 'chg' : '') + '"><td class="rn">' + esc(r.name) +
+                    '</td><td class="rv">' + esc(r.value) + (r.changed ? ' *' : '') + '</td><td class="rw">' + esc(r.width) + '</td></tr>';
+            });
+            $('regs').innerHTML = rows || '<tr><td class="rw">(no registers)</td></tr>';
+
+            // Disassembly (data-addr lets a click toggle a breakpoint)
+            var dl = '';
+            (s.disasm || []).forEach(function (d) {
+                dl += '<div class="dline' + (d.current ? ' cur' : '') + '" data-addr="' + esc(d.addr) + '"><span class="gut">' +
+                    (d.bp ? '●' : (d.current ? '▸' : ' ')) + '</span><span class="ad">' + esc(d.addr) + '</span>  <span class="tx">' + esc(d.text) + '</span></div>';
+            });
+            $('disasm').innerHTML = dl || '<div class="dline">(no disassembler)</div>';
+
+            // Memory
+            var ml = '';
+            (s.mem || []).forEach(function (mr) {
+                ml += '<div class="memrow"><span class="ma">' + esc(mr.addr) + '</span>  <span class="mh">' + esc(mr.hex) + '</span>  <span class="mc">' + esc(mr.ascii) + '</span></div>';
+            });
+            $('mem').innerHTML = ml;
+
+            // Call stack
+            var sl = '';
+            (s.stack || []).forEach(function (f) {
+                sl += '<div class="frame"><span class="fi">#' + f.index + '</span> <span class="fa">' + esc(f.addr) + '</span> <span class="fi">' + esc(f.func) + '</span></div>';
+            });
+            $('stack').innerHTML = sl;
+
+            // Breakpoints
+            var bl = '';
+            (s.bps || []).forEach(function (b) {
+                bl += '<div class="row bp"><span class="ba">● ' + esc(b.loc) + '</span><span class="spacer" style="flex:1"></span><span class="x" data-bp="' + esc(b.loc) + '">✕</span></div>';
+            });
+            $('bps').innerHTML = bl || '<span class="empty">none — click a disassembly line</span>';
+
+            // Watch
+            var wl = '';
+            (s.watch || []).forEach(function (w) {
+                wl += '<div class="row"><span class="wexpr">' + esc(w.expr) + '</span><span class="wval">' + esc(w.value) + '</span><span class="x" data-watch="' + esc(w.expr) + '">✕</span></div>';
+            });
+            $('watch').innerHTML = wl || '<span class="empty">add a register (A) or memory (*0xC000)</span>';
+
+            // Trace
+            traceOn = !!s.traceOn;
+            $('traceToggle').textContent = traceOn ? 'Disable' : 'Enable';
+            var tl = '';
+            (s.trace || []).forEach(function (t) {
+                tl += '<div class="tline"><span class="tp">' + esc(t.pc) + '</span>  <span class="tt">' + esc(t.text || t.mnem) + '</span></div>';
+            });
+            $('trace').innerHTML = traceOn ? (tl || '<span class="empty">(ring empty — step or run)</span>') : '<span class="empty">trace disabled</span>';
+        }
+
+        channel.onmessage = function (ev) {
+            var m = ev.data;
+            if (!m || m.type !== 'snapshot') return;
+            try { render(JSON.parse(m.json)); } catch (e) { }
+        };
+
+        // Commands
+        $('cmdContinue').addEventListener('click', function () { channel.postMessage({ type: 'cmd', name: 'continue' }); });
+        $('cmdPause').addEventListener('click', function () { channel.postMessage({ type: 'cmd', name: 'pause' }); });
+        $('cmdStep').addEventListener('click', function () { channel.postMessage({ type: 'cmd', name: 'step' }); });
+        $('cmdRestart').addEventListener('click', function () { channel.postMessage({ type: 'cmd', name: 'restart' }); });
+        $('traceToggle').addEventListener('click', function () { channel.postMessage({ type: 'trace', on: !traceOn }); });
+
+        // Breakpoint toggle on a disassembly line
+        $('disasm').addEventListener('click', function (e) {
+            var line = e.target.closest('.dline'); if (!line) return;
+            var addr = line.getAttribute('data-addr'); if (addr) channel.postMessage({ type: 'bp', addr: addr });
+        });
+        // Remove breakpoint / watch via the ✕
+        document.body.addEventListener('click', function (e) {
+            if (e.target.classList.contains('x')) {
+                if (e.target.dataset.bp) channel.postMessage({ type: 'bp', addr: e.target.dataset.bp });
+                else if (e.target.dataset.watch) channel.postMessage({ type: 'watch-remove', expr: e.target.dataset.watch });
+            }
+        });
+        // Add watch
+        $('watchInput').addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' && this.value.trim()) { channel.postMessage({ type: 'watch-add', expr: this.value.trim() }); this.value = ''; }
+        });
+
+        // Poll the main window for a fresh snapshot (~4 Hz; live view while running).
+        function poll() { channel.postMessage({ type: 'poll', mem: memAddrInput.value || '' }); }
+        channel.postMessage({ type: 'ready' });
+        var timer = setInterval(poll, 250);
+        memAddrInput.addEventListener('change', poll);
+        $('close').addEventListener('click', function () { window.close(); });
+        window.addEventListener('beforeunload', function () { clearInterval(timer); channel.postMessage({ type: 'close' }); });
+    </script>
+</body>
+</html>

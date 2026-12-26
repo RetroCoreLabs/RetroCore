@@ -1,0 +1,51 @@
+{
+  "Name": "OS/2 Warp 3 - Cirrus 2 MB (BIOS 1.21, IBM driver 0.41)",
+  "Model": "pcat486-cs4031",
+  "Description": "OS/2 Warp 3, 2 MB Cirrus card, BIOS 1.21; install IBM's driver 0.41 (PC/AT Downloads folder, CL_54xx_041) for 1024 x 768 in 65536 colours",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/os2-warp3.img",
+        "ReadOnly": false
+      }
+    ]
+  },
+  "IsaSlots": [
+    {
+      "Slot": 1,
+      "Card": "serial"
+    },
+    {
+      "Slot": 3,
+      "Card": "parallel"
+    },
+    {
+      "Slot": 5,
+      "Card": "gd5428",
+      "Jumpers": {
+        "memory": "2M"
+      }
+    },
+    {
+      "Slot": 6,
+      "Card": "atdisk"
+    },
+    {
+      "Slot": 7,
+      "Card": "serial",
+      "Jumpers": {
+        "port": "COM2"
+      }
+    },
+    {
+      "Slot": 8,
+      "Card": "ide2"
+    }
+  ],
+  "IsaSlotsVersion": 3,
+  "Roms": {
+    "gd5428.bios": "Cirrus-CL-GD5428-86Box-roms/5428.bin"
+  }
+}

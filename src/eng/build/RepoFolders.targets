@@ -1,0 +1,11 @@
+<Project>
+  <!-- Puts the repository folder finder (eng/test-helpers/RepoFolders.cs) into every test
+       project, whether its folder is named tests or not: tests find the src folder by the
+       solution file and a package by its name, never by counting folders upward. A tool that
+       needs it sets UseRepoFolders to true in its own project file. -->
+  <Target Name="AddRepoFolders" BeforeTargets="CoreCompile" Condition="'$(IsTestProject)' == 'true' or '$(UseRepoFolders)' == 'true'">
+    <ItemGroup>
+      <Compile Include="$(MSBuildThisFileDirectory)..\test-helpers\RepoFolders.cs" Link="Shared\RepoFolders.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Machines.Sun3.Tests</RootNamespace>
+    <!-- Every [Explicit] OS/screen test writes Machines/Sun3/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <OsTestReportMachine>Sun3</OsTestReportMachine>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="RetroIO.Network.Nat" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Machines.Sun3.csproj" />
+    <!-- PerfHarness + PerfRecorder for the per-machine perf gate. -->
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <!-- The built-in NAT, for the [Explicit] telnet-through-a-forward test. -->
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Shared TestFixtureMediaHelper from Machines.Base.tests (linked, not project-ref'd, to keep this test asm independent of the Base test asm). -->
+    <Compile Include="..\..\..\..\Core\RetroCore.Machines.Base\tests\Fixtures\TestFixtureMediaHelper.cs"
+             Link="Fixtures\TestFixtureMediaHelper.cs" />
+  </ItemGroup>
+</Project>

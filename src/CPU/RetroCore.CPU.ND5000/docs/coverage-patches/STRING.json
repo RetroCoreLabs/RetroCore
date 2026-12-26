@@ -1,0 +1,138 @@
+[
+  {
+    "file": "STRING_smove.json",
+    "opcode": "0xFD69",
+    "variant": "W SMOVE (word, stride 4)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "StringManualCoverageTests.Smove_Word_FullMove_Stride4_SourceUnchanged / Smove_Word_SourceExhausted_K0_Z0 / Smove_Word_DestFull_K1_Z0",
+    "notes": "Manual-derived (ND-500 Ref 14.2 + B30 microcode). Pins stride-4 element placement, full 32-bit copy, source-unchanged, guard cells, I1/I2 advance, and the K termination flag in BOTH polarities: source-exhausted -> K=0 (SOUR_RANGE @0o3117 K,ZRO), dest-full -> K=1 (DEST_RANGE @0o3122 K,ONE). Z=0 on completion per the terminator ALU,A A,BM00 -> ST,SAVA (@0o6257/@0o6261), superseding the manual's older 'source empty Z=1' wording."
+  },
+  {
+    "file": "STRING_smove.json",
+    "opcode": "0xFD68",
+    "variant": "H SMOVE (halfword, stride 2)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "StringManualCoverageTests.Smove_Halfword_Stride2 / Smove_Halfword_MidIndex_LeadingUntouched",
+    "notes": "Manual-derived. Pins the HALFWORD stride (the SCAL bug class that smeared elements one byte apart), mid-string start via I1/I2, leading element untouched, source unchanged."
+  },
+  {
+    "file": "STRING_smove.json",
+    "opcode": "0xFD67",
+    "variant": "BY SMOVE (byte, stride 1)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "StringManualCoverageTests.Smove_Byte_Stride1_SourceUnchanged",
+    "notes": "Manual-derived. Pins stride-1 placement, source unchanged, guard byte untouched, K=1 on dest-full."
+  },
+  {
+    "file": "STRING_smove.json",
+    "opcode": "0xFD66",
+    "variant": "BI SMOVE (bit)",
+    "adjudication": "OPEN",
+    "independentManualTest": "",
+    "notes": "Not covered here. BI moves bit-addressed elements (MSB-first, ND-05.009.4) and has the same known open microword defects flagged for SFILL BI (zero-value / empty / past-end degenerate one-element path). Needs a dedicated bit-order + boundary-crossing manual test mirroring MacroOracleStringFillCorpusTests BI cases."
+  },
+  {
+    "file": "STRING_smove.json",
+    "opcode": "0xFD6A",
+    "variant": "F SMOVE (float)",
+    "adjudication": "OPEN",
+    "independentManualTest": "",
+    "notes": "Deliberately excluded, same as the SFILL corpus: F/D move from the floating registers and the oracle seeds those differently. Gap stated, not hidden."
+  },
+  {
+    "file": "STRING_smove.json",
+    "opcode": "0xFD6B",
+    "variant": "D SMOVE (double)",
+    "adjudication": "OPEN",
+    "independentManualTest": "",
+    "notes": "Deliberately excluded (see F SMOVE)."
+  },
+  {
+    "file": "STRING_smove.json",
+    "opcode": "ALL",
+    "variant": "SMOVE corpus (all 168 golden cases)",
+    "adjudication": "BLIND-SPOT",
+    "independentManualTest": "StringManualCoverageTests (all)",
+    "notes": "STRUCTURAL BLIND SPOT CONFIRMED: every one of the 168 STRING_smove golden cases is a degenerate no-op. The generator encodes the operands as B.100/B.200 (LOCAL_SHORT displacements 100/200 off B=0) but seeds the descriptors at 0x2000/0x2008, so the functional CPU reads all-zero descriptors at addresses 100/200, moves NOTHING (every final.ram is empty [], verified) and records only ST=0x100 (K=1). The corpus proves nothing about actual movement, stride, source-preservation, or K polarity. The generator MUST be fixed to seed the descriptors where the operands resolve (or encode operands that point at the seeded descriptors) before any STRING_smove golden has value. The same encode-vs-seed mismatch should be audited for smovn/smvwh/smvun/smvtr/smvtu/smvtr and the scan/span/copy families."
+  },
+  {
+    "file": "STRING_smovn.json",
+    "opcode": "0xFD76-0xFD7B",
+    "variant": "SMOVN (move, no-overlap-handling)",
+    "adjudication": "OPEN",
+    "independentManualTest": "",
+    "notes": "Not covered here. Almost certainly shares the SMOVE corpus no-op blind spot (same generator idiom). Needs the same manual-derived K-polarity + stride + memory test. K/Z semantics per commit a0828d31 (Z=0 on completion)."
+  },
+  {
+    "file": "STRING_smvwh.json",
+    "opcode": "0xFD72",
+    "variant": "SMVWH (BY move with hole)",
+    "adjudication": "OPEN",
+    "independentManualTest": "",
+    "notes": "Not covered. BY-only. Same corpus no-op risk. Z=0 on completion aligned in commit a0828d31; K polarity needs a manual test."
+  },
+  {
+    "file": "STRING_smvun.json",
+    "opcode": "0xFD73",
+    "variant": "SMVUN",
+    "adjudication": "OPEN",
+    "independentManualTest": "",
+    "notes": "Not covered. BY-only. Same corpus no-op risk; needs manual K/Z/stride test."
+  },
+  {
+    "file": "STRING_smvtr.json",
+    "opcode": "0xFD74",
+    "variant": "SMVTR (translate)",
+    "adjudication": "OPEN",
+    "independentManualTest": "",
+    "notes": "Not covered. BY-only translate-via-table; needs a manual test seeding the translation table plus K/Z termination."
+  },
+  {
+    "file": "STRING_smvtu.json",
+    "opcode": "0xFD75",
+    "variant": "SMVTU (translate-until)",
+    "adjudication": "OPEN",
+    "independentManualTest": "",
+    "notes": "Not covered. BY-only translate-until; needs a manual test covering the stop-on-match termination and K/Z."
+  },
+  {
+    "file": "STRING_sscan.json",
+    "opcode": "0xFDB1",
+    "variant": "SSCAN",
+    "adjudication": "OPEN",
+    "independentManualTest": "",
+    "notes": "Not covered. Scan family sets Z on match (matrix shows zSet true) - a genuine Z=1 case unlike the move family. Needs a manual test asserting Z on found/not-found and the index register result."
+  },
+  {
+    "file": "STRING_sspan.json",
+    "opcode": "0xFDB2",
+    "variant": "SSPAN",
+    "adjudication": "OPEN",
+    "independentManualTest": "",
+    "notes": "Not covered. Matrix shows BOTH zSet and zClr exercised - the only STRING variant already testing Z in both polarities. Still needs a manual-derived assertion (corpus values are functional-core echoes)."
+  },
+  {
+    "file": "STRING_scopa.json",
+    "opcode": "0xFDBE",
+    "variant": "SCOPA (compare-alpha)",
+    "adjudication": "OPEN",
+    "independentManualTest": "",
+    "notes": "Not covered. Compare family; sets Z on equal. Needs manual test for Z/S result and index registers."
+  },
+  {
+    "file": "STRING_scopt.json",
+    "opcode": "0xFDBF",
+    "variant": "SCOPT",
+    "adjudication": "OPEN",
+    "independentManualTest": "",
+    "notes": "Not covered. Compare-till family; needs manual test."
+  },
+  {
+    "file": "STRING_scpuno.json",
+    "opcode": "0xFFFC",
+    "variant": "SCPUNO",
+    "adjudication": "OPEN",
+    "independentManualTest": "",
+    "notes": "Not covered. Two-byte opcode; needs manual test."
+  }
+]

@@ -1,0 +1,3 @@
+# Downloaded conformance corpora — large, regenerable, never committed.
+# Re-fetch with download-testdata.ps1.
+data/

@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Source generator project — MUST target netstandard2.0 for Roslyn compatibility.
+    This project does NOT participate in the shared Nuget build props (net10.0 target, CPM, etc.)
+    because source generators have strict framework requirements.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <RootNamespace>RetroCore.CPU.MC68K.Generators</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- RS2008: Release tracking not needed — internal generator, not a shipped analyzer.
+         Prefix with $(NoWarn) so a command-line -p:NoWarn=... (e.g. build.bat's single-file
+         IL3000 suppression) MERGES rather than CLOBBERS this list — otherwise RS2008 would
+         resurface under build.bat. RS2008 is analyzer-release-tracking infrastructure that
+         cannot be fixed in code without shipping AnalyzerReleases tracking files, so it is an
+         allowed NoWarn entry (unlike CS quality/doc warnings, which must be fixed, never suppressed). -->
+    <NoWarn>$(NoWarn);RS2008</NoWarn>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="RetroCore.CPU.MC68K.Generators.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.3.1" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="3.3.4" PrivateAssets="all">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+</Project>

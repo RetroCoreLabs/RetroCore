@@ -1,0 +1,75 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using RetroCore.Abstractions.Chips;
+using RetroCore.Chips.Base;
+using RetroCore.Chips.GeneralInstruments;
+
+namespace RetroCore.Machines.ZXSpectrum.IO
+{
+    /// <summary>
+    /// Maps the ZX Spectrum 128K's split AY-3-8912 port decode onto the reused
+    /// <see cref="AY38910"/> chip:
+    /// <code>
+    ///   $FFFD  (port &amp; 0xC002) == 0xC000  register select (write) / read selected register
+    ///   $BFFD  (port &amp; 0xC002) == 0x8000  register data (write)
+    /// </code>
+    /// The AY itself uses contiguous offsets (0 = address latch, 1 = data); this
+    /// adapter is the thin glue so the one shared AY implementation serves both the
+    /// Spectrum's masked decode and the Tiki-100's contiguous wiring.
+    /// </summary>
+    public sealed class Ay128PortAdapter : ChipBase, IIODevice
+    {
+        private const uint SelectMask = 0xC000;   // $FFFD
+        private const uint DataMask = 0x8000;     // $BFFD
+
+        private readonly AY38910 _ay;
+
+        /// <summary>Wrap an <see cref="AY38910"/> for the Spectrum 128K port decode.</summary>
+        public Ay128PortAdapter(AY38910 ay, string name = "AY-3-8912-Ports")
+        {
+            _ay = ay;
+            Name = name;
+        }
+
+        /// <inheritdoc/>
+        public override void Reset() { /* the AY chip is reset via the mixer / its own Reset */ }
+
+        // ── IIODevice ───────────────────────────────────────────────────────
+
+        /// <inheritdoc/>
+        public uint StartPort => 0x0000;
+
+        /// <inheritdoc/>
+        public uint EndPort => 0xFFFF;
+
+        /// <summary>Claims $FFFD (register select) and $BFFD (data); both have A1 = 0 (odd low byte, never the even ULA ports).</summary>
+        public bool IsMappedPort(uint port)
+        {
+            uint masked = port & 0xC002;
+            return masked == SelectMask || masked == DataMask;
+        }
+
+        /// <summary>Reading $FFFD returns the currently-selected AY register.</summary>
+        public byte ReadPort(uint port)
+        {
+            if ((port & 0xC002) == SelectMask) return _ay.Read(1);
+            return 0xFF;
+        }
+
+        /// <inheritdoc/>
+        public byte PeekPort(uint port) => ((port & 0xC002) == SelectMask) ? _ay.Read(1) : (byte)0xFF;
+
+        /// <inheritdoc/>
+        public void WritePort(uint port, byte value)
+        {
+            uint masked = port & 0xC002;
+            if (masked == SelectMask) _ay.Write(0, value);        // register select
+            else if (masked == DataMask) _ay.Write(1, value);     // register data
+        }
+    }
+}

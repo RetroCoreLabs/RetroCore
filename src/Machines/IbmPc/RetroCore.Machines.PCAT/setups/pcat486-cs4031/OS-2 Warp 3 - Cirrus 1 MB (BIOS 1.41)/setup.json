@@ -1,0 +1,54 @@
+{
+  "Name": "OS/2 Warp 3 - Cirrus 1 MB (BIOS 1.41)",
+  "Model": "pcat486-cs4031",
+  "Description": "OS/2 Warp 3 with the Cirrus card, 1 MB; Selective Install adds the driver from the CD",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/os2-warp3.img",
+        "ReadOnly": false
+      },
+      {
+        "SlotId": "cdrom",
+        "Unit": 0,
+        "Path": "CD/os2-warp3-blue-8200-en.iso",
+        "ReadOnly": true
+      }
+    ]
+  },
+  "Options": {
+    "cdrom": "true"
+  },
+  "IsaSlots": [
+    {
+      "Slot": 1,
+      "Card": "serial"
+    },
+    {
+      "Slot": 3,
+      "Card": "parallel"
+    },
+    {
+      "Slot": 5,
+      "Card": "gd5428"
+    },
+    {
+      "Slot": 6,
+      "Card": "atdisk"
+    },
+    {
+      "Slot": 7,
+      "Card": "serial",
+      "Jumpers": {
+        "port": "COM2"
+      }
+    },
+    {
+      "Slot": 8,
+      "Card": "ide2"
+    }
+  ],
+  "IsaSlotsVersion": 3
+}

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Hosting.Machines.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Hosting.Machines.csproj" />
+    <!-- The Sound Blaster 2.0, for the end-to-end recording test (HostAudioPortsTests). -->
+    <ProjectReference Include="..\..\..\Chips\RetroCore.Chips.Creative\src\RetroCore.Chips.Creative.csproj" />
+    <!-- The S/370 machine, for the DIAGNOSE 8 host-command test (a real guest program through the shared command stack). -->
+    <ProjectReference Include="..\..\..\Machines\Ibm\RetroCore.Machines.S370\src\RetroCore.Machines.S370.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\eng\test-helpers\ReleaseCheck.cs" Link="Helpers\ReleaseCheck.cs" />
+  </ItemGroup>
+</Project>

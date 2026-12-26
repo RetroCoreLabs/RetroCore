@@ -1,0 +1,80 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="RetroCore.Desktop.PrinterPortsWindow"
+        Width="1000" Height="420"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Title="Printer ports">
+
+    <!--
+         The System/370 printers (1403, 3211) that send their paper to a client on a TCP port, as a
+         Hercules printer defined as sockdev: one row per port with an on/off switch, the port and
+         listen address from the machine's device list, and a coloured status (off, listening, client
+         connected, port in use). Colours come from the theme (DynamicResource and ThemeBrushes).
+    -->
+    <DockPanel Margin="16">
+
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <TextBlock Text="Printer ports" FontSize="16" FontWeight="SemiBold"
+                       Foreground="{DynamicResource PrimaryTextBrush}" />
+            <TextBlock Text="Printers that send their paper to a client on a TCP port. The printer is ready only while a client is connected. Port and listen address are set in the machine settings, Cards tab (port none = no port)."
+                       Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+        </StackPanel>
+
+        <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+            <TextBlock Name="Status" Grid.Column="0" VerticalAlignment="Center" TextWrapping="Wrap"
+                       Foreground="{DynamicResource SecondaryTextBrush}" />
+            <Button Name="CloseButton" Grid.Column="1" Content="Close" MinWidth="80" />
+        </Grid>
+
+        <Panel>
+            <DataGrid Name="PortGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True"
+                      GridLinesVisibility="None" HeadersVisibility="Column" RowHeight="36"
+                      Background="{DynamicResource PanelBackgroundBrush}"
+                      BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="6">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="On" Width="84">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <ToggleSwitch IsChecked="{Binding IsOn, Mode=OneWay}" OnContent="" OffContent=""
+                                              HorizontalAlignment="Center" IsCheckedChanged="OnSwitchChanged" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Printer" SortMemberPath="Address" Width="130">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding PrinterText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0"
+                                           Foreground="{DynamicResource PrimaryTextBrush}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Port" Binding="{Binding PortText}" SortMemberPath="PortNumber" Width="80" />
+                    <DataGridTextColumn Header="Listen address" Binding="{Binding ListenText}" Width="120" />
+                    <DataGridTemplateColumn Header="Status" SortMemberPath="StateText" Width="140">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Border Background="{Binding BadgeBrush}" CornerRadius="9" Padding="9,2"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0">
+                                    <TextBlock Text="{Binding StateText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource WindowBackgroundBrush}" />
+                                </Border>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Client, or why not" SortMemberPath="Detail" Width="*">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <!-- The operating system's reason can be long: cut with an ellipsis, whole in the tooltip. -->
+                                <TextBlock Text="{Binding Detail}" ToolTip.Tip="{Binding Detail}" TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center" Margin="10,0" Foreground="{DynamicResource PrimaryTextBrush}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <TextBlock Name="EmptyText" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
+                       MaxWidth="560" TextAlignment="Center" IsVisible="False"
+                       Foreground="{DynamicResource SecondaryTextBrush}" />
+        </Panel>
+    </DockPanel>
+</Window>

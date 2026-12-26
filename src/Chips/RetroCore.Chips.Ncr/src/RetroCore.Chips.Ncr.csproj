@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Chips.Ncr</PackageId>
+    <RootNamespace>RetroCore.Chips.Ncr</RootNamespace>
+    <Description>NCR silicon emulators for the RetroCore ecosystem. Currently ships NCR5380 (modern INcr5380Target plug-in model), NCR5380SCSI (legacy SCSIBus-driven port for Sun-3 / Mac / Sun-2 host adapters) and the NCR53C90 (ESP100) SCSI Protocol Controller.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;chip;ncr;ncr5380;ncr53c9x;esp;scsi;sun;mac;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.Ncr</RepositoryUrl>
+    <!--
+      NCR53C90 is a verbatim MAME-style state-machine port preserving the
+      original MAME ncr53c90_device member names. All public/protected members
+      carry full XML docs; no compiler warnings are suppressed.
+    -->
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.SCSI\src\RetroCore.Buses.SCSI.csproj" />
+  </ItemGroup>
+</Project>

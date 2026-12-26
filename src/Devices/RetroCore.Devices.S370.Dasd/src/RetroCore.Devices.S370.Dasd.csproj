@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Devices.S370.Dasd</PackageId>
+    <RootNamespace>RetroCore.Devices.S370.Dasd</RootNamespace>
+    <Description>IBM count-key-data disk drives (3330 on a 3830, 3350 and 3380 on a 3880, 3390 on a 3990) for the RetroCore IBM System/370 machines: the channel commands, search and multitrack, rotational position, sense, with volumes in the CKD image format. From IBM GA26-1592-5, GA26-1661-9, GX20-1983-0, GA26-1664-3 and GX26-4577-0.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;ibm;mainframe;system370;dasd;ckd;3330;3350;3380;3390;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Devices.S370.Dasd</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The CKD disk image reader and writer is RetroIO's shared package, from the local feed
+         (see nuget.config). The version is set here and not in the shared
+         Directory.Packages.props, which this package does not own. -->
+    <PackageReference Include="RetroIO.Storage.Ckd" VersionOverride="0.1.0-local.*" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.S370Channel\src\RetroCore.Buses.S370Channel.csproj" />
+  </ItemGroup>
+</Project>

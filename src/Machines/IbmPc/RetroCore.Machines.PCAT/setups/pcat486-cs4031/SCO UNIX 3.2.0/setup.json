@@ -1,0 +1,15 @@
+{
+  "Name": "SCO UNIX 3.2.0",
+  "Model": "pcat486-cs4031",
+  "Description": "Installed SCO UNIX System V/386 3.2.0 disk (type 36, 68 MB); starts by itself; log in as root with password retro1x9",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/sco-unix-3.2.0.img",
+        "ReadOnly": false
+      }
+    ]
+  }
+}

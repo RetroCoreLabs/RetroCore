@@ -1,0 +1,15 @@
+# Bundled ROM / firmware / media BYTES are deliberately NOT committed — they are copyrighted and the
+# public deployment's ROM source (bundle vs backend) is a separate licensing decision. They are staged
+# locally only so the dev demo boots. The manifest.json (which lists them) IS tracked.
+*.rom
+*.bin
+*.ROM
+*.BIN
+*.d64
+*.d71
+*.d81
+*.crt
+*.prg
+*.tap
+*.t64
+!manifest.json

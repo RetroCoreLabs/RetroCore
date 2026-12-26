@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.CPU.RiscV.Tests</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.CPU.RiscV.csproj" />
+    <!-- Direct reference so PerfHarness is visible to the perf test. -->
+    <ProjectReference Include="..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- x86-64 assembler for the native-code measurements of the JIT plan (CpuRiscVNativeCodeTests). -->
+    <PackageReference Include="Iced" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- A few official riscv-tests ELFs, so the conformance runner works on a fresh clone. -->
+    <None Include="assets\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

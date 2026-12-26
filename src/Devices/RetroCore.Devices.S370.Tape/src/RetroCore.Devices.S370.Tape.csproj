@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Devices.S370.Tape</PackageId>
+    <RootNamespace>RetroCore.Devices.S370.Tape</RootNamespace>
+    <Description>IBM 3420 magnetic tape units on a 3803 Model 2 tape control for the RetroCore IBM System/370 machines: read, read backward, write, tape marks, spacing, rewind, sense and mode set, with tapes in the AWS and HET (zlib and bzip2) image formats. From IBM GA32-0021-1 and S229-6019-2.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;ibm;mainframe;system370;tape;3420;3803;aws;het;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Devices.S370.Tape</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- bzip2-compressed HET blocks are decoded by RetroIO's shared decoder, from the local feed
+         (see nuget.config). The version is set here and not in the shared
+         Directory.Packages.props, which this package does not own. -->
+    <PackageReference Include="RetroIO.Storage.Compression" VersionOverride="0.1.0-local.*" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.S370Channel\src\RetroCore.Buses.S370Channel.csproj" />
+  </ItemGroup>
+</Project>

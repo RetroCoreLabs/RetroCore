@@ -1,0 +1,37 @@
+{
+  "$comment": "Azure Static Web Apps config for the Blazor WebAssembly front end. Published into wwwroot so SWA picks it up. Routes all non-file requests to the SPA entry point and sets the MIME types the .NET WASM runtime needs.",
+  "navigationFallback": {
+    "rewrite": "/index.html",
+    "exclude": [
+      "/_framework/*",
+      "/retrocore-assets/*",
+      "/css/*",
+      "/lib/*",
+      "/*.{js,css,png,jpg,jpeg,gif,svg,ico,webp,json,wasm,dat,blat,dll,pdb}"
+    ]
+  },
+  "mimeTypes": {
+    ".wasm": "application/wasm",
+    ".dll": "application/octet-stream",
+    ".dat": "application/octet-stream",
+    ".blat": "application/octet-stream",
+    ".pdb": "application/octet-stream",
+    ".rom": "application/octet-stream",
+    ".bin": "application/octet-stream",
+    ".json": "application/json"
+  },
+  "globalHeaders": {
+    "$comment": "Long-cache the immutable framework + asset files; index.html stays uncached so deploys take effect.",
+    "cache-control": "no-cache"
+  },
+  "routes": [
+    {
+      "route": "/_framework/*",
+      "headers": { "cache-control": "public, max-age=31536000, immutable" }
+    },
+    {
+      "route": "/retrocore-assets/*",
+      "headers": { "cache-control": "public, max-age=86400" }
+    }
+  ]
+}

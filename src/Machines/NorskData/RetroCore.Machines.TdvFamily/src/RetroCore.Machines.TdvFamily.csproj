@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.TdvFamily</PackageId>
+    <RootNamespace>RetroCore.Machines.TdvFamily</RootNamespace>
+    <Description>The board parts shared by the Tandberg TDV 2200 family of terminals (TDV 2215, TDV 2200/9 S, the Norsk Data ND-320) for the RetroCore emulation framework: the control latches and status buffer, the character generator display with its attribute PROM, the memory map behind the 82S129 mapper PROM, and the printer line. A terminal model gives its own data: firmware, PROM and character generator images, keyboard, and what is fitted.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;machine;tandberg;tdv2200;tdv2215;nd320;norsk-data;terminal;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Machines.TdvFamily</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <!-- The TMS9927 video timer the display follows. -->
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.TexasInstruments\src\RetroCore.Chips.TexasInstruments.csproj" />
+    <!-- The ER3400 set-up memory behind the memory map's window. -->
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.GeneralInstruments\src\RetroCore.Chips.GeneralInstruments.csproj" />
+    <!-- The MC6850 the printer line hangs off. -->
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Motorola\src\RetroCore.Chips.Motorola.csproj" />
+    <!-- The shared terminal machine (TdvTerminalMachine): the 8085, the bus, the machine base, the
+         host line SIO and its console port, the 8253 baud timer and the TCP host line. -->
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.Intel8080\src\RetroCore.CPU.Intel8080.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Zilog\src\RetroCore.Chips.Zilog.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Intel\src\RetroCore.Chips.Intel.csproj" />
+    <ProjectReference Include="..\..\..\..\Hosting\RetroCore.Adapters.Console.Zilog\src\RetroCore.Adapters.Console.Zilog.csproj" />
+    <ProjectReference Include="..\..\..\..\Hosting\RetroCore.Transports.Tcp\src\RetroCore.Transports.Tcp.csproj" />
+  </ItemGroup>
+</Project>

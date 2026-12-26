@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ND5000FieldGen</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IncludeSourceLink>false</IncludeSourceLink>
+    <!-- Code generator, not a runtime component: reads ..\microcode-5000-def.json and
+         regenerates the src\Generated\*.g.cs field/mnemonic tables. Run manually when the
+         JSON definition changes; generated output is checked in. -->
+  </PropertyGroup>
+</Project>

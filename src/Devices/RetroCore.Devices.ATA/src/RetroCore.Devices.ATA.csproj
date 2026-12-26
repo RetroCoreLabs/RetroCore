@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Devices.ATA</PackageId>
+    <RootNamespace>RetroCore.Devices.ATA</RootNamespace>
+    <Description>Concrete ATA drives for the RetroCore ecosystem — an IDE/PATA hard disk and a CompactFlash (True-IDE) card. They subclass AtaDevice from Buses.ATA and back their 512-byte sectors through the StorageManager block callbacks (IStorageCallbackReceiver), so a host machine wires them with AddController exactly like the SCSI and floppy controllers.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;ata;ide;compactflash;cf;harddisk;storage;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Devices.ATA</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.ATA\src\RetroCore.Buses.ATA.csproj" />
+  </ItemGroup>
+</Project>

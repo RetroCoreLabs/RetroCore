@@ -1,0 +1,306 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System.Collections.Generic;
+using RetroCore.Debugger.Dap.Client;
+using RetroCore.Debugger.Dap.Client.Convenience;
+using RetroCore.Debugger.Dap.Client.Transport;
+using RetroCore.Debugger.Dap.Protocol.Constants;
+using RetroCore.Debugger.Dap.Protocol.Enums;
+using RetroCore.Debugger.Dap.Protocol.Requests;
+using RetroCore.Debugger.Dap.Protocol.Responses;
+using RetroCore.Debugger.Dap.Protocol.Types;
+using RetroCore.Debugger.Dap.Server.Tests.Fakes;
+using RetroCore.Debugger.Symbols;
+using NUnit.Framework;
+
+namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
+{
+    /// <summary>Per-handler tests for the breakpoint commands.</summary>
+    [TestFixture]
+    public class BreakpointHandlerTests
+    {
+        private MockMachine _machine = null!;
+        private DapDebugSession _session = null!;
+        private InProcessTransport _transport = null!;
+        private DapClient _client = null!;
+
+        [SetUp]
+        public void Setup()
+        {
+            _machine = MockMachine.Create();
+            _session = new DapDebugSession();
+            _session.Attach(_machine);
+            _transport = new InProcessTransport(_session);
+            _client = new DapClient(_transport);
+            _transport.Open();
+        }
+
+        [TearDown]
+        public void Teardown()
+        {
+            _client.Dispose();
+            _transport.Dispose();
+            _session.Dispose();
+        }
+
+        // ── setInstructionBreakpoints ────────────────────────────────────
+        [Test]
+        public void SetInstructionBreakpoints_SingleAddress_Verified()
+        {
+            SetBreakpointsResponseBody body = _client.SetInstructionBreakpoints(
+                new InstructionBreakpoint { InstructionReference = "0x100" });
+            Assert.That(body.Breakpoints, Has.Count.EqualTo(1));
+            Assert.That(body.Breakpoints[0].Verified, Is.True);
+            Assert.That(_session.Breakpoints.Contains(0x100), Is.True);
+        }
+
+        [Test]
+        public void SetInstructionBreakpoints_MultipleAddresses_AllVerified()
+        {
+            SetBreakpointsResponseBody body = _client.SetInstructionBreakpoints(
+                new InstructionBreakpoint { InstructionReference = "0x100" },
+                new InstructionBreakpoint { InstructionReference = "0x200" },
+                new InstructionBreakpoint { InstructionReference = "0x300" });
+            Assert.That(body.Breakpoints, Has.Count.EqualTo(3));
+            Assert.That(_session.Breakpoints.Contains(0x100), Is.True);
+            Assert.That(_session.Breakpoints.Contains(0x200), Is.True);
+            Assert.That(_session.Breakpoints.Contains(0x300), Is.True);
+        }
+
+        [Test]
+        public void SetInstructionBreakpoints_ReplacesExistingSet_NotAdditive()
+        {
+            _client.SetInstructionBreakpoints(new InstructionBreakpoint { InstructionReference = "0x100" });
+            _client.SetInstructionBreakpoints(new InstructionBreakpoint { InstructionReference = "0x200" });
+            Assert.That(_session.Breakpoints.Contains(0x100), Is.False);
+            Assert.That(_session.Breakpoints.Contains(0x200), Is.True);
+        }
+
+        [Test]
+        public void SetInstructionBreakpoints_MalformedReference_ReturnsUnverified()
+        {
+            SetBreakpointsResponseBody body = _client.SetInstructionBreakpoints(
+                new InstructionBreakpoint { InstructionReference = "not-a-hex-number" });
+            Assert.That(body.Breakpoints[0].Verified, Is.False);
+            Assert.That(body.Breakpoints[0].Message, Does.Contain("Unparseable"));
+        }
+
+        [Test]
+        public void SetInstructionBreakpoints_EmptyList_ClearsAll()
+        {
+            _client.SetInstructionBreakpoints(new InstructionBreakpoint { InstructionReference = "0x100" });
+            _client.SetInstructionBreakpoints();
+            Assert.That(_session.Breakpoints.HasAny, Is.False);
+        }
+
+        [Test]
+        public void SetInstructionBreakpoints_WithOffset_AppliedToFinalAddress()
+        {
+            SetBreakpointsResponseBody body = _client.SetInstructionBreakpoints(
+                new InstructionBreakpoint { InstructionReference = "0x100", Offset = 0x10 });
+            Assert.That(body.Breakpoints[0].Verified, Is.True);
+            Assert.That(_session.Breakpoints.Contains(0x110), Is.True);
+        }
+
+        [Test]
+        public void SetInstructionBreakpoints_AssignsUniqueIds()
+        {
+            SetBreakpointsResponseBody body = _client.SetInstructionBreakpoints(
+                new InstructionBreakpoint { InstructionReference = "0x100" },
+                new InstructionBreakpoint { InstructionReference = "0x200" });
+            Assert.That(body.Breakpoints[0].Id, Is.Not.EqualTo(body.Breakpoints[1].Id));
+            Assert.That(body.Breakpoints[0].Id, Is.Not.Null);
+        }
+
+        // ── setBreakpoints / setFunctionBreakpoints / setExceptionBreakpoints ──
+        [Test]
+        public void SetBreakpoints_EmptyInBaseImpl_ReturnsSuccess()
+        {
+            var resp = _client.SendRequest(DapCommands.SetBreakpoints, new SetBreakpointsRequest
+            {
+                Source = new Source { Name = "main.c", Path = "/tmp/main.c" }
+            });
+            Assert.That(resp.Success, Is.True);
+        }
+
+        [Test]
+        public void SetFunctionBreakpoints_EmptyInBaseImpl_ReturnsSuccess()
+        {
+            var resp = _client.SendRequest(DapCommands.SetFunctionBreakpoints, new SetFunctionBreakpointsRequest
+            {
+                Breakpoints = new List<FunctionBreakpoint> { new FunctionBreakpoint { Name = "main" } }
+            });
+            Assert.That(resp.Success, Is.True);
+        }
+
+        // ── setFunctionBreakpoints (symbol-resolved) ─────────────────────
+
+        /// <summary>With no symbol provider on the CPU, every requested
+        /// function breakpoint returns <c>verified=false</c> but the
+        /// request itself succeeds.</summary>
+        [Test]
+        public void SetFunctionBreakpoints_NoSymbolProvider_AllUnverified()
+        {
+            SetBreakpointsResponseBody body = _client.SetFunctionBreakpoints(
+                new FunctionBreakpoint { Name = "_trap" });
+            Assert.That(body.Breakpoints, Has.Count.EqualTo(1));
+            Assert.That(body.Breakpoints[0].Verified, Is.False);
+            Assert.That(body.Breakpoints[0].Message, Does.Contain("_trap"));
+            Assert.That(_session.Breakpoints.HasAny, Is.False);
+        }
+
+        /// <summary>A provider with no symbols (empty mutable provider) is
+        /// treated as no-symbols and returns unverified entries.</summary>
+        [Test]
+        public void SetFunctionBreakpoints_ProviderHasNoSymbols_AllUnverified()
+        {
+            _machine.MockCpu.SymbolProvider = new MutableSymbolProvider();
+            SetBreakpointsResponseBody body = _client.SetFunctionBreakpoints(
+                new FunctionBreakpoint { Name = "_trap" });
+            Assert.That(body.Breakpoints, Has.Count.EqualTo(1));
+            Assert.That(body.Breakpoints[0].Verified, Is.False);
+            Assert.That(_session.Breakpoints.HasAny, Is.False);
+        }
+
+        /// <summary>A known function name resolves to the symbol's address
+        /// and registers a verified instruction breakpoint at that PC.</summary>
+        [Test]
+        public void SetFunctionBreakpoints_KnownSymbol_ResolvesAndInstallsBreakpoint()
+        {
+            MutableSymbolProvider sp = new MutableSymbolProvider();
+            sp.Add(0x1234, "_trap");
+            _machine.MockCpu.SymbolProvider = sp;
+
+            SetBreakpointsResponseBody body = _client.SetFunctionBreakpoints(
+                new FunctionBreakpoint { Name = "_trap" });
+
+            Assert.That(body.Breakpoints, Has.Count.EqualTo(1));
+            Assert.That(body.Breakpoints[0].Verified, Is.True);
+            Assert.That(body.Breakpoints[0].InstructionReference, Is.EqualTo("0x1234"));
+            Assert.That(body.Breakpoints[0].Id, Is.Not.Null);
+            Assert.That(_session.Breakpoints.Contains(0x1234), Is.True);
+        }
+
+        /// <summary>Unknown function names are reported unverified with a
+        /// human-readable message; known names alongside still resolve.</summary>
+        [Test]
+        public void SetFunctionBreakpoints_UnknownSymbol_Unverified()
+        {
+            MutableSymbolProvider sp = new MutableSymbolProvider();
+            sp.Add(0x2000, "known");
+            _machine.MockCpu.SymbolProvider = sp;
+
+            SetBreakpointsResponseBody body = _client.SetFunctionBreakpoints(
+                new FunctionBreakpoint { Name = "known" },
+                new FunctionBreakpoint { Name = "missing" });
+
+            Assert.That(body.Breakpoints, Has.Count.EqualTo(2));
+            Assert.That(body.Breakpoints[0].Verified, Is.True);
+            Assert.That(body.Breakpoints[1].Verified, Is.False);
+            Assert.That(body.Breakpoints[1].Message, Does.Contain("missing"));
+            Assert.That(_session.Breakpoints.Contains(0x2000), Is.True);
+        }
+
+        /// <summary>Re-issuing setFunctionBreakpoints with a different list
+        /// replaces the prior function-derived BPs — the wire contract says
+        /// each call is the complete new state of its kind.</summary>
+        [Test]
+        public void SetFunctionBreakpoints_ReplacesPriorFunctionBreakpoints()
+        {
+            MutableSymbolProvider sp = new MutableSymbolProvider();
+            sp.Add(0x1000, "alpha");
+            sp.Add(0x2000, "beta");
+            _machine.MockCpu.SymbolProvider = sp;
+
+            _client.SetFunctionBreakpoints(new FunctionBreakpoint { Name = "alpha" });
+            Assert.That(_session.Breakpoints.Contains(0x1000), Is.True);
+
+            _client.SetFunctionBreakpoints(new FunctionBreakpoint { Name = "beta" });
+            Assert.That(_session.Breakpoints.Contains(0x1000), Is.False);
+            Assert.That(_session.Breakpoints.Contains(0x2000), Is.True);
+        }
+
+        /// <summary>setFunctionBreakpoints does NOT disturb instruction-set
+        /// breakpoints — the two surfaces co-exist on the same table and
+        /// are managed per-kind.</summary>
+        [Test]
+        public void SetFunctionBreakpoints_DoesNotDisturbInstructionBreakpoints()
+        {
+            MutableSymbolProvider sp = new MutableSymbolProvider();
+            sp.Add(0x3000, "gamma");
+            _machine.MockCpu.SymbolProvider = sp;
+
+            _client.SetInstructionBreakpoints(new InstructionBreakpoint { InstructionReference = "0xABCD" });
+            _client.SetFunctionBreakpoints(new FunctionBreakpoint { Name = "gamma" });
+            Assert.That(_session.Breakpoints.Contains(0xABCD), Is.True, "instruction BP must survive function-BP refresh");
+            Assert.That(_session.Breakpoints.Contains(0x3000), Is.True);
+
+            // And clearing function BPs leaves the instruction BP intact.
+            _client.SetFunctionBreakpoints();
+            Assert.That(_session.Breakpoints.Contains(0xABCD), Is.True);
+            Assert.That(_session.Breakpoints.Contains(0x3000), Is.False);
+        }
+
+        [Test]
+        public void SetExceptionBreakpoints_EmptyInBaseImpl_ReturnsSuccess()
+        {
+            var resp = _client.SendRequest(DapCommands.SetExceptionBreakpoints, new SetExceptionBreakpointsRequest
+            {
+                Filters = new List<string> { "all" }
+            });
+            Assert.That(resp.Success, Is.True);
+        }
+
+        // ── setDataBreakpoints ───────────────────────────────────────────
+        [Test]
+        public void SetDataBreakpoints_VirtualWrite_Verified()
+        {
+            SetBreakpointsResponseBody body = _client.SetDataBreakpoints(
+                new DataBreakpoint
+                {
+                    DataId = "0x2000",
+                    AccessType = DapDataAccessType.Write,
+                    AddressSpace = DapDataAddressSpace.Virtual,
+                });
+            Assert.That(body.Breakpoints[0].Verified, Is.True);
+        }
+
+        [Test]
+        public void SetDataBreakpoints_PhysicalRead_Verified()
+        {
+            SetBreakpointsResponseBody body = _client.SetDataBreakpoints(
+                new DataBreakpoint
+                {
+                    DataId = "0x3000",
+                    AccessType = DapDataAccessType.Read,
+                    AddressSpace = DapDataAddressSpace.Physical,
+                });
+            Assert.That(body.Breakpoints[0].Verified, Is.True);
+        }
+
+        [Test]
+        public void SetDataBreakpoints_BadDataId_Unverified()
+        {
+            SetBreakpointsResponseBody body = _client.SetDataBreakpoints(
+                new DataBreakpoint { DataId = "garbage", AccessType = DapDataAccessType.Write });
+            Assert.That(body.Breakpoints[0].Verified, Is.False);
+        }
+
+        // ── dataBreakpointInfo ───────────────────────────────────────────
+        [Test]
+        public void DataBreakpointInfo_EchoesNameAndExposesAccessTypes()
+        {
+            DataBreakpointInfoResponseBody body = _client.DataBreakpointInfo("0x4000");
+            Assert.That(body.DataId, Is.EqualTo("0x4000"));
+            Assert.That(body.Description, Does.Contain("0x4000"));
+            Assert.That(body.AccessTypes, Contains.Item(DapDataAccessType.Read));
+            Assert.That(body.AccessTypes, Contains.Item(DapDataAccessType.Write));
+            Assert.That(body.AccessTypes, Contains.Item(DapDataAccessType.ReadWrite));
+        }
+    }
+}

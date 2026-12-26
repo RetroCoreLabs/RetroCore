@@ -1,0 +1,54 @@
+{
+  "Name": "Windows 95 - Sound Blaster 2.0",
+  "Model": "pcat486-cs4031",
+  "Description": "Windows 95 with a Sound Blaster 2.0 in slot 3; Add New Hardware finds it",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/windows-95-ami486.img",
+        "ReadOnly": false
+      },
+      {
+        "SlotId": "cdrom",
+        "Unit": 0,
+        "Path": "CD/windows-95-oem-a-000-27722.iso",
+        "ReadOnly": true
+      }
+    ]
+  },
+  "Options": {
+    "cdrom": "true"
+  },
+  "IsaSlots": [
+    {
+      "Slot": 1,
+      "Card": "serial"
+    },
+    {
+      "Slot": 3,
+      "Card": "sb20"
+    },
+    {
+      "Slot": 5,
+      "Card": "vga"
+    },
+    {
+      "Slot": 6,
+      "Card": "atdisk"
+    },
+    {
+      "Slot": 7,
+      "Card": "serial",
+      "Jumpers": {
+        "port": "COM2"
+      }
+    },
+    {
+      "Slot": 8,
+      "Card": "ide2"
+    }
+  ],
+  "IsaSlotsVersion": 3
+}

@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.BBCMicro</PackageId>
+    <RootNamespace>RetroCore.Machines.BBCMicro</RootNamespace>
+    <Description>Acorn BBC Micro (Model A / Model B) machine — MOS6502 @ 2 MHz, 16/32 KB RAM, 16 sideways ROM slots, HD6845 CRTC + SAA5050 teletext (MODE 7) video, dual MOS6522 VIAs, SN76489 sound, MC6850 cassette/serial, Acorn 1770 (WD17XX) DFS/ADFS floppy. Built on the canonical SystemBus + MachineBuilder.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;machine;bbc-micro;acorn;mos6502;6502;mode7;teletext;british;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.BBCMicro</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.MOS6502\src\RetroCore.CPU.MOS6502.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Motorola\src\RetroCore.Chips.Motorola.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.MOS\src\RetroCore.Chips.MOS.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.TexasInstruments\src\RetroCore.Chips.TexasInstruments.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Mullard\src\RetroCore.Chips.Mullard.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.WesternDigital\src\RetroCore.Chips.WesternDigital.csproj" />
+    <ProjectReference Include="..\..\..\..\Buses\RetroCore.Buses.Econet\src\RetroCore.Buses.Econet.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

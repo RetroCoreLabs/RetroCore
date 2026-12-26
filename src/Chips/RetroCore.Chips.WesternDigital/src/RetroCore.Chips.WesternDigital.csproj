@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Chips.WesternDigital</PackageId>
+    <RootNamespace>RetroCore.Chips.WesternDigital</RootNamespace>
+    <Description>Western Digital peripheral chip family. Currently ships: WD17XX/WD27XX floppy-disk controller (FD1791-FD1797/WD2791-WD2797 — used by Tiki-100, Dragon 32/64 via DragonDOS, many CP/M machines) and the WD1010 MFM hard-disk controller. Machines consume chips via IIODevice attachment on SystemBus. Interrupt generation surfaces as events — the host wires the chip's IRQ line to the CPU so chip packages stay CPU-agnostic.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;chip;westerndigital;wd1793;wd1797;wd2793;wd1010;floppy;fdc;hdc;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.WesternDigital</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+  </ItemGroup>
+</Project>

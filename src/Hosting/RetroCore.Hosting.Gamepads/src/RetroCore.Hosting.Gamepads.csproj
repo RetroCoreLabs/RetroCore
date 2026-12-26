@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Hosting.Gamepads</PackageId>
+    <RootNamespace>RetroCore.Hosting.Gamepads</RootNamespace>
+    <Description>The host's game pad reader for the RetroCore emulation framework: one SDL3 reader that both front ends use, with hot-plug by instance id and any number of pads. It publishes each pad's state into the shared GamepadInbox, which the controller router maps onto the machine's controller ports.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;gamepad;joystick;controller;sdl3;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Hosting.Gamepads</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RetroCore.Hosting.Gamepads.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- SDL3 for the game pads only: the reader initialises the gamepad subsystem and nothing
+         else (no window, no video, no audio). SDL3-CS.Windows carries SDL3.dll for Windows. -->
+    <PackageReference Include="SDL3-CS" />
+    <PackageReference Include="SDL3-CS.Windows" />
+  </ItemGroup>
+</Project>

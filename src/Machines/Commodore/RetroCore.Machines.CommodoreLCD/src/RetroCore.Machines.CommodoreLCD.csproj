@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.CommodoreLCD</PackageId>
+    <RootNamespace>RetroCore.Machines.CommodoreLCD</RootNamespace>
+    <Description>Commodore LCD prototype (1985) — GTE G65SC102 (CMOS 65C02) @ 1 MHz bus, custom MMU + LCD gate arrays, 480x128 mono LCD, two R65C22 VIAs, MOS6551 ACIA, MSM58321 RTC. 256 KB banked address space (128 KB RAM / 128 KB ROM), 96 KB built-in software (BASIC 3.6 + office apps). Built on the canonical SystemBus + MachineBuilder.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;machine;commodore;clcd;commodore-lcd;65c02;6502;lcd;prototype;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.CommodoreLCD</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.MOS6502\src\RetroCore.CPU.MOS6502.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.MOS\src\RetroCore.Chips.MOS.csproj" />
+    <!-- The shared IEC serial-bus stack: the wired-OR bus + controller (Buses.IEC) and the
+         HLE drives / printers / device-slot manager (Devices.IEC). Same infra the C64/C128 use. -->
+    <ProjectReference Include="..\..\..\..\Buses\RetroCore.Buses.IEC\src\RetroCore.Buses.IEC.csproj" />
+    <ProjectReference Include="..\..\..\..\Devices\RetroCore.Devices.IEC\src\RetroCore.Devices.IEC.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
+  </ItemGroup>
+
+  <!-- The machine's own "About this machine" page: prose that cannot be derived from the
+       attributes (history, keyboard quirks, gotchas). Compiled INTO the assembly as a manifest
+       resource, so it travels inside the single-file executable with no loose file to lose. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Docs\CommodoreLcdMachine.About.md" />
+  </ItemGroup>
+
+</Project>

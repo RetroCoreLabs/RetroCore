@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:RetroCore.Desktop.Debugger.ViewModels"
+             xmlns:m="clr-namespace:RetroCore.Desktop.Debugger.Models"
+             x:Class="RetroCore.Desktop.Debugger.Views.DapLogToolView"
+             x:DataType="vm:DapLogToolViewModel">
+
+    <ScrollViewer Background="{DynamicResource WindowBackgroundBrush}">
+        <ItemsControl ItemsSource="{Binding Dap.ProtocolLog}" Margin="6">
+            <!-- Only the rows in view get a container. Lists here can be long (67,876 stack
+                 frames once hung the window), and a plain StackPanel builds every row. -->
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <VirtualizingStackPanel />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="m:LogLineItem">
+                    <TextBlock Text="{Binding Text}" FontFamily="Consolas,Menlo,monospace" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </ScrollViewer>
+
+</UserControl>

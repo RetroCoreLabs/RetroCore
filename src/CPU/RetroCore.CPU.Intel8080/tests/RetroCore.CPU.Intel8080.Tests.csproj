@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.CPU.Intel8080.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.CPU.Intel8080.csproj" />
+    <!-- DAP integration tests below pull in the full machine + DAP stack -->
+    <ProjectReference Include="..\..\..\Machines\Generic\RetroCore.Machines.Generic8080\src\RetroCore.Machines.Generic8080.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Symbols\src\RetroCore.Debugger.Symbols.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Dap.Client\src\RetroCore.Debugger.Dap.Client.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Dap.Protocol\src\RetroCore.Debugger.Dap.Protocol.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\eng\test-helpers\DapTestReporter.cs" Link="Shared\DapTestReporter.cs" />
+  </ItemGroup>
+  <!-- CP/M diagnostic ROMs (TST8080, 8080PRE, CPUTEST, 8080EXM). Small binaries
+       committed to the repo; copied next to the test DLL so Cpu8080CpmDiagnosticTests
+       can load them at runtime. -->
+  <ItemGroup>
+    <None Include="CpmDiagnostics\*.COM" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

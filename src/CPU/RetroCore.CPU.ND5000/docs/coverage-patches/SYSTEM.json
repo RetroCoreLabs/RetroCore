@@ -1,0 +1,254 @@
+{
+  "category": "SYSTEM",
+  "generatedBy": "SYSTEM coverage-audit agent (2026-07-29)",
+  "template": "ArithmeticManualCoverageTests / BitfieldManualCoverageTests",
+  "testFile": "tests/SystemManualCoverageTests.cs",
+  "authority": "ND-500 Reference Manual Ch.15-16 + B30 microcode trace (nd500x docs/instruction-reference/SYSTEM.md)",
+  "rows": [
+    {
+      "file": "SYSTEM_laddr.json",
+      "opcode": "0xFE20",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Laddr_ResolvesEaIntoI1_ZeroPolarityBoth; Laddr_HighAddress_SetsSignPerMicrocodeStSava",
+      "notes": "EA->i1, no data read. Golden zSet=false for ALL variants: added the zero-address Z=1 polarity. B30 LADDRN@000761-762 ST,SAVA writes Z/S/C/O from the ADDRESS: S=addr bit31, C=0, O=0. Functional Laddr.cs hard-codes S=false -> S-sign is a golden/functional BLIND SPOT (high-address test pins microcode S=1). Datatype variants (BI/BY/H/W FD3C-3F,FE20-2F) share EA semantics; scaling only affects an index operand, none here."
+    },
+    {
+      "file": "SYSTEM_rladdr.json",
+      "opcode": "0xFC55",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Rladdr_ResolvesEaIntoR_ZeroPolarityBoth",
+      "notes": "EA->R (record base). Same ST,SAVA rule as LADDR (@000767). Added zero-address Z=1 (golden zSet=false)."
+    },
+    {
+      "file": "SYSTEM_bladdr.json",
+      "opcode": "0xFCB3",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Bladdr_ResolvesEaIntoB_ZeroPolarityBoth",
+      "notes": "EA->B (local base). Same ST,SAVA rule (@000772). Added zero-address Z=1 (golden zSet=false)."
+    },
+    {
+      "file": "SYSTEM_lind.json",
+      "opcode": "0xAC",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Lind_LoadsIndex_ZeroAndSignPolarities",
+      "notes": "In:=index, Z=(index==0), S=index sign; K/IX (not in MacroOracleState) on out-of-range. Golden sSet=false -> added negative-index S=1 and the in-bounds Z=0 polarity (matrix had zClr=false)."
+    },
+    {
+      "file": "SYSTEM_cind.json",
+      "opcode": "0xB0",
+      "adjudication": "BLIND-SPOT",
+      "independentManualTest": "Cind_ComputesLinearIndex_MatchesMicrocode",
+      "notes": "Microcode CIND_W@025476: In:=In*(upper-lower+1)+index, ST,SAVA/ACCM/SAVM set Z/S/O. FUNCTIONAL CpuND500.Cind is INCOMPLETE - only maintains K/IX, never computes In or sets Z/S/O, so EVERY cind golden is wrong (i1/st unchanged). Test pins microcode result on the microword; RED surfaces the functional-core gap."
+    },
+    {
+      "file": "SYSTEM_phyladr.json",
+      "opcode": "0xFFF0",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Phyladr_ResolvesPhysicalAddressIntoI1",
+      "notes": "In:=translate(EA); MMU off -> identity so In=EA (asserted both nonzero and zero). Z/S tail effect UNKNOWN per nd500x SYSTEM.md #3 -> flags NOT asserted (honest)."
+    },
+    {
+      "file": "SYSTEM_rdus.json",
+      "opcode": "0xFEAC",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Rdus_LoadsWordBypassingCache_ZeroAndSignPolarities",
+      "notes": "Cache-bypass load: In:=mem value, Z=(value==0), S=value sign (@004522 ST,SAVA). Corpus rdus is ONLY the BI1..BI4 bit forms (FEA0-3); WORD form (0xFEAC) is a COVERAGE ADDITION. Added S=1 (sSet=false in matrix) and Z both polarities."
+    },
+    {
+      "file": "SYSTEM_wdus.json",
+      "opcode": "0xFEC0",
+      "adjudication": "BLIND-SPOT",
+      "independentManualTest": "Wdus_StoresByteBypassingCache_SetsZFromValue",
+      "notes": "Cache-bypass store: mem:=In, microcode WDUSW@004503 ST,SAVA sets Z=(value==0),S. FUNCTIONAL CpuND500.Wdus sets NO flags -> every wdus golden st stale. Test pins microcode memory result + Z on microword."
+    },
+    {
+      "file": "SYSTEM_svers.json",
+      "opcode": "0xFFFB",
+      "adjudication": "OPEN",
+      "independentManualTest": "Svers_StoresNonZeroVersionWord",
+      "notes": "Stores microprogram version word. Exact 32-bit constant is IMAGE-SPECIFIC (A30 trace=octal026246; B30 unknown) so NOT hard-asserted; asserted the definite fact (non-zero word stored). Functional writes 0x00010000 - DISCREPANCY. B30 Z/S tail effect UNKNOWN (SYSTEM.md #2)."
+    },
+    {
+      "file": "SYSTEM_int.json",
+      "opcode": "0xFE60",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "IntF_OfZero_SetsZ",
+      "notes": "Float integer-part (truncate). Z=(result==0),S=sign. Only the format-independent anchor INT(0.0)->Z=1 asserted here; non-trivial float bit patterns are the FLOAT-category audit's domain. Guarded."
+    },
+    {
+      "file": "SYSTEM_intr.json",
+      "opcode": "0xFE68",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "IntrF_OfZero_SetsZ",
+      "notes": "Float round-to-integer. Same Z/S rule as INT. INTR(0.0)->Z=1 anchor asserted; rounding boundary cases delegated to FLOAT audit. Guarded."
+    },
+    {
+      "file": "SYSTEM_dcc.json",
+      "opcode": "0xFF15",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "CacheOrSchedulingOp_LeavesAllFlagsUnchanged",
+      "notes": "DCC: no privilege gate, no ST,SAVA/K in the traced microcode -> all four data-status bits UNCHANGED. Seeded all flags SET and asserted they survive. No architectural register result."
+    },
+    {
+      "file": "SYSTEM_pcc.json",
+      "opcode": "0xFF14",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "CacheOrSchedulingOp_LeavesAllFlagsUnchanged",
+      "notes": "PCC: no privilege gate, no ST,SAVA/K in the traced microcode -> all four data-status bits UNCHANGED. Seeded all flags SET and asserted they survive. No architectural register result."
+    },
+    {
+      "file": "SYSTEM_ddirt.json",
+      "opcode": "0xFE1E",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "CacheOrSchedulingOp_LeavesAllFlagsUnchanged",
+      "notes": "DDIRT: no privilege gate, no ST,SAVA/K in the traced microcode -> all four data-status bits UNCHANGED. Seeded all flags SET and asserted they survive. No architectural register result."
+    },
+    {
+      "file": "SYSTEM_tutti.json",
+      "opcode": "0xFE01",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "CacheOrSchedulingOp_LeavesAllFlagsUnchanged",
+      "notes": "TUTTI: no privilege gate, no ST,SAVA/K in the traced microcode -> all four data-status bits UNCHANGED. Seeded all flags SET and asserted they survive. No architectural register result."
+    },
+    {
+      "file": "SYSTEM_dmon.json",
+      "opcode": "0xFF16",
+      "adjudication": "OPEN",
+      "independentManualTest": "PrivilegedMmuOrTsbOp_UnchangedFlags_HardFailsUntilPiaModeled",
+      "notes": "DMON (sec 16.13): PIA-gated (macrostatus bit1); bare harness does not seed PIA/DIT -> ILLEG(IIC), microword never retires. HARD-FAIL per policy (not skipped). Manual: all flags UNCHANGED - asserted for the day PIA is modeled."
+    },
+    {
+      "file": "SYSTEM_pmon.json",
+      "opcode": "0xFF17",
+      "adjudication": "OPEN",
+      "independentManualTest": "PrivilegedMmuOrTsbOp_UnchangedFlags_HardFailsUntilPiaModeled",
+      "notes": "PMON (sec 16.14): PIA-gated (macrostatus bit1); bare harness does not seed PIA/DIT -> ILLEG(IIC), microword never retires. HARD-FAIL per policy (not skipped). Manual: all flags UNCHANGED - asserted for the day PIA is modeled."
+    },
+    {
+      "file": "SYSTEM_dmof.json",
+      "opcode": "0xFF18",
+      "adjudication": "OPEN",
+      "independentManualTest": "PrivilegedMmuOrTsbOp_UnchangedFlags_HardFailsUntilPiaModeled",
+      "notes": "DMOF (sec 16.15): PIA-gated (macrostatus bit1); bare harness does not seed PIA/DIT -> ILLEG(IIC), microword never retires. HARD-FAIL per policy (not skipped). Manual: all flags UNCHANGED - asserted for the day PIA is modeled."
+    },
+    {
+      "file": "SYSTEM_pmof.json",
+      "opcode": "0xFF19",
+      "adjudication": "OPEN",
+      "independentManualTest": "PrivilegedMmuOrTsbOp_UnchangedFlags_HardFailsUntilPiaModeled",
+      "notes": "PMOF (sec 16.16): PIA-gated (macrostatus bit1); bare harness does not seed PIA/DIT -> ILLEG(IIC), microword never retires. HARD-FAIL per policy (not skipped). Manual: all flags UNCHANGED - asserted for the day PIA is modeled."
+    },
+    {
+      "file": "SYSTEM_pctsb.json",
+      "opcode": "0xFF1C",
+      "adjudication": "OPEN",
+      "independentManualTest": "PrivilegedMmuOrTsbOp_UnchangedFlags_HardFailsUntilPiaModeled",
+      "notes": "PCTSB (sec 16.24): PIA-gated (macrostatus bit1); bare harness does not seed PIA/DIT -> ILLEG(IIC), microword never retires. HARD-FAIL per policy (not skipped). Manual: all flags UNCHANGED - asserted for the day PIA is modeled."
+    },
+    {
+      "file": "SYSTEM_dctsb.json",
+      "opcode": "0xFF1D",
+      "adjudication": "OPEN",
+      "independentManualTest": "PrivilegedMmuOrTsbOp_UnchangedFlags_HardFailsUntilPiaModeled",
+      "notes": "DCTSB (sec 16.24): PIA-gated (macrostatus bit1); bare harness does not seed PIA/DIT -> ILLEG(IIC), microword never retires. HARD-FAIL per policy (not skipped). Manual: all flags UNCHANGED - asserted for the day PIA is modeled."
+    },
+    {
+      "file": "SYSTEM_cpgu.json",
+      "opcode": "0xFF1A",
+      "adjudication": "OPEN",
+      "independentManualTest": "PrivilegedMmuOrTsbOp_UnchangedFlags_HardFailsUntilPiaModeled",
+      "notes": "CPGU (sec 16.22): PIA-gated (macrostatus bit1); bare harness does not seed PIA/DIT -> ILLEG(IIC), microword never retires. HARD-FAIL per policy (not skipped). Manual: all flags UNCHANGED - asserted for the day PIA is modeled."
+    },
+    {
+      "file": "SYSTEM_cwip.json",
+      "opcode": "0xFF1B",
+      "adjudication": "OPEN",
+      "independentManualTest": "PrivilegedMmuOrTsbOp_UnchangedFlags_HardFailsUntilPiaModeled",
+      "notes": "CWIP (sec 16.19): PIA-gated (macrostatus bit1); bare harness does not seed PIA/DIT -> ILLEG(IIC), microword never retires. HARD-FAIL per policy (not skipped). Manual: all flags UNCHANGED - asserted for the day PIA is modeled."
+    },
+    {
+      "file": "SYSTEM_rpgu.json",
+      "opcode": "0xFE88",
+      "adjudication": "OPEN",
+      "independentManualTest": "PrivilegedPageTableOp_HardFailsUntilPiaModeled",
+      "notes": "RPGU (sec 16.20): PIA-gated privileged; unreachable in bare harness -> ILLEG. HARD-FAIL per policy. Manual Z rule: Z=(value==0). ZPGU/ZWIP: nd500x flags a K,1IFZ vs manual 'unaffected' DISCREPANCY."
+    },
+    {
+      "file": "SYSTEM_rwip.json",
+      "opcode": "0xFE94",
+      "adjudication": "OPEN",
+      "independentManualTest": "PrivilegedPageTableOp_HardFailsUntilPiaModeled",
+      "notes": "RWIP (sec 16.17): PIA-gated privileged; unreachable in bare harness -> ILLEG. HARD-FAIL per policy. Manual Z rule: Z=(value==0). ZPGU/ZWIP: nd500x flags a K,1IFZ vs manual 'unaffected' DISCREPANCY."
+    },
+    {
+      "file": "SYSTEM_zpgu.json",
+      "opcode": "0xFE90",
+      "adjudication": "OPEN",
+      "independentManualTest": "PrivilegedPageTableOp_HardFailsUntilPiaModeled",
+      "notes": "ZPGU (sec 16.21): PIA-gated privileged; unreachable in bare harness -> ILLEG. HARD-FAIL per policy. Manual Z rule: K,1IFZ; Z UNCHANGED. ZPGU/ZWIP: nd500x flags a K,1IFZ vs manual 'unaffected' DISCREPANCY."
+    },
+    {
+      "file": "SYSTEM_zwip.json",
+      "opcode": "0xFE9C",
+      "adjudication": "OPEN",
+      "independentManualTest": "PrivilegedPageTableOp_HardFailsUntilPiaModeled",
+      "notes": "ZWIP (sec 16.18): PIA-gated privileged; unreachable in bare harness -> ILLEG. HARD-FAIL per policy. Manual Z rule: K,1IFZ; Z UNCHANGED. ZPGU/ZWIP: nd500x flags a K,1IFZ vs manual 'unaffected' DISCREPANCY."
+    },
+    {
+      "file": "SYSTEM_rphs.json",
+      "opcode": "0xFFF5",
+      "adjudication": "OPEN",
+      "independentManualTest": "PrivilegedPageTableOp_HardFailsUntilPiaModeled",
+      "notes": "RPHS (sec 16.31): PIA-gated privileged; unreachable in bare harness -> ILLEG. HARD-FAIL per policy. Manual Z rule: Z=(count==0). ZPGU/ZWIP: nd500x flags a K,1IFZ vs manual 'unaffected' DISCREPANCY."
+    },
+    {
+      "file": "SYSTEM_wphs.json",
+      "opcode": "0xFFF4",
+      "adjudication": "OPEN",
+      "independentManualTest": "PrivilegedPageTableOp_HardFailsUntilPiaModeled",
+      "notes": "WPHS (sec 16.32): PIA-gated privileged; unreachable in bare harness -> ILLEG. HARD-FAIL per policy. Manual Z rule: Z=(count==0). ZPGU/ZWIP: nd500x flags a K,1IFZ vs manual 'unaffected' DISCREPANCY."
+    },
+    {
+      "file": "SYSTEM_lregbl.json",
+      "opcode": "0xFFF6",
+      "adjudication": "OPEN",
+      "independentManualTest": "RegisterBlockOrHeapOp_UnchangedFlags_HardFailsUntilStateModeled",
+      "notes": "LREGBL (sec 16.27): needs mask+save-area - not modeled by the bare oracle harness. HARD-FAIL per policy (not skipped). Manual: all flags UNCHANGED."
+    },
+    {
+      "file": "SYSTEM_sregbl.json",
+      "opcode": "0xFFF7",
+      "adjudication": "OPEN",
+      "independentManualTest": "RegisterBlockOrHeapOp_UnchangedFlags_HardFailsUntilStateModeled",
+      "notes": "SREGBL (sec 16.27): needs mask+save-area - not modeled by the bare oracle harness. HARD-FAIL per policy (not skipped). Manual: all flags UNCHANGED."
+    },
+    {
+      "file": "SYSTEM_lcntxt.json",
+      "opcode": "0xFFF8",
+      "adjudication": "OPEN",
+      "independentManualTest": "RegisterBlockOrHeapOp_UnchangedFlags_HardFailsUntilStateModeled",
+      "notes": "LCNTXT (sec 16.27.4): privileged, physical save area - not modeled by the bare oracle harness. HARD-FAIL per policy (not skipped). Manual: all flags UNCHANGED."
+    },
+    {
+      "file": "SYSTEM_scntxt.json",
+      "opcode": "0xFFF9",
+      "adjudication": "OPEN",
+      "independentManualTest": "RegisterBlockOrHeapOp_UnchangedFlags_HardFailsUntilStateModeled",
+      "notes": "SCNTXT (sec 16.27.3): privileged, physical save area - not modeled by the bare oracle harness. HARD-FAIL per policy (not skipped). Manual: all flags UNCHANGED."
+    },
+    {
+      "file": "SYSTEM_freeb.json",
+      "opcode": "0xFDB6",
+      "adjudication": "OPEN",
+      "independentManualTest": "RegisterBlockOrHeapOp_UnchangedFlags_HardFailsUntilStateModeled",
+      "notes": "FREEB (sec 15.14): needs TOS heap descriptor - not modeled by the bare oracle harness. HARD-FAIL per policy (not skipped). Manual: all flags UNCHANGED."
+    },
+    {
+      "file": "SYSTEM_sloca.json",
+      "opcode": "0xFDB0",
+      "adjudication": "VERIFIED",
+      "independentManualTest": "Sloca_FindsElement_SetsZ",
+      "notes": "String locate element (sec 14.15). Byte-string descriptor {count,base}; scans I1 for element==test. Matrix zSet=false -> added the FOUND (Z=1) polarity the golden never exercises. Guarded (descriptor-layout dependent). BI form (0xFDAF) shares semantics."
+    }
+  ]
+}

@@ -1,0 +1,324 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using NUnit.Framework;
+
+namespace RetroCore.CPU.Z80.Tests
+{
+    /// <summary>
+    /// Single-step tests for the Z80 arithmetic / logic / rotate group.
+    /// Asserts result register + full flag state (S/Z/H/P or V/N/C/X/U)
+    /// + cycle count after one instruction executed against pre-set state.
+    /// </summary>
+    [TestFixture]
+    public class CpuZ80InstructionTests_Arithmetic : CpuZ80TestFixture
+    {
+        // ─── ADD ───────────────────────────────────────────────────────────
+
+        [Test]
+        public void ADD_A_B_Adds_AndSetsFlags()
+        {
+            cpu.Registers.A = 0x20;
+            cpu.Registers.B = 0x05;
+            int cycles = LoadAndExecute(0x80);
+            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0x25));
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.N), Is.False, "ADD clears N.");
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.C), Is.False);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.Z), Is.False);
+            Assert.That(cycles, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void ADD_A_WrapsToZero_SetsZeroAndCarry()
+        {
+            cpu.Registers.A = 0xFF;
+            cpu.Registers.B = 0x01;
+            LoadAndExecute(0x80);
+            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0x00));
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.Z), Is.True);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.C), Is.True);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.H), Is.True, "0x0F + 0x01 overflows bit 3.");
+        }
+
+        [Test]
+        public void ADD_A_SignedOverflow_SetsPV()
+        {
+            // 0x7F + 0x01 = 0x80 — crosses signed boundary, overflow set.
+            cpu.Registers.A = 0x7F;
+            cpu.Registers.B = 0x01;
+            LoadAndExecute(0x80);
+            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0x80));
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.P), Is.True, "Signed overflow sets P/V.");
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.S), Is.True);
+        }
+
+        [Test]
+        public void ADC_A_B_AddsWithCarry()
+        {
+            cpu.Registers.A = 0x10;
+            cpu.Registers.B = 0x20;
+            cpu.Registers.F = Z80Flags.C;
+            LoadAndExecute(0x88);
+            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0x31), "0x10 + 0x20 + 1 (carry) = 0x31.");
+        }
+
+        // ─── SUB / CP ──────────────────────────────────────────────────────
+
+        [Test]
+        public void SUB_B_SubtractsAndSetsNFlag()
+        {
+            cpu.Registers.A = 0x20;
+            cpu.Registers.B = 0x05;
+            LoadAndExecute(0x90);
+            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0x1B));
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.N), Is.True, "SUB sets N.");
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.C), Is.False);
+        }
+
+        [Test]
+        public void SUB_BorrowSetsC()
+        {
+            cpu.Registers.A = 0x05;
+            cpu.Registers.B = 0x10;
+            LoadAndExecute(0x90);
+            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0xF5));
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.C), Is.True);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.S), Is.True);
+        }
+
+        [Test]
+        public void CP_EqualValues_SetZ_PreservesA()
+        {
+            cpu.Registers.A = 0x42;
+            cpu.Registers.B = 0x42;
+            LoadAndExecute(0xB8);
+            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0x42), "CP preserves A.");
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.Z), Is.True);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.N), Is.True);
+        }
+
+        // ─── AND / OR / XOR ────────────────────────────────────────────────
+
+        [Test]
+        public void AND_B_SetsHFlag_ClearsC()
+        {
+            cpu.Registers.A = 0xF0;
+            cpu.Registers.B = 0x0F;
+            LoadAndExecute(0xA0);
+            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0x00));
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.H), Is.True, "AND always sets H.");
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.C), Is.False);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.Z), Is.True);
+        }
+
+        [Test]
+        public void OR_B_ClearsCandH()
+        {
+            cpu.Registers.A = 0xF0;
+            cpu.Registers.B = 0x0F;
+            cpu.Registers.F = Z80Flags.C | Z80Flags.H;
+            LoadAndExecute(0xB0);
+            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0xFF));
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.C), Is.False);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.H), Is.False);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.S), Is.True);
+        }
+
+        [Test]
+        public void XOR_A_ZerosAccumulator()
+        {
+            cpu.Registers.A = 0x42;
+            LoadAndExecute(0xAF);
+            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0x00));
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.Z), Is.True);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.P), Is.True, "Parity of zero is even.");
+        }
+
+        // ─── Immediate forms ───────────────────────────────────────────────
+
+        [Test]
+        public void ADD_A_n_Immediate()
+        {
+            cpu.Registers.A = 0x10;
+            int cycles = LoadAndExecute(0xC6, 0x05);
+            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0x15));
+            Assert.That(cycles, Is.EqualTo(7));
+        }
+
+        [Test]
+        public void CP_n_SetsFlagsOnly()
+        {
+            cpu.Registers.A = 0x50;
+            LoadAndExecute(0xFE, 0x50);
+            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0x50));
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.Z), Is.True);
+        }
+
+        // ─── INC / DEC ─────────────────────────────────────────────────────
+
+        [TestCase(0x04, 0)] // INC B
+        [TestCase(0x0C, 1)] // INC C
+        [TestCase(0x14, 2)] // INC D
+        [TestCase(0x1C, 3)] // INC E
+        [TestCase(0x24, 4)] // INC H
+        [TestCase(0x2C, 5)] // INC L
+        [TestCase(0x3C, 7)] // INC A
+        public void INC_r_IncrementsAndUpdatesFlags(byte opcode, int regIdx)
+        {
+            SetReg(regIdx, 0x10);
+            cpu.Registers.F = Z80Flags.C; // carry must be preserved
+            LoadAndExecute(opcode);
+            Assert.That(GetReg(regIdx), Is.EqualTo((byte)0x11));
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.N), Is.False);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.C), Is.True, "INC preserves C.");
+        }
+
+        [Test]
+        public void INC_r_FromFF_WrapsToZero_SetsHalfCarry()
+        {
+            cpu.Registers.B = 0xFF;
+            LoadAndExecute(0x04);
+            Assert.That(cpu.Registers.B, Is.EqualTo((byte)0x00));
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.Z), Is.True);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.H), Is.True);
+        }
+
+        [Test]
+        public void DEC_r_From01_ToZero_SetsZeroFlag()
+        {
+            cpu.Registers.B = 0x01;
+            LoadAndExecute(0x05);
+            Assert.That(cpu.Registers.B, Is.EqualTo((byte)0x00));
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.Z), Is.True);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.N), Is.True);
+        }
+
+        // ─── INC / DEC rp ──────────────────────────────────────────────────
+
+        [Test]
+        public void INC_BC_Doesnt_TouchFlags()
+        {
+            cpu.Registers.BC = 0x1234;
+            cpu.Registers.F = Z80Flags.Z | Z80Flags.C | Z80Flags.S;
+            int cycles = LoadAndExecute(0x03);
+            Assert.That(cpu.Registers.BC, Is.EqualTo((ushort)0x1235));
+            Assert.That(cpu.Registers.F, Is.EqualTo(Z80Flags.Z | Z80Flags.C | Z80Flags.S), "16-bit INC rp doesn't update any flag.");
+            Assert.That(cycles, Is.EqualTo(6));
+        }
+
+        [Test]
+        public void DEC_HL_WrapsAt0()
+        {
+            cpu.Registers.HL = 0x0000;
+            LoadAndExecute(0x2B);
+            Assert.That(cpu.Registers.HL, Is.EqualTo((ushort)0xFFFF));
+        }
+
+        // ─── ADD HL,rp ─────────────────────────────────────────────────────
+
+        [Test]
+        public void ADD_HL_BC_16BitAdd_SetsCarry()
+        {
+            cpu.Registers.HL = 0x8000;
+            cpu.Registers.BC = 0x8001;
+            int cycles = LoadAndExecute(0x09);
+            Assert.That(cpu.Registers.HL, Is.EqualTo((ushort)0x0001), "wraps past 0xFFFF.");
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.C), Is.True);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.N), Is.False);
+            Assert.That(cycles, Is.EqualTo(11));
+        }
+
+        // ─── Rotate-A ──────────────────────────────────────────────────────
+
+        [Test]
+        public void RLCA_RotatesHighBit_IntoCarry_AndBit0()
+        {
+            cpu.Registers.A = 0x81;
+            LoadAndExecute(0x07);
+            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0x03));
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.C), Is.True);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.N), Is.False);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.H), Is.False);
+        }
+
+        [Test]
+        public void RRCA_RotatesLowBit_IntoCarry_AndBit7()
+        {
+            cpu.Registers.A = 0x81;
+            LoadAndExecute(0x0F);
+            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0xC0));
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.C), Is.True);
+        }
+
+        [Test]
+        public void RLA_UsesCarry_AsBit0()
+        {
+            cpu.Registers.A = 0x80;
+            cpu.Registers.F = Z80Flags.C;
+            LoadAndExecute(0x17);
+            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0x01));
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.C), Is.True, "Bit 7 went to carry.");
+        }
+
+        [Test]
+        public void RRA_UsesCarry_AsBit7()
+        {
+            cpu.Registers.A = 0x01;
+            cpu.Registers.F = Z80Flags.C;
+            LoadAndExecute(0x1F);
+            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0x80));
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.C), Is.True);
+        }
+
+        // ─── CPL / SCF / CCF ───────────────────────────────────────────────
+
+        [Test]
+        public void CPL_ComplementsA_SetsHandN_PreservesSzpc()
+        {
+            cpu.Registers.A = 0xF0;
+            cpu.Registers.F = Z80Flags.S | Z80Flags.Z | Z80Flags.P | Z80Flags.C;
+            LoadAndExecute(0x2F);
+            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0x0F));
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.H), Is.True);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.N), Is.True);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.S), Is.True, "Preserved.");
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.C), Is.True, "Preserved.");
+        }
+
+        [Test]
+        public void SCF_SetsCarry_ClearsNandH()
+        {
+            cpu.Registers.F = Z80Flags.N | Z80Flags.H;
+            LoadAndExecute(0x37);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.C), Is.True);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.N), Is.False);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.H), Is.False);
+        }
+
+        [Test]
+        public void CCF_TogglesCarry_CopiesOldCintoH()
+        {
+            cpu.Registers.F = Z80Flags.C;
+            LoadAndExecute(0x3F);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.C), Is.False, "Carry toggled off.");
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.H), Is.True, "H = old C.");
+        }
+
+        // ─── DAA ───────────────────────────────────────────────────────────
+
+        [Test]
+        public void DAA_After_BCD_Addition_AdjustsCorrectly()
+        {
+            // 0x15 + 0x27 = 0x3C binary; DAA should produce 0x42 (BCD).
+            cpu.Registers.A = 0x15;
+            cpu.Registers.B = 0x27;
+            LoadAndExecute(0x80); // ADD A,B → 0x3C
+            LoadAndExecute(0x27); // DAA → 0x42
+            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0x42));
+        }
+    }
+}

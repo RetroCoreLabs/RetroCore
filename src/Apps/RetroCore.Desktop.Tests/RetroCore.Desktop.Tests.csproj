@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+       Unit tests for the Avalonia front end's host-side input translation (key map + router).
+       This folder name ends in ".Tests" (not "tests"), so it does NOT inherit the tests-layer
+       Directory.Build.props — the NUnit package references are declared explicitly below, using
+       the centrally-managed versions.
+  -->
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Desktop.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- Reading a captured frame's pixels needs a raw framebuffer pointer. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <IncludeSourceLink>false</IncludeSourceLink>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The [Explicit] PC/AT serial-login tests write Machines/PCAT/Reports/<test>.md. This project
+         does not read the shared tests build props, so the report code is compiled in here. -->
+    <Compile Include="..\..\eng\test-helpers\OsTestReport.cs" Link="Shared\OsTestReport.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <!-- Avalonia.Headless.NUnit 12 asks for NUnit 4.5.1. The rest of Nuget stays on the central
+         3.14 (its [Timeout] uses are not migrated), so the newer one is named here only. -->
+    <PackageReference Include="NUnit" VersionOverride="4.5.1" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <!-- Headless Avalonia: renders the real windows in-process so UI regressions are caught by
+         the suite instead of by looking at the screen. Skia (not headless drawing) so pixels are
+         actually rasterised and a capture is meaningful. -->
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Headless.NUnit" />
+    <PackageReference Include="Avalonia.Skia" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RetroCore.Desktop\RetroCore.Desktop.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\eng\test-helpers\ReleaseCheck.cs" Link="Helpers\ReleaseCheck.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,208 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using RetroCore.Abstractions.Machines;
+
+namespace RetroCore.Machines.BBCMicro
+{
+    // ── BBC Micro family members as unique catalogue machines ──────────────────
+    //
+    // Each member of the family is its own [Machine] entry, following the same
+    // unsealed-base + thin-sealed-subclass pattern ZX Spectrum and CoCo use. The
+    // base class BBCMicroMachine is itself the Model B entry (id "bbcmicro"); the
+    // subclasses below pin the other ids and pass their variant id to the base
+    // constructor, which does all the wiring.
+    //
+    //   bbcmicro          Model B        — fully wired (the base class, 32 KB)
+    //   bbcmicroa         Model A        — fully wired (16 KB, derived from Model B)
+    //   bbcmicrobplus64   Model B+ 64K   — fully wired (shadow + private RAM paging)
+    //   bbcmicrobplus128  Model B+ 128K  — fully wired (+ 4 sideways-RAM banks)
+    //   bbcmaster128      Master 128     — fully wired (CMOS 65C02 + ACCCON + CMOS/RTC)
+    //
+    // Every variant boots its real ROMs: the B+ models the B+ MOS ("Acorn OS 64K"),
+    // the Master MOS 3.20 ("Acorn MOS"). The distinguishing hardware lives in
+    // BbcBPlusMemory (B+ shadow + private + sideways RAM) and BbcMasterMemory +
+    // BbcMasterCmosRtc (Master ACCCON shadow/Hazel paging + HD146818 CMOS/RTC). ROMs +
+    // media folders are shared via the "BBCMicro" folder.
+
+    /// <summary>
+    /// Acorn BBC Micro Model A (1981) — the entry-level machine: 16 KB RAM and no
+    /// user-port VIA. Fully wired (derived from Model B with the smaller RAM).
+    /// </summary>
+    [Machine(
+        CpuClockHz = 2_000_000,
+        Id = "bbcmicroa",
+        DisplayName = "BBC Micro Model A",
+        FolderName = "BBCMicro",
+        WindowTitle = "BBC Micro Model A Emulator",
+        Description = "Acorn BBC Micro Model A (1981). MOS6502 @ 2 MHz, 16 KB RAM, MODE 7 teletext, 16 sideways ROM slots. The cut-down sibling of the Model B.",
+        Family = "MOS6502",
+        Vendor = "Acorn Computers",
+        ScreenWidth = 640, ScreenHeight = 500,
+        XFactor = 1, YFactor = 1,
+        Tags = new[] { "acorn", "bbc", "mos6502", "8-bit", "british", "mode7", "model-a" })]
+    public sealed class BbcModelAMachine : BBCMicroMachine
+    {
+        /// <summary>Constructs a Model A BBC Micro.</summary>
+        public BbcModelAMachine() : base("a") { }
+    }
+
+    /// <summary>
+    /// Acorn BBC Micro Model B+ 64K (1985) — 64 KB with shadow-screen paging.
+    /// </summary>
+    /// <remarks>
+    /// The B+ runs the B+ MOS (<c>bpos.rom</c>) and adds 20 KB of paged RAM over the
+    /// Model B: a 12 KB shadow screen bank (selected by the <c>$FE34</c> shadow bit)
+    /// and 12 KB of private filing-system RAM at <c>$8000-$AFFF</c> (selected by
+    /// ROMSEL bit 7). The paging lives in <see cref="BbcBPlusMemory"/>.
+    /// [MachineRom] is Inherited=false, so the B+ re-declares its own ROM set here
+    /// (B+ MOS instead of OS 1.20); [MediaDirectory] is Inherited=true.
+    /// </remarks>
+    [Machine(
+        CpuClockHz = 2_000_000,
+        Id = "bbcmicrobplus64",
+        DisplayName = "BBC Micro Model B+ 64K",
+        FolderName = "BBCMicro",
+        WindowTitle = "BBC Micro Model B+ 64K Emulator",
+        Description = "Acorn BBC Micro Model B+ 64K (1985) — Model B plus 12 KB of shadow screen RAM and 12 KB of private RAM, paged by the $FE34 shadow control and ROMSEL bit 7. Runs the B+ MOS.",
+        Family = "MOS6502",
+        Vendor = "Acorn Computers",
+        ScreenWidth = 640, ScreenHeight = 500,
+        XFactor = 1, YFactor = 1,
+        Tags = new[] { "acorn", "bbc", "mos6502", "8-bit", "british", "mode7", "model-b-plus" })]
+    [MachineRom("os", Required = true,
+        Description = "BBC Micro B+ MOS ROM (16 KB) — the Model B+ operating system (OS 2.x).",
+        Files = new[] { "bpos.rom", "B+MOS.rom", "bplus_mos.rom", "BPOS.ROM" },
+        Sizes = new[] { 0x4000 })]
+    [MachineRom("basic", Required = true,
+        Description = "BBC BASIC ROM (16 KB) — BASIC II. Loaded into the highest-priority language slot.",
+        Files = new[] { "basic2.rom", "BASIC2.ROM", "basic.rom", "Basic2.rom" },
+        Sizes = new[] { 0x4000 })]
+    [MachineRom("dfs", Required = false,
+        Description = "Acorn 1770 DFS ROM (16 KB) — the B+ uses WDFS / DFS 2.26 for the WD1770 disc interface.",
+        Files = new[] { "dfs226_bplus.rom", "wdfs_1770_dfs.rom", "wdfs.rom", "dfs.rom", "DFS.ROM" },
+        Sizes = new[] { 0x4000 })]
+    [MachineRom("adfs", Required = false,
+        Description = "Acorn ADFS ROM (16 KB) — Advanced Disc Filing System (ADFS 1.30 on the B+).",
+        Files = new[] { "adfs130_bplus.rom", "adfs.rom", "ADFS.ROM" },
+        Sizes = new[] { 0x4000 })]
+    public sealed class BbcModelBPlus64Machine : BBCMicroMachine
+    {
+        /// <summary>Constructs a Model B+ 64K BBC Micro.</summary>
+        public BbcModelBPlus64Machine() : base("b+64") { }
+    }
+
+    /// <summary>
+    /// Acorn BBC Micro Model B+ 128K (1985) — the B+ 64K plus 64 KB of sideways RAM.
+    /// </summary>
+    /// <remarks>
+    /// Everything the B+ 64K has (shadow + private RAM paging via
+    /// <see cref="BbcBPlusMemory"/>) plus four writable 16 KB sideways-RAM banks at
+    /// sockets 0, 1, 12, 13 (MAME <c>bbcbp128</c>), selectable through ROMSEL and
+    /// loadable with <c>*SRLOAD</c>. Shares the B+ MOS ROM set.
+    /// </remarks>
+    [Machine(
+        CpuClockHz = 2_000_000,
+        Id = "bbcmicrobplus128",
+        DisplayName = "BBC Micro Model B+ 128K",
+        FolderName = "BBCMicro",
+        WindowTitle = "BBC Micro Model B+ 128K Emulator",
+        Description = "Acorn BBC Micro Model B+ 128K (1985) — the B+ 64K plus four writable 16 KB sideways-RAM banks (sockets 0, 1, 12, 13), selectable via ROMSEL and loadable with *SRLOAD. Runs the B+ MOS.",
+        Family = "MOS6502",
+        Vendor = "Acorn Computers",
+        ScreenWidth = 640, ScreenHeight = 500,
+        XFactor = 1, YFactor = 1,
+        Tags = new[] { "acorn", "bbc", "mos6502", "8-bit", "british", "mode7", "model-b-plus", "sideways-ram" })]
+    [MachineRom("os", Required = true,
+        Description = "BBC Micro B+ MOS ROM (16 KB) — the Model B+ operating system (OS 2.x).",
+        Files = new[] { "bpos.rom", "B+MOS.rom", "bplus_mos.rom", "BPOS.ROM" },
+        Sizes = new[] { 0x4000 })]
+    [MachineRom("basic", Required = true,
+        Description = "BBC BASIC ROM (16 KB) — BASIC II. Loaded into the highest-priority language slot.",
+        Files = new[] { "basic2.rom", "BASIC2.ROM", "basic.rom", "Basic2.rom" },
+        Sizes = new[] { 0x4000 })]
+    [MachineRom("dfs", Required = false,
+        Description = "Acorn 1770 DFS ROM (16 KB) — the B+ uses WDFS / DFS 2.26 for the WD1770 disc interface.",
+        Files = new[] { "dfs226_bplus.rom", "wdfs_1770_dfs.rom", "wdfs.rom", "dfs.rom", "DFS.ROM" },
+        Sizes = new[] { 0x4000 })]
+    [MachineRom("adfs", Required = false,
+        Description = "Acorn ADFS ROM (16 KB) — Advanced Disc Filing System (ADFS 1.30 on the B+).",
+        Files = new[] { "adfs130_bplus.rom", "adfs.rom", "ADFS.ROM" },
+        Sizes = new[] { 0x4000 })]
+    public sealed class BbcModelBPlus128Machine : BBCMicroMachine
+    {
+        /// <summary>Constructs a Model B+ 128K BBC Micro.</summary>
+        public BbcModelBPlus128Machine() : base("b+128") { }
+    }
+
+    /// <summary>
+    /// Acorn BBC Master 128 (1986) — 65C02, 128 KB, MOS 3.20, ACCCON paging, integral
+    /// ADFS + Terminal/Edit/View ROMs, battery-backed CMOS RAM + real-time clock.
+    /// </summary>
+    /// <remarks>
+    /// Boots the real MOS 3.20 to the "Acorn MOS" MODE 7 banner. Uses the CMOS 65C02,
+    /// the integral ROM set at the Acorn bank layout (Terminal 15 / View 14 / ADFS 13 /
+    /// BASIC IV 12 / Edit 11 / ViewSheet 10 / DFS 9 / ANFS 8, sideways RAM 4-7), the
+    /// Master memory map (<see cref="BbcMasterMemory"/>: ACCCON shadow + Hazel
+    /// filing-system RAM + ANDY private RAM), and the HD146818 CMOS/RTC
+    /// (<see cref="BbcMasterCmosRtc"/>) bit-banged through the system VIA for the
+    /// *CONFIGURE defaults.
+    /// </remarks>
+    [Machine(
+        CpuClockHz = 2_000_000,
+        Id = "bbcmaster128",
+        DisplayName = "BBC Master 128",
+        FolderName = "BBCMicro",
+        WindowTitle = "BBC Master 128 Emulator",
+        Description = "Acorn BBC Master 128 (1986) — 65C02 @ 2 MHz, 128 KB, MOS 3.20, ACCCON shadow + Hazel paging, integral ADFS + View/Edit/Terminal ROMs, battery-backed CMOS RAM + RTC. Boots MOS 3.20 + BASIC IV to the 'Acorn MOS' banner.",
+        Family = "MOS6502",
+        Vendor = "Acorn Computers",
+        ScreenWidth = 640, ScreenHeight = 500,
+        XFactor = 1, YFactor = 1,
+        Tags = new[] { "acorn", "bbc", "master", "mos65c02", "8-bit", "british", "mode7", "128k" })]
+    [MachineRom("os", Required = true,
+        Description = "BBC Master 128 MOS ROM (16 KB) — MOS 3.20.",
+        Files = new[] { "mos320_master.rom", "mos320.rom", "MOS.rom", "mos.rom" },
+        Sizes = new[] { 0x4000 })]
+    [MachineRom("basic", Required = true,
+        Description = "BBC BASIC IV ROM (16 KB) — the Master's integral language.",
+        Files = new[] { "basic4_master.rom", "basic4.rom", "BASIC4.rom" },
+        Sizes = new[] { 0x4000 })]
+    [MachineRom("dfs", Required = false,
+        Description = "Acorn 1770 DFS ROM (16 KB) — the Master's integral DFS (accesses the 1770 at $FE24/$FE28).",
+        Files = new[] { "dfs_master.rom", "DFS.rom" },
+        Sizes = new[] { 0x4000 })]
+    [MachineRom("adfs", Required = false,
+        Description = "Acorn ADFS ROM (16 KB) — the Master's integral Advanced Disc Filing System.",
+        Files = new[] { "adfs_master.rom", "ADFS.rom" },
+        Sizes = new[] { 0x4000 })]
+    [MachineRom("terminal", Required = false,
+        Description = "Acorn Terminal ROM (16 KB) — the Master's integral serial-terminal emulator (sideways bank 15).",
+        Files = new[] { "terminal_master.rom", "Terminal.rom" },
+        Sizes = new[] { 0x4000 })]
+    [MachineRom("view", Required = false,
+        Description = "Acornsoft View ROM (16 KB) — the Master's integral word processor (sideways bank 14).",
+        Files = new[] { "view_master.rom", "View.rom" },
+        Sizes = new[] { 0x4000 })]
+    [MachineRom("edit", Required = false,
+        Description = "Acornsoft Edit ROM (16 KB) — the Master's integral text editor (sideways bank 11).",
+        Files = new[] { "edit_master.rom", "Edit.rom" },
+        Sizes = new[] { 0x4000 })]
+    [MachineRom("viewsheet", Required = false,
+        Description = "Acornsoft ViewSheet ROM (16 KB) — the Master's integral spreadsheet (sideways bank 10).",
+        Files = new[] { "viewsheet_master.rom", "ViewSheet.rom" },
+        Sizes = new[] { 0x4000 })]
+    [MachineRom("anfs", Required = false,
+        Description = "Acorn ANFS ROM (16 KB) — the Master's Advanced Network Filing System (sideways bank 8).",
+        Files = new[] { "anfs425_master.rom", "anfs421.rom", "ANFS.rom" },
+        Sizes = new[] { 0x4000 })]
+    public sealed class BbcMaster128Machine : BBCMicroMachine
+    {
+        /// <summary>Constructs a Master 128 BBC Micro (best-effort until the Master hardware lands).</summary>
+        public BbcMaster128Machine() : base("master") { }
+    }
+}

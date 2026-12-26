@@ -1,0 +1,76 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="RetroCore.Desktop.IecDevicesWindow"
+        Width="760" Height="520"
+        Title="IEC Devices">
+
+    <!--
+         Populates a Commodore machine's IEC serial bus: a device kind per bus address, disk / folder
+         mounting into a drive, and the IEC transport (fast KERNAL trap vs authentic bit-level bus).
+         Colours come from the Fluent theme (DynamicResource), so the window follows the app theme
+         variant (Dark / Light / Amber) instead of hardcoding a palette. The device rows are an
+         ItemsControl bound to a row-model list rebuilt on every change; the code-behind wires the
+         attach / detach / mount / eject / transport handlers and the file/folder pickers.
+    -->
+    <DockPanel Margin="16">
+
+        <!-- Header + transport + add-device (top). -->
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="IEC serial bus" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="Choose a device per bus address, then mount a disk or a host folder into a drive."
+                       Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,2,0,8" />
+
+            <!-- Transport selector. Visibility + contents are set in code-behind (combo vs fixed label). -->
+            <StackPanel Name="TransportRow" Orientation="Horizontal" Spacing="8" Margin="0,2,0,8" IsVisible="False">
+                <TextBlock Text="Transport:" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                <ComboBox Name="TransportBox" MinWidth="300" VerticalAlignment="Center" />
+                <TextBlock Name="TransportFixed" VerticalAlignment="Center" IsVisible="False"
+                           Foreground="{DynamicResource SecondaryTextBrush}" />
+            </StackPanel>
+
+            <!-- Add a device. -->
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,8">
+                <!-- The kind comes first: it decides which addresses the address dropdown offers. -->
+                <TextBlock Text="Add — kind:" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                <ComboBox Name="KindBox" MinWidth="300" VerticalAlignment="Center" />
+                <TextBlock Text="address:" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                <ComboBox Name="DeviceInput" MinWidth="72" VerticalAlignment="Center" />
+                <Button Name="AttachButton" Content="Attach" />
+            </StackPanel>
+
+            <Separator Margin="0,0,0,6" />
+        </StackPanel>
+
+        <!-- Status (bottom). -->
+        <TextBlock Name="Status" DockPanel.Dock="Bottom" Margin="0,8,0,0" TextWrapping="Wrap"
+                   Foreground="{DynamicResource SecondaryTextBrush}" />
+
+        <!-- Devices on the bus. -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ItemsControl Name="DeviceList">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid ColumnDefinitions="64,*,Auto" Margin="0,3">
+                            <TextBlock Grid.Column="0" Text="{Binding Address}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                <TextBlock Text="{Binding KindName}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding MediaText}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource SecondaryTextBrush}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <!-- Drives: one direct Mount button. A directory-floppy picks a folder,
+                                     a 1541/1571/1581 picks a disk image — decided by the device kind, no menu.
+                                     Eject only when media is present. -->
+                                <Button Content="{Binding MountLabel}" Click="OnMountClicked" IsVisible="{Binding IsDrive}" />
+                                <Button Content="Eject" Click="OnEjectClicked" IsVisible="{Binding IsMounted}" />
+                                <Button Content="Detach" Click="OnDetachClicked" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
+    </DockPanel>
+
+</Window>

@@ -1,0 +1,389 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System.IO;
+using RetroCore.Abstractions.Input;
+using RetroCore.Machines.Base;
+using RetroCore.Machines.C64;
+using RetroCore.Machines.C64.Keyboard;
+using NUnit.Framework;
+
+namespace RetroCore.Machines.C64.Tests
+{
+    /// <summary>
+    /// Verifies the C64 keyboard matrix decodes to the same key indices the
+    /// KERNAL's SCNKEY routine expects (decodeIndex = column*8 + row), catching
+    /// any row/column transposition, and that a key typed through the matrix
+    /// reaches the booted KERNAL as the correct PETSCII character.
+    /// </summary>
+    [TestFixture]
+    public class C64KeyboardTests
+    {
+        // Expected KERNAL keyboard-decode index (column*8 + row) for a spread of
+        // keys across the whole matrix. These are the canonical C64 positions.
+        private static readonly (HostKey Key, int Index)[] ExpectedIndices =
+        {
+            (HostKey.Back, 0),       // INST/DEL
+            (HostKey.Return, 1),
+            (HostKey.Right, 2),      // CRSR right
+            (HostKey.F1, 4),
+            (HostKey.D3, 8),
+            (HostKey.W, 9),
+            (HostKey.A, 10),
+            (HostKey.Z, 12),
+            (HostKey.LeftShift, 15),
+            (HostKey.D5, 16),
+            (HostKey.X, 23),
+            (HostKey.M, 36),
+            (HostKey.OemComma, 47),  // ,
+            (HostKey.Home, 51),
+            (HostKey.RightShift, 52),
+            (HostKey.D1, 56),
+            (HostKey.Space, 60),
+            (HostKey.Q, 62),
+            (HostKey.Escape, 63),    // RUN/STOP
+        };
+
+        // Drive the matrix exactly like SCNKEY: strobe one column low at a time
+        // and read the row sense byte. Returns the single decode index whose bit
+        // reads low while <paramref name="key"/> is held, or -1 if none.
+        private static int ScanForPressedIndex(C64KeyboardMatrix kb)
+        {
+            int found = -1;
+            for (int col = 0; col < 8; col++)
+            {
+                kb.SetKeyboardColumn((byte)~(1 << col));  // only this column strobed (bit low)
+                byte rows = kb.ReadKeyboardRow();         // pressed key → its row bit reads 0
+                for (int row = 0; row < 8; row++)
+                {
+                    if ((rows & (1 << row)) == 0)
+                    {
+                        found = col * 8 + row;
+                    }
+                }
+            }
+            return found;
+        }
+
+        /// <summary>
+        /// A momentary press — KeyDown then KeyUp with no scan in between, the way
+        /// an on-screen-keyboard click delivers it — is still held for exactly one
+        /// scan so the guest's keyboard poll registers it (RETURN, cursor and
+        /// function keys went missing before this).
+        /// </summary>
+        [Test]
+        public void MomentaryPress_SurvivesOneScan()
+        {
+            C64KeyboardMatrix kb = new C64KeyboardMatrix();
+
+            kb.KeyDown(HostKey.Return);
+            kb.KeyUp(HostKey.Return);     // released before any scan ran
+
+            // RETURN is matrix index 1 (column 0, row 1).
+            Assert.That(ScanForPressedIndex(kb), Is.EqualTo(1), "held for the first scan");
+            Assert.That(ScanForPressedIndex(kb), Is.EqualTo(-1), "released after one scan");
+        }
+
+        /// <summary>Tab is the Commodore (C=) key — pressing it holds the C= matrix cell.</summary>
+        [Test]
+        public void Tab_IsCommodoreKey()
+        {
+            C64Machine c64 = new C64Machine();
+            ((IInputMachine)c64).KeyDown(HostKey.Tab);
+            Assert.That(c64.Keyboard.IsPressed(HostKey.Tab), Is.True, "Tab holds the C= cell");
+
+            ((IInputMachine)c64).KeyUp(HostKey.Tab);
+            // The momentary hold defers the release until a scan observes the cell.
+            ScanForPressedIndex(c64.Keyboard);
+            ScanForPressedIndex(c64.Keyboard);
+            Assert.That(c64.Keyboard.IsPressed(HostKey.Tab), Is.False, "released after a scan");
+        }
+
+        /// <summary>Every probed key decodes to its canonical KERNAL matrix index.</summary>
+        [Test]
+        public void Matrix_DecodeIndices_MatchKernalTable()
+        {
+            C64KeyboardMatrix kb = new C64KeyboardMatrix();
+
+            for (int i = 0; i < ExpectedIndices.Length; i++)
+            {
+                HostKey key = ExpectedIndices[i].Key;
+                int expected = ExpectedIndices[i].Index;
+
+                kb.KeyDown(key);
+                int actual = ScanForPressedIndex(kb);
+                kb.KeyUp(key);
+
+                Assert.That(actual, Is.EqualTo(expected),
+                    $"{key} should decode to matrix index {expected} (col {expected / 8}, row {expected % 8})");
+            }
+        }
+
+        // Find a rendered key by its centre-legend label text.
+        private static RetroCore.Abstractions.Input.KeyDefinition? FindKey(
+            RetroCore.Abstractions.Input.KeyboardLayout layout, string label)
+        {
+            for (int s = 0; s < layout.Sections.Count; s++)
+            {
+                var keys = layout.Sections[s].Keys;
+                for (int k = 0; k < keys.Count; k++)
+                {
+                    var legends = keys[k].Legends;
+                    for (int l = 0; l < legends.Count; l++)
+                    {
+                        if (legends[l].Text == label) return keys[k];
+                    }
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// The virtual keyboard renders in PHYSICAL key order (QWERTY), not the
+        /// scrambled electrical-matrix order — so the on-screen keyboard reads like
+        /// a real C64.
+        /// </summary>
+        [Test]
+        public void VirtualKeyboard_RendersPhysicalQwertyLayout()
+        {
+            C64Machine c64 = new C64Machine();
+            var layout = ((IVirtualKeyboardMachine)c64).GetKeyboardLayout();
+
+            // The QWERTY row reads left to right on one visual row.
+            string[] topRow = { "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P" };
+            double row = -1;
+            double prevCol = -1;
+            for (int i = 0; i < topRow.Length; i++)
+            {
+                var key = FindKey(layout, topRow[i]);
+                Assert.That(key, Is.Not.Null, $"'{topRow[i]}' should be on the virtual keyboard");
+                if (i == 0) row = key!.Row;
+                Assert.That(key!.Row, Is.EqualTo(row), $"'{topRow[i]}' should be on the QWERTY row");
+                Assert.That(key.Column, Is.GreaterThan(prevCol), $"'{topRow[i]}' should sit right of the previous key");
+                prevCol = key.Column;
+            }
+
+            // Rows stack top to bottom: number row above QWERTY above ASDF above ZXCV.
+            double qRow = FindKey(layout, "Q")!.Row;
+            double aRow = FindKey(layout, "A")!.Row;
+            double zRow = FindKey(layout, "Z")!.Row;
+            double oneRow = FindKey(layout, "1")!.Row;
+            Assert.That(oneRow, Is.LessThan(qRow), "number row above QWERTY");
+            Assert.That(qRow, Is.LessThan(aRow), "QWERTY above ASDF");
+            Assert.That(aRow, Is.LessThan(zRow), "ASDF above ZXCV");
+        }
+
+        /// <summary>
+        /// The virtual keyboard carries the C64-specific keys: RESTORE, RUN/STOP,
+        /// SHIFT LOCK, the F2/F4/F6/F8 sub-labels, and a wide space bar.
+        /// </summary>
+        [Test]
+        public void VirtualKeyboard_HasC64SpecificKeys()
+        {
+            C64Machine c64 = new C64Machine();
+            var layout = ((IVirtualKeyboardMachine)c64).GetKeyboardLayout();
+
+            Assert.That(FindKey(layout, "RESTORE"), Is.Not.Null, "RESTORE key present");
+            Assert.That(FindKey(layout, "RUN\nSTOP"), Is.Not.Null, "RUN/STOP key present");
+            Assert.That(FindKey(layout, "SHIFT\nLOCK"), Is.Not.Null, "SHIFT LOCK key present");
+            Assert.That(FindKey(layout, "F2"), Is.Not.Null, "F2 sub-label present");
+            Assert.That(FindKey(layout, "F8"), Is.Not.Null, "F8 sub-label present");
+
+            var space = FindKey(layout, "SPACE");
+            Assert.That(space, Is.Not.Null, "space bar present");
+            Assert.That(space!.Width, Is.GreaterThan(4.0), "space bar spans the main block");
+        }
+
+        /// <summary>
+        /// Letter keys carry the two PETSCII front graphics (Commodore + Shift) taken
+        /// from the character ROM, drawn as 8x8 glyph legends.
+        /// </summary>
+        [Test]
+        public void VirtualKeyboard_LetterKeysCarryCharRomGraphics()
+        {
+            // Fake 4 KB chargen with recognizable glyphs at A's shift ($41) and
+            // Commodore ($61) screen codes.
+            byte[] chargen = new byte[4096];
+            for (int i = 0; i < 8; i++)
+            {
+                chargen[0x41 * 8 + i] = 0xFF;
+                chargen[0x61 * 8 + i] = 0xAA;
+            }
+            C64Machine c64 = new C64Machine(null, null, chargen);
+            var layout = ((IVirtualKeyboardMachine)c64).GetKeyboardLayout();
+
+            var a = FindKey(layout, "A");
+            Assert.That(a, Is.Not.Null, "A key present");
+
+            int glyphLegends = 0;
+            for (int i = 0; i < a!.Legends.Count; i++)
+            {
+                if (a.Legends[i].Glyph != null) glyphLegends++;
+            }
+            Assert.That(glyphLegends, Is.EqualTo(2), "A key shows its Commodore + Shift graphics");
+        }
+
+        // Absolute left edge of a key (section origin + key column), or NaN if absent.
+        private static double AbsColumn(RetroCore.Abstractions.Input.KeyboardLayout layout, string label)
+        {
+            for (int s = 0; s < layout.Sections.Count; s++)
+            {
+                var sec = layout.Sections[s];
+                for (int k = 0; k < sec.Keys.Count; k++)
+                {
+                    var legends = sec.Keys[k].Legends;
+                    for (int l = 0; l < legends.Count; l++)
+                    {
+                        if (legends[l].Text == label) return sec.OriginColumn + sec.Keys[k].Column;
+                    }
+                }
+            }
+            return double.NaN;
+        }
+
+        private static double AbsRow(RetroCore.Abstractions.Input.KeyboardLayout layout, string label)
+        {
+            for (int s = 0; s < layout.Sections.Count; s++)
+            {
+                var sec = layout.Sections[s];
+                for (int k = 0; k < sec.Keys.Count; k++)
+                {
+                    var legends = sec.Keys[k].Legends;
+                    for (int l = 0; l < legends.Count; l++)
+                    {
+                        if (legends[l].Text == label) return sec.OriginRow + sec.Keys[k].Row;
+                    }
+                }
+            }
+            return double.NaN;
+        }
+
+        /// <summary>
+        /// The four function keys form a vertically-stacked column on the far right,
+        /// all at the same x and to the right of the main typewriter block.
+        /// </summary>
+        [Test]
+        public void VirtualKeyboard_FunctionKeysAreARightAlignedColumn()
+        {
+            C64Machine c64 = new C64Machine();
+            var layout = ((IVirtualKeyboardMachine)c64).GetKeyboardLayout();
+
+            double f1 = AbsColumn(layout, "F1");
+            double f3 = AbsColumn(layout, "F3");
+            double f5 = AbsColumn(layout, "F5");
+            double f7 = AbsColumn(layout, "F7");
+            Assert.That(f1, Is.Not.NaN, "F1 should be present");
+            Assert.That(f3, Is.EqualTo(f1), "F3 aligned under F1");
+            Assert.That(f5, Is.EqualTo(f1), "F5 aligned under F1");
+            Assert.That(f7, Is.EqualTo(f1), "F7 aligned under F1");
+
+            // Stacked top to bottom and right of the main block (Q is in the QWERTY row).
+            Assert.That(AbsRow(layout, "F1"), Is.LessThan(AbsRow(layout, "F7")), "F1 above F7");
+            Assert.That(f1, Is.GreaterThan(AbsColumn(layout, "Q")), "function column is right of the main block");
+        }
+
+        private static string? FindRomDir()
+        {
+            string dir = TestContext.CurrentContext.TestDirectory;
+            for (int i = 0; i < 12 && dir != null; i++)
+            {
+                string candidate = Path.Combine(dir, "Emulated.Machines", "ROMS", "C64");
+                if (File.Exists(Path.Combine(candidate, "c64-kernal.rom")))
+                {
+                    return candidate;
+                }
+                dir = Path.GetDirectoryName(dir)!;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Diagnostic: after boot, select a column on CIA1 Port A through the bus
+        /// and read CIA1 Port B — a held key's row bit must read low. Proves the
+        /// CIA1 ⇄ matrix wiring works at the bus level (independent of KERNAL timing).
+        /// </summary>
+        [Test]
+        public void Cia1_BusLevel_KeyboardScan_SeesHeldKey()
+        {
+            string? romDir = FindRomDir();
+            if (romDir == null)
+            {
+                Assert.Ignore("C64 ROMs not found — bus-scan test skipped.");
+                return;
+            }
+            byte[] basic = File.ReadAllBytes(Path.Combine(romDir, "c64-basic.rom"));
+            byte[] kernal = File.ReadAllBytes(Path.Combine(romDir, "c64-kernal.rom"));
+            byte[] chargen = File.ReadAllBytes(Path.Combine(romDir, "c64-chargen.rom"));
+            C64Machine c64 = new C64Machine(basic, kernal, chargen);
+            for (int i = 0; i < 30; i++) c64.Run(100_000);
+
+            // 'A' is at column 1, row 2. Hold it, select column 1 ($DC00 = ~bit1),
+            // read $DC01 — bit 2 must be low.
+            c64.Keyboard.KeyDown(HostKey.A);
+            c64.Poke(0xDC00, unchecked((byte)~(1 << 1)));
+            byte portB = c64.Peek(0xDC01);
+            c64.Keyboard.KeyUp(HostKey.A);
+
+            byte ddrA = c64.Peek(0xDC02);
+            byte ddrB = c64.Peek(0xDC03);
+            Assert.That((portB & (1 << 2)), Is.EqualTo(0),
+                $"CIA1 PB2 should read low for 'A' (DDRA=${ddrA:X2} DDRB=${ddrB:X2} PB=${portB:X2})");
+        }
+
+        /// <summary>
+        /// End-to-end: after the KERNAL boots to READY, characters typed through
+        /// the matrix are echoed onto the screen as the correct screen codes —
+        /// proving the matrix wiring + CIA1 scan path deliver real keystrokes.
+        /// </summary>
+        [Test]
+        public void TypedText_EchoesToScreen_ThroughBootedKernal()
+        {
+            string? romDir = FindRomDir();
+            if (romDir == null)
+            {
+                Assert.Ignore("C64 ROMs not found in the repository ROM library — type test skipped.");
+                return;
+            }
+
+            byte[] basic = File.ReadAllBytes(Path.Combine(romDir, "c64-basic.rom"));
+            byte[] kernal = File.ReadAllBytes(Path.Combine(romDir, "c64-kernal.rom"));
+            byte[] chargen = File.ReadAllBytes(Path.Combine(romDir, "c64-chargen.rom"));
+            C64Machine c64 = new C64Machine(basic, kernal, chargen);
+
+            // Boot to READY.
+            for (int i = 0; i < 30; i++) c64.Run(100_000);
+
+            // Type "PRINT" the same way the host does — one queued char at a time.
+            ((IMatrixKeyboardMachine)c64).QueueChar('P');
+            ((IMatrixKeyboardMachine)c64).QueueChar('R');
+            ((IMatrixKeyboardMachine)c64).QueueChar('I');
+            ((IMatrixKeyboardMachine)c64).QueueChar('N');
+            ((IMatrixKeyboardMachine)c64).QueueChar('T');
+
+            // Pump until the matrix queue has played every key into the KERNAL's
+            // 60 Hz scan, then a little more so the screen editor echoes them.
+            for (int i = 0; i < 200 && c64.Keyboard.QueuedCount > 0; i++) c64.Run(8_000);
+            for (int i = 0; i < 20; i++) c64.Run(20_000);
+
+            // Screen codes for P R I N T = $10 $12 $09 $0E $14.
+            byte[] print = { 0x10, 0x12, 0x09, 0x0E, 0x14 };
+            bool found = false;
+            for (int baseAddr = 0x0400; baseAddr <= 0x0400 + 1000 - print.Length && !found; baseAddr++)
+            {
+                bool match = true;
+                for (int j = 0; j < print.Length; j++)
+                {
+                    if (c64.Peek((uint)(baseAddr + j)) != print[j]) { match = false; break; }
+                }
+                found = match;
+            }
+
+            Assert.That(found, Is.True,
+                $"typed PRINT should appear on the C64 screen (keyboard buffer count $C6=${c64.Peek(0x00C6):X2})");
+        }
+    }
+}

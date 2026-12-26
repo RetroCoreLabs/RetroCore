@@ -1,0 +1,16 @@
+<Project>
+  <!-- Puts the ROM helper for tests (eng/test-helpers/TestRoms.cs) into every test project that
+       can look a machine's ROMs up: one that uses NUnit and RetroCore.Machines.Base. Decided from
+       the references MSBuild has resolved, so a project gets it whether its folder is named tests
+       or not and whether the reference is its own or comes through another package. The helper
+       fails a test with one standard text when a ROM it needs is not in the user's data folder. -->
+  <Target Name="AddTestRoms" AfterTargets="ResolveAssemblyReferences" Condition="'$(IsTestProject)' == 'true'">
+    <ItemGroup>
+      <_TestRomsMachinesBaseReference Include="@(ReferencePath)" Condition="'%(Filename)' == 'RetroCore.Machines.Base'" />
+      <_TestRomsNUnitReference Include="@(ReferencePath)" Condition="'%(Filename)' == 'nunit.framework'" />
+    </ItemGroup>
+    <ItemGroup Condition="'@(_TestRomsMachinesBaseReference)' != '' and '@(_TestRomsNUnitReference)' != ''">
+      <Compile Include="$(MSBuildThisFileDirectory)..\test-helpers\TestRoms.cs" Link="Shared\TestRoms.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

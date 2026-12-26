@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Debugger.Abstractions</PackageId>
+    <RootNamespace>RetroCore.Debugger.Abstractions</RootNamespace>
+    <Description>Debugger-facing contracts for the RetroCoreLabs Emulation ecosystem — memory-hook protocol, watchpoint protocol, call-stack tracker interface, InstructionMetadataAttribute, DebuggerStopReason. Zero concrete debugger code; the JSON-RPC DAP implementation lives in RetroCore.Debugger.Dap (future).</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;debugger;dap;abstractions;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Debugger.Abstractions</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

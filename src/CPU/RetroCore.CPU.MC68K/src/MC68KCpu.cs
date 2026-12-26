@@ -1,0 +1,696 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs
+
+using System.Runtime.CompilerServices;
+using RetroCore.Abstractions;
+using RetroCore.Abstractions.Cpu;
+using RetroCore.Abstractions.Memory;
+using RetroCore.CPU.Base;
+using RetroCore.Debugger.Abstractions;
+
+namespace RetroCore.CPU.MC68K
+{
+    /// <summary>
+    /// Motorola 68000 series CPU emulator.
+    /// Wraps CpuState and provides the execution loop, reset, and dispatch.
+    /// </summary>
+    /// <remarks>
+    /// Inherits <see cref="CpuBase"/> so MC68K can be hosted by
+    /// <c>RetroCore.Machines.Base.MachineBase</c>-derived machines.
+    /// MC68K's interrupt model is internal (PendingInterruptLevel + PendingInterruptVector
+    /// on <see cref="CpuState"/>), so the inherited <see cref="CpuBase.RaiseInterrupt"/>
+    /// and <see cref="CpuBase.ClearInterrupt"/> are bridged to those fields rather than
+    /// to the <c>CpuRegisters</c>-based default.
+    /// </remarks>
+    [CpuDescription(
+        endian: "BigEndian",
+        addressBits: 32,
+        numericPresentation: "Hex",
+        callStackConvention: "StackBased",
+        stackRegister: "A7")]
+    public class MC68KCpu : CpuBase
+    {
+        private CpuState _state;
+        private readonly CpuLevel _level;
+        private readonly OpHandler[] _dispatchTable;
+        private MC68KDisassembler? _disassembler;
+        private readonly MC68KRegisters _regs;
+
+        /// <summary>
+        /// True when this build of the core counts cycles per instruction (the CYCLE_ACCURATE
+        /// build), so <see cref="ExecuteOne"/> returns each instruction's real cycle count. False
+        /// in the fast build, where every instruction returns 1 and a machine that paces devices
+        /// from that value must treat one return as one average instruction, not one cycle.
+        /// </summary>
+#if CYCLE_ACCURATE
+        public static readonly bool CountsCycles = true;
+#else
+        public static readonly bool CountsCycles = false;
+#endif
+
+        /// <summary>
+        /// Direct access to CPU state for debugging and testing.
+        /// </summary>
+        public ref CpuState State => ref _state;
+
+        /// <summary>
+        /// Strongly-typed access to the <see cref="MC68KRegisters"/> surface — same instance
+        /// as <see cref="CpuBase.CpuRegisters"/> but already cast to the concrete type so callers
+        /// don't need a cast. Reflection-only metadata surface; instruction handlers still
+        /// access the hot path via <see cref="State"/> or the <c>ref CpuState</c> parameter.
+        /// </summary>
+        public MC68KRegisters Registers => _regs;
+
+        /// <summary>
+        /// The CPU level this instance was initialized with.
+        /// </summary>
+        public CpuLevel Level => _level;
+
+        /// <summary>
+        /// Fired once per exception entry -- group 0 bus / address errors,
+        /// group 1 traps, autovectored and vectored interrupts, TRAP #n.
+        /// Invoked after the new handler PC has been loaded from the vector
+        /// table, before the first handler instruction is dispatched.
+        /// </summary>
+        /// <remarks>
+        /// Subscribers MUST be pure observers (no <see cref="CpuState"/>
+        /// mutation, no nested CPU stepping). Off when no subscriber is
+        /// attached -- the exception-entry hot path skips invocation via a
+        /// single null-check on the underlying delegate field.
+        ///
+        /// Typical uses: unit-test assertions ("the first exception after
+        /// VBR move had vector 3 and handler PC 0xFFFFFFFF"), boot-diagnostic
+        /// tracing, and debugger surfaces.
+        /// </remarks>
+        public event Mc68KExceptionEnteredHandler ExceptionEntered
+        {
+            add { _state.ExceptionEntered += value; }
+            remove { _state.ExceptionEntered -= value; }
+        }
+
+        /// <summary>
+        /// Create a new MC68K CPU emulator.
+        /// </summary>
+        /// <param name="bus">System bus for memory access.</param>
+        /// <param name="level">CPU level (68000, 68010, etc.).</param>
+        public MC68KCpu(ISystemBus bus, CpuLevel level = CpuLevel.M68000)
+            : base(bus)
+        {
+            // Endian flows automatically from [CpuDescription] in CpuBase ctor.
+            _level = level;
+            _state = default;
+            _state.Bus = bus;
+            _state.Owner = this;
+
+            // Set address mask and feature flags based on CPU level
+            _state.AddressMask = level >= CpuLevel.M68020 ? 0xFFFFFFFF : 0x00FFFFFF;
+            _state.Is060 = level >= CpuLevel.M68060 ? 1 : 0;
+            _state.Is040Plus = level >= CpuLevel.M68040 ? 1 : 0;
+            _state.Is020Plus = level >= CpuLevel.M68020 ? 1 : 0;
+            _state.Is010Plus = level >= CpuLevel.M68010 ? 1 : 0;
+            _state.CpuLevel = level;
+            // FPU: 68040/68060 have integrated FPU (always enabled).
+            // For 68020/030, host must attach external 68881/68882 via MC68881.AttachTo().
+            if (level >= CpuLevel.M68040)
+            {
+                _state.Fpu.FpuEnabled = 1;
+                _state.Fpu.FpuType = (int)FpuType.Integrated68040;
+                if (level >= CpuLevel.M68060)
+                {
+                    _state.Fpu.FsaveVersionByte = 0x60;
+                    _state.Fpu.FsaveIdleFrameSize = 0x00;
+                }
+                else
+                {
+                    _state.Fpu.FsaveVersionByte = 0x41;
+                    _state.Fpu.FsaveIdleFrameSize = 0x00;
+                }
+            }
+
+            // 68060: PCR defaults to 0 (superscalar enabled, FPU enabled, branch buffer off)
+            if (level >= CpuLevel.M68060)
+            {
+                _state.PCR = 0;
+            }
+
+            // Build the dispatch table for this CPU level (runtime reflection)
+            _dispatchTable = DispatchTableBuilder.BuildTable(level);
+
+            // Default to supervisor mode
+            _state.SupervisorFlag = 1;
+
+            // Wire the reflection-only register surface for the debugger UI.
+            _regs = new MC68KRegisters(this);
+            CpuRegisters = _regs;
+            AddressMask = _state.AddressMask;
+
+            // Disassembler instance for the DAP `disassemble` request; the
+            // DapDebugSession reads it via CpuBase.DebuggerDisassembler. Bound to THIS cpu
+            // (not the raw bus) so it reads instruction words through the active address
+            // translator — disassembly on an MMU/space machine (e.g. the Atari ST, whose
+            // RAM/ROM lives in a physical space) sees the CPU's logical view instead of an
+            // empty flat bus that would decode to 0xFFFF (ILLEGAL).
+            _disassembler = new MC68KDisassembler(this, level);
+        }
+
+        /// <summary>The 68K instance the DAP debugger surface routes <c>disassemble</c> requests through.</summary>
+        public override CPU.Base.DisassemblerBase? DebuggerDisassembler => _disassembler;
+
+        /// <summary>
+        /// Translates a logical (virtual) address to a physical address using the CPU's CURRENT
+        /// MMU state, for debugger and boot-diagnostic use.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// When the MMU is disabled the logical address is returned unchanged. The translation is
+        /// performed on a COPY of the CPU state, so calling this never mutates live registers,
+        /// the ATC, or <c>MMUSR</c> — it is safe to call from a debugger between instructions.
+        /// </para>
+        /// <para>
+        /// This is the supported way for a host to read CPU-visible memory under an active page
+        /// table (e.g. the Mac IIci 24-bit ROM window, where logical <c>0x008xxxxx</c> maps to
+        /// ROM and low logical RAM is NOT identity-mapped). Translate the address, then read the
+        /// resulting physical address from the bus.
+        /// </para>
+        /// </remarks>
+        /// <param name="logical">The logical (virtual) address to translate.</param>
+        /// <param name="isRead"><c>true</c> for a read access, <c>false</c> for a write access (the access type can select a different transparent-translation / page-protection result).</param>
+        /// <param name="physical">The resulting physical address, or <c>0</c> if the translation faulted.</param>
+        /// <returns><c>true</c> if translation succeeded; <c>false</c> if it faulted (no valid mapping).</returns>
+        public bool TryTranslateLogicalToPhysical(uint logical, bool isRead, out uint physical)
+        {
+            // Operate on a struct copy so the walk cannot mutate live CPU/MMU state (MMUSR, ATC).
+            CpuState probe = _state;
+            try
+            {
+                physical = MmuTranslator.TranslateAddress(ref probe, logical, isRead);
+                return true;
+            }
+            catch (Cpu68KTrapException)
+            {
+                physical = 0;
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Cold-path debugger read (see <see cref="CpuBase.ReadByteForDebugger"/>): returns
+        /// the byte the CPU currently sees at the given LOGICAL address. When an Option-E
+        /// address translator is installed (the MMU/space machines — Atari ST, Sun-2/3/4,
+        /// Mac SE-30 / IIci, …) the read is translated through it and served from the
+        /// physical bus, exactly like the execution path — so <c>mem.dump</c> /
+        /// <c>disassemble</c> BYTES see real RAM/ROM instead of <c>0xFF</c> off the empty
+        /// flat bus.
+        /// </summary>
+        /// <remarks>
+        /// Uses <see cref="IAddressTranslator.TranslateAtContext"/> — the COLD verb — so the
+        /// read never updates page-table ref/mod bits or the ATC and never throws; an
+        /// unmapped address returns the <c>0xFF</c> sentinel. The current data-space function
+        /// code (supervisor data 5 / user data 1) is passed as the side channel and the
+        /// current translation context is used (<c>contextOverride = -1</c>). This is
+        /// deliberately NOT routed through <see cref="TryTranslateLogicalToPhysical"/>, which
+        /// walks the LEGACY 68030 PMMU (<c>MmuTranslator</c>) rather than the active Option-E
+        /// translator and would miss the translator these machines actually install.
+        /// <para>Honours the full <see cref="CpuBase.ReadByteForDebugger"/> override contract
+        /// (cold, non-throwing, no live-state mutation, current context).</para>
+        /// </remarks>
+        /// <param name="address">Logical (CPU-visible) address to read.</param>
+        /// <returns>The byte at <paramref name="address"/>, translated when a translator is installed; <c>0xFF</c> when unmapped.</returns>
+        public override byte ReadByteForDebugger(uint address)
+        {
+            IAddressTranslator? translator = _state.Translator;
+            if (translator != null)
+            {
+                int fc = _state.SupervisorFlag != 0 ? 5 : 1; // supervisor / user DATA space
+                if (translator.TranslateAtContext(address, AccessKind.Read, fc, -1,
+                                                  out uint pa, out int space, out _))
+                {
+                    // A peek, not ReadPhysical: no device read side effect, no streamer record,
+                    // and no unmapped handler (on the Sun-3 that latches the bus-error register
+                    // or throws a bus error out of the debugger's read).
+                    return _state.PhysicalBus!.PeekPhysical(pa, space);
+                }
+                return 0xFF; // unmapped — sentinel, never throw (flat bus is meaningless here)
+            }
+
+            // No translator → flat bus, identical to the CpuBase default (a peek, so devices are
+            // not changed by being looked at).
+            return _state.Bus.ReadMemory(address, ReadFlags.Debugger);
+        }
+
+        /// <summary>
+        /// Cold-path debugger write (see <see cref="CpuBase.WriteByteForDebugger"/>): the
+        /// write counterpart of <see cref="ReadByteForDebugger"/>. Translates the LOGICAL
+        /// address through the active Option-E translator and writes the physical byte; an
+        /// unmapped address drops the write (never throws). Falls back to the flat bus when
+        /// no translator is installed. Uses the COLD verb
+        /// <see cref="IAddressTranslator.TranslateAtContext"/> (no ref/mod/ATC mutation),
+        /// the current data-space function code, and the current context — honouring the
+        /// <see cref="CpuBase.WriteByteForDebugger"/> override contract.
+        /// </summary>
+        /// <param name="address">Logical (CPU-visible) address to write.</param>
+        /// <param name="value">The byte to store; dropped when the address is unmapped.</param>
+        public override void WriteByteForDebugger(uint address, byte value)
+        {
+            IAddressTranslator? translator = _state.Translator;
+            if (translator != null)
+            {
+                int fc = _state.SupervisorFlag != 0 ? 5 : 1; // supervisor / user DATA space
+                if (translator.TranslateAtContext(address, AccessKind.Write, fc, -1,
+                                                  out uint pa, out int space, out _))
+                {
+                    _state.PhysicalBus!.WritePhysical(pa, space, value);
+                }
+                return; // unmapped — drop the write
+            }
+
+            _state.Bus.WriteMemory(address, value);
+        }
+
+        /// <summary>
+        /// Create a new MC68K CPU emulator without a bus (for testing only).
+        /// </summary>
+        public MC68KCpu()
+            : base(null!)
+        {
+            // Endian flows automatically from [CpuDescription] in CpuBase ctor.
+            _level = CpuLevel.M68000;
+            _state = default;
+            _state.Owner = this;
+            _state.AddressMask = 0x00FFFFFF;
+            _state.SupervisorFlag = 1;
+            _state.HasFunctionCodeOverride = 0;
+            _dispatchTable = DispatchTableBuilder.BuildTable(_level);
+
+            _regs = new MC68KRegisters(this);
+            CpuRegisters = _regs;
+            AddressMask = _state.AddressMask;
+        }
+
+        /// <summary>
+        /// Reset the CPU: reads SSP from vector 0 and PC from vector 4 via the bus.
+        /// Sets supervisor mode, clears trace, sets interrupt mask to 7.
+        /// </summary>
+        public override void Reset()
+        {
+            base.Reset();
+            if (_state.Bus == null)
+                return;
+
+            // Enter supervisor mode, disable trace, mask all interrupts
+            _state.SupervisorFlag = 1;
+            _state.TraceFlag = 0;
+            _state.TraceFlagT0 = 0;
+            _state.MasterFlag = 0;
+            _state.InterruptMask = 7;
+            _state.StopFlag = 0;
+            _state.HaltedFlag = 0;
+
+            // Drop any cached MMU translations so a warm reset can't reuse a stale mapping from
+            // the previous run (the single-entry PLOAD ATC and the multi-entry software TLB).
+            _state.AtcValid = 0;
+            MmuTranslator.FlushTlb(ref _state);
+            // Reset also turns translation off: the MC68030 User's Manual (section 9, the
+            // translation control register) says the E bit of TC is cleared by a reset, so the
+            // processor runs untranslated until the operating system enables the MMU again. The
+            // reset vectors below are fetched untranslated for the same reason. Found 2026-11-02:
+            // a warm reset of a Mac IIci whose ROM had enabled the MMU walked the old page tables
+            // for the reset vector and took a bus error at address 0.
+            _state.TC &= 0x7FFFFFFFu;
+            _state.MmuEnabled = 0;
+
+            // Read initial SSP ($0) and PC ($4) from the reset vector exactly as the 68000
+            // reset sequence does: point PC at 0 and fetch both longs from the INSTRUCTION
+            // STREAM. Musashi's m68k_pulse_reset is literally:
+            //     m68ki_jump(0); REG_SP = m68ki_read_imm_32(); REG_PC = m68ki_read_imm_32();
+            // i.e. the reset vectors are read as the very start of the program stream, in
+            // supervisor PROGRAM space (FC=6) — NOT the supervisor-DATA path (FC=5) that
+            // ordinary exception vector fetches use.
+            //
+            // FetchLong IS that instruction-stream read: it sets program-space FC
+            // (SupervisorFlag ? 6 : 2 → 6 here, since reset already entered supervisor mode),
+            // uses AccessKind.InstructionFetch, and routes through the active address
+            // translator (Option-E MMU machines: _state.Translator + _state.PhysicalBus),
+            // falling back to the flat bus when no translator is installed. So a machine
+            // whose RAM/ROM lives in a physical memory space — e.g. the Atari ST, whose
+            // decoder redirects $0-$7 to the TOS ROM header — maps the reset fetch the same
+            // way it maps execution, while flat-bus machines behave byte-for-byte as before.
+            _state.PC = 0;
+            _state.SSP = MemoryAccess.FetchLong(ref _state);   // SSP from $0 (PC advances to 4)
+            _state.PC = MemoryAccess.FetchLong(ref _state);    // PC  from $4
+
+            // Clear VBR (68010+), initialize SFC/DFC to UserDataSpace.
+            // Motorola spec says SFC/DFC are "unaffected" by reset (undefined on power-up).
+            // Match old Cpu68K behavior: DFC=SFC=1 (UserDataSpace) after reset.
+            _state.VBR = 0;
+            _state.SFC = 1;
+            _state.DFC = 1;
+            _state.HasFunctionCodeOverride = 0;
+
+            // Reset cycle counters
+#if CYCLE_ACCURATE
+            _state.Cycles = 0;
+            _state.TotalCycles = 0;
+#endif
+        }
+
+        #region Exception Hook
+
+        /// <summary>
+        /// Delegate for the exception observation hook.
+        /// Fires when any CPU exception is processed (bus error, address error,
+        /// illegal instruction, privilege violation, traps, etc.).
+        /// This is a high-performance hook — keep implementations fast.
+        /// </summary>
+        /// <param name="vector">Exception vector number (2=bus error, 3=address error, etc.).</param>
+        /// <param name="pc">PC at the time of the exception (faulting instruction).</param>
+        /// <param name="accessAddress">Address that caused the fault (for bus/address errors), or 0.</param>
+        /// <param name="isRead">True if the faulting access was a read (bus/address errors only).</param>
+        public delegate void ExceptionHookHandler(byte vector, uint pc, uint accessAddress, bool isRead);
+
+        /// <summary>
+        /// Fires when any CPU exception is caught and about to be processed.
+        /// External code can observe exceptions without affecting execution.
+        /// Multiple subscribers are supported.
+        /// </summary>
+        public event ExceptionHookHandler? OnException;
+
+        /// <summary>
+        /// Invoke the exception hook if any subscribers are registered.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void FireExceptionHook(byte vector, uint pc, uint accessAddress, bool isRead)
+        {
+            OnException?.Invoke(vector, pc, accessAddress, isRead);
+        }
+
+        #endregion Exception Hook
+
+        /// <summary>
+        /// Pending interrupt level (0 = none, 1-7 = level).
+        /// Set by external hardware to request an interrupt.
+        /// </summary>
+        public int PendingInterruptLevel { get; set; }
+
+        /// <summary>
+        /// Pending interrupt vector number (0 = use autovector 24+level, non-zero = use this vector).
+        /// Set by external hardware during IACK cycle for vectored interrupts.
+        /// </summary>
+        public int PendingInterruptVector { get; set; }
+
+        /// <summary>
+        /// Delegate for the interrupt-acknowledged notification hook.
+        /// Fires right after the CPU has processed an interrupt and auto-cleared
+        /// the pending-interrupt registers, so external interrupt aggregators / chips
+        /// can deassert their IRQ lines and re-evaluate the pending interrupt state.
+        /// </summary>
+        /// <param name="level">IPL level that was just acknowledged (1-7).</param>
+        /// <param name="vector">Vector number that was used (autovector 24+level or vectored).</param>
+        public delegate void InterruptAcknowledgedHandler(int level, int vector);
+
+        /// <summary>
+        /// Fires after the CPU has accepted and processed a pending interrupt,
+        /// immediately after <see cref="PendingInterruptLevel"/> and
+        /// <see cref="PendingInterruptVector"/> have been auto-cleared.
+        /// </summary>
+        /// <remarks>
+        /// <para>This is the "IACK done" notification — subscribers can use it to
+        /// drive chip-side <c>InterruptAck</c> methods (e.g. <c>Z8530SCC.InterruptAck</c>)
+        /// or to re-arm an interrupt aggregator whose latched "last IPL driven"
+        /// counter would otherwise miss the next assertion of the same IPL.
+        /// </para>
+        /// <para>Ported semantically from the legacy
+        /// <c>Emulated.HW.Motorola.CPU.MC68K.Cpu68K.OnInterruptAck</c> hook
+        /// (see <c>Emulated.Machines/Sun/Sun3/MachineSun3.cs:285</c> and
+        /// <c>MachineSun3Memory.cs:2011-2061</c> for the legacy consumer wiring).
+        /// </para>
+        /// </remarks>
+        public event InterruptAcknowledgedHandler? OnInterruptAcknowledged;
+
+        /// <summary>
+        /// Execute a single instruction.
+        /// Returns the number of cycles consumed.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public int ExecuteOne()
+        {
+            // CPU halted (double bus fault) — do nothing
+            if (_state.HaltedFlag != 0)
+                return 1;
+
+            // Breakpoint check at instruction boundary. Single null-check when no
+            // debugger is attached (predicted-not-taken). When a DAP client has
+            // set a breakpoint at the current PC, EnterStopMode(PAUSED) is raised
+            // and ExecuteOne returns 0 cycles so the run loop yields cleanly.
+            if (CheckBreakpointAndHaltIfHit()) return 0;
+
+#if CYCLE_ACCURATE
+            _state.Cycles = 0;
+#endif
+
+            // Check for pending interrupts — must run BEFORE the StopFlag idle
+            // check so an arriving IRQ wakes the CPU from a STOP. Mirrors legacy
+            // Emulated.Machines/68K/Cpu680xx.cs:412-415 which clears StopFlag in
+            // CheckAndFeedInterrupts before dispatching the IRQ.
+            if (PendingInterruptLevel > 0 &&
+                (PendingInterruptLevel > _state.InterruptMask || PendingInterruptLevel == 7))
+            {
+                _state.PPC = _state.PC;
+                _state.StopFlag = 0;   // Wake from STOP (no-op if not stopped)
+
+                int vector = PendingInterruptVector > 0 ? PendingInterruptVector : 24 + PendingInterruptLevel;
+#if CYCLE_ACCURATE
+                int intCycles = ExceptionHandling.ProcessInterrupt(ref _state, PendingInterruptLevel, vector);
+                _state.Cycles += intCycles;
+#else
+                ExceptionHandling.ProcessInterrupt(ref _state, PendingInterruptLevel, vector);
+#endif
+                int ackedLevel = PendingInterruptLevel;
+                int ackedVector = vector;
+                PendingInterruptLevel = 0;
+                PendingInterruptVector = 0;
+                // Notify external aggregators / chips that this IPL has been
+                // serviced so they can deassert their IRQ lines and re-evaluate.
+                // Mirrors the legacy Cpu68K.OnInterruptAck hook consumed by
+                // Emulated.Machines/Sun/Sun3/MachineSun3.cs:285 ->
+                // MachineSun3Memory.InterruptAck (lines 2011-2061).
+                OnInterruptAcknowledged?.Invoke(ackedLevel, ackedVector);
+#if CYCLE_ACCURATE
+                _state.TotalCycles += _state.Cycles;
+                return _state.Cycles;
+#else
+                return 1;
+#endif
+            }
+
+            // Soft stop (STOP instruction was executed) — idle until next IRQ
+            // wakes the CPU above. Mirrors legacy Cpu680xx.cs:189 which gates
+            // ExecuteOneSafe on stopMode==NONE, and matches ExecuteMany's check
+            // at MC68KCpu.cs:491. Without this, ExecuteOne would fetch the
+            // instruction past STOP and run unintended code (SunOS idle loop
+            // becomes a runaway spin).
+            if (_state.StopFlag != 0)
+                return 1;
+
+            _state.PPC = _state.PC;
+
+            // Remember trace state before instruction
+            int traceT1Active = _state.TraceFlag;
+            int traceT0Active = _state.TraceFlagT0;
+
+            // Clear flow-change flag — instructions that change flow will set it
+            _state.FlowChangeFlag = 0;
+
+            // Fetch opcode
+            uint preFetchPc = _state.PPC;
+            ushort opcode = MemoryAccess.FetchWord(ref _state);
+            _state.IR = opcode;
+
+            // Canonical tracer fast-gate: one field read + one AND + one
+            // predictable-not-taken branch when tracing is off. When attached,
+            // a CpuTraceEvent is constructed on the stack (no heap allocation)
+            // and the bound ICpuTracer is invoked before+after dispatch so it
+            // can snapshot pre-state and emit a single line on the After call.
+            bool trace = TraceActive;
+            CpuTraceEvent evt = default;
+            if (trace)
+            {
+                // Instruction size in fetch units — 2-byte minimum for 68K;
+                // extension-word handlers fetch more inside dispatch. Tracers
+                // that need the real length read PPC..PC after dispatch.
+                evt = new CpuTraceEvent(preFetchPc, opcode, 2, InstructionFlags.None, this);
+                TraceInstruction(in evt, CpuTraceStage.BeforeExecution);
+            }
+
+            // Dispatch
+            _dispatchTable[opcode](ref _state, opcode);
+
+            if (trace)
+            {
+                TraceInstruction(in evt, CpuTraceStage.AfterExecution);
+            }
+
+            // Handle trace exceptions after instruction
+            // T1: trace every instruction
+            // T0: trace only on flow change (instruction set FlowChangeFlag)
+            bool doTrace = false;
+            if (traceT1Active != 0 && _state.StopFlag == 0)
+            {
+                doTrace = true;
+            }
+            else if (traceT0Active != 0 && _state.StopFlag == 0 && _state.FlowChangeFlag != 0)
+            {
+                doTrace = true;
+            }
+
+            if (doTrace)
+            {
+                ExceptionHandling.ProcessException(ref _state, TrapVector.Trace);
+#if CYCLE_ACCURATE
+                _state.Cycles += 34;
+#endif
+            }
+
+            // Retire the instruction on the base counters. Without this the base
+            // TotalInstructionsExecuted / TotalCycles stay 0 — the trace-ring header
+            // and the DAP getCpuTraceRing report both read these, so an unaccounted
+            // CPU reports "0 instructions executed" even while the PC advances.
+            AccountInstruction(_state.Cycles);
+
+#if CYCLE_ACCURATE
+            _state.TotalCycles += _state.Cycles;
+            return _state.Cycles;
+#else
+            return 1;
+#endif
+        }
+
+        /// <summary>
+        /// Execute a single instruction with exception handling.
+        /// Traps bus/address errors instead of throwing.
+        /// Returns the number of cycles consumed.
+        ///
+        /// On bus/address error, all D/A registers are rolled back to pre-instruction
+        /// values before pushing the exception frame. This matches how the C emulator
+        /// (and real 68010 hardware) ensures clean instruction restart after RTE.
+        /// Without rollback, partially-executed instructions (MOVEM, post-increment,
+        /// pre-decrement) leave corrupted registers that cause wrong behavior on restart.
+        /// </summary>
+        public int ExecuteOneSafe()
+        {
+            // Snapshot registers for rollback on bus/address error.
+            uint sD0 = _state.D0, sD1 = _state.D1, sD2 = _state.D2, sD3 = _state.D3;
+            uint sD4 = _state.D4, sD5 = _state.D5, sD6 = _state.D6, sD7 = _state.D7;
+            uint sA0 = _state.A0, sA1 = _state.A1, sA2 = _state.A2, sA3 = _state.A3;
+            uint sA4 = _state.A4, sA5 = _state.A5, sA6 = _state.A6;
+            uint sUSP = _state.USP, sSSP = _state.SSP, sMSP = _state.MSP;
+
+            try
+            {
+                return ExecuteOne();
+            }
+            catch (Cpu68KTrapException trap)
+            {
+                _state.HasFunctionCodeOverride = 0;
+#if CYCLE_ACCURATE
+                _state.Cycles = 0;
+#endif
+                FireExceptionHook((byte)trap.Vector, _state.PPC, trap.AccessAddress, trap.IsRead);
+
+                try
+                {
+                    if (trap.Vector == TrapVector.BusError || trap.Vector == TrapVector.AddressError)
+                    {
+                        RollbackRegisters(sD0, sD1, sD2, sD3, sD4, sD5, sD6, sD7,
+                            sA0, sA1, sA2, sA3, sA4, sA5, sA6, sUSP, sSSP, sMSP);
+                        ExceptionHandling.ProcessBusAddressError(
+                            ref _state, trap.Vector, trap.AccessAddress, trap.IsRead, _state.IR);
+                    }
+                    else
+                    {
+                        ExceptionHandling.ProcessException(ref _state, trap.Vector);
+                    }
+                }
+                catch (Exception)
+                {
+                    // Double fault — let the adapter layer (Cpu680xx) handle logging
+                    _state.HaltedFlag = 1;
+                    _state.StopFlag = 1;
+                }
+
+#if CYCLE_ACCURATE
+                _state.Cycles += 50;
+                _state.TotalCycles += _state.Cycles;
+                return _state.Cycles;
+#else
+                return 1;
+#endif
+            }
+            catch (BusErrorException busError)
+            {
+                _state.HasFunctionCodeOverride = 0;
+#if CYCLE_ACCURATE
+                _state.Cycles = 0;
+#endif
+                FireExceptionHook((byte)TrapVector.BusError, _state.PPC, busError.Address, busError.IsRead);
+
+                try
+                {
+                    RollbackRegisters(sD0, sD1, sD2, sD3, sD4, sD5, sD6, sD7,
+                        sA0, sA1, sA2, sA3, sA4, sA5, sA6, sUSP, sSSP, sMSP);
+                    ExceptionHandling.ProcessBusAddressError(
+                        ref _state, TrapVector.BusError, busError.Address, busError.IsRead, _state.IR);
+                }
+                catch (Exception)
+                {
+                    // Double fault during bus error — let the adapter layer handle logging
+                    _state.HaltedFlag = 1;
+                    _state.StopFlag = 1;
+                }
+
+#if CYCLE_ACCURATE
+                _state.Cycles += 50;
+                _state.TotalCycles += _state.Cycles;
+                return _state.Cycles;
+#else
+                return 1;
+#endif
+            }
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        private void RollbackRegisters(
+            uint d0, uint d1, uint d2, uint d3, uint d4, uint d5, uint d6, uint d7,
+            uint a0, uint a1, uint a2, uint a3, uint a4, uint a5, uint a6,
+            uint usp, uint ssp, uint msp)
+        {
+            _state.D0 = d0; _state.D1 = d1; _state.D2 = d2; _state.D3 = d3;
+            _state.D4 = d4; _state.D5 = d5; _state.D6 = d6; _state.D7 = d7;
+            _state.A0 = a0; _state.A1 = a1; _state.A2 = a2; _state.A3 = a3;
+            _state.A4 = a4; _state.A5 = a5; _state.A6 = a6;
+            _state.USP = usp; _state.SSP = ssp; _state.MSP = msp;
+        }
+
+        /// <summary>
+        /// Execute instructions until the specified number of cycles have been consumed.
+        /// Returns the actual number of cycles consumed (may overshoot slightly).
+        /// </summary>
+        public int ExecuteMany(int targetCycles)
+        {
+            int consumed = 0;
+            while (consumed < targetCycles)
+            {
+                if (_state.StopFlag != 0)
+                {
+                    // CPU is stopped — consume remaining cycles
+                    consumed = targetCycles;
+                    break;
+                }
+
+                consumed += ExecuteOneSafe();
+            }
+            return consumed;
+        }
+    }
+}

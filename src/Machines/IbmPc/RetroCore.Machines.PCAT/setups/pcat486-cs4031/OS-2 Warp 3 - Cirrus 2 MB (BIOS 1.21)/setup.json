@@ -1,0 +1,60 @@
+{
+  "Name": "OS/2 Warp 3 - Cirrus 2 MB (BIOS 1.21)",
+  "Model": "pcat486-cs4031",
+  "Description": "OS/2 Warp 3 with the 2 MB Cirrus card and its BIOS 1.21; the driver from the CD drops to VGA (known bug)",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/os2-warp3.img",
+        "ReadOnly": false
+      },
+      {
+        "SlotId": "cdrom",
+        "Unit": 0,
+        "Path": "CD/os2-warp3-blue-8200-en.iso",
+        "ReadOnly": true
+      }
+    ]
+  },
+  "Options": {
+    "cdrom": "true"
+  },
+  "IsaSlots": [
+    {
+      "Slot": 1,
+      "Card": "serial"
+    },
+    {
+      "Slot": 3,
+      "Card": "parallel"
+    },
+    {
+      "Slot": 5,
+      "Card": "gd5428",
+      "Jumpers": {
+        "memory": "2M"
+      }
+    },
+    {
+      "Slot": 6,
+      "Card": "atdisk"
+    },
+    {
+      "Slot": 7,
+      "Card": "serial",
+      "Jumpers": {
+        "port": "COM2"
+      }
+    },
+    {
+      "Slot": 8,
+      "Card": "ide2"
+    }
+  ],
+  "IsaSlotsVersion": 3,
+  "Roms": {
+    "gd5428.bios": "Cirrus-CL-GD5428-86Box-roms/5428.bin"
+  }
+}

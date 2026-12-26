@@ -1,0 +1,24 @@
+{
+  "Name": "OS/2 Warp 3",
+  "Model": "pcat486-cs4031",
+  "Description": "Installed OS/2 Warp 3 disk (type 32, 127.5 MB), VGA, the Warp 3 CD in the CD drive",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/os2-warp3.img",
+        "ReadOnly": false
+      },
+      {
+        "SlotId": "cdrom",
+        "Unit": 0,
+        "Path": "CD/os2-warp3-blue-8200-en.iso",
+        "ReadOnly": true
+      }
+    ]
+  },
+  "Options": {
+    "cdrom": "true"
+  }
+}

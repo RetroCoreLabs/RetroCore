@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>RetroCore.Sdl2</PackageId>
+    <RootNamespace>SDL2</RootNamespace>
+    <Description>SDL2-CS bindings (flibitijibibo) packaged for the RetroCoreLabs ecosystem. Provides SDL2 + SDL2_ttf + SDL2_image + SDL2_mixer + SDL2_gfx P/Invoke surfaces and ships the win-x64 native DLLs alongside the assembly. Used by RetroCore.UI.Sdl2 and any host that runs an SDL2 window.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>sdl2;binding;native;cli;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/SDL2Wrapper</RepositoryUrl>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The bindings are upstream SDL2-CS code that predates nullable
+         reference types. Override the shared NRT setting to keep the
+         binding source pristine — annotating every P/Invoke surface
+         would be enormous and is best left until we replace this with
+         SDL2-CS.NetCore. -->
+    <Nullable>disable</Nullable>
+    <!-- VENDORED THIRD-PARTY CODE — DOCUMENTED EXCEPTION to the
+         "no <NoWarn> for CS quality/doc warnings" rule (PACKAGE-STANDARD.md /
+         retrocore-csharp §23). The five SDL2*.cs files are flibitijibibo's
+         upstream SDL2-CS bindings vendored verbatim (a 1:1 P/Invoke surface
+         with no /// comments). They are deliberately kept pristine — nullable
+         is disabled above for the same reason — so we can swap to
+         SDL2-CS.NetCore later without re-merging hand-edits. Annotating ~11k
+         lines of upstream bindings would fork them and is explicitly out of
+         scope. The rule governs OUR first-party code; this is not it. The
+         suppressed CS1591/CS1572/CS1573/CS1574/CS1734 are all XML-doc warnings
+         on that vendored surface only. -->
+    <NoWarn>$(NoWarn);CS1591;CS1572;CS1573;CS1574;CS1734</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <!-- Native libraries — copied flat next to the consuming exe at build
+       time. Without <Link>X.dll</Link> the items keep their source
+       folder structure (native/win-x64/X.dll) and Windows P/Invoke
+       fails to find them — SDL.SDL_Init blows up with DllNotFoundException.
+       <Link> places them at the bin root.
+
+       The <PackagePath> still uses the standard runtimes/<rid>/native
+       layout so a NuGet-restored consumer on win-x64 gets them via the
+       normal native-resolution path. -->
+  <ItemGroup>
+    <Content Include="native\win-x64\SDL2.dll" Link="SDL2.dll">
+      <PackagePath>runtimes\win-x64\native\SDL2.dll</PackagePath>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Pack>true</Pack>
+    </Content>
+    <Content Include="native\win-x64\SDL2_ttf.dll" Link="SDL2_ttf.dll">
+      <PackagePath>runtimes\win-x64\native\SDL2_ttf.dll</PackagePath>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Pack>true</Pack>
+    </Content>
+  </ItemGroup>
+
+</Project>

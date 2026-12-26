@@ -1,0 +1,241 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RetroCore.Desktop.Views.SettingsPages">
+    <!-- The Settings tab's own pages (Display, Terminal, MCP, DAP; Machines is added in code).
+         Never shown as it is: SettingsPages.TakePages lifts each page into RetroFrame's settings
+         tab, whose Save and Cancel buttons store or throw away what was changed here. -->
+    <TabControl Name="PageTabs" Padding="0,8,0,0">
+
+        <!-- ═══════════════ Display ═══════════════ -->
+        <!-- How a machine's picture fills the main window, for every machine. Stored in the
+             global config.json (Hosting\Config\DisplayConfig), not preferences.txt. A Mac whose
+             own display-scaling option is set to integer or fill keeps that choice. -->
+        <TabItem Header="Display" FontSize="13">
+            <StackPanel Spacing="8" Margin="0,8,0,0">
+                <Border Background="{DynamicResource SectionBackgroundBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="12,10">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Machine screen"
+                                   Foreground="{DynamicResource SectionHeader1Brush}"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"/>
+
+                        <Grid ColumnDefinitions="120,*" RowDefinitions="Auto" Margin="4,0">
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Scaling:"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
+                                       VerticalAlignment="Center"/>
+                            <ComboBox Grid.Row="0" Grid.Column="1" Name="ScalingCombo"
+                                      FontSize="12" Padding="6,4" MinWidth="240" HorizontalAlignment="Left"
+                                      Background="{DynamicResource SecondaryButtonBrush}"
+                                      Foreground="{DynamicResource PrimaryTextBrush}"
+                                      BorderBrush="{DynamicResource SecondaryButtonBorderBrush}"
+                                      SelectionChanged="OnScalingChanged">
+                                <ComboBoxItem Content="Keep aspect ratio (letterbox)"/>
+                                <ComboBoxItem Content="Stretch to fill"/>
+                                <ComboBoxItem Content="Integer scaling (whole pixels)"/>
+                            </ComboBox>
+                        </Grid>
+
+                        <CheckBox Name="SmoothCheck"
+                                  Content="Smooth the picture when scaling (off keeps pixels sharp)"
+                                  Foreground="{DynamicResource PrimaryTextBrush}"
+                                  FontSize="12"
+                                  IsCheckedChanged="OnSmoothChanged"/>
+
+                        <TextBlock Name="DisplayStatusText"
+                                   Text="The main window can be resized and maximized; the picture follows. F11 or Ctrl+Alt+Enter switches full screen."
+                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Margin="4,0,0,0"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </TabItem>
+
+        <!-- ═══════════════ Terminal ═══════════════ -->
+        <!-- Applies to the console surface a serial-only machine is drawn on (ACCP, CP/M,
+             ND-100 ...). Entries are named for what they ACTUALLY render, not for the chip's
+             ColorStyle member names, which do not describe their own colours — see
+             Themes\TerminalColourChoice. -->
+        <TabItem Header="Terminal" FontSize="13">
+            <StackPanel Spacing="8" Margin="0,8,0,0">
+                <Border Background="{DynamicResource SectionBackgroundBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="12,10">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Console colours"
+                                   Foreground="{DynamicResource SectionHeader1Brush}"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"/>
+
+                        <Grid ColumnDefinitions="120,*" RowDefinitions="Auto" Margin="4,0">
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Colour scheme:"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
+                                       VerticalAlignment="Center"/>
+                            <ComboBox Grid.Row="0" Grid.Column="1" Name="TerminalColourCombo"
+                                      FontSize="12" Padding="6,4" MinWidth="200" HorizontalAlignment="Left"
+                                      Background="{DynamicResource SecondaryButtonBrush}"
+                                      Foreground="{DynamicResource PrimaryTextBrush}"
+                                      BorderBrush="{DynamicResource SecondaryButtonBorderBrush}"
+                                      SelectionChanged="OnTerminalColourChanged"/>
+                        </Grid>
+
+                        <!-- Only meaningful for the Custom entry, so it is hidden otherwise
+                             rather than shown greyed: two dead colour boxes read as broken. -->
+                        <Grid Name="CustomColourPanel" IsVisible="False"
+                              ColumnDefinitions="120,Auto,*" RowDefinitions="Auto,Auto" Margin="4,4,0,0">
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Foreground:"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
+                                       VerticalAlignment="Center"/>
+                            <Border Grid.Row="0" Grid.Column="1" Name="ForegroundSwatch"
+                                    Width="28" Height="18" CornerRadius="3" Margin="0,0,8,0"
+                                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"/>
+                            <TextBox Grid.Row="0" Grid.Column="2" Name="ForegroundHex"
+                                     FontSize="12" MaxWidth="110" HorizontalAlignment="Left"
+                                     FontFamily="Consolas,Menlo,monospace"
+                                     PlaceholderText="#33FF33"
+                                     LostFocus="OnCustomColourCommitted"
+                                     KeyDown="OnCustomColourKeyDown"/>
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Background:"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
+                                       VerticalAlignment="Center" Margin="0,6,0,0"/>
+                            <Border Grid.Row="1" Grid.Column="1" Name="BackgroundSwatch"
+                                    Width="28" Height="18" CornerRadius="3" Margin="0,6,8,0"
+                                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"/>
+                            <TextBox Grid.Row="1" Grid.Column="2" Name="BackgroundHex"
+                                     FontSize="12" MaxWidth="110" HorizontalAlignment="Left"
+                                     Margin="0,6,0,0"
+                                     FontFamily="Consolas,Menlo,monospace"
+                                     PlaceholderText="#000000"
+                                     LostFocus="OnCustomColourCommitted"
+                                     KeyDown="OnCustomColourKeyDown"/>
+                        </Grid>
+
+                        <!-- Live sample. Worth the space: a colour pair that looks fine as two
+                             swatches can still be unreadable as text on a screen. -->
+                        <Border Name="TerminalPreviewBorder"
+                                CornerRadius="3" Padding="10,8" Margin="4,4,0,0"
+                                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+                            <TextBlock Name="TerminalPreviewText"
+                                       FontFamily="Consolas,Menlo,monospace" FontSize="12"
+                                       Text="SINTRAN III/VSX  VERSION K&#x0A;@ "/>
+                        </Border>
+
+                        <TextBlock Name="TerminalStatusText"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Margin="4,0,0,0"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </TabItem>
+
+        <!-- ═══════════════ MCP ═══════════════ -->
+        <TabItem Header="MCP" FontSize="13">
+            <StackPanel Spacing="8" Margin="0,8,0,0">
+                <Border Background="{DynamicResource SectionBackgroundBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="12,10">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Model Context Protocol"
+                                   Foreground="{DynamicResource SectionHeader1Brush}"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"/>
+
+                        <CheckBox Name="McpEnabledCheck"
+                                  Content="Start the MCP server when RetroCore launches"
+                                  Foreground="{DynamicResource PrimaryTextBrush}"
+                                  FontSize="12"
+                                  IsCheckedChanged="OnMcpEnabledChanged"/>
+
+                        <Grid ColumnDefinitions="120,*" RowDefinitions="Auto" Margin="4,0">
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Port:"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
+                                       VerticalAlignment="Center"/>
+                            <NumericUpDown Grid.Row="0" Grid.Column="1" Name="McpPortUpDown"
+                                           Minimum="1" Maximum="65535" Increment="1"
+                                           FormatString="0"
+                                           FontSize="12" MinWidth="140" HorizontalAlignment="Left"
+                                           Background="{DynamicResource TextBoxBackgroundBrush}"
+                                           Foreground="{DynamicResource PrimaryTextBrush}"
+                                           BorderBrush="{DynamicResource SecondaryButtonBorderBrush}"
+                                           ValueChanged="OnMcpPortChanged"/>
+                        </Grid>
+
+                        <TextBlock Name="McpStatusText"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Margin="4,0,0,0"/>
+
+                        <TextBlock Text="Listens on localhost only. A saved change is used from the next launch — the mcp.start / mcp.stop commands change it now."
+                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Margin="4,0,0,0"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </TabItem>
+
+        <TabItem Header="DAP" FontSize="13">
+            <StackPanel Spacing="8" Margin="0,8,0,0">
+                <Border Background="{DynamicResource SectionBackgroundBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="12,10">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Debug Adapter Protocol"
+                                   Foreground="{DynamicResource SectionHeader1Brush}"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"/>
+
+                        <CheckBox Name="DapEnabledCheck"
+                                  Content="Start the DAP server when RetroCore launches"
+                                  Foreground="{DynamicResource PrimaryTextBrush}"
+                                  FontSize="12"
+                                  IsCheckedChanged="OnDapEnabledChanged"/>
+
+                        <Grid ColumnDefinitions="120,*" RowDefinitions="Auto" Margin="4,0">
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Port:"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
+                                       VerticalAlignment="Center"/>
+                            <NumericUpDown Grid.Row="0" Grid.Column="1" Name="DapPortUpDown"
+                                           Minimum="1" Maximum="65535" Increment="1"
+                                           FormatString="0"
+                                           FontSize="12" MinWidth="140" HorizontalAlignment="Left"
+                                           Background="{DynamicResource TextBoxBackgroundBrush}"
+                                           Foreground="{DynamicResource PrimaryTextBrush}"
+                                           BorderBrush="{DynamicResource SecondaryButtonBorderBrush}"
+                                           ValueChanged="OnDapPortChanged"/>
+                        </Grid>
+
+                        <TextBlock Name="DapStatusText"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Margin="4,0,0,0"/>
+
+                        <TextBlock Text="Listens on localhost only, for a debugger such as VS Code. A saved change is used from the next launch."
+                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Margin="4,0,0,0"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </TabItem>
+
+    </TabControl>
+</UserControl>

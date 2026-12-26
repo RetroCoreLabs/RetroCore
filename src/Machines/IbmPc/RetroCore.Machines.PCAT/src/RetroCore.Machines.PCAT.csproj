@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.PCAT</PackageId>
+    <RootNamespace>RetroCore.Machines.PCAT</RootNamespace>
+    <Description>IBM PC/AT-class machine for the RetroCoreLabs Emulation ecosystem — composes the Intel 80286 / 80386 CPU with AT-topology peripherals (dual cascaded 8259 PIC, 8254 PIT, 8237A DMA, MDA/CGA video, uPD765 floppy, PC speaker, POST diagnostic port) over the canonical SystemBus + fluent MachineBuilder. The system BIOS is loaded externally via RomManager (no embedded BIOS). NOTE: the 8042 keyboard controller and MC146818 RTC/CMOS are not yet wired (chip ports pending) — see TODO.md.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;machine;ibm;pc;at;80286;80386;x86;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.PCAT</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" Condition="Exists('..\README.md')" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.Intelx86\src\RetroCore.CPU.Intelx86.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base.Scheduler\src\RetroCore.Machines.Base.Scheduler.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Intel\src\RetroCore.Chips.Intel.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Ibm\src\RetroCore.Chips.Ibm.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Nec\src\RetroCore.Chips.Nec.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Terminal\src\RetroCore.Chips.Terminal.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Motorola\src\RetroCore.Chips.Motorola.csproj" />
+    <ProjectReference Include="..\..\..\..\Buses\RetroCore.Buses.ATA\src\RetroCore.Buses.ATA.csproj" />
+    <ProjectReference Include="..\..\..\..\Devices\RetroCore.Devices.ATA\src\RetroCore.Devices.ATA.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Yamaha\src\RetroCore.Chips.Yamaha.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.NationalSemi\src\RetroCore.Chips.NationalSemi.csproj" />
+    <ProjectReference Include="..\..\..\..\Buses\RetroCore.Buses.Isa\src\RetroCore.Buses.Isa.csproj" />
+    <!-- The ISA cards, shared by every PC-family machine. -->
+    <ProjectReference Include="..\..\..\..\Devices\RetroCore.Devices.Isa\src\RetroCore.Devices.Isa.csproj" />
+    <!-- The board base every PC-family machine shares: slots, card list, serial lines, printers. -->
+    <ProjectReference Include="..\..\RetroCore.Machines.PcFamily\src\RetroCore.Machines.PcFamily.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Creative\src\RetroCore.Chips.Creative.csproj" />
+  </ItemGroup>
+</Project>

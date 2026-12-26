@@ -1,0 +1,21 @@
+{
+  "Name": "SCO UNIX 3.2.0 - starts the installer",
+  "Model": "pcat486-cs4031",
+  "Description": "A blank 68 MB disk as C: (type 36) and the SCO UNIX 3.2.0 N1 boot floppy in A: (1.2 MB); put in the other disks when asked",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/sco-unix-3.2.0-install.img",
+        "ReadOnly": false
+      },
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/sco-unix-3.2.0-n1.img",
+        "ReadOnly": true
+      }
+    ]
+  }
+}

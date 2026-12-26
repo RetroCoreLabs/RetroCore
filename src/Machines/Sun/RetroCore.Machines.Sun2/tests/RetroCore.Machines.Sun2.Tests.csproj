@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Machines.Sun2.Tests</RootNamespace>
+    <!-- Every [Explicit] OS/screen test writes Machines/Sun2/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <OsTestReportMachine>Sun2</OsTestReportMachine>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Machines.Sun2.csproj" />
+    <!-- The shipped online-sources list and the slot matcher (Sun2OnlineMediaSourceTests). -->
+    <ProjectReference Include="..\..\..\..\Media\RetroCore.Media.Catalogue\src\RetroCore.Media.Catalogue.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Sun\src\RetroCore.Chips.Sun.csproj" />
+    <!-- PerfHarness + PerfRecorder for the per-machine perf gate. -->
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <!-- HostInputDispatch: the keyboard tests feed input through the same delivery the hosts use. -->
+    <ProjectReference Include="..\..\..\..\Hosting\RetroCore.Hosting\src\RetroCore.Hosting.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Shared TestFixtureMediaHelper from Machines.Base.tests (linked, not project-ref'd, to keep this test asm independent of the Base test asm). -->
+    <Compile Include="..\..\..\..\Core\RetroCore.Machines.Base\tests\Fixtures\TestFixtureMediaHelper.cs"
+             Link="Fixtures\TestFixtureMediaHelper.cs" />
+  </ItemGroup>
+</Project>

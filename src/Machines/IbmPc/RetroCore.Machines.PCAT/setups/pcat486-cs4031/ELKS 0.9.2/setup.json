@@ -1,0 +1,15 @@
+{
+  "Name": "ELKS 0.9.2",
+  "Model": "pcat486-cs4031",
+  "Description": "ELKS 0.9.2 from the 1.44 MB floppy; log in as root",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/elks-0.9.2-fd1440-minix.img",
+        "ReadOnly": true
+      }
+    ]
+  }
+}

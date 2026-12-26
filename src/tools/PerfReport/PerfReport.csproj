@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <!-- Console tool for local / CI aggregation — not packed, no symbols. -->
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <RootNamespace>RetroCore.Tools.PerfReport</RootNamespace>
+    <AssemblyName>perfreport</AssemblyName>
+    <!-- No SourceLink noise — this is a local tool. -->
+    <IncludeSourceLink>false</IncludeSourceLink>
+    <IsPackable>false</IsPackable>
+    <!-- Compiles in the repository folder finder (eng/test-helpers/RepoFolders.cs): the tool
+         finds the src folder by the solution file. -->
+    <UseRepoFolders>true</UseRepoFolders>
+  </PropertyGroup>
+</Project>

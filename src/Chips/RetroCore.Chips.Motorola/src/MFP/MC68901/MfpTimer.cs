@@ -1,0 +1,231 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+namespace RetroCore.Chips.Motorola.MFP.MC68901
+{
+    /// <summary>
+    /// counter timer state
+    /// </summary>
+    public class MfpTimer
+    {
+        /// <summary>Raised when the timer output line toggles (square wave on TAO/TBO/TCO/TDO).</summary>
+        public event TimerOutput? OnTimerOutput;
+
+        /// <summary>Raised once per terminal count when the timer reloads from <c>tdr</c> (timer interrupt source).</summary>
+        public event TimerElapsed? OnTimerElapsed;
+
+        #region Registers
+        /// <summary>
+        /// Timer Control Register
+        /// </summary>
+        internal TCR_STATE tcr { get; set; }
+
+        /// <summary>
+        /// Timer Data Register
+        /// </summary>
+        internal byte tdr { get; set; }
+
+        /// <summary>
+        /// Timer Main Counter
+        /// </summary>
+        internal byte tmc { get; set; }
+        /// <summary>
+        /// Timer In Latch
+        /// </summary>
+        internal bool in_latch { get; set; }
+
+        /// <summary>
+        /// Timer OUT Latch
+        /// </summary>
+        internal bool out_latch { get; set; }
+
+        bool isEnabled = false;
+
+        /// <summary>
+        /// Prescaler counter - counts clock ticks before decrementing main counter
+        /// </summary>
+        int prescalerCount;
+
+        /// <summary>
+        /// Current prescaler divisor value
+        /// </summary>
+        int currentDivisor;
+
+        MfpTimerName timerName;
+
+        #endregion Registers
+
+        /// <summary>Construct a timer for the given channel name.</summary>
+        /// <param name="name">Timer channel — A, B, C, or D.</param>
+        public MfpTimer(MfpTimerName name)
+        {
+            timerName = name;
+        }
+
+        internal void SetEnable(bool enable)
+        {
+            isEnabled = enable;
+        }
+
+        // timers
+        //emu_timer* timer[4]{ get; set; }           // counter timers
+        internal void Tick()
+        {
+            if (isEnabled && currentDivisor > 0)
+            {
+                prescalerCount++;
+                if (prescalerCount >= currentDivisor)
+                {
+                    prescalerCount = 0;
+                    timer_count();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Direct count for event count mode. Bypasses prescaler and isEnabled check.
+        /// Each call = one count decrement. Used by TimerInput() for TCR_TIMER_EVENT mode.
+        /// Matches MAME mc68901.cpp: timer_count() called directly on active edge in event mode.
+        /// </summary>
+        internal void TickEventCount()
+        {
+            timer_count();
+        }
+
+
+        // Callback from timer to update the output
+        // Check for 1 BEFORE decrement -- matches Hatari behavior where tmc never reaches 0.
+        // Counter sequence: N → N-1 → ... → 2 → 1 → (reload+interrupt) → N → ...
+        // Data register 0 means 256 (uint8 underflow: 0-1 = 255).
+        void timer_count()
+        {
+            if (tmc == 0x01)
+            {
+                // Toggle the output
+                out_latch = !out_latch;
+
+                // Raise the timer output event
+                if (OnTimerOutput != null)
+                    OnTimerOutput(timerName, out_latch);
+
+                // Trigger timer elapsed event for interrupt generation
+                if (OnTimerElapsed != null)
+                    OnTimerElapsed(timerName);
+
+                // Reload counter from data register
+                tmc = tdr;
+
+            }
+            else
+            {
+                tmc--;
+            }
+        }
+
+
+        /// <summary>Prescaler divisor table indexed by the low 3 bits of the timer control register (mode 0 = stopped).</summary>
+        public static readonly int[] PRESCALER = { 0, 4, 10, 16, 50, 64, 100, 200 };
+
+        internal void SetControlRegister(byte value)
+        {
+            // Only Timer A and B support the reset bit (bit 4) - it's WRITE-ONLY
+            // Timer C and D only have 3-bit control registers
+            bool hasResetBit = (timerName == MfpTimerName.A || timerName == MfpTimerName.B) &&
+                               (value & 0x10) != 0;
+
+            // Process reset bit first if set (Timer A/B only)
+            // Per MC68901 datasheet: Reset reloads counter from data register AND clears output
+            if (hasResetBit)
+            {
+                tmc = tdr;  // Reload main counter from data register
+                out_latch = false;
+                if (OnTimerOutput != null)
+                    OnTimerOutput(timerName, false);
+            }
+
+            // Store only the readable portion (mask out reset bit - it's write-only)
+            // Timer A/B: bits 0-3 are readable (0x0F), bit 4 is write-only
+            // Timer C/D: bits 0-2 are readable (0x07)
+            byte readableMask = (timerName == MfpTimerName.A || timerName == MfpTimerName.B) ? (byte)0x0F : (byte)0x07;
+            tcr = (TCR_STATE)(value & readableMask);
+
+            // Get prescaler mode (bits 0-2 for all timers, bit 3 for Timer A/B pulse modes)
+            byte mode = (byte)(value & 0x0F);
+
+            switch (mode)
+            {
+                case 0x00:  // Stopped
+                    SetEnable(false);
+                    currentDivisor = 0;
+                    break;
+
+                case 0x01:  // Delay mode /4
+                case 0x02:  // Delay mode /10
+                case 0x03:  // Delay mode /16
+                case 0x04:  // Delay mode /50
+                case 0x05:  // Delay mode /64
+                case 0x06:  // Delay mode /100
+                case 0x07:  // Delay mode /200
+                    currentDivisor = PRESCALER[mode & 0x07];
+                    prescalerCount = 0;
+                    SetEnable(true);
+                    break;
+
+                case 0x08:  // Event count mode (Timer A/B only)
+                    SetEnable(false);
+                    currentDivisor = 0;
+                    // Arm counter from TDDR when entering event mode (TOS often writes TBDR after TCCR).
+                    tmc = tdr;
+                    break;
+
+                case 0x09:  // Pulse width /4
+                case 0x0A:  // Pulse width /10
+                case 0x0B:  // Pulse width /16
+                case 0x0C:  // Pulse width /50
+                case 0x0D:  // Pulse width /64
+                case 0x0E:  // Pulse width /100
+                case 0x0F:  // Pulse width /200
+                            // Pulse width mode - timer disabled until input matches active edge
+                    currentDivisor = PRESCALER[mode & 0x07];
+                    prescalerCount = 0;
+                    SetEnable(false);
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        internal void SetDataRegister(byte data)
+        {
+            tdr = data;
+            // Stopped: TDDR write loads the counter immediately.
+            if (tcr == 0)
+            {
+                tmc = tdr;
+            }
+            else if (tcr == TCR_STATE.TCR_TIMER_EVENT)
+            {
+                // Event count mode: TOS 2.x enables TB event mode then writes TBDR to set the line count.
+                // Without this, tmc stays 0 and timer_count() underflows the byte — boot stalls at Timer B wait.
+                tmc = tdr;
+            }
+        }
+
+        internal void Clear()
+        {
+            tmc = 0;
+            tcr = 0;
+            tdr = 0;
+            isEnabled = false;
+            in_latch = false;
+            out_latch = false;
+            prescalerCount = 0;
+            currentDivisor = 0;
+        }
+    }
+}

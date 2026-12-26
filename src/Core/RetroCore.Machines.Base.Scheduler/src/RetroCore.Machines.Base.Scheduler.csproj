@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.Base.Scheduler</PackageId>
+    <RootNamespace>RetroCore.Machines.Base.Scheduler</RootNamespace>
+    <Description>Clock-based device scheduler for RetroCoreLabs emulated machines. Each CPU clock tick walks a list of devices registered by Hz (or explicit tick interval) and fires those that are due. Lazy initialisation (zero overhead when no devices are registered), periodic drift resync every 1M ticks, pre-calculated nanoseconds-per-tick for a division-free hot path. Ported verbatim from the legacy Emulated.HW/Common/Scheduler subsystem.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;scheduler;clock;timing;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.Base.Scheduler</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\docs\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\RetroCore.Common\src\RetroCore.Common.csproj" />
+  </ItemGroup>
+</Project>

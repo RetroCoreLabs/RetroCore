@@ -1,0 +1,5 @@
+setup-tdv2115, ESC N before each of 60..6A (host bytes 1B4E601B4E611B4E621B4E631B4E641B4E651B4E661B4E671B4E681B4E691B4E6A)
+row 0 cells 0-15: 4E/00 05/40 4E/00 61/00 4E/00 62/00 4E/00 63/00 4E/00 64/00 4E/00 65/00 4E/00 66/00 4E/00 67/00
+cursor row 0 column 22, host replied: ''
+frame: E:\Dev\Repos\Ronny\RetroCore\src\Machines\NorskData\RetroCore.Machines.TDV2200\screenshots\box-drawing\setup-tdv2115-ss2.png
+

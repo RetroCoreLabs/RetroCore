@@ -1,0 +1,58 @@
+{
+  "Name": "Windows 3.11 - Sound Blaster 2.0",
+  "Model": "pcat486-cs4031",
+  "Description": "Windows 3.11 disk with a Sound Blaster 2.0 in slot 3 (220h, IRQ 7, DMA 1); its driver is on Windows disk 4",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/msdos-6.22-windows-3.11-ami486.img",
+        "ReadOnly": false
+      },
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/windows-3.11-disk4.img",
+        "ReadOnly": true
+      }
+    ]
+  },
+  "IsaSlots": [
+    {
+      "Slot": 1,
+      "Card": "serial"
+    },
+    {
+      "Slot": 2,
+      "Card": "ne2000",
+      "Jumpers": {
+        "irq": "2"
+      }
+    },
+    {
+      "Slot": 3,
+      "Card": "sb20"
+    },
+    {
+      "Slot": 5,
+      "Card": "vga"
+    },
+    {
+      "Slot": 6,
+      "Card": "atdisk"
+    },
+    {
+      "Slot": 7,
+      "Card": "serial",
+      "Jumpers": {
+        "port": "COM2"
+      }
+    },
+    {
+      "Slot": 8,
+      "Card": "ide2"
+    }
+  ],
+  "IsaSlotsVersion": 3
+}

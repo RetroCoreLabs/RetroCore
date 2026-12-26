@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Machines.CPM80.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Machines.CPM80.csproj" />
+  </ItemGroup>
+  <!-- CP/M diagnostic binaries (.COM) copied into the package so the tests work
+       once this folder becomes its own GitHub repo. Sources: standard 8080/8085
+       diagnostic suite (TST8080, CPUTEST, 8080PRE, 8080EXER, 8080EXM, 8085EXM). -->
+  <ItemGroup>
+    <None Include="TestData\cpu_tests\*.COM"
+          CopyToOutputDirectory="PreserveNewest"
+          Link="cpu_tests\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

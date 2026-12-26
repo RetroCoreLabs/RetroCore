@@ -1,0 +1,15 @@
+{
+  "Name": "NetBSD 1.3.3 - starts the installer",
+  "Model": "pcat486-cs4031",
+  "Description": "NetBSD 1.3.3 boot floppy; add a blank type 32 disk as C: and a DOS disk with the sets as D: first",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/netbsd-1.3.3-boot.img",
+        "ReadOnly": true
+      }
+    ]
+  }
+}

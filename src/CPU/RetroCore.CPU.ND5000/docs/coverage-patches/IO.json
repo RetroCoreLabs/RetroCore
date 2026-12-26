@@ -1,0 +1,9 @@
+[
+  {
+    "file": "IO_riom.json",
+    "opcode": "0xFE76 (octal 0177166, RIOM Read I/O Processor Memory)",
+    "adjudication": "BLIND-SPOT",
+    "independentManualTest": "Riom_CountZero_LeavesAllStatusFlagsUnaffected, Riom_NonZeroCount_LeavesAllStatusFlagsUnaffected, Riom_LeavesClearStatusFlagsClear",
+    "notes": "ND-500 Reference Manual (ND-05.009.4) section 16.23 + B30/A30 microcode (RIOM 000745; RIOM_0 011271-011273; RIOM_2/RIOM_3 011302-011306) + nd500x docs/instruction-reference/IO.md. GROUND TRUTH: 'Data status bits: Unaffected' - NO ST,SAV*/ST,LOAD/K,* field appears in ANY RIOM microcell, so Z/C/S/O/K are PRESERVED (not cleared) on ALL paths INCLUDING count==0; and NO programmer-visible register is written (result is copied halfwords in ND-500 buffer memory only). CORPUS BLIND SPOT: all 216 goldens seed the flags to 0, so a golden st=0 cannot tell 'preserved 0' from 'cleared 0' - the exact bug both C cores warn about ('a previous implementation wrongly set Z when count==0'). The new tests seed the flags to distinctive NON-zero (and clear) patterns and hard-assert both polarities preserved + X/A/E unchanged. RECORDED GAP (BLIND-SPOT, HARD-FAIL not skip): RIOM is PRIVILEGED - the microcode ANDs MIC.STS bit 1 and branches to ILLEG (IIC trap) when PIA is clear; PIA is re-derived from the DIT/PCB byte pcb_pia @PCB offset 0xC8, and the MacroInstructionOracle harness exposes no way to seed the DIT/PCB, so the microword takes the ILLEG path and RIOM's transfer + Unaffected-flags behaviour is currently UN-EXERCISABLE through the oracle. The manual expectations are pinned so the tests flip green the day PIA/DIT seeding is added to the harness. The single 0xFE76 variant already exercises O in only-one-polarity per the matrix, which is legitimate (RIOM never writes O) - the real gap is exercisability, not O-polarity."
+  }
+]

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.ZXSpectrum</PackageId>
+    <RootNamespace>RetroCore.Machines.ZXSpectrum</RootNamespace>
+    <Description>Sinclair ZX Spectrum emulation on the new NuGet stack. Z80A CPU, the Sinclair ULA (Chips.Sinclair) for 256x192 attribute-cell video + 50 Hz interrupt + port $FE keyboard/border/beeper, a 1-bit Beeper, and the AY-3-8912 (Chips.GeneralInstruments) on the 128K. One enum-variant machine covering 48K / ZX Spectrum+ / 128K (Toastrack), with 16K / +2 / +2A / +3 as declared follow-ups. On-screen virtual keyboard, Kempston + Sinclair joysticks.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;machine;zx-spectrum;sinclair;z80;ula;beeper;ay-3-8912;british;1982;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.ZXSpectrum</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.Z80\src\RetroCore.CPU.Z80.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Sinclair\src\RetroCore.Chips.Sinclair.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.GeneralInstruments\src\RetroCore.Chips.GeneralInstruments.csproj" />
+  </ItemGroup>
+</Project>

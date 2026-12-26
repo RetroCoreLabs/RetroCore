@@ -1,0 +1,7 @@
+# Keep the runner portable, but don't commit third-party CP/M binaries.
+# Drop your own .COM / .DAT files into zork/ (or any other subdir) and run:
+#   dotnet run -c Release -- <dir> <program.COM>
+zork/
+zork*/
+*.COM
+*.DAT

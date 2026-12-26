@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.CPM80</PackageId>
+    <RootNamespace>RetroCore.Machines.CPM80</RootNamespace>
+    <Description>Minimal CP/M 2.2 machine for the RetroCoreLabs Emulation ecosystem — Intel 8080 CPU + flat 64KB RAM + BDOS syscall trap at 0x0005. Intended for running CP/M diagnostic binaries (8080PRE.COM, TEST8080.COM, 8080EXM.COM) to validate the 8080 instruction set end-to-end. No disk, no FCB, no CCP command interpreter — just enough BDOS to run a single .COM file and capture its console output.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;machine;cpm;cpm80;intel;8080;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.CPM80</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.Intel8080\src\RetroCore.CPU.Intel8080.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <ProjectReference Include="..\..\RetroCore.Machines.Generic8080\src\RetroCore.Machines.Generic8080.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+  </ItemGroup>
+</Project>

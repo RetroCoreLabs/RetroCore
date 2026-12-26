@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Chips.Nec</PackageId>
+    <RootNamespace>RetroCore.Chips.Nec</RootNamespace>
+    <Description>NEC silicon emulators for the RetroCore ecosystem. Ships: uPD765A / Intel 8272A Floppy Disk Controller (FDC) as used in the IBM PC/XT — three-phase command/execution/result protocol, IRQ6 generation, DMA channel-2 data transfer, auto-detection of 360KB/720KB/1.2MB/1.44MB flat disk images, and the essential command set (SPECIFY, RECALIBRATE, SEEK, SENSE INTERRUPT/DRIVE STATUS, READ/WRITE DATA, READ ID, FORMAT TRACK).</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;chip;nec;upd765;upd765a;8272;8272a;fdc;floppy;disk;controller;pc;xt;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.Nec</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+  </ItemGroup>
+</Project>

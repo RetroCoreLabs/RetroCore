@@ -1,0 +1,19 @@
+{
+  "Name": "QNX 4.0 demo",
+  "Model": "pcat386",
+  "Description": "QNX 4.0 demo floppy, 16 MB, serial mouse on COM1",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/qnx-4.0-demo.img",
+        "ReadOnly": true
+      }
+    ]
+  },
+  "Options": {
+    "ext-ram": "15232",
+    "tty0": "mouse"
+  }
+}

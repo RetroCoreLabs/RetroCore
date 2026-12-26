@@ -1,0 +1,15 @@
+{
+  "Name": "QNX 2.21 - hard disk",
+  "Model": "pcat386",
+  "Description": "Installed QNX 2.21 disk (type 2, 21 MB), starts in protected mode",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/qnx-2.21-386-20MB.img",
+        "ReadOnly": false
+      }
+    ]
+  }
+}

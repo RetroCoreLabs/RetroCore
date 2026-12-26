@@ -1,0 +1,52 @@
+{
+  "Name": "Windows 3.11 - Cirrus GD5428",
+  "Model": "pcat486-cs4031",
+  "Description": "Windows 3.11 disk with the Cirrus card as the screen; install the Cirrus driver in Windows Setup",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/msdos-6.22-windows-3.11-ami486.img",
+        "ReadOnly": false
+      }
+    ]
+  },
+  "IsaSlots": [
+    {
+      "Slot": 1,
+      "Card": "serial"
+    },
+    {
+      "Slot": 2,
+      "Card": "ne2000",
+      "Jumpers": {
+        "irq": "2"
+      }
+    },
+    {
+      "Slot": 3,
+      "Card": "parallel"
+    },
+    {
+      "Slot": 5,
+      "Card": "gd5428"
+    },
+    {
+      "Slot": 6,
+      "Card": "atdisk"
+    },
+    {
+      "Slot": 7,
+      "Card": "serial",
+      "Jumpers": {
+        "port": "COM2"
+      }
+    },
+    {
+      "Slot": 8,
+      "Card": "ide2"
+    }
+  ],
+  "IsaSlotsVersion": 3
+}

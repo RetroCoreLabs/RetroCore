@@ -1,0 +1,15 @@
+{
+  "Name": "CP-M-86 1.10 - PC 160K",
+  "Model": "pcxt",
+  "Description": "CP/M-86 1.10 for the IBM PC, 160 KB system floppy in A: (no hard-disk controller fitted)",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/cpm86-1.10-pc-160k.img",
+        "ReadOnly": true
+      }
+    ]
+  }
+}

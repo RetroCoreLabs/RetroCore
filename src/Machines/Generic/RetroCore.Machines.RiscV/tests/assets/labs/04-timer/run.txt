@@ -1,0 +1,2 @@
+# Lab start-up for the SDL CLI host (--script). Paths are from the repository root.
+machine.load src/Machines/Generic/RetroCore.Machines.RiscV/tests/assets/labs/04-timer/timer-rv32.elf

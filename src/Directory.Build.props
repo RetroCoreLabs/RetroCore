@@ -1,0 +1,33 @@
+<Project>
+  <!--
+    Root Directory.Build.props for all packages under Nuget\
+    MSBuild auto-discovers this walking up from each project.
+  -->
+
+  <!-- Import shared build properties -->
+  <Import Project="$(MSBuildThisFileDirectory)eng\build\Directory.Build.props" />
+
+  <!-- Layer-specific imports based on folder location.
+
+       Matched on the LAST PATH COMPONENT, not on a trailing string. The previous form was
+       EndsWith('\src') with a backslash, which is only ever true on Windows: MSBuild gives
+       MSBuildProjectDirectory with forward slashes on Linux and macOS, so every condition was
+       false there, tests.Directory.Build.props never imported, and every test project failed to
+       build with "CS0246: The type or namespace name 'NUnit' could not be found" - the packages
+       it adds were simply never referenced. GetFileName is separator-independent and gives the
+       same answer on all three platforms. The backslashes in the Project paths above are fine as
+       they are; MSBuild normalises separators inside a path itself. [2026-09-30] -->
+  <Import Project="$(MSBuildThisFileDirectory)eng\build\src.Directory.Build.props"
+          Condition="'$([System.IO.Path]::GetFileName($(MSBuildProjectDirectory)))' == 'src'" />
+  <Import Project="$(MSBuildThisFileDirectory)eng\build\tests.Directory.Build.props"
+          Condition="'$([System.IO.Path]::GetFileName($(MSBuildProjectDirectory)))' == 'tests'" />
+  <Import Project="$(MSBuildThisFileDirectory)eng\build\benchmarks.Directory.Build.props"
+          Condition="'$([System.IO.Path]::GetFileName($(MSBuildProjectDirectory)))' == 'benchmarks'" />
+
+  <!-- Every test project that can run a machine stops when it uses too much memory. Here and not in
+       the tests layer above, because some test projects' folders are not named tests. -->
+  <Import Project="$(MSBuildThisFileDirectory)eng\build\TestRunMemoryLimit.targets" />
+  <Import Project="$(MSBuildThisFileDirectory)eng\build\RepoFolders.targets" />
+  <!-- Every test project that can look a machine's ROMs up gets the one shared ROM helper. -->
+  <Import Project="$(MSBuildThisFileDirectory)eng\build\TestRoms.targets" />
+</Project>

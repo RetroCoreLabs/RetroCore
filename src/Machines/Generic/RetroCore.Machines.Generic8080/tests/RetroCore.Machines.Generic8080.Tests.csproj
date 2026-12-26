@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Machines.Generic8080.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Machines.Generic8080.csproj" />
+    <ProjectReference Include="..\..\..\..\Commands\RetroCore.Commands\src\RetroCore.Commands.csproj" />
+  </ItemGroup>
+</Project>

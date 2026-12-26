@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Tools.MediaPackBuilder.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\MediaPackBuilder.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The shipped sample ini, so a test can check it names every option. -->
+    <None Include="..\src\MediaPackBuilder.ini" Link="MediaPackBuilder.ini" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

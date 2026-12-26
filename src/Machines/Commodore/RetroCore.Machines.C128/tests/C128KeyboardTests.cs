@@ -1,0 +1,271 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using RetroCore.Abstractions.Input;
+using RetroCore.Machines.Base;
+using RetroCore.Machines.C128.Keyboard;
+using NUnit.Framework;
+
+namespace RetroCore.Machines.C128.Tests
+{
+    /// <summary>
+    /// Verifies the C128 standard keyboard matrix decodes to the same key indices the
+    /// native-mode editor expects (decodeIndex = column*8 + row, the C64-compatible
+    /// layout), catching any row/column transposition, and that a key typed through the
+    /// matrix reaches the booted KERNAL as the correct PETSCII character on the native
+    /// 40-column screen.
+    /// </summary>
+    [TestFixture]
+    public class C128KeyboardTests
+    {
+        // The C128 native screen lives at $0400 (40-column VIC-IIe text).
+        private const int NativeScreenBase = 0x0400;
+
+        // Expected editor keyboard-decode index (column*8 + row) for a spread of keys
+        // across the whole matrix. These are the canonical C64-compatible positions the
+        // C128 standard keys share.
+        private static readonly (HostKey Key, int Index)[] ExpectedIndices =
+        {
+            (HostKey.Back, 0),       // INST/DEL
+            (HostKey.Return, 1),
+            (HostKey.Right, 2),      // CRSR right
+            (HostKey.F1, 4),
+            (HostKey.D3, 8),
+            (HostKey.W, 9),
+            (HostKey.A, 10),
+            (HostKey.Z, 12),
+            (HostKey.LeftShift, 15),
+            (HostKey.D5, 16),
+            (HostKey.X, 23),
+            (HostKey.M, 36),
+            (HostKey.OemComma, 47),  // ,
+            (HostKey.Home, 51),
+            (HostKey.RightShift, 52),
+            (HostKey.D1, 56),
+            (HostKey.Space, 60),
+            (HostKey.Q, 62),
+            (HostKey.Escape, 63),    // RUN/STOP
+        };
+
+        // Drive the matrix exactly like the editor's scan: strobe one column low at a
+        // time and read the row sense byte. Returns the single decode index whose bit
+        // reads low while <paramref name="key"/> is held, or -1 if none.
+        private static int ScanForPressedIndex(C128KeyboardMatrix kb)
+        {
+            int found = -1;
+            for (int col = 0; col < 8; col++)
+            {
+                kb.SetKeyboardColumn((byte)~(1 << col));  // only this column strobed (bit low)
+                byte rows = kb.ReadKeyboardRow();         // pressed key → its row bit reads 0
+                for (int row = 0; row < 8; row++)
+                {
+                    if ((rows & (1 << row)) == 0)
+                    {
+                        found = col * 8 + row;
+                    }
+                }
+            }
+            return found;
+        }
+
+        /// <summary>
+        /// Matrix-scan unit test: select a column and assert the pressed key's row bit
+        /// reads low. 'A' is column 1, row 2 — strobing column 1 must pull PB2 low.
+        /// </summary>
+        [Test]
+        public void Matrix_SelectColumn_PressedKeyRowBitReadsLow()
+        {
+            C128KeyboardMatrix kb = new C128KeyboardMatrix();
+
+            kb.KeyDown(HostKey.A);
+            kb.SetKeyboardColumn(unchecked((byte)~(1 << 1)));  // strobe column 1
+            byte rows = kb.ReadKeyboardRow();
+            kb.KeyUp(HostKey.A);
+
+            Assert.That(rows & (1 << 2), Is.EqualTo(0), "'A' (col 1, row 2) should pull PB2 low");
+            Assert.That(rows & (1 << 0), Is.Not.EqualTo(0), "an unpressed row bit stays high");
+        }
+
+        /// <summary>
+        /// A momentary press — KeyDown then KeyUp with no scan in between, the way an
+        /// on-screen-keyboard click delivers it — is still held for exactly one scan so
+        /// the guest's keyboard poll registers it (RETURN, cursor and function keys).
+        /// </summary>
+        [Test]
+        public void MomentaryPress_SurvivesOneScan()
+        {
+            C128KeyboardMatrix kb = new C128KeyboardMatrix();
+
+            kb.KeyDown(HostKey.Return);
+            kb.KeyUp(HostKey.Return);     // released before any scan ran
+
+            // RETURN is matrix index 1 (column 0, row 1).
+            Assert.That(ScanForPressedIndex(kb), Is.EqualTo(1), "held for the first scan");
+            Assert.That(ScanForPressedIndex(kb), Is.EqualTo(-1), "released after one scan");
+        }
+
+        /// <summary>Every probed key decodes to its canonical (C64-compatible) matrix index.</summary>
+        [Test]
+        public void Matrix_DecodeIndices_MatchEditorTable()
+        {
+            C128KeyboardMatrix kb = new C128KeyboardMatrix();
+
+            for (int i = 0; i < ExpectedIndices.Length; i++)
+            {
+                HostKey key = ExpectedIndices[i].Key;
+                int expected = ExpectedIndices[i].Index;
+
+                kb.KeyDown(key);
+                int actual = ScanForPressedIndex(kb);
+                kb.KeyUp(key);
+
+                Assert.That(actual, Is.EqualTo(expected),
+                    $"{key} should decode to matrix index {expected} (col {expected / 8}, row {expected % 8})");
+            }
+        }
+
+        /// <summary>
+        /// The machine exposes a virtual keyboard whose top row reads as a physical
+        /// QWERTY row (the on-screen keyboard reads like a real C128, not the scrambled
+        /// electrical matrix order).
+        /// </summary>
+        [Test]
+        public void VirtualKeyboard_RendersPhysicalQwertyLayout()
+        {
+            C128Machine c128 = new C128Machine();
+            KeyboardLayout layout = ((IVirtualKeyboardMachine)c128).GetKeyboardLayout();
+
+            string[] topRow = { "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P" };
+            double row = -1;
+            double prevCol = -1;
+            for (int i = 0; i < topRow.Length; i++)
+            {
+                KeyDefinition? key = FindKey(layout, topRow[i]);
+                Assert.That(key, Is.Not.Null, $"'{topRow[i]}' should be on the virtual keyboard");
+                if (i == 0) row = key!.Row;
+                Assert.That(key!.Row, Is.EqualTo(row), $"'{topRow[i]}' should be on the QWERTY row");
+                Assert.That(key.Column, Is.GreaterThan(prevCol), $"'{topRow[i]}' should sit right of the previous key");
+                prevCol = key.Column;
+            }
+        }
+
+        // Find a rendered key by its centre-legend (or any-legend) label text.
+        private static KeyDefinition? FindKey(KeyboardLayout layout, string label)
+        {
+            for (int s = 0; s < layout.Sections.Count; s++)
+            {
+                System.Collections.Generic.IReadOnlyList<KeyDefinition> keys = layout.Sections[s].Keys;
+                for (int k = 0; k < keys.Count; k++)
+                {
+                    System.Collections.Generic.IReadOnlyList<KeyLegend> legends = keys[k].Legends;
+                    for (int l = 0; l < legends.Count; l++)
+                    {
+                        if (legends[l].Text == label) return keys[k];
+                    }
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Diagnostic: after boot, select a column on CIA1 Port A through the bus and
+        /// read CIA1 Port B — a held key's row bit must read low. Proves the CIA1 ⇄
+        /// matrix wiring works at the bus level (independent of editor timing).
+        /// </summary>
+        [Test]
+        public void Cia1_BusLevel_KeyboardScan_SeesHeldKey()
+        {
+            C128Machine? c128 = C128TestSupport.BuildBootMachine();
+            if (c128 == null)
+            {
+                Assert.Ignore("C128 ROMs not found in the repository ROM library — bus-scan test skipped.");
+                return;
+            }
+
+            // Boot for a while so the KERNAL has programmed the CIA data-direction
+            // registers (PA = output columns, PB = input rows).
+            for (int i = 0; i < 30; i++) c128.Run(100_000);
+
+            // 'A' is at column 1, row 2. Hold it, select column 1 ($DC00 = ~bit1),
+            // read $DC01 — bit 2 must be low.
+            c128.Keyboard.KeyDown(HostKey.A);
+            c128.Poke(0xDC00, unchecked((byte)~(1 << 1)));
+            byte portB = c128.Peek(0xDC01);
+            c128.Keyboard.KeyUp(HostKey.A);
+
+            byte ddrA = c128.Peek(0xDC02);
+            byte ddrB = c128.Peek(0xDC03);
+            Assert.That(portB & (1 << 2), Is.EqualTo(0),
+                $"CIA1 PB2 should read low for 'A' (DDRA=${ddrA:X2} DDRB=${ddrB:X2} PB=${portB:X2})");
+        }
+
+        /// <summary>
+        /// End-to-end: after the KERNAL boots, characters typed through the matrix are
+        /// echoed onto the native 40-column screen as the correct screen codes — proving
+        /// the matrix wiring + CIA1 scan path deliver real keystrokes to BASIC 7.0.
+        /// </summary>
+        [Test]
+        public void TypedText_EchoesToScreen_ThroughBootedKernal()
+        {
+            C128Machine? c128 = C128TestSupport.BuildBootMachine();
+            if (c128 == null)
+            {
+                Assert.Ignore("C128 ROMs not found in the repository ROM library — type test skipped.");
+                return;
+            }
+
+            // Boot to the BASIC editor.
+            for (int i = 0; i < 60; i++) c128.Run(100_000);
+
+            // Type "PRINT" the same way the host does — one queued char at a time.
+            ((IMatrixKeyboardMachine)c128).QueueChar('P');
+            ((IMatrixKeyboardMachine)c128).QueueChar('R');
+            ((IMatrixKeyboardMachine)c128).QueueChar('I');
+            ((IMatrixKeyboardMachine)c128).QueueChar('N');
+            ((IMatrixKeyboardMachine)c128).QueueChar('T');
+
+            // Pump until the matrix queue has played every key into the editor's 60 Hz
+            // scan, then a little more so the screen editor echoes them.
+            for (int i = 0; i < 400 && c128.Keyboard.QueuedCount > 0; i++) c128.Run(8_000);
+            for (int i = 0; i < 40; i++) c128.Run(20_000);
+
+            // Screen codes for P R I N T = $10 $12 $09 $0E $14.
+            byte[] print = { 0x10, 0x12, 0x09, 0x0E, 0x14 };
+            bool found = C128TestSupport.ScreenContains(c128, NativeScreenBase, print);
+
+            Assert.That(found, Is.True,
+                "typed PRINT should appear on the C128 native screen, proving the type path reaches BASIC 7.0");
+        }
+
+        /// <summary>
+        /// Typed ';' and ':' must reach the screen as ';' and ':' (screen codes $3B and $3A),
+        /// the two keys right of L on the C128 keyboard. RED: Nuget/BUGS.md row "C128 typed ; and
+        /// :". Found 2026-11-18 by the controller end-to-end test: the same text typed on a C64
+        /// arrives right, on the C128 ';' arrives as '[' and ':' as the pound sign.
+        /// </summary>
+        [Test]
+        public void TypedSemicolonAndColon_EchoAsThemselves()
+        {
+            C128Machine? c128 = C128TestSupport.BuildBootMachine();
+            Assert.That(c128, Is.Not.Null, "C128 ROMs not found in the repository ROM library");
+
+            for (int i = 0; i < 60; i++) c128!.Run(100_000);
+
+            ((IMatrixKeyboardMachine)c128!).QueueChar('A');
+            ((IMatrixKeyboardMachine)c128).QueueChar(';');
+            ((IMatrixKeyboardMachine)c128).QueueChar(':');
+            ((IMatrixKeyboardMachine)c128).QueueChar('A');
+            for (int i = 0; i < 400 && c128.Keyboard.QueuedCount > 0; i++) c128.Run(8_000);
+            for (int i = 0; i < 40; i++) c128.Run(20_000);
+
+            // A ; : A = $01 $3B $3A $01.
+            byte[] typed = { 0x01, 0x3B, 0x3A, 0x01 };
+            Assert.That(C128TestSupport.ScreenContains(c128, NativeScreenBase, typed), Is.True,
+                "typed A;:A should appear on the C128 screen as A;:A");
+        }
+    }
+}

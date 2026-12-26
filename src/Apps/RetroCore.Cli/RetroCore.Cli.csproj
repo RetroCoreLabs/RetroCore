@@ -1,0 +1,182 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+       Default to Release when `dotnet run` is invoked without an explicit
+       configuration flag. retrocore-cli is the SDL console host, not a debugger
+       target — Debug builds run noticeably slower (no JIT inlining, no
+       [AggressiveInlining] honoured, struct-field access goes through
+       method-call accessors instead of being folded to direct loads).
+       Pass `-c Debug` (or set $env:Configuration='Debug') when you
+       actually need to step through retrocore-cli's own C# under a
+       debugger.
+  -->
+  <PropertyGroup Condition="'$(Configuration)' == ''">
+    <Configuration>Release</Configuration>
+  </PropertyGroup>
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <RootNamespace>RetroCore.Cli</RootNamespace>
+    <AssemblyName>retrocore-cli</AssemblyName>
+    <IncludeSourceLink>false</IncludeSourceLink>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <!--
+       The build date and time, written into the program at each build as two AssemblyMetadata
+       values. The `version` command prints them (CoreCommandModule.DescribeProgram), so a running
+       retrocore-cli says which build it is. The same two names as the window app's project.
+       yyyy-MM-dd, not a month name: a month name differs between computers.
+  -->
+  <PropertyGroup>
+    <BuildDateStamp>$([System.DateTime]::Now.ToString("yyyy-MM-dd"))</BuildDateStamp>
+    <BuildTimeStamp>$([System.DateTime]::Now.ToString("HH:mm:ss"))</BuildTimeStamp>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BuildDate</_Parameter1>
+      <_Parameter2>$(BuildDateStamp)</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BuildTime</_Parameter1>
+      <_Parameter2>$(BuildTimeStamp)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="RetroIO.Network.Nat" />
+    <PackageReference Include="RetroIO.Network.Pcap" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Commands\RetroCore.Commands.Abstractions\src\RetroCore.Commands.Abstractions.csproj" />
+    <ProjectReference Include="..\..\Commands\RetroCore.Commands\src\RetroCore.Commands.csproj" />
+    <ProjectReference Include="..\..\Commands\RetroCore.Commands.Scripting\src\RetroCore.Commands.Scripting.csproj" />
+    <ProjectReference Include="..\..\Commands\RetroCore.Commands.BuiltIn\src\RetroCore.Commands.BuiltIn.csproj" />
+    <ProjectReference Include="..\..\Hosting\RetroCore.Hosting.Abstractions\src\RetroCore.Hosting.Abstractions.csproj" />
+    <ProjectReference Include="..\..\Hosting\RetroCore.Hosting.Machines\src\RetroCore.Hosting.Machines.csproj" />
+    <ProjectReference Include="..\..\UI\RetroCore.UI.TextOverlay\src\RetroCore.UI.TextOverlay.csproj" />
+    <ProjectReference Include="..\..\UI\RetroCore.UI.Sdl2\src\RetroCore.UI.Sdl2.csproj" />
+    <!-- The SDL3 game pad reader the window program uses too (the gamepad part of SDL3 only). -->
+    <ProjectReference Include="..\..\Hosting\RetroCore.Hosting.Gamepads\src\RetroCore.Hosting.Gamepads.csproj" />
+    <!-- Cli.Mcp: MCP server so an LLM can connect over TCP (default :46000)
+         and drive the same command surface a human uses at the cli prompt.
+         Enabled with the mcp command-line flag. -->
+    <ProjectReference Include="..\..\Commands\RetroCore.Commands.Mcp\src\RetroCore.Commands.Mcp.csproj" />
+    <ProjectReference Include="..\..\UI\RetroCore.Sdl2\src\RetroCore.Sdl2.csproj" />
+    <!-- Opt-in pcap Ethernet backend; registered at startup so machines can select net=pcap. -->
+    <!-- The emulated dial-up ISP (a modem's tty setting isp / isp-slip). -->
+    <ProjectReference Include="..\..\Hosting\RetroCore.Network.DialUp\src\RetroCore.Network.DialUp.csproj" />
+    <!-- The machines retrocore-cli can run (machine.list shows them), plus the DAP command module
+         so dap.status lights up when one is attached. Dragon 32 uses the matrix KeyDown path;
+         Apple I and Apple II use the IInputMachine.TextInput ASCII-stream path (right-click paste
+         into BASIC works). The desktop app has the same list in its own .csproj; keep the two the
+         same. Comment any reference out to leave that machine out of retrocore-cli. -->
+    <ProjectReference Include="..\..\Machines\DragonData\RetroCore.Machines.Dragon\src\RetroCore.Machines.Dragon.csproj" />
+    <ProjectReference Include="..\..\Machines\Generic\RetroCore.Machines.Generic8080\src\RetroCore.Machines.Generic8080.csproj" />
+    <!-- IBM PC/XT: Cpu8086 + 8259/8253/8255/8237A + MDA/CGA (MC6845) +
+         uPD765 FDC + PC speaker. Boots GLaBIOS POST and PC-DOS 3.30 from a mounted
+         .img floppy. Drop a BIOS into the machine's ROMs/ folder. machine.start pcxt -->
+    <ProjectReference Include="..\..\Machines\IbmPc\RetroCore.Machines.PCXT\src\RetroCore.Machines.PCXT.csproj" />
+    <ProjectReference Include="..\..\Machines\Ibm\RetroCore.Machines.S370\src\RetroCore.Machines.S370.csproj" />
+    <!-- PC/AT: Cpu8086 at the 80286 (pcat286) / 80386 (pcat386) level + dual cascaded
+         8259 PIC + 8254 PIT + dual 8237A DMA + 8042 keyboard + MC146818 RTC + CGA +
+         uPD765 floppy + IDE/ATA. Boots a real Award AT BIOS through POST (drop the BIOS
+         into the machine's ROMs/ folder). machine.start pcat286 -->
+    <ProjectReference Include="..\..\Machines\IbmPc\RetroCore.Machines.PCAT\src\RetroCore.Machines.PCAT.csproj" />
+    <ProjectReference Include="..\..\Machines\Apple\RetroCore.Machines.AppleI\src\RetroCore.Machines.AppleI.csproj" />
+    <ProjectReference Include="..\..\Machines\Apple\RetroCore.Machines.AppleII\src\RetroCore.Machines.AppleII.csproj" />
+    <!-- ND ACCP (Samson): MC68000 + SCN2681 DUART + NDOBCON octobus gate array.
+         Boots the real ND-324716 EPROM to its SAMSON banner and runs the full
+         microprogram selftest suite on the serial console. Headless (no display) —
+         use console.show accp-console to see it. machine.start accp -->
+    <ProjectReference Include="..\..\Machines\NorskData\RetroCore.Machines.Accp\src\RetroCore.Machines.Accp.csproj" />
+    <ProjectReference Include="..\..\Machines\Atari\RetroCore.Machines.AtariST\src\RetroCore.Machines.AtariST.csproj" />
+    <!-- BBC Micro: MOS6502 + HD6845 CRTC + SAA5050 teletext (MODE 7) + 2x MOS6522
+         VIA + SN76489 sound. Boots OS 1.20 + BASIC II to the "BBC Computer 32K"
+         banner (drop the ROMs into the machine's ROMs/ folder). Exercises the
+         binary-addressed keyboard scan + the addressable-latch sound path.
+         machine.start bbcmicro -->
+    <ProjectReference Include="..\..\Machines\Acorn\RetroCore.Machines.BBCMicro\src\RetroCore.Machines.BBCMicro.csproj" />
+    <ProjectReference Include="..\..\Machines\Commodore\RetroCore.Machines.C64\src\RetroCore.Machines.C64.csproj" />
+    <!-- C128: native mode (8502 + 8722 MMU + VIC-IIe 40-col + VDC 80-col); machine.start c128 -->
+    <ProjectReference Include="..\..\Machines\Commodore\RetroCore.Machines.C128\src\RetroCore.Machines.C128.csproj" />
+    <!-- Coco: CoCo 1/2/3 (MC6809 + GIME). Exercises the matrix KeyDown path,
+         the GIME banking + Glenside IDE cart (chip.list shows CoCo IDE). -->
+    <ProjectReference Include="..\..\Machines\Tandy\RetroCore.Machines.Coco\src\RetroCore.Machines.Coco.csproj" />
+    <!-- Commodore LCD (1985 prototype): G65SC102 (65C02) + custom MMU/LCD gate arrays +
+         2x R65C22 VIA. Boots the embedded 13apr ROM set; live keyboard + virtual keyboard.
+         machine.start commodorelcd -->
+    <ProjectReference Include="..\..\Machines\Commodore\RetroCore.Machines.CommodoreLCD\src\RetroCore.Machines.CommodoreLCD.csproj" />
+    <ProjectReference Include="..\..\Machines\Apple\RetroCore.Machines.MacClassic\src\RetroCore.Machines.MacClassic.csproj" />
+    <ProjectReference Include="..\..\Machines\Apple\RetroCore.Machines.MacIIci\src\RetroCore.Machines.MacIIci.csproj" />
+    <ProjectReference Include="..\..\Machines\Sun\RetroCore.Machines.Sun2\src\RetroCore.Machines.Sun2.csproj" />
+    <ProjectReference Include="..\..\Machines\Sun\RetroCore.Machines.Sun3\src\RetroCore.Machines.Sun3.csproj" />
+    <ProjectReference Include="..\..\Machines\Sun\RetroCore.Machines.Sun4c\src\RetroCore.Machines.Sun4c.csproj" />
+    <ProjectReference Include="..\..\Machines\Sun\RetroCore.Machines.Sun4m\src\RetroCore.Machines.Sun4m.csproj" />
+    <ProjectReference Include="..\..\Machines\Generic\RetroCore.Machines.RiscV\src\RetroCore.Machines.RiscV.csproj" />
+    <ProjectReference Include="..\..\Machines\Tiki\RetroCore.Machines.Tiki100\src\RetroCore.Machines.Tiki100.csproj" />
+    <ProjectReference Include="..\..\Machines\NorskData\RetroCore.Machines.TDV2215\src\RetroCore.Machines.TDV2215.csproj" />
+    <ProjectReference Include="..\..\Machines\NorskData\RetroCore.Machines.TDV2200\src\RetroCore.Machines.TDV2200.csproj" />
+    <!-- ZX Spectrum: Z80 + Sinclair ULA. Exercises the ULA $FE port (keyboard
+         rows / border / beeper), the 50 Hz IM 1 interrupt video path, the
+         on-screen virtual keyboard, and Kempston joystick. machine.start zxspectrum -->
+    <ProjectReference Include="..\..\Machines\Sinclair\RetroCore.Machines.ZXSpectrum\src\RetroCore.Machines.ZXSpectrum.csproj" />
+    <!-- CPM80: console-host machine (no IGraphicsMachine). retrocore-cli
+         auto-attaches a Vt100Renderer to its IConsoleHost.PrimaryConsole
+         so `machine.start cpm80` opens a VT100-rendered CP/M prompt. -->
+    <ProjectReference Include="..\..\Machines\Generic\RetroCore.Machines.CPM80\src\RetroCore.Machines.CPM80.csproj" />
+    <ProjectReference Include="..\..\Machines\Generic\RetroCore.Machines.CpmZ80\src\RetroCore.Machines.CpmZ80.csproj" />
+    <!-- MC68000 Tiny BASIC (tinybasic68k): Gordon Brandly's Tiny BASIC v1.2 in ROM, console on the
+         polled UART at $20-$23; needs no external ROM. The desktop app had it and retrocore-cli did
+         not, so machine.list differed between the two (found 2026-12-04). -->
+    <ProjectReference Include="..\..\Machines\Generic\RetroCore.Machines.M68000\src\RetroCore.Machines.M68000.csproj" />
+    <ProjectReference Include="..\..\Chips\RetroCore.Chips.Terminal\src\RetroCore.Chips.Terminal.csproj" />
+    <!-- Transports.Tcp: backs `console.attach <port> tcp:listen:N` / `tcp:connect:host:N` / `serial:COMn` / `file:PATH`. -->
+    <ProjectReference Include="..\..\Hosting\RetroCore.Transports.Tcp\src\RetroCore.Transports.Tcp.csproj" />
+    <!-- Transports.Modem: backs `console.attach <port> modem` (Hayes "WiFi modem" — ATD dial-out / ATA + AT+SERVER answer over TCP). -->
+    <ProjectReference Include="..\..\Hosting\RetroCore.Transports.Modem\src\RetroCore.Transports.Modem.csproj" />
+    <ProjectReference Include="..\..\Debugger\RetroCore.Debugger.Dap.Cli\src\RetroCore.Debugger.Dap.Cli.csproj" />
+    <ProjectReference Include="..\..\Debugger\RetroCore.Debugger.Dap.Protocol\src\RetroCore.Debugger.Dap.Protocol.csproj" />
+    <ProjectReference Include="..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
+  </ItemGroup>
+  <!-- One file (every Retro program ships as ONE exe, Ronny 2026-12-09): a publish for a system,
+       such as dotnet publish -c Release -r win-x64 or -r linux-x64, gives retrocore-cli alone, with
+       the .NET runtime and the native libraries inside it. Measured 2026-12-10: win-x64 46 MB, linux-x64
+       45 MB. The XML documentation of the referenced projects (126 files) is not put beside it. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <PublishDocumentationFile>false</PublishDocumentationFile>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+  </PropertyGroup>
+
+  <!-- No .NET file lock (flock) on Linux and macOS; Windows share modes are not touched. On Docker
+       Desktop for Windows a Windows folder reaches the container as a 9p share, where .NET's shared
+       flock on an open disk image and the one-writer record lock DiskImageFile takes after it clash
+       in the same program, so every writable disk there was refused (measured 2026-12-22, BUGS.md).
+       The one-writer rule for disk images is DiskImageFile's own record lock, which stays. Ronny's
+       choice, 2026-12-22. The switch name is read in the runtime's SafeFileHandle.Unix.cs. -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.IO.DisableFileLocking" Value="true" />
+  </ItemGroup>
+
+  <!-- A publish for another system than Windows leaves out the SDL wrapper's two Windows files
+       (SDL2.dll, SDL2_ttf.dll): measured 2026-12-10, a linux-x64 publish put them beside the program,
+       where nothing can load them. A condition in the wrapper's own project did not help: the wrapper
+       is built for no particular system. -->
+  <Target Name="LeaveOutWindowsSdlFiles" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(RuntimeIdentifier)' != '' and !$(RuntimeIdentifier.StartsWith('win'))">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'SDL2.dll' or '%(Filename)%(Extension)' == 'SDL2_ttf.dll'" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The list of bundled machine DLLs written into the exe, so a one-file build (Linux for Docker,
+       or Windows) finds its machines: see the shared file. -->
+  <Import Project="../../eng/build/RetroCoreBundledAssemblies.targets" />
+</Project>

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.CPU.ND5000.OctobusStub</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IncludeSourceLink>false</IncludeSourceLink>
+    <!-- Development-time stub octobus/ACCP controller: sits behind the Access Module
+         AIB/AOB/AFLAG port to observe and drive the microcode CPU without RetroCore's
+         OctobusFabric. Replaced by the real OctobusND5000Station integration at phase
+         P4b; never packaged. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.CPU.ND5000.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.CPU.Base</PackageId>
+    <RootNamespace>RetroCore.CPU.Base</RootNamespace>
+    <Description>Per-domain base for the RetroCoreLabs Emulation CPU.* packages — shared runtime enums (IrqType, StopMode, BlockingState, BreakpointType), InstructionFlags + helpers, BreakPoint record. Depends on RetroCore.Abstractions and RetroCore.Common.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;cpu;base;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.CPU.Base</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

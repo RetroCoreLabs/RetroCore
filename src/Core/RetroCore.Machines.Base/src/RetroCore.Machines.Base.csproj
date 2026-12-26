@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.Base</PackageId>
+    <RootNamespace>RetroCore.Machines.Base</RootNamespace>
+    <Description>Per-domain base for the RetroCoreLabs Emulation Machines.* packages — lean MachineBase (Bus + Cpu + RunState + Reset/Run/Stop lifecycle) and MachineDescriptionAttribute. Scope-reduced vs the monorepo MachineBase: no UI, no keyboard/display/sound, no connection manager — those belong in separate domain packages added when a concrete machine needs them.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;machine;base;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.Base</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="RetroIO.Network.Ethernet" />
+    <!-- The NAT's port forward rule reader: net-forward is read by it (PortForwardOptions), so the reader exists once. -->
+    <PackageReference Include="RetroIO.Network.Nat" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
+    <ProjectReference Include="..\..\RetroCore.Machines.Base.Scheduler\src\RetroCore.Machines.Base.Scheduler.csproj" />
+  </ItemGroup>
+</Project>

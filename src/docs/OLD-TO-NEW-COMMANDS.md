@@ -1,0 +1,342 @@
+# Old debugger commands to new retrocore-cli commands
+
+This table is for people moving old scripts from the old RetroCore debugger console (`Emulated.Debugger`) to the new command set used by retrocore-cli (`Nuget/`). Made on 2026-12-10 by reading both codes: every `new DebugCommand(...)` under `Emulated.Debugger` and the method behind it, and every `[Command(...)]` in `Nuget/` (test and demo modules left out). A row gives a new command only where both the old handler and the new method were read and do the same job. "no new command found" means the whole list of new commands (names and descriptions) was gone through and nothing does that job. "not checked" means a new command looks related, but its code (or the old code) was not read, so it is not claimed as a match. Counts, one per row (239 rows, 236 different names; `ADDSYM`, `SYNC` and `S!` are registered twice): **matched 100** (48 of them are the machine start commands such as `C64`, `ND100`, `Sun3`), **no new command found 111**, **not checked 28**.
+
+Things that catch people out:
+
+- New command names are not case sensitive, and many old short names still work as aliases (`bp`, `wp`, `s`, `c`, `m`, `d`, `regs`, `set`, `hex`).
+- `run` in the new set means "continue the CPU" (alias of `cpu.continue`). The old `Run` started from an address.
+- `?` in the new set means `eval` (work out an expression). The old `?` was help.
+- `clear` in the new set clears the screen (old `CLS`). The old `CLEAR` dropped the machine; that is `machine.stop` now.
+- `pc` in the new set only shows the PC. To set it, use `cpu.reg.set PC <addr>`.
+- Old commands took plain words in order; new ones take named options such as `--addr`, `--count`, `--unit`.
+- The script words (`GOTO`, `GOSUB`, `VAR`, `UNSET`, `@`, `SHOWMENU`, `MENU`, labels, menus) are kept in the script language; see `src/Commands/RetroCore.Commands.Scripting/README.md`.
+
+## Analysis
+
+| Old command | Alias of | What the old one did | New command | Differences / note |
+|---|---|---|---|---|
+| `ADDSYM` |  | ADDSYM [addr] [name] - Add user-defined symbol | no new command found |  |
+| `ANALYZE` |  | ANALYZE [start] [end] - Perform static code analysis | no new command found |  |
+| `ANALYZEH` |  | ANALYZEH [start] [end] [max_inst] - Hybrid analysis with controlled execution | no new command found |  |
+| `AOPTS` |  | AOPTS - Show/set analysis options | no new command found |  |
+| `BLOCKS` |  | BLOCKS - Show basic blocks from analysis | no new command found |  |
+| `CFG` |  | CFG - Display control flow graph from last analysis | no new command found |  |
+| `COVERAGE` |  | COVERAGE - Show code coverage from last hybrid analysis | no new command found |  |
+| `DEADCODE` |  | DEADCODE - Find unreachable code sections | no new command found |  |
+| `DELSYM` |  | DELSYM [addr] - Delete user-defined symbol | no new command found |  |
+| `HOTSPOTS` |  | HOTSPOTS [threshold] - Show execution hotspots (default threshold: 100) | no new command found |  |
+| `INDIRECT` |  | INDIRECT [addr] - Show resolved indirect jump/call at address | no new command found |  |
+| `STRINGS` |  | STRINGS - Find and list all string literals | no new command found |  |
+| `SYMBOLS` |  | SYMBOLS - List all discovered symbols | no new command found |  |
+| `XREF` |  | XREF [addr] - Show cross-references to/from address | no new command found |  |
+| `AH` | yes | AH [start] [end] [max_inst] - Hybrid analysis (alias) | no new command found |  |
+| `AZ` | yes | AZ [start] [end] - Perform static code analysis (alias) | no new command found |  |
+| `SYM` | yes | SYM - List all discovered symbols (alias) | no new command found |  |
+
+## Breakpoints
+
+| Old command | Alias of | What the old one did | New command | Differences / note |
+|---|---|---|---|---|
+| `ClearBreakpoints` |  | Clear all breakpoints (deprecated: use BPS CLEAR) ClearBreakpoints DEPRECATED: Use 'BPS CLEAR' instead. | break.clear (no address) (alias bc) | Same job: clears every breakpoint. |
+| `RemoveBreakpoint` |  | Remove a breakpoint (deprecated: use BP <address> CLEAR) RemoveBreakpoint <address> [type] DEPRECATED: Use 'BP | break.clear --addr <addr> (alias bc) | Old took an optional breakpoint type as a third word; new removes instruction breakpoints only. |
+| `Breakpoints` |  | List or clear execution breakpoints BPS BPS [CLEAR] Lists or clears execution breakpoints.  Parameters:   CLEA | break.list (alias bl) | Old "BPS CLEAR" cleared all; new uses break.clear for that. |
+| `BPS` | yes |  | break.list (alias bl) | Old "BPS CLEAR" cleared all; new uses break.clear for that. |
+| `Breakpoint` |  | Set or remove execution breakpoint at address BP BP <address> [CLEAR] [description] Sets or removes an executi | break.set <addr> (aliases b, bp) | Old also took CLEAR and a description after the address; new takes the address only. |
+| `BP` | yes |  | break.set <addr> (aliases b, bp) | Old also took CLEAR and a description after the address; new takes the address only. |
+
+## CPUSpecific_ND
+
+| Old command | Alias of | What the old one did | New command | Differences / note |
+|---|---|---|---|---|
+| `AOUT500` |  | Load A.OUT file ND500 AOUT500 <filename> | no new command found |  |
+| `BPUN` |  | Load BPUN file ND100 ND110 | no new command found |  |
+| `CHARSET` |  | CHARSET [off/no/se/de] - Local console national char set ND100 CHARSET [off/no/se/de] | no new command found |  |
+| `DIR` |  | DIR | no new command found |  |
+| `DOMAIN` |  | Domain management (list/switch/symbols) ND500 DOMAIN [n/SWITCH n/SYMBOLS n] Unified domain management for ND-5 | no new command found |  |
+| `DOMLOAD` |  | DOMLOAD <file> [domain] [autostart] [-v] - Load DOM file ND500 DOMLOAD <filepath> [domain] [autostart] [-v/--v | no new command found |  |
+| `DUMP` |  | DUMP file | no new command found |  |
+| `DUMPPT` |  | DUMPPT <psn> [start] [count] - Dump page table entries ND500 DUMPPT <psn> [start] [count] DUMPPT <psn> L2 <l1_ | no new command found |  |
+| `FILE` |  | Show details for open file FILE <file_number> Show detailed information for a specific open file.  Parameters: | no new command found |  |
+| `FILES` |  | List open SINTRAN files FILES List all open SINTRAN files.  Shows file numbers 64-127 (octal 100-177) with the | no new command found |  |
+| `HEAP` |  | HEAP - Dump heap variables at TOS register ND500 HEAP | no new command found |  |
+| `LISTPCB` |  | LISTPCB - List configured PCB domains ND500 LISTPCB | no new command found |  |
+| `LISTPST` |  | LISTPST - List configured PST entries ND500 LISTPST | no new command found |  |
+| `MEMMAP` |  | MEMMAP [domain/PHYS/PHYS DETAIL] - Display memory maps ND500 MEMMAP [domain/PHYS/PHYS DETAIL] | no new command found |  |
+| `MMU` |  | MMU [on/off] [program/data] - Control ND-500 MMU enable state ND500 MMU [on/off] [program/data] | no new command found |  |
+| `MMUSETUP` |  | MMUSETUP [numDomains] - Initialize ND-500 MMU with domains and segment 31 setup ND500 | no new command found |  |
+| `MON` |  | SINTRAN MON call management MON <subcommand> [args] | no new command found |  |
+| `NDConnect` |  | Connect to ND110 Debugger | no new command found |  |
+| `PHYLADR` |  | PHYLADR <virtual_address> - Translate virtual to physical address ND500 PHYLADR <virtual_address> | no new command found |  |
+| `PROG` |  | Load PROG file ND100 ND110 | no new command found |  |
+| `PSEG` |  | PSEG <pseg_file> <dseg_file> [domain] - Load PSEG/DSEG files ND500 PSEG <pseg_file> <dseg_file> [domain] | no new command found |  |
+| `RR` |  | RR [address] - Remote read memory | no new command found |  |
+| `SHOWCAP` |  | SHOWCAP [domain] - Show capability tables for a domain ND500 | no new command found |  |
+| `SHOWMMU` |  | SHOWMMU [domain] - Show ND-500 MMU status and capabilities ND500 SHOWMMU [domain] | no new command found |  |
+| `SHOWPAGES` |  | SHOWPAGES <domain> [segment] - Show ND-500 page mappings ND500 SHOWPAGES <domain> [segment] | no new command found |  |
+| `SHOWPCB` |  | SHOWPCB [domain] - Show complete PCB structure ND500 SHOWPCB [domain] | no new command found |  |
+| `SHOWPST` |  | SHOWPST [psn] - Show PST entry details ND500 SHOWPST [psn] | no new command found |  |
+| `STACKFRAME` |  | STACKFRAME - Dump current stack frame at B register ND500 SF STACKFRAME | no new command found |  |
+| `SYNC` |  | Sync REGS CORE -> ND110 | no new command found |  |
+| `UNLOAD` |  | UNLOAD <domain> - Unload domain ND500 UNLOAD <domain> Unload ND-500 domain and free all resources.  Frees:   - | no new command found |  |
+| `USER` |  | Show/set SINTRAN user USER [username] Show or set the current SINTRAN user.  The current user is used for path | no new command found |  |
+| `WRM` |  | WRM [address] [value] - Remote write memory | no new command found |  |
+| `SF` | yes | SF - Dump current stack frame (alias) ND500 | no new command found |  |
+
+## Configuration
+
+| Old command | Alias of | What the old one did | New command | Differences / note |
+|---|---|---|---|---|
+| `console` |  | console send/wait/tail/log console send <text> / console wait <text> [timeoutMs] / console tail [n] / console  | not checked (looks related: console.*) | Not read. |
+| `cpu config` |  | Configure CPU settings cpu config [--cpu=TYPE] [--mms=TYPE] [--fpp=TYPE] [--memory=KB] | no new command found | cpu.info exists but shows the CPU name and clock, not the old CPU option list; no command sets CPU options. |
+| `cpu info` |  | Show CPU configuration cpu info Shows the current CPU configuration parameters.  Displays CPU type, MMS type,  | no new command found | cpu.info exists but shows the CPU name and clock, not the old CPU option list; no command sets CPU options. |
+| `DEC` |  | DEC - Enable default DECIMAL DEC Sets the default numeric output format to decimal for all debugger displays.  | dec (or radix dec) | Same job. New also prints "Radix: Decimal". |
+| `GRAPHICS` |  | Set graphics mode for next machine initialization GRAPHICS [ON/OFF] | not checked (looks related: display.open) | Not read. |
+| `HEX` |  | HEX - Enable default HEX HEX Sets the default numeric output format to hexadecimal for all debugger displays.  | hex (or radix hex) | Same job. New also prints "Radix: Hex". |
+| `mouse` |  | Show or set mouse sensitivity mouse [sensitivity <value>] Show mouse configuration or set sensitivity.  Usage: | mouse.status | Old also showed and set mouse sensitivity (mouse sensitivity 0.25-4.0); new has no sensitivity setting. |
+| `OCT` |  | OCT - Enable default OCTAL OCT Sets the default numeric output format to octal for all debugger displays.  Oct | oct (or radix oct) | Same job. New also prints "Radix: Octal". |
+| `Config` |  | CONFIG {param} {value} CONFIG [param] [value] | not checked (looks related: settings) | Not read. |
+| `show config` |  | Show complete machine configuration show config Displays the complete machine state in one view: CPU, memory,  | not checked (looks related: settings) | Not read. |
+
+## Controllers
+
+| Old command | Alias of | What the old one did | New command | Differences / note |
+|---|---|---|---|---|
+| `connection drop` |  | Force-disconnect a device conn drop connection drop <deviceId> Force-disconnect a specific device by its ID. T | no new command found |  |
+| `connection servers` |  | Show TCP server status conn servers connection servers Shows all TCP telnet servers with port, name, active co | no new command found |  |
+| `connection trace` |  | Toggle live trace on a device conn trace connection trace <deviceId> [on/off] Toggle live hex+ASCII trace on a | no new command found |  |
+| `controller add` |  | Add a controller to machine controller add <type> <id> | no new command found |  |
+| `controller remove` |  | Remove controller (hot-unplug) controller remove <controller> Removes a device controller from the machine (ho | no new command found |  |
+| `device add` |  | Add device to machine device add <type> <param> [--port=PORT/--listen=PORT/--connect=host:port/--bitrate=BPS/- | no new command found |  |
+| `device remove` |  | Remove device from machine device remove <index> Removes a device by its index (from 'device list').  Note: Ca | no new command found |  |
+| `rtc reset` |  | Set the real-time clock pulse counters to zero rtc reset Sets the pulse counters shown by 'rtc status' to zero | no new command found |  |
+| `rtc status` |  | Show real-time clock health (pulses due, raised, lost) rtc status | no new command found |  |
+| `scsi config` |  | Show or set SCSI device config scsi config <controller> <unit> [key=value ...] Shows or modifies SCSI device c | no new command found |  |
+| `scsi create` |  | Create SCSI device in empty slot scsi create <controller> <unit> <type/preset> Creates a new SCSI device in an | no new command found |  |
+| `scsi list` |  | List SCSI devices on a controller scsi list <controller> Lists all SCSI device slots on a controller with type | no new command found |  |
+| `scsi preset` |  | Apply named SCSI preset to device scsi preset <controller> <unit> <preset_name> Replaces the SCSI device at th | no new command found |  |
+| `scsi presets` |  | List available SCSI device presets scsi presets Lists all available named SCSI device presets with their type, | no new command found |  |
+| `scsi remove` |  | Remove SCSI device from slot scsi remove <controller> <unit> Removes a SCSI device from a slot. Unmounts stora | no new command found |  |
+| `conn drop` | yes | Force-disconnect a device | no new command found |  |
+| `conn servers` | yes | Show TCP server status | no new command found |  |
+| `conn trace` | yes | Toggle live trace on a device | no new command found |  |
+| `tcp console` |  | Expose the CONSOLE terminal on a TCP port tcp console <port> | not checked (looks related: console.*) | Not read. |
+| `tcp start` |  | Start TCP telnet server tcp start <port> [--name=\ ] Starts a TCP telnet server on the given port.  Terminals  | not checked (looks related: console.*) | Not read. |
+| `tcp status` |  | Show TCP server status tcp status Shows all TCP telnet servers, connections, and assigned devices.  Related: t | not checked (looks related: console.*) | Not read. |
+| `connection list` |  | Show all connections with stats conn list connection list Shows all registered device connections with statist | not checked (looks related: console.list) | Not read. |
+| `conn list` | yes | Show all connections with stats | not checked (looks related: console.list) | Not read. |
+| `controller list` |  | List all device controllers controller list | machine.controllers | Both list the machine's controllers; new also shows unit, file and size. |
+| `controller show` |  | Show controller details controller show <controller> Shows detailed information about a specific controller.   | not checked (looks related: machine.slots / machine.controllers) | Not read. |
+| `device list` |  | List all IO devices device list Lists all registered IO devices in the machine.  Displays device index, type,  | not checked (looks related: modules / isa.cards) | Not read. |
+| `device types` |  | Show available device types device types Shows all device types available for the 'device add' command with de | not checked (looks related: modules / isa.cards) | Not read. |
+| `net` |  | Ethernet network backend management net <list/attach/detach/status> [interface] | net.devices / net.pcap / net.nat / net.link / net.off / net.status / net.forward | Old was one command with words (list, attach, off, status, forward, dump); new has one command per word. "NET dump" (show last frames) has no new command. |
+| `net list` |  | NET LIST List host network interfaces | net.devices | Both list host network adapters, numbered. Old numbers from 0, new from 1. |
+
+## DAP
+
+| Old command | Alias of | What the old one did | New command | Differences / note |
+|---|---|---|---|---|
+| `DapList` |  | List DAP communication history DapList [count] [filter] Show recent DAP protocol messages (requests, responses | no new command found |  |
+| `DapMonitor` |  | Toggle live DAP activity monitor DapMonitor [on/off] Toggle live monitoring of DAP activity. When active, ever | no new command found |  |
+| `DapStart` |  | Start DAP server on [port] (default: {DapConstants.DefaultPort}) DapStart [port] Start a Debug Adapter Protoco | dap.start --port N | Old needed a machine first; new starts the listener on its own. |
+| `DapStat` |  | Show DAP server connection statistics DapStat Display connection statistics: bytes sent/received, request coun | no new command found | dap.status exists but shows listener state (attached, port), not the old message statistics. |
+| `DapStop` |  | Stop DAP server DapStop Stop the running DAP TCP server and disconnect all clients. | dap.stop | Old also took the CPU back if the debug client had left it running. |
+
+## Disassembly
+
+| Old command | Alias of | What the old one did | New command | Differences / note |
+|---|---|---|---|---|
+| `A` |  | Assemble [statement] A [address] <assembly_statement> Assembles assembly language instructions directly into m | no new command found |  |
+| `ASM` |  | Assemble [asm file] [output bin file] ASM <asm_file> [output_file] Assembles an assembly language source file  | no new command found |  |
+| `ASM!` |  | Assemble [asm file]  ASM! <asmfile> [binfile] | no new command found |  |
+| `Opcodes` |  | Dump all CPU Opcodes Opcodes | no new command found |  |
+| `D` |  | Dissassemble memory [start] [end] D [start] [end] Disassembles machine code into assembly language mnemonics.  | cpu.disasm --addr X --count N (aliases d, u, disasm) | Old took start and end address and an optional output file; new takes start and a count (default 10). |
+
+## Execution
+
+| Old command | Alias of | What the old one did | New command | Differences / note |
+|---|---|---|---|---|
+| `Run400` |  | Run code from address 0x0400 RUN400 Starts execution from address 0x0400. Convenience command for systems wher | no new command found |  |
+| `StepSync` |  | STEP cpu's and compare syncstep S! StepSync [count] | no new command found |  |
+| `S!` | yes | STEP cpu's and compare | no new command found |  |
+| `S!` | yes | STEP cpu n opcodes and compare | no new command found |  |
+| `S#` | yes | SYNC: STEP cpu 1 opcode and compare, repeat S# | no new command found |  |
+| `syncstep` | yes | STEP cpu's and compare | no new command found |  |
+| `Run` |  | Run code {address / default current address} G RUN [address] Begins or continues program execution. If address | no new command found | No command runs from a given address. Careful: "run" in new is an alias of cpu.continue. Nearest: cpu.reg.set PC <addr>, then cpu.continue. |
+| `ResetRun` |  | Reset and run code from resetvector RESETRUN Resets the CPU and immediately begins execution from the reset ve | no new command found | No single command. Nearest: cpu.reset, then cpu.continue (old did these two steps). |
+| `C` |  | Continue execution (alias for CONT) | cpu.continue (aliases c, cont, g, run) | Old CONT also handed the console keyboard and screen back to the running machine; new only resumes the CPU. |
+| `CONT` |  | Continue execution after breakpoint or HALT CONT / C Continues execution from the current PC after a breakpoin | cpu.continue (aliases c, cont, g, run) | Old CONT also handed the console keyboard and screen back to the running machine; new only resumes the CPU. |
+| `Reset` |  | Reset CPU and Mem RESET Resets the CPU and memory to initial state. All registers are cleared and program coun | cpu.reset | Same job: both send a debugger restart. (machine.reset also exists; it calls the machine's own Reset.) |
+| `Step` |  | Step CPU {number of opcodes / default 1} S STEP [count] Executes one or more CPU instructions in single-step m | cpu.step (aliases s, stepi, si) | Old took a step count (S 10); new steps one instruction per command. |
+| `S` | yes |  | cpu.step (aliases s, stepi, si) | Old took a step count (S 10); new steps one instruction per command. |
+| `STATUS` |  | Show CPU stop status and reason ? STATUS Shows the current CPU status including:    - Stop mode (NONE, CRASHED | not checked (looks related: machine.current / cpu.regs) | Not read. |
+| `Launch` |  | Launch program {filename} [stopOnEntry] LAUNCH <filename> [stopOnEntry] Loads and executes a program file. If  | not checked (looks related: machine.load <path>) | Old used the debugger "launch" request with a stop-on-entry choice; machine.load body was only partly read. |
+
+## FileOperations
+
+| Old command | Alias of | What the old one did | New command | Differences / note |
+|---|---|---|---|---|
+| `LOADS` |  | LOADS [filename] LOADS <filename> Loads a Motorola S-Record (SREC) format file into memory.  S-Record files co | no new command found |  |
+| `Nd500 attach` |  | Nd500 attach [--microword [path]] [--norunthread] Nd500 attach [--microword [path]] [--norunthread] Attaches a | no new command found |  |
+| `Nd5000` |  | Nd5000 attach [--microword [path]] [--accp] [--norunthread] Nd5000 attach [--microword [path]] [--accp] [--nor | no new command found |  |
+| `mount list` |  | List all mounted block devices mount list Lists all currently mounted block devices across all controllers.  D | machine.controllers | Both list controllers with what is mounted; table columns differ. |
+| `Attach` |  | Attach [device] [filename] Attach <device> <filename> | not checked (looks related: machine.load / machine.mount) | Not read. |
+| `LoadPapertape` |  | Load papertape - .ptap file LoadPapertape <filename> | not checked (looks related: machine.load / machine.mount) | Not read. |
+| `ptap` |  | Load papertape - .ptap file PTAP <filename> Loads a paper tape image file into machine memory.  Short form of  | not checked (looks related: machine.load / machine.mount) | Not read. |
+| `LOAD` |  | LOAD [filename] {address} {len} {offset} LOAD <filename> [address] [length] [offset] | no new command found | machine.load is a different job: it uses the machine's own loader by file type. Old LOAD put raw file bytes at an address (default 0x400). |
+| `mount` |  | Mount disk image to controller mount <controller> <device> <filepath> [--readonly] | machine.mount <slot> <path> --unit N --readonly true | Old: mount <controller> <device> <file> [--readonly]. New: a slot id from machine.slots, unit is an option. |
+| `mount show` |  | Show device slots for controller mount show <controller> Shows all device slots for a specific controller and  | not checked (looks related: machine.slots / machine.controllers) | Not read. |
+| `eject` |  | Eject (unmount) a device eject <controller> <device> Ejects a disk image from a controller device slot. This i | machine.unmount <slot> --unit N | Old: <controller> <device>. New: slot id plus --unit. |
+| `unmount` |  | Unmount a device unmount <controller> <device> Unmounts a disk image from a controller device slot.  Closes th | machine.unmount <slot> --unit N | Old: <controller> <device>. New: slot id plus --unit. |
+
+## Help
+
+| Old command | Alias of | What the old one did | New command | Differences / note |
+|---|---|---|---|---|
+| `HELP` |  | HELP [category/command/ALL] - Show help information H ? HELP [category/command/ALL] | help [command] | Old "HELP ALL" listed every command; in new use the command "commands" (not read). |
+| `H` | yes | Show help | help [command] | Old "HELP ALL" listed every command; in new use the command "commands" (not read). |
+| `?` | yes | Show help | help | Careful: "?" in new is an alias of eval (work out an expression), not help. |
+
+## MachineControl
+
+| Old command | Alias of | What the old one did | New command | Differences / note |
+|---|---|---|---|---|
+| `NDSHELL` |  | Enter the SINTRAN shell on the current ND-500 machine NDSHELL [--tcp=PORT] [--root=PATH] Enter the SINTRAN III | no new command found |  |
+| `PC` |  | SET Program Counter | cpu.reg.set PC <addr> | Old PC with no address set PC to 0x200. New "pc" (alias of cpu.pc) only SHOWS the PC, it does not set it. |
+| `.` | yes | SET Program Counter | cpu.reg.set PC <addr> | Old PC with no address set PC to 0x200. New "pc" (alias of cpu.pc) only SHOWS the PC, it does not set it. |
+| `6502` |  | Initialize simple 6502 machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `68000` |  | Initialize simple 68000 machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `6809` |  | Initialize simple 6809 machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `8080` |  | Initialize simple 8080 machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `8085` |  | Initialize simple 8085 machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `8086` |  | Initialize simple 8086 machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `Apple` |  | Initialize Apple II machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `AtariST` |  | Initialize Atari ST machine (520/1040/MEGA2/MEGA4) | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `BBC` |  | Initialize BBC machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `C128` |  | Initialize C128 machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `C64` |  | Initialize C64 machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `Dragon32` |  | Initialize Dragon32 machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `Dragon32n` |  | Initialize Dragon32n machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `Dragon64` |  | Initialize Dragon64 machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `ETH_II` |  | ND Ethernet II - 68k | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `Macintosh` |  | Initialize Macintosh machine (128/512/PLUS) | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `ND100` |  | Initialize ND-100 Machine. Optionally with specific {machine config} | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `ND3201` |  | Initialize ND 3201 SCSI Controller | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `ND500` |  | Initialize ND-500 Machine. Optionally with specific {machine config} ND500 [config] [--tcp=PORT] [--root=PATH] | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `PDPII` |  | Initialize PDP-11 Machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `RISCV` |  | Initialize simple RiscV RV32I machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `Sun2` |  | Initialize Sun 2 VME machine (50/120) | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `Sun3` |  | Initialize Sun-3 machine (50/60/75/110/140/160/260) | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `Sun3110` |  | Initialize Sun-3/110 | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `Sun3140` |  | Initialize Sun-3/140 | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `Sun3160` |  | Initialize Sun-3/160 | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `Sun3260` |  | Initialize Sun-3/260 | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `Sun350` |  | Initialize Sun-3/50 | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `Sun360` |  | Initialize Sun-3/60 | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `Sun375` |  | Initialize Sun-3/75 | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `Sun3x460` |  | Initialize Sun-3x/460 Pegasus (68030) | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `Sun3x80` |  | Initialize Sun-3x/80 Hydra (68030) | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `Sun4` |  | Initialize Sun-4 SPARCstation (ss1/ss2, default ss2) | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `TDV2215` |  | Initialize TDV2215 machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `TERMINAL` |  | Initialize terminal emulator | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `TIKI` |  | Initialize Tiki-100 machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `VIC20` |  | Initialize VIC20 machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `Z80` |  | Initialize simple Z80 machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `Z80CPM` |  | Initialize Z80 with CPM | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `ZX` |  | Initialize ZX Spectrum machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `68k` | yes |  | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `Mac` | yes |  | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `ND` | yes |  | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `PDP` | yes |  | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `SS1` | yes | Initialize Sun-4/60 SPARCstation 1 | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `SS2` | yes | Initialize Sun-4/75 SPARCstation 2 | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `ST` | yes |  | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `TDV` | yes |  | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `EMU` |  | Run emulation with graphical display EMU Shows machine selector menu and starts emulation in graphics mode.    | not checked (looks related: machine.list / machine.start) | Not read. |
+| `CART` |  | Load cartridge [filename] CART <filename> Load a cartridge file into the machine.   Parameters:    filename -  | not checked (looks related: machine.mount / machine.unmount / machine.slots (cart slot)) | The old cartridge handlers were not read. |
+| `CARTEJECT` |  | Eject/unload current cartridge CARTUNLOAD CARTEJECT Eject the currently loaded cartridge.   Examples:    CARTE | not checked (looks related: machine.mount / machine.unmount / machine.slots (cart slot)) | The old cartridge handlers were not read. |
+| `CARTINFO` |  | Show cartridge information CARTINFO Display information about cartridge support and current cartridge.   Shows | not checked (looks related: machine.mount / machine.unmount / machine.slots (cart slot)) | The old cartridge handlers were not read. |
+| `CARTUNLOAD` | yes | Alias for CARTEJECT | not checked (looks related: machine.mount / machine.unmount / machine.slots (cart slot)) | The old cartridge handlers were not read. |
+| `CLEAR` |  | Clear current machine CLEAR Clears the currently initialized machine, returning to uninitialized state.   Use  | machine.stop | Same job: drops the current machine. Note: "clear" in new clears the SCREEN (old CLS). |
+
+## Memory
+
+| Old command | Alias of | What the old one did | New command | Differences / note |
+|---|---|---|---|---|
+| `DepositOut` |  | Create Deposit from memory DepositOut <start> <end> | no new command found |  |
+| `MP` |  | DUMP program memory [start] [len] - uses program MMU (PC) MP [address] [length] Dumps memory via PROGRAM MMU ( | no new command found |  |
+| `M` |  | DUMP memory information [start] [count] M [address] [count] | mem.dump <addr> --count N (aliases m, dm) | Old went on from the last address when none was given; new needs an address. New shows bytes (hex + text). |
+| `Deposit` |  | Deposit code to memory Deposit <address> <byte1> [byte2] [byte3] ... | mem.write <addr> <hexbytes> | Old wrote one 16-bit word and stepped the address by one for the next Deposit; new writes a list of bytes at the address given. |
+| `MAP` |  | Show memory map [<addr>/MEMORY/IO/CHIPS/BANKS/BANK <n>/ALL/HELP] MAP [option] | not checked (looks related: mmu.map / bus.list) | Not read. |
+| `M!` |  | DUMP physical memory [start] [len] - bypasses MMU M! [address] [length] Dumps PHYSICAL memory contents bypassi | not checked (looks related: mmu.translate / mem.dump) | Physical memory dump; the mmu.* commands were not read. |
+
+## Registers
+
+| Old command | Alias of | What the old one did | New command | Differences / note |
+|---|---|---|---|---|
+| `SET` |  | SET register value [register] [value] SET <register> <value> | cpu.reg.set <name> <value> (alias set) | Old "SET ?" listed the registers; in new use cpu.regs. |
+| `Regs` |  | Dump register values Regs Displays all CPU register values in a formatted table.  Shows current state of:   -  | cpu.regs (aliases regs, r) | Old printed registers in groups with descriptions; new prints a Name / Value / Type table. |
+
+## Scripting
+
+| Old command | Alias of | What the old one did | New command | Differences / note |
+|---|---|---|---|---|
+| `GOSUB` |  | Call subroutine at label, resume on RETURN/EOF GOSUB <label> Jump to a label in the active script and execute  | GOTO / GOSUB script lines | Kept in the script language (script lexer); read in the lexer only, not tried as a typed command. |
+| `GOTO` |  | Jump to label in active script | GOTO / GOSUB script lines | Kept in the script language (script lexer); read in the lexer only, not tried as a typed command. |
+| `MENU` |  | Re-show the root menu Re-displays the first registered menu and restarts script execution from the selected la | MENU script line (same as SHOWMENU) | Old MENU with a script loaded re-ran the whole script; new MENU is just another name for SHOWMENU. |
+| `LABELS` |  | List all labels in active script List all labels defined in the active script (main + included files). Labels  | no new command found | No command lists the labels of the running script. |
+| `SHOWMENU` |  | Show a menu from registry SHOWMENU [menu_name] Show a previously defined menu or list all available menus.  Us | SHOWMENU script line | Kept in the script language (MENUSTART / MENUCHOICE / MENUEND define a menu). |
+| `@` |  | Echo/display text (variables expanded) @ <text> Display/echo text to output.  Variables are expanded before di | echo <text>; also @text as a script line | Same job: print text. |
+| `VAR` |  | Set, show, or list script variables VAR [NAME[=value]] Manage script variables for use in scripts.  Usage mode | script.set <name> <value> / script.vars; also the VAR NAME=value script line | Old VAR NAME=value and VAR (list) work as script lines (script lexer). As typed commands: script.set takes name and value as two words, script.vars lists. |
+| `UNSET` |  | Remove a script variable UNSET <NAME> Remove a script variable from memory.  Examples:   UNSET DISKPATH | script.unset <name>; also the UNSET script line | Old upper-cased the name; new removes the name as typed. |
+
+## Symbols
+
+| Old command | Alias of | What the old one did | New command | Differences / note |
+|---|---|---|---|---|
+| `ADDSYM` |  | ADDSYM <addr> <symbol> ADDSYM <address> <symbol_name> | no new command found |  |
+| `CLEARSYM` |  | CLEARSYM CLEARSYM Clears all loaded symbol definitions from the symbol table.  This removes all user-level sym | no new command found |  |
+| `LISTSYM` |  | LISTSYM <addr> / <symbol> LISTSYM [address / symbol] | no new command found |  |
+| `LOADKSYM` |  | LOADKSYM [filename]  LOADKSYM <filename> Loads kernel-level symbol definitions into a separate kernel symbol t | no new command found |  |
+| `LOADSYM` |  | LOADSYM [filename]  LOADSYM <filename> | no new command found |  |
+
+## System
+
+| Old command | Alias of | What the old one did | New command | Differences / note |
+|---|---|---|---|---|
+| `-` |  | SIMH passthrough | no new command found |  |
+| `GDB` |  | Start GDB Server | no new command found |  |
+| `HISTORY` |  | Display and manage command history HISTORY [N / CLEAR / DELETE <N> / SEARCH <pattern> / SAVE] | no new command found |  |
+| `SimhStart` |  | Start SIMH listener | no new command found |  |
+| `SYNC` |  | SIMH SYNC | no new command found |  |
+| `SYNC!` |  | Sync REGS CORE -> SIMH | no new command found |  |
+| `CLS` |  | Clear screen CLS Clears the console screen.   Examples:    CLS         # Clear screen | clear | Same job: clears the console screen. |
+| `Boot` |  | Boot [device] | not checked (looks related: machine.start) | Not read. |
+
+## Tracing
+
+| Old command | Alias of | What the old one did | New command | Differences / note |
+|---|---|---|---|---|
+| `SetLogID` |  | Set unique log id | no new command found |  |
+| `DebugTrace` |  | Enable debug trace logging [level] DebugTrace [level] [destination] Turn on the debug trace from the emulated  | not checked (looks related: log.dest / log.on) | Not read. |
+| `NoLog` |  | Disable debug log | log.off | Same job. |
+| `DebugLog` |  | Enable debug log [level] | log.on --level <level> | Same job: log to the console at a level. |
+| `Trace` | yes | List the last CPU statemens - Trace [n] Trace [n] / Trace on [len] / Trace off / Trace filter <pc>/off / Trace | trace --count N; trace.on --ring N; trace.off; trace.filter <pc> | Old was one command with words: Trace [n] / ON [n] / OFF / FILTER <pc\|OFF> / FILE <name>. New splits it in four commands. "Trace FILE" (write trace to a file) has no new command. |
+
+## Watchpoints
+
+| Old command | Alias of | What the old one did | New command | Differences / note |
+|---|---|---|---|---|
+| `REGBP` |  | Advanced register watchpoints (deprecated: use WR) REGBP <ADD/LIST/REMOVE/CLEAR> [options] DEPRECATED: Use 'WR | no new command found | No register watch command in the new set (watch.* takes memory addresses only). |
+| `RegisterBreakpoint` |  | Set register breakpoint (deprecated: use WR) RBP RBP <register> [CLEAR / READ/WRITE/READWRITE] [description] D | no new command found | No register watch command in the new set (watch.* takes memory addresses only). |
+| `RemoveRegisterBreakpoint` |  | Remove register breakpoint (deprecated: use WR <reg> CLEAR) RemoveRegisterBreakpoint <register> [type] DEPRECA | no new command found | No register watch command in the new set (watch.* takes memory addresses only). |
+| `WatchRegister` |  | Set register watchpoint WR WR <register> [READ/WRITE/RW/CHANGE] [description] | no new command found | No register watch command in the new set (watch.* takes memory addresses only). |
+| `RBP` | yes |  | no new command found | No register watch command in the new set (watch.* takes memory addresses only). |
+| `WR` | yes |  | no new command found | No register watch command in the new set (watch.* takes memory addresses only). |
+| `Watchpoints` |  | List or clear all watchpoints WPS WPS [CLEAR] Lists or clears all watchpoints (memory and register).  Paramete | watch.list (alias wl) | Old also listed register watches; "WPS CLEAR" is watch.clear in new. |
+| `WPS` | yes |  | watch.list (alias wl) | Old also listed register watches; "WPS CLEAR" is watch.clear in new. |
+| `DataBreakpoint` |  | Set data breakpoint (deprecated: use WP) DBP DBP <address> [type] [condition] [hitCondition] DEPRECATED: Use ' | watch.set (see WP) | Old printed "deprecated, use WP" and then ran WP. |
+| `DBP` | yes |  | watch.set (see WP) | Old printed "deprecated, use WP" and then ran WP. |
+| `MEMBP` |  | Advanced memory watchpoints (deprecated: use WP) MEMBP <ADD/LIST/REMOVE/CLEAR> [options] DEPRECATED: Use 'WP'  | not checked (looks related: watch.set / watch.list / watch.clear) | Old ran its own memory-breakpoint handler, which was not read. |
+| `Watch` |  | Set memory watchpoint (read/write/readwrite) WP WP <address> [READ/WRITE/RW] [condition] [hitCondition] Sets a | watch.set <addr> --mode read\|write\|readwrite (aliases w, wp) | Old also took a condition, a hit count, and sub-words ADD/LIST/REMOVE/CLEAR; new takes address and mode only. Clear all with watch.clear. |
+| `WP` | yes |  | watch.set <addr> --mode read\|write\|readwrite (aliases w, wp) | Old also took a condition, a hit count, and sub-words ADD/LIST/REMOVE/CLEAR; new takes address and mode only. Clear all with watch.clear. |

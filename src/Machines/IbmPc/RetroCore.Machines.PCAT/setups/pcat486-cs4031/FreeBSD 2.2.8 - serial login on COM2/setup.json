@@ -1,0 +1,18 @@
+{
+  "Name": "FreeBSD 2.2.8 - serial login on COM2",
+  "Model": "pcat486-cs4031",
+  "Description": "Installed FreeBSD 2.2.8 disk with logins on COM1 and COM2 turned on and a user tester with no password; no mouse, so COM1 is a terminal",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/freebsd-2.2.8-serial.img",
+        "ReadOnly": false
+      }
+    ]
+  },
+  "Options": {
+    "mouse": "none"
+  }
+}

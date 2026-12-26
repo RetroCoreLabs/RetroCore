@@ -1,0 +1,77 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:RetroCore.Desktop.Debugger.ViewModels"
+             xmlns:m="clr-namespace:RetroCore.Desktop.Debugger.Models"
+             x:Class="RetroCore.Desktop.Debugger.Views.MemoryFullToolView"
+             x:DataType="vm:MemoryFullToolViewModel">
+
+    <DockPanel LastChildFill="True" Background="{DynamicResource WindowBackgroundBrush}">
+        <!-- Row 1: where to look and how to show it. A single line that clips when the panel is
+             narrow: a wrapping toolbar in a small dock slot ate the whole height and left no
+             room for the dump itself. -->
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,6,6,2" Height="30">
+            <TextBlock Text="Addr 0x" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" />
+            <TextBox Width="110" Text="{Binding Dap.MemoryAddressText}" FontFamily="Consolas,Menlo,monospace" Margin="2,0,6,0"
+                     ToolTip.Tip="Start address in hex. Press Read or wait for the next refresh." />
+            <Button Content="Read" Command="{Binding ReadMemoryCommand}" Margin="0,0,12,0" />
+
+            <TextBlock Text="Rows" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" />
+            <ComboBox Width="70" Margin="4,0,10,0"
+                      ItemsSource="{x:Static m:MemoryViewOptions.RowCountChoices}"
+                      SelectedItem="{Binding Dap.MemoryRowCount}" />
+
+            <TextBlock Text="Bytes/row" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" />
+            <ComboBox Width="70" Margin="4,0,10,0"
+                      ItemsSource="{x:Static m:MemoryViewOptions.BytesPerRowChoices}"
+                      SelectedItem="{Binding Dap.MemoryBytesPerRow}" />
+
+            <TextBlock Text="Width" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" />
+            <ComboBox Width="80" Margin="4,0,10,0"
+                      ItemsSource="{x:Static m:MemoryViewOptions.WidthChoices}"
+                      SelectedItem="{Binding Dap.MemoryWidth}"
+                      ToolTip.Tip="Byte or 16-bit word per unit. Words are joined in the CPU's byte order." />
+
+            <TextBlock Text="Base" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" />
+            <ComboBox Width="90" Margin="4,0,0,0"
+                      ItemsSource="{x:Static m:MemoryViewOptions.RadixChoices}"
+                      SelectedItem="{Binding Dap.MemoryRadix}"
+                      ToolTip.Tip="Auto follows the CPU: octal for the ND machines, hex for the rest." />
+        </StackPanel>
+
+        <!-- Row 2: search. -->
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,2,6,4" Height="30">
+            <TextBlock Text="Find" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" />
+            <ComboBox Width="70" Margin="4,0,4,0"
+                      ItemsSource="{x:Static m:MemoryViewOptions.SearchKinds}"
+                      SelectedItem="{Binding Dap.MemorySearchKind}" />
+            <TextBox Width="200" Text="{Binding Dap.MemorySearchText}" FontFamily="Consolas,Menlo,monospace" Margin="0,0,6,0"
+                     PlaceholderText="DE AD BE EF  or  text"
+                     ToolTip.Tip="Hex: byte pairs, spaces optional. Text: matched byte for byte as ASCII." />
+            <Button Content="Prev" Command="{Binding SearchPreviousCommand}" Margin="0,0,4,0" />
+            <Button Content="Next" Command="{Binding SearchNextCommand}" Margin="0,0,10,0" />
+            <TextBlock Text="{Binding Dap.MemorySearchStatus}" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" />
+        </StackPanel>
+
+        <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding Dap.MemoryRows}" Margin="6,2">
+                <!-- Only the rows in view get a container. Lists here can be long (67,876 stack
+                     frames once hung the window), and a plain StackPanel builds every row. -->
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="m:MemoryRowItem">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <TextBlock Text="{Binding Address}" FontFamily="Consolas,Menlo,monospace" FontSize="12" Foreground="{DynamicResource Debug.SymbolBrush}" />
+                            <TextBlock Text="{Binding Hex}" FontFamily="Consolas,Menlo,monospace" FontSize="12" Foreground="{DynamicResource PrimaryTextBrush}" />
+                            <TextBlock Text="{Binding Ascii}" FontFamily="Consolas,Menlo,monospace" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+
+</UserControl>

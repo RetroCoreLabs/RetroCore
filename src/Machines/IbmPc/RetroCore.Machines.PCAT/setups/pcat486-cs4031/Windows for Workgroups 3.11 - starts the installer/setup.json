@@ -1,0 +1,21 @@
+{
+  "Name": "Windows for Workgroups 3.11 - starts the installer",
+  "Model": "pcat486-cs4031",
+  "Description": "MS-DOS 6.22 disk with WfW 3.11 disk 1 in A: (type A:SETUP); NE2000 in slot 2",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/msdos-6.22-ami486.img",
+        "ReadOnly": false
+      },
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/wfw-3.11-disk1.img",
+        "ReadOnly": true
+      }
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "Name": "PC-DOS 3.30",
+  "Model": "pcxt",
+  "Description": "PC-DOS 3.30 from the 360 KB floppy; the NE1000 network card (320h, IRQ 3) is fitted as standard",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/pcdos330.img",
+        "ReadOnly": true
+      }
+    ]
+  }
+}

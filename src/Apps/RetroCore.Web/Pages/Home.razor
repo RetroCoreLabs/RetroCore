@@ -1,0 +1,891 @@
+@page "/"
+@using RetroCore.Hosting.Abstractions
+@using RetroCore.Hosting.Machines.Wasm
+@using RetroCore.Abstractions.Chips
+@using RetroCore.Abstractions.Input
+@using RetroCore.Abstractions.Machines
+@using RetroCore.Abstractions.Storage
+@using RetroCore.Machines.Base
+@using Microsoft.AspNetCore.Components.Forms
+@implements IAsyncDisposable
+@inject RetroCoreWasmHost Host
+@inject IJSRuntime JS
+
+<PageTitle>RetroCore</PageTitle>
+
+<div class="rc-shell">
+    <header class="rc-menubar">
+        <span class="rc-brand"><img src="logo.png" class="rc-logo" alt="" />RetroCore</span>
+
+        @* Machines dropdown (replaces the old left sidebar list). *@
+        <div class="rc-menu">
+            <button class="rc-menu-btn" @onclick="ToggleMachines">Machines ▾</button>
+            @if (_machinesOpen)
+            {
+                <div class="rc-dropdown">
+                    @if (Host.Catalogue.Entries.Count == 0)
+                    {
+                        <span class="rc-empty">No machines discovered.</span>
+                    }
+                    else
+                    {
+                        @foreach (MachineCatalogueEntry entry in Host.Catalogue.Entries)
+                        {
+                            <button class="rc-dropdown-item @(IsCurrent(entry) ? "rc-active" : "")"
+                                    @onclick="() => Boot(entry.Id)">
+                                <span class="rc-machine-name">@entry.DisplayName</span>
+                                <span class="rc-machine-meta">@entry.Vendor · @entry.Family</span>
+                            </button>
+                        }
+                    }
+                </div>
+            }
+        </div>
+
+        @* View dropdown: inspection windows + About. *@
+        <div class="rc-menu">
+            <button class="rc-menu-btn" @onclick="() => _viewOpen = !_viewOpen">View ▾</button>
+            @if (_viewOpen)
+            {
+                <div class="rc-dropdown">
+                    <button class="rc-dropdown-item" disabled="@(!_attached)" @onclick="() => OpenView(Panel.Chips)"><span class="rc-machine-name">Chips</span><span class="rc-machine-meta">Chips on the current machine</span></button>
+                    <button class="rc-dropdown-item" disabled="@(!_attached)" @onclick="() => OpenView(Panel.DisplayInfo)"><span class="rc-machine-name">Display info</span><span class="rc-machine-meta">Machine &amp; display metadata</span></button>
+                    <button class="rc-dropdown-item" @onclick="() => OpenView(Panel.Cli)"><span class="rc-machine-name">CLI</span><span class="rc-machine-meta">Command-line interface</span></button>
+                    <button class="rc-dropdown-item" @onclick="ToggleDapTunnel"><span class="rc-machine-name">Gateway @(_dapTunnelOn ? "● on" : "")</span><span class="rc-machine-meta">Serial (:5001) + external debugger (:4711)</span></button>
+                    <button class="rc-dropdown-item" disabled="@(!_attached)" @onclick="ToggleWebSerial"><span class="rc-machine-name">Web Serial @(_serialOn ? "● on" : "")</span><span class="rc-machine-meta">Bridge a device to a real serial port (Chrome/Edge)</span></button>
+                    <button class="rc-dropdown-item" @onclick="() => { _aboutOpen = true; _viewOpen = false; }"><span class="rc-machine-name">About</span><span class="rc-machine-meta">About RetroCore</span></button>
+                </div>
+            }
+        </div>
+
+        <button class="rc-menu-btn" disabled="@(!_attached || Host.GetStorageSlots().Count == 0)"
+                @onclick="() => TogglePanel(Panel.Disks)">Disks</button>
+        <button class="rc-menu-btn" disabled="@(!_attached || !Host.SupportsCartridge)"
+                @onclick="() => TogglePanel(Panel.Cartridges)">Cartridges</button>
+        <button class="rc-menu-btn" disabled="@(!_attached)" @onclick="SoftReset">Reset</button>
+        <button class="rc-menu-btn" disabled="@(!_attached)" @onclick="ColdReset">Power cycle</button>
+        <button class="rc-menu-btn" disabled="@(!_attached)" @onclick="() => TogglePanel(Panel.VirtualKeyboard)">Virtual keyboard</button>
+        <button class="rc-menu-btn" disabled="@(!_attached)" @onclick="() => TogglePanel(Panel.Console)">Console</button>
+        <button class="rc-menu-btn" disabled="@(!_attached)" @onclick="OpenDebugger">Debugger</button>
+
+        <span class="rc-toolbar-spacer"></span>
+        @if (_attached)
+        {
+            <span class="rc-toolbar-stats">@_mhz.ToString("0.00") MHz · @_fps.ToString("0.00") FPS · cpu @_pCpu.ToString("0.0")ms · host @_pHost.ToString("0.0")ms</span>
+        }
+        <button class="rc-menu-btn" @onclick="Fullscreen" title="Toggle fullscreen">⛶</button>
+    </header>
+
+    @if (_aboutOpen)
+    {
+        <div class="rc-modal-backdrop" @onclick="() => _aboutOpen = false">
+            <div class="rc-modal" @onclick:stopPropagation="true">
+                <div class="rc-tabs">
+                    <button class="rc-tab @(_aboutTab == 0 ? "rc-active" : "")" @onclick="() => _aboutTab = 0">About</button>
+                    <button class="rc-tab @(_aboutTab == 1 ? "rc-active" : "")" @onclick="() => _aboutTab = 1">Machines</button>
+                    <span class="rc-toolbar-spacer"></span>
+                    <button class="rc-btn" @onclick="() => _aboutOpen = false">✕</button>
+                </div>
+
+                @if (_aboutTab == 0)
+                {
+                    <div class="rc-about-body">
+                        <img src="logo.png" class="rc-about-logo" alt="RetroCore" />
+                        <h2>RetroCore <span class="rc-sub">WebAssembly</span></h2>
+                        <p class="rc-about-lead">Classic computers, emulated in your browser.</p>
+                        <p>
+                            A WebAssembly front end for the RetroCore Labs emulation engine — the same
+                            UI-neutral core that drives the desktop (Avalonia / SDL2) hosts, compiled to
+                            WebAssembly and driven from a wall-clock-paced animation loop.
+                        </p>
+                        <ul class="rc-about-facts">
+                            <li>Version @BuildInfo.Version · @BuildInfo.Configuration</li>
+                            <li>Built @BuildInfo.BuildTime</li>
+                            <li>@Host.Catalogue.Entries.Count machines · .NET 9 Blazor WebAssembly (AOT)</li>
+                            <li>ROMs &amp; disks load on demand; drag-and-drop supported</li>
+                        </ul>
+                        <p class="rc-about-copy">© 1985–2026 Ronny Hansen · RetroCore Labs · MIT licence</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="rc-machine-table">
+                        @foreach (MachineCatalogueEntry e in Host.Catalogue.Entries)
+                        {
+                            <div class="rc-mt-row">
+                                <span class="rc-mt-name">@e.DisplayName</span>
+                                <span class="rc-mt-ver">v@BuildInfo.MachineVersion(e.MachineTypeFullName)</span>
+                                <span class="rc-mt-meta">@e.Vendor · @e.Family · @e.ScreenWidth×@e.ScreenHeight · id:@e.Id</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
+    <div class="rc-body">
+        <main class="rc-stage">
+            <canvas id="screen" class="rc-screen"></canvas>
+            @if (!string.IsNullOrEmpty(_status))
+            {
+                <div class="rc-status @(_isError ? "rc-error" : "")">@_status</div>
+            }
+
+            @* Virtual keyboard — full-width bar below the screen (not the narrow side drawer). *@
+            @if (_panel == Panel.VirtualKeyboard)
+            {
+                KeyboardLayout? vk = Host.GetVirtualKeyboardLayout();
+                if (vk == null)
+                {
+                    <p class="rc-hint">This machine does not define an on-screen keyboard layout.</p>
+                }
+                else
+                {
+                    double cols = VkCols(vk);
+                    const double rowH = 36;
+                    <div class="rc-vkbar">
+                        @if (vk.Indicators.Count > 0)
+                        {
+                            <div class="rc-vk-leds">
+                                @foreach (KeyboardIndicator ind in vk.Indicators)
+                                {
+                                    <span class="rc-led @(Host.IsIndicatorOn(ind.Id) ? "on" : "")"></span>
+                                    <span class="rc-led-label">@ind.Label</span>
+                                }
+                            </div>
+                        }
+                        <div class="rc-vk" style="height:@((VkRows(vk) * rowH).ToString("0"))px;">
+                            @foreach (KeyboardSection sec in vk.Sections)
+                            {
+                                @foreach (KeyDefinition k in sec.Keys)
+                                {
+                                    <button class="rc-vk-key @(IsKeyLatched(k) ? "latched" : "")"
+                                            style="left:@((k.Column / cols * 100).ToString("0.###"))%;width:@((k.Width / cols * 100).ToString("0.###"))%;top:@((k.Row * rowH).ToString("0"))px;height:@((k.Height * rowH - 3).ToString("0"))px;"
+                                            @onclick="() => Host.PressVirtualKey(k)">
+                                        <span class="rc-vk-base">@KeyBase(k)</span>
+                                        @{ string sh = KeyShift(k); }
+                                        @if (sh.Length > 0)
+                                        {
+                                            <span class="rc-vk-shift">@sh</span>
+                                        }
+                                    </button>
+                                }
+                            }
+                        </div>
+                    </div>
+                }
+            }
+        </main>
+
+        @if (_panel != Panel.None && _panel != Panel.VirtualKeyboard)
+        {
+            <aside class="rc-panel">
+                <div class="rc-panel-resize" title="Drag to resize"></div>
+                <div class="rc-panel-head">
+                    <span>@_panel</span>
+                    <span class="rc-toolbar-spacer"></span>
+                    @if (_panel == Panel.Cli)
+                    {
+                        <button class="rc-btn" title="Pop out to a separate window" @onclick="PopOutCli">
+                            @* external-link icon (from nd100x glass) *@
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15,3 21,3 21,9"/><line x1="21" y1="3" x2="14" y2="10"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>
+                        </button>
+                    }
+                    <button class="rc-btn" @onclick="() => TogglePanel(_panel)">✕</button>
+                </div>
+
+                @if (_panel == Panel.Disks)
+                {
+                    @foreach (StorageSlotDescriptor slot in Host.GetStorageSlots())
+                    {
+                        <div class="rc-slot">
+                            <div class="rc-slot-title">@slot.Description</div>
+                            @for (int u = 0; u < slot.MaxUnits; u++)
+                            {
+                                int unit = u;
+                                MountedMediaInfo? mi = Host.GetMountInfo(slot.SlotId, unit);
+                                <div class="rc-unit">
+                                    <span class="rc-unit-label">@UnitLabel(slot, unit)</span>
+                                    <span class="rc-unit-media">@(mi != null ? mi.Value.Name : "— empty —")</span>
+                                    <InputFile OnChange="@(e => OnDiskUpload(e, slot.SlotId, unit))"
+                                               accept="@string.Join(",", slot.FileExtensions)" />
+                                    @if (mi != null)
+                                    {
+                                        <button class="rc-btn" @onclick="() => DiskEject(slot.SlotId, unit)">Eject</button>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+                else if (_panel == Panel.Cartridges)
+                {
+                    <div class="rc-slot">
+                        <div class="rc-slot-title">Current: @(Host.CurrentCartridge != null ? Host.CurrentCartridge.Name : "— none —")</div>
+                        @if (Host.CurrentCartridge != null)
+                        {
+                            <button class="rc-btn" @onclick="EjectCart">Eject cartridge</button>
+                        }
+                        <div class="rc-unit">
+                            <span class="rc-unit-label">Insert image</span>
+                            <InputFile OnChange="OnCartUpload" accept="@string.Join(",", CartExtensions())" />
+                        </div>
+                        @if (Host.BuiltInCartridges.Count > 0)
+                        {
+                            <div class="rc-slot-title">Built-in</div>
+                            @foreach (CartridgeDescriptor c in Host.BuiltInCartridges)
+                            {
+                                <button class="rc-dropdown-item" @onclick="() => InsertBuiltIn(c.Id)">
+                                    <span class="rc-machine-name">@c.DisplayName</span>
+                                    <span class="rc-machine-meta">@c.Description</span>
+                                </button>
+                            }
+                        }
+                    </div>
+                }
+                else if (_panel == Panel.Console)
+                {
+                    <p class="rc-hint">A machine with no screen of its own (CP/M, ND-100, the RISC-V machines) shows its serial console on the main screen; click the screen and type there.</p>
+                }
+                else if (_panel == Panel.Chips)
+                {
+                    @if (Host.GetChips().Count == 0)
+                    {
+                        <p class="rc-hint">No chips reported (boot a machine first).</p>
+                    }
+                    @foreach (object chip in Host.GetChips())
+                    {
+                        ChipAttribute? a = ChipAttr(chip);
+                        <div class="rc-mt-row">
+                            <span class="rc-mt-name">@(a != null && a.Name.Length > 0 ? a.Name : chip.GetType().Name)</span>
+                            @if (a != null && a.Frequency > 0)
+                            {
+                                <span class="rc-mt-ver">@((a.Frequency / 1_000_000.0).ToString("0.###")) MHz</span>
+                            }
+                            @if (a != null)
+                            {
+                                <span class="rc-mt-meta">@a.Manufacturer @a.PartNumber@(a.Year > 1970 ? " · " + a.Year : "")@(a.Description.Length > 0 ? " · " + a.Description : "")</span>
+                            }
+                        </div>
+                    }
+                }
+                else if (_panel == Panel.DisplayInfo)
+                {
+                    MachineAttribute? m = Host.CurrentMachineAttribute;
+                    <div class="rc-slot">
+                        @if (m != null)
+                        {
+                            <div class="rc-slot-title">Machine</div>
+                            <div class="rc-unit"><span class="rc-unit-label">Name</span><span class="rc-unit-media">@m.DisplayName</span></div>
+                            <div class="rc-unit"><span class="rc-unit-label">Vendor</span><span class="rc-unit-media">@m.Vendor · @m.Family</span></div>
+                            <div class="rc-unit"><span class="rc-unit-label">Screen</span><span class="rc-unit-media">@m.ScreenWidth × @m.ScreenHeight (×@m.XFactor/@m.YFactor)</span></div>
+                            @* CpuClockHz. This row used to read MachineAttribute.Frequency, which
+                               was the DISPLAY refresh rate, not the CPU clock — and no machine
+                               ever set it, so it showed "0 MHz" for every machine. That field was
+                               removed on 2026-09-04; a display's refresh rate belongs to the
+                               display chip (IDisplayChip.DisplayCapabilities.RefreshRate). *@
+                            @if (m.CpuClockHz > 0)
+                            {
+                                <div class="rc-unit"><span class="rc-unit-label">Clock</span><span class="rc-unit-media">@((m.CpuClockHz / 1_000_000.0).ToString("0.###")) MHz</span></div>
+                            }
+                            @if (!string.IsNullOrEmpty(m.Description))
+                            {
+                                <div class="rc-unit"><span class="rc-unit-media">@m.Description</span></div>
+                            }
+                        }
+                        <div class="rc-slot-title">Live</div>
+                        <div class="rc-unit"><span class="rc-unit-label">Speed</span><span class="rc-unit-media">@_mhz.ToString("0.00") MHz · @_fps.ToString("0.00") FPS</span></div>
+                    </div>
+                }
+                else if (_panel == Panel.Cli)
+                {
+                    @if (_cliPoppedOut)
+                    {
+                        <p class="rc-hint">CLI is open in a separate window.</p>
+                        <button class="rc-btn" @onclick="PopBackCli">
+                            @* pop-back icon: external-link reversed (arrow into box) *@
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9,21 3,21 3,15"/><line x1="3" y1="21" x2="10" y2="14"/><path d="M3 10V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></svg>
+                            Pop back in
+                        </button>
+                    }
+                    else if (!Host.IsCliReady)
+                    {
+                        <p class="rc-hint">CLI command stack failed to initialise.</p>
+                    }
+                    else
+                    {
+                        <div class="rc-cli-out">
+                            @foreach (ConsoleLine l in Host.Console.Lines)
+                            {
+                                <div class="rc-cli-line @(l.IsError ? "rc-cli-err" : "")">@l.Text</div>
+                            }
+                        </div>
+                        <input class="rc-cli-in" placeholder="command (e.g. help, chip.list, machine.list)"
+                               @bind="_cliInput" @bind:event="oninput" @onkeydown="CliKeyDown" />
+                    }
+                }
+            </aside>
+        }
+    </div>
+</div>
+
+@code {
+    private enum Panel { None, Disks, Cartridges, VirtualKeyboard, Console, Chips, DisplayInfo, Cli }
+
+    private DotNetObjectReference<Home>? _selfRef;
+    private string _status = "Open the Machines menu to boot a machine.";
+    private bool _isError;
+    private bool _machinesOpen;
+    private bool _viewOpen;
+    private bool _aboutOpen;
+    private int _aboutTab;
+    private Panel _panel = Panel.None;
+    private double _mhz;
+    private double _fps;
+    private long _tick;
+
+    private bool _attached => Host.Session.IsAttached;
+
+    private bool IsCurrent(MachineCatalogueEntry entry) =>
+        Host.Session.CurrentEntry != null &&
+        string.Equals(Host.Session.CurrentEntry.Id, entry.Id, StringComparison.OrdinalIgnoreCase);
+
+    private void ToggleMachines() => _machinesOpen = !_machinesOpen;
+
+    private void TogglePanel(Panel p) => _panel = _panel == p ? Panel.None : p;
+
+    /// <summary>Opens a View-menu panel and closes the View dropdown.</summary>
+    private void OpenView(Panel p)
+    {
+        _panel = _panel == p ? Panel.None : p;
+        _viewOpen = false;
+    }
+
+    /// <summary>The chip instance's [Chip] metadata attribute (manufacturer/part/year), or null.</summary>
+    private static ChipAttribute? ChipAttr(object chip)
+    {
+        return (ChipAttribute?)Attribute.GetCustomAttribute(chip.GetType(), typeof(ChipAttribute));
+    }
+
+    private static string UnitLabel(StorageSlotDescriptor slot, int unit)
+    {
+        if (slot.UnitLabels != null && unit < slot.UnitLabels.Length)
+        {
+            return slot.UnitLabels[unit];
+        }
+
+        return slot.MaxUnits > 1 ? slot.SlotId + " " + unit : slot.SlotId;
+    }
+
+    /// <summary>Total grid columns the layout spans (max Column+Width across all keys).</summary>
+    private static double VkCols(KeyboardLayout layout)
+    {
+        double max = 1;
+        for (int s = 0; s < layout.Sections.Count; s++)
+        {
+            IReadOnlyList<KeyDefinition> keys = layout.Sections[s].Keys;
+            for (int k = 0; k < keys.Count; k++)
+            {
+                double right = keys[k].Column + keys[k].Width;
+                if (right > max) { max = right; }
+            }
+        }
+        return max;
+    }
+
+    /// <summary>Total grid rows the layout spans (max Row+Height across all keys).</summary>
+    private static double VkRows(KeyboardLayout layout)
+    {
+        double max = 1;
+        for (int s = 0; s < layout.Sections.Count; s++)
+        {
+            IReadOnlyList<KeyDefinition> keys = layout.Sections[s].Keys;
+            for (int k = 0; k < keys.Count; k++)
+            {
+                double bottom = keys[k].Row + keys[k].Height;
+                if (bottom > max) { max = bottom; }
+            }
+        }
+        return max;
+    }
+
+    /// <summary>The key's primary (unshifted) legend text.</summary>
+    private static string KeyBase(KeyDefinition key)
+    {
+        for (int i = 0; i < key.Legends.Count; i++)
+        {
+            if (key.Legends[i].Modifier == KeyModifier.None)
+            {
+                return key.Legends[i].Text;
+            }
+        }
+        return key.Legends.Count > 0 ? key.Legends[0].Text : string.Empty;
+    }
+
+    /// <summary>The key's shifted legend text (printed small), or empty when it has none.</summary>
+    private static string KeyShift(KeyDefinition key)
+    {
+        for (int i = 0; i < key.Legends.Count; i++)
+        {
+            if (key.Legends[i].Modifier == KeyModifier.Shift)
+            {
+                return key.Legends[i].Text;
+            }
+        }
+        return string.Empty;
+    }
+
+    /// <summary>True when this key is a modifier that is currently latched (so it can be highlighted).</summary>
+    private bool IsKeyLatched(KeyDefinition key)
+    {
+        return key.LatchModifier != KeyModifier.None && Host.IsModifierLatched(key.LatchModifier);
+    }
+
+    private string[] CartExtensions()
+    {
+        ICartridgeMachine? c = Host.Engine.CurrentMachine as ICartridgeMachine;
+        return c != null ? c.CartridgeFileExtensions : Array.Empty<string>();
+    }
+
+    /// <summary>Reads an uploaded file into a byte[] (images are small; 64 MB cap covers hard-disk images).</summary>
+    private static async Task<byte[]> ReadUpload(IBrowserFile file)
+    {
+        using System.IO.MemoryStream ms = new System.IO.MemoryStream();
+        await file.OpenReadStream(64L * 1024 * 1024).CopyToAsync(ms);
+        return ms.ToArray();
+    }
+
+    private async Task OnDiskUpload(InputFileChangeEventArgs e, string slotId, int unit)
+    {
+        try
+        {
+            byte[] data = await ReadUpload(e.File);
+            bool ok = Host.MountImage(slotId, unit, data, e.File.Name, readOnly: false);
+            _status = ok ? "Mounted " + e.File.Name : "Failed to mount " + e.File.Name;
+            _isError = !ok;
+        }
+        catch (Exception ex) { _status = "Mount error: " + ex.Message; _isError = true; }
+    }
+
+    private void DiskEject(string slotId, int unit)
+    {
+        Host.Eject(slotId, unit);
+        _status = "Ejected.";
+        _isError = false;
+    }
+
+    private async Task OnCartUpload(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            byte[] data = await ReadUpload(e.File);
+            bool ok = Host.InsertCartridgeBytes(data, e.File.Name);
+            _status = ok ? "Inserted " + e.File.Name : "Failed to insert " + e.File.Name;
+            _isError = !ok;
+        }
+        catch (Exception ex) { _status = "Cartridge error: " + ex.Message; _isError = true; }
+    }
+
+    private void InsertBuiltIn(string id)
+    {
+        bool ok = Host.InsertBuiltInCartridge(id);
+        _status = ok ? "Inserted built-in cartridge." : "Failed to insert cartridge.";
+        _isError = !ok;
+    }
+
+    private void EjectCart()
+    {
+        Host.EjectCartridge();
+        _status = "Cartridge ejected.";
+        _isError = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _selfRef = DotNetObjectReference.Create(this);
+            Host.Console.Changed += OnConsoleChanged;
+            await JS.InvokeVoidAsync("retrocore.start", "screen", _selfRef);
+        }
+    }
+
+    /// <summary>
+    /// Boots a machine: fetches just this machine's ROMs into MEMFS ON DEMAND (not all at startup),
+    /// then attaches it. Floppy / hard-disk images are loaded separately on demand (upload / drag-drop).
+    /// </summary>
+    private async Task Boot(string id)
+    {
+        _machinesOpen = false;
+        try
+        {
+            _status = "Loading " + id + " ROMs…";
+            _isError = false;
+            StateHasChanged();
+
+            // On-demand: pull only this machine's bundled ROMs before constructing it.
+            await Host.StageMachineAssetsAsync(id);
+
+            if (Host.BootMachine(id))
+            {
+                _status = "Booted " + id + ".";
+                _isError = false;
+                int rate = Host.AudioSampleRate;
+                if (rate > 0)
+                {
+                    _ = JS.InvokeVoidAsync("retrocore.startAudio", rate);
+                }
+            }
+            else
+            {
+                _status = "No machine with id '" + id + "'.";
+                _isError = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            Exception root = ex;
+            while (root.InnerException != null) { root = root.InnerException; }
+            Console.WriteLine("[RetroCore] Boot '" + id + "' failed:\n" + ex);
+            _status = "Could not boot " + id + ": " + root.Message;
+            _isError = true;
+        }
+    }
+
+    private string _cliInput = string.Empty;
+    private bool _cliPoppedOut;
+
+    /// <summary>Pops the CLI out into a separate browser window (the main window keeps running the dispatcher).</summary>
+    private async Task PopOutCli()
+    {
+        _cliPoppedOut = true;
+        await JS.InvokeVoidAsync("retrocore.popOutCli");
+    }
+
+    /// <summary>Brings the popped-out CLI back into this window.</summary>
+    private async Task PopBackCli()
+    {
+        await JS.InvokeVoidAsync("retrocore.popInCli");
+        _cliPoppedOut = false;
+    }
+
+    /// <summary>The whole CLI console as text (one line each) — fed to the pop-out window.</summary>
+    private string ConsoleText()
+    {
+        System.Text.StringBuilder sb = new System.Text.StringBuilder();
+        IReadOnlyList<ConsoleLine> lines = Host.Console.Lines;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (i > 0) { sb.Append('\n'); }
+            sb.Append(lines[i].Text);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>Pop-out → run a command, return the updated console text.</summary>
+    [JSInvokable]
+    public string RunCli(string line)
+    {
+        Host.RunCliCommand(line);
+        return ConsoleText();
+    }
+
+    /// <summary>Pop-out → current console text (on connect / refresh).</summary>
+    [JSInvokable]
+    public string CliText() => ConsoleText();
+
+    /// <summary>Called from JS when the pop-out window closes / pops back, so the in-window panel returns.</summary>
+    [JSInvokable]
+    public void OnCliPoppedIn()
+    {
+        _cliPoppedOut = false;
+        InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>Runs the typed CLI command on Enter, through the shared dispatcher (output goes to the console buffer).</summary>
+    private void CliKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(_cliInput))
+        {
+            Host.RunCliCommand(_cliInput);
+            _cliInput = string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// Tab-completes the CLI input: replaces the token at the caret with the single candidate, or with the
+    /// candidates' longest common prefix (and echoes the options to the console) when there are several.
+    /// Returns the new line for the JS side to put back into the input.
+    /// </summary>
+    [JSInvokable]
+    public string CliTab(string line, int caret)
+    {
+        line ??= string.Empty;
+        if (caret < 0 || caret > line.Length) { caret = line.Length; }
+
+        IReadOnlyList<string> comps = Host.GetCliCompletions(line, caret);
+        if (comps.Count == 0) { return line; }
+
+        // The token being completed: from the last whitespace before the caret up to the caret.
+        int start = caret;
+        while (start > 0 && !char.IsWhiteSpace(line[start - 1])) { start--; }
+
+        string replacement;
+        if (comps.Count == 1)
+        {
+            replacement = comps[0];
+        }
+        else
+        {
+            replacement = LongestCommonPrefix(comps);
+            Host.WriteConsoleLine(string.Join("   ", comps));   // show the choices (fires console refresh)
+            if (replacement.Length == 0) { return line; }
+        }
+
+        return line.Substring(0, start) + replacement + line.Substring(caret);
+    }
+
+    private static string LongestCommonPrefix(IReadOnlyList<string> items)
+    {
+        string prefix = items[0];
+        for (int i = 1; i < items.Count && prefix.Length > 0; i++)
+        {
+            string s = items[i];
+            int n = Math.Min(prefix.Length, s.Length);
+            int j = 0;
+            while (j < n && char.ToLowerInvariant(prefix[j]) == char.ToLowerInvariant(s[j])) { j++; }
+            prefix = prefix.Substring(0, j);
+        }
+        return prefix;
+    }
+
+    private void SoftReset() => Host.SoftReset();
+    private void ColdReset() => Host.HardReset();
+    private async Task Fullscreen() => await JS.InvokeVoidAsync("retrocore.toggleFullscreen", "screen");
+    /// <summary>
+    /// Opens the debugger in a separate window using the same dumb-window + BroadcastChannel pattern as the
+    /// CLI pop-out (the window has no WASM runtime of its own; this window relays engine state to it).
+    /// </summary>
+    private async Task OpenDebugger() => await JS.InvokeVoidAsync("retrocore.openDebugger");
+
+    /// <summary>Live debugger status (machine / CPU / run-state / speed) as JSON, polled by the debugger window.</summary>
+    [JSInvokable]
+    public string DebuggerStatus()
+    {
+        MachineBase? m = Host.Engine.CurrentMachine;
+        string machine = Host.Session.CurrentEntry?.DisplayName ?? "(none)";
+        string run = m != null ? m.RunState.ToString() : "—";
+        string cpu = m?.Cpu != null ? m.Cpu.GetType().Name : "—";
+        double mhz = Host.Engine.MeasuredClockHz / 1_000_000.0;
+        double fps = Host.Engine.MeasuredFps;
+        return "{\"machine\":\"" + JsEsc(machine) + "\",\"cpu\":\"" + JsEsc(cpu) + "\",\"run\":\"" + run +
+               "\",\"mhz\":\"" + mhz.ToString("0.00") + "\",\"fps\":\"" + fps.ToString("0.00") + "\"}";
+    }
+
+    private static string JsEsc(string s) => s.Replace("\\", "\\\\").Replace("\"", "\\\"");
+
+    /// <summary>Full read-only debugger snapshot (registers/disasm/memory/stack/state) as JSON for the window.</summary>
+    /// <param name="memAddr">Hex address for the memory pane (blank → around PC).</param>
+    [JSInvokable]
+    public string DebuggerSnap(string memAddr) => Host.DebuggerSnapshot(memAddr ?? string.Empty);
+
+    /// <summary>Debugger window opened → attach the debug session so breakpoints/stepping work.</summary>
+    [JSInvokable]
+    public void DebuggerEnable() => Host.EnableDebugger();
+
+    /// <summary>Debugger window closed → detach the debug session and resume the loop.</summary>
+    [JSInvokable]
+    public void DebuggerDisable() => Host.DisableDebugger();
+
+    /// <summary>Execution control from the debugger window: "continue" | "pause" | "step" | "restart".</summary>
+    [JSInvokable]
+    public void DebuggerCmd(string name) => Host.DebuggerCommand(name ?? string.Empty);
+
+    /// <summary>Toggle an instruction breakpoint at the given hex address.</summary>
+    [JSInvokable]
+    public void DebuggerBp(string addr) => Host.DebuggerToggleBreakpoint(addr ?? string.Empty);
+
+    /// <summary>Add a watch expression (register name or <c>*0xADDR</c>).</summary>
+    [JSInvokable]
+    public void DebuggerWatchAdd(string expr) => Host.DebuggerAddWatch(expr ?? string.Empty);
+
+    /// <summary>Remove a watch expression.</summary>
+    [JSInvokable]
+    public void DebuggerWatchRemove(string expr) => Host.DebuggerRemoveWatch(expr ?? string.Empty);
+
+    /// <summary>Enable/disable the CPU trace ring.</summary>
+    [JSInvokable]
+    public void DebuggerTrace(bool on) => Host.DebuggerSetTrace(on);
+
+    private bool _dapTunnelOn;
+    private string _gatewayUrl = "ws://localhost:8765";
+
+    /// <summary>
+    /// Connects/disconnects the external DAP tunnel: opens a WebSocket to the gateway and registers a
+    /// transport on the engine's debug session, so a DAP client (VS Code on the gateway's :4711) drives the
+    /// same session as the in-window debugger.
+    /// </summary>
+    private async Task ToggleDapTunnel()
+    {
+        _viewOpen = false;
+        if (_dapTunnelOn)
+        {
+            Host.DapTunnelDisconnect();
+            await JS.InvokeVoidAsync("retrocore.disconnectGateway");
+            _dapTunnelOn = false;
+            return;
+        }
+
+        // Outbound framed DAP bytes → JS → WebSocket 0x31 frames. Fire-and-forget (interop is async).
+        Host.DapOutbound = bytes => _ = JS.InvokeVoidAsync("retrocore.dapSend", bytes);
+        // Outbound device output ([0x02][id][byte]) → JS → WebSocket.
+        Host.TerminalOutbound = frame => _ = JS.InvokeVoidAsync("retrocore.terminalSend", frame);
+        Host.DapTunnelConnect();
+        await JS.InvokeVoidAsync("retrocore.connectGateway", _gatewayUrl);
+        _dapTunnelOn = true;
+    }
+
+    /// <summary>Inbound DAP bytes from the gateway (a 0x30 frame payload) → the tunnel.</summary>
+    [JSInvokable]
+    public void DapFeed(byte[] data) => Host.FeedDapBytes(data);
+
+    /// <summary>The gateway register JSON for the attached machine's character devices.</summary>
+    [JSInvokable]
+    public string GatewayRegister() => Host.GatewayRegisterJson();
+
+    /// <summary>Inbound terminal input (a gateway 0x01 frame) → the device.</summary>
+    [JSInvokable]
+    public void TerminalFeed(int identCode, byte[] data) => Host.FeedTerminal(identCode, data);
+
+    private bool _serialOn;
+
+    /// <summary>
+    /// Connects/disconnects the Web Serial bridge (first character device ↔ a real serial port). The
+    /// requestPort permission prompt is raised by the browser from this click (a user gesture). Chrome/Edge
+    /// only; on unsupported browsers the JS call returns "unsupported".
+    /// </summary>
+    private async Task ToggleWebSerial()
+    {
+        _viewOpen = false;
+        if (_serialOn)
+        {
+            Host.SerialDisconnect();
+            await JS.InvokeVoidAsync("retrocore.serialDisconnect");
+            _serialOn = false;
+            return;
+        }
+
+        if (!Host.SerialConnect(0)) { return; }   // wire device 0; aborts if the machine has none
+        Host.SerialOutbound = bytes => _ = JS.InvokeVoidAsync("retrocore.serialWrite", bytes);
+        string r = await JS.InvokeAsync<string>("retrocore.serialConnect", 9600);
+        if (r == "open") { _serialOn = true; } else { Host.SerialDisconnect(); }
+    }
+
+    /// <summary>Inbound bytes from the Web Serial port → the bridged device.</summary>
+    [JSInvokable]
+    public void SerialFeed(byte[] data) => Host.SerialFeed(data);
+
+    // Per-frame profiling accumulators (avg over a window): CPU/VIC emulation vs host glue (swizzle +
+    // canvas/audio JS interop). Surfaced in the stats line so we can see where a slow frame's time goes.
+    private double _pCpuSum, _pHostSum;
+    private int _pCount;
+    private double _pCpu, _pHost;
+
+    [JSInvokable]
+    public async Task OnAnimationFrame()
+    {
+        // The engine governs to the wall clock and reports how many emulated frames it actually advanced
+        // (0 when this RAF callback came sooner than one frame-period — e.g. on a 144 Hz display). Only
+        // touch video/audio when real emulation happened, so a fast display doesn't speed up the machine.
+        System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+        int framesRun = Host.TickFrame();
+        double cpuMs = sw.Elapsed.TotalMilliseconds;   // CPU + VIC-II emulation
+        if (framesRun == 0)
+        {
+            return;
+        }
+
+        sw.Restart();
+        if (Host.TryRenderFrame(out byte[] rgba, out int width, out int height))
+        {
+            await JS.InvokeVoidAsync("retrocore.draw", rgba, width, height);
+        }
+
+        // Drain one frame of audio per emulated frame advanced, so the ring keeps pace with the CPU.
+        for (int i = 0; i < framesRun; i++)
+        {
+            byte[]? audio = Host.PullAudio();
+            if (audio == null)
+            {
+                break;
+            }
+            await JS.InvokeVoidAsync("retrocore.pushAudio", audio);
+        }
+        double hostMs = sw.Elapsed.TotalMilliseconds;  // swizzle + canvas/audio interop
+
+        _pCpuSum += cpuMs;
+        _pHostSum += hostMs;
+        _pCount++;
+
+        if (++_tick % 30 == 0 && _attached)
+        {
+            _mhz = Host.Engine.MeasuredClockHz / 1_000_000.0;
+            _fps = Host.Engine.MeasuredFps;
+            if (_pCount > 0)
+            {
+                _pCpu = _pCpuSum / _pCount;
+                _pHost = _pHostSum / _pCount;
+                _pCpuSum = 0; _pHostSum = 0; _pCount = 0;
+            }
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>
+    /// Browser keydown. Printable keys (single-char <paramref name="key"/>) are injected as CHARACTER
+    /// input (layout-correct) via the machine's text/QueueChar path; control keys go as physical HostKey.
+    /// </summary>
+    [JSInvokable]
+    public void OnKeyDown(string code, string key)
+    {
+        if (!string.IsNullOrEmpty(key) && key.Length == 1)
+        {
+            Host.EnqueueText(key[0]);
+        }
+        else
+        {
+            Host.EnqueueKey(code, down: true);
+        }
+    }
+
+    /// <summary>Browser keyup. Character input is one-shot on key-down, so only control keys get a key-up.</summary>
+    [JSInvokable]
+    public void OnKeyUp(string code, string key)
+    {
+        if (string.IsNullOrEmpty(key) || key.Length != 1)
+        {
+            Host.EnqueueKey(code, down: false);
+        }
+    }
+
+    /// <summary>A file was dropped on the screen — auto-mount/insert/load it by type (SDL2-style).</summary>
+    [JSInvokable]
+    public void OnDrop(string name, byte[] data)
+    {
+        (bool ok, string message) = Host.DropImage(name, data);
+        _status = message;
+        _isError = !ok;
+        StateHasChanged();
+    }
+
+    private void OnConsoleChanged() => InvokeAsync(StateHasChanged);
+
+    public async ValueTask DisposeAsync()
+    {
+        Host.Console.Changed -= OnConsoleChanged;
+        try { await JS.InvokeVoidAsync("retrocore.stop"); }
+        catch (JSDisconnectedException) { }
+        _selfRef?.Dispose();
+    }
+}

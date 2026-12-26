@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Chips.Mullard</PackageId>
+    <RootNamespace>RetroCore.Chips.Mullard</RootNamespace>
+    <Description>Mullard / Philips custom silicon. Ships the SAA5050 Teletext character generator — the chip that renders the BBC Micro's MODE 7 (40x25 teletext): 7-bit character codes, control codes for colour / flash / double-height / mosaic graphics, 2x3 block mosaics, separated/contiguous graphics, hold-graphics, and the 8 teletext colours. A DisplayChipBase that turns a 1000-byte teletext screen into an ARGB framebuffer. The alphanumeric glyph shapes reuse the in-repo MIT FontVT100.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;chip;saa5050;teletext;mullard;philips;bbc-micro;mode7;video;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.Mullard</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <!-- Reuse the in-repo MIT FontVT100 (full ASCII, public-domain-sourced shapes)
+         for the SAA5050's alphanumeric glyphs rather than copying a copyrighted
+         SAA5050 character ROM or duplicating font data. Chips.Terminal is a light
+         package (Abstractions/Common/Chips.Base only). -->
+    <ProjectReference Include="..\..\RetroCore.Chips.Terminal\src\RetroCore.Chips.Terminal.csproj" />
+  </ItemGroup>
+</Project>

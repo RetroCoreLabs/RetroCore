@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.Sun4c</PackageId>
+    <RootNamespace>RetroCore.Machines.Sun4c</RootNamespace>
+    <Description>Sun-4c family workstation emulator — SPARC v7 (MB86900) or SPARC v8 (CY7C601 / microSPARC) on the SPARC Reference MMU (Sun4cMMU). Single [Machine] class covers seven within-family variants by configId: SS1, SS1+, SS2, IPC, IPX, ELC, SLC. OBIO chips: Z8530 × 2 (kbd/mouse + serial console), Mostek MK48T02 NVRAM/TOD, Sun4c Counter/Timer, Interrupt Register, AUX I/O. SBus chips: NCR 53C90 ESP SCSI (when not diskless), framebuffer (bwtwo / cgthree / cgsix). Built on the canonical SystemBus + MachineBuilder; Sun-4m is out of scope.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;machine;sun;sun-4c;sparc;sparcstation;ss1;ss2;ipx;ipc;elc;slc;workstation;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Machines.Sun4c</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.SPARC\src\RetroCore.CPU.SPARC.csproj" />
+    <ProjectReference Include="..\..\..\..\Hosting\RetroCore.Adapters.Console.Zilog\src\RetroCore.Adapters.Console.Zilog.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Amd\src\RetroCore.Chips.Amd.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Intel\src\RetroCore.Chips.Intel.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Mostek\src\RetroCore.Chips.Mostek.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Sun\src\RetroCore.Chips.Sun.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Zilog\src\RetroCore.Chips.Zilog.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <!-- Buses.SCSI: the SCSI device presets for the disk targets the "scsi0" storage slot creates. -->
+    <ProjectReference Include="..\..\..\..\Buses\RetroCore.Buses.SCSI\src\RetroCore.Buses.SCSI.csproj" />
+    <!-- Devices.SCSI: SCSIConfigurableHDD factory registration for those targets. -->
+    <ProjectReference Include="..\..\..\..\Devices\RetroCore.Devices.SCSI\src\RetroCore.Devices.SCSI.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Machines.Sun4c.Tests</RootNamespace>
+    <!-- Every [Explicit] OS/screen test writes Machines/Sun4c/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <OsTestReportMachine>Sun4c</OsTestReportMachine>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Machines.Sun4c.csproj" />
+    <!-- PerfHarness + PerfRecorder for the per-machine perf gate. -->
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+  </ItemGroup>
+</Project>

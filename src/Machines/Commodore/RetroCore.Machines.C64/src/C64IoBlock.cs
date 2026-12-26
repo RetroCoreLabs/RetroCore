@@ -1,0 +1,234 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using RetroCore.Abstractions.Chips;
+
+namespace RetroCore.Machines.C64
+{
+    /// <summary>What the <c>$D000-$DFFF</c> window currently shows.</summary>
+    public enum C64IoMode
+    {
+        /// <summary>The I/O chips — VIC-II, SID, colour RAM, CIA1, CIA2, expansion I/O.</summary>
+        Io,
+
+        /// <summary>The character generator ROM.</summary>
+        CharGen,
+
+        /// <summary>Plain RAM.</summary>
+        Ram
+    }
+
+    /// <summary>
+    /// The C64's <c>$D000-$DFFF</c> banking window. Depending on the current
+    /// <see cref="Mode"/> (driven by the PLA from the 6510 port) the same addresses
+    /// resolve to the I/O chips, the character ROM, or the RAM underneath.
+    /// </summary>
+    /// <remarks>
+    /// On the SystemBus a fast-RAM range would always shadow a memory-mapped
+    /// device, so this single device resolves the three-way overlap itself rather
+    /// than relying on overlay precedence. It owns the 4 KB of RAM that lives under
+    /// the window and the 1 KB of colour RAM, and routes I/O accesses to the chips
+    /// by sub-region:
+    ///  - <c>$D000-$D3FF</c> VIC-II (mirrors every 64 bytes),
+    ///  - <c>$D400-$D7FF</c> SID (mirrors every 32 bytes),
+    ///  - <c>$D800-$DBFF</c> colour RAM (4-bit; high nibble reads open),
+    ///  - <c>$DC00-$DCFF</c> CIA1, <c>$DD00-$DDFF</c> CIA2 (mirror every 16 bytes),
+    ///  - <c>$DE00-$DFFF</c> expansion I/O (open bus when no cartridge).
+    ///
+    /// Writes while in I/O mode also fall through to the RAM underneath (real
+    /// hardware always latches the write into DRAM), so the VIC can read values a
+    /// program stored "under" the I/O.
+    /// </remarks>
+    public sealed class C64IoBlock : IMemoryDevice
+    {
+        private const uint Base = 0xD000;
+
+        private readonly IMemoryDevice _vic;
+        private readonly IMemoryDevice _sid;
+        private readonly IMemoryDevice _cia1;
+        private readonly IMemoryDevice _cia2;
+
+        private readonly byte[] _underRam = new byte[0x1000]; // RAM beneath $D000-$DFFF
+        private readonly byte[] _colorRam = new byte[0x0400]; // $D800-$DBFF (low nibble)
+        private readonly byte[] _charGen;                     // 4 KB character ROM
+
+        private ushort _memoryType;
+
+        /// <summary>
+        /// Handles a write into the cartridge expansion I/O area ($DE00-$DFFF), e.g. a
+        /// bank-switch register on an Ocean / MagicDesk cartridge.
+        /// </summary>
+        /// <param name="address">The full CPU address written ($DE00-$DFFF).</param>
+        /// <param name="value">The byte written.</param>
+        public delegate void ExpansionWrite(uint address, byte value);
+
+        /// <summary>
+        /// Reads a byte from the cartridge expansion I/O area ($DE00-$DFFF).
+        /// </summary>
+        /// <param name="address">The full CPU address read ($DE00-$DFFF).</param>
+        /// <returns>The byte the fitted cartridge returns (0xFF = open bus / no cartridge).</returns>
+        public delegate byte ExpansionRead(uint address);
+
+        /// <summary>Cartridge handler for writes to $DE00-$DFFF, or <c>null</c> when no cartridge is fitted.</summary>
+        public ExpansionWrite? OnExpansionWrite { get; set; }
+
+        /// <summary>Cartridge handler for reads from $DE00-$DFFF, or <c>null</c> (open bus) when none.</summary>
+        public ExpansionRead? OnExpansionRead { get; set; }
+
+        /// <summary>Construct the I/O block with its chips and the character ROM.</summary>
+        /// <param name="vic">VIC-II chip (mapped at $D000).</param>
+        /// <param name="sid">SID chip (mapped at $D400).</param>
+        /// <param name="cia1">CIA1 (mapped at $DC00).</param>
+        /// <param name="cia2">CIA2 (mapped at $DD00).</param>
+        /// <param name="charGen">4 KB character generator ROM.</param>
+        public C64IoBlock(IMemoryDevice vic, IMemoryDevice sid, IMemoryDevice cia1, IMemoryDevice cia2, byte[] charGen)
+        {
+            _vic = vic;
+            _sid = sid;
+            _cia1 = cia1;
+            _cia2 = cia2;
+            _charGen = charGen;
+        }
+
+        /// <summary>The current window mode (set by the machine's banking logic).</summary>
+        public C64IoMode Mode { get; set; } = C64IoMode.Io;
+
+        /// <summary>The colour RAM (low nibble per cell), for the VIC to read directly.</summary>
+        public byte[] ColorRam => _colorRam;
+
+        /// <summary>The RAM beneath the I/O window, for the VIC video fetch.</summary>
+        public byte[] UnderRam => _underRam;
+
+        /// <inheritdoc/>
+        public string Name => "C64-IO";
+
+        /// <inheritdoc/>
+        public string ChipType => "C64IoBlock";
+
+        /// <inheritdoc/>
+        public bool IsEnabled { get; set; } = true;
+
+        /// <inheritdoc/>
+        public void Reset()
+        {
+            for (int i = 0; i < _underRam.Length; i++)
+            {
+                _underRam[i] = 0;
+            }
+            for (int i = 0; i < _colorRam.Length; i++)
+            {
+                _colorRam[i] = 0;
+            }
+            Mode = C64IoMode.Io;
+        }
+
+        /// <inheritdoc/>
+        public uint StartAddress => Base;
+
+        /// <inheritdoc/>
+        public uint EndAddress => 0xDFFF;
+
+        /// <inheritdoc/>
+        public uint Size => 0x1000;
+
+        /// <inheritdoc/>
+        public bool IsMappedAddress(uint address) => address >= Base && address <= 0xDFFF;
+
+        /// <inheritdoc/>
+        public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
+
+        /// <inheritdoc/>
+        public byte ReadByte(uint address)
+        {
+            int off = (int)(address - Base) & 0x0FFF;
+            switch (Mode)
+            {
+                case C64IoMode.Ram:
+                    return _underRam[off];
+                case C64IoMode.CharGen:
+                    return _charGen[off];
+                default:
+                    return ReadIo(address, off);
+            }
+        }
+
+        /// <inheritdoc/>
+        public void WriteByte(uint address, byte value)
+        {
+            int off = (int)(address - Base) & 0x0FFF;
+            switch (Mode)
+            {
+                case C64IoMode.Ram:
+                case C64IoMode.CharGen:
+                    // Character ROM is not writable; the write lands in the RAM beneath.
+                    _underRam[off] = value;
+                    break;
+                default:
+                    WriteIo(address, off, value);
+                    // Real hardware always latches the write into the DRAM underneath.
+                    _underRam[off] = value;
+                    break;
+            }
+        }
+
+        private byte ReadIo(uint address, int off)
+        {
+            if (off < 0x0400)
+            {
+                return _vic.ReadByte(address);
+            }
+            if (off < 0x0800)
+            {
+                return _sid.ReadByte(address);
+            }
+            if (off < 0x0C00)
+            {
+                // Colour RAM: low nibble is real, high nibble floats (open bus).
+                return (byte)(_colorRam[off & 0x03FF] | 0xF0);
+            }
+            if (off < 0x0D00)
+            {
+                return _cia1.ReadByte(address);
+            }
+            if (off < 0x0E00)
+            {
+                return _cia2.ReadByte(address);
+            }
+            // $DE00-$DFFF expansion I/O — a fitted cartridge answers, else open bus.
+            return OnExpansionRead != null ? OnExpansionRead(address) : (byte)0xFF;
+        }
+
+        private void WriteIo(uint address, int off, byte value)
+        {
+            if (off < 0x0400)
+            {
+                _vic.WriteByte(address, value);
+            }
+            else if (off < 0x0800)
+            {
+                _sid.WriteByte(address, value);
+            }
+            else if (off < 0x0C00)
+            {
+                _colorRam[off & 0x03FF] = (byte)(value & 0x0F);
+            }
+            else if (off < 0x0D00)
+            {
+                _cia1.WriteByte(address, value);
+            }
+            else if (off < 0x0E00)
+            {
+                _cia2.WriteByte(address, value);
+            }
+            else
+            {
+                // $DE00-$DFFF expansion I/O — a fitted cartridge (e.g. its bank register) handles it.
+                OnExpansionWrite?.Invoke(address, value);
+            }
+        }
+    }
+}

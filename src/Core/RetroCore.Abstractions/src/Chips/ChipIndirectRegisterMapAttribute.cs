@@ -1,0 +1,78 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+
+namespace RetroCore.Abstractions.Chips
+{
+    /// <summary>
+    /// Links a chip class to its <em>indirect</em> (logical) register-set enum,
+    /// for chips whose bus offset does NOT linearly select the register — i.e.
+    /// an address-latch or register-pointer protocol where a small bus window
+    /// gates many internal logical registers.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// This is the counterpart to <see cref="ChipRegisterMapAttribute"/>. Use
+    /// the flat map when <c>offset = address - base</c> picks the register; use
+    /// this indirect map when it does not. Classic examples:
+    /// </para>
+    /// <list type="bullet">
+    ///   <item><description>Zilog Z8530 SCC / Z80 SIO — WR0 holds a register
+    ///   pointer; a control-port access targets whichever RRn/WRn it selects.</description></item>
+    ///   <item><description>General Instrument AY-3-8910 / YM2149 — a 3-port
+    ///   window (address latch / data / control) gates 16 logical registers.</description></item>
+    ///   <item><description>AMD Am7990 LANCE — RAP selects CSR0..3, RDP
+    ///   reads/writes the selected CSR.</description></item>
+    /// </list>
+    /// <para>
+    /// The pointed-to enum enumerates the logical registers (e.g. RR0..RR15).
+    /// Each value's index is the logical register number passed to
+    /// <see cref="IIndirectRegisterFile.PeekIndirectRegister"/>. Per-register
+    /// bit decode is declared with <see cref="ChipRegisterBitsAttribute"/> on
+    /// the enum value, exactly as for the flat map. The chip MUST also implement
+    /// <see cref="IIndirectRegisterFile"/> so tooling can read a logical
+    /// register without disturbing the live register pointer.
+    /// </para>
+    /// </remarks>
+    [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
+    public sealed class ChipIndirectRegisterMapAttribute : Attribute
+    {
+        /// <summary>
+        /// The enum type whose values enumerate the chip's logical registers.
+        /// Each value's integer is the logical register index.
+        /// </summary>
+        public Type RegisterEnum { get; }
+
+        /// <summary>
+        /// Number of independent register banks (channels) the chip exposes.
+        /// 1 for single-channel chips (AY-3-8910, LANCE); 2 for the dual-channel
+        /// SCC / SIO. Defaults to 1.
+        /// </summary>
+        public int ChannelCount { get; set; } = 1;
+
+        /// <summary>
+        /// Width of each logical register in bytes. Default 1. Set to 2 for
+        /// chips whose logical registers are 16-bit (e.g. the Am7990 LANCE
+        /// CSR0..3); tooling then reads them via
+        /// <see cref="IIndirectRegisterFile.PeekIndirectRegister16"/> and renders
+        /// / decodes the full 16-bit value.
+        /// </summary>
+        public int RegisterWidthBytes { get; set; } = 1;
+
+        /// <summary>
+        /// Construct the attribute pointing at the chip's logical-register enum.
+        /// </summary>
+        /// <param name="registerEnum">
+        /// Enum type whose members enumerate the chip's logical registers.
+        /// </param>
+        public ChipIndirectRegisterMapAttribute(Type registerEnum)
+        {
+            RegisterEnum = registerEnum ?? throw new ArgumentNullException(nameof(registerEnum));
+        }
+    }
+}

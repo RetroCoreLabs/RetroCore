@@ -1,0 +1,38 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:RetroCore.Desktop.Debugger.ViewModels"
+             xmlns:m="clr-namespace:RetroCore.Desktop.Debugger.Models"
+             x:Class="RetroCore.Desktop.Debugger.Views.StackToolView"
+             x:DataType="vm:StackToolViewModel">
+
+    <DockPanel LastChildFill="True">
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="30,*,80,120" Margin="8,6,8,2">
+            <TextBlock Grid.Column="0" Text="#" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" />
+            <TextBlock Grid.Column="1" Text="Function" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" />
+            <TextBlock Grid.Column="2" Text="Address" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" />
+            <TextBlock Grid.Column="3" Text="Location" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" />
+        </Grid>
+        <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding Dap.StackFrames}">
+                <!-- Only the rows in view get a container. Lists here can be long (67,876 stack
+                     frames once hung the window), and a plain StackPanel builds every row. -->
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="m:StackFrameItem">
+                        <Grid ColumnDefinitions="30,*,80,120" Margin="8,2">
+                            <TextBlock Grid.Column="0" Text="{Binding Index}" Foreground="{DynamicResource SecondaryTextBrush}" FontFamily="Consolas,Menlo,monospace" />
+                            <TextBlock Grid.Column="1" Text="{Binding Function}" Foreground="{DynamicResource Debug.CurrentLineBrush}" FontFamily="Consolas,Menlo,monospace" />
+                            <TextBlock Grid.Column="2" Text="{Binding Address}" Foreground="{DynamicResource PrimaryTextBrush}" FontFamily="Consolas,Menlo,monospace" />
+                            <TextBlock Grid.Column="3" Text="{Binding Location}" Foreground="{DynamicResource Debug.SymbolBrush}" FontFamily="Consolas,Menlo,monospace" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+
+</UserControl>

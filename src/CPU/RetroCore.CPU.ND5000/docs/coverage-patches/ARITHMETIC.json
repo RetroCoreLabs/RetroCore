@@ -1,0 +1,177 @@
+[
+  {
+    "file": "ARITHMETIC__add_.json",
+    "opcode": "0x54 (W) / 0xFC34 (BY) / 0xFC38 (H)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "AddWord_ManualFlags, AddByteHalf_BoundaryFlags",
+    "notes": "Manual-derived hard asserts (ND-500 RM §11.1). W/BY/H add locks Z,S,C,O in BOTH polarities: carry-out+zero (-1+1), signed overflow+sign (INTMAX+1), carry+overflow together (INTMIN+-1), and BY/H min/max boundaries. Microword matches manual and functional."
+  },
+  {
+    "file": "ARITHMETIC__sub_.json",
+    "opcode": "0x60 (W)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "SubWord_ManualFlags",
+    "notes": "ND-500 RM §11.4. Locks C=1==NO-borrow convention (regValue>=operand unsigned, Subtract.cs:160-162) plus O both polarities (INTMIN-1 O with C=1; INTMAX--1 O with C=0), borrow/no-borrow/zero. Complements existing SubCarryProbeTests WORD sub."
+  },
+  {
+    "file": "ARITHMETIC__mul_.json",
+    "opcode": "0x6C (W)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "MulWord_ManualFlags",
+    "notes": "ND-500 RM §11.7 - MUL sets Z,S,O and leaves C=0 (carry ABSENT from MUL). Locked: 7*6, -4*3 (S), 2^16*2^16 (Z AND O simultaneously, C=0), INTMAX*2 (S+O, C=0). Microword matches."
+  },
+  {
+    "file": "ARITHMETIC__mul_.json",
+    "opcode": "0xFC44 (BY b.0 memory operand)",
+    "adjudication": "BLIND-SPOT",
+    "independentManualTest": "MulByte_OverflowKeepsCarryClear (Assert.Ignore-guarded)",
+    "notes": "COVERAGE GAP: byte MUL with a b.0 memory operand (two-byte opcode 0xFC44, octal 176104) has NO entry in the reconstructed dispatch map - microword throws. Same class as the byte/half SUB/ADD mem forms SubCarryProbeTests decoded via share-entries. Manual expectation is kept and starts validating once 0xFC44 is decoded."
+  },
+  {
+    "file": "ARITHMETIC__div_.json",
+    "opcode": "0x78 (W)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "DivWord_SignMatrix, DivWord_IntMinOverAminusOne_Overflow, DivWord_DivideByZero_SaturatesWithDividendSign",
+    "notes": "ND-500 RM DIV + B30 microcode @024133 (COND,MSGN). Manual defines Z,S,O,DZ (NOT C) - C left unasserted. LOCKED: signed truncation-toward-zero sign matrix; INT_MIN/-1 -> result stays INT_MIN, O=1, S=1; div-by-zero SATURATES to largest magnitude of the DIVIDEND's sign (positive->0x7FFFFFFF S=0, negative->0x80000000 S=1). These are the pre-adjudicated edge cases; all pass on the microword."
+  },
+  {
+    "file": "ARITHMETIC__div_.json",
+    "opcode": "0xFC4C (BY b.0 memory operand)",
+    "adjudication": "BLIND-SPOT",
+    "independentManualTest": "DivByte_DivideByZero_And_IntMin (Assert.Ignore-guarded)",
+    "notes": "COVERAGE GAP: byte DIV with a b.0 memory operand (two-byte opcode 0xFC4C, octal 176114) has NO dispatch-map entry - microword throws. WORD div-by-zero sign saturation is already fully locked; the byte-width form is undecoded. Manual expectation retained for when 0xFC4C is decoded."
+  },
+  {
+    "file": "ARITHMETIC_neg.json",
+    "opcode": "0x90 (W)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "NegWord_ManualFlags",
+    "notes": "ND-500 RM §10.12. Locks the manual specials: C=1 ONLY when negating zero (also Z=1); O when INT_MIN negated (result stays INT_MIN, S=1); -(5) S=1 C=0; -(-1)=1 all clear. Microword matches."
+  },
+  {
+    "file": "ARITHMETIC_abs.json",
+    "opcode": "0xFF08 (W)",
+    "adjudication": "OPEN",
+    "independentManualTest": "AbsWord_ManualFlags",
+    "notes": "FINDING: ABS(INT_MIN) SIGN divergence. Microword leaves S=1 (the 0x80000000 result's sign bit); functional CpuND500 + Abs.cs's reading of ND-500 RM §10.15 ('0 -> S' unconditional) say S=0. Result(0x80000000)/Z/O agree and are locked; only S diverges. Per nd5000-microcode authority rule the real B30 microcode wins over the manual, so this needs Ronny's adjudication (recorded as an Assert.Ignore, not a red build). Non-overflow ABS (-5, 5, 0) VERIFIED."
+  },
+  {
+    "file": "ARITHMETIC_mulad.json",
+    "opcode": "0xFCE8 (BY) / 0xA8 (W)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "MuladByte_AddCarryAndOverflow, MuladWord_NoCarryNoOverflow",
+    "notes": "ND-500 RM §11.19. C is the carry-OUT of the width-wide ADD (product-trunc + addend), O sticky over multiply OR add overflow (Mulad.cs). BY: 10*10+200 -> byte ADD carries out C=1; 10*10+127 -> two positive addends give a negative signed byte => ADD signed overflow O=1,S=1,C=0. Extends existing MuladCarryTests (which asserted only C+result) to Z/S/O."
+  },
+  {
+    "file": "ARITHMETIC_psum.json",
+    "opcode": "0xFD00 (W) and all BY/H/W variants",
+    "adjudication": "BLIND-SPOT",
+    "independentManualTest": "PsumWord_ManualFlags (Assert.Ignore-guarded)",
+    "notes": "FINDING (significant): PSUM is NOT IMPLEMENTED in the microword engine - operand route 'A,ALU,REG37' throws 'not implemented yet' in OperandRouter.ReadA. Every PSUM golden vector is therefore un-exercised by the microword core; JsonVectorSweepTests cannot cover PSUM at all today. Manual-derived expectation (x*y+Rn, C=carry-out, O=overflow, ND-500 RM §11.20) kept for when PSUM is implemented."
+  },
+  {
+    "file": "ARITHMETIC_addc.json",
+    "opcode": "0xFE40 (W)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "SubCarryProbeTests.WordAddc_CarryIn_MatchesFunctional (existing)",
+    "notes": "Word ADDC carry-in path already locked by the existing SubCarryProbeTests: result = reg + addend + C, carry-out on wrap. Byte/half ADDC variants not independently pinned (recommend corpus edge additions)."
+  },
+  {
+    "file": "ARITHMETIC_subc.json",
+    "opcode": "0xFE44 (W)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "SubCarryProbeTests.WordSubc_CarryIn_MatchesFunctional (existing)",
+    "notes": "Word SUBC borrow-chain (microcode SUBC @000306 = ALU,B-A CRY,C) locked by existing SubCarryProbeTests across C=0/1 * borrow/no-borrow. Byte/half not independently pinned."
+  },
+  {
+    "file": "ARITHMETIC_ixi.json",
+    "opcode": "0xFCC8 (BY) / 0xFCCC (H) / 0xFCD0 (W)",
+    "adjudication": "OPEN",
+    "independentManualTest": "",
+    "notes": "IXI (integer i**j, ND-500 RM §12.2) is integer-scope but NOT yet given an independent manual test. Ixi.cs specifies: exp 0 -> 1; negative exp with zero base -> IOV trap; negative exp non-unit base -> 0; positive exp with overflow -> O + IOV trap. RECOMMEND a manual-derived test (2**3=8, 10**0=1, (-2)**-1=0 Z=1, 2**31 W overflow O, 0**-1 IOV) once dispatch/trap semantics are confirmed on the microword."
+  },
+  {
+    "file": "ARITHMETIC_axi.json",
+    "opcode": "0xFCC0 (F) / 0xFCC4 (D)",
+    "adjudication": "OPEN",
+    "independentManualTest": "",
+    "notes": "AXI is FLOAT-only (F/D exponent) in the corpus - no integer variants. Out of the integer-arithmetic scope of this audit; defer independent manual coverage to the FLOAT-category agent."
+  },
+  {
+    "file": "ARITHMETIC_rem.json",
+    "opcode": "0xFE58 (F) / 0xFE5C (D)",
+    "adjudication": "OPEN",
+    "independentManualTest": "",
+    "notes": "REM in this corpus is FLOAT/DOUBLE remainder only (2 variants, F/D) - the integer MODULO (IMODW, entry 002550) is a separate two-byte-only opcode, not present here. Float remainder is FLOAT-domain; defer independent manual coverage to the FLOAT agent. Integer MODULO is a genuine coverage gap (no corpus file)."
+  },
+  {
+    "file": "ARITHMETIC_padd.json",
+    "opcode": "packed-BCD",
+    "adjudication": "BCD-OTHER-AGENT",
+    "independentManualTest": "",
+    "notes": "Packed-BCD add - owned by another agent (project_nd5000_bcd_owned_by_other_agent). Not touched; audit-only."
+  },
+  {
+    "file": "ARITHMETIC_paddr.json",
+    "opcode": "packed-BCD",
+    "adjudication": "BCD-OTHER-AGENT",
+    "independentManualTest": "",
+    "notes": "Packed-BCD add-rounded - owned by another agent. Audit-only."
+  },
+  {
+    "file": "ARITHMETIC_psub.json",
+    "opcode": "packed-BCD",
+    "adjudication": "BCD-OTHER-AGENT",
+    "independentManualTest": "",
+    "notes": "Packed-BCD subtract - owned by another agent. Audit-only."
+  },
+  {
+    "file": "ARITHMETIC_psubr.json",
+    "opcode": "packed-BCD",
+    "adjudication": "BCD-OTHER-AGENT",
+    "independentManualTest": "",
+    "notes": "Packed-BCD subtract-rounded - owned by another agent. Audit-only."
+  },
+  {
+    "file": "ARITHMETIC_pmpy.json",
+    "opcode": "packed-BCD",
+    "adjudication": "BCD-OTHER-AGENT",
+    "independentManualTest": "",
+    "notes": "Packed-BCD multiply - owned by another agent. Audit-only."
+  },
+  {
+    "file": "ARITHMETIC_pmpyr.json",
+    "opcode": "packed-BCD",
+    "adjudication": "BCD-OTHER-AGENT",
+    "independentManualTest": "",
+    "notes": "Packed-BCD multiply-rounded - owned by another agent. Audit-only."
+  },
+  {
+    "file": "ARITHMETIC_ppack.json",
+    "opcode": "packed-BCD",
+    "adjudication": "BCD-OTHER-AGENT",
+    "independentManualTest": "",
+    "notes": "Packed-BCD pack - owned by another agent. Audit-only."
+  },
+  {
+    "file": "ARITHMETIC_ppackr.json",
+    "opcode": "packed-BCD",
+    "adjudication": "BCD-OTHER-AGENT",
+    "independentManualTest": "",
+    "notes": "Packed-BCD pack-rounded - owned by another agent. Audit-only."
+  },
+  {
+    "file": "ARITHMETIC_pupack.json",
+    "opcode": "packed-BCD",
+    "adjudication": "BCD-OTHER-AGENT",
+    "independentManualTest": "",
+    "notes": "Packed-BCD unpack - owned by another agent. Audit-only."
+  },
+  {
+    "file": "ARITHMETIC_pupackr.json",
+    "opcode": "packed-BCD",
+    "adjudication": "BCD-OTHER-AGENT",
+    "independentManualTest": "",
+    "notes": "Packed-BCD unpack-rounded - owned by another agent. Audit-only."
+  }
+]

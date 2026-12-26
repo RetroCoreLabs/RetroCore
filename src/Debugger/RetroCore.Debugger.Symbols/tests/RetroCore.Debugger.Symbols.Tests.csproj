@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Debugger.Symbols.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Debugger.Symbols.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\CPU\RetroCore.CPU.Intel8080\src\RetroCore.CPU.Intel8080.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Fixtures\Vice\c64_basic.lbl" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fixtures\MacintoshIIci.symmap" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fixtures\Nm\sun2-sunos2.0.nm" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fixtures\Nm\sun2-sunos3.2.nm" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fixtures\Nm\sun3-sunos4.1.1.nm" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Commands.Console.Spectre.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Commands.Console.Spectre.csproj" />
+    <PackageReference Include="Spectre.Console.Testing" />
+  </ItemGroup>
+</Project>

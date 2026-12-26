@@ -1,0 +1,15 @@
+{
+  "Name": "QNX 2.21 - serial login on COM2",
+  "Model": "pcat386",
+  "Description": "QNX 2.21 installed to the end on a 20 MB disk (type 2), its start-up file turns on COM2's interrupt; type Ctrl-z on the COM2 tab and log in as qnx",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/qnx-2.21-386-20MB-serial.img",
+        "ReadOnly": false
+      }
+    ]
+  }
+}

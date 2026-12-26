@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "about": "The media catalogue's shared metadata: which machines make up each platform, the CPU each machine has, what each CPU family runs, which machine model and CPU an emulator name on a site stands for, and the platform's name in each ratings database. Shipped inside RetroCore.Media.Catalogue; a file of the same shape at Media/media-metadata.json under the RetroCore root is laid over it, entry by entry.",
+
+  "ratingsDatabases": [
+    {
+      "id": "launchbox",
+      "name": "LaunchBox Games Database",
+      "about": "Never shipped (Ronny, 2026-10-31: either autodownload or skip). Each copy fetches Metadata.zip itself (about 109 MB, changes daily; robots.txt has no rule against it, read 2026-10-31), imports the platforms this file names, then deletes the zip.",
+      "download": "https://gamesdb.launchbox-app.com/Metadata.zip",
+      "autoDownload": true,
+      "refreshDays": 30,
+      "retryHours": 24
+    }
+  ],
+
+  "cpuFamilies": [
+    {
+      "family": "68k",
+      "about": "Motorola 680x0, oldest first. A title made for one runs on the same or a later one in the list (a 68020 title needs a 68020 or better).",
+      "cpus": [ "68000", "68010", "68020", "68030", "68040" ]
+    },
+    {
+      "family": "PowerPC",
+      "about": "The PowerPC Macintosh CPUs, oldest first. Nothing reachable on 2026-10-31 carries a PowerPC title: the Internet Archive's Mac library is 68k only, and Macintosh Garden and Macintosh Repository forbid robots.",
+      "cpus": [ "PowerPC 601", "PowerPC 603", "PowerPC 604", "PowerPC G3", "PowerPC G4" ]
+    },
+    {
+      "family": "x86",
+      "about": "Intel x86 for the PC/AT machines, oldest first. No site gives a per-title CPU yet; the list is here so the filter is ready when one does.",
+      "cpus": [ "8088", "8086", "80286", "80386", "80486", "Pentium" ]
+    }
+  ],
+
+  "emulators": {
+    "about": "The Internet Archive's emulator names, as its items' 'emulator' field gives them. Each is a configuration in the archive item emularity_engine_v1 whose 'name' says the machine (read 2026-10-31).",
+    "mac128": { "model": "Macintosh 128K", "cpu": "68000" },
+    "macplus": { "model": "Macintosh Plus", "cpu": "68000" },
+    "pce-macplus": { "model": "Macintosh Plus", "cpu": "68000" },
+    "pce-macse": { "model": "Macintosh SE", "cpu": "68000" },
+    "pce-macclassic": { "model": "Macintosh Classic", "cpu": "68000" },
+    "vmac-colormac": { "model": "Macintosh II", "cpu": "68020" },
+    "maciici": { "model": "Macintosh IIci", "cpu": "68030" }
+  },
+
+  "platforms": [
+    { "name": "Commodore 64", "machines": [ "c64" ], "cpu": "6510", "ratings": { "launchbox": "Commodore 64" } },
+    { "name": "Commodore 128", "machines": [ "c128" ], "cpu": "8502", "ratings": { "launchbox": "Commodore 128" } },
+    { "name": "ZX Spectrum", "machines": [ "zxspectrum", "zxspectrum128", "zxspectrumplus" ], "cpu": "Z80", "ratings": { "launchbox": "Sinclair ZX Spectrum" } },
+    { "name": "Apple II", "machines": [ "appleii", "appleii-original", "appleiiplus", "appleii-jplus", "appleiie", "appleiie-enhanced", "appleii-clone" ], "cpu": "6502", "ratings": { "launchbox": "Apple II" } },
+    { "name": "TRS-80 Color Computer", "machines": [ "coco1", "coco2", "coco3" ], "cpu": "6809", "ratings": { "launchbox": "TRS-80 Color Computer" } },
+    { "name": "Dragon 32/64", "machines": [ "dragon32", "dragon64" ], "cpu": "6809", "ratings": { "launchbox": "Dragon 32/64" } },
+    { "name": "BBC Micro", "machines": [ "bbcmicro", "bbcmicroa", "bbcmicrobplus64", "bbcmicrobplus128", "bbcmaster128" ], "cpu": "6502", "ratings": { "launchbox": "BBC Microcomputer System" } },
+    { "name": "Atari ST", "machines": [ "atarist", "megast" ], "cpu": "68000", "ratings": { "launchbox": "Atari ST" } },
+    { "name": "Compact Macintosh", "machines": [ "macclassic", "mac128", "mac512", "macse" ], "cpu": "68000", "ratings": { "launchbox": "Apple Mac OS" } },
+    { "name": "Macintosh IIci", "machines": [ "macIIci" ], "cpu": "68030", "ratings": { "launchbox": "Apple Mac OS" } },
+    { "name": "PC/AT 286", "machines": [ "pcat286" ], "cpu": "80286", "ratings": { "launchbox": "MS-DOS" } },
+    { "name": "PC/AT 386", "machines": [ "pcat386" ], "cpu": "80386", "ratings": { "launchbox": "MS-DOS" } },
+    { "name": "PC/AT 486", "machines": [ "pcat486", "pcat486-cs4031" ], "cpu": "80486", "ratings": { "launchbox": "MS-DOS" } },
+    { "name": "Tiki 100", "machines": [ "tiki100" ], "cpu": "Z80", "ratings": { } }
+  ]
+}

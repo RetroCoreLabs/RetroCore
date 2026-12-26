@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Machines.TDV2215.Tests</RootNamespace>
+    <!-- Every [Explicit] OS/screen test writes Machines/TDV2215/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <OsTestReportMachine>TDV2215</OsTestReportMachine>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Machines.TDV2215.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The display, control latches, memory map and printer line moved to the TDV family
+         package (RetroCore.Machines.TdvFamily) unchanged; the tests reach them by their new
+         namespace from here, so not one test file had to change. -->
+    <Using Include="RetroCore.Machines.TdvFamily" />
+  </ItemGroup>
+</Project>

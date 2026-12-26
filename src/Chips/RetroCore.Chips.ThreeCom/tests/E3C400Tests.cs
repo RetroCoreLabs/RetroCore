@@ -1,0 +1,507 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+using RetroCore.Abstractions.Chips;
+using RetroCore.SystemBus;
+using NUnit.Framework;
+
+namespace RetroCore.Chips.ThreeCom.Tests
+{
+    /// <summary>
+    /// Functional tests for <see cref="E3C400"/> — CSR semantics, AROM/ARAM,
+    /// transmit, receive (buffer arbitration + filtering + interrupts),
+    /// IMemoryDevice surface and MachineBuilder integration.
+    ///
+    /// Tests <c>CSR_*</c>, <c>AROM_*</c>, <c>ARAM_*</c>, <c>Transmit_*</c>,
+    /// and <c>Receive_*</c> are direct ports of the legacy
+    /// <c>Emulated.Tests\Ethernet\E3C400Tests.cs</c> suite.
+    /// </summary>
+    [TestFixture]
+    [Category("Ethernet")]
+    public class E3C400Tests
+    {
+        static readonly byte[] TestMAC = { 0x08, 0x00, 0x20, 0x01, 0x02, 0x03 };
+        static readonly byte[] BroadcastMAC = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+        static readonly byte[] OtherMAC = { 0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0x01 };
+
+        // Sun-2 multibus base for the 3C400 (verbatim from legacy MachineSun2Memory.cs).
+        const uint Sun2E3C400Base = 0xE0000;
+
+        static E3C400 CreateChip() => new E3C400(TestMAC);
+
+        // Helper: build a minimal Ethernet frame (14-byte header + payload)
+        static byte[] BuildFrame(byte[] dstMac, byte[] srcMac, byte[] payload)
+        {
+            byte[] frame = new byte[14 + payload.Length];
+            Array.Copy(dstMac, 0, frame, 0, 6);
+            Array.Copy(srcMac, 0, frame, 6, 6);
+            frame[12] = 0x08; frame[13] = 0x00; // EtherType = IP
+            Array.Copy(payload, 0, frame, 14, payload.Length);
+            return frame;
+        }
+
+        // ── CSR Tests ──
+
+        [Test]
+        public void CSR_InitialValue_IsZero()
+        {
+            E3C400 chip = CreateChip();
+            Assert.That(chip.CSR, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void CSR_LowByte_FreelyWritable()
+        {
+            E3C400 chip = CreateChip();
+            // Write PA=7, TINT=1 → 0x27
+            chip.Write(1, 0x27);
+            Assert.That(chip.CSR & 0xFF, Is.EqualTo(0x27));
+
+            // Clear back to 0
+            chip.Write(1, 0x00);
+            Assert.That(chip.CSR & 0xFF, Is.EqualTo(0x00));
+        }
+
+        [Test]
+        public void CSR_HighByte_SetOnly()
+        {
+            E3C400 chip = CreateChip();
+            // Set ABSW (0x40 in high byte)
+            chip.Write(0, 0x40);
+            Assert.That(chip.CSR & E3C400.CSR_ABSW, Is.Not.Zero);
+
+            // Try to clear it by writing 0 — should NOT clear
+            chip.Write(0, 0x00);
+            Assert.That(chip.CSR & E3C400.CSR_ABSW, Is.Not.Zero, "ABSW is set-only, cannot be cleared by write");
+        }
+
+        [Test]
+        public void CSR_Reset_ClearsEverything()
+        {
+            E3C400 chip = CreateChip();
+            // Set various bits
+            chip.Write(0, 0xC0); // BBSW + ABSW
+            chip.Write(1, 0xF7); // all interrupt enables + PA=7
+            Assert.That(chip.CSR, Is.Not.EqualTo(0));
+
+            // Write RESET (bit 8 = 0x01 in high byte)
+            chip.Write(0, 0x01);
+            Assert.That(chip.CSR, Is.EqualTo(0), "Reset should clear entire CSR");
+        }
+
+        [Test]
+        public void CSR_Reset_ReadsAsZero()
+        {
+            E3C400 chip = CreateChip();
+            // RESET bit always reads as 0
+            byte hi = chip.Read(0);
+            Assert.That(hi & 0x01, Is.EqualTo(0), "RESET bit should always read as 0");
+        }
+
+        // ── MAC Address Tests ──
+
+        [Test]
+        public void AROM_ReturnsFactoryMAC()
+        {
+            E3C400 chip = CreateChip();
+            for (int i = 0; i < 6; i++)
+                Assert.That(chip.Read(0x400 + i), Is.EqualTo(TestMAC[i]));
+        }
+
+        [Test]
+        public void AROM_IsReadOnly()
+        {
+            E3C400 chip = CreateChip();
+            chip.Write(0x400, 0xFF); // try to write
+            Assert.That(chip.Read(0x400), Is.EqualTo(TestMAC[0]), "AROM should be read-only");
+        }
+
+        [Test]
+        public void ARAM_ReadWrite()
+        {
+            E3C400 chip = CreateChip();
+            // Initially matches factory MAC
+            for (int i = 0; i < 6; i++)
+                Assert.That(chip.Read(0x600 + i), Is.EqualTo(TestMAC[i]));
+
+            // Write new MAC
+            chip.Write(0x600, 0xAA);
+            Assert.That(chip.Read(0x600), Is.EqualTo(0xAA));
+        }
+
+        // ── Transmit Tests ──
+
+        [Test]
+        public void Transmit_ClearsTBSW_And_FiresEvent()
+        {
+            E3C400 chip = CreateChip();
+            byte[]? sentPacket = null;
+            int sentLen = 0;
+            chip.OnPacketTransmit += (pkt, off, len) => { sentPacket = pkt; sentLen = len; };
+
+            // Write a small packet at end of TBUF
+            // Status word: first byte offset = 0x7F0 (packet starts at 0x7F0, length = 2048 - 0x7F0 = 16)
+            int firstByte = 0x7F0;
+            chip.Write(0x800, (byte)(firstByte >> 8));  // status hi
+            chip.Write(0x801, (byte)(firstByte & 0xFF)); // status lo
+
+            // Write 16 bytes of packet data at TBUF + 0x7F0
+            for (int i = 0; i < 16; i++)
+                chip.Write(0x800 + firstByte + i, (byte)(0x40 + i));
+
+            // Set TBSW to trigger transmit
+            chip.Write(0, 0x20); // TBSW = bit 13 = 0x20 in high byte
+
+            Assert.That(chip.CSR & E3C400.CSR_TBSW, Is.Zero, "TBSW should be cleared after transmit");
+            Assert.That(sentPacket, Is.Not.Null, "Packet should have been transmitted");
+            Assert.That(sentLen, Is.EqualTo(16));
+            Assert.That(sentPacket![0], Is.EqualTo(0x40));
+        }
+
+        [Test]
+        public void Transmit_TINT_FiresInterrupt()
+        {
+            E3C400 chip = CreateChip();
+            bool irqFired = false;
+            chip.OnInterrupt += state => { if (state) irqFired = true; };
+
+            // Enable TINT
+            chip.Write(1, 0x20); // TINT = bit 5
+
+            // Write minimal packet and set TBSW
+            chip.Write(0x800, 0x07); chip.Write(0x801, 0xFE); // firstByte = 0x7FE, len = 2
+            chip.Write(0, 0x20); // TBSW
+
+            Assert.That(irqFired, Is.True, "TINT should fire interrupt when transmit completes");
+        }
+
+        // ── Receive Tests ──
+
+        [Test]
+        public void Receive_IntoBufferA_WhenABSW()
+        {
+            E3C400 chip = CreateChip();
+            // Set ABSW (buffer A available) + PA=7 (normal mode)
+            chip.Write(0, 0x40); // ABSW
+            chip.Write(1, 0x07); // PA=7
+
+            byte[] frame = BuildFrame(TestMAC, OtherMAC, new byte[46]);
+            bool accepted = chip.ReceivePacket(frame, 0, frame.Length);
+
+            Assert.That(accepted, Is.True);
+            Assert.That(chip.CSR & E3C400.CSR_ABSW, Is.Zero, "ABSW should be cleared after receive");
+
+            // Check status word in ABUF
+            int statusHi = chip.Read(0x1000);
+            int statusLo = chip.Read(0x1001);
+            int status = (statusHi << 8) | statusLo;
+            Assert.That(status & E3C400.RX_ADDRMATCH, Is.Not.Zero, "ADDRMATCH should be set");
+            Assert.That(status & E3C400.RX_DOFF, Is.GreaterThan(2), "DOFF should indicate data present");
+        }
+
+        [Test]
+        public void Receive_IntoBufferB_WhenOnlyBBSW()
+        {
+            E3C400 chip = CreateChip();
+            chip.Write(0, 0x80); // BBSW only
+            chip.Write(1, 0x07);
+
+            byte[] frame = BuildFrame(TestMAC, OtherMAC, new byte[46]);
+            bool accepted = chip.ReceivePacket(frame, 0, frame.Length);
+
+            Assert.That(accepted, Is.True);
+            Assert.That(chip.CSR & E3C400.CSR_BBSW, Is.Zero, "BBSW should be cleared after receive");
+        }
+
+        [Test]
+        public void Receive_Dropped_WhenNoBuffer()
+        {
+            E3C400 chip = CreateChip();
+            // Don't set ABSW or BBSW — no buffers available
+            chip.Write(1, 0x07);
+
+            byte[] frame = BuildFrame(TestMAC, OtherMAC, new byte[46]);
+            bool accepted = chip.ReceivePacket(frame, 0, frame.Length);
+
+            Assert.That(accepted, Is.False, "Packet should be dropped when no buffers available");
+        }
+
+        [Test]
+        public void Receive_Broadcast_Accepted()
+        {
+            E3C400 chip = CreateChip();
+            chip.Write(0, 0x40); // ABSW
+            chip.Write(1, 0x07); // PA=7
+
+            byte[] frame = BuildFrame(BroadcastMAC, OtherMAC, new byte[46]);
+            bool accepted = chip.ReceivePacket(frame, 0, frame.Length);
+
+            Assert.That(accepted, Is.True, "Broadcast should be accepted in PA=7 mode");
+
+            int statusHi = chip.Read(0x1000);
+            int statusLo = chip.Read(0x1001);
+            int status = (statusHi << 8) | statusLo;
+            Assert.That(status & E3C400.RX_BROADCAST, Is.Not.Zero, "BROADCAST flag should be set");
+        }
+
+        [Test]
+        public void Receive_OtherMAC_Rejected_PA7()
+        {
+            E3C400 chip = CreateChip();
+            chip.Write(0, 0x40); // ABSW
+            chip.Write(1, 0x07); // PA=7 (normal filtering)
+
+            byte[] frame = BuildFrame(OtherMAC, OtherMAC, new byte[46]); // dst = other, not ours
+            bool accepted = chip.ReceivePacket(frame, 0, frame.Length);
+
+            Assert.That(accepted, Is.False, "PA=7 should reject packets not addressed to us");
+        }
+
+        [Test]
+        public void Receive_Promiscuous_AcceptsAll()
+        {
+            E3C400 chip = CreateChip();
+            chip.Write(0, 0x40); // ABSW
+            chip.Write(1, 0x00); // PA=0 (promiscuous)
+
+            byte[] frame = BuildFrame(OtherMAC, OtherMAC, new byte[46]);
+            bool accepted = chip.ReceivePacket(frame, 0, frame.Length);
+
+            Assert.That(accepted, Is.True, "PA=0 should accept all packets");
+        }
+
+        [Test]
+        public void Receive_AINT_FiresInterrupt()
+        {
+            E3C400 chip = CreateChip();
+            bool irqFired = false;
+            chip.OnInterrupt += state => { if (state) irqFired = true; };
+
+            chip.Write(0, 0x40); // ABSW
+            chip.Write(1, 0x47); // AINT + PA=7
+
+            byte[] frame = BuildFrame(TestMAC, OtherMAC, new byte[46]);
+            chip.ReceivePacket(frame, 0, frame.Length);
+
+            Assert.That(irqFired, Is.True, "AINT should fire when buffer A receives a packet");
+        }
+
+        [Test]
+        public void Receive_NoInterrupt_WhenAINTDisabled()
+        {
+            E3C400 chip = CreateChip();
+            bool irqFired = false;
+            chip.OnInterrupt += state => { if (state) irqFired = true; };
+
+            chip.Write(0, 0x40); // ABSW
+            chip.Write(1, 0x07); // PA=7, NO interrupt enables
+
+            byte[] frame = BuildFrame(TestMAC, OtherMAC, new byte[46]);
+            chip.ReceivePacket(frame, 0, frame.Length);
+
+            Assert.That(irqFired, Is.False, "No interrupt should fire when AINT is disabled");
+        }
+
+        [Test]
+        public void Receive_BothBuffers_AlternatesAB()
+        {
+            E3C400 chip = CreateChip();
+            chip.Write(0, 0xC0); // ABSW + BBSW
+            chip.Write(1, 0x07);
+
+            byte[] frame1 = BuildFrame(TestMAC, OtherMAC, new byte[] { 0x01 });
+            byte[] frame2 = BuildFrame(TestMAC, OtherMAC, new byte[] { 0x02 });
+
+            // First packet should go to A (TME behavior: A first when both available)
+            chip.ReceivePacket(frame1, 0, frame1.Length);
+            Assert.That(chip.CSR & E3C400.CSR_ABSW, Is.Zero, "First packet to A");
+            Assert.That(chip.CSR & E3C400.CSR_BBSW, Is.Not.Zero, "B still available");
+
+            // Second packet should go to B
+            chip.ReceivePacket(frame2, 0, frame2.Length);
+            Assert.That(chip.CSR & E3C400.CSR_BBSW, Is.Zero, "Second packet to B");
+        }
+
+        [Test]
+        public void Receive_FrameData_Correct()
+        {
+            E3C400 chip = CreateChip();
+            chip.Write(0, 0x40); // ABSW
+            chip.Write(1, 0x00); // PA=0 (promiscuous)
+
+            byte[] payload = { 0xCA, 0xFE, 0xBA, 0xBE };
+            byte[] frame = BuildFrame(TestMAC, OtherMAC, payload);
+            chip.ReceivePacket(frame, 0, frame.Length);
+
+            // Frame data starts at ABUF + 2 (after status word)
+            // First 6 bytes = dst MAC
+            for (int i = 0; i < 6; i++)
+                Assert.That(chip.Read(0x1000 + 2 + i), Is.EqualTo(TestMAC[i]), $"Dst MAC byte {i}");
+            // Next 6 bytes = src MAC
+            for (int i = 0; i < 6; i++)
+                Assert.That(chip.Read(0x1000 + 2 + 6 + i), Is.EqualTo(OtherMAC[i]), $"Src MAC byte {i}");
+            // Payload at offset 14
+            Assert.That(chip.Read(0x1000 + 2 + 14), Is.EqualTo(0xCA));
+            Assert.That(chip.Read(0x1000 + 2 + 15), Is.EqualTo(0xFE));
+        }
+
+        // ── Reset / Construction (NuGet additions) ────────────────────────
+
+        [Test]
+        public void Construct_ShortMAC_Throws()
+        {
+            Assert.Throws<ArgumentException>(() => new E3C400(new byte[] { 0x01, 0x02 }));
+        }
+
+        [Test]
+        public void Reset_ClearsCSR_And_DeassertsInterrupt()
+        {
+            E3C400 chip = CreateChip();
+            bool? lastIrq = null;
+            chip.OnInterrupt += state => { lastIrq = state; };
+
+            // Drive an interrupt assertion first
+            chip.Write(0, 0x40); // ABSW
+            chip.Write(1, 0x47); // AINT + PA=7
+            byte[] frame = BuildFrame(TestMAC, OtherMAC, new byte[46]);
+            chip.ReceivePacket(frame, 0, frame.Length);
+            Assert.That(lastIrq, Is.True);
+
+            chip.Reset();
+            Assert.That(chip.CSR, Is.EqualTo(0));
+            Assert.That(lastIrq, Is.False, "Reset must de-assert the interrupt line");
+        }
+
+        [Test]
+        public void MacAddressROM_MatchesConstructorMAC()
+        {
+            E3C400 chip = CreateChip();
+            ReadOnlySpan<byte> rom = chip.MacAddressROM;
+            Assert.That(rom.Length, Is.EqualTo(6));
+            for (int i = 0; i < 6; i++)
+                Assert.That(rom[i], Is.EqualTo(TestMAC[i]));
+        }
+
+        // ── IMemoryDevice surface ─────────────────────────────────────────
+
+        [Test]
+        public void IMemoryDevice_AddressRange_BoundariesAreCorrect()
+        {
+            IMemoryDevice chip = new E3C400(TestMAC, Sun2E3C400Base);
+            Assert.That(chip.StartAddress, Is.EqualTo(Sun2E3C400Base));
+            Assert.That(chip.EndAddress, Is.EqualTo(Sun2E3C400Base + 0x1FFFu));
+            Assert.That(chip.Size, Is.EqualTo(0x2000u));
+            Assert.That(chip.IsMappedAddress(Sun2E3C400Base), Is.True);
+            Assert.That(chip.IsMappedAddress(Sun2E3C400Base - 1), Is.False);
+            Assert.That(chip.IsMappedAddress(chip.EndAddress), Is.True);
+            Assert.That(chip.IsMappedAddress(chip.EndAddress + 1), Is.False);
+        }
+
+        [Test]
+        public void IMemoryDevice_Size_Matches_AddressRange()
+        {
+            IMemoryDevice chip = new E3C400(TestMAC, Sun2E3C400Base);
+            Assert.That(chip.Size, Is.EqualTo(chip.EndAddress - chip.StartAddress + 1));
+        }
+
+        [Test]
+        public void IMemoryDevice_MemoryType_RoundTrips()
+        {
+            IMemoryDevice chip = new E3C400(TestMAC, Sun2E3C400Base);
+            chip.MemoryType = 0x1234;
+            Assert.That(chip.MemoryType, Is.EqualTo((ushort)0x1234));
+        }
+
+        [Test]
+        public void IMemoryDevice_ReadWriteByte_TranslatesAddressToOffset()
+        {
+            E3C400 chip = new E3C400(TestMAC, Sun2E3C400Base);
+            IMemoryDevice mem = chip;
+
+            // ARAM byte 0 sits at chip-local offset 0x600 → bus address base + 0x600.
+            // Initially equals factory MAC byte 0.
+            Assert.That(mem.ReadByte(Sun2E3C400Base + 0x600), Is.EqualTo(TestMAC[0]));
+
+            // Overwrite via bus and read back.
+            mem.WriteByte(Sun2E3C400Base + 0x600, 0x55);
+            Assert.That(mem.ReadByte(Sun2E3C400Base + 0x600), Is.EqualTo((byte)0x55));
+
+            // AROM read via bus.
+            Assert.That(mem.ReadByte(Sun2E3C400Base + 0x400), Is.EqualTo(TestMAC[0]));
+        }
+
+        // ── MachineBuilder integration ────────────────────────────────────
+
+        [Test]
+        public void MachineBuilder_AttachMemoryDevice_ReadWritesHitTheChip()
+        {
+            E3C400 chip = new E3C400(TestMAC, Sun2E3C400Base);
+
+            RetroCore.SystemBus.SystemBus bus = new MachineBuilder().Build();
+            bus.AttachMemoryDevice(chip);
+
+            // AROM through the bus.
+            Assert.That(bus.ReadMemory(Sun2E3C400Base + 0x400), Is.EqualTo(TestMAC[0]));
+
+            // Write ARAM through the bus, read back through both surfaces.
+            bus.WriteMemory(Sun2E3C400Base + 0x600, 0xAB);
+            Assert.That(bus.ReadMemory(Sun2E3C400Base + 0x600), Is.EqualTo((byte)0xAB));
+            Assert.That(chip.Read(0x600), Is.EqualTo((byte)0xAB));
+
+            // Drive a CSR low-byte write through the bus and confirm the chip
+            // latched the PA + interrupt-enable bits.
+            bus.WriteMemory(Sun2E3C400Base + 0x001, 0x27);
+            Assert.That(chip.CSR & 0xFF, Is.EqualTo(0x27));
+        }
+
+        // ─────────────────────────────────────────────────────────────────────
+        // Targeted gap coverage (audit 2026-05-16). See:
+        //   DOCS/Worklog_2026-05-15_Wave3_Chips.md
+        // ─────────────────────────────────────────────────────────────────────
+
+        [Test]
+        public void CSR_BINT_FiresInterrupt_WhenBINTEnabled_AndReceiveIntoB()
+        {
+            // BINT must fire when (a) BINT enable bit is set AND (b) BBSW is
+            // clear (buffer B handed to host). The path is symmetric to AINT
+            // but had no test coverage. Run with only BBSW available so the
+            // chip picks buffer B, then verify the IRQ asserted and BBSW=0.
+            E3C400 chip = CreateChip();
+            bool irqFired = false;
+            chip.OnInterrupt += state => { if (state) irqFired = true; };
+
+            chip.Write(0, 0x80);          // BBSW only (no ABSW)
+            chip.Write(1, 0x87);          // BINT (0x80) + PA=7
+
+            byte[] frame = BuildFrame(TestMAC, OtherMAC, new byte[46]);
+            bool accepted = chip.ReceivePacket(frame, 0, frame.Length);
+
+            Assert.That(accepted, Is.True, "frame addressed to our MAC must be accepted");
+            Assert.That(chip.CSR & E3C400.CSR_BBSW, Is.Zero, "BBSW must be cleared after receive into B");
+            Assert.That(irqFired, Is.True, "BINT must fire interrupt when buffer B receives a packet");
+        }
+
+        [Test, Ignore("JAM (collision) bit is never set by the emulator — no virtual collision domain. JINT therefore never fires. Real 3C400 raises JAM on a transmit collision; implement when collision modelling is added (see Limitations §4 in E3C400.cs).")]
+        public void CSR_JINT_AssertedOnTransmitCollision_FiresInterrupt()
+        {
+            Assert.Fail("Implement when JAM/JINT path is wired.");
+        }
+
+        [Test, Ignore("Receive status word never sets RX_FCSERR — the emulator does not compute or verify the Ethernet FCS on inbound frames (see Limitations §5 in E3C400.cs). Real chip flips RX_FCSERR on a CRC mismatch. Implement when FCS verification is wired.")]
+        public void Receive_BadFCS_SetsRX_FCSERR_Bit()
+        {
+            Assert.Fail("Implement when FCS verification is wired into ReceivePacket.");
+        }
+
+        [Test, Ignore("Receive status word never sets RX_RGERR — runts are rejected outright by the length<14 check in ShouldAcceptPacket (returns false), so they never reach the status-word generation path. Real chip would accept the runt and flag RX_RGERR. Implement when short-frame handling is reworked.")]
+        public void Receive_ShortFrame_SetsRX_RGERR_Bit()
+        {
+            Assert.Fail("Implement when runts are accepted with RX_RGERR instead of being dropped.");
+        }
+    }
+}

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Buses.SPI</PackageId>
+    <RootNamespace>RetroCore.Buses.SPI</RootNamespace>
+    <Description>SPI (Serial Peripheral Interface) bus for the RetroCore ecosystem. Models the slave-select lines, the shared MISO line with its pull-up, and the byte exchange between a master (such as the 65SPI controller) and its slave devices (such as an SD card in SPI mode), independent of how a host machine maps the master.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;spi;bus;sdcard;65spi;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Buses.SPI</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+  </ItemGroup>
+</Project>

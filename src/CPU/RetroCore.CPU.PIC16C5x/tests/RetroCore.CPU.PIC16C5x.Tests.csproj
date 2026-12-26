@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.CPU.PIC16C5x.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.CPU.PIC16C5x.csproj" />
+    <!-- MutableSymbolProvider for the symbol-aware disassembly tests. -->
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Symbols\src\RetroCore.Debugger.Symbols.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Diagnostics.Perf.Tests</RootNamespace>
+    <!-- No ProjectReference: this test reads perf-history.jsonl files directly,
+         so it remains independent of the very infrastructure it is auditing. -->
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Transports.Modem</PackageId>
+    <RootNamespace>RetroCore.Transports.Modem</RootNamespace>
+    <Description>Hayes-style AT command modem transport for the RetroCore console stack. Wraps an inner IConsoleTransport (typically a TCP listen / connect transport) and exposes a Hayes-compatible AT command set (Z, E, H, O, A, D, +SERVER, +TELNET, +PORT, +IP?, +STATUS?, I) so an emulated guest dials, answers, and configures the carrier exactly as it would a real 1980s wifi modem. Reference implementation: Tiki-100 wifi-modem (~/repos/tiki100/src/devices/serial/serial_net.c, SERMODE_MODEM).</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;transport;console;serial;modem;hayes;at;telnet;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Transports.Modem</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\RetroCore.Transports.Tcp\src\RetroCore.Transports.Tcp.csproj" />
+  </ItemGroup>
+</Project>

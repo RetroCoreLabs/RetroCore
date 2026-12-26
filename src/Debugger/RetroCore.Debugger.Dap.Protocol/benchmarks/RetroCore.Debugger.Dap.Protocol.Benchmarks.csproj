@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>RetroCore.Debugger.Dap.Protocol.Benchmarks</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <!-- BenchmarkDotNet is supplied by the shared eng\build\benchmarks.Directory.Build.props,
+       which is auto-imported for any project whose directory ends in \benchmarks. Declaring it
+       again here produced NU1504 (duplicate PackageReference), so it is intentionally omitted. -->
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Debugger.Dap.Protocol.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,102 @@
+[
+  {
+    "file": "MOVE__=.json",
+    "opcode": "0x0C (Wn:=) / 0x04 (BYn:=) / 0x08 (Hn:=)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": [
+      "LoadWord_ManualFlags",
+      "LoadByte_SignFromByteBit7_Microword",
+      "LoadHalf_SignFromHalfBit15_Microword"
+    ],
+    "notes": "ND-500 RM 10.1 + nd500x MOVE.md GROUP B (ALU,A then ST,SAVA). Register load: Z=(value==0), S=DATATYPE-width sign (byte bit7 / half bit15 / word bit31), C=0, O=0. Value is zero-extended/right-justified in X1 but S reflects the datatype sign - VERIFIED against corpus (BY1:= of 0x80 -> i1=0x80 yet st=128/S=1). Locks all four bits in both polarities across BY/H/W: zero, positive, sign-boundary, -1. Closes the cClr/oClr-only-polarity gap and the missing datatype-sign S case."
+  },
+  {
+    "file": "MOVE_=_.json",
+    "opcode": "0x20 (Wn=:) / 0x1C (BYn=:)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": [
+      "StoreWord_WritesMemory_ManualFlags",
+      "StoreByte_WritesLowByte_SignFromByteBit7"
+    ],
+    "notes": "ND-500 RM 10.4 + MOVE.md GROUP B. Register store to a b.0 MEMORY operand: dest<-Rn checked byte-exact in memory (the whole category was usesMemory=false in the matrix). Z=(stored==0), S=datatype sign, C=0, O=0. BY store writes only the low byte and S follows byte bit7. Both flag polarities locked; memory-operand blind spot closed."
+  },
+  {
+    "file": "MOVE_r_=.json / MOVE_b_=.json",
+    "opcode": "0x0C-0x0F (Wn:=, R/B addressing variants)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "LoadWord_ManualFlags",
+    "notes": "Same opcode family as MOVE__= (0x0C+n); the r_=/b_= corpus files differ only in operand ADDRESSING mode (record- vs base-relative), not in the move SEMANTICS or flag rule. The b.0 base-relative memory form is exercised directly by LoadWord_ManualFlags; the semantic move + flag rule is identical across addressing modes."
+  },
+  {
+    "file": "MOVE_r=_.json / MOVE_b=_.json",
+    "opcode": "0x20-0x23 (Wn=:, R/B addressing variants)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "StoreWord_WritesMemory_ManualFlags",
+    "notes": "Same opcode family as MOVE_=_ (0x20+n); r=_/b=_ differ only in operand addressing mode. Store semantics + Z/S/C/O rule identical; the base-relative memory store is covered by StoreWord_WritesMemory_ManualFlags."
+  },
+  {
+    "file": "MOVE_clr.json",
+    "opcode": "0x84 (int CLR) / 0x88 (F CLR) / 0x8C (D CLR)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": [
+      "ClrInteger_ZerosRegister_SetsZ",
+      "ClrFloat_ZerosA1_SetsZ"
+    ],
+    "notes": "ND-500 RM 10.16. Result 0 -> Z=1 (the Z=1 SET polarity the golden hides), S=0, C=0, O=0. Integer CLR zeros X1, F CLR zeros A1. Seeds every flag SET so the S/C/O clear AND the Z=1 set are both proven. No traps."
+  },
+  {
+    "file": "MOVE_l_=.json",
+    "opcode": "0xFD3B (l:=)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "LoadLink_FromMemory_ManualFlags",
+    "notes": "ND-500 RM 16.7 + MOVE.md GROUP C (LOAL @001002, ST,SAVA). L<-source; Z=(value==0), S=value.bit31, C=0, O=0. VERIFIED vs corpus (mem DEADBEEF -> L=0xDEADBEEF st=128; zero source -> L=0 st=32). Both S and Z polarities locked; L is a genuine architectural result compared by the oracle."
+  },
+  {
+    "file": "MOVE_l=_.json",
+    "opcode": "0xFDC0 (l=:)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "StoreLink_ToMemory_ManualFlags",
+    "notes": "ND-500 RM 16.8 + MOVE.md GROUP C (STORL @001077, ST,SAVA). dest<-L checked byte-exact in memory; Z=(L==0), S=L.bit31, C=0, O=0. VERIFIED vs corpus (L=0xDEADBEEF -> mem DE AD BE EF, st=128/S=1)."
+  },
+  {
+    "file": "MOVE_bmove.json",
+    "opcode": "0xFD20 (BY BMOVE)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "BmoveByte_CopiesMemory_SourceUnchanged_ClearsStatus",
+    "notes": "ND-500 RM 15.1 (Block Move and Fill). m elements copied source->dest, source UNCHANGED, and ALL data status bits CLEARED (Z=0 too - NOT the store-zero Z=1). Reuses the exact corpus operand bytes (src B+100, dest B+200, count 100); seeds a distinctive 2-byte source pattern and checks dest copied + source untouched + all-status-cleared with every flag seeded SET. NOTE: only the BY (byte) width is asserted here; the BMOVEWF (word/float) family had a swapper hang traced to COND,SAVC1 in BMOVEWF_F and is NOT covered by this manual test."
+  },
+  {
+    "file": "MOVE_bmove.json",
+    "opcode": "0xFE78 (H) / 0xFE79 (W) / 0xFE7A (F) / 0xFE7B (D) BMOVE",
+    "adjudication": "OPEN",
+    "independentManualTest": "",
+    "notes": "H/W/F/D block move NOT independently pinned. The word/float loop (BMOVEWF_F) had a swapper hang root-caused to COND,SAVC1; a manual-derived multi-element W/F/D bmove test (copy direction on overlap per Manual 15.1, all-status-cleared) is a recommended corpus/test addition once that path is confirmed stable."
+  },
+  {
+    "file": "MOVE_st1_=.json",
+    "opcode": "0xFDB9 (st1:=)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "LoadSt1_LeavesConditionFlagsUnchanged_Microword",
+    "notes": "st1:= routes through LOAD_ST1 (@012052.. masks value AND 0x3FEFFFE0) and does NOT ST,SAVA the live data-status bits; the microword leaves Z/C/S/O UNCHANGED. Both C cores previously wrongly SetStatusZS(value); removed + regen -> 76/76 MATCH (JsonVectorSweepTests baseline 2026-07-26 -> 13054). Test seeds a distinctive flag pattern (Z0 S1 C0 O1) and proves every flag is preserved."
+  },
+  {
+    "file": "MOVE_st1=_.json",
+    "opcode": "0xFDC3 (st1=:)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "StoreSt1_LeavesConditionFlagsUnchanged_Microword",
+    "notes": "ND-500 RM 16.8 explicit: 'The instruction ST1=: does not affect the data status bits.' B30 store path STORST1 @001107 -> READST1 (mask, no data-status write). Functional St1Get.cs previously SetStatusZS(ST1) wrongly clearing Z; fixed + regen -> MOVE_st1=_ 76/76 MATCH (baseline 2026-07-26 -> 12976). Condition flags asserted preserved on the microword."
+  },
+  {
+    "file": "MOVE_cad_=.json",
+    "opcode": "0xFDBA (cad:=)",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "LoadCad_LeavesConditionFlagsUnchanged_Microword",
+    "notes": "ND-500 RM 16.33 ('87 CAD extension). LOACAD/LOADCAD1 (domain install) carry NO ST,SAVA -> cad:= sets NO data status. Both C cores (CadSet.cs + nd500x CadSet.c) wrongly set Z/S; removed the Z/S set + regen -> all 76 MATCH (baseline 2026-07-25 -> 11204; nd500x MOVE.md note confirms). Condition flags asserted preserved."
+  },
+  {
+    "file": "MOVE_cad=_.json / MOVE_ced=_.json / MOVE_hl_=.json / MOVE_hl=_.json / MOVE_ll_=.json / MOVE_ll=_.json / MOVE_ote1_=.json / MOVE_ote1=_.json / MOVE_ote2_=.json / MOVE_ote2=_.json / MOVE_tos_=.json / MOVE_tos=_.json / MOVE_tha_=.json / MOVE_tha=_.json / MOVE_cte1=_.json / MOVE_cte2=_.json / MOVE_mte1=_.json / MOVE_mte2=_.json / MOVE_temm1=_.json / MOVE_temm2=_.json / MOVE_p=_.json / MOVE_ps_=.json / MOVE_ps=_.json / MOVE_st1=_ helpers",
+    "opcode": "0xFE55/0xFE54/0xFDB7/0xFDC1/0xFDB8/0xFDC2/0xFDBB/0xFDC5/0xFDBC/0xFDC6/0xFDBD/0xFDC9/0xFDCA/0xFDCB/0xFE50/0xFE51/0xFD70/0xFD71/0xFE52/0xFE53/0xFD62/0xFF44/0xFE7C",
+    "adjudication": "OPEN",
+    "notes": "DIT-dependent special-register move-FROM stores (hl=:/ll=:/tha=:/ote=:/tos=:/cte=:/mte=:/temm=:/ced=:/p=:/ps=:) read the value out of the Domain Information Table (CED_TO_DIT sets DPA = PcbBase + CED*256 + 0x80; move-FROM reads absolute DPA+offset). The sweep MATCHES these only AFTER SeedDomainInfoTable seeding (baseline 2026-07-25 -> 11128). The MacroInstructionOracle harness does NOT seed the DIT, so an independent value+flag assertion is NOT reliably reproducible here without a DIT-seeding harness extension. Flag rule per MOVE.md GROUP E is ST,SAVA (Z=(value==0), S=value.bit31, C=0, O=0) - same as l=:, which IS pinned by StoreLink_ToMemory_ManualFlags as the representative. ps:= (0xFF44) has NO located microcode load handler and is UNKNOWN per nd500x MOVE.md."
+  }
+]

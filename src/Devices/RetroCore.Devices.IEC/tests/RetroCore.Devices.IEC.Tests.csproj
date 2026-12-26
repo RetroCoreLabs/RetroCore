@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Devices.IEC.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Devices.IEC.csproj" />
+    <!-- The Phase-3 over-the-bus LOAD test seats the LLE 1571 on a real C64's shared IECBus and
+         drives a genuine KERNAL LOAD (trap disabled). The C64 already depends on Devices.IEC, so
+         this is an upward reference from the test assembly only (no compile cycle). -->
+    <ProjectReference Include="..\..\..\Machines\Commodore\RetroCore.Machines.C64\src\RetroCore.Machines.C64.csproj" />
+    <!-- The Phase-4 burst test seats the LLE 1571 on a real C128's shared IECBus and drives a
+         genuine C128-mode LOAD. C128 already depends on Devices.IEC, so this is an upward
+         reference from the test assembly only (no compile cycle). -->
+    <ProjectReference Include="..\..\..\Machines\Commodore\RetroCore.Machines.C128\src\RetroCore.Machines.C128.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,15 @@
+{
+  "Name": "COHERENT 4.0.1",
+  "Model": "pcat486-cs4031",
+  "Description": "Installed COHERENT 4.0.1 disk (type 36, 68 MB); log in as root (no password)",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/coherent-4.0.1.img",
+        "ReadOnly": false
+      }
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+<Project>
+  <!--
+    RetroFrame.Avalonia (the shared window frame) and RetroFrame.Storage (its folder code, no
+    Avalonia) are not on nuget.org yet. It comes from the same
+    git-ignored folder as RetroIO's packages, src/eng/localfeed. This check stops a build that
+    needs it with a plain message when the package is missing. Imported by RetroCore.Desktop and RetroCore.Hosting.Machines.
+    Same shape as RetroIoLocalFeed.targets.
+  -->
+  <PropertyGroup>
+    <RetroFrameLocalFeed>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\localfeed'))</RetroFrameLocalFeed>
+  </PropertyGroup>
+
+  <Target Name="CheckRetroFrameLocalFeed" BeforeTargets="_GenerateRestoreGraphProjectEntry;_GenerateProjectRestoreGraph;CollectPackageReferences">
+    <ItemGroup>
+      <_RetroFramePackage Include="$(RetroFrameLocalFeed)\RetroFrame.Storage.*.nupkg" />
+    </ItemGroup>
+    <Error Condition="'@(_RetroFramePackage)' == ''"
+           Text="RetroFrame's package is missing: the folder src/eng/localfeed holds no RetroFrame.Storage package. Fill it by running RetroFrame's pack script from the RetroFrame repository: pwsh src/eng/publish-local.ps1 -Feed $(RetroFrameLocalFeed) . Then restore again with: dotnet restore --force-evaluate" />
+  </Target>
+</Project>

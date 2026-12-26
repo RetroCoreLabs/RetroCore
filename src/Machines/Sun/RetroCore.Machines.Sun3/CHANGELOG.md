@@ -1,0 +1,98 @@
+# Changelog
+
+All notable changes to `RetroCore.Machines.Sun3`.
+
+## [Unreleased]
+
+### Changed
+- **Hard-disk images live in `Media/HardDisks`** (2026-11-03), no longer in `Media/Disks`: every machine
+  keeps hard disks and floppies in folders of their own, and a mount from the wrong one is refused.
+
+### Added
+- **SCSI drive models** — the SCSI slot is now the shared `Devices.SCSI.ScsiStorageSlot`: a
+  target can be any hard disk, tape or CD-ROM preset, chosen per mount (Storage window, or
+  `machine.mount --model`), with Sun3Disk, EmulexMT02 and GenericCDROM as the defaults. The
+  machine's own copy of the target bookkeeping is gone.
+
+- Initial Sun-3 machine package per
+  [`src/docs/architecture/sun3-machine-port-briefing.md`](src/docs/architecture/sun3-machine-port-briefing.md).
+- `Sun3Machine` — single sealed `[Machine]`-decorated class covering all
+  seven Sun-3 silicon variants (3/50, 3/60, 3/75, 3/110, 3/140, 3/160,
+  3/260) via constructor `configId`. Default = Sun-3/60.
+- `Sun3MachineConfig` + `Sun3MachineVariant` — variant table lifted
+  verbatim from `Emulated.Machines/Sun/Sun3/Sun3MachineConfig.cs`, scoped
+  down to the seven Sun-3 (MC68020) variants and with the explicit
+  rejection of Sun-3x configIds (`3x80`, `3X80`, `sun3x80`, `80x`,
+  `3x460`, `3X460`, `sun3x460`, `460x`) at parse time. Sun-3x is a
+  separate package (out of scope for this commit).
+- `Sun3MachineConfigTests` — 35 cases covering parse/round-trip,
+  rejection of Sun-3x ids, RAM size, IDPROM byte, CPU clock, PROM
+  base/size, and VME flag per variant.
+- `Sun3MachineVariantTests` — variant-driven construction smoke tests:
+  every Sun-3 configId builds cleanly, picks MC68020 as the CPU,
+  resolves the right RAM size, constructs a Sun3MMU, and rejects Sun-3x
+  configIds. Also covers the CPU.Bus = Machine.Bus regression guard,
+  the Translator-null-at-construction (boot-mode) invariant, reset
+  vector loading, flat-bus RAM/PROM access, and big-endian byte order.
+- `Sun3_60BootTests` — boot-to-POST regression gate scaffold, currently
+  `[Ignore]`'d pending the PROM byte image and the FC=3 boot-mode
+  redirect chip wrappers (briefing steps 3-4). Matches the
+  `Sun4cSS2BootTests` precedent.
+- `Sun3MachinePerfTests` — 1 M-instruction tight NOP-loop perf gate on
+  the Sun-3/60 machine. Hard floor: `> 1,000,000 instr/sec`. History
+  recorded to `perf/perf-history.jsonl`.
+
+### Wired (briefing step 4 partial)
+
+- **CPU + MMU plug-in scaffolding**. `Sun3Machine` constructs a
+  `Sun3MMU` and exposes it via `MmuChip`. `cpu.State.PhysicalBus` is
+  set at construction so the post-NOTBOOT MMU-mediated path is ready;
+  `cpu.State.Translator` stays `null` (boot mode) until the FC=3
+  Enable register chip wrapper lands and can drive the
+  `OnNotBootChanged` event. Mirrors the Sun-4c shape where
+  `Sun4cSystemEnable.OnNotBootChanged` toggles the translator.
+- **Memory-space-aware bus**. `BuildBundle()` declares RAM and PROM in
+  BOTH the flat-bus surface (boot mode) and the OBMEM / OBIO
+  memory-space buckets (normal mode), sharing one byte[] backing
+  store per region so the two surfaces stay in lock-step.
+- **CPU.Bus = Machine.Bus**. `BuildBundle()` constructs the bus once
+  and hands it to both the MC68020 and `MachineBase`, regression-
+  guarded by `Construction_CpuBusEqualsMachineBus`.
+- **Pre-staged reset vectors**. Until the real PROM image lands,
+  `BuildBundle()` writes `SSP = 0x0FE60C00` at physical 0 and
+  `PC = 0x0FEF0000` (PROM base) at physical 4 so `MC68KCpu.Reset()`
+  brings the CPU up at the PROM entry without bus errors. Matches the
+  documented Sun-3/60 v3.0.1 reset vector pair.
+
+### Deferred (tracked TODOs)
+
+- **PROM byte loading** — placeholder 0xFF until the host-side path
+  resolver lands and the 64 KB `sun3_60_v3.0.1.bin` is bundled through
+  the machine catalogue's `[MediaDirectory(Firmware)]` declaration.
+  Boot-to-POST test (`Sun3_60BootTests.Sun3_60_Boot_ReachesPostBannerEntry`)
+  is `[Ignore]`'d until the PROM bytes arrive.
+- **FC=3 control-space chip wrappers** — `Sun3SegmapRegister`,
+  `Sun3PagemapRegister`, `Sun3ContextRegister`, `Sun3EnableRegister`
+  and `Sun3IdpromChip` from the briefing's step 3 land in their own
+  commit. The Enable register is the gate that flips
+  `cpu.State.Translator` between null (boot mode) and the MMU.
+- **OBIO chip wiring** — Z8530 SCC × 2 (keyboard/mouse + console),
+  Intersil ICM7170 TOD, EEPROM, NCR5380 SI (Sun3SIBoard), AMD Am7990
+  LANCE Ethernet. All chips exist in `Chips.Sun` / `Chips.Intersil` /
+  `Chips.Zilog` / `Chips.Amd`; wiring lands in follow-up commits.
+- **Display framebuffer** — bwtwo at PA 0xFF000000 (mono, default)
+  and cgtwo at PA 0xFF400000 (Carrera VME color). `SunBwTwo` already
+  exists in `Chips.Sun` (Path-C compose pattern).
+- **Sun-3x boot fixes** — out of scope for this package; lands in
+  `RetroCore.Machines.Sun3x` (briefing's two-`[Machine]`-
+  class plan).
+
+### Notes
+
+- Lifted Sun-3 OBIO and framebuffer address constants verbatim from
+  `MachineSun3Memory.cs` and `Sun3MachineConfig.cs`. The legacy
+  emulator's known quirks (v3.0.1 PROM 30-second SCSI stall at
+  VA 0xFFFFE0BA — see `MachineSun3Memory.cs` line ~397; v3.0.1 PROM's
+  Type-4 keyboard probe via zs1 channel A) are flagged in the
+  `Sun3Machine.cs` "Legacy preservation notes" comment block for the
+  follow-up wiring commits.

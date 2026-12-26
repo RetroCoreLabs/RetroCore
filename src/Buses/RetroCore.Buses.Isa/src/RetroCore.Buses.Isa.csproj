@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Buses.Isa</PackageId>
+    <RootNamespace>RetroCore.Buses.Isa</RootNamespace>
+    <Description>The PC's ISA bus for the RetroCore emulation framework: plug-in cards with jumpers, numbered 8-bit and 16-bit slots, the resources a card claims (ports, memory, interrupts, DMA), a check that warns when two cards clash, and a catalogue that finds every card by its attribute.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;isa;pc;pc-at;bus;expansion-card;jumper;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Buses.Isa</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RetroCore.Buses.Isa.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <!-- For IDmaPeripheral only: the DMA side of an ISA slot is the 8237's channel contract, so a
+         card hands the machine the same peripheral the floppy controller uses. -->
+    <ProjectReference Include="..\..\..\Chips\RetroCore.Chips.Intel\src\RetroCore.Chips.Intel.csproj" />
+    <!-- For the NE558 quad timer of the PC game port (GamePort/PcGamePort.cs), which several
+         cards carry: the IBM Game Control Adapter and the Sound Blaster. -->
+    <ProjectReference Include="..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:RetroCore.Desktop.ViewModels"
+             x:Class="RetroCore.Desktop.Views.DisplayPanelView"
+             x:DataType="vm:DisplayPanelViewModel">
+
+    <!--
+         Hosts the VM-owned EmulatorDisplayControl. Content is bound to the control instance the
+         view model created and wired to the engine; the render path lives inside that control and
+         is NOT bound here (MVVM at the panel boundary only).
+    -->
+    <Border Background="Black">
+        <!-- Shown is the display control, or the drawn operator panel for a machine whose
+             panel is its main display (DisplayPanelViewModel.ShowOperatorPanel). -->
+        <ContentControl Content="{Binding Shown}" />
+    </Border>
+
+</UserControl>

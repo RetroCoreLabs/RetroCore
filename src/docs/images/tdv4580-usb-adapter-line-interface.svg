@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="620" viewBox="0 0 1000 620" font-family="Segoe UI, Arial, sans-serif">
+  <title>TDV 4580 USB adapter: keyboard line interface through a 3.3 V RS-422 transceiver to an ESP32-S3</title>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333"/>
+    </marker>
+    <linearGradient id="kb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7f2e6"/><stop offset="1" stop-color="#e9e0c8"/></linearGradient>
+    <linearGradient id="ic" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3f47"/><stop offset="1" stop-color="#22262c"/></linearGradient>
+    <linearGradient id="esp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f5e9e"/><stop offset="1" stop-color="#174878"/></linearGradient>
+  </defs>
+  <rect width="1000" height="620" fill="#ffffff"/>
+
+  <text x="500" y="34" text-anchor="middle" font-size="22" font-weight="bold" fill="#222">Keyboard line interface (one 3.3 V full-duplex RS-422 transceiver)</text>
+  <text x="500" y="58" text-anchor="middle" font-size="14" fill="#555">DE-9 pin numbers from the 4580 trace (Mammux/tdv2200kbd). Check pin 3 and pin 6 with a meter before power.</text>
+
+  <!-- Keyboard block -->
+  <rect x="30" y="90" width="230" height="400" rx="12" fill="url(#kb)" stroke="#8a7a50" stroke-width="2"/>
+  <text x="145" y="120" text-anchor="middle" font-size="18" font-weight="bold" fill="#333">Keyboard 4580</text>
+  <text x="145" y="140" text-anchor="middle" font-size="12" fill="#666">6-wire cable</text>
+  <g font-size="14" fill="#222">
+    <text x="245" y="185" text-anchor="end">TRANS+  (DE-9 9)</text>
+    <text x="245" y="225" text-anchor="end">TRANS−  (DE-9 4)</text>
+    <text x="245" y="295" text-anchor="end">REC+  (DE-9 7)</text>
+    <text x="245" y="335" text-anchor="end">REC−  (DE-9 2)</text>
+    <text x="245" y="405" text-anchor="end" font-weight="bold" fill="#c00000">+5 V  (DE-9 3)</text>
+    <text x="245" y="455" text-anchor="end" font-weight="bold">GND  (DE-9 6)</text>
+  </g>
+  <text x="60" y="205" font-size="11" fill="#2f7a2f">keyboard</text>
+  <text x="60" y="219" font-size="11" fill="#2f7a2f">sends</text>
+  <text x="60" y="315" font-size="11" fill="#2f5aa0">keyboard</text>
+  <text x="60" y="329" font-size="11" fill="#2f5aa0">receives</text>
+
+  <!-- Transceiver block -->
+  <rect x="420" y="150" width="190" height="230" rx="8" fill="url(#ic)" stroke="#111" stroke-width="2"/>
+  <text x="515" y="178" text-anchor="middle" font-size="17" font-weight="bold" fill="#fff">MAX3490E</text>
+  <text x="515" y="196" text-anchor="middle" font-size="11" fill="#cfd6df">3.3 V RS-422, full duplex</text>
+  <g font-size="14" fill="#fff">
+    <text x="432" y="230">A</text>
+    <text x="432" y="260">B</text>
+    <text x="432" y="310">Y</text>
+    <text x="432" y="340">Z</text>
+    <text x="598" y="245" text-anchor="end">RO</text>
+    <text x="598" y="325" text-anchor="end">DI</text>
+  </g>
+  <!-- receiver triangle -->
+  <path d="M470,222 L470,268 L520,245 z" fill="none" stroke="#9fe39f" stroke-width="2"/>
+  <line x1="520" y1="245" x2="575" y2="245" stroke="#9fe39f" stroke-width="2"/>
+  <!-- driver triangle -->
+  <path d="M560,302 L560,348 L510,325 z" fill="none" stroke="#9fc3f0" stroke-width="2"/>
+  <line x1="560" y1="325" x2="575" y2="325" stroke="#9fc3f0" stroke-width="2"/>
+  <text x="515" y="368" text-anchor="middle" font-size="11" fill="#cfd6df">VCC 3.3 V · GND</text>
+
+  <!-- ESP32 block -->
+  <rect x="740" y="130" width="230" height="350" rx="12" fill="url(#esp)" stroke="#0e3358" stroke-width="2"/>
+  <text x="855" y="160" text-anchor="middle" font-size="18" font-weight="bold" fill="#fff">ESP32-S3</text>
+  <text x="855" y="178" text-anchor="middle" font-size="11" fill="#cfe0f2">native USB to the PC</text>
+  <g font-size="13" fill="#fff">
+    <text x="752" y="249">GPIO 18 · UART1 RX</text>
+    <text x="752" y="263" font-size="11" fill="#cfe0f2">2400 bit/s in</text>
+    <text x="752" y="329">GPIO 17 · UART2 TX</text>
+    <text x="752" y="343" font-size="11" fill="#cfe0f2">600 bit/s out</text>
+    <text x="752" y="409">USB VBUS 5 V</text>
+    <text x="752" y="423" font-size="11" fill="#cfe0f2">(or a separate 5 V supply)</text>
+    <text x="752" y="459">GND</text>
+    <text x="752" y="209">3.3 V</text>
+  </g>
+
+  <!-- Wires: keyboard sends -> A/B -->
+  <g stroke="#2f7a2f" stroke-width="3" fill="none">
+    <polyline points="260,180 340,180 340,225 420,225"/>
+    <polyline points="260,220 320,220 320,255 420,255"/>
+  </g>
+  <!-- termination resistor across A-B -->
+  <g stroke="#555" stroke-width="2" fill="none">
+    <line x1="380" y1="225" x2="380" y2="232"/>
+    <rect x="372" y="232" width="16" height="16" fill="#fff"/>
+    <line x1="380" y1="248" x2="380" y2="255"/>
+  </g>
+  <circle cx="380" cy="225" r="3.5" fill="#2f7a2f"/>
+  <circle cx="380" cy="255" r="3.5" fill="#2f7a2f"/>
+  <text x="372" y="282" font-size="11" fill="#555" text-anchor="end">120 Ω across A-B</text>
+  <text x="372" y="295" font-size="10" fill="#888" text-anchor="end">GUESS: match the terminal</text>
+
+  <!-- Wires: Y/Z -> keyboard receives -->
+  <g stroke="#2f5aa0" stroke-width="3" fill="none">
+    <polyline points="420,305 340,305 340,290 260,290"/>
+    <polyline points="420,335 320,335 320,330 260,330"/>
+  </g>
+
+  <!-- RO -> GPIO18, GPIO17 -> DI -->
+  <line x1="610" y1="245" x2="740" y2="245" stroke="#2f7a2f" stroke-width="3" marker-end="url(#arr)"/>
+  <line x1="740" y1="325" x2="612" y2="325" stroke="#2f5aa0" stroke-width="3" marker-end="url(#arr)"/>
+
+  <!-- 3.3 V to transceiver VCC -->
+  <polyline points="740,205 680,205 680,140 515,140 515,150" stroke="#e08a00" stroke-width="2.5" fill="none"/>
+  <text x="600" y="133" font-size="12" fill="#b06a00" text-anchor="middle">3.3 V</text>
+
+  <!-- +5 V via fuse from VBUS -->
+  <polyline points="260,400 470,400" stroke="#c00000" stroke-width="3.5" fill="none"/>
+  <rect x="470" y="390" width="70" height="20" rx="4" fill="#fff" stroke="#c00000" stroke-width="2.5"/>
+  <text x="505" y="405" text-anchor="middle" font-size="12" fill="#c00000">own 5 V</text>
+  <polyline points="540,400 740,400" stroke="#c00000" stroke-width="3.5" fill="none"/>
+  <text x="505" y="428" text-anchor="middle" font-size="11" fill="#c00000">supply or wire link - NO 500 mA polyfuse</text>
+  <!-- 22 uF cap at plug -->
+  <line x1="300" y1="400" x2="300" y2="420" stroke="#c00000" stroke-width="2"/>
+  <line x1="288" y1="420" x2="312" y2="420" stroke="#333" stroke-width="2.5"/>
+  <line x1="288" y1="427" x2="312" y2="427" stroke="#333" stroke-width="2.5"/>
+  <line x1="300" y1="427" x2="300" y2="450" stroke="#333" stroke-width="2"/>
+  <circle cx="300" cy="400" r="3.5" fill="#c00000"/>
+  <circle cx="300" cy="450" r="3.5" fill="#333"/>
+  <text x="318" y="438" font-size="11" fill="#555">22 µF</text>
+
+  <!-- GND -->
+  <polyline points="260,450 740,450" stroke="#333" stroke-width="3.5" fill="none"/>
+  <line x1="515" y1="380" x2="515" y2="450" stroke="#333" stroke-width="2.5"/>
+  <circle cx="515" cy="450" r="3.5" fill="#333"/>
+
+  <!-- Legend / notes -->
+  <rect x="30" y="510" width="940" height="96" rx="8" fill="#f6f7f9" stroke="#d0d4da"/>
+  <g font-size="13" fill="#333">
+    <text x="48" y="535"><tspan fill="#2f7a2f" font-weight="bold">Green</tspan> = keyboard to PC (2400 bit/s).  <tspan fill="#2f5aa0" font-weight="bold">Blue</tspan> = PC to keyboard (600 bit/s).  <tspan fill="#c00000" font-weight="bold">Red</tspan> = +5 V for the keyboard.  <tspan font-weight="bold">Black</tspan> = GND.</text>
+    <text x="48" y="558">Never put 5 V on an ESP32 pin: it is rated 3.6 V maximum. The transceiver runs on 3.3 V and takes the 0-5 V pair on its A/B inputs.</text>
+    <text x="48" y="581">+ and - per the 4580 trace. If no bytes or only garbage arrive, check the pair is not swapped (A with B, Y with Z).</text>
+    <text x="48" y="600" font-size="12" fill="#666">GPIO numbers are suggestions (any free GPIO works; avoid GPIO 19/20, used by USB). Breadboard: two MAX485 modules instead (see FAQ).</text>
+  </g>
+</svg>

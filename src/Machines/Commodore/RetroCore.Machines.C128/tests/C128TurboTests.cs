@@ -1,0 +1,189 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using NUnit.Framework;
+
+namespace RetroCore.Machines.C128.Tests
+{
+    /// <summary>
+    /// Phase D2 verification of the C128's 2 MHz "turbo" (FAST) mode.
+    /// </summary>
+    /// <remarks>
+    /// In native C128 mode the 8502 runs at ~1 MHz normally and at ~2 MHz when bit 0
+    /// of the VIC-IIe <c>$D030</c> register is set. Only the CPU speeds up — the
+    /// φ2-clocked chips (SID / CIA timers / VDC / VIC) keep their 1 MHz cadence, which
+    /// the machine models by ticking the device scheduler at half-rate while fast.
+    ///
+    /// These tests need NO ROM images: they drive a deterministic NOP sled placed in
+    /// low RAM (plain RAM, never ROM-banked) and count scheduler ticks. The behaviour
+    /// of <c>$D030</c> is cross-checked against VICE
+    /// <c>src/vicii/vicii-mem.c</c> (the <c>d030_store</c> / <c>$D030</c> read paths,
+    /// <c>vicii.fastmode = value &amp; 1</c>) and <c>src/c128/c128cpu.c</c> (only the
+    /// CPU clock doubles in <c>vicii.fastmode</c>).
+    /// </remarks>
+    [TestFixture]
+    public class C128TurboTests
+    {
+        // VIC-IIe system-control register: bit 0 = FAST (2 MHz).
+        private const uint D030 = 0xD030;
+
+        // NOP opcode ($EA, 2 cycles) — used to build a deterministic execution sled.
+        private const byte Nop = 0xEA;
+
+        // A patch of low RAM that is always plain RAM (never ROM-banked), safe to run.
+        private const ushort ProgramBase = 0x1000;
+
+        /// <summary>
+        /// Writing <c>$D030</c> bit 0 toggles FAST mode, and reads of <c>$D030</c>
+        /// reflect bit 0 (bits 2-7 float high on a real VIC-IIe, so the read is masked
+        /// with <c>$FC</c>).
+        /// </summary>
+        [Test]
+        public void D030_Bit0_TogglesFastAndReadsBack()
+        {
+            C128Machine c128 = new C128Machine();
+
+            // Power-on: slow.
+            Assert.That(c128.Fast, Is.False, "C128 should boot at 1 MHz (FAST clear).");
+
+            // Set FAST.
+            c128.Poke(D030, 0x01);
+            Assert.That(c128.Fast, Is.True, "Writing $D030 bit 0 must set FAST mode.");
+            // Read-back: bit 0 set; bits 2-7 read as 1 (VIC-IIe open-bus high mask).
+            Assert.That((byte)(c128.Peek(D030) & 0x01), Is.EqualTo(0x01),
+                "Read of $D030 must reflect the FAST bit.");
+
+            // Clear FAST.
+            c128.Poke(D030, 0x00);
+            Assert.That(c128.Fast, Is.False, "Clearing $D030 bit 0 must clear FAST mode.");
+            Assert.That((byte)(c128.Peek(D030) & 0x01), Is.EqualTo(0x00),
+                "Read of $D030 must reflect the cleared FAST bit.");
+        }
+
+        /// <summary>
+        /// The effective CPU clock doubles in FAST mode (so the host paces twice as
+        /// many instructions per wall-second), and returns to the PAL φ2 rate when
+        /// FAST is cleared.
+        /// </summary>
+        [Test]
+        public void D030_Fast_DoublesTheCpuClock()
+        {
+            C128Machine c128 = new C128Machine();
+
+            float slowClock = c128.Cpu.ClockSpeed;
+            Assert.That(slowClock, Is.GreaterThan(0.0f), "Slow-mode clock should be the PAL φ2 rate.");
+
+            c128.Poke(D030, 0x01);
+            float fastClock = c128.Cpu.ClockSpeed;
+
+            Assert.That(fastClock, Is.EqualTo(slowClock * 2.0f).Within(1.0f),
+                "FAST mode must double the CPU throttle clock (≈2 MHz on PAL).");
+
+            c128.Poke(D030, 0x00);
+            Assert.That(c128.Cpu.ClockSpeed, Is.EqualTo(slowClock).Within(1.0f),
+                "Clearing FAST must restore the 1 MHz φ2 clock.");
+        }
+
+        /// <summary>
+        /// The device scheduler (and therefore every φ2-clocked chip) advances at the
+        /// full CPU-cycle rate in slow mode but at HALF the CPU-cycle rate in FAST
+        /// mode — i.e. the chips do NOT speed up when the 8502 doubles. This is the
+        /// exact timing invariant that keeps SID / CIA timers / VDC at the same
+        /// real-time cadence regardless of CPU speed. It is proved per-run against the
+        /// CPU's own cycle counter, so it is immune to how many badline / IRQ cycles a
+        /// placeholder-ROM run happens to take.
+        /// </summary>
+        [Test]
+        public void Fast_HalvesSchedulerTicks_ChipsDoNotSpeedUp()
+        {
+            const int InstructionBudget = 5000;
+
+            int slowTicks = RunNopSledAndCountTicks(fast: false, instructions: InstructionBudget,
+                out long slowCycles);
+            int fastTicks = RunNopSledAndCountTicks(fast: true, instructions: InstructionBudget,
+                out long fastCycles);
+
+            Assert.That(slowTicks, Is.GreaterThan(0));
+            Assert.That(fastTicks, Is.GreaterThan(0));
+
+            // SLOW: one scheduler tick per CPU cycle (today's exact behaviour).
+            Assert.That((long)slowTicks, Is.EqualTo(slowCycles),
+                $"Slow mode must tick chips once per CPU cycle. slowTicks={slowTicks}, slowCycles={slowCycles}");
+
+            // FAST: one scheduler tick per TWO CPU cycles (chips stay at 1 MHz). The
+            // half-cycle carry means the tick count is floor(cycles/2) over the run.
+            long expectedFastTicks = fastCycles / 2;
+            Assert.That((long)fastTicks, Is.EqualTo(expectedFastTicks).Within(1),
+                $"Fast mode must tick chips once per TWO CPU cycles (chips do NOT speed up). "
+                + $"fastTicks={fastTicks}, fastCycles={fastCycles}, expected≈{expectedFastTicks}");
+
+            // And concretely: for comparable CPU work the chips see ~half the ticks.
+            double ticksPerCycleSlow = (double)slowTicks / slowCycles;
+            double ticksPerCycleFast = (double)fastTicks / fastCycles;
+            Assert.That(ticksPerCycleFast, Is.EqualTo(ticksPerCycleSlow * 0.5).Within(0.01),
+                "Fast mode chip-tick rate per CPU cycle must be half the slow-mode rate.");
+        }
+
+        /// <summary>
+        /// Builds a NOP sled in low RAM, points the CPU at it, optionally enables FAST,
+        /// runs a fixed instruction budget with throttling disabled (TurboMode) and
+        /// returns how many device-scheduler ticks elapsed.
+        /// </summary>
+        /// <param name="fast">Whether to set the VIC-IIe $D030 FAST bit first.</param>
+        /// <param name="instructions">Number of instructions to execute.</param>
+        /// <param name="cycles">Out: the number of CPU cycles consumed during the timed run.</param>
+        /// <returns>The number of scheduler ticks that elapsed during the run.</returns>
+        private static int RunNopSledAndCountTicks(bool fast, int instructions, out long cycles)
+        {
+            C128Machine c128 = new C128Machine();
+
+            // Lay down a NOP sled that wraps with a JMP back to the start, so execution
+            // never wanders out of plain RAM no matter how many instructions we run.
+            for (int i = 0; i < 0x100; i++)
+            {
+                c128.Poke((uint)(ProgramBase + i), Nop);
+            }
+            // JMP $1000 at $10FD: 4C 00 10.
+            c128.Poke(ProgramBase + 0xFD, 0x4C);
+            c128.Poke(ProgramBase + 0xFE, 0x00);
+            c128.Poke(ProgramBase + 0xFF, 0x10);
+
+            // Disable real-time throttling so the test runs instantly and the tick
+            // count is purely a function of the FAST/slow tick-rate model.
+            c128.Cpu.TurboMode = true;
+
+            // Blank the VIC (DEN = 0 via $D011 bit 4) so it never asserts BA / steals
+            // CPU cycles on a Bad Line. That makes the slow run free of RDY stalls, so
+            // scheduler ticks == CPU cycles == TotalCycles, giving a clean, deterministic
+            // comparison of the FAST/slow tick-rate model that is not perturbed by
+            // badline timing. (FAST already suppresses badline stalls.)
+            c128.Poke(0xD011, 0x00);
+
+            // Construction left a pending RESET on the CPU. The FIRST ExecuteOne just
+            // services the reset (loads PC from the reset vector — it does NOT execute
+            // an opcode, so it cannot crash on placeholder ROM). Run exactly one step to
+            // consume it, THEN point the CPU at our NOP sled. (Running more than one
+            // would execute placeholder $00 bytes and could jam the CPU.)
+            c128.Run(1);
+            c128.Cpu.Registers.State.PC = ProgramBase;
+
+            if (fast)
+            {
+                c128.Poke(D030, 0x01);
+                Assert.That(c128.Fast, Is.True);
+            }
+
+            long startTick = c128.DeviceScheduler!.CurrentTick;
+            long startCycles = c128.Cpu.TotalCycles;
+            c128.Run(instructions);
+            long endTick = c128.DeviceScheduler!.CurrentTick;
+            cycles = c128.Cpu.TotalCycles - startCycles;
+
+            return (int)(endTick - startTick);
+        }
+    }
+}

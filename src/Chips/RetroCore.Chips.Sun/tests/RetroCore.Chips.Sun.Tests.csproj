@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Chips.Sun.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Chips.Sun.csproj" />
+    <!-- PerfHarness + PerfRecorder for the translator perf gate. -->
+    <ProjectReference Include="..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <!-- Sun3SIBoard end-to-end integration tests pull in Devices.SCSI for SCSIConfigurableHDD. -->
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.SCSI\src\RetroCore.Buses.SCSI.csproj" />
+    <ProjectReference Include="..\..\RetroCore.Chips.Ncr\src\RetroCore.Chips.Ncr.csproj" />
+    <!-- Sun4mNvramLayout bus-readback test uses MK48T08 to mirror Sun4mMachine wiring. -->
+    <ProjectReference Include="..\..\RetroCore.Chips.Mostek\src\RetroCore.Chips.Mostek.csproj" />
+    <ProjectReference Include="..\..\..\Devices\RetroCore.Devices.SCSI\src\RetroCore.Devices.SCSI.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <!-- SunOBIE tests use Intel82586Regs constants for the ported PROM-init fixtures. -->
+    <ProjectReference Include="..\..\RetroCore.Chips.Intel\src\RetroCore.Chips.Intel.csproj" />
+    <!-- EthernetE3C400 tests reference the 3C400 silicon constants. -->
+    <ProjectReference Include="..\..\RetroCore.Chips.ThreeCom\src\RetroCore.Chips.ThreeCom.csproj" />
+  </ItemGroup>
+</Project>

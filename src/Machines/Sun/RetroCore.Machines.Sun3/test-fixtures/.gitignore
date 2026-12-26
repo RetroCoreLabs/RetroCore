@@ -1,0 +1,8 @@
+# Large local-only test-data: raw disk images / tapes / etc.
+# The PROM zip (sun3-media.zip) is committed; everything else here is
+# expected to be sourced from the user's machine and stays out of git.
+*.img
+*.dsk
+*.hdd
+*.tap
+*.tape

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Logging.Nats</PackageId>
+    <RootNamespace>RetroCore.Logging.Nats</RootNamespace>
+    <Description>Sends RetroCore emulator log lines to a NATS server. Lines are queued and published from a background thread, so a slow or missing server never slows the emulated machine; lines that do not fit are dropped and counted.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;logging;nats</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RetroCore.Logging.Nats.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- NATS client (Apache 2.0). Kept out of Emulation.Common so that package stays dependency-free. -->
+    <PackageReference Include="NATS.Net" />
+  </ItemGroup>
+</Project>

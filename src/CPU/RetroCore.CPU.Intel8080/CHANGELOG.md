@@ -1,0 +1,42 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/).
+
+## [0.1.0] - Unreleased
+
+### Added
+
+- Package scaffolded from `src\eng\_template`.
+- `Intel8080Registers : RegistersBase` — every architectural register with `[Register]` / `[RegisterGroup]` attributes, flag byte ↔ bool conversion, interrupt latch with RST7.5 sticky flip-flop and TRAP non-maskable rule.
+- `Intel8080Instruction : InstructionBase` — 8080 and 8085 cycle-count tables, operand-kind detection from mnemonic suffix, flags populated from `[InstructionMetadata]` at table-build time.
+- `Intel8080FetchedInstruction : FetchedInstructionBase` — 8080-specific `OpcodeArgument` field.
+- `Intel8080Instructionset : IInstructionset` — full 256-opcode dispatch table. Every opcode registered including illegal/undocumented ones (DSUB, AHRL, RDEL, LDHI, LDSI, SHLX, LHLX, JNUI, JUI).
+- Instruction handlers ported from `Emulated.HW\Intel\CPU\i8080` — 5 partial-class files preserving every comment verbatim:
+  - `Intel8080Instructionset.DataTransfer.cs` — MOV, MVI, LXI, LDA, STA, LHLD, SHLD, LDAX, STAX, XCHG, PCHL, SPHL, …
+  - `Intel8080Instructionset.ArithmeticAndLogical.cs` — ADD, ADC, SUB, SBB, INR, DCR, INX, DCX, DAD, ADI, ACI, SUI, SBI, ANA, XRA, ORA, CMP, ANI, XRI, ORI, CPI, RLC, RRC, RAL, RAR, DAA, CMA, CMC, STC.
+  - `Intel8080Instructionset.Branch.cs` — JMP, Jcc, CALL, Ccc, RET, Rcc, RST.
+  - `Intel8080Instructionset.Stack.cs` — PUSH, POP, XTHL.
+  - `Intel8080Instructionset.IOAndControl.cs` — IN, OUT, EI, DI, HLT, NOP, RIM, SIM.
+- `[DapInstruction(isCall, isReturn, isConditional)]` usages translated to the new `[InstructionMetadata(InstructionFlags.IsCallInstruction | ...)]` shape for call-stack tracker integration.
+- `Cpu8080 : CpuBase` — strongly-typed `_regs`, `_inst` fields (no `CpuContext`, no generics, no runtime casts per PACKAGE-STANDARD.md §6.12). `BranchTaken` flag for conditional-call/return tracking.
+- `Cpu8080.Fetch.cs` — fetch/decode pipeline reads opcode and trailing operands based on `OpcodeDataType`.
+- `Cpu8080.Stack.cs` — little-endian push/pop helpers used by CALL, RET, PUSH, POP.
+- `Cpu8080.ExecuteOne()` — non-virtual hot-path execute loop: fetch, decode, advance PC, invoke handler, account cycles + instructions on both the registers and `CpuBase` counters. Integrates the attachable tracer (`TraceActive` fast gate + `TraceInstruction(Before/After)` calls).
+- `Cpu8080PerfTests` — §7.1 1M-instruction perf gate (NOP loop, >1M instr/sec floor) plus the full §7.2 8-scenario debugger/tracer overhead matrix.
+- 36 NUnit tests total: 15 inheritance / flag / interrupt tests, 12 execution tests (NOP, MVI, MOV, LXI, ADD with Z/C flags, JMP, CALL/RET round-trip, PUSH/POP PSW, HLT), 9 perf tests.
+
+### Verified
+
+- Full build clean under `TreatWarningsAsErrors=true`.
+- Reference numbers on 12th-gen i7-12700 (machine under load): ~120 ns/instruction for a plain NOP loop (8.3M instr/sec), ~94 ns/instruction with tracer attached but disabled (10.6M instr/sec) — confirms the fast gate is near-zero overhead.
+
+### Not yet in this release
+
+- CP/M BDOS memory-hook integration (`IMemoryHookProvider`).
+- `Cpu8080Disassembler : DisassemblerBase`.
+- Complete 8080-specific trace formatter (`Cpu8080DisassemblyTracer`).
+- Interrupt-service pipeline (CheckForInterrupt + vectored restart).
+- Full call-stack tracker integration (the `[InstructionMetadata]` tags are in place, the hook wiring follows when `ICallStackTracker` lands on `Machine.AttachDebugger`).
+- Comprehensive per-instruction execution tests (each of the 244 documented opcodes would need its own single-step test).

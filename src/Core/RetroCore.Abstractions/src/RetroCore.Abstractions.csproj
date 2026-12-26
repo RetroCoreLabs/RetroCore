@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Abstractions</PackageId>
+    <RootNamespace>RetroCore.Abstractions</RootNamespace>
+    <Description>Pure contracts for the RetroCoreLabs Emulation ecosystem — ISystemBus, IChip, IMemoryDevice, IIODevice/16, ICartridge, memory enums. Zero implementation, zero runtime dependencies.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;abstractions;contracts;isystembus;ichip;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Abstractions</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

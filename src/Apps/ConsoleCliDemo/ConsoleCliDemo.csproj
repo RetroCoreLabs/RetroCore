@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <RootNamespace>RetroCore.Tools.ConsoleCliDemo</RootNamespace>
+    <AssemblyName>cli-demo</AssemblyName>
+    <IncludeSourceLink>false</IncludeSourceLink>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Commands\RetroCore.Commands.Abstractions\src\RetroCore.Commands.Abstractions.csproj" />
+    <ProjectReference Include="..\..\Commands\RetroCore.Commands\src\RetroCore.Commands.csproj" />
+    <ProjectReference Include="..\..\Commands\RetroCore.Commands.Scripting\src\RetroCore.Commands.Scripting.csproj" />
+    <ProjectReference Include="..\..\Commands\RetroCore.Commands.Console\src\RetroCore.Commands.Console.csproj" />
+    <ProjectReference Include="..\..\Commands\RetroCore.Commands.Console.Spectre\src\RetroCore.Commands.Console.Spectre.csproj" />
+    <ProjectReference Include="..\..\Commands\RetroCore.Commands.BuiltIn\src\RetroCore.Commands.BuiltIn.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="scripts\*.ini" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

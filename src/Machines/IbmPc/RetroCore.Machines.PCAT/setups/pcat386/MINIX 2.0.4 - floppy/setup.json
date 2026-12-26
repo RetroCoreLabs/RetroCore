@@ -1,0 +1,15 @@
+{
+  "Name": "MINIX 2.0.4 - floppy",
+  "Model": "pcat386",
+  "Description": "MINIX 2.0.4 from the 1.44 MB floppy",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/minix-2.0.4-1440kB.img",
+        "ReadOnly": true
+      }
+    ]
+  }
+}

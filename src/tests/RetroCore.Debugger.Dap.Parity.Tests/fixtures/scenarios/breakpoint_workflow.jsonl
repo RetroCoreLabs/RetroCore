@@ -1,0 +1,8 @@
+{"direction":"client->server","seq":1,"type":"request","command":"initialize","arguments":{"adapterID":"retrocore"}}
+{"direction":"server->client","seq":1,"request_seq":1,"type":"response","success":true,"command":"initialize","body":{"supportsInstructionBreakpoints":true}}
+{"direction":"client->server","seq":2,"type":"request","command":"setInstructionBreakpoints","arguments":{"breakpoints":[{"instructionReference":"0x0100"}]}}
+{"direction":"server->client","seq":2,"request_seq":2,"type":"response","success":true,"command":"setInstructionBreakpoints","body":{"breakpoints":[{"id":1,"verified":true,"instructionReference":"0x100","offset":0}]}}
+{"direction":"client->server","seq":3,"type":"request","command":"configurationDone"}
+{"direction":"server->client","seq":3,"request_seq":3,"type":"response","success":true,"command":"configurationDone"}
+{"direction":"client->server","seq":4,"type":"request","command":"threads"}
+{"direction":"server->client","seq":4,"request_seq":4,"type":"response","success":true,"command":"threads","body":{"threads":[{"id":1,"name":"cpu"}]}}

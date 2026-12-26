@@ -1,0 +1,79 @@
+[
+  {
+    "file": "bitfield_getbi.json",
+    "opcode": "0xFCB4",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "Getbi_ExtractsBit_SetsZ_MatchesManual; Getbi_ClearsSCO_PerRule4040_Microword; Getbi_MemoryOperand_ExtractsBitFromMemory_MatchesManual",
+    "notes": "Manual 10.27 / BITFIELD.md GET_BIT_1 @003340. Rn.0=op[bit], Z=(bit==0), S/C/O cleared. Tested BY1/H1/W1 (n=1); n=2/3 share the GET_BIT microcode path, only the destination X-register index differs. BLIND SPOT closed: corpus never sets C/O/S on entry so the rule-4040 clear was untested, and no memory-operand case existed (usesMemory=false). FUNCTIONAL-CORE DIVERGENCE (microword is correct): CpuND500.Getbi uses SetStatusZ() which sets Z only and leaves S/C/O stale; hidden by the golden because it seeds flags to 0. A,PXBM post-index bit-mask getbi addressing mode remains OPEN/unimplemented and is not represented by these corpus variants."
+  },
+  { "file": "bitfield_getbi.json", "opcode": "0xFCB5", "adjudication": "VERIFIED", "independentManualTest": "Getbi_ExtractsBit_SetsZ_MatchesManual", "notes": "GETBI BY2; shares GET_BIT_1 @003340 path with BY1 (target register index only). Manual 10.27." },
+  { "file": "bitfield_getbi.json", "opcode": "0xFCB6", "adjudication": "VERIFIED", "independentManualTest": "Getbi_ExtractsBit_SetsZ_MatchesManual", "notes": "GETBI BY3; shares BY1 path." },
+  { "file": "bitfield_getbi.json", "opcode": "0xFCB8", "adjudication": "VERIFIED", "independentManualTest": "Getbi_ExtractsBit_SetsZ_MatchesManual", "notes": "GETBI H1; half-width path tested (bit15 sign). Manual 10.27." },
+  { "file": "bitfield_getbi.json", "opcode": "0xFCB9", "adjudication": "VERIFIED", "independentManualTest": "Getbi_ExtractsBit_SetsZ_MatchesManual", "notes": "GETBI H2; shares H1 path." },
+  { "file": "bitfield_getbi.json", "opcode": "0xFCBA", "adjudication": "VERIFIED", "independentManualTest": "Getbi_ExtractsBit_SetsZ_MatchesManual", "notes": "GETBI H3; shares H1 path." },
+  { "file": "bitfield_getbi.json", "opcode": "0xFDD0", "adjudication": "VERIFIED", "independentManualTest": "Getbi_ExtractsBit_SetsZ_MatchesManual; Getbi_ClearsSCO_PerRule4040_Microword", "notes": "GETBI W1; word-width bit31 sign and rule-4040 S/C/O clear both pinned on the microword. Manual 10.27." },
+  { "file": "bitfield_getbi.json", "opcode": "0xFDD1", "adjudication": "VERIFIED", "independentManualTest": "Getbi_ExtractsBit_SetsZ_MatchesManual", "notes": "GETBI W2; shares W1 path." },
+  { "file": "bitfield_getbi.json", "opcode": "0xFDD2", "adjudication": "VERIFIED", "independentManualTest": "Getbi_ExtractsBit_SetsZ_MatchesManual", "notes": "GETBI W3; shares W1 path." },
+
+  {
+    "file": "bitfield_putbi.json",
+    "opcode": "0xFDD4",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "Putbi_InsertsBit_PreservesOthers_MatchesManual",
+    "notes": "Manual 10.28 / BITFIELD.md PUT_BIT_1 @003343. op[bit]=Rn.0, other bits preserved, Z=(Rn.0==0), S/C/O cleared. Tested BY1/W1 (n=1); n=2/3 share the path. Set AND clear polarity + bit0/bit7/bit31 sign boundaries covered. Same FUNCTIONAL S/C/O-stale divergence as GETBI (SetStatusZ); microword clears them (asserted). BABM/PXBM bit-isolation path OPEN."
+  },
+  { "file": "bitfield_putbi.json", "opcode": "0xFDD5", "adjudication": "VERIFIED", "independentManualTest": "Putbi_InsertsBit_PreservesOthers_MatchesManual", "notes": "PUTBI H2; shares PUT_BIT path." },
+  { "file": "bitfield_putbi.json", "opcode": "0xFDD6", "adjudication": "VERIFIED", "independentManualTest": "Putbi_InsertsBit_PreservesOthers_MatchesManual", "notes": "PUTBI H3; shares PUT_BIT path." },
+  { "file": "bitfield_putbi.json", "opcode": "0xFDD8", "adjudication": "VERIFIED", "independentManualTest": "Putbi_InsertsBit_PreservesOthers_MatchesManual", "notes": "PUTBI H1; half-width path." },
+  { "file": "bitfield_putbi.json", "opcode": "0xFDD9", "adjudication": "VERIFIED", "independentManualTest": "Putbi_InsertsBit_PreservesOthers_MatchesManual", "notes": "PUTBI variant; shares PUT_BIT path." },
+  { "file": "bitfield_putbi.json", "opcode": "0xFDDA", "adjudication": "VERIFIED", "independentManualTest": "Putbi_InsertsBit_PreservesOthers_MatchesManual", "notes": "PUTBI variant; shares PUT_BIT path." },
+  { "file": "bitfield_putbi.json", "opcode": "0xFDDC", "adjudication": "VERIFIED", "independentManualTest": "Putbi_InsertsBit_PreservesOthers_MatchesManual", "notes": "PUTBI W1; word bit31 set/clear covered." },
+  { "file": "bitfield_putbi.json", "opcode": "0xFDDD", "adjudication": "VERIFIED", "independentManualTest": "Putbi_InsertsBit_PreservesOthers_MatchesManual", "notes": "PUTBI W2; shares W1 path." },
+  { "file": "bitfield_putbi.json", "opcode": "0xFDDE", "adjudication": "VERIFIED", "independentManualTest": "Putbi_InsertsBit_PreservesOthers_MatchesManual", "notes": "PUTBI W3; shares W1 path." },
+
+  {
+    "file": "bitfield_setbi.json",
+    "opcode": "0xFE80",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "Setbi_ForcesBitOne_ClearsAllStatus_MatchesManual; Setbi_MemoryOperand_SetsBitInMemory_MatchesManual",
+    "notes": "Manual 10.30 'All cleared' / BITFIELD.md SET_BIT_1 @003344. op[bit]=1, Z=0 and S=C=O=0 UNCONDITIONALLY. BLIND SPOT closed: seeded all four flags=1 to prove the clear (golden never exercises the C/O clear polarity); added bit31 sign boundary and a memory-operand form (usesMemory was false)."
+  },
+  { "file": "bitfield_setbi.json", "opcode": "0xFE81", "adjudication": "VERIFIED", "independentManualTest": "Setbi_ForcesBitOne_ClearsAllStatus_MatchesManual", "notes": "SETBI H; shares SET_BIT_1 @003344 path." },
+  { "file": "bitfield_setbi.json", "opcode": "0xFE82", "adjudication": "VERIFIED", "independentManualTest": "Setbi_ForcesBitOne_ClearsAllStatus_MatchesManual; Setbi_MemoryOperand_SetsBitInMemory_MatchesManual", "notes": "SETBI W; word bit31 + memory operand covered." },
+
+  {
+    "file": "bitfield_clebi.json",
+    "opcode": "0xFE7D",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "Clebi_ForcesBitZero_SetsZ_MatchesManual; Clebi_MemoryOperand_ClearsBitInMemory_MatchesManual",
+    "notes": "Manual 10.29 '1 -> Z' / BITFIELD.md CLE_BIT_1 @003346 (ALU,FZRO+ST,SAVA). op[bit]=0, Z=1 UNCONDITIONAL, S=C=O=0. BLIND SPOT: the shipped bitfield_clebi golden recorded st=0 (Z=0) - a STALE artifact of the pre-fix functional Clebi; microword has always set Z=1 and CpuND500.Clebi is now fixed. This test hard-locks Z=1 against regression + adds a memory-operand form. RECOMMEND regenerating bitfield_clebi.json (st should be 32 / Z=1)."
+  },
+  { "file": "bitfield_clebi.json", "opcode": "0xFE7E", "adjudication": "VERIFIED", "independentManualTest": "Clebi_ForcesBitZero_SetsZ_MatchesManual", "notes": "CLEBI H; shares CLE_BIT_1 @003346 path." },
+  { "file": "bitfield_clebi.json", "opcode": "0xFE7F", "adjudication": "VERIFIED", "independentManualTest": "Clebi_ForcesBitZero_SetsZ_MatchesManual; Clebi_MemoryOperand_ClearsBitInMemory_MatchesManual", "notes": "CLEBI W; word bit31 + memory operand covered." },
+
+  {
+    "file": "bitfield_getbf.json",
+    "opcode": "0xFDE0",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "Getbf_ByteWidth_FieldStraddlesByteSignBit_SIsZero_Microword; Getbf_ByteWidth_ZeroField_SetsZ_Microword",
+    "notes": "GETBF BY1. Manual 10.31 / BITFIELD.md GET_BIT_F @003437-003452, finish @003444 ST,SAVA at 32-bit width. Value already exhaustively locked by GetbfExtractionTests; THIS file adds the STATUS-per-width gate (the original structural blind spot): byte/half Z=(field==0), S=bit31 of the zero-extended field = 0 even when the FIELD MSB is set (field-straddles-sign-bit). Manual's 'S=field leftmost bit' is NOT what B30 does - microword is authority."
+  },
+  { "file": "bitfield_getbf.json", "opcode": "0xFDE1", "adjudication": "VERIFIED", "independentManualTest": "Getbf_ByteWidth_FieldStraddlesByteSignBit_SIsZero_Microword", "notes": "GETBF BY2; shares BY1 GET_BIT_F path." },
+  { "file": "bitfield_getbf.json", "opcode": "0xFDE4", "adjudication": "VERIFIED", "independentManualTest": "Getbf_ByteWidth_FieldStraddlesByteSignBit_SIsZero_Microword", "notes": "GETBF H1; half-width finishes @003444 ST,SAVA at 32-bit - S=0 for field<32." },
+  { "file": "bitfield_getbf.json", "opcode": "0xFDE5", "adjudication": "VERIFIED", "independentManualTest": "Getbf_ByteWidth_FieldStraddlesByteSignBit_SIsZero_Microword", "notes": "GETBF H2; shares H1 path." },
+  { "file": "bitfield_getbf.json", "opcode": "0xFDE8", "adjudication": "VERIFIED", "independentManualTest": "Getbf_WordWidth_FieldStraddlesWordSignBit_LeavesFlags_Microword; Getbf_WordWidth_FullWidthField_ExtractsWholeWord_Microword", "notes": "GETBF W1. WORD getbf takes the BFW path @003431-003436 with NO ST,SAVA => leaves Z/S/C/O UNCHANGED (asserted with a seeded flag set, incl. a field straddling bit31). fieldSize=31 full-width extreme covered." },
+  { "file": "bitfield_getbf.json", "opcode": "0xFDE9", "adjudication": "VERIFIED", "independentManualTest": "Getbf_WordWidth_FieldStraddlesWordSignBit_LeavesFlags_Microword", "notes": "GETBF W2; shares W1 BFW path." },
+
+  {
+    "file": "bitfield_putbf.json",
+    "opcode": "0xFDEC",
+    "adjudication": "VERIFIED",
+    "independentManualTest": "PutbfThenGetbf_RoundTrips_MatchesManual",
+    "notes": "PUTBF BY1. Manual 10.32 / BITFIELD.md PUTBF_TAB @003503. Field inserted at [bitNo,fieldSize], other bits preserved; Z=(positioned field==0), S=bit31 of the POSITIONED field. Round-trip (putbf then getbf) recovers the field. BY case in PutbfThenGetbf_RoundTrips."
+  },
+  { "file": "bitfield_putbf.json", "opcode": "0xFDED", "adjudication": "VERIFIED", "independentManualTest": "PutbfThenGetbf_RoundTrips_MatchesManual", "notes": "PUTBF BY2; shares BY1 path." },
+  { "file": "bitfield_putbf.json", "opcode": "0xFDF0", "adjudication": "VERIFIED", "independentManualTest": "PutbfThenGetbf_RoundTrips_MatchesManual", "notes": "PUTBF H1; half-width round-trip covered." },
+  { "file": "bitfield_putbf.json", "opcode": "0xFDF1", "adjudication": "VERIFIED", "independentManualTest": "PutbfThenGetbf_RoundTrips_MatchesManual", "notes": "PUTBF H2; shares H1 path." },
+  { "file": "bitfield_putbf.json", "opcode": "0xFDF4", "adjudication": "VERIFIED", "independentManualTest": "Putbf_WordField_StraddlesSignBit_SetsS_Microword; Putbf_ZeroField_SetsZ_ClearsS_Microword; PutbfThenGetbf_RoundTrips_MatchesManual", "notes": "PUTBF W1. S SET polarity via a word field straddling bit31 (0xF at offset 28 -> S=1) and S/Z clear via a zero field - matches the adjudicated microword-right PUTBF S rule (positioned-field bit31, NOT datatype MSB; CpuND500.Putbf [PUTBF S-flag 2026-07-27]). 1-bit and sign-straddling round-trips covered." },
+  { "file": "bitfield_putbf.json", "opcode": "0xFDF5", "adjudication": "VERIFIED", "independentManualTest": "Putbf_WordField_StraddlesSignBit_SetsS_Microword", "notes": "PUTBF W2; shares W1 path." }
+]

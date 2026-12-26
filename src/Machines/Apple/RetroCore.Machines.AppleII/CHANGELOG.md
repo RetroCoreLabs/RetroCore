@@ -1,0 +1,58 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/).
+
+## [0.1.0] - Unreleased
+
+### Changed
+
+- Sector images (`.dsk`, `.do`, `.po`) are now read through the real P6 sequencer too: on mount
+  `WozImage.FromSectorImage` turns the sectors into the bits a drive leaves on the disk (sync bytes
+  10 bit cells, gaps sized so a track is 49,984 cells, inside one 200 ms turn), and the card reads
+  them like a `.woz` disk. The byte shortcut that handed the boot code ready-made bytes is gone
+  (`ReadNibble` deleted), and the sequencer now also runs with the drive empty. So every disk
+  needs the P6 dump in the ROMs folder; without it a mount is refused with a plain message, and a
+  card built without it holds no disk. Every disk is mounted write protected (writing is not
+  modelled). `DiskIICard.MountDisk` lost its unused read-only parameter, and `CanReadWoz` is now
+  `HasSequencerRom`. Tests: `DiskIICardTests` reads through the real sequencer (the motor-off
+  test now checks that no bytes come off a still disk); new
+  `SectorImageTrack_HeadDownMidByte_FallsIntoStepWithinOneTurn`,
+  `SectorImage_EveryTrackFitsOneTurnOfTheDisk`, `SectorImage_OfTheWrongSize_IsRefused`,
+  `MountDisk_WithoutTheSequencerPROM_IsRefused`.
+
+### Added
+
+- The Disk II reads `.woz` bit-stream disks (WOZ 1 and WOZ 2, 5.25", not flux tracks) the way the
+  card does: `WozImage` reads the file (CRC checked), `DiskIIWozDrive` turns the disk under the
+  head one bit cell at a time with the MC3470 read window of the WOZ reference, and
+  `DiskIISequencer` runs the real 341-0028 P6 PROM, clocked twice per CPU cycle and caught up on
+  every card access; every even card address returns its data register. The P6 dump is read from
+  the machine's ROMs folder (`3410028A.bin`, `341-0028A.bin`, `341-0028.bin`, `3410028.bin`) and
+  never made up; without it a `.woz` is refused with a plain message. `LoadWoz`, the `disk`
+  storage slot, `--disk=` and a dropped file all take a `.woz` (found by its header). A WOZ disk
+  is mounted write protected. Tests: `DiskIIWozTests`, among them the real DOS 3.3 System Master
+  written as a WOZ bit stream booting through the real P5 and P6 chips. What is not modelled is
+  listed in `Nuget/BUGS.md` (two Apple II Disk II rows).
+
+- The cassette port is a `tape` storage slot (`.wav`, `.cas`), so the Storage window can insert and
+  eject a tape. `AppleIICassette.Eject` takes the tape out and keeps what the guest recorded.
+- Every Apple II catalogue entry (`appleii` and the six model variants) declares
+  `[OnlineMediaSource("internetarchive", "collection:softwarelibrary_apple")]`, so
+  the Online tab of the media picker and `media.*` search the Internet Archive Apple II library.
+  A test fails when a new variant is added without it.
+- Package scaffolded from `src\eng\_template` as the Apple II complete-stack validator for the `CPU.MOS6502` port.
+- `AppleIIMachine : MachineBase` — minimal composition: `FlatAppleIIBus` (48 KB RAM + 4 KB IO scratch + 12 KB ROM) and `CpuMOS6502`, with ROM loading helpers for the Monitor ROM (`$F800..$FFFF`) and System ROM (`$D000..$F7FF`).
+- `FlatAppleIIBus : ISystemBus` — 64 KB flat memory with ROM range gating (`IsROM($Dxxx..$Fxxx)` returns true; writes are silently ignored in those regions like real ROM).
+- `Reset()` — clears RAM / zeroes the CPU and reads PC from the Monitor reset vector at `$FFFC/$FFFD`.
+- `Run(maxInstructions)` — batched 1024-instruction loop calling `CpuMOS6502.ExecuteOne` non-virtually (matches PACKAGE-STANDARD §6.9).
+- `LoadMonitorRom(byte[])` / `LoadSystemRom(byte[])` — bulk-copy helpers used by tests and the host runner.
+- NUnit test fixture covering: machine construction, Reset reads the Monitor vector, ROM writes are ignored, RAM writes persist, full Run loop retires the expected number of instructions.
+
+### Not yet in this release
+
+- Peripheral chip ports — `AppleIIKeyboard` (`$C000`), `AppleIISoftSwitches` (`$C050..$C07F`), `AppleIIVideo` (text / lo-res / hi-res), `AppleIISpeaker` (`$C030`).
+- Disk II floppy controller, cassette tape, joystick.
+- Integer BASIC / Applesoft embedded ROM fallback (host wires real ROM files for now).
+- `[Machine]` + `[MediaDirectory]` metadata declarations for host integration.

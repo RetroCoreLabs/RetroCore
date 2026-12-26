@@ -1,0 +1,97 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using RetroCore.Abstractions.Chips;
+
+namespace RetroCore.Machines.MacIIci
+{
+    /// <summary>
+    /// Fired the first time any read targets the ROM region.
+    /// </summary>
+    internal delegate void FirstRomAccessHandler();
+
+    /// <summary>
+    /// Read-only ROM device that fires <see cref="OnFirstRead"/> exactly once
+    /// the first time any byte is read from the ROM region. The Mac IIci
+    /// machine subscribes to this to disable the boot overlay at the same
+    /// instant the legacy <c>MacIIciMemory.DisableOverlay</c> would —
+    /// inside the hot-path read of any address ≥ 0x40000000, not when the
+    /// CPU PC happens to enter ROM space.
+    /// </summary>
+    /// <remarks>
+    /// Catches the corner case the PC-check approximation misses: when an
+    /// MC68030 exception fires, the CPU reads the vector table at VBR+vec*4
+    /// (typically inside ROM) BEFORE PC is reloaded. Per legacy
+    /// <c>MacIIciMemory.ReadMemory</c> the overlay disables on that vector
+    /// read; a PC-only check would not see it.
+    /// </remarks>
+    internal sealed class RomBootOverlayTrigger : IMemoryDevice
+    {
+        readonly byte[] _bytes;
+        readonly uint _start;
+        readonly uint _end;
+        readonly string _name;
+        ushort _memoryType;
+        bool _fired;
+
+        /// <summary>
+        /// Fires once on the first <see cref="ReadByte"/> after construction
+        /// (or after <see cref="Rearm"/>).
+        /// </summary>
+        public event FirstRomAccessHandler? OnFirstRead;
+
+        /// <summary>
+        /// Construct a ROM trigger device. If <paramref name="mirrorWindowEnd"/>
+        /// is supplied (≥ <paramref name="startAddress"/> + bytes.Length), the
+        /// device claims the wider window and mirrors the ROM image via modulo
+        /// across it — matches the Mac IIci convention where the 512 KB ROM is
+        /// mirrored across the full 16 MB region <c>0x40000000-0x4FFFFFFF</c>
+        /// (see MAME <c>maciici.cpp</c>).
+        /// </summary>
+        public RomBootOverlayTrigger(byte[] bytes, uint startAddress, string name = "ROM", uint mirrorWindowEnd = 0u)
+        {
+            _bytes = bytes;
+            _start = startAddress;
+            uint literalEnd = startAddress + (uint)bytes.Length - 1u;
+            _end = mirrorWindowEnd > literalEnd ? mirrorWindowEnd : literalEnd;
+            _name = name;
+        }
+
+        /// <summary>Re-arm so <see cref="OnFirstRead"/> fires again on the next read. Used by <c>Reset()</c>.</summary>
+        public void Rearm() => _fired = false;
+
+        public string Name => _name;
+        public string ChipType => "Rom+OverlayTrigger";
+        public bool IsEnabled { get; set; } = true;
+        public void Reset() { /* ROM byte array is immutable; nothing to reset */ }
+
+        public uint StartAddress => _start;
+        public uint EndAddress => _end;
+        public uint Size => (uint)_bytes.Length;
+        public bool IsMappedAddress(uint address) => address >= _start && address <= _end;
+        public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
+
+        public byte ReadByte(uint address)
+        {
+            if (!_fired)
+            {
+                _fired = true;
+                OnFirstRead?.Invoke();
+            }
+            uint offset = address - _start;
+            // ROM is 512 KB but the 0x40000000-0x4FFFFFFF window is 256 MB —
+            // mask off the upper bits to mirror the ROM image across the window.
+            offset %= (uint)_bytes.Length;
+            return _bytes[offset];
+        }
+
+        public void WriteByte(uint address, byte value)
+        {
+            // ROM is read-only — silently ignore writes (matches legacy).
+        }
+    }
+}

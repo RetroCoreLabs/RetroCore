@@ -1,0 +1,1046 @@
+{
+  "description": "Maps each opcode variant (mask/match) to its single-step test file(s), valid addressing modes, and CPU info. Used to determine which test files to run when implementing or modifying an instruction.",
+  "testDataRelativePath": "..\\..\\..\\..\\..\\Emulated.Tests\\test_data\\68000\\v1",
+  "legend": {
+    "sourceEA": "Valid source EA modes (opcode bits 5:0). null = no EA filtering (fully specified mask)",
+    "destEA": "Valid dest EA modes (opcode bits 11:6, reversed). Only MOVE uses this",
+    "validEAValues": {
+      "All": "Dn An (An) (An)+ -(An) (d16,An) (d8,An,Xn) (xxx).W (xxx).L (d16,PC) (d8,PC,Xn) #imm",
+      "Data": "All except An",
+      "Memory": "All except Dn and An",
+      "Alterable": "All except (d16,PC) (d8,PC,Xn) #imm",
+      "DataAlterable": "Dn (An) (An)+ -(An) (d16,An) (d8,An,Xn) (xxx).W (xxx).L",
+      "MemoryAlterable": "(An) (An)+ -(An) (d16,An) (d8,An,Xn) (xxx).W (xxx).L",
+      "Control": "(An) (d16,An) (d8,An,Xn) (xxx).W (xxx).L (d16,PC) (d8,PC,Xn)",
+      "ControlAlterable": "(An) (d16,An) (d8,An,Xn) (xxx).W (xxx).L"
+    }
+  },
+  "instructions": {
+    "ADD": {
+      "handler": "OpADD",
+      "sourceFile": "Instructions.OpADD.cs",
+      "description": "Add Binary. EA-to-register: Dn + source -> Dn. Register-to-EA: destination + Dn -> destination.",
+      "flags": "X=*, N=*, Z=*, V=*, C=*",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0xD000", "size": "byte", "direction": "ea-to-reg", "cpu": "M68000", "baseCycles": 4, "sourceEA": "Data",            "testFiles": ["ADD.b.json.gz"] },
+        { "mask": "0xF1C0", "match": "0xD040", "size": "word", "direction": "ea-to-reg", "cpu": "M68000", "baseCycles": 4, "sourceEA": "All",             "testFiles": ["ADD.w.json.gz"] },
+        { "mask": "0xF1C0", "match": "0xD080", "size": "long", "direction": "ea-to-reg", "cpu": "M68000", "baseCycles": 6, "sourceEA": "All",             "testFiles": ["ADD.l.json.gz"] },
+        { "mask": "0xF1C0", "match": "0xD100", "size": "byte", "direction": "reg-to-ea", "cpu": "M68000", "baseCycles": 8, "sourceEA": "MemoryAlterable", "testFiles": ["ADD.b.json.gz"] },
+        { "mask": "0xF1C0", "match": "0xD140", "size": "word", "direction": "reg-to-ea", "cpu": "M68000", "baseCycles": 8, "sourceEA": "MemoryAlterable", "testFiles": ["ADD.w.json.gz"] },
+        { "mask": "0xF1C0", "match": "0xD180", "size": "long", "direction": "reg-to-ea", "cpu": "M68000", "baseCycles": 12, "sourceEA": "MemoryAlterable", "testFiles": ["ADD.l.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "Byte source disallows An (mode 001). Word/Long allow all EA modes.",
+        "M68010": "Same as M68000.",
+        "M68020": "Same as M68000. Additional index scaling modes available via extended index word."
+      }
+    },
+    "ADDA": {
+      "handler": "OpADDA",
+      "sourceFile": "Instructions.OpADD.cs",
+      "description": "Add Address. Source + An -> An. Word sources are sign-extended to 32 bits. No flags affected.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0xD0C0", "size": "word", "direction": "ea-to-An", "cpu": "M68000", "baseCycles": 8, "sourceEA": "All", "testFiles": ["ADDA.w.json.gz"] },
+        { "mask": "0xF1C0", "match": "0xD1C0", "size": "long", "direction": "ea-to-An", "cpu": "M68000", "baseCycles": 6, "sourceEA": "All", "testFiles": ["ADDA.l.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "All EA modes valid for both sizes."
+      }
+    },
+    "ADDI": {
+      "handler": "OpADDI",
+      "sourceFile": "Instructions.OpADD.cs",
+      "description": "Add Immediate. #imm + destination -> destination.",
+      "flags": "X=*, N=*, Z=*, V=*, C=*",
+      "variants": [
+        { "mask": "0xFFC0", "match": "0x0600", "size": "byte", "cpu": "M68000", "baseCycles": 8,  "sourceEA": "DataAlterable", "testFiles": ["ADDI.b.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x0640", "size": "word", "cpu": "M68000", "baseCycles": 8,  "sourceEA": "DataAlterable", "testFiles": ["ADDI.w.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x0680", "size": "long", "cpu": "M68000", "baseCycles": 16, "sourceEA": "DataAlterable", "testFiles": ["ADDI.l.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "DataAlterable only (no An, no PC-relative, no immediate).",
+        "M68020": "On 68020+, ADDI to CCR/SR also available."
+      }
+    },
+    "ADDQ": {
+      "handler": "OpADDQ",
+      "sourceFile": "Instructions.OpADD.cs",
+      "description": "Add Quick. #data(1-8) + destination -> destination. Address register destinations: no flags affected, always long.",
+      "flags": "X=*, N=*, Z=*, V=*, C=* (except An: no flags)",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0x5000", "size": "byte", "cpu": "M68000", "baseCycles": 4, "sourceEA": "Alterable", "testFiles": ["ADDQ.b.json.gz"] },
+        { "mask": "0xF1C0", "match": "0x5040", "size": "word", "cpu": "M68000", "baseCycles": 4, "sourceEA": "Alterable", "testFiles": ["ADDQ.w.json.gz"] },
+        { "mask": "0xF1C0", "match": "0x5080", "size": "long", "cpu": "M68000", "baseCycles": 8, "sourceEA": "Alterable", "testFiles": ["ADDQ.l.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "Alterable (includes An for word/long, but byte+An is technically valid — adds to full 32-bit An)."
+      }
+    },
+    "ADDX": {
+      "handler": "OpADDX",
+      "sourceFile": "Instructions.OpADD.cs",
+      "description": "Add Extended. Destination + Source + X -> Destination. Register-to-register or memory-to-memory (pre-decrement).",
+      "flags": "X=*, N=*, Z=*(special), V=*, C=*",
+      "variants": [
+        { "mask": "0xF1F0", "match": "0xD100", "size": "byte", "cpu": "M68000", "baseCycles": 4, "sourceEA": null, "testFiles": ["ADDX.b.json.gz"], "note": "Dn,Dn or -(An),-(An) per bit 3" },
+        { "mask": "0xF1F0", "match": "0xD140", "size": "word", "cpu": "M68000", "baseCycles": 4, "sourceEA": null, "testFiles": ["ADDX.w.json.gz"] },
+        { "mask": "0xF1F0", "match": "0xD180", "size": "long", "cpu": "M68000", "baseCycles": 8, "sourceEA": null, "testFiles": ["ADDX.l.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "Z flag: cleared if result non-zero, unchanged otherwise (multi-precision support)."
+      }
+    },
+    "SUB": {
+      "handler": "OpSUB",
+      "sourceFile": "Instructions.OpSUB.cs",
+      "description": "Subtract Binary. EA-to-register: Dn - source -> Dn. Register-to-EA: destination - Dn -> destination.",
+      "flags": "X=*, N=*, Z=*, V=*, C=*",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0x9000", "size": "byte", "direction": "ea-to-reg", "cpu": "M68000", "baseCycles": 4, "sourceEA": "Data",            "testFiles": ["SUB.b.json.gz"] },
+        { "mask": "0xF1C0", "match": "0x9040", "size": "word", "direction": "ea-to-reg", "cpu": "M68000", "baseCycles": 4, "sourceEA": "All",             "testFiles": ["SUB.w.json.gz"] },
+        { "mask": "0xF1C0", "match": "0x9080", "size": "long", "direction": "ea-to-reg", "cpu": "M68000", "baseCycles": 6, "sourceEA": "All",             "testFiles": ["SUB.l.json.gz"] },
+        { "mask": "0xF1C0", "match": "0x9100", "size": "byte", "direction": "reg-to-ea", "cpu": "M68000", "baseCycles": 8, "sourceEA": "MemoryAlterable", "testFiles": ["SUB.b.json.gz"] },
+        { "mask": "0xF1C0", "match": "0x9140", "size": "word", "direction": "reg-to-ea", "cpu": "M68000", "baseCycles": 8, "sourceEA": "MemoryAlterable", "testFiles": ["SUB.w.json.gz"] },
+        { "mask": "0xF1C0", "match": "0x9180", "size": "long", "direction": "reg-to-ea", "cpu": "M68000", "baseCycles": 12, "sourceEA": "MemoryAlterable", "testFiles": ["SUB.l.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "Same EA rules as ADD: byte source disallows An."
+      }
+    },
+    "SUBA": {
+      "handler": "OpSUBA",
+      "sourceFile": "Instructions.OpSUB.cs",
+      "description": "Subtract Address. An - Source -> An. Word sources sign-extended. No flags affected.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0x90C0", "size": "word", "direction": "ea-to-An", "cpu": "M68000", "baseCycles": 8, "sourceEA": "All", "testFiles": ["SUBA.w.json.gz"] },
+        { "mask": "0xF1C0", "match": "0x91C0", "size": "long", "direction": "ea-to-An", "cpu": "M68000", "baseCycles": 6, "sourceEA": "All", "testFiles": ["SUBA.l.json.gz"] }
+      ]
+    },
+    "SUBI": {
+      "handler": "OpSUBI",
+      "sourceFile": "Instructions.OpSUB.cs",
+      "description": "Subtract Immediate. Destination - #imm -> destination.",
+      "flags": "X=*, N=*, Z=*, V=*, C=*",
+      "variants": [
+        { "mask": "0xFFC0", "match": "0x0400", "size": "byte", "cpu": "M68000", "baseCycles": 8,  "sourceEA": "DataAlterable", "testFiles": ["SUBI.b.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x0440", "size": "word", "cpu": "M68000", "baseCycles": 8,  "sourceEA": "DataAlterable", "testFiles": ["SUBI.w.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x0480", "size": "long", "cpu": "M68000", "baseCycles": 16, "sourceEA": "DataAlterable", "testFiles": ["SUBI.l.json.gz"] }
+      ]
+    },
+    "SUBQ": {
+      "handler": "OpSUBQ",
+      "sourceFile": "Instructions.OpSUB.cs",
+      "description": "Subtract Quick. Destination - #data(1-8) -> destination.",
+      "flags": "X=*, N=*, Z=*, V=*, C=* (except An: no flags)",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0x5100", "size": "byte", "cpu": "M68000", "baseCycles": 4, "sourceEA": "Alterable", "testFiles": ["SUBQ.b.json.gz"] },
+        { "mask": "0xF1C0", "match": "0x5140", "size": "word", "cpu": "M68000", "baseCycles": 4, "sourceEA": "Alterable", "testFiles": ["SUBQ.w.json.gz"] },
+        { "mask": "0xF1C0", "match": "0x5180", "size": "long", "cpu": "M68000", "baseCycles": 8, "sourceEA": "Alterable", "testFiles": ["SUBQ.l.json.gz"] }
+      ]
+    },
+    "SUBX": {
+      "handler": "OpSUBX",
+      "sourceFile": "Instructions.OpSUB.cs",
+      "description": "Subtract Extended. Destination - Source - X -> Destination.",
+      "flags": "X=*, N=*, Z=*(special), V=*, C=*",
+      "variants": [
+        { "mask": "0xF1F0", "match": "0x9100", "size": "byte", "cpu": "M68000", "baseCycles": 4, "sourceEA": null, "testFiles": ["SUBX.b.json.gz"] },
+        { "mask": "0xF1F0", "match": "0x9140", "size": "word", "cpu": "M68000", "baseCycles": 4, "sourceEA": null, "testFiles": ["SUBX.w.json.gz"] },
+        { "mask": "0xF1F0", "match": "0x9180", "size": "long", "cpu": "M68000", "baseCycles": 8, "sourceEA": null, "testFiles": ["SUBX.l.json.gz"] }
+      ]
+    },
+    "CMP": {
+      "handler": "OpCMP",
+      "sourceFile": "Instructions.OpCMP.cs",
+      "description": "Compare. Dn - source -> cc (flags only, result discarded). X not affected.",
+      "flags": "X=-, N=*, Z=*, V=*, C=*",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0xB000", "size": "byte", "cpu": "M68000", "baseCycles": 4, "sourceEA": "Data", "testFiles": ["CMP.b.json.gz"] },
+        { "mask": "0xF1C0", "match": "0xB040", "size": "word", "cpu": "M68000", "baseCycles": 4, "sourceEA": "All",  "testFiles": ["CMP.w.json.gz"] },
+        { "mask": "0xF1C0", "match": "0xB080", "size": "long", "cpu": "M68000", "baseCycles": 6, "sourceEA": "All",  "testFiles": ["CMP.l.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "Byte: no An source. Word/Long: all EA modes."
+      }
+    },
+    "CMPA": {
+      "handler": "OpCMPA",
+      "sourceFile": "Instructions.OpCMP.cs",
+      "description": "Compare Address. An - source -> cc. Word sources sign-extended. Always 32-bit comparison.",
+      "flags": "X=-, N=*, Z=*, V=*, C=*",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0xB0C0", "size": "word", "cpu": "M68000", "baseCycles": 6, "sourceEA": "All", "testFiles": ["CMPA.w.json.gz"] },
+        { "mask": "0xF1C0", "match": "0xB1C0", "size": "long", "cpu": "M68000", "baseCycles": 6, "sourceEA": "All", "testFiles": ["CMPA.l.json.gz"] }
+      ]
+    },
+    "CMPI": {
+      "handler": "OpCMPI",
+      "sourceFile": "Instructions.OpCMP.cs",
+      "description": "Compare Immediate. Destination - #imm -> cc.",
+      "flags": "X=-, N=*, Z=*, V=*, C=*",
+      "variants": [
+        { "mask": "0xFFC0", "match": "0x0C00", "size": "byte", "cpu": "M68000", "baseCycles": 8,  "sourceEA": "DataAlterable", "testFiles": ["CMPI.b.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x0C40", "size": "word", "cpu": "M68000", "baseCycles": 8,  "sourceEA": "DataAlterable", "testFiles": ["CMPI.w.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x0C80", "size": "long", "cpu": "M68000", "baseCycles": 14, "sourceEA": "DataAlterable", "testFiles": ["CMPI.l.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68020": "On 68020+, CMPI also allows PC-relative modes (adds PCDisp, PCIndex to valid EA)."
+      }
+    },
+    "CMPM": {
+      "handler": "OpCMPM",
+      "sourceFile": "Instructions.OpCMP.cs",
+      "description": "Compare Memory. (Ay)+ - (Ax)+ -> cc. Post-increment both registers.",
+      "flags": "X=-, N=*, Z=*, V=*, C=*",
+      "variants": [
+        { "mask": "0xF1F8", "match": "0xB108", "size": "byte", "cpu": "M68000", "baseCycles": 12, "sourceEA": null, "testFiles": ["CMPM.b.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xB148", "size": "word", "cpu": "M68000", "baseCycles": 12, "sourceEA": null, "testFiles": ["CMPM.w.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xB188", "size": "long", "cpu": "M68000", "baseCycles": 20, "sourceEA": null, "testFiles": ["CMPM.l.json.gz"] }
+      ]
+    },
+    "MOVE": {
+      "handler": "OpMOVE",
+      "sourceFile": "Instructions.OpMOVE.cs",
+      "description": "Move Data. Source -> Destination. Also handles MOVEA (dest = An: sign-extend word, no flags).",
+      "flags": "X=-, N=*, Z=*, V=0, C=0 (MOVEA: no flags)",
+      "variants": [
+        { "mask": "0xF000", "match": "0x1000", "size": "byte", "cpu": "M68000", "baseCycles": 4, "sourceEA": "Data",  "destEA": "DataAlterable", "testFiles": ["MOVE.b.json.gz"], "note": "Byte: An source not allowed" },
+        { "mask": "0xF000", "match": "0x2000", "size": "long", "cpu": "M68000", "baseCycles": 4, "sourceEA": "All",   "destEA": "Alterable",     "testFiles": ["MOVE.l.json.gz"], "note": "Includes MOVEA.L when dest=An" },
+        { "mask": "0xF000", "match": "0x3000", "size": "word", "cpu": "M68000", "baseCycles": 4, "sourceEA": "All",   "destEA": "Alterable",     "testFiles": ["MOVE.w.json.gz"], "note": "Includes MOVEA.W when dest=An" }
+      ],
+      "cpuNotes": {
+        "M68000": "Dest EA encoding is REVERSED: mode in bits 8:6, register in bits 11:9. Byte size disallows An as source. MOVEA.W sign-extends 16->32, MOVEA.L copies directly.",
+        "M68010": "MOVE from SR becomes privileged (was unprivileged on 68000). MOVE from CCR added."
+      }
+    },
+    "MOVE_ToCCR": {
+      "handler": "OpMOVE_ToCCR",
+      "sourceFile": "Instructions.OpMOVESR.cs",
+      "description": "Move to CCR. Source (low byte) -> CCR.",
+      "flags": "X=*, N=*, Z=*, V=*, C=* (set from source)",
+      "variants": [
+        { "mask": "0xFFC0", "match": "0x44C0", "size": "word", "cpu": "M68000", "baseCycles": 12, "sourceEA": "Data", "testFiles": ["MOVEtoCCR.json.gz"] }
+      ]
+    },
+    "MOVE_FromSR": {
+      "handler": "OpMOVE_FromSR",
+      "sourceFile": "Instructions.OpMOVESR.cs",
+      "description": "Move from SR. SR -> Destination.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xFFC0", "match": "0x40C0", "size": "word", "cpu": "M68000", "baseCycles": 6, "sourceEA": "DataAlterable", "testFiles": ["MOVEfromSR.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "Unprivileged on 68000.",
+        "M68010": "PRIVILEGED on 68010+. User mode -> privilege violation trap."
+      }
+    },
+    "MOVE_ToSR": {
+      "handler": "OpMOVE_ToSR",
+      "sourceFile": "Instructions.OpMOVESR.cs",
+      "description": "Move to SR. Source -> SR. Privileged.",
+      "flags": "X=*, N=*, Z=*, V=*, C=* (entire SR replaced)",
+      "variants": [
+        { "mask": "0xFFC0", "match": "0x46C0", "size": "word", "cpu": "M68000", "baseCycles": 12, "sourceEA": "Data", "testFiles": ["MOVEtoSR.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "Always privileged. User mode -> privilege violation."
+      }
+    },
+    "MOVE_ToUSP": {
+      "handler": "OpMOVE_ToUSP",
+      "sourceFile": "Instructions.OpMOVESR.cs",
+      "description": "Move An -> USP. Privileged.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xFFF8", "match": "0x4E60", "size": "long", "cpu": "M68000", "baseCycles": 4, "sourceEA": null, "testFiles": ["MOVEtoUSP.json.gz"] }
+      ]
+    },
+    "MOVE_FromUSP": {
+      "handler": "OpMOVE_FromUSP",
+      "sourceFile": "Instructions.OpMOVESR.cs",
+      "description": "Move USP -> An. Privileged.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xFFF8", "match": "0x4E68", "size": "long", "cpu": "M68000", "baseCycles": 4, "sourceEA": null, "testFiles": ["MOVEfromUSP.json.gz"] }
+      ]
+    },
+    "MOVEM": {
+      "handler": "OpMOVEM_*",
+      "sourceFile": "Instructions.OpMOVEM.cs",
+      "description": "Move Multiple Registers. Transfer register set to/from memory via 16-bit mask extension word.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xFFF8", "match": "0x48A0", "size": "word", "direction": "reg-to-mem (pre-dec)", "cpu": "M68000", "baseCycles": 8,  "sourceEA": null,                "testFiles": ["MOVEM.w.json.gz"], "note": "Pre-decrement: reversed register list" },
+        { "mask": "0xFFC0", "match": "0x4880", "size": "word", "direction": "reg-to-mem",           "cpu": "M68000", "baseCycles": 8,  "sourceEA": "ControlAlterable",  "testFiles": ["MOVEM.w.json.gz"] },
+        { "mask": "0xFFF8", "match": "0x48E0", "size": "long", "direction": "reg-to-mem (pre-dec)", "cpu": "M68000", "baseCycles": 8,  "sourceEA": null,                "testFiles": ["MOVEM.l.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x48C0", "size": "long", "direction": "reg-to-mem",           "cpu": "M68000", "baseCycles": 8,  "sourceEA": "ControlAlterable",  "testFiles": ["MOVEM.l.json.gz"] },
+        { "mask": "0xFFF8", "match": "0x4C98", "size": "word", "direction": "mem-to-reg (post-inc)", "cpu": "M68000", "baseCycles": 12, "sourceEA": null,               "testFiles": ["MOVEM.w.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x4C80", "size": "word", "direction": "mem-to-reg",            "cpu": "M68000", "baseCycles": 12, "sourceEA": "Control",          "testFiles": ["MOVEM.w.json.gz"] },
+        { "mask": "0xFFF8", "match": "0x4CD8", "size": "long", "direction": "mem-to-reg (post-inc)", "cpu": "M68000", "baseCycles": 12, "sourceEA": null,               "testFiles": ["MOVEM.l.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x4CC0", "size": "long", "direction": "mem-to-reg",            "cpu": "M68000", "baseCycles": 12, "sourceEA": "Control",          "testFiles": ["MOVEM.l.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "Word transfers sign-extend to 32 bits on mem-to-reg. Pre-dec uses reversed register list.",
+        "M68020": "On 68020+, MOVEM from memory updates the register AFTER the last transfer (can differ if An is in the list)."
+      }
+    },
+    "MOVEP": {
+      "handler": "OpMOVEP_*",
+      "sourceFile": "Instructions.OpMOVEP.cs",
+      "description": "Move Peripheral. Transfer between data register and alternating bytes in memory (for 8-bit peripheral I/O).",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xF1F8", "match": "0x0108", "size": "word", "direction": "mem-to-reg", "cpu": "M68000", "baseCycles": 16, "sourceEA": null, "testFiles": ["MOVEP.w.json.gz"] },
+        { "mask": "0xF1F8", "match": "0x0148", "size": "long", "direction": "mem-to-reg", "cpu": "M68000", "baseCycles": 24, "sourceEA": null, "testFiles": ["MOVEP.l.json.gz"] },
+        { "mask": "0xF1F8", "match": "0x0188", "size": "word", "direction": "reg-to-mem", "cpu": "M68000", "baseCycles": 16, "sourceEA": null, "testFiles": ["MOVEP.w.json.gz"] },
+        { "mask": "0xF1F8", "match": "0x01C8", "size": "long", "direction": "reg-to-mem", "cpu": "M68000", "baseCycles": 24, "sourceEA": null, "testFiles": ["MOVEP.l.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "Always uses (d16,An) addressing. Reads/writes bytes at An+d16, An+d16+2, (An+d16+4, An+d16+6 for long).",
+        "M68020": "MOVEP deprecated on 68060."
+      }
+    },
+    "MOVEQ": {
+      "handler": "OpMOVEQ",
+      "sourceFile": "Instructions.OpMOVEQ.cs",
+      "description": "Move Quick. Sign-extend 8-bit immediate -> Dn (32-bit).",
+      "flags": "X=-, N=*, Z=*, V=0, C=0",
+      "variants": [
+        { "mask": "0xF100", "match": "0x7000", "size": "long", "cpu": "M68000", "baseCycles": 4, "sourceEA": null, "testFiles": ["MOVEQ.json.gz"], "note": "Immediate in opcode bits 7:0, range -128..+127" }
+      ]
+    },
+    "CLR": {
+      "handler": "OpCLR_*",
+      "sourceFile": "Instructions.OpCLR.cs",
+      "description": "Clear. 0 -> destination.",
+      "flags": "X=-, N=0, Z=1, V=0, C=0",
+      "variants": [
+        { "mask": "0xFFC0", "match": "0x4200", "size": "byte", "cpu": "M68000", "baseCycles": 4, "sourceEA": "DataAlterable", "testFiles": ["CLR.b.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x4240", "size": "word", "cpu": "M68000", "baseCycles": 4, "sourceEA": "DataAlterable", "testFiles": ["CLR.w.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x4280", "size": "long", "cpu": "M68000", "baseCycles": 6, "sourceEA": "DataAlterable", "testFiles": ["CLR.l.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "On 68000, CLR reads before writing (can cause bus error on read-only memory). 68010+ writes only."
+      }
+    },
+    "NEG": {
+      "handler": "OpNEG",
+      "sourceFile": "Instructions.OpNEG.cs",
+      "description": "Negate. 0 - destination -> destination.",
+      "flags": "X=*, N=*, Z=*, V=*, C=*",
+      "variants": [
+        { "mask": "0xFFC0", "match": "0x4400", "size": "byte", "cpu": "M68000", "baseCycles": 4, "sourceEA": "DataAlterable", "testFiles": ["NEG.b.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x4440", "size": "word", "cpu": "M68000", "baseCycles": 4, "sourceEA": "DataAlterable", "testFiles": ["NEG.w.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x4480", "size": "long", "cpu": "M68000", "baseCycles": 6, "sourceEA": "DataAlterable", "testFiles": ["NEG.l.json.gz"] }
+      ]
+    },
+    "NEGX": {
+      "handler": "OpNEGX",
+      "sourceFile": "Instructions.OpNEG.cs",
+      "description": "Negate with Extend. 0 - destination - X -> destination.",
+      "flags": "X=*, N=*, Z=*(special), V=*, C=*",
+      "variants": [
+        { "mask": "0xFFC0", "match": "0x4000", "size": "byte", "cpu": "M68000", "baseCycles": 4, "sourceEA": "DataAlterable", "testFiles": ["NEGX.b.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x4040", "size": "word", "cpu": "M68000", "baseCycles": 4, "sourceEA": "DataAlterable", "testFiles": ["NEGX.w.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x4080", "size": "long", "cpu": "M68000", "baseCycles": 6, "sourceEA": "DataAlterable", "testFiles": ["NEGX.l.json.gz"] }
+      ]
+    },
+    "MULU": {
+      "handler": "OpMULU",
+      "sourceFile": "Instructions.OpMUL.cs",
+      "description": "Unsigned Multiply. Source(16) x Dn(16) -> Dn(32).",
+      "flags": "X=-, N=*, Z=*, V=0, C=0",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0xC0C0", "size": "word", "cpu": "M68000", "baseCycles": 54, "sourceEA": "Data", "testFiles": ["MULU.w.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68020": "On 68020+, MULU.L also available (32x32->32 or 32x32->64)."
+      }
+    },
+    "MULS": {
+      "handler": "OpMULS",
+      "sourceFile": "Instructions.OpMUL.cs",
+      "description": "Signed Multiply. Source(16 signed) x Dn(16 signed) -> Dn(32 signed).",
+      "flags": "X=-, N=*, Z=*, V=0, C=0",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0xC1C0", "size": "word", "cpu": "M68000", "baseCycles": 54, "sourceEA": "Data", "testFiles": ["MULS.w.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68020": "On 68020+, MULS.L also available."
+      }
+    },
+    "DIVU": {
+      "handler": "OpDIVU",
+      "sourceFile": "Instructions.OpDIV.cs",
+      "description": "Unsigned Divide. Dn(32) / Source(16) -> Dn(quotient:remainder). Overflow sets V, Dn unchanged.",
+      "flags": "X=-, N=*, Z=*, V=*(overflow), C=0",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0x80C0", "size": "word", "cpu": "M68000", "baseCycles": 140, "sourceEA": "Data", "testFiles": ["DIVU.w.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "Division by zero -> trap vector 5. Quotient overflow (>16 bits) -> V set, Dn unchanged.",
+        "M68020": "On 68020+, DIVU.L also available (32/32->32 or 64/32->32:32)."
+      }
+    },
+    "DIVS": {
+      "handler": "OpDIVS",
+      "sourceFile": "Instructions.OpDIV.cs",
+      "description": "Signed Divide. Dn(32 signed) / Source(16 signed) -> Dn(quotient:remainder). Special: 0x80000000/-1 = 0.",
+      "flags": "X=-, N=*, Z=*, V=*(overflow), C=0",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0x81C0", "size": "word", "cpu": "M68000", "baseCycles": 158, "sourceEA": "Data", "testFiles": ["DIVS.w.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "Special case: 0x80000000 / -1 = 0 (Musashi behavior). Quotient overflow (outside signed 16-bit) -> V set."
+      }
+    },
+    "LEA": {
+      "handler": "OpLEA",
+      "sourceFile": "Instructions.OpLEA.cs",
+      "description": "Load Effective Address. EA -> An.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0x41C0", "size": "long", "cpu": "M68000", "baseCycles": 4, "sourceEA": "Control", "testFiles": ["LEA.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "Control addressing only: (An), (d16,An), (d8,An,Xn), (xxx).W, (xxx).L, (d16,PC), (d8,PC,Xn). No Dn, An, (An)+, -(An), #imm."
+      }
+    },
+    "PEA": {
+      "handler": "OpPEA",
+      "sourceFile": "Instructions.OpPEA.cs",
+      "description": "Push Effective Address. EA -> -(SP).",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xFFC0", "match": "0x4840", "size": "long", "cpu": "M68000", "baseCycles": 6, "sourceEA": "Control", "testFiles": ["PEA.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "Same control addressing as LEA. Note: SWAP (0x4840/0xFFF8) has higher specificity and wins for DataRegDirect."
+      }
+    },
+    "EXG": {
+      "handler": "OpEXG_*",
+      "sourceFile": "Instructions.OpEXG.cs",
+      "description": "Exchange Registers. Rx <-> Ry.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xF1F8", "match": "0xC140", "size": "long", "direction": "Dx<->Dy", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["EXG.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xC148", "size": "long", "direction": "Ax<->Ay", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["EXG.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xC188", "size": "long", "direction": "Dx<->Ay", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["EXG.json.gz"] }
+      ]
+    },
+    "EXT": {
+      "handler": "OpEXT_*",
+      "sourceFile": "Instructions.OpEXT.cs",
+      "description": "Sign Extend. Byte->Word or Word->Long in Dn.",
+      "flags": "X=-, N=*, Z=*, V=0, C=0",
+      "variants": [
+        { "mask": "0xFFF8", "match": "0x4880", "size": "word", "cpu": "M68000", "baseCycles": 4, "sourceEA": null, "testFiles": ["EXT.w.json.gz"], "note": "Byte->Word: sign-extend bit 7 through bits 15:8" },
+        { "mask": "0xFFF8", "match": "0x48C0", "size": "long", "cpu": "M68000", "baseCycles": 4, "sourceEA": null, "testFiles": ["EXT.l.json.gz"], "note": "Word->Long: sign-extend bit 15 through bits 31:16" }
+      ],
+      "cpuNotes": {
+        "M68020": "On 68020+, EXTB.L (0x49C0/0xFFF8) also available: byte->long directly."
+      }
+    },
+    "SWAP": {
+      "handler": "OpSWAP",
+      "sourceFile": "Instructions.OpSWAP.cs",
+      "description": "Swap Register Halves. Dn[31:16] <-> Dn[15:0].",
+      "flags": "X=-, N=*, Z=*, V=0, C=0",
+      "variants": [
+        { "mask": "0xFFF8", "match": "0x4840", "size": "word", "cpu": "M68000", "baseCycles": 4, "sourceEA": null, "testFiles": ["SWAP.json.gz"] }
+      ]
+    },
+    "LINK": {
+      "handler": "OpLINK",
+      "sourceFile": "Instructions.OpLINK.cs",
+      "description": "Link and Allocate. Push An, An<-SP, SP+displacement->SP.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xFFF8", "match": "0x4E50", "size": "word", "cpu": "M68000", "baseCycles": 16, "sourceEA": null, "testFiles": ["LINK.json.gz"], "note": "16-bit signed displacement" },
+        { "mask": "0xFFF8", "match": "0x4808", "size": "long", "cpu": "M68020", "baseCycles": 20, "sourceEA": null, "testFiles": [], "note": "LINK.L — 32-bit signed displacement (68020+)" }
+      ]
+    },
+    "UNLK": {
+      "handler": "OpUNLK",
+      "sourceFile": "Instructions.OpUNLK.cs",
+      "description": "Unlink. SP<-An, An<-(SP)+.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xFFF8", "match": "0x4E58", "size": "long", "cpu": "M68000", "baseCycles": 12, "sourceEA": null, "testFiles": ["UNLK.json.gz"] }
+      ]
+    },
+    "NOP": {
+      "handler": "OpNOP",
+      "sourceFile": "Instructions/Instructions.OpNOP.cs",
+      "description": "No Operation.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xFFFF", "match": "0x4E71", "size": "none", "cpu": "M68000", "baseCycles": 4, "sourceEA": null, "testFiles": ["NOP.json.gz"] }
+      ]
+    },
+    "BRA": {
+      "handler": "OpBRA",
+      "sourceFile": "Instructions/Instructions.OpBcc.cs",
+      "description": "Branch Always. Unconditional relative branch.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xFF00", "match": "0x6000", "size": "variable", "cpu": "M68000", "baseCycles": 10, "sourceEA": null, "testFiles": ["BRA.json.gz"], "note": "Low byte: 0x00=word disp, 0xFF=long disp (020+), else byte disp" }
+      ]
+    },
+    "BSR": {
+      "handler": "OpBSR",
+      "sourceFile": "Instructions/Instructions.OpBcc.cs",
+      "description": "Branch to Subroutine. Pushes return address, then branches.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xFF00", "match": "0x6100", "size": "variable", "cpu": "M68000", "baseCycles": 18, "sourceEA": null, "testFiles": ["BSR.json.gz"] }
+      ]
+    },
+    "Bcc": {
+      "handler": "OpBcc",
+      "sourceFile": "Instructions/Instructions.OpBcc.cs",
+      "description": "Branch Conditionally. Tests condition code (bits 11:8) and branches if true.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xF000", "match": "0x6000", "size": "variable", "cpu": "M68000", "baseCycles": 10, "sourceEA": null, "testFiles": ["Bcc.json.gz"], "note": "Conditions 2-15 (HI,LS,CC,CS,NE,EQ,VC,VS,PL,MI,GE,LT,GT,LE). Taken=10cy, not-taken byte=8, word=12" }
+      ],
+      "cpuNotes": {
+        "M68020": "Bcc.L added (32-bit displacement when low byte=0xFF)."
+      }
+    },
+    "JMP": {
+      "handler": "OpJMP",
+      "sourceFile": "Instructions/Instructions.OpJMP.cs",
+      "description": "Jump. Sets PC to effective address.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xFFC0", "match": "0x4EC0", "size": "none", "cpu": "M68000", "baseCycles": 4, "sourceEA": "Control", "testFiles": ["JMP.json.gz"] }
+      ]
+    },
+    "JSR": {
+      "handler": "OpJSR",
+      "sourceFile": "Instructions/Instructions.OpJMP.cs",
+      "description": "Jump to Subroutine. Pushes return address, then jumps to EA.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xFFC0", "match": "0x4E80", "size": "none", "cpu": "M68000", "baseCycles": 12, "sourceEA": "Control", "testFiles": ["JSR.json.gz"] }
+      ]
+    },
+    "RTS": {
+      "handler": "OpRTS",
+      "sourceFile": "Instructions/Instructions.OpRTS.cs",
+      "description": "Return from Subroutine. Pops PC from stack.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xFFFF", "match": "0x4E75", "size": "none", "cpu": "M68000", "baseCycles": 16, "sourceEA": null, "testFiles": ["RTS.json.gz"] }
+      ]
+    },
+    "RTE": {
+      "handler": "OpRTE",
+      "sourceFile": "Instructions/Instructions.OpRTS.cs",
+      "description": "Return from Exception. Pops SR and PC from stack. Privileged.",
+      "flags": "X=*, N=*, Z=*, V=*, C=* (restores full SR)",
+      "variants": [
+        { "mask": "0xFFFF", "match": "0x4E73", "size": "none", "cpu": "M68000", "baseCycles": 20, "sourceEA": null, "testFiles": ["RTE.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "Simple 3-word frame (SR, PC).",
+        "M68010": "4-word frame with format/vector word.",
+        "M68020": "Adds format 1 (throwaway) and format 2 (trap frame)."
+      }
+    },
+    "RTR": {
+      "handler": "OpRTR",
+      "sourceFile": "Instructions/Instructions.OpRTS.cs",
+      "description": "Return and Restore CCR. Pops CCR and PC. NOT privileged.",
+      "flags": "X=*, N=*, Z=*, V=*, C=* (restores CCR only)",
+      "variants": [
+        { "mask": "0xFFFF", "match": "0x4E77", "size": "none", "cpu": "M68000", "baseCycles": 20, "sourceEA": null, "testFiles": ["RTR.json.gz"] }
+      ]
+    },
+    "AND": {
+      "handler": "OpAND",
+      "sourceFile": "Instructions/Instructions.OpAND.cs",
+      "description": "Logical AND. EA-to-register: Dn AND source -> Dn. Register-to-EA: destination AND Dn -> destination.",
+      "flags": "X=-, N=*, Z=*, V=0, C=0",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0xC000", "size": "byte", "direction": "ea-to-reg", "cpu": "M68000", "baseCycles": 4, "sourceEA": "Data",            "testFiles": ["AND.b.json.gz"] },
+        { "mask": "0xF1C0", "match": "0xC040", "size": "word", "direction": "ea-to-reg", "cpu": "M68000", "baseCycles": 4, "sourceEA": "Data",            "testFiles": ["AND.w.json.gz"] },
+        { "mask": "0xF1C0", "match": "0xC080", "size": "long", "direction": "ea-to-reg", "cpu": "M68000", "baseCycles": 6, "sourceEA": "Data",            "testFiles": ["AND.l.json.gz"] },
+        { "mask": "0xF1C0", "match": "0xC100", "size": "byte", "direction": "reg-to-ea", "cpu": "M68000", "baseCycles": 8, "sourceEA": "MemoryAlterable", "testFiles": ["AND.b.json.gz"] },
+        { "mask": "0xF1C0", "match": "0xC140", "size": "word", "direction": "reg-to-ea", "cpu": "M68000", "baseCycles": 8, "sourceEA": "MemoryAlterable", "testFiles": ["AND.w.json.gz"] },
+        { "mask": "0xF1C0", "match": "0xC180", "size": "long", "direction": "reg-to-ea", "cpu": "M68000", "baseCycles": 12, "sourceEA": "MemoryAlterable", "testFiles": ["AND.l.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "No An source for any size (unlike ADD which allows An for word/long)."
+      }
+    },
+    "ANDI": {
+      "handler": "OpANDI",
+      "sourceFile": "Instructions/Instructions.OpAND.cs",
+      "description": "AND Immediate. Immediate AND destination -> destination.",
+      "flags": "X=-, N=*, Z=*, V=0, C=0",
+      "variants": [
+        { "mask": "0xFFC0", "match": "0x0200", "size": "byte", "cpu": "M68000", "baseCycles": 8,  "sourceEA": "DataAlterable", "testFiles": ["ANDI.b.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x0240", "size": "word", "cpu": "M68000", "baseCycles": 8,  "sourceEA": "DataAlterable", "testFiles": ["ANDI.w.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x0280", "size": "long", "cpu": "M68000", "baseCycles": 16, "sourceEA": "DataAlterable", "testFiles": ["ANDI.l.json.gz"] }
+      ]
+    },
+    "ANDI_CCR": {
+      "handler": "OpANDI_CCR",
+      "sourceFile": "Instructions/Instructions.OpAND.cs",
+      "description": "AND Immediate to CCR. CCR AND #imm -> CCR. Not privileged.",
+      "flags": "X=*, N=*, Z=*, V=*, C=* (masked from CCR)",
+      "variants": [
+        { "mask": "0xFFFF", "match": "0x023C", "size": "byte", "cpu": "M68000", "baseCycles": 20, "sourceEA": null, "testFiles": ["ANDItoCCR.json.gz"] }
+      ]
+    },
+    "ANDI_SR": {
+      "handler": "OpANDI_SR",
+      "sourceFile": "Instructions/Instructions.OpAND.cs",
+      "description": "AND Immediate to SR. SR AND #imm -> SR. Privileged.",
+      "flags": "X=*, N=*, Z=*, V=*, C=* (from SR)",
+      "variants": [
+        { "mask": "0xFFFF", "match": "0x027C", "size": "word", "cpu": "M68000", "baseCycles": 20, "sourceEA": null, "testFiles": ["ANDItoSR.json.gz"] }
+      ]
+    },
+    "OR": {
+      "handler": "OpOR",
+      "sourceFile": "Instructions/Instructions.OpOR.cs",
+      "description": "Logical OR. EA-to-register: Dn OR source -> Dn. Register-to-EA: destination OR Dn -> destination.",
+      "flags": "X=-, N=*, Z=*, V=0, C=0",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0x8000", "size": "byte", "direction": "ea-to-reg", "cpu": "M68000", "baseCycles": 4, "sourceEA": "Data",            "testFiles": ["OR.b.json.gz"] },
+        { "mask": "0xF1C0", "match": "0x8040", "size": "word", "direction": "ea-to-reg", "cpu": "M68000", "baseCycles": 4, "sourceEA": "Data",            "testFiles": ["OR.w.json.gz"] },
+        { "mask": "0xF1C0", "match": "0x8080", "size": "long", "direction": "ea-to-reg", "cpu": "M68000", "baseCycles": 6, "sourceEA": "Data",            "testFiles": ["OR.l.json.gz"] },
+        { "mask": "0xF1C0", "match": "0x8100", "size": "byte", "direction": "reg-to-ea", "cpu": "M68000", "baseCycles": 8, "sourceEA": "MemoryAlterable", "testFiles": ["OR.b.json.gz"] },
+        { "mask": "0xF1C0", "match": "0x8140", "size": "word", "direction": "reg-to-ea", "cpu": "M68000", "baseCycles": 8, "sourceEA": "MemoryAlterable", "testFiles": ["OR.w.json.gz"] },
+        { "mask": "0xF1C0", "match": "0x8180", "size": "long", "direction": "reg-to-ea", "cpu": "M68000", "baseCycles": 12, "sourceEA": "MemoryAlterable", "testFiles": ["OR.l.json.gz"] }
+      ]
+    },
+    "ORI": {
+      "handler": "OpORI",
+      "sourceFile": "Instructions/Instructions.OpOR.cs",
+      "description": "OR Immediate. Immediate OR destination -> destination.",
+      "flags": "X=-, N=*, Z=*, V=0, C=0",
+      "variants": [
+        { "mask": "0xFFC0", "match": "0x0000", "size": "byte", "cpu": "M68000", "baseCycles": 8,  "sourceEA": "DataAlterable", "testFiles": ["ORI.b.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x0040", "size": "word", "cpu": "M68000", "baseCycles": 8,  "sourceEA": "DataAlterable", "testFiles": ["ORI.w.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x0080", "size": "long", "cpu": "M68000", "baseCycles": 16, "sourceEA": "DataAlterable", "testFiles": ["ORI.l.json.gz"] }
+      ]
+    },
+    "ORI_CCR": {
+      "handler": "OpORI_CCR",
+      "sourceFile": "Instructions/Instructions.OpOR.cs",
+      "description": "OR Immediate to CCR. CCR OR #imm -> CCR. Not privileged.",
+      "flags": "X=*, N=*, Z=*, V=*, C=* (from CCR)",
+      "variants": [
+        { "mask": "0xFFFF", "match": "0x003C", "size": "byte", "cpu": "M68000", "baseCycles": 20, "sourceEA": null, "testFiles": ["ORItoCCR.json.gz"] }
+      ]
+    },
+    "ORI_SR": {
+      "handler": "OpORI_SR",
+      "sourceFile": "Instructions/Instructions.OpOR.cs",
+      "description": "OR Immediate to SR. SR OR #imm -> SR. Privileged.",
+      "flags": "X=*, N=*, Z=*, V=*, C=* (from SR)",
+      "variants": [
+        { "mask": "0xFFFF", "match": "0x007C", "size": "word", "cpu": "M68000", "baseCycles": 20, "sourceEA": null, "testFiles": ["ORItoSR.json.gz"] }
+      ]
+    },
+    "EOR": {
+      "handler": "OpEOR",
+      "sourceFile": "Instructions/Instructions.OpEOR.cs",
+      "description": "Exclusive OR. Dn EOR destination -> destination. Always register-to-EA direction.",
+      "flags": "X=-, N=*, Z=*, V=0, C=0",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0xB100", "size": "byte", "cpu": "M68000", "baseCycles": 4, "sourceEA": "DataAlterable", "testFiles": ["EOR.b.json.gz"] },
+        { "mask": "0xF1C0", "match": "0xB140", "size": "word", "cpu": "M68000", "baseCycles": 4, "sourceEA": "DataAlterable", "testFiles": ["EOR.w.json.gz"] },
+        { "mask": "0xF1C0", "match": "0xB180", "size": "long", "cpu": "M68000", "baseCycles": 8, "sourceEA": "DataAlterable", "testFiles": ["EOR.l.json.gz"] }
+      ]
+    },
+    "EORI": {
+      "handler": "OpEORI",
+      "sourceFile": "Instructions/Instructions.OpEOR.cs",
+      "description": "Exclusive OR Immediate. Immediate EOR destination -> destination.",
+      "flags": "X=-, N=*, Z=*, V=0, C=0",
+      "variants": [
+        { "mask": "0xFFC0", "match": "0x0A00", "size": "byte", "cpu": "M68000", "baseCycles": 8,  "sourceEA": "DataAlterable", "testFiles": ["EORI.b.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x0A40", "size": "word", "cpu": "M68000", "baseCycles": 8,  "sourceEA": "DataAlterable", "testFiles": ["EORI.w.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x0A80", "size": "long", "cpu": "M68000", "baseCycles": 16, "sourceEA": "DataAlterable", "testFiles": ["EORI.l.json.gz"] }
+      ]
+    },
+    "EORI_CCR": {
+      "handler": "OpEORI_CCR",
+      "sourceFile": "Instructions/Instructions.OpEOR.cs",
+      "description": "Exclusive OR Immediate to CCR. CCR EOR #imm -> CCR. Not privileged.",
+      "flags": "X=*, N=*, Z=*, V=*, C=* (from CCR)",
+      "variants": [
+        { "mask": "0xFFFF", "match": "0x0A3C", "size": "byte", "cpu": "M68000", "baseCycles": 20, "sourceEA": null, "testFiles": ["EORItoCCR.json.gz"] }
+      ]
+    },
+    "EORI_SR": {
+      "handler": "OpEORI_SR",
+      "sourceFile": "Instructions/Instructions.OpEOR.cs",
+      "description": "Exclusive OR Immediate to SR. SR EOR #imm -> SR. Privileged.",
+      "flags": "X=*, N=*, Z=*, V=*, C=* (from SR)",
+      "variants": [
+        { "mask": "0xFFFF", "match": "0x0A7C", "size": "word", "cpu": "M68000", "baseCycles": 20, "sourceEA": null, "testFiles": ["EORItoSR.json.gz"] }
+      ]
+    },
+    "NOT": {
+      "handler": "OpNOT",
+      "sourceFile": "Instructions/Instructions.OpNOT.cs",
+      "description": "Logical Complement. ~destination -> destination.",
+      "flags": "X=-, N=*, Z=*, V=0, C=0",
+      "variants": [
+        { "mask": "0xFFC0", "match": "0x4600", "size": "byte", "cpu": "M68000", "baseCycles": 4, "sourceEA": "DataAlterable", "testFiles": ["NOT.b.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x4640", "size": "word", "cpu": "M68000", "baseCycles": 4, "sourceEA": "DataAlterable", "testFiles": ["NOT.w.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x4680", "size": "long", "cpu": "M68000", "baseCycles": 6, "sourceEA": "DataAlterable", "testFiles": ["NOT.l.json.gz"] }
+      ]
+    },
+    "TST": {
+      "handler": "OpTST",
+      "sourceFile": "Instructions/Instructions.OpTST.cs",
+      "description": "Test an Operand. Compare against zero: sets N and Z, clears V and C. X unchanged. Read-only.",
+      "flags": "X=-, N=*, Z=*, V=0, C=0",
+      "variants": [
+        { "mask": "0xFFC0", "match": "0x4A00", "size": "byte", "cpu": "M68000", "baseCycles": 4, "sourceEA": "DataAlterable", "testFiles": ["TST.b.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x4A40", "size": "word", "cpu": "M68000", "baseCycles": 4, "sourceEA": "DataAlterable", "testFiles": ["TST.w.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x4A80", "size": "long", "cpu": "M68000", "baseCycles": 4, "sourceEA": "DataAlterable", "testFiles": ["TST.l.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "DataAlterable only: no An, no PC-relative, no immediate.",
+        "M68020": "On 68020+, An allowed for word/long, plus PC-relative and immediate modes."
+      }
+    },
+    "Scc": {
+      "handler": "OpScc",
+      "sourceFile": "Instructions/Instructions.OpScc.cs",
+      "description": "Set According to Condition. If condition true, byte = 0xFF; else byte = 0x00. No flags affected.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xF0C0", "match": "0x50C0", "size": "byte", "cpu": "M68000", "baseCycles": 4, "sourceEA": "DataAlterable", "testFiles": ["Scc.json.gz"], "note": "cccc in bits 11:8. Dn: true=6cy, false=4cy. Memory: 8cy + EA" }
+      ],
+      "cpuNotes": {
+        "M68000": "DBcc (mode=001) has higher mask specificity and takes priority over Scc for An register encodings."
+      }
+    },
+    "DBcc": {
+      "handler": "OpDBcc",
+      "sourceFile": "Instructions/Instructions.OpDBcc.cs",
+      "description": "Test Condition, Decrement, and Branch. If condition true: skip displacement. If false: Dn.W-1; if Dn.W != -1 branch, else fall through.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xF0F8", "match": "0x50C8", "size": "word", "cpu": "M68000", "baseCycles": 12, "sourceEA": null, "testFiles": ["DBcc.json.gz"], "note": "cccc in bits 11:8. Cond true=12cy, false+branch=10cy, false+expired=14cy" }
+      ],
+      "cpuNotes": {
+        "M68000": "Only lower 16 bits of Dn are decremented. Upper 16 bits unchanged. Displacement is 16-bit signed, relative to extension word address."
+      }
+    },
+    "BTST": {
+      "handler": "OpBTST",
+      "sourceFile": "Instructions/Instructions.OpBIT.cs",
+      "description": "Test a Bit. Tests specified bit and sets Z accordingly. Destination NOT modified.",
+      "flags": "X=-, N=-, Z=*, V=-, C=-",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0x0100", "size": "byte/long", "direction": "dynamic (Dn)", "cpu": "M68000", "baseCycles": 4, "sourceEA": "Data", "testFiles": ["BTST.json.gz"], "note": "Dn=6cy, memory=4cy+EA" },
+        { "mask": "0xFFC0", "match": "0x0800", "size": "byte/long", "direction": "static (#imm)", "cpu": "M68000", "baseCycles": 8, "sourceEA": "Data minus Immediate", "testFiles": ["BTST.json.gz"], "note": "Dn=10cy, memory=8cy+EA" }
+      ],
+      "cpuNotes": {
+        "M68000": "Dn target: bit modulo 32, long operation. Memory target: bit modulo 8, byte operation. Dynamic form allows #imm EA (test bit of immediate value). Static form does not."
+      }
+    },
+    "BCHG": {
+      "handler": "OpBCHG",
+      "sourceFile": "Instructions/Instructions.OpBIT.cs",
+      "description": "Test a Bit and Change (Toggle). Tests specified bit (sets Z), then inverts the bit.",
+      "flags": "X=-, N=-, Z=*, V=-, C=-",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0x0140", "size": "byte/long", "direction": "dynamic (Dn)", "cpu": "M68000", "baseCycles": 8, "sourceEA": "DataAlterable", "testFiles": ["BCHG.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x0840", "size": "byte/long", "direction": "static (#imm)", "cpu": "M68000", "baseCycles": 12, "sourceEA": "DataAlterable", "testFiles": ["BCHG.json.gz"] }
+      ]
+    },
+    "BCLR": {
+      "handler": "OpBCLR",
+      "sourceFile": "Instructions/Instructions.OpBIT.cs",
+      "description": "Test a Bit and Clear. Tests specified bit (sets Z), then clears the bit to 0.",
+      "flags": "X=-, N=-, Z=*, V=-, C=-",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0x0180", "size": "byte/long", "direction": "dynamic (Dn)", "cpu": "M68000", "baseCycles": 8, "sourceEA": "DataAlterable", "testFiles": ["BCLR.json.gz"], "note": "Dn=10cy, memory=8cy+EA" },
+        { "mask": "0xFFC0", "match": "0x0880", "size": "byte/long", "direction": "static (#imm)", "cpu": "M68000", "baseCycles": 12, "sourceEA": "DataAlterable", "testFiles": ["BCLR.json.gz"], "note": "Dn=14cy, memory=12cy+EA" }
+      ]
+    },
+    "BSET": {
+      "handler": "OpBSET",
+      "sourceFile": "Instructions/Instructions.OpBIT.cs",
+      "description": "Test a Bit and Set. Tests specified bit (sets Z), then sets the bit to 1.",
+      "flags": "X=-, N=-, Z=*, V=-, C=-",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0x01C0", "size": "byte/long", "direction": "dynamic (Dn)", "cpu": "M68000", "baseCycles": 8, "sourceEA": "DataAlterable", "testFiles": ["BSET.json.gz"] },
+        { "mask": "0xFFC0", "match": "0x08C0", "size": "byte/long", "direction": "static (#imm)", "cpu": "M68000", "baseCycles": 12, "sourceEA": "DataAlterable", "testFiles": ["BSET.json.gz"] }
+      ]
+    },
+    "ASL": {
+      "handler": "OpASL_*",
+      "sourceFile": "(generated from Templates/ASL.template.cs)",
+      "description": "Arithmetic Shift Left. Shifts operand left, MSB into X/C, zeroes into LSB. V set if MSB changes during shift.",
+      "flags": "X=*, N=*, Z=*, V=*, C=*",
+      "variants": [
+        { "mask": "0xF1F8", "match": "0xE100", "size": "byte", "direction": "imm-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ASL.b.json.gz"], "note": "Count 1-8, Dn only" },
+        { "mask": "0xF1F8", "match": "0xE140", "size": "word", "direction": "imm-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ASL.w.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE180", "size": "long", "direction": "imm-count", "cpu": "M68000", "baseCycles": 8, "sourceEA": null, "testFiles": ["ASL.l.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE120", "size": "byte", "direction": "reg-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ASL.b.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE160", "size": "word", "direction": "reg-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ASL.w.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE1A0", "size": "long", "direction": "reg-count", "cpu": "M68000", "baseCycles": 8, "sourceEA": null, "testFiles": ["ASL.l.json.gz"] },
+        { "mask": "0xFFC0", "match": "0xE1C0", "size": "word", "direction": "memory (shift by 1)", "cpu": "M68000", "baseCycles": 8, "sourceEA": "MemoryAlterable", "testFiles": ["ASL.w.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "Register: base + 2*count cycles. Memory: always word, shift by 1. V flag tracks MSB changes during entire shift."
+      }
+    },
+    "ASR": {
+      "handler": "OpASR_*",
+      "sourceFile": "(generated from Templates/ASR.template.cs)",
+      "description": "Arithmetic Shift Right. Shifts operand right, MSB replicated (sign-extend), LSB into X/C.",
+      "flags": "X=*, N=*, Z=*, V=0, C=*",
+      "variants": [
+        { "mask": "0xF1F8", "match": "0xE000", "size": "byte", "direction": "imm-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ASR.b.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE040", "size": "word", "direction": "imm-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ASR.w.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE080", "size": "long", "direction": "imm-count", "cpu": "M68000", "baseCycles": 8, "sourceEA": null, "testFiles": ["ASR.l.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE020", "size": "byte", "direction": "reg-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ASR.b.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE060", "size": "word", "direction": "reg-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ASR.w.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE0A0", "size": "long", "direction": "reg-count", "cpu": "M68000", "baseCycles": 8, "sourceEA": null, "testFiles": ["ASR.l.json.gz"] },
+        { "mask": "0xFFC0", "match": "0xE0C0", "size": "word", "direction": "memory (shift by 1)", "cpu": "M68000", "baseCycles": 8, "sourceEA": "MemoryAlterable", "testFiles": ["ASR.w.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "Sign-extending shift. V is always 0. Register: base + 2*count cycles."
+      }
+    },
+    "LSL": {
+      "handler": "OpLSL_*",
+      "sourceFile": "(generated from Templates/LSL.template.cs)",
+      "description": "Logical Shift Left. Shifts operand left, zeroes into LSB, MSB into X/C. V always 0.",
+      "flags": "X=*, N=*, Z=*, V=0, C=*",
+      "variants": [
+        { "mask": "0xF1F8", "match": "0xE108", "size": "byte", "direction": "imm-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["LSL.b.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE148", "size": "word", "direction": "imm-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["LSL.w.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE188", "size": "long", "direction": "imm-count", "cpu": "M68000", "baseCycles": 8, "sourceEA": null, "testFiles": ["LSL.l.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE128", "size": "byte", "direction": "reg-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["LSL.b.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE168", "size": "word", "direction": "reg-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["LSL.w.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE1A8", "size": "long", "direction": "reg-count", "cpu": "M68000", "baseCycles": 8, "sourceEA": null, "testFiles": ["LSL.l.json.gz"] },
+        { "mask": "0xFFC0", "match": "0xE3C0", "size": "word", "direction": "memory (shift by 1)", "cpu": "M68000", "baseCycles": 8, "sourceEA": "MemoryAlterable", "testFiles": ["LSL.w.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "Identical to ASL except V is always 0. Register: base + 2*count cycles."
+      }
+    },
+    "LSR": {
+      "handler": "OpLSR_*",
+      "sourceFile": "(generated from Templates/LSR.template.cs)",
+      "description": "Logical Shift Right. Shifts operand right, zeroes into MSB, LSB into X/C. V always 0.",
+      "flags": "X=*, N=*, Z=*, V=0, C=*",
+      "variants": [
+        { "mask": "0xF1F8", "match": "0xE008", "size": "byte", "direction": "imm-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["LSR.b.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE048", "size": "word", "direction": "imm-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["LSR.w.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE088", "size": "long", "direction": "imm-count", "cpu": "M68000", "baseCycles": 8, "sourceEA": null, "testFiles": ["LSR.l.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE028", "size": "byte", "direction": "reg-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["LSR.b.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE068", "size": "word", "direction": "reg-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["LSR.w.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE0A8", "size": "long", "direction": "reg-count", "cpu": "M68000", "baseCycles": 8, "sourceEA": null, "testFiles": ["LSR.l.json.gz"] },
+        { "mask": "0xFFC0", "match": "0xE2C0", "size": "word", "direction": "memory (shift by 1)", "cpu": "M68000", "baseCycles": 8, "sourceEA": "MemoryAlterable", "testFiles": ["LSR.w.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "N is always 0 for non-zero shift (zeroes shifted into MSB). Register: base + 2*count cycles."
+      }
+    },
+    "ROL": {
+      "handler": "OpROL_*",
+      "sourceFile": "(generated from Templates/ROL.template.cs)",
+      "description": "Rotate Left. Rotates operand left, MSB wraps to LSB and into C. X is not affected.",
+      "flags": "X=-, N=*, Z=*, V=0, C=*",
+      "variants": [
+        { "mask": "0xF1F8", "match": "0xE118", "size": "byte", "direction": "imm-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ROL.b.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE158", "size": "word", "direction": "imm-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ROL.w.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE198", "size": "long", "direction": "imm-count", "cpu": "M68000", "baseCycles": 8, "sourceEA": null, "testFiles": ["ROL.l.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE138", "size": "byte", "direction": "reg-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ROL.b.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE178", "size": "word", "direction": "reg-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ROL.w.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE1B8", "size": "long", "direction": "reg-count", "cpu": "M68000", "baseCycles": 8, "sourceEA": null, "testFiles": ["ROL.l.json.gz"] },
+        { "mask": "0xFFC0", "match": "0xE7C0", "size": "word", "direction": "memory (rotate by 1)", "cpu": "M68000", "baseCycles": 8, "sourceEA": "MemoryAlterable", "testFiles": ["ROL.w.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "X is never modified. C = last bit rotated out. Zero-count (reg): C=0."
+      }
+    },
+    "ROR": {
+      "handler": "OpROR_*",
+      "sourceFile": "(generated from Templates/ROR.template.cs)",
+      "description": "Rotate Right. Rotates operand right, LSB wraps to MSB and into C. X is not affected.",
+      "flags": "X=-, N=*, Z=*, V=0, C=*",
+      "variants": [
+        { "mask": "0xF1F8", "match": "0xE018", "size": "byte", "direction": "imm-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ROR.b.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE058", "size": "word", "direction": "imm-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ROR.w.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE098", "size": "long", "direction": "imm-count", "cpu": "M68000", "baseCycles": 8, "sourceEA": null, "testFiles": ["ROR.l.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE038", "size": "byte", "direction": "reg-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ROR.b.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE078", "size": "word", "direction": "reg-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ROR.w.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE0B8", "size": "long", "direction": "reg-count", "cpu": "M68000", "baseCycles": 8, "sourceEA": null, "testFiles": ["ROR.l.json.gz"] },
+        { "mask": "0xFFC0", "match": "0xE6C0", "size": "word", "direction": "memory (rotate by 1)", "cpu": "M68000", "baseCycles": 8, "sourceEA": "MemoryAlterable", "testFiles": ["ROR.w.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "X is never modified. C = last bit rotated out. Zero-count (reg): C=0."
+      }
+    },
+    "ROXL": {
+      "handler": "OpROXL_*",
+      "sourceFile": "(generated from Templates/ROXL.template.cs)",
+      "description": "Rotate Left Through Extend. Rotates operand left through X flag (width = size+1: 9/17/33 bits). MSB into X/C, old X into LSB.",
+      "flags": "X=*, N=*, Z=*, V=0, C=*",
+      "variants": [
+        { "mask": "0xF1F8", "match": "0xE110", "size": "byte", "direction": "imm-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ROXL.b.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE150", "size": "word", "direction": "imm-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ROXL.w.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE190", "size": "long", "direction": "imm-count", "cpu": "M68000", "baseCycles": 8, "sourceEA": null, "testFiles": ["ROXL.l.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE130", "size": "byte", "direction": "reg-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ROXL.b.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE170", "size": "word", "direction": "reg-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ROXL.w.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE1B0", "size": "long", "direction": "reg-count", "cpu": "M68000", "baseCycles": 8, "sourceEA": null, "testFiles": ["ROXL.l.json.gz"] },
+        { "mask": "0xFFC0", "match": "0xE5C0", "size": "word", "direction": "memory (rotate by 1)", "cpu": "M68000", "baseCycles": 8, "sourceEA": "MemoryAlterable", "testFiles": ["ROXL.w.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "Rotation width is size+1 (includes X). Zero-count (reg): C=X (unchanged value). Register: base + 2*count cycles."
+      }
+    },
+    "ROXR": {
+      "handler": "OpROXR_*",
+      "sourceFile": "(generated from Templates/ROXR.template.cs)",
+      "description": "Rotate Right Through Extend. Rotates operand right through X flag (width = size+1: 9/17/33 bits). LSB into X/C, old X into MSB.",
+      "flags": "X=*, N=*, Z=*, V=0, C=*",
+      "variants": [
+        { "mask": "0xF1F8", "match": "0xE010", "size": "byte", "direction": "imm-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ROXR.b.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE050", "size": "word", "direction": "imm-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ROXR.w.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE090", "size": "long", "direction": "imm-count", "cpu": "M68000", "baseCycles": 8, "sourceEA": null, "testFiles": ["ROXR.l.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE030", "size": "byte", "direction": "reg-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ROXR.b.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE070", "size": "word", "direction": "reg-count", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ROXR.w.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xE0B0", "size": "long", "direction": "reg-count", "cpu": "M68000", "baseCycles": 8, "sourceEA": null, "testFiles": ["ROXR.l.json.gz"] },
+        { "mask": "0xFFC0", "match": "0xE4C0", "size": "word", "direction": "memory (rotate by 1)", "cpu": "M68000", "baseCycles": 8, "sourceEA": "MemoryAlterable", "testFiles": ["ROXR.w.json.gz"] }
+      ],
+      "cpuNotes": {
+        "M68000": "Rotation width is size+1 (includes X). Zero-count (reg): C=X (unchanged value). Register: base + 2*count cycles."
+      }
+    },
+    "ABCD": {
+      "handler": "OpABCD",
+      "sourceFile": "(generated from Templates/ABCD.template.cs)",
+      "description": "Add Decimal with Extend. BCD addition with X flag. Register or pre-decrement memory mode.",
+      "flags": "X=*, N=U, Z=|, V=U, C=*",
+      "variants": [
+        { "mask": "0xF1F8", "match": "0xC100", "size": "byte", "direction": "register", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["ABCD.json.gz"] },
+        { "mask": "0xF1F8", "match": "0xC108", "size": "byte", "direction": "memory (pre-dec)", "cpu": "M68000", "baseCycles": 18, "sourceEA": null, "testFiles": ["ABCD.json.gz"] }
+      ]
+    },
+    "SBCD": {
+      "handler": "OpSBCD",
+      "sourceFile": "(generated from Templates/SBCD.template.cs)",
+      "description": "Subtract Decimal with Extend. BCD subtraction with X flag. Register or pre-decrement memory mode.",
+      "flags": "X=*, N=U, Z=|, V=U, C=*",
+      "variants": [
+        { "mask": "0xF1F8", "match": "0x8100", "size": "byte", "direction": "register", "cpu": "M68000", "baseCycles": 6, "sourceEA": null, "testFiles": ["SBCD.json.gz"] },
+        { "mask": "0xF1F8", "match": "0x8108", "size": "byte", "direction": "memory (pre-dec)", "cpu": "M68000", "baseCycles": 18, "sourceEA": null, "testFiles": ["SBCD.json.gz"] }
+      ]
+    },
+    "NBCD": {
+      "handler": "OpNBCD",
+      "sourceFile": "(generated from Templates/NBCD.template.cs)",
+      "description": "Negate Decimal with Extend. 0 - dst - X (BCD). DataAlterable EA.",
+      "flags": "X=*, N=U, Z=|, V=U, C=*",
+      "variants": [
+        { "mask": "0xFFC0", "match": "0x4800", "size": "byte", "cpu": "M68000", "baseCycles": 6, "sourceEA": "DataAlterable", "testFiles": ["NBCD.json.gz"] }
+      ]
+    },
+    "CHK": {
+      "handler": "OpCHK",
+      "sourceFile": "(generated from Templates/CHK.template.cs)",
+      "description": "Check Register Against Bounds. If Dn < 0 or Dn > bound, CHK trap.",
+      "flags": "X=-, N=*, Z=U, V=U, C=U",
+      "variants": [
+        { "mask": "0xF1C0", "match": "0x4180", "size": "word", "cpu": "M68000", "baseCycles": 10, "sourceEA": "Data", "testFiles": ["CHK.json.gz"] }
+      ]
+    },
+    "TAS": {
+      "handler": "OpTAS",
+      "sourceFile": "(generated from Templates/TAS.template.cs)",
+      "description": "Test and Set an Operand. Test byte, then set bit 7. Indivisible read-modify-write for memory.",
+      "flags": "X=-, N=*, Z=*, V=0, C=0",
+      "variants": [
+        { "mask": "0xFFC0", "match": "0x4AC0", "size": "byte", "cpu": "M68000", "baseCycles": 4, "sourceEA": "DataAlterable", "testFiles": ["TAS.json.gz"] }
+      ]
+    },
+    "RESET": {
+      "handler": "OpRESET",
+      "sourceFile": "(generated from Templates/RESET.template.cs)",
+      "description": "Reset External Devices. Privileged. Asserts RESET line on bus.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xFFFF", "match": "0x4E70", "size": "n/a", "cpu": "M68000", "baseCycles": 132, "sourceEA": null, "testFiles": ["RESET.json.gz"] }
+      ]
+    },
+    "MOVEC": {
+      "handler": "OpMOVEC",
+      "sourceFile": "(generated from Templates/MOVEC.template.cs)",
+      "description": "Move Control Register. Privileged. Transfers between control registers (SFC/DFC/VBR/USP/CACR/CAAR/MSP/ISP) and general registers.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xFFFE", "match": "0x4E7A", "size": "long", "cpu": "M68010", "baseCycles": 12, "sourceEA": null, "testFiles": [], "note": "68010+ only. Direction: bit0=0 Rc->Rn, bit0=1 Rn->Rc. Cycle timing varies by direction and CPU level." }
+      ]
+    },
+    "MOVES": {
+      "handler": "OpMOVES",
+      "sourceFile": "(generated from Templates/MOVES.template.cs)",
+      "description": "Move Address Space. Privileged. Memory access using SFC (reads) or DFC (writes) as function code on bus.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xFFC0", "match": "0x0E00", "size": "byte", "cpu": "M68010", "baseCycles": 4, "sourceEA": "MemoryAlterable", "testFiles": [], "note": "68010+ only. Sets CpuState.FunctionCode during bus access." },
+        { "mask": "0xFFC0", "match": "0x0E40", "size": "word", "cpu": "M68010", "baseCycles": 4, "sourceEA": "MemoryAlterable", "testFiles": [] },
+        { "mask": "0xFFC0", "match": "0x0E80", "size": "long", "cpu": "M68010", "baseCycles": 4, "sourceEA": "MemoryAlterable", "testFiles": [] }
+      ]
+    },
+    "RTD": {
+      "handler": "OpRTD",
+      "sourceFile": "(generated from Templates/RTD.template.cs)",
+      "description": "Return and Deallocate. Pops PC from stack, adds sign-extended displacement to SP.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xFFFF", "match": "0x4E74", "size": "n/a", "cpu": "M68010", "baseCycles": 16, "sourceEA": null, "testFiles": [], "note": "68010+ only. Counterpart to LINK." }
+      ]
+    },
+    "BKPT": {
+      "handler": "OpBKPT",
+      "sourceFile": "(generated from Templates/BKPT.template.cs)",
+      "description": "Breakpoint. On 68010 always generates illegal instruction. On 68020+ initiates breakpoint acknowledge bus cycle.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xFFF8", "match": "0x4848", "size": "n/a", "cpu": "M68010", "baseCycles": 4, "sourceEA": null, "testFiles": [], "note": "68010+ only. Current impl always throws IllegalInstruction." }
+      ]
+    },
+    "PACK": {
+      "handler": "OpPACK_Reg/OpPACK_Mem",
+      "sourceFile": "(generated from Templates/PACK.template.cs)",
+      "description": "Pack BCD. Two unpacked BCD digits + adjustment -> one packed BCD byte.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xF1F8", "match": "0x8140", "size": "n/a", "cpu": "M68020", "baseCycles": 6, "sourceEA": null, "testFiles": [], "note": "Register-to-register: Dy+adj -> packed -> Dx" },
+        { "mask": "0xF1F8", "match": "0x8148", "size": "n/a", "cpu": "M68020", "baseCycles": 13, "sourceEA": null, "testFiles": [], "note": "Memory-to-memory: -(Ay)+adj -> packed -> -(Ax)" }
+      ]
+    },
+    "UNPK": {
+      "handler": "OpUNPK_Reg/OpUNPK_Mem",
+      "sourceFile": "(generated from Templates/PACK.template.cs)",
+      "description": "Unpack BCD. One packed BCD byte -> two unpacked digits + adjustment.",
+      "flags": "X=-, N=-, Z=-, V=-, C=-",
+      "variants": [
+        { "mask": "0xF1F8", "match": "0x8180", "size": "n/a", "cpu": "M68020", "baseCycles": 8, "sourceEA": null, "testFiles": [], "note": "Register-to-register: Dy+adj -> unpacked -> Dx" },
+        { "mask": "0xF1F8", "match": "0x8188", "size": "n/a", "cpu": "M68020", "baseCycles": 13, "sourceEA": null, "testFiles": [], "note": "Memory-to-memory: -(Ay)+adj -> unpacked -> -(Ax)" }
+      ]
+    }
+  }
+}

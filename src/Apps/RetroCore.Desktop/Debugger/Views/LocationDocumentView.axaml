@@ -1,0 +1,35 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:RetroCore.Desktop.Debugger.ViewModels"
+             xmlns:m="clr-namespace:RetroCore.Desktop.Debugger.Models"
+             x:Class="RetroCore.Desktop.Debugger.Views.LocationDocumentView"
+             x:DataType="vm:LocationDocumentViewModel">
+
+    <DockPanel LastChildFill="True" Background="{DynamicResource WindowBackgroundBrush}">
+        <Border DockPanel.Dock="Top" Padding="10,8" Background="{DynamicResource SectionBackgroundBrush}">
+            <TextBlock Text="{Binding Dap.Location}" FontFamily="Consolas,Menlo,monospace" Foreground="{DynamicResource Debug.CurrentLineBrush}" />
+        </Border>
+        <TextBlock DockPanel.Dock="Top" Text="Call location trail" Foreground="{DynamicResource SecondaryTextBrush}" Margin="10,8,0,2" />
+        <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding Dap.StackFrames}" Margin="10,0">
+                <!-- Only the rows in view get a container. Lists here can be long (67,876 stack
+                     frames once hung the window), and a plain StackPanel builds every row. -->
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="m:StackFrameItem">
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2">
+                            <TextBlock Text="{Binding Index}" Foreground="{DynamicResource SecondaryTextBrush}" FontFamily="Consolas,Menlo,monospace" />
+                            <TextBlock Text="{Binding Address}" Foreground="{DynamicResource Debug.SymbolBrush}" FontFamily="Consolas,Menlo,monospace" />
+                            <TextBlock Text="{Binding Function}" Foreground="{DynamicResource PrimaryTextBrush}" FontFamily="Consolas,Menlo,monospace" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+
+</UserControl>

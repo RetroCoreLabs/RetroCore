@@ -1,0 +1,210 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:svc="clr-namespace:RetroCore.Desktop.Debugger.Services">
+
+    <!--
+         The suite's shared FluentXxxBrush palette, one dictionary per theme.
+
+         These are the SAME nineteen colours RetroCommander, RetroServe and RetroTerm publish,
+         under the same key names, generated from RetroCommander's catalogue rather than retyped.
+         Publishing them is what lets this app include the shared Styles/FluentTheme.axaml
+         unchanged and get the identical control vocabulary - panels, buttons, text boxes, combo
+         boxes, data grids, status bars, banners - instead of a second set of styles that drifts.
+
+         Dark and Light take plain string keys because they are built-in variants. The other six
+         are custom ThemeVariants and MUST be keyed with x:Static; a string key there is silently
+         ignored and the theme renders with no brushes at all.
+
+         The debugger's own Debug.* semantic brushes live next door in DebugSemanticBrushes.axaml
+         and are unaffected.
+    -->
+
+    <ResourceDictionary.ThemeDictionaries>
+
+        <!-- Dark -->
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="FluentBackgroundPrimaryBrush" Color="#1E1E1E" />
+            <SolidColorBrush x:Key="FluentBackgroundSecondaryBrush" Color="#252526" />
+            <SolidColorBrush x:Key="FluentSurfaceAltBrush" Color="#2D2D30" />
+            <SolidColorBrush x:Key="FluentBorderLightBrush" Color="#3F3F46" />
+            <SolidColorBrush x:Key="FluentBorderDarkBrush" Color="#555555" />
+            <SolidColorBrush x:Key="FluentAccentBlueBrush" Color="#0A84FF" />
+            <SolidColorBrush x:Key="FluentTextPrimaryBrush" Color="#E8E8E8" />
+            <SolidColorBrush x:Key="FluentTextSecondaryBrush" Color="#A0A0A0" />
+            <SolidColorBrush x:Key="FluentSelectionHighlightBrush" Color="#094771" />
+            <SolidColorBrush x:Key="FluentHoverHighlightBrush" Color="#2A2D2E" />
+            <SolidColorBrush x:Key="FluentSidebarBackgroundBrush" Color="#252526" />
+            <SolidColorBrush x:Key="FluentSidebarSeparatorBrush" Color="#3F3F46" />
+            <SolidColorBrush x:Key="FluentWarningBackgroundBrush" Color="#3A3320" />
+            <SolidColorBrush x:Key="FluentWarningBorderBrush" Color="#D7B600" />
+            <SolidColorBrush x:Key="FluentSuccessBackgroundBrush" Color="#1E3320" />
+            <SolidColorBrush x:Key="FluentSuccessBorderBrush" Color="#4EC94E" />
+            <SolidColorBrush x:Key="FluentErrorBackgroundBrush" Color="#3A1D1D" />
+            <SolidColorBrush x:Key="FluentErrorBorderBrush" Color="#C44C4C" />
+            <SolidColorBrush x:Key="FluentErrorTextBrush" Color="#FF99A4" />
+        </ResourceDictionary>
+
+        <!-- Light -->
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="FluentBackgroundPrimaryBrush" Color="#F3F3F3" />
+            <SolidColorBrush x:Key="FluentBackgroundSecondaryBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="FluentSurfaceAltBrush" Color="#F8F8F8" />
+            <SolidColorBrush x:Key="FluentBorderLightBrush" Color="#D0D0D0" />
+            <SolidColorBrush x:Key="FluentBorderDarkBrush" Color="#3C3C3C" />
+            <SolidColorBrush x:Key="FluentAccentBlueBrush" Color="#0078D7" />
+            <SolidColorBrush x:Key="FluentTextPrimaryBrush" Color="#202020" />
+            <SolidColorBrush x:Key="FluentTextSecondaryBrush" Color="#666666" />
+            <SolidColorBrush x:Key="FluentSelectionHighlightBrush" Color="#CDE8FF" />
+            <SolidColorBrush x:Key="FluentHoverHighlightBrush" Color="#EAF6FF" />
+            <SolidColorBrush x:Key="FluentSidebarBackgroundBrush" Color="#F0F0F0" />
+            <SolidColorBrush x:Key="FluentSidebarSeparatorBrush" Color="#E0E0E0" />
+            <SolidColorBrush x:Key="FluentWarningBackgroundBrush" Color="#FFF8DC" />
+            <SolidColorBrush x:Key="FluentWarningBorderBrush" Color="#FFD700" />
+            <SolidColorBrush x:Key="FluentSuccessBackgroundBrush" Color="#F0F8F0" />
+            <SolidColorBrush x:Key="FluentSuccessBorderBrush" Color="#90EE90" />
+            <SolidColorBrush x:Key="FluentErrorBackgroundBrush" Color="#FDE7E9" />
+            <SolidColorBrush x:Key="FluentErrorBorderBrush" Color="#E81123" />
+            <SolidColorBrush x:Key="FluentErrorTextBrush" Color="#C42B1C" />
+        </ResourceDictionary>
+
+        <!-- Solarized Dark -->
+        <ResourceDictionary x:Key="{x:Static svc:ThemeService.SolarizedDark}">
+            <SolidColorBrush x:Key="FluentBackgroundPrimaryBrush" Color="#002B36" />
+            <SolidColorBrush x:Key="FluentBackgroundSecondaryBrush" Color="#073642" />
+            <SolidColorBrush x:Key="FluentSurfaceAltBrush" Color="#08404F" />
+            <SolidColorBrush x:Key="FluentBorderLightBrush" Color="#094B5A" />
+            <SolidColorBrush x:Key="FluentBorderDarkBrush" Color="#586E75" />
+            <SolidColorBrush x:Key="FluentAccentBlueBrush" Color="#268BD2" />
+            <SolidColorBrush x:Key="FluentTextPrimaryBrush" Color="#93A1A1" />
+            <SolidColorBrush x:Key="FluentTextSecondaryBrush" Color="#657B83" />
+            <SolidColorBrush x:Key="FluentSelectionHighlightBrush" Color="#0B4F60" />
+            <SolidColorBrush x:Key="FluentHoverHighlightBrush" Color="#0B4A59" />
+            <SolidColorBrush x:Key="FluentSidebarBackgroundBrush" Color="#073642" />
+            <SolidColorBrush x:Key="FluentSidebarSeparatorBrush" Color="#094B5A" />
+            <SolidColorBrush x:Key="FluentWarningBackgroundBrush" Color="#33301A" />
+            <SolidColorBrush x:Key="FluentWarningBorderBrush" Color="#B58900" />
+            <SolidColorBrush x:Key="FluentSuccessBackgroundBrush" Color="#14361F" />
+            <SolidColorBrush x:Key="FluentSuccessBorderBrush" Color="#859900" />
+            <SolidColorBrush x:Key="FluentErrorBackgroundBrush" Color="#3A1F1A" />
+            <SolidColorBrush x:Key="FluentErrorBorderBrush" Color="#DC322F" />
+            <SolidColorBrush x:Key="FluentErrorTextBrush" Color="#E8857F" />
+        </ResourceDictionary>
+
+        <!-- Nord -->
+        <ResourceDictionary x:Key="{x:Static svc:ThemeService.Nord}">
+            <SolidColorBrush x:Key="FluentBackgroundPrimaryBrush" Color="#2E3440" />
+            <SolidColorBrush x:Key="FluentBackgroundSecondaryBrush" Color="#3B4252" />
+            <SolidColorBrush x:Key="FluentSurfaceAltBrush" Color="#434C5E" />
+            <SolidColorBrush x:Key="FluentBorderLightBrush" Color="#4C566A" />
+            <SolidColorBrush x:Key="FluentBorderDarkBrush" Color="#5E6877" />
+            <SolidColorBrush x:Key="FluentAccentBlueBrush" Color="#88C0D0" />
+            <SolidColorBrush x:Key="FluentTextPrimaryBrush" Color="#ECEFF4" />
+            <SolidColorBrush x:Key="FluentTextSecondaryBrush" Color="#9AA4B5" />
+            <SolidColorBrush x:Key="FluentSelectionHighlightBrush" Color="#434C5E" />
+            <SolidColorBrush x:Key="FluentHoverHighlightBrush" Color="#3B4252" />
+            <SolidColorBrush x:Key="FluentSidebarBackgroundBrush" Color="#3B4252" />
+            <SolidColorBrush x:Key="FluentSidebarSeparatorBrush" Color="#4C566A" />
+            <SolidColorBrush x:Key="FluentWarningBackgroundBrush" Color="#4A3F2A" />
+            <SolidColorBrush x:Key="FluentWarningBorderBrush" Color="#EBCB8B" />
+            <SolidColorBrush x:Key="FluentSuccessBackgroundBrush" Color="#34402C" />
+            <SolidColorBrush x:Key="FluentSuccessBorderBrush" Color="#A3BE8C" />
+            <SolidColorBrush x:Key="FluentErrorBackgroundBrush" Color="#43292C" />
+            <SolidColorBrush x:Key="FluentErrorBorderBrush" Color="#BF616A" />
+            <SolidColorBrush x:Key="FluentErrorTextBrush" Color="#D99CA3" />
+        </ResourceDictionary>
+
+        <!-- Retro Green -->
+        <ResourceDictionary x:Key="{x:Static svc:ThemeService.RetroGreen}">
+            <SolidColorBrush x:Key="FluentBackgroundPrimaryBrush" Color="#001100" />
+            <SolidColorBrush x:Key="FluentBackgroundSecondaryBrush" Color="#002200" />
+            <SolidColorBrush x:Key="FluentSurfaceAltBrush" Color="#001A00" />
+            <SolidColorBrush x:Key="FluentBorderLightBrush" Color="#004400" />
+            <SolidColorBrush x:Key="FluentBorderDarkBrush" Color="#005500" />
+            <SolidColorBrush x:Key="FluentAccentBlueBrush" Color="#00FF00" />
+            <SolidColorBrush x:Key="FluentTextPrimaryBrush" Color="#00FF00" />
+            <SolidColorBrush x:Key="FluentTextSecondaryBrush" Color="#00AA00" />
+            <SolidColorBrush x:Key="FluentSelectionHighlightBrush" Color="#004400" />
+            <SolidColorBrush x:Key="FluentHoverHighlightBrush" Color="#003300" />
+            <SolidColorBrush x:Key="FluentSidebarBackgroundBrush" Color="#002200" />
+            <SolidColorBrush x:Key="FluentSidebarSeparatorBrush" Color="#004400" />
+            <SolidColorBrush x:Key="FluentWarningBackgroundBrush" Color="#1A1A00" />
+            <SolidColorBrush x:Key="FluentWarningBorderBrush" Color="#FFFF00" />
+            <SolidColorBrush x:Key="FluentSuccessBackgroundBrush" Color="#002200" />
+            <SolidColorBrush x:Key="FluentSuccessBorderBrush" Color="#00FF00" />
+            <SolidColorBrush x:Key="FluentErrorBackgroundBrush" Color="#220000" />
+            <SolidColorBrush x:Key="FluentErrorBorderBrush" Color="#FF3300" />
+            <SolidColorBrush x:Key="FluentErrorTextBrush" Color="#FF6644" />
+        </ResourceDictionary>
+
+        <!-- Amber CRT -->
+        <ResourceDictionary x:Key="{x:Static svc:ThemeService.Amber}">
+            <SolidColorBrush x:Key="FluentBackgroundPrimaryBrush" Color="#1A0F00" />
+            <SolidColorBrush x:Key="FluentBackgroundSecondaryBrush" Color="#261800" />
+            <SolidColorBrush x:Key="FluentSurfaceAltBrush" Color="#221400" />
+            <SolidColorBrush x:Key="FluentBorderLightBrush" Color="#553300" />
+            <SolidColorBrush x:Key="FluentBorderDarkBrush" Color="#664400" />
+            <SolidColorBrush x:Key="FluentAccentBlueBrush" Color="#FFB000" />
+            <SolidColorBrush x:Key="FluentTextPrimaryBrush" Color="#FFB000" />
+            <SolidColorBrush x:Key="FluentTextSecondaryBrush" Color="#CC8800" />
+            <SolidColorBrush x:Key="FluentSelectionHighlightBrush" Color="#443300" />
+            <SolidColorBrush x:Key="FluentHoverHighlightBrush" Color="#332200" />
+            <SolidColorBrush x:Key="FluentSidebarBackgroundBrush" Color="#261800" />
+            <SolidColorBrush x:Key="FluentSidebarSeparatorBrush" Color="#553300" />
+            <SolidColorBrush x:Key="FluentWarningBackgroundBrush" Color="#262600" />
+            <SolidColorBrush x:Key="FluentWarningBorderBrush" Color="#FFFF00" />
+            <SolidColorBrush x:Key="FluentSuccessBackgroundBrush" Color="#261800" />
+            <SolidColorBrush x:Key="FluentSuccessBorderBrush" Color="#FFB000" />
+            <SolidColorBrush x:Key="FluentErrorBackgroundBrush" Color="#220000" />
+            <SolidColorBrush x:Key="FluentErrorBorderBrush" Color="#FF3300" />
+            <SolidColorBrush x:Key="FluentErrorTextBrush" Color="#FF6644" />
+        </ResourceDictionary>
+
+        <!-- Synthwave '84 -->
+        <ResourceDictionary x:Key="{x:Static svc:ThemeService.Synthwave}">
+            <SolidColorBrush x:Key="FluentBackgroundPrimaryBrush" Color="#262335" />
+            <SolidColorBrush x:Key="FluentBackgroundSecondaryBrush" Color="#2A2139" />
+            <SolidColorBrush x:Key="FluentSurfaceAltBrush" Color="#241B2F" />
+            <SolidColorBrush x:Key="FluentBorderLightBrush" Color="#463465" />
+            <SolidColorBrush x:Key="FluentBorderDarkBrush" Color="#614D85" />
+            <SolidColorBrush x:Key="FluentAccentBlueBrush" Color="#FF7EDB" />
+            <SolidColorBrush x:Key="FluentTextPrimaryBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="FluentTextSecondaryBrush" Color="#B893CE" />
+            <SolidColorBrush x:Key="FluentSelectionHighlightBrush" Color="#463465" />
+            <SolidColorBrush x:Key="FluentHoverHighlightBrush" Color="#34294F" />
+            <SolidColorBrush x:Key="FluentSidebarBackgroundBrush" Color="#2A2139" />
+            <SolidColorBrush x:Key="FluentSidebarSeparatorBrush" Color="#463465" />
+            <SolidColorBrush x:Key="FluentWarningBackgroundBrush" Color="#332B1F" />
+            <SolidColorBrush x:Key="FluentWarningBorderBrush" Color="#FEDE5D" />
+            <SolidColorBrush x:Key="FluentSuccessBackgroundBrush" Color="#12332A" />
+            <SolidColorBrush x:Key="FluentSuccessBorderBrush" Color="#72F1B8" />
+            <SolidColorBrush x:Key="FluentErrorBackgroundBrush" Color="#351525" />
+            <SolidColorBrush x:Key="FluentErrorBorderBrush" Color="#FE4450" />
+            <SolidColorBrush x:Key="FluentErrorTextBrush" Color="#F97E72" />
+        </ResourceDictionary>
+
+        <!-- High Contrast -->
+        <ResourceDictionary x:Key="{x:Static svc:ThemeService.HighContrast}">
+            <SolidColorBrush x:Key="FluentBackgroundPrimaryBrush" Color="#000000" />
+            <SolidColorBrush x:Key="FluentBackgroundSecondaryBrush" Color="#000000" />
+            <SolidColorBrush x:Key="FluentSurfaceAltBrush" Color="#1A1A1A" />
+            <SolidColorBrush x:Key="FluentBorderLightBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="FluentBorderDarkBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="FluentAccentBlueBrush" Color="#1F6FEB" />
+            <SolidColorBrush x:Key="FluentTextPrimaryBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="FluentTextSecondaryBrush" Color="#E0E0E0" />
+            <SolidColorBrush x:Key="FluentSelectionHighlightBrush" Color="#1F6FEB" />
+            <SolidColorBrush x:Key="FluentHoverHighlightBrush" Color="#333333" />
+            <SolidColorBrush x:Key="FluentSidebarBackgroundBrush" Color="#000000" />
+            <SolidColorBrush x:Key="FluentSidebarSeparatorBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="FluentWarningBackgroundBrush" Color="#000000" />
+            <SolidColorBrush x:Key="FluentWarningBorderBrush" Color="#FFFF00" />
+            <SolidColorBrush x:Key="FluentSuccessBackgroundBrush" Color="#000000" />
+            <SolidColorBrush x:Key="FluentSuccessBorderBrush" Color="#00FF00" />
+            <SolidColorBrush x:Key="FluentErrorBackgroundBrush" Color="#000000" />
+            <SolidColorBrush x:Key="FluentErrorBorderBrush" Color="#FF0000" />
+            <SolidColorBrush x:Key="FluentErrorTextBrush" Color="#FF6666" />
+        </ResourceDictionary>
+
+    </ResourceDictionary.ThemeDictionaries>
+
+</ResourceDictionary>

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Chips.GeneralInstruments</PackageId>
+    <RootNamespace>RetroCore.Chips.GeneralInstruments</RootNamespace>
+    <Description>General Instrument chip family (AY-3-8910 lineage). Currently ships AY-3-8910 / AY-3-8912 / AY-3-8913 programmable sound generator — 3 square-wave tone channels, noise generator, envelope generator with 16 shapes, 0 / 1 / 2 parallel I/O ports depending on variant. Used by Amstrad CPC, MSX, ZX Spectrum 128+, Oric, Tiki-100, SAM Coupé. Also ships Yamaha YM2149 (the 8910-licensed variant on Atari ST, MSX, NDR Klein-Computer 84) — exposes the chip as a memory-mapped pair (address latch + data) at the Atari ST $FF8800 wiring, with named-delegate Port A / Port B write events used for floppy drive select on the ST.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;chip;ay-3-8910;ay-3-8912;ym2149;sound;psg;general-instrument;yamaha;atari-st;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.GeneralInstruments</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+  </ItemGroup>
+</Project>

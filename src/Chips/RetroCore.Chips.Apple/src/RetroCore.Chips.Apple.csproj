@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Chips.Apple</RootNamespace>
+    <PackageId>RetroCore.Chips.Apple</PackageId>
+    <Description>Apple peripheral chip emulations: IWM (Integrated Woz Machine) floppy controller and related support chips.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>retrocore;emulation;chips;apple;iwm;floppy</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.Apple</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <!-- MacScsiController is the Mac on-board SCSI controller card: it wraps the NCR5380
+         host adapter (Chips.Ncr) and the SCSIBus (Buses.SCSI) into one scheduler-driven
+         card, so the chip stays pure and the card ticks the bus. No cycle: Chips.Ncr ->
+         Buses.SCSI only. -->
+    <ProjectReference Include="..\..\RetroCore.Chips.Ncr\src\RetroCore.Chips.Ncr.csproj" />
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.SCSI\src\RetroCore.Buses.SCSI.csproj" />
+    <!-- The Apple 342S0440-B ADB modem IS a PIC1654S; AppleADBModemPic runs its real
+         firmware on this core as the low-level-emulation (LLE) variant, selectable at
+         runtime against the hand-written HLE in AppleADBModem. -->
+    <ProjectReference Include="..\..\..\CPU\RetroCore.CPU.PIC16C5x\src\RetroCore.CPU.PIC16C5x.csproj" />
+  </ItemGroup>
+</Project>

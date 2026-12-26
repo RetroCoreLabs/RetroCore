@@ -1,0 +1,37 @@
+{
+  "Name": "Quake 1.06 - installs onto the second disk",
+  "Model": "pcat486-cs4031",
+  "Description": "MS-DOS 6.22 disk as C:, an empty 127.5 MB disk (type 32) as D:, the Windows 95 CD-ROM boot floppy and the Quake 1.06 CD (CUE/BIN); 486 DX with the math unit",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/msdos-6.22-ami486.img",
+        "ReadOnly": false
+      },
+      {
+        "SlotId": "hdd",
+        "Unit": 1,
+        "Path": "HardDisks/quake-1.06-empty-127MB.img",
+        "ReadOnly": false
+      },
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/windows-95-oem-boot-cdrom.img",
+        "ReadOnly": true
+      },
+      {
+        "SlotId": "cdrom",
+        "Unit": 0,
+        "Path": "CD/QUAKE106.CUE",
+        "ReadOnly": true
+      }
+    ]
+  },
+  "Options": {
+    "cdrom": "true",
+    "fpu": "true"
+  }
+}

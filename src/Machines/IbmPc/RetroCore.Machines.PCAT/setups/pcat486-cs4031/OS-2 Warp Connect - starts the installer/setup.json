@@ -1,0 +1,18 @@
+{
+  "Name": "OS/2 Warp Connect - starts the installer",
+  "Model": "pcat486-cs4031",
+  "Description": "OS/2 Warp Connect CD in the drive; its boot disks are in the PC/AT Downloads folder; add a blank hard disk first",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "cdrom",
+        "Unit": 0,
+        "Path": "CD/os2-warp-connect-3.iso",
+        "ReadOnly": true
+      }
+    ]
+  },
+  "Options": {
+    "cdrom": "true"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "Name": "SCO Xenix 386 2.3.4",
+  "Model": "pcat386",
+  "Description": "Installed SCO Xenix 386 disk (type 4, 62 MB)",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/sco-xenix-386-2.3.4-standard.img",
+        "ReadOnly": false
+      }
+    ]
+  }
+}

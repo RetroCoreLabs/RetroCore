@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Buses.IEC</PackageId>
+    <RootNamespace>RetroCore.Buses.IEC</RootNamespace>
+    <Description>Commodore IEC serial-bus emulation for the RetroCore ecosystem. Provides the signal-level wired-OR bus (ATN/CLK/DATA/SRQ/RESET), the abstract IEC peripheral base with the LISTEN/TALK/OPEN/CLOSE command FSM, and the host-adapter contract a machine (C64/C128/VIC-20) wires to its CIA. Built so a true LLE drive can later drop in beside the HLE peripherals with no machine changes.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;iec;serial;bus;commodore;c64;c128;vic-20;1541;cbm;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Buses.IEC</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+  </ItemGroup>
+</Project>

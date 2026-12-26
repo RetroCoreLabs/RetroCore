@@ -1,0 +1,2 @@
+# Bash in WSL fails on CRLF; keep shell scripts LF on every checkout.
+*.sh text eol=lf

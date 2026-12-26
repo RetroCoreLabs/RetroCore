@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.PcFamily</PackageId>
+    <RootNamespace>RetroCore.Machines.PcFamily</RootNamespace>
+    <Description>The board base shared by every PC-family machine (IBM PC/XT, PC/AT and their clones) for the RetroCore emulation framework: the ISA slots and the card list, the cards built for them, the serial lines and consoles, the printers, the game port joysticks and the NE2000 station addresses. A machine gives only its own data: slot widths, default card list, the cards built around its chips, and how a slot reaches its interrupt and DMA controllers.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;machine;pc;pc-at;pc-xt;isa;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Machines.PcFamily</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <!-- The canonical system bus: a card's memory and option ROM go on it on a board without a chipset. -->
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <!-- The 8237 DMA channel contract a slot's DMA side uses. -->
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Intel\src\RetroCore.Chips.Intel.csproj" />
+    <!-- The NS16450/16550 of the serial cards. -->
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.NationalSemi\src\RetroCore.Chips.NationalSemi.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Yamaha\src\RetroCore.Chips.Yamaha.csproj" />
+    <ProjectReference Include="..\..\..\..\Buses\RetroCore.Buses.Isa\src\RetroCore.Buses.Isa.csproj" />
+    <ProjectReference Include="..\..\..\..\Devices\RetroCore.Devices.Isa\src\RetroCore.Devices.Isa.csproj" />
+    <!-- The Sound Blaster 2.0 card. -->
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Creative\src\RetroCore.Chips.Creative.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Chips.Atari</PackageId>
+    <RootNamespace>RetroCore.Chips.Atari</RootNamespace>
+    <Description>Atari custom chips used by the Atari ST family. Currently ships: AtariSTDMA (custom DMA controller routing the WD1772 floppy controller through the system bus at $FF8604/$FF8606), AtariSTShifter (the GLUE/MMU/Shifter video chip — 320x200x16 / 640x200x4 / 640x400x2 mono modes, palette + scrollwidth, framebuffer rendering), IKBDController (HD6301-based keyboard / mouse / joystick controller emulated at the protocol level — the 8-bit Atari ST keyboard packet format).</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;chip;atari;atari-st;dma;shifter;ikbd;wd1772;hd6301;video;keyboard;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.Atari</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <ProjectReference Include="..\..\RetroCore.Chips.WesternDigital\src\RetroCore.Chips.WesternDigital.csproj" />
+  </ItemGroup>
+</Project>

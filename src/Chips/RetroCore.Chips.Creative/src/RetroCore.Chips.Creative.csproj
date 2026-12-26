@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Chips.Creative</PackageId>
+    <RootNamespace>RetroCore.Chips.Creative</RootNamespace>
+    <Description>Creative Labs sound cards for the RetroCore emulation framework: the Sound Blaster 2.0 as an ISA card, which runs Creative's own DSP 2.02 program on an emulated Intel 8051 with the board's mailboxes, flags, interrupt and DMA lines, its 8-bit DAC and a YM3812 FM chip. The DSP program is not included: the card loads it through its ROM slot.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;sound;creative;sound-blaster;dsp;8051;isa;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Chips.Creative</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RetroCore.Chips.Creative.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <ProjectReference Include="..\..\RetroCore.Chips.Intel\src\RetroCore.Chips.Intel.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.Isa\src\RetroCore.Buses.Isa.csproj" />
+    <ProjectReference Include="..\..\..\CPU\RetroCore.CPU.MCS51\src\RetroCore.CPU.MCS51.csproj" />
+    <ProjectReference Include="..\..\RetroCore.Chips.Yamaha\src\RetroCore.Chips.Yamaha.csproj" />
+  </ItemGroup>
+</Project>

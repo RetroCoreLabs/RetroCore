@@ -1,0 +1,40 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:RetroCore.Desktop.Debugger.ViewModels"
+             xmlns:m="clr-namespace:RetroCore.Desktop.Debugger.Models"
+             x:Class="RetroCore.Desktop.Debugger.Views.BreakpointsToolView"
+             x:DataType="vm:BreakpointsToolViewModel">
+
+    <TabControl>
+        <TabItem Header="Source">
+            <ScrollViewer>
+                <ItemsControl ItemsSource="{Binding Dap.SourceBreakpoints}">
+                    <!-- Only the rows in view get a container. Lists here can be long (67,876 stack
+                         frames once hung the window), and a plain StackPanel builds every row. -->
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="m:BreakpointItem">
+                            <Grid ColumnDefinitions="30,*,90" Margin="8,3">
+                                <TextBlock Grid.Column="0" Text="{Binding Id}" Foreground="{DynamicResource SecondaryTextBrush}" FontFamily="Consolas,Menlo,monospace" />
+                                <TextBlock Grid.Column="1" Text="{Binding Location}" Foreground="{DynamicResource PrimaryTextBrush}" FontFamily="Consolas,Menlo,monospace" />
+                                <TextBlock Grid.Column="2" Text="{Binding Status}" Foreground="{DynamicResource SuccessBrush}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </TabItem>
+        <TabItem Header="Instruction">
+            <TextBlock Text="Instruction breakpoints — P4." Margin="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+        </TabItem>
+        <!-- Watchpoints tab shown only when the server reports supportsDataBreakpoints. -->
+        <TabItem Header="Watchpoints" IsVisible="{Binding Dap.SupportsDataBreakpoints}">
+            <TextBlock Text="Watchpoints (register-watch builder) — P4." Margin="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+        </TabItem>
+    </TabControl>
+
+</UserControl>

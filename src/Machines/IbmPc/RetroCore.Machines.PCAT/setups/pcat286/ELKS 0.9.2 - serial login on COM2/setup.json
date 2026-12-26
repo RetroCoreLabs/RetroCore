@@ -1,0 +1,15 @@
+{
+  "Name": "ELKS 0.9.2 - serial login on COM2",
+  "Model": "pcat286",
+  "Description": "ELKS 0.9.2 floppy that starts logins on the console, COM1 and COM2, with a user tester with no password",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/elks-0.9.2-serial.img",
+        "ReadOnly": false
+      }
+    ]
+  }
+}

@@ -1,0 +1,54 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+namespace RetroCore.Machines.AppleII
+{
+    /// <summary>
+    /// A peripheral card plugged into one of the Apple II's seven expansion
+    /// slots (1-7). The <see cref="AppleIISlotManager"/> routes the three address
+    /// windows the slot decodes to the card:
+    /// <list type="bullet">
+    ///   <item><description><b>Device I/O</b> — 16 bytes at <c>$C080 + slot*16</c> (slot 1 = <c>$C090</c> … slot 7 = <c>$C0F0</c>), reached via <see cref="ReadIo"/> / <see cref="WriteIo"/> with <c>reg</c> = 0..15.</description></item>
+    ///   <item><description><b>Slot ROM</b> — 256 bytes at <c>$Cn00</c> (slot 1 = <c>$C100</c> … slot 7 = <c>$C700</c>), exposed via <see cref="SlotRom"/>. The card's boot/firmware entry lives here.</description></item>
+    ///   <item><description><b>Expansion ROM</b> — the shared 2 KB window at <c>$C800-$CFFF</c>, exposed via <see cref="ExpansionRom"/>. The window belongs to whichever slot's ROM was last accessed, and is released by a read of <c>$CFFF</c>.</description></item>
+    /// </list>
+    ///
+    /// <para>Cards that need to move data into main memory (e.g. a block device
+    /// copying a sector into the ProDOS buffer) take an <c>ISystemBus</c> in their
+    /// own constructor — the card interface itself stays minimal.</para>
+    /// </summary>
+    public interface IAppleIICard
+    {
+        /// <summary>Human-readable card name (for diagnostics / the slot list).</summary>
+        string Name { get; }
+
+        /// <summary>
+        /// The card's 256-byte slot ROM (mapped at <c>$Cn00</c>), or <c>null</c>
+        /// when the card has no slot ROM. The returned array is indexed 0..255.
+        /// </summary>
+        byte[]? SlotRom { get; }
+
+        /// <summary>
+        /// The card's shared 2 KB expansion ROM (mapped at <c>$C800-$CFFF</c>),
+        /// or <c>null</c> when the card has none. Indexed 0..2047.
+        /// </summary>
+        byte[]? ExpansionRom { get; }
+
+        /// <summary>Read one of the card's 16 device-I/O registers (<c>$C0n0 + reg</c>).</summary>
+        /// <param name="reg">Register index 0..15.</param>
+        /// <returns>The byte the card drives onto the bus.</returns>
+        byte ReadIo(byte reg);
+
+        /// <summary>Write one of the card's 16 device-I/O registers (<c>$C0n0 + reg</c>).</summary>
+        /// <param name="reg">Register index 0..15.</param>
+        /// <param name="value">The byte written by the CPU.</param>
+        void WriteIo(byte reg, byte value);
+
+        /// <summary>Power-on / hardware reset the card.</summary>
+        void Reset();
+    }
+}

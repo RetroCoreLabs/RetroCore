@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Hosting.Machines</PackageId>
+    <RootNamespace>RetroCore.Hosting.Machines</RootNamespace>
+    <Description>Runtime implementations of the RetroCoreLabs Cli host-integration contracts — MachineCatalogue (reflection-scans [Machine]-decorated DLLs across five discovery paths), MachineSession (atomic attach/detach/switch), NullDisplaySurface, RunnerServiceCollection, and CliIntegrationBootstrap. Shared by the console, SDL2, and Avalonia runners.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>cli;hosts;catalogue;session;bootstrap;retrocore</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Cli.Hosts</RepositoryUrl>
+    <!-- IL3000 (single-file analyzer): MachineCatalogue / MachineCatalogueScanner /
+         CliIntegrationBootstrap read Assembly.Location to discover an OPTIONAL on-disk
+         "Machines" plugin folder next to the host. In a single-file publish that property
+         returns an empty string BY DESIGN — the probe then yields no path and is skipped,
+         and the statically-referenced machines are still found by type scanning. This is
+         intended behaviour, not a bug, so the IL3000 advisory is suppressed here (the
+         project that owns the probe). IL3000 is single-file infrastructure that cannot be
+         "fixed" in code without changing that intentional skip semantics, so it is an
+         allowed NoWarn entry — unlike CS quality/doc warnings, which must be fixed. It only
+         fires under the single-file publish analyzer (build.bat), never in a normal build. -->
+    <NoWarn>$(NoWarn);IL3000</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\RetroCore.Hosting.Abstractions\src\RetroCore.Hosting.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Commands\RetroCore.Commands.Abstractions\src\RetroCore.Commands.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Commands\RetroCore.Commands\src\RetroCore.Commands.csproj" />
+    <ProjectReference Include="..\..\..\Commands\RetroCore.Commands.Scripting\src\RetroCore.Commands.Scripting.csproj" />
+    <ProjectReference Include="..\..\..\Commands\RetroCore.Commands.BuiltIn\src\RetroCore.Commands.BuiltIn.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <!-- The purpose-built static Logger that LoggerLogBridge (src\Logging\) adapts into ILogBridge.
+         Reached transitively through Chips.Terminal too, but named here because this package uses
+         its API directly and a transitive reference is not a contract. -->
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <!-- Machine-console surface (src\Console\): the VT100 auto-attach rule + console.* commands
+         live here, NOT in a host app, so every UI (Avalonia, SDL2, any future one) gets them. -->
+    <ProjectReference Include="..\..\..\Chips\RetroCore.Chips.Terminal\src\RetroCore.Chips.Terminal.csproj" />
+    <ProjectReference Include="..\..\RetroCore.Transports.Tcp\src\RetroCore.Transports.Tcp.csproj" />
+    <ProjectReference Include="..\..\RetroCore.Transports.Modem\src\RetroCore.Transports.Modem.csproj" />
+    <!-- mcp.* commands (src\Mcp\) — the MCP server control surface, shared by every host. -->
+    <ProjectReference Include="..\..\..\Commands\RetroCore.Commands.Mcp\src\RetroCore.Commands.Mcp.csproj" />
+    <!-- Machine settings and setups (src\Config\): a saved setup holds the ISA card list, so the store
+         needs the card list types. -->
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.Isa\src\RetroCore.Buses.Isa.csproj" />
+    <!-- The emulation engine (src\Engine\): every host runs the machine on the engine's own thread,
+         so the run control and the host wiring around the engine are shared here, not copied into
+         each program (Ronny, 2026-12-09: one shared host for retrocore-cli and the desktop app). -->
+    <ProjectReference Include="..\..\RetroCore.Hosting\src\RetroCore.Hosting.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- RetroFrame's AppFolders (src\Config\RetroCoreHome.cs): the pointer file that names the data
+         root, the hidden logs folder, and moving the data root (house UI guide section 17). Here and not in each host, so
+         retrocore-cli and the desktop app use one answer. RetroFrame.Storage holds only the folder
+         code, with no Avalonia in it, so retrocore-cli (which has no windows) does not pull in a
+         window toolkit through this library. -->
+    <PackageReference Include="RetroFrame.Storage" />
+  </ItemGroup>
+
+  <!-- Stops with a plain message when RetroFrame's package is not in the local folder. -->
+  <Import Project="..\..\..\eng\build\RetroFrameLocalFeed.targets" />
+</Project>

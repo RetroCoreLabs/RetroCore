@@ -1,0 +1,2 @@
+# The one-file Linux build the image copies (see Dockerfile); made again by dotnet publish.
+out/

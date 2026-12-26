@@ -1,0 +1,24 @@
+{
+  "Name": "FreeBSD 2.2.8",
+  "Model": "pcat486-cs4031",
+  "Description": "Installed FreeBSD 2.2.8 disk (type 32, 127.5 MB), the mini CD in the CD drive; log in as root (no password)",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/freebsd-2.2.8.img",
+        "ReadOnly": false
+      },
+      {
+        "SlotId": "cdrom",
+        "Unit": 0,
+        "Path": "CD/freebsd-2.2.8-mini.iso",
+        "ReadOnly": true
+      }
+    ]
+  },
+  "Options": {
+    "cdrom": "true"
+  }
+}

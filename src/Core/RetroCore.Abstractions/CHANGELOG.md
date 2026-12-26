@@ -1,0 +1,195 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/).
+
+## [0.1.0] - Unreleased
+
+### Added — a keyboard's PC keys in its key list (2026-12-09)
+- **`PcKey`**, and `KeyDefinition.Id` / `KeyDefinition.PcKeys` (two optional constructor
+  arguments): a key of a `KeyboardLayout` names the PC keys, with modifiers, that press it, so a
+  machine's keyboard is one list. `KeyboardLayout.ClaimsPcKey` looks a PC key up.
+
+### Changed — the pointer file replaces RETROCORE_ROOT (house UI guide section 17, settled 2026-12-04)
+- **`RetroCorePaths`** no longer reads the `RETROCORE_ROOT` environment variable, and
+  `RootEnvironmentVariable` is gone: the hosts name the data root from the pointer file
+  `%USERPROFILE%\RetroCore\data-root.json` (RetroFrame `AppFolders`) and give it with `UseFolders`.
+  The `%RETROCORE_ROOT%` startup-script variable stays (it is the data root).
+- The data root holds everything: `GetSettingsRoot` is the data root itself (config.json at the top,
+  where it always was), `GetThemesRoot` is `DATAROOT/Themes`, `GetCacheRoot` is `DATAROOT/Cache`;
+  `SettingsSubfolder` is gone. `GetDataRoot` (the hidden folder) keeps `Logs` and `crash.log` only.
+  `GetSettingsFileToRead` gives the file at the top of the data root.
+- New **`HasGivenFolders`**, and **`UseFoldersUntilDisposed(home, data)`** with **`FoldersScope`**: a
+  test gives its own temporary folders and the earlier ones come back on dispose.
+
+### Added — a general command-line reader (2026-12-04)
+- **`CommandLine.OptionTable`**, **`OptionSpec`**, **`OptionResult`**, **`OptionValues`**: a program
+  declares each option once (names, kind of value, range or words, help line, .ini line, which
+  programs use it and what it means where it is ignored); the table reads `--opt value` and
+  `--opt=value`, keeps the other arguments, gives one sentence per problem naming the option and what
+  it takes, and builds the help text. `OptionValues` reads a whole number, a percentage, a port, one of
+  a list of words or a file that must exist the same way everywhere. No RetroCore knowledge, so it
+  could move to RetroFrame. RetroCore's start options (Cli.Hosts `StartOptions`) are the first user.
+
+### Changed — one home folder and one hidden folder (2026-12-04)
+- **`RetroCorePaths.GetRoot`** is the RetroCore HOME (Settings, Machines, Exports): `RETROCORE_ROOT`,
+  else the folder a host gave with the new **`UseFolders(home, data)`** (RetroFrame `AppFolders`,
+  through Cli.Hosts `RetroCoreHome`), else the old platform folder.
+- New: **`GetSettingsRoot`** (`HOME\Settings`), **`GetThemesRoot`** (`HOME\Settings\Themes`),
+  **`GetExportsRoot`**, **`GetDataRoot`** (the hidden folder, `%LOCALAPPDATA%\RetroCore`),
+  **`GetLogsRoot`**, **`GetCacheRoot`**, **`GetSettingsFileToRead`** (reads a settings file where it
+  was until it is first saved in `Settings`), and the folder-name constants.
+
+### Added
+- **`IRunBehindDevice`** (2026-12-03) - a sleeping device with a processor of its own that the
+  scheduler may let run behind the machine: `MaximumRunBehindNanoseconds` (its hardware limit) and
+  `CanRunBehindNow` (false while it counts steps with the host in scheduler clocks). Its own timing stays
+  exact; only what it starts by itself may be seen up to the machine's run-behind time late.
+- **`ToolbarPanelOption`** (2026-12-02) - the `toolbar-panel` option (auto, none, usual) of every
+  machine with an operator panel, declared on `IOperatorPanelMachine`.
+- **Original operator panels** (2026-12-02) - `OperatorPanelLayout.IsOriginal` and `Shapes`
+  (`OperatorPanelShape`), `OperatorPanelElement.PlaceAt`, lamp and toggle offsets, roller legends,
+  levers, face text and angles of a rotary, and `OperatorKeyColour.Blue`.
+- **`IWakeableDevice.AttachHostWake`** (2026-12-05) - a sleeping device's wake for work a host thread hands
+  over (a byte, a deck, a key). Any thread calls it after queuing the work; the scheduler wakes the device
+  on the machine thread at its next tick and rings the machine's wake bell. A default that does nothing,
+  so existing devices are unchanged. Replaces looking for host work on a clock (`WakeClocks.NextLook`).
+- **`WakeClocks.NextLook`** (2026-12-02) - the next look of a device that looks for host events at regular
+  times, on whole multiples of its period, so many such devices look together.
+- **`WakeClocks.Until`** (2026-12-02) - how many clocks a device may sleep when its next work is due at a
+  known machine time; the call that ends the sleep comes before the due time.
+- **`IMemoryDevice.Read16` / `Read32` / `Write16` / `Write32`** (2026-11-03) - a device can answer
+  a halfword or word access in one call. The defaults go byte by byte in address order, the way the
+  bus has always reached a device, so a device that does not override them sees no change.
+- **`StorageImageSize` and `IStorageMountable.GetImageSizes` / `CreateImage`** (2026-11-03) - a drive
+  lists the sizes of new, empty disk image it offers (cylinders, heads, sectors per track), and a new
+  image is created at exactly one of them. The defaults offer nothing.
+- **`[NoMediaDirectory(type)]` and `MediaDirectoryAttribute.ForMachine(type)`** - a model can take
+  away a media folder it would inherit from its base class, for hardware it does not have; every
+  reader of the folder declarations now goes through `ForMachine`. The Macintosh 128K and 512K
+  no longer list a hard-disk folder (no SCSI port), 2026-11-03.
+- **`IWakeableDevice`, `DeviceWake` and `SchedulerTick.Clocks`** (2026-11-03) - a scheduled device
+  can sleep: after each call it answers how many of its own clocks pass before one has work
+  (`ClocksUntilWork`, or `NoWorkUntilWoken`), and the scheduler skips them. The next call's
+  `Clocks` says how many clocks it stands for (1 for an ordinary call). Before anything from
+  outside changes the device (a register access, a received byte), the device calls the
+  `DeviceWake` it was given, and the scheduler first hands it the clocks it slept through.
+- **`IStorageMountable.MediaProblem(slotId, unit, path)`** - says, before a mount, why a file
+  cannot go into a unit, in plain words for the user; null when it can. A host asks it for
+  every file it offers in a mount dialog, so an image the drive cannot read is marked and kept
+  out instead of being mounted and read by the guest as "not a disk" (the Macintosh 512K
+  and an 800K disk, 2026-11-02). Default: no problem with any file.
+
+### Removed
+- **`Media.OnlineMediaSourceAttribute`** — the web archives a machine's software comes from are
+  no longer attributes on the machine classes. They moved into `Sources/online-sources.json`,
+  shipped inside `RetroCore.Media.Catalogue` (Ronny, 2026-10-31: "Move them into
+  shipped JSON"), so a machine package says nothing about websites. `IMediaCatalogueProvider`
+  is unchanged; its docs now point at the JSON.
+
+### Added
+- **Register access widths** — `Chips.ChipRegisterAccessWidthAttribute` (on a register enum
+  field: its size and the `Chips.AccessWidths` it takes), `Chips.IWrongWidthAccessDevice` (the
+  chip is told of a refused access, to set its own error bit), `Chips.AccessWidthRule` and
+  `ChipRegisterInspection.GetAccessWidthRules`. The memory space refuses an access of another
+  width before any byte of it reaches the chip.
+- **Release details** — `Media.MediaReleaseDetails` (emulator name, machine model, CPU, rating,
+  genres) on every `MediaCatalogueItem` (`Details`, never null; `WithDetails`), and
+  `Media.MediaRating` (score 0 to 100, votes, the database, its own score and id, `Stars`).
+- **Site parameters** — `OnlineMediaSourceAttribute.Parameters` (`name=value` strings, read by
+  `ParameterMap`) and `IMediaCatalogueProvider.UseParameters(root, parameters)`, which hands them
+  to the provider and refuses what it does not take.
+- **Storage drive models** — `Storage.StorageDriveModel` names one drive a unit can be (id,
+  display name, description). `StorageDeviceType` can now list the drive models of its type
+  with a default (`Models`, `DefaultModelId`, `HasModels`, `TryGetModel`), so a SCSI disk
+  target can be a Sun disk, a Micropolis or a Seagate. `MountedMediaInfo.DriveModel` reports the
+  model a unit holds. `IStorageMountable` gains `MountFile(..., deviceType, driveModel)` and
+  `DescribeUnit(slotId, unit)`, both with default bodies so existing machines are unchanged.
+- **Console byte trace** — `Machines.Console.ConsoleByteTrace` taps any number of console ports
+  and records every byte the guest sends or receives into one bounded ring, drained as runs that
+  share a port and a direction (`ConsoleTraceRun`); per-port `ConsoleTracePort` carries live TX
+  and RX totals that run whether or not the port is traced. `ConsoleTraceFormatter.FormatLine`
+  is the one hex-dump line layout every front end shows. The tap listens on the new
+  `IConsoleOutputActivity.OnBytesEmitted` (the mirror of `IConsoleInputActivity`), raised in
+  addition to delivery, because the delivery events give the burst subscriber precedence and a
+  watcher on them would either steal bursts from a transport or miss them.
+- **`Text.ByteSizeFormatter`** — one shared way to print a byte count ("512 B", "16 KB",
+  "1.44 MB"): 1024-based units, a whole unit with no decimals, otherwise up to two, culture
+  invariant. Replaces six private copies in the storage manager and the desktop windows.
+- **Online media contract (`Media/`)** — `[OnlineMediaSource(siteId, root)]` lets a machine
+  class say which web archive holds its software and where; `IMediaCatalogueProvider` is the
+  per-site contract (browse, search, resolve files, download, invalidate index, and since
+  2026-10-31 `UntypedItems`, `RecordExtensions`, `CheckForUpdates`, `IndexCheckedAtUtc` for
+  typed releases and index change checks, `BuildIndex` with `MediaCatalogueItemsAvailable` to
+  hand over an index as it grows; `MediaCatalogueItem.KnownExtensions` carries a release's media
+  file types, `Cover` a listed screenshot and `Category` what the site files it under, `MediaCatalogueCapabilities.Indexed` says a site keeps an index), with
+  `MediaCatalogueItem` / `MediaCatalogueFile` / `MediaCatalogueRelease` / `MediaCatalogueFolder`,
+  `MediaCatalogueQuery`, `MediaCatalogueCapabilities` and the `MediaCatalogueProgress` delegate.
+  Synchronous by project rule. Providers live in `RetroCore.Media.Catalogue`.
+- **Bus activity (`Diagnostics/`)** — the bus-neutral model behind a live bus heat map, for any
+  host: `BusActivityKind` (read / write / fetch / I/O / DMA / control / data / command),
+  `BusActivityMap` (positions folded into cells, per-kind hit counts, fading heat, totals;
+  single-threaded by design), `BusActivityRing` (lock-free single-producer ring for the
+  emulation-thread to viewer hand-off, drops the oldest when behind), `IBusActivitySource` +
+  `BusActivitySourceBase` (one bus as a stream of samples: name, position label, extent, kinds,
+  attach / detach / pump, plain-words descriptions). Implementations live in each bus package
+  (`MemoryBusActivitySource` in SystemBus, `IecBusActivitySource`, `ScsiBusActivitySource`,
+  `AtaBusActivitySource`, `EconetBusActivitySource`); the host maps `DebugBuses` entries to them
+  in `Emulation.Hosting.BusActivitySources`.
+- **`MmuInspection` + `MmuSnapshot`** (`Cpu/`) — finds every `IMmuInspectable` a machine has
+  (the CPU first, then bus chips, each once), takes a copy of status and mappings under the lock,
+  tells which rows changed since the previous copy, parses an address box. Behind the Avalonia MMU
+  inspector and its `HasMmu` menu gate; the Cli `mmu.*` commands can use the same discovery.
+- **`MemorySearch` + `DebugByteReader`** (`Diagnostics/`) — "find in memory" shared by every
+  front end: pattern syntax (hex pairs with or without separators, or ASCII text) and the
+  bounded forward / backward scan through a side-effect-free byte reader.
+- **`MemoryDumpFormatter` + `NumberBase`** (`Diagnostics/`) — dump numbers padded to the width a
+  base needs for a bit width (hex / octal / decimal), the CPU's declared presentation mapped to a
+  base, and byte joining in a CPU's byte order.
+- **`ISystemBus.GetMemoryRegions()` + `MemoryRegionInfo` / `MemoryRegionKind`** — the whole
+  memory map as the bus consults it: fast RAM and ROM ranges with their names, overlays with
+  their live enabled state, memory-mapped devices, per memory space. Default empty; the
+  canonical `SystemBus` implements it. Built for the host's Memory Map window, which used to
+  reflect into the bus's private arrays for this.
+- **`ChipRegisterInspection`** (`Chips/`) — the one place that turns a chip's `[Chip]`,
+  `[ChipRegisterMap]`, `[ChipIndirectRegisterMap]` and `[ChipRegisterBits]` attributes into
+  something a tool can show: `DescribeRegisters` (one `ChipRegisterDescriptor` per register,
+  stride and base offset applied), `ReadRegister` (debug-safe peek by default, live on request,
+  indirect register files by channel), `WriteByte`, `DecodeBits` (`ChipBitDecode` per enum
+  member, multi-bit fields included), name/number resolution and radix parsing. The Cli
+  `chip.*` commands and the Avalonia chip inspector both go through it, so a chip decorated
+  once is inspectable everywhere and the two surfaces cannot drift apart.
+- **`ChipDiscovery.Collect` / `CollectVisible`** — walks every device list on an `ISystemBus`
+  (registered, memory, 8- and 16-bit I/O, per-space, scheduled), reports each chip once with
+  its memory-space name and scheduler frequency. Lifted from the Cli host's attach snapshot.
+- **`KeyOutputKind.KeyCode` and `KeyOutput.Code(byte)`** — an on-screen key that sends one raw key
+  code as the machine's own keyboard would, for keyboards on a serial line whose keys have no host
+  key to stand in for them (a terminal's ROLL UP, DEL CHAR, ER PAGE). The machine takes it through
+  `IKeyCodeMachine.SendKeyCode` in Machines.Base.
+- **`IQueuedInputConsole`** — a console port that queues what `TryWriteByte` is given (from any
+  thread) and hands it to its chip only from `DeliverQueuedInput`, which the machine thread calls.
+  The machine is one thread; this is the hand-off for transports and paste.
+- **`IIODevice.PeekPort` / `IMemoryDevice.PeekByte`** — debug-safe read
+  default-interface methods. Forward to `ReadPort` / `ReadByte` by
+  default; chips with side-effecting reads override to return state
+  without mutating it. Used by the Cli `chip.read` / `chip.decode` /
+  `chip.dump` commands so a status register isn't accidentally cleared
+  by a debugger peek.
+- **`ISystemBus.GetMemoryDevices()` / `GetIODevices()`** — default
+  no-op interface methods; the canonical `SystemBus` overrides them to
+  return the memory mapper's / 8-bit IO port mapper's device list. Used
+  by tooling that enumerates every chip on the bus.
+- `ChipRegisterMapAttribute` — class-level attribute linking a chip to
+  its register-offset enum.
+- `ChipRegisterBitsAttribute` — applied to register-enum values to
+  declare a `[Flags]` bit-decode enum and access semantics.
+- `RegisterAccess` enum —
+  `Unspecified | ReadOnly | WriteOnly | ReadWrite | ReadHasSideEffects`.
+- Initial package skeleton carved out of the RetroCore monorepo.
+- `ISystemBus`, chip contracts (`IChip`, `IMemoryDevice`, `IIODevice`,
+  `IIODevice16`, `IEnhancedSchedulableDevice`).
+- Bus contracts (`ICartridge`, `IMemoryView`, `CartridgeType`).
+- Memory enums (`Endian`, `DataSize`, `MemoryAccessType`, `ReadFlags`).
+- Named event delegates replacing `EventHandler<T>` and bare `Action<>`.
+- `IMemoryStreamer` minimal diagnostic contract.

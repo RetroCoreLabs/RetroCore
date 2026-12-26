@@ -1,0 +1,5 @@
+default-sgr, ESC N before each of 60..6A (host bytes 1B4E601B4E611B4E621B4E631B4E641B4E651B4E661B4E671B4E681B4E691B4E6A)
+row 0 cells 0-15: E0/00 E1/00 E2/00 E3/00 E4/00 E5/00 E6/00 E7/00 E8/00 E9/00 EA/00 00/00 00/00 00/00 00/00 00/00
+cursor row 0 column 11, host replied: ''
+frame: E:\Dev\Repos\Ronny\RetroCore\src\Machines\NorskData\RetroCore.Machines.TDV2200\screenshots\box-drawing\default-sgr-ss2.png
+

@@ -1,0 +1,15 @@
+{
+  "Name": "SCO Xenix 286 2.1.3 - starts the installer",
+  "Model": "pcat286",
+  "Description": "SCO Xenix 286 N1 floppy; add a blank 20 MB hard disk (type 2) first",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/sco-xenix-286-2.1.3-n1.img",
+        "ReadOnly": true
+      }
+    ]
+  }
+}

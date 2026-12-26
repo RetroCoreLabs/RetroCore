@@ -1,0 +1,179 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+using System.Collections.Generic;
+using RetroCore.Commands.Abstractions;
+using RetroCore.Commands.Abstractions.Models;
+using RetroCore.Commands.Dispatch;
+using RetroCore.Commands.Registry;
+using RetroCore.Hosting.Abstractions;
+using NUnit.Framework;
+
+namespace RetroCore.Debugger.Dap.Cli.Tests
+{
+    [TestFixture]
+    public sealed class DapCommandModuleTests
+    {
+        private static (CommandDispatcher d, RecordingContext ctx, FakeSession s, DapCommandModule m) Setup()
+        {
+            FakeSession session = new FakeSession();
+            CommandRegistry registry = new CommandRegistry();
+            DapCommandModule module = new DapCommandModule(session);
+            registry.AddModule(module);
+            CommandDispatcher dispatcher = new CommandDispatcher(registry);
+            RecordingContext ctx = new RecordingContext();
+            registry.BindContext(ctx);
+            return (dispatcher, ctx, session, module);
+        }
+
+        [Test]
+        public void Ctor_Null_Session_Throws()
+        {
+            Assert.Throws<ArgumentNullException>(() => new DapCommandModule(null!));
+        }
+
+        [Test]
+        public void Status_Before_Anything_Reports_Idle()
+        {
+            (CommandDispatcher d, RecordingContext ctx, _, DapCommandModule m) = Setup();
+
+            ICommandResult r = d.InvokeText("dap.status", ctx);
+
+            Assert.That(r.Success, Is.True);
+            Assert.That(ctx.Sink.Tables, Has.Count.EqualTo(1));
+            // 4 rows: attached / machine / listening / tcp-port
+            Assert.That(ctx.Sink.Tables[0].RowCount, Is.EqualTo(4));
+            m.Dispose();
+        }
+
+        [Test]
+        public void Stop_Without_Start_Reports_Not_Running()
+        {
+            (CommandDispatcher d, RecordingContext ctx, _, DapCommandModule m) = Setup();
+
+            d.InvokeText("dap.stop", ctx);
+
+            string joined = string.Join('\n', ctx.Sink.Lines);
+            Assert.That(joined, Does.Contain("not running"));
+            m.Dispose();
+        }
+
+        [Test]
+        public void Start_With_OS_Assigned_Port_Binds_Then_Stop_Releases()
+        {
+            // port=0 → OS assigns any free port. Deterministic + non-leaky.
+            (CommandDispatcher d, RecordingContext ctx, _, DapCommandModule m) = Setup();
+
+            try
+            {
+                d.InvokeText("dap.start --port 0", ctx);
+
+                string started = string.Join('\n', ctx.Sink.Lines);
+                Assert.That(started, Does.Contain("DAP TCP listener started on port"));
+                Assert.That(m.Session.TcpPort, Is.GreaterThan(0), "port should have been assigned");
+
+                ctx.Sink.Lines.Clear();
+                d.InvokeText("dap.stop", ctx);
+
+                string stopped = string.Join('\n', ctx.Sink.Lines);
+                Assert.That(stopped, Does.Contain("stopped"));
+                Assert.That(m.Session.TcpPort, Is.EqualTo(0));
+            }
+            finally
+            {
+                m.Dispose();
+            }
+        }
+
+        [Test]
+        public void Start_Twice_Reports_Already_Bound()
+        {
+            (CommandDispatcher d, RecordingContext ctx, _, DapCommandModule m) = Setup();
+
+            try
+            {
+                d.InvokeText("dap.start --port 0", ctx);
+                ctx.Sink.Lines.Clear();
+
+                d.InvokeText("dap.start --port 0", ctx);
+
+                string second = string.Join('\n', ctx.Sink.Lines);
+                Assert.That(second, Does.Contain("already bound"));
+            }
+            finally { m.Dispose(); }
+        }
+
+        [Test]
+        public void Dispose_Releases_Transports_And_Unsubscribes()
+        {
+            FakeSession session = new FakeSession();
+            DapCommandModule m = new DapCommandModule(session);
+
+            m.Dispose();
+
+            // After dispose, the DAP session should be clean — re-disposing is safe
+            // and the module should have unsubscribed from the fake session.
+            Assert.DoesNotThrow(() => m.Dispose());
+        }
+
+        // ─────────────────────────────────────────────────────────────────────────
+        //  Test doubles
+        // ─────────────────────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Minimal fake session — IsAttached=false, no machine. The DAP module
+        /// never sees a real <c>MachineBase</c> in these tests, so its
+        /// <c>Attach</c> calls never fire. That's the point: the tests exercise
+        /// transport / status / error-path behaviour, not DAP-session wiring
+        /// against a real machine.
+        /// </summary>
+        private sealed class FakeSession : IMachineSession
+        {
+            public object? Current => null;
+            public MachineCatalogueEntry? CurrentEntry => null;
+            public bool IsAttached => false;
+            public event MachineAttached? OnAttached
+            {
+                add { _ = value; } remove { _ = value; }
+            }
+            public event MachineDetached? OnDetached
+            {
+                add { _ = value; } remove { _ = value; }
+            }
+            public void Attach(MachineCatalogueEntry entry) { _ = entry; }
+            public void Detach() { }
+            public void Switch(MachineCatalogueEntry entry) { _ = entry; }
+        }
+
+        private sealed class RecordingContext : ICommandContext
+        {
+            public object? Host => null;
+            public RecordingSink Sink { get; } = new RecordingSink();
+            public ICommandOutputSink Output => Sink;
+            public IDictionary<string, object?> State { get; } = new Dictionary<string, object?>();
+            public IServiceProvider Services { get; } = new NullSp();
+            public bool IsOnMachineThread => true;
+            public event ContextChanged? HostChanged;
+            public void InvokeOnMachineThread(MachineThreadAction action) { action(); _ = HostChanged; }
+            private sealed class NullSp : IServiceProvider { public object? GetService(Type t) => null; }
+        }
+
+        private sealed class RecordingSink : ICommandOutputSink
+        {
+            public readonly List<string> Lines = new List<string>();
+            public readonly List<string> Errors = new List<string>();
+            public readonly List<ITableModel> Tables = new List<ITableModel>();
+            public void WriteText(string text) { if (text != null) Lines.Add(text); }
+            public void WriteLine(string line) { Lines.Add(line); }
+            public void WriteError(string message) { Errors.Add(message); }
+            public void WriteTable(ITableModel table) { Tables.Add(table); }
+            public void WriteTree(ITreeModel tree) { }
+            public void WriteProgress(IProgressModel progress) { }
+        }
+    }
+}

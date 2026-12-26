@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.TEMPLATE</PackageId>
+    <RootNamespace>RetroCore.TEMPLATE</RootNamespace>
+    <Description>TEMPLATE_DESCRIPTION</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;TEMPLATE_TAGS</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <!-- Add ProjectReferences or PackageReferences here -->
+</Project>

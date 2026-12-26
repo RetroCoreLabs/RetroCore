@@ -1,0 +1,187 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+using System.Runtime.CompilerServices;
+using RetroCore.Abstractions;
+using RetroCore.Abstractions.Memory;
+using RetroCore.CPU.Base;
+using RetroCore.Common;
+
+/*
+    Reference:
+        https://en.wikipedia.org/wiki/Zilog_Z80
+        http://www.z80.info/z80-documented.pdf
+        https://pastraiser.com/cpu/z80/z80_opcodes.html    (main table)
+        https://pastraiser.com/cpu/z80/z80_opcodes_cb.html (CB-prefix — bit manipulation)
+        https://pastraiser.com/cpu/z80/z80_opcodes_ed.html (ED-prefix — extended)
+
+    Relationship to Intel 8080:
+        The Z80 is a superset of the 8080 — every 8080 opcode is present with the same
+        semantics, plus a full shadow register set, IX/IY index registers, bit
+        manipulation (CB prefix), block transfer / compare / IO instructions (ED prefix),
+        three interrupt modes, undocumented SLL / IXH / IXL / flag-bit-3-5 behaviour that
+        many test suites (zexall in particular) validate.
+
+    Verification targets (for future turns):
+        zexdoc / zexall / prelim — the canonical Z80 diagnostic suites.
+        CP/M software: WordStar, MBASIC, Turbo Pascal, Multiplan.
+*/
+
+namespace RetroCore.CPU.Z80
+{
+    /// <summary>
+    /// Zilog Z80 CPU — shell implementation.
+    ///
+    /// <para><b>State of the port.</b> This initial drop brings across the
+    /// architectural scaffolding — registers (with the dual-surface pattern),
+    /// instruction POCOs (<see cref="Z80Instruction"/>, <see cref="Z80FetchedInstruction"/>),
+    /// and this <see cref="CpuBase"/>-derived shell. The opcode dispatch tables
+    /// (main + CB + DD + ED + FD + DDCB + FDCB), instruction implementations,
+    /// fetch/decode pipeline, disassembler, and interrupt-mode 0/1/2 logic are
+    /// ported in subsequent commits so each layer lands reviewable on its own.</para>
+    ///
+    /// <para>Until the later layers land, instantiating <see cref="CpuZ80"/>
+    /// gives a compilable object with working registers and <see cref="CpuBase"/>
+    /// inheritance — useful for test-double setup and register-level debugging,
+    /// not for running programs yet.</para>
+    /// </summary>
+    [CpuDescription(
+        endian: "LittleEndian",
+        addressBits: 16,
+        numericPresentation: "Hex",
+        callStackConvention: "StackBased",
+        stackRegister: "SP")]
+    public partial class CpuZ80 : CpuBase
+    {
+        private readonly Z80Registers _regs;
+        private readonly Z80Instructionset _inst;
+        private readonly CpuZ80Disassembler _disasm;
+
+        /// <summary>Strongly-typed accessor for the Z80 register file — instruction handlers read this rather than casting the base <see cref="CpuBase.CpuRegisters"/> field.</summary>
+        public Z80Registers Registers => _regs;
+
+        /// <summary>Strongly-typed accessor for the Z80 instruction set — lets external code enumerate registered opcodes across all seven prefix tables without a cast.</summary>
+        public Z80Instructionset Instructionset => _inst;
+
+        /// <summary>Strongly-typed accessor for the Z80 disassembler — tooling can request a formatted instruction without going through the abstract <see cref="DisassemblerBase"/> surface.</summary>
+        public CpuZ80Disassembler Disassembler => _disasm;
+
+        /// <inheritdoc/>
+        public override DisassemblerBase DebuggerDisassembler => _disasm;
+
+        /// <summary>
+        /// Construct a Z80 CPU wired to <paramref name="systemBus"/>. Registers and
+        /// instruction set are created and assigned directly — no cast, no generic
+        /// type parameter, no <c>CpuContext</c>. Matches PACKAGE-STANDARD.md §6.12.
+        /// </summary>
+        /// <param name="systemBus">System bus the CPU reads memory and IO through. Must not be null.</param>
+        public CpuZ80(ISystemBus systemBus)
+            : base(systemBus)
+        {
+            _regs = new Z80Registers();
+            CpuRegisters = _regs;           // implicit upcast, not a cast operator
+            // Endian flows automatically from [CpuDescription] in CpuBase ctor.
+            AddressMask = 0xFFFFu;          // 16-bit address bus
+
+            _inst = new Z80Instructionset(this, _regs, systemBus);
+            _disasm = new CpuZ80Disassembler(this, _regs, systemBus);
+        }
+
+        /// <summary>Hardware-reset the CPU — delegates to base (clears IRQ latch, StopMode, counters) then resets the Z80 register file.</summary>
+        public override void Reset()
+        {
+            base.Reset();
+            _regs.ResetRegs();
+        }
+
+        /// <summary>
+        /// Retire exactly one Z80 instruction: fetch at <c>PC</c>, decode
+        /// (including prefix bytes), advance <c>PC</c> past the instruction's
+        /// bytes, dispatch to the handler, then account cycles on the base
+        /// CPU counters. Non-virtual per PACKAGE-STANDARD.md §6.9 so the
+        /// JIT can inline through. Returns the cycles consumed.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public int ExecuteOne()
+        {
+            // BP check at the top — single source of truth. See Cpu8080.cs
+            // header note. Zero hot-path cost when no debugger is attached.
+            if (CheckBreakpointAndHaltIfHit()) return 0;
+
+            // Interrupt sampling happens at instruction boundary — any pending
+            // NMI or serviceable INT delivers before the next fetch.
+            if (_regs.State.NmiPending || (_regs.State.IntPending && _regs.State.IFF1))
+            {
+                _regs.State.Cycles = 0;
+                CheckForInterrupt();
+                int preFetchCycles = _regs.State.Cycles;
+                AccountInstruction(preFetchCycles);
+                return preFetchCycles;
+            }
+
+            uint currentPc = _regs.State.PC;
+
+            // Fetch (pooled Z80FetchedInstruction, zero allocation).
+            Z80FetchedInstruction? fetched = FetchInstruction(currentPc);
+            if (fetched == null || fetched.instruction == null)
+            {
+                // Null instruction handling depends on whether a prefix was
+                // consumed. Unregistered ED slots are 2-byte 8-cycle NOPs per
+                // Zilog documented behaviour (silicon swallows the two bytes
+                // and does nothing). Unprefixed unknowns are illegal — treat
+                // as a 4-cycle NOP so the CPU doesn't stall, and log.
+                int advance = 1;
+                int nopCycles = 4;
+                if (fetched != null && fetched.InstructionSize >= 2)
+                {
+                    advance = fetched.InstructionSize;
+                    nopCycles = fetched.HasPrefix ? 8 : 4;
+                }
+                else
+                {
+                    Logger.Log($"[CPU Z80] Unimplemented opcode at {currentPc:X4} — treated as NOP", Logger.LogLevel.Error);
+                }
+                _regs.State.PC = (ushort)((currentPc + advance) & AddressMask);
+                AccountInstruction(nopCycles);
+                return nopCycles;
+            }
+
+            _regs.fetchedInstructionRef = fetched;
+            Z80Instruction inst = fetched.Instruction!;
+            int cycles = inst.Cycles;
+            // Prefix fallbacks paid 4 T-states for the prefix fetch before
+            // landing on the main-table handler — add them back now.
+            if (fetched.IsPrefixFallback) cycles += 4;
+            _regs.State.Cycles = cycles;
+
+            // Tracer hook — fast inline gate.
+            bool trace = TraceActive;
+            CpuTraceEvent evt = default;
+            if (trace)
+            {
+                evt = new CpuTraceEvent(currentPc, fetched.OpCode, fetched.InstructionSize, inst.Flags, this);
+                TraceInstruction(in evt, CpuTraceStage.BeforeExecution);
+            }
+
+            // Advance PC past the entire instruction (including prefix +
+            // operand bytes) and dispatch.
+            _regs.State.PC = (ushort)((currentPc + fetched.InstructionSize) & AddressMask);
+            inst.Execute!.Invoke();
+
+            if (trace)
+            {
+                TraceInstruction(in evt, CpuTraceStage.AfterExecution);
+            }
+
+            int actualCycles = _regs.State.Cycles;
+            AccountInstruction(actualCycles);
+            _regs.State.TotalInstructionsExecuted = TotalInstructionsExecuted;
+            return actualCycles;
+        }
+    }
+}

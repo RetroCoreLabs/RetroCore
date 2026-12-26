@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Machines.RiscV.Tests</RootNamespace>
+    <!-- Every [Explicit] OS/screen test writes Machines/RiscV/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <OsTestReportMachine>RiscV</OsTestReportMachine>
+    <!-- RiscVJitSamplingTests reads the emulator thread's registers through the Win32 thread calls. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="RetroIO.Network.Nat" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Machines.RiscV.csproj" />
+    <!-- The built-in NAT, for the net=nat guest run (RiscVLinuxNatTests). -->
+    <!-- RiscVJitSamplingTests names the .NET method under each sample from a snapshot of its own process. -->
+    <PackageReference Include="Microsoft.Diagnostics.Runtime" VersionOverride="3.1.512801" />
+    <!-- Decodes the generated x86-64 code the sampling test lands in; the product has no Iced. -->
+    <PackageReference Include="Iced" />
+    <ProjectReference Include="..\..\..\..\Hosting\RetroCore.Hosting.Machines\src\RetroCore.Hosting.Machines.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Client\src\RetroCore.Debugger.Dap.Client.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
+    <ProjectReference Include="..\..\..\..\Hosting\RetroCore.Hosting\src\RetroCore.Hosting.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="assets\**\*.elf" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="assets\**\*.img" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,265 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+       RetroCore — the cross-platform (Windows/Linux/macOS) Avalonia desktop front end
+       for the NuGet emulation ecosystem. This is an APPLICATION, not a packable library,
+       so it overrides the library defaults the shared Directory.Build.props would apply.
+
+       It deliberately depends on the UI-neutral RetroCore.Hosting engine
+       (machine on a background thread + thread-safe display/audio/input) plus the Cli
+       stack (so the same command surface works in an embedded console) and the machine
+       packages (discovered through the catalogue). No SDL2 dependency — audio is PortAudio.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>RetroCore.Desktop</RootNamespace>
+    <AssemblyName>RetroCore</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <!-- Avalonia XAML + nullable can surface benign warnings; do not fail the app build on them. -->
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <IncludeSourceLink>false</IncludeSourceLink>
+    <!-- Fast framebuffer blit copies pixels through a pinned pointer. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Taskbar / executable icon. The -solid variant sits beside it as the fallback
+         if the framed one does not hold up once it is pinned. -->
+    <ApplicationIcon>Assets\RetroCore.ico</ApplicationIcon>
+    <!-- Avalonia preview/designer support. -->
+    <Nullable>enable</Nullable>
+    <!-- Avalonia 12 turns compiled bindings on when nothing is said; 11 had them off, and the views
+         bind by name at run time (several have no x:DataType). Off keeps what they do today. -->
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+  </PropertyGroup>
+
+  <!--
+       WHICH BUILD IS RUNNING — stamped into the executable, shown in Help / About.
+
+       WHY, 10 September 2026: Ronny asked for the build date and time in About. The reason
+       that matters is the same one that put it in RetroTerm: more than one retrocore.exe can
+       exist on this box (a Debug build, a publish folder, an older copy), and a stale binary
+       that LOOKS right is worse than one that fails, because the pass is believed. The version
+       number alone cannot tell two builds of the same version apart; the date, the commit and
+       the dirty flag can.
+
+       The date and time are plain properties, evaluated once per build.
+  -->
+  <PropertyGroup>
+    <!-- yyyy-MM-dd, not a month NAME: MMM is culture-dependent, so the same build reads
+         "10.Sep.2026" on one machine and "10.Sept.2026" on another. A sortable numeric date
+         means the same thing everywhere and cannot be misread day-first or month-first. -->
+    <BuildDateStamp>$([System.DateTime]::Now.ToString("yyyy-MM-dd"))</BuildDateStamp>
+    <BuildTimeStamp>$([System.DateTime]::Now.ToString("HH:mm:ss"))</BuildTimeStamp>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="RetroIO.Network.Nat" />
+    <PackageReference Include="RetroIO.Network.Pcap" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BuildDate</_Parameter1>
+      <_Parameter2>$(BuildDateStamp)</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BuildTime</_Parameter1>
+      <_Parameter2>$(BuildTimeStamp)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <!--
+       Git identity. Captured in a TARGET rather than the ItemGroup above because MSBuild
+       evaluates properties before any target runs, so an Exec's output cannot reach a static
+       ItemGroup — this one adds the attributes itself, just before the compiler asks for them.
+
+       Every step tolerates git being absent or this not being a checkout: a build must not fail
+       because somebody unzipped the source. The values then read "unknown", which is honest.
+  -->
+  <Target Name="CaptureGitIdentity" BeforeTargets="GetAssemblyAttributes">
+
+    <Exec Command="git rev-parse --short=12 HEAD"
+          ConsoleToMSBuild="true"
+          StandardOutputImportance="low"
+          ContinueOnError="true"
+          IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="GitCommitCaptured" />
+    </Exec>
+
+    <Exec Command="git rev-parse --abbrev-ref HEAD"
+          ConsoleToMSBuild="true"
+          StandardOutputImportance="low"
+          ContinueOnError="true"
+          IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="GitBranchCaptured" />
+    </Exec>
+
+    <!-- Any output at all means something is uncommitted, which is the whole question a stamp
+         has to answer: the hash alone would claim a clean tree that is not there. -->
+    <Exec Command="git status --porcelain"
+          ConsoleToMSBuild="true"
+          StandardOutputImportance="low"
+          ContinueOnError="true"
+          IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="GitStatusCaptured" />
+    </Exec>
+
+    <PropertyGroup>
+      <GitCommitStamp Condition="'$(GitCommitCaptured)' != ''">$(GitCommitCaptured.Trim())</GitCommitStamp>
+      <GitCommitStamp Condition="'$(GitCommitStamp)' == ''">unknown</GitCommitStamp>
+
+      <GitBranchStamp Condition="'$(GitBranchCaptured)' != ''">$(GitBranchCaptured.Trim())</GitBranchStamp>
+      <GitBranchStamp Condition="'$(GitBranchStamp)' == ''">unknown</GitBranchStamp>
+
+      <GitDirtyStamp Condition="'$(GitStatusCaptured.Trim())' != ''">true</GitDirtyStamp>
+      <GitDirtyStamp Condition="'$(GitDirtyStamp)' == ''">false</GitDirtyStamp>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>GitCommit</_Parameter1>
+        <_Parameter2>$(GitCommitStamp)</_Parameter2>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>GitBranch</_Parameter1>
+        <_Parameter2>$(GitBranchStamp)</_Parameter2>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>GitDirty</_Parameter1>
+        <_Parameter2>$(GitDirtyStamp)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
+  <!-- The list of bundled machine DLLs written into the exe: see the shared file. -->
+  <Import Project="../../eng/build/RetroCoreBundledAssemblies.targets" />
+
+  <!-- Application icon and window icon live here; Avalonia loads them by avares:// URI. -->
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+
+  <!-- Avalonia desktop UI. -->
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="Avalonia.Controls.DataGrid" />
+    <!-- The shared window frame, side menu, settings tab and theme picker (RetroFrame). From the
+         local folder named in nuget.config; the Import at the end says so plainly when it is missing. -->
+    <PackageReference Include="RetroFrame.Avalonia" />
+    <!-- Diagnostics (F12 dev tools). There is no Avalonia 12 build of it, so the 11.3.22 one is kept
+         out of Release, as RetroTerm does. Nothing calls AttachDevTools. -->
+    <PackageReference Include="Avalonia.Diagnostics">
+      <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
+      <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
+    </PackageReference>
+    <!-- MVVM substrate (ObservableObject / [ObservableProperty] / [RelayCommand]).
+         RetroCore is committing to full MVVM at the panel / command / gating layer. -->
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <!-- Dockable-panel shell. DockFluentTheme (in Dock.Avalonia.Themes.Fluent)
+         styles the dock to match the Fluent dark theme; referenced via the typed
+         markup element in App.axaml, not a path-based StyleInclude. Dock.Model.Mvvm
+         is the docking model layer (Factory / Tool / RootDock VMs) — deliberately NOT
+         Dock.Model.Avalonia, so dock layout is plain MVVM like the rest of the shell. -->
+    <PackageReference Include="Dock.Avalonia" />
+    <PackageReference Include="Dock.Avalonia.Themes.Fluent" />
+    <PackageReference Include="Dock.Model.Mvvm" />
+    <!-- Debugger window dock-layout persistence (savable named layouts + floating windows). -->
+    <PackageReference Include="Dock.Serializer.SystemTextJson" />
+    <!-- Cross-platform audio output backend (no SDL2). -->
+    <PackageReference Include="PortAudioSharp" />
+  </ItemGroup>
+
+  <!--
+       PortAudioSharp ships no native binary, so the platform library must sit next to the app.
+       The Windows x64 portaudio.dll is bundled here; on Linux/macOS install the system PortAudio
+       package (libportaudio) — PortAudio.LoadNativeLibrary() picks it up and audio degrades to
+       silence (with a status-bar note) if it is missing.
+  -->
+  <ItemGroup>
+    <None Include="NativeLibs\portaudio.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>portaudio.dll</Link>
+    </None>
+  </ItemGroup>
+
+  <!-- UI-neutral emulation engine (the reuse seam shared with a future Blazor host). -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\Hosting\RetroCore.Hosting\src\RetroCore.Hosting.csproj" />
+    <!-- The SDL3 game pad reader, shared with retrocore-cli (the gamepad part of SDL3 only). -->
+    <ProjectReference Include="..\..\Hosting\RetroCore.Hosting.Gamepads\src\RetroCore.Hosting.Gamepads.csproj" />
+    <!-- Online media catalogue behind the "Find Media Online" window. -->
+    <ProjectReference Include="..\..\Media\RetroCore.Media.Catalogue\src\RetroCore.Media.Catalogue.csproj" />
+    <!-- Opt-in pcap Ethernet backend; the host registers it at startup so machines can select net=pcap. -->
+    <!-- The emulated dial-up ISP (a modem's tty setting isp / isp-slip). -->
+    <ProjectReference Include="..\..\Hosting\RetroCore.Network.DialUp\src\RetroCore.Network.DialUp.csproj" />
+    <ProjectReference Include="..\..\Buses\RetroCore.Buses.Econet\src\RetroCore.Buses.Econet.csproj" />
+    <!-- The ISA card list (IIsaCardMachine, IsaCardSetup): the Cards and Serial ports sections of the machine configuration window. -->
+    <ProjectReference Include="..\..\Buses\RetroCore.Buses.Isa\src\RetroCore.Buses.Isa.csproj" />
+  </ItemGroup>
+
+  <!-- Cli stack: same command registry / catalogue / session the SDL2 host uses, so the
+       embedded console keeps every existing command working. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\Commands\RetroCore.Commands.Abstractions\src\RetroCore.Commands.Abstractions.csproj" />
+    <ProjectReference Include="..\..\Commands\RetroCore.Commands\src\RetroCore.Commands.csproj" />
+    <ProjectReference Include="..\..\Commands\RetroCore.Commands.Scripting\src\RetroCore.Commands.Scripting.csproj" />
+    <ProjectReference Include="..\..\Commands\RetroCore.Commands.BuiltIn\src\RetroCore.Commands.BuiltIn.csproj" />
+    <ProjectReference Include="..\..\Hosting\RetroCore.Hosting.Abstractions\src\RetroCore.Hosting.Abstractions.csproj" />
+    <ProjectReference Include="..\..\Hosting\RetroCore.Hosting.Machines\src\RetroCore.Hosting.Machines.csproj" />
+  </ItemGroup>
+
+  <!-- DAP command module so dap.* commands work in the console + protocol types. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\Debugger\RetroCore.Debugger.Dap.Cli\src\RetroCore.Debugger.Dap.Cli.csproj" />
+    <ProjectReference Include="..\..\Debugger\RetroCore.Debugger.Dap.Protocol\src\RetroCore.Debugger.Dap.Protocol.csproj" />
+    <ProjectReference Include="..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
+  </ItemGroup>
+
+  <!-- Machines available to the catalogue (the same set as retrocore-cli, src\Apps\RetroCore.Cli\RetroCore.Cli.csproj). Comment any out. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\Machines\DragonData\RetroCore.Machines.Dragon\src\RetroCore.Machines.Dragon.csproj" />
+    <ProjectReference Include="..\..\Machines\Generic\RetroCore.Machines.Generic8080\src\RetroCore.Machines.Generic8080.csproj" />
+    <ProjectReference Include="..\..\Machines\IbmPc\RetroCore.Machines.PCXT\src\RetroCore.Machines.PCXT.csproj" />
+    <ProjectReference Include="..\..\Machines\Ibm\RetroCore.Machines.S370\src\RetroCore.Machines.S370.csproj" />
+    <!-- MC68000 Tiny BASIC (tinybasic68k): Gordon Brandly's Tiny BASIC v1.2 in ROM, copied to $0
+         on reset, console on the polled UART at $20-$23. Interactive; needs no external ROM. -->
+    <ProjectReference Include="..\..\Machines\Generic\RetroCore.Machines.M68000\src\RetroCore.Machines.M68000.csproj" />
+    <!-- PC/AT (pcat286 / pcat386): AT topology + real Award AT BIOS POST. ROMs/ folder. -->
+    <ProjectReference Include="..\..\Machines\IbmPc\RetroCore.Machines.PCAT\src\RetroCore.Machines.PCAT.csproj" />
+    <ProjectReference Include="..\..\Machines\Apple\RetroCore.Machines.AppleI\src\RetroCore.Machines.AppleI.csproj" />
+    <ProjectReference Include="..\..\Machines\Apple\RetroCore.Machines.AppleII\src\RetroCore.Machines.AppleII.csproj" />
+    <!-- BBC Micro: MOS6502 + HD6845 CRTC + SAA5050 teletext (MODE 7) + 2x MOS6522 VIA
+         + SN76489 sound. Boots OS 1.20 + BASIC II to the "BBC Computer 32K" banner. -->
+    <ProjectReference Include="..\..\Machines\Acorn\RetroCore.Machines.BBCMicro\src\RetroCore.Machines.BBCMicro.csproj" />
+    <ProjectReference Include="..\..\Machines\Atari\RetroCore.Machines.AtariST\src\RetroCore.Machines.AtariST.csproj" />
+    <ProjectReference Include="..\..\Machines\Commodore\RetroCore.Machines.C64\src\RetroCore.Machines.C64.csproj" />
+    <ProjectReference Include="..\..\Machines\Commodore\RetroCore.Machines.C128\src\RetroCore.Machines.C128.csproj" />
+    <ProjectReference Include="..\..\Machines\Tandy\RetroCore.Machines.Coco\src\RetroCore.Machines.Coco.csproj" />
+    <!-- Commodore LCD (1985 prototype): G65SC102 (65C02) + custom MMU/LCD gate arrays + 2x R65C22 VIA.
+         Boots the embedded 13apr ROM set; live keyboard + virtual keyboard; BASIC runs. -->
+    <ProjectReference Include="..\..\Machines\Commodore\RetroCore.Machines.CommodoreLCD\src\RetroCore.Machines.CommodoreLCD.csproj" />
+    <ProjectReference Include="..\..\Machines\Sinclair\RetroCore.Machines.ZXSpectrum\src\RetroCore.Machines.ZXSpectrum.csproj" />
+    <ProjectReference Include="..\..\Machines\Apple\RetroCore.Machines.MacClassic\src\RetroCore.Machines.MacClassic.csproj" />
+    <ProjectReference Include="..\..\Machines\Apple\RetroCore.Machines.MacIIci\src\RetroCore.Machines.MacIIci.csproj" />
+    <ProjectReference Include="..\..\Machines\Sun\RetroCore.Machines.Sun2\src\RetroCore.Machines.Sun2.csproj" />
+    <ProjectReference Include="..\..\Machines\Sun\RetroCore.Machines.Sun3\src\RetroCore.Machines.Sun3.csproj" />
+    <ProjectReference Include="..\..\Machines\Sun\RetroCore.Machines.Sun4c\src\RetroCore.Machines.Sun4c.csproj" />
+    <ProjectReference Include="..\..\Machines\Sun\RetroCore.Machines.Sun4m\src\RetroCore.Machines.Sun4m.csproj" />
+    <ProjectReference Include="..\..\Machines\Generic\RetroCore.Machines.RiscV\src\RetroCore.Machines.RiscV.csproj" />
+    <ProjectReference Include="..\..\Machines\Tiki\RetroCore.Machines.Tiki100\src\RetroCore.Machines.Tiki100.csproj" />
+    <ProjectReference Include="..\..\Machines\NorskData\RetroCore.Machines.TDV2215\src\RetroCore.Machines.TDV2215.csproj" />
+    <ProjectReference Include="..\..\Machines\NorskData\RetroCore.Machines.TDV2200\src\RetroCore.Machines.TDV2200.csproj" />
+    <ProjectReference Include="..\..\Machines\NorskData\RetroCore.Machines.Accp\src\RetroCore.Machines.Accp.csproj" />
+    <ProjectReference Include="..\..\Machines\Generic\RetroCore.Machines.CPM80\src\RetroCore.Machines.CPM80.csproj" />
+    <ProjectReference Include="..\..\Machines\Generic\RetroCore.Machines.CpmZ80\src\RetroCore.Machines.CpmZ80.csproj" />
+    <ProjectReference Include="..\..\Chips\RetroCore.Chips.Terminal\src\RetroCore.Chips.Terminal.csproj" />
+  </ItemGroup>
+
+  <!-- Stops with a plain message when RetroFrame's package is not in the local folder. -->
+  <Import Project="..\..\eng\build\RetroFrameLocalFeed.targets" />
+
+</Project>

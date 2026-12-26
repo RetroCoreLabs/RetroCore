@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RetroCore CLI</title>
+    <style>
+        /* Standalone pop-out CLI — pure HTML/JS. It owns no emulator; it sends command lines to the main
+           RetroCore window over a BroadcastChannel and renders the console text that window sends back. */
+        html, body { margin: 0; height: 100%; background: #0b0d11; color: #e6e8ec; font-family: "Segoe UI", system-ui, sans-serif; }
+        .bar { display: flex; align-items: center; gap: .5rem; padding: .4rem .6rem; background: #11141a; border-bottom: 1px solid #20242c; }
+        .bar .title { font-weight: 600; font-size: .9rem; }
+        .bar .spacer { flex: 1 1 auto; }
+        .btn { display: inline-flex; align-items: center; gap: .3rem; padding: .3rem .6rem; border: 1px solid #2c3340; border-radius: 6px; background: #161a22; color: #e6e8ec; font-size: .8rem; cursor: pointer; }
+        .btn:hover { background: #1d2330; border-color: #3a4252; }
+        #out { position: absolute; top: 44px; bottom: 46px; left: 0; right: 0; overflow-y: auto; margin: 0; padding: .5rem .6rem; font-family: "Cascadia Mono", Consolas, monospace; font-size: .82rem; line-height: 1.35; white-space: pre-wrap; word-break: break-word; }
+        #in { position: absolute; bottom: 0; left: 0; right: 0; box-sizing: border-box; padding: .5rem .6rem; background: #0b0d11; border: none; border-top: 1px solid #20242c; color: #e6e8ec; font-family: "Cascadia Mono", Consolas, monospace; font-size: .85rem; }
+        #in:focus { outline: none; }
+    </style>
+</head>
+<body>
+    <div class="bar">
+        <span class="title">RetroCore CLI</span>
+        <span class="spacer"></span>
+        <button class="btn" id="popback" title="Pop back into the main window">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9,21 3,21 3,15"/><line x1="3" y1="21" x2="10" y2="14"/><path d="M3 10V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></svg>
+            Pop back
+        </button>
+    </div>
+    <pre id="out"></pre>
+    <input id="in" placeholder="command (e.g. help, chip.list, machine.list) — Tab to complete" autofocus />
+
+    <script>
+        var channel = new BroadcastChannel('retrocore-cli');
+        var out = document.getElementById('out');
+        var input = document.getElementById('in');
+
+        function render(text) { out.textContent = text || ''; out.scrollTop = out.scrollHeight; }
+
+        channel.onmessage = function (ev) {
+            var m = ev.data;
+            if (!m || !m.type) return;
+            if (m.type === 'lines') { render(m.text); }
+            else if (m.type === 'complete') { input.value = m.line; if (typeof m.text === 'string') render(m.text); }
+        };
+
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                var line = input.value;
+                if (line.trim().length) { channel.postMessage({ type: 'command', line: line }); }
+                input.value = '';
+            } else if (e.key === 'Tab') {
+                e.preventDefault();
+                channel.postMessage({ type: 'tab', line: input.value, caret: input.selectionStart || input.value.length });
+            }
+        });
+
+        document.getElementById('popback').addEventListener('click', function () {
+            channel.postMessage({ type: 'popback' });
+            window.close();
+        });
+
+        // Tell the main window we're up so it sends the current console text. Also notify on close.
+        channel.postMessage({ type: 'ready' });
+        window.addEventListener('beforeunload', function () { channel.postMessage({ type: 'popback' }); });
+        input.focus();
+    </script>
+</body>
+</html>

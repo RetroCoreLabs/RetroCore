@@ -1,0 +1,16 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:RetroCore.Desktop.ViewModels"
+             x:Class="RetroCore.Desktop.Views.ScreenTabView"
+             x:DataType="vm:ScreenTabViewModel">
+
+    <!--
+         Hosts the view model's FrameSurfaceControl, the same way DisplayPanelView hosts the main
+         display: the control draws itself, nothing per frame goes through a binding.
+         Black is the picture's own background (outside the letterbox), not chrome.
+    -->
+    <Border Background="Black">
+        <ContentControl Content="{Binding Surface}" />
+    </Border>
+
+</UserControl>

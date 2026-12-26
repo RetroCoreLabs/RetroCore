@@ -1,0 +1,24 @@
+{
+  "Name": "QNX 4.25 - starts the installer",
+  "Model": "pcat486-cs4031",
+  "Description": "QNX 4.25 boot floppy and CD (no test has installed it yet)",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/qnx-4.25-boot.img",
+        "ReadOnly": true
+      },
+      {
+        "SlotId": "cdrom",
+        "Unit": 0,
+        "Path": "CD/qnx-4.25.iso",
+        "ReadOnly": true
+      }
+    ]
+  },
+  "Options": {
+    "cdrom": "true"
+  }
+}

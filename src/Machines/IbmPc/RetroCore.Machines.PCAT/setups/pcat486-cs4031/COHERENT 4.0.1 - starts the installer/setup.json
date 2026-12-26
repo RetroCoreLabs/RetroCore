@@ -1,0 +1,15 @@
+{
+  "Name": "COHERENT 4.0.1 - starts the installer",
+  "Model": "pcat486-cs4031",
+  "Description": "COHERENT 4.0.1 boot disk (disk 1 of 6); add a blank type 36 disk as C: first",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/coherent-4.0.1-disk1.img",
+        "ReadOnly": true
+      }
+    ]
+  }
+}

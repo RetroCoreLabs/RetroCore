@@ -1,0 +1,31 @@
+{
+  "Name": "Quake shareware 1.01 - starts the installer",
+  "Model": "pcat486-cs4031",
+  "Description": "MS-DOS 6.22 disk, Windows 95 CD-ROM boot floppy, the Quake 1.01 CD; 486 DX with the math unit",
+  "Storage": {
+    "Disks": [
+      {
+        "SlotId": "hdd",
+        "Unit": 0,
+        "Path": "HardDisks/msdos-6.22-ami486.img",
+        "ReadOnly": false
+      },
+      {
+        "SlotId": "floppy",
+        "Unit": 0,
+        "Path": "Disks/windows-95-oem-boot-cdrom.img",
+        "ReadOnly": true
+      },
+      {
+        "SlotId": "cdrom",
+        "Unit": 0,
+        "Path": "CD/quake-shareware-1.01.iso",
+        "ReadOnly": true
+      }
+    ]
+  },
+  "Options": {
+    "cdrom": "true",
+    "fpu": "true"
+  }
+}

@@ -1,0 +1,268 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+using System.Collections.Generic;
+using RetroCore.Commands.Abstractions;
+using RetroCore.Commands.Abstractions.Models;
+using RetroCore.Hosting.Abstractions;
+using RetroCore.Hosting.Machines.Bootstrap;
+using RetroCore.Hosting.Machines.Shell;
+using RetroCore.Hosting.Machines.Tests.Samples;
+using NUnit.Framework;
+
+namespace RetroCore.Hosting.Machines.Tests
+{
+    /// <summary>
+    /// The shared machine list and the <c>ui.*</c> commands, through the whole command stack both
+    /// hosts build.
+    /// </summary>
+    [TestFixture]
+    public sealed class UiCommandModuleTests
+    {
+        // Keeps the sample machines loaded so the catalogue scan finds fakez80.
+        private static readonly Type PinZ80 = typeof(FakeZ80Machine);
+
+        private static readonly MachineCatalogueEntry[] Machines =
+        {
+            new MachineCatalogueEntry { Id = "zeta", DisplayName = "Zeta", Family = "Z80", Vendor = "Acorn" },
+            new MachineCatalogueEntry { Id = "alpha", DisplayName = "Alpha", Family = "Z80", Vendor = "Sinclair" },
+            new MachineCatalogueEntry { Id = "mid", DisplayName = "Mid", Family = "6502", Vendor = "acorn" },
+            new MachineCatalogueEntry { Id = "bare", DisplayName = "Bare" },
+        };
+
+        [Test]
+        public void Favourites_then_recent_then_all_by_CPU()
+        {
+            IReadOnlyList<MachineListRow> rows = MachineList.Build(Machines, new[] { "ZETA", "gone" }, new[] { "mid", "zeta" }, MachineListGrouping.Cpu);
+
+            Assert.That(Print(rows), Is.EqualTo(
+                "# Favourites|Zeta|# Recent|Mid|Zeta|# All machines|## 6502|Mid|## Z80|Alpha|Zeta|## Other|Bare"),
+                "the machines that state no CPU come last, under a plain heading; a favourite that no longer exists is left out");
+        }
+
+        [Test]
+        public void All_by_brand_ignores_capitals_and_alphabetical_has_no_headings()
+        {
+            Assert.That(Print(MachineList.Build(Machines, Array.Empty<string>(), Array.Empty<string>(), MachineListGrouping.Brand)),
+                Is.EqualTo("# All machines|## acorn|Mid|Zeta|## Sinclair|Alpha|## Other|Bare"));
+            Assert.That(Print(MachineList.Build(Machines, Array.Empty<string>(), Array.Empty<string>(), MachineListGrouping.Alphabetical)),
+                Is.EqualTo("# All machines|Alpha|Bare|Mid|Zeta"));
+        }
+
+        [Test]
+        public void Without_a_window_the_list_is_printed_and_the_rest_says_there_is_none()
+        {
+            CliBootstrapResult r = Boot(null, out TestSink sink);
+
+            r.Dispatcher.InvokeText("ui.machines.list brand", r.Context);
+            Assert.That(sink.Lines, Does.Contain("All machines"));
+            Assert.That(sink.Lines.Exists(l => l.EndsWith("(fakez80)", StringComparison.Ordinal)), Is.True, string.Join("\n", sink.Lines));
+
+            r.Dispatcher.InvokeText("ui.sidepanel.set narrow", r.Context);
+            Assert.That(sink.Errors[sink.Errors.Count - 1], Does.Contain("no window"));
+        }
+
+        [Test]
+        public void With_a_window_each_command_reaches_it()
+        {
+            FakeWindow window = new FakeWindow();
+            CliBootstrapResult r = Boot(window, out TestSink sink);
+
+            string[] lines =
+            {
+                "ui.sidepanel.set NARROW", "ui.sidepanel.cycle", "ui.machines.group az", "ui.machines.select FAKEZ80",
+                "ui.machines.start fakez80", "ui.settings.open About", "ui.settings.open", "ui.theme.set Light", "ui.icons.coloured off",
+            };
+            for (int i = 0; i < lines.Length; i++) r.Dispatcher.InvokeText(lines[i], r.Context);
+
+            Assert.That(sink.Errors, Is.Empty);
+            Assert.That(string.Join("|", window.Calls), Is.EqualTo(
+                "panel narrow|cycle|group Alphabetical|select fakez80|start fakez80|settings About|settings |theme Light|icons False"));
+        }
+
+        [Test]
+        public void Wrong_words_are_refused_and_change_nothing()
+        {
+            FakeWindow window = new FakeWindow();
+            CliBootstrapResult r = Boot(window, out TestSink sink);
+
+            string[] lines = { "ui.sidepanel.set wide", "ui.machines.group colour", "ui.machines.start nosuch", "ui.icons.coloured maybe", "ui.theme.set nosuch" };
+            for (int i = 0; i < lines.Length; i++)
+            {
+                int before = sink.Errors.Count;
+                r.Dispatcher.InvokeText(lines[i], r.Context);
+                Assert.That(sink.Errors.Count, Is.EqualTo(before + 1), lines[i]);
+            }
+            Assert.That(window.Calls, Is.EqualTo(new[] { "theme nosuch" }), "only the theme list is the window's own");
+        }
+
+        /// <summary>The Settings buttons, the favourite star and the question windows reach the window; a wrong word reaches nothing.</summary>
+        [Test]
+        public void Settings_favourites_and_dialogs_reach_the_window()
+        {
+            FakeWindow window = new FakeWindow();
+            CliBootstrapResult r = Boot(window, out TestSink sink);
+
+            string[] lines = { "ui.settings.save", "ui.settings.cancel", "ui.machines.favourite FAKEZ80 on", "ui.machines.favourite fakez80 off", "ui.dialog.list", "ui.dialog.press \"Stop and close\"" };
+            for (int i = 0; i < lines.Length; i++) r.Dispatcher.InvokeText(lines[i], r.Context);
+            Assert.That(sink.Errors, Is.Empty);
+            Assert.That(string.Join("|", window.Calls), Is.EqualTo("save|cancel|favourite fakez80 True|favourite fakez80 False|dialogs|press Stop and close"));
+            Assert.That(sink.Lines, Does.Contain("Stop Fake and close? [Stop and close] [Cancel]"));
+
+            string[] wrong = { "ui.machines.favourite fakez80 maybe", "ui.machines.favourite nosuch on", "ui.dialog.press Maybe" };
+            for (int i = 0; i < wrong.Length; i++)
+            {
+                int before = sink.Errors.Count;
+                r.Dispatcher.InvokeText(wrong[i], r.Context);
+                Assert.That(sink.Errors.Count, Is.EqualTo(before + 1), wrong[i]);
+            }
+        }
+
+        /// <summary>
+        /// The button's words may be typed with or without quotes, and with an apostrophe: each way
+        /// presses the whole words. A word that matches no button is an error, never a quiet "pressed".
+        /// </summary>
+        [Test]
+        public void Dialog_press_takes_the_whole_words_with_or_without_quotes()
+        {
+            FakeWindow window = new FakeWindow();
+            CliBootstrapResult r = Boot(window, out TestSink sink);
+
+            string[] lines = { "ui.dialog.press Don't save", "ui.dialog.press \"Don't save\"", "ui.dialog.press Stop and close", "ui.dialog.press 'Stop and close'" };
+            for (int i = 0; i < lines.Length; i++)
+            {
+                r.Dispatcher.InvokeText(lines[i], r.Context);
+                Assert.That(sink.Errors, Is.Empty, lines[i]);
+            }
+            Assert.That(string.Join("|", window.Calls), Is.EqualTo("press Don't save|press Don't save|press Stop and close|press Stop and close"));
+
+            r.Dispatcher.InvokeText("ui.dialog.press Don't", r.Context);
+            Assert.That(sink.Errors.Count, Is.EqualTo(1), "part of the words presses nothing");
+            Assert.That(sink.Errors[0], Does.Contain("no open question window has a button 'Don't'"));
+        }
+
+        /// <summary>Without a window the new window commands say so; the kinds list works in both programs.</summary>
+        [Test]
+        public void Without_a_window_the_kinds_are_printed_and_the_window_commands_say_there_is_none()
+        {
+            CliBootstrapResult r = Boot(null, out TestSink sink);
+            r.Dispatcher.InvokeText("ui.machines.kinds", r.Context);
+            Assert.That(sink.Lines, Does.Contain("fakez80: home computer"), string.Join("|", sink.Lines));
+
+            string[] lines = { "ui.settings.save", "ui.settings.cancel", "ui.dialog.list", "ui.dialog.press Cancel" };
+            for (int i = 0; i < lines.Length; i++)
+            {
+                int before = sink.Errors.Count;
+                r.Dispatcher.InvokeText(lines[i], r.Context);
+                Assert.That(sink.Errors.Count, Is.EqualTo(before + 1), lines[i]);
+                Assert.That(sink.Errors[sink.Errors.Count - 1], Does.Contain("no window"), lines[i]);
+            }
+        }
+
+        private static string Print(IReadOnlyList<MachineListRow> rows)
+        {
+            string[] text = new string[rows.Count];
+            for (int i = 0; i < rows.Count; i++)
+            {
+                text[i] = (rows[i].Kind == MachineListRowKind.Section ? "# " : rows[i].Kind == MachineListRowKind.Group ? "## " : string.Empty) + rows[i].Text;
+            }
+            return string.Join("|", text);
+        }
+
+        private static CliBootstrapResult Boot(IShellWindow? window, out TestSink sink)
+        {
+            sink = new TestSink();
+            return CliIntegrationBootstrap.Create(new CliBootstrapOptions
+            {
+                OutputSink = sink,
+                Prompter = new TestPrompter(),
+                ExtraServices = window == null ? null : new object[] { new ShellWindowSource { Window = window } },
+            });
+        }
+
+        /// <summary>A window that writes down what it was asked to do.</summary>
+        private sealed class FakeWindow : IShellWindow
+        {
+            public List<string> Calls { get; } = new List<string>();
+
+            public string? SetSidePanel(string state) => Note("panel " + state);
+
+            public string? CycleSidePanel() => Note("cycle");
+
+            public string? SetGrouping(MachineListGrouping grouping) => Note("group " + grouping);
+
+            public string? SelectMachine(string machineId) => Note("select " + machineId);
+
+            public string? StartMachine(string machineId) => Note("start " + machineId);
+
+            public string? OpenSettings(string section) => Note("settings " + section);
+
+            public string? SetTheme(string themeId)
+            {
+                Note("theme " + themeId);
+                return themeId == "nosuch" ? null : "ok";
+            }
+
+            public string? SetColouredIcons(bool coloured) => Note("icons " + coloured);
+
+            public string? SaveSettings() => Note("save");
+
+            public string? CancelSettings() => Note("cancel");
+
+            public string? SetFavourite(string machineId, bool favourite) => Note("favourite " + machineId + " " + favourite);
+
+            public IReadOnlyList<string> OpenDialogs()
+            {
+                Calls.Add("dialogs");
+                return new[] { "Stop Fake and close? [Stop and close] [Cancel]" };
+            }
+
+            public string? PressDialog(string words, out bool pressed)
+            {
+                Calls.Add("press " + words);
+                pressed = string.Equals(words, "Stop and close", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(words, "Don't save", StringComparison.OrdinalIgnoreCase);
+                return "ok";
+            }
+
+            public IReadOnlyList<string> State() => Array.Empty<string>();
+
+            public IReadOnlyList<string> Favourites() => Array.Empty<string>();
+
+            public IReadOnlyList<string> Recent() => Array.Empty<string>();
+
+            public MachineListGrouping Grouping() => MachineListGrouping.Cpu;
+
+            private string Note(string call)
+            {
+                Calls.Add(call);
+                return "ok";
+            }
+        }
+
+        private sealed class TestSink : ICommandOutputSink
+        {
+            public readonly List<string> Lines = new List<string>();
+            public readonly List<string> Errors = new List<string>();
+
+            public void WriteText(string text) { Lines.Add(text); }
+            public void WriteLine(string line) { Lines.Add(line); }
+            public void WriteError(string message) { Errors.Add(message); }
+            public void WriteTable(ITableModel table) { }
+            public void WriteTree(ITreeModel tree) { }
+            public void WriteProgress(IProgressModel progress) { }
+        }
+
+        private sealed class TestPrompter : ICommandPrompter
+        {
+            public object? Prompt(IParameterDescriptor parameter, ICommandContext ctx) => null;
+            public int? Choose(string title, IReadOnlyList<string> options, int defaultIndex, TimeSpan? timeout) => defaultIndex;
+            public bool Confirm(string question, bool defaultAnswer) => defaultAnswer;
+        }
+    }
+}

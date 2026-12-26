@@ -1,0 +1,120 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/).
+
+## [0.1.0] - Unreleased
+
+### Added
+- **`MachineInputHelper.MachineKeyFor`** (2026-12-09) - the key a machine gets for a PC key: the
+  PC keypad Enter stays keypad Enter only for a machine whose key list claims it
+  (`KeyboardLayout.ClaimsPcKey`), every other machine gets the big Enter as before. Used by the
+  engine's input dispatch and the SDL test tool.
+- **`MachineBase.WakeMachineThread`, `HostSleep.Microseconds(long, WaitHandle)`** (2026-12-05) - ring the
+  machine's wake bell (`DeviceScheduler.Bell`) from any thread, and a sleep that ends on it. `Stop` rings
+  it, so a machine thread asleep in an idle wait sees the stop at once.
+- **`MachineBase.CoprocessorRunBehindOption`, `CoprocessorRunBehindHelp`, `ApplyCoprocessorRunBehind`**
+  (2026-12-03) - the shared `coprocessor-run-behind` setting (microseconds, 0 = exact, the default) that a
+  machine declares and passes to `DeviceScheduler.RunBehindNanoseconds`.
+- **Scheduler (2026-12-03)** - `DeviceScheduler` keeps its devices sorted by next due tick (a heap and a
+  list of the devices due on the next tick), so a due tick looks only at the devices due then; same calls,
+  order and clocks as before (`DeviceSchedulerOrderTests`, recorded with the old scan). New
+  `DeviceScheduler.RunBehindNanoseconds` for `IRunBehindDevice` devices. See the scheduler's docs/README.md.
+- **`MachineBase.ToolbarPanelName`, `ApplyGivenHostDisplayOptions`** (2026-12-02) - the `toolbar-panel`
+  option kept for the host; the host options of a list, without resetting those not in it.
+- **`HostSpeedMeter`, `HostSleep`** (2026-12-02) - how fast a machine that runs at host speed executes
+  while it executes and how much of the time that is; a sleep of less than a millisecond.
+- **`MachineBase.RunsAtHostSpeed`** (2026-12-02) - a machine that counts real time itself is run with the
+  host's full-speed loop whatever the speed setting is. False unless a machine overrides it.
+- **Media folder rule** (2026-11-03) - `StorageSlotRegistry.MountFile` refuses a file whose folder holds
+  another kind of media than the drive takes: a file in the machine's floppy folder never goes into a
+  hard-disk drive, a file in its hard-disk folder never into a floppy drive, and the same for tapes and
+  CD-ROMs. The folder is the one after the last `Media` folder in the path, read from the machine's own
+  `[MediaDirectory]` declarations (new `StorageSlotRegistry.MachineType`, set by `MachineBase`), and from
+  the standard names when it declares nothing. `MediaProblem` gives the same reason before a mount.
+  Cause: a PC/AT floppy image in the floppy folder was mounted as a hard disk and grown to 10 MB.
+- **New disk images** - `StorageSlotRegistry.SetImageSizes`, `GetImageSizes` and `CreateImage`: a slot
+  lists the sizes of new disk it offers, and a new image is created at exactly one of them, raw or as a
+  fixed VHD, never over an existing file and never in the wrong folder. `MachineBase` forwards both.
+- **`Storage.FixedVhd`** - reads and writes the fixed VHD format (Microsoft's "Virtual Hard Disk Image
+  Format Specification" 1.0): the 512-byte trailer with its checksum, the old 511-byte trailer, refusal
+  of dynamic, differencing and damaged files, creating a new fixed VHD at full size, and the spec's
+  geometry calculation.
+- **The file storage backend reads fixed VHDs** - a fixed VHD's handle shows only the disk bytes, so the
+  guest can never write over the trailer; a VHD that cannot be used fails the mount with the reason.
+  A file without a trailer is shown whole, as before.
+- **Speed setting** - `MachineBase.ApplyRunSpeed(factor, fullSpeed)` puts the host's speed
+  setting on the machine's own CPU throttle (`SpeedFactor`, and `TurboMode` at full speed), so a
+  machine that holds its clock with `DelayClockSpeedTicks` follows a 200 % or full-speed setting
+  instead of holding the old speed. The C128 overrides it to reach its Z80 too. Shared limits
+  `MinSpeedPercent` (10), `MaxSpeedPercent` (1000), `DefaultSpeedPercent` (100) and
+  `ClampSpeedPercent`.
+- **Pre-mount media check** - a slot can register a `StorageMediaProblemHandler(unit, path)`;
+  `StorageSlotRegistry.MediaProblem` asks it and `MachineBase` forwards
+  `IStorageMountable.MediaProblem` to it. Without a handler every file is fine.
+- **Drive models in the storage registry** — `StorageSlotRegistry.MountFile` takes a drive
+  model, checks it against the device type's list, uses the type's default when none is named,
+  and passes it to the slot's typed mount handler (`StorageMountTypedFileHandler` now carries
+  it). A slot can register a `StorageDescribeUnitHandler`, read through `DescribeUnit`.
+  `MachineBase` forwards both.
+- **`MachineConsole` and `HistoryBufferedConsole` implement `IConsoleOutputActivity`** — the
+  observation event `OnBytesEmitted` fires on both emit paths before delivery, whether or not a
+  receiver is attached, so a byte trace sees every emitted byte without changing who gets it.
+- **Cartridge details** — `CartridgeInfo.Details` (a list of `CartridgeDetail` label/value
+  pairs), `CartridgeInfo.GetDetail`, and `CartridgeInfo.FromCard` that builds the record from
+  whatever card a port holds. A card adds its own facts by implementing the optional
+  `Expansion.IDescribedExpansionCard`; `RomCartridge` reports its kind, size and where it maps.
+- **`CartridgeInspection.Describe(machine)`** returns a `CartridgeReport`: whether the machine
+  has a slot, the slot facts from `[CartridgeSupport]` (file types, hot-swap, reset), and the
+  inserted cartridge. Front ends lay it out; they do not work it out. Small shared helpers:
+  `YesNo`, `AddressRange`, `FindDetail`.
+- `MachineStorageManager.MountSnapshot(slot, unit, path)`: mounts an image file so the guest
+  can write to it while the file stays untouched. Written blocks are kept in memory
+  (`SnapshotStorageHandle`) and dropped at unmount.
+- **`IKeyCodeMachine`** — opt-in beside `IInputMachine` for machines whose keyboard sends key codes
+  of its own down a line (the TDV-2215), so the on-screen keyboard's `KeyOutput.Code` outputs reach
+  the keyboard as the key would: `SendKeyCode(byte)`. Never instead of `IInputMachine`.
+- `MachineBase.DrainConsoleInput()` — the machine thread's delivery of console bytes that
+  transports (each on its own thread) and UI paste queued in the machine's ports. Walks
+  `IConsoleHost.Consoles` and calls `IQueuedInputConsole.DeliverQueuedInput` on every port that
+  queues. Hosts (`EmulationEngine`, retrocore-cli) call it next to the keyboard drain; a machine's
+  own `Run` may call it too so its ports work without a host.
+- `CharacterDeviceManager.DetachTransport(IConsoleTransport)` — detach one transport, whichever device it
+  is on.
+- `CharacterDeviceManager.OnTransportAttached` / `OnTransportDetached` (delegate
+  `CharacterDeviceTransportChanged`) — a machine learns which transports sit on its ports.
+  Attached is raised before the transport opens, so a subscriber can hook its `OnStateChanged`
+  first; detached after it closed. The TDV-2215 uses them to model the cable on its host line.
+- Initial package skeleton.
+- `MachineBase` abstract class — lean composition over `ISystemBus` + `CpuBase`,
+  `RunState` lifecycle, cooperative `Stop()` via volatile flag, protected
+  `EnterRunning`/`EnterStopped`/`EnterHalted`/`EnterPaused` helpers for concrete
+  machines.
+- `MachineRunState` enum (Stopped / Running / Paused / Halted).
+- `MachineDescriptionAttribute` for class-level machine metadata
+  (FolderName, WindowTitle, ScreenWidth/Height, XFactor/YFactor, Description).
+
+### Changed
+- `MachineStorageManager` prints sizes through the shared `ByteSizeFormatter` instead of its
+  own private copy.
+
+### Fixed
+- `StorageSlotRegistry.RegisterSlots(IStorageMountable)` registers every slot a separate component
+  owns (the Commodore IEC drive bay), so a machine answers storage through `MachineBase` the same way
+  whatever type a caller holds it as. The C64, C128 and Commodore LCD use it; before, their drives
+  answered only through private interface members, so the main window found no slot and showed no
+  Disks button. A slot that takes folders now accepts an existing folder in `MountFile`.
+- `StorageSlotRegistry.MountFile` on a slot with no file handler opened the file and never closed
+  it, so an ejected image stayed locked until the process ended. The registry now owns that stream
+  and closes it on eject, when other media goes into the unit, and when the slot is removed.
+
+### Intentionally NOT in this package
+- UI concerns (keyboard, mouse, joystick, SDL input, display buffers, sound mixers).
+- Storage, media, directory, ROM, and connection management services.
+- DAP / debugger integration.
+
+These capabilities will land in separate domain packages (`Machines.Input`,
+`Storage.*`, `Debugger.*`, etc.) when a concrete machine actually needs them.
+Solid completion of one minimal machine teaches us where the real seams are;
+a grab-bag base class does not.

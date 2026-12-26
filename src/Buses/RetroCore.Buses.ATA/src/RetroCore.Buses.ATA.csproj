@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Buses.ATA</PackageId>
+    <RootNamespace>RetroCore.Buses.ATA</RootNamespace>
+    <Description>ATA (IDE / CompactFlash) bus protocol emulation for the RetroCore ecosystem. Provides one ATA channel — the 8-register task file, the 16-bit PIO data path, master/slave device select, the /INTRQ line, and the AtaDevice base (LBA28 + CHS, IDENTIFY DEVICE, READ/WRITE SECTORS and MULTIPLE) — independent of how a host machine maps it. CompactFlash True-IDE and IDE/PATA hard disks share this model; concrete drives live in Devices.ATA.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;ata;ide;compactflash;cf;pata;harddisk;bus;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Buses.ATA</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+  </ItemGroup>
+</Project>

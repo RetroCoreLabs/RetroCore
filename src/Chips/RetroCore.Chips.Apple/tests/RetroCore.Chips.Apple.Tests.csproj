@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Chips.Apple.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Chips.Apple.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <!-- PIC1654S core: runs the REAL ADB-modem firmware (LLE) as the cross-validation reference. -->
+    <ProjectReference Include="..\..\..\CPU\RetroCore.CPU.PIC16C5x\src\RetroCore.CPU.PIC16C5x.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Apple ADB-modem firmware (342S0440-B, CRC cffb33eb). Copied to the test output so
+         the LLE reference can load it. Gitignored (Apple copyright) -> the cross-validation
+         tests Assert.Ignore when it is absent (e.g. in CI), and run locally where present. -->
+    <None Include="Harness\Firmware\*.bin" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

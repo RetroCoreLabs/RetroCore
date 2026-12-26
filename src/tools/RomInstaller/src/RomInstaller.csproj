@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>RetroCore.Tools.RomInstaller</RootNamespace>
+    <AssemblyName>retrocore-roms</AssemblyName>
+    <!-- Copies ROM files from a ROM store folder into each machine's ROMs folder in the RetroCore
+         data folder. Not packed. -->
+    <IsPackable>false</IsPackable>
+    <IncludeSourceLink>false</IncludeSourceLink>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- For RetroCoreHome and RetroCorePaths: the data folder is found the same way RetroCore.exe
+         and retrocore-cli find it, on every operating system. -->
+    <ProjectReference Include="..\..\..\Hosting\RetroCore.Hosting.Machines\src\RetroCore.Hosting.Machines.csproj" />
+  </ItemGroup>
+</Project>

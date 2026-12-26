@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Multi-targeted so the SAME transport lib compiles for desktop (net10.0) AND the browser
+         (net10.0-browser). Desktop-only transports (raw TCP, System.IO.Ports serial, SSH, the telnet
+         mux server) are #if !BROWSER'd OUT of the browser build; browser builds get JS-interop
+         transports (Web Serial, WebSocket-gateway) instead. The browser TFM defines the BROWSER
+         compile symbol automatically. -->
+    <TargetFrameworks>net11.0;net11.0-browser</TargetFrameworks>
+    <PackageId>RetroCore.Transports.Tcp</PackageId>
+    <RootNamespace>RetroCore.Transports.Tcp</RootNamespace>
+    <Description>Layer-3 console transports — moves bytes between an IMachineConsole port and the outside world over TCP, plus headless / stdin-stdout transports. Ships NullTransport (discards output, useful for tests), StdInOutTransport (wires host stdin/stdout), and stubs for TcpListenTransport / TcpConnectTransport (telnet-style listen/connect, Wave 3) plus TelnetIacFilter for RFC 854 IAC stripping. Implements IConsoleTransport from RetroCore.Abstractions.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;transport;console;serial;tcp;telnet;modem;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Transports.Tcp</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' != 'net11.0-browser'">
+    <!-- Real host serial ports for SerialPortTransport (serial:COMn / serial:/dev/ttyUSB0).
+         Desktop only — the browser build can't use System.IO.Ports (it uses the Web Serial API
+         via JS interop instead), so this reference is excluded from net10.0-browser.
+         VersionOverride pins it locally (instead of a central Directory.Packages.props entry)
+         so this package stays self-contained — only the transports layer needs System.IO.Ports. -->
+    <PackageReference Include="System.IO.Ports" VersionOverride="9.0.0" />
+    <!-- FxSsh — the SSH *server* of the shared serial server (desktop only; the browser build has
+         no SSH). Version in the central eng/build/Directory.Packages.props. -->
+    <PackageReference Include="FxSsh" />
+  </ItemGroup>
+</Project>

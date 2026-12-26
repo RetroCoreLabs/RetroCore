@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Transports.Tcp.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Transports.Tcp.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- SSH.NET — an SSH *client* used only to log in to the FxSsh-backed SshPortSelectorServer
+         in the tests. Version in the central eng/build/Directory.Packages.props (a version with
+         no known security problems). -->
+    <PackageReference Include="SSH.NET" />
+  </ItemGroup>
+</Project>

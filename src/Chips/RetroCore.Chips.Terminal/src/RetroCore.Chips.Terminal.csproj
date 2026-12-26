@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Chips.Terminal</PackageId>
+    <RootNamespace>RetroCore.Chips.Terminal</RootNamespace>
+    <Description>Software terminal as a display chip — an ANSI-aware character grid with bitmap-font rasteriser that satisfies IDisplayChip. Drop-in default UI for machines that don't bring their own VDG/CRTC: a UART byte goes in, an ARGB framebuffer comes out. Ships TerminalBase (cursor + grid + ANSI CSI decoder), TerminalAnsi (minimal ANSI subclass), AnsiDecoder, Termcap, FontVT100 bitmap font (16×20 glyphs, 80×25 grid), and TerminalDisplay (the IDisplayChip wrapper). UI-toolkit agnostic — keyboard input arrives as HostKey from Abstractions.Input.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;chip;display;terminal;ansi;vt100;font;crt;text-mode;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Emulation.Chips.Terminal</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+  </ItemGroup>
+</Project>

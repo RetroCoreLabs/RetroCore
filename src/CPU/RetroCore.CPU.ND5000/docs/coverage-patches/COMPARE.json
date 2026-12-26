@@ -1,0 +1,301 @@
+[
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0x30",
+    "adjudication": "BLIND-SPOT",
+    "independentManualTest": [
+      "CompByte_CleanOperands_SignBorrowMatrix_ManualFlags",
+      "WidthMasking_ByteComp_DirtyHighBits_MustNotAffectResult_ManualFlags"
+    ],
+    "notes": "BYTE COMP. Clean sign/borrow matrix VERIFIED; the byte operand is NOT masked to width before B-A (CpuND5000.cs:1719-1725) - WidthMasking_ByteComp_* HARD-FAILS on dirty high bits, a defect the functional-generated corpus is blind to."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0x31",
+    "adjudication": "BLIND-SPOT",
+    "independentManualTest": [
+      "CompWord_SignBorrowMatrix_ManualFlags",
+      "CompWord_LeavesRegisterUnchanged_ManualBehaviour"
+    ],
+    "notes": "BYTE COMP register-index variant of BY1 (0x30); identical ST,SAVC datatype path @000241, register-select only. Width-mask BLIND-SPOT applies (see 0x30)."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0x32",
+    "adjudication": "BLIND-SPOT",
+    "independentManualTest": [
+      "CompWord_SignBorrowMatrix_ManualFlags",
+      "CompWord_LeavesRegisterUnchanged_ManualBehaviour"
+    ],
+    "notes": "BYTE COMP register-index variant of BY1 (0x30); identical ST,SAVC datatype path @000241, register-select only. Width-mask BLIND-SPOT applies (see 0x30)."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0x33",
+    "adjudication": "BLIND-SPOT",
+    "independentManualTest": [
+      "CompWord_SignBorrowMatrix_ManualFlags",
+      "CompWord_LeavesRegisterUnchanged_ManualBehaviour"
+    ],
+    "notes": "BYTE COMP register-index variant of BY1 (0x30); identical ST,SAVC datatype path @000241, register-select only. Width-mask BLIND-SPOT applies (see 0x30)."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0x34",
+    "adjudication": "VERIFIED",
+    "independentManualTest": [
+      "CompWord_SignBorrowMatrix_ManualFlags",
+      "CompWord_LeavesRegisterUnchanged_ManualBehaviour"
+    ],
+    "notes": "WORD COMP. Full sign/borrow matrix (op1<,==,> op2; C/Z/S both polarities; INT_MIN/MAX overflow-folds-into-S; O=0) pinned to Manual 10.9 + microcode @000241."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0x35",
+    "adjudication": "VERIFIED",
+    "independentManualTest": [
+      "CompWord_SignBorrowMatrix_ManualFlags",
+      "CompWord_LeavesRegisterUnchanged_ManualBehaviour"
+    ],
+    "notes": "WORD COMP. Full sign/borrow matrix (op1<,==,> op2; C/Z/S both polarities; INT_MIN/MAX overflow-folds-into-S; O=0) pinned to Manual 10.9 + microcode @000241. Register-index variant of W1 (0x34), shared microcode."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0x36",
+    "adjudication": "VERIFIED",
+    "independentManualTest": [
+      "CompWord_SignBorrowMatrix_ManualFlags",
+      "CompWord_LeavesRegisterUnchanged_ManualBehaviour"
+    ],
+    "notes": "WORD COMP. Full sign/borrow matrix (op1<,==,> op2; C/Z/S both polarities; INT_MIN/MAX overflow-folds-into-S; O=0) pinned to Manual 10.9 + microcode @000241. Register-index variant of W1 (0x34), shared microcode."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0x37",
+    "adjudication": "VERIFIED",
+    "independentManualTest": [
+      "CompWord_SignBorrowMatrix_ManualFlags",
+      "CompWord_LeavesRegisterUnchanged_ManualBehaviour"
+    ],
+    "notes": "WORD COMP. Full sign/borrow matrix (op1<,==,> op2; C/Z/S both polarities; INT_MIN/MAX overflow-folds-into-S; O=0) pinned to Manual 10.9 + microcode @000241. Register-index variant of W1 (0x34), shared microcode."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0x38",
+    "adjudication": "OPEN",
+    "independentManualTest": null,
+    "notes": "FLOAT COMP (Fn). Float flag model (Z/S from AAP subtract, C=0) differs from integer; not independently manual-tested this pass (ND-500 float bit patterns not fabricated). Deferred - see F TEST anchor TestFloat_ZeroAndNonZero_CarryClear_ManualFlags for the float-C=0 principle."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0x39",
+    "adjudication": "OPEN",
+    "independentManualTest": null,
+    "notes": "FLOAT COMP (Fn). Float flag model (Z/S from AAP subtract, C=0) differs from integer; not independently manual-tested this pass (ND-500 float bit patterns not fabricated). Deferred - see F TEST anchor TestFloat_ZeroAndNonZero_CarryClear_ManualFlags for the float-C=0 principle."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0x3A",
+    "adjudication": "OPEN",
+    "independentManualTest": null,
+    "notes": "FLOAT COMP (Fn). Float flag model (Z/S from AAP subtract, C=0) differs from integer; not independently manual-tested this pass (ND-500 float bit patterns not fabricated). Deferred - see F TEST anchor TestFloat_ZeroAndNonZero_CarryClear_ManualFlags for the float-C=0 principle."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0x3B",
+    "adjudication": "OPEN",
+    "independentManualTest": null,
+    "notes": "FLOAT COMP (Fn). Float flag model (Z/S from AAP subtract, C=0) differs from integer; not independently manual-tested this pass (ND-500 float bit patterns not fabricated). Deferred - see F TEST anchor TestFloat_ZeroAndNonZero_CarryClear_ManualFlags for the float-C=0 principle."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0x3C",
+    "adjudication": "OPEN",
+    "independentManualTest": null,
+    "notes": "DOUBLE COMP (Dn). Same float-model deferral as Fn; double-width operand (E:A) not manual-tested this pass."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0x3D",
+    "adjudication": "OPEN",
+    "independentManualTest": null,
+    "notes": "DOUBLE COMP (Dn). Same float-model deferral as Fn; double-width operand (E:A) not manual-tested this pass."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0x3E",
+    "adjudication": "OPEN",
+    "independentManualTest": null,
+    "notes": "DOUBLE COMP (Dn). Same float-model deferral as Fn; double-width operand (E:A) not manual-tested this pass."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0x3F",
+    "adjudication": "OPEN",
+    "independentManualTest": null,
+    "notes": "DOUBLE COMP (Dn). Same float-model deferral as Fn; double-width operand (E:A) not manual-tested this pass."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0xFC18",
+    "adjudication": "OPEN",
+    "independentManualTest": null,
+    "notes": "BIT COMP (BIn). Bit-datatype compare path (COMP_BI @003232); distinct from BY/H/W integer path, not manual-tested this pass."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0xFC19",
+    "adjudication": "OPEN",
+    "independentManualTest": null,
+    "notes": "BIT COMP (BIn). Bit-datatype compare path (COMP_BI @003232); distinct from BY/H/W integer path, not manual-tested this pass."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0xFC1A",
+    "adjudication": "OPEN",
+    "independentManualTest": null,
+    "notes": "BIT COMP (BIn). Bit-datatype compare path (COMP_BI @003232); distinct from BY/H/W integer path, not manual-tested this pass."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0xFC1B",
+    "adjudication": "OPEN",
+    "independentManualTest": null,
+    "notes": "BIT COMP (BIn). Bit-datatype compare path (COMP_BI @003232); distinct from BY/H/W integer path, not manual-tested this pass."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0xFC1C",
+    "adjudication": "BLIND-SPOT",
+    "independentManualTest": [
+      "CompHalf_CleanOperands_SignBorrowMatrix_ManualFlags",
+      "WidthMasking_HalfComp_DirtyHighBits_MustNotAffectResult_ManualFlags"
+    ],
+    "notes": "HALF COMP. Clean sign/borrow matrix VERIFIED; half operand NOT width-masked before B-A (CpuND5000.cs:1719-1725) - WidthMasking_HalfComp_* HARD-FAILS on dirty high bits (corpus-blind defect)."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0xFC1D",
+    "adjudication": "BLIND-SPOT",
+    "independentManualTest": [
+      "CompWord_SignBorrowMatrix_ManualFlags",
+      "CompWord_LeavesRegisterUnchanged_ManualBehaviour"
+    ],
+    "notes": "HALF COMP register-index variant of H1 (0xFC1C); shared microcode. Width-mask BLIND-SPOT applies."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0xFC1E",
+    "adjudication": "BLIND-SPOT",
+    "independentManualTest": [
+      "CompWord_SignBorrowMatrix_ManualFlags",
+      "CompWord_LeavesRegisterUnchanged_ManualBehaviour"
+    ],
+    "notes": "HALF COMP register-index variant of H1 (0xFC1C); shared microcode. Width-mask BLIND-SPOT applies."
+  },
+  {
+    "file": "COMPARE_comp.json",
+    "opcode": "0xFC1F",
+    "adjudication": "BLIND-SPOT",
+    "independentManualTest": [
+      "CompWord_SignBorrowMatrix_ManualFlags",
+      "CompWord_LeavesRegisterUnchanged_ManualBehaviour"
+    ],
+    "notes": "HALF COMP register-index variant of H1 (0xFC1C); shared microcode. Width-mask BLIND-SPOT applies."
+  },
+  {
+    "file": "COMPARE_comp2.json",
+    "opcode": "0x2E",
+    "adjudication": "VERIFIED",
+    "independentManualTest": [
+      "Comp2Word_SignBorrowMatrix_ManualFlags",
+      "Comp2Word_LeavesBothRegistersUnchanged_ManualBehaviour"
+    ],
+    "notes": "WORD COMP2 (op1-op2, both register operands). Full sign/borrow matrix + overflow-folds-into-S pinned to Manual 10.10 + microcode @000244-000245. Registers left unwritten."
+  },
+  {
+    "file": "COMPARE_comp2.json",
+    "opcode": "0x2D",
+    "adjudication": "BLIND-SPOT",
+    "independentManualTest": [
+      "WidthMasking_ByteComp2_DirtyHighBits_MustNotAffectResult_ManualFlags"
+    ],
+    "notes": "BYTE COMP2. Register operands NOT width-masked before B-A - WidthMasking_ByteComp2_* HARD-FAILS on dirty high bits (corpus-blind, same root cause as byte COMP)."
+  },
+  {
+    "file": "COMPARE_comp2.json",
+    "opcode": "0xFC16",
+    "adjudication": "OPEN",
+    "independentManualTest": null,
+    "notes": "HALF COMP2. Not independently tested this pass; shares the COMP2 ST,SAVC path with 0x2E (word) and the byte-width BLIND-SPOT with 0x2D."
+  },
+  {
+    "file": "COMPARE_test.json",
+    "opcode": "0x44",
+    "adjudication": "VERIFIED",
+    "independentManualTest": [
+      "TestWord_ZeroSignMatrix_CarryAlwaysSet_ManualFlags"
+    ],
+    "notes": "WORD TEST (operand-0). Z/S matrix + the C=1-ALWAYS integer property (corpus locks only one C polarity) pinned to Manual 10.11 + microcode @000250."
+  },
+  {
+    "file": "COMPARE_test.json",
+    "opcode": "0x42",
+    "adjudication": "BLIND-SPOT",
+    "independentManualTest": [
+      "TestByte_CleanOperands_ManualFlags",
+      "WidthMasking_ByteTest_NegativeByteSign_ManualFlags"
+    ],
+    "notes": "BYTE TEST. Zero/positive VERIFIED; WidthMasking_ByteTest_NegativeByteSign asserts Manual byte-sign(bit7)=1 for 0x80 - RED if the microword takes sign from bit31 of a zero-extended byte (width/sign blind spot)."
+  },
+  {
+    "file": "COMPARE_test.json",
+    "opcode": "0x45",
+    "adjudication": "VERIFIED",
+    "independentManualTest": [
+      "TestFloat_ZeroAndNonZero_CarryClear_ManualFlags"
+    ],
+    "notes": "FLOAT TEST (F). Z both polarities + the float distinction C=0 (integer TEST forces C=1, float clears it) pinned to Manual 10.11 + nd500x TEST-float trace."
+  },
+  {
+    "file": "COMPARE_test.json",
+    "opcode": "0x41",
+    "adjudication": "OPEN",
+    "independentManualTest": null,
+    "notes": "BIT TEST (BI). Bit-datatype TEST path (TEST_BI @003242) not manual-tested this pass."
+  },
+  {
+    "file": "COMPARE_test.json",
+    "opcode": "0x43",
+    "adjudication": "OPEN",
+    "independentManualTest": null,
+    "notes": "HALF TEST (H). Not independently tested this pass; shares the integer TEST ST,SAVC path with W (0x44). Recommend a corpus/test add for the half zero/sign matrix."
+  },
+  {
+    "file": "COMPARE_test.json",
+    "opcode": "0x46",
+    "adjudication": "OPEN",
+    "independentManualTest": null,
+    "notes": "DOUBLE TEST (D). Two-word float-test path (TESTFD @003171) has a documented full-operand fixup (CpuND5000.cs:1743); not manual-tested this pass."
+  },
+  {
+    "file": "COMPARE_scomp.json",
+    "opcode": "0xFDAC",
+    "adjudication": "VERIFIED",
+    "independentManualTest": [
+      "Scomp_EqualStrings_SetsZ_Microword",
+      "Scomp_Source1Less_SetsSign_Microword",
+      "Scomp_Source1Greater_ClearsSign_Microword",
+      "Scomp_ShorterIsLess_SetsSign_Microword",
+      "Scomp_LongerIsGreater_ClearsSign_Microword"
+    ],
+    "notes": "BYTE SCOMP. Z (equal), S (src1<src2) and the running-index (i1/i2) results pinned to Manual 14.10 canonical table (cross-checked vs SCOTR 14.11). C/O left unasserted: nd500x notes the trace does not resolve whether the hardware forces C=0 for string ops - OPEN sub-item."
+  },
+  {
+    "file": "COMPARE_pcomp.json",
+    "opcode": "0xFEB3",
+    "adjudication": "BCD-OTHER-AGENT",
+    "independentManualTest": null,
+    "notes": "PACKED-DECIMAL COMPARE. Packed-BCD lane owned by another agent (project_nd5000_bcd_owned_by_other_agent). Audited only, NO test written. Manual 17.5: Z=(diff==0, +0/-0 equal), S=plain signbit (NO XOR-overflow), K=IVO on invalid nibble; C/O cleared. Corpus (10 cases) never exercises Z=0 / S=1 - polarity gap for the BCD owner."
+  }
+]

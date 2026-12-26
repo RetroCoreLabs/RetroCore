@@ -1,0 +1,95 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <!--
+       RetroCore.Wasm — the browser (Blazor WebAssembly) front end for the NuGet emulation
+       ecosystem. It runs the SAME UI-neutral RetroCore.Hosting engine the
+       Avalonia and SDL2 hosts use; the only difference is the host glue lives in
+       RetroCore.Hosting.Machines.WASM and the engine is driven single-threaded from
+       requestAnimationFrame via EmulationEngine.TickFrame() (the browser has no background
+       thread). This is an APPLICATION, not a packable library, so it overrides the library
+       defaults the shared Directory.Build.props would apply.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>RetroCore.Web</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- Razor/Blazor + nullable can surface benign warnings; do not fail the app build on them. -->
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <IncludeSourceLink>false</IncludeSourceLink>
+    <!-- The emulators never touch culture-specific formatting (they use CultureInfo.InvariantCulture
+         explicitly), so drop the ICU data for a smaller, faster download. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <!--
+       PUBLISH-only performance settings. `dotnet run` stays interpreted + un-linked for fast iteration;
+       `dotnet publish -c Release` (the Azure Static Web App build) turns on:
+         * RunAOTCompilation — ahead-of-time compile the IL to WASM. This is THE speed fix: the interpreter
+           runs the 6502 / VIC-II at ~5% of native; AOT brings it to near-native. (Needs the wasm-tools
+           workload; the AOT build is slow — minutes — but only at publish time.)
+         * WasmStripILAfterAOT — drop the managed IL once AOT'd (the AOT code is what runs), shrinking output.
+       IL-linking/trimming is already on by default for Release publish, which also removes the
+       "built with linking disabled" dev warning and cuts the download size dramatically.
+  -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <RunAOTCompilation>true</RunAOTCompilation>
+    <WasmStripILAfterAOT>true</WasmStripILAfterAOT>
+  </PropertyGroup>
+
+  <!-- Embed the build time as assembly metadata so the About box can show it (read at runtime via
+       AssemblyMetadataAttribute). Evaluated at each build. Version comes from the assembly's own version
+       metadata; Configuration from the SDK-generated AssemblyConfigurationAttribute. -->
+  <ItemGroup>
+    <AssemblyMetadata Include="BuildTimestamp" Value="$([System.DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm:ss')) UTC" />
+  </ItemGroup>
+
+  <!-- Blazor WebAssembly runtime + dev server (versions live in central Directory.Packages.props). -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- Browser host glue (engine wiring, catalogue, session, display surface, transports) lives in Host\
+       in THIS project — it was formerly the separate RetroCore.Hosting.Machines.WASM library, merged in
+       because the app was its only consumer. These are the engine + reusable catalogue/session building
+       blocks that glue used. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\Hosting\RetroCore.Hosting\src\RetroCore.Hosting.csproj" />
+    <ProjectReference Include="..\..\Hosting\RetroCore.Hosting.Abstractions\src\RetroCore.Hosting.Abstractions.csproj" />
+    <ProjectReference Include="..\..\Hosting\RetroCore.Hosting.Machines\src\RetroCore.Hosting.Machines.csproj" />
+    <!-- dap.* commands; they attach the shared debug session to each machine for the cpu.* / break.* commands. -->
+    <ProjectReference Include="..\..\Debugger\RetroCore.Debugger.Dap.Cli\src\RetroCore.Debugger.Dap.Cli.csproj" />
+  </ItemGroup>
+
+  <!-- Machines available to the catalogue. Referenced packages are loaded into the AppDomain (forced by
+       RetroCoreWasmHost via the machineAssemblies list in Program.cs), which is how the
+       (file-system-free) WASM catalogue discovers them. Mirrors the Avalonia host's set. The lighter
+       8-bit machines run well under AOT; the heavier 68K/SPARC/x86 cores are included so they are
+       discoverable but may run below real time and some may not yet boot in the browser sandbox. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\Machines\Commodore\RetroCore.Machines.C64\src\RetroCore.Machines.C64.csproj" />
+    <ProjectReference Include="..\..\Machines\Acorn\RetroCore.Machines.BBCMicro\src\RetroCore.Machines.BBCMicro.csproj" />
+    <ProjectReference Include="..\..\Machines\Apple\RetroCore.Machines.AppleI\src\RetroCore.Machines.AppleI.csproj" />
+    <ProjectReference Include="..\..\Machines\Apple\RetroCore.Machines.AppleII\src\RetroCore.Machines.AppleII.csproj" />
+    <ProjectReference Include="..\..\Machines\DragonData\RetroCore.Machines.Dragon\src\RetroCore.Machines.Dragon.csproj" />
+    <ProjectReference Include="..\..\Machines\Tandy\RetroCore.Machines.Coco\src\RetroCore.Machines.Coco.csproj" />
+    <ProjectReference Include="..\..\Machines\Commodore\RetroCore.Machines.CommodoreLCD\src\RetroCore.Machines.CommodoreLCD.csproj" />
+    <ProjectReference Include="..\..\Machines\Sinclair\RetroCore.Machines.ZXSpectrum\src\RetroCore.Machines.ZXSpectrum.csproj" />
+    <ProjectReference Include="..\..\Machines\Commodore\RetroCore.Machines.C128\src\RetroCore.Machines.C128.csproj" />
+    <ProjectReference Include="..\..\Machines\Generic\RetroCore.Machines.Generic8080\src\RetroCore.Machines.Generic8080.csproj" />
+    <ProjectReference Include="..\..\Machines\IbmPc\RetroCore.Machines.PCXT\src\RetroCore.Machines.PCXT.csproj" />
+    <!-- PC/AT (pcat286 / pcat386): AT topology. NOTE: needs an external AT BIOS ROM, which
+         the browser (no filesystem) cannot provide yet — appears in the gallery but will not
+         POST until the WASM asset-provider (P2) can supply ROMs. -->
+    <ProjectReference Include="..\..\Machines\IbmPc\RetroCore.Machines.PCAT\src\RetroCore.Machines.PCAT.csproj" />
+    <ProjectReference Include="..\..\Machines\Generic\RetroCore.Machines.CPM80\src\RetroCore.Machines.CPM80.csproj" />
+    <ProjectReference Include="..\..\Machines\Tiki\RetroCore.Machines.Tiki100\src\RetroCore.Machines.Tiki100.csproj" />
+    <!-- RISC-V: riscv32-bare runs the course labs; the Linux machines need media-root images the
+         browser cannot read yet. -->
+    <ProjectReference Include="..\..\Machines\Generic\RetroCore.Machines.RiscV\src\RetroCore.Machines.RiscV.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.CPU.MC68K.Tests</RootNamespace>
+    <FastMode Condition="'$(FastMode)' == ''">true</FastMode>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(FastMode)' != 'true'">
+    <!-- Cycle-accurate mode: enable cycle validation in tests -->
+    <DefineConstants>$(DefineConstants);CYCLE_ACCURATE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.CPU.MC68K.csproj" />
+    <!-- Direct reference so PerfHarness (RetroCore.CPU.Base.Perf) is visible to perf tests. -->
+    <ProjectReference Include="..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <!-- DAP integration tests -->
+    <ProjectReference Include="..\..\..\Machines\Generic\RetroCore.Machines.Generic68K\src\RetroCore.Machines.Generic68K.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Symbols\src\RetroCore.Debugger.Symbols.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Dap.Client\src\RetroCore.Debugger.Dap.Client.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Dap.Protocol\src\RetroCore.Debugger.Dap.Protocol.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="SingleStep\instruction-test-mapping.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="SingleStep\68000.official.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="..\..\..\eng\test-helpers\DapTestReporter.cs" Link="Shared\DapTestReporter.cs" />
+  </ItemGroup>
+</Project>

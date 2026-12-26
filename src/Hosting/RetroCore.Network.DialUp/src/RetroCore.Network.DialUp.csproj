@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Network.DialUp</PackageId>
+    <RootNamespace>RetroCore.Network.DialUp</RootNamespace>
+    <Description>The emulated dial-up ISP: answers a call from an emulated modem, gives an optional text login, then carries the guest's IP packets over SLIP to the built-in NAT, through RetroIO.Network.DialUp.</Description>
+    <PackageTags>emulation;modem;dial-up;isp;slip;nat;retro</PackageTags>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/Network.DialUp</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="RetroIO.Network.Nat" />
+    <PackageReference Include="RetroIO.Network.DialUp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="RetroIO.Protocols.Slip" />
+  </ItemGroup>
+</Project>

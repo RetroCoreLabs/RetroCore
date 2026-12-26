@@ -1,0 +1,16 @@
+<Project>
+  <!-- Puts the memory limit of a test run (eng/test-helpers/TestRunMemoryLimit.cs) into every
+       test project that can run a machine: one that uses NUnit and RetroCore.Common,
+       which Machines.Base and CPU.Base bring with them. Decided from the references MSBuild has
+       resolved, so a project gets it whether its folder is named tests or not and whether the
+       reference is its own or comes through another package. -->
+  <Target Name="AddTestRunMemoryLimit" AfterTargets="ResolveAssemblyReferences" Condition="'$(IsTestProject)' == 'true'">
+    <ItemGroup>
+      <_MemoryLimitCommonReference Include="@(ReferencePath)" Condition="'%(Filename)' == 'RetroCore.Common'" />
+      <_MemoryLimitNUnitReference Include="@(ReferencePath)" Condition="'%(Filename)' == 'nunit.framework'" />
+    </ItemGroup>
+    <ItemGroup Condition="'@(_MemoryLimitCommonReference)' != '' and '@(_MemoryLimitNUnitReference)' != ''">
+      <Compile Include="$(MSBuildThisFileDirectory)..\test-helpers\TestRunMemoryLimit.cs" Link="Shared\TestRunMemoryLimit.cs" />
+    </ItemGroup>
+  </Target>
+</Project>
