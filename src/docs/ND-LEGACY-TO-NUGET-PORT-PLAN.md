@@ -1,14 +1,14 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (474 errors; 10 copied files hand-edited so far)
+STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (445 errors; 11 copied files hand-edited so far)
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** section 7.9, part 4, first piece: a board class for the ND-100 that builds the bus with
-the fluent builder (RAM, the clock card and the console that every ND-100 has) and takes cards
-that are plugged in later - read `ND100Memory.cs` in full first (913 lines; its first 200 are
-read). Then the machine class on this repository's machine base. Waiting for answers: the
-ND-100 CPU's last places (questions 20 to 23), the clock card (24), the SCSI card (25), the
-test set-up (19).
+**Next:** section 7.9, part 4, second piece: the ND-100 machine class on this repository's machine
+base - scheduler on, every card registered, the interrupt lines object, the run loop of the
+machine guide, the CPU's physical memory read and write without the catch. The memory class
+is done (edit 019). Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
+the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
+ways built for card memory (26) and interrupt lines (27).
 
 Rewritten 2026-12-27. It replaces the plan of 2026-09-09, which was written before this repository
 existed in its present form. Every number here was measured on 2026-12-27 on the old repository
@@ -343,6 +343,7 @@ compiler's count.
 | 014 | the three break point checks on physical memory go out; the bus tells the debugger | `CpuND100.MMS.cs` | 503 |
 | 015 | 006 redone: no hook from the registers to the CPU's stop mode; registers in a typed field without a cast | `CpuND100.cs`, `Registers.cs`, `Registers.OldBaseMembers.cs` | 503 |
 | 017 | the card base class takes the device scheduler's call | `NDBusDeviceBase.cs` | 474 |
+| 019 | the memory class is no longer a bus: it builds the standard bus with the builder, is the bus's intercept for cards with memory, and answers the CPU's two questions about physical memory. Out: the old base class, about 60 lines that only passed the old bus interface on, the class's own I/O port table. In: the builder chain, the two intercept methods, the unmapped-access handler, the word read and write and three byte-order helpers the old base class gave. Both access methods and the card-window search are untouched. Two old lists copied word for word because ND code and tests name them: `MachineEnvironment`, `MemoryType` | `ND100Memory.cs`, `CpuND100.MMS.cs`; new `INd100PhysicalMemory.cs`, `OldFramework/Machine/MachineEnvironment.cs`, `OldFramework/Machine/MemoryType.cs` | 445 |
 | 018 | the cards' interrupt lines into the CPU without the old per-tick loop | `NDBusDeviceBase.cs`; new `NDBusInterruptLines.cs`, `CpuND100.InterruptLines.cs` | 474 |
 | 016 | symbol names from the symbol provider (3 log lines); the old symbol type list as its own file; two do-nothing break point checks out of the old I/O port object | `Instructions.SequencingInstructions.cs`, `Instructions.RegisterOperations.cs`, `OldFramework/CPU/IOPorts.cs`, new `OldFramework/CPU/SymbolType.cs` | 474 |
 
@@ -485,8 +486,12 @@ bit coming back, a bare CPU left alone.
    one caller: the ND-5000 octobus boot test reads whole words from the memory class directly
    (`Nd100SintranNd5000OctobusBootHarnessTests.cs`). So both access methods stay on the memory
    class unchanged, and the tests keep calling them.
-4. **"Is there memory at this address"** is asked by the paging code. The bus's own test does
-   not know the intercept, so the answer is: a card window claims it, or the bus says yes.
+4. **"Is there memory at this address" and "what kind of memory is it"** are asked by the CPU:
+   the first on every mapped access, the second by the error-correction check, which depends
+   on a card's memory being found before main memory (comment at `CpuND100.MMS.cs` line 379).
+   The bus's own answers do not know the intercept. So the CPU asks the memory class, through
+   a small interface in the CPU package (`INd100PhysicalMemory`), and the memory class answers
+   with its unchanged card-first search. A bare CPU on a plain bus asks the bus, as before.
 
 Open points found while reading; each goes to the questions file when its part is opened:
 

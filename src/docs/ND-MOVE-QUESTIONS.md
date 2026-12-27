@@ -58,7 +58,7 @@ The six tests that fail in the old repository, by name:
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 474 errors** (643 at first; 581 after the two name rules; 474 after eighteen hand edits). In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
+- **The copied Norsk Data package does not compile: 474 errors** (643 at first; 581 after the two name rules; 474 after nineteen hand edits). In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
@@ -481,7 +481,10 @@ asked first.
 **Choices.**
 
 1. **The ND-100 memory class keeps its list of card windows and is the bus's intercept - the
-   hook the bus asks before RAM (what Claude builds, recommended).** Same order as the old code,
+   hook the bus asks before RAM (built as hand edit 019, recommended).** The intercept only
+   covers reading and writing. The CPU's two other questions (is there memory here, what kind
+   is it) therefore go to the memory class through a small interface of the CPU package, not
+   to the bus. Same order as the old code,
    main RAM untouched, nothing new in the shared bus, and the code that runs on every access to
    the octobus window stays where it is, unchanged. Cost: while a card with a window is plugged in,
    every memory access first asks that object (as in the old code); machines without such a
@@ -490,8 +493,9 @@ asked first.
    memory device.** RAM stays on the bus's fastest path. Cost: RAM has to be split and copied
    when a card is plugged in, and the bytes under the window are gone, which the old code did
    not do.
-3. **Give the shared bus a new word: a memory device that is asked before RAM.** Cleanest to
-   read. Cost: a change in the bus every machine uses, with tests of its own.
+3. **Give the shared bus a new word: a memory device that is asked before RAM, also for "is
+   there memory" and "what kind".** Cleanest to read, and the CPU could then ask the bus for
+   everything. Cost: a change in the bus every machine uses, with tests of its own.
 
 ### Question 27 - how the cards' interrupt bits reach the CPU now that the scheduler calls the cards
 
