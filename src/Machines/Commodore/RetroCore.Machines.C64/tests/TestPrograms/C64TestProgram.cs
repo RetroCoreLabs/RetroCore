@@ -21,11 +21,14 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
     /// </remarks>
     public sealed class C64TestProgram
     {
+        // How a comment in the list asks for a real LOAD: the program looks at what LOAD leaves behind.
+        private const string LoadComment = "comment:load the test using \"";
+
         // Hardware an option asks for that C64Machine does not have. The machine is a PAL C64 with
-        // a 6569, two 6526 (the first version, interrupt one cycle later than the 6526A) and a 6581.
+        // a 6569 or 8565, two 6526 (the first version, interrupt one cycle later than the 6526A) and a 6581.
         private static readonly string[] MissingHardware =
         {
-            "vicii-ntsc", "vicii-ntscold", "vicii-drean", "vicii-new", "cia-new", "sid-new",
+            "vicii-ntsc", "vicii-ntscold", "vicii-drean", "cia-new", "sid-new",
             "reu", "geo512k", "plus60k", "plus256k", "dqbb", "ramcart", "isepic",
             "mountg64:", "mountp64:",
         };
@@ -60,11 +63,17 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
         /// <summary>Gets the cartridge image to insert, or empty.</summary>
         public string Cartridge { get; private set; } = string.Empty;
 
+        /// <summary>Gets the name to LOAD the program by from drive 8; empty when it is put into memory.</summary>
+        public string LoadName { get; private set; } = string.Empty;
+
         /// <summary>Gets a value indicating whether real hardware reports a failure here.</summary>
         public bool ExpectsError { get; private set; }
 
         /// <summary>Gets a value indicating whether real hardware never finishes this program.</summary>
         public bool ExpectsTimeout { get; private set; }
+
+        /// <summary>Gets a value indicating whether the program is for the later video chip, the 8565.</summary>
+        public bool NeedsLaterVideoChip { get; private set; }
 
         /// <summary>Gets the option naming hardware the machine lacks, or empty when it can run.</summary>
         public string Missing { get; private set; } = string.Empty;
@@ -80,18 +89,21 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
                 if (Disk.Length > 0) name += "+" + Disk;
                 // Some programs are listed twice, once for the exit code and once for the picture.
                 if (IsPicture) name += " (picture)";
+                // And some for each of the two video chips.
+                if (NeedsLaterVideoChip) name += " (8565)";
                 return name;
             }
         }
 
-        /// <summary>Gets the reference picture, or null when the collection has none for a 6569.</summary>
+        /// <summary>Gets the reference picture, or null when the collection has none for the video chip.</summary>
         public string? ReferencePicture
         {
             get
             {
                 string stem = Path.Combine(FolderPath, "references", Program.Length > 0 ? Program : Cartridge);
                 // A picture made for this exact chip wins over the general one.
-                if (File.Exists(stem + "-6569.png")) return stem + "-6569.png";
+                string exact = stem + (NeedsLaterVideoChip ? "-8565.png" : "-6569.png");
+                if (File.Exists(exact)) return exact;
                 return File.Exists(stem + ".png") ? stem + ".png" : null;
             }
         }
@@ -143,8 +155,14 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
                 }
             }
 
-            if (option == "expect:error") ExpectsError = true;
+            if (option == "vicii-new") NeedsLaterVideoChip = true;
+            else if (option == "expect:error") ExpectsError = true;
             else if (option == "expect:timeout") ExpectsTimeout = true;
+            else if (option.StartsWith(LoadComment, StringComparison.Ordinal))
+            {
+                int end = option.IndexOf('"', LoadComment.Length);
+                LoadName = option.Substring(LoadComment.Length, end - LoadComment.Length);
+            }
             else if (option.StartsWith("mountcrt:", StringComparison.Ordinal)) Cartridge = option.Substring(9);
             else if (option.StartsWith("mountd", StringComparison.Ordinal)) Disk = option.Substring(option.IndexOf(':') + 1);
         }

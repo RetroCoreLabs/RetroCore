@@ -5,7 +5,9 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Collections.Generic;
 using System.IO;
+using RetroCore.Abstractions.Diagnostics;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.C64;
@@ -40,10 +42,15 @@ namespace RetroCore.Machines.C64.Tests
         // Drive the machine to the $FFD5 LOAD entry with the given filename, secondary
         // address and (for relocating loads) requested X/Y address, then execute the
         // single trapped step. Mounts the folder into the unit for the requested device
-        // (8→0, 9→1, ...). Returns the booted machine for assertions.
-        private static C64Machine InvokeLoadTrap(string folder, string petsciiName, int secondary, ushort requestedAddr, int device = 8)
+        // (8→0, 9→1, ...). Returns the booted machine for assertions. With traceOn the
+        // serial bus trace records from before the trap on.
+        private static C64Machine InvokeLoadTrap(string folder, string petsciiName, int secondary, ushort requestedAddr, int device = 8, bool traceOn = false)
         {
             C64Machine c64 = new C64Machine();        // no ROMs needed — the trap pre-empts the fetch
+            if (traceOn)
+            {
+                Trace(c64).SetTracing(true);
+            }
             c64.MountDrive(device - 8, folder);
 
             // Consume the power-on RESET that the constructor queued, so the next
@@ -81,11 +88,23 @@ namespace RetroCore.Machines.C64.Tests
 
         // Drive the machine to the $FFD8 SAVE entry: mount the folder on the device,
         // place the bytes [start,end) in RAM, set the start pointer (ZP $FB/$FC) + the
-        // filename + device, and fire the single trapped step.
-        private static C64Machine InvokeSaveTrap(string folder, string petsciiName, ushort start, byte[] body, int device = 8)
+        // filename + device, and fire the single trapped step. With traceOn the serial bus
+        // trace records from before the trap on; with readOnly the folder is write protected.
+        private static C64Machine InvokeSaveTrap(string folder, string petsciiName, ushort start, byte[] body, int device = 8, bool traceOn = false, bool readOnly = false)
         {
             C64Machine c64 = new C64Machine();
-            c64.MountDrive(device - 8, folder);
+            if (traceOn)
+            {
+                Trace(c64).SetTracing(true);
+            }
+            if (readOnly)
+            {
+                Assert.That(((IStorageMountable)c64).MountFile("drive", device - 8, folder, readOnly: true), Is.True, "the folder mounts write protected");
+            }
+            else
+            {
+                c64.MountDrive(device - 8, folder);
+            }
             c64.Run(1);                                // consume the power-on RESET
 
             for (int i = 0; i < body.Length; i++)
@@ -118,6 +137,69 @@ namespace RetroCore.Machines.C64.Tests
             c64.Cpu.Registers.State.PC = 0xFFD8;
             c64.Run(1);                                // fires the SAVE trap
             return c64;
+        }
+
+        // The machine's serial bus trace, and what it holds as transfers.
+        private static IBusTraceSource Trace(C64Machine c64) => c64.IecBus.GetBusTrace("IEC", null);
+
+        private static IReadOnlyList<BusTransfer> Transfers(C64Machine c64) => ((IBusTransferSource)Trace(c64)).Transfers;
+
+        /// <summary>
+        /// A LOAD the machine answers itself is in the serial bus trace, also when the file
+        /// is not there: without the record the trace shows nothing at all for a LOAD that
+        /// failed, as no bit moved on the bus.
+        /// </summary>
+        [Test]
+        public void LoadTrap_IsInTheBusTrace_AlsoWhenTheFileIsMissing()
+        {
+            string folder = C64TestSupport.MakeFolderWithFile("TEST.PRG", C64TestSupport.SentinelPrg);
+            try
+            {
+                C64Machine found = InvokeLoadTrap(folder, "TEST", secondary: 1, requestedAddr: 0x0000, traceOn: true);
+                Assert.That(Transfers(found), Has.Count.EqualTo(1), "one transfer for the LOAD that worked");
+                BusTransfer good = Transfers(found)[0];
+                Assert.That((good.What, good.BytesFromDevice, good.Result, good.IsFailed),
+                    Is.EqualTo(("LOAD \"TEST\" from drive 8", (long)(C64TestSupport.SentinelPrg.Length - 2), "OK", false)));
+
+                C64Machine missing = InvokeLoadTrap(folder, "NOPE", secondary: 1, requestedAddr: 0x0000, traceOn: true);
+                Assert.That(Transfers(missing), Has.Count.EqualTo(1), "one transfer for the LOAD of a file that is not there");
+                BusTransfer bad = Transfers(missing)[0];
+                Assert.That((bad.What, bad.Result, bad.IsFailed), Is.EqualTo(("LOAD \"NOPE\" from drive 8", "FILE NOT FOUND", true)));
+            }
+            finally
+            {
+                System.IO.Directory.Delete(folder, true);
+            }
+        }
+
+        /// <summary>
+        /// A SAVE the machine answers itself is in the serial bus trace with the number of
+        /// bytes saved, and a SAVE that is refused (write protected disk) is there as failed.
+        /// </summary>
+        [Test]
+        public void SaveTrap_IsInTheBusTrace_AlsoWhenTheDiskRefusesIt()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "c64_save_" + Path.GetRandomFileName());
+            System.IO.Directory.CreateDirectory(folder);
+            try
+            {
+                byte[] body = { 0x11, 0x22, 0x33, 0x44 };
+                C64Machine saved = InvokeSaveTrap(folder, "MINE", start: 0xC000, body: body, traceOn: true);
+                Assert.That(saved.Cpu.Registers.State.C, Is.False, "the SAVE worked");
+                Assert.That(Transfers(saved), Has.Count.EqualTo(1), "one transfer for the SAVE that worked");
+                BusTransfer good = Transfers(saved)[0];
+                Assert.That((good.What, good.BytesToDevice, good.Result, good.IsFailed), Is.EqualTo(("SAVE \"MINE\" to drive 8", 4L, "OK", false)));
+
+                C64Machine refused = InvokeSaveTrap(folder, "OTHER", start: 0xC000, body: body, traceOn: true, readOnly: true);
+                Assert.That(refused.Cpu.Registers.State.C, Is.True, "the SAVE to a write protected disk is refused");
+                Assert.That(Transfers(refused), Has.Count.EqualTo(1), "one transfer for the SAVE that was refused");
+                BusTransfer bad = Transfers(refused)[0];
+                Assert.That((bad.What, bad.Result, bad.IsFailed), Is.EqualTo(("SAVE \"OTHER\" to drive 8", "WRITE ERROR", true)));
+            }
+            finally
+            {
+                System.IO.Directory.Delete(folder, true);
+            }
         }
 
         /// <summary>
@@ -201,7 +283,7 @@ namespace RetroCore.Machines.C64.Tests
                     Assert.That(c64.Cpu.Registers.State.C, Is.False, "carry clear = success");
                     Assert.That(c64.Cpu.Registers.State.PC, Is.EqualTo(0x1234), "RTS returned to caller");
                     Assert.That(c64.Cpu.Registers.State.SP, Is.EqualTo(0xFD), "stack unwound");
-                    Assert.That(c64.Peek(ZpStatus), Is.EqualTo(0x00), "STATUS clear");
+                    Assert.That(c64.Peek(ZpStatus), Is.EqualTo(0x40), "end of file, as the KERNAL leaves it (see FastLoad_LeavesBehindWhatTheRealLoadDoes)");
                 });
             }
             finally
@@ -522,6 +604,39 @@ namespace RetroCore.Machines.C64.Tests
             finally
             {
                 Directory.Delete(folder, true);
+            }
+        }
+
+        /// <summary>
+        /// The fast LOAD leaves the chips and the KERNAL's own memory as the LOAD over the serial bus
+        /// does: the status that BASIC shows as ST, the secondary address, the timer the KERNAL times
+        /// the bus with, and the serial lines let go.
+        /// </summary>
+        [Test]
+        public void FastLoad_LeavesBehindWhatTheRealLoadDoes()
+        {
+            uint[] places = { ZpStatus, ZpSecondaryAddr, ZpLoadEnd, ZpLoadEnd + 1, 0xDC06, 0xDC07, 0xDC0F, 0xDD00, 0xDD02 };
+            string dir = C64TestSupport.MakeFolderWithFile("GAME.prg", new byte[] { 0x01, 0x08, 0x0B, 0x08, 0x0A, 0x00, 0x99, 0x00, 0x00, 0x00 });
+            try
+            {
+                byte[][] left = new byte[2][];
+                for (int way = 0; way < 2; way++)
+                {
+                    C64Machine c64 = C64TestSupport.BuildBootMachine();
+                    c64.Cpu.TurboMode = true;
+                    c64.KernalTrapEnabled = way == 0;
+                    Assert.That(c64.MountDrive(dir), Is.True);
+                    C64TestSupport.TypeCommand(c64, "LOAD\"GAME\",8\r");
+                    Assert.That(c64.Peek(0x0805), Is.EqualTo(0x99), "the program is in memory");
+                    left[way] = new byte[places.Length];
+                    for (int i = 0; i < places.Length; i++) left[way][i] = c64.Peek(places[i]);
+                }
+                Assert.That(left[1][0], Is.EqualTo(0x40), "the real LOAD ends with ST = 64, end of file");
+                Assert.That(left[0], Is.EqualTo(left[1]), "$90, $B9, $AE, $AF, $DC06, $DC07, $DC0F, $DD00, $DD02");
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
             }
         }
 
