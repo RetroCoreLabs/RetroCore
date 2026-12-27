@@ -724,7 +724,7 @@ namespace RetroCore.Machines.ND100.Tests
 
             machine.CreateAndRegisterDevice("SMD", 0);
 
-            string[] ids = machine.GetControllerIds();
+            string[] ids = [.. machine.GetControllerIds()];
             bool found = false;
             for (int i = 0; i < ids.Length; i++)
             {
@@ -744,7 +744,7 @@ namespace RetroCore.Machines.ND100.Tests
 
             machine.CreateAndRegisterDevice("FX", 0);
 
-            string[] ids = machine.GetControllerIds();
+            string[] ids = [.. machine.GetControllerIds()];
             bool found = false;
             for (int i = 0; i < ids.Length; i++)
             {
@@ -764,7 +764,7 @@ namespace RetroCore.Machines.ND100.Tests
 
             machine.CreateAndRegisterDevice("SCSI", 0);
 
-            string[] ids = machine.GetControllerIds();
+            string[] ids = [.. machine.GetControllerIds()];
             bool found = false;
             for (int i = 0; i < ids.Length; i++)
             {
@@ -784,7 +784,7 @@ namespace RetroCore.Machines.ND100.Tests
 
             machine.CreateAndRegisterDevice("HD", 0);
 
-            string[] ids = machine.GetControllerIds();
+            string[] ids = [.. machine.GetControllerIds()];
             bool found = false;
             for (int i = 0; i < ids.Length; i++)
             {
@@ -811,7 +811,7 @@ namespace RetroCore.Machines.ND100.Tests
 
             // Find the registered controller ID
             string smdControllerId = null;
-            string[] ids = machine.GetControllerIds();
+            string[] ids = [.. machine.GetControllerIds()];
             for (int i = 0; i < ids.Length; i++)
             {
                 if (ids[i].StartsWith("smd"))
@@ -840,7 +840,7 @@ namespace RetroCore.Machines.ND100.Tests
 
             // Find registered controller ID
             string smdControllerId = null;
-            string[] ids = machine.GetControllerIds();
+            string[] ids = [.. machine.GetControllerIds()];
             for (int i = 0; i < ids.Length; i++)
             {
                 if (ids[i].StartsWith("smd"))
@@ -912,7 +912,7 @@ namespace RetroCore.Machines.ND100.Tests
             machine.CreateAndRegisterDevice("SMD", 0);
 
             string smdControllerId = null;
-            string[] ids = machine.GetControllerIds();
+            string[] ids = [.. machine.GetControllerIds()];
             for (int i = 0; i < ids.Length; i++)
             {
                 if (ids[i].StartsWith("smd"))
@@ -940,7 +940,7 @@ namespace RetroCore.Machines.ND100.Tests
             machine.CreateAndRegisterDevice("SCSI", 0);
 
             string scsiControllerId = null;
-            string[] ids = machine.GetControllerIds();
+            string[] ids = [.. machine.GetControllerIds()];
             for (int i = 0; i < ids.Length; i++)
             {
                 if (ids[i].StartsWith("scsi"))
@@ -1253,7 +1253,7 @@ namespace RetroCore.Machines.ND100.Tests
 
             // Find the registered controller ID
             string floppyId = null;
-            string[] ids = machine.GetControllerIds();
+            string[] ids = [.. machine.GetControllerIds()];
             for (int i = 0; i < ids.Length; i++)
             {
                 if (ids[i].StartsWith("floppy"))
@@ -1289,7 +1289,7 @@ namespace RetroCore.Machines.ND100.Tests
             machine.CreateAndRegisterDevice("FX", 0);
 
             string floppyId = null;
-            string[] ids = machine.GetControllerIds();
+            string[] ids = [.. machine.GetControllerIds()];
             for (int i = 0; i < ids.Length; i++)
             {
                 if (ids[i].StartsWith("floppy"))
@@ -1342,7 +1342,7 @@ namespace RetroCore.Machines.ND100.Tests
 
             // The UI builds "FD0" from controller ID "floppy0" with unit 0
             // Verify the full round-trip through ResolveBootDevice
-            string[] ids = machine.GetControllerIds();
+            string[] ids = [.. machine.GetControllerIds()];
             string floppyId = null;
             for (int i = 0; i < ids.Length; i++)
             {
@@ -1407,7 +1407,7 @@ namespace RetroCore.Machines.ND100.Tests
                 // Verify specific devices were added
                 bool foundFloppy = false;
                 bool foundSmd = false;
-                string[] controllerIds = machine.GetControllerIds();
+                string[] controllerIds = [.. machine.GetControllerIds()];
                 for (int i = 0; i < controllerIds.Length; i++)
                 {
                     if (controllerIds[i].StartsWith("floppy")) foundFloppy = true;
@@ -1432,7 +1432,7 @@ namespace RetroCore.Machines.ND100.Tests
             machine.CreateAndRegisterDevice("FX", 0);
 
             string floppyId = null;
-            string[] ids = machine.GetControllerIds();
+            string[] ids = [.. machine.GetControllerIds()];
             for (int i = 0; i < ids.Length; i++)
             {
                 if (ids[i].StartsWith("floppy")) { floppyId = ids[i]; break; }
@@ -1544,7 +1544,7 @@ namespace RetroCore.Machines.ND100.Tests
                 // FULL adds both FX and SMD
                 bool foundFloppy = false;
                 bool foundSmd = false;
-                string[] controllerIds = machine.GetControllerIds();
+                string[] controllerIds = [.. machine.GetControllerIds()];
                 for (int i = 0; i < controllerIds.Length; i++)
                 {
                     if (controllerIds[i].StartsWith("floppy")) foundFloppy = true;

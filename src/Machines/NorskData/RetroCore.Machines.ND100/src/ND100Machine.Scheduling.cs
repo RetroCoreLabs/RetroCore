@@ -76,10 +76,57 @@ namespace RetroCore.Machines.ND100
         private void RegisterCardClocks()
         {
             _interruptLines = new NDBusInterruptLines(NDcpu);
+            _cardClocks = Array.Empty<CardClock>();
+            RegisterClocksOfNewCards();
+        }
+
+        /// <summary>
+        /// Gives a clock and a connection to the interrupt lines to every card in the cached
+        /// card list that has none yet. Called after the card list was cached again, so a card
+        /// plugged in after the machine was made (<c>CreateAndRegisterDevice</c>) gets its time
+        /// and its interrupts like the cards the machine started with.
+        /// </summary>
+        /// <remarks>
+        /// The old machine walked its whole card list after every instruction, and made that
+        /// list again each time a card was added, so a new card was called from the next
+        /// instruction on. A new card is put last on the bus, so its clock is registered last
+        /// and the order within one tick stays the order the cards were plugged in.
+        /// </remarks>
+        /// <exception cref="InvalidOperationException">
+        /// The scheduler is not started, a device on the bus is not an ND bus card, or the card
+        /// list no longer starts with the cards that already have a clock (this machine has no
+        /// way to take a card out of a running bus, so that is a fault and not a case to handle).
+        /// </exception>
+        private void RegisterClocksOfNewCards()
+        {
+            if (DeviceScheduler == null)
+            {
+                throw new InvalidOperationException("The ND-100 machine's scheduler is not started: a card cannot be given its clock.");
+            }
+
+            int had = _cardClocks.Length;
+            if (_ioDevices.Length < had)
+            {
+                throw new InvalidOperationException("The ND-100 card list got shorter: " + had + " cards have a clock, " + _ioDevices.Length + " are on the bus.");
+            }
+
+            for (int i = 0; i < had; i++)
+            {
+                if (!ReferenceEquals(_cardClocks[i].Card, _ioDevices[i]))
+                {
+                    throw new InvalidOperationException(
+                        "The ND-100 card list changed its order: place " + i + " held '" + _cardClocks[i].Card.Name + "' and now holds '" + _ioDevices[i].Name + "'.");
+                }
+            }
+
+            if (_ioDevices.Length == had) return;
+
+            CardClock[] clocks = new CardClock[_ioDevices.Length];
+            Array.Copy(_cardClocks, clocks, had);
+            _cardClocks = clocks;
 
             // Clock all IO devices and aggregate interrupt bits
-            _cardClocks = new CardClock[_ioDevices.Length];
-            for (int i = 0; i < _ioDevices.Length; i++)
+            for (int i = had; i < _ioDevices.Length; i++)
             {
                 if (_ioDevices[i] is not NDBusDeviceBase card)
                 {
@@ -87,7 +134,7 @@ namespace RetroCore.Machines.ND100
                         "ND-100 I/O device '" + _ioDevices[i].Name + "' is not an ND bus card: it has no clock and no interrupt lines.");
                 }
 
-                _cardClocks[i] = new CardClock(this, i);
+                _cardClocks[i] = new CardClock(this, i, card);
                 RegisterDeviceByFrequency(_cardClocks[i], DeviceTicksPerSecond, card.Name);
 
                 // Debug: Log when Level 12 interrupt bit is set
@@ -142,11 +189,15 @@ namespace RetroCore.Machines.ND100
             private readonly ND100Machine _machine;
             private readonly int _index;
 
-            public CardClock(ND100Machine machine, int index)
+            public CardClock(ND100Machine machine, int index, NDBusDeviceBase card)
             {
                 _machine = machine;
                 _index = index;
+                Card = card;
             }
+
+            /// <summary>The card this clock belongs to.</summary>
+            public NDBusDeviceBase Card { get; }
 
             /// <inheritdoc/>
             public void Clock(in SchedulerTick tick)

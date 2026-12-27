@@ -366,7 +366,7 @@ namespace RetroCore.Machines.ND100.Tests
                     ushort p = 0;
                     try { p = (ushort)((RetroCore.CPU.ND100.Registers)r).currentRegisters.P; } catch { }
                     string diss = "";
-                    try { var d = _machine.cpu.Disassemble(p, (uint)(p + 1)); foreach (var kv in d) { diss = kv.Value; break; } } catch { }
+                    try { var d = _machine.Dbg_Cpu.Disassemble(p, (uint)(p + 1)); foreach (var kv in d) { diss = kv.Value; break; } } catch { }
                     trapInfo = $"TRAP/exception at P={Numeric.Num2Str(p)}: {ex.GetType().Name}: {ex.Message}\n  disasm: {diss}";
                     break;
                 }

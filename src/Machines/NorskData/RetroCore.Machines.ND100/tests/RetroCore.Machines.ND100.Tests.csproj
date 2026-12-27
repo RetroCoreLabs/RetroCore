@@ -49,20 +49,22 @@
     and the plan is not finished while one line is left.
   -->
   <ItemGroup>
-    <!-- Held back only by the one set-up line that makes the old bus wrapper
-         (docs/ND-MOVE-QUESTIONS.md, question 19). -->
-    <!-- Miss old helper classes, old members or packages. -->
+    <!-- Miss old helper classes or old members; what and the way forward for each is in the
+         plan, section 7.12. -->
     <Compile Remove="ND100\ND100_DeviceManagerTests.cs" />
     <Compile Remove="ND100\Nd100SintranNd5000OctobusBootHarnessTests.cs" />
     <Compile Remove="ND100\Nd100SintranNd500BootHarnessTests.cs" />
     <Compile Remove="ND100\Nd100TcpConsoleBreakTests.cs" />
-    <Compile Remove="ND100\Nd110InstructionVerifyHarnessTests.cs" />
+    <!-- Waits for an answer (docs/ND-MOVE-QUESTIONS.md, question 33). -->
     <Compile Remove="ND100\Nd100ConsoleParityTests.cs" />
+    <!-- The remote ND-110 check: needs the old ND-110 test helper and its client
+         (docs/ND-MOVE-QUESTIONS.md, question 8). -->
     <Compile Remove="ND110\MicrocodeGenerator\OpcodeMicrocodeGenerator.cs" />
     <Compile Remove="ND110\ND110_CompareOpcodes.cs" />
     <Compile Remove="ND110\ND110_CompareProgOpcodes.cs" />
     <Compile Remove="ND110\ND110_FloatingPoint32.cs" />
     <Compile Remove="ND110\ND110_GroupVectorTests.cs" />
+    <!-- Stay out by decision (plan section 9, decisions 22 and 24); named in BUGS.md. -->
     <Compile Remove="ND100\Nd100FlomonAutostartTests.cs" />
     <Compile Remove="Telnet\TelnetPerformanceTests.cs" />
   </ItemGroup>

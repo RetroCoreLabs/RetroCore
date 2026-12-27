@@ -687,6 +687,11 @@ namespace RetroCore.Machines.ND100
         {
             CacheIODevices();
 
+            // The new card gets its clock from the scheduler and its interrupt lines into the
+            // CPU. (The old machine clocked the whole cached list itself after every
+            // instruction, so making the list again was all it took.)
+            RegisterClocksOfNewCards();
+
             // Re-register disk controllers (skips already-registered ones)
             RegisterDiskControllers();
         }
