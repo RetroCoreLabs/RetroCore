@@ -2739,7 +2739,7 @@ namespace RetroCore.Machines.C128.Tests
             host.ConfigureFromArgs(new[] { "--column=80" });
             host.Reset();
 
-            RetroCore.Devices.IEC.Lle.Lle1571Drive? drive = host.BurstLleDrive;
+            RetroCore.Devices.IEC.Lle.Lle1571Drive? drive = host.BurstLleDrive as RetroCore.Devices.IEC.Lle.Lle1571Drive;
             Assume.That(drive, Is.Not.Null, "the burst lle1571 must be attached for the drive-PC diagnostic");
 
             // Histogram the drive PC only over a rolling TAIL window (the last stretch of the boot), so a
