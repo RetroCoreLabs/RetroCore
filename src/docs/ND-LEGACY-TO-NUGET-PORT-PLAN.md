@@ -634,7 +634,6 @@ not copied):
 |---|---|---|
 | B5 | Log message instead of a stop (`{PC}`, `{ADDRESS}`, `{VALUE}`) | reachable only from source line break points |
 | B6 | Break point on an I/O port read or write | the hit was thrown away |
-| B7 | Condition and hit count on a memory break point | kept as text, never tested |
 | B8 | Stop when a memory value changes | a name in a list only |
 | B9 | Break point on a source line | the address was made up (`0x1000 + line`); needs a line-to-address list (question 43) |
 
@@ -643,8 +642,10 @@ byte address and one byte, not the 16-bit word (decision 35 asks for the whole w
 change of interrupt level is reported to the client as "pause".
 
 Built 2026-12-28 and taken off the list above: step over a call and step out (shown as whole
-runs through a debugger session on the ND-100 machine), a condition on an instruction break
-point, a hit count on an instruction break point. The condition language is the one of the
+runs through a debugger session on the ND-100 machine), a condition and a hit count on an
+instruction break point, and the same two on a break point on memory (two accesses inside one
+instruction count as one, because a 16-bit access reaches the debugger as two byte accesses; so
+a block move over a watched range inside one instruction also counts once). The condition language is the one of the
 nd100x debugger: registers by name, numbers (`123`, `0777` eight-based, `0xFF`), `[address]` for
 memory (on the ND-100 the 16-bit word), comparisons, `and` / `or` / `not`, arithmetic and bit
 operators. A text that cannot be read, or a register the CPU does not have, is refused when the
@@ -661,7 +662,7 @@ Known limits, not built:
 - A stop at a one-time stop of step over or step out is reported to the client as "breakpoint",
   not as "step".
 
-Order: B7, B8 and the whole word in the stop message - A10 - A3, A4, A6, A7 (session life) - B5, B6 - A1, A2 -
+Order: B8 and the whole word in the stop message - A10 - A3, A4, A6, A7 (session life) - B5, B6 - A1, A2 -
 A8 to A15. Each part gets tests in the shared debugger's test project, shown to fail first.
 
 ### 7.12 The copied tests: what runs, what is left (measured 2026-12-27)

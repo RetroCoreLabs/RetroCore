@@ -191,6 +191,91 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(_machine.TryReadDebugMemoryCell(0x10000 + DataWord, out _), Is.False);
         }
 
+        /// <summary>
+        /// A second program, which stores A into the word at 0700 once per round:
+        /// <code>
+        /// 0680  SAA 0        A := 0                 octal 170400
+        /// 0681  AAA 1        A := A + 1             octal 172401
+        /// 0682  STA *+176    store A in word 0700   octal 004176
+        /// 0683  JMP *-2      back to 0681           octal 124376
+        /// </code>
+        /// </summary>
+        private void PutTheStoringProgramAndGoThere()
+        {
+            Put(0x0680, 0xF100);
+            Put(0x0681, 0xF501);
+            Put(0x0682, 0x087E);
+            Put(0x0683, 0xA8FE);
+            _regs.currentRegisters.P = 0x0680;
+        }
+
+        private Breakpoint WatchWritesToTheDataWord(string? condition, string? hitCondition)
+        {
+            SetBreakpointsResponseBody body = _client.SetDataBreakpoints(new DataBreakpoint
+            {
+                DataId = "0x700",
+                AccessType = RetroCore.Debugger.Dap.Protocol.Enums.DapDataAccessType.Write,
+                Condition = condition,
+                HitCondition = hitCondition,
+            });
+            Assert.That(body.Breakpoints, Has.Count.EqualTo(1));
+            return body.Breakpoints[0];
+        }
+
+        [Test]
+        public void TheStoringProgramItself_StoresTheCount()
+        {
+            PutTheStoringProgramAndGoThere();
+
+            _machine.Run(1 + 3 * 5);
+
+            Assert.That(_cpu.StopMode, Is.EqualTo(StopMode.NONE));
+            Assert.That(_machine.TryReadDebugMemoryCell(DataWord, out ulong word), Is.True);
+            Assert.That(word, Is.EqualTo(5ul));
+        }
+
+        [Test]
+        public void ABreakPointOnMemory_WithoutCondition_StopsOnTheFirstWrite()
+        {
+            PutTheStoringProgramAndGoThere();
+            Assert.That(WatchWritesToTheDataWord(null, null).Verified, Is.True);
+
+            Assert.That(RunUntilStopped(1000), Is.True);
+
+            Assert.That(_regs.currentRegisters.A, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ABreakPointOnMemory_WithACondition_StopsOnTheWriteMadeWhileItHolds()
+        {
+            PutTheStoringProgramAndGoThere();
+            Assert.That(WatchWritesToTheDataWord("A == 3", null).Verified, Is.True);
+
+            Assert.That(RunUntilStopped(1000), Is.True);
+
+            Assert.That(_regs.currentRegisters.A, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void ABreakPointOnMemory_WithAHitCount_StopsOnThatWrite()
+        {
+            PutTheStoringProgramAndGoThere();
+            Assert.That(WatchWritesToTheDataWord(null, "==4").Verified, Is.True);
+
+            Assert.That(RunUntilStopped(1000), Is.True);
+
+            Assert.That(_regs.currentRegisters.A, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void ABreakPointOnMemory_WithAConditionThatNeverHolds_NeverStops()
+        {
+            PutTheStoringProgramAndGoThere();
+            Assert.That(WatchWritesToTheDataWord("A == 3 && A == 4", null).Verified, Is.True);
+
+            Assert.That(RunUntilStopped(1000), Is.False);
+        }
+
         [Test]
         public void AConditionNamingARegisterTheNd100DoesNotHave_IsRefused()
         {

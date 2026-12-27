@@ -69,6 +69,10 @@ namespace RetroCore.Debugger.Dap.Server
         private readonly HashSet<uint> _functionBreakpointAddresses = new HashSet<uint>();
         private readonly DapCallStackTracker _callStack = new DapCallStackTracker();
         private readonly Dictionary<int, WatchpointEntry> _watchpoints = new Dictionary<int, WatchpointEntry>();
+
+        // The condition and hit count rule of the break points on memory that have one, by the
+        // break point's number. Most have none.
+        private readonly Dictionary<int, DapBreakpointCheck> _watchpointChecks = new Dictionary<int, DapBreakpointCheck>();
         private int _nextWatchpointId = 1;
         // Exception-filter ids the IDE has enabled via setExceptionBreakpoints.
         // Default: the "cpu" filter is on so a freshly-attached debugger
@@ -1418,6 +1422,13 @@ namespace RetroCore.Debugger.Dap.Server
                         continue;
                     }
 
+                    // A condition or hit count that cannot be read is refused, with the reason.
+                    if (!TryReadBreakpointCheck(bp.Condition, bp.HitCondition, out DapBreakpointCheck? check, out string checkError))
+                    {
+                        result.Add(new Protocol.Types.Breakpoint { Verified = false, Message = checkError });
+                        continue;
+                    }
+
                     Protocol.Enums.DapDataAddressSpace effectiveSpace =
                         bp.AddressSpace != Protocol.Enums.DapDataAddressSpace.Virtual ? bp.AddressSpace : parsedSpace;
                     sbyte effectivePil = bp.Pil != -1 ? bp.Pil : parsedPil;
@@ -1436,6 +1447,7 @@ namespace RetroCore.Debugger.Dap.Server
                         }
                         int machineId = _nextWatchpointId++;
                         _watchpoints[machineId] = new WatchpointEntry(range.Start, range.End, MapAccessType(bp.AccessType), range.IsVirtual, range.Space, effectivePil);
+                        if (check != null) _watchpointChecks[machineId] = check;
                         RefreshBusWatch();
                         result.Add(new Protocol.Types.Breakpoint { Id = machineId, Verified = true });
                         continue;
@@ -1481,6 +1493,7 @@ namespace RetroCore.Debugger.Dap.Server
                             id = wm.AddVirtual(addr, WatchpointSpace.Any, access);
                             break;
                     }
+                    if (check != null) _watchpointChecks[id] = check;
                     result.Add(new Protocol.Types.Breakpoint { Id = id, Verified = true });
                 }
             }
@@ -3174,6 +3187,7 @@ namespace RetroCore.Debugger.Dap.Server
             if ((accessType & MemoryAccessType.Debug) != 0) return false;
 
             List<int>? hits = null;
+            string conditionProblem = "";
             foreach (KeyValuePair<int, WatchpointEntry> kv in _watchpoints)
             {
                 WatchpointEntry w = kv.Value;
@@ -3188,6 +3202,12 @@ namespace RetroCore.Debugger.Dap.Server
                         level = _machine is IMachineDataBreakpoints levelSource ? levelSource.CurrentDebugLevel : -1;
                     }
                     if (level != w.Pil) continue;
+                }
+                // A break point with a condition or a hit count is asked; the others stop.
+                if (_watchpointChecks.Count != 0 && _watchpointChecks.TryGetValue(kv.Key, out DapBreakpointCheck? check))
+                {
+                    if (!check.ShouldStop(this, DebugCpu!.TotalInstructionsExecuted)) continue;
+                    if (check.LastProblem.Length != 0) conditionProblem = check.LastProblem;
                 }
                 if (hits == null) hits = new List<int>();
                 hits.Add(kv.Key);
@@ -3212,6 +3232,8 @@ namespace RetroCore.Debugger.Dap.Server
                     // The access that hit, so a client can tell one write from the next (a guest loop that
                     // writes the same address again stops there again, correctly).
                     Description = "Watchpoint at 0x" + addr.ToString("X") + (isWrite ? ": write" : ": read") + (hasValue ? " 0x" + value.ToString("X2") : ""),
+                    // Says so when the stop is there because a condition could not be worked out.
+                    Text = conditionProblem.Length != 0 ? conditionProblem : null,
                 }
             });
             // Also close the host's auto-tick so the next frame doesn't slip
@@ -3231,6 +3253,7 @@ namespace RetroCore.Debugger.Dap.Server
         bool IWatchpointManager.Remove(int watchpointId)
         {
             bool removed = _watchpoints.Remove(watchpointId);
+            _watchpointChecks.Remove(watchpointId);
             RefreshBusWatch();
             return removed;
         }
@@ -3239,6 +3262,7 @@ namespace RetroCore.Debugger.Dap.Server
         void IWatchpointManager.Clear()
         {
             _watchpoints.Clear();
+            _watchpointChecks.Clear();
             RefreshBusWatch();
         }
 

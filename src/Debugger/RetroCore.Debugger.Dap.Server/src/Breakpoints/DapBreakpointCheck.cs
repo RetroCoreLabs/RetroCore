@@ -23,6 +23,10 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
     /// debugger gave a bare number), <c>==5</c> the fifth time only, <c>&gt;5</c> from the
     /// sixth, <c>&lt;5</c> and <c>&lt;=5</c> the first times only, <c>%5</c> every fifth
     /// time.</para>
+    /// <para>A break point on memory gives the number of instructions the CPU has run with each
+    /// question. Two questions during the same instruction are one arrival: a 16-bit access
+    /// reaches the debugger as two byte accesses, and it must count once. So a block move that
+    /// touches a watched range many times inside one instruction also counts once.</para>
     /// <para>A condition that cannot be worked out (memory that cannot be read, a division by
     /// zero) stops the machine and says why: a break point that silently never fires looks the
     /// same as a program that never gets there.</para>
@@ -43,6 +47,10 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         private readonly DapConditionExpression? _condition;
         private readonly HitRule _hitRule;
         private readonly long _hitTarget;
+
+        // The instruction number of the last question, and the answer given then.
+        private long _lastInstruction = -1;
+        private bool _lastAnswer;
 
         private DapBreakpointCheck(DapConditionExpression? condition, HitRule hitRule, long hitTarget)
         {
@@ -100,6 +108,24 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
                 check = new DapBreakpointCheck(expression, rule, target);
             }
             return true;
+        }
+
+        /// <summary>
+        /// Asks whether a break point on memory stops the machine for this access. A second
+        /// question during the same instruction gets the first one's answer and is not counted.
+        /// </summary>
+        /// <param name="values">Where the condition reads registers and memory.</param>
+        /// <param name="instruction">How many instructions the CPU has run.</param>
+        /// <returns><see langword="true"/> to stop.</returns>
+        public bool ShouldStop(IConditionValues values, long instruction)
+        {
+            if (instruction == _lastInstruction)
+            {
+                return _lastAnswer;
+            }
+            _lastInstruction = instruction;
+            _lastAnswer = ShouldStop(values);
+            return _lastAnswer;
         }
 
         /// <summary>Asks whether the break point stops the machine this time.</summary>
