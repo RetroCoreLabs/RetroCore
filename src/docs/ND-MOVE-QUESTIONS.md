@@ -87,6 +87,15 @@ repository's way; the ND-500 files are fitted far enough to compile together wit
 ones; and the four small choices in the ND-100 CPU class are as Claude proposed. The numbers of
 the questions below are kept as they were.
 
+**Answered by Ronny on 2026-12-27, second round (plan section 9, decisions 13 to 20):**
+question 10 - everything the ND-100 debugger had is added to the shared debugger; question 12 -
+the four lines are taken out; question 23 - the debugger uses the call stack helper for
+stepping, so what it knows is kept; question 25 - the four SCSI things are added to the shared
+SCSI package; question 29 - the machine base class may swap bus and CPU; question 30 - a call
+in the shared 68000 that asks for the vector (not what hand edit 040 built); question 35 - the
+test machine is left out of the move; and the stand-alone ND-500 machine class is fitted now,
+to compile. The texts of these questions below are kept as they were written.
+
 ### Question 3 - two build settings are switched off for the ND package
 
 **Where:** `src/Machines/NorskData/RetroCore.Machines.ND100/src/RetroCore.Machines.ND100.csproj`.

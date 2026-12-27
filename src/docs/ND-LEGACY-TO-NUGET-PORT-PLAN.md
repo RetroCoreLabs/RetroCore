@@ -769,6 +769,29 @@ before the rest, if they build without the 27 files that do. Not tried.
    method) are redone this way. Decision 8 is narrowed by this: "written new" means on these
    rules, not old helper classes carried into the ND package.
 
+13. **The ND-100's debugger views go into the shared debugger** (Ronny, 2026-12-27, in his own
+    words: "there is maybe a lot of improvements in the debugger that needs to be added to the
+    shared debugger, and yes ... add all that the nd100 debugger has"). Everything the old
+    ND-100 debugger file showed or did (interrupt levels, terminals, HDLC lines, memory in the
+    ND-100's address spaces, break points on memory and on interrupt level) is added to this
+    repository's debugger in a way any machine can use, with tests. Questions 10 and 20.
+14. **The machine base class may swap bus and CPU** (question 29, choice 2). The ND-100 machine
+    makes everything fresh when its CPU type or memory size is changed, as the old one did.
+15. **The Ethernet card's stand-alone test machine is left out of the move** (question 35):
+    the two files stay in the old repository only.
+16. **The ND-100 call stack helper: the debugger uses it for stepping** (Ronny's words, question
+    23). So what it knows (JPL is a call, a jump to the address in the L register is a return)
+    must reach this repository's debugger; how is read in the code first, nothing is dropped.
+17. **The four missing SCSI things are added to the shared SCSI package** (question 25, choice
+    1), each with its old comments and a test.
+18. **The web build's four lines that load a program from a byte table are taken out**
+    (question 12, choice 2).
+19. **The shared 68000 gets a call that asks for the interrupt vector at the moment it takes the
+    interrupt** (question 30, choice 1). What hand edit 040 built in the card for this (level
+    and vector handed over in advance) is replaced by it.
+20. **The stand-alone ND-500 machine class and its shell are fitted now, to compile** on this
+    repository's machine base; their tests are not fitted yet.
+
 ---
 
 ## 10. Not known yet
