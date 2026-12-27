@@ -12,7 +12,7 @@ using System.Linq;
 using RetroCore.CPU.ND500.Assembler;
 using RetroCore.CPU.ND500.Tests.Models;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
+
 using NUnit.Framework;
 
 namespace RetroCore.CPU.ND500.Tests.Instructions

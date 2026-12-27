@@ -11,7 +11,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using RetroCore.CPU.ND500.Tests.Models;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
+
 
 namespace RetroCore.CPU.ND500.Tests.Instructions
 {

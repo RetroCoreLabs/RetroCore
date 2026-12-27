@@ -1033,6 +1033,12 @@ Not asked, left as they are: the emptied import lines (question 6), CodeQL not u
 
 ## 10. Not known yet
 
+- **ND-500 tests and the JSON library.** Nine copied ND-500 test files read JSON with the
+  Newtonsoft library (`JObject` and its relatives). This repository's package list does not have
+  that library, so the rule table takes the `using Newtonsoft.Json.Linq;` line out. The files do
+  not compile until they are fitted to the JSON reader this repository uses; that belongs to the
+  ND-500 test work.
+
 - The old numbers of the ND-110 instruction check (question 8).
 - What the compiler shows once the 643 errors are gone. A file that compiles is not yet a file
   that behaves the same; the tests say that, and they cannot run before the whole package

@@ -11,7 +11,7 @@ using System.IO;
 using RetroCore.CPU.ND500.Tests.Models;
 using RetroCore.CPU.ND500.Tests.Validation.Generators;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
+
 using Newtonsoft.Json.Serialization;
 
 namespace RetroCore.CPU.ND500.Tests.Validation
