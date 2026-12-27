@@ -130,6 +130,7 @@ namespace RetroCore.Machines.Tiki100
 
         private readonly SystemBus.SystemBus _bus;
         private readonly CpuZ80 _cpu;
+        private readonly SpeedLimiter _speedLimiter;
         private readonly TikiDisplay _display;
         private readonly AY38910 _ay;
         private readonly Z80CTC _ctc;
@@ -356,6 +357,7 @@ namespace RetroCore.Machines.Tiki100
             // the sleep math; the Run loop calls it once per ~30 K cycle
             // batch. Without this the emulator runs at host speed.
             _cpu.ClockSpeed = (float)CpuClockHz;
+            _speedLimiter = new SpeedLimiter(_cpu);
 
             // Two WD1797 floppy drives, each a single-unit block controller
             // (floppy0 / floppy1). AddController wires each chip's StorageManager
@@ -439,12 +441,6 @@ namespace RetroCore.Machines.Tiki100
         {
             EnterRunning();
             long executed = 0;
-            // Cycle accumulator for the speed-limiter throttle. The
-            // CpuBase.DelayClockSpeedTicks call sleeps to match real
-            // 4 MHz time when ClockSpeed > 0; we feed it the actual
-            // cycles consumed in batches of ~30 K (legacy default).
-            int throttleCycleAcc = 0;
-            const int ThrottleBatchSize = 30000;
             while (executed < maxInstructions && !StopRequested)
             {
                 int batch = maxInstructions - (int)executed;
@@ -464,15 +460,7 @@ namespace RetroCore.Machines.Tiki100
                     // or drives an unregistered one at the wrong rate, and both corrupt timing
                     // silently. The scheduler now owns all three.
                     DeviceScheduler?.ProcessTicks(cycles);
-                    // Speed-limiter pacing — throttle the host so the
-                    // emulated CPU runs at real 4 MHz (and the AY's
-                    // sample rate is in lockstep with wall-clock).
-                    throttleCycleAcc += cycles;
-                    if (throttleCycleAcc >= ThrottleBatchSize)
-                    {
-                        _cpu.DelayClockSpeedTicks(throttleCycleAcc);
-                        throttleCycleAcc = 0;
-                    }
+                    _speedLimiter.Add(cycles);
                 }
                 executed += batch;
             }

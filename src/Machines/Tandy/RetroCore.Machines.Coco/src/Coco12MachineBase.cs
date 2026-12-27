@@ -59,10 +59,8 @@ namespace RetroCore.Machines.Coco
         Description = "Becker port: connect $FF41 (status) and $FF42 (data) to a DriveWire server over TCP. Give HOST:PORT, a PORT, or nothing for 127.0.0.1:65504. Off by default.")]
     public abstract class Coco12MachineBase : CocoMachineBase, IGraphicsMachine, IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, IConfigurableMachine, IScreenTextMachine
     {
-        // The MC6809 throttle target comes from the model config (NTSC ~0.895 MHz).
-        private const int ThrottleBatchSize = 30000;
-
         private readonly SystemBus.SystemBus _bus;
+        private readonly SpeedLimiter _speedLimiter;
         private readonly MC6883SAM _sam;
         private readonly MC6821PIA _pia0;
         private readonly MC6821PIA _pia1;
@@ -144,6 +142,7 @@ namespace RetroCore.Machines.Coco
 
             // Throttle the MC6809 to the model's real NTSC clock.
             Cpu6809.ClockSpeed = config.CpuClockHz;
+            _speedLimiter = new SpeedLimiter(Cpu6809);
 
             // Same I/O map as the Dragon: PIA0 $FF00, PIA1 $FF20, SAM $FFC0.
             _sam = new MC6883SAM(0xFFC0, 0x20, "SAM");
@@ -253,7 +252,6 @@ namespace RetroCore.Machines.Coco
         {
             EnterRunning();
             long executed = 0;
-            int throttleAcc = 0;
             while (executed < maxInstructions && !StopRequested)
             {
                 int batch = maxInstructions - (int)executed;
@@ -266,12 +264,7 @@ namespace RetroCore.Machines.Coco
                     // VSYNC/HSYNC lines feeding PIA0 — steps at the CPU clock, as the
                     // _vdg.Tick(cycles) hand-tick that used to be here did.
                     DeviceScheduler?.ProcessTicks(cycles);
-                    throttleAcc += cycles;
-                    if (throttleAcc >= ThrottleBatchSize)
-                    {
-                        Cpu6809.DelayClockSpeedTicks(throttleAcc);
-                        throttleAcc = 0;
-                    }
+                    _speedLimiter.Add(cycles);
                 }
                 executed += batch;
             }

@@ -8,4 +8,8 @@
     <ProjectReference Include="..\src\RetroCore.Machines.AppleII.csproj" />
     <ProjectReference Include="..\..\..\..\Media\RetroCore.Media.Catalogue\src\RetroCore.Media.Catalogue.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The check that the machine's own speed limiter holds it. -->
+    <Compile Include="..\..\..\..\eng\test-helpers\SpeedLimiterCheck.cs" Link="Helpers\SpeedLimiterCheck.cs" />
+  </ItemGroup>
 </Project>

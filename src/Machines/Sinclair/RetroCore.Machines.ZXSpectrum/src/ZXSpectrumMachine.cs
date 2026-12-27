@@ -113,6 +113,7 @@ namespace RetroCore.Machines.ZXSpectrum
         private readonly ZXSpectrumConfig _config;
         private readonly SystemBus.SystemBus _bus;
         private readonly CpuZ80 _cpu;
+        private readonly SpeedLimiter _speedLimiter;
         private readonly Ula _ula;
         private readonly Beeper _beeper;
         private readonly SoundMixer _soundMixer;
@@ -173,8 +174,6 @@ namespace RetroCore.Machines.ZXSpectrum
         // Run-loop pump drains them into the streaming tape codec. See PumpTapeDevice.
         private readonly MachineConsole _tapeDevice;
 
-        private const int ThrottleBatchSize = 30000;
-
         /// <summary>
         /// The storage slot id of the cassette, as the Storage window and the <c>media.*</c>
         /// commands name it.
@@ -230,6 +229,7 @@ namespace RetroCore.Machines.ZXSpectrum
             _basicRom = basicRom ?? Array.Empty<byte>();
 
             _cpu.ClockSpeed = cfg.ClockHz;
+            _speedLimiter = new SpeedLimiter(_cpu);
 
             // ── Sound: the 1-bit beeper is present on every model. ──
             _beeper = new Beeper("Beeper");
@@ -967,7 +967,6 @@ namespace RetroCore.Machines.ZXSpectrum
         {
             EnterRunning();
             long executed = 0;
-            int throttleCycleAcc = 0;
             while (executed < maxInstructions && !StopRequested)
             {
                 int batch = maxInstructions - (int)executed;
@@ -987,12 +986,7 @@ namespace RetroCore.Machines.ZXSpectrum
                     // loader times pulse EDGES in a tight loop, so a coarser per-instruction
                     // step makes pilot/sync detection unreliable.
                     DeviceScheduler?.ProcessTicks(cycles);
-                    throttleCycleAcc += cycles;
-                    if (throttleCycleAcc >= ThrottleBatchSize)
-                    {
-                        _cpu.DelayClockSpeedTicks(throttleCycleAcc);
-                        throttleCycleAcc = 0;
-                    }
+                    _speedLimiter.Add(cycles);
                 }
                 executed += batch;
             }

@@ -88,7 +88,7 @@ namespace RetroCore.Machines.AppleII
     public class AppleIIMachine : MachineBase, IGraphicsMachine, IInputMachine, IVirtualKeyboardMachine, IAudioMachine, IConfigurableMachine, IScreenTextMachine
     {
         private const int NominalCpuClockHz = 1022727;             // Apple II NTSC clock.
-        private const int InstructionsPerFrame = 17060;     // 1.022727 MHz / 60 Hz ≈ 17060 cycles per frame.
+        private const int CyclesPerFrame = 17060;           // 1.022727 MHz / 60 Hz ≈ 17060 cycles per frame.
         private const int AudioSampleRate = 44100;
 
         // ~23 CPU cycles per audio sample (1022727 / 44100). Use a scaled
@@ -99,6 +99,7 @@ namespace RetroCore.Machines.AppleII
         private readonly AppleIIModelConfig _config;
         private readonly RetroCore.SystemBus.SystemBus _bus;
         private readonly CpuMOS6502 _cpu;
+        private readonly SpeedLimiter _speedLimiter;
         private readonly AppleIIKeyboard _keyboard;
         private readonly AppleIIDisplay _display;
         private readonly AppleIISoftSwitches _softSwitches;
@@ -108,7 +109,7 @@ namespace RetroCore.Machines.AppleII
         private readonly AppleIISlotManager _slots;
         private readonly SoundMixer _mixer;
 
-        private int _instructionsSinceLastFrame;
+        private int _cyclesSinceLastFrame;
         private int _audioAccumulatorScaled;
         private bool _shiftDown;
         private bool _ctrlDown;
@@ -685,6 +686,7 @@ namespace RetroCore.Machines.AppleII
             // is called once per batch in Run below.
             CpuClockHz = NominalCpuClockHz;   // the machine-wide declared clock
             _cpu.ClockSpeed = NominalCpuClockHz;
+            _speedLimiter = new SpeedLimiter(_cpu);
 
             TryAutoloadRoms();
 
@@ -1024,7 +1026,7 @@ namespace RetroCore.Machines.AppleII
             _display.Reset();
             _softSwitches.Reset();
             _slots?.Reset();
-            _instructionsSinceLastFrame = 0;
+            _cyclesSinceLastFrame = 0;
             _shiftDown = false;
 
             // CpuMOS6502.Reset only clears base counters — it does NOT read the reset
@@ -1061,13 +1063,6 @@ namespace RetroCore.Machines.AppleII
 
             EnterRunning();
             long executed = 0;
-            // Throttle accumulator — one DelayClockSpeedTicks per ~30 K
-            // cycles (legacy ThrottleBatchSize default). The 6502
-            // averages a couple of cycles per instruction; we approximate
-            // 1 instr = 1 cycle to stay consistent with the audio
-            // sample-rate scaling above.
-            int throttleAcc = 0;
-            const int ThrottleBatchSize = 30000;
             try
             {
                 while (executed < maxInstructions && !StopRequested)
@@ -1075,35 +1070,26 @@ namespace RetroCore.Machines.AppleII
                     int batch = Math.Min(1024, maxInstructions - (int)executed);
                     for (int i = 0; i < batch; i++)
                     {
-                        _cpu.ExecuteOne();
+                        int cycles = _cpu.ExecuteOne();
                         executed++;
-                        _instructionsSinceLastFrame++;
+                        _cyclesSinceLastFrame += cycles;
 
-                        // Drive the speaker at the mixer's sample rate. We
-                        // approximate 1 instruction ≈ 1 CPU cycle (the 6502
-                        // averages ~2-3 cycles per instruction but for a
-                        // 1-bit click track this is good enough). Scaled
-                        // accumulator keeps the rate exact over long runs.
-                        _audioAccumulatorScaled += 256;
-                        if (_audioAccumulatorScaled >= CpuCyclesPerAudioSampleScaled)
+                        // Drive the speaker at the mixer's sample rate. The scaled accumulator keeps
+                        // the rate exact over long runs.
+                        _audioAccumulatorScaled += cycles * 256;
+                        while (_audioAccumulatorScaled >= CpuCyclesPerAudioSampleScaled)
                         {
                             _audioAccumulatorScaled -= CpuCyclesPerAudioSampleScaled;
                             _speaker.EmitSample();
                         }
 
-                        if (_instructionsSinceLastFrame >= InstructionsPerFrame)
+                        if (_cyclesSinceLastFrame >= CyclesPerFrame)
                         {
-                            _instructionsSinceLastFrame = 0;
+                            _cyclesSinceLastFrame -= CyclesPerFrame;
                             _display.RenderFrame();
                         }
 
-                        throttleAcc++;
-                        if (throttleAcc >= ThrottleBatchSize)
-                        {
-                            _cpu.DelayClockSpeedTicks(throttleAcc);
-                            throttleAcc = 0;
-                        }
-
+                        _speedLimiter.Add(cycles);
                         StopMode mode = _cpu.Registers.State.stopMode;
                         if ((mode & (StopMode.STOP | StopMode.HALT | StopMode.CRASHED | StopMode.WAIT)) != 0)
                         {

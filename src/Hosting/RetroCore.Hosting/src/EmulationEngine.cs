@@ -105,8 +105,54 @@ namespace RetroCore.Hosting
         /// </summary>
         private const int AudioPullingWindowMs = 250;
 
-        /// <summary>Cap on 1 ms back-pressure sleeps per frame, so a stalled audio device can't hang the loop.</summary>
-        private const int AudioBackpressureMaxSleepsPerFrame = 64;
+        /// <summary>
+        /// The shortest wait <see cref="WaitUntil"/> sleeps for, in milliseconds: half of what a sleep
+        /// of 1 ms takes, so a wait ends as close to its moment as a sleep can.
+        /// </summary>
+        private const double ShortestSleepMs = 0.5;
+
+        /// <summary>The longest single sleep, in milliseconds, so a stop of the engine is seen soon.</summary>
+        private const int LongestSleepMs = 50;
+
+        /// <summary>
+        /// Emulated time the last <see cref="TickOnce"/> ran, in milliseconds of wall time at the speed
+        /// setting; 0 when the machine did not run or does not count time (emulation thread only).
+        /// </summary>
+        private double _tickEmulatedMs;
+
+        /// <summary>
+        /// The most calls of the machine's Run that <see cref="RunToPictureEnd"/> makes for one frame.
+        /// About six are used; the limit only stops a machine whose time hardly moves.
+        /// </summary>
+        private const int MaxRunsPerPicture = 64;
+
+        /// <summary>Works out where the machine's pictures end (see <see cref="OnPictureDone"/>).</summary>
+        private readonly PictureFollower _pictures = new PictureFollower();
+
+        /// <summary>
+        /// Scheduler ticks one unit of the machine's Run takes, learned as it runs: on the high side,
+        /// so a frame comes up to the picture's end from below (emulation thread only).
+        /// </summary>
+        private double _ticksPerRunUnit = FirstTicksPerRunUnit;
+
+        /// <summary>
+        /// What <see cref="_ticksPerRunUnit"/> starts at: more than an instruction of most CPUs takes.
+        /// </summary>
+        private const double FirstTicksPerRunUnit = 8.0;
+
+        /// <summary>Works out when the next frame of <see cref="RunLoop"/> is due (emulation thread only).</summary>
+        private readonly FramePacer _pacer = new FramePacer();
+
+        /// <summary>Plays the sound slower when the machine cannot keep its speed (emulation thread only).</summary>
+        private readonly SoundStretch _stretch = new SoundStretch();
+
+        /// <summary>
+        /// Whether the sound buffer ran low and is being filled without waits (emulation thread only).
+        /// </summary>
+        private bool _fillingSound;
+
+        /// <summary>When the last frame that was measured began, in stopwatch milliseconds (emulation thread only).</summary>
+        private double _stretchFromMs;
 
         /// <summary>Triple-buffered framebuffer hand-off to the UI.</summary>
         private readonly FrameBufferExchange _frames = new FrameBufferExchange();
@@ -129,12 +175,18 @@ namespace RetroCore.Hosting
         /// <summary>Audio pull pump bridging the machine mixer to the front end's audio backend.</summary>
         private readonly AudioPump _audio = new AudioPump();
 
+        /// <summary>The clock behind <see cref="Clock"/>.</summary>
+        private readonly HostClock _clock = new HostClock();
+
         /// <summary>
         /// The current machine mixer's statistics for run-loop audio back-pressure, or <c>null</c>
         /// for a silent machine. Written under <see cref="_stateLock"/> on attach; read (atomic
         /// reference) by the run loop for pacing.
         /// </summary>
         private Abstractions.Chips.IAudioStatistics? _audioStats;
+
+        /// <summary>The attached machine's sound mixer, told how fast the sound plays; null without one.</summary>
+        private Abstractions.Chips.ISoundMixer? _soundMixer;
 
         /// <summary>Disk-activity aggregation feeding the UI's drive LEDs.</summary>
         private readonly StorageActivityHub _storageActivity = new StorageActivityHub();
@@ -429,8 +481,8 @@ namespace RetroCore.Hosting
         /// <summary><c>CpuBase.TotalCycles</c> snapshot at the last clock sample (run-loop thread only).</summary>
         private long _metricsLastCycles;
 
-        /// <summary>Stopwatch ticks at the last clock sample (run-loop thread only).</summary>
-        private long _metricsLastStamp;
+        /// <summary>Time of the last clock sample, in milliseconds (run-loop thread only).</summary>
+        private double _metricsLastMs;
 
         /// <summary>Most recent measured effective CPU clock, in Hz (emulated cycles per real second).</summary>
         private double _measuredClockHz;
@@ -453,6 +505,22 @@ namespace RetroCore.Hosting
             // The gate forwards DAP continue/pause straight to our run flag.
             _debug = new DebugGate(SetAutoRun, debugSession);
             _controllers = new ControllerRouter(_gamepads);
+        }
+
+        /// <summary>
+        /// Gets the clock the engine paces the machine by.
+        /// </summary>
+        /// <value>
+        /// The computer's clock, unless another one was given when the engine was made.
+        /// </value>
+        public HostClock Clock
+        {
+            get { return _clock; }
+            init
+            {
+                _clock = value ?? throw new ArgumentNullException(nameof(value));
+                _audio.Clock = value;
+            }
         }
 
         /// <summary>
@@ -944,8 +1012,8 @@ namespace RetroCore.Hosting
         /// </para>
         /// <para>
         /// As with full speed, the guest itself is not changed: it counts the same cycles; only
-        /// the wall clock passes faster or slower against them. Sound plays at the wrong pitch or
-        /// drops samples away from 100 %.
+        /// the wall clock passes faster or slower against them. Sound stays whole; its pitch moves
+        /// with the speed, an octave up at 200 % and an octave down at 50 %.
         /// </para>
         /// </remarks>
         public int SpeedPercent
@@ -975,6 +1043,10 @@ namespace RetroCore.Hosting
         /// <summary>
         /// Gets or sets the target frame rate the loop paces to, in frames per second.
         /// </summary>
+        /// <remarks>
+        /// Used for a machine whose pictures cannot be followed. Otherwise a frame ends where the
+        /// machine's picture ends (see <see cref="PictureFollower"/>), and the rate is the machine's own.
+        /// </remarks>
         /// <value>
         /// Frames per second; values below one are clamped to one.
         /// </value>
@@ -1074,9 +1146,13 @@ namespace RetroCore.Hosting
                 // The machine's own CPU throttle follows the host's speed setting.
                 machine.ApplyRunSpeed(_speedPercent / 100.0, _fullSpeed);
 
+                // The engine holds the speed from here on (RunLoop and TickFrame), so the machine's
+                // own throttle must not do it as well.
+                machine.SetHostPaces(true);
+
                 // Capability detection is cold-path: done once on attach, cached for the loop.
                 IGraphicsMachine? graphics = machine as IGraphicsMachine;
-                _display = graphics?.Display;
+                FollowDisplay(machine, graphics?.Display);
 
                 // Cache the static [Machine] pixel-aspect factors as the fallback for any display
                 // whose runtime Capabilities leave XFactor/YFactor at 0 ("not provided").
@@ -1092,6 +1168,7 @@ namespace RetroCore.Hosting
 
                 // The divisor describes the machine that is going away, not the one arriving.
                 _cyclesPerRunUnit = 1.0;
+                _ticksPerRunUnit = FirstTicksPerRunUnit;
 
                 _inputMachine = machine as IInputMachine;
                 _pointerMachine = machine as IPointerInputMachine;
@@ -1105,6 +1182,7 @@ namespace RetroCore.Hosting
                 // Cache the mixer's statistics so the run loop can pace the emulation to the audio
                 // device (back-pressure) — keeps the ring buffer in a healthy band so sound doesn't
                 // distort. Null for silent machines (then we pace purely by wall-clock).
+                _soundMixer = audioMachine?.Mixer;
                 _audioStats = audioMachine?.Mixer as Abstractions.Chips.IAudioStatistics;
 
                 _storageActivity.Attach(machine.StorageManager);
@@ -1214,13 +1292,13 @@ namespace RetroCore.Hosting
                 return 0;
             }
 
-            // Pace by CYCLES against the wall clock, not by frame count. The desktop hosts rely on the
-            // CPU's internal DelayClockSpeedTicks throttle (Thread.Sleep) to hold the nominal clock, but
-            // that is a no-op in single-thread WASM — so a fixed per-frame instruction budget would run
-            // the CPU faster than its rated clock. Instead: accrue "owed" emulated cycles from real time
-            // elapsed, then run whole frames (a frame is the right granularity for video) and subtract the
-            // ACTUAL cycles each frame consumed. Because we subtract real consumption, the loop self-
-            // corrects for any per-frame budget overshoot and converges on the rated CpuClockSpeed.
+            // Pace by CYCLES against the wall clock, not by frame count. The desktop hosts wait between
+            // frames (RunLoop), but a wait would freeze the page here - so a fixed per-frame
+            // instruction budget would run the CPU faster than its rated clock. Instead: accrue "owed"
+            // emulated cycles from real time elapsed, then run whole frames (a frame is the right
+            // granularity for video) and subtract the ACTUAL cycles each frame consumed. Because we
+            // subtract real consumption, the loop self-corrects for any per-frame budget overshoot and
+            // converges on the rated CpuClockSpeed.
             double clockHz = MachineClockHz(machine) * _speedPercent / 100.0;
             long nowTicks = stopwatch.ElapsedTicks;
             double elapsedSeconds = (nowTicks - _tickFrameLastTicks) / (double)Stopwatch.Frequency;
@@ -1232,7 +1310,7 @@ namespace RetroCore.Hosting
             {
                 _tickFrameOwedCycles = 0.0;
                 TickOnce();
-                SampleEffectiveClock(stopwatch);
+                SampleEffectiveClock(stopwatch.Elapsed.TotalMilliseconds);
                 return 1;
             }
 
@@ -1240,7 +1318,7 @@ namespace RetroCore.Hosting
             {
                 // Unknown clock — fall back to one frame per call (cannot cycle-pace).
                 TickOnce();
-                SampleEffectiveClock(stopwatch);
+                SampleEffectiveClock(stopwatch.Elapsed.TotalMilliseconds);
                 return 1;
             }
 
@@ -1270,7 +1348,7 @@ namespace RetroCore.Hosting
 
             if (framesRun > 0)
             {
-                SampleEffectiveClock(stopwatch);
+                SampleEffectiveClock(stopwatch.Elapsed.TotalMilliseconds);
             }
 
             return framesRun;
@@ -1280,7 +1358,7 @@ namespace RetroCore.Hosting
         private Stopwatch StartTickFrameStopwatch()
         {
             Stopwatch stopwatch = Stopwatch.StartNew();
-            _metricsLastStamp = stopwatch.ElapsedTicks;
+            _metricsLastMs = stopwatch.Elapsed.TotalMilliseconds;
             _metricsLastCycles = 0;
             _metricsLastInstructions = 0;
             _tickFrameLastTicks = stopwatch.ElapsedTicks;
@@ -1315,6 +1393,12 @@ namespace RetroCore.Hosting
         /// </param>
         public void SetAutoRun(bool run)
         {
+            if (run)
+            {
+                // The CPU may stand at a bus event (bus.stop).
+                _machine?.DebugBuses.Stops.LetGo();
+            }
+
             // Running again after the engine stopped the machine (watchdog, overrun, guest
             // fault) is the user deciding to carry on, so it clears the fault exactly as Reset
             // does: the latches, and the notice that would otherwise stay over a machine that is
@@ -1348,16 +1432,14 @@ namespace RetroCore.Hosting
             BeginHighResolutionTimer();
             try
             {
-                Stopwatch stopwatch = Stopwatch.StartNew();
-
                 // Seed the effective-clock window so the first sample measures against a real baseline.
-                _metricsLastStamp = stopwatch.ElapsedTicks;
+                _metricsLastMs = _clock.NowMs;
                 _metricsLastCycles = 0;
                 _metricsLastInstructions = 0;
 
                 while (_running)
                 {
-                    long tickStartTicks = stopwatch.ElapsedTicks;
+                    double startMs = _clock.NowMs;
 
                     // Stand aside for anyone waiting to take control. Without this the loop
                     // re-acquires the lock the instant it drops it, and a UI thread asking to
@@ -1379,7 +1461,7 @@ namespace RetroCore.Hosting
                     TickOnce();
 
                     // Fold this tick into the rolling effective-CPU-clock window (no-op until full).
-                    SampleEffectiveClock(stopwatch);
+                    SampleEffectiveClock(_clock.NowMs);
 
                     // Full speed: the tick already ran the machine for the whole frame period (see
                     // RunFullSpeedFrame), so there is nothing to wait for - neither the wall clock nor
@@ -1387,55 +1469,104 @@ namespace RetroCore.Hosting
                     // to real time again, which is the one thing full speed is asked not to do.
                     if (_fullSpeed)
                     {
+                        _pacer.Restart();
+                        PlaySoundNormally(_clock.NowMs);
                         continue;
                     }
 
-                    // While the audio device is pulling, ITS sample clock paces the machine, in both
-                    // directions: wait while the mixer holds more than the target backlog, and run the
-                    // next frame at once while it holds less. The wall clock and the device clock never
-                    // agree exactly, and the device may pull in bursts. Pacing to the wall clock and only
-                    // ever holding the machine back (the old high-water rule) let a device that pulled a
-                    // little faster drain the backlog; the mixer then handed the host zeros in the middle
-                    // of the guest's sound level, heard as white noise whenever that level was not 0 V
-                    // (measured on the Dragon after a game sound, 2026-10-22).
+                    // One clock holds the speed: the time the machine should have taken for the ticks
+                    // it ran, added up. The sound device only nudges it. The device's clock and this
+                    // computer's never agree exactly, so while the device pulls, the frames are made up
+                    // to half a percent longer or shorter to keep the sound buffer at its target; a
+                    // buffer that is nearly empty is filled at once.
                     //
-                    // Only when this tick actually made samples: a paused or halted machine, or one
-                    // whose sound chips push nothing, would otherwise spin flat out trying to fill a
-                    // backlog it never adds to.
+                    // Only when this tick made samples: a paused machine, or one whose sound chips push
+                    // nothing, would otherwise run flat out to fill a buffer it never adds to. It holds at
+                    // every speed setting: the mixer makes as many samples as the device takes (see
+                    // ISoundMixer.SetRunSpeed).
+                    double frameMs = _tickEmulatedMs > 0.0 ? _tickEmulatedMs : 1000.0 / _targetFps;
                     if (audio != null
                         && audio.SamplesGenerated != generatedBefore
                         && _audio.IsPulling(AudioPullingWindowMs))
                     {
-                        int guard = 0;
-                        while (_running
-                               && audio.BufferedSamples > AudioTargetBacklog
-                               && guard++ < AudioBackpressureMaxSleepsPerFrame)
+                        int buffered = audio.BufferedSamples;
+                        StretchSound(_clock.NowMs, frameMs, buffered);
+
+                        // Once it ran low it is filled up all the way: at half a percent a frame that
+                        // would take seconds, with little left for the next stop of this computer.
+                        if (buffered < AudioTargetBacklog / 2) _fillingSound = true;
+                        else if (buffered >= AudioTargetBacklog) _fillingSound = false;
+                        if (_fillingSound)
                         {
-                            Thread.Sleep(1);
+                            _pacer.Restart();
+                            continue;
                         }
 
-                        continue;
-                    }
-
-                    // No device pulling: wall-clock pace to the target frame period (the base cadence; with the 1 ms timer
-                    // this is precise). Sleep the bulk of the remaining time; yield the final sliver.
-                    double targetPeriodMs = 1000.0 / _targetFps;
-                    double elapsedMs = (stopwatch.ElapsedTicks - tickStartTicks) * 1000.0 / Stopwatch.Frequency;
-                    double remainingMs = targetPeriodMs - elapsedMs;
-
-                    if (remainingMs > 1.0)
-                    {
-                        Thread.Sleep((int)remainingMs);
+                        frameMs = FramePacer.FollowSound(frameMs, buffered, AudioTargetBacklog);
                     }
                     else
                     {
-                        Thread.Yield();
+                        PlaySoundNormally(_clock.NowMs);
                     }
+
+                    double nowMs = _clock.NowMs;
+                    WaitUntil(nowMs + _pacer.NextWait(startMs, nowMs, frameMs));
                 }
             }
             finally
             {
                 EndHighResolutionTimer();
+            }
+        }
+
+        /// <summary>
+        /// Plays the sound slower when the machine does not reach its speed, so it stays whole.
+        /// </summary>
+        /// <param name="nowMs">Now, on <see cref="Clock"/>.</param>
+        /// <param name="machineMs">How long the frame just run should take, in milliseconds.</param>
+        /// <param name="buffered">Samples in the sound buffer.</param>
+        private void StretchSound(double nowMs, double machineMs, int buffered)
+        {
+            double stretch = _stretch.Next(machineMs, nowMs - _stretchFromMs, buffered, AudioTargetBacklog);
+            _stretchFromMs = nowMs;
+            _soundMixer?.SetRunSpeed(stretch * _speedPercent / 100.0);
+        }
+
+        /// <summary>
+        /// Plays the sound at the speed setting again: nothing follows the sound buffer now.
+        /// </summary>
+        /// <param name="nowMs">Now, on <see cref="Clock"/>.</param>
+        private void PlaySoundNormally(double nowMs)
+        {
+            _stretch.Restart();
+            _stretchFromMs = nowMs;
+            _fillingSound = false;
+            _soundMixer?.SetRunSpeed(_speedPercent / 100.0);
+        }
+
+        /// <summary>
+        /// Sleeps the emulation thread until a moment on <see cref="Clock"/>, or until the engine stops.
+        /// </summary>
+        /// <param name="dueMs">The moment, in milliseconds.</param>
+        /// <remarks>
+        /// It ends up to half a millisecond early or late instead of burning a processor core on the
+        /// last piece. That does not add up: the next moment is counted from the time due, not from
+        /// the time the thread woke.
+        /// </remarks>
+        private void WaitUntil(double dueMs)
+        {
+            double left = dueMs - _clock.NowMs;
+            if (left < ShortestSleepMs)
+            {
+                // Behind or just on time: still let another thread in, as the loop always did.
+                _clock.Yield();
+                return;
+            }
+
+            while (_running && left >= ShortestSleepMs)
+            {
+                _clock.Sleep(left < 1.0 ? 1 : left > LongestSleepMs ? LongestSleepMs : (int)left);
+                left = dueMs - _clock.NowMs;
             }
         }
 
@@ -1568,6 +1699,7 @@ namespace RetroCore.Hosting
         /// </summary>
         private void TickOnce()
         {
+            _tickEmulatedMs = 0.0;
             lock (_stateLock)
             {
                 MachineBase? machine = _machine;
@@ -1604,6 +1736,8 @@ namespace RetroCore.Hosting
                 {
                     long frameCycles = ComputeFrameCycles(machine);
                     int budget = SliceOf(frameCycles);
+                    long ticksBefore = machine.DeviceScheduler?.CurrentTick ?? 0;
+                    long cyclesBefore = machine.Cpu?.TotalCycles ?? 0;
                     EnterPhase(PhaseRun);
                     System.Threading.Interlocked.Exchange(ref _runEnteredTicks, Stopwatch.GetTimestamp());
                     try
@@ -1614,7 +1748,15 @@ namespace RetroCore.Hosting
                         }
                         else
                         {
-                            RunRatedFrame(machine, budget, frameCycles);
+                            long toPictureEnd = TicksToPictureEnd(machine);
+                            if (toPictureEnd > 0)
+                            {
+                                RunToPictureEnd(machine, toPictureEnd);
+                            }
+                            else
+                            {
+                                RunRatedFrame(machine, budget, frameCycles);
+                            }
                         }
                     }
                     catch (Exception ex)
@@ -1641,12 +1783,15 @@ namespace RetroCore.Hosting
                         }
                     }
 
+                    _tickEmulatedMs = EmulatedMs(machine, ticksBefore, cyclesBefore);
+
                     // Debugger break: when a debugger panel is engaged and the CPU entered a stop
                     // (a code breakpoint sets StopMode=PAUSED), park auto-run so the loop doesn't
                     // spin re-hitting the same breakpoint. The DAP session emits its own 'stopped'
-                    // event to any IDE separately; this is the host-side pause.
-                    if (_debug.IsEnabled
-                        && machine.IsCpuAtDebugStop)
+                    // event to any IDE separately; this is the host-side pause. A bus event the user
+                    // asked to stop at (bus.stop) parks it also with no debugger there.
+                    if (machine.DebugBuses.Stops.TakeJustCame()
+                        || (_debug.IsEnabled && machine.IsCpuAtDebugStop))
                     {
                         SetRunFlag(false);
                     }
@@ -1804,8 +1949,8 @@ namespace RetroCore.Hosting
         /// </remarks>
         private void RunFullSpeedFrame(MachineBase machine, int budget)
         {
-            long start = Stopwatch.GetTimestamp();
-            long frameTicks = Stopwatch.Frequency / _targetFps;
+            double start = _clock.NowMs;
+            double frameMs = 1000.0 / _targetFps;
             CPU.Base.CpuBase? cpu = machine.Cpu;
             while (true)
             {
@@ -1813,7 +1958,7 @@ namespace RetroCore.Hosting
 
                 if ((!_fullSpeed && !machine.RunsAtHostSpeed)
                     || SlicesMustStop(machine, cpu)
-                    || Stopwatch.GetTimestamp() - start >= frameTicks)
+                    || _clock.NowMs - start >= frameMs)
                 {
                     return;
                 }
@@ -1858,8 +2003,8 @@ namespace RetroCore.Hosting
                 return;
             }
 
-            long start = Stopwatch.GetTimestamp();
-            long frameTicks = Stopwatch.Frequency / _targetFps;
+            double start = _clock.NowMs;
+            double frameMs = 1000.0 / _targetFps;
             long first = cpu.TotalCycles;
             while (true)
             {
@@ -1872,7 +2017,117 @@ namespace RetroCore.Hosting
                     || cpu.TotalCycles == before
                     || _fullSpeed
                     || SlicesMustStop(machine, cpu)
-                    || Stopwatch.GetTimestamp() - start >= frameTicks)
+                    || _clock.NowMs - start >= frameMs)
+                {
+                    return;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Takes a chip as the machine's primary display and follows its pictures. Caller must hold the
+        /// state lock.
+        /// </summary>
+        /// <param name="machine">The machine the display belongs to.</param>
+        /// <param name="display">The display chip, or null for none.</param>
+        private void FollowDisplay(MachineBase machine, IDisplayChip? display)
+        {
+            if (_display != null)
+            {
+                _display.PictureDone -= OnPictureDone;
+            }
+
+            _display = display;
+
+            // A screen shows between 20 and 200 pictures a second; two signals further apart or closer
+            // together do not say how long a picture takes.
+            double clockHz = machine.DeviceScheduler?.CpuClockSpeed ?? 0.0;
+            _pictures.Restart((long)(clockHz / 200.0), (long)(clockHz / 20.0));
+            if (display != null)
+            {
+                display.PictureDone += OnPictureDone;
+            }
+        }
+
+        /// <summary>
+        /// Notes the machine's time at which its display chip finished a picture.
+        /// </summary>
+        private void OnPictureDone()
+        {
+            // Some chips draw when their buffer is read and set the flag then, after the run. That says
+            // nothing about the time of their pictures.
+            if (_tickPhase != PhaseRun)
+            {
+                return;
+            }
+
+            Machines.Base.Scheduler.DeviceScheduler? scheduler = _machine?.DeviceScheduler;
+            if (scheduler != null)
+            {
+                _pictures.PictureDone(scheduler.CurrentTick);
+            }
+        }
+
+        /// <summary>
+        /// Says how far to run the machine so this frame ends where a picture ends.
+        /// </summary>
+        /// <param name="machine">The machine.</param>
+        /// <returns>Scheduler ticks, or 0 when the machine's pictures cannot be followed.</returns>
+        private long TicksToPictureEnd(MachineBase machine)
+        {
+            Machines.Base.Scheduler.DeviceScheduler? scheduler = machine.DeviceScheduler;
+            if (scheduler == null || scheduler.CpuClockSpeed <= 0.0)
+            {
+                return 0;
+            }
+
+            long frameTicks = (long)(scheduler.CpuClockSpeed * _speedPercent / 100.0 / _targetFps);
+            return frameTicks > 0 ? _pictures.TicksToRun(scheduler.CurrentTick, frameTicks) : 0;
+        }
+
+        /// <summary>
+        /// Runs the machine for a number of its scheduler's ticks, a little at a time towards the end.
+        /// </summary>
+        /// <param name="machine">The machine to run; it has a scheduler.</param>
+        /// <param name="ticks">The ticks, from <see cref="TicksToPictureEnd"/>.</param>
+        /// <remarks>
+        /// The machine's Run counts instructions, not time. Each call asks for a little less than what
+        /// is left, by the ticks an instruction took lately, so the frame ends within an instruction or
+        /// two of the picture's end. The rules for stopping early are those of
+        /// <see cref="RunRatedFrame"/>, and so is the limit of wall time for a machine whose frame is
+        /// bigger than one slice.
+        /// </remarks>
+        private void RunToPictureEnd(MachineBase machine, long ticks)
+        {
+            Machines.Base.Scheduler.DeviceScheduler scheduler = machine.DeviceScheduler!;
+            CPU.Base.CpuBase? cpu = machine.Cpu;
+            double start = _clock.NowMs;
+            double frameMs = 1000.0 / _targetFps;
+            long end = scheduler.CurrentTick + ticks;
+            for (int runs = 0; runs < MaxRunsPerPicture; runs++)
+            {
+                long before = scheduler.CurrentTick;
+                double units = (end - before) / _ticksPerRunUnit;
+                int request = units < 1.0 ? 1 : units > MaxInstructionsPerFrame ? MaxInstructionsPerFrame : (int)units;
+                machine.Run(request);
+
+                long ran = scheduler.CurrentTick - before;
+                if (ran <= 0)
+                {
+                    return;
+                }
+
+                // Up at once and down slowly: too high costs one more short call, too low runs past
+                // the picture's end.
+                double observed = (double)ran / request;
+                _ticksPerRunUnit = observed > _ticksPerRunUnit
+                    ? observed
+                    : _ticksPerRunUnit + ((observed - _ticksPerRunUnit) * CycleEstimateSmoothing);
+
+                if (scheduler.CurrentTick >= end
+                    || _fullSpeed
+                    || SlicesMustStop(machine, cpu)
+                    || (ticks > MaxInstructionsPerFrame && _clock.NowMs - start >= frameMs))
                 {
                     return;
                 }
@@ -1906,13 +2161,12 @@ namespace RetroCore.Hosting
         /// a machine pinned at real-time reads its rated clock and one running behind reads lower. The
         /// counter is monotonic; a machine swap (which can reset it) only yields one discarded sample.
         /// </remarks>
-        /// <param name="stopwatch">
-        /// The run loop's monotonic stopwatch.
+        /// <param name="nowMs">
+        /// Now, in milliseconds on the caller's clock.
         /// </param>
-        private void SampleEffectiveClock(Stopwatch stopwatch)
+        private void SampleEffectiveClock(double nowMs)
         {
-            long nowTicks = stopwatch.ElapsedTicks;
-            double elapsedMs = (nowTicks - _metricsLastStamp) * 1000.0 / Stopwatch.Frequency;
+            double elapsedMs = nowMs - _metricsLastMs;
             if (elapsedMs < MetricsWindowMs)
             {
                 return;
@@ -1957,7 +2211,7 @@ namespace RetroCore.Hosting
 
             _metricsLastCycles = cyclesNow;
             _metricsLastInstructions = instructionsNow;
-            _metricsLastStamp = nowTicks;
+            _metricsLastMs = nowMs;
         }
 
         /// <summary>
@@ -2068,7 +2322,7 @@ namespace RetroCore.Hosting
                     return;
                 }
 
-                _display = display;
+                FollowDisplay(machine, display);
                 BuildSecondaryDisplays(machine as IMultiDisplayMachine, _display);
             }
         }
@@ -2750,6 +3004,41 @@ namespace RetroCore.Hosting
         }
 
         /// <summary>
+        /// Computes how much wall time the machine should take for what it ran since two counter readings.
+        /// </summary>
+        /// <param name="machine">The machine that ran.</param>
+        /// <param name="ticksBefore">The scheduler's tick before the run.</param>
+        /// <param name="cyclesBefore">The CPU's cycle count before the run.</param>
+        /// <returns>
+        /// Milliseconds at the speed setting, or 0 when it cannot be told: the machine keeps its own
+        /// time, stands at a debugger stop, or counted nothing. The caller then waits a whole frame.
+        /// </returns>
+        /// <remarks>
+        /// The frame is a budget, not what was run: a slice ends on a whole instruction, and the budget
+        /// itself is an estimate (see <see cref="RunOneFrameOfCycles"/>). The scheduler's tick is the
+        /// machine's own time and is used first; it stays right when a CPU changes its clock or another
+        /// CPU takes over, as on the C128. The CPU's cycles are used for a machine without a scheduler.
+        /// </remarks>
+        private double EmulatedMs(MachineBase machine, long ticksBefore, long cyclesBefore)
+        {
+            if (machine.RunsAtHostSpeed || machine.IsCpuAtDebugStop)
+            {
+                return 0.0;
+            }
+
+            double speed = _speedPercent / 100.0;
+            Machines.Base.Scheduler.DeviceScheduler? scheduler = machine.DeviceScheduler;
+            if (scheduler != null && scheduler.CpuClockSpeed > 0.0 && scheduler.CurrentTick > ticksBefore)
+            {
+                return (scheduler.CurrentTick - ticksBefore) * 1000.0 / (scheduler.CpuClockSpeed * speed);
+            }
+
+            double clockHz = MachineClockHz(machine);
+            long cycles = (machine.Cpu?.TotalCycles ?? 0) - cyclesBefore;
+            return clockHz > 0.0 && cycles > 0 ? cycles * 1000.0 / (clockHz * speed) : 0.0;
+        }
+
+        /// <summary>
         /// The size of one slice of a frame: the whole frame, or
         /// <see cref="MaxInstructionsPerFrame"/> cycles when the frame is bigger.
         /// </summary>
@@ -2773,7 +3062,8 @@ namespace RetroCore.Hosting
             _storageActivity.Detach();
             _audio.SetMixer(null);
             _audioStats = null;
-            _display = null;
+            _soundMixer = null;
+            FollowDisplay(_machine, null);
 
             // A notice describes the machine being detached, so it goes with it — otherwise the
             // next machine would boot behind the previous one's error screen.
@@ -2795,6 +3085,9 @@ namespace RetroCore.Hosting
             _inputMachine = null;
             _pointerMachine = null;
             _controllers.Detach();
+
+            // Whoever runs the machine after this gets it with its own throttle back.
+            _machine.SetHostPaces(false);
             _machine = null;
         }
     }
