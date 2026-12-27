@@ -7,6 +7,7 @@
 
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Zilog.SIO;
+using RetroCore.Testing;
 using NUnit.Framework;
 
 namespace RetroCore.Chips.Zilog.Tests
@@ -105,6 +106,44 @@ namespace RetroCore.Chips.Zilog.Tests
             byte rr1 = sio.Read(1);
             Assert.That(rr1 & 0x20, Is.EqualTo(0x20), "receive overrun error in RR1 (read " + rr1.ToString("X2") + ")");
             Assert.That(sio.Read(0), Is.EqualTo(0x45), "the last byte to arrive took the third place");
+        }
+
+        /// <summary>
+        /// A program that waits for a key reads the status register without a pause, so with the log off
+        /// an access must not cost a text for the log.
+        /// </summary>
+        [Test]
+        public void RegisterAccess_LogOff_BuildsNoText()
+        {
+            Z80SIO2 sio = NewChip();
+            Assert.That(LogTextCheck.BytesWithLogOff(() => UseRegisters(sio)), Is.Zero);
+        }
+
+        /// <summary>With the log on, every access is still written, in the same words.</summary>
+        [Test]
+        public void RegisterAccess_LogOn_WritesTheAccess()
+        {
+            Z80SIO2 sio = NewChip();
+            string[] expected =
+            {
+                "sio-test: Write V:02  => A:0003 Register:Channel_B_Command",
+                "Z80SIO Channel B Null command",
+                "sio-test: Write V:40  => A:0003 Register:Channel_B_Command",
+                "Z80SIO Channel B Reg REG_WR2_INT_VECTOR <- 0x40",
+                "Z80SIO Channel B",
+                " - Interrupt Vector 0x40",
+                "Z80SIO chb Read Status: 0x7C",
+                "sio-test: Read V:7C <= A:0003 Register:Channel_B_Command",
+            };
+            Assert.That(LogTextCheck.LinesWithLogOn(() => UseRegisters(sio)), Is.EqualTo(expected));
+        }
+
+        // Sets the vector of channel B and reads one register back.
+        private static void UseRegisters(Z80SIO2 sio)
+        {
+            sio.Write(3, 0x02);
+            sio.Write(3, 0x40);
+            sio.Read(3);
         }
     }
 }

@@ -6,6 +6,7 @@
 //
 
 using RetroCore.Chips.WesternDigital.Floppy.FD179X;
+using RetroCore.Testing;
 using NUnit.Framework;
 using FdcChipType = RetroCore.Chips.WesternDigital.Floppy.FD179X.ChipType;
 
@@ -314,6 +315,39 @@ namespace RetroCore.Chips.WesternDigital.Tests
             Assert.That(h.PeekStatus() & StatusBusy, Is.EqualTo(StatusBusy), "BUSY right after the command");
             Assert.That(WaitNotBusy(h, 100), Is.True);
             Assert.That(h.PeekStatus() & StatusWriteProtect, Is.EqualTo(StatusWriteProtect));
+        }
+
+        /// <summary>
+        /// A host that polls reads the status register many thousand times a second, so with the log off
+        /// an access must not cost a text for the log.
+        /// </summary>
+        [Test]
+        public void RegisterAccess_LogOff_BuildsNoText()
+        {
+            WD17XXFDC fdc = NewFdc(null);
+            Assert.That(LogTextCheck.BytesWithLogOff(() => UseRegisters(fdc)), Is.Zero);
+        }
+
+        /// <summary>With the log on, every access is still written, in the same words.</summary>
+        [Test]
+        public void RegisterAccess_LogOn_WritesTheAccess()
+        {
+            WD17XXFDC fdc = NewFdc(null);
+            string[] expected =
+            {
+                "WD1772: Write TrackRegister 12",
+                "WD1772: Read TrackRegister = 12",
+                "WD1772: Read StatusCommandRegister = 20",
+            };
+            Assert.That(LogTextCheck.LinesWithLogOn(() => UseRegisters(fdc)), Is.EqualTo(expected));
+        }
+
+        // One write and one read of the track register, and a look at the status register.
+        private static void UseRegisters(WD17XXFDC fdc)
+        {
+            fdc.Write(1, 0x12);
+            fdc.Read(1);
+            fdc.Read(0);
         }
     }
 }

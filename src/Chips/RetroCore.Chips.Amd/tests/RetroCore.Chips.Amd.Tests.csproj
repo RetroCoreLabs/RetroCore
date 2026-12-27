@@ -6,4 +6,7 @@
     <ProjectReference Include="..\src\RetroCore.Chips.Amd.csproj" />
     <ProjectReference Include="..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\eng\test-helpers\LogTextCheck.cs" Link="Helpers\LogTextCheck.cs" />
+  </ItemGroup>
 </Project>

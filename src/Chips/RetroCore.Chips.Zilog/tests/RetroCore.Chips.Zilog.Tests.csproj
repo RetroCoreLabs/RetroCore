@@ -5,4 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Chips.Zilog.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\eng\test-helpers\LogTextCheck.cs" Link="Helpers\LogTextCheck.cs" />
+  </ItemGroup>
 </Project>

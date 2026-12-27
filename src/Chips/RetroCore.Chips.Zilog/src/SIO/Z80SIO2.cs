@@ -179,6 +179,12 @@ namespace RetroCore.Chips.Zilog.SIO
             m_chanB.Reset();
         }
 
+        /// <summary>
+        /// Whether a text for the chip log would be read by anybody. Asked before a text is built:
+        /// <see cref="Logger.Log"/> looks at the level only after its text is made.
+        /// </summary>
+        private static bool LogOn => Logger.IsLogEnabled(Logger.LogLevel.Device);
+
         /// <summary>CPU-side register read. Address bits 0-1 decode into channel (A/B) and register (data/control). Per Z8440 Technical Manual §3 — Read Register Functions.</summary>
         public byte Read(uint address)
         {
@@ -203,7 +209,7 @@ namespace RetroCore.Chips.Zilog.SIO
                 default:
                     break;
             }
-            Logger.Log($"{Name}: Read V:{retval:X2} <= A:{address:X4} Register:{r}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"{Name}: Read V:{retval:X2} <= A:{address:X4} Register:{r}", Logger.LogLevel.Device);
             return retval;
         }
 
@@ -229,7 +235,7 @@ namespace RetroCore.Chips.Zilog.SIO
         public void Write(uint address, byte value)
         {
             Registers r = (Registers)((address - _startPort) & 0x0F);
-            Logger.Log($"{Name}: Write V:{value:X2}  => A:{address:X4} Register:{r}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"{Name}: Write V:{value:X2}  => A:{address:X4} Register:{r}", Logger.LogLevel.Device);
 
             switch (r)
             {
@@ -359,7 +365,7 @@ namespace RetroCore.Chips.Zilog.SIO
 
             int[] prio = interrupt_priorities();
 #if LOG_INT
-            Logger.Log($"Z80SIO z80daisy_irq_state Hi->Lo: {m_int_state[prio[0]]} {m_int_state[prio[1]]} {m_int_state[prio[2]]} {m_int_state[prio[3]]} {m_int_state[prio[4]]} {m_int_state[prio[5]]}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"Z80SIO z80daisy_irq_state Hi->Lo: {m_int_state[prio[0]]} {m_int_state[prio[1]]} {m_int_state[prio[2]]} {m_int_state[prio[3]]} {m_int_state[prio[4]]} {m_int_state[prio[5]]}", Logger.LogLevel.Device);
 #endif
 
             // loop over all interrupt sources
@@ -377,7 +383,7 @@ namespace RetroCore.Chips.Zilog.SIO
 
             //LOGINT("Interrupt State %u\n", state);
 #if LOG_INT
-            Logger.Log($"Z80SIO Interrupt State {state}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"Z80SIO Interrupt State {state}", Logger.LogLevel.Device);
 #endif
             return state;
         }
@@ -487,7 +493,7 @@ namespace RetroCore.Chips.Zilog.SIO
                         byte vector = read_vector();
                         //LOGINT(" - Found an INT request, returning RR2: %02x\n", vector);
 #if LOG_INT
-                        Logger.Log($"Z80SIO Found an INT request, returning RR2: 0x{vector:X2}", Logger.LogLevel.Device);
+                        if (LogOn) Logger.Log($"Z80SIO Found an INT request, returning RR2: 0x{vector:X2}", Logger.LogLevel.Device);
 #endif
                         check_interrupts();
                         return vector;
@@ -607,7 +613,7 @@ namespace RetroCore.Chips.Zilog.SIO
             //[type]);
 
 #if LOG_INT
-            Logger.Log($"Z80SIO Channel trigger_interrupt {(CHANNEL)index} Type:{intModes[type]} ", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"Z80SIO Channel trigger_interrupt {(CHANNEL)index} Type:{intModes[type]} ", Logger.LogLevel.Device);
 #endif
 
             // trigger interrupt
@@ -637,7 +643,7 @@ namespace RetroCore.Chips.Zilog.SIO
             //[type]);
 
 #if LOG_INT
-            Logger.Log($"Z80SIO Channel clear_interrupt {(CHANNEL)index} Type:{intModes[type]}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"Z80SIO Channel clear_interrupt {(CHANNEL)index} Type:{intModes[type]}", Logger.LogLevel.Device);
 #endif
 
 

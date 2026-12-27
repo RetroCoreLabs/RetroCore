@@ -574,7 +574,7 @@ namespace RetroCore.Chips.Zilog.SIO
         void async_tx_setup()
         {
 #if LOG_TX
-            Logger.Log($"Z80SIO async_tx_setup Channel {(CHANNEL)m_index} Transmit Data Byte '0x{m_tx_data:X2}' m_wr5 [{m_wr5}]", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"Z80SIO async_tx_setup Channel {(CHANNEL)m_index} Transmit Data Byte '0x{m_tx_data:X2}' m_wr5 [{m_wr5}]", Logger.LogLevel.Device);
             //LOGTX("%s() Channel %c Transmit Data Byte '%02x' m_wr5:%02x\n", FUNCNAME, 'A' + m_index, m_tx_data, m_wr5);
 #endif
 
@@ -595,7 +595,7 @@ namespace RetroCore.Chips.Zilog.SIO
             m_tx_sr |= (uint)(0xFFFF << (wl + 4));
 
 #if LOG_TX
-            Logger.Log($" - TX_SR {m_tx_sr & TX_SR_MASK:X5} TX_D 0x{m_tx_data:X2}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - TX_SR {m_tx_sr & TX_SR_MASK:X5} TX_D 0x{m_tx_data:X2}", Logger.LogLevel.Device);
             //LOGBIT("TX_SR %05x TX_D %02x\n", m_tx_sr & TX_SR_MASK, m_tx_data);
 #endif
 
@@ -916,7 +916,7 @@ namespace RetroCore.Chips.Zilog.SIO
             m_wr0 = data;
 
 #if LOG_SETUP
-            if ((data & WR0.WR0_COMMAND_MASK) != WR0.WR0_NULL)
+            if (LogOn && (data & WR0.WR0_COMMAND_MASK) != WR0.WR0_NULL)
                 Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Reg 0 <- {data}", Logger.LogLevel.Device);
             //	LOGSETUP("\n * %s %c Reg %02x <- %02x \n", owner()->tag(), 'A' + m_index, 0, data);
 #endif
@@ -925,7 +925,7 @@ namespace RetroCore.Chips.Zilog.SIO
             {
                 case WR0.WR0_NULL:
 #if LOG_SETUP
-                    Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Null command", Logger.LogLevel.Device);
+                    if (LogOn) Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Null command", Logger.LogLevel.Device);
 #endif
 
                     //LOGCMD("%s Ch:%c : Null command\n", FUNCNAME, 'A' + m_index);
@@ -936,7 +936,7 @@ namespace RetroCore.Chips.Zilog.SIO
                     {
                         //LOGCMD("%s Ch:%c : Send abort command (not in SDLC mode, ignored)\n", FUNCNAME, 'A' + m_index);
 #if LOG_CMD
-                        Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Send abort command (not in SDLC mode, ignored)", Logger.LogLevel.Device);
+                        if (LogOn) Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Send abort command (not in SDLC mode, ignored)", Logger.LogLevel.Device);
 #endif
 
                     }
@@ -944,7 +944,7 @@ namespace RetroCore.Chips.Zilog.SIO
                     {
                         //LOGCMD("%s Ch:%c : Send abort command\n", FUNCNAME, 'A' + m_index);
 #if LOG_CMD
-                        Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Send abort command", Logger.LogLevel.Device);
+                        if (LogOn) Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Send abort command", Logger.LogLevel.Device);
 #endif
                         bool prev_tx_empty = get_tx_empty();
                         tx_setup(0xff, 8, true, false, true);
@@ -955,7 +955,7 @@ namespace RetroCore.Chips.Zilog.SIO
                     reset_ext_status();
                     //LOGINT("%s Ch:%c : Reset External/Status Interrupt\n", FUNCNAME, 'A' + m_index);
 #if LOG_INT
-                    Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Reset External/Status Interrupt", Logger.LogLevel.Device);
+                    if (LogOn) Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Reset External/Status Interrupt", Logger.LogLevel.Device);
 #endif
 
                     break;
@@ -963,7 +963,7 @@ namespace RetroCore.Chips.Zilog.SIO
                     // channel reset
                     //LOGCMD("%s Ch:%c : Channel Reset\n", FUNCNAME, 'A' + m_index);
 #if LOG_CMD
-                    Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Channel Reset", Logger.LogLevel.Device);
+                    if (LogOn) Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Channel Reset", Logger.LogLevel.Device);
 #endif
 
                     device_reset();
@@ -972,14 +972,14 @@ namespace RetroCore.Chips.Zilog.SIO
                     // enable interrupt on next receive character
                     //LOGINT("%s Ch:%c : Enable Interrupt on Next Received Character\n", FUNCNAME, 'A' + m_index);
 #if LOG_INT
-                    Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Enable Interrupt on Next Received Character", Logger.LogLevel.Device);
+                    if (LogOn) Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Enable Interrupt on Next Received Character", Logger.LogLevel.Device);
 #endif
 
                     m_rx_first = true;
                     break;
                 case WR0.WR0_RESET_TX_INT:
 #if LOG_CMD
-                    Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Reset Transmitter Interrupt Pending", Logger.LogLevel.Device);
+                    if (LogOn) Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Reset Transmitter Interrupt Pending", Logger.LogLevel.Device);
 #endif
                     //LOGCMD("%s Ch:%c : Reset Transmitter Interrupt Pending\n", FUNCNAME, 'A' + m_index);
                     // reset transmitter interrupt pending
@@ -989,7 +989,7 @@ namespace RetroCore.Chips.Zilog.SIO
                     // error reset
                     //LOGCMD("%s Ch:%c : Error Reset\n", FUNCNAME, 'A' + m_index);
 #if LOG_CMD
-                    Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Error Reset", Logger.LogLevel.Device);
+                    if (LogOn) Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Error Reset", Logger.LogLevel.Device);
 #endif
 
 
@@ -1011,7 +1011,7 @@ namespace RetroCore.Chips.Zilog.SIO
                     break;
                 case WR0.WR0_RETURN_FROM_INT:
 #if LOG_INT
-                    Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Return from interrupt", Logger.LogLevel.Device);
+                    if (LogOn) Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Return from interrupt", Logger.LogLevel.Device);
 #endif
                     //LOGINT("%s Ch:%c : Return from interrupt\n", FUNCNAME, 'A' + m_index);
                     if (m_index == CHANNEL.A)
@@ -1019,7 +1019,7 @@ namespace RetroCore.Chips.Zilog.SIO
                     break;
                 default:
                     //LOG("Z80SIO Channel %c : Unsupported WR0 command %02x mask %02x\n", 'A' + m_index, data, WR0_REGISTER_MASK);
-                    Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Unsupported WR0 command 0x{(byte)data:X2} [{data}] mask 0x{(WR0.WR0_REGISTER_MASK)}", Logger.LogLevel.Device);
+                    if (LogOn) Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Unsupported WR0 command 0x{(byte)data:X2} [{data}] mask 0x{(WR0.WR0_REGISTER_MASK)}", Logger.LogLevel.Device);
                     break;
 
             }
@@ -1035,15 +1035,15 @@ namespace RetroCore.Chips.Zilog.SIO
             m_wr1 = data;
 
 #if LOG_SETUP
-            Logger.Log($"Z80SIO Channel {(CHANNEL)m_index}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"Z80SIO Channel {(CHANNEL)m_index}", Logger.LogLevel.Device);
 
-            Logger.Log($" - External Interrupt Enable: {(data & WR1.WR1_EXT_INT_ENABLE) != 0}", Logger.LogLevel.Device);
-            Logger.Log($" - Transmit Interrupt Enable: {(data & WR1.WR1_TX_INT_ENABLE) != 0}", Logger.LogLevel.Device);
-            Logger.Log($" - Status Affects Vector: {(data & WR1.WR1_STATUS_VECTOR) != 0}", Logger.LogLevel.Device);
-            Logger.Log($" - Wait/Ready Enable: {(data & WR1.WR1_WRDY_ENABLE) != 0}", Logger.LogLevel.Device);
-            Logger.Log($" - Wait/Ready Function: {(((data & WR1.WR1_WRDY_FUNCTION) != 0) ? "Ready" : "Wait")}", Logger.LogLevel.Device);
-            Logger.Log($" - Wait/Ready on: {(((data & WR1.WR1_WRDY_ON_RX_TX) != 0) ? "Rx" : "Tx")}", Logger.LogLevel.Device);
-            Logger.Log($" - Receiver Interrupt: {intModes[((byte)m_wr2 >> 3) & 0x03]}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - External Interrupt Enable: {(data & WR1.WR1_EXT_INT_ENABLE) != 0}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - Transmit Interrupt Enable: {(data & WR1.WR1_TX_INT_ENABLE) != 0}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - Status Affects Vector: {(data & WR1.WR1_STATUS_VECTOR) != 0}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - Wait/Ready Enable: {(data & WR1.WR1_WRDY_ENABLE) != 0}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - Wait/Ready Function: {(((data & WR1.WR1_WRDY_FUNCTION) != 0) ? "Ready" : "Wait")}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - Wait/Ready on: {(((data & WR1.WR1_WRDY_ON_RX_TX) != 0) ? "Rx" : "Tx")}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - Receiver Interrupt: {intModes[((byte)m_wr2 >> 3) & 0x03]}", Logger.LogLevel.Device);
 
 
             //LOGSETUP("Z80SIO \"%s\" Channel %c :\n", owner()->tag(), 'A' + m_index);
@@ -1066,13 +1066,13 @@ namespace RetroCore.Chips.Zilog.SIO
             m_wr2 = data;
 
 #if LOG_SETUP
-            Logger.Log($"Z80SIO Channel {(CHANNEL)m_index}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"Z80SIO Channel {(CHANNEL)m_index}", Logger.LogLevel.Device);
 
             if (m_index == CHANNEL.A)
             {
 
                 // RONY TODO: Finish logging
-                Logger.Log($" - INT/DMA priority and mode: 0x{((byte)m_wr2 & 0x07):X2}", Logger.LogLevel.Device);
+                if (LogOn) Logger.Log($" - INT/DMA priority and mode: 0x{((byte)m_wr2 & 0x07):X2}", Logger.LogLevel.Device);
                 Logger.Log($" - Interrupt mode:    x", Logger.LogLevel.Device);
                 Logger.Log($" - Vector mode:       x", Logger.LogLevel.Device);
                 Logger.Log($" - WRx INT mask:      x", Logger.LogLevel.Device);
@@ -1080,7 +1080,7 @@ namespace RetroCore.Chips.Zilog.SIO
             }
             else
             {
-                Logger.Log($" - Interrupt Vector 0x{((byte)data):X2}", Logger.LogLevel.Device);
+                if (LogOn) Logger.Log($" - Interrupt Vector 0x{((byte)data):X2}", Logger.LogLevel.Device);
             }
 #endif
             //LOGSETUP("Z80SIO \"%s\" Channel %c : ", owner()->tag(), 'A' + m_index);
@@ -1103,13 +1103,13 @@ namespace RetroCore.Chips.Zilog.SIO
         {
 
 #if LOG_SETUP
-            Logger.Log($"Z80SIO Channel {(CHANNEL)m_index}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"Z80SIO Channel {(CHANNEL)m_index}", Logger.LogLevel.Device);
 
-            Logger.Log($" - Receiver Enable: {(data & WR3.WR3_RX_ENABLE) != 0}", Logger.LogLevel.Device);
-            Logger.Log($" - Sync Character Load Inhibit: {(data & WR3.WR3_SYNC_CHAR_LOAD_INHIBIT) != 0}", Logger.LogLevel.Device);
-            Logger.Log($" - Receive CRC Enable: {(data & WR3.WR3_RX_CRC_ENABLE) != 0}", Logger.LogLevel.Device);
-            Logger.Log($" - Auto Enables: {(data & WR3.WR3_AUTO_ENABLES) != 0}", Logger.LogLevel.Device);
-            Logger.Log($" - Enter Hunt Phase: {(data & WR3.WR3_ENTER_HUNT_PHASE) != 0}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - Receiver Enable: {(data & WR3.WR3_RX_ENABLE) != 0}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - Sync Character Load Inhibit: {(data & WR3.WR3_SYNC_CHAR_LOAD_INHIBIT) != 0}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - Receive CRC Enable: {(data & WR3.WR3_RX_CRC_ENABLE) != 0}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - Auto Enables: {(data & WR3.WR3_AUTO_ENABLES) != 0}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - Enter Hunt Phase: {(data & WR3.WR3_ENTER_HUNT_PHASE) != 0}", Logger.LogLevel.Device);
 
 
             //LOGSETUP("Z80SIO Channel %c : Receiver Enable %u\n", 'A' + m_index, (data & WR3_RX_ENABLE) ? 1 : 0);
@@ -1122,7 +1122,7 @@ namespace RetroCore.Chips.Zilog.SIO
 
             bool was_allowed = receive_allowed();
             m_wr3 = data;
-            Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} - Receiver Bits/Character: {get_rx_word_length()}", Logger.LogLevel.Device);// depends on m_wr3 being updated
+            if (LogOn) Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} - Receiver Bits/Character: {get_rx_word_length()}", Logger.LogLevel.Device);// depends on m_wr3 being updated
 
 
             if (!was_allowed && receive_allowed())
@@ -1143,11 +1143,11 @@ namespace RetroCore.Chips.Zilog.SIO
             m_wr4 = data;
 
 #if LOG_SETUP
-            Logger.Log($"Z80SIO Channel {(CHANNEL)m_index}", Logger.LogLevel.Device);
-            Logger.Log($" - Parity Enable: {(data & WR4.WR4_PARITY_ENABLE) != 0}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"Z80SIO Channel {(CHANNEL)m_index}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - Parity Enable: {(data & WR4.WR4_PARITY_ENABLE) != 0}", Logger.LogLevel.Device);
 
             string strParity = ((data & WR4.WR4_PARITY_EVEN)) != 0 ? "EVEN" : "ODD";
-            Logger.Log($" - Parity: {strParity}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - Parity: {strParity}", Logger.LogLevel.Device);
 
             //LOGSETUP("Z80SIO \"%s\" Channel %c : Parity Enable %u\n", owner()->tag(), 'A' + m_index, (data & WR4_PARITY_ENABLE) ? 1 : 0);
             //LOGSETUP("Z80SIO \"%s\" Channel %c : Parity %s\n", owner()->tag(), 'A' + m_index, (data & WR4_PARITY_EVEN) ? "Even" : "Odd");
@@ -1156,7 +1156,7 @@ namespace RetroCore.Chips.Zilog.SIO
             if ((m_wr4 & WR4.WR4_STOP_BITS_MASK) == WR4.WR4_STOP_BITS_SYNC)
             {
                 string activeMode = syncModes[((byte)m_wr4 >> 4) & 0x03];
-                Logger.Log($" - Synchronous Mode: {activeMode}", Logger.LogLevel.Device);
+                if (LogOn) Logger.Log($" - Synchronous Mode: {activeMode}", Logger.LogLevel.Device);
             }
 
             //			LOGSETUP("Z80SIO \"%s\" Channel %c : Synchronous Mode %s\n", owner()->tag(), 'A' + m_index,
@@ -1166,8 +1166,8 @@ namespace RetroCore.Chips.Zilog.SIO
             {
                 int bits = ((((byte)(m_wr4 & WR4.WR4_STOP_BITS_MASK)) >> 2) + 1) / 2;
 
-                Logger.Log($" - Stop Bits: {bits}", Logger.LogLevel.Device);
-                Logger.Log($" - Clock Mode: 0x{get_clock_mode():X2}", Logger.LogLevel.Device);
+                if (LogOn) Logger.Log($" - Stop Bits: {bits}", Logger.LogLevel.Device);
+                if (LogOn) Logger.Log($" - Clock Mode: 0x{get_clock_mode():X2}", Logger.LogLevel.Device);
 
                 //			LOGSETUP("Z80SIO \"%s\" Channel %c : Stop Bits %g\n", owner()->tag(), 'A' + m_index,.);
                 //		LOGSETUP("Z80SIO \"%s\" Channel %c : Clock Mode %uX\n", owner()->tag(), 'A' + m_index, );
@@ -1182,18 +1182,18 @@ namespace RetroCore.Chips.Zilog.SIO
 #if LOG_SETUP
             bool txEnable = ((data & WR5.WR5_TX_ENABLE) != 0);
 
-            Logger.Log($"Z80SIO Channel {(CHANNEL)m_index}", Logger.LogLevel.Device);
-            Logger.Log($" - Transmitter Enable: {txEnable}", Logger.LogLevel.Device);
-            Logger.Log($" - Transmitter Bits/Character: {get_tx_word_length()}", Logger.LogLevel.Device);
-            Logger.Log($" - Transmit CRC Enable: {(data & WR5.WR5_TX_CRC_ENABLE) != 0}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"Z80SIO Channel {(CHANNEL)m_index}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - Transmitter Enable: {txEnable}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - Transmitter Bits/Character: {get_tx_word_length()}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - Transmit CRC Enable: {(data & WR5.WR5_TX_CRC_ENABLE) != 0}", Logger.LogLevel.Device);
 
             bool polynomial = (data & WR5.WR5_CRC16) != 0;
             string poly = polynomial ? "CRC-16" : "SDLC";
-            Logger.Log($" - {poly} Frame Check Polynomial ", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - {poly} Frame Check Polynomial ", Logger.LogLevel.Device);
 
-            Logger.Log($" - Send Break: {(data & WR5.WR5_SEND_BREAK) != 0}", Logger.LogLevel.Device);
-            Logger.Log($" - Request to Send: {(data & WR5.WR5_RTS) != 0}", Logger.LogLevel.Device);
-            Logger.Log($" - Data Terminal Ready: {(data & WR5.WR5_DTR) != 0}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - Send Break: {(data & WR5.WR5_SEND_BREAK) != 0}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - Request to Send: {(data & WR5.WR5_RTS) != 0}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - Data Terminal Ready: {(data & WR5.WR5_DTR) != 0}", Logger.LogLevel.Device);
 #endif
 
             if ((~data & WR5.WR5_TX_ENABLE) != 0)
@@ -1203,8 +1203,8 @@ namespace RetroCore.Chips.Zilog.SIO
         void do_sioreg_wr6(byte data)
         {
 #if LOG_SETUP
-            Logger.Log($"Z80SIO Channel {(CHANNEL)m_index}", Logger.LogLevel.Device);
-            Logger.Log($" - Transmit Sync/Sync 1/SDLC Address: 0x{data:X2}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"Z80SIO Channel {(CHANNEL)m_index}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($" - Transmit Sync/Sync 1/SDLC Address: 0x{data:X2}", Logger.LogLevel.Device);
 
             //LOGSETUP("Z80SIO \"%s\" Channel %c : Transmit Sync/Sync 1/SDLC Address %02x\n", owner()->tag(), 'A' + m_index, data);
 #endif
@@ -1219,6 +1219,12 @@ namespace RetroCore.Chips.Zilog.SIO
 
 
         /// <summary>
+        /// Whether a text for the chip log would be read by anybody. Asked before a text is built:
+        /// <see cref="Logger.Log"/> looks at the level only after its text is made.
+        /// </summary>
+        private static bool LogOn => Logger.IsLogEnabled(Logger.LogLevel.Device);
+
+        /// <summary>
         /// Write to the SIO channel's control (command) register. The first write
         /// selects which internal Write Register (WR0-WR7) to target; subsequent
         /// writes go to that register. Per Zilog Z8440 Technical Manual §3.
@@ -1230,7 +1236,7 @@ namespace RetroCore.Chips.Zilog.SIO
 
             if (reg != 0)
             {
-                Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Reg {reg} <- 0x{data:X2}", Logger.LogLevel.Device);
+                if (LogOn) Logger.Log($"Z80SIO Channel {(CHANNEL)m_index} Reg {reg} <- 0x{data:X2}", Logger.LogLevel.Device);
                 //LOGSETUP(" * %s %c Reg %02x <- %02x - %s\n", tag(), 'A' + m_index, reg, data, std::array < char const *, 8 > { { "WR0", "WR1", "WR2", "WR3", "WR4", "WR5", "WR6", "WR7"} } [reg]);
 
                 // mask out register index
@@ -1276,7 +1282,7 @@ namespace RetroCore.Chips.Zilog.SIO
                     do_sioreg_wr7(data);
                     break;
                 default:
-                    Logger.Log($"Z80SIO {m_tag} : Unsupported WRx register:{(byte)reg:X2}", Logger.LogLevel.Device);
+                    if (LogOn) Logger.Log($"Z80SIO {m_tag} : Unsupported WRx register:{(byte)reg:X2}", Logger.LogLevel.Device);
                     break;
             }
         }
@@ -1320,10 +1326,10 @@ namespace RetroCore.Chips.Zilog.SIO
         /// <param name="data"></param>
         public void data_write(byte data)
         {
-            if ((m_rr0 & RR0.RR0_TX_BUFFER_EMPTY) == 0)
+            if (LogOn && (m_rr0 & RR0.RR0_TX_BUFFER_EMPTY) == 0)
                 Logger.Log($"Z80SIO {m_tag} Channel A : Dropped Data Byte '{m_tx_data:X2}'", Logger.LogLevel.Device);
 
-            Logger.Log($"Z80SIO Channel {m_tag} : Queue Data Byte '{data:X2}'", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"Z80SIO Channel {m_tag} : Queue Data Byte '{data:X2}'", Logger.LogLevel.Device);
 
             // Call OnTransmitData delegate when data is queued for transmission (for BYTE oriented integrations)
             m_uart.m_out_tx_data_cb((byte)m_index, data);
@@ -1384,17 +1390,17 @@ namespace RetroCore.Chips.Zilog.SIO
             {
                 case ReadRegisters.REG_RR0_STATUS:
                     data = (byte)do_sioreg_rr0();
-                    Logger.Log($"Z80SIO {m_tag} Read Status: 0x{data:X2}", Logger.LogLevel.Device);
+                    if (LogOn) Logger.Log($"Z80SIO {m_tag} Read Status: 0x{data:X2}", Logger.LogLevel.Device);
                     break;
 
                 case ReadRegisters.REG_RR1_SPEC_RCV_COND:
-                    Logger.Log($"Z80SIO {m_tag} Read Special Cond: 0x{data:X2}", Logger.LogLevel.Device);
+                    if (LogOn) Logger.Log($"Z80SIO {m_tag} Read Special Cond: 0x{data:X2}", Logger.LogLevel.Device);
                     data = (byte)do_sioreg_rr1();
                     break;
 
                 case ReadRegisters.REG_RR2_INTERRUPT_VECT:
                     data = do_sioreg_rr2();
-                    Logger.Log($"Z80SIO {m_tag} Read Interrupt vector: 0x{data:X2}", Logger.LogLevel.Device);
+                    if (LogOn) Logger.Log($"Z80SIO {m_tag} Read Interrupt vector: 0x{data:X2}", Logger.LogLevel.Device);
                     break;
 
                 default:
@@ -1534,7 +1540,7 @@ namespace RetroCore.Chips.Zilog.SIO
             }
 
 #if LOG_INT
-            Logger.Log($"rx {state} wr1 [{m_wr1}] rr1 [{m_rr1}] fd {m_rx_fifo_depth} ref {m_rx_error_fifo:X6}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"rx {state} wr1 [{m_wr1}] rr1 [{m_rr1}] fd {m_rx_fifo_depth} ref {m_rx_error_fifo:X6}", Logger.LogLevel.Device);
 #endif
 
             if (state)
@@ -2078,7 +2084,7 @@ namespace RetroCore.Chips.Zilog.SIO
                         bool stop_reached = (word_length + 1 == m_rx_bit);
 
                         //LOGBIT("%s() Channel %c Received %s Bit %d\n", FUNCNAME, 'A' + m_index, stop_reached ? "Stop" : "Data", m_rxd);
-                        Logger.Log($"rxc_w() Channel {'A' + m_index} Received Bit {m_rxd}", Logger.LogLevel.Device);
+                        if (LogOn) Logger.Log($"rxc_w() Channel {'A' + m_index} Received Bit {m_rxd}", Logger.LogLevel.Device);
 
                         if (stop_reached)
                         {
@@ -2089,7 +2095,7 @@ namespace RetroCore.Chips.Zilog.SIO
 
 
 
-                            Logger.Log($"rxc_w() Channel {'A' + m_index} Received Data 0x{m_rx_sr & 0xff:X2}", Logger.LogLevel.Device);
+                            if (LogOn) Logger.Log($"rxc_w() Channel {'A' + m_index} Received Data 0x{m_rx_sr & 0xff:X2}", Logger.LogLevel.Device);
                             //LOGRCV("%s() Channel %c Received Data %02x\n", FUNCNAME, 'A' + m_index, {m_rx_sr & 0xff);
 
                             // check framing errors and break condition
@@ -2658,7 +2664,7 @@ TIMER_CALLBACK_MEMBER(mk68564_channel::brg_timeout)
             if (b1 != b2)
             {
                 //LOGRTS("%s(%d) \"%s\" Channel %c \n", FUNCNAME, state, owner()->tag(), 'A' + m_index);
-                Logger.Log($"Set RTS={state} Channel {m_tag}", Logger.LogLevel.Device);
+                if (LogOn) Logger.Log($"Set RTS={state} Channel {m_tag}", Logger.LogLevel.Device);
                 m_rts = state;
                 out_rts_cb(m_rts);
             }
@@ -2673,7 +2679,7 @@ TIMER_CALLBACK_MEMBER(mk68564_channel::brg_timeout)
             if (b1 != b2)
             {
                 //LOG("%s(%d) \"%s\" Channel %c \n", FUNCNAME, state, owner()->tag(), 'A' + m_index);
-                Logger.Log($"Set DTR={state} Channel {m_tag}", Logger.LogLevel.Device);
+                if (LogOn) Logger.Log($"Set DTR={state} Channel {m_tag}", Logger.LogLevel.Device);
                 m_dtr = state;
                 out_dtr_cb(m_dtr);
             }

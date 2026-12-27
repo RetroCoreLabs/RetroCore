@@ -352,6 +352,12 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         public byte PeekByte(uint address) => ReadByte(address, peek: true);
 
         /// <summary>
+        /// Whether a text for the chip log would be read by anybody. Asked before a text is built:
+        /// <see cref="Logger.Log"/> looks at the level only after its text is made.
+        /// </summary>
+        private static bool LogOn => Logger.IsLogEnabled(Logger.LogLevel.Device);
+
+        /// <summary>
         /// Core read. When <paramref name="peek"/> is true the RSR/TSR/UDR read
         /// side effects are suppressed so a debugger can inspect the chip safely.
         /// </summary>
@@ -379,7 +385,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                     if (!peek)
                         SampleGpipInputsOnRead();
                     retval = (byte)((regs.gpip & regs.ddr) | (regs.gpio_input & ~regs.ddr));
-                    if (!peek)
+                    if (LogOn && !peek)
                         Logger.Log($"GPDR READ: gpip=0x{regs.gpip:X2} ddr=0x{regs.ddr:X2} gpio_input=0x{regs.gpio_input:X2} => 0x{retval:X2}", Logger.LogLevel.Device);
                     break;
 
@@ -526,7 +532,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                     break;
             }
 
-            if (!peek)
+            if (LogOn && !peek)
                 Logger.Log($"MFP READ: addr=0x{address:X6} reg={reg} -> 0x{retval:X2}", Logger.LogLevel.Device);
 
             return retval;
@@ -544,7 +550,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
 
             MFPRegister reg = map2register(address);
 
-            Logger.Log($"MFP WRITE: addr=0x{address:X6} reg={reg} <- 0x{value:X2}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"MFP WRITE: addr=0x{address:X6} reg={reg} <- 0x{value:X2}", Logger.LogLevel.Device);
 
             // Notify subscribers of register write (for external logic like interrupt controller reset detection)
             OnRegisterWrite?.Invoke(reg, value);
@@ -760,7 +766,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
 
             if (vector != 0)
             {
-                Logger.Log($"MFP IACK: Vector 0x{vector:X2}", Logger.LogLevel.Device);
+                if (LogOn) Logger.Log($"MFP IACK: Vector 0x{vector:X2}", Logger.LogLevel.Device);
             }
 
             return vector;
@@ -821,13 +827,13 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                     {
                         // System-specific vector mapping
                         vector = MapMFPVectorToSystem(ch, ivn);
-                        Logger.Log($"MFP Vector: Internal={ch}, System={vector}, Type={GetSystemVectorName(vector)}", Logger.LogLevel.Device);
+                        if (LogOn) Logger.Log($"MFP Vector: Internal={ch}, System={vector}, Type={GetSystemVectorName(vector)}", Logger.LogLevel.Device);
                     }
                     else
                     {
                         // Standard MC68901 MFP vector format
                         vector = (byte)((regs.vr & 0xF0) | ch);
-                        Logger.Log($"MFP Vector: Channel={ch}, Vector=0x{vector:X2}", Logger.LogLevel.Device);
+                        if (LogOn) Logger.Log($"MFP Vector: Channel={ch}, Vector=0x{vector:X2}", Logger.LogLevel.Device);
                     }
 
                     OnVectoredIRQ?.Invoke(vector);
@@ -1070,7 +1076,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
 
             // Set the pending bit and check for interrupt assertion
             take_interrupt(ivn);
-            Logger.Log($"MFP Software interrupt triggered on channel {channel} (vector 0x{((regs.vr & 0xF0) | channel):X2})", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"MFP Software interrupt triggered on channel {channel} (vector 0x{((regs.vr & 0xF0) | channel):X2})", Logger.LogLevel.Device);
         }
 
 
@@ -1084,11 +1090,11 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
             {
                 InterruptVectorNumber vector = Mapper.INT_MASK_GPIO[gpio_pin];
                 tryTakeInterrupt(vector);
-                Logger.Log($"MFP GPIO {gpio_pin} interrupt triggered (vector: {vector})", Logger.LogLevel.Device);
+                if (LogOn) Logger.Log($"MFP GPIO {gpio_pin} interrupt triggered (vector: {vector})", Logger.LogLevel.Device);
             }
             else
             {
-                Logger.Log($"Invalid MFP GPIO pin: {gpio_pin}", Logger.LogLevel.Device);
+                if (LogOn) Logger.Log($"Invalid MFP GPIO pin: {gpio_pin}", Logger.LogLevel.Device);
             }
         }
 
@@ -1442,7 +1448,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                 {
                     if ((regs.ier & Mapper.INT_MASK_GPIO[bit]) != 0)
                     {
-                        Logger.Log($"GPIP interrupt: bit {bit} (AER transition), GPIP=0x{gpipNew:X2} AER=0x{aerNew:X2}", Logger.LogLevel.Device);
+                        if (LogOn) Logger.Log($"GPIP interrupt: bit {bit} (AER transition), GPIP=0x{gpipNew:X2} AER=0x{aerNew:X2}", Logger.LogLevel.Device);
                         take_interrupt(Mapper.INT_MASK_GPIO[bit]);
                     }
                 }
@@ -1460,16 +1466,16 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         {
             bool current_state = (regs.gpio_input & 1 << bit) != 0;
             bool aer_stat = (regs.aer & 1 << bit) != 0;
-            Logger.Log($"gpio_input({bit}, {state}): current={current_state} gpio_input_before=0x{regs.gpio_input:X2}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"gpio_input({bit}, {state}): current={current_state} gpio_input_before=0x{regs.gpio_input:X2}", Logger.LogLevel.Device);
             if (state != current_state)
             {
                 if (state == aer_stat)
                 {
-                    Logger.Log($"Edge Transition Detected on GPIO{bit}", Logger.LogLevel.Device);
+                    if (LogOn) Logger.Log($"Edge Transition Detected on GPIO{bit}", Logger.LogLevel.Device);
 
                     if ((regs.ier & Mapper.INT_MASK_GPIO[bit]) != 0) // AND interrupt enabled bit is set...
                     {
-                        Logger.Log($"Interrupt Pending for GPIO{bit}", Logger.LogLevel.Device);
+                        if (LogOn) Logger.Log($"Interrupt Pending for GPIO{bit}", Logger.LogLevel.Device);
 
                         take_interrupt(Mapper.INT_MASK_GPIO[bit]); // set interrupt pending bit
                     }
@@ -1480,7 +1486,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                     regs.gpio_input = (byte)(regs.gpio_input | (1 << bit));
                 else
                     regs.gpio_input = (byte)(regs.gpio_input & ~(1 << bit));
-                Logger.Log($"gpio_input({bit}, {state}): gpio_input_after=0x{regs.gpio_input:X2}", Logger.LogLevel.Device);
+                if (LogOn) Logger.Log($"gpio_input({bit}, {state}): gpio_input_after=0x{regs.gpio_input:X2}", Logger.LogLevel.Device);
             }
         }
 
