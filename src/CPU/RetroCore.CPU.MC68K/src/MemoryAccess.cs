@@ -92,6 +92,7 @@ namespace RetroCore.CPU.MC68K
             // PMMU machines plug in Mc68030Pmmu via cpu.Translator.
             if (cpu.MmuEnabled != 0)
                 addr = MmuTranslator.TranslateAddress(ref cpu, addr, isRead: true);
+            if (cpu.AccessClock != null) ReportAccess(ref cpu, addr, false);
             return cpu.Bus.ReadMemory16(addr);
         }
 
@@ -142,6 +143,7 @@ namespace RetroCore.CPU.MC68K
 
             if (cpu.MmuEnabled != 0)
                 addr = MmuTranslator.TranslateAddress(ref cpu, addr, isRead: true);
+            if (cpu.AccessClock != null) return ClockedReadLong(ref cpu, addr);
             return cpu.Bus.ReadMemory32(addr);
         }
 
@@ -235,6 +237,62 @@ namespace RetroCore.CPU.MC68K
             }
 
             cpu.PhysicalBus!.WritePhysical(pa, space, value);
+        }
+
+        // ── Reporting each access to the clock (CpuState.AccessClock) ──────
+
+        // A 68000 bus cycle is four clocks and moves its data in the second half (M68000 User's
+        // Manual, "Bus operation"), so the access is reported two clocks into it.
+        private const int ClocksBeforeData = 2;
+        private const int ClocksPerBusCycle = 4;
+
+        /// <summary>
+        /// Tells the clock that a word or byte bus cycle is about to move its data, and takes the
+        /// wait clocks.
+        /// </summary>
+        /// <remarks>
+        /// Only the clocks of the bus cycles themselves are reported here. What an instruction spends
+        /// between them comes at its end, so a data access can be reported too early in an
+        /// instruction that thinks first (measured with BusAccessOrderMeasurement).
+        /// </remarks>
+        /// <param name="cpu">
+        /// CPU state.
+        /// </param>
+        /// <param name="addr">
+        /// Address on the bus.
+        /// </param>
+        /// <param name="isWrite">
+        /// True for a write.
+        /// </param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void ReportAccess(ref CpuState cpu, uint addr, bool isWrite)
+        {
+            int clocks = cpu.BusCycleClocks + ClocksBeforeData - cpu.ReportedClocks;
+            cpu.ReportedClocks += clocks;
+            cpu.BusCycleClocks += ClocksPerBusCycle;
+            cpu.WaitClocks += cpu.AccessClock!.BeforeAccess(clocks, addr, isWrite);
+        }
+
+        /// <summary>
+        /// Reads a long as the two word bus cycles of a 16-bit data bus, high word first.
+        /// </summary>
+        /// <param name="cpu">
+        /// CPU state.
+        /// </param>
+        /// <param name="addr">
+        /// Address of the high word.
+        /// </param>
+        /// <returns>
+        /// The long.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static uint ClockedReadLong(ref CpuState cpu, uint addr)
+        {
+            ReportAccess(ref cpu, addr, false);
+            uint high = cpu.Bus.ReadMemory16(addr);
+            uint low = (addr + 2) & cpu.AddressMask;
+            ReportAccess(ref cpu, low, false);
+            return (high << 16) | cpu.Bus.ReadMemory16(low);
         }
 
         // ── 68030 instruction-cache helpers (only reached when CACR EI is set) ──────
@@ -345,6 +403,7 @@ namespace RetroCore.CPU.MC68K
 
             if (cpu.MmuEnabled != 0)
                 addr = MmuTranslator.TranslateAddress(ref cpu, addr, isRead: true);
+            if (cpu.AccessClock != null) ReportAccess(ref cpu, addr, false);
             return cpu.Bus.ReadMemory(addr);
         }
 
@@ -380,6 +439,7 @@ namespace RetroCore.CPU.MC68K
 
             if (cpu.MmuEnabled != 0)
                 masked = MmuTranslator.TranslateAddress(ref cpu, masked, isRead: true);
+            if (cpu.AccessClock != null) ReportAccess(ref cpu, masked, false);
             return cpu.Bus.ReadMemory16(masked);
         }
 
@@ -432,6 +492,7 @@ namespace RetroCore.CPU.MC68K
 
             if (cpu.MmuEnabled != 0)
                 masked = MmuTranslator.TranslateAddress(ref cpu, masked, isRead: true);
+            if (cpu.AccessClock != null) return ClockedReadLong(ref cpu, masked);
             return cpu.Bus.ReadMemory32(masked);
         }
 
@@ -462,6 +523,7 @@ namespace RetroCore.CPU.MC68K
 
             if (cpu.MmuEnabled != 0)
                 wAddr = MmuTranslator.TranslateAddress(ref cpu, wAddr, isRead: false);
+            if (cpu.AccessClock != null) ReportAccess(ref cpu, wAddr, true);
             cpu.Bus.WriteMemory(wAddr, value);
         }
 
@@ -498,6 +560,7 @@ namespace RetroCore.CPU.MC68K
 
             if (cpu.MmuEnabled != 0)
                 masked = MmuTranslator.TranslateAddress(ref cpu, masked, isRead: false);
+            if (cpu.AccessClock != null) ReportAccess(ref cpu, masked, true);
             cpu.Bus.WriteMemory16(masked, value);
         }
 
@@ -551,6 +614,17 @@ namespace RetroCore.CPU.MC68K
 
             if (cpu.MmuEnabled != 0)
                 masked = MmuTranslator.TranslateAddress(ref cpu, masked, isRead: false);
+            if (cpu.AccessClock != null)
+            {
+                // Two word bus cycles, high word first. The 68000 writes the low word first in some
+                // instructions (add, subtract and logic to memory); that is not done here yet.
+                ReportAccess(ref cpu, masked, true);
+                cpu.Bus.WriteMemory16(masked, (ushort)(value >> 16));
+                uint low = (masked + 2) & cpu.AddressMask;
+                ReportAccess(ref cpu, low, true);
+                cpu.Bus.WriteMemory16(low, (ushort)value);
+                return;
+            }
             cpu.Bus.WriteMemory32(masked, value);
         }
 

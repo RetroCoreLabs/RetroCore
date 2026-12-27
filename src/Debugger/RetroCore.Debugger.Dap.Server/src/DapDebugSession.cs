@@ -1097,12 +1097,19 @@ namespace RetroCore.Debugger.Dap.Server
             // Run(1) is the canonical "execute exactly N instructions" API
             // every concrete MachineBase implements (PACKAGE-STANDARD.md §6.9).
             //
-            // Step-over distinction (treating CALL/JSR as atomic) is not yet
-            // implemented; for now StepIn and Next both Run(1). Refining
-            // step-over requires inspecting the next opcode to detect a
-            // CALL-class instruction and arming a one-shot BP at returnPc
-            // before resuming — tracked as future work, not blocking step
-            // semantics for non-call instructions.
+            // Step over ("next") in front of a call runs the whole subroutine: a one-shot
+            // breakpoint after the call, then go, as step out does. The breakpoint hit sends the
+            // stopped event. It looks at the address only, so a subroutine that calls itself
+            // through this same call stops at the innermost return. A CPU that does not say what
+            // its calls are steps one instruction, like step in.
+            if (cmd == DapCommands.Next && DebugCpu!.TryGetStepOverTarget(out uint afterCall))
+            {
+                _breakpoints.AddOneShot(afterCall);
+                DebugCpu!.ClearStopMode();
+                resp.Success = true;
+                return;
+            }
+
             DebugCpu!.ClearStopMode();
             long executed = 0;
             try { executed = m.Run(1); }

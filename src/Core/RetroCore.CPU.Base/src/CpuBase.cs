@@ -297,6 +297,26 @@ namespace RetroCore.CPU.Base
         }
 
         /// <summary>
+        /// Where "step over" stops when the next instruction calls a subroutine: the address of the
+        /// instruction after the call, as <see cref="BreakpointAddress"/> names code.
+        /// </summary>
+        /// <remarks>
+        /// The default knows no calls, so step over runs one instruction, as step in does. A CPU
+        /// overrides it by looking at the next opcode with <see cref="ReadByteForDebugger"/>.
+        /// </remarks>
+        /// <param name="address">
+        /// The address after the call; 0 when there is no call.
+        /// </param>
+        /// <returns>
+        /// True when the next instruction is a call.
+        /// </returns>
+        public virtual bool TryGetStepOverTarget(out uint address)
+        {
+            address = 0;
+            return false;
+        }
+
+        /// <summary>
         /// The address of the next instruction as breakpoints name it: the value
         /// <see cref="CheckBreakpointAndHaltIfHit"/> hands to <see cref="IDebuggerHost.ShouldBreak"/>.
         /// </summary>
@@ -982,6 +1002,13 @@ namespace RetroCore.CPU.Base
         /// </summary>
         public RetroCore.Abstractions.Diagnostics.BusTraceOrder? TraceOrder { get; set; }
 
+        /// <summary>
+        /// Gets or sets what stamps each entry of the trace ring with a time, the same clock the
+        /// machine's bus traces use, so instructions and bus records in one dump are on one time.
+        /// The machine sets it; null stamps this CPU's own cycle count.
+        /// </summary>
+        public RetroCore.Abstractions.Diagnostics.BusTraceClock? TraceClock { get; set; }
+
         /// <summary>True once <see cref="EnableTraceFile"/> has opened a writer.</summary>
         public bool TraceFileEnabled => _traceFileWriter != null;
 
@@ -1221,7 +1248,8 @@ namespace RetroCore.CPU.Base
                 // made before and after this instruction retired.
                 RetroCore.Abstractions.Diagnostics.BusTraceOrder? order = TraceOrder;
                 slot.Order = order != null ? order.Next() : 0;
-                slot.Cycles = TotalCycles;
+                RetroCore.Abstractions.Diagnostics.BusTraceClock? clock = TraceClock;
+                slot.Cycles = clock != null ? (long)clock() : TotalCycles;
                 _ringHead = (_ringHead + 1) % _ringCapacity;
                 if (_ringCount < _ringCapacity) _ringCount++;
             }
@@ -1246,6 +1274,21 @@ namespace RetroCore.CPU.Base
 
         /// <summary>Turbo flag — when <see langword="true"/>, throttling is suspended without losing the configured <see cref="ClockSpeed"/> (devices keep running at the right hardware frequency).</summary>
         public bool TurboMode { get; set; } = false;
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the program that runs the machine holds its speed,
+        /// so this throttle must not.
+        /// </summary>
+        /// <value>
+        /// <see langword="false"/> in a new CPU: the throttle holds the speed.
+        /// </value>
+        /// <remarks>
+        /// Only one of the two may hold the speed. When both do, each by its own count, they work
+        /// against each other: measured 2026-12-27 on the C128, the sound buffer stayed a third
+        /// full and ran empty again and again. Separate from <see cref="TurboMode"/>, which says
+        /// that nobody holds the speed.
+        /// </remarks>
+        public bool HostPaces { get; set; }
 
         /// <summary>
         /// Gets or sets how fast the throttle lets the CPU run, as a multiple of <see cref="ClockSpeed"/>.
@@ -1304,14 +1347,14 @@ namespace RetroCore.CPU.Base
         /// Self-correcting cumulative algorithm: tracks ideal vs actual
         /// elapsed time, sleeps when ahead, skips sleep when behind.
         /// 100ms drift cap prevents pathological catch-up storms.
-        /// Returns immediately when <see cref="ClockSpeed"/> is 0 or
-        /// <see cref="TurboMode"/> is on.
+        /// Returns immediately when <see cref="ClockSpeed"/> is 0, or
+        /// <see cref="TurboMode"/> or <see cref="HostPaces"/> is on.
         /// </summary>
         /// <param name="ticks">Number of CPU cycles executed in the most recent batch.</param>
         public void DelayClockSpeedTicks(int ticks)
         {
             if (_clockSpeed <= 0) return;
-            if (TurboMode) return;
+            if (TurboMode || HostPaces) return;
 
             if (!_throttleStopwatch.IsRunning)
             {
