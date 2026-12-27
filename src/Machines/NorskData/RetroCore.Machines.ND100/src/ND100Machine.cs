@@ -2600,24 +2600,28 @@ private void ClockIODevice(int i, in SchedulerTick tick)
             memSize = _pendingMemSize;
 
             // Unhook old event handlers
-            if (cpu != null)
-                cpu.OnClockOut -= Cpu_OnClockOut;
+            // (The CPU's clock event of the old code is not here: the device scheduler gives the
+            // cards their time, and it is started again below.)
             if (mem != null)
                 mem.OnActiveTerminalChanged = null;
 
             // Clear all controllers
-            string[] controllerIds = GetControllerIds();
-            for (int i = 0; i < controllerIds.Length; i++)
+            IReadOnlyList<string> controllerIds = GetControllerIds();
+            for (int i = 0; i < controllerIds.Count; i++)
             {
                 RemoveController(controllerIds[i]);
             }
 
             // Create new Memory and CPU
-            mem = new ND100Memory(memSize, cpuType, base.Environment);
-            systemBus = mem;
+            mem = new ND100Memory(memSize, cpuType, Environment);
 
-            NDcpu = new CpuND100(systemBus, cpuType, mmsType, fppType);
-            this.cpu = NDcpu;
+            NDcpu = new CpuND100(mem.Bus, cpuType, mmsType, fppType);
+            // The CPU asks the memory class which addresses hold memory and of which kind,
+            // because a card's own memory lies over main memory (see ND100Memory).
+            NDcpu.PhysicalMemory = mem;
+            // The machine base hands out the new bus and the new CPU from here on, and moves an
+            // attached debugger over to them.
+            ReplaceBusAndCpu(mem.Bus, NDcpu);
 
             // The rebuilt CpuND100 starts from its own default VERSN identity, so re-apply anything the
             // user configured before the rebuild (otherwise "cpu config" would silently reset it).
@@ -2628,11 +2632,13 @@ private void ClockIODevice(int i, in SchedulerTick tick)
 
             // Re-wire event handlers
             NDcpu.OnIdentIODevice = IdentIODevice;
-            cpu.OnClockOut += Cpu_OnClockOut;
             mem.OnActiveTerminalChanged = (idx) => ConnectionManager.SwitchConsole(idx);
 
             // Rebuild caches
             CacheIODevices();
+            // The cards are new objects: a fresh device scheduler, and every card's clock and
+            // interrupt lines registered again (where the old code hooked the CPU's clock event).
+            RegisterScheduledDevices();
             RegisterDiskControllers();
 
             // Re-register default console terminal with ConnectionManager
