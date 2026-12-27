@@ -533,13 +533,13 @@ namespace RetroCore.Machines.TDV2200.Tests
             for (int i = 0; i < host.Length; i++)
             {
                 Assert.That(line.TryWriteByte(host[i]), Is.True);
-                // About 2560 cycles (one byte at 9600 baud) in instructions of 4-10 cycles.
+                // Time for one byte in instructions of 4-10 cycles (one byte at 9600 baud is 3840 cycles).
                 machine.Run(400);
             }
             wall.Stop();
             long machineCycles = machine.Cpu.TotalCycles - startCycles;
             Assert.That(machineCycles, Is.GreaterThan(0), "the 8085 counts its cycles");
-            double machineSeconds = machineCycles / TdvTerminalMachine.CpuHz;
+            double machineSeconds = machineCycles / machine.CurrentCpuHz;
             TestContext.Out.WriteLine("bytes " + host.Length + ", machine " + machineSeconds.ToString("F2") + " s, wall "
                 + wall.Elapsed.TotalSeconds.ToString("F2") + " s, speed " + (machineSeconds / wall.Elapsed.TotalSeconds).ToString("F2") + "x real time");
 
@@ -590,9 +590,9 @@ namespace RetroCore.Machines.TDV2200.Tests
         /// <remarks>
         /// The host here behaves like a real one: one byte every 19200-baud character time of real
         /// time, and nothing while the terminal's last flow-control byte was XOFF. Communication
-        /// Handshake is set to XON/XOFF through the terminal's own set-up menu. At factor 1 the real
-        /// 2.4576 MHz 8085 cannot keep its 256-byte input buffer from filling while it draws, and
-        /// bytes are dropped (measured 2026-12-06: 2,326 dropped). The test compares the graphics
+        /// Handshake is set to XON/XOFF through the terminal's own set-up menu. At factor 1 the
+        /// 8085, then emulated at 2.4576 MHz (too slow, see Tdv2200CpuHz), could not keep its
+        /// 256-byte input buffer from filling while it drew, and bytes were dropped (measured 2026-12-06: 2,326 dropped). The test compares the graphics
         /// board's whole picture memory with a replay slow enough that nothing is dropped. Measured
         /// the same day with this test: factor 1 leaves 6,283 picture bytes different, factor 2
         /// leaves 3,620, factor 4 draws exactly the slow replay's picture. Since the host-line queue

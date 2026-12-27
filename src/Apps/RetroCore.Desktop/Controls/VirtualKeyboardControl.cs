@@ -312,6 +312,7 @@ namespace RetroCore.Desktop.Controls
             Button button = new Button
             {
                 Width = width,
+                MinWidth = 0,   // the style sheet gives buttons a minimum width, wider than a key
                 Height = height,
                 Padding = new Thickness(0),
                 Content = face,
@@ -485,7 +486,7 @@ namespace RetroCore.Desktop.Controls
 
         /// <summary>
         /// Resolves a key's BASE keycap background from its <see cref="KeyDefinition.ColorKey"/>
-        /// theme token ("function" = red, "break" = near-black), or <c>null</c> for the theme default.
+        /// theme token ("function" = red, "break" = near-black) or its own colour (#RRGGBB), or <c>null</c> for the theme default.
         /// </summary>
         /// <param name="key">The key, or <c>null</c>.</param>
         /// <returns>A keycap brush, or <c>null</c> to use the theme default.</returns>
@@ -494,6 +495,7 @@ namespace RetroCore.Desktop.Controls
             if (key == null) return null;
             if (key.ColorKey == "function") return FunctionKeyBrush;
             if (key.ColorKey == "break") return BreakKeyBrush;
+            if (key.ColorKey != null && key.ColorKey.StartsWith('#')) return new SolidColorBrush(Color.Parse(key.ColorKey));
             return null;
         }
 

@@ -372,6 +372,19 @@ namespace RetroCore.Buses.ATA.Tests
             Assert.That(CdRomImage.CueSheetBeside(binPath), Is.EqualTo(Path.Combine(_folder, "game.cue")));
         }
 
+        // Discs copied from DOS often have names in capitals. Linux tells .CUE and .cue apart.
+        [TestCase("GAME.CUE")]
+        [TestCase("Game.Cue")]
+        public void CdRomImage_LoneBin_FindsItsCue_WhateverTheCaseOfTheExtension(string cueName)
+        {
+            string binPath = Path.Combine(_folder, "GAME.BIN");
+            File.WriteAllBytes(binPath, new byte[4 * 2048]);
+            File.WriteAllText(Path.Combine(_folder, cueName), "FILE \"GAME.BIN\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n");
+
+            Assert.That(CdRomImage.CueSheetBeside(binPath), Is.EqualTo(Path.Combine(_folder, cueName)));
+            Assert.That(CdRomImage.Problem(binPath), Does.Contain("Mount " + cueName + " instead"));
+        }
+
         [Test]
         public void CdRomImage_LoneBin_WithNoCue_IsRefused_InPlainWords()
         {

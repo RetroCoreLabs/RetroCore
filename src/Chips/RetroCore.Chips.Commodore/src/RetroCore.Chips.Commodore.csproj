@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Chips.Commodore</RootNamespace>
+    <PackageId>RetroCore.Chips.Commodore</PackageId>
+    <Description>Commodore Amiga chips: Agnus (beam, memory slots, copper, blitter), Denise (picture) and Paula (interrupts, disk, serial, sound).</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>retrocore;emulation;chips;commodore;amiga;agnus;denise;paula;copper;blitter;8371;8362;8364</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RetroCore.Chips.Commodore.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+  </ItemGroup>
+</Project>

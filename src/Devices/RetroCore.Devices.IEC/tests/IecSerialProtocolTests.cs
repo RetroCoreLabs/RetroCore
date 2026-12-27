@@ -7,6 +7,7 @@
 
 using RetroCore.Buses.IEC;
 using RetroCore.Devices.IEC;
+using System;
 using NUnit.Framework;
 
 namespace RetroCore.Devices.IEC.Tests
@@ -138,12 +139,14 @@ namespace RetroCore.Devices.IEC.Tests
             bus.AddDevice(drive8);
             IecSerialController master = new IecSerialController(bus, controller);
 
-            // Address device 9 (not present). All devices acknowledge the command
-            // bytes, but device 8 must not become the addressed listener — so it
-            // opens nothing. (Sending data to the absent device would legitimately
-            // hang, exactly as a real C64 does, so we only send commands here.)
+            // Address device 9 (not present). Every device answers the address byte
+            // itself, but device 8 is not the one called: it lets go of the bus until ATN
+            // ends, as the 1541 ROM does (IecSerialDevice.IsAddressOfAnotherDevice). The
+            // next byte under the same ATN therefore gets no answer, which is how a
+            // machine finds that device 9 is not there; this test controller reports
+            // that as a time-out.
             master.Listen(9);
-            master.Unlisten();
+            Assert.Throws<TimeoutException>(() => master.Unlisten(), "nobody answers after the address of a device that is not there");
             Assert.That(drive8.AtEnd(0), Is.True, "device 8 ignored the device-9 LISTEN");
         }
 
@@ -281,10 +284,11 @@ namespace RetroCore.Devices.IEC.Tests
         {
             (IECBus _, IecSerialController master, IECPrinter printer) = BuildPrinterRig(5);
 
-            // Address device 4 (the printer is 5) — commands are acknowledged by
-            // all devices, but device 5 must not capture anything.
+            // Address device 4 (the printer is 5): the printer answers the address byte,
+            // then lets go of the bus until ATN ends, so the next byte gets no answer
+            // (see WrongDevice_NotAddressed) and device 5 captures nothing.
             master.Listen(4);
-            master.Unlisten();
+            Assert.Throws<TimeoutException>(() => master.Unlisten(), "nobody answers after the address of a device that is not there");
 
             Assert.That(printer.GetText(), Is.Empty, "device-5 printer ignored the device-4 LISTEN");
         }

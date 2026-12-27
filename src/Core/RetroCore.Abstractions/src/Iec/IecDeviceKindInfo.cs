@@ -29,8 +29,8 @@ namespace RetroCore.Abstractions.Iec
     /// <remarks>
     /// The catalogue that lists these is <c>IecDeviceFactory.Catalogue</c> in
     /// <c>Devices.IEC</c>; the factory maps a <see cref="KindId"/> to the concrete
-    /// device class. Address ranges reflect the real bus: drives answer #8-#11,
-    /// printers #4-#7.
+    /// device class. Address ranges reflect the real bus: disk drives answer #8-#11, a CMD HD
+    /// #8-#30, printers #4-#7.
     /// </remarks>
     public sealed class IecDeviceKindInfo
     {
@@ -44,6 +44,7 @@ namespace RetroCore.Abstractions.Iec
         /// <param name="maxAddress">Highest valid IEC device number for this kind.</param>
         /// <param name="fileExtensions">Accepted image extensions (drives), or an empty array (printers).</param>
         /// <param name="supportsFolderMount">Whether a host folder can be mounted as a disk.</param>
+        /// <param name="hasRemovableDisk">False for a drive whose disk is part of it (the CMD HD).</param>
         public IecDeviceKindInfo(
             string kindId,
             string displayName,
@@ -51,7 +52,8 @@ namespace RetroCore.Abstractions.Iec
             int minAddress,
             int maxAddress,
             string[] fileExtensions,
-            bool supportsFolderMount)
+            bool supportsFolderMount,
+            bool hasRemovableDisk = true)
         {
             KindId = kindId;
             DisplayName = displayName;
@@ -60,6 +62,7 @@ namespace RetroCore.Abstractions.Iec
             MaxAddress = maxAddress;
             FileExtensions = fileExtensions;
             SupportsFolderMount = supportsFolderMount;
+            HasRemovableDisk = hasRemovableDisk && category == IecDeviceCategory.Drive;
         }
 
         /// <summary>Stable lowercase id — <c>1541</c>, <c>1571</c>, <c>1581</c>, <c>lle1571</c>, <c>dir</c>, <c>printer-mps803</c>.</summary>
@@ -74,7 +77,7 @@ namespace RetroCore.Abstractions.Iec
         /// <summary>Lowest valid IEC device number (drives 8, printers 4).</summary>
         public int MinAddress { get; }
 
-        /// <summary>Highest valid IEC device number (drives 11, printers 7).</summary>
+        /// <summary>Highest valid IEC device number (disk drives 11, the CMD HD 30, printers 7).</summary>
         public int MaxAddress { get; }
 
         /// <summary>Accepted image file extensions for a drive, or an empty array for a printer.</summary>
@@ -82,6 +85,12 @@ namespace RetroCore.Abstractions.Iec
 
         /// <summary>Whether a host folder can be mounted as a disk (folder-as-disk).</summary>
         public bool SupportsFolderMount { get; }
+
+        /// <summary>
+        /// Whether a disk can be put in and taken out: true for the disk drives, false for a printer
+        /// and for a drive whose disk is part of it (the CMD HD).
+        /// </summary>
+        public bool HasRemovableDisk { get; }
 
         /// <summary>Whether <paramref name="deviceNumber"/> is within this kind's valid address range.</summary>
         /// <param name="deviceNumber">The candidate IEC device number.</param>

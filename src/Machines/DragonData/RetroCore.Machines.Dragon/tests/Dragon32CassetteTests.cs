@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using System.IO;
 using RetroCore.Machines.Dragon.Cassette;
 using NUnit.Framework;
@@ -21,6 +22,12 @@ namespace RetroCore.Machines.Dragon.Tests
     [Category("Cassette")]
     public class Dragon32CassetteTests
     {
+        // The Dragon CPU clock, as the machines declare it.
+        private const long CpuHz = 894_886;
+
+        // The tape gives no signal for the first half second after the motor starts.
+        private const long MotorStart = CpuHz / 2;
+
         /// <summary>
         /// Every test here builds a Dragon, which holds no ROM bytes of its own: fail them with the
         /// standard text when a ROM file they need is not installed.
@@ -34,7 +41,7 @@ namespace RetroCore.Machines.Dragon.Tests
         [Test]
         public void LoadFromBytes_MarksMounted_AndKeepsData()
         {
-            DragonCassette tape = new DragonCassette();
+            DragonCassette tape = new DragonCassette(CpuHz);
             byte[] data = { 0x55, 0x3C, 0x00, 0x01, 0x02, 0x55 }; // leader + sync + nameblock header
             tape.LoadFromBytes(data);
 
@@ -46,47 +53,145 @@ namespace RetroCore.Machines.Dragon.Tests
         [Test]
         public void Motor_StartStop_TogglesMotorFlag()
         {
-            DragonCassette tape = new DragonCassette();
+            DragonCassette tape = new DragonCassette(CpuHz);
             tape.LoadFromBytes(new byte[] { 0x55 });
 
             Assert.That(tape.MotorRunning, Is.False);
-            tape.StartCasetteMotor();
+            tape.StartCasetteMotor(0);
             Assert.That(tape.MotorRunning, Is.True);
-            tape.StopCasetteMotor();
+            tape.StopCasetteMotor(100);
             Assert.That(tape.MotorRunning, Is.False);
         }
 
         [Test]
-        public void ReadBitFromTape_WithoutMount_ReturnsFalse()
+        public void ReadBit_WithoutMount_ReturnsFalse()
         {
-            DragonCassette tape = new DragonCassette();
-            Assert.That(tape.ReadBitFromTape(), Is.False);
+            DragonCassette tape = new DragonCassette(CpuHz);
+            Assert.That(tape.ReadBit(1000), Is.False);
         }
 
-        [Test]
-        public void ReadBitFromTape_WithMountedData_AdvancesThroughStream()
+        /// <summary>
+        /// Each bit lasts one cycle of its tone in CPU time, 1200 Hz for a 0 and 2400 Hz for a 1, low first, however often or
+        /// seldom the program looks.
+        /// </summary>
+        /// <param name="value">
+        /// The byte on the tape, eight equal bits.
+        /// </param>
+        /// <param name="hertz">
+        /// The tone it plays.
+        /// </param>
+        [TestCase((byte)0x00, 1200)]
+        [TestCase((byte)0xFF, 2400)]
+        public void ReadBit_GivesTheTone_InCpuTime(byte value, int hertz)
         {
-            // The DragonCassette re-synthesises a bit stream with timing — we
-            // don't assert specific bit values (that's hardware-level detail),
-            // but we DO assert that consecutive reads eventually advance the
-            // byte offset.
-            DragonCassette tape = new DragonCassette();
+            byte[] data = new byte[200];
+            Array.Fill(data, value);
+            DragonCassette everyCycle = new DragonCassette(CpuHz);
+            everyCycle.LoadFromBytes(data);
+            everyCycle.StartCasetteMotor(0);
+            Assert.That(everyCycle.ReadBit(MotorStart - 1), Is.False);
+            Assert.That(everyCycle.Position, Is.EqualTo(0), "no byte may pass while the motor starts");
+
+            DragonCassette seldom = new DragonCassette(CpuHz);
+            seldom.LoadFromBytes(data);
+            seldom.StartCasetteMotor(0);
+
+            const int Bits = 800;
+            int rises = 0;
+            long lastRise = 0;
+            bool before = false;
+            for (long cycle = MotorStart; cycle < MotorStart + (Bits * CpuHz / hertz); cycle++)
+            {
+                bool now = everyCycle.ReadBit(cycle);
+                if (now && !before)
+                {
+                    rises++;
+                    lastRise = cycle;
+                }
+
+                before = now;
+                if ((cycle % 5000) == 0)
+                {
+                    Assert.That(seldom.ReadBit(cycle), Is.EqualTo(now), "read once in 5000 cycles, at cycle " + cycle.ToString());
+                }
+            }
+
+            Assert.That(rises, Is.EqualTo(Bits));
+            Assert.That(lastRise - MotorStart, Is.EqualTo((Bits - 0.5) * CpuHz / hertz).Within(1.0), "the last rise, half way through its bit");
+            Assert.That(everyCycle.Position, Is.EqualTo(Bits / 8));
+        }
+
+        /// <summary>
+        /// The bits come least significant first, and with the motor off the tape stands still.
+        /// </summary>
+        [Test]
+        public void MotorOff_TapeStandsStill()
+        {
+            DragonCassette tape = new DragonCassette(CpuHz);
             tape.LoadFromBytes(new byte[] { 0x55, 0xAA, 0x00, 0xFF });
-            tape.StartCasetteMotor();
+            Assert.That(tape.ReadBit(CpuHz), Is.False);
+            Assert.That(tape.Position, Is.EqualTo(0));
 
-            for (int i = 0; i < 1000; i++) tape.ReadBitFromTape();
+            // $55 is four 1 bits and four 0 bits, 12 half cycles of 1200 Hz: 4475 cycles. Stop in the second byte.
+            tape.StartCasetteMotor(CpuHz);
+            tape.StopCasetteMotor(CpuHz + MotorStart + 5000);
+            Assert.That(tape.Position, Is.EqualTo(2), "the second byte has begun");
 
-            Assert.That(tape.DataOffset, Is.GreaterThan(0),
-                "After 1000 reads, the cassette's byte offset must have advanced past the first byte.");
+            tape.MoveTo(10 * CpuHz);
+            Assert.That(tape.Position, Is.EqualTo(2));
+            Assert.That(tape.Level, Is.EqualTo(0.5f), "no signal");
+        }
+
+        /// <summary>
+        /// Recorded bytes land where the recording began, although the motor was moving the tape until it was known to be a
+        /// recording, and what follows them on the tape stays.
+        /// </summary>
+        [Test]
+        public void Recording_StartsWhereItsFirstBitBegan_AndTheTapeThenStopsPlaying()
+        {
+            byte[] data = new byte[100];
+            DragonCassette tape = new DragonCassette(CpuHz);
+            tape.LoadFromBytes(data);
+            DragonCassetteRecorder recorder = new DragonCassetteRecorder(tape, CpuHz);
+            tape.Position = 10;
+            tape.StartCasetteMotor(0);
+            recorder.MotorChanged(true);
+
+            // $55 $55 $3C, bits least significant first, as the DAC makes them: up, half a cycle later down.
+            byte[] sent = { 0x55, 0x55, 0x3C };
+            long cycle = MotorStart / 2;
+            for (int i = 0; i < sent.Length * 8; i++)
+            {
+                bool one = ((sent[i >> 3] >> (i & 7)) & 1) != 0;
+                int half = (int)(CpuHz / (one ? 4800 : 2400));
+                tape.MoveTo(cycle);
+                recorder.DacWrite(0xF0, cycle);
+                cycle += half;
+                tape.MoveTo(cycle);
+                recorder.DacWrite(0x10, cycle);
+                cycle += half;
+            }
+
+            tape.MoveTo(cycle + (10 * CpuHz));
+            Assert.That(tape.Position, Is.EqualTo(13), "only the recorded bytes move the tape");
+            recorder.MotorChanged(false);
+            tape.StopCasetteMotor(cycle + (10 * CpuHz));
+
+            Assert.That(tape.Length, Is.EqualTo(100));
+            Assert.That(data[9], Is.EqualTo(0));
+            Assert.That(data[10], Is.EqualTo(0x55));
+            Assert.That(data[11], Is.EqualTo(0x55));
+            Assert.That(data[12], Is.EqualTo(0x3C));
+            Assert.That(data[13], Is.EqualTo(0));
         }
 
         [Test]
         public void Rewind_ResetsOffset()
         {
-            DragonCassette tape = new DragonCassette();
+            DragonCassette tape = new DragonCassette(CpuHz);
             tape.LoadFromBytes(new byte[] { 0x55, 0xAA, 0x00, 0xFF });
-            tape.StartCasetteMotor();
-            for (int i = 0; i < 500; i++) tape.ReadBitFromTape();
+            tape.StartCasetteMotor(0);
+            tape.MoveTo(CpuHz);
             Assert.That(tape.DataOffset, Is.GreaterThan(0));
 
             Assert.That(tape.RewindCasette(), Is.True);
@@ -96,22 +201,22 @@ namespace RetroCore.Machines.Dragon.Tests
         [Test]
         public void Unload_ClearsTape()
         {
-            DragonCassette tape = new DragonCassette();
+            DragonCassette tape = new DragonCassette(CpuHz);
             tape.LoadFromBytes(new byte[] { 0x55 });
             Assert.That(tape.IsMounted, Is.True);
 
             tape.UnloadCasette();
 
             Assert.That(tape.IsMounted, Is.False);
-            Assert.That(tape.ReadBitFromTape(), Is.False);
+            Assert.That(tape.ReadBit(1000), Is.False);
         }
 
         [Test]
         public void Reset_StopsMotorAndEjectsTape()
         {
-            DragonCassette tape = new DragonCassette();
+            DragonCassette tape = new DragonCassette(CpuHz);
             tape.LoadFromBytes(new byte[] { 0x55 });
-            tape.StartCasetteMotor();
+            tape.StartCasetteMotor(0);
 
             tape.Reset();
 

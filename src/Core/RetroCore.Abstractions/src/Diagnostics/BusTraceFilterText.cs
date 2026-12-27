@@ -101,6 +101,83 @@ namespace RetroCore.Abstractions.Diagnostics
         }
 
         /// <summary>
+        /// Splits the text of an event into terms, for <see cref="BusTraceWatch"/>. As filter text, and
+        /// two things more: a word may stand alone (<c>error</c>), and a value in quotation marks is
+        /// one value with its spaces and commas (<c>text:"74,DRIVE NOT READY"</c>).
+        /// </summary>
+        /// <param name="text">
+        /// The text; at least one term.
+        /// </param>
+        /// <param name="terms">
+        /// Where the terms go, in the order written; one that stands alone has no values.
+        /// </param>
+        /// <param name="error">
+        /// Why the text was refused, in plain words; empty when it was taken.
+        /// </param>
+        /// <returns>
+        /// True when the text was taken.
+        /// </returns>
+        public static bool TryParseEvent(string? text, List<BusTraceFilterTerm> terms, out string error)
+        {
+            if (terms == null) throw new ArgumentNullException(nameof(terms));
+            terms.Clear();
+            error = string.Empty;
+            string rest = text == null ? string.Empty : text.Trim();
+            while (rest.Length > 0)
+            {
+                int end = 0;
+                bool quoted = false;
+                while (end < rest.Length && (quoted || (rest[end] != ' ' && rest[end] != '\t')))
+                {
+                    quoted ^= rest[end] == '"';
+                    end++;
+                }
+                string word = rest.Substring(0, end);
+                rest = rest.Substring(end).TrimStart();
+                int colon = word.IndexOf(':');
+                string[] values = colon < 0 ? Array.Empty<string>() : SplitValues(word.Substring(colon + 1));
+                if (quoted || colon == 0 || (colon > 0 && values.Length == 0))
+                {
+                    error = quoted ? "The quotation marks in '" + word + "' are not closed." : "The term '" + word + "' has no " + (colon == 0 ? "name." : "value.");
+                    terms.Clear();
+                    return false;
+                }
+                terms.Add(new BusTraceFilterTerm((colon < 0 ? word : word.Substring(0, colon)).ToLowerInvariant(), values));
+            }
+            if (terms.Count == 0)
+            {
+                error = "Say which event.";
+                return false;
+            }
+            return true;
+        }
+
+        // The values between commas; a comma between quotation marks belongs to the value.
+        private static string[] SplitValues(string text)
+        {
+            List<string> values = new List<string>();
+            int start = 0;
+            bool quoted = false;
+            for (int i = 0; i <= text.Length; i++)
+            {
+                if (i == text.Length || (text[i] == ',' && !quoted))
+                {
+                    string value = text.Substring(start, i - start).Replace("\"", string.Empty, StringComparison.Ordinal);
+                    if (value.Length > 0)
+                    {
+                        values.Add(value);
+                    }
+                    start = i + 1;
+                }
+                else if (text[i] == '"')
+                {
+                    quoted = !quoted;
+                }
+            }
+            return values.ToArray();
+        }
+
+        /// <summary>
         /// Reads a hex number or a hex range, the way PC port numbers are written: <c>3F8</c>,
         /// <c>3F8h</c>, <c>0x3F8</c>, or two of those joined by a dash.
         /// </summary>

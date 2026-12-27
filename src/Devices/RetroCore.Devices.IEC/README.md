@@ -39,3 +39,42 @@ copyright; the archive states none). The high-level drives (`IECDiskDrive`) need
 
 **Commodore MPS-803 printer** (`CommodoreMpsPrinter`): needs no ROM. Its own 7 x 6 dot font is not
 used yet; text is drawn in a Courier stand-in. No search for a dump of that font has been made.
+
+## A `.d64` disk written on side two by the real-ROM 1571
+
+A `.d64` file holds one side of a disk. The real-ROM 1571 in 1571 mode writes both sides
+when it formats (on a C128, `HEADER` does that). From the first write to side two:
+
+- a new file with the same name ending in `.d71` is made beside the `.d64` and gets both
+  sides; side one starts as the drive holds it at that moment. A `.d71` of that name that
+  is there already is never written over: the new file is then named `name (2).d71`, or
+  the first free number after that;
+- the `.d64` file is put back to what it held before the run of writes that reached side
+  two (for a format: before the format), and nothing more is written into it;
+- the drive goes on with the `.d71` file, one log line names both files, and
+  `GcrDriveMechanism.ImageFileChanged` is raised once. The C128's drive slot shows the new
+  file from then on.
+
+A 40-track `.d64` cannot become a `.d71` (a `.d71` holds 35 tracks per side, and its tracks
+36 to 70 are side two). The drive does not write side two of such a disk, so a format in
+1571 mode ends with the ROM's `20,READ ERROR` (measured 2026-12-26), where the second side
+would otherwise be lost. A disk mounted from bytes with no file is write protected, as before.
+The code and the reasons are in `src/Lle/GcrImageWriteBack.cs`.
+
+## Running the tests
+
+A plain run leaves the slow tests of the real-ROM 1581 out (category `Slow1581`, 33 tests:
+each powers the drive on and runs its ROM). The rule is in one place,
+`tests/everyday.runsettings`, which the test project names in `RunSettingsFilePath`; the
+runner script `eng/scripts/run-all-tests.ps1` and the build workflow both run a plain
+`dotnet test`, so both follow it.
+
+```
+dotnet test src/Devices/RetroCore.Devices.IEC/tests -c Release
+dotnet test src/Devices/RetroCore.Devices.IEC/tests -c Release --filter "TestCategory=Slow1581"
+```
+
+The first is the everyday run (259 tests on 2026-12-26). The second runs the slow group alone
+(33 tests, about a minute); run it before a merge and whenever the drive code changes. A run
+with `--filter` is not narrowed by the settings file (measured 2026-12-26 with the two
+commands above), so a filter that names a slow test runs it.

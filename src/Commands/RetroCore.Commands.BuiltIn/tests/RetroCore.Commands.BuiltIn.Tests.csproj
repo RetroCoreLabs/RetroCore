@@ -6,5 +6,6 @@
     <ProjectReference Include="..\src\RetroCore.Commands.BuiltIn.csproj" />
     <!-- A real bus for the MachineBase test machine of the machine.load tests. -->
     <ProjectReference Include="..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.IEC\src\RetroCore.Buses.IEC.csproj" />
   </ItemGroup>
 </Project>

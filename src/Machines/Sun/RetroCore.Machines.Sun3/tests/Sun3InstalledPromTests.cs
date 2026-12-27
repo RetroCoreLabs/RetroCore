@@ -83,7 +83,7 @@ namespace RetroCore.Machines.Sun3.Tests
             Assert.That(Sun3TestFixtureFactory.PromBytes, Is.Not.Empty);
             string expected = Path.Combine(Sun3TestFixtureFactory.RomsRoot, "ROMs", Sun3Machine.Sun3_60PromFilename);
             Assert.That(File.Exists(expected), Is.True,
-                $"Sun-3 PROM should exist under <RomsRoot>/Roms/. Expected: {expected}");
+                $"Sun-3 PROM should exist under <RomsRoot>/ROMs/. Expected: {expected}");
             Assert.That(Sun3TestFixtureFactory.PromPath, Is.EqualTo(expected));
         }
 

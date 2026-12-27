@@ -9,5 +9,16 @@
     <ProjectReference Include="..\..\..\..\Media\RetroCore.Media.Catalogue\src\RetroCore.Media.Catalogue.csproj" />
     <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
     <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
+    <!-- The CMD HD install test needs the SCSI hard disk model registered with the SCSI bus
+         factory (the drive itself only knows the factory). A reference from the test only. -->
+    <ProjectReference Include="..\..\..\..\Devices\RetroCore.Devices.SCSI\src\RetroCore.Devices.SCSI.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The made-up expansion port device both Commodore machines' port tests use. -->
+    <Compile Include="..\..\..\..\eng\test-helpers\FakeCommodoreExpansionDevice.cs" Link="Helpers\FakeCommodoreExpansionDevice.cs" />
+    <!-- An empty formatted 1541 disk image, kept in one place: the IEC device tests. -->
+    <Compile Include="..\..\..\..\Devices\RetroCore.Devices.IEC\tests\BlankCbmDisk.cs" Link="Helpers\BlankCbmDisk.cs" />
+    <!-- The PNG writer the GEOS bench saves its pictures with (one copy, shared with the Sun and PC tests). -->
+    <Compile Include="..\..\..\Sun\RetroCore.Machines.Sun4m\tests\FrameProof.cs" Link="Helpers\FrameProof.cs" />
   </ItemGroup>
 </Project>

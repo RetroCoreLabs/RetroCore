@@ -7,6 +7,7 @@
 
 using System;
 using System.IO;
+using RetroCore.Buses.IEC;
 using RetroCore.Devices.IEC.Lle;
 using NUnit.Framework;
 using RetroCore.Testing;
@@ -100,6 +101,26 @@ namespace RetroCore.Devices.IEC.Tests
             }
             Assert.That(disk.CurrentTrackData.HeadBitPosition, Is.Not.EqualTo(posBefore),
                 "head did not rotate with the motor on");
+        }
+
+        /// <summary>
+        /// The state for machine.iec.state: the track the head is on, the motor (VIA2 port B bit 2) and
+        /// the light (bit 3, set by the ROM at $C111), read through the bus by device number.
+        /// </summary>
+        [Test]
+        public void DriveState_TellsTrackMotorAndLight()
+        {
+            IECBus bus = new IECBus();
+            Lle1571Drive drive = new Lle1571Drive((byte[]?)null);
+            bus.AddDevice(drive);
+            Assert.That(bus.ReadDriveState(drive.DeviceNumber)!.ToString(), Is.EqualTo("motor off, light off"), "no disk, so no track");
+
+            drive.MountDisk(BuildSyntheticGcrDisk());
+            drive.Poke(0x1C00, 0x04);
+            Assert.That(bus.ReadDriveState(drive.DeviceNumber)!.ToString(), Is.EqualTo("track 18, motor on, light off"), "a disk with one side");
+            drive.Poke(0x1C00, 0x08);
+            Assert.That(bus.ReadDriveState(drive.DeviceNumber)!.ToString(), Is.EqualTo("track 18, motor off, light on"));
+            Assert.That(bus.ReadDriveState(drive.DeviceNumber + 1), Is.Null, "nobody there");
         }
 
         /// <summary>

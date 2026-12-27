@@ -24,7 +24,7 @@ constructor `configId`. Built on the canonical RetroCore NuGet stack
 ```csharp
 using RetroCore.Machines.Sun4m;
 
-// Construct an SS5 with OpenBIOS pre-loaded from media/Roms/ss5.bin.
+// Construct an SS5 with OpenBIOS pre-loaded from media/ROMs/ss5.bin.
 Sun4mMachine.FromRomDirectory("ss5", romsRoot, out string loadedPath);
 
 // Mount a SunOS image at scsi0:0 via the standard storage workflow.

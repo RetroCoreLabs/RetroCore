@@ -35,5 +35,12 @@ namespace RetroCore.Abstractions.Machines
         /// 'M' after RTS rises (PC/AT with a port set to <c>mouse</c>).
         /// </summary>
         MicrosoftSerial = 5,
+
+        /// <summary>
+        /// Commodore 1351 — 2-button proportional mouse in a control port of the C64 or C128:
+        /// position counters on the two paddle lines (SID POTX / POTY), left button on the FIRE
+        /// line, right button on the UP line.
+        /// </summary>
+        Commodore1351 = 6,
     }
 }

@@ -12,6 +12,7 @@
 
 using System;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
 
 
@@ -73,13 +74,17 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         PartNumber = "MOS6526",
         Year = 1979)]
     [ChipRegisterMap(typeof(Register))]
-    public class MOS6526 : ChipBase, IMemoryDevice
+    public class MOS6526 : ChipBase, IMemoryDevice, IInterruptSource, IWakeableDevice
     {
+        // Brings the chip up to now. Called before anything from outside looks at or changes what
+        // moves with the clock, because the scheduler skips the clocks that only count.
+        private DeviceWake? _wake;
+
         /// <summary>
         /// Raised when the CIA IRQ output line changes state. Wire to the CPU
         /// interrupt input (IRQ for CIA #1, NMI for CIA #2 in the C64).
         /// </summary>
-        public event CiaInterruptChanged? OnInterruptChanged;
+        public event InterruptLineChanged? OnInterruptChanged;
 
         /// <summary>
         /// Raised when the guest writes a parallel port output register (PRA/PRB).
@@ -122,6 +127,15 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// Raised when the serial output data pin (SP) changes in output mode.
         /// </summary>
         public event CiaLineOutput? OnSpOutput;
+
+        /// <summary>
+        /// Raised when the program turns the serial port round (control register A, bit 6): true when it
+        /// becomes an output, false when it becomes an input again.
+        /// </summary>
+        /// <remarks>
+        /// For a device that watches who holds the SP line. A reset makes the port an input without this event.
+        /// </remarks>
+        public event CiaLineOutput? OnSerialDirectionChanged;
 
         /// <summary>
         /// Raised on EVERY write to the serial data register (SDR, $0C) — carries the byte written.
@@ -272,9 +286,71 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// </summary>
         /// <param name="name">Diagnostic name shown in logs / UI.</param>
         public MOS6526(string name = "MOS6526")
+            : this(name, DeviceType.CIA6526R1)
+        {
+        }
+
+        /// <summary>
+        /// Construct one of the chips of the family.
+        /// </summary>
+        /// <remarks>
+        /// The 8520 differs from the 6526 in three things (Amiga Hardware Reference Manual,
+        /// appendix F): a 24-bit event counter instead of the clock of day, control register A bit 7
+        /// is not used, and in one-shot mode a write to a timer's high byte starts it.
+        /// </remarks>
+        /// <param name="name">
+        /// Diagnostic name shown in logs / UI.
+        /// </param>
+        /// <param name="device">
+        /// The part on the board.
+        /// </param>
+        public MOS6526(string name, DeviceType device)
         {
             Name = name;
+            Device = device;
             WireState();
+        }
+
+        /// <summary>
+        /// The part this chip is.
+        /// </summary>
+        public DeviceType Device { get; }
+
+        private bool Is8520 => Device == DeviceType.CIA8520;
+
+        // Level of the TOD pin of the 8520, which has a pull-up; the counter counts rising edges.
+        private bool _todLine = true;
+        private bool _todRollOverFault;
+
+        /// <summary>
+        /// 8520 only: true for the older parts, whose event counter compares a wrong value with the
+        /// alarm for a moment when its low 12 bits roll over. The A500 and A2000 have those parts, the
+        /// A1200, A3000 and A4000 do not (not in the Commodore manuals).
+        /// </summary>
+        public bool TodRollOverFault
+        {
+            get => _todRollOverFault;
+            set
+            {
+                _todRollOverFault = value;
+                state.events.HasRollOverFault = value;
+            }
+        }
+
+        /// <summary>
+        /// 8520 only: drive the TOD pin. Each rising edge moves the event counter on by one.
+        /// </summary>
+        /// <param name="level">
+        /// New level of the pin (true = high).
+        /// </param>
+        public void SetTodInput(bool level)
+        {
+            if (level && !_todLine)
+            {
+                _wake?.Invoke();
+                state.events.Pulse();
+            }
+            _todLine = level;
         }
 
         /// <summary>
@@ -286,6 +362,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         {
             state = new();
             state.tod.SetPinRate(_todClockRate, _todPulseRate);
+            state.events.HasRollOverFault = _todRollOverFault;
+            state.ta.HighByteStartsOneShot = Is8520;
+            state.tb.HighByteStartsOneShot = Is8520;
 
             state.pa.OnPortRead += OnPortReadHandler;
             state.pa.OnPortWrite += OnPortWriteHandler;
@@ -298,6 +377,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             state.serial.OnBitReceived += bit => OnSerialBitInput?.Invoke(bit);
             state.serial.OnCntOutput += level => OnCntOutput?.Invoke(level);
             state.serial.OnSpOutput += level => OnSpOutput?.Invoke(level);
+            state.serial.OnDirectionChanged += output => OnSerialDirectionChanged?.Invoke(output);
         }
 
         /// <summary>
@@ -327,21 +407,29 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// Drive the SP (serial data) input pin level for the shift register.
         /// </summary>
         /// <param name="level">New SP level.</param>
-        public void SetSpInput(bool level) => state.serial.SetSpInput(level);
+        public void SetSpInput(bool level) => state.serial.SetSpInput(level);   // only noted; CNT takes it in
 
         /// <summary>
         /// Drive the CNT pin input level. In serial-input mode a positive edge
         /// clocks the current SP level into the shift register.
         /// </summary>
         /// <param name="level">New CNT level.</param>
-        public void SetCntInput(bool level) => state.serial.SetCntInput(level);
+        public void SetCntInput(bool level)
+        {
+            _wake?.Invoke();
+            state.serial.SetCntInput(level);
+        }
 
         /// <summary>
         /// Deliver a whole received serial byte at once (byte-level convenience for
         /// the HLE IEC bus) — latches into SDR and raises the SP interrupt.
         /// </summary>
         /// <param name="data">Received byte.</param>
-        public void QueueSerialInput(byte data) => state.serial.QueueSerialInput(data);
+        public void QueueSerialInput(byte data)
+        {
+            _wake?.Invoke();
+            state.serial.QueueSerialInput(data);
+        }
 
         /// <summary>
         /// Fast-serial whole-byte delivery (the SDR-shortcut, clean-room reference). Hands a complete
@@ -358,7 +446,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             {
                 return false;   // chip is the talker (output mode) — the reference drops the inbound byte
             }
-            state.serial.QueueSerialInput(data);
+            QueueSerialInput(data);
             return true;
         }
 
@@ -369,7 +457,11 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// that wants a fast TOD, calls this.
         /// </summary>
         /// <param name="cyclesPerTenth">φ2 cycles per tenth-of-a-second.</param>
-        public void SetTodCyclesPerTenth(uint cyclesPerTenth) => state.tod.SetCyclesPerTenth(cyclesPerTenth);
+        public void SetTodCyclesPerTenth(uint cyclesPerTenth)
+        {
+            _wake?.Invoke();
+            state.tod.SetCyclesPerTenth(cyclesPerTenth);
+        }
 
         /// <summary>
         /// Say how the TOD pin of the chip is fed: the time-of-day clock then counts its pulses, five
@@ -380,6 +472,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <param name="pulseRate">Pulses a second on the pin: the mains frequency, 50 or 60.</param>
         public void SetTodPinRate(uint clockRate, uint pulseRate)
         {
+            _wake?.Invoke();
             _todClockRate = clockRate;
             _todPulseRate = pulseRate;
             state.tod.SetPinRate(clockRate, pulseRate);
@@ -394,6 +487,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         {
             if (_flagLine && !level)
             {
+                _wake?.Invoke();
                 state.intr.Request(CiaInterruptSource.Flag);
             }
             _flagLine = level;
@@ -430,10 +524,10 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
 
         // Runs one clock. The serial register and the clock of day finish the clock before first:
         // what they do then comes after the CPU's access of that clock.
-        private static void _m6526_tick(State c)
+        private void _m6526_tick(State c)
         {
             c.serial.Clock();
-            c.tod.tick_timer();
+            if (!Is8520) c.tod.tick_timer();   // the 8520's counter moves with its pin only
 
             c.ta.Clock();
             c.tb.Clock();
@@ -453,6 +547,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             c.intr.Clock();
         }
 
+        // CRB bit 7: writes to registers 8 and up go to the alarm.
+        private static bool AlarmSelected(State c) => (c.tb.Control & 0x80) != 0;
+
         // Hands a change of the interrupt line to the board.
         private void UpdateInterruptLine()
         {
@@ -470,6 +567,12 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         byte _m6526_read(State c, byte addr)
         {
             byte data = 0xFF;
+
+            if (Is8520 && addr >= M6526_REG_TOD10TH && addr <= M6526_REG_TODHR)
+            {
+                // Register $B does not exist and reads $FF (not in the Commodore manuals).
+                return addr == M6526_REG_TODHR ? data : c.events.Read(addr - M6526_REG_TOD10TH, AlarmSelected(c));
+            }
 
             switch (addr)
             {
@@ -555,6 +658,16 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <param name="data"></param>
         void _m6526_write(State c, byte addr, byte data)
         {
+            if (Is8520)
+            {
+                if (addr >= M6526_REG_TOD10TH && addr <= M6526_REG_TODHR)
+                {
+                    if (addr != M6526_REG_TODHR) c.events.Write(addr - M6526_REG_TOD10TH, data, AlarmSelected(c));
+                    return;
+                }
+                if (addr == M6526_REG_CRA) data &= 0x7F;   // bit 7 is not stored
+            }
+
             switch (addr)
             {
                 case M6526_REG_PRA:
@@ -645,9 +758,62 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             UpdateInterruptLine();
         }
 
+        /// <summary>
+        /// Runs the clocks of one call from the scheduler: those that only count at once, the others
+        /// one by one.
+        /// </summary>
+        /// <param name="tick">The call; it stands for one clock and those skipped before it.</param>
+        public override void Clock(in SchedulerTick tick)
+        {
+            long clocks = tick.Clocks;
+            while (clocks > 0)
+            {
+                long idle = clocks == 1 ? 0 : Math.Min(ClocksUntilWork(), clocks);
+                if (idle > 0)
+                {
+                    SkipClocks(idle);
+                    clocks -= idle;
+                }
+                else
+                {
+                    Tick();
+                    clocks--;
+                }
+            }
+        }
+
+        /// <inheritdoc/>
+        public void AttachWake(DeviceWake wake, double clockHz) => _wake = wake;
+
+        /// <summary>
+        /// The clocks until a timer runs out or the time of day moves on. 0 while a change of a
+        /// register, an interrupt or a serial bit is on its way through the chip.
+        /// </summary>
+        /// <returns>The clocks that only count.</returns>
+        public long ClocksUntilWork()
+        {
+            if (!state.intr.IsIdle || !state.serial.IsIdle)
+            {
+                return 0;
+            }
+            long clocks = Math.Min(state.ta.ClocksUntilWork(), state.tb.ClocksUntilWork());
+            return Is8520 ? clocks : Math.Min(clocks, state.tod.ClocksUntilWork());
+        }
+
+        private void SkipClocks(long clocks)
+        {
+            state.ta.Skip(clocks);
+            state.tb.Skip(clocks);
+            if (!Is8520)
+            {
+                state.tod.Skip(clocks);
+            }
+        }
+
         /// <inheritdoc/>
         public byte ReadByte(uint address)
         {
+            _wake?.Invoke();
             byte reg = (byte)((address - _startAddress) & 0x0F);
             byte value = _m6526_read(state, reg);
             OnRegisterRead?.Invoke(reg, value);
@@ -657,6 +823,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
+            _wake?.Invoke();
             byte reg = (byte)((address - _startAddress) & 0x0F);
             _m6526_write(state, reg, value);
         }
@@ -667,6 +834,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// </summary>
         public override void Reset()
         {
+            _wake?.Invoke();
             // Delete and re-create state object, then re-wire its events.
             WireState();
             _flagLine = true;
@@ -691,6 +859,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <returns>Register value, side-effect free.</returns>
         public byte PeekByte(uint address)
         {
+            _wake?.Invoke();   // the timers move with time
             uint localAddress = (address - _startAddress) & 0x0F;
 
             // For debugging, we want to read values without side effects.
@@ -698,6 +867,11 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             // So we'll provide the current state without clearing anything
             byte addr = (byte)localAddress;
             byte data = 0xFF;
+
+            if (Is8520 && addr >= M6526_REG_TOD10TH && addr <= M6526_REG_TODHR)
+            {
+                return addr == M6526_REG_TODHR ? data : state.events.Peek(addr - M6526_REG_TOD10TH);
+            }
 
             switch (addr)
             {

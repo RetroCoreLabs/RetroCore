@@ -229,11 +229,11 @@ behaviour is right.
   and <https://github.com/andarazoroflove/sparc>.
 - **`openbios-sparc32`**: the OpenBIOS firmware that `Sun4mMachine` boots to
   its `0 >` prompt today. OpenBIOS cannot boot SunOS 4.1.4.
-- Firmware files are loaded from `Documents/RetroCore/Machines/Sun4m/Roms`
+- Firmware files are loaded from `Documents/RetroCore/Machines/Sun4m/ROMs`
   under the user's profile and are not part of this package.
 
 **Every file, with checksums** (the user's files, measured 2026-11-16; the user supplies all of
-them, and the code checks no checksum). PROMs are read from `Sun4m/Roms`, frame buffer FCode from
+them, and the code checks no checksum). PROMs are read from `Sun4m/ROMs`, frame buffer FCode from
 `Sun4m/Fcode`, both under the RetroCore machines folder.
 
 | File | Used by | Size | MD5 | SHA-1 | Where it came from | Licence |
@@ -248,7 +248,7 @@ them, and the code checks no checksum). PROMs are read from `Sun4m/Roms`, frame 
 | `QEMU,cgthree.bin` (or `cgthree-fcode.bin`) in `Fcode` | the cgthree frame buffer's FCode under OpenBIOS | 850 | `99133378a8a9e141e133773f6d2480b0` | `619b86fb02faf8f682474be3f0653b58015008ba` | **source not recorded** (checked the READMEs, `TODO.md`, `BUGS.md`, the shared docs and the code comments); a file of this name is in the same QEMU `pc-bios` folder, not compared | not known |
 | `QEMU,tcx.bin` in `Fcode` | nothing loads it today | 1,402 | `cc4d512c65fb42a0ac5d0fa38747d310` | `5f1792a73ee47d78b2160191ecb2c92f353f93ad` | source not recorded; the same name is in QEMU `pc-bios`, not compared | not known |
 
-The `Roms` folder also holds `cpu10.bin`, `cpu24.bin`, `lx564.bin`, `ross225r.bin`, `ss5-170.bin`,
+The `ROMs` folder also holds `cpu10.bin`, `cpu24.bin`, `lx564.bin`, `ross225r.bin`, `ss5-170.bin`,
 `ss600mp.bin` and `voyager.bin`, all listed in NeXTSPARC `ROMs/SPARC/` at the same sizes; no
 model reads them. The ID PROM is not a file: `Sun4mNvramLayout.Seed` writes it into the NVRAM.
 
@@ -276,7 +276,7 @@ tests/
     …
 media/
     Disks/                    SunOS / Solaris hard-disk images (gitignored)
-    Roms/                     PROM images (gitignored)
+    ROMs/                     PROM images (gitignored)
     Fcode/                    SBus FCode device ROMs
 TODO.md       phased plan + status block
 README.md     this file

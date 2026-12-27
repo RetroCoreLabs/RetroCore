@@ -42,7 +42,7 @@ namespace RetroCore.Machines.TDV2200
     ///    register 2 at the value of its own table (18h).
     /// </remarks>
     [Machine(
-        CpuClockHz = 2_457_600,
+        CpuClockHz = 3_686_400,
         FolderName = "TDV2200",
         WindowTitle = "Tandberg TDV 2200/9 S",
         Description = "Tandberg TDV 2200/9 S terminal (ND-320): Intel 8085 running the real 9 S firmware on the TDV 2200 family board, 4580 keyboard read from its own ROM.",
@@ -114,7 +114,7 @@ namespace RetroCore.Machines.TDV2200
         Description = "What serial port 1 (SIO channel B) is connected to: " + RetroCore.Machines.Base.Console.SerialConnectionSetting.TerminalOrSharedHelp + ". In an .ini script: machine.start ID --args \"--serial1=shared\".")]
     [RetroCore.Abstractions.Machines.MachineOption(Name = "cpu-speed", Default = "1", RequiresReset = true,
         Values = "1|2|4|8", ValueLabels = "1=Real speed|2=2x|4=4x|8=8x",
-        ValueDescriptions = "1=The real terminal: 8085 at 2.4576 MHz.|2=Both processors twice as fast.|4=Four times as fast.|8=Eight times as fast.",
+        ValueDescriptions = "1=The real terminal: 8085 at 3.6864 MHz.|2=Both processors twice as fast.|4=Four times as fast.|8=Eight times as fast.",
         Description = "How many times faster than the real terminal the 8085 and the graphics board's Z80 run. The host line, printer, keyboard and frame keep their real speeds, so a faster terminal keeps up with a fast host line (19200 baud) while it draws. In an .ini script: machine.start ID --args \"--cpu-speed=2\".")]
     [RetroCore.Abstractions.Machines.MachineOption(Name = "graphics", Default = "fitted", RequiresReset = true,
         Values = "fitted|none", ValueLabels = "fitted=Fitted|none=None",
@@ -142,7 +142,7 @@ namespace RetroCore.Machines.TDV2200
         /// 5Eh on. How often that byte is counted depends on the keyboard processor's clock and
         /// loop, which are not run here (TODO.md). This value gives about 0.4 s off and 0.8 s on.
         /// </remarks>
-        private const long LampBlinkTickCycles = 21_000;
+        private const long LampBlinkTickCycles = 31_500;
 
         /// <summary>
         /// The names of the eight lamps the terminal switches through keyboard commands 01-08, lamp 0
@@ -168,6 +168,21 @@ namespace RetroCore.Machines.TDV2200
         public const double Td720AssumedCpuHz = 4_000_000.0;
 
         /// <summary>
+        /// The 8085 clock of the TDV 2200/9 S: 3.6864 MHz, 1.5 times the 2215's.
+        /// </summary>
+        /// <remarks>
+        /// Read from the firmware's delay loops. Both firmwares have the same loop (9 S U93 1F0C,
+        /// 2215 U31 06C0: 28 states a turn), and every count the two share is 1.5 times larger in the
+        /// 9 S: set-up memory erase 1983 (10AB) against 1322, write 198 (10B7) against 132, a pause of
+        /// 34944 (0883) against 23296. At 3.6864 MHz they last exactly what they last in the 2215 at
+        /// 2.4576 MHz: 15.06 ms, 1.50 ms and 265.4 ms. At 2.4576 MHz the erase would last 22.6 ms and
+        /// the write 2.26 ms, outside what the ER3400 set-up memory allows (10-20 ms and 1-2 ms). The
+        /// 8253 runs at half this clock (<see cref="Tdv2200PitClockHz"/>), as in the 2215. The crystal
+        /// on the board has not been read.
+        /// </remarks>
+        public const double Tdv2200CpuHz = 3_686_400;
+
+        /// <summary>
         /// The clock into the 8253 baud-rate timer of the TDV 2200/9 S: 1.8432 MHz, read from the
         /// 9 S firmware's own divisor table (U93 0B2B), not the 2215's.
         /// </summary>
@@ -182,8 +197,8 @@ namespace RetroCore.Machines.TDV2200
         /// gives 50, 75, 110, 134.5, 200, 300, 600, 1200, 2400, 4800, 9600 and
         /// 19200 baud at 1843200 Hz (6 x 16 x 19200). Every entry is 1.5 times the 2215's table
         /// at 0A78, so the 2215's 1.2288 MHz (<see cref="TdvTerminalMachine.PitClockHz"/>) runs
-        /// every 9 S line 1.5 times too slow. Where the 1.8432 MHz comes from on the board has not
-        /// been read.
+        /// every 9 S line 1.5 times too slow. It is half the CPU clock (<see cref="Tdv2200CpuHz"/>);
+        /// the wiring on the board has not been read.
         /// </remarks>
         public const double Tdv2200PitClockHz = 1_843_200;
 
@@ -284,7 +299,7 @@ namespace RetroCore.Machines.TDV2200
         }
 
         private TDV2200Machine(Td720Link link)
-            : base(BuildTdv2200Parts(link), Tdv2200PitClockHz, "TDV2200")
+            : base(BuildTdv2200Parts(link), Tdv2200CpuHz, Tdv2200PitClockHz, "TDV2200")
         {
             _link = link;
             // The graphics board's two firmware chips come from the ROM report the base constructor
@@ -611,8 +626,8 @@ namespace RetroCore.Machines.TDV2200
             _boardCycleRemainder += cycles * (long)Td720AssumedCpuHz;
             // The Z80 gets its clock's share of each 8085 cycle at the real ratio, so a higher CPU
             // speed factor speeds both processors up together.
-            long z80Cycles = _boardCycleRemainder / (long)CpuHz;
-            _boardCycleRemainder -= z80Cycles * (long)CpuHz;
+            long z80Cycles = _boardCycleRemainder / (long)Tdv2200CpuHz;
+            _boardCycleRemainder -= z80Cycles * (long)Tdv2200CpuHz;
             if (z80Cycles > 0)
             {
                 _board.RunFor(z80Cycles);

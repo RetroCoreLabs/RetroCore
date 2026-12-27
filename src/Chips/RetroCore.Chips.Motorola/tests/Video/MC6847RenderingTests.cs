@@ -412,7 +412,7 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             // to alphanumeric; VRAM still 0xFF, which in alpha mode is a
             // semigraphics-4 cell (bit7 set), colour bits 6-4 = 111 → orange.
 
-            const int TicksPerLine = 105;   // threshold is ticks > 104
+            const int TicksPerLine = 57;    // 56.875: 227.5 periods of the chip's clock, four to a CPU cycle
 
             int vsyncs = 0;
             _vdg.OnVsync += _ => vsyncs++;

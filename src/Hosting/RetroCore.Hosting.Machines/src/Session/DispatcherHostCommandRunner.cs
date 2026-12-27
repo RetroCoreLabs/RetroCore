@@ -82,6 +82,19 @@ namespace RetroCore.Hosting.Machines.Session
         /// <inheritdoc/>
         public string Run(string commandLine)
         {
+            TryRun(commandLine, out string answer);
+            return answer;
+        }
+
+        /// <summary>
+        /// Runs a command line as <see cref="Run"/> does, and tells whether it went well: a window's
+        /// button needs that to show an error as one.
+        /// </summary>
+        /// <param name="commandLine">The command line.</param>
+        /// <param name="answer">What the command printed, or why it failed.</param>
+        /// <returns>False when it failed or printed an error.</returns>
+        public bool TryRun(string commandLine, out string answer)
+        {
             CapturingOutputSink sink = new CapturingOutputSink();
             ICommandResult result;
             try
@@ -92,7 +105,8 @@ namespace RetroCore.Hosting.Machines.Session
             {
                 // The guest gets the failure as its answer; the instruction must still end.
                 string printed = sink.ToString();
-                return printed + (printed.Length > 0 ? "\n" : string.Empty) + "error: " + ex.Message;
+                answer = printed + (printed.Length > 0 ? "\n" : string.Empty) + "error: " + ex.Message;
+                return false;
             }
 
             string text = sink.ToString();
@@ -101,7 +115,8 @@ namespace RetroCore.Hosting.Machines.Session
                 text = text.Length == 0 ? result.ErrorMessage! : text + "\n" + result.ErrorMessage;
             }
 
-            return text;
+            answer = text;
+            return result.Success && !sink.HadError;
         }
 
         /// <summary>

@@ -4,6 +4,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Chips.WesternDigital.csproj" />
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.SCSI\src\RetroCore.Buses.SCSI.csproj" />
+    <ProjectReference Include="..\..\..\Devices\RetroCore.Devices.SCSI\src\RetroCore.Devices.SCSI.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Real disk-image fixtures consumed by the boot/run tests. Copied next to

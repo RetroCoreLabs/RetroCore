@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 using RetroCore.Common.Memory;
@@ -178,9 +179,8 @@ namespace RetroCore.Common.Tests
         public void Check_AllocatesNothing()
         {
             At(100);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1000; i++) _monitor.Check();
-            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0));
+            long allocated = BytesAllocatedByChecks(1000);
+            Assert.That(allocated, Is.EqualTo(0));
         }
 
         /// <summary>The started monitor checks by itself, on its own thread.</summary>
@@ -213,6 +213,29 @@ namespace RetroCore.Common.Tests
             {
                 Marshal.FreeHGlobal(block);
             }
+        }
+
+        /// <summary>
+        /// Runs the check many times and gives the bytes this thread allocated meanwhile.
+        /// </summary>
+        /// <remarks>
+        /// Must stay a method of its own that is not inlined. <c>Assert.That</c> puts the number it
+        /// is given in an object of 24 bytes, and in a Release build with both readings in the same
+        /// method as the assert, that object was counted too: 24 bytes were measured with no code
+        /// at all between the two readings, and 0 in a Debug build (.NET 11.0.0, 2026-12-27).
+        /// </remarks>
+        /// <param name="checks">
+        /// How many checks to run.
+        /// </param>
+        /// <returns>
+        /// The bytes allocated.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private long BytesAllocatedByChecks(int checks)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < checks; i++) _monitor.Check();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
         private void At(long megabytes)

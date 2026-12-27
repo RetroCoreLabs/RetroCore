@@ -278,14 +278,13 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test, Explicit]
         public void Diag_486_ata_probe()
         {
-            string hardDisks = Path.Combine(RetroCorePaths.GetMachineMediaRoot(typeof(PcAt386Machine)), "HardDisks");
-            string hdd = Path.Combine(hardDisks, "unittest-hd10.img");
-            Assert.That(File.Exists(hdd), Is.True, "The PC-DOS hard disk image unittest-hd10.img must be in the folder " + hardDisks);
+            string image = UnitTestHardDisk.RequirePath();
 
             PcAt486Machine machine = PcAtTestBios.New486(PcAtTestBios.Bochs);
             if (machine.Bus.ReadMemory(0xFFFF0) != 0xEA)
                 Assert.Ignore("No system BIOS installed — 486 ATA probe diagnostic skipped.");
-            Assert.That(machine.MountHardDiskFile(0, hdd), Is.True, "failed to mount unittest-hd10.img on IDE unit 0");
+            string copy = UnitTestHardDisk.CopyOf(image);
+            Assert.That(machine.MountHardDiskFile(0, copy), Is.True, "failed to mount a copy of unittest-hd10.img on IDE unit 0");
 
             StringBuilder io = new StringBuilder();
             int lines = 0;
@@ -338,6 +337,9 @@ namespace RetroCore.Machines.PCAT.Tests
                 if (machine.RunState == MachineRunState.Halted) break;
                 if (machine.BiosDebugLog.Contains("Booting from")) break;
             }
+
+            machine.UnmountHardDisk(0);
+            UnitTestHardDisk.TryDelete(copy);
 
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("=== pcat486 ATA probe diagnostic ===");

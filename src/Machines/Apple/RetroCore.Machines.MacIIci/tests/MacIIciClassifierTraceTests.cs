@@ -25,7 +25,7 @@ namespace RetroCore.Machines.MacIIci.Tests
     [Explicit("Classifier box-ID live trace against the real IIci ROM; run when chasing the diagnostic-routing bug.")]
     public class MacIIciClassifierTraceTests
     {
-        private const string RomRoot = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Macintosh";
+        private static readonly string RomRoot = RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome(typeof(MacIIciMachine));
 
         // ROM-offset landmarks inside the classifier / gate (names from the Ghidra DB).
         private const uint OffDiagGate = 0x42930u;        // moveq #0,D2 ; jmp classifier
@@ -49,7 +49,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
 
             MacIIciMachine machine = new MacIIciMachine();
@@ -175,7 +175,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             try
             {
-                string romsDir = Path.Combine(RomRoot, "Roms");
+                string romsDir = Path.Combine(RomRoot, "ROMs");
                 return Directory.Exists(romsDir) && Directory.GetFiles(romsDir).Length > 0;
             }
             catch

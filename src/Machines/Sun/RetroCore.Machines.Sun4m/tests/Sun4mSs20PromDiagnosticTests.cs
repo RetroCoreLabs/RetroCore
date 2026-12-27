@@ -27,7 +27,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         /// <summary>
         /// Prints the disassembly of <paramref name="first"/> to <paramref name="last"/> of a PROM.
         /// </summary>
-        /// <param name="prom">The PROM file name in the Sun4m Roms folder.</param>
+        /// <param name="prom">The PROM file name in the Sun4m ROMs folder.</param>
         /// <param name="first">The first address, as the PROM is linked (0xFFD00000 = offset 0).</param>
         /// <param name="last">The last address.</param>
         [Explicit("Prints a disassembly of part of the real SS10 / SS20 PROM")]
@@ -366,7 +366,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         {
             string path = Path.Combine(
                 RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
-                "Machines", "Sun4m", "Roms", name);
+                "Machines", "Sun4m", "ROMs", name);
             Assert.That(File.Exists(path), Is.True, $"PROM not at {path}");
             return File.ReadAllBytes(path);
         }

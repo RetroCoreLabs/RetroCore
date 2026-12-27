@@ -46,7 +46,7 @@ namespace RetroCore.Machines.MacIIci.Tests
     public class MacIIciMilestoneSequenceTests
     {
         // Same known-good ROM directory the other IIci boot tests use.
-        private const string RomRoot = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Macintosh";
+        private static readonly string RomRoot = RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome(typeof(MacIIciMachine));
 
         // ROM mirror window the 68030 executes from: 0x40000000-0x4FFFFFFF (16 MB of 512 KB mirror).
         private const uint RomMirrorLow = 0x40000000u;
@@ -99,7 +99,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
 
             MilestoneRun run = RunMilestones(new MacIIciMachineConfig(), GateMaxSteps);
@@ -127,7 +127,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
 
             MilestoneRun run = RunMilestones(new MacIIciMachineConfig(), DiagnosticMaxSteps);
@@ -160,12 +160,12 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
 
             MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig());
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True,
-                $"loader must locate the IIci ROM under {RomRoot}\\Roms.");
+                $"loader must locate the IIci ROM under {RomRoot}\\ROMs.");
             machine.Reset();
             ISymbolProvider? sp = machine.Cpu68030.SymbolProvider;
 
@@ -285,12 +285,12 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
 
             MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig());
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True,
-                $"loader must locate the IIci ROM under {RomRoot}\\Roms.");
+                $"loader must locate the IIci ROM under {RomRoot}\\ROMs.");
             machine.Reset();
             ISymbolProvider? sp = machine.Cpu68030.SymbolProvider;
 
@@ -426,12 +426,12 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
 
             MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig());
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True,
-                $"loader must locate the IIci ROM under {RomRoot}\\Roms.");
+                $"loader must locate the IIci ROM under {RomRoot}\\ROMs.");
             machine.Reset();
 
             const uint GauntletEntry = 0x434E4u;
@@ -511,7 +511,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
 
             uint target = 0x0B2B4u;
@@ -579,7 +579,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
 
             MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig());
@@ -640,7 +640,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
 
             MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig());
@@ -702,7 +702,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
 
             uint target = 0x0B69Au;
@@ -826,7 +826,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
 
             uint target = 0x0B69Au;
@@ -923,7 +923,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
 
             MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig());
@@ -1020,7 +1020,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
 
             MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig());
@@ -1139,7 +1139,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
 
             MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig());
@@ -1248,9 +1248,9 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
-            string imgPath = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Macintosh\Media\Disks\System 7.0 Install 1.img";
+            string imgPath = Path.Combine(RomRoot, "Media", "Disks", "System 7.0 Install 1.img");
             if (!System.IO.File.Exists(imgPath))
             {
                 Assert.Ignore($"floppy image not present: {imgPath}");
@@ -1529,7 +1529,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
 
             MilestoneRun run = RunMilestones(new MacIIciMachineConfig { RamBytes = 8u * 1024u * 1024u }, DiagnosticMaxSteps);
@@ -1560,7 +1560,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
 
             uint[] sizesMb = { 2u, 3u, 4u, 5u, 6u, 8u, 16u, 32u, 128u };
@@ -1610,7 +1610,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             MacIIciMachine machine = new MacIIciMachine(config);
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True,
-                $"loader must locate the IIci ROM under {RomRoot}\\Roms.");
+                $"loader must locate the IIci ROM under {RomRoot}\\ROMs.");
             machine.Reset();
 
             MacIIciRom.BootMilestone[] seq = MacIIciRom.ExpectedBootSequence;
@@ -1880,7 +1880,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
             string FwPath = Path.Combine(RetroCore.Testing.RepoFolders.Package("RetroCore.Chips.Apple"), "tests", "Harness", "Firmware", "342s0440-b.bin");
             if (!File.Exists(FwPath))
@@ -1943,7 +1943,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
 
             string FwPath = Path.Combine(RetroCore.Testing.RepoFolders.Package("RetroCore.Chips.Apple"), "tests", "Harness", "Firmware", "342s0440-b.bin");
@@ -2050,10 +2050,10 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
             string FwPath = Path.Combine(RetroCore.Testing.RepoFolders.Package("RetroCore.Chips.Apple"), "tests", "Harness", "Firmware", "342s0440-b.bin");
-            string imgPath = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Macintosh\Media\Disks\System 7.0 Install 1.img";
+            string imgPath = Path.Combine(RomRoot, "Media", "Disks", "System 7.0 Install 1.img");
             if (!File.Exists(FwPath))
             {
                 Assert.Ignore($"ADB PIC firmware not found at {FwPath}.");
@@ -2372,7 +2372,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
             string FwPath = Path.Combine(RetroCore.Testing.RepoFolders.Package("RetroCore.Chips.Apple"), "tests", "Harness", "Firmware", "342s0440-b.bin");
             string scsiImg = Path.Combine(RomRoot, "Media", "HardDisks", "hd1.img");
@@ -2591,7 +2591,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(1_800_000)]
         public void Diag_FullBoot_PicFirmware_WithScsi_RealRate()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             string FwPath = Path.Combine(RetroCore.Testing.RepoFolders.Package("RetroCore.Chips.Apple"), "tests", "Harness", "Firmware", "342s0440-b.bin");
             string scsiImg = Path.Combine(RomRoot, "Media", "HardDisks", "hd1.img");
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
@@ -2668,7 +2668,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(1_800_000)]
         public void Diag_LiveMouse_MovesCursorGlobal_RealRate()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             string FwPath = Path.Combine(RetroCore.Testing.RepoFolders.Package("RetroCore.Chips.Apple"), "tests", "Harness", "Firmware", "342s0440-b.bin");
             string scsiImg = Path.Combine(RomRoot, "Media", "HardDisks", "hd1.img");
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
@@ -2739,7 +2739,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(1_800_000)]
         public void Diag_LiveMouse_ReplyByteFraming_RealRate()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             string FwPath = Path.Combine(RetroCore.Testing.RepoFolders.Package("RetroCore.Chips.Apple"), "tests", "Harness", "Firmware", "342s0440-b.bin");
             string scsiImg = Path.Combine(RomRoot, "Media", "HardDisks", "hd1.img");
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
@@ -2822,10 +2822,10 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
             string FwPath = Path.Combine(RetroCore.Testing.RepoFolders.Package("RetroCore.Chips.Apple"), "tests", "Harness", "Firmware", "342s0440-b.bin");
-            string imgPath = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Macintosh\Media\Disks\System 7.0 Install 1.img";
+            string imgPath = Path.Combine(RomRoot, "Media", "Disks", "System 7.0 Install 1.img");
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             if (!File.Exists(imgPath)) { Assert.Ignore($"floppy image not present: {imgPath}"); }
             byte[] firmware = File.ReadAllBytes(FwPath);
@@ -3035,7 +3035,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(900_000)]
         public void Diag_ScsiBoot_TargetReadProbe()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
 
             // Apple-partitioned 20 MB SCSI image from archive.org "MacOS System 7.0.1 Compilation"
             // (pce-macplus hd1.img): block 0 is a real Driver Descriptor Record ('ER' = 0x4552)
@@ -3172,7 +3172,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(900_000)]
         public void Diag_ScsiBoot_DisassembleRejectPath()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             string scsiImg = Path.Combine(RomRoot, "Media", "HardDisks", "hd1.img");
             if (!File.Exists(scsiImg)) { Assert.Ignore($"SCSI image not present: {scsiImg}"); }
             string FwPath = Path.Combine(RetroCore.Testing.RepoFolders.Package("RetroCore.Chips.Apple"), "tests", "Harness", "Firmware", "342s0440-b.bin");
@@ -3308,7 +3308,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(900_000)]
         public void Diag_ScsiBoot_DdrTypeCompare()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             string scsiImg = Path.Combine(RomRoot, "Media", "HardDisks", "hd1.img");
             if (!File.Exists(scsiImg)) { Assert.Ignore($"SCSI image not present: {scsiImg}"); }
             string FwPath = Path.Combine(RetroCore.Testing.RepoFolders.Package("RetroCore.Chips.Apple"), "tests", "Harness", "Firmware", "342s0440-b.bin");
@@ -3423,7 +3423,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(900_000)]
         public void Diag_ScsiBoot_ReadSequence()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             string scsiImg = Path.Combine(RomRoot, "Media", "HardDisks", "hd1.img");
             if (!File.Exists(scsiImg)) { Assert.Ignore($"SCSI image not present: {scsiImg}"); }
             string FwPath = Path.Combine(RetroCore.Testing.RepoFolders.Package("RetroCore.Chips.Apple"), "tests", "Harness", "Firmware", "342s0440-b.bin");
@@ -3519,7 +3519,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(900_000)]
         public void Diag_AdbHandshake_LockstepVsRealRate()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             string FwPath = Path.Combine(RetroCore.Testing.RepoFolders.Package("RetroCore.Chips.Apple"), "tests", "Harness", "Firmware", "342s0440-b.bin");
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] firmware = File.ReadAllBytes(FwPath);
@@ -3621,7 +3621,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(900_000)]
         public void Diag_AdbHandshake_ByteValues()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             string FwPath = Path.Combine(RetroCore.Testing.RepoFolders.Package("RetroCore.Chips.Apple"), "tests", "Harness", "Firmware", "342s0440-b.bin");
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] firmware = File.ReadAllBytes(FwPath);
@@ -3703,7 +3703,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(900_000)]
         public void Diag_AdbHandshake_Framing()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             string FwPath = Path.Combine(RetroCore.Testing.RepoFolders.Package("RetroCore.Chips.Apple"), "tests", "Harness", "Firmware", "342s0440-b.bin");
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] firmware = File.ReadAllBytes(FwPath);
@@ -3804,9 +3804,9 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(900_000)]
         public void Diag_MouseClick_ReleasesStall()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             string FwPath = Path.Combine(RetroCore.Testing.RepoFolders.Package("RetroCore.Chips.Apple"), "tests", "Harness", "Firmware", "342s0440-b.bin");
-            string imgPath = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Macintosh\Media\Disks\System 7.0 Install 1.img";
+            string imgPath = Path.Combine(RomRoot, "Media", "Disks", "System 7.0 Install 1.img");
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             if (!File.Exists(imgPath)) { Assert.Ignore($"floppy image not present: {imgPath}"); }
             byte[] firmware = File.ReadAllBytes(FwPath);
@@ -3907,9 +3907,9 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(900_000)]
         public void Diag_ShutdownTrigger_TrapTrail()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             string FwPath = Path.Combine(RetroCore.Testing.RepoFolders.Package("RetroCore.Chips.Apple"), "tests", "Harness", "Firmware", "342s0440-b.bin");
-            string imgPath = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Macintosh\Media\Disks\System 7.0 Install 1.img";
+            string imgPath = Path.Combine(RomRoot, "Media", "Disks", "System 7.0 Install 1.img");
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             if (!File.Exists(imgPath)) { Assert.Ignore($"floppy image not present: {imgPath}"); }
             byte[] firmware = File.ReadAllBytes(FwPath);
@@ -4038,7 +4038,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             try
             {
-                string romsDir = Path.Combine(RomRoot, "Roms");
+                string romsDir = Path.Combine(RomRoot, "ROMs");
                 return Directory.Exists(romsDir) && Directory.GetFiles(romsDir).Length > 0;
             }
             catch

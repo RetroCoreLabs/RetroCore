@@ -10,6 +10,7 @@ using System.IO;
 using RetroCore.Abstractions.Diagnostics;
 using RetroCore.Machines.Base;
 using NUnit.Framework;
+using RetroCore.CPU.Base;
 
 namespace RetroCore.Machines.C64.Tests
 {
@@ -52,19 +53,22 @@ namespace RetroCore.Machines.C64.Tests
                 trace.SetTracing(false);
 
                 BusTraceRecorder r = trace.Recorder;
+                BusTraceRecorder lines = trace.LineRecorder!;
                 int atn = 0;
                 int shortcuts = 0;
                 for (int i = 0; i < r.Count; i++)
                 {
-                    BusTraceRecord record = r.Get(i);
-                    if (record.Kind == BusActivityKind.Command) shortcuts++;
-                    else if (record.Address == 0) atn++;
+                    if (r.Get(i).Kind == BusActivityKind.Command) shortcuts++;
                 }
-                TestContext.Out.WriteLine("[iec trace] " + r.Count + " records, " + atn + " ATN changes; first: "
+                for (int i = 0; i < lines.Count; i++)
+                {
+                    if (lines.Get(i).Address == 0) atn++;
+                }
+                TestContext.Out.WriteLine("[iec trace] " + r.Count + " bytes, " + lines.Count + " line records, " + atn + " ATN changes; first: "
                     + (r.Count > 0 ? trace.DescribeRecord(r.Get(0)) : "(none)"));
 
                 Assert.That(loaded, Is.True, "the file loaded over the bus");
-                Assert.That(r.Count, Is.GreaterThan(200), "a LOAD over the bus is hundreds of line changes");
+                Assert.That(lines.Count, Is.GreaterThan(200), "a LOAD over the bus is hundreds of line changes");
                 Assert.That(atn, Is.GreaterThanOrEqualTo(4), "the KERNAL pulled and released ATN for its commands");
                 Assert.That(shortcuts, Is.EqualTo(0), "nothing skipped the bus");
             }
@@ -194,19 +198,61 @@ namespace RetroCore.Machines.C64.Tests
             }
         }
 
+        /// <summary>
+        /// A bus event stops the running machine the way a breakpoint does: the CPU is paused after
+        /// the instruction it came in and says why, and after the debugger's continue the LOAD goes on to its end.
+        /// </summary>
+        [Test]
+        public void ABusEvent_StopsTheMachine_AndItGoesOnFromThere()
+        {
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
+            c64.KernalTrapEnabled = false;
+            string folder = C64TestSupport.MakeFolderWithFile("TEST.PRG", C64TestSupport.SentinelPrg);
+            try
+            {
+                c64.MountDrive(folder);
+                for (int i = 0; i < 40; i++) c64.Run(100_000);
+                FindTrace(c64, "iec").SetTracing(true);
+                Assert.That(c64.DebugBuses.Stops.TryAdd(c64, FindBus(c64, "iec"), "text:TEST", out _, out string error), Is.True, error);
+                ulong came = 0;
+                Assert.That(BusTraceWatch.TryCreate(FindTrace(c64, "iec"), "text:TEST", Remember, out BusTraceWatch? watch, out error), Is.True, error);
+                void Remember(BusTraceWatch w, in BusTraceRecord record) => came = record.Time;
+                watch!.Start();
+                IMatrixKeyboardMachine kb = c64;
+                const string command = "LOAD\"TEST\",8,1\r";
+                for (int i = 0; i < command.Length; i++) kb.QueueChar(command[i]);
+
+                for (int i = 0; i < 300 && c64.Cpu.StopMode == StopMode.NONE; i++) c64.Run(100_000);
+
+                Assert.That(c64.Cpu.StopMode, Is.EqualTo(StopMode.PAUSED));
+                Assert.That(c64.Cpu.LastStopReason, Does.StartWith("Bus event on iec (text:TEST): data: $54 'T'"));
+                Assert.That((ulong)c64.Cpu.TotalCycles - came, Is.LessThan(20UL), "Run ended with the instruction it came in");
+
+                c64.Cpu.ClearStopMode();
+                for (int i = 0; i < 100 && c64.Peek(0xC002) != 0xCC; i++) c64.Run(100_000);
+                Assert.That(c64.Peek(0xC002), Is.EqualTo(0xCC), "the LOAD went on");
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
         // The trace of the bus with this id, as the bus.* commands find it.
-        private static IBusTraceSource FindTrace(MachineBase machine, string id)
+        private static IBusTraceSource FindTrace(MachineBase machine, string id) => FindBus(machine, id).Trace!;
+
+        private static DebugBusEntry FindBus(MachineBase machine, string id)
         {
             IReadOnlyList<DebugBusEntry> buses = machine.DebugBuses.Buses;
             for (int i = 0; i < buses.Count; i++)
             {
                 if (buses[i].Id == id && buses[i].Trace != null)
                 {
-                    return buses[i].Trace!;
+                    return buses[i];
                 }
             }
             Assert.Fail("The machine registers no bus '" + id + "' with a trace.");
-            return null!;
+            return default;
         }
     }
 }

@@ -315,6 +315,42 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         }
 
         /// <summary>
+        /// HW pin /WPRT: the drive's write protect line. While set, Write Sector and Write
+        /// Track are refused with WRITE PROTECT in the status register and nothing is written.
+        /// </summary>
+        /// <param name="isWriteProtected">True when the disk in the drive is write protected.</param>
+        public void SetWriteProtect(bool isWriteProtected)
+        {
+            _floppyDriver.SetWriteProtect(isWriteProtected);
+        }
+
+        /// <summary>
+        /// When true, Write Track takes the byte stream of one turn of the disk, finds the
+        /// sectors in it (ID field and data field as the WD177x data sheet's format bytes
+        /// 0xF5, 0xFE, 0xFB, 0xF7 write them) and stores them in the image; BUSY reads 1 for
+        /// the whole turn and the command ends by itself. Default false: Write Track keeps
+        /// its old behaviour. The exact rules are on <c>FloppyDriver.WriteTrackDecodesFormat</c>.
+        /// </summary>
+        public bool WriteTrackDecodesFormat
+        {
+            get => _floppyDriver.WriteTrackDecodesFormat;
+            set => _floppyDriver.WriteTrackDecodesFormat = value;
+        }
+
+        /// <summary>Sectors the last decoded Write Track stored in the image (see <see cref="WriteTrackDecodesFormat"/>).</summary>
+        public int LastFormatSectorsStored => _floppyDriver.LastFormatSectorsStored;
+
+        /// <summary>
+        /// Sectors the last decoded Write Track described that the image has no place for
+        /// (another track number, a sector number or size the image does not have, or a data
+        /// field without its CRC byte).
+        /// </summary>
+        public int LastFormatSectorsDropped => _floppyDriver.LastFormatSectorsDropped;
+
+        /// <summary>The track the head is on, counted from 0 (diagnostic and test access).</summary>
+        public int HeadTrack => _floppyDriver.currentTrack;
+
+        /// <summary>
         /// Set the externally-driven head side (0 or 1) for boards that select the
         /// side outside the FDC. The 28-pin WD1770 / WD1772 have no side-select pin,
         /// so the side is driven by the board — on the Atari ST from YM2149 PSG port A

@@ -27,7 +27,7 @@ namespace RetroCore.Abstractions.Diagnostics
         /// The bus's name as the machine registered it, for example "IDE2" or "SCSI #1".
         /// </param>
         /// <param name="clock">
-        /// What stamps each record with a time (the CPU's cycle count); null stamps 0.
+        /// What stamps each record with a time (machine time, in cycles of the declared clock); null stamps 0.
         /// </param>
         /// <returns>
         /// The trace.

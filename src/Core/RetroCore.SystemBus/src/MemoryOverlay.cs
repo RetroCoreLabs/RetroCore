@@ -47,6 +47,12 @@ namespace RetroCore.SystemBus
         /// </summary>
         public bool DisableOnWrite;
 
+        /// <summary>
+        /// True when a write into the range of the enabled read-only overlay is lost instead of reaching the
+        /// memory underneath: the board then does not select that memory at all (Amiga, Kickstart at 0).
+        /// </summary>
+        public bool DropsWrites;
+
         /// <summary>Friendly identifier matching <c>SetOverlayEnabled</c> / <c>IsOverlayEnabled</c>.</summary>
         public string Name;
     }

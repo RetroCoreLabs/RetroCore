@@ -29,7 +29,7 @@ namespace RetroCore.Machines.MacIIci.Tests
     public class MacIIciAdbModemBootDiffTests
     {
         // Same known-good ROM directory the boot-exploration fixture uses.
-        private const string RomRoot = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Macintosh";
+        private static readonly string RomRoot = RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome(typeof(MacIIciMachine));
 
         // VIA1 ACR register (reg 11) bus address — same constant the ACR-capture test reads.
         private const uint Via1AcrAddr = 0x50F01600u;
@@ -51,7 +51,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             if (!RomAvailable())
             {
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
             }
 
             byte[]? firmware = LoadAdbFirmwareOrNull();
@@ -103,7 +103,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             MacIIciMachine machine = new MacIIciMachine(config);
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True,
-                $"[{label}] loader must locate the IIci ROM under {RomRoot}\\Roms.");
+                $"[{label}] loader must locate the IIci ROM under {RomRoot}\\ROMs.");
             machine.Reset();
 
             CaptureResult result = new CaptureResult { Label = label };
@@ -164,7 +164,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             try
             {
-                string romsDir = Path.Combine(RomRoot, "Roms");
+                string romsDir = Path.Combine(RomRoot, "ROMs");
                 return Directory.Exists(romsDir) && Directory.GetFiles(romsDir).Length > 0;
             }
             catch

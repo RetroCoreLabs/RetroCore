@@ -26,6 +26,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using System.Security.Cryptography;
 
 using NUnit.Framework;
 
@@ -49,6 +50,11 @@ namespace RetroCore.Testing
     /// <c>%USERPROFILE%\RetroCore</c> (<c>~/RetroCore</c>) names, else that folder itself.</para>
     /// <para><see cref="DriveRomBytes"/> does the same for the ROM of a drive, which is not a
     /// machine and has its own folder (<c>&lt;data folder&gt;/Drives/&lt;drive&gt;/ROMs</c>).</para>
+    /// <para><see cref="InstalledFolder"/>, <see cref="MachineRomFolder"/> and
+    /// <see cref="MachineRomBySha1"/> read the same data folder in use, for the files the ROM
+    /// lookup has no slot for: a folder of disk images, the ROM of a drive that is handed to the
+    /// drive as a file, one known version of a ROM that the machine declares no version line
+    /// for.</para>
     /// <para><see cref="CopyInto(string, Type)"/> is for a test that runs in a temporary data
     /// folder: it reads the user's own data folder and copies the files into the temporary one.
     /// Nothing here ever writes into the user's own data folder.</para>
@@ -304,6 +310,93 @@ namespace RetroCore.Testing
             // not list; then the lookup does not find the copy, and that is said here.
             IReadOnlyList<RomSlotResult> copied = RomManager.Resolve(machineType, null, targetHome);
             FailOnMissingRequired(machineType, copied);
+        }
+
+        /// <summary>
+        /// Gives the full path of a folder of installed files in the data folder in use, by the
+        /// folder's place under the data folder (for example <c>Drives/1581/ROMs</c> or
+        /// <c>Machines/C128/Disks/GEOS128</c>), and fails the test with the standard text when
+        /// none of the named files is in it. Never returns without a folder.
+        /// </summary>
+        /// <param name="owner">What the files belong to, for the text (a machine or a drive).</param>
+        /// <param name="folderUnderDataRoot">The folder's path under the data folder.</param>
+        /// <param name="fileNames">The file names that count; one of them must be there.</param>
+        /// <returns>The full path of the folder.</returns>
+        public static string InstalledFolder(string owner, string folderUnderDataRoot, params string[] fileNames)
+        {
+            string folder = Path.Combine(RetroCorePaths.GetRoot(), folderUnderDataRoot);
+            for (int f = 0; f < fileNames.Length; f++)
+            {
+                if (File.Exists(Path.Combine(folder, fileNames[f])))
+                {
+                    return folder;
+                }
+            }
+            Assert.Fail("ROM not installed. Machine: " + owner
+                + ". File: " + string.Join(" or ", fileNames)
+                + ". Searched: " + folder
+                + ". " + ClosingSentence);
+            return string.Empty;
+        }
+
+        /// <summary>
+        /// Gives the ROM folder of a machine in the data folder in use
+        /// (<c>Machines/&lt;machine&gt;/ROMs</c>), and fails the test with the standard text when
+        /// the named file is not in it. For a test that reads ROM files by name.
+        /// </summary>
+        /// <param name="machineType">The machine class.</param>
+        /// <param name="fileName">A file the folder must hold.</param>
+        /// <returns>The full path of the ROM folder.</returns>
+        public static string MachineRomFolder(Type machineType, string fileName)
+        {
+            return InstalledFolder(MachineName(machineType), MachineRomFolderUnderDataRoot(machineType), fileName);
+        }
+
+        /// <summary>
+        /// Gives the bytes of the file in a machine's ROM folder (data folder in use) that has
+        /// the given SHA-1, whatever the file is called, and fails the test with the standard
+        /// text when no file there has it. For a test that needs one known version of a ROM for
+        /// which the machine has no <c>[MachineRomVariant]</c> line (with such a line,
+        /// <see cref="VersionBytes"/> is the call).
+        /// </summary>
+        /// <param name="machineType">The machine class.</param>
+        /// <param name="what">What the file is, for the text (for example "Norwegian KERNAL").</param>
+        /// <param name="sha1">The SHA-1 of the wanted file, 40 hexadecimal digits.</param>
+        /// <returns>The ROM bytes.</returns>
+        public static byte[] MachineRomBySha1(Type machineType, string what, string sha1)
+        {
+            string folder = Path.Combine(RetroCorePaths.GetRoot(), MachineRomFolderUnderDataRoot(machineType));
+            if (Directory.Exists(folder))
+            {
+                string[] files = Directory.GetFiles(folder);
+                Array.Sort(files, StringComparer.Ordinal);
+                for (int f = 0; f < files.Length; f++)
+                {
+                    byte[] data = File.ReadAllBytes(files[f]);
+                    if (string.Equals(Convert.ToHexString(SHA1.HashData(data)), sha1, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return data;
+                    }
+                }
+            }
+            Assert.Fail("ROM not installed. Machine: " + MachineName(machineType)
+                + ". File: " + what
+                + ". No file with SHA-1 " + sha1 + " found in: " + folder
+                + ". " + ClosingSentence);
+            return Array.Empty<byte>();
+        }
+
+        /// <summary>
+        /// Gives a machine's ROM folder as a path under a data folder.
+        /// </summary>
+        /// <param name="machineType">The machine class.</param>
+        /// <returns><c>Machines/&lt;machine&gt;/ROMs</c>.</returns>
+        private static string MachineRomFolderUnderDataRoot(Type machineType)
+        {
+            return Path.Combine(
+                RetroCorePaths.MachinesSubfolder,
+                RetroCorePaths.GetMachineFolderName(machineType),
+                RetroCorePaths.RomsSubfolder);
         }
 
         /// <summary>

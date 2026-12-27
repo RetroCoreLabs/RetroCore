@@ -4,12 +4,28 @@ The Commodore 64 — MOS6502 @ ~1 MHz, 64 KB RAM, the iconic VIC-II / SID / dual
 hardware, and the PLA + 6510-port memory-banking scheme — built on the canonical
 `SystemBus` + `MachineBuilder`.
 
-Memory banking is the heart of the C64: the 6510 CPU I/O port ($00/$01) drives
-LORAM / HIRAM / CHAREN, which (with the cartridge GAME / EXROM lines) the
-`C64Pla` decodes into what is visible in each region (RAM / BASIC / KERNAL /
-CHARGEN / I/O / cartridge). `C64IoBlock` resolves the three-way overlap at
-`$D000-$DFFF` (I/O chips vs character ROM vs RAM); `C64Machine` toggles the
-BASIC / KERNAL overlays and the I/O-block mode whenever the 6510 port changes.
+## Where to read what
+
+Start with `C64Board`: its constructor lists the chips and gives the memory map, the clocks and the
+interrupt lines in one chain, and the methods below it are the wires between the pins.
+
+| File in `src/` | What is in it |
+|---|---|
+| `C64Board.cs` | The chips and how they are connected |
+| `C64MemoryMap.cs` | What the processor and the VIC-II see at each address, and the memory at power-on |
+| `C64IoBlock.cs` | `$D000-$DFFF`: the I/O chips, the character ROM or the RAM |
+| `C64UltimaxMemory.cs` | The addresses an Ultimax cartridge leaves empty |
+| `C64Cartridge.cs`, `C64CrtImage.cs` | The cartridge slot, and the `.crt` file |
+| `Cartridges/` | What each type of cartridge does: ROM banks, registers, RAM, flash chips |
+| `C64CartridgeRam.cs` | Shows a cartridge with RAM the accesses to `$8000-$BFFF` |
+| `C64ExpansionPort.cs` | RAM expansions: access to the memory, IRQ, the `$FF00` listener |
+| `C64KernalTraps.cs`, `C64ProgramLoader.cs`, `C64KernalZeroPage.cs` | The fast LOAD and SAVE, and loading a `.prg` file |
+| `C64Roms.cs` | Finding the ROMs and choosing the character ROM |
+| `C64Machine.cs` | The machine as the host sees it: running, reset, settings, screen, keyboard, sound, drives |
+
+The PLA decides what is visible from three pins of the 6510 port at `$00/$01` (LORAM, HIRAM, CHAREN)
+and two pins of the cartridge (GAME, EXROM). `C64MemoryMap.Apply` asks it again each time one of them
+changes.
 
 ## ROMs
 
@@ -68,6 +84,20 @@ The zimmers.net checksums were measured on the files from the C64 page above, 20
 licence is not known (Commodore's copyright). The open-roms licence is stated on the project page
 and was not checked here.
 
+## Video chip
+
+**video-chip** in the machine configuration window (Machine > Configure…) chooses between the two chips the
+PAL C64 was sold with. As an .ini line:
+
+    machine.start c64 --args "--video-chip=8565"
+
+| Value | Chip | What a program shows with it |
+|---|---|---|
+| `6569` | The first C64. The setting a new machine has | None of what is named below |
+| `8565` | The C64C | A light grey dot where a program writes a colour. A change of ECM or BMM in the middle of a line comes three or four dots later, a sprite's change of colour mode one dot earlier. A light pen reads one step further left |
+
+All other parts stay as they are: the SID is a 6581 and the CIAs are 6526 with both.
+
 ## Loading programs & disks
 
 ### Drag-and-drop a program (`.prg` / `.p00`)
@@ -101,6 +131,22 @@ From BASIC:
 > nothing. This is exactly what a real C64 does; use `LOAD"$",8` (no `,1`) to get a
 > LISTable directory.
 
+### Drives that run their own ROM
+
+The four drives above answer as a disk service: they have no processor. A program that sends its own
+code to the drive (GEOS, most fast loaders and copy protections) needs a drive that runs the real ROM.
+Attach one in the drive window, or from the command line, and then put the disk in:
+
+```
+machine.iec.attach 8 lle1541
+machine.mount drive "disk.d64" --unit 0
+```
+
+The kinds are `lle1541`, `lle1571`, `lle1581` and `cmdhd`. The ROM comes from `Drives/<model>/ROMs` in
+the data folder; without it the drive is not attached and the message names the folder. LOAD and SAVE
+to such a drive always go over the serial bus. The 1541, 1571 and 1581 are tested on the C64
+(`C64RealRomDriveTests`); the CMD HD is tested on the C128 only.
+
 ### Folder as a disk
 
 Point a drive at a host folder (the **Folder…** button, or mount a directory path)
@@ -127,9 +173,11 @@ slow bit-serial loop, while still running BASIC's normal post-load relink so
 LIST / RUN behave exactly as after a real load. Only a disk device (8–11) that has
 media mounted is intercepted — tape, an empty drive, and the verify path fall
 through to the real KERNAL (an absent drive then reports `DEVICE NOT PRESENT`,
-as on hardware). `SAVE` is not yet trapped (the HLE backends are read-only). The
-trap can be turned off with `C64Machine.KernalTrapEnabled = false`, after which
-loads use the real KERNAL serial routines.
+as on hardware). `SAVE` (`$FFD8`) is handled the same way. After a fast `LOAD` the
+status, the secondary address, the bus timer and the serial lines are as the real
+`LOAD` leaves them. The bit-level setting in the drive window
+(`C64Machine.KernalTrapEnabled = false`) turns the trap off; every file then goes
+over the serial bus with the KERNAL's own routines.
 
 ## Keyboard
 
@@ -193,6 +241,31 @@ Joysticks: control ports `control1` and `control2` through the shared controller
 
 `machine.screen.text` prints the text screen (the VIC-II screen memory read as characters, upper case or lower case set as the machine shows it).
 
+## Cartridges
+
+Put a `.crt` file in with the cartridge window. The machine starts again with it.
+
+| Type in the file | Cartridge | What works |
+|---|---|---|
+| 0 | Normal, 8 KB, 16 KB or Ultimax | all |
+| 1 | Action Replay 4 to 6 | ROM banks and RAM |
+| 5, 15, 17, 19 | Ocean, C64GS, Dinamic, Magic Desk | ROM banks |
+| 8 | Super Games | ROM banks and the lock |
+| 9 | Atomic Power, Nordic Power | ROM banks, RAM, and the RAM at `$A000` |
+| 32 | EasyFlash | ROM banks, RAM, and erasing and writing its two Am29F040 flash chips |
+| 36 | Retro Replay; with subtype 1 Nordic Replay | ROM banks, RAM, both registers |
+| 53 | Pagefox | both EPROMs and the RAM |
+
+Any other type shows its first bank only. The cartridge window says so.
+
+Not there: the freeze button of the Action Replay and its relatives, and the flash mode of the Retro
+Replay.
+
+What a program writes into an EasyFlash, a saved game for example, goes into a copy beside the file:
+`game.crt` gets `game.saved.crt`, a second after the last write. The next time `game.crt` is put in, the copy
+is used. `game.crt` itself never changes; delete the copy to begin again with it. The cartridge window shows
+whether the copy could be written.
+
 ## Memory below the ROMs and the I/O area
 
 - A write to a ROM address, or to `$D000-$DFFF` while the character ROM is shown, goes to the RAM below.
@@ -200,7 +273,9 @@ Joysticks: control ports `control1` and `control2` through the shared controller
 - `$00/$01` are the CPU port. The RAM there is seen by the VIC only, and a write to the port leaves the
   byte the VIC read in the same clock in it.
 - With an Ultimax cartridge only `$0000-$0FFF` is RAM for the CPU. The VIC still sees all RAM, has no
-  character ROM, and finds the upper 4 KB of ROMH at `$3000-$3FFF` of its bank.
+  character ROM, and finds the upper 4 KB of ROMH at `$3000-$3FFF` of its bank. With a Retro Replay that
+  is so for the screen codes and the first and third sprite bytes only: it pulls GAME low in the
+  processor's half of the clock.
 - At the first start the RAM holds `00 00 FF FF FF FF 00 00`, over and over, and the inverse in
   `$4000-$7FFF` and `$C000-$FFFF`, as read out of a real C64C. Other boards have other patterns. A reset keeps the RAM; a cold reset clears it to `00`.
 
@@ -216,17 +291,27 @@ with a reference picture. Each one has its own cycle limit.
 The programs are not in this repository. Two scripts in `src/eng/scripts/c64/` handle them:
 
     src/eng/scripts/c64/get-test-programs.sh              # fetch them, once
-    src/eng/scripts/c64/run-test-programs.sh              # run all of them (hours)
+    src/eng/scripts/c64/run-test-programs.sh failing      # run those that do not pass yet
+    src/eng/scripts/c64/run-test-programs.sh passing      # run those that pass (hours)
     src/eng/scripts/c64/run-test-programs.sh CIA/tod/     # run those whose name holds this text
     src/eng/scripts/c64/run-test-programs.sh VICII/ 12000000   # stop each one after 12 million clocks
 
 They are kept in `Machines/C64/test-programs` under the RetroCore data folder, or in the folder
 named by `C64_TEST_PROGRAMS`; the C64 ROMs are needed too. `JOBS` sets how many run at once. The run
-ends with the count for each group and the name of a table with every program. Without the programs
-the tests are skipped. The code is in `tests/TestPrograms/`.
+ends with the count for each group and the name of a table with every program. Without the
+programs these tests fail and name the script that fetches them. The code is in `tests/TestPrograms/`.
 
-A picture that differs is not always a fault: some show another chip version. Those are listed in
-`src/BUGS.md`.
+An ordinary test run starts none of them. They are in three sets, each a test category:
+
+| Set | Category | Programs |
+|---|---|---|
+| `passing` | `C64ProgramsPassing` | every program that is in neither list |
+| `failing` | `C64ProgramsFailing` | `tests/TestPrograms/failing-programs.tsv`, with the reason for each. A program that passes is reported, so its line can be taken out |
+| `wrong-pictures` | `C64ProgramsWrongPicture` | `tests/TestPrograms/wrong-pictures.tsv`: the reference picture is wrong in the dots named there, with the proof. All other dots are compared |
+
+`tests/TestPrograms/start-delays.tsv` holds the programs that must wait at the BASIC prompt before they are
+started, because their result depends on the moment, with the reason. `tests/TestPrograms/real-drives.tsv` holds the
+programs that need a drive that runs its own ROM, and which one.
 
 ## Test reports
 

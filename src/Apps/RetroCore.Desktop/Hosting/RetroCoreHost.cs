@@ -613,6 +613,24 @@ namespace RetroCore.Desktop.Hosting
         }
 
         /// <summary>
+        /// Runs a command and gives back what it printed, for a window whose buttons are commands and
+        /// which shows the answer itself.
+        /// </summary>
+        /// <param name="commandLine">
+        /// The command line.
+        /// </param>
+        /// <param name="answer">
+        /// What the command printed, or why it failed.
+        /// </param>
+        /// <returns>
+        /// False when it failed or printed an error.
+        /// </returns>
+        public bool TryRunCommand(string commandLine, out string answer)
+        {
+            return new DispatcherHostCommandRunner(_boot.Dispatcher, _boot.Context).TryRun(commandLine, out answer);
+        }
+
+        /// <summary>
         /// Runs a CLI command line through the same dispatcher the menus and console use.
         /// </summary>
         /// <param name="commandLine">

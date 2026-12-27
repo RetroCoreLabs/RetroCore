@@ -43,7 +43,7 @@ namespace RetroCore.Abstractions.Input
         /// How the renderer should draw the key.
         /// </param>
         /// <param name="colorKey">
-        /// An optional theme colour token.
+        /// An optional theme colour token, or the key's own colour as #RRGGBB.
         /// </param>
         /// <param name="latchModifier">
         /// The modifier this key latches, or <see cref="KeyModifier.None"/> for a normal key.
@@ -131,8 +131,12 @@ namespace RetroCore.Abstractions.Input
         /// <value>The render mode.</value>
         public KeyRenderMode RenderMode { get; }
 
-        /// <summary>Gets the optional theme colour token.</summary>
-        /// <value>A theme token, or <c>null</c>.</value>
+        /// <summary>
+        /// Gets the optional colour of the key.
+        /// </summary>
+        /// <value>
+        /// A theme token, a colour as #RRGGBB, or <c>null</c>.
+        /// </value>
         public string? ColorKey { get; }
 
         /// <summary>Gets the modifier this key latches, or <see cref="KeyModifier.None"/>.</summary>

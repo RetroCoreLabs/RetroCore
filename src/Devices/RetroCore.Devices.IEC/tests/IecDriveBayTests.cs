@@ -90,6 +90,60 @@ namespace RetroCore.Devices.IEC.Tests
         }
 
         [Test]
+        public void DrivesAtStart_One_OnlyDevice8HoldsADrive_AndTheOthersCanBeAttached()
+        {
+            IECBus bus = new IECBus();
+            IecDriveBay bay = new IecDriveBay(bus, FirstDevice, DriveCount, SlotId, "Drives",
+                Extensions, WithoutLle, NoChange, NoPrinterChange, null, drivesAtStart: 1);
+
+            // The bay still has four units, but only device 8 is in the device map.
+            Assert.That(bay.DriveCount, Is.EqualTo(4));
+            IReadOnlyList<IecDeviceSlotInfo> devices = bay.IecDevices;
+            Assert.That(devices, Has.Count.EqualTo(1));
+            Assert.That(devices[0].DeviceNumber, Is.EqualTo(8));
+            Assert.That(devices[0].KindId, Is.EqualTo(IecDeviceFactory.Kind1541));
+
+            // An empty unit takes no disk and there is nothing to detach.
+            string dir = MakeFolderWithFile("A.PRG", new byte[] { 1, 8, 0 });
+            try
+            {
+                Assert.That(bay.MountDrive(1, dir), Is.False, "nothing mounts on the empty device 9");
+                Assert.That(bay.DetachIecDevice(9), Is.False, "device 9 holds nothing to detach");
+
+                // The user adds a drive on 9: it is in the map and takes a disk.
+                Assert.That(bay.AttachIecDevice(9, IecDeviceFactory.Kind1541), Is.True);
+                Assert.That(bay.IecDevices, Has.Count.EqualTo(2));
+                Assert.That(bay.MountDrive(1, dir), Is.True, "the attached drive on 9 takes a disk");
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+
+        [Test]
+        public void DrivesAtStart_MoreThanTheUnits_IsRefused()
+        {
+            IECBus bus = new IECBus();
+
+            Assert.Throws<ArgumentOutOfRangeException>(Make);
+
+            void Make()
+            {
+                IecDriveBay unused = new IecDriveBay(bus, FirstDevice, DriveCount, SlotId, "Drives",
+                    Extensions, WithoutLle, NoChange, NoPrinterChange, null, drivesAtStart: 5);
+            }
+        }
+
+        private static void NoChange()
+        {
+        }
+
+        private static void NoPrinterChange()
+        {
+        }
+
+        [Test]
         public void OutOfRangeUnit_IsRejected()
         {
             IecDriveBay bay = NewBay(out IECBus _);
@@ -325,6 +379,119 @@ namespace RetroCore.Devices.IEC.Tests
             Assert.That(bay.DetachIecDevice(9), Is.True);
             Assert.That(log, Does.Contain("detach:9:1"));
             Assert.That(unit1Special, Is.False);
+        }
+
+        /// <summary>
+        /// What the mount info says about a built-in drive's disk is what a SAVE does: a disk
+        /// mounted writable is written (the file on the host changes), a disk mounted
+        /// read-only is not (SAVE is refused, the status line is 26, the file stays as it was).
+        /// Before 2026-12-27 the mount info said read-only for every built-in drive while SAVE
+        /// wrote the file, and a read-only mount was written too.
+        /// </summary>
+        /// <param name="fromStream">Mount the image from bytes (no file behind it) in place of the file.</param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void BuiltInDrive_MountInfoSaysWhatASaveDoes(bool fromStream)
+        {
+            byte[] program = new byte[] { 0x01, 0x08, 0x11, 0x22, 0x33 };
+            byte[] blank = BlankCbmDisk.Build35();
+            string folder = MakeFolderWithFile("DISK.D64", blank);
+            string path = Path.Combine(folder, "DISK.D64");
+            try
+            {
+                IecDriveBay bay = NewBay(out IECBus _);
+                IStorageMountable storage = bay;
+                IECDiskDrive drive = bay.GetDrive(0)!;
+
+                // Read-only first: nothing may be written.
+                Assert.That(MountBuiltIn(storage, fromStream, path, blank, readOnly: true), Is.True);
+                Assert.That(bay.GetMountInfo(SlotId, 0)!.Value.IsReadOnly, Is.True, "mounted read-only");
+                Assert.That(bay.IsWriteProtected(0), Is.True, "mounted read-only");
+                Assert.That(drive.SaveFile("ONE", program), Is.False, "SAVE to a read-only disk is refused");
+                Assert.That(drive.Open(1, "TWO"), Is.False, "an open for writing is refused");
+                Assert.That(drive.Status, Does.StartWith("26,"), "the status line of a write protected disk");
+                Assert.That(drive.GetFile("ONE"), Is.Null, "nothing was written to the disk");
+                Assert.That(File.ReadAllBytes(path), Is.EqualTo(blank), "the file on the host is as it was");
+
+                // Writable: the mount info says so, and SAVE writes.
+                Assert.That(MountBuiltIn(storage, fromStream, path, blank, readOnly: false), Is.True);
+                Assert.That(bay.GetMountInfo(SlotId, 0)!.Value.IsReadOnly, Is.False, "mounted writable");
+                Assert.That(bay.IsWriteProtected(0), Is.False, "mounted writable");
+                Assert.That(drive.SaveFile("ONE", program), Is.True, "SAVE to a writable disk");
+                Assert.That(drive.GetFile("ONE"), Is.EqualTo(program), "the file is on the disk");
+                if (!fromStream)
+                {
+                    Assert.That(new CbmDiskImage(File.ReadAllBytes(path)).ReadFile("ONE"), Is.EqualTo(program),
+                        "the file on the host holds the saved program");
+                }
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        // Mounts a disk into unit 0 from its file, or from its bytes with no file behind them.
+        private static bool MountBuiltIn(IStorageMountable storage, bool fromStream, string path, byte[] bytes, bool readOnly)
+        {
+            if (!fromStream)
+            {
+                return storage.MountFile(SlotId, 0, path, readOnly);
+            }
+            using MemoryStream stream = new MemoryStream(bytes);
+            return storage.Mount(SlotId, 0, stream, "DISK.D64", readOnly);
+        }
+
+        /// <summary>
+        /// The read-only flag of a mount reaches a special (real-ROM) unit: its mount hook finds
+        /// it in <see cref="IecDriveBay.IsWriteProtected"/>, and the mount info says read-only.
+        /// A stream mount has no file to write to and is always write protected. A built-in
+        /// drive writes its disk on SAVE, so a folder mounted writable is not read-only there
+        /// (<see cref="BuiltInDrive_MountInfoSaysWhatASaveDoes"/> has the rest).
+        /// </summary>
+        [Test]
+        public void ReadOnlyFlag_ReachesASpecialUnit_AndAStreamMountIsWriteProtected()
+        {
+            IecDriveBay? bayInHook = null;
+            List<bool> seenByHook = new List<bool>();
+            IecDriveBay.SpecialHooks hooks = new IecDriveBay.SpecialHooks
+            {
+                IsSpecialUnit = unit => unit == 1,
+                MountSpecialUnit = (unit, path) => { seenByHook.Add(bayInHook!.IsWriteProtected(unit)); return true; },
+                MountSpecialStream = (unit, bytes, name) => { seenByHook.Add(bayInHook!.IsWriteProtected(unit)); return true; },
+                UnmountSpecialUnit = unit => true,
+            };
+            IECBus bus = new IECBus();
+            IecDriveBay bay = new IecDriveBay(bus, FirstDevice, DriveCount, SlotId, "Drives",
+                Extensions, () => IecDeviceFactory.Catalogue, () => { }, () => { }, hooks);
+            bayInHook = bay;
+            IStorageMountable storage = bay;
+
+            string folder = MakeFolderWithFile("Y.PRG", new byte[] { 0x01, 0x08 });
+            try
+            {
+                Assert.That(storage.MountFile(SlotId, 1, folder, readOnly: false), Is.True);
+                Assert.That(seenByHook[0], Is.False, "writable mount: the hook sees no write protection");
+                Assert.That(bay.GetMountInfo(SlotId, 1)!.Value.IsReadOnly, Is.False);
+
+                Assert.That(storage.MountFile(SlotId, 1, folder, readOnly: true), Is.True);
+                Assert.That(seenByHook[1], Is.True, "read-only mount: write protected");
+                Assert.That(bay.GetMountInfo(SlotId, 1)!.Value.IsReadOnly, Is.True);
+
+                using MemoryStream ms = new MemoryStream(new byte[174848]);
+                Assert.That(storage.Mount(SlotId, 1, ms, "Z.D64", readOnly: false), Is.True);
+                Assert.That(seenByHook[2], Is.True, "no file behind a stream: write protected");
+                Assert.That(bay.GetMountInfo(SlotId, 1)!.Value.IsReadOnly, Is.True);
+
+                // A built-in drive: SAVE writes into the folder, so it is not read-only.
+                Assert.That(storage.MountFile(SlotId, 0, folder, readOnly: false), Is.True);
+                Assert.That(bay.IsWriteProtected(0), Is.False);
+                Assert.That(bay.GetMountInfo(SlotId, 0)!.Value.IsReadOnly, Is.False);
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
         }
 
         // ── Persistence round-trip ──

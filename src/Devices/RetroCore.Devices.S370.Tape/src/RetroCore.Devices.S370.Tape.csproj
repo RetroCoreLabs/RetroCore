@@ -13,7 +13,7 @@
     <!-- bzip2-compressed HET blocks are decoded by RetroIO's shared decoder, from the local feed
          (see nuget.config). The version is set here and not in the shared
          Directory.Packages.props, which this package does not own. -->
-    <PackageReference Include="RetroIO.Storage.Compression" VersionOverride="0.1.0-alpha.9" />
+    <PackageReference Include="RetroIO.Storage.Compression" VersionOverride="0.1.0-alpha.11" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />

@@ -137,7 +137,7 @@ namespace RetroCore.Desktop.Tests
                 "Attaching through the shared session did not load the ROM, so every host except "
                 + "the SDL demo still gets a machine running garbage off a zeroed bus. (If the ROM "
                 + "is simply absent from this box, the failure is environmental — check "
-                + MacRomRoot() + "\\Roms.)");
+                + MacRomRoot() + "\\ROMs.)");
         }
 
         [Test]
@@ -175,7 +175,7 @@ namespace RetroCore.Desktop.Tests
             MacIIciMachine machine = new MacIIciMachine();
             if (!machine.TryLoadRomFromDirectory(root))
             {
-                Assert.Fail("No Mac IIci ROM found under " + root + "\\Roms. This test needs the "
+                Assert.Fail("No Mac IIci ROM found under " + root + "\\ROMs. This test needs the "
                     + "same ROM the SDL demo loads; it is not asserting anything without it.");
             }
 

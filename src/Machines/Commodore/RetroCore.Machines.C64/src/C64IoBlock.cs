@@ -6,6 +6,7 @@
 //
 
 using RetroCore.Abstractions.Chips;
+using RetroCore.Machines.Base.Expansion;
 
 namespace RetroCore.Machines.C64
 {
@@ -60,25 +61,24 @@ namespace RetroCore.Machines.C64
         private ushort _memoryType;
 
         /// <summary>
-        /// Handles a write into the cartridge expansion I/O area ($DE00-$DFFF), e.g. a
-        /// bank-switch register on an Ocean / MagicDesk cartridge.
+        /// The expansion port's I/O area <c>$DE00-$DFFF</c> and the device plugged in. The same
+        /// class serves the C128 (shared code in <see cref="CommodoreExpansionIo"/>).
         /// </summary>
-        /// <param name="address">The full CPU address written ($DE00-$DFFF).</param>
-        /// <param name="value">The byte written.</param>
-        public delegate void ExpansionWrite(uint address, byte value);
-
-        /// <summary>
-        /// Reads a byte from the cartridge expansion I/O area ($DE00-$DFFF).
-        /// </summary>
-        /// <param name="address">The full CPU address read ($DE00-$DFFF).</param>
-        /// <returns>The byte the fitted cartridge returns (0xFF = open bus / no cartridge).</returns>
-        public delegate byte ExpansionRead(uint address);
+        public CommodoreExpansionIo Expansion { get; } = new CommodoreExpansionIo();
 
         /// <summary>Cartridge handler for writes to $DE00-$DFFF, or <c>null</c> when no cartridge is fitted.</summary>
-        public ExpansionWrite? OnExpansionWrite { get; set; }
+        public CommodoreExpansionWrite? OnExpansionWrite
+        {
+            get => Expansion.OnExpansionWrite;
+            set => Expansion.OnExpansionWrite = value;
+        }
 
         /// <summary>Cartridge handler for reads from $DE00-$DFFF, or <c>null</c> (open bus) when none.</summary>
-        public ExpansionRead? OnExpansionRead { get; set; }
+        public CommodoreExpansionRead? OnExpansionRead
+        {
+            get => Expansion.OnExpansionRead;
+            set => Expansion.OnExpansionRead = value;
+        }
 
         /// <summary>
         /// Gives the byte that is on the data bus when nothing answers a read: the one the VIC-II
@@ -228,10 +228,13 @@ namespace RetroCore.Machines.C64
                 return _cia2.ReadByte(address);
             }
             // $DE00-$DFFF expansion I/O — a fitted cartridge answers, else open bus.
-            return OnExpansionRead != null ? OnExpansionRead(address) : ReadOpenBus();
+            // With no hook set nothing drives the bus: the byte the VIC-II read stays on it.
+            return Expansion.OnExpansionRead != null ? Expansion.Read(address) : ReadOpenBus();
         }
 
-        private byte ReadOpenBus()
+        /// <summary>Gives the byte left on the data bus where nothing answers a read.</summary>
+        /// <returns>The byte.</returns>
+        internal byte ReadOpenBus()
         {
             return OpenBus != null ? OpenBus() : (byte)0xFF;
         }
@@ -261,7 +264,7 @@ namespace RetroCore.Machines.C64
             else
             {
                 // $DE00-$DFFF expansion I/O — a fitted cartridge (e.g. its bank register) handles it.
-                OnExpansionWrite?.Invoke(address, value);
+                Expansion.Write(address, value);
             }
         }
     }

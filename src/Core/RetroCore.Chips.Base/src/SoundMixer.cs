@@ -20,8 +20,8 @@ namespace RetroCore.Chips.Base
     /// statistics for UI panels.
     ///
     /// <para><b>Push-per-chip architecture.</b> Each registered chip pushes
-    /// mono samples via <see cref="PushSample"/> during its clock tick; the
-    /// mixer queues them in a per-chip ring buffer and mixes to stereo at
+    /// mono samples via <see cref="PushSample(ISoundChip, float)"/>, or a left and a right
+    /// one, during its clock tick; the mixer queues them in a per-chip ring buffer and mixes to stereo at
     /// <see cref="Render"/> time. A background statistics thread (10 Hz) rolls
     /// up counters into an <see cref="AudioSnapshot"/> for cross-thread UI
     /// consumption.</para>
@@ -41,6 +41,19 @@ namespace RetroCore.Chips.Base
 
         private readonly List<ISoundChip> _chips = new List<ISoundChip>();
         private readonly Dictionary<ISoundChip, AudioRingBuffer> _ringBuffers = new Dictionary<ISoundChip, AudioRingBuffer>();
+
+        // The right side of the chips that have two; _ringBuffers then holds the left. The right one is
+        // written last and read last, so a frame that is in it is in both.
+        private readonly Dictionary<ISoundChip, AudioRingBuffer> _rightRingBuffers = new Dictionary<ISoundChip, AudioRingBuffer>();
+
+        // One for each chip: makes its samples fit the device when the machine does not run at 1.0.
+        private readonly Dictionary<ISoundChip, SoundSpeedConverter> _converters = new Dictionary<ISoundChip, SoundSpeedConverter>();
+
+        // One for each chip: no click where its samples run out.
+        private readonly Dictionary<ISoundChip, SoundGapFade> _fades = new Dictionary<ISoundChip, SoundGapFade>();
+
+        // Set by the host's thread, read by the machine's (see SetRunSpeed).
+        private double _runSpeed = 1.0;
         private readonly int _sampleRate;
         private readonly int _bufferSize;
         private readonly int _ringBufferCapacity;
@@ -104,6 +117,9 @@ namespace RetroCore.Chips.Base
             chip.RegisterWithSoundMixer(this);
             _chips.Add(chip);
             _ringBuffers[chip] = new AudioRingBuffer(_ringBufferCapacity);
+            if (chip.SoundState.Stereo) _rightRingBuffers[chip] = new AudioRingBuffer(_ringBufferCapacity);
+            _fades[chip] = new SoundGapFade();
+            _converters[chip] = new SoundSpeedConverter((left, right) => Queue(chip, left, right));
 
             lock (_visualizationLock)
             {
@@ -120,6 +136,9 @@ namespace RetroCore.Chips.Base
             if (removed)
             {
                 _ringBuffers.Remove(chip);
+                _rightRingBuffers.Remove(chip);
+                _converters.Remove(chip);
+                _fades.Remove(chip);
                 lock (_visualizationLock) { _visualizationBuffers.Remove(chip); }
                 Logger.Log($"[SOUND MIXER] Removed {chip.GetType().Name} (remaining: {_chips.Count} chips)", Logger.LogLevel.Device);
             }
@@ -129,6 +148,68 @@ namespace RetroCore.Chips.Base
         /// <inheritdoc/>
         public void PushSample(ISoundChip chip, float sample)
         {
+            if (chip.SoundState.Stereo)
+            {
+                PushSample(chip, sample, sample);
+                return;
+            }
+            IStereoFilter? filter = chip.SoundState.OutputFilter;
+            if (filter != null)
+            {
+                float unused = sample;
+                filter.Process(ref sample, ref unused);
+            }
+            FitToSpeed(chip, sample, sample);
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The change is made here, where the chips hand their samples in, and not in the chips: some
+        /// make their samples from a timer of their machine and cannot change their rate, and a chip
+        /// that sleeps may only be touched by the machine's own thread. The samples in the buffer are
+        /// always the device's, so <see cref="BufferedSamples"/> means the same at every speed.
+        /// </remarks>
+        public void SetRunSpeed(double speed)
+        {
+            if (speed > 0.0) Volatile.Write(ref _runSpeed, speed);
+        }
+
+        /// <summary>
+        /// Queues a chip's sample, or at another speed than 1.0 the samples made from it.
+        /// </summary>
+        /// <param name="chip">The chip.</param>
+        /// <param name="left">The left side.</param>
+        /// <param name="right">The right side; the same as the left for a chip with one side.</param>
+        private void FitToSpeed(ISoundChip chip, float left, float right)
+        {
+            if (!_converters.TryGetValue(chip, out SoundSpeedConverter? converter)) return;
+
+            double speed = Volatile.Read(ref _runSpeed);
+            if (speed == 1.0)
+            {
+                converter.Skip(left, right);
+                Queue(chip, left, right);
+                return;
+            }
+
+            converter.Take(left, right, speed);
+        }
+
+        /// <summary>
+        /// Puts one sample for the sound device in the chip's buffer and counts it.
+        /// </summary>
+        /// <param name="chip">The chip.</param>
+        /// <param name="left">The left side, or the only one.</param>
+        /// <param name="right">The right side; not used for a chip with one side.</param>
+        private void Queue(ISoundChip chip, float left, float right)
+        {
+            if (_rightRingBuffers.TryGetValue(chip, out AudioRingBuffer? rightBuffer))
+            {
+                QueueStereo(chip, rightBuffer, left, right);
+                return;
+            }
+
+            float sample = left;
             if (_ringBuffers.TryGetValue(chip, out AudioRingBuffer? buffer))
             {
                 if (!buffer.Write(sample))
@@ -149,6 +230,46 @@ namespace RetroCore.Chips.Base
             }
         }
 
+        /// <inheritdoc/>
+        public void PushSample(ISoundChip chip, float left, float right)
+        {
+            if (!_rightRingBuffers.ContainsKey(chip))
+            {
+                // A chip that did not say it has two sides.
+                if (!chip.SoundState.Stereo) PushSample(chip, (left + right) * 0.5f);
+                return;
+            }
+
+            chip.SoundState.OutputFilter?.Process(ref left, ref right);
+            FitToSpeed(chip, left, right);
+        }
+
+        /// <summary>
+        /// Puts one sample of a chip with two sides in its two buffers and counts it.
+        /// </summary>
+        /// <param name="chip">The chip.</param>
+        /// <param name="rightBuffer">The chip's buffer for the right side.</param>
+        /// <param name="left">The left side.</param>
+        /// <param name="right">The right side.</param>
+        private void QueueStereo(ISoundChip chip, AudioRingBuffer rightBuffer, float left, float right)
+        {
+            if (rightBuffer.IsFull)
+            {
+                Interlocked.Increment(ref _overrunCount);
+                return;
+            }
+            _ringBuffers[chip].Write(left);
+            rightBuffer.Write(right);
+
+            // One frame counts as one sample: the host paces the machine on the number of frames.
+            Interlocked.Increment(ref _samplesGenerated);
+            float peak = Math.Max(Math.Abs(left), Math.Abs(right));
+            if (peak > _peakLevel) _peakLevel = peak;
+            if (peak > 1.0f) Interlocked.Increment(ref _clippedSamples);
+            _rmsAccumulator += ((left * left) + (right * right)) * 0.5;
+            Interlocked.Increment(ref _rmsSampleCount);
+        }
+
         /// <summary>Render mixed stereo audio from every registered chip. <paramref name="outputBuffer"/> is interleaved L,R,L,R…; <paramref name="frameCount"/> is the number of stereo frames produced starting at <paramref name="offset"/>.</summary>
         public void Render(float[] outputBuffer, int offset, int frameCount)
         {
@@ -159,7 +280,7 @@ namespace RetroCore.Chips.Base
             // vs a 128-frame mixer). Filling only _bufferSize and returning left the tail of
             // the caller's buffer STALE/uninitialised — the host then played that garbage as
             // audible WHITE NOISE around the real samples. Fill every frame the caller asked
-            // for (an empty ring reads 0 = silence for the tail, never garbage).
+            // for (an empty ring fades to 0 = silence for the tail, never garbage).
             int maxFrames = (outputBuffer.Length - offset) / 2;
             if (frameCount > maxFrames) frameCount = maxFrames;
             if (frameCount < 0) frameCount = 0;
@@ -177,6 +298,10 @@ namespace RetroCore.Chips.Base
                 if (!chip.SoundState.Enabled || chip.SoundState.Muted || chip.SoundState.Volume <= 0.0f) continue;
                 if (!_ringBuffers.TryGetValue(chip, out AudioRingBuffer? ringBuffer)) continue;
 
+                if (!_fades.TryGetValue(chip, out SoundGapFade? fade)) continue;
+
+                _rightRingBuffers.TryGetValue(chip, out AudioRingBuffer? rightRing);
+
                 // Pan coefficients — -1.0 hard left, 0 centre, +1.0 hard right.
                 float panLeft = 1.0f;
                 float panRight = 1.0f;
@@ -190,8 +315,9 @@ namespace RetroCore.Chips.Base
                     // queued sample as an underrun whenever it was 0.0, so BufferedSamples (generated
                     // minus consumed) crept upward and the engine, which paces on it, misjudged the
                     // backlog. Only this thread reads the ring, so it cannot empty in between.
-                    bool hadSample = !ringBuffer.IsEmpty;
-                    float monoSample = ringBuffer.ReadSingle();
+                    bool hadSample = rightRing == null ? !ringBuffer.IsEmpty : !rightRing.IsEmpty;
+                    float chipLeft = rightRing == null || hadSample ? ringBuffer.ReadSingle() : 0.0f;
+                    float chipRight = rightRing == null ? chipLeft : rightRing.ReadSingle();
 
                     if (hadSample)
                     {
@@ -202,8 +328,9 @@ namespace RetroCore.Chips.Base
                         Interlocked.Increment(ref _underrunCount);
                     }
 
-                    float leftSample = monoSample * chip.SoundState.Volume * panLeft;
-                    float rightSample = monoSample * chip.SoundState.Volume * panRight;
+                    fade.Process(hadSample, ref chipLeft, ref chipRight);
+                    float leftSample = chipLeft * chip.SoundState.Volume * panLeft;
+                    float rightSample = chipRight * chip.SoundState.Volume * panRight;
 
                     int bufIdx = offset + (frame * 2);
                     outputBuffer[bufIdx] += leftSample;
@@ -270,6 +397,7 @@ namespace RetroCore.Chips.Base
             }
 
             int copied = ring.PeekRecent(destination, 0, destination.Length);
+            if (_rightRingBuffers.TryGetValue(chip, out AudioRingBuffer? right)) right.AverageRecent(destination, copied);
             if (copied < destination.Length) Array.Clear(destination, copied, destination.Length - copied);
             return copied;
         }
@@ -554,7 +682,8 @@ namespace RetroCore.Chips.Base
                 int toRead = Math.Min(WaveformSampleCount, available);
                 if (toRead == 0) continue;
 
-                ringBuffer.PeekRecent(_tempVisualizationBuffer, 0, toRead);
+                toRead = ringBuffer.PeekRecent(_tempVisualizationBuffer, 0, toRead);
+                if (_rightRingBuffers.TryGetValue(chip, out AudioRingBuffer? rightRing)) rightRing.AverageRecent(_tempVisualizationBuffer, toRead);
 
                 lock (_visualizationLock)
                 {
@@ -582,6 +711,9 @@ namespace RetroCore.Chips.Base
             }
             _chips.Clear();
             _ringBuffers.Clear();
+            _rightRingBuffers.Clear();
+            _converters.Clear();
+            _fades.Clear();
             _disposed = true;
             Logger.Log("[SOUND MIXER] Disposed", Logger.LogLevel.Device);
         }

@@ -462,7 +462,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             string tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
                 "MacIIciMachineTests_" + System.Guid.NewGuid().ToString("N"));
-            string romsDir = System.IO.Path.Combine(tmp, "Roms");
+            string romsDir = System.IO.Path.Combine(tmp, "ROMs");
             System.IO.Directory.CreateDirectory(romsDir);
             try
             {
@@ -503,12 +503,12 @@ namespace RetroCore.Machines.MacIIci.Tests
         // TODO alongside the Sun-3 disk path.
 
         /// <summary>Real-ROM PROM directory. Same path the exploration fixture uses.</summary>
-        private const string RomRoot = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Macintosh";
+        private static readonly string RomRoot = RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome(typeof(MacIIciMachine));
 
-        /// <summary><see langword="true"/> when <c>&lt;RomRoot&gt;/Roms/</c> exists; tests <see cref="Assert.Ignore(string)"/> when not.</summary>
+        /// <summary><see langword="true"/> when <c>&lt;RomRoot&gt;/ROMs/</c> exists; tests <see cref="Assert.Ignore(string)"/> when not.</summary>
         private static bool RomAvailable()
         {
-            try { return System.IO.Directory.Exists(System.IO.Path.Combine(RomRoot, "Roms")); }
+            try { return System.IO.Directory.Exists(System.IO.Path.Combine(RomRoot, "ROMs")); }
             catch { return false; }
         }
 
@@ -516,7 +516,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Boot_ReachesPhase1Through2_5_Landmarks_FastRegressionGate()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms. Skipped on hosts without the IIci PROM.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs. Skipped on hosts without the IIci PROM.");
 
             // The four landmarks the exploration suite asserts hard. PCs
             // are taken straight from MacIIciBootExplorationTests's

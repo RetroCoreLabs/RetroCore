@@ -10,27 +10,47 @@ using System;
 namespace RetroCore.Devices.IEC.Lle
 {
     /// <summary>
-    /// A whole GCR disk: the set of <see cref="GcrTrack"/>s built from a <c>.d64</c> image, plus
-    /// the read-head's current track position. This is the media the LLE 1571 drive's read head
-    /// rotates over. Only the 1541-format side (tracks 1..35, single density-zone map) is built —
-    /// that is the side the genuine 1571 ROM reads as a 1541, and the side the C128 GCR boot uses;
-    /// the MFM side (CP/M) is the WD1770's job in a later phase.
+    /// A whole GCR disk: the <see cref="GcrTrack"/>s of both sides, built from a <c>.d64</c> or
+    /// <c>.d71</c> image, plus where the head is (track and side). This is the media the real-ROM
+    /// 1541 and 1571 drives read and write.
     /// </summary>
     /// <remarks>
-    /// <para><b>Per-sector framing</b> matches VICE <c>gcr.c:gcr_convert_sector_to_GCR()</c>:
+    /// <para><b>Per-sector framing</b> is what the drive ROM's format routine writes (1541-II
+    /// ROM 251968-03, <c>$FC3F-$FD0C</c>):
     /// SYNC(5×$FF) + header(10 GCR) + header-gap + SYNC(5×$FF) + data(325 GCR) + tail-gap.
     /// The header GCR encodes <c>{$08, hdr-checksum, sector, track}</c> then
     /// <c>{id2, id1, $0F, $0F}</c>; the data GCR encodes <c>{$07, data[0..255], data-checksum,
     /// $00, $00}</c> as 65 four-byte groups.</para>
     ///
-    /// <para>Track 1 is index 0 in <see cref="_tracks"/>; the head's current track is 1-based to
-    /// match the drive's physical track numbering.</para>
+    /// <para><b>Track length.</b> Every track holds exactly one turn of the disk at the bit rate
+    /// of its speed zone (<see cref="GcrSpeedZone"/>): 7692, 7142, 6666 or 6250 bytes. What the
+    /// sectors do not use is gap between them. The length matters for writing: the drive ROM's
+    /// format routine times one turn to work out how much gap to leave.</para>
+    ///
+    /// <para><b>Two sides.</b> A 1571 disk has a second side with its own 35 tracks; its sector
+    /// headers carry track numbers 36-70 (seen in the GEOS 1571 driver, <c>drv/drv1571.s</c>
+    /// <c>Drv_NewDisk_3</c>: a header track of 36 or more has 35 taken off to get the head
+    /// position). Both heads sit on one arm, so there is ONE head position for both sides;
+    /// <see cref="SelectSide"/> only chooses which surface is read and written. A single-sided
+    /// image gets a second side with no sync marks and no data (all bits 0), made when it is
+    /// first selected. All-zero is our choice for "never formatted": a real blank surface gives
+    /// noise, which is not modelled.</para>
+    ///
+    /// <para>Track 1 is index 0; the head's current track is 1-based to match the drive's
+    /// physical track numbering.</para>
     /// </remarks>
     public sealed class GcrDisk
     {
-        // GCR tracks, index = (track - 1). Single-sided 1541 layout (tracks 1..MaxTracks).
-        private readonly GcrTrack[] _tracks;
+        /// <summary>Tracks on one side of a 1571 double-sided disk; the second side's headers start at this + 1.</summary>
+        public const int TracksPerSideOfDoubleSidedDisk = 35;
+
+        // GCR tracks per side, index = (physical track - 1). Side 1 is null until it is needed.
+        private readonly GcrTrack[] _side0;
+        private GcrTrack[]? _side1;
         private readonly int _trackCount;
+
+        // The side the head reads and writes (0 or 1).
+        private int _side;
 
         // The head's current 1-based track (1..MaxTracks). The stepper moves this.
         private int _currentTrack;
@@ -41,47 +61,109 @@ namespace RetroCore.Devices.IEC.Lle
         // half-steps here and derive _currentTrack from it; data lives only on the full (even) tracks.
         private int _headHalfTrack;
 
-        /// <summary>Construct a GCR disk from its already-built per-track streams (track 1 = index 0).</summary>
+        /// <summary>Construct a single-sided GCR disk from its already-built per-track streams (track 1 = index 0).</summary>
         /// <param name="tracks">The GCR tracks in physical order.</param>
         /// <exception cref="ArgumentNullException"><paramref name="tracks"/> is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="tracks"/> is empty.</exception>
         public GcrDisk(GcrTrack[] tracks)
+            : this(tracks, null)
         {
-            _tracks = tracks ?? throw new ArgumentNullException(nameof(tracks));
-            if (_tracks.Length == 0)
+        }
+
+        /// <summary>Construct a GCR disk from the tracks of its first side and, for a double-sided disk, its second side.</summary>
+        /// <param name="side0Tracks">The tracks of side 0 in physical order (track 1 = index 0).</param>
+        /// <param name="side1Tracks">The tracks of side 1 in the same order, or <c>null</c> for a single-sided disk.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="side0Tracks"/> is null.</exception>
+        /// <exception cref="ArgumentException">A side is empty, or the two sides differ in track count.</exception>
+        public GcrDisk(GcrTrack[] side0Tracks, GcrTrack[]? side1Tracks)
+        {
+            _side0 = side0Tracks ?? throw new ArgumentNullException(nameof(side0Tracks));
+            if (_side0.Length == 0)
             {
-                throw new ArgumentException("a GCR disk must have at least one track", nameof(tracks));
+                throw new ArgumentException("a GCR disk must have at least one track", nameof(side0Tracks));
             }
-            _trackCount = _tracks.Length;
+            if (side1Tracks != null && side1Tracks.Length != _side0.Length)
+            {
+                throw new ArgumentException("both sides must have the same number of tracks", nameof(side1Tracks));
+            }
+            _side1 = side1Tracks;
+            IsDoubleSided = side1Tracks != null;
+            _trackCount = _side0.Length;
             _currentTrack = 1;
             _headHalfTrack = 0;   // track 1
         }
 
-        /// <summary>Number of GCR tracks built (typically 35 or 40 for a 1541-format disk).</summary>
+        /// <summary>Number of GCR tracks on one side (typically 35, or 40 for an extended 1541 disk).</summary>
         public int TrackCount => _trackCount;
 
-        /// <summary>The head's current 1-based track number.</summary>
+        /// <summary>True when the disk was built with a real second side (a <c>.d71</c>).</summary>
+        public bool IsDoubleSided { get; }
+
+        /// <summary>
+        /// True when side 1 has tracks in memory: built from a <c>.d71</c>, or made empty because
+        /// the drive selected it.
+        /// </summary>
+        public bool HasSecondSide => _side1 != null;
+
+        /// <summary>The side the head reads and writes: 0, or 1 for the second side of a 1571 disk.</summary>
+        public int Side => _side;
+
+        /// <summary>The head's current 1-based track number (the same for both sides).</summary>
         public int CurrentTrack => _currentTrack;
 
-        /// <summary>The <see cref="GcrTrack"/> the head is currently over.</summary>
-        public GcrTrack CurrentTrackData => _tracks[_currentTrack - 1];
+        /// <summary>The <see cref="GcrTrack"/> the head is currently over, on the selected side.</summary>
+        public GcrTrack CurrentTrackData => _side == 0 ? _side0[_currentTrack - 1] : SecondSide()[_currentTrack - 1];
 
-        /// <summary>Get a track by 1-based number (1..<see cref="TrackCount"/>).</summary>
+        /// <summary>Get a track of side 0 by 1-based number (1..<see cref="TrackCount"/>).</summary>
         /// <param name="track">1-based track number.</param>
         /// <returns>The GCR track.</returns>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="track"/> is out of range.</exception>
         public GcrTrack GetTrack(int track)
         {
+            return GetTrack(0, track);
+        }
+
+        /// <summary>Get a track by side and 1-based number (1..<see cref="TrackCount"/>).</summary>
+        /// <param name="side">0 or 1.</param>
+        /// <param name="track">1-based track number on that side.</param>
+        /// <returns>The GCR track.</returns>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="side"/> or <paramref name="track"/> is out of range.</exception>
+        public GcrTrack GetTrack(int side, int track)
+        {
+            if (side < 0 || side > 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(side), side, "a disk has sides 0 and 1");
+            }
             if (track < 1 || track > _trackCount)
             {
                 throw new ArgumentOutOfRangeException(nameof(track), track, "track outside disk geometry");
             }
-            return _tracks[track - 1];
+            return side == 0 ? _side0[track - 1] : SecondSide()[track - 1];
+        }
+
+        /// <summary>
+        /// Chooses the surface the head reads and writes. The head arm does not move. The new
+        /// surface's read state starts fresh, as after a track change.
+        /// </summary>
+        /// <param name="side">0, or 1 for the second side.</param>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="side"/> is not 0 or 1.</exception>
+        public void SelectSide(int side)
+        {
+            if (side < 0 || side > 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(side), side, "a disk has sides 0 and 1");
+            }
+            if (side == _side)
+            {
+                return;
+            }
+            _side = side;
+            CurrentTrackData.ResetHead();
         }
 
         /// <summary>
         /// Move the head <paramref name="halfTracks"/> half-tracks (signed: + = toward the
-        /// centre / higher track numbers, − = toward the rim). The 1571 stepper moves in
+        /// centre / higher track numbers, − = toward the rim). The stepper moves in
         /// half-track increments; this drive models full tracks only, so half-track moves round
         /// to the nearest full track and the head clamps at the disk's track limits.
         /// </summary>
@@ -89,11 +171,8 @@ namespace RetroCore.Devices.IEC.Lle
         public void StepHalfTracks(int halfTracks)
         {
             // ACCUMULATE half-steps — the head moves one half-track per coil-phase change, and the
-            // genuine 1571 ROM seeks by issuing one half-step at a time. The previous version did
-            // `_currentTrack + halfTracks / 2`, which for a single half-step (±1) truncated to 0 and
-            // NEVER moved the head no matter how many single half-steps the ROM issued — so a seek of
-            // 17 tracks (34 half-steps) left the head where it started. Tracking a half-track position
-            // and deriving the full track from it fixes that: two half-steps cross one full track.
+            // genuine 1571 ROM seeks by issuing one half-step at a time. Tracking a half-track
+            // position and deriving the full track from it means two half-steps cross one full track.
             _headHalfTrack += halfTracks;
 
             // Clamp to the physical limits: half-track 0 = track 1 (the rim stop), the inner limit is
@@ -114,7 +193,7 @@ namespace RetroCore.Devices.IEC.Lle
             if (newTrack != _currentTrack)
             {
                 _currentTrack = newTrack;
-                _tracks[_currentTrack - 1].ResetHead();
+                CurrentTrackData.ResetHead();
             }
         }
 
@@ -132,13 +211,12 @@ namespace RetroCore.Devices.IEC.Lle
             }
             _currentTrack = track;
             _headHalfTrack = (track - 1) * 2;   // keep the half-track accumulator in sync
-            _tracks[_currentTrack - 1].ResetHead();
+            CurrentTrackData.ResetHead();
         }
 
         /// <summary>
-        /// Build a single track's raw GCR bitstream from a track's worth of raw sectors. Each
-        /// sector is laid down as SYNC + header + gap + SYNC + data + gap, in physical sector
-        /// order. The disk-ID bytes go into every sector's header.
+        /// Build a single track's raw GCR bitstream from a track's worth of raw sectors, for a
+        /// track whose header number is also its head position (side 0).
         /// </summary>
         /// <param name="track">1-based physical track number (stamped into each header).</param>
         /// <param name="sectorCount">Number of sectors on this track.</param>
@@ -151,13 +229,46 @@ namespace RetroCore.Devices.IEC.Lle
         /// <returns>The track's complete raw GCR byte array.</returns>
         public static byte[] BuildTrack(int track, int sectorCount, ReadOnlySpan<byte> rawSectors, byte id1, byte id2)
         {
-            // Bytes per sector frame: SYNC + 10 (header) + gap + SYNC + 325 (data) + tail gap.
+            return BuildTrack(track, track, sectorCount, rawSectors, id1, id2);
+        }
+
+        /// <summary>
+        /// Build a single track's raw GCR bitstream from a track's worth of raw sectors. Each
+        /// sector is laid down as SYNC + header + gap + SYNC + data + gap, in physical sector
+        /// order. The disk-ID bytes go into every sector's header. The track is exactly one turn
+        /// of the disk long at the bit rate of its speed zone; what the sectors do not use is
+        /// shared out as gap after each data block (the last sector gets what is left over).
+        /// </summary>
+        /// <param name="headerTrack">The track number stamped into each header (36-70 on the second side of a 1571 disk).</param>
+        /// <param name="physicalTrack">Where the head stands for this track, 1-based (1-35 on either side); it sets the speed zone.</param>
+        /// <param name="sectorCount">Number of sectors on this track.</param>
+        /// <param name="rawSectors">
+        /// The raw sector bytes: <c>rawSectors[s*256 .. s*256+255]</c> is sector <c>s</c>'s
+        /// 256-byte content (including its 2-byte T/S link).
+        /// </param>
+        /// <param name="id1">Disk ID byte 1.</param>
+        /// <param name="id2">Disk ID byte 2.</param>
+        /// <returns>The track's complete raw GCR byte array.</returns>
+        /// <exception cref="ArgumentException">The sectors do not fit on one turn of the disk at this track's bit rate.</exception>
+        public static byte[] BuildTrack(int headerTrack, int physicalTrack, int sectorCount, ReadOnlySpan<byte> rawSectors, byte id1, byte id2)
+        {
+            // Bytes per sector frame without its tail gap: SYNC + 10 (header) + gap + SYNC + 325 (data).
             const int HeaderGcrBytes = 10;   // 2 four-byte groups → 2×5
             const int DataGcrBytes = 325;    // 65 four-byte groups → 65×5
             int perSector = GcrTrack.SyncBytes + HeaderGcrBytes + GcrTrack.HeaderGap
-                          + GcrTrack.SyncBytes + DataGcrBytes + GcrTrack.TailGap;
+                          + GcrTrack.SyncBytes + DataGcrBytes;
 
-            byte[] trackBytes = new byte[perSector * sectorCount];
+            int trackLength = GcrSpeedZone.TrackBytes(GcrSpeedZone.OfTrack(physicalTrack));
+            int gapTotal = trackLength - perSector * sectorCount;
+            if (sectorCount <= 0 || gapTotal < GcrTrack.TailGap * sectorCount)
+            {
+                throw new ArgumentException(
+                    $"{sectorCount} sectors do not fit on track {physicalTrack} ({trackLength} bytes a turn)", nameof(sectorCount));
+            }
+            int tailGap = gapTotal / sectorCount;
+            int lastTailGap = gapTotal - tailGap * (sectorCount - 1);
+
+            byte[] trackBytes = new byte[trackLength];
 
             Span<byte> hdr = stackalloc byte[4];
             Span<byte> grp = stackalloc byte[5];
@@ -176,7 +287,7 @@ namespace RetroCore.Devices.IEC.Lle
 
                 // ── Header block: GCR({$08, checksum, sector, track}) then GCR({id2, id1, $0F, $0F}) ──
                 byte sector = (byte)s;
-                byte trk = (byte)track;
+                byte trk = (byte)headerTrack;
                 hdr[0] = 0x08;
                 hdr[1] = GcrCodec.HeaderChecksum(sector, trk, id1, id2);
                 hdr[2] = sector;
@@ -227,7 +338,8 @@ namespace RetroCore.Devices.IEC.Lle
                 }
 
                 // ── Inter-sector tail gap ($55 fill) ──
-                for (int i = 0; i < GcrTrack.TailGap; i++)
+                int gap = s == sectorCount - 1 ? lastTailGap : tailGap;
+                for (int i = 0; i < gap; i++)
                 {
                     trackBytes[p++] = 0x55;
                 }
@@ -237,9 +349,20 @@ namespace RetroCore.Devices.IEC.Lle
         }
 
         /// <summary>
-        /// Build a complete GCR disk from a CBM <c>.d64</c> image. Tracks 1..35 (or 1..40) are
-        /// converted; the double-sided <c>.d71</c> upper side is ignored (the 1571 reads it as a
-        /// 1541 here).
+        /// Makes a track that was never formatted: one turn of the disk with every bit 0, so the
+        /// drive finds no sync mark on it.
+        /// </summary>
+        /// <param name="physicalTrack">Where the head stands for this track, 1-based; it sets the length.</param>
+        /// <returns>The empty track.</returns>
+        public static GcrTrack BuildUnformattedTrack(int physicalTrack)
+        {
+            return new GcrTrack(new byte[GcrSpeedZone.TrackBytes(GcrSpeedZone.OfTrack(physicalTrack))]);
+        }
+
+        /// <summary>
+        /// Build a complete GCR disk from a CBM <c>.d64</c> or <c>.d71</c> image. A 35- or
+        /// 40-track image becomes side 0; a 70-track <c>.d71</c> becomes two sides of 35 tracks,
+        /// image tracks 36-70 on side 1.
         /// </summary>
         /// <param name="image">The parsed CBM disk image.</param>
         /// <returns>A <see cref="GcrDisk"/> with one <see cref="GcrTrack"/> per track.</returns>
@@ -251,30 +374,71 @@ namespace RetroCore.Devices.IEC.Lle
                 throw new ArgumentNullException(nameof(image));
             }
 
-            // Single-sided 1541-format extent: 35 normally, 40 for an extended image.
-            int maxTrack = image.TrackCount >= 40 && image.TrackCount != 70 ? 40 : 35;
-
             image.GetRawDiskId(out byte id1, out byte id2);
 
-            GcrTrack[] tracks = new GcrTrack[maxTrack];
-            byte[] sectorScratch = new byte[256];
-            for (int t = 1; t <= maxTrack; t++)
+            if (image.IsDoubleSided)
             {
-                int sectors = CbmDiskImage.SectorsOnTrack(t);
+                GcrTrack[] first = BuildSide(image, 0, TracksPerSideOfDoubleSidedDisk, id1, id2);
+                GcrTrack[] second = BuildSide(image, TracksPerSideOfDoubleSidedDisk, TracksPerSideOfDoubleSidedDisk, id1, id2);
+                return new GcrDisk(first, second);
+            }
+
+            // Single-sided 1541-format extent: 35 normally, 40 for an extended image.
+            int maxTrack = image.TrackCount >= 40 ? 40 : 35;
+            return new GcrDisk(BuildSide(image, 0, maxTrack, id1, id2));
+        }
+
+        /// <summary>
+        /// The image track number that a track of this disk is: the head position on side 0, and
+        /// the head position plus 35 on side 1 of a double-sided disk.
+        /// </summary>
+        /// <param name="side">0 or 1.</param>
+        /// <param name="physicalTrack">Head position, 1-based.</param>
+        /// <returns>The track number used in sector headers and in the image file.</returns>
+        public static int ImageTrackNumber(int side, int physicalTrack)
+        {
+            return side == 0 ? physicalTrack : physicalTrack + TracksPerSideOfDoubleSidedDisk;
+        }
+
+        // The second side, made empty (never formatted) the first time it is asked for when the
+        // disk was built single-sided.
+        private GcrTrack[] SecondSide()
+        {
+            if (_side1 == null)
+            {
+                GcrTrack[] tracks = new GcrTrack[_trackCount];
+                for (int t = 1; t <= _trackCount; t++)
+                {
+                    tracks[t - 1] = BuildUnformattedTrack(t);
+                }
+                _side1 = tracks;
+            }
+            return _side1;
+        }
+
+        // Builds the tracks of one side from the image: image tracks firstImageTrack+1 ..
+        // firstImageTrack+count at head positions 1..count.
+        private static GcrTrack[] BuildSide(CbmDiskImage image, int firstImageTrack, int count, byte id1, byte id2)
+        {
+            GcrTrack[] tracks = new GcrTrack[count];
+            byte[] sectorScratch = new byte[256];
+            for (int t = 1; t <= count; t++)
+            {
+                int imageTrack = firstImageTrack + t;
+                int sectors = image.SectorsOnImageTrack(imageTrack);
                 byte[] rawSectors = new byte[sectors * 256];
                 for (int s = 0; s < sectors; s++)
                 {
-                    image.ReadRawSector(t, s, sectorScratch);
+                    image.ReadRawSector(imageTrack, s, sectorScratch);
                     for (int i = 0; i < 256; i++)
                     {
                         rawSectors[s * 256 + i] = sectorScratch[i];
                     }
                 }
-                byte[] trackBytes = BuildTrack(t, sectors, rawSectors, id1, id2);
+                byte[] trackBytes = BuildTrack(imageTrack, t, sectors, rawSectors, id1, id2);
                 tracks[t - 1] = new GcrTrack(trackBytes);
             }
-
-            return new GcrDisk(tracks);
+            return tracks;
         }
     }
 }

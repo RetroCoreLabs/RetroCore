@@ -611,6 +611,55 @@ namespace RetroCore.Chips.MOS.MMU.MOS8722
             return cpuAddress + ((uint)bank << 16);
         }
 
+        // ── Video / DMA RAM block (RAM configuration register $D506 bits 6-7) ──
+
+        /// <summary>
+        /// The 64 KB RAM block that the VIC chip, and every other device that reads or writes
+        /// memory by DMA (a RAM expansion unit on the expansion port), sees: bits 6-7 of the RAM
+        /// configuration register <c>$D506</c>, masked to the number of installed blocks.
+        /// </summary>
+        /// <remarks>
+        /// This is NOT the block the processor uses (<see cref="ActiveRamBank"/>, configuration
+        /// register bits 6-7). The two are set apart from each other: GEOS 128 runs the processor
+        /// in block 0 or 1 as it likes while <c>$D506</c> = %01000000 keeps the 40-column screen
+        /// in block 1 (GEOS 128 source, <c>kernal/start/start128.s</c>: <c>LoadB mmu+6, %01000000</c>).
+        ///
+        /// Sources:
+        ///  - "Mapping the Commodore 128" (Ottis Cowper, Compute! Books 1986), p.418: "Bits 6-7:
+        ///    These bits determine which 64K block of RAM the VIC video bank is located in."
+        ///  - Same book, p.419: "These bits actually determine the RAM block for all DMA (direct
+        ///    memory access) operations, not just for the VIC chip ... These bits, rather than bits
+        ///    6-7 of the configuration register, determine which block of 128 system RAM is
+        ///    affected by REC transfer operations."
+        ///  - Same book, p.415: "the common area setting does not affect the RAM block from which
+        ///    the VIC chip sees its video bank ... all RAM in the VIC bank is seen in the block
+        ///    specified in those bits without regard for the common area specification." So the
+        ///    common-RAM windows of <see cref="MapRamAddress"/> are NOT applied here.
+        ///  - "Commodore 128 Programmer's Reference Guide" (1986), p.469: "Bits 6 and 7 in the RCR
+        ///    operate as a RAM bank pointer to tell the VIC chip which portion of RAM to use. At
+        ///    the present time, bit 7 is ignored." That is why bit 7 is masked off on a machine
+        ///    with two blocks (128 KB), the same masking <see cref="ActiveRamBank"/> does.
+        /// </remarks>
+        /// <returns>The block index: 0-1 with two blocks installed, 0-3 with four.</returns>
+        public int VideoRamBlock()
+        {
+            int blockMask = _memoryBanks >= 4 ? 0x3 : 0x1;
+            return (_registers[(int)MmuRegister.RCR] >> 6) & blockMask;
+        }
+
+        /// <summary>
+        /// Turns a 16-bit address as the VIC or a DMA device names it into the place in the
+        /// machine's RAM (all blocks laid end to end, block 0 first): the address inside the block
+        /// from <see cref="VideoRamBlock"/>. No ROM banking, no I/O and no common RAM is applied;
+        /// the sources are listed on <see cref="VideoRamBlock"/>.
+        /// </summary>
+        /// <param name="address">The address on the 16 address lines; bits above 15 are ignored.</param>
+        /// <returns>The index into the whole RAM.</returns>
+        public uint MapVideoRamAddress(uint address)
+        {
+            return ((uint)VideoRamBlock() << 16) | (address & 0xFFFF);
+        }
+
         // ── Helpers ──
 
         private byte BuildModeConfigurationRead()

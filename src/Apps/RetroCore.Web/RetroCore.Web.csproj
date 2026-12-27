@@ -70,6 +70,7 @@
        discoverable but may run below real time and some may not yet boot in the browser sandbox. -->
   <ItemGroup>
     <ProjectReference Include="..\..\Machines\Commodore\RetroCore.Machines.C64\src\RetroCore.Machines.C64.csproj" />
+    <ProjectReference Include="..\..\Machines\Commodore\RetroCore.Machines.Amiga\src\RetroCore.Machines.Amiga.csproj" />
     <ProjectReference Include="..\..\Machines\Acorn\RetroCore.Machines.BBCMicro\src\RetroCore.Machines.BBCMicro.csproj" />
     <ProjectReference Include="..\..\Machines\Apple\RetroCore.Machines.AppleI\src\RetroCore.Machines.AppleI.csproj" />
     <ProjectReference Include="..\..\Machines\Apple\RetroCore.Machines.AppleII\src\RetroCore.Machines.AppleII.csproj" />

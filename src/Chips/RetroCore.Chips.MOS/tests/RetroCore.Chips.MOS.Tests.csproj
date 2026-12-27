@@ -4,5 +4,10 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Chips.MOS.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Machines.Base.Scheduler\src\RetroCore.Machines.Base.Scheduler.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Two chips side by side, one that sleeps and one that does not. -->
+    <Compile Include="..\..\..\eng\test-helpers\SleepCheck.cs" Link="SleepCheck.cs" />
   </ItemGroup>
 </Project>

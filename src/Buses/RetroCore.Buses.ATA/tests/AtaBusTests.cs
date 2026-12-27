@@ -423,6 +423,44 @@ namespace RetroCore.Buses.ATA.Tests
             Assert.That(_bus.Interrupt, Is.True, "the interrupt still comes");
         }
 
+        /// <summary>
+        /// With nIEN set in Device Control a finished command does not raise the interrupt line; clearing
+        /// nIEN shows the request that is still pending, and setting it again takes the line down.
+        /// </summary>
+        /// <remarks>
+        /// ATA-3 (X3T13 2008D Revision 7b), 5.2.7: nIEN is the enable bit for the device interrupt.
+        /// </remarks>
+        [Test]
+        public void InterruptDisableBit_HoldsTheLineDown_AndKeepsTheRequest()
+        {
+            _bus.WriteDeviceControl(0x02);
+            _bus.WriteRegister(AtaRegister.DriveHead, 0xA0);
+            _bus.WriteRegister(AtaRegister.Command, (byte)AtaCommand.IdentifyDevice);
+            _bus.Clock(new SchedulerTick(0, 0, AtaDevice.CommandBusyClocks));
+            Assert.That((AtaStatus)_bus.ReadAltStatus() & AtaStatus.DataRequest, Is.EqualTo(AtaStatus.DataRequest), "the command is done");
+            Assert.That(_bus.Interrupt, Is.False, "nIEN set");
+
+            _bus.WriteDeviceControl(0x00);
+            Assert.That(_bus.Interrupt, Is.True, "nIEN clear");
+
+            _bus.WriteDeviceControl(0x02);
+            Assert.That(_bus.Interrupt, Is.False, "nIEN set again");
+        }
+
+        /// <summary>
+        /// A hardware reset of the channel clears Device Control, so interrupts are on again.
+        /// </summary>
+        [Test]
+        public void HardwareReset_ClearsTheInterruptDisableBit()
+        {
+            _bus.WriteDeviceControl(0x02);
+            _bus.Reset();
+            _bus.WriteRegister(AtaRegister.DriveHead, 0xA0);
+            _bus.WriteRegister(AtaRegister.Command, (byte)AtaCommand.IdentifyDevice);
+            _bus.Clock(new SchedulerTick(0, 0, AtaDevice.CommandBusyClocks));
+            Assert.That(_bus.Interrupt, Is.True);
+        }
+
         // ── Helpers ──────────────────────────────────────────────────────────
 
         /// <summary>

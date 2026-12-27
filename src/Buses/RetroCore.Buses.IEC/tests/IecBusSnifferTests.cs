@@ -41,6 +41,7 @@ public class IecBusSnifferTests
         Set(sniffer, IECLine.Clk, false);    // ready to send
         Set(sniffer, IECLine.Data, false);   // ready for data
         SendBits(sniffer, 0x48);
+        Set(sniffer, IECLine.Data, true);    // the listener has taken the byte
 
         Assert.That(_commands, Is.EqualTo(new byte[] { 0x48 }));
     }
@@ -64,8 +65,34 @@ public class IecBusSnifferTests
         Set(sniffer, IECLine.Clk, false);    // ready to send
         Set(sniffer, IECLine.Data, false);   // ready for data
         SendBits(sniffer, 0xF0);
+        Set(sniffer, IECLine.Data, true);    // frame acknowledge
 
         Assert.That(_commands, Is.EqualTo(new byte[] { 0x28, 0xF0 }));
+    }
+
+    /// <summary>
+    /// Eight bits that no listener answers are not a byte: Commodore's C64 KERNAL waits for DATA low
+    /// after the eighth bit and gives an error when it does not come (ROM ED92h to EDB0h).
+    /// </summary>
+    [Test]
+    public void EightBitsWithoutTheListenersAnswer_AreNotAByte()
+    {
+        IecBusSniffer sniffer = new IecBusSniffer();
+        sniffer.OnCommand += OnCommand;
+        _commands.Clear();
+        _state = IECLine.None;
+
+        Set(sniffer, IECLine.Clk, true);
+        Set(sniffer, IECLine.Atn, true);
+        Set(sniffer, IECLine.Data, true);
+        Set(sniffer, IECLine.Clk, false);
+        Set(sniffer, IECLine.Data, false);
+        SendBits(sniffer, 0x28);
+        Assert.That(_commands, Is.Empty, "not answered yet");
+        Set(sniffer, IECLine.Clk, false);
+        Set(sniffer, IECLine.Atn, false);
+
+        Assert.That(_commands, Is.Empty);
     }
 
     // Eight bits, least significant first: CLK low, DATA set (released = 1), CLK released;

@@ -8,11 +8,15 @@
 using System.Collections.Generic;
 
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 
 using RetroCore.Machines.Base;
+using RetroFrame.Avalonia.Controls;
 
 namespace RetroCore.Desktop.Controls
 {
@@ -28,9 +32,10 @@ namespace RetroCore.Desktop.Controls
     public static class UiParts
     {
         /// <summary>
-        /// The monospace font used for addresses, values and dumps.
+        /// The monospace font used for addresses, values and dumps. The names in the middle are for
+        /// Linux, where "monospace" alone can give a font whose letters differ in width.
         /// </summary>
-        public static readonly FontFamily MonoFont = new FontFamily("Consolas, Menlo, monospace");
+        public static readonly FontFamily MonoFont = new FontFamily("Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Liberation Mono, monospace");
 
         /// <summary>
         /// Space between a section card and the next one.
@@ -208,6 +213,97 @@ namespace RetroCore.Desktop.Controls
                 AddFact(grid, i, details[i].Label, value);
             }
             return grid;
+        }
+
+        /// <summary>A text that follows the theme while its window is open.</summary>
+        /// <param name="text">The text.</param>
+        /// <param name="brushKey">The theme's brush, e.g. <c>PrimaryTextBrush</c>.</param>
+        /// <param name="size">The size: 11, 13, 15, 20 or 24.</param>
+        /// <param name="mono">True for a font whose letters are all as wide.</param>
+        /// <param name="bold">True for a heading.</param>
+        /// <returns>The text.</returns>
+        public static TextBlock Text(string text, string brushKey = "PrimaryTextBrush", double size = 13, bool mono = false, bool bold = false)
+        {
+            TextBlock block = new TextBlock
+            {
+                Text = text,
+                FontSize = size,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal,
+            };
+            if (mono)
+            {
+                block.FontFamily = MonoFont;
+            }
+            Themed(block, TextBlock.ForegroundProperty, brushKey);
+            return block;
+        }
+
+        /// <summary>Gives a property a brush of the theme, and the new one when the theme changes.</summary>
+        /// <param name="target">The control.</param>
+        /// <param name="property">The property.</param>
+        /// <param name="brushKey">The theme's brush.</param>
+        public static void Themed(StyledElement target, AvaloniaProperty property, string brushKey)
+        {
+            target[!property] = new DynamicResourceExtension(brushKey);
+        }
+
+        /// <summary>A line icon in a colour of the theme.</summary>
+        /// <param name="data">The shape, one of RetroFrame's <c>LineIcons</c>.</param>
+        /// <param name="brushKey">The theme's brush.</param>
+        /// <returns>The icon.</returns>
+        public static Avalonia.Controls.Shapes.Path Icon(string data, string brushKey = "PrimaryTextBrush")
+        {
+            Avalonia.Controls.Shapes.Path icon = LineIcons.Make(data);
+            Themed(icon, Shape.StrokeProperty, brushKey);
+            return icon;
+        }
+
+        /// <summary>A button with a line icon and words.</summary>
+        /// <param name="icon">The icon's shape.</param>
+        /// <param name="words">The words.</param>
+        /// <param name="tip">What it does.</param>
+        /// <returns>The button.</returns>
+        public static Button IconButton(string icon, string words, string tip)
+        {
+            StackPanel content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            content.Children.Add(Icon(icon));
+            content.Children.Add(Text(words));
+            Button button = new Button { Content = content };
+            AutomationProperties.SetName(button, words);
+            ToolTip.SetTip(button, tip);
+            return button;
+        }
+
+        /// <summary>A button with only a line icon: the tooltip is also its name for a screen reader.</summary>
+        /// <param name="icon">The icon's shape.</param>
+        /// <param name="tip">What it does.</param>
+        /// <returns>The button.</returns>
+        public static Button IconOnlyButton(string icon, string tip)
+        {
+            Button button = new Button { Content = Icon(icon) };
+            button.Classes.Add("icon");
+            AutomationProperties.SetName(button, tip);
+            ToolTip.SetTip(button, tip);
+            return button;
+        }
+
+        /// <summary>A card (section 5 of the UI style guide) that follows the theme while its window is open.</summary>
+        /// <param name="child">What is in it.</param>
+        /// <returns>The card.</returns>
+        public static Border Panel(Control child)
+        {
+            Border panel = new Border
+            {
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12),
+                Child = child,
+            };
+            Themed(panel, Border.BackgroundProperty, "PanelBackgroundBrush");
+            Themed(panel, Border.BorderBrushProperty, "BorderBrush");
+            return panel;
         }
     }
 }

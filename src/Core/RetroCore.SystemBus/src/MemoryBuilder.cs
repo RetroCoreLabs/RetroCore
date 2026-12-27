@@ -119,7 +119,7 @@ namespace RetroCore.SystemBus
             return new SpaceMemoryBuilder(_machineBuilder, spaceId, spaceName);
         }
 
-        /// <summary>Register a chip with the bus. If the chip implements <see cref="IMemoryDevice"/> it's installed in the slow-path mapper. Any frequency declared by a <see cref="ChipAttribute"/> auto-registers the chip for scheduling. Returns a <see cref="ChipBuilder{T}"/> so the caller can chain <c>.WithFrequency()</c> / <c>.At()</c>.</summary>
+        /// <summary>Register a chip with the bus. If the chip implements <see cref="IMemoryDevice"/> it's installed in the slow-path mapper. Any frequency declared by a <see cref="ChipAttribute"/> auto-registers the chip for scheduling. Returns a <see cref="ChipBuilder{T}"/> so the caller can chain <c>.Mirror()</c>. It gives the chip no clock; that is <see cref="Clocks"/>.</summary>
         public ChipBuilder<T> Chip<T>(T chip, string name) where T : IChip
         {
             Logger.Log($"[MachineBuilder] Adding chip: {name} (Type: {chip.GetType().Name})", Logger.LogLevel.Device);
@@ -196,6 +196,11 @@ namespace RetroCore.SystemBus
 
         /// <summary>Transition the fluent chain into I/O declarations.</summary>
         public IOBuilder IO() => new IOBuilder(_machineBuilder);
+
+        /// <summary>Goes on to the parts that run on a clock.</summary>
+        /// <param name="clockHz">The clock of the board in Hz.</param>
+        /// <returns>The clock builder.</returns>
+        public ClockBuilder Clocks(double clockHz) => _machineBuilder.Clocks(clockHz);
 
         /// <summary>Terminate the chain and materialise the <see cref="SystemBus"/>.</summary>
         public SystemBus Build() => _machineBuilder.Build();

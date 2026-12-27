@@ -17,6 +17,8 @@ using RetroCore.Abstractions.Iec;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Desktop.Controls;
+using RetroCore.Machines.Base;
+using RetroFrame.Avalonia.Controls;
 
 namespace RetroCore.Desktop
 {
@@ -47,11 +49,12 @@ namespace RetroCore.Desktop
         private TextBlock _transportFixed = null!;
         private StackPanel _transportRow = null!;
         // The address is a dropdown, not a text box: each kind allows only a small fixed range
-        // (a drive 8-11, a printer 4-7, per IecDeviceFactory), so typing a number could only ever add a wrong one.
+        // (a disk drive 8-11, a CMD HD 8-30, a printer 4-7, per IecDeviceFactory), so typing a number could only ever add a wrong one.
         private ComboBox _deviceInput = null!;
         private ComboBox _kindBox = null!;
         private ItemsControl _deviceList = null!;
         private TextBlock _status = null!;
+        private ErrorStrip _errorPanel = null!;
 
         /// <summary>Raised after a disk is mounted/ejected here so the host can persist it (mirrors the Storage window).</summary>
         /// <param name="slotId">The storage slot id.</param>
@@ -75,6 +78,7 @@ namespace RetroCore.Desktop
             _kindBox.SelectionChanged += OnKindChanged;
             _deviceList = this.FindControl<ItemsControl>("DeviceList")!;
             _status = this.FindControl<TextBlock>("Status")!;
+            _errorPanel = this.FindControl<ErrorStrip>("ErrorPanel")!;
             this.FindControl<Button>("AttachButton")!.Click += OnAttachClicked;
         }
 
@@ -97,6 +101,22 @@ namespace RetroCore.Desktop
                 _notifier.StorageChanged += OnMachineStorageChanged;
                 Closed += (_, _) => _notifier.StorageChanged -= OnMachineStorageChanged;
             }
+        }
+
+        // ── What the user is told ──
+
+        // Something went well: the line at the bottom, and an error that stood there is over.
+        private void ShowStatus(string text)
+        {
+            _status.Text = text;
+            _errorPanel.Clear();
+        }
+
+        // Something went wrong: the red strip at the top, never the status line.
+        private void ShowError(string text)
+        {
+            _status.Text = string.Empty;
+            _errorPanel.Show(text);
         }
 
         // ── Transport ──
@@ -133,9 +153,9 @@ namespace RetroCore.Desktop
             }
             IecTransportMode mode = _transportBox.SelectedIndex == 1 ? IecTransportMode.BitLevel : IecTransportMode.FastKernalTrap;
             _transport.IecTransportMode = mode;
-            _status.Text = mode == IecTransportMode.BitLevel
+            ShowStatus(mode == IecTransportMode.BitLevel
                 ? "IEC transport set to bit-level (authentic — slower, cycle-accurate)."
-                : "IEC transport set to fast (KERNAL LOAD trap).";
+                : "IEC transport set to fast (KERNAL LOAD trap).");
         }
 
         // ── Kinds + rows ──
@@ -200,34 +220,23 @@ namespace RetroCore.Desktop
                 return;
             }
 
-            string? diskSlot = FindDiskSlotId();
             IReadOnlyList<IecDeviceSlotInfo> devices = _iec.IecDevices;
             List<IecRow> rows = new List<IecRow>(devices.Count);
             for (int i = 0; i < devices.Count; i++)
             {
-                rows.Add(BuildRow(devices[i], diskSlot));
+                rows.Add(BuildRow(devices[i]));
             }
             _deviceList.ItemsSource = rows;
         }
 
-        private IecRow BuildRow(IecDeviceSlotInfo dev, string? diskSlot)
+        private IecRow BuildRow(IecDeviceSlotInfo dev)
         {
-            bool isDrive = dev.DeviceNumber >= 8 && dev.DeviceNumber <= 11;
-            int unit = dev.DeviceNumber - 8;
+            IecDeviceMedia media = IecDeviceMedia.Of(_iec!, _mountable, dev);
+            IecDeviceKindInfo? kind = media.Kind;
 
-            bool mounted = false;
-            string mediaText = isDrive ? "(empty)" : "captured output";
-            if (isDrive && diskSlot != null && _mountable != null)
-            {
-                MountedMediaInfo? info = _mountable.GetMountInfo(diskSlot, unit);
-                mounted = info.HasValue;
-                mediaText = mounted ? info!.Value.Name : "(empty)";
-            }
-
-            // The device KIND decides the mount action: a directory-floppy mounts a host folder,
-            // a 1541 / 1571 / 1581 mounts a disk image. Look the kind up in the catalogue so the
-            // Mount button opens the right picker directly — no disk-vs-folder menu.
-            IecDeviceKindInfo? kind = FindKind(dev.KindId);
+            // The kind decides the mount action too: a directory-floppy mounts a host folder,
+            // a 1541 / 1571 / 1581 mounts a disk image. So the Mount button opens the right picker
+            // directly — no disk-vs-folder menu.
             bool mountsFolder = kind != null && kind.SupportsFolderMount;
             string[] extensions = kind != null ? kind.FileExtensions : System.Array.Empty<string>();
 
@@ -235,53 +244,16 @@ namespace RetroCore.Desktop
             {
                 Address = "#" + dev.DeviceNumber,
                 KindName = dev.DisplayName,
-                MediaText = mediaText,
-                IsDrive = isDrive,
-                IsMounted = mounted,
+                MediaText = media.Text,
+                TakesDisk = media.TakesDisk,
+                IsMounted = media.IsMounted,
                 MountsFolder = mountsFolder,
                 FileExtensions = extensions,
-                MountLabel = mounted ? "Change…" : (mountsFolder ? "Mount folder…" : "Mount image…"),
+                MountLabel = media.IsMounted ? "Change…" : (mountsFolder ? "Mount folder…" : "Mount image…"),
                 DeviceNumber = dev.DeviceNumber,
-                SlotId = diskSlot,
-                Unit = unit,
+                SlotId = media.SlotId,
+                Unit = media.Unit,
             };
-        }
-
-        /// <summary>Finds a catalogue kind by id, or <c>null</c> when the machine has no IEC bus / no match.</summary>
-        /// <param name="kindId">The kind id to look up.</param>
-        /// <returns>The matching <see cref="IecDeviceKindInfo"/>, or <c>null</c>.</returns>
-        private IecDeviceKindInfo? FindKind(string kindId)
-        {
-            if (_iec == null)
-            {
-                return null;
-            }
-            IReadOnlyList<IecDeviceKindInfo> kinds = _iec.AvailableIecKinds;
-            for (int i = 0; i < kinds.Count; i++)
-            {
-                if (string.Equals(kinds[i].KindId, kindId, System.StringComparison.Ordinal))
-                {
-                    return kinds[i];
-                }
-            }
-            return null;
-        }
-
-        private string? FindDiskSlotId()
-        {
-            if (_mountable == null)
-            {
-                return null;
-            }
-            IReadOnlyList<StorageSlotDescriptor> slots = _mountable.GetStorageSlots();
-            for (int i = 0; i < slots.Count; i++)
-            {
-                if (slots[i].MediaCategory == MachineMediaType.Disks)
-                {
-                    return slots[i].SlotId;
-                }
-            }
-            return null;
         }
 
         // ── Attach / detach ──
@@ -294,12 +266,12 @@ namespace RetroCore.Desktop
             }
             if (_deviceInput.SelectedItem is not int dev)
             {
-                _status.Text = "Choose a device address — " + FormatAddressRange(item.Kind) + " for " + item.Kind.DisplayName + ".";
+                ShowError("Choose a device address — " + FormatAddressRange(item.Kind) + " for " + item.Kind.DisplayName + ".");
                 return;
             }
             if (!item.Kind.AllowsAddress(dev))
             {
-                _status.Text = "Device " + dev + " is not valid for " + item.Kind.DisplayName + " — valid " + FormatAddressRange(item.Kind) + ".";
+                ShowError("Device " + dev + " is not valid for " + item.Kind.DisplayName + " — valid " + FormatAddressRange(item.Kind) + ".");
                 return;
             }
             bool attached;
@@ -311,17 +283,17 @@ namespace RetroCore.Desktop
             {
                 // The kind needs a ROM that is not installed (the genuine-ROM 1571). Nothing on
                 // the bus was changed; the message names the folder and the file names.
-                _status.Text = "Could not attach " + item.Kind.DisplayName + " at device " + dev + ". " + ex.Message;
+                ShowError("Could not attach " + item.Kind.DisplayName + " at device " + dev + ". " + ex.Message);
                 return;
             }
             if (attached)
             {
-                _status.Text = "Attached " + item.Kind.DisplayName + " at device " + dev + ".";
+                ShowStatus("Attached " + item.Kind.DisplayName + " at device " + dev + ".");
                 BuildRows();
             }
             else
             {
-                _status.Text = "Could not attach " + item.Kind.DisplayName + " at device " + dev + " — this kind is not supported on this machine's IEC bus.";
+                ShowError("Could not attach " + item.Kind.DisplayName + " at device " + dev + " — this kind is not supported on this machine's IEC bus.");
             }
         }
 
@@ -334,16 +306,37 @@ namespace RetroCore.Desktop
             return "addresses " + kind.MinAddress + "-" + kind.MaxAddress;
         }
 
-        private void OnDetachClicked(object? sender, RoutedEventArgs e)
+        // Asks first: a program that uses the device loses it at once, and a disk in it comes out.
+        private async void OnDetachClicked(object? sender, RoutedEventArgs e)
         {
             IecRow? row = RowOf(sender);
-            if (_iec != null && row != null)
+            if (_iec == null || row == null)
             {
-                if (_iec.DetachIecDevice(row.DeviceNumber))
-                {
-                    _status.Text = "Detached device " + row.DeviceNumber + ".";
-                    BuildRows();
-                }
+                return;
+            }
+            bool sure = await Dialogs.ConfirmAsync(this, new DialogRequest
+            {
+                AppName = "RetroCore",
+                Kind = DialogKind.Question,
+                Heading = "Detach device " + row.DeviceNumber + ", " + row.KindName + "?",
+                Text = (row.IsMounted ? "The disk " + row.MediaText + " comes out of it. " : string.Empty)
+                    + "A program that calls number " + row.DeviceNumber + " then gets no answer until a device is attached there again.",
+                Buttons = new[] { "Detach" },
+                Cancel = "Keep",
+                Danger = true,
+            });
+            if (!sure)
+            {
+                return;
+            }
+            if (_iec.DetachIecDevice(row.DeviceNumber))
+            {
+                ShowStatus("Detached device " + row.DeviceNumber + ".");
+                BuildRows();
+            }
+            else
+            {
+                ShowError("Could not detach device " + row.DeviceNumber + ".");
             }
         }
 
@@ -383,8 +376,12 @@ namespace RetroCore.Desktop
                 if (_mountable.MountFile(row.SlotId, row.Unit, folderPath, false))
                 {
                     MediaChanged?.Invoke(row.SlotId, row.Unit, folderPath, false);
-                    _status.Text = "Mounted folder " + System.IO.Path.GetFileName(folderPath.TrimEnd(System.IO.Path.DirectorySeparatorChar))
-                        + " into device " + row.DeviceNumber + ".";
+                    ShowStatus("Mounted folder " + System.IO.Path.GetFileName(folderPath.TrimEnd(System.IO.Path.DirectorySeparatorChar))
+                        + " into device " + row.DeviceNumber + ".");
+                }
+                else
+                {
+                    ShowError("Device " + row.DeviceNumber + " did not take the folder " + folderPath + ".");
                 }
                 BuildRows();
                 return;
@@ -409,7 +406,11 @@ namespace RetroCore.Desktop
             if (_mountable.MountFile(row.SlotId, row.Unit, imagePath, false))
             {
                 MediaChanged?.Invoke(row.SlotId, row.Unit, imagePath, false);
-                _status.Text = "Mounted " + System.IO.Path.GetFileName(imagePath) + " into device " + row.DeviceNumber + ".";
+                ShowStatus("Mounted " + System.IO.Path.GetFileName(imagePath) + " into device " + row.DeviceNumber + ".");
+            }
+            else
+            {
+                ShowError("Device " + row.DeviceNumber + " did not take the disk image " + imagePath + ".");
             }
             BuildRows();
         }
@@ -422,7 +423,11 @@ namespace RetroCore.Desktop
                 if (_mountable.Unmount(row.SlotId, row.Unit))
                 {
                     MediaChanged?.Invoke(row.SlotId, row.Unit, null, false);
-                    _status.Text = "Ejected device " + row.DeviceNumber + ".";
+                    ShowStatus("Ejected device " + row.DeviceNumber + ".");
+                }
+                else
+                {
+                    ShowError("Could not take the disk out of device " + row.DeviceNumber + ".");
                 }
                 BuildRows();
             }
@@ -463,11 +468,11 @@ namespace RetroCore.Desktop
             /// <summary>The device kind display name.</summary>
             public string KindName { get; init; } = string.Empty;
 
-            /// <summary>The mounted media name, or "(empty)" / "captured output".</summary>
+            /// <summary>The mounted disk's name, "(empty)", or in words why there is none.</summary>
             public string MediaText { get; init; } = string.Empty;
 
-            /// <summary>True for a disk drive (devices 8-11) — shows the mount controls.</summary>
-            public bool IsDrive { get; init; }
+            /// <summary>True for a drive a disk can be put into — shows the mount controls.</summary>
+            public bool TakesDisk { get; init; }
 
             /// <summary>True when the drive currently has media — shows the Eject button.</summary>
             public bool IsMounted { get; init; }

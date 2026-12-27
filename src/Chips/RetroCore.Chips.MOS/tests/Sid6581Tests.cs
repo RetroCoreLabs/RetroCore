@@ -195,9 +195,10 @@ namespace RetroCore.Chips.MOS.Tests
                 sid.Tick();
             }
 
-            float start = mixer.Samples[1];     // sample 0 holds clocks from before the write
+            // The step comes about 18 samples late and rings for as long again (BandLimitedConverter).
+            float start = mixer.Samples[60];
             Assert.That(start, Is.GreaterThan(0.3f));
-            Assert.That(mixer.Samples[442] / start, Is.EqualTo(0.368f).Within(0.01f), "10 ms later");
+            Assert.That(mixer.Samples[501] / start, Is.EqualTo(0.368f).Within(0.01f), "10 ms later");
         }
 
         /// <summary>Three full voices that start together with the volume stay inside the range of a sample.</summary>
@@ -410,6 +411,48 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         /// <summary>
+        /// A waveform joined with noise pulls the noise register low while the voice runs, pulse
+        /// alone too: it does so in each shift of the register. The clocks between the steps and the values are those of the wf12nsr program
+        /// of the C64 test collection, taken from a real 6581; they are the same for all seven.
+        /// </summary>
+        /// <param name="joined">The waveforms joined with noise.</param>
+        [Test]
+        public void Noise_JoinedWhileTheVoiceRuns_IsPulledLow([Range(0x10, 0x70, 0x10)] int joined)
+        {
+            MOS6581 sid = new MOS6581(Base);
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)(VoiceControlBits.NOI | VoiceControlBits.TEST));
+            for (int i = 0; i < 100000; i++)    // the noise register fills with ones
+            {
+                sid.Tick();
+            }
+            sid.WriteByte(Reg(SidRegister.FREQ3LO), 0xFF);
+            sid.WriteByte(Reg(SidRegister.FREQ3HI), 0xFF);
+
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)((int)VoiceControlBits.NOI | joined));
+            Run(sid, 33);
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)((int)(VoiceControlBits.NOI | VoiceControlBits.TEST) | joined));
+            Run(sid, 29);
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)VoiceControlBits.NOI);
+            Run(sid, 4);
+            byte[] expected = { 0x48, 0x00, 0x90, 0x00, 0x00, 0x21, 0x00, 0x02, 0x00, 0x41, 0x04 };
+            byte[] seen = new byte[expected.Length];
+            for (int i = 0; i < seen.Length; i++)
+            {
+                seen[i] = sid.ReadByte(Reg(SidRegister.OSC3));
+                Run(sid, 16);   // one step of the noise register at this frequency
+            }
+            Assert.That(seen, Is.EqualTo(expected));
+        }
+
+        private static void Run(MOS6581 sid, int clocks)
+        {
+            for (int i = 0; i < clocks; i++)
+            {
+                sid.Tick();
+            }
+        }
+
+        /// <summary>
         /// A sample is the mean over its clocks, so a pulse edge inside it gives a value between
         /// the two levels. Without that, high tones fold back into the audible range.
         /// </summary>
@@ -446,6 +489,62 @@ namespace RetroCore.Chips.MOS.Tests
             }
             // An edge every 136.5 clocks and a sample every 22.3: about one sample in six holds one.
             Assert.That(between, Is.GreaterThan((mixer.Samples.Count - 1000) / 10));
+        }
+
+        /// <summary>
+        /// A sawtooth has overtones far above what a sample can hold. They must be taken out before the
+        /// samples are made: otherwise they come back as tones the chip never played. All sound up to
+        /// 18 kHz that is not on an overtone of the note must stay 60 dB below the note.
+        /// </summary>
+        /// <remarks>
+        /// The two notes last a whole number of clocks (1024 and 512). The chip steps once a clock, so any
+        /// other note has faint tones of its own beside the overtones, on a real chip too.
+        /// </remarks>
+        /// <param name="frequency">The high byte of the voice's frequency: 962 Hz and 1924 Hz.</param>
+        [TestCase(0x40)]
+        [TestCase(0x80)]
+        public void HighNote_BringsNoToneTheChipDoesNotPlay(int frequency)
+        {
+            const int Rate = 44100;
+            const int Count = 4096;
+            const double PalClock = 985248;
+            MOS6581 sid = new MOS6581(Base);
+            sid.WriteByte(Reg(SidRegister.SIGVOL), 0x0F);
+            sid.WriteByte(Reg(SidRegister.FREQ1HI), (byte)frequency);
+            sid.WriteByte(Reg(SidRegister.SUREL1), 0xF0);
+            sid.WriteByte(Reg(SidRegister.VCREG1), (byte)(VoiceControlBits.SAW | VoiceControlBits.GATE));
+            LetTheClickFade(sid);
+            CapturingMixer mixer = new CapturingMixer();
+            sid.RegisterWithSoundMixer(mixer);
+            Run(sid, 100000);
+
+            // The strength at each step of 10.8 Hz, seen through a window that hides a tone from the steps
+            // more than four away from it (Blackman-Harris, 92 dB).
+            double note = (frequency << 8) * PalClock / 16777216 * Count / Rate;
+            double played = 0;
+            double foreign = 0;
+            for (int step = 5; step < 18000 * Count / Rate; step++)
+            {
+                double real = 0;
+                double imaginary = 0;
+                for (int i = 0; i < Count; i++)
+                {
+                    double turn = 2 * Math.PI * i / Count;
+                    double window = 0.35875 - (0.48829 * Math.Cos(turn)) + (0.14128 * Math.Cos(2 * turn)) - (0.01168 * Math.Cos(3 * turn));
+                    real += mixer.Samples[i] * window * Math.Cos(step * turn);
+                    imaginary += mixer.Samples[i] * window * Math.Sin(step * turn);
+                }
+                double power = (real * real) + (imaginary * imaginary);
+                if (Math.Abs(step - (Math.Round(step / note) * note)) < 5)
+                {
+                    played += power;
+                }
+                else
+                {
+                    foreign += power;
+                }
+            }
+            Assert.That(10 * Math.Log10(foreign / played), Is.LessThan(-60));
         }
 
         /// <summary>Bit 7 of the volume register silences voice 3, but not when it goes through the filter.</summary>

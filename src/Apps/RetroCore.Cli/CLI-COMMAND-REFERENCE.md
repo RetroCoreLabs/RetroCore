@@ -82,12 +82,24 @@ Options:
 
 ### `bus.filter`
 
-Set what a bus's trace records (not just what is shown): bus.filter isa card:2 kind:io,irq. Terms are separated by spaces and all must match; values inside a term by commas, and any may match. No terms records everything again. Run with a bus and no terms to see the terms that bus knows. ISA: card:<slot, card id or part of its name> port:<hex port or range, e.g. 3F8-3FF> kind:io,in,out,irq,dma. Memory: addr:<hex address or range, e.g. 400-4FF> kind:read,write,fetch,in,out,io,dma space:<space name or number>. IDE: reg:<register name or 0-7> kind:read,write,data,command drive:0,1. SCSI: kind:control,data phase:data-out,data-in,command,status,msg-out,msg-in target:0-7. IEC: kind:lines,bytes,fastload line:atn,clk,data,srq,reset. Econet: station:<0-255> port:<hex>.
+Set what a bus's trace records (not just what is shown): bus.filter isa card:2 kind:io,irq. Terms are separated by spaces and all must match; values inside a term by commas, and any may match. No terms records everything again. Run with a bus and no terms to see the terms that bus knows. ISA: card:<slot, card id or part of its name> port:<hex port or range, e.g. 3F8-3FF> kind:io,in,out,irq,dma. Memory: addr:<hex address or range, e.g. 400-4FF> kind:read,write,fetch,in,out,io,dma space:<space name or number>. IDE: reg:<register name, control, or 0-8> kind:read,write,data,command drive:0,1. SCSI: kind:control,data,command phase:data-out,data-in,command,status,msg-out,msg-in target:0-7. IEC: kind:lines,bytes,fastload line:atn,clk,data,srq,reset. Econet: station:<0-255> port:<hex>.
 
 Arguments:
 
  - `bus` (required) — The bus id or name, as bus.list shows it (e.g. isa).
  - `terms` (optional) — Filter terms, e.g. card:2 port:3F8-3FF kind:io,irq. Omit to record everything.
+
+### `bus.lines`
+
+Show the lines of a bus now: low or high, and which device holds a low one: bus.lines iec. Works with the trace off. The IEC bus has it. --json gives {lines:[{line, low, heldBy:[device numbers, -1 the computer]}]}.
+
+Arguments:
+
+ - `bus` (required) — The bus id or name.
+
+Options:
+
+ - `--json` — Answer in JSON.
 
 ### `bus.list`
 
@@ -101,9 +113,63 @@ Arguments:
 
  - `text` (optional) — What the marker says.
 
+### `bus.read`
+
+Read what a bus recorded after a record you know, to follow it: bus.read iec --after 1200. Give the number of the last record you read; the answer ends with the number to give next time. all reads every bus and the CPU trace in order. --json gives {clockHz, records:[{record, cycles, seconds, bus, text}]}.
+
+Arguments:
+
+ - `bus` (required) — The bus id or name, or all.
+
+Options:
+
+ - `--after` — Only records with a higher number than this.
+ - `--count` — The most records to give (default 200).
+ - `--json` — Answer in JSON.
+
+### `bus.save`
+
+Save what a bus recorded to a file: bus.save iec trace.csv. all saves every bus and the CPU trace in order. The form follows the file name (.csv, .json, else text) or --format. --transfers saves the transfers with their steps and bytes and not the records (a CSV has one line for each transfer, without steps and bytes). A file that is there is not written over without --replace.
+
+Arguments:
+
+ - `bus` (required) — The bus id or name, or all.
+ - `file` (required) — The file to write.
+
+Options:
+
+ - `--format` — text, csv or json.
+ - `--transfers` — Save the transfers, not the records.
+ - `--replace` — Write over a file that is there.
+
+### `bus.stop`
+
+Stop the machine each time something happens on a bus: bus.stop iec error device:8. The same events as bus.wait. The machine is paused after the present instruction, as at a breakpoint, and the reason says what came; machine.run goes on. The bus's trace must be on. See bus.stop.list and bus.stop.clear.
+
+Arguments:
+
+ - `bus` (required) — The bus id or name.
+ - `event` (optional) — The event, e.g. error device:8.
+
+### `bus.stop.clear`
+
+Take away a bus event that stops the machine: bus.stop.clear 2. Omit the number to take them all away.
+
+Arguments:
+
+ - `number` (optional) — The number bus.stop.list shows; omit for all.
+
+### `bus.stop.list`
+
+List the bus events that stop the machine: number, bus, event, how often it came, why the machine stands still if one stopped it, and why one cannot come now if the trace is off or its filter leaves it out.
+
+Options:
+
+ - `--json` — Answer in JSON.
+
 ### `bus.trace`
 
-Switch a bus's trace on or off: bus.trace on isa, bus.trace off isa. --ring N sets how many records it keeps (default 65536; a new size forgets what was kept). --mode first keeps the first records once full (the default), --mode newest keeps the newest. Switching on keeps what was recorded before; use bus.clear to start again.
+Switch a bus's trace on or off: bus.trace on isa, bus.trace off isa. --ring N sets how many records it keeps (default 65536; a new size forgets what was kept). --mode says what happens when it is full: first keeps the first records, newest drops the oldest; as it is set until changed, first at the start and newest on the IEC bus, which keeps its line changes apart from its commands and bytes, each kind up to N. Switching on keeps what was recorded before; use bus.clear to start again.
 
 Arguments:
 
@@ -113,7 +179,50 @@ Arguments:
 Options:
 
  - `--ring` — Records to keep (1 to 16777216). Only with on.
- - `--mode` — first (keep the first records once full, the default) or newest (keep the newest). Only with on.
+ - `--mode` — When full: first (keep the first records) or newest (drop the oldest). Unchanged when omitted; at the start first, on the IEC bus newest. Only with on.
+
+### `bus.transfer`
+
+Show one transfer with its steps: bus.transfer iec 12. Omit the number for the newest. --bytes gives the data bytes too, in hex and characters. See bus.transfers for the numbers.
+
+Arguments:
+
+ - `bus` (required) — The bus id or name.
+ - `number` (optional) — The number bus.transfers shows; omit for the newest.
+
+Options:
+
+ - `--bytes` — Give the data bytes too.
+ - `--json` — Answer in JSON.
+
+### `bus.transfers`
+
+List what a bus did in the words of its user, the newest last: LOAD, SAVE, directory, disk command, status, print. bus.transfers iec 50 gives the last 50 (default 20, 0 = all); --errors only those that went wrong. Each line: number, time, what, result, bytes, how long, how, records. The bus's trace must have been on. The IEC bus has it. --json gives {clockHz, transfers:[...]}.
+
+Arguments:
+
+ - `bus` (required) — The bus id or name.
+ - `count` (optional) — How many of the newest (default 20, 0 = all).
+
+Options:
+
+ - `--errors` — Only transfers that went wrong.
+ - `--json` — Answer in JSON.
+
+### `bus.wait`
+
+Wait until something happens on a bus: bus.wait iec error device:8. The machine runs on. Options go before the event: bus.wait --timeout 30000 iec text:"READ ERROR". IEC events: transfer-end, error, device:, channel:, dir:in,out, command:listen,talk,open,..., byte:<hex>, text:"...", line:atn,clk,data,srq,reset; all that are given must fit. Other buses: text:"words in a record". The bus's trace must be on. Typed in the window it returns at once and writes a line when the event comes or the time is up; the MCP tool bus_wait answers then.
+
+Arguments:
+
+ - `bus` (required) — The bus id or name.
+ - `event` (optional) — The event, e.g. error device:8.
+
+Options:
+
+ - `--timeout` — The longest time to wait, in milliseconds of real time (default 10000).
+ - `--run` — A command to run once the waiting has begun, so its event cannot be missed. For the MCP tool.
+ - `--json` — Answer in JSON.
 
 ## chip
 
@@ -214,11 +323,11 @@ Arguments:
 
 ### `console.attach`
 
-Attach a transport (tcp:server:PORT | tcp:client:HOST:PORT | serial:PORT[:BAUD] | file:PATH | modem | null | stdio) to a character device.
+Attach a transport (tcp:server:PORT | tcp:client:HOST:PORT | serial:PORT[:BAUD] | file:PATH | modem | null | stdio) to a character device. The port name 'primary' is the machine's own main console, whatever it is called (console.attach primary tcp:server:2323 puts it on telnet port 2323).
 
 Arguments:
 
- - `port` (required) — Port name from `console.list` (e.g. ttya).
+ - `port` (required) — Port name from `console.list` (e.g. ttya), or 'primary' for the machine's main console.
  - `spec` (required) — Transport spec: tcp:server:<port>[:raw], tcp:client:<host>:<port>[:raw], serial:<port>[:<baud>], file:<path>, modem, null, stdio.
 
 ### `console.copy`
@@ -233,9 +342,27 @@ Arguments:
 
  - `port` (optional) — Port name (e.g. ttya). Omit to detach all transports.
 
+### `console.format`
+
+Show or set a console port's terminal format: 8N1 passes bytes unchanged; 7E1 (7 data bits, even parity) drops the parity bit from machine output and adds it to typed keys, in the text console, the window terminal and TCP. Example: console.format ttya 7E1. Without a format it shows the port's; without a port it lists all.
+
+Arguments:
+
+ - `port` (optional) — Port name from `console.list` (e.g. ttya). Omit to list every port.
+ - `format` (optional) — 8N1, 7E1, 7O1, 7M1 or 7S1. Omit to show the port's format.
+
 ### `console.hide`
 
 Hide the console renderer and fall back to the native framebuffer.
+
+### `console.key`
+
+Press an operator key of a console, such as the REQUEST key of an IBM 3215: console.key <port> <key>. Without a key: list that console's keys. The window app shows them under the console's tab.
+
+Arguments:
+
+ - `name` (required) — Port name from console.list, such as 3215-009.
+ - `key` (optional) — The key, such as request. Empty: list the keys.
 
 ### `console.list`
 
@@ -243,13 +370,69 @@ List every character device (serial/console ports + the cassette) on the attache
 
 ### `console.mux`
 
-The machine's shared serial server: one telnet port and/or one SSH port for every serial port set to 'shared'; a client picks a free port from a list. Usage: console.mux <port> [telnet|ssh] [local|all] | console.mux status | console.mux stop. 'local' (default) takes telnet clients from this computer and the local network only. SSH needs a login first (console.mux.ssh.user plus console.mux.ssh.password or console.mux.ssh.keys) and keeps its host key in ssh-host-key.pem in the machine's folder. Stops with the machine: put the lines in the machine's startup script to have them at every start.
+The machine's shared serial server: one telnet port and/or one SSH port for every serial port set to 'shared'; a client picks a free port from a list. Usage: console.mux <port> [telnet|ssh] [local|all] | console.mux status | console.mux stop. 'local' (default) takes telnet clients from this computer and the local network only. SSH needs a login first (console.mux.ssh.user plus console.mux.ssh.password or console.mux.ssh.keys) and keeps its host key in ssh-host-key.pem in the machine's folder. Stops with the machine: put the lines in the machine's startup script to have them at every start. Which network cards it listens on: console.mux.listen. 3270 terminals share the telnet port: see console.mux.3270.
 
 Arguments:
 
  - `port` (required) — TCP port to listen on (e.g. 2300), 'status' or 'stop'.
  - `transport` (optional) — telnet (default) or ssh.
  - `reach` (optional) — Telnet only: local (default, this computer and the local network) or all (any address). SSH takes any address and relies on its login.
+
+### `console.mux.3270`
+
+3270 terminals on the shared server's telnet port. Usage: console.mux.3270 auto|on|off (default auto: on when the machine shares a 3270 display station). With no value: every console.mux.3270 setting, its help and its value now.
+
+Arguments:
+
+ - `mode` (optional) — auto, on or off; empty lists the 3270 settings.
+
+### `console.mux.3270.assign`
+
+How a 3270 client gets a display station. Usage: console.mux.3270.assign first-free|named. first-free (default): the first free station of its model; named: only the station or group the client adds to its terminal type (IBM-3278-2@0C0).
+
+Arguments:
+
+ - `how` (optional) — first-free or named.
+
+### `console.mux.3270.busy-text`
+
+Text shown on a 3270 client's screen when no display station is free. Usage: console.mux.3270.busy-text <text>. Default: All 3270 display stations are busy. Try again later.
+
+Arguments:
+
+ - `text` (optional) — The text (1 to 1900 characters).
+
+### `console.mux.3270.extended`
+
+Take 3270 terminal types ending in -E (extended attributes). Usage: console.mux.3270.extended on|off. Default on. TN3270E is not modeled yet.
+
+Arguments:
+
+ - `value` (optional) — on or off.
+
+### `console.mux.3270.grouped-to-any`
+
+May a 3270 client naming no group get a display station that is in a group. Usage: console.mux.3270.grouped-to-any on|off. Default off.
+
+Arguments:
+
+ - `value` (optional) — on or off.
+
+### `console.mux.3270.model`
+
+The 3278 model a terminal type without a model number (IBM-3278) stands for. Usage: console.mux.3270.model <2-5>. Default 2 (a chosen value).
+
+Arguments:
+
+ - `model` (optional) — 2, 3, 4 or 5.
+
+### `console.mux.3270.wait`
+
+Milliseconds to wait for a telnet client's terminal type before it gets the serial port menu. Usage: console.mux.3270.wait <100-30000>. Default 2000 (a chosen value).
+
+Arguments:
+
+ - `ms` (optional) — Milliseconds, 100 to 30000.
 
 ### `console.mux.banner`
 
@@ -267,9 +450,17 @@ Arguments:
 
  - `key` (optional) — ctrl- and one of @ A-Z [ backslash ^ _ (not ctrl-], ctrl-m, ctrl-j, ctrl-h, ctrl-i).
 
+### `console.mux.listen`
+
+Which network cards of this computer the shared serial server listens on (telnet and SSH). Usage: console.mux.listen all|local|<card name>|<IPv4 address>. Default all (every card); local is this computer only; a card name (as Windows shows it, e.g. Ethernet) is that card's IPv4 addresses. Holds for servers started after it. Who telnet takes is still the local|all word of console.mux. With no value: the setting now and the cards there are.
+
+Arguments:
+
+ - `value` (optional) — all, local, a network card's name or an IPv4 address.
+
 ### `console.mux.save`
 
-Write the shared serial server as it runs now (ports, local or all, menu key, top line, SSH login) into this machine's startup script, in place of its old console.mux lines, so it starts with the machine every time. A side that is not running is left out. The desktop app's settings window (Ports page) writes the same lines.
+Write the shared serial server as it runs now (ports, local or all, the cards it listens on, menu key, top line, SSH login) into this machine's startup script, in place of its old console.mux lines, so it starts with the machine every time. A side that is not running is left out. The desktop app's settings window (Ports page) writes the same lines.
 
 ### `console.mux.ssh.keys`
 
@@ -328,6 +519,22 @@ Arguments:
 ### `console.transports`
 
 List every transport currently attached to a console port.
+
+## console.auto-reply
+
+### `console.auto-reply`
+
+Type a reply into a machine console when it prints a text, as an operator would. Usage: console.auto-reply add <console> "<text to wait for>" "<reply>" [once|always] [delay=<ms>] [eol=cr|lf|crlf|none] | console.auto-reply list | console.auto-reply remove <number> | console.auto-reply clear. <console> is a name from console.list. The text is matched exactly (case included), also when it arrives in pieces. The reply is typed as written, then the Enter key: eol=cr (default, what a terminal's Enter sends), lf, crlf or none; "" types only Enter. once (default) answers the first time only, always every time. delay=<ms> waits that much machine time before typing (only on machines with a machine clock). Nothing is set until you add a rule; rules end when the machine stops, so put the lines in the machine's startup script to have them at every start.
+
+Arguments:
+
+ - `action` (required) — add, list, remove or clear.
+ - `console` (optional) — add: console name from console.list. remove: rule number from list.
+ - `text` (optional) — add: the text to wait for, in quotes.
+ - `reply` (optional) — add: the reply to type, in quotes ("" for an empty reply).
+ - `option1` (optional) — add: once (default) or always, delay=<ms>, eol=cr|lf|crlf|none.
+ - `option2` (optional) — add: another option.
+ - `option3` (optional) — add: another option.
 
 ## controller
 
@@ -496,7 +703,7 @@ Applies to chip.read, chip.decode, register.list, memory.dump, and every other c
 
 ### `version`
 
-Show the framework version.
+Show the version and the build date and time.
 
 ## dap
 
@@ -1024,11 +1231,11 @@ Show the current input routing mode.
 
 ### `isa.cards`
 
-List the ISA cards the machine can build: id, name, width and each jumper's choices with its factory setting. --isaN=CARD[,JUMPER=VALUE...] puts a card in slot N with those jumpers; a jumper not named is at its default setting. --isaN=empty empties slot N. --isaN.portM=CONNECTION says what serial port M of the card in slot N is connected to (terminal, tcp-server:PORT, tcp-client:HOST:PORT, modem:PORT, mouse or none). A --isaN= line sets the whole slot, so its port lines come after it. A card moved with --isaN=empty and --isaM=CARD takes its serial port settings to slot M. --isa-list=4 (written first in every saved list) says the list is kept exactly as written: without it, a whole list that names none of the cards that were once on the board (the disk cards, the video card) gets them back; --isa-list=2 gets only the video card back. In an .ini script: machine.start ID --args "--isa-list=4 --isa1=serial,port=COM1 --isa1.port1=tcp-server:2323". The slots are the only place that says which cards are fitted: a machine's older settings that put cards in or out (on the PC/AT serial-ports, adlib, ne2000, ne2000-io, ne2000-irq) are still read from old .ini lines and old saved settings and become cards in free slots; what does not fit is left out with a message naming it.
+List the ISA cards the machine can build: id, name, width and each jumper's choices with its factory setting. --isaN=CARD[,JUMPER=VALUE...] puts a card in slot N with those jumpers; a jumper not named is at its default setting. --isaN=empty empties slot N. --isaN.portM=CONNECTION says what serial port M of the card in slot N is connected to (terminal, tcp-server:PORT, tcp-client:HOST:PORT, modem:PORT, isp, isp-slip, mouse or none). A --isaN= line sets the whole slot, so its port lines come after it. A card moved with --isaN=empty and --isaM=CARD takes its serial port settings to slot M. --isa-list=4 (written first in every saved list) says the list is kept exactly as written: without it, a whole list that names none of the cards that were once on the board (the disk cards, the video card) gets them back; --isa-list=2 gets only the video card back. In an .ini script: machine.start ID --args "--isa-list=4 --isa1=serial,port=COM1 --isa1.port1=tcp-server:2323". The slots are the only place that says which cards are fitted: a machine's older settings that put cards in or out (on the PC/AT serial-ports, adlib, ne2000, ne2000-io, ne2000-irq) are still read from old .ini lines and old saved settings and become cards in free slots; what does not fit is left out with a message naming it.
 
 ### `isa.slots`
 
-List the machine's ISA slots: width, card, jumpers and what each card uses; its serial ports and what they are connected to; clashes and other warnings in plain words; and the .ini line that sets these cards. --isaN=CARD[,JUMPER=VALUE...] puts a card in slot N with those jumpers; a jumper not named is at its default setting. --isaN=empty empties slot N. --isaN.portM=CONNECTION says what serial port M of the card in slot N is connected to (terminal, tcp-server:PORT, tcp-client:HOST:PORT, modem:PORT, mouse or none). A --isaN= line sets the whole slot, so its port lines come after it. A card moved with --isaN=empty and --isaM=CARD takes its serial port settings to slot M. --isa-list=4 (written first in every saved list) says the list is kept exactly as written: without it, a whole list that names none of the cards that were once on the board (the disk cards, the video card) gets them back; --isa-list=2 gets only the video card back. In an .ini script: machine.start ID --args "--isa-list=4 --isa1=serial,port=COM1 --isa1.port1=tcp-server:2323". The slots are the only place that says which cards are fitted: a machine's older settings that put cards in or out (on the PC/AT serial-ports, adlib, ne2000, ne2000-io, ne2000-irq) are still read from old .ini lines and old saved settings and become cards in free slots; what does not fit is left out with a message naming it.
+List the machine's ISA slots: width, card, jumpers and what each card uses; its serial ports and what they are connected to; clashes and other warnings in plain words; and the .ini line that sets these cards. --isaN=CARD[,JUMPER=VALUE...] puts a card in slot N with those jumpers; a jumper not named is at its default setting. --isaN=empty empties slot N. --isaN.portM=CONNECTION says what serial port M of the card in slot N is connected to (terminal, tcp-server:PORT, tcp-client:HOST:PORT, modem:PORT, isp, isp-slip, mouse or none). A --isaN= line sets the whole slot, so its port lines come after it. A card moved with --isaN=empty and --isaM=CARD takes its serial port settings to slot M. --isa-list=4 (written first in every saved list) says the list is kept exactly as written: without it, a whole list that names none of the cards that were once on the board (the disk cards, the video card) gets them back; --isa-list=2 gets only the video card back. In an .ini script: machine.start ID --args "--isa-list=4 --isa1=serial,port=COM1 --isa1.port1=tcp-server:2323". The slots are the only place that says which cards are fitted: a machine's older settings that put cards in or out (on the PC/AT serial-ports, adlib, ne2000, ne2000-io, ne2000-irq) are still read from old .ini lines and old saved settings and become cards in free slots; what does not fit is left out with a message naming it.
 
 ## kb
 
@@ -1226,7 +1433,7 @@ Attach an IEC device kind at a bus address (e.g. machine.iec.attach 8 lle1571). 
 
 Arguments:
 
- - `device` (optional) — IEC device number (drives 8-11, printers 4-7).
+ - `device` (optional) — IEC device number (drives 8-11, the CMD HD 8-30, printers 4-7).
  - `kind` (optional) — Device kind id — see machine.iec.list.
 
 ```
@@ -1234,9 +1441,11 @@ Places a device kind on the Commodore serial bus at <device>. Attaching a
 kind does NOT insert media — after attaching a drive, load a disk with
   machine.mount drive <path> --unit <n>   (unit 0 = device 8, 1 = 9, ...).
 
-Valid <device> ranges depend on <kind>:
-  - Drives  (1541 / 1571 / 1581 / lle1571 / dir) : 8-11.
-  - Printers (printer-mps803)                    : 4-7.
+Valid <device> numbers depend on <kind>:
+  - Drives (1541, 1571, 1581, their real-ROM forms lle1541, lle1571, lle1581,
+    and dir, a host folder) : 8-11.
+  - The CMD HD hard drive (cmdhd) : 8-30.
+  - Printers (printer-mps803) : 4-7.
 Run machine.iec.list to see the kinds this machine supports and their ranges.
 
 Example — a 1581 at device 9 with a disk:
@@ -1246,16 +1455,17 @@ Example — a 1581 at device 9 with a disk:
 
 ### `machine.iec.detach`
 
-Detach the IEC device at a bus address, restoring the machine's default drive.
+Detach the IEC device at a bus address; the number is empty afterwards.
 
 Arguments:
 
  - `device` (optional) — IEC device number to detach.
 
 ```
-Removes whatever kind currently sits at <device> and restores the machine's
-default occupant (a plain HLE 1541 for a drive bay). Any disk mounted in a
-detached drive is released. Printers (devices 4-7) are simply removed.
+Takes away whatever kind sits at <device>. Nothing takes its place: a program
+that calls the number gets no answer (DEVICE NOT PRESENT) until
+machine.iec.attach puts a device there again. A disk in a detached drive is
+taken out.
 Use machine.iec.list first to see what is on the bus.
 ```
 
@@ -1269,11 +1479,12 @@ Shows two tables for the attached Commodore machine:
   2. Available kinds — every kind you can attach, with its valid address
      window and accepted disk-image extensions.
 
-Valid address ranges (enforced by the 'Addresses' column):
-  - Drives  (1541 / 1571 / 1581 / lle1571 / dir) : devices 8-11.
-  - Printers (printer-mps803)                    : devices 4-7.
-lle1571 (genuine-ROM burst 1571) is C128-only; the C64's non-burst bus
-does not offer it.
+Valid addresses (the 'Addresses' column):
+  - Drives (1541, 1571, 1581, their real-ROM forms lle1541, lle1571, lle1581,
+    and dir, a host folder) : 8-11.
+  - The CMD HD hard drive (cmdhd) : 8-30.
+  - Printers (printer-mps803) : 4-7.
+Not every machine offers every kind; the second table lists those this one does.
 ```
 
 ### `machine.iec.mode`
@@ -1294,6 +1505,26 @@ The choice is persisted per machine. Machines without a LOAD trap (e.g. the Comm
 LCD) are always bit-level and ignore 'fast'.
   machine.iec.mode
   machine.iec.mode bitlevel
+```
+
+### `machine.iec.state`
+
+Show each device on the IEC bus as it is now: its disk, and for a drive with its real ROM the track and side of the head, the motor and the lights. machine.iec.state 8 shows one.
+
+Arguments:
+
+ - `device` (optional) — IEC device number; empty for all.
+
+Options:
+
+ - `--json` — Answer in JSON.
+
+```
+Read at the moment the command runs. The built-in drives (1541, 1571, 1581, dir)
+answer with whole files and have no head, motor or light to show; the forms with
+their real ROM (lle1541, lle1571, lle1581) and the CMD HD have.
+The track is the one the head stands on, counted from 1. bus.lines iec shows which
+device pulls which line, and bus.transfers iec what went over the bus.
 ```
 
 ### `machine.info`
@@ -1346,6 +1577,10 @@ Options:
  - `--unit` — Unit number within the slot (default 0).
  - `--size` — Size id from the list, e.g. a PC/AT drive type number. Omit to list the sizes.
  - `--vhd` — true: a fixed VHD file (the disk plus a 512-byte trailer with the geometry). Default: a raw image.
+
+### `machine.nvram.clear`
+
+Delete the attached machine's saved NVRAM / set-up memory files; the next power-on starts from factory contents.
 
 ### `machine.pause`
 
@@ -1527,15 +1762,53 @@ Options:
 
  - `--unit` — Unit number within the slot (default 0).
 
+## machine-archive
+
+### `machine.export`
+
+Back up a WHOLE machine as one .retrocore-machine file: every setup, ROM and disk and tape image (the whole folder Machines\<machine> in the home). 'machine.export c64' writes '<machine> <date> <time>.retrocore-machine' into the home's Exports folder; 'machine.export c64 D:\Backup\c64.retrocore-machine' writes that file (an existing file is never overwritten). The machine may be a catalogue id (see machine.list) or a folder name in Machines. Stop the machine first for a clean copy of its disks. To share one setup use machine.export-setup. File > Export machine (backup) does the same.
+
+Arguments:
+
+ - `machine` (required) — A catalogue id or a machine folder name.
+ - `file` (optional) — The file to write, a full path; leave out for the Exports folder.
+
+### `machine.export-setup`
+
+Export ONE setup of a machine type as one .retrocore-setup file: its settings, its BIOS settings and only the disk images, cartridge and ROMs it uses. 'machine.export-setup pcat486 "DOS 6.22"' writes '<machine> <setup> <date> <time>.retrocore-setup' into the home's Exports folder; add a full path to write that file instead (an existing file is never overwritten). 'machine.export-setup all' exports EVERY setup of every machine, one file per setup ('<machine> - <setup>.retrocore-setup'), into a new folder 'Exports\All machines <date> <time>'; the free space for the whole set is checked first. 'machine.setup.list' lists the setups. File > Export setup does the same.
+
+Arguments:
+
+ - `machine` (required) — The machine type's catalogue id, or all for every setup of every machine.
+ - `setup` (optional) — The setup's name, in quotes when it has spaces; leave out with all.
+ - `file` (optional) — The file to write, a full path; leave out for the Exports folder.
+
+### `machine.import`
+
+Restore a whole-machine backup made by machine.export or File > Export machine (backup): 'machine.import D:\Backup\c64.retrocore-machine', or just the file name for a file in the Exports folder. Every file's size and check sum are checked first; a wrong or damaged file is refused and nothing is imported. When that machine's folder is there already nothing happens unless you choose: 'machine.import replace <file>' puts the backup in its place and keeps the old folder beside it as '<machine> (old copy <date> <time>)'; 'machine.import new-name <file>' brings every setup in the backup in as a NEW setup of that machine ('<name> (2)' where a name is taken), with the disk images and ROMs it uses, and leaves what is there untouched. To add one setup use machine.import-setup. File > Import machine (backup) does the same.
+
+Arguments:
+
+ - `file` (required) — Optional replace or new-name, then the file: a full path, or a file name in the Exports folder.
+
+### `machine.import-setup`
+
+Import setup files made by machine.export-setup or File > Export setup as setups of their machine types: 'machine.import-setup D:\Backup\dos.retrocore-setup', just the file name for a file in the Exports folder, several files, or a folder (every .retrocore-setup and .retrocore-machine file in it, for example the folder of 'machine.export-setup all'). Every file's size and check sum are checked first; a wrong or damaged file is refused and nothing of it is imported. When a setup's name is taken: 'new-name' (the default) names it '<name> (2)'; 'overwrite' (or 'replace') gives it the name and keeps the old setup as '<name> (old copy <date> <time>)'. A whole-machine file in the list whose machine is there: new-name brings its setups in as new setups of that machine, overwrite replaces the machine and keeps the old folder as a copy. 'skip <names>' at the end leaves out files whose setup, machine or file name is listed (in quotes when it has spaces). A disk image or ROM is never overwritten. Example: 'machine.import-setup "D:\Backup\All machines 2026-12-04 1200" overwrite skip c64 "pcat486 - Windows"'. Load a setup with machine.setup.load or in the Setups tab. File > Import setup does the same.
+
+Arguments:
+
+ - `files` (required) — Files or folders (full paths, or names in the Exports folder), then optional new-name or overwrite, then optional skip and names.
+
 ## mcp
 
 ### `mcp.start`
 
-Start the MCP server (optionally on a given port; default 46000).
+Start the MCP server (optionally on a given port; default 46000). 'mcp.start 46000 all' listens on every address, for a container: anyone who reaches the port controls the emulator and its files, there is no password.
 
 Arguments:
 
  - `port` (optional) — TCP port to bind. Omit for the default port.
+ - `where` (optional) — local (default): 127.0.0.1 only. all: every address (a container).
 
 ### `mcp.status`
 
@@ -1640,6 +1913,16 @@ Options:
 
 List the web archives the attached machine can fetch software from.
 
+## memory.limit
+
+### `memory.limit`
+
+Show or set the memory limit in megabytes: 'memory.limit 8192' sets 8 GB for this run (default 4096). At 75 % there is a warning; at the limit the running machine is paused, nothing is lost and 'machine.run' carries on. Put the line in the machine's startup script to keep it.
+
+Arguments:
+
+ - `megabytes` (optional) — The limit in megabytes, such as 8192. Empty shows the limit and what is in use.
+
 ## mmu
 
 ### `mmu.map`
@@ -1716,11 +1999,45 @@ Arguments:
 
  - `button` (optional) — 1 = left (default), 2 = right.
 
+## mouse.capture
+
+### `mouse.capture`
+
+mouse.capture on|off: with on (the default) the mouse is captured as soon as the pointer moves into the machine's picture, for every machine that takes a mouse and does not place its pointer at the host position; Ctrl+Alt+End or leaving the window releases it. Off leaves the host pointer free. Without a value: show the setting. Goes back to on when another machine is attached; put the line in the machine's .ini to keep it.
+
+Arguments:
+
+ - `mode` (optional) — on or off; empty shows the setting.
+
 ## net
 
 ### `net.devices`
 
 List the host Ethernet adapters available for net.pcap (numbered).
+
+### `net.forward`
+
+Forward ports of this computer to the guest on the built-in NAT (net.nat first). Rules can be added and removed while the machine runs. A rule is PROTOCOL:[LISTEN:]HOSTPORT[-LAST]:[GUEST:]GUESTPORT, or the same with spaces: tcp:2323:23 (or tcp 2323 23) sends host port 2323 to the guest's port 23; tcp:127.0.0.1:2323:23 listens on this computer only (without an address the rule listens on every address, so other computers on the network reach the guest too); tcp:8080:10.0.2.16:80 names the guest; udp:5353:53 is UDP; tcp:6000-6009:6000 forwards a range. net.forward add RULE, net.forward remove RULE, net.forward list. In an .ini startup script: net.forward tcp 2323 23.
+
+Arguments:
+
+ - `rule` (optional) — add RULE, remove RULE, list, or a RULE to add, e.g. tcp 2323 23.
+
+### `net.link`
+
+Join the machine's Ethernet to other emulators (also the old ND-100 emulator and nd100x: same bytes on the wire). tcp:HOST:PORT connects to one emulator or hub; listen:PORT waits for one; hub:PORT lets any number connect with tcp: and joins them; udp or udp:GROUP:PORT uses multicast on the local network (default 239.3.9.4:3094). The port is 3094 when left out. On Linux, tap:IFNAME puts it on a TAP interface an admin made once for you.
+
+Arguments:
+
+ - `spec` (required) — tcp:HOST:PORT, listen:PORT, hub:PORT, udp, udp:GROUP:PORT or tap:IFNAME.
+
+### `net.nat`
+
+Put the machine's Ethernet on the built-in NAT: a small network of its own whose router 10.0.2.2 hands out 10.0.2.15 by DHCP, answers name lookups at 10.0.2.3 and relays the guest's TCP and UDP to ordinary sockets on this computer. No admin rights, no change to this computer's network settings. Connections to 10.0.2.2 reach this computer's own 127.0.0.1 ports; hostloopback=off stops that.
+
+Arguments:
+
+ - `option` (optional) — hostloopback=off keeps the guest away from this computer's own ports; omit (or hostloopback=on) to allow them.
 
 ### `net.off`
 
@@ -1728,15 +2045,62 @@ Detach host networking from the machine's NIC (transmits dropped).
 
 ### `net.pcap`
 
-Bridge the machine's Ethernet to a real host adapter via pcap. Arg: adapter NUMBER (from net.devices) or name; omit for the first adapter. Needs a WIRED adapter (Wi-Fi does not work) and a pcap driver: Npcap on Windows, libpcap plus setcap cap_net_raw or root on Linux, ChmodBPF on macOS, a devfs rule on FreeBSD. The computer running the emulator cannot reach the guest through the same adapter; use a second adapter, or on Windows the Microsoft KM-TEST Loopback Adapter.
+Bridge the machine's Ethernet to a real host adapter via pcap. Arg: adapter NUMBER (from net.devices), its connection name ("ND-Loopback", "Ethernet"), part of its description, its address, or select:<address prefix> (select:192.168.1); omit for ND-Loopback when it exists, else the first adapter. net.status says which adapter was taken and why. Needs a WIRED adapter (Wi-Fi does not work) and a pcap driver: Npcap on Windows, libpcap plus setcap cap_net_raw or root on Linux, ChmodBPF on macOS, a devfs rule on FreeBSD. The computer running the emulator cannot reach the guest through the same adapter; use a second adapter, or on Windows the Microsoft KM-TEST Loopback Adapter.
 
 Arguments:
 
- - `adapter` (optional) — Adapter number (from net.devices) or name; omit = first adapter.
+ - `adapter` (optional) — Adapter number (from net.devices), connection name, address or select:<prefix>; omit = ND-Loopback when it exists, else the first.
 
 ### `net.status`
 
 Show the machine's NIC controllers and the attached host backend.
+
+## panel
+
+### `panel.keys`
+
+List the operator panel keys of the attached machine (name, what it does, the argument it takes), its lamps (lit or not) and its switches.
+
+### `panel.press`
+
+Press an operator panel key of the attached machine: panel.press <key> [argument], such as panel.press load or panel.press request 009. panel.keys lists the keys.
+
+Arguments:
+
+ - `key` (required) — The key's name, as panel.keys lists it.
+ - `argument` (optional) — The key's argument, for a key that takes one (such as a device address).
+
+### `panel.read`
+
+Read the attached machine's operator panel as JSON: every element with its kind, name, label and state (an element that has no effect now also has inactive: why; lamps: lit and brightness 0-65535; lamp rows: value and brightness per lamp; switches: value and text). For tests, scripts and MCP.
+
+### `panel.set`
+
+Set an operator panel switch of the attached machine: panel.set <switch> <value>. A toggle takes on or off, a row of toggles a hex number, a rotary switch a position name. A position the machine cannot honour is refused and the switch stays where it was. panel.keys lists the switches.
+
+Arguments:
+
+ - `switch` (required) — The switch's name, as panel.keys lists it.
+ - `value` (required) — The new value: on/off, a hex number, or a position name.
+
+### `panel.show`
+
+Show the attached machine's operator panel as text: lamps (# on, + glowing part of the time, . off), lamp rows grouped as on the panel with their value in hex, switches with their position, keys.
+
+### `panel.window`
+
+Show the drawn operator panel of the attached machine: its tab comes to the front, or its window opens (window app only; retrocore-cli prints it with panel.show). Put it in a start-up script to have the panel in front with the machine.
+
+## s370-log
+
+### `s370.log`
+
+Switch S/360 and S/370 log parts on or off: s370.log channel,dasd on | s370.log all off | s370.log (show). Parts: machine, cpu, channel, dasd, tape, console, unitrecord, 3270, ctc, all. All are off at start. Lines go where log.dest sends the emulator log (and to View - Log Messages).
+
+Arguments:
+
+ - `parts` (optional) — Part names separated by commas: machine, cpu, channel, dasd, tape, console, unitrecord, 3270, ctc, or all.
+ - `state` (optional) — on or off (default on).
 
 ## script
 
@@ -1769,6 +2133,28 @@ Arguments:
 
 Show current script variables.
 
+## settings
+
+### `settings`
+
+Show the settings shared with the window app: the machine used last, the favourites, the recent list and the saved speed choice, and the files they are in (config.json and preferences.txt at the top of the data folder).
+
+### `settings.favourite`
+
+Star a machine, or take the star off when it has one: the same favourites as the window app's gallery. Example: settings.favourite c64
+
+Arguments:
+
+ - `id` (required) — The machine's id ('machine.list' shows them).
+
+### `settings.speed`
+
+Save the speed choice for the next start of either program: a percentage of the rated clock (10-1000), 'full' (as fast as the PC can) or 'normal' (100 %). The same choice as the window app's Machine > Speed. It does not change the running machine; 'machine.speed' does that.
+
+Arguments:
+
+ - `value` (required) — A percentage such as 150, 'full' or 'normal'.
+
 ## setup
 
 ### `machine.setup.delete`
@@ -1793,7 +2179,7 @@ Arguments:
 
 Options:
 
- - `--restart` — Build the machine again with the setup now (machine.poweroff, then machine.poweron when it was running).
+ - `--restart` — Build the machine again with the setup now and power it on (machine.poweroff, then machine.poweron), also when it was powered off.
  - `--discard` — Throw away changes to the setup in use that are not saved.
 
 ### `machine.setup.rename`
@@ -1885,11 +2271,210 @@ Arguments:
  - `name` (optional) — Chip name.
  - `value` (required) — Volume in 0.0..1.0.
 
+## storage
+
+### `storage`
+
+Show where RetroCore keeps its files: the data folder (config.json, Machines with ALL of each machine's files, Themes, Exports, Cache), the hidden folder with the logs, and the pointer file %USERPROFILE%\RetroCore\data-root.json that names the data folder. 'storage sizes' also adds up the size of each folder. Settings > Storage shows the same.
+
+Arguments:
+
+ - `sizes` (optional) — 'sizes' to add up the size of each folder.
+
+### `storage.home`
+
+Choose the RetroCore data folder when it is missing (a drive unplugged or renamed): 'storage.home retry' looks again, 'storage.home D:\RetroCore' uses the data folder where it is now (the folder must hold RetroCore's marker file retro-home.json, or be empty) and the pointer file names it, 'storage.home default' uses %USERPROFILE%\RetroCore itself and removes the pointer file. Nothing is copied. Restart RetroCore afterwards.
+
+Arguments:
+
+ - `choice` (required) — 'retry', 'default', or the folder where the data folder is now.
+
+### `storage.move`
+
+Move the whole RetroCore data folder (config.json, Machines, Themes, Exports, Cache and everything else in it) to a new folder, for example 'storage.move D:\RetroCore': the free space there is checked first, everything is copied and the copy checked, and only then does the pointer file %USERPROFILE%\RetroCore\data-root.json name the new place. The old folder is kept (delete it yourself later). The new folder must not exist yet, or be empty. Restart RetroCore afterwards. Settings > Storage > Move does the same.
+
+Arguments:
+
+ - `folder` (required) — The new data folder, a full path.
+
 ## tips
 
 ### `tips`
 
 Show keyboard, clipboard, drag-drop, debugging, and machine-specific hints.
+
+## ui
+
+### `ui.bus.close`
+
+Close the Bus Activity window. Window app only.
+
+### `ui.bus.open`
+
+Open the Bus Activity window, or bring it to the front. Window app only (bus.list and bus.read in retrocore-cli).
+
+### `ui.bus.select`
+
+Select a bus in the Bus Activity window by its name or the id bus.list prints: ui.bus.select iec. Window app only.
+
+Arguments:
+
+ - `bus` (optional) — The bus id or name
+
+### `ui.bus.view`
+
+Choose the tab of the Bus Activity window: activity (the selected bus) or timeline (every bus that records). Window app only.
+
+Arguments:
+
+ - `view` (optional) — activity or timeline
+
+### `ui.dialog.list`
+
+The question windows open now (for example 'Stop the machine and close?'), each with its buttons. Window app only.
+
+### `ui.dialog.press`
+
+Press a button of the newest open question window by its words, as a person would: 'ui.dialog.press Cancel', 'ui.dialog.press Don't save' (quotes are allowed, not needed). Words that match no button are an error. Window app only.
+
+Arguments:
+
+ - `words` (optional) — The words on the button
+
+### `ui.icons.coloured`
+
+Coloured icons on or off. Saved. Window app only.
+
+Arguments:
+
+ - `value` (optional) — on or off
+
+### `ui.iec.bytes`
+
+Choose which bytes of the transfer the IEC Bus window shows: data or commands. Window app only.
+
+Arguments:
+
+ - `kind` (optional) — data or commands
+
+### `ui.iec.close`
+
+Close the IEC Bus window. Window app only.
+
+### `ui.iec.lines`
+
+The picture of the lines in the IEC Bus window: in or out zooms, earlier or later shows the next part of a transfer too long for one picture. Window app only (bus.lines iec prints the lines now).
+
+Arguments:
+
+ - `what` (optional) — in, out, earlier or later
+
+### `ui.iec.open`
+
+Open the IEC Bus window (transfers, lines and bytes of the serial bus), or bring it to the front. Window app only (bus.transfers iec in retrocore-cli).
+
+### `ui.iec.show`
+
+Choose which transfers the IEC Bus window shows: ui.iec.show --device 8 --channel 0 --errors. An option that is left out means all. Window app only.
+
+Options:
+
+ - `--device` — Only this device, 0 to 30; -1 for all.
+ - `--channel` — Only this channel, 0 to 15; -1 for all.
+ - `--errors` — Only transfers that went wrong.
+
+### `ui.iec.transfer`
+
+Choose a transfer in the IEC Bus window by its number, or 'newest' to follow the newest: ui.iec.transfer 3. Window app only (bus.transfer iec 3 prints it).
+
+Arguments:
+
+ - `which` (optional) — The number, or newest
+
+### `ui.machines.favourite`
+
+The machine row's menu: 'ui.machines.favourite c64 on' stars a machine, 'off' takes the star away. Saved. Window app only.
+
+Arguments:
+
+ - `id` (optional) — Catalogue id (see machine.list)
+ - `value` (optional) — on or off
+
+### `ui.machines.group`
+
+Group the machine list by cpu, brand or az (alphabetical). Saved. Window app only; ui.machines.list takes the same words in retrocore-cli.
+
+Arguments:
+
+ - `by` (optional) — cpu, brand or az
+
+### `ui.machines.kinds`
+
+Print each machine's family (home computer, personal computer, Mac, workstation, minicomputer, mainframe, terminal, games console, other machine), which picks its icon in the side panel. Both programs.
+
+### `ui.machines.list`
+
+Print the machine list as the window's side panel shows it: favourites, recent, all. 'ui.machines.list brand' groups by cpu, brand or az for this listing.
+
+Arguments:
+
+ - `by` (optional) — cpu, brand or az; empty for the grouping in use
+
+### `ui.machines.select`
+
+Choose a machine in the side panel: shows its description, starts nothing. Window app only (machine.info prints it in retrocore-cli).
+
+Arguments:
+
+ - `id` (optional) — Catalogue id (see machine.list)
+
+### `ui.machines.start`
+
+The side panel's Start button: starts the machine, or brings it to the front when it already runs. Window app only (machine.start in retrocore-cli).
+
+Arguments:
+
+ - `id` (optional) — Catalogue id (see machine.list)
+
+### `ui.settings.cancel`
+
+The Settings tab's Cancel button: throws away the changes made there since the last save. Window app only.
+
+### `ui.settings.open`
+
+Open the Settings tab, at a section when one is named ('ui.settings.open About'). Window app only.
+
+Arguments:
+
+ - `section` (optional) — Section name; empty for the one shown last
+
+### `ui.settings.save`
+
+The Settings tab's Save button: stores every change made there. Nothing in Settings is stored before this. Window app only.
+
+### `ui.sidepanel.cycle`
+
+Move the side panel to its next state: open, narrow, hidden. Window app only.
+
+### `ui.sidepanel.set`
+
+Set the side panel: open, narrow (a strip of icons) or hidden. Window app only.
+
+Arguments:
+
+ - `state` (optional) — open, narrow or hidden
+
+### `ui.state`
+
+The window's state: side panel, chosen machine, grouping, theme, settings, and what the bus windows show. Window app only.
+
+### `ui.theme.set`
+
+Set the theme and save it: a theme name such as Light, RetroDark, AmberCrt or HighContrast, or 'follow' to follow the operating system. Window app only.
+
+Arguments:
+
+ - `theme` (optional) — Theme name, or follow
 
 ## video
 

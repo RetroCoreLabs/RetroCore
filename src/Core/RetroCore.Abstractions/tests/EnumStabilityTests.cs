@@ -93,6 +93,7 @@ namespace RetroCore.Abstractions.Tests
             Assert.That((int)MouseType.AtariIKBD, Is.EqualTo(3));
             Assert.That((int)MouseType.AppleADB, Is.EqualTo(4));
             Assert.That((int)MouseType.MicrosoftSerial, Is.EqualTo(5));
+            Assert.That((int)MouseType.Commodore1351, Is.EqualTo(6));
         }
     }
 }

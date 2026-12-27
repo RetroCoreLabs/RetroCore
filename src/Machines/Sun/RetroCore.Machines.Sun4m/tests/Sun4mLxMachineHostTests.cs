@@ -55,7 +55,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         {
             string root = Path.Combine(
                 RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(), "Machines", "Sun4m");
-            string promPath = Path.Combine(root, "Roms", "lx.bin");
+            string promPath = Path.Combine(root, "ROMs", "lx.bin");
             if (!File.Exists(promPath))
             {
                 Assert.Fail($"LX PROM not at {promPath}.");

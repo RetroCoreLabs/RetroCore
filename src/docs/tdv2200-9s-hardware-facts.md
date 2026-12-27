@@ -838,6 +838,11 @@ Main board:
   store. The 9 S is wired differently (select 2 is the 8 KB U32, select 7 is RAM).
 - Crystal: TDV-392894 sheet 3 says 20.2752 MHz; the KiCad redraw says 20.2608 MHz. 50 Hz at the
   9 S's 114 x 418 needs a 2.3826 MHz character clock (21.443 MHz at 9 dots). Not settled.
+- CPU clock 3.6864 MHz (READ in the firmware's delay loops, 2026-12-27): U93 1F0C is the 2215's loop
+  (U31 06C0), 28 states a turn, and the counts are 1.5 times the 2215's: set-up memory erase 1983
+  (10AB) against 1322, write 198 (10B7) against 132, a pause of 34944 (0883) against 23296. So the 9 S
+  runs 1.5 times faster than the 2215's 2.4576 MHz; the 8253's 1.8432 MHz (table U93 0B2B) is half
+  of it, as in the 2215. The crystal itself has not been read.
 - U63 pages: attribute bit 6 -> A12, bit 7 -> A13 (GUESS from the ROM: ESC [ and ESC \ with
   Extended Control Off store 02/03 with attribute 40, and page 1 holds Æ and Ø there; ESC H
   stores AD with attribute 80, and page 2 holds the tab-stop mark there; the reverse order gives

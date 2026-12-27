@@ -139,14 +139,17 @@ namespace RetroCore.Machines.CommodoreLCD
             _via0.SetPortBInput(pbIn);
         }
 
-        /// <summary>The IEC kinds the CLCD offers — HLE drives + MPS printers, but NOT the burst-only lle1571.</summary>
+        /// <summary>
+        /// The IEC kinds the CLCD offers — HLE drives + MPS printers, but NOT the real-ROM drives
+        /// (lle1541, lle1571): this machine has no code that mounts a disk into a real-ROM drive.
+        /// </summary>
         private static IReadOnlyList<IecDeviceKindInfo> ClcdIecKinds()
         {
             IReadOnlyList<IecDeviceKindInfo> all = IecDeviceFactory.Catalogue;
             List<IecDeviceKindInfo> kinds = new List<IecDeviceKindInfo>(all.Count);
             for (int i = 0; i < all.Count; i++)
             {
-                if (!string.Equals(all[i].KindId, IecDeviceFactory.KindLle1571, System.StringComparison.OrdinalIgnoreCase))
+                if (!IecDeviceFactory.IsRealRomDrive(all[i].KindId))
                 {
                     kinds.Add(all[i]);
                 }

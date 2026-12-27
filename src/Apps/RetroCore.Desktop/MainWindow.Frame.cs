@@ -18,6 +18,7 @@ using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
 using RetroCore.Hosting.Abstractions;
 using RetroCore.Hosting.Machines.Shell;
+using RetroCore.Machines.Base;
 using RetroCore.Desktop.ViewModels;
 using RetroFrame.Avalonia.Controls;
 using ItemKind = RetroFrame.Avalonia.Themes.ItemKind;
@@ -234,6 +235,64 @@ namespace RetroCore.Desktop
         }
 
         /// <inheritdoc/>
+        string? IShellWindow.BusActivity(BusActivityAction action, string value)
+        {
+            OnUi(() =>
+            {
+                if (action == BusActivityAction.Close)
+                {
+                    _busActivityWindow?.Close();
+                    return;
+                }
+                OpenBusActivity();
+                switch (action)
+                {
+                    case BusActivityAction.Select: _busActivityWindow!.SelectBus(value); break;
+                    case BusActivityAction.ShowTimeline: _busActivityWindow!.ShowTimeline(true); break;
+                    case BusActivityAction.ShowSelectedBus: _busActivityWindow!.ShowTimeline(false); break;
+                }
+            });
+            return "ui: the bus activity window " + (action == BusActivityAction.Close ? "closes." : "is open; 'ui.state' tells what it shows.");
+        }
+
+        /// <inheritdoc/>
+        string? IShellWindow.IecBus(IecBusAction action, int number)
+        {
+            OnUi(() =>
+            {
+                if (action == IecBusAction.Close)
+                {
+                    _iecBusWindow?.Close();
+                    return;
+                }
+                OpenIecBus();
+                IecBusWindow window = _iecBusWindow!;
+                switch (action)
+                {
+                    case IecBusAction.Choose: window.Choose(number); break;
+                    case IecBusAction.ShowData: window.BytesPanel.ShowCommands = false; break;
+                    case IecBusAction.ShowCommands: window.BytesPanel.ShowCommands = true; break;
+                    case IecBusAction.Earlier: window.LinesPanel.Ask(-1); break;
+                    case IecBusAction.Later: window.LinesPanel.Ask(1); break;
+                    case IecBusAction.ZoomIn: window.LinesPanel.View.Zoom(2, 0); break;
+                    case IecBusAction.ZoomOut: window.LinesPanel.View.Zoom(0.5, 0); break;
+                }
+            });
+            return "ui: the IEC bus window " + (action == IecBusAction.Close ? "closes." : "is open; 'ui.state' tells what it shows.");
+        }
+
+        /// <inheritdoc/>
+        string? IShellWindow.ShowTransfers(BusTransferFilter filter)
+        {
+            OnUi(() =>
+            {
+                OpenIecBus();
+                _iecBusWindow!.SetFilter(filter);
+            });
+            return "ui: the IEC bus window shows the transfers asked for; 'ui.state' tells how many.";
+        }
+
+        /// <inheritdoc/>
         IReadOnlyList<string> IShellWindow.State()
         {
             SettingsTabViewModel? settings = _settingsTab;
@@ -247,6 +306,8 @@ namespace RetroCore.Desktop
                 "coloured icons: " + (FrameThemes.Instance.ColouredIcons ? "on" : "off"),
                 "settings: " + (settings == null ? "closed" : settings.HasChanges ? "open, with changes not saved" : "open"),
                 "MCP: " + _host.McpText,
+                "bus activity window: " + (_busActivityWindow?.StateText ?? "closed"),
+                "IEC bus window: " + (_iecBusWindow?.StateText ?? "closed"),
             };
         }
 

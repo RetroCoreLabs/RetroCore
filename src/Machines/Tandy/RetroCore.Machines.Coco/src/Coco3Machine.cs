@@ -113,9 +113,9 @@ namespace RetroCore.Machines.Coco
 
         // 60 Hz vertical-border interrupt cadence (the keyboard-scan / TIMER tick).
         private const int Frames = 60;
-        private const int ThrottleBatchSize = 30000;
 
         private readonly SystemBus.SystemBus _bus;
+        private readonly SpeedLimiter _speedLimiter;
         private readonly Gime _gime;
         private readonly MC6821PIA _pia0;
         private readonly MC6821PIA _pia1;
@@ -421,6 +421,7 @@ namespace RetroCore.Machines.Coco
             _cyclesPerFrame = (int)(config.CpuClockHz / Frames);
 
             Cpu6809.ClockSpeed = config.CpuClockHz;
+            _speedLimiter = new SpeedLimiter(Cpu6809);
 
             _pia0 = new MC6821PIA(0xFF00, 0x04, "PIA0");
             _pia1 = new MC6821PIA(0xFF20, 0x04, "PIA1");
@@ -552,7 +553,6 @@ namespace RetroCore.Machines.Coco
         {
             EnterRunning();
             long executed = 0;
-            int throttleAcc = 0;
             while (executed < maxInstructions && !StopRequested)
             {
                 int batch = maxInstructions - (int)executed;
@@ -564,12 +564,7 @@ namespace RetroCore.Machines.Coco
                     // One scheduler tick is one MC6809 cycle, so the VDG steps at the CPU
                     // clock — the same rate the _vdg.Tick(cycles) hand-tick here gave it.
                     DeviceScheduler?.ProcessTicks(cycles);
-                    throttleAcc += cycles;
-                    if (throttleAcc >= ThrottleBatchSize)
-                    {
-                        Cpu6809.DelayClockSpeedTicks(throttleAcc);
-                        throttleAcc = 0;
-                    }
+                    _speedLimiter.Add(cycles);
                 }
                 executed += batch;
             }
@@ -611,6 +606,7 @@ namespace RetroCore.Machines.Coco
             {
                 _frameCycleAcc -= _cyclesPerFrame;
                 _gime.RaiseInterrupt(GimeInterruptSource.VBorder);
+                _gimeVideo.VerticalBorder();
             }
 
             // Programmable timer. The slow rate (TINS=0) ticks at ~63.5 µs

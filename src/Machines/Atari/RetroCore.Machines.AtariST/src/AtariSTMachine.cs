@@ -1305,13 +1305,13 @@ namespace RetroCore.Machines.AtariST
         /// after a reset and as a joystick after a joystick command (ikbd protocol, section 8).
         /// By default it takes pad 2 and the arrow keys.
         /// </summary>
-        public static ControllerPortInfo Joystick0Port { get; } = DescribeJoystickPort(Joystick0PortId, "Joystick 0 (mouse socket)", padIndex: 1);
+        public static ControllerPortInfo Joystick0Port { get; } = ControllerPortInfo.SwitchPort(Joystick0PortId, "Joystick 0 (mouse socket)", fireButtons: 1, padIndex: 1);
 
         /// <summary>
         /// Gets the joystick socket as a controller port: joystick 1, the one the IKBD reports
         /// after a reset. By default it takes pad 1 and the numeric keypad.
         /// </summary>
-        public static ControllerPortInfo Joystick1Port { get; } = DescribeJoystickPort(Joystick1PortId, "Joystick 1", padIndex: 0);
+        public static ControllerPortInfo Joystick1Port { get; } = ControllerPortInfo.SwitchPort(Joystick1PortId, "Joystick 1", fireButtons: 1, padIndex: 0);
 
         private void WireJoysticks()
         {
@@ -1321,15 +1321,6 @@ namespace RetroCore.Machines.AtariST
             // goes to joystick 1 by the port's own default, not by its place in the list.
             AddControllerPort(Joystick0Port, OnJoystick0Changed);
             AddControllerPort(Joystick1Port, OnJoystick1Changed);
-        }
-
-        // One joystick socket, on/off switches and one fire button, with the pad and key set of a
-        // given place in the default order.
-        private static ControllerPortInfo DescribeJoystickPort(string id, string name, int padIndex)
-        {
-            ControllerPortInfo plain = new ControllerPortInfo(id, name, ControllerPortKind.Switches, fireButtons: 1);
-            ControllerPortSettings defaults = ControllerPortSettings.DefaultFor(plain, padIndex);
-            return new ControllerPortInfo(id, name, ControllerPortKind.Switches, fireButtons: 1, defaults: defaults);
         }
 
         // The mouse socket changed: hand joystick 0's switches to the IKBD.

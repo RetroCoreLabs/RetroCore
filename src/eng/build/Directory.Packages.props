@@ -94,23 +94,25 @@
          nuget.org yet. Until 2026-12-27 RetroIO's pack script filled the git-ignored folder
          src/eng/localfeed and "0.1.0-local.*" took the newest pack there (the builds in use were
          of 2026-11-23 to 2026-12-10). A build on GitHub cannot see a folder on a PC, so from
-         2026-12-27 every RetroIO package is pinned to 0.1.0-alpha.9, which RetroIO's v* tag
-         workflow published to GitHub Packages (the feed every nuget.config names). To move:
+         2026-12-27 every RetroIO package is pinned to one version that RetroIO's v* tag
+         workflow published to GitHub Packages (the feed every nuget.config names): first
+         0.1.0-alpha.9, and 0.1.0-alpha.11 (RetroIO tag at commit bb18bbfe) since the Amiga code
+         came in the same day, which needs more than alpha.9 has. To move:
          tag RetroIO, wait for its publish run, change the version here and in the five
          VersionOverride lines of the S/370 device projects and the IBM 3705 tests. -->
-    <PackageVersion Include="RetroIO.Storage.Core" Version="0.1.0-alpha.9" />
-    <PackageVersion Include="RetroIO.Storage.Local" Version="0.1.0-alpha.9" />
+    <PackageVersion Include="RetroIO.Storage.Core" Version="0.1.0-alpha.11" />
+    <PackageVersion Include="RetroIO.Storage.Local" Version="0.1.0-alpha.11" />
     <!-- RetroIO's SLIP line protocol, used by RetroCore.Network.DialUp (the emulated ISP of
          Nuget/TODO.md item 18). Same local folder and floating version as above. -->
-    <PackageVersion Include="RetroIO.Protocols.Slip" Version="0.1.0-alpha.9" />
+    <PackageVersion Include="RetroIO.Protocols.Slip" Version="0.1.0-alpha.11" />
     <!-- RetroIO's network packages: the host side of a network card (backends, links), the
          built-in NAT, and the real-adapter bridge through Npcap. Moved out of RetroCore
          2026-11-22. Same local folder and floating version as above. -->
-    <PackageVersion Include="RetroIO.Network.Ethernet" Version="0.1.0-alpha.9" />
-    <PackageVersion Include="RetroIO.Network.Nat" Version="0.1.0-alpha.9" />
-    <PackageVersion Include="RetroIO.Network.Pcap" Version="0.1.0-alpha.9" />
+    <PackageVersion Include="RetroIO.Network.Ethernet" Version="0.1.0-alpha.11" />
+    <PackageVersion Include="RetroIO.Network.Nat" Version="0.1.0-alpha.11" />
+    <PackageVersion Include="RetroIO.Network.Pcap" Version="0.1.0-alpha.11" />
     <!-- RetroIO's dial-up session (login, then SLIP), used by RetroCore.Network.DialUp. -->
-    <PackageVersion Include="RetroIO.Network.DialUp" Version="0.1.0-alpha.9" />
+    <PackageVersion Include="RetroIO.Network.DialUp" Version="0.1.0-alpha.11" />
     <!-- RetroFrame: the shared window frame, side menu, settings tab and themes of every Retro
          desktop app (house UI style guide). Used by the desktop app (RetroCore.Desktop),
          which gets AppFolders (the pointer file that names the data root, and the hidden logs

@@ -32,7 +32,9 @@ namespace RetroCore.Abstractions.Diagnostics
     {
         private readonly object _hookLock = new object();
         private readonly List<BusTraceFilterTerm> _terms = new List<BusTraceFilterTerm>();
+        private readonly bool _linesApart;
         private BusTraceRecorder? _recorder;
+        private BusTraceRecorder? _lineRecorder;
         private string _filterText = string.Empty;
         private bool _on;
         private bool _hooked;
@@ -55,9 +57,15 @@ namespace RetroCore.Abstractions.Diagnostics
         /// <param name="ringCapacity">
         /// Slots in the window's hand-off ring.
         /// </param>
-        protected TracedBusActivitySourceBase(string name, string positionLabel, ulong extent, BusActivityKind kinds, int ringCapacity = 4096)
+        /// <param name="linesApart">
+        /// True for a bus whose line changes by far outnumber its commands and bytes: line changes get a
+        /// store of their own (<see cref="LineRecorder"/>), and each of the two stores drops its oldest
+        /// records when full instead of refusing new ones.
+        /// </param>
+        protected TracedBusActivitySourceBase(string name, string positionLabel, ulong extent, BusActivityKind kinds, int ringCapacity = 4096, bool linesApart = false)
             : base(name, positionLabel, extent, kinds, ringCapacity)
         {
+            _linesApart = linesApart;
         }
 
         /// <summary>
@@ -70,7 +78,26 @@ namespace RetroCore.Abstractions.Diagnostics
         public bool IsTracing => _on;
 
         /// <inheritdoc/>
-        public BusTraceRecorder Recorder => _recorder ??= new BusTraceRecorder();
+        public BusTraceRecorder Recorder => _recorder ??= new BusTraceRecorder
+        {
+            Mode = _linesApart ? BusTraceFullMode.KeepNewest : BusTraceFullMode.KeepFirst,
+        };
+
+        /// <inheritdoc/>
+        public BusTraceRecorder? LineRecorder
+        {
+            get
+            {
+                if (_linesApart && _lineRecorder == null)
+                {
+                    // One counter for both, until the machine puts its own in.
+                    _lineRecorder = new BusTraceRecorder { Mode = BusTraceFullMode.KeepNewest };
+                    Recorder.Order ??= new BusTraceOrder();
+                    _lineRecorder.Order = Recorder.Order;
+                }
+                return _lineRecorder;
+            }
+        }
 
         /// <inheritdoc/>
         public string FilterText => _filterText;
@@ -94,6 +121,7 @@ namespace RetroCore.Abstractions.Diagnostics
             if (on)
             {
                 _ = Recorder;
+                _ = LineRecorder;
             }
             _on = on;
             UpdateHook(IsAttached);
@@ -190,6 +218,25 @@ namespace RetroCore.Abstractions.Diagnostics
             BusTraceClock? clock = Clock;
             ulong time = clock != null ? clock() : 0;
             _recorder!.Add(time, address, value, kind, member);
+        }
+
+        /// <summary>
+        /// Stores one line change, in the store of its own when the bus has one. The same rules as for
+        /// <see cref="Record"/>.
+        /// </summary>
+        /// <param name="address">
+        /// Which line.
+        /// </param>
+        /// <param name="value">
+        /// The lines after the change.
+        /// </param>
+        /// <param name="member">
+        /// Which device did it.
+        /// </param>
+        protected void RecordLine(uint address, uint value, int member)
+        {
+            BusTraceClock? clock = Clock;
+            (_lineRecorder ?? _recorder!).Add(clock != null ? clock() : 0, address, value, BusActivityKind.Control, member);
         }
 
         /// <summary>

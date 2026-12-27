@@ -104,7 +104,12 @@
           "root": "https://retro-bobbel.de/zimmers/cbm/c128/",
           "description": "Zimmers Commodore archive (mirror): C128 programs and disks",
           "params": { "index": "https://retro-bobbel.de/zimmers/cbm/ALLFILES", "extensions": "d64,d71,d81,prg" },
-          "about": "The retro-bobbel.de mirror of ftp.zimmers.net/pub/cbm (listed on zimmers' MIRRORS.html), read from its one ALLFILES tree index; recorded 2026-11-01: 100 files the C128 takes (.prg, .d64 and .d81, many gzipped). The mirror has no robots.txt; zimmers.net itself refuses robots on .gz and .d64." }
+          "about": "The retro-bobbel.de mirror of ftp.zimmers.net/pub/cbm (listed on zimmers' MIRRORS.html), read from its one ALLFILES tree index; recorded 2026-11-01: 100 files the C128 takes (.prg, .d64 and .d81, many gzipped). The mirror has no robots.txt; zimmers.net itself refuses robots on .gz and .d64." },
+        { "site": "folderindex",
+          "root": "https://retro-bobbel.de/zimmers/cbm/geos/c128/",
+          "description": "Zimmers Commodore archive (mirror): GEOS 128 boot disks and deskTop replacements",
+          "params": { "index": "https://retro-bobbel.de/zimmers/cbm/ALLFILES", "extensions": "d64,d71,d81,zip" },
+          "about": "The geos/c128 folder of the same mirror, read from the same ALLFILES index; recorded 2026-12-26: 42 files, of which 11 are kept: GEOS128_d64.zip (340,783 bytes: the four GEOS 128 2.0 disks GEOS128.D64, APPS128.D64, WRUTI128.D64, SPELL128.D64 and READ128.TXT, whose licence allows own use only and no passing on, so nothing of it is in the repository), six gzipped .d64 and four gzipped .d81 (gateWay, Wheels/MP3, TopDesk). Left out: 14 .cvt, 13 .lnx, .sfx and .lzh, which the C128 has no slot for. The mirror's robots.txt on 2026-12-26 forbids only /csdb-search/ and /plus4-search/." }
       ]
     },
     {

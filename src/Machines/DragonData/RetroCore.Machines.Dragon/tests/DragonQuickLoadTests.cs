@@ -10,7 +10,9 @@ using System.Collections.Generic;
 using System.IO;
 using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Machines;
+using RetroCore.Machines.Base;
 using RetroCore.Machines.Dragon.Cassette;
+using RetroCore.Machines.Dragon.Keyboard;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.Dragon.Tests
@@ -164,7 +166,8 @@ namespace RetroCore.Machines.Dragon.Tests
         }
 
         /// <summary>
-        /// A booted Dragon 32 with the tape attached and the motor relay on (PIA1 control register A bit 3).
+        /// A booted Dragon 32 with the tape attached, the motor relay on (PIA1 control register A bit 3) and the half
+        /// second passed that the ROM waits for the motor before it calls CasBitIn.
         /// </summary>
         private static Dragon32Machine MachineWithTapeMotorOn(byte[] tape, bool quickLoad)
         {
@@ -172,6 +175,14 @@ namespace RetroCore.Machines.Dragon.Tests
             Assert.That(machine.Storage.Mount("tape", 0, new MemoryStream(tape), "bits.cas", true), Is.True);
             machine.Bus.WriteMemory(0xFF21, (byte)(machine.Bus.ReadMemory(0xFF21) | 0x08));
             Assert.That(machine.Cassette.MotorRunning, Is.True, "motor relay");
+
+            // BRA to itself with interrupts masked, 3 cycles each.
+            machine.Bus.WriteMemory(0x4000, 0x20);
+            machine.Bus.WriteMemory(0x4001, 0xFE);
+            machine.Cpu6809.Registers.SetFlagsFromByte((byte)(machine.Cpu6809.Registers.CalculateFlagsToByte() | 0x50));
+            machine.Cpu6809.Registers.PC = 0x4000;
+            machine.Run(150_000);
+            Assert.That(machine.Cassette.Position, Is.GreaterThan(0), "the tape gives its signal");
             return machine;
         }
 
@@ -194,6 +205,63 @@ namespace RetroCore.Machines.Dragon.Tests
             long quick = LoadWithCloadm(tape, true, program);
             TestContext.Out.WriteLine("CLOADM cycles: quick load off " + slow.ToString() + ", on " + quick.ToString());
             Assert.That(quick, Is.LessThan(slow / 2), "quick load must take far fewer emulated cycles");
+        }
+
+        /// <summary>
+        /// A tape file whose leaders were cut short loads: the half second the ROM waits for the motor does not eat into
+        /// the leader, although the tape moves in machine time.
+        /// </summary>
+        /// <param name="leaderLength">
+        /// The bytes of $55 before the name block and before the data. The ROM writes 128. Its search for the leader ($BDED)
+        /// counts to 96 ($60), one for each pair of bits, so it takes 24 bytes; with 16 it does not find the block.
+        /// </param>
+        /// <param name="quickLoad">
+        /// The quick-load setting.
+        /// </param>
+        [TestCase(25, false)]
+        [TestCase(32, false)]
+        [TestCase(25, true)]
+        [TestCase(32, true)]
+        public void Cloadm_ShortLeaders_Loads(int leaderLength, bool quickLoad)
+        {
+            byte[] program = { 0x12, 0x34, 0x56, 0x78, 0x9A };
+            LoadWithCloadm(MachineCodeTape("SHORT", program, LoadAddress, leaderLength), quickLoad, program);
+        }
+
+        /// <summary>
+        /// The Dragon 64 loads a machine-code file with CLOADM, with quick load on and off.
+        /// </summary>
+        /// <param name="quickLoad">
+        /// The quick-load setting.
+        /// </param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Dragon64_Cloadm_Loads(bool quickLoad)
+        {
+            byte[] program = new byte[300];
+            for (int i = 0; i < program.Length; i++)
+            {
+                program[i] = (byte)((i * 7) + 3);
+            }
+
+            Dragon64Machine machine = new Dragon64Machine();
+            machine.Cpu6809.TurboMode = true;
+            machine.QuickLoad = quickLoad;
+            machine.ColdReset();
+            RunFrames(machine, 150);
+            Assert.That(machine.Storage.Mount("tape", 0, new MemoryStream(MachineCodeTape("D64", program, LoadAddress)), "d64.cas", true), Is.True);
+            TypeText(machine, machine.Keyboard, "CLOADM\r");
+            for (int frame = 0; frame < 1000 && (machine.Cassette.MotorRunning || machine.Bus.ReadMemory(LoadAddress) != program[0]); frame++)
+            {
+                RunFrames(machine, 1);
+            }
+
+            for (int i = 0; i < program.Length; i++)
+            {
+                Assert.That(machine.Bus.ReadMemory((uint)(LoadAddress + i)), Is.EqualTo(program[i]), "byte " + i.ToString());
+            }
+
+            Assert.That(machine.Bus.ReadMemory(0x81), Is.EqualTo(0), "CasIOErrorCode after the load");
         }
 
         /// <summary>
@@ -443,10 +511,10 @@ namespace RetroCore.Machines.Dragon.Tests
         /// <summary>
         /// A machine-code file: leader, name block, leader, data blocks of up to 255 bytes, end block.
         /// </summary>
-        private static byte[] MachineCodeTape(string name, byte[] program, ushort load)
+        private static byte[] MachineCodeTape(string name, byte[] program, ushort load, int leaderLength = 128)
         {
             MemoryStream tape = new MemoryStream();
-            byte[] leader = new byte[128];
+            byte[] leader = new byte[leaderLength];
             Array.Fill(leader, (byte)0x55);
 
             byte[] nameBlock = new byte[15];
@@ -481,33 +549,35 @@ namespace RetroCore.Machines.Dragon.Tests
         /// <summary>
         /// Types text through the keyboard matrix, the same way the Juxtaposition screen test does.
         /// </summary>
-        private static void TypeText(Dragon32Machine machine, string text)
+        private static void TypeText(Dragon32Machine machine, string text) => TypeText(machine, machine.Keyboard, text);
+
+        private static void TypeText(MachineBase machine, DragonKeyboardMatrix keyboard, string text)
         {
             for (int i = 0; i < text.Length; i++)
             {
                 if (text[i] == '\r')
                 {
                     int wait = 0;
-                    while (machine.Keyboard.QueuedCount > 0 && wait < 500)
+                    while (keyboard.QueuedCount > 0 && wait < 500)
                     {
                         RunFrames(machine, 1);
                         wait++;
                     }
 
                     RunFrames(machine, 2);
-                    machine.Keyboard.KeyDown(HostKey.Return);
+                    keyboard.KeyDown(HostKey.Return);
                     RunFrames(machine, 5);
-                    machine.Keyboard.KeyUp(HostKey.Return);
+                    keyboard.KeyUp(HostKey.Return);
                     RunFrames(machine, 3);
                     continue;
                 }
 
-                machine.Keyboard.QueueChar(text[i]);
+                keyboard.QueueChar(text[i]);
                 RunFrames(machine, 3);
             }
         }
 
-        private static void RunFrames(Dragon32Machine machine, int frames)
+        private static void RunFrames(MachineBase machine, int frames)
         {
             for (int f = 0; f < frames; f++)
             {

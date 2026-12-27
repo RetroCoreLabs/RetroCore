@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 
 namespace RetroCore.Machines.C64
@@ -27,6 +28,7 @@ namespace RetroCore.Machines.C64
     ///  - <c>$16</c> 2 bytes  — cartridge hardware type.
     ///  - <c>$18</c> 1 byte   — EXROM line (0 = asserted/active-low, 1 = inactive/high).
     ///  - <c>$19</c> 1 byte   — GAME line (same encoding).
+    ///  - <c>$1A</c> 1 byte   — subtype, 0 in older files.
     ///  - <c>$20</c> 32 bytes — cartridge name (ASCII, NUL padded).
     ///
     /// Each CHIP packet:
@@ -38,14 +40,24 @@ namespace RetroCore.Machines.C64
     ///  - <c>$0E</c> 2 bytes  — ROM image size.
     ///  - <c>$10</c> n bytes  — the ROM image.
     ///
-    /// This first cut maps only bank 0 — enough for the "Normal cartridge"
-    /// (8 KB ROML, 16 KB ROML+ROMH) and Ultimax personalities. Higher banks of a
-    /// bank-switched cartridge (Ocean, MagicDesk, …) are ignored for now.
+    /// What a cartridge type does with its banks is in the folder Cartridges.
     /// </remarks>
     public sealed class C64CrtImage
     {
         private const int HeaderSignatureLength = 16;
         private const int ChipHeaderLength = 16;
+        private const int HeaderLength = 0x40;
+        private const int TypeEasyFlash = 32;
+        private const int BankSize = 0x2000;
+        private const int ChipTypeFlash = 2;
+
+        // What a program finds in flash memory that was never written.
+        private const byte ErasedFlash = 0xFF;
+
+        private readonly byte[] _header;
+
+        // Fills the parts of a bank that the file does not hold.
+        private readonly byte _notInFile;
 
         // Per-bank ROM, indexed by CHIP-packet bank number. A non-banked cartridge
         // (Normal / Ultimax) has a single bank 0; a bank-switched cartridge (Ocean,
@@ -77,6 +89,9 @@ namespace RetroCore.Machines.C64
             HardwareType = ReadBE16(data, 0x16);
             // CRT byte: 0 = line asserted (low). The PLA model uses "true = high /
             // de-asserted", so a zero byte maps to a false (asserted) line.
+            SubType = data[0x1A];
+            _header = data.AsSpan(0, HeaderLength).ToArray();
+            _notInFile = HardwareType == TypeEasyFlash ? ErasedFlash : (byte)0;
             Exrom = data[0x18] == 0 ? false : true;
             Game = data[0x19] == 0 ? false : true;
             Name = ReadAsciiName(data, 0x20, 32);
@@ -86,6 +101,12 @@ namespace RetroCore.Machines.C64
 
         /// <summary>The cartridge hardware type from the header (0 = normal).</summary>
         public int HardwareType { get; }
+
+        /// <summary>
+        /// The subtype from the header, for makers of several boards under one type number: 1 with type 36
+        /// is a Nordic Replay. 0 in older files, where the byte was not used.
+        /// </summary>
+        public int SubType { get; }
 
         /// <summary>The EXROM line: true = high (de-asserted), false = asserted (low).</summary>
         public bool Exrom { get; }
@@ -200,9 +221,55 @@ namespace RetroCore.Machines.C64
         {
             while (_bankLow.Count <= bank)
             {
-                _bankLow.Add(new byte[0x2000]);
-                _bankHigh.Add(new byte[0x2000]);
+                _bankLow.Add(NewBank());
+                _bankHigh.Add(NewBank());
             }
+        }
+
+        private byte[] NewBank()
+        {
+            byte[] bank = new byte[BankSize];
+            Array.Fill(bank, _notInFile);
+            return bank;
+        }
+
+        /// <summary>
+        /// Makes a .crt file with the header of this one and other contents, for a cartridge whose flash
+        /// memory was written. A bank that is all $FF is left out, as in the files the EasyFlash tools make.
+        /// </summary>
+        /// <param name="low">All banks of the chip at $8000 after each other.</param>
+        /// <param name="high">All banks of the chip at $A000 or $E000.</param>
+        /// <returns>The file.</returns>
+        internal byte[] WithFlash(ReadOnlySpan<byte> low, ReadOnlySpan<byte> high)
+        {
+            using MemoryStream file = new MemoryStream();
+            byte[] header = (byte[])_header.Clone();
+            BinaryPrimitives.WriteUInt32BigEndian(header.AsSpan(0x10), HeaderLength);
+            file.Write(header);
+            for (int bank = 0; bank * BankSize < low.Length; bank++)
+            {
+                WriteFlashBank(file, bank, 0x8000, low.Slice(bank * BankSize, BankSize));
+                WriteFlashBank(file, bank, 0xA000, high.Slice(bank * BankSize, BankSize));
+            }
+            return file.ToArray();
+        }
+
+        private static void WriteFlashBank(MemoryStream file, int bank, ushort address, ReadOnlySpan<byte> contents)
+        {
+            // Bank 0 is always there, so that the file is never without contents.
+            if (bank != 0 && !contents.ContainsAnyExcept(ErasedFlash))
+            {
+                return;
+            }
+            Span<byte> header = stackalloc byte[ChipHeaderLength];
+            "CHIP"u8.CopyTo(header);
+            BinaryPrimitives.WriteUInt32BigEndian(header.Slice(4), ChipHeaderLength + BankSize);
+            BinaryPrimitives.WriteUInt16BigEndian(header.Slice(8), ChipTypeFlash);
+            BinaryPrimitives.WriteUInt16BigEndian(header.Slice(10), (ushort)bank);
+            BinaryPrimitives.WriteUInt16BigEndian(header.Slice(12), address);
+            BinaryPrimitives.WriteUInt16BigEndian(header.Slice(14), BankSize);
+            file.Write(header);
+            file.Write(contents);
         }
 
         private static bool HasSignature(byte[] data, int offset, string ascii)

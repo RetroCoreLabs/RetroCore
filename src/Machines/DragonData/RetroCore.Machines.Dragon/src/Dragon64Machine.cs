@@ -120,6 +120,7 @@ namespace RetroCore.Machines.Dragon
         // ── Hardware ────────────────────────────────────────────────────────
         private readonly SystemBus.SystemBus _bus;
         private readonly CpuMC6809 _cpu;
+        private readonly SpeedLimiter _speedLimiter;
         private readonly MC6883SAM _sam;
         private readonly MC6821PIA _pia0;
         private readonly MC6821PIA _pia1;
@@ -337,15 +338,17 @@ namespace RetroCore.Machines.Dragon
             // more accurate 894_886 Hz from NominalCpuClockHz).
             CpuClockHz = NominalCpuClockHz;   // the machine-wide declared clock
             _cpu.ClockSpeed = NominalCpuClockHz;
+            _speedLimiter = new SpeedLimiter(_cpu);
 
             _sam = new MC6883SAM(0xFFC0, 0x20, "SAM");
             _pia0 = new MC6821PIA(0xFF00, 0x04, "PIA0");
             _pia1 = new MC6821PIA(0xFF20, 0x04, "PIA1");
             _acia = new MC6850ACIA(0xFF04, 0x04, "ACIA");
-            _vdg = new MC6847VDG(name: "VDG");
+            _vdg = new MC6847VDG(name: "VDG", padding: VdgFieldPadding.ClockStopped);
             _keyboard = new DragonKeyboardMatrix();
             _sound = new DragonSoundChip(NominalCpuClockHz);
-            _cassette = new DragonCassette();
+            _cassette = new DragonCassette(NominalCpuClockHz);
+            _sound.ConnectCassette(_cassette);
             _quickLoader = new DragonCassetteQuickLoader(_cassette, _cpu.Registers,
                 address => _bus.ReadMemory(address), (address, value) => _bus.WriteMemory(address, value));
             _recorder = new DragonCassetteRecorder(_cassette, NominalCpuClockHz);
@@ -559,10 +562,6 @@ namespace RetroCore.Machines.Dragon
         {
             EnterRunning();
             long executed = 0;
-            // Throttle accumulator — one DelayClockSpeedTicks call per
-            // ~30 K cycles (legacy ThrottleBatchSize default).
-            int throttleAcc = 0;
-            const int ThrottleBatchSize = 30000;
             while (executed < maxInstructions && !StopRequested)
             {
                 int batch = maxInstructions - (int)executed;
@@ -585,12 +584,7 @@ namespace RetroCore.Machines.Dragon
                     // timing — every timed chip ticks through the one scheduler.
                     if (DeviceScheduler != null)
                         for (int c = 0; c < cycles; c++) DeviceScheduler.ProcessTick();
-                    throttleAcc += cycles;
-                    if (throttleAcc >= ThrottleBatchSize)
-                    {
-                        _cpu.DelayClockSpeedTicks(throttleAcc);
-                        throttleAcc = 0;
-                    }
+                    _speedLimiter.Add(cycles);
                 }
                 executed += batch;
             }
@@ -743,7 +737,7 @@ namespace RetroCore.Machines.Dragon
             {
                 if (pt == PortType.PORT_A)
                 {
-                    if (_cassette.ReadBitFromTape()) value |= 0b0000_0001;
+                    if (_cassette.ReadBit(SoundTick)) value |= 0b0000_0001;
                     else value &= 0b1111_1110;
                 }
             };
@@ -754,13 +748,13 @@ namespace RetroCore.Machines.Dragon
                     // The recorder packs what is waiting before the cassette writes the tape file back.
                     if (active)
                     {
-                        _cassette.StartCasetteMotor();
+                        _cassette.StartCasetteMotor(SoundTick);
                         _recorder.MotorChanged(true);
                     }
                     else
                     {
                         _recorder.MotorChanged(false);
-                        _cassette.StopCasetteMotor();
+                        _cassette.StopCasetteMotor(SoundTick);
                     }
                 }
             };

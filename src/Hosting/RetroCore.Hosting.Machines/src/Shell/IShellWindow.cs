@@ -6,6 +6,7 @@
 //
 
 using System.Collections.Generic;
+using RetroCore.Machines.Base;
 
 namespace RetroCore.Hosting.Machines.Shell
 {
@@ -82,6 +83,23 @@ namespace RetroCore.Hosting.Machines.Shell
         /// <param name="pressed">False when no open question window has such a button.</param>
         /// <returns>The answer line, or null when the host has no window.</returns>
         string? PressDialog(string words, out bool pressed);
+
+        /// <summary>Opens, closes or changes the bus activity window.</summary>
+        /// <param name="action">What to do.</param>
+        /// <param name="value">The bus to select; empty for the other actions.</param>
+        /// <returns>The answer line, or null.</returns>
+        string? BusActivity(BusActivityAction action, string value);
+
+        /// <summary>Opens, closes or changes the window of the IEC bus.</summary>
+        /// <param name="action">What to do.</param>
+        /// <param name="number">The transfer to choose; 0 for the newest and for the other actions.</param>
+        /// <returns>The answer line, or null.</returns>
+        string? IecBus(IecBusAction action, int number);
+
+        /// <summary>Sets which transfers the window of the IEC bus shows, and opens it.</summary>
+        /// <param name="filter">The filter.</param>
+        /// <returns>The answer line, or null.</returns>
+        string? ShowTransfers(BusTransferFilter filter);
 
         /// <summary>The window's state, one "name: value" line each.</summary>
         /// <returns>The lines.</returns>

@@ -1,8 +1,9 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:RetroCore.Desktop.Controls"
         x:Class="RetroCore.Desktop.IecDevicesWindow"
         Width="760" Height="520"
-        Title="IEC Devices">
+        Title="IEC Devices - RetroCore">
 
     <!--
          Populates a Commodore machine's IEC serial bus: a device kind per bus address, disk / folder
@@ -13,6 +14,9 @@
          attach / detach / mount / eject / transport handlers and the file/folder pickers.
     -->
     <DockPanel Margin="16">
+
+        <!-- What went wrong (top, style guide section 7): stays until closed or until something succeeds. -->
+        <controls:ErrorStrip Name="ErrorPanel" DockPanel.Dock="Top" Margin="0,0,0,12" />
 
         <!-- Header + transport + add-device (top). -->
         <StackPanel DockPanel.Dock="Top">
@@ -60,8 +64,9 @@
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                 <!-- Drives: one direct Mount button. A directory-floppy picks a folder,
                                      a 1541/1571/1581 picks a disk image — decided by the device kind, no menu.
-                                     Eject only when media is present. -->
-                                <Button Content="{Binding MountLabel}" Click="OnMountClicked" IsVisible="{Binding IsDrive}" />
+                                     No Mount button on a CMD HD, whose disk is part of it. Eject only when
+                                     media is present. -->
+                                <Button Content="{Binding MountLabel}" Click="OnMountClicked" IsVisible="{Binding TakesDisk}" />
                                 <Button Content="Eject" Click="OnEjectClicked" IsVisible="{Binding IsMounted}" />
                                 <Button Content="Detach" Click="OnDetachClicked" />
                             </StackPanel>

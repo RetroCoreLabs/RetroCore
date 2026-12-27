@@ -32,8 +32,8 @@ New-Item -ItemType Directory -Force (Split-Path $hd) | Out-Null
 $fs = [IO.File]::Create($hd); $fs.SetLength(10MB); $fs.Close()   # 10 MB = exact 512-byte multiple
 ```
 
-> If `pcdos330.img` is not in `Media\Disks\` yet, copy it from
-> `E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests\Intel\FDC\TestData\pcdos330.img`.
+> Put your own `pcdos330.img` in `Media\Disks\` first. It is not in this repository; its size
+> and checksum are in the PC/AT package's `docs/pc-dos-3.30.md`.
 
 ---
 

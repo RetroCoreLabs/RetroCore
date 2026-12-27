@@ -64,6 +64,10 @@ namespace RetroCore.Chips.Base
         /// <summary>Raised when the horizontal sync signal changes state. Fires twice per scanline.</summary>
         public event SyncSignalEventHandler? OnHsync;
 
+        /// <inheritdoc/>
+        /// <remarks>Raised by <see cref="HasFrame"/>.</remarks>
+        public event PictureDoneHandler? PictureDone;
+
         /// <summary>Accessor that derived types in other assemblies can use to swap the backing framebuffer.</summary>
         protected uint[]? Framebuffer
         {
@@ -140,7 +144,15 @@ namespace RetroCore.Chips.Base
         public void VSync(bool isActive = true) => OnVsync?.Invoke(isActive);
 
         /// <summary>Flag that a new frame is available so the UI's next <see cref="HasNewFrame"/> read returns true.</summary>
-        public void HasFrame(bool state = true) => _hasNewFrame = state;
+        /// <param name="state"><see langword="true"/> when a picture is finished, which also raises <see cref="PictureDone"/>; <see langword="false"/> to take the flag back.</param>
+        public void HasFrame(bool state = true)
+        {
+            _hasNewFrame = state;
+            if (state)
+            {
+                PictureDone?.Invoke();
+            }
+        }
 
         /// <summary>Optional hook for derived chips that need explicit screen-size setup post-construction. Default is a no-op.</summary>
         public virtual void InitDisplay(int screenWidth, int screenHeight) { }

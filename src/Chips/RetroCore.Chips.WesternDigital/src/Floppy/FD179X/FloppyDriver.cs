@@ -781,6 +781,11 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                     break;
 
                 case ExecutingCommand.WriteTrack:
+                    if (WriteTrackDecodesFormat)
+                    {
+                        TakeFormatStreamByte(DataRegister);
+                        break;
+                    }
                     trackData[dataPointer++] = DataRegister;
                     if (dataPointer >= (insertedFloppy.actualSectorSize * insertedFloppy.actualSectors))
                     {
@@ -1161,7 +1166,9 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             DecodeCommandType1Bits();
             currentFloppyCommand = ExecutingCommand.StepIn;
 
-            if (insertedFloppy is null)
+            // The stepper works without a disk: a board that reports empty drives
+            // (AllowEmptyDrivePresent) gets a normal step, as Restore and Seek already do.
+            if (insertedFloppy is null && !AllowEmptyDrivePresent)
             {
                 StatusRegister = (byte)StatusForType1Commands.SEEK_ERROR;
                 SetIntrq();
@@ -1175,9 +1182,11 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             // step the head one more track
             currentTrack += currentStepDirection;
 
-            // dont exceed number of actual tracks
-            if (currentTrack >= insertedFloppy.actualTracks)
-                currentTrack = insertedFloppy.actualTracks - 1; //zero based
+            // dont exceed number of actual tracks (no disk: nothing to count against,
+            // so only the size of the track register limits it)
+            int stepInLimit = insertedFloppy is null ? 256 : insertedFloppy.actualTracks;
+            if (currentTrack >= stepInLimit)
+                currentTrack = stepInLimit - 1; //zero based
 
             byte stepStatus = (byte)StatusForType1Commands.HEAD_LOADED;
             if (currentTrack == 0) stepStatus |= (byte)StatusForType1Commands.TRACK_00;
@@ -1204,7 +1213,8 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             DecodeCommandType1Bits();
             currentFloppyCommand = ExecutingCommand.StepOut;
 
-            if (insertedFloppy is null)
+            // See ExecuteStepIn: the stepper works without a disk.
+            if (insertedFloppy is null && !AllowEmptyDrivePresent)
             {
                 StatusRegister = (byte)StatusForType1Commands.SEEK_ERROR;
                 SetIntrq();
@@ -1280,9 +1290,16 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// Helper function to validate that the current position for the read/write head is valid
         /// </summary>
         /// <returns></returns>
-        private bool ValidatePosition()
+        /// <param name="usesSectorRegister">
+        /// True for Read Sector and Write Sector, which look for the ID field whose sector
+        /// number is in the sector register. Read Address, Read Track and Write Track do not
+        /// use the sector register (WD177x data sheet, Type III commands), so a number left
+        /// there that the disk does not have - Read Address itself puts the ID field's TRACK
+        /// number there - must not make them fail.
+        /// </param>
+        private bool ValidatePosition(bool usesSectorRegister = true)
         {
-            if (SectorRegister > insertedFloppy.actualSectors) return false;
+            if (usesSectorRegister && SectorRegister > insertedFloppy.actualSectors) return false;
             // Side out of range → no matching sector ID on that side (e.g. side 1 of a
             // single-sided disk), so the command must fail RECORD_NOT_FOUND. This is
             // how TOS distinguishes a single-sided disk (its side-1 probe fails) from a
@@ -1392,7 +1409,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             }
 
             // Validate that we are not having invalid positions of the read/write head
-            if (!ValidatePosition())
+            if (!ValidatePosition(usesSectorRegister: cmdType == 2))
             {
                 StatusRegister = (byte)StatusForType23Commands.RECORD_NOT_FOUND;
                 currentFloppyCommand = ExecutingCommand.NoActiveCommand;
@@ -1547,7 +1564,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             DebugCommand("II", "ExecuteWriteSector");
             if (writeProtectActivated)
             {
-                StatusRegister = (byte)StatusForType23Commands.WRITE_PROTECTED;
+                RefuseWriteProtected();
                 return;
             }
 
@@ -1801,12 +1818,17 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
 
             if (writeProtectActivated)
             {
-                StatusRegister = (byte)StatusForType23Commands.WRITE_PROTECTED;
+                RefuseWriteProtected();
                 return;
             }
 
-
             if (!initCommand(3, ExecutingCommand.WriteTrack)) return;
+
+            if (WriteTrackDecodesFormat)
+            {
+                StartFormatStream();
+                return;
+            }
 
 
             // TODO:TEST!
@@ -1825,6 +1847,230 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             StatusRegister = 0;
             SetDRQ();
         }
+        /// <summary>
+        /// Ends a write command on a write protected disk: status WRITE PROTECT and /INTRQ, a
+        /// byte time after the command (Accurate timing), with BUSY reading 1 until then.
+        /// </summary>
+        /// <remarks>
+        /// The chip sets BUSY when it takes the command and only then samples the write
+        /// protect input (WD177x data sheet, Type II flow: "is WPRT = 0 ... INTRQ, reset
+        /// BUSY, set WRITE PROTECT"). A host that polls BUSY to see the command start (the
+        /// Commodore 1581 ROM) would wait for ever on a status that never showed BUSY. How
+        /// long the real chip takes for this is not in the data sheet; one byte time is our
+        /// choice.
+        /// </remarks>
+        private void RefuseWriteProtected()
+        {
+            ScheduleCompletion((byte)StatusForType23Commands.WRITE_PROTECTED,
+                FloppyTiming.ByteTransferNs(doubleDensityActivated));
+        }
+
+        // ── Write Track read as a format (opt-in, WriteTrackDecodesFormat) ──────────────
+
+        /// <summary>
+        /// When true, Write Track takes the byte stream of one turn of the disk and stores
+        /// the sectors it describes in the image. When false (the default) Write Track keeps
+        /// its old behaviour for the machines that rely on it.
+        /// </summary>
+        /// <remarks>
+        /// What is taken from the stream, byte values as the host writes them to the data
+        /// register (WD177x data sheet, "Control bytes for initialization", MFM column):
+        ///  - 0xF5 writes the A1 sync byte and presets the CRC; 0xF7 writes the two CRC
+        ///    bytes; 0xFE is the ID address mark; 0xFB and 0xF8 are the data address marks.
+        ///  - An ID field counts when it is: three or more 0xF5, 0xFE, four bytes (track,
+        ///    side, sector, size code), 0xF7.
+        ///  - A data field counts when it follows such an ID field and is: three or more
+        ///    0xF5, 0xFB or 0xF8, then 128, 256, 512 or 1024 bytes as the size code says,
+        ///    then 0xF7.
+        /// A sector image has no room for ID fields, so a sector is stored only when the
+        /// image's fixed layout has its place: the ID track is the track under the head, the
+        /// sector number is one the image has, and the size is the image's sector size. The
+        /// side byte of the ID field is not stored and not checked (the image side is the
+        /// side the head is on). Every other sector is dropped and counted in
+        /// <see cref="LastFormatSectorsDropped"/>; a sector of the image that the stream does
+        /// not name keeps its old bytes, because the image cannot say "this sector is not
+        /// there". Gaps, the index mark and the data mark type (0xF8 deleted) are not stored.
+        /// </remarks>
+        internal bool WriteTrackDecodesFormat;
+
+        /// <summary>Sectors the last decoded Write Track stored in the image.</summary>
+        internal int LastFormatSectorsStored { get; private set; }
+
+        /// <summary>Sectors the last decoded Write Track described but the image has no place for.</summary>
+        internal int LastFormatSectorsDropped { get; private set; }
+
+        // The bytes the host wrote to the data register during the Write Track in progress.
+        private byte[] _formatStream = Array.Empty<byte>();
+        private int _formatStreamLength;
+
+        // Byte cells of the track used so far. 0xF7 fills two cells (two CRC bytes).
+        private int _formatCells;
+
+        private const byte FormatSyncByte = 0xF5;
+        private const byte FormatCrcByte = 0xF7;
+        private const byte FormatIdMark = 0xFE;
+        private const byte FormatDataMark = 0xFB;
+        private const byte FormatDeletedDataMark = 0xF8;
+        private const int FormatSyncBytesNeeded = 3;
+
+        /// <summary>
+        /// Starts a decoded Write Track: BUSY, and a request for the first byte.
+        /// </summary>
+        /// <remarks>
+        /// The real chip waits for the index pulse before it writes and stops at the next
+        /// one. The wait for the first index pulse (up to one turn) is not modelled: the
+        /// stream starts at once and lasts one turn, <see cref="FloppyTiming.TrackBytesStandardDD"/>
+        /// byte cells.
+        /// </remarks>
+        private void StartFormatStream()
+        {
+            if (_formatStream.Length < FloppyTiming.TrackBytesStandardDD)
+            {
+                _formatStream = new byte[FloppyTiming.TrackBytesStandardDD];
+            }
+            _formatStreamLength = 0;
+            _formatCells = 0;
+            LastFormatSectorsStored = 0;
+            LastFormatSectorsDropped = 0;
+            StatusRegister = (byte)StatusForType23Commands.BUSY;
+            RequestFormatStreamByte(1);
+        }
+
+        // Asks the host for the next byte of the track, the given number of byte cells from now.
+        private void RequestFormatStreamByte(int cells)
+        {
+            if (TimingMode == FdcTimingMode.Accurate)
+            {
+                _drqPending = true;
+                _drqDueNs = _nowNs + cells * FloppyTiming.ByteTransferNs(doubleDensityActivated);
+            }
+            else
+            {
+                SetDRQ();
+            }
+        }
+
+        // One byte of the Write Track stream from the host. When the turn of the disk is
+        // full, the stream is decoded and the command ends.
+        private void TakeFormatStreamByte(byte value)
+        {
+            int cells = value == FormatCrcByte ? 2 : 1;
+            if (_formatStreamLength < _formatStream.Length)
+            {
+                _formatStream[_formatStreamLength++] = value;
+            }
+            _formatCells += cells;
+
+            if (_formatCells < FloppyTiming.TrackBytesStandardDD)
+            {
+                RequestFormatStreamByte(cells);
+                return;
+            }
+
+            StoreFormatStreamSectors();
+            currentFloppyCommand = ExecutingCommand.NoActiveCommand;
+            _drqPending = false;
+            if (TimingMode == FdcTimingMode.Accurate)
+            {
+                // BUSY stays set for the last byte's cells, then /INTRQ (as Write Sector does).
+                _pendingFinalStatus = 0x00;
+                _intrqDueNs = _nowNs + cells * FloppyTiming.ByteTransferNs(doubleDensityActivated);
+                _intrqPending = true;
+            }
+            else
+            {
+                StatusRegister = 0x00;
+                SetIntrq();
+            }
+        }
+
+        // Finds the sectors in the collected stream (see WriteTrackDecodesFormat for the
+        // rules) and writes the ones the image has a place for.
+        private void StoreFormatStreamSectors()
+        {
+            int syncRun = 0;
+            bool haveId = false;
+            byte idTrack = 0;
+            byte idSector = 0;
+            byte idSizeCode = 0;
+
+            int i = 0;
+            while (i < _formatStreamLength)
+            {
+                byte value = _formatStream[i];
+                if (value == FormatSyncByte)
+                {
+                    syncRun++;
+                    i++;
+                    continue;
+                }
+
+                bool afterSync = syncRun >= FormatSyncBytesNeeded;
+                syncRun = 0;
+
+                if (afterSync && value == FormatIdMark)
+                {
+                    // ID field: track, side, sector, size code, then the CRC byte.
+                    haveId = false;
+                    if (i + 5 < _formatStreamLength && _formatStream[i + 5] == FormatCrcByte)
+                    {
+                        idTrack = _formatStream[i + 1];
+                        idSector = _formatStream[i + 3];
+                        idSizeCode = _formatStream[i + 4];
+                        haveId = true;
+                        i += 6;
+                        continue;
+                    }
+                    i++;
+                    continue;
+                }
+
+                if (afterSync && haveId && (value == FormatDataMark || value == FormatDeletedDataMark))
+                {
+                    haveId = false;
+                    int size = 128 << (idSizeCode & 0x03);
+                    int dataStart = i + 1;
+                    if (dataStart + size < _formatStreamLength && _formatStream[dataStart + size] == FormatCrcByte)
+                    {
+                        StoreFormatSector(idTrack, idSector, size, dataStart);
+                        i = dataStart + size + 1;
+                        continue;
+                    }
+                    // A data field that is cut off or has no CRC cannot be read back.
+                    LastFormatSectorsDropped++;
+                }
+
+                i++;
+            }
+        }
+
+        // Writes one sector of the decoded stream to the image, or counts it as dropped when
+        // the image's layout has no place for it.
+        private void StoreFormatSector(byte idTrack, byte idSector, int size, int dataStart)
+        {
+            int sectorIndex = idSector - insertedFloppy.firstSectorId;
+            if (idTrack != currentTrack
+                || size != insertedFloppy.actualSectorSize
+                || sectorIndex < 0
+                || sectorIndex >= insertedFloppy.actualSectors)
+            {
+                LastFormatSectorsDropped++;
+                return;
+            }
+
+            long offset = calculateSectorStartOffset(false) + (long)sectorIndex * size;
+            if (offset + size > insertedFloppy.fileSize)
+            {
+                LastFormatSectorsDropped++;
+                return;
+            }
+
+            byte[] sector = new byte[size];
+            Array.Copy(_formatStream, dataStart, sector, 0, size);
+            insertedFloppy.WriteAt(offset, sector);
+            LastFormatSectorsStored++;
+        }
+
         #endregion Execute Type III commands
 
         #region Execute Type IV commands

@@ -507,7 +507,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         {
             string promPath = Path.Combine(
                 RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
-                "Machines", "Sun4m", "Roms", "ss5.bin");
+                "Machines", "Sun4m", "ROMs", "ss5.bin");
             byte[] prom = File.ReadAllBytes(promPath);
             uint from = Convert.ToUInt32(Environment.GetEnvironmentVariable("SS5_DIS_FROM") ?? "0", 16);
             uint to = Convert.ToUInt32(Environment.GetEnvironmentVariable("SS5_DIS_TO") ?? "100", 16);
@@ -528,7 +528,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             bool ss4 = Environment.GetEnvironmentVariable("SS5_MODEL") == "ss4";
             string promPath = Path.Combine(
                 RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
-                "Machines", "Sun4m", "Roms", ss4 ? "ss4.bin" : "ss5.bin");
+                "Machines", "Sun4m", "ROMs", ss4 ? "ss4.bin" : "ss5.bin");
             Assert.That(File.Exists(promPath), Is.True, "PROM not found at " + promPath);
             byte[] prom = File.ReadAllBytes(promPath);
             Sun4mSs5Machine machine = ss4 ? new Sun4mSS4Machine(prom) : new Sun4mSs5Machine(prom);
@@ -969,7 +969,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         // or the PROM. DEADBEEF when it does not translate or is neither.
         /// <summary>
         /// The SS5 is in the machine list, and the host's path works: built with no PROM, it
-        /// loads ss5.bin from the Roms folder and shows the PROM's output on its ttya console.
+        /// loads ss5.bin from the ROMs folder and shows the PROM's output on its ttya console.
         /// </summary>
         [Test]
         public void Ss5_IsInTheMachineList_LoadsItsPromFromTheRomsFolder_AndShowsTtya()
@@ -987,7 +987,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That(machine.Config.CpuClockHz, Is.EqualTo((uint)entry.CpuClockHz));
             Assert.That(machine.IsRomLoaded, Is.False);
             string folder = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(), "Machines", "Sun4m");
-            Assert.That(File.Exists(Path.Combine(folder, "Roms", "ss5.bin")), Is.True, "SS5 PROM not in " + folder);
+            Assert.That(File.Exists(Path.Combine(folder, "ROMs", "ss5.bin")), Is.True, "SS5 PROM not in " + folder);
             Assert.That(machine.TryLoadRomFromDirectory(folder), Is.True);
             Assert.That(machine.IsRomLoaded, Is.True);
             machine.Reset();
@@ -1010,7 +1010,7 @@ namespace RetroCore.Machines.Sun4m.Tests
 
         /// <summary>
         /// The SPARCstation 4 is in the machine list on the SS5 board model, loads its own PROM
-        /// (ss4.bin) from the Roms folder, and the PROM reaches its first NVRAM message on ttya.
+        /// (ss4.bin) from the ROMs folder, and the PROM reaches its first NVRAM message on ttya.
         /// </summary>
         [Test]
         public void Ss4_IsInTheMachineList_LoadsItsOwnPromFromTheRomsFolder_AndShowsTtya()
@@ -1028,7 +1028,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That(machine.Config.CpuClockHz, Is.EqualTo((uint)entry.CpuClockHz));
             Assert.That(machine.IsRomLoaded, Is.False);
             string folder = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(), "Machines", "Sun4m");
-            Assert.That(File.Exists(Path.Combine(folder, "Roms", "ss4.bin")), Is.True, "SS4 PROM not in " + folder);
+            Assert.That(File.Exists(Path.Combine(folder, "ROMs", "ss4.bin")), Is.True, "SS4 PROM not in " + folder);
             Assert.That(machine.TryLoadRomFromDirectory(folder), Is.True);
             machine.Reset();
 
@@ -1068,11 +1068,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         /// <c>ok</c> prompt on ttya.
         /// </summary>
         /// <remarks>
-        /// A fresh NVRAM fails its checksum, so the PROM sets its defaults (auto-boot? true,
-        /// diag-switch? true) and boots from the network, which retries for ever with no network
-        /// attached ("Timeout waiting for ARP/RARP packet"). The test then does what an owner does:
-        /// presses Stop-A (L1-A) on the Sun keyboard, and the PROM must come to ok on ttya. Explicit
-        /// because a run to ok is billions of instructions.
+        /// See <see cref="Sun4mSs5PromRun"/> for the run. Explicit because it is long.
         /// </remarks>
         /// <param name="model">
         /// The model: ss5 or ss4.
@@ -1083,53 +1079,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         public void SunProm_ReachesOkPrompt_OnTheSs5Board(string model)
         {
             Sun4mSs5Machine machine = model == "ss4" ? new Sun4mSS4Machine() : new Sun4mSs5Machine();
-            string folder = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(), "Machines", "Sun4m");
-            Assert.That(machine.TryLoadRomFromDirectory(folder), Is.True, $"{model} PROM not in {folder}");
-            machine.Reset();
-
-            IConsoleHost host = machine;
-            System.Text.StringBuilder ttya = new System.Text.StringBuilder();
-            host.PrimaryConsole.OnByteOutput += b => ttya.Append((char)b);
-            const long Budget = 3_000_000_000;
-            long executed = 0;
-            bool atOk = false;
-            bool stopAPressed = false;
-            string stop = "budget";
-            try
-            {
-                while (executed < Budget && machine.Sparc.State.HaltedFlag == 0)
-                {
-                    executed += machine.Run(1_000_000);
-                    if (!stopAPressed && ttya.ToString().Contains("Timeout waiting for ARP/RARP packet", StringComparison.Ordinal))
-                    {
-                        TestContext.Out.WriteLine($"[{model}] network boot retrying after {executed:N0} instructions: Stop-A");
-                        const int PerKey = 1 << 19;
-                        machine.KeyDown(HostKey.F11);
-                        executed += machine.Run(PerKey);
-                        machine.KeyDown(HostKey.A);
-                        executed += machine.Run(PerKey);
-                        machine.KeyUp(HostKey.A);
-                        executed += machine.Run(PerKey);
-                        machine.KeyUp(HostKey.F11);
-                        stopAPressed = true;
-                    }
-                    if (Sun4mNoFaultBitUseTests.EndsWithOkPrompt(ttya))
-                    {
-                        atOk = true;
-                        break;
-                    }
-                }
-                if (machine.Sparc.State.HaltedFlag != 0)
-                {
-                    stop = "the CPU halted";
-                }
-            }
-            catch (Exception e)
-            {
-                stop = e.GetType().Name + ": " + e.Message;
-            }
-            TestContext.Out.WriteLine($"[{model}] {executed:N0} instructions, PC 0x{machine.Sparc.State.PC:X8}, stop: {stop}; ttya ({ttya.Length} chars): {ttya}");
-            Assert.That(atOk, Is.True, $"{model} did not reach ok: {stop}, PC 0x{machine.Sparc.State.PC:X8}");
+            new Sun4mSs5PromRun(machine, model).RunToOk();
         }
 
         private static void Place(byte[] prom, int offset, uint[] words)

@@ -91,7 +91,7 @@ namespace RetroCore.Machines.Sun4m
         YFactor = 1,
         Tags = new[] { "sun", "sun-4m", "sparc", "v8", "workstation", "sparcstation", "wip" })]
     [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", "Sun-4m SCSI disk images")]
-    [MediaDirectory(MachineMediaType.Firmware, "Roms", "Sun-4m OpenBIOS / OBP PROM images")]
+    [MediaDirectory(MachineMediaType.Firmware, "ROMs", "Sun-4m OpenBIOS / OBP PROM images")]
     [MediaDirectory(MachineMediaType.BIOS, "Fcode", "Sun-4m SBus FCode device ROMs (the cgthree and TCX FCode ROMs)")]
     // Declarative PROM slot so the ROM Manager can list, resolve and override it. The filenames
     // mirror Sun4mMachineConfig.PromFileNames, which is what TryLoadPromImage actually probes, so
@@ -589,7 +589,7 @@ namespace RetroCore.Machines.Sun4m
         /// The file the PROM came from; empty when none was found.
         /// </param>
         /// <param name="romsRoot">
-        /// The machine folder whose <c>Roms</c> folder was searched.
+        /// The machine folder whose <c>ROMs</c> folder was searched.
         /// </param>
         /// <returns>
         /// The slot's result; critical (<see cref="RomSlotResult.IsCritical"/>) when the PROM is
@@ -616,7 +616,7 @@ namespace RetroCore.Machines.Sun4m
             }
             string files = slot == null ? string.Empty : string.Join(", ", slot.Files);
             return new RomSlotResult("prom", RomSlotState.Missing, required, description, null, Array.Empty<byte>(), null,
-                "not found: looked for " + files + " in " + System.IO.Path.Combine(romsRoot ?? string.Empty, "Roms") + ".");
+                "not found: looked for " + files + " in " + System.IO.Path.Combine(romsRoot ?? string.Empty, "ROMs") + ".");
         }
 
         private static AutoResolved AutoResolveFromMyDocuments(string configId)
@@ -671,7 +671,7 @@ namespace RetroCore.Machines.Sun4m
         /// <param name="promImage">PROM byte array (raw image or ELF, as for the two-argument ctor).</param>
         /// <param name="cg3Fcode">The cgthree FCode ROM, or <c>null</c> for no framebuffer ROM (serial console only).</param>
         /// <remarks>
-        /// Needed once a real Sun PROM (<c>ss5.bin</c>) sits in the Roms folder beside
+        /// Needed once a real Sun PROM (<c>ss5.bin</c>) sits in the ROMs folder beside
         /// <c>openbios-sparc32</c>: the default ctor then picks the real PROM, because
         /// <see cref="Sun4mMachineConfig.PromFileNames"/> lists it first. A caller that has to run
         /// OpenBIOS with the framebuffer, such as the OpenBIOS graphics tests, names both files here.
@@ -692,10 +692,10 @@ namespace RetroCore.Machines.Sun4m
         /// Walks <see cref="Sun4mMachineConfig.PromFileNames"/> in order;
         /// returns the first one that exists on disk. Delegates to the
         /// shared <see cref="MachineBase.TryLoadFirmwareByFilename"/>
-        /// loader so the standard <c>[MediaDirectory(Firmware, "Roms")]</c>
+        /// loader so the standard <c>[MediaDirectory(Firmware, "ROMs")]</c>
         /// subdir convention is honoured.
         /// </summary>
-        /// <param name="romsRoot">Filesystem root the host has populated. Helper looks under <c>romsRoot/Roms/</c>.</param>
+        /// <param name="romsRoot">Filesystem root the host has populated. Helper looks under <c>romsRoot/ROMs/</c>.</param>
         /// <param name="config">Variant config whose <see cref="Sun4mMachineConfig.PromFileNames"/> chain is probed.</param>
         /// <param name="image">Loaded bytes on success; empty array on failure.</param>
         /// <param name="resolvedPath">Full path of the file that was found; empty string on failure.</param>

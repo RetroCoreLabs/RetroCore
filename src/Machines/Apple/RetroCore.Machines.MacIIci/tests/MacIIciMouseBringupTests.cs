@@ -32,10 +32,10 @@ namespace RetroCore.Machines.MacIIci.Tests
     [TestFixture]
     public class MacIIciMouseBringupTests
     {
-        private const string RomRoot = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Macintosh";
+        private static readonly string RomRoot = RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome(typeof(MacIIciMachine));
         private static readonly string FwPath = Path.Combine(RetroCore.Testing.RepoFolders.Package("RetroCore.Chips.Apple"), "tests", "Harness", "Firmware", "342s0440-b.bin");
 
-        private static bool RomAvailable() => Directory.Exists(Path.Combine(RomRoot, "Roms"));
+        private static bool RomAvailable() => Directory.Exists(Path.Combine(RomRoot, "ROMs"));
 
         /// <summary>
         /// LLE-ADB real-rate bring-up: boot with the PIC firmware advanced at its REAL 921.6 kHz rate
@@ -49,7 +49,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(300_000)]
         public void RealRom_Boot_LleAdbRealRate_InitAdbStall_Diagnostic()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
 
@@ -127,7 +127,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(300_000)]
         public void RealRom_Boot_PicPcHistogram_WhileLineLow_Diagnostic()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
 
@@ -193,7 +193,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(600_000)]
         public void RealRom_Boot_LleAdbRealRate_BigBudget_SpeedVsDeadlock()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
 
@@ -239,7 +239,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(300_000)]
         public void RealRom_Boot_AdbStateMachine_Trajectory_Diagnostic()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
             const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
@@ -295,7 +295,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(300_000)]
         public void RealRom_Boot_AdbTransactionPrimitive_Locate_Diagnostic()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
             const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
@@ -348,7 +348,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(300_000)]
         public void RealRom_Boot_AdbScanFlow_OrderedTrace_Diagnostic()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
             const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
@@ -408,7 +408,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(300_000)]
         public void RealRom_Boot_AdbPollResponseByte_Diagnostic()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
             const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
@@ -454,7 +454,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(300_000)]
         public void RealRom_Boot_AdbScanCompletionCounters_Diagnostic()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
             const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
@@ -493,7 +493,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(300_000)]
         public void RealRom_Boot_Cpu68030PcHistogram_RealRate_Diagnostic()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
 
@@ -548,7 +548,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(300_000)]
         public void RealRom_Boot_NewActionHandshakeTimeline_Diagnostic()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
 
@@ -605,7 +605,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(300_000)]
         public void RealRom_Boot_MousePathFunnel_Diagnostic()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
 
             MacIIciMachineConfig config = new MacIIciMachineConfig
@@ -702,7 +702,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(300_000)]
         public void RealRom_Boot_EngagedAdbEdgeWidths_RealRate_Diagnostic()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
 
@@ -783,7 +783,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(300_000)]
         public void RealRom_Boot_FirmwarePcHistogram_RealRate_Diagnostic()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
 
@@ -864,7 +864,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(300_000)]
         public void RealRom_Boot_AdbCommandDecodeTrace_RealRate_Diagnostic()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
 
@@ -937,7 +937,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(300_000)]
         public void RealRom_Boot_ShiftOutWindowVsFirmwareRead_Diagnostic()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
             const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
@@ -1003,7 +1003,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(300_000)]
         public void RealRom_Boot_HostVsDecodedCommand_RealRate_Diagnostic()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
             const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
@@ -1063,7 +1063,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(300_000)]
         public void RealRom_Boot_LiveMouse_RealRate_Works()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
 
@@ -1122,7 +1122,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(900_000)]
         public void RealRom_Boot_LiveMouse_MovesCursor_RealRate()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             string scsiImg = Path.Combine(RomRoot, "Media", "HardDisks", "hd1.img");
             if (!File.Exists(scsiImg)) { Assert.Ignore($"SCSI image not present: {scsiImg}"); }

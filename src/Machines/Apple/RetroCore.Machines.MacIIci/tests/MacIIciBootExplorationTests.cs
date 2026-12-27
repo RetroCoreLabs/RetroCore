@@ -21,16 +21,16 @@ namespace RetroCore.Machines.MacIIci.Tests
     /// <para>Source-of-truth path:
     /// <c>C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Macintosh</c>
     /// (the loader walks the <c>Roms</c> subfolder per the machine's
-    /// <c>[MediaDirectory(MachineMediaType.Firmware, "Roms")]</c>).</para>
+    /// <c>[MediaDirectory(MachineMediaType.Firmware, "ROMs")]</c>).</para>
     /// </summary>
     [TestFixture]
     [Explicit("MacIIci boot-exploration suite. Every test in this fixture runs millions of instructions against the real ROM watching for landmarks, stall PCs, hot loops, or descriptor-table mismatches — exploration of the in-flight boot stall (see project_maciici_slotvinstall_handle memory), NOT regression gates. Boot currently hangs in Phase 4, so these tests would either time out or skew CI runs. Run explicitly when iterating on the boot path: `dotnet test --filter ClassName=MacIIciBootExplorationTests -- NUnit.ExplicitMode=Yes`.")]
     public class MacIIciBootExplorationTests
     {
         // User's known-good ROM directory (per chat message). The loader
-        // walks <RomRoot>/Roms/ for the [MediaDirectory(Firmware, "Roms")]
+        // walks <RomRoot>/ROMs/ for the [MediaDirectory(Firmware, "ROMs")]
         // declared on MacIIciMachine.
-        const string RomRoot = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Macintosh";
+        private static readonly string RomRoot = RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome(typeof(MacIIciMachine));
 
         /// <summary>
         /// Render a PC with the nearest preceding Apple ROM symbol when the
@@ -60,7 +60,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             try
             {
-                string romsDir = Path.Combine(RomRoot, "Roms");
+                string romsDir = Path.Combine(RomRoot, "ROMs");
                 if (!Directory.Exists(romsDir)) return false;
                 string[] files = Directory.GetFiles(romsDir);
                 return files.Length > 0;
@@ -75,18 +75,18 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_LoadsByChecksum()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             bool ok = machine.TryLoadRomFromDirectory(RomRoot);
-            Assert.That(ok, Is.True, $"Loader must locate a checksum-0x368CADFE ROM under {RomRoot}\\Roms.");
+            Assert.That(ok, Is.True, $"Loader must locate a checksum-0x368CADFE ROM under {RomRoot}\\ROMs.");
         }
 
         [Test]
         public void RealRom_ResetVector_PointsIntoRomSpace()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -106,7 +106,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Boot_TracePcLandmarks()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -229,7 +229,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // landmark addresses (Phase 1/2/3 entries are visited briefly
             // then the CPU jumps elsewhere). Single-step catches them.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -291,7 +291,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // hit repeatedly, that D2.b is what no descriptor matches → tells
             // us which test handler is misbehaving.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -413,7 +413,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // we know which addresses are the actual hot loop body (not just
             // visited once). Top-N tells us where to look in Ghidra.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -465,7 +465,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // boot loop, plus every byte the RTC returns. Used to identify
             // why the BIOS keeps retrying RTC operations.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -550,7 +550,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // Single-step boot, track every distinct PC bucket visited. Doesn't
             // suffer batch-end sampling artifact — gives true reach picture.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -614,7 +614,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // last N batches — if the set is large, boot is progressing; if small,
             // it really is stuck.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -677,7 +677,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // ROM+0x43250, boot is just slow — schedule a proper landmark
             // gate. If still no landmark crossed, the loop is pathological.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -737,7 +737,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // after the ROM enables PMMU via pmove TC. Capture CPU state to see
             // whether MMU translation is breaking the next memory access.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -782,7 +782,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // PC transition to see the actual code path. This avoids the batch-end
             // sampling confusion that made it look like a stall.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -826,7 +826,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // Also: try calling Cpu.ExecuteOneSafe ONCE manually after pumping to stall PC,
             // and check whether PC advances past 0x4C0C.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -865,7 +865,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // Earlier capture caught state during PMOVE; this catches state AT the
             // faulting write to confirm whether we're bus-error-looping.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -950,7 +950,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             //   ROM+0x3122 — full handler (moveq #0,D2; tst.b (A2+D2); ...)
             //   ROM+0x3150 — alternate handler (called from 0x2FB2 path)
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -1026,7 +1026,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // A0, A1, A2, D0, D1, D2 at the hot PC. Tells us whether the loop
             // step (D0) is zero or whether A0/A1 bracket an unusable region.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -1058,7 +1058,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // ROM+0x43250 instead of the old Phase 3 hot loop. Dump the
             // surrounding region.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -1094,7 +1094,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // resume-from-failure path (0x2F22-0x2F50) but NOT the
             // "run from beginning" path at 0x2F52+. That path is the suspect.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -1147,7 +1147,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // So the unique targets are: 0x42E48, 0x42E76, 0x42ED6, 0x42EF2,
             // 0x42F3E, 0x42FB8, 0x43002. Dump 0x42E40..0x43080 to cover.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -1182,7 +1182,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // regions (0xB23A / 0x44538 / 0x44556 / 0x44CB6). Dump the
             // surrounding code so we can identify the polled register.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -1228,7 +1228,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             //   Reg 0x4 = T1C-L       (offset 0x0800)
             //   Reg 0x8 = T2C-L       (offset 0x1000)
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -1313,7 +1313,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // phase failed. Then the next session knows exactly which test
             // handler to disassemble + which chip behaviour to fix.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -1357,7 +1357,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // That gives the real boot control flow that the static
             // disassembler can't follow (computed JMPs, table dispatch).
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -1428,7 +1428,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // register pointer after master reset = 0). It also reads
             // (0x6, A3) = channel A data port for received bytes.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -1502,7 +1502,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // that entry. The transition tells us which routine called the
             // monitor — and whether it was a deliberate jump or a fall-through.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -1561,7 +1561,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Capture_DiagMonRoutingCause()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -1669,7 +1669,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Capture_IerWalkingBitProbe()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -1726,7 +1726,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Capture_ClassifierDispatchChain()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -1797,7 +1797,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Capture_SccMonitorRoutingCause()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -1859,7 +1859,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Capture_FirstLevelMatch_BoxId()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -1914,7 +1914,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Capture_MmuInitPath()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -1986,7 +1986,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Capture_DivergenceWindow()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -2044,7 +2044,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Capture_HeapValidatorFault()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -2095,7 +2095,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Capture_CorruptHandleSource()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -2157,7 +2157,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Capture_RomWindowMapping()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -2198,7 +2198,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Capture_MasterPointerWriter()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -2251,7 +2251,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Capture_FrameListAppends()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -2291,7 +2291,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Capture_PageTableWalkDump()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -2354,7 +2354,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Capture_Via1AcrWrites()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -2402,7 +2402,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Capture_VblInterruptKillsBoot()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -2462,7 +2462,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Capture_BumpAllocCalls()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -2500,7 +2500,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Capture_VectorTableWriter()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -2542,7 +2542,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Capture_AlignedBootReachesAttempt()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -2610,7 +2610,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // block, and is where D7 bit 22 (timeout-enable) would be set
             // before jumping into the monitor.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -2669,7 +2669,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // the fault-recovery descriptor whose handler chains to the
             // SCC monitor.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -2716,7 +2716,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // failure feeds 0xFD05 into the POST_DispatchTests descriptor
             // walker.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -2838,7 +2838,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Boot_CompositeBootProgressLandmarks()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -2996,7 +2996,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_ProbeBus_ChipInitDispatcherAddress()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -3048,7 +3048,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void RealRom_Boot_FindFirstNonRomPc()
         {
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -3152,7 +3152,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // and SR (Z flag) at the probe's return (0x4000307A), to see the probe's
             // exact sequence and whether our VIA round-trips as the ROM expects.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -3193,7 +3193,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // can see which register our emulator returns a value for that flips the
             // classification to class 5 (diagnostic).
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -3240,7 +3240,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // reset and log every instruction (PPC) that changes D2, to find exactly
             // what writes the class-5 value.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -3276,7 +3276,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             //   later gate @ROM 0x42930 (we saw D2.high=5 -> SCC diagnostic).
             // Capture D2 at each to bound where fault class 5 first appears.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -3323,7 +3323,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // them and the machine falls through to class 5 -> diagnostic.
             // See DOCS/POST_MachineClassifier_Investigation.md.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -3361,7 +3361,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // tight loop (e.g. the list-copy loop at ROM 0x40004508-0x40004536 that
             // terminates only on a 0xFFFFFFFF sentinel).
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -3399,7 +3399,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // missing its terminator. Loop body: 0x40804520 reads D2, 0x40804522
             // reads D3; sample right after both are loaded (PC == 0x40804524).
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -3472,7 +3472,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             //   0x40803266 swap D1: D1 high word = [s1][s2] (VIA1 samples)
             //   0x408032B2 jmp:    D1 = full [s1][s2][s3][s4]
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -3527,7 +3527,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // RBV monitor-sense (MacIIciMachineConfig.MonitorType) is the lever: for each
             // monitor type, run to the gate and capture D2(bitIndex)/D3(mask)/outcome.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             // Raw sense bytes (incl. 3, an unsupported value, to exercise the fallback).
             byte[] monitors = new byte[] { 1, 2, 3, 6 };
@@ -3567,7 +3567,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // written at a known boot stage, so their populated/zero state is a
             // memory-based progress gauge that complements the PC landmark test.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -3636,7 +3636,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // byte dumps are emitted alongside the decoded fields so the
             // SpBlock layout interpretation is independently verifiable.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -3719,7 +3719,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // recording the PC trail, whether/where execution re-enters ROM,
             // and whether it settles into a tight loop.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -3836,7 +3836,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // we can see the spin loop and the instruction that dereferences the
             // uninitialised 0xAAAAAAAA pointer.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -3905,7 +3905,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // different routine, something else is clobbering it. Either way it
             // pins the producer, not the SlotVInstall consumer.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -3965,7 +3965,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // of the 0xAA/0x55 fill writes, and dumps the MMU/TT state at the
             // fill, to confirm or refute the mistranslation hypothesis.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -4033,7 +4033,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // resolve NuBus to physical frame 0 (which would implicate an earlier
             // corruption of the page tables themselves).
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -4114,7 +4114,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // collision: if BOTH resolve into the phys-0 region, our low-virtual
             // mapping is wrong (should map the code high, like MAME).
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -4195,7 +4195,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // producing PC so we can find the build code and the machine-state input
             // that makes it coarse/identity here vs high on MAME.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -4246,7 +4246,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // it just consumed, so we can see where the 0x50000 frame + 1MB-page
             // shape come from (the region base / page-granularity input).
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -4293,7 +4293,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // (0x50000000..0x50EFFFFF) vs the used 0x50F alias up to MMU init, so we
             // know if the ROM ever touches a non-0x50F alias (where we return 0xFF).
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -4341,7 +4341,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // MAME). This runs well past the old crash point and asserts PC never lands
             // on the walking-bit pattern; reports how far boot now progresses.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -4372,7 +4372,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // repeats) + dump register state, to see whether boot is looping in a new
             // stall and where.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -4412,7 +4412,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // step 18M, dumps the lead-up trail + PPC + registers so we can see whether
             // it's an exception (corrupted vector) or a branch, and what value it used.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -4465,7 +4465,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // fill (A0..A0+count*4 -> phys 0..) overlaps the stack/return-address, the
             // RTS reads garbage.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -4539,7 +4539,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // PC trail — to tell whether we DROPPED IN via an exception/fault vector
             // (POST/boot fault) or were CALLED deliberately.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -4587,7 +4587,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // stops. (This is the emulator-side equivalent of plugging a serial
             // terminal into the printer/modem port.)
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -4638,7 +4638,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // (retrieve D6/D7 = last test status + error code, per MacTest
             // PROTOCOL.md §5.1/5.2). Response format: text rows / "XXXXXXXXYYYY*R".
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -4704,7 +4704,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // ARGB display buffer (non-black pixel count). Tells us whether the ROM
             // drew anything (Happy Mac / diag screen) or the screen is blank/pattern.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -4761,7 +4761,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // whether the PC LEAVES the monitor region (boot progressed) and capture
             // any TX reply. Tries channel B (the monitor reads SCC @0x50F04000).
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -4837,7 +4837,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // whether it is leftover RAM-test residue the walk reaches because the
             // builder never initialised that entry.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -4896,7 +4896,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // registers + those config slots + the source frame-list, to find
             // where the base-0 comes from.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -4951,7 +4951,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // the frame-list region so the build writes (not the early RAM test)
             // survive.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -5007,7 +5007,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // with the producing PC, so we can see whether the base slot is ever
             // written (and by what) or left at its zeroed-RAM default.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -5062,7 +5062,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // video-mode flags (and bit 13) are computed from monitor-sense /
             // the built-in-video sResource.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -5122,7 +5122,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // boot has progressed (step > 17,000,000 = the late video build, not
             // any earlier transient).
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -5190,7 +5190,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // steps logging every time an address register points into NuBus
             // space and what our bus returns for that address.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -5295,7 +5295,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             //   DOCS/MacIIci_POST_Checkpoints.md  (kept in sync with the Ghidra
             //   plate comment on DiagMonitor_Entry).
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -5584,7 +5584,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // divergence value is D6 at 0x411FC: if our ROM checksum FAILS
             // (D6!=0) the boot branches to 0x422FA toward the monitor.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -5655,7 +5655,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // 0x41040 stub table (each stub does ori.w #$XX00,D7). Pure diagnostic — no
             // asserts on a specific cause; the captured trail IS the finding.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -5838,7 +5838,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // (POST all-pass, Boot_AttemptBoot, the permanent DiagMon monitor). It also
             // captures D0 at the first 0x07A5A hit so we know the delay magnitude.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -5931,7 +5931,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // remaining issue is emulation throughput on larger RAM. If it never advances
             // past the POST memory loops, the heap/NuBus probe is a real stall.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig { RamBytes = 2u * 1024u * 1024u });
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);
@@ -6004,7 +6004,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // faulting address A6+0x38) for the first hits + the handler's fault address, so
             // we can see WHICH region we bus-error on that MAME does not.
             if (!RomAvailable())
-                Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms.");
+                Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs.");
 
             MacIIciMachine machine = new MacIIciMachine();
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True);

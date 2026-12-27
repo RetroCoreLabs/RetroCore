@@ -74,6 +74,8 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         // Pin outputs forwarded out of the chip. Named delegates, no EventArgs.
         public event CiaLineOutput? OnCntOutput;
         public event CiaLineOutput? OnSpOutput;
+        // CRA bit 6 changed: true = output. Not raised by a reset.
+        public event CiaLineOutput? OnDirectionChanged;
         public event CiaSerialByteSent? OnByteSent;
         public event CiaSerialByteReceived? OnByteReceived;
         // Diagnostic: per-bit shift-in (the SP level sampled at a CNT rising edge). Null/zero-cost.
@@ -197,6 +199,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
                 cntOut = true;
                 OnCntOutput?.Invoke(true);
             }
+            OnDirectionChanged?.Invoke(newDirectionWrite);
         }
 
 
@@ -224,12 +227,16 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
 
 
         /// <summary>
+        /// True when nothing is on its way, so a clock changes nothing.
+        /// </summary>
+        internal bool IsIdle => (loadWait | toggleWait | skipWait | irqWait) == 0 && (cntHistory == 0xF || cntHistory == 0);
+
+        /// <summary>
         /// Runs the end of a clock: what was due on it, after the CPU had its access.
         /// </summary>
         internal void Clock()
         {
-            int waiting = loadWait | toggleWait | skipWait | irqWait;
-            if (waiting == 0 && (cntHistory == 0xF || cntHistory == 0))
+            if (IsIdle)
             {
                 return;
             }

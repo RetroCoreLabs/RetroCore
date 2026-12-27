@@ -53,7 +53,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         public void SS5_PcHistogram_TopSymbols()
         {
             string romsRoot = ResolveRomsRoot();
-            string romsSubdir = Path.Combine(romsRoot, "Roms");
+            string romsSubdir = Path.Combine(romsRoot, "ROMs");
             if (!Directory.Exists(romsSubdir))
             {
                 Assert.Inconclusive($"PROM not in {romsSubdir} — get the openbios-sparc32 image.");
@@ -72,8 +72,8 @@ namespace RetroCore.Machines.Sun4m.Tests
             TestContext.Out.WriteLine($"[histogram] loaded {symbols.Length} symbols from {symsPath}");
 
             // OpenBIOS by NAME: the symbol file and the hot PCs are OpenBIOS's, and with the real
-            // Sun PROM (ss5.bin) in the Roms folder FromRomDirectory would load that instead.
-            string loadedPath = Path.Combine(romsRoot, "Roms", "openbios-sparc32");
+            // Sun PROM (ss5.bin) in the ROMs folder FromRomDirectory would load that instead.
+            string loadedPath = Path.Combine(romsRoot, "ROMs", "openbios-sparc32");
             if (!File.Exists(loadedPath))
             {
                 Assert.Inconclusive($"OpenBIOS PROM not at {loadedPath}.");
@@ -138,7 +138,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         public void SS5_PcHistogram_RawAddresses()
         {
             string romsRoot = ResolveRomsRoot();
-            string romsSubdir = Path.Combine(romsRoot, "Roms");
+            string romsSubdir = Path.Combine(romsRoot, "ROMs");
             if (!Directory.Exists(romsSubdir))
             {
                 Assert.Inconclusive($"PROM not in {romsSubdir}.");
@@ -146,8 +146,8 @@ namespace RetroCore.Machines.Sun4m.Tests
             }
 
             // OpenBIOS by NAME: the symbol file and the hot PCs are OpenBIOS's, and with the real
-            // Sun PROM (ss5.bin) in the Roms folder FromRomDirectory would load that instead.
-            string loadedPath = Path.Combine(romsRoot, "Roms", "openbios-sparc32");
+            // Sun PROM (ss5.bin) in the ROMs folder FromRomDirectory would load that instead.
+            string loadedPath = Path.Combine(romsRoot, "ROMs", "openbios-sparc32");
             if (!File.Exists(loadedPath))
             {
                 Assert.Inconclusive($"OpenBIOS PROM not at {loadedPath}.");

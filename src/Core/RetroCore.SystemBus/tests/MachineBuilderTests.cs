@@ -33,6 +33,36 @@ namespace RetroCore.SystemBus.Tests
             Assert.That(bus.ReadMemory(0x0000), Is.EqualTo((byte)0x00), "With overlay disabled, RAM shows through.");
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Overlay_DropsWrites_OnlyWhenAsked_AndOnlyWhileEnabled(bool drops)
+        {
+            SystemBus bus = new MachineBuilder()
+                .WithCpuType(CpuArchitecture.MC68000)
+                .Memory()
+                    .Ram(0x0000, 0xFFFF, "RAM")
+                    .ROM(0x0000, 0x00FF, "Boot").LoadArrayAsOverlay(new byte[256], enabledAtBoot: true, dropsWrites: drops)
+                .Build();
+            int told = 0;
+            bus.WriteMemory(0x10, 0x11);
+            bus.WriteMemory16(0x12, 0x3344);
+            bus.WriteMemory32(0x20, 0x11223344);
+            // Half under the overlay, half behind it.
+            bus.WriteMemory32(0xFE, 0x55667788);
+            bus.MemoryAccessed += (address, space, value, isWrite, region, type) => told++;
+            bus.WriteMemory(0x30, 0x99);
+            Assert.That(told, Is.EqualTo(1), "a watchpoint sees the write, lost or not");
+
+            bus.SetOverlayEnabled("Boot", false);
+            Assert.That(bus.ReadMemory(0x10), Is.EqualTo(drops ? 0 : 0x11));
+            Assert.That(bus.ReadMemory16(0x12), Is.EqualTo(drops ? 0 : 0x3344));
+            Assert.That(bus.ReadMemory32(0x20), Is.EqualTo(drops ? 0u : 0x11223344u));
+            Assert.That(bus.ReadMemory16(0xFE) == 0, Is.EqualTo(drops), "the half under the overlay");
+            Assert.That(bus.ReadMemory16(0x100), Is.Not.Zero, "the half behind it");
+            bus.WriteMemory32(0x10, 0xCAFEBABE);
+            Assert.That(bus.ReadMemory32(0x10), Is.EqualTo(0xCAFEBABEu));
+        }
+
         [Test]
         public void WithCpuType_Z80_AutoSets8BitIOPortMask()
         {

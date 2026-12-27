@@ -33,6 +33,14 @@ namespace RetroCore.Commands.BuiltIn.Modules
     [CommandModule(Name = "machine", Description = "Machine catalogue + lifecycle — list, info, start, stop, switch, current, rescan.")]
     public sealed class MachineCommandModule
     {
+        // The device numbers each sort of IEC device may take, for the machine.iec help texts
+        // (IecDeviceFactory holds the real limits; the machine.iec.list table prints them).
+        private const string IecAddressHelp =
+            "  - Drives (1541, 1571, 1581, their real-ROM forms lle1541, lle1571, lle1581,\n" +
+            "    and dir, a host folder) : 8-11.\n" +
+            "  - The CMD HD hard drive (cmdhd) : 8-30.\n" +
+            "  - Printers (printer-mps803) : 4-7.\n";
+
         private readonly IMachineSession _session;
         private readonly IMachineCatalogue _catalogue;
         private readonly IMachineRunControl? _runControl;
@@ -921,11 +929,8 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 "  2. Available kinds — every kind you can attach, with its valid address\n" +
                 "     window and accepted disk-image extensions.\n" +
                 "\n" +
-                "Valid address ranges (enforced by the 'Addresses' column):\n" +
-                "  - Drives  (1541 / 1571 / 1581 / lle1571 / dir) : devices 8-11.\n" +
-                "  - Printers (printer-mps803)                    : devices 4-7.\n" +
-                "lle1571 (genuine-ROM burst 1571) is C128-only; the C64's non-burst bus\n" +
-                "does not offer it.")]
+                "Valid addresses (the 'Addresses' column):\n" + IecAddressHelp +
+                "Not every machine offers every kind; the second table lists those this one does.")]
         public void IecList(ICommandContext ctx)
         {
             if (!_session.IsAttached || _session.Current is not IIecBusMachine iec)
@@ -961,7 +966,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         }
 
         /// <summary>Attach an IEC device kind at a bus address.</summary>
-        /// <param name="device">The IEC device number (drives 8-11, printers 4-7).</param>
+        /// <param name="device">The IEC device number (drives 8-11, the CMD HD 8-30, printers 4-7).</param>
         /// <param name="kind">The device kind id (see <c>machine.iec.list</c>).</param>
         /// <param name="ctx">Dispatch context.</param>
         [Command("machine.iec.attach",
@@ -971,16 +976,14 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 "kind does NOT insert media — after attaching a drive, load a disk with\n" +
                 "  machine.mount drive <path> --unit <n>   (unit 0 = device 8, 1 = 9, ...).\n" +
                 "\n" +
-                "Valid <device> ranges depend on <kind>:\n" +
-                "  - Drives  (1541 / 1571 / 1581 / lle1571 / dir) : 8-11.\n" +
-                "  - Printers (printer-mps803)                    : 4-7.\n" +
+                "Valid <device> numbers depend on <kind>:\n" + IecAddressHelp +
                 "Run machine.iec.list to see the kinds this machine supports and their ranges.\n" +
                 "\n" +
                 "Example — a 1581 at device 9 with a disk:\n" +
                 "  machine.iec.attach 9 1581\n" +
                 "  machine.mount drive \"D:\\games.d81\" --unit 1")]
         public void IecAttach(
-            [Arg(Name = "device", Description = "IEC device number (drives 8-11, printers 4-7).")] string device,
+            [Arg(Name = "device", Description = "IEC device number (drives 8-11, the CMD HD 8-30, printers 4-7).")] string device,
             [Arg(Name = "kind", Description = "Device kind id — see machine.iec.list.")] string kind,
             ICommandContext ctx)
         {
@@ -1047,15 +1050,16 @@ namespace RetroCore.Commands.BuiltIn.Modules
             }
         }
 
-        /// <summary>Detach the IEC device at a bus address, restoring the machine's default.</summary>
+        /// <summary>Detach the IEC device at a bus address; the number is empty afterwards.</summary>
         /// <param name="device">The IEC device number to detach.</param>
         /// <param name="ctx">Dispatch context.</param>
         [Command("machine.iec.detach",
-            Description = "Detach the IEC device at a bus address, restoring the machine's default drive.",
+            Description = "Detach the IEC device at a bus address; the number is empty afterwards.",
             DetailedHelp =
-                "Removes whatever kind currently sits at <device> and restores the machine's\n" +
-                "default occupant (a plain HLE 1541 for a drive bay). Any disk mounted in a\n" +
-                "detached drive is released. Printers (devices 4-7) are simply removed.\n" +
+                "Takes away whatever kind sits at <device>. Nothing takes its place: a program\n" +
+                "that calls the number gets no answer (DEVICE NOT PRESENT) until\n" +
+                "machine.iec.attach puts a device there again. A disk in a detached drive is\n" +
+                "taken out.\n" +
                 "Use machine.iec.list first to see what is on the bus.")]
         public void IecDetach(
             [Arg(Name = "device", Description = "IEC device number to detach.")] string device,
@@ -1073,13 +1077,94 @@ namespace RetroCore.Commands.BuiltIn.Modules
             }
             if (iec.DetachIecDevice(dev))
             {
-                ctx.Output.WriteLine("Detached device " + dev + " (restored default).");
+                ctx.Output.WriteLine("Detached device " + dev + ". The number is now empty.");
             }
             else
             {
                 ctx.Output.WriteError("Nothing to detach at device " + dev + ".");
             }
         }
+
+        /// <summary>Show what the devices on the IEC bus are and do now.</summary>
+        /// <param name="device">The device, or empty for all.</param>
+        /// <param name="json">True to answer in JSON.</param>
+        /// <param name="ctx">Dispatch context.</param>
+        [Command("machine.iec.state",
+            Description = "Show each device on the IEC bus as it is now: its disk, and for a drive with its real ROM the track and side of the head, the motor and the lights. machine.iec.state 8 shows one.",
+            DetailedHelp =
+                "Read at the moment the command runs. The built-in drives (1541, 1571, 1581, dir)\n" +
+                "answer with whole files and have no head, motor or light to show; the forms with\n" +
+                "their real ROM (lle1541, lle1571, lle1581) and the CMD HD have.\n" +
+                "The track is the one the head stands on, counted from 1. bus.lines iec shows which\n" +
+                "device pulls which line, and bus.transfers iec what went over the bus.",
+            RequiresMachineThread = true)]
+        public void IecState(
+            [Arg(Name = "device", Required = false, Description = "IEC device number; empty for all.")] string? device,
+            [Opt(Name = "json", Description = "Answer in JSON.")] bool json,
+            ICommandContext ctx)
+        {
+            if (!_session.IsAttached || _session.Current is not IIecBusMachine iec)
+            {
+                ctx.Output.WriteError("No machine attached, or the attached machine has no IEC bus.");
+                return;
+            }
+            int only = -1;
+            if (!string.IsNullOrWhiteSpace(device)
+                && !int.TryParse(device, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out only))
+            {
+                ctx.Output.WriteError("Device must be a number (e.g. 8).");
+                return;
+            }
+
+            IReadOnlyList<IecDeviceSlotInfo> devices = iec.IecDevices;
+            System.Text.StringBuilder answer = new System.Text.StringBuilder();
+            int found = 0;
+            for (int i = 0; i < devices.Count; i++)
+            {
+                IecDeviceSlotInfo slot = devices[i];
+                if (only >= 0 && slot.DeviceNumber != only)
+                {
+                    continue;
+                }
+                IecDeviceMedia media = IecDeviceMedia.Of(iec, iec as IStorageMountable, slot);
+                IecDriveState? state = iec is MachineBase machine ? IecDeviceCard.DriveState(machine, slot.DeviceNumber) : null;
+                if (json)
+                {
+                    answer.Append(found > 0 ? "," : string.Empty);
+                    AppendStateJson(answer, slot, media, state);
+                }
+                else
+                {
+                    answer.Append(found > 0 ? "\n" : string.Empty).Append(slot.DeviceNumber).Append("  ").Append(slot.DisplayName)
+                        .Append(": ").Append(media.Text).Append("; ").Append(state?.ToString() ?? "no head, motor or light to show");
+                }
+                found++;
+            }
+            if (found == 0)
+            {
+                ctx.Output.WriteError(only >= 0 ? "Nothing is attached at device " + only + "." : "No device is on the IEC bus.");
+                return;
+            }
+            ctx.Output.WriteLine(json ? "{\"devices\":[" + answer + "]}" : answer.ToString());
+        }
+
+        // What a device does not have is null, so a reader need not know every kind.
+        private static void AppendStateJson(System.Text.StringBuilder answer, IecDeviceSlotInfo slot, IecDeviceMedia media, IecDriveState? state)
+        {
+            answer.Append("{\"device\":").Append(slot.DeviceNumber)
+                .Append(",\"kind\":").Append(JsonText(slot.KindId))
+                .Append(",\"name\":").Append(JsonText(slot.DisplayName))
+                .Append(",\"disk\":").Append(media.IsMounted ? JsonText(media.Text) : "null")
+                .Append(",\"track\":").Append(state?.Track?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "null")
+                .Append(",\"side\":").Append(state?.Side?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "null")
+                .Append(",\"motor\":").Append(JsonFlag(state?.MotorOn))
+                .Append(",\"light\":").Append(JsonFlag(state?.LightOn))
+                .Append(",\"errorLight\":").Append(JsonFlag(state?.ErrorLightOn)).Append('}');
+        }
+
+        private static string JsonFlag(bool? value) => value.HasValue ? (value.Value ? "true" : "false") : "null";
+
+        private static string JsonText(string text) => "\"" + System.Text.Json.JsonEncodedText.Encode(text) + "\"";
 
         /// <summary>Show or set how the machine moves bytes over its IEC bus (fast trap vs bit-level).</summary>
         /// <param name="mode">Empty to show the current mode, or <c>fast</c> / <c>bitlevel</c> to set it.</param>

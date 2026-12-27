@@ -2,6 +2,11 @@
 
 ## 0.1.0 (unreleased)
 
+- `AwsTapeImage.Open` waits for a tape image held by another program on Linux and macOS too. It
+  knew only the Windows error numbers (32 and 33); Linux reports a held file with error 11, so the
+  open failed at once there. Outside Windows a file counts as held only when the other program
+  shares nothing.
+
 - `AwsTapeImage.Open` tries again every 20 ms for up to 2 seconds when Windows says another
   program holds the file (sharing or lock violation, often the virus scanner), then passes the
   error on unchanged.

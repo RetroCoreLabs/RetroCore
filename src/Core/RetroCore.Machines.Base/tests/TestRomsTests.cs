@@ -535,6 +535,87 @@ namespace RetroCore.Machines.Base.Tests
         }
 
         /// <summary>
+        /// <see cref="TestRoms.MachineRomFolder"/> gives the ROM folder that holds the file.
+        /// </summary>
+        [Test]
+        public void MachineRomFolder_FileInstalled_GivesTheFolder()
+        {
+            File.WriteAllBytes(Path.Combine(_romsDir, "sys.rom"), Seq(16));
+
+            Assert.That(TestRoms.MachineRomFolder(typeof(MarkerMachine), "sys.rom"), Is.EqualTo(_romsDir));
+        }
+
+        /// <summary>
+        /// With the file in no data folder the test fails (it is not skipped), and the text names
+        /// the machine, the file, the folder searched, and ends with the standard sentence.
+        /// </summary>
+        [Test]
+        public void MachineRomFolder_FileMissing_FailsWithTheStandardText()
+        {
+            AssertionException? failure = Assert.Throws<AssertionException>(
+                () => TestRoms.MachineRomFolder(typeof(MarkerMachine), "sys.rom"));
+
+            string text = failure!.Message;
+            Assert.That(text, Does.StartWith("ROM not installed."));
+            Assert.That(text, Does.Contain("Marker machine (MarkerMachine)"));
+            Assert.That(text, Does.Contain("sys.rom"));
+            Assert.That(text, Does.Contain(_romsDir));
+            Assert.That(text.TrimEnd(), Does.EndWith(TestRoms.ClosingSentence));
+        }
+
+        /// <summary>
+        /// <see cref="TestRoms.InstalledFolder"/> finds a folder by its place under the data folder
+        /// (a drive's ROM folder, say) when it holds any one of the names, and fails when it holds none.
+        /// </summary>
+        [Test]
+        public void InstalledFolder_AnyOfTheNames_GivesTheFolder_NoneFails()
+        {
+            string under = Path.Combine("Drives", "TestRomsMarkerDrive", "ROMs");
+            string folder = Path.Combine(_dataRoot, under);
+            Directory.CreateDirectory(folder);
+            File.WriteAllBytes(Path.Combine(folder, "second.bin"), Seq(4));
+
+            Assert.That(TestRoms.InstalledFolder("Marker drive", under, "first.bin", "second.bin"), Is.EqualTo(folder));
+
+            AssertionException? failure = Assert.Throws<AssertionException>(
+                () => TestRoms.InstalledFolder("Marker drive", under, "first.bin", "third.bin"));
+            Assert.That(failure!.Message, Does.Contain("Marker drive").And.Contain("first.bin or third.bin").And.Contain(folder));
+        }
+
+        /// <summary>
+        /// <see cref="TestRoms.MachineRomBySha1"/> finds a file by its checksum whatever its name.
+        /// </summary>
+        [Test]
+        public void MachineRomBySha1_FileUnderAnyName_IsFoundByItsChecksum()
+        {
+            File.WriteAllBytes(Path.Combine(_romsDir, "sys.rom"), Seq(16));
+            File.WriteAllBytes(Path.Combine(_romsDir, "kept-aside.bak"), OtherVersion());
+
+            Assert.That(TestRoms.MachineRomBySha1(typeof(MarkerMachine), "other version", OtherVersionSha1), Is.EqualTo(OtherVersion()));
+            Assert.That(TestRoms.MachineRomBySha1(typeof(MarkerMachine), "plain version", PlainVersionSha1), Is.EqualTo(Seq(16)));
+        }
+
+        /// <summary>
+        /// With no file of that checksum the test fails, and the text names the machine, what was
+        /// wanted, the checksum and the folder searched.
+        /// </summary>
+        [Test]
+        public void MachineRomBySha1_NoSuchFile_FailsWithTheStandardText()
+        {
+            File.WriteAllBytes(Path.Combine(_romsDir, "sys.rom"), Seq(16));
+
+            AssertionException? failure = Assert.Throws<AssertionException>(
+                () => TestRoms.MachineRomBySha1(typeof(MarkerMachine), "other version", OtherVersionSha1));
+
+            string text = failure!.Message;
+            Assert.That(text, Does.Contain("Marker machine (MarkerMachine)"));
+            Assert.That(text, Does.Contain("other version"));
+            Assert.That(text, Does.Contain(OtherVersionSha1));
+            Assert.That(text, Does.Contain(_romsDir));
+            Assert.That(text.TrimEnd(), Does.EndWith(TestRoms.ClosingSentence));
+        }
+
+        /// <summary>
         /// Gives the 16 bytes of the marker machine's second ROM version: 0x80, then 1 to 15.
         /// </summary>
         /// <returns>The bytes.</returns>

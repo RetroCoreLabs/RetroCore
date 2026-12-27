@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Machines;
 using RetroCore.Common;
 using RetroCore.SystemBus.Banking;
 using RetroCore.SystemBus.Paging;
@@ -184,6 +185,22 @@ namespace RetroCore.SystemBus
         /// <summary>Start declaring I/O ports.</summary>
         public IOBuilder IO() => new IOBuilder(this);
 
+        /// <summary>Starts the list of parts that run on a clock.</summary>
+        /// <param name="clockHz">The clock of the board in Hz: the clock the processor's cycles are counted in.</param>
+        /// <returns>The clock builder.</returns>
+        public ClockBuilder Clocks(double clockHz)
+        {
+            Wiring.SetClock(clockHz);
+            return new ClockBuilder(this);
+        }
+
+        /// <summary>Starts the interrupt lines.</summary>
+        /// <returns>The interrupt builder.</returns>
+        public InterruptBuilder Interrupts() => new InterruptBuilder(this);
+
+        /// <summary>The clocks and interrupt lines given so far; handed to the bus by <see cref="Build"/>.</summary>
+        internal BoardWiring Wiring { get; } = new BoardWiring();
+
         // ── Internal tracking (called by fluent sub-builders) ─────────────
 
         /// <summary>Track a fast-memory range for deferred install at <see cref="Build"/>.</summary>
@@ -251,7 +268,7 @@ namespace RetroCore.SystemBus
         }
 
         /// <summary>Track a memory overlay for deferred install at <see cref="Build"/>. Overlays are toggled at runtime via <see cref="SystemBus.SetOverlayEnabled"/>.</summary>
-        internal void TrackOverlay(uint start, uint end, byte[] data, bool readOnly, string name, bool enabled)
+        internal void TrackOverlay(uint start, uint end, byte[] data, bool readOnly, string name, bool enabled, bool dropsWrites)
         {
             _overlays.Add(new OverlayDef
             {
@@ -260,7 +277,8 @@ namespace RetroCore.SystemBus
                 Data = data,
                 ReadOnly = readOnly,
                 Name = name,
-                Enabled = enabled
+                Enabled = enabled,
+                DropsWrites = dropsWrites
             });
         }
 
@@ -291,6 +309,29 @@ namespace RetroCore.SystemBus
         /// <summary>Track a chip for lifecycle registration at <see cref="Build"/> time. The chip will be registered via <see cref="SystemBus.RegisterDevice"/> so <see cref="SystemBus.Reset"/> resets it without the machine needing to call it explicitly. Used for chips behind lambda handlers.</summary>
         internal void TrackLifecycleDevice(IChip device)
         {
+            _lifecycleDevices.Add(device);
+        }
+
+        /// <summary>
+        /// Lists a chip with the parts of the board, unless the chain has it already. A chip in the memory
+        /// map or in the list is reset by the bus; a second entry would reset it twice.
+        /// </summary>
+        internal void TrackLifecycleDeviceOnce(IChip device)
+        {
+            for (int i = 0; i < _registeredChips.Count; i++)
+            {
+                if (ReferenceEquals(_registeredChips[i].Chip, device))
+                {
+                    return;
+                }
+            }
+            for (int i = 0; i < _lifecycleDevices.Count; i++)
+            {
+                if (ReferenceEquals(_lifecycleDevices[i], device))
+                {
+                    return;
+                }
+            }
             _lifecycleDevices.Add(device);
         }
 
@@ -435,7 +476,7 @@ namespace RetroCore.SystemBus
             for (int i = 0; i < _overlays.Count; i++)
             {
                 OverlayDef overlay = _overlays[i];
-                systemBus.InstallOverlay(overlay.StartAddress, overlay.EndAddress, overlay.Data, overlay.ReadOnly, overlay.Name, overlay.Enabled);
+                systemBus.InstallOverlay(overlay.StartAddress, overlay.EndAddress, overlay.Data, overlay.ReadOnly, overlay.Name, overlay.Enabled, disableOnWrite: false, overlay.DropsWrites);
             }
 
             if (HasMemorySpaces)
@@ -453,6 +494,8 @@ namespace RetroCore.SystemBus
             {
                 systemBus.RegisterDevice(_lifecycleDevices[i]);
             }
+
+            systemBus.Wiring = Wiring;
 
             ValidateBuild(systemBus);
 

@@ -34,7 +34,6 @@ namespace RetroCore.Devices.IEC.Tests
     [TestFixture]
     public class Lle1571IecTests
     {
-        private const int RomSize = 0x8000;
 
         // VIA1 register offsets (the 6522 decodes the low 4 bits of the $1800 window).
         private const uint Via1Orb = 0x1800 + 0x00;   // ORB / IRB
@@ -2748,7 +2747,7 @@ namespace RetroCore.Devices.IEC.Tests
             sb.AppendLine();
             sb.AppendLine("=== (c) VRAM READ-AFTER-WRITE / MEMORY-SIZING VERIFY ===");
             sb.AppendLine($"  reg-31 readback MISMATCHES (readBack != last write at that addr) = {rawMismatches}");
-            sb.AppendLine($"  R28 bit4 (64K addressing) ever selected by CP/M = {sawR28Bit4Set} (first at op seq {firstR28Bit4Op}); our MOS8563 IGNORES R28 bit4 (always addr & $3FFF)");
+            sb.AppendLine($"  R28 bit4 (64K addressing) ever selected by CP/M = {sawR28Bit4Set} (first at op seq {firstR28Bit4Op}); our MOS8563 follows R28 bit4 (MOS8563.MapVideoRamAddress); this shadow model does not");
             for (int i = 0; i < mismatchLog.Count; i++) { sb.AppendLine($"    {mismatchLog[i]}"); }
             sb.AppendLine($"  block ops (reg-30)={blockOps} addr-reg writes (18/19)={addrRegWrites} selects={selWrites} data writes={dataWrites} data reads={dataReads}");
             sb.AppendLine();
@@ -2847,7 +2846,9 @@ namespace RetroCore.Devices.IEC.Tests
             host.ConfigureFromArgs(new[] { "--column=80" });
             host.Reset();
 
-            // ── Shadow model of the MOS8563 VRAM write path (16K chip → 0x3FFF mask, matches host) ──
+            // ── Shadow model of the MOS8563 VRAM write path (16K chip → 0x3FFF mask) ──
+            // It matches the chip only with 16 KB fitted and register 28 bit 4 clear, the
+            // machine's default; the chip's full rule is MOS8563.MapVideoRamAddress.
             // Starts all-zero exactly like MOS8563.Reset() zeroes VideoRam at host.Reset() above, so a
             // faithful replay of the same I/O stream must end byte-for-byte equal to the real VRAM.
             const int VMask = 0x3FFF;

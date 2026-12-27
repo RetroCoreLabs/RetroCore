@@ -24,6 +24,7 @@ namespace RetroCore.Machines.C128.Tests
     /// Demozoo C128 demos. The Internet Archive has no C128 library (research 2026-10-31).
     /// Demozoo needs the user's own key from 1 November 2026 (apikey in online-sources.json).
     /// Added 2026-11-01: the c128 tree of a zimmers mirror, read from its ALLFILES index.
+    /// Added 2026-12-26: the geos/c128 folder of the same mirror (the GEOS 128 disks).
     /// </remarks>
     [TestFixture]
     public sealed class C128OnlineMediaSourceTests
@@ -32,6 +33,7 @@ namespace RetroCore.Machines.C128.Tests
         {
             "demozoo:platform=55&production_type=1",
             "folderindex:https://retro-bobbel.de/zimmers/cbm/c128/",
+            "folderindex:https://retro-bobbel.de/zimmers/cbm/geos/c128/",
         };
 
         [Test]

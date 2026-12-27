@@ -32,7 +32,7 @@ namespace RetroCore.Machines.MacIIci.Tests
     public class MacIIciBootToFinderDiagTests
     {
         /// <summary>Machine home holding ROMs/ and Media/.</summary>
-        private const string MacHome = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Macintosh";
+        private static readonly string MacHome = RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome(typeof(MacIIciMachine));
 
         /// <summary>
         /// Boots with the SCSI disk the machine's config.json declares and reports the screen.

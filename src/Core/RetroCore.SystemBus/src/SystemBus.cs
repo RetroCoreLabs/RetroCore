@@ -13,6 +13,7 @@ using RetroCore.Abstractions;
 using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Diagnostics;
+using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Memory;
 using RetroCore.Common;
 
@@ -267,7 +268,10 @@ namespace RetroCore.SystemBus
         /// <param name="disableOnWrite">
         /// True to switch the overlay off on the first write into its range while enabled.
         /// </param>
-        public void InstallOverlay(uint startAddress, uint endAddress, byte[] data, bool readOnly, string name, bool enabled, bool disableOnWrite)
+        /// <param name="dropsWrites">
+        /// True when a write into the range of a read-only overlay is lost while it is enabled.
+        /// </param>
+        public void InstallOverlay(uint startAddress, uint endAddress, byte[] data, bool readOnly, string name, bool enabled, bool disableOnWrite, bool dropsWrites = false)
         {
             if (_overlayCount >= _overlays.Length)
             {
@@ -282,6 +286,7 @@ namespace RetroCore.SystemBus
                 ReadOnly = readOnly,
                 Enabled = enabled,
                 DisableOnWrite = disableOnWrite,
+                DropsWrites = dropsWrites,
                 Name = name
             };
             _overlayCount++;
@@ -545,6 +550,31 @@ namespace RetroCore.SystemBus
             return _unmappedDefault;
         }
 
+        /// <summary>
+        /// Write a byte as a device that holds the bus (DMA): the write partner of
+        /// <see cref="ReadVideoMemory"/>. Overlays and the memory intercept are not consulted;
+        /// the byte goes to the first writable fast RAM range that covers the address, else to
+        /// the slow-path device mapped there. With neither, the write is dropped.
+        /// </summary>
+        /// <param name="address">The address to write.</param>
+        /// <param name="value">The byte to store.</param>
+        public void WriteVideoMemory(uint address, byte value)
+        {
+            address &= _addressMask;
+
+            for (int i = 0; i < _fastRangeCount; i++)
+            {
+                ref readonly FastMemoryRange range = ref _fastRanges[i];
+                if (!range.IsReadOnly && address >= range.StartAddress && address <= range.EndAddress)
+                {
+                    range.Write(address, value);
+                    return;
+                }
+            }
+
+            _memoryMapper.TryWrite(address, value);
+        }
+
         /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void WriteMemory(uint address, byte value) => WriteByteCore(address, value, true);
@@ -585,6 +615,11 @@ namespace RetroCore.SystemBus
                             overlay.Enabled = false;
                             RefreshDirectWindows();
                             Logger.Log($"[SystemBus] Overlay '{overlay.Name}' switched off by a write to 0x{address:X6}", Logger.LogLevel.Device);
+                        }
+                        if (overlay.DropsWrites)
+                        {
+                            _memoryAccessed?.Invoke(address, 0, value, isWrite: true, "overlay", MemoryAccessType.Write);
+                            return;
                         }
                         // ROM overlay: writes fall through to the underlying device (silicon decodes ROM for reads only).
                         break;
@@ -698,6 +733,14 @@ namespace RetroCore.SystemBus
                     ? BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(offset, 2))
                     : BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(offset, 2));
             }
+            IWordBusDevice? device = WordDeviceAt(address);
+            if (device != null)
+            {
+                ushort word = device.Read16(address, _endian != Endian.LittleEndian);
+                if (report) _memoryStreamer?.RecordMemoryAccess(address, word, MemoryAccessType.Read);
+                ReportWord(address, word, isWrite: false, MemoryAccessType.Read);
+                return word;
+            }
             byte lo = ReadByteCore(address, false);
             byte hi = ReadByteCore((address + 1) & _addressMask, false);
             ushort value = _endian == Endian.LittleEndian
@@ -721,6 +764,14 @@ namespace RetroCore.SystemBus
                 return;
             }
             if (report) _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Write);
+
+            IWordBusDevice? device = WordDeviceAt(address);
+            if (device != null)
+            {
+                device.Write16(address, value, _endian != Endian.LittleEndian);
+                ReportWord(address, value, isWrite: true, MemoryAccessType.Write);
+                return;
+            }
 
             if (_endian == Endian.LittleEndian)
             {
@@ -1190,6 +1241,9 @@ namespace RetroCore.SystemBus
 
         /// <inheritdoc/>
         public IReadOnlyList<ScheduledChipInfo> GetScheduledChips() => _registeredChips;
+
+        /// <inheritdoc/>
+        public BoardWiring? Wiring { get; internal set; }
 
         // ── Cartridge / banking (not implemented in basic SystemBus) ───────
 
@@ -1688,6 +1742,36 @@ namespace RetroCore.SystemBus
                 return (int)(address - range.StartAddress);
             }
             return -1;
+        }
+
+        // The 16-bit device that answers an aligned word, or null when the word goes byte by byte:
+        // an intercept, an enabled overlay or a fast range comes before any device.
+        private IWordBusDevice? WordDeviceAt(uint address)
+        {
+            if ((address & 1) != 0 || _memoryIntercept != null) return null;
+            if (_memoryMapper.DeviceForWord(address) is not IWordBusDevice device) return null;
+            for (int i = 0; i < _overlayCount; i++)
+            {
+                ref readonly MemoryOverlay overlay = ref _overlays[i];
+                if (overlay.Enabled && address + 1 >= overlay.StartAddress && address <= overlay.EndAddress) return null;
+            }
+            for (int i = 0; i < _fastRangeCount; i++)
+            {
+                ref readonly FastMemoryRange range = ref _fastRanges[i];
+                if (address + 1 >= range.StartAddress && address <= range.EndAddress) return null;
+            }
+            return device;
+        }
+
+        // Watchpoints work on bytes, so a word is told as its two bytes.
+        private void ReportWord(uint address, ushort value, bool isWrite, MemoryAccessType type)
+        {
+            if (_memoryAccessed == null) return;
+            byte high = (byte)(value >> 8);
+            byte low = (byte)value;
+            bool little = _endian == Endian.LittleEndian;
+            _memoryAccessed.Invoke(address, 0, little ? low : high, isWrite, "mapper", type);
+            _memoryAccessed.Invoke(address + 1, 0, little ? high : low, isWrite, "mapper", type);
         }
 
         // Opens or closes each DirectMemoryWindow and PagedMemoryWindow after anything that decides

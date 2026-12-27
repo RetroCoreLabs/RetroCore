@@ -416,6 +416,27 @@ namespace RetroCore.CPU.MC68K
         /// </summary>
         public ISystemBus Bus;
 
+        // ── Reporting each access (MC68KCpu.AttachAccessClock) ─────────────
+        /// <summary>
+        /// Receives the clocks of each memory access; null when nobody asked for them.
+        /// </summary>
+        public RetroCore.Abstractions.Scheduling.ICpuAccessClock? AccessClock;
+
+        /// <summary>
+        /// Clocks of the bus cycles done so far in this instruction, without waits.
+        /// </summary>
+        public int BusCycleClocks;
+
+        /// <summary>
+        /// Clocks of this instruction already given to <see cref="AccessClock"/>, without waits.
+        /// </summary>
+        public int ReportedClocks;
+
+        /// <summary>
+        /// Clocks this instruction has waited for the bus.
+        /// </summary>
+        public int WaitClocks;
+
         // ── MMU plug-in (Option E architecture) ───────────────────────────
         // Translator: optional address-translation plug-in. When non-null,
         // MemoryAccess routes every access through it and dispatches the

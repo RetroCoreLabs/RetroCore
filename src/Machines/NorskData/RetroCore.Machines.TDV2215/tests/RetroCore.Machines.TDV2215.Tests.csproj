@@ -13,4 +13,8 @@
          namespace from here, so not one test file had to change. -->
     <Using Include="RetroCore.Machines.TdvFamily" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The check that the machine's own speed limiter holds it. -->
+    <Compile Include="..\..\..\..\eng\test-helpers\SpeedLimiterCheck.cs" Link="Helpers\SpeedLimiterCheck.cs" />
+  </ItemGroup>
 </Project>

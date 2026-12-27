@@ -19,6 +19,14 @@ namespace RetroCore.Devices.S370.Tape.Tests
     [TestFixture]
     public sealed class AwsTapeImageTests
     {
+        /// <summary>
+        /// How the other program holds the file so that opening it for writing is refused. Windows
+        /// refuses a writer when the holder shares reading only. Linux and macOS refuse it only when
+        /// the holder shares nothing: .NET keeps to FileShare there with an advisory lock that is
+        /// shared for every value but None (measured on Linux, 2026-12-27).
+        /// </summary>
+        private static readonly FileShare s_holderShares = OperatingSystem.IsWindows() ? FileShare.Read : FileShare.None;
+
         private string _folder = null!;
 
         [SetUp]
@@ -43,7 +51,7 @@ namespace RetroCore.Devices.S370.Tape.Tests
             {
             }
 
-            FileStream holder = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            FileStream holder = new FileStream(path, FileMode.Open, FileAccess.Read, s_holderShares);
             using System.Threading.Timer release = new System.Threading.Timer(_ => holder.Dispose(), null, 300, System.Threading.Timeout.Infinite);
             long started = Environment.TickCount64;
             using AwsTapeImage image = AwsTapeImage.Open(path, true);
@@ -53,7 +61,7 @@ namespace RetroCore.Devices.S370.Tape.Tests
             Assert.That(took, Is.LessThan(AwsTapeImage.InUseWaitMilliseconds), "the open came as soon as the file was free");
         }
 
-        /// <summary>A tape image held for longer than the wait still fails with Windows' own file-in-use error.</summary>
+        /// <summary>A tape image held for longer than the wait still fails with the system's own file-in-use error.</summary>
         [Test]
         public void Open_GivesTheFileInUseErrorWhenTheImageStaysHeld()
         {
@@ -62,12 +70,14 @@ namespace RetroCore.Devices.S370.Tape.Tests
             {
             }
 
-            using (FileStream holder = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (FileStream holder = new FileStream(path, FileMode.Open, FileAccess.Read, s_holderShares))
             {
                 long started = Environment.TickCount64;
                 IOException? error = Assert.Throws<IOException>(() => AwsTapeImage.Open(path, true));
                 long took = Environment.TickCount64 - started;
-                Assert.That(error!.HResult & 0xFFFF, Is.EqualTo(32), error.Message);
+                // ERROR_SHARING_VIOLATION on Windows; EWOULDBLOCK on Linux (11) and macOS (35).
+                int inUse = OperatingSystem.IsWindows() ? 32 : OperatingSystem.IsMacOS() ? 35 : 11;
+                Assert.That(error!.HResult & 0xFFFF, Is.EqualTo(inUse), error.Message);
                 Assert.That(took, Is.GreaterThanOrEqualTo(AwsTapeImage.InUseWaitMilliseconds - 50));
             }
         }

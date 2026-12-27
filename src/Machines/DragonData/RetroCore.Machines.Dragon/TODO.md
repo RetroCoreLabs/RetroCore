@@ -18,6 +18,21 @@ Dragon 32 + Dragon 64 (MC6809 + MC6883 SAM + MC6847 VDG + MC6821 PIA × 2 + MC68
 
 ## Follow-up work
 
+### Recently fixed (2026-12-27)
+
+- **The tape moves in machine time.** Before, `DragonCassette` gave the ROM one step
+  of the signal for each read of PIA1 port A, whatever the time, so a tape could not be heard and
+  a read of the port for another reason moved it. Now it plays with the CPU clock while the motor
+  runs: one cycle of 1200 Hz for a 0 bit, one of 2400 Hz for a 1 bit. The ROM reads it through PA0,
+  and `DragonSoundChip` gets the wave on multiplexer source 1, so it is heard when a program puts
+  the cassette on the sound line. The first half second after the motor starts gives no signal, as
+  long as the ROM waits before it looks (count $DA5C in $95:$96, 447,200 cycles): a CAS file holds
+  no blank tape, and its leaders are often cut short. Quick load moves the tape by the cycles of the
+  ROM instructions it leaves out, so it reads the same places of the tape as the ROM. While a
+  program writes a tape, only the recorded bytes move it.
+  - Not known, so chosen: which half of a bit is the low one at PA0 (the ROM takes both), and what
+    follows the last byte of a file: the ROM goes on getting $55, the sound output gets silence.
+
 ### Recently fixed (2026-10-21)
 
 - **"Real-speed tape read stores one byte twice" (Juxtaposition) was the

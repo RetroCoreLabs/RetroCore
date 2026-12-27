@@ -35,6 +35,23 @@ namespace RetroCore.Chips.Base.Tests
             Assert.That(chip.HasNewFrame, Is.False, "Second read returns false — the flag auto-clears.");
         }
 
+        /// <summary>
+        /// Setting the new-frame flag tells the host that a picture is finished; taking it back does not.
+        /// </summary>
+        [Test]
+        public void HasFrame_RaisesPictureDone()
+        {
+            FakeDisplayChip chip = new FakeDisplayChip(new uint[] { 0 });
+            IDisplayChip display = chip;
+            int pictures = 0;
+            display.PictureDone += () => pictures++;
+
+            chip.HasFrame(true);
+            chip.HasFrame(false);
+
+            Assert.That(pictures, Is.EqualTo(1));
+        }
+
         [Test]
         public void VSync_FiresEventWithAssertedFlag()
         {

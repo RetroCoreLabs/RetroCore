@@ -56,6 +56,11 @@ namespace RetroCore.Machines.C128.Tests
                 MachineBase asBase = machine;
                 IStorageMountable asInterface = machine;
 
+                // A new C128 has a drive on device 8 only: nothing mounts on unit 1 (device 9)
+                // until a drive is attached there.
+                Assert.That(asBase.MountFile(DriveSlot, 1, folder, false, null), Is.False, "unit 1 holds no drive yet");
+                Assert.That(((RetroCore.Abstractions.Iec.IIecBusMachine)machine).AttachIecDevice(9, RetroCore.Devices.IEC.IecDeviceFactory.Kind1541), Is.True, "a drive attaches on device 9");
+
                 // The Storage window's Mount button calls this overload with the row's device kind,
                 // null when the slot has none.
                 Assert.That(asInterface.MountFile(DriveSlot, 0, folder, false, null), Is.True, "unit 0 through the interface");

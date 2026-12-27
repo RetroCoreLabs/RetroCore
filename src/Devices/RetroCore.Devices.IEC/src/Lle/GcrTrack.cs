@@ -15,11 +15,11 @@ namespace RetroCore.Devices.IEC.Lle
     /// "byte ready" cadence) the VIA2 disk controller polls.
     /// </summary>
     /// <remarks>
-    /// <para><b>Layout per sector</b> (verified against VICE <c>gcr.c:gcr_convert_sector_to_GCR()</c>):</para>
+    /// <para><b>Layout per sector</b> (what the drive ROM's format routine writes, 1541-II ROM 251968-03 <c>$FC3F-$FD0C</c>):</para>
     /// <list type="number">
     ///   <item><description>SYNC: 5 bytes of <c>$FF</c> (≥ 10 consecutive 1-bits).</description></item>
     ///   <item><description>Header block: 10 GCR bytes = GCR(<c>$08, hdr-checksum, sector, track</c>) + GCR(<c>id2, id1, $0F, $0F</c>).</description></item>
-    ///   <item><description>Header gap: a few <c>$55</c> bytes.</description></item>
+    ///   <item><description>Header gap: 9 bytes of <c>$55</c> (<see cref="HeaderGap"/>).</description></item>
     ///   <item><description>SYNC: 5 bytes of <c>$FF</c>.</description></item>
     ///   <item><description>Data block: 325 GCR bytes = GCR of (<c>$07</c> + 256 data + data-checksum + 2×<c>$00</c>) = 65 four-byte groups.</description></item>
     ///   <item><description>Inter-sector gap: <c>$55</c> bytes; the residue of the gap rounds the track out to a fixed size.</description></item>
@@ -29,23 +29,27 @@ namespace RetroCore.Devices.IEC.Lle
     /// <i>bit</i> offset that advances as the disk turns. The controller's PLA shift register
     /// recovers one byte every eight clocked bits UNLESS it is inside a SYNC run (ten or more
     /// consecutive 1-bits), during which the bit counter is held reset and no byte is produced —
-    /// exactly the VICE <c>rotation_1541_simple()</c> behaviour
-    /// (<c>last_read_data == 0x3ff ⇒ sync</c>). <see cref="AdvanceBits"/> walks the stream a bit
+    /// (the last ten bits read all 1 means sync; the number ten is not checked here against
+    /// a schematic, the real ROMs find every sync with it). <see cref="AdvanceBits"/> walks the stream a bit
     /// at a time; whenever a full non-sync byte completes it is latched into
     /// <see cref="LastByte"/> and <see cref="ByteReady"/> is raised — the model of the BYTE READY
     /// signal that pulses the 6502 SO pin.</para>
     ///
     /// <para>This is the deterministic "simple" rotation model (constant cell rate, no flux-level
-    /// jitter), which is all a stock-ROM sector read needs; the flux-accurate path VICE uses for
-    /// copy-protection is out of scope here.</para>
+    /// jitter), which is all a stock-ROM sector read needs; a model of single flux changes, as
+    /// copy-protected disks need, is not built here.</para>
     /// </remarks>
     public sealed class GcrTrack
     {
         /// <summary>SYNC mark length in bytes (5 × <c>$FF</c> = 40 one-bits, well over the 10-bit detector threshold).</summary>
         public const int SyncBytes = 5;
 
-        /// <summary>Header gap length in bytes (between the header block and the data SYNC).</summary>
-        public const int HeaderGap = 8;
+        /// <summary>
+        /// Header gap length in bytes (between the header block and the data SYNC): 9 bytes of
+        /// <c>$55</c>, the number the drive ROM's format routine writes (1541-II ROM 251968-03,
+        /// <c>$FCCF LDX #$09</c> and the loop to <c>$FCDA</c>).
+        /// </summary>
+        public const int HeaderGap = 9;
 
         /// <summary>Inter-sector tail gap in bytes (between a data block and the next sector's SYNC).</summary>
         public const int TailGap = 8;
@@ -57,7 +61,7 @@ namespace RetroCore.Devices.IEC.Lle
         private readonly byte[] _data;
 
         // The valid bit length of the track (== _data.Length * 8 here; kept explicit for clarity
-        // and to mirror VICE's GCR_current_track_size * 8 head-wrap test).
+        // of the head-wrap test).
         private readonly int _bitLength;
 
         // ── Read-head state ──
@@ -67,6 +71,7 @@ namespace RetroCore.Devices.IEC.Lle
         private byte _lastByte;            // most recent fully-assembled non-sync byte (VIA2 Port A value)
         private bool _byteReady;           // pulses true on the clock that completes a byte
         private bool _syncFound;           // true while the head is inside a SYNC run
+        private bool _dirty;               // a bit on the track was changed by the write head
 
         /// <summary>Construct a track from a fully-built raw GCR byte array.</summary>
         /// <param name="rawGcr">The track's GCR bytes (the head wraps around this circularly).</param>
@@ -106,6 +111,87 @@ namespace RetroCore.Devices.IEC.Lle
 
         /// <summary>The current head position as a bit offset into the track.</summary>
         public int HeadBitPosition => _headBit;
+
+        /// <summary>Length of the track in bits (one turn of the disk).</summary>
+        public int BitLength => _bitLength;
+
+        /// <summary>
+        /// True when the write head has changed at least one bit since <see cref="ClearDirty"/>.
+        /// The drive uses it to know which track to decode back into the disk image.
+        /// </summary>
+        public bool IsDirty => _dirty;
+
+        /// <summary>Forgets that the track was written (after it was decoded back into the image).</summary>
+        public void ClearDirty()
+        {
+            _dirty = false;
+        }
+
+        /// <summary>Reads one bit of the track without moving the head.</summary>
+        /// <param name="bitPosition">Bit offset into the track; it wraps, so any value 0 or above is allowed.</param>
+        /// <returns>The bit, 0 or 1.</returns>
+        public int GetBit(int bitPosition)
+        {
+            int position = bitPosition % _bitLength;
+            return (_data[position >> 3] >> (7 - (position & 7))) & 1;
+        }
+
+        /// <summary>
+        /// Moves the head one bit cell on in WRITE mode. With <paramref name="bit"/> 0 or 1 that
+        /// bit is put on the track under the head; with -1 the track is left as it is (the head
+        /// passes over it without writing). Either way the bit counter runs on freely and
+        /// <see cref="ByteReady"/> is true on every eighth cell.
+        /// </summary>
+        /// <remarks>
+        /// In write mode nothing is read, so no sync mark is seen and the bit counter is never
+        /// held: byte-ready comes every eight cells, in step with the byte framing the head had
+        /// when the drive switched from reading. That the drive ROM relies on this is seen in
+        /// its write routine (1541-II $F5A3-$F5CA): it counts bytes written with BVC loops while
+        /// it writes five $FF sync bytes, during which a reading head would give no byte-ready.
+        /// </remarks>
+        /// <param name="bit">The bit to write (0 or 1), or -1 to leave the track unchanged.</param>
+        public void WriteBit(int bit)
+        {
+            if (bit >= 0)
+            {
+                int byteIndex = _headBit >> 3;
+                int mask = 0x80 >> (_headBit & 7);
+                int before = _data[byteIndex];
+                int after = bit != 0 ? (before | mask) : (before & ~mask);
+                if (after != before)
+                {
+                    _data[byteIndex] = (byte)after;
+                    _dirty = true;
+                }
+            }
+
+            _syncFound = false;
+            _byteReady = false;
+            if (++_bitCounter == 8)
+            {
+                _bitCounter = 0;
+                _byteReady = true;
+            }
+
+            _headBit++;
+            if (_headBit >= _bitLength)
+            {
+                _headBit = 0;
+            }
+        }
+
+        /// <summary>
+        /// Called when the drive switches from writing back to reading: the sync detector starts
+        /// from nothing, so bits that passed the head while it was writing are not counted as
+        /// part of a sync mark. The bit counter is kept (our choice: what the real read circuit
+        /// holds right after a write is not known; the drive ROM waits for the next sync mark
+        /// before it reads anything, and a sync mark sets the counter again).
+        /// </summary>
+        public void EndWrite()
+        {
+            _shift = 0;
+            _syncFound = false;
+        }
 
         /// <summary>Reset the head to the start of the track (bit 0) and clear the recovery state.</summary>
         public void ResetHead()
@@ -203,8 +289,8 @@ namespace RetroCore.Devices.IEC.Lle
         }
 
         // Clock a single bit through the read head: shift it into the 10-bit detector window,
-        // update SYNC state, and assemble a byte every 8 non-sync bits. This is the exact
-        // VICE rotation_1541_simple() recovery rule (sync = last 10 bits all 1 ⇒ 0x3ff).
+        // update SYNC state, and assemble a byte every 8 non-sync bits. Sync is
+        // "the last 10 bits were all 1" (window value 0x3ff).
         private void ClockOneBit()
         {
             // Read the current bit (MSB-first within each GCR byte).

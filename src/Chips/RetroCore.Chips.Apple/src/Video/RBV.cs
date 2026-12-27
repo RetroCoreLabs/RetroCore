@@ -8,6 +8,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
 using RetroCore.Common;
 using RetroCore.SystemBus.Memory;
@@ -104,7 +105,7 @@ namespace RetroCore.Chips.Apple.Video
         Year = 1989)]
     [ChipRegisterMap(typeof(RbvRamdacRegister), Stride = 4, RegionName = "BT478 RAMDAC")]
     [ChipRegisterMap(typeof(RbvPseudoViaRegister), BaseOffset = 0x2000, RegionName = "pseudo-VIA")]
-    public class RBV : DisplayChipBase
+    public class RBV : DisplayChipBase, IWakeableDevice
     {
         #region Fields
 
@@ -147,6 +148,9 @@ namespace RetroCore.Chips.Apple.Video
         int _framebufferOffset;
 
         int _vblTickCounter;
+
+        // The scheduler's call that ends a sleep; null when the chip is clocked by hand.
+        DeviceWake? _wake;
 
         #endregion Fields
 
@@ -524,6 +528,44 @@ namespace RetroCore.Chips.Apple.Video
                 WritePseudoVia(offset - PseudoViaOffset, value);
         }
 
+        /// <inheritdoc/>
+        public void AttachWake(DeviceWake wake, double clockHz)
+        {
+            _wake = wake;
+        }
+
+        /// <summary>
+        /// Answers how many clocks can pass before the vertical blanking starts or ends.
+        /// </summary>
+        /// <remarks>
+        /// Of the 20 000 clocks of a picture only two do more than count, and nothing the CPU can read
+        /// moves with the count. So only a reset has to wake the chip.
+        /// </remarks>
+        /// <returns>
+        /// The clocks to skip.
+        /// </returns>
+        public long ClocksUntilWork()
+        {
+            int next = _vblTickCounter < VblBlankDuration ? VblBlankDuration : VblTickInterval;
+            return next - _vblTickCounter - 1;
+        }
+
+        /// <inheritdoc/>
+        public override void Clock(in SchedulerTick tick)
+        {
+            long clocks = tick.Clocks;
+            while (clocks > 0)
+            {
+                // The clocks that only count are taken in one step, the one after them by itself.
+                long quiet = Math.Min(clocks, ClocksUntilWork());
+                _vblTickCounter += (int)quiet;
+                clocks -= quiet;
+                if (clocks == 0) return;
+                Tick();
+                clocks--;
+            }
+        }
+
         /// <inheritdoc />
         public override void Tick()
         {
@@ -570,6 +612,9 @@ namespace RetroCore.Chips.Apple.Video
         /// <inheritdoc />
         public override void Reset()
         {
+            // The clocks slept through belong to the count before the reset.
+            _wake?.Invoke();
+
             // Reset the shared display state (frame count, FPS, mode, HasNewFrame latch).
             ResetVideoChip();
 

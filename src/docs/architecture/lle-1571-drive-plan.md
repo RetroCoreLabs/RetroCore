@@ -66,7 +66,8 @@ device-side line handling driven by the ROM**, and the **burst fast-serial**.
 ## Phases
 
 > **STATUS (2026-07-03): P1 ✅, P2 ✅, P3 ✅, P4 ✅ (burst), P5 ⚠️ (CP/M Plus fully
-> signs on — one hand-back bug from the `A>` prompt), P6 — not started.**
+> signs on — one hand-back bug from the `A>` prompt). 2026-12-26: P6 GCR writing ✅
+> (MFM writing not started), real-ROM 1541 ✅.**
 > The byte-level `LOAD` handshake that P3 was blocked on (06-18) was superseded by the
 > **C128 burst fast-serial path (P4)**: with the genuine 1571 ROM, CP/M Plus loads its
 > ENTIRE image over burst and renders the complete cold-boot sign-on
@@ -76,8 +77,8 @@ device-side line handling driven by the ROM**, and the **burst fast-serial**.
 > `src/Devices/RetroCore.Devices.IEC/src/Lle/`. Early commits: `eff284f16` (P1),
 > `5254a0307` (P2), `567b9b4ca` (P3 scaffold).
 >
-> **1541 / 1581 LLE are explicitly DEFERRED to the future** — not needed now. Only the
-> 1571 LLE is in scope (it is the C128 CP/M enabler).
+> **1581 LLE is DEFERRED to the future** — not needed now. The 1541 LLE was added on
+> 2026-12-26 (see the 1541 entry below).
 
 - **P1 ✅ — Drive board scaffold.** `Lle1571Drive` composes its own SystemBus via
   MachineBuilder (2 KB RAM mirrored, 2×MOS6522 at $1800/$1C00, 32 KB ROM at $8000).
@@ -117,12 +118,42 @@ device-side line handling driven by the ROM**, and the **burst fast-serial**.
   See `c128-cpm-and-iec-slots-HANDOFF-2026-06-27.md` Thread A for the PC-flow evidence
   (`lle1571-c128-cpm-autoboot.txt` / `…-pcflow.txt`). Test target: boot the real
   `cpm.system.*.d64` all the way to the `A>` prompt.
-- **P6 — Write / SAVE / format.** Not started. Drive-side write (GCR + MFM), so SAVE and
-  disk writes go through the real ROM.
+- **P6 — Write / SAVE / format.** GCR side done (2026-12-26); MFM side not started.
+  - **Write head.** `GcrDriveMechanism` (one copy, used by the 1571 and the 1541): while
+    VIA2 CB2 is low and the motor runs, the byte on the VIA2 port A pins is put on the track,
+    one byte per byte-ready period. Byte-ready reaches the CPU's SO pin only while VIA2 CA2
+    is high, and on the 1571 also VIA1 PA7 (the 2 MHz write loop of ROM 310654-05 at
+    `$978C` polls that pin). The write-protect sensor (VIA2 PB4) follows the image: a
+    read-only file or a read-only mount is a protected disk, and the head then changes
+    nothing.
+  - **Speed zones.** `GcrSpeedZone`: the bit cell is (16 - zone)/4 microseconds, so a turn of
+    200 ms holds 7692 / 7142 / 6666 / 6250 bytes in zones 3 / 2 / 1 / 0, and every track is
+    one full turn long. Before this the four zones ran at one rate over short tracks.
+  - **Both sides.** `GcrDisk` holds two sides; a `.d71` puts tracks 36-70 on side 1 (header
+    track numbers 36-70), selected by VIA1 PA2.
+  - **Back to the image.** `GcrTrackDecoder` + `GcrImageWriteBack`: when the head stops
+    writing (and before a step, a side change, motor off or an eject) the track is decoded
+    and every sector that reads cleanly and differs is written into the image and, when the
+    image came from a file, into the file at once (256 bytes at the sector's place). A
+    sector that does not decode leaves the image as it was, stays as GCR in memory, is
+    counted and logged.
+  - **Proof.** `LleDriveWriteTests` (1541 and 1571), `Lle1571WriteTests`, `GcrWriteTests` in
+    `src/Devices/RetroCore.Devices.IEC/tests/`: SAVE, scratch, block write and read in all
+    four zones, format (`N0:`), write protect (DOS error 26), drive programs sent with M-W
+    and run with M-E (through the job queue, and with the register sequence of the GEOS
+    disk drivers), all with the real ROMs over the serial bus, each checked in the image
+    file after the disk is taken out.
+  - **Not done.** MFM writes through the WD1770 (CP/M disks). Tracks that do not hold
+    standard sectors (copy protection) cannot be stored in a `.d64`/`.d71`; a `.g64` writer
+    would be the place for them.
 
-**Deferred to the future (NOT in scope now):** 1541 and 1581 LLE. They follow the same
-board pattern (1541 = 6502 + 2×VIA + GCR, no WD1770; 1581 = 8502 + WD1772 MFM + 8520 CIA),
-but only the 1571 LLE is needed today (it is the C128 CP/M enabler).
+- **1541 ✅ (2026-12-26).** `Lle1541Drive`: 6502, 2 KB RAM, VIA1 `$1800`, VIA2 `$1C00`, the
+  16 KB ROM `1541-II.251968-03.bin` at `$C000`, found under `Drives/1541/ROMs` through
+  `LleDriveRoms`. It and `Lle1571Drive` both derive from `LleGcrDriveBoard`, which holds what
+  the two boards share (the two VIAs, the serial-bus wiring of VIA1 port B, the run loop and
+  the GCR mechanism). The device-kind entry `lle1541` in `IecDeviceFactory` is not added yet.
+
+**Deferred to the future (NOT in scope now):** 1581 LLE (8502 + WD1772 MFM + 8520 CIA).
 
 ---
 

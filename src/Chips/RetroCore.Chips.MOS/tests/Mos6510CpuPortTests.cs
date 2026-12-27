@@ -132,18 +132,38 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(port.ReadByte(0x01), Is.EqualTo((byte)expected));
         }
 
-        /// <summary>A connected bit 6 gives the level of its line, whatever was driven before.</summary>
+        /// <summary>PeekByte returns the same value as ReadByte without advancing falloff state.</summary>
+        /// <summary>
+        /// A bit 6 that a machine has wired to a line (the C128's CAPS LOCK key, "Mapping the
+        /// Commodore 128" location $01) reads that line while it is an input, at once and for
+        /// as long as the line holds: it never fades like the unconnected 6510 bit, and a reset
+        /// does not take the wiring away.
+        /// </summary>
         [Test]
-        public void Pin6_Connected_ReadsItsLine()
+        public void Bit6WiredToALine_ReadsTheLine_AndDoesNotFade()
         {
             Mos6510CpuPort port = NewPort();
-            port.SetPin6(true);
-            Assert.That(port.ReadByte(0x01) & 0x40, Is.EqualTo(0x40));
-            port.SetPin6(false);
-            Assert.That(port.ReadByte(0x01) & 0x40, Is.EqualTo(0x00));
+            Assert.That(port.ReadByte(0x01) & 0x40, Is.EqualTo(0), "unconnected bit 6 reads 0 after reset");
+
+            port.SetBit6Input(true);
+            Assert.That(port.ReadByte(0x01) & 0x40, Is.EqualTo(0x40), "line high reads 1");
+            for (int i = 0; i < 400000; i++) port.Tick();
+            Assert.That(port.ReadByte(0x01) & 0x40, Is.EqualTo(0x40), "still 1 long after the fade time");
+            Assert.That(port.PeekByte(0x01) & 0x40, Is.EqualTo(0x40), "the debugger read agrees");
+
+            port.SetBit6Input(false);
+            Assert.That(port.ReadByte(0x01) & 0x40, Is.EqualTo(0), "line low reads 0");
+
+            port.SetBit6Input(true);
+            port.Reset();
+            Assert.That(port.ReadByte(0x01) & 0x40, Is.EqualTo(0x40), "a reset keeps the wiring and the level");
+
+            // As an output the bit reads back its own latch, whatever the line does.
+            port.WriteByte(0x00, 0x6F);
+            port.WriteByte(0x01, 0x37);
+            Assert.That(port.ReadByte(0x01) & 0x40, Is.EqualTo(0), "output bit 6 reads the latch (0)");
         }
 
-        /// <summary>PeekByte returns the same value as ReadByte without advancing falloff state.</summary>
         [Test]
         public void PeekByte_MatchesRead_AndIsSideEffectFree()
         {

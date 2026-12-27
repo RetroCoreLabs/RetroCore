@@ -232,9 +232,7 @@ namespace RetroCore.Machines.PCAT.Tests
         /// docs/images/pc-dos-3.30 (written only with the docs switch on), or null for none.</param>
         private static void BootFromIdeHardDisk(PcAtMachineBase machine, string biosFile, string variant, string? docsPicture)
         {
-            string hardDisks = Path.Combine(RetroCorePaths.GetMachineMediaRoot(typeof(PcAt386Machine)), "HardDisks");
-            string hdd = Path.Combine(hardDisks, "unittest-hd10.img");
-            Assert.That(File.Exists(hdd), Is.True, "The PC-DOS hard disk image unittest-hd10.img must be in the folder " + hardDisks);
+            string image = UnitTestHardDisk.RequirePath();
 
             bool biosResolved = false;
             IReadOnlyList<RomSlotResult> report = machine.RomReport;
@@ -245,14 +243,11 @@ namespace RetroCore.Machines.PCAT.Tests
             // the folder it must be in.
             Assert.That(biosResolved, Is.True, "The " + variant + " BIOS " + biosFile + " must be in the folder " + PcAtTestBios.RomsFolder);
 
-            Assert.That(machine.MountHardDiskFile(0, hdd), Is.True, "failed to mount unittest-hd10.img on IDE unit 0");
-            // The disk is ejected in the finally below, pass or fail. A writable mount lets other
-            // openers only READ the image (DiskImageFile.Open, FileShare.Read since 2026-12-10), so a
-            // machine left holding it makes the NEXT hard disk test fail at its own mount. Measured
-            // 2026-12-22: Boot_386_from_ide_harddisk failed in 39 ms on "failed to mount" when it ran
-            // straight after Boot_286_from_ide_harddisk, and passed when run alone.
+            string copy = UnitTestHardDisk.CopyOf(image);
+            // The disk is ejected in the finally below, pass or fail, so the copy can be deleted.
             try
             {
+                Assert.That(machine.MountHardDiskFile(0, copy), Is.True, "failed to mount a copy of unittest-hd10.img on IDE unit 0");
                 machine.Reset();
 
                 string screen = string.Empty;
@@ -282,6 +277,7 @@ namespace RetroCore.Machines.PCAT.Tests
             finally
             {
                 machine.UnmountHardDisk(0);
+                UnitTestHardDisk.TryDelete(copy);
             }
         }
 

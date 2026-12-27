@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.0] - Unreleased
 
 ### Added
+- **`SpeedLimiter`** (2026-12-27) - holds a machine at its rated speed from its run loop. It keeps the
+  cycles short of a batch from one `Run` call to the next, and can follow the scheduler's clock for a
+  machine whose CPU is held by another chip. The C64 uses it; the other machines with a limiter follow.
+- **`MachineBase.SetHostPaces`, `HostPaces`** (2026-12-27) - the program that runs the machine says that it
+  holds the speed; the throttles of all the machine's CPUs are off meanwhile. The engine sets it while a
+  machine is attached.
 - **`MachineInputHelper.MachineKeyFor`** (2026-12-09) - the key a machine gets for a PC key: the
   PC keypad Enter stays keypad Enter only for a machine whose key list claims it
   (`KeyboardLayout.ClaimsPcKey`), every other machine gets the big Enter as before. Used by the

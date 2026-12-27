@@ -36,10 +36,12 @@ namespace RetroCore.Machines.Dragon.Cassette
     /// below the stack pointer written as the ROM leaves them; then the RTS. A, X, Y, U and the other flags stay as
     /// they were, as in the ROM.
     ///
-    /// The cycles of the skipped instructions are not spent, which is the point: the tape signal here moves on with
-    /// each read of PIA1 port A, not with machine time, so the same reads give the same bits without the waiting.
-    /// The routine is only done here when IRQ and FIRQ are masked, as every ROM caller has them; otherwise the ROM
-    /// runs it, since an interrupt could land between its reads.
+    /// The cycles of the skipped instructions are not spent, which is the point. The tape moves with machine time, so
+    /// this class moves the tape on itself by the cycles each skipped instruction takes
+    /// (<see cref="DragonCassette.SkipAhead"/>): the same reads then fall on the same places of the tape as under the ROM.
+    /// The routine is only done here when the tape plays (a tape that stands still would never give the level it waits
+    /// for) and when IRQ and FIRQ are masked, as every ROM caller has them; otherwise the ROM runs it, since an interrupt
+    /// could land between its reads.
     /// </remarks>
     public sealed class DragonCassetteQuickLoader
     {
@@ -65,6 +67,19 @@ namespace RetroCore.Machines.Dragon.Cassette
         };
 
         private const int RoutineStartBeforeEntry = 0x1B;
+
+        // CPU cycles of the routine's instructions, from the MC6809 data sheet: BSR 7, RTS 5, a short branch 3 taken or
+        // not; CLR, TST and INC direct 6, LDB and CMPB direct 4, LDB extended 5, RORB and DECB 2.
+        // BSR timer ; CLR <CasTemp ; TST <CasPhaseFlag ; BNE ; BSR to the first wait.
+        private const int CyclesBeforeFirstWait = 7 + 6 + 6 + 3 + 7;
+        // BSR ReadCasInBit ; INC <CasTemp, up to the LDB $FF20 that reads the input.
+        private const int CyclesBeforeRead = 7 + 6;
+        // LDB $FF20 ; RORB ; RTS ; BCS or BCC.
+        private const int CyclesFromRead = 5 + 2 + 5 + 3;
+        // The RTS at the end of a wait, which leads into the next wait or back to CasBitIn.
+        private const int CyclesReturn = 5;
+        // LDB <CasTemp ; DECB ; CMPB <CasPartrt ; RTS.
+        private const int CyclesAfterWaits = 4 + 2 + 4 + 5;
 
         // MC6809 condition code bits.
         private const byte CcCarry = 0x01;
@@ -194,11 +209,11 @@ namespace RetroCore.Machines.Dragon.Cassette
         /// </summary>
         /// <returns>
         /// True when done and the CPU now stands after the call; false when nothing was changed and the ROM routine must
-        /// run (no tape attached, or interrupts not masked).
+        /// run (no tape playing, or interrupts not masked).
         /// </returns>
         public bool TryBitIn()
         {
-            if (!_cassette.IsMounted)
+            if (!_cassette.IsPlaying)
             {
                 return false;
             }
@@ -216,7 +231,8 @@ namespace RetroCore.Machines.Dragon.Cassette
             // BSR timer.
             WriteWord((ushort)(s0 - 2), (ushort)(entry + 2));
 
-            // CLR <CasTemp ; TST <CasPhaseFlag.
+            // CLR <CasTemp ; TST <CasPhaseFlag ; BNE.
+            _cassette.SkipAhead(CyclesBeforeFirstWait);
             int count = 0;
             bool phase = _read(page | CasPhaseFlag) != 0;
             if (!phase)
@@ -228,6 +244,7 @@ namespace RetroCore.Machines.Dragon.Cassette
                 {
                 }
 
+                _cassette.SkipAhead(CyclesReturn);
                 WriteWord((ushort)(s0 - 4), (ushort)(entry - 0x0A));
                 while (!ReadInput(ref count))
                 {
@@ -242,12 +259,14 @@ namespace RetroCore.Machines.Dragon.Cassette
                 {
                 }
 
+                _cassette.SkipAhead(CyclesReturn);
                 WriteWord((ushort)(s0 - 4), (ushort)(entry - 3));
                 while (ReadInput(ref count))
                 {
                 }
             }
 
+            _cassette.SkipAhead(CyclesReturn + CyclesAfterWaits);
             _write(page | CasTemp, (byte)count);
 
             // LDB <CasTemp ; DECB ; CMPB <CasPartrt.
@@ -290,7 +309,10 @@ namespace RetroCore.Machines.Dragon.Cassette
         private bool ReadInput(ref int count)
         {
             count = (count + 1) & 0xFF;
-            return (_read(Pia1DataA) & 1) != 0;
+            _cassette.SkipAhead(CyclesBeforeRead);
+            bool high = (_read(Pia1DataA) & 1) != 0;
+            _cassette.SkipAhead(CyclesFromRead);
+            return high;
         }
 
         /// <summary>

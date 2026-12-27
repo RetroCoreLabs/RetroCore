@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Added
+- `SoundMixer.Render` fades over 3 milliseconds where a chip's samples run out and where they come
+  back. Before, the sound dropped to zero between two samples, which is heard as a click.
+- `SoundMixer.SetRunSpeed`: at another speed than 100 % the mixer makes as many samples as the sound
+  device takes, for every chip. The pitch moves with the speed. Before, there were gaps in the sound
+  below 100 % and dropped samples above it.
+- `DisplayChipBase.PictureDone`, raised by `HasFrame(true)`: every chip that calls it when a picture is
+  finished now tells the host at that moment.
 - `WaveformScope`: an oscilloscope model for one sound chip. It takes the chip's most recent
   samples, finds a rising zero crossing so a steady tone stands still between refreshes, and
   reduces the window to a fixed number of display points with peak, RMS and a silence flag.
@@ -14,6 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - `SoundMixer.PeekRecentSamples(chip, buffer)`: copies a chip's newest samples straight from its
   ring buffer without consuming them, so a scope sees live audio instead of the statistics
   thread's delayed copy.
+- `BandLimitedConverter`: turns a chip's output into samples without tones the chip did not play. The mean
+  over a sample's time (`AudioResampler`) leaves such tones 25 to 30 dB below a high note, this 80 dB.
 
 ## [0.1.0] - Unreleased
 

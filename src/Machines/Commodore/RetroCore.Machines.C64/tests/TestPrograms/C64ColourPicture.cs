@@ -7,6 +7,7 @@
 
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
@@ -43,6 +44,9 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
 
         /// <summary>Gets the height in pixels.</summary>
         public int Height { get; }
+
+        /// <summary>Gets the colour numbers, row by row from the top left.</summary>
+        public ReadOnlySpan<byte> Colours => _colours;
 
         /// <summary>
         /// Takes a picture out of the video chip's frame buffer.
@@ -143,13 +147,16 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
         /// <param name="shiftY">
         /// How much further down this picture shows the same screen position.
         /// </param>
+        /// <param name="leftOut">
+        /// Dots of the reference picture that are not compared.
+        /// </param>
         /// <param name="first">
         /// The first difference, in the reference picture's coordinates, or empty.
         /// </param>
         /// <returns>
         /// The number of different pixels.
         /// </returns>
-        public int CountDifferences(C64ColourPicture reference, int shiftX, int shiftY, out string first)
+        public int CountDifferences(C64ColourPicture reference, int shiftX, int shiftY, IReadOnlyList<C64ProgramLists.DotRange> leftOut, out string first)
         {
             first = string.Empty;
             int count = 0;
@@ -159,11 +166,20 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
                 {
                     byte want = reference._colours[y * reference.Width + x];
                     byte got = _colours[(y + shiftY) * Width + x + shiftX];
-                    if (want == got) continue;
+                    if (want == got || Holds(leftOut, x, y)) continue;
                     if (count++ == 0) first = "x " + x + " y " + y + ": colour " + got + ", reference " + want;
                 }
             }
             return count;
+        }
+
+        private static bool Holds(IReadOnlyList<C64ProgramLists.DotRange> ranges, int x, int y)
+        {
+            for (int i = 0; i < ranges.Count; i++)
+            {
+                if (ranges[i].Line == y && x >= ranges[i].First && x <= ranges[i].Last) return true;
+            }
+            return false;
         }
 
         private static byte ColourOf(uint rgb, uint[] palette)

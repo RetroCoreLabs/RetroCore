@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Devices.CommodoreExpansion.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Devices.CommodoreExpansion.csproj" />
+    <!-- The machine tests plug the devices into a real C64 and a real C128 and run small 6502
+         programs. Both machines reference this package (their expansion option makes the
+         devices), so this is the usual downward reference of a test of machine and device. -->
+    <ProjectReference Include="..\..\..\Machines\Commodore\RetroCore.Machines.C64\src\RetroCore.Machines.C64.csproj" />
+    <ProjectReference Include="..\..\..\Machines\Commodore\RetroCore.Machines.C128\src\RetroCore.Machines.C128.csproj" />
+  </ItemGroup>
+</Project>

@@ -19,6 +19,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         internal CiaTimer tb;
         internal CiaInterrupt intr;
         internal TimeOfDay tod;
+        internal CiaEventCounter events;   // 8520 only, in place of tod
         internal Serial serial;
 
         public State()
@@ -30,6 +31,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             tb = new();
             intr = new();
             tod = new(intr);
+            events = new(intr);
             serial = new(intr);
 
         }

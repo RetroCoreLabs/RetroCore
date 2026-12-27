@@ -49,7 +49,7 @@ The shared parts, all in `Abstractions/src/Diagnostics/` unless named otherwise:
 - **Finding a bus's trace** (`IBusTraceProvider.cs`): a bus that owns a trace hands it out, and
   `Machines.Base/src/BusDebugRegistry.cs` asks for it when the bus is registered, so
   `DebugBusEntry.Trace` holds it and a machine does nothing more than register the bus. The
-  registry stamps records with `MachineBase`'s CPU cycle count (`DebugBuses.Clock`).
+  registry stamps records with `MachineBase`'s machine time (`DebugBuses.Clock`, section 3.7).
 - **A base for event buses** (`TracedBusActivitySourceBase.cs`): one object that is both the
   window's source and the trace. It joins the bus's events while it records or a window watches,
   and leaves them when neither does, so with both off the bus pays only the null check on its own
@@ -70,7 +70,7 @@ The shared parts, all in `Abstractions/src/Diagnostics/` unless named otherwise:
   `bus.trace on <bus>` does it).
 - **The CPU trace on the same numbers** (2026-11-23, section 3.7): `MachineBase` sets
   `Cpu.TraceOrder` to the machine's counter, and each entry the CPU trace keeps in its ring
-  (`trace.on`) takes the next number and the cycle count (`ExecutionTrace.Order`, `.Cycles`).
+  (`trace.on`) takes the next number and the same time as the bus records (`ExecutionTrace.Order`, `.Cycles`).
   `bus.dump all` puts those entries between the bus records as bus `cpu`, with the tracer's
   line. The number is taken only for an entry kept in the ring, so a trace file alone takes none.
   Tests: `CpuTracerTests.Tracer_RingEntries_TakeTheMachinesOrderNumber`,
@@ -79,6 +79,28 @@ The shared parts, all in `Abstractions/src/Diagnostics/` unless named otherwise:
   and for `all`; `--raw` prints `kind=IoWrite addr=3F8h value=4h member=2` (an instruction:
   `pc=..h op=..h`). The MCP `bus_trace_dump` takes `since` and `raw`. Test:
   `BusCommandModuleTests.Dump_Since_AndRaw`.
+- **Following a running bus** (2026-12-27; `Commands.BuiltIn/src/Modules/BusCommandModule.Events.cs`),
+  each with an MCP tool of the same name with underscores (`bus_wait`):
+  - `bus.read <bus>|all --after N [--count C]`: what came after a record.
+  - `bus.wait [--timeout ms] <bus> <event>`: waits while the machine runs. The search is started
+    under the machine's lock and waited for outside it. Only a caller with a thread of its own may be
+    held up (`IWaitingCommandContext`, the MCP server's); typed in the window the command returns at
+    once and writes its answer when the event comes. `--run <command>`, for the MCP tool, runs a
+    command once the waiting has begun, so the event it makes cannot be missed.
+  - `bus.stop <bus> <event>`, `bus.stop.list`, `bus.stop.clear [n]`: stop the machine at an event. The
+    CPU gets the debugger's pause and the run ends after the present instruction; `EmulationEngine`
+    then leaves the machine standing, with or without a debugger, until it is run again. The list is
+    `DebugBuses.Stops`.
+  - `bus.lines <bus>`: the lines now and who holds each. `bus.transfers <bus> [n] [--errors]` and
+    `bus.transfer <bus> [n] [--bytes]`: section 3.5b.
+  - `bus.save <bus>|all <file> [--format text|csv|json] [--transfers] [--replace]`.
+  - An event is words that must all fit. A bus gives its own through `IBusEventSource`; the IEC bus
+    knows `transfer-end`, `error`, `device:`, `channel:`, `dir:`, `command:`, `byte:`, `text:`, `line:`.
+    Any other bus knows `text:"words in a record"`. `BusTraceWatch` looks at each record as it is made
+    (`BusTraceRecorder.Recorded`, null when nobody looks), so the trace must be on and its filter must
+    let the event through.
+  Tests: `BusEventCommandTests`, `CliMcpBridgeBusTraceTests`, `EngineBusStopTests`,
+  `C64IecTraceTests.ABusEvent_StopsTheMachine_AndItGoesOnFromThere`.
 - **The tree of buses** (2026-11-23, sections 3.1 and 3.3): `DebugBusEntry.ParentId` is the bus a
   bus hangs off, given as `DebugBuses.Register(name, kind, bus, parent)` (a name or id, which may
   be registered later). Without a parent a bus hangs off the first bus registered, the memory
@@ -114,7 +136,7 @@ Per bus:
 
 | `ide`, `ide2` (PC/AT), `ide` (PC/XT, CoCo 3) | `Buses.ATA/src/AtaBusActivitySource.cs` (handed out by `AtaBus`) | every task-file register read and write, every data-port word, each command by name, by the drive selected | `reg:<name or 0-7>` `kind:read,write,data,command` `drive:0,1` | `Machines.PCAT/tests/PcAtIdeTraceTests.cs` (the Award 286 BIOS reading the boot sector: READ SECTORS and its 256 words); `Buses.ATA/tests/AtaBusTraceTests.cs` (a sector read on a drive) |
 | `scsi` (Sun-2, Sun-3, Sun-4c, Sun-4m, Mac Classic, Mac IIci) | `Buses.SCSI/src/ScsiBusActivitySource.cs` (handed out by `SCSIBus`) | every control-line edge (with the data lines, so a selection shows both ids) and every byte handed over on REQ/ACK, with the phase; at the end of each COMMAND phase one record of the whole command block | `kind:control,data,command` `phase:<name or 0-7>` `target:0-7` | `Chips.Ncr/tests/NCR5380ScsiTraceTests.cs` (an NCR 5380 driven by programmed I/O reads block 1 of a SCSI disk: 6 command bytes, 512 data bytes, status, message) |
-| `iec` (C64, C128, Commodore LCD) | `Buses.IEC/src/IecBusActivitySource.cs` (handed out by `IECBus`) | every line change (ATN, CLK, DATA, SRQ, RESET) with all lines after it; every command and data byte the lines carried; and one record when a fast load moved a file without the bus | `kind:lines,bytes,fastload` `line:atn,clk,data,srq,reset` | `Machines.C64/tests/C64IecTraceTests.cs` (a bit-level LOAD with the real KERNAL: 557 line changes, read back as its 18 bytes from LISTEN 8 / OPEN 0 / "TEST" to the CLOSE; the same LOAD fast: one record saying it skipped the bus) |
+| `iec` (C64, C128, Commodore LCD) | `Buses.IEC/src/IecBusActivitySource.cs` (handed out by `IECBus`) | each time the computer or a device pulls a line (ATN, CLK, DATA, SRQ, RESET) or lets it go: who did it, whether the line itself changed or somebody else holds it too, and all lines after it; every command and data byte the lines carried; fast serial bytes, marked as handed over whole; where the traffic is not the standard byte protocol; a call nobody answered; and one record when a LOAD or SAVE moved a file without the bus, or failed to | `kind:lines,bytes,fastload` `line:atn,clk,data,srq,reset` | `Machines.C64/tests/C64IecTraceTests.cs` (a bit-level LOAD with the real KERNAL: 557 line changes, read back as its 18 bytes from LISTEN 8 / OPEN 0 / "TEST" to the CLOSE; the same LOAD fast: one record saying it skipped the bus); `Buses.IEC/tests/IecBusTraceTests.cs` and `IecTransferTests.cs` |
 | `econet` (BBC Micro) | `Buses.Econet/src/EconetBusActivitySource.cs` (handed out by `EconetBus`) | every frame the bus routes: sender, receiver (or broadcast), length, and what it is in the four-way handshake (scout with control and port, acknowledge, data with its first two bytes) | `station:<0-255>` `port:<hex>` | `Machines.BBCMicro/tests/BbcEconetTests.cs` (two BBCs: a scout sent through one ADLC is one record, "station 1 to station 2: scout, 6 bytes, control 80h, port 99h"); `Buses.Econet/tests/EconetBusTraceTests.cs` (a four-way handshake and a broadcast, a six-byte data frame read as data, an answer sent from inside the frame event recorded after the frame) |
 
 Memory bus notes:
@@ -141,6 +163,8 @@ IEC notes:
 - The fast load (the KERNAL LOAD shortcut of the C64 and C128) calls `IECBus.NoteBusSkipped`, and
   the trace records, in words: `LOAD "TEST" from device 8 did NOT use the bus: the fast load put
   3 bytes straight into memory (set the drive to bit-level to see the transfer on the bus)`.
+  Since 2026-12-27 `IECBus.NoteShortcut` also takes a SAVE and what went wrong; `NoteBusSkipped` is
+  its short form for a LOAD that went well.
 - The bytes (2026-11-22): while it records, the trace feeds every edge to its own `IecBusSniffer` and keeps each byte it completes; the byte is put into words when read ("under ATN: LISTEN device 8 ($28)", "data: $54 'T' controller -> device"). The command values are the ones Commodore's C64 KERNAL source sends (serial4.0, open, save; copy and SOURCE.txt in the media Downloads folder `commodore-iec`).
 - This differs from section 3.2, where decoders run over the stored records when the trace is read: the
   bits are put together into bytes while recording (only the trace's own sniffer, only while it records
@@ -153,6 +177,12 @@ IEC notes:
   `commodore-iec`). Tests: `C64IecTraceTests` (EOI on the last file-name byte and the last file byte of
   a real KERNAL LOAD), `IecSerialProtocolTests.Sniffer_DecodesCommandsAndData_OverWire`.
 - Fixed on the way: the sniffer took "CLK and DATA both released" at the start of a command for the listener's ready-for-data, so a command sent right after an UNLISTEN (which releases CLK) was read one bit early (TALK 8, 48h, came out as 90h). It now waits for the talker to hold CLK first, as the KERNAL's ISOURA/ISOUR does (`IecBusSnifferTests`).
+- What is no byte (2026-12-27): a byte is recorded only when the whole handshake is there, the listener's
+  answer after bit 7 included. Fast serial and a program's own transfer code are not read as bytes: the
+  trace says "not the standard byte protocol from here" and, at the end, how many CLK and SRQ pulses it
+  was. Before, a 1571 LOAD of 6,000 bytes gave 335 false bytes $FF and `$40` for the last letter of the
+  file name (`$45`), and GEOS starting from a 1571 gave about 12,600 false bytes. Tests:
+  `IecBusSnifferRecordingTests` and `IecBusTraceTests`, on line changes recorded from those machines.
 
 Econet notes:
 - One record per routed frame; only the first two data bytes are kept. A frame alone cannot say what it is (a data frame with two data bytes is six bytes, like a scout), so the trace follows the handshake in Acorn's Econet Advanced User Guide (October 1983, "The four-way handshake"): the frame the scout's sender sends after the acknowledge is the data. A `port:` filter keeps a scout with that port and the data frame after it; acknowledges carry no port and are left out. The bus tells the trace about a frame before its `OnFrameRouted` event, so an answer sent from inside that event (the AUN gateway's local acknowledge) is recorded after the frame it answers.
@@ -347,7 +377,7 @@ to merge buses:
 | Field | Size | Meaning |
 |---|---|---|
 | Order | 64 bit | a machine-wide counter, +1 for each record on any bus. The machine runs on one thread, so a plain increment is enough. Gives the exact order between buses |
-| Time | 64 bit | CPU cycles (the scheduler's tick). Shows how far apart two events are |
+| Time | 64 bit | machine time, in cycles of the clock the machine declares (section 3.7). Shows how far apart two events are |
 | Address | 64 bit | whatever the bus addresses: an address, port, register number, line number, station or target id |
 | Value | 64 bit | the data value. For a frame: where its bytes sit in the payload ring, and how many (below) |
 | Bus | 16 bit | the bus number in the machine (its index in the registry) |
@@ -434,6 +464,27 @@ second filter that only affects the drawing.
 - **NCR 5380 log text** must only be built when the log flag is on. This is part of the SCSI
   work: today it costs something even with tracing off.
 
+### 3.5b Transfers
+
+A trace can group its records into what a user calls them: a LOAD, a SAVE, a disk command, a
+printed line. Such a trace is an `IBusTransferSource`; the commands, the MCP tools and the window
+read the same list. A `BusTransfer` has its name, device, channel, byte counts each way, the data
+bytes, start and end, how it went, how it ended, whether that was an error, and its steps.
+`BusTraceWriter` (`Machines.Base`) writes records and transfers as text, CSV or JSON.
+
+The IEC bus has it (`Buses.IEC/src/IecTransferReader.cs`). It is fed as the records are made, not
+from the store, so a transfer stays whole when the store has dropped its first bytes. It keeps the
+newest 1,000 transfers and 4 MB of data bytes; clearing the trace clears both.
+
+**Fast serial.** The C128 hands a fast byte over whole, from the serial register of one chip to
+that of the other, so its bits are not on the lines. The machine tells the bus with
+`IECBus.NoteFastByte`. Two of these bytes are no data (seen in every recording of 2026-12-27): the
+one the C128 sends before ATN, and the one (00h) a fast drive answers with when it is told to
+listen.
+
+**A file moved without the bus.** The machine tells the bus with `IECBus.NoteShortcut`: LOAD or
+SAVE, device, name, bytes, and what went wrong.
+
 ### 3.6 Ring size and lost records
 
 - **Ring size.** Each recorder defaults to 64K records (3 MB) for the window. The CLI and MCP set
@@ -443,6 +494,13 @@ second filter that only affects the drawing.
   - *stop when full*: keep the first N records and count what was refused.
 
   The window always uses keep newest.
+- **Two stores on the IEC bus** (O2 as changed for that bus, 2026-12-27). A LOAD of 6,000 bytes
+  makes about 170,000 line changes and 6,000 bytes. The line changes therefore have a store of
+  their own (`IBusTraceSource.LineRecorder`), so they never push out commands and bytes, and each
+  of the two stores drops its oldest records when full. Both take their numbers from the one
+  counter, so a dump puts them in order again. `--ring` and `--mode` set both. Another bus gets
+  the same by one setting: `linesApart: true` in its call of the `TracedBusActivitySourceBase`
+  constructor, and `RecordLine` instead of `Record` for its line changes.
 - **Lost-records marker.** When records are lost, the next record written is a marker that
   carries the count, so a dump shows exactly where the gap is. `bus.list` still reports the
   counter as well.
@@ -457,8 +515,11 @@ second filter that only affects the drawing.
 - **The order number is exact.** The machine runs on one thread (a house rule), so every record on
   every bus takes the next number. Merging two buses is a merge by order number, and clock
   rounding can never swap two events.
-- **The time is the CPU cycle count** from the scheduler. It tells how far apart events are, in
-  cycles and, through the scheduler, in emulated nanoseconds. It is not used for ordering.
+- **The time is the scheduler's**, written in cycles of the clock the machine declares
+  (`CpuClockHz`), so dividing by that clock gives seconds. It is not the CPU's own count: until
+  2026-12-27 it was, and a C128 in FAST mode, which makes two CPU cycles in one of the bus clock,
+  showed every time twice as long. A machine without a scheduler still uses the CPU's count. It is
+  not used for ordering. Test: `C128TurboTests.TraceTimes_AreMachineTime_InBothSpeeds`.
   [assumed: the tick is exact enough between scheduler steps. `DeviceScheduler.cs:433` adds whole
   steps. If the tick is coarse inside a CPU batch, the order number still keeps events in the
   right order.]
@@ -475,6 +536,37 @@ second filter that only affects the drawing.
   on, by order number: one line per record, coloured by bus, decoded.
 - **The window is a recorder like any other.** Closing it switches off only its own recorders. An
   MCP trace on the same bus keeps running.
+
+### 3.8b The IEC Bus window [code]
+
+View menu, "IEC Bus...", when the machine has a serial bus; also the "Transfers..." button of the
+Bus Activity window. One copy, its own window (`RetroCore.Desktop/IecBusWindow.cs`).
+
+- **Left:** a card for the computer and for each device: its disk, what it is busy with, the lines it
+  pulls, and for a drive with its real ROM the track, the motor and the lights.
+- **Middle:** the transfers (section 3.5b), newest last. The chosen one shows its steps; one that went
+  wrong is red with a sign. "Show" picks a device, a channel, or only those with errors.
+- **Lines:** the chosen transfer drawn line by line, low in the colour of whoever pulls it, with the
+  bytes above. Quiet times are folded to a strip that says how long. Where fast serial handed bytes
+  over whole the lines are hatched. A picture has at most 3,000 line changes; the arrows show the
+  next part.
+- **Bytes:** the data, or the commands that went with it.
+- The buttons run the `bus.*` commands, so the window and a script do the same thing. An error is
+  shown in the red strip at the top, with what the command answered.
+- `ui.iec.open|close|transfer|show|bytes|lines` and `ui.bus.open|close|select|view` do what the mouse
+  does; `ui.state` tells what is shown.
+- Times are machine time (section 3.7).
+
+The parts are made for any bus and know nothing of the IEC bus: `BusTransferList`, `BusLinesPanel` and
+`BusBytesPanel` (`RetroCore.Desktop/Controls`) over `BusTransferRow`, `BusLinePicture`, `BusTimeScale`
+and `BusTransferBytes` (`Machines.Base`). A bus gets them with `IBusTransferSource` (the list) and
+`IBusLineSource` (the lines). Only `IecDeviceCard` is for the IEC bus.
+
+`machine.iec.state [device] [--json]` (MCP: `iec_state`) prints what the cards show of a drive. It
+reads `IIecDriveStateSource` (`Abstractions/src/Iec/`) through the bus. The built-in drives answer
+with whole files and have no head, motor or light, and the command says so.
+
+Tests: `IecBusWindowTests`, `BusLinePictureTests`, `MainWindowFrameTests`, `IecStateCommandTests`.
 
 ### 3.9 CLI commands and MCP tools
 
@@ -849,6 +941,8 @@ the newest).
 - (b) Keep the newest N events and throw away the oldest. Good for "what happened just before it
   crashed".
 - Recommended: (a) by default, with a switch for (b) on every trace.
+- Changed for the IEC bus on 2026-12-27: two stores, one for commands and bytes and one for line
+  changes, and each drops its oldest first. See 3.6. The other buses keep (a).
 
 **O3. Tracing memory slows the whole machine.** Today, as soon as anyone watches the memory bus,
 the CPU stops using its fast direct path to RAM for all of RAM, even if you only want one I/O
@@ -961,7 +1055,9 @@ device was added to its list first.
   recommended.
 - O11: ND-500 and octobus traffic as their own buses - taken as recommended.
 - O2: a full buffer **keeps the first records** by default; a setting keeps the newest instead.
-  The dump always says how many were lost.
+  The dump always says how many were lost. **Changed for the IEC bus on 2026-12-27:** it has two
+  stores, one for commands and bytes and one for line changes, and each drops its **oldest** first.
+  The other buses are as decided here.
 - O4: raw events are **decoded when the trace is read**, not while the machine runs.
 - O9: ND-100 interrupt requests are **recorded when a device raises them**, in the one helper
   every device uses; the three places that set the bits directly change to use the helper.

@@ -10,10 +10,10 @@ nothing fetches at `0xF6000000` because the region is filled with the
 | File | Origin | Size | Real variant | Used by legacy as |
 |---|---|---|---|---|
 | `Emulated.Machines/Sun/Sun4/ROMChips/525-1108-05_1.3_ver_4.bin` | MAME ROM set `sun4_65` (OBP 1.3) | 128 KB | **SPARCstation 1+** | fallback for both SS1+ and SS2 |
-| `ss2-29.rom` (media root `Machines/Sun4c/Roms`, not in the repo) | an archive file `ss2_v2.9.zip` → `SS2-29.ROM` (which archive: the private store's Sun-4c PROM sources page); SHA1 `EF26AFAFA2800B8E2E5E994B3A76CA17CE1314B1` | 256 KB | **SPARCstation 2**, OBP 2.9 (image contains "SPARCstation 2" and "sun4c-micro-tlb") | first choice for SS2 |
+| `ss2-29.rom` (media root `Machines/Sun4c/ROMs`, not in the repo) | an archive file `ss2_v2.9.zip` → `SS2-29.ROM` (which archive: the private store's Sun-4c PROM sources page); SHA1 `EF26AFAFA2800B8E2E5E994B3A76CA17CE1314B1` | 256 KB | **SPARCstation 2**, OBP 2.9 (image contains "SPARCstation 2" and "sun4c-micro-tlb") | first choice for SS2 |
 | `ipx-29.rom` (media root, not in the repo) | the same archive, `ssipx_v2.9.zip` → `IPX-29.ROM`; SHA1 `7D8832FEA8E299B89E6EC7137FCDE497673C14F8` | 256 KB | **SPARCstation IPX**, OBP 2.9 (image contains "SPARCstation IPX") | not used by legacy; `ipx` configId loads it |
 | `ss1v29.rom` (media root, not in the repo) | same archive, `ss1_v2.9.zip` → `SS1V29.ROM`; SHA1 `5E95835F1090EA94859BD005757F0E7B5E86181B` | 128 KB | SPARCstation 1, OBP 2.9 **per the archive README only** — no readable model string in the image, not yet checked by a boot | first choice for SS1 |
-| `ipc.bin` (media root `Machines/Sun4c/Roms`, not in the repo) | a collection of SPARC PROM images (which one: the private store's Sun-4c PROM sources page); SHA1 `277936D32D168B74816AE80639A02A1B635B0700` | 128 KB | **SPARCstation IPC** (Forthmacs OpenBoot, prints "SPARCstation IPC") | not used by legacy; `ipc` configId loads it |
+| `ipc.bin` (media root `Machines/Sun4c/ROMs`, not in the repo) | a collection of SPARC PROM images (which one: the private store's Sun-4c PROM sources page); SHA1 `277936D32D168B74816AE80639A02A1B635B0700` | 128 KB | **SPARCstation IPC** (Forthmacs OpenBoot, prints "SPARCstation IPC") | not used by legacy; `ipc` configId loads it |
 
 The other images in that collection and in a second one like it are Sun-4m or 512 KB parts, not
 Sun-4c. Neither has `ss2-29.rom`; the archive named above does. That archive also
@@ -43,9 +43,9 @@ kernel's MMU translations made the address; that was wrong.
 A real SBus card carries its own FCode PROM at card offset 0. The boot PROM reads it to learn
 what the card is and how to draw on it; without one it prints "Unknown device in Sbus slot#1" and
 uses ttya. The machine's `display` option picks the card in slot 1 (`--display=cgsix`), and the
-card PROM is looked for in the same `Machines/Sun4c/Roms` folder as the boot PROM.
+card PROM is looked for in the same `Machines/Sun4c/ROMs` folder as the boot PROM.
 
-| File (media root `Machines/Sun4c/Roms`, not in the repo) | Card | Where to find it | SHA1 | Size | State |
+| File (media root `Machines/Sun4c/ROMs`, not in the repo) | Card | Where to find it | SHA1 | Size | State |
 |---|---|---|---|---|---|
 | `sunw,501-2253.bin` | TurboGX+ (cgsix family), Sun 501-2253, FCode "TurboGX 2.0" | a file `sun-tgx+.bin` (from where: the private store's Sun-4c PROM sources page; no licence stated there); the same SHA1 is the one MAME lists for `sunw,501-2253.bin` in its `sbus_turbogxp` set | `721FC378D4B952B5CBB271E16BD67BC02439EFDC` | 32 KB | in the media folder since 2026-10-29; used by the cgsix |
 | `sunw,501-2325.bin` | TurboGX (cgsix family), Sun 501-2325 | not found as a single file; MAME lists it in its `sbus_turbogx` set, and The Machine Emulator's Ultra 1 set-up page names it | `E4A51D78E199CD57F2FCB9D45B25DFAE2BD537E4` | 32 KB | not on disk |

@@ -62,11 +62,11 @@ chips do not exist in the legacy emulator. Constructing
 ## PROM images
 
 The PROMs are not in this repository. The host loads them from the machine's media folder,
-`Machines/Sun4c/Roms` under the RetroCore media root (the file names each variant looks for are in
+`Machines/Sun4c/ROMs` under the RetroCore media root (the file names each variant looks for are in
 `Sun4cMachineConfig.PromFileNames`). The user supplies every file; what each image is,
 is in [`docs/PROM-IMAGES.md`](docs/PROM-IMAGES.md).
 
-Checksums of the files in the user's `Sun4c/Roms` folder (measured 2026-11-16; the user supplies
+Checksums of the files in the user's `Sun4c/ROMs` folder (measured 2026-11-16; the user supplies
 every one, and no checksum is checked by the code). Licence of all of them: **not known**; the
 sources state none.
 

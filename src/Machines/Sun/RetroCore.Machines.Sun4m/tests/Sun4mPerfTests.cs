@@ -59,15 +59,15 @@ namespace RetroCore.Machines.Sun4m.Tests
             string romsRoot = Path.Combine(
                 RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
                 "Machines", "Sun4m");
-            if (!Directory.Exists(Path.Combine(romsRoot, "Roms")))
+            if (!Directory.Exists(Path.Combine(romsRoot, "ROMs")))
             {
-                Assert.Inconclusive($"PROM not in {romsRoot}\\Roms. Put the openbios-sparc32 image there.");
+                Assert.Inconclusive($"PROM not in {romsRoot}\\ROMs. Put the openbios-sparc32 image there.");
                 return;
             }
 
             // OpenBIOS by NAME, so the throughput history keeps measuring the same boot. With the
-            // real Sun PROM (ss5.bin) in the Roms folder FromRomDirectory would load that instead.
-            string loadedPath = Path.Combine(romsRoot, "Roms", "openbios-sparc32");
+            // real Sun PROM (ss5.bin) in the ROMs folder FromRomDirectory would load that instead.
+            string loadedPath = Path.Combine(romsRoot, "ROMs", "openbios-sparc32");
             if (!File.Exists(loadedPath))
             {
                 Assert.Inconclusive($"OpenBIOS PROM not at {loadedPath}.");
@@ -147,15 +147,15 @@ namespace RetroCore.Machines.Sun4m.Tests
             string romsRoot = Path.Combine(
                 RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
                 "Machines", "Sun4m");
-            if (!Directory.Exists(Path.Combine(romsRoot, "Roms")))
+            if (!Directory.Exists(Path.Combine(romsRoot, "ROMs")))
             {
-                Assert.Inconclusive($"PROM not in {romsRoot}\\Roms.");
+                Assert.Inconclusive($"PROM not in {romsRoot}\\ROMs.");
                 return;
             }
 
             // OpenBIOS by NAME, so the throughput history keeps measuring the same boot. With the
-            // real Sun PROM (ss5.bin) in the Roms folder FromRomDirectory would load that instead.
-            string loadedPath = Path.Combine(romsRoot, "Roms", "openbios-sparc32");
+            // real Sun PROM (ss5.bin) in the ROMs folder FromRomDirectory would load that instead.
+            string loadedPath = Path.Combine(romsRoot, "ROMs", "openbios-sparc32");
             if (!File.Exists(loadedPath))
             {
                 Assert.Inconclusive($"OpenBIOS PROM not at {loadedPath}.");

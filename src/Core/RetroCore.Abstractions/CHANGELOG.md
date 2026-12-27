@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - a sound mixer is told the machine's speed (2026-12-27)
+- **`ISoundMixer.SetRunSpeed(speed)`**. Optional: a mixer that does not implement it ignores the speed.
+
+### Added - a display chip can say when a picture is finished (2026-12-27)
+- **`IDisplayChip.PictureDone`** and the delegate `PictureDoneHandler`. Optional: a chip that does not
+  implement it is shown in frames of a fixed length, as before.
+
 ### Added — the test data folder can be outside the data folder, with the RETROCORE_TESTDATA variable (2026-12-26)
 - **`RetroCorePaths.GetTestDataRoot()`** (new) is the one place that says where the test data files
   are: the folder the environment variable `RETROCORE_TESTDATA` names when it is set and not empty

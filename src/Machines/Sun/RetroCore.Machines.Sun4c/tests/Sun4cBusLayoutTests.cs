@@ -6,6 +6,8 @@
 //
 
 using System;
+using System.Collections.Generic;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Sun;
 using RetroCore.CPU.SPARC;
 using NUnit.Framework;
@@ -48,6 +50,66 @@ namespace RetroCore.Machines.Sun4c.Tests
 
             Assert.That(m.Sparc.Registers.G1, Is.EqualTo(0x1234_5400u),
                 "the instruction at VA 0 in boot state is EPROM byte 0 (CS p21)");
+        }
+
+        /// <summary>
+        /// The EPROM is the first device the bus asks in OBIO space, and no other device answers at its
+        /// addresses, so its place in the list changes nothing but the time a fetch takes.
+        /// </summary>
+        /// <remarks>
+        /// The bus asks the devices one after another, for each byte of an access. Behind six others an
+        /// instruction from the EPROM cost about 50 such questions, half of the host's work for the
+        /// whole machine.
+        /// </remarks>
+        [Test]
+        public void TheEprom_IsAskedFirst_AndSharesNoAddress()
+        {
+            Sun4cMachine m = Boot(Sethi(0x1000, G1));
+            SystemBus.SystemBus bus = (SystemBus.SystemBus)m.Bus;
+            IReadOnlyList<IMemoryDevice> devices = bus.GetSpace((int)Sun4cMemorySpace.OBIO)!.SlowMapper.GetDevices();
+
+            Assert.That(devices[0], Is.TypeOf<Sun4cEprom>());
+            Sun4cEprom eprom = (Sun4cEprom)devices[0];
+            for (int i = 1; i < devices.Count; i++)
+            {
+                for (uint offset = 0; offset < eprom.Size; offset++)
+                {
+                    if (devices[i].IsMappedAddress(eprom.StartAddress + offset))
+                    {
+                        Assert.Fail($"{devices[i].Name} also answers at 0x{eprom.StartAddress + offset:X8}");
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// The clocks the CPU waits on the EPROM are in its cycle count, on both ways to run it.
+        /// </summary>
+        /// <remarks>
+        /// A host sizes a frame by the CPU's cycle count. With the waits left out, the SS2 in boot
+        /// state seemed to need 1 clock for an instruction that takes 57 (4 byte cycles of 14 clocks,
+        /// and its own), so the host ran it that many times too far in one frame.
+        /// </remarks>
+        [TestCase(false, TestName = "BootState_EpromWaits_AreInTheCpusCycleCount_Run")]
+        [TestCase(true, TestName = "BootState_EpromWaits_AreInTheCpusCycleCount_Step")]
+        public void BootState_EpromWaits_AreInTheCpusCycleCount(bool singleSteps)
+        {
+            Sun4cMachine m = Boot(Sethi(0x1000, G1), Sethi(0x2000, G2), Sethi(0x3000, G1), Sethi(0x4000, G2));
+            long ticksBefore = m.DeviceScheduler!.CurrentTick;
+            long cyclesBefore = m.Sparc.TotalCycles;
+
+            if (singleSteps)
+            {
+                for (int i = 0; i < 4; i++) m.Step();
+            }
+            else
+            {
+                m.Run(4);
+            }
+
+            long cycles = m.Sparc.TotalCycles - cyclesBefore;
+            Assert.That(cycles, Is.EqualTo(4 * (1 + 4 * 14)), "SS2: 40 MHz CPU, 20 MHz bus, 7 bus clocks for each EPROM byte");
+            Assert.That(cycles, Is.EqualTo(m.DeviceScheduler.CurrentTick - ticksBefore), "the CPU and the scheduler count the same time");
         }
 
         [Test]

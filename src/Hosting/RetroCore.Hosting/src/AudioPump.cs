@@ -47,11 +47,16 @@ namespace RetroCore.Hosting
         private volatile bool _muted;
 
         /// <summary>
-        /// <see cref="System.Diagnostics.Stopwatch"/> timestamp of the last <see cref="Fill"/> that
-        /// pulled from a mixer, or 0 when none has. Written by the audio thread, read by the engine
-        /// thread through <see cref="System.Threading.Volatile"/>.
+        /// When <see cref="Fill"/> last pulled from a mixer, in milliseconds on <see cref="Clock"/>;
+        /// long ago when it never did. Written by the audio thread, read by the engine thread through
+        /// <see cref="System.Threading.Volatile"/>.
         /// </summary>
-        private long _lastPullTimestamp;
+        private double _lastPullMs = double.NegativeInfinity;
+
+        /// <summary>
+        /// Gets or sets the clock the pulls are timed by: the one of the engine this belongs to.
+        /// </summary>
+        internal HostClock Clock { get; set; } = new HostClock();
 
         /// <summary>
         /// Whether the audio device has pulled from the mixer within the last
@@ -70,10 +75,7 @@ namespace RetroCore.Hosting
         /// </returns>
         public bool IsPulling(int withinMs)
         {
-            long last = System.Threading.Volatile.Read(ref _lastPullTimestamp);
-            if (last == 0) return false;
-            long age = System.Diagnostics.Stopwatch.GetTimestamp() - last;
-            return age <= (long)withinMs * System.Diagnostics.Stopwatch.Frequency / 1000;
+            return Clock.NowMs - System.Threading.Volatile.Read(ref _lastPullMs) <= withinMs;
         }
 
         /// <summary>
@@ -149,7 +151,7 @@ namespace RetroCore.Hosting
             }
 
             mixer.Render(interleavedStereo, 0, frameCount);
-            System.Threading.Volatile.Write(ref _lastPullTimestamp, System.Diagnostics.Stopwatch.GetTimestamp());
+            System.Threading.Volatile.Write(ref _lastPullMs, Clock.NowMs);
 
             // Apply the master volume / mute downstream of the mixer.
             float gain = _muted ? 0.0f : _gain;

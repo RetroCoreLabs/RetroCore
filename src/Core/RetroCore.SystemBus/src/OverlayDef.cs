@@ -29,6 +29,11 @@ namespace RetroCore.SystemBus
         /// <summary>Initial enabled state — machines typically enable the boot ROM and disable it once the overlay is no longer needed.</summary>
         public bool Enabled;
 
+        /// <summary>
+        /// See <see cref="MemoryOverlay.DropsWrites"/>.
+        /// </summary>
+        public bool DropsWrites;
+
         /// <summary>Friendly name used for <see cref="SystemBus.SetOverlayEnabled"/> lookups.</summary>
         public string Name;
     }

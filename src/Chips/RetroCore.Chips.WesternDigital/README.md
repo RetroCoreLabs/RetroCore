@@ -1,6 +1,6 @@
 # RetroCore.Chips.WesternDigital
 
-Western Digital peripheral chip family. Currently ships: WD17XX/WD27XX floppy-disk controller (FD1791-FD1797/WD2791-WD2797 — used by Tiki-100, Dragon 32/64 via DragonDOS, many CP/M machines) and the WD1010 MFM hard-disk controller. Machines consume chips via IIODevice attachment on SystemBus. Interrupt generation surfaces as events — the host wires the chip's IRQ line to the CPU so chip packages stay CPU-agnostic.
+Western Digital peripheral chip family. Currently ships: WD17XX/WD27XX floppy-disk controller (FD1791-FD1797/WD2791-WD2797 — used by Tiki-100, Dragon 32/64 via DragonDOS, many CP/M machines), the WD1010 MFM hard-disk controller and the WD33C93A SCSI bus controller. Machines consume chips via IIODevice attachment on SystemBus. Interrupt generation surfaces as events — the host wires the chip's IRQ line to the CPU so chip packages stay CPU-agnostic.
 
 See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Chips.WesternDigital.html) for the full surface area exposed by this NuGet package.
 

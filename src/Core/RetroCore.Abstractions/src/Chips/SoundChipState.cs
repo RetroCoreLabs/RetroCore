@@ -51,6 +51,22 @@ namespace RetroCore.Abstractions.Chips
         /// <summary>Mixer the chip is currently registered with. Null until <see cref="RegisterWithSoundMixer"/> is called.</summary>
         public ISoundMixer? Mixer { get; set; }
 
+        /// <summary>
+        /// True for a chip with a left and a right output, which pushes both with
+        /// <see cref="ISoundMixer.PushSample(ISoundChip, float, float)"/>.
+        /// </summary>
+        /// <remarks>
+        /// Set before the chip is added to a mixer: the mixer then keeps the two sides apart. The pan
+        /// setting of such a chip is a balance: it makes the other side quieter.
+        /// </remarks>
+        public bool Stereo { get; init; }
+
+        /// <summary>
+        /// What the board does to the sound between the chip and the output, or null for nothing. The
+        /// mixer passes each sample through it as the chip pushes it.
+        /// </summary>
+        public IStereoFilter? OutputFilter { get; set; }
+
         /// <summary>Attach this chip's state to the supplied mixer so subsequent sample pushes route through it.</summary>
         public void RegisterWithSoundMixer(ISoundMixer mixer) => Mixer = mixer;
     }
