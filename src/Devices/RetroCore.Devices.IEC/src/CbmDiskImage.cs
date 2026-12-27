@@ -23,7 +23,7 @@ namespace RetroCore.Devices.IEC
     /// directory sector. The filename is at entry offset 5 (16 bytes, <c>$A0</c>
     /// padded), the type at offset 2, and the block count at offsets 30-31.
     /// </remarks>
-    public sealed class CbmDiskImage : IDiskImage, IWritableDiskImage
+    public sealed partial class CbmDiskImage : IDiskImage, IWritableDiskImage
     {
         private const int DirTrack = 18;        // BAM (18/0) + directory chain (from 18/1)
         private const int SectorDataBytes = 254; // 256-byte sector minus the 2-byte T/S link
@@ -83,7 +83,7 @@ namespace RetroCore.Devices.IEC
             {
                 throw new System.ArgumentOutOfRangeException(nameof(track), track, "track outside image geometry");
             }
-            if (sector < 0 || sector >= SectorsPerTrack(track))
+            if (sector < 0 || sector >= SectorsOnImageTrack(track))
             {
                 throw new System.ArgumentOutOfRangeException(nameof(sector), sector, "sector outside track");
             }
@@ -520,7 +520,7 @@ namespace RetroCore.Devices.IEC
             int sectorsBefore = 0;
             for (int t = 1; t < track; t++)
             {
-                sectorsBefore += SectorsPerTrack(t);
+                sectorsBefore += SectorsOnImageTrack(t);
             }
             return (sectorsBefore + sector) * 256;
         }
