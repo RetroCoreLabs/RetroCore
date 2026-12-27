@@ -126,6 +126,8 @@ to compile. The texts of these questions below are kept as they were written.
 
 ### Question 3 - two build settings are switched off for the ND package
 
+**ANSWERED 2026-12-27: own job after the ND-500 part. Plan decision 29.**
+
 **Where:** `src/Machines/NorskData/RetroCore.Machines.ND100/src/RetroCore.Machines.ND100.csproj`.
 
 **What it is about.** Every package here builds with "a warning is an error" and with a set of
@@ -154,6 +156,8 @@ folders as new files, because `main` does not have them. Nothing is pushed.
 
 ### Question 5 - where Claude put things that the plan did not place
 
+**ANSWERED 2026-12-27: stays for now; a rework of the ND special parts comes later. Plan decision 33.**
+
 | What | Where it went | Why |
 |---|---|---|
 | The one ND package | `src/Machines/NorskData/RetroCore.Machines.ND100/src` holds the project file; the code lies in its final folders (`src/CPU/RetroCore.CPU.ND100/src`, `src/CPU/RetroCore.CPU.ND500/src`, `src/Buses/RetroCore.Buses.NDBus/src`, `src/Machines/NorskData/RetroCore.Machines.ND500/src`) | plan 7.2 |
@@ -179,6 +183,8 @@ the same. The compiler confirms nothing in those files needed them (no error poi
 **The choices.** 1. **Keep** (Recommended). 2. Bring those five things along (not Norsk Data code).
 
 ### Question 7 - 380 files that were NOT copied
+
+**ANSWERED 2026-12-27: no test data in the code repository; the documents are decided later. Plan decisions 31 and 32.**
 
 The tool copies code files only. Left in the old repository: 259 test data files (about
 150 MB), documents, test vector files, the microcode and swapper files, disk and network capture
@@ -206,6 +212,8 @@ seconds of CPU time in 8 minutes) and Claude stopped it. No old numbers exist fo
 2. Leave the ND-110 set out of the move until later.
 
 ### Question 9 - known open faults in the old line code came along unchanged
+
+**ANSWERED 2026-12-27: one row each in `src/BUGS.md`, fixed later. Plan decision 30.**
 
 `src/CPU/RetroCore.CPU.ND100/BUGS.md` lists five faults under "still open in the legacy code - do
 not copy these as they are" (a send that starts a new task per byte, a server that never closes
@@ -286,6 +294,8 @@ old machine started with the program "file system investigator" already loaded.
 
 ### Question 13 - the SCSI package and the terminal package now let the ND package see inside
 
+**ANSWERED 2026-12-27: keep for now; rework later. Plan decision 33.**
+
 The old code lay in the same project as the SCSI base class and used its inner members; here
 they are in another package (`RetroCore.Buses.SCSI`) that shows them only to named packages.
 Claude added the ND package to that list, and to the same list of the terminal package (one type
@@ -311,6 +321,8 @@ stopped. It was not used tonight.
 2. Download the C# packs and try again on a .NET 10 build of the old repository.
 
 ### Question 15 - the solution file does not list the new project
+
+**ANSWERED 2026-12-27: add when the branch is brought into main. Plan decision 34.**
 
 `src/RetroCore.slnx` is shared with the other session's work, so Claude did not add the ND
 package to it. It is built by naming its project file.
@@ -372,6 +384,8 @@ but they are test code.
 
 ### Question 20 - break points on a virtual address, and on a change of interrupt level
 
+**ANSWERED 2026-12-27: implement ALL functionality of the old ND-100 debugger. Plan decision 35.**
+
 **What it is about.** The old ND-100 CPU asked the old break point manager in four places
 whether a break point sits on the virtual address it is about to read, fetch or write, and in
 one place whether one sits on a change of interrupt level. This repository has no such manager.
@@ -403,6 +417,8 @@ gone: the bus does that itself here.
 
 ### Question 21 - the old I/O port object on the ND-100 CPU
 
+**ANSWERED 2026-12-27: leave unchanged for now. Plan decision 36.**
+
 **What it is about.** The old CPU has an object for I/O ports that raises events ("somebody
 reads port N", "somebody writes port N"). Read in the code on 2026-12-27:
 
@@ -430,6 +446,8 @@ checked whether the old machine had a listener in a file that was not copied.
    tests that hook the object would need a device on the bus instead (test code changes).
 
 ### Question 22 - the lock for "test and set" on shared memory
+
+**ANSWERED 2026-12-27: keep in the shared RAM class. Plan decision 37.**
 
 **What it is about.** The ND-100 instructions TSET and TSETP, the ND-500 CPU's test-and-set and
 the ND-5000 stations all take ONE lock for the whole process, so that a read-then-write of a
@@ -485,6 +503,8 @@ errors). The instructions are in `Instructions.SequencingInstructions.cs` (JMP, 
    one job.
 
 ### Question 24 - the clock card waits on the PC's own clock
+
+**ANSWERED 2026-12-27: both ways of timing stay. Plan decision 38.**
 
 **What it is about.** The ND-100's real-time clock card gives a pulse every 20 ms. The old card
 has two ways to time it. One counts emulated ticks (10 150 ticks = 20 ms); the old tests use

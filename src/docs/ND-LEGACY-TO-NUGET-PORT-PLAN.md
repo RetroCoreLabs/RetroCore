@@ -903,6 +903,36 @@ before the rest, if they build without the 27 files that do. Not tried.
     two lines in its `install-map.json`); the tests take them from the test data folder
     (`TestData/Nd5000Microcode`, `TestData/NdFloppies`) through the shared test data helper,
     by four rules in the move tool.
+29. **Warnings are their own job, after the ND-500 part** (question 3): "a warning is an error"
+    and the automatic imports stay off for the ND package until the ND-500 and microcode tests
+    are at their old numbers.
+30. **The five known faults of the old line code get one row each in `src/BUGS.md` and are
+    fixed later** (question 9), each with a test. NOT DONE YET: the rows.
+31. **No test data in the code repository** (question 7 and Ronny's words, 2026-12-27: "in the
+    data folders like we do for test code for 68000 and x86 and make the unit test point to
+    this folder"). This replaces the first half of decision 22: the 31 small files the move
+    tool copied beside the tests (console line table, captured network frames, 29 ND-110
+    vector files) go to the media repository and the test data folder, and the tests read
+    them there. NOT DONE YET.
+32. **The ND documents of the old repository: not now** (Ronny: "in the end we have to look at
+    it and validate" - here, stay, to NDInsight or something else).
+33. **Where the non-ND code lies stays as it is for now** (question 5), and the ND package
+    stays on the inner-parts lists of the SCSI and terminal packages (question 13). Ronny:
+    "we need to re-architect all of the nd specialities to common reusable structure when we
+    have validated that unit tests pass and we safely can start refactoring". That rework is
+    a later job of its own; nothing of it is done during the move.
+34. **The three ND projects go into the solution file when the branch is brought into main**
+    (question 15).
+35. **ALL functionality of the old ND-100 debugger is implemented** (question 20; Ronny:
+    "implement ALL functionality that is in the old nd-100 debugger"; with decision 13). That
+    includes a stop on a virtual address with the whole word shown, and a stop on a change of
+    interrupt level. NOT DONE YET: a list of what the old ND-100 debugger could do against
+    what the shared debugger does, then the missing parts with tests.
+36. **The operator monitor's I/O stays on the old port object for now** (question 21).
+37. **The test-and-set lock and the store-and-give-back call stay in the shared RAM class**
+    (question 22).
+38. **The clock card keeps both ways of timing** (question 24; Ronny: "both stays"): counting
+    emulated time and following the PC's stopwatch, as in the old card.
 
 ## 10. Not known yet
 
