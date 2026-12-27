@@ -34,7 +34,7 @@ namespace RetroCore.Machines.MacIIci.Tests
     [TestFixture, Category("Performance")]
     public class MacIIciMmuPerfTests
     {
-        private const string RomRoot = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Macintosh";
+        private static readonly string RomRoot = RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome(typeof(MacIIciMachine));
 
         /// <summary>Instructions to execute under timing (after the MMU is on and warmed up).</summary>
         private const long MeasureBudget = 30_000_000L;
@@ -50,7 +50,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(900_000)]
         public void Perf_MmuEnabledExecutionThroughput()
         {
-            string romsDir = Path.Combine(RomRoot, "Roms");
+            string romsDir = Path.Combine(RomRoot, "ROMs");
             if (!Directory.Exists(romsDir) || Directory.GetFiles(romsDir).Length == 0)
             {
                 Assert.Ignore($"ROM directory not present at {romsDir}.");
@@ -122,7 +122,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(900_000)]
         public void Perf_AdbSchedulerRate_ThroughputSweep()
         {
-            string romsDir = Path.Combine(RomRoot, "Roms");
+            string romsDir = Path.Combine(RomRoot, "ROMs");
             if (!Directory.Exists(romsDir) || Directory.GetFiles(romsDir).Length == 0)
             {
                 Assert.Ignore($"ROM directory not present at {romsDir}.");
@@ -209,7 +209,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(900_000)]
         public void PicFirmware_RunsAtRealSiliconRate_NotOverTicked_Regression()
         {
-            string romsDir = Path.Combine(RomRoot, "Roms");
+            string romsDir = Path.Combine(RomRoot, "ROMs");
             if (!Directory.Exists(romsDir) || Directory.GetFiles(romsDir).Length == 0)
             {
                 Assert.Ignore($"ROM directory not present at {romsDir}.");
