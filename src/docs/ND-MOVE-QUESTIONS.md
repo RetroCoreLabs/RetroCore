@@ -58,7 +58,7 @@ The six tests that fail in the old repository, by name:
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 130 errors** (643 at first; 581 after the two name rules; 130 after forty-one hand edits). Of the 130, 24 are in ND-500 files, which are fitted to compile only, not to their tests; 24 are in the stand-alone test machine of the Ethernet II card (question 35; the card itself compiles now) and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
+- **The copied Norsk Data package does not compile: 130 errors** (643 at first; 581 after the two name rules; 130 after forty-one hand edits). Of the 130: 37 are the old debugger link of the ND-100 machine (question 10); 26 are in the ND-100 machine class (questions 10, 12 and 29); 24 are in the stand-alone test machine of the Ethernet II card (question 35; the card itself compiles now); 24 are in the stand-alone ND-500 machine class and its shell, which are written against the old machine base class; 10 are the ND-100 call stack helper (question 23); 9 are the SCSI card and its tape drive (question 25). Every one of the 130 waits for an answer from Ronny; nothing is left that Claude can fit without one. Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
