@@ -5,7 +5,6 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-using RetroCore.Abstractions.Bus;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.ND100.OldFramework.Machine;
 
@@ -17,7 +16,7 @@ namespace RetroCore.Machines.ND100
     public partial class ND100Machine
     {
         /// <summary>The machine's bus, under the old base class's name. Tests: 13 uses; this class: 17.</summary>
-        public ISystemBus? systemBus => Bus;
+        public RetroCore.SystemBus.SystemBus? systemBus => mem?.Bus;
 
         /// <summary>The machine's CPU, under the old base class's name. Tests: 24 uses.</summary>
         public CpuBase? cpu => Cpu;
@@ -36,5 +35,19 @@ namespace RetroCore.Machines.ND100
 
         /// <summary>Why the last attach of a disk or tape file failed, or null. This class: 6 uses; tests: 22.</summary>
         public string? LastAttachError { get; protected set; }
+
+        /// <summary>
+        /// One card or controller in the machine, for a list of the hardware. Copied word for word
+        /// from the old machine base class. This class: 4 uses; tests: 12.
+        /// </summary>
+        public class MachineHardwareDevice
+        {
+            public int Index;
+            public string Name = "";
+            public string Address = "";
+            public int IrqLevel;
+            public string IdentCode = "";
+            public string TypeName = "";
+        }
     }
 }

@@ -23,6 +23,7 @@ using RetroCore.Chips.Terminal.Terminals;
 using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.CPU.ND100.OldFramework.Machine;
 using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
 using RetroCore.CPU.ND100;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Buses.NDBus;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 using RetroCore.Machines.ND100.ROMChips;
@@ -244,7 +245,7 @@ namespace RetroCore.Machines.ND100
             }
 
             // Initialize UI interface
-            base.WindowTitle = "Norsk Data - " + cpuType.ToString();
+            WindowTitle = "Norsk Data - " + cpuType.ToString();
             //base.ScreenWidth = 256;
             //base.ScreenHeight = 256;
             base.xFactor = 2;
@@ -387,7 +388,7 @@ namespace RetroCore.Machines.ND100
         /// <summary>
         /// Create a new controller instance by type name for dynamic controller creation.
         /// </summary>
-        public override object CreateController(string controllerType, string controllerId)
+        public object CreateController(string controllerType, string controllerId)
         {
             switch (controllerType.ToLower())
             {
@@ -396,7 +397,9 @@ namespace RetroCore.Machines.ND100
                 case "floppy":
                     return new NDBusFloppyDMA(0);
                 default:
-                    return base.CreateController(controllerType, controllerId);
+                    // The old base class logged this and returned null; it had no controller types of its own.
+                    Logger.Log($"CreateController not implemented for {GetType().Name}. Override in derived class to support dynamic controller creation.", Logger.LogLevel.Error);
+                    return null;
             }
         }
 
@@ -865,7 +868,7 @@ private void ClockIODevice(int i, in SchedulerTick tick)
         /// Attach a file to a specific device via StorageManager.
         /// If byte[] data is provided, mounts from memory. Otherwise mounts from file path.
         /// </summary>
-        public override bool AttachDeviceFile(string deviceType, string fname, byte[]? data, bool loadBootStrap = false)
+        public bool AttachDeviceFile(string deviceType, string fname, byte[]? data, bool loadBootStrap = false)
         {
             LastAttachError = null;
 
@@ -918,7 +921,9 @@ private void ClockIODevice(int i, in SchedulerTick tick)
             {
                 // Carry the specific storage reason (not found / access denied / locked by another
                 // process) out to the caller, naming the slot it was destined for.
-                LastAttachError = $"{controllerId}:{unit} — {StorageManager.LastError}";
+                // This repository's storage manager keeps the reason only when another writer has the
+                // image (OpenProblem); "not found" and "access denied" are in its log line only.
+                LastAttachError = $"{controllerId}:{unit} — {StorageManager.OpenProblem(fname) ?? "the image could not be opened (the reason is in the log)"}";
                 return false;
             }
 
@@ -1028,10 +1033,10 @@ private void ClockIODevice(int i, in SchedulerTick tick)
             ParseDeviceString(deviceString, out string devName, out byte unitNumber);
             string busType = ResolveDeviceTypeCode(devName);
 
-            string[] controllerIds = GetControllerIds();
+            IReadOnlyList<string> controllerIds = GetControllerIds();
             if (controllerIds == null) return (null, 0);
 
-            for (int i = 0; i < controllerIds.Length; i++)
+            for (int i = 0; i < controllerIds.Count; i++)
             {
                 object ctrl = GetController(controllerIds[i]);
                 if (ctrl is NDBusDeviceBase dev && dev.DeviceType == busType)
@@ -1048,7 +1053,7 @@ private void ClockIODevice(int i, in SchedulerTick tick)
         /// </summary>
         /// <param name="deviceType"></param>
         /// <returns>Start address for bootstrapper. -1 if something failed</returns>
-        public override int LoadBootStrapperFromDevice(string deviceType)
+        public int LoadBootStrapperFromDevice(string deviceType)
         {
             try
             {
@@ -1647,11 +1652,11 @@ private void ClockIODevice(int i, in SchedulerTick tick)
             "octobus_sniff_repeat"          // was ND5000_SNIFF_REPEAT
         };
 
-        public override bool SupportsCpuReconfiguration => true;
+        public bool SupportsCpuReconfiguration => true;
 
-        public override string[] GetCpuConfigKeys() => CpuConfigKeys;
+        public string[] GetCpuConfigKeys() => CpuConfigKeys;
 
-        public override string GetCpuConfigValue(string key)
+        public string GetCpuConfigValue(string key)
         {
             switch (key.ToLower())
             {
@@ -1800,7 +1805,7 @@ private void ClockIODevice(int i, in SchedulerTick tick)
             return true;
         }
 
-        public override string[] GetCpuConfigValidValues(string key)
+        public string[] GetCpuConfigValidValues(string key)
         {
             switch (key.ToLower())
             {
@@ -1875,7 +1880,7 @@ private void ClockIODevice(int i, in SchedulerTick tick)
             }
         }
 
-        public override bool SetCpuConfigValue(string key, string value)
+        public bool SetCpuConfigValue(string key, string value)
         {
             switch (key.ToLower())
             {
@@ -2585,7 +2590,7 @@ private void ClockIODevice(int i, in SchedulerTick tick)
             return TryParseIdentityNumber(s, out result);
         }
 
-        public override bool ApplyCpuConfig()
+        public bool ApplyCpuConfig()
         {
             if (!_hasPendingConfig) return true; // nothing to do
 
@@ -2652,7 +2657,7 @@ private void ClockIODevice(int i, in SchedulerTick tick)
 
         #region Generic Hardware Device Listing
 
-        public override MachineHardwareDevice[] GetHardwareDevices()
+        public MachineHardwareDevice[] GetHardwareDevices()
         {
             var deviceList = systemBus.GetIODevices16();
             int count = deviceList.Count;
@@ -2700,7 +2705,7 @@ private void ClockIODevice(int i, in SchedulerTick tick)
         /// Received data to be sent to host (When in GUI)
         /// </summary>
         /// <param name="out_char"></param>
-        public override void SerialDataOutput(char out_char)
+        public void SerialDataOutput(char out_char)
         {
             // The operator console is a 7-bit terminal with even parity. SINTRAN puts that
             // parity bit in bit 7 and programs the line as 8 data bits, so a typed key has
@@ -2729,7 +2734,7 @@ private void ClockIODevice(int i, in SchedulerTick tick)
         /// Received data to be sent to host (When in ConsoleMode)
         /// </summary>
         /// <param name="k"></param>
-        public override void ConsoleKeyPressed(ConsoleKeyInfo k)
+        public void ConsoleKeyPressed(ConsoleKeyInfo k)
         {
             // Ctrl+Space = NUL (0x00), the XMSG connect-to exit character.
             // Console.ReadKey reports Ctrl+Space as KeyChar 0x20 (Windows) or
