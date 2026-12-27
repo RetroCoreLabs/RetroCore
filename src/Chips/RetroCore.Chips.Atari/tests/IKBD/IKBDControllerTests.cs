@@ -41,13 +41,36 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             }
         }
 
+        // Runs until so many bytes had time to go over the line.
+        private void RunBytes(int count)
+        {
+            for (int i = 0; i <= count * IKBDController.TicksPerByte; i++) _ikbd.Tick();
+        }
+
+        /// <summary>
+        /// The keyboard line runs at 7812.5 baud (Atari ST Internals 2.1) with ten bits for a byte:
+        /// 640 ticks of 500 kHz, or 1.28 ms.
+        /// </summary>
+        [Test]
+        public void Bytes_ArriveAtTheSpeedOfTheLine()
+        {
+            List<int> arrived = new List<int>();
+            int tick = 0;
+            _ikbd.OnSendByte += b => arrived.Add(tick);
+            _ikbd.SendMousePacket(1, 2, false, false);
+
+            for (tick = 0; tick < 2_000; tick++) _ikbd.Tick();
+
+            Assert.That(arrived, Is.EqualTo(new int[] { 640, 1280, 1920 }));
+        }
+
         // ── Key press / release encoding ────────────────────────────────────
 
         [Test]
         public void SendKeyDown_EmitsScancodeWithBit7Clear()
         {
             _ikbd.SendKeyDown(0x42);
-            _ikbd.Tick();
+            RunBytes(1);
             Assert.That(_sentBytes, Has.Count.EqualTo(1));
             Assert.That(_sentBytes[0], Is.EqualTo((byte)0x42));
         }
@@ -56,7 +79,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
         public void SendKeyUp_EmitsScancodeWithBit7Set()
         {
             _ikbd.SendKeyUp(0x42);
-            _ikbd.Tick();
+            RunBytes(1);
             Assert.That(_sentBytes, Has.Count.EqualTo(1));
             Assert.That(_sentBytes[0], Is.EqualTo((byte)0xC2));
         }
@@ -69,7 +92,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             _ikbd.SendMousePacket(dx: 5, dy: -3, leftBtn: true, rightBtn: false);
 
             // 3 bytes: 0xF8 | 0x02, dx=5, dy=-3 (0xFD).
-            for (int i = 0; i < 3; i++) _ikbd.Tick();
+            RunBytes(3);
 
             Assert.That(_sentBytes, Has.Count.EqualTo(3));
             Assert.That(_sentBytes[0], Is.EqualTo((byte)0xFA));   // 0xF8 | left button (0x02)
@@ -84,9 +107,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             _ikbd.ReceiveFromHost(0x12);
             _ikbd.SendMousePacket(1, 1, false, false);
 
-            _ikbd.Tick();
-            _ikbd.Tick();
-            _ikbd.Tick();
+            RunBytes(3);
             Assert.That(_sentBytes, Has.Count.EqualTo(0));
         }
 
@@ -94,7 +115,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
         public void SendMousePacket_DeltasClampedToSignedByteRange()
         {
             _ikbd.SendMousePacket(500, -500, false, false);
-            for (int i = 0; i < 3; i++) _ikbd.Tick();
+            RunBytes(3);
 
             Assert.That(_sentBytes[1], Is.EqualTo((byte)127));
             Assert.That(_sentBytes[2], Is.EqualTo((byte)128));   // -128 as unsigned
@@ -114,7 +135,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             Assert.That(_sentBytes, Has.Count.EqualTo(0), "no packet before the scan interval");
 
             // Advance past the scan interval — one coalesced packet appears + drains.
-            for (int i = 0; i < 80_000 + 3; i++) _ikbd.Tick();
+            for (int i = 0; i < 80_000 + 3 * IKBDController.TicksPerByte; i++) _ikbd.Tick();
             Assert.That(_sentBytes, Has.Count.EqualTo(3), "exactly one coalesced 3-byte packet");
             Assert.That(_sentBytes[0], Is.EqualTo((byte)0xFA), "$F8 | left button");
             Assert.That(_sentBytes[1], Is.EqualTo((byte)5), "coalesced dx = 2+3");
@@ -125,7 +146,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
         public void AccumulateMouse_NoMovementNoButtonChange_EmitsNothing()
         {
             // A scan with no pending movement and no button change is silent.
-            for (int i = 0; i < 80_000 + 10; i++) _ikbd.Tick();
+            for (int i = 0; i < 80_000 + 3 * IKBDController.TicksPerByte; i++) _ikbd.Tick();
             Assert.That(_sentBytes, Has.Count.EqualTo(0));
         }
 
@@ -134,7 +155,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
         {
             // 300 px right in one scan → 127 + 127 + 46 across three packets.
             _ikbd.AccumulateMouse(300, 0, leftBtn: false, rightBtn: false);
-            for (int i = 0; i < 80_000 + 20; i++) _ikbd.Tick();
+            for (int i = 0; i < 80_000 + 3 * IKBDController.TicksPerByte; i++) _ikbd.Tick();
 
             Assert.That(_sentBytes, Has.Count.EqualTo(9), "three 3-byte packets");
             Assert.That(_sentBytes[1], Is.EqualTo((byte)127));
@@ -159,7 +180,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             _ikbd.ReceiveFromHost(0x00);
 
             _ikbd.SendMousePacket(3, 0, false, false);
-            for (int i = 0; i < 3; i++) _ikbd.Tick();
+            RunBytes(3);
 
             Assert.That(_sentBytes, Has.Count.EqualTo(3),
                 "mouse still enabled — 0x12 was a SET-CLOCK parameter, not a command");
@@ -182,7 +203,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             _ikbd.ReceiveFromHost(0x00);                 //   action mask
 
             _ikbd.SendMousePacket(0, 4, false, false);
-            for (int i = 0; i < 3; i++) _ikbd.Tick();
+            RunBytes(3);
 
             Assert.That(_sentBytes, Has.Count.EqualTo(3));
             Assert.That(_sentBytes[2], Is.EqualTo((byte)4), "Y=0 at top → dy reported as-is");
@@ -196,14 +217,14 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             // 0x0F = Y origin at bottom → dy is inverted before being reported.
             _ikbd.ReceiveFromHost(0x0F);
             _ikbd.SendMousePacket(0, 5, false, false);
-            for (int i = 0; i < 3; i++) _ikbd.Tick();
+            RunBytes(3);
             Assert.That(_sentBytes[2], Is.EqualTo((byte)0xFB), "dy = -5 (0xFB) after Y-axis-down");
 
             // 0x10 = Y origin at top (default) → dy reported as-is.
             _sentBytes.Clear();
             _ikbd.ReceiveFromHost(0x10);
             _ikbd.SendMousePacket(0, 5, false, false);
-            for (int i = 0; i < 3; i++) _ikbd.Tick();
+            RunBytes(3);
             Assert.That(_sentBytes[2], Is.EqualTo((byte)0x05), "dy = +5 after Y-axis-up");
         }
 
@@ -236,7 +257,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
         {
             _ikbd.ReceiveFromHost(0x16);
 
-            for (int i = 0; i < 3; i++) _ikbd.Tick();
+            RunBytes(3);
 
             Assert.That(_sentBytes, Has.Count.EqualTo(3));
             Assert.That(_sentBytes[0], Is.EqualTo((byte)0xFD));   // joystick header
@@ -252,7 +273,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             _ikbd.SetJoystick(0, 0x04);
 
             _ikbd.ReceiveFromHost(0x16);
-            for (int i = 0; i < 3; i++) _ikbd.Tick();
+            RunBytes(3);
 
             Assert.That(_sentBytes, Has.Count.EqualTo(3));
             Assert.That(_sentBytes[0], Is.EqualTo((byte)0xFD));
@@ -270,7 +291,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             // (RIGHT + FIRE) and advance past one scan interval.
             _ikbd.ReceiveFromHost(0x14);
             _ikbd.SetJoystick(1, 0x88);
-            for (int i = 0; i < 80_000 + 4; i++) _ikbd.Tick();
+            for (int i = 0; i < 80_000 + 3 * IKBDController.TicksPerByte; i++) _ikbd.Tick();
 
             Assert.That(_sentBytes, Has.Count.EqualTo(2), "header + state byte");
             Assert.That(_sentBytes[0], Is.EqualTo((byte)0xFF), "port 1 header");
@@ -283,7 +304,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             // Port 0 is read as a joystick only after a joystick command (section 8).
             _ikbd.ReceiveFromHost(0x14);
             _ikbd.SetJoystick(0, 0x01);   // UP on port 0
-            for (int i = 0; i < 80_000 + 4; i++) _ikbd.Tick();
+            for (int i = 0; i < 80_000 + 3 * IKBDController.TicksPerByte; i++) _ikbd.Tick();
 
             Assert.That(_sentBytes, Has.Count.EqualTo(2));
             Assert.That(_sentBytes[0], Is.EqualTo((byte)0xFE), "port 0 header (shared with mouse)");
@@ -294,13 +315,13 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
         public void Joystick_AutoReport_OnlyEmitsOnChange()
         {
             _ikbd.SetJoystick(1, 0x08);
-            for (int i = 0; i < 80_000 + 4; i++) _ikbd.Tick();
+            for (int i = 0; i < 80_000 + 3 * IKBDController.TicksPerByte; i++) _ikbd.Tick();
             int after1 = _sentBytes.Count;
             Assert.That(after1, Is.EqualTo(2));
 
             // Same state again — no new packet next scan.
             _ikbd.SetJoystick(1, 0x08);
-            for (int i = 0; i < 80_000 + 4; i++) _ikbd.Tick();
+            for (int i = 0; i < 80_000 + 3 * IKBDController.TicksPerByte; i++) _ikbd.Tick();
             Assert.That(_sentBytes.Count, Is.EqualTo(after1), "unchanged state emits nothing");
         }
 
@@ -309,7 +330,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
         {
             _ikbd.ReceiveFromHost(0x1A);          // disable joysticks
             _ikbd.SetJoystick(1, 0x08);
-            for (int i = 0; i < 80_000 + 4; i++) _ikbd.Tick();
+            for (int i = 0; i < 80_000 + 3 * IKBDController.TicksPerByte; i++) _ikbd.Tick();
 
             Assert.That(_sentBytes, Has.Count.EqualTo(0), "no auto packets while disabled");
         }
@@ -319,12 +340,12 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
         {
             _ikbd.ReceiveFromHost(0x15);          // interrogation mode (poll only)
             _ikbd.SetJoystick(1, 0x08);
-            for (int i = 0; i < 80_000 + 4; i++) _ikbd.Tick();
+            for (int i = 0; i < 80_000 + 3 * IKBDController.TicksPerByte; i++) _ikbd.Tick();
             Assert.That(_sentBytes, Has.Count.EqualTo(0), "no auto packets in interrogate mode");
 
             // ...but 0x16 still returns the state.
             _ikbd.ReceiveFromHost(0x16);
-            for (int i = 0; i < 3; i++) _ikbd.Tick();
+            RunBytes(3);
             Assert.That(_sentBytes, Has.Count.EqualTo(3));
             Assert.That(_sentBytes[0], Is.EqualTo((byte)0xFD));
             Assert.That(_sentBytes[2], Is.EqualTo((byte)0x08), "joy 1 state on poll");
@@ -336,7 +357,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
         public void Cmd_0x87_StatusInquiry_EmitsSevenByteResponse()
         {
             _ikbd.ReceiveFromHost(0x87);
-            for (int i = 0; i < 7; i++) _ikbd.Tick();
+            RunBytes(7);
 
             Assert.That(_sentBytes, Has.Count.EqualTo(7));
             Assert.That(_sentBytes[0], Is.EqualTo((byte)0xF6));   // status header
@@ -351,17 +372,17 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
         public void SendMouseButtons_OnlyEmitsOnChange()
         {
             _ikbd.SendMouseButtons(false, false);
-            for (int i = 0; i < 3; i++) _ikbd.Tick();
+            RunBytes(3);
             int after1 = _sentBytes.Count;
 
             // Same state — should NOT emit a second packet.
             _ikbd.SendMouseButtons(false, false);
-            for (int i = 0; i < 3; i++) _ikbd.Tick();
+            RunBytes(3);
             Assert.That(_sentBytes.Count, Is.EqualTo(after1));
 
             // Now press the left button — should emit one new packet (3 bytes).
             _ikbd.SendMouseButtons(true, false);
-            for (int i = 0; i < 3; i++) _ikbd.Tick();
+            RunBytes(3);
             Assert.That(_sentBytes.Count, Is.EqualTo(after1 + 3));
         }
     }
