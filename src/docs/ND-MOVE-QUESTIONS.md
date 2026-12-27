@@ -63,7 +63,7 @@ The six tests that fail in the old repository, by name:
 | SCSI bus package (`src/Buses/RetroCore.Buses.SCSI`) | early end of a data phase; a call to the target on bus reset; the trace switch | 153 passed, 0 failed (after the merge; SCSI device package before it: 190 passed, 0 failed) |
 | 68000 CPU (`src/CPU/RetroCore.CPU.MC68K`) | a call that asks the hardware for the interrupt vector when the interrupt is taken | 1 478 passed, 0 failed (after the merge) |
 | Machine base (`src/Core/RetroCore.Machines.Base`) | a machine may replace its bus and CPU; the debug bus list can replace a bus | 500 passed, 0 failed (after the merge) |
-| Debugger session (`src/Debugger/RetroCore.Debugger.Dap.Server`) | follows a machine to its new CPU; shows views a machine hands in | 172 passed, 0 failed (after the merge) |
+| Debugger session (`src/Debugger/RetroCore.Debugger.Dap.Server`) | follows a machine to its new CPU; shows views a machine hands in; reads a machine's console and types at it | 186 passed, 0 failed (protocol package 329, client package 73) |
 | Bus (`src/Core/RetroCore.SystemBus`), earlier | two small widenings (hand edits 029 and 038) | 153 passed, 0 failed |
 
 **Merge of 2026-12-27.** 49 commits were pushed to GitHub from another machine while this work ran. They are merged: one merge commit on local `main` (which also held two commits never pushed: the microcode rename and the documentation site), and local `main` merged into `nd100-move`. Three files were joined by hand: `src/BUGS.md`, the SCSI package's list of friend assemblies, and the machine base class. Nothing is pushed; local `main` is three commits ahead of GitHub. The ND compiler error count is the same before and after (77).
@@ -74,7 +74,7 @@ reasoning, not a test run.
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 77 errors** (643 at first; 581 after the two name rules; 77 after forty-six hand edits). Of the 77: 53 are the old debugger link of the ND-100 machine (decision 13 says how; next); 24 are in the stand-alone ND-500 machine class and its shell (decision 20). Not one of them is
+- **The copied Norsk Data package does not compile: 40 errors** (643 at first; 581 after the two name rules; 40 after forty-seven hand edits). Of the 40: 16 are the ND-100 machine's memory read, write and disassembly by address space and interrupt level for the debugger (decision 13; next); 24 are in the stand-alone ND-500 machine class and its shell (decision 20). Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
@@ -84,8 +84,8 @@ reasoning, not a test run.
 
 ## 3. What was not started
 
-- **The rest of the hand edits.** Forty-six are made (plan 7.8, one row each); the
-  compiler's count went from 581 to 77. Each was made from a written edit file, checked (no
+- **The rest of the hand edits.** Forty-seven are made (plan 7.8, one row each); the
+  compiler's count went from 581 to 40. Each was made from a written edit file, checked (no
   comment lost) and committed on its own. None of them is proven by a test yet, because the
   package has to compile as a whole before any test runs.
 - So also: the ND-100 instruction tests, the card tests and the boot tests. None has run here.
