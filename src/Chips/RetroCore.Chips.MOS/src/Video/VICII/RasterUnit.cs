@@ -189,6 +189,15 @@ namespace RetroCore.Chips.MOS.Video.VICII
         }
 
         /// <summary>
+        /// Tells whether a write to YSCROLL has just made this line a Bad Line. The graphics access
+        /// comes first in the cycle, before <see cref="UpdateBadline"/> takes the change over.
+        /// </summary>
+        /// <param name="ctrl_1">Control register 1 ($D011).</param>
+        /// <returns>True in the first cycle of the Bad Line condition.</returns>
+        public bool BadLineBegins(byte ctrl_1)
+            => !badline && frame_badlines_enabled && RastRange(0x30, 0xF7) && (v_count & 7) == (ctrl_1 & 7);
+
+        /// <summary>
         /// Cycle-14 rewind: load VC from VCBASE, clear VMLI, and (on a Bad Line)
         /// reset RC to 0.
         /// </summary>

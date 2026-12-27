@@ -62,10 +62,24 @@ namespace RetroCore.Chips.MOS.Video.VICII
         // window (i_addr); the phi1timing program reads both on a real 6569.
         private const ushort IdleAddress = 0x3FFF;
 
+        // ECM pulls address lines 9 and 10 low ("vic-ii.txt" 3.7.3.5).
+        private const ushort EcmLines = 0xF9FF;
+
+        // Address lines 8 to 10 come from the screen code. In the one access in which an idle line
+        // becomes a Bad Line they already do, and there is no screen code yet, so they are low.
+        private const ushort NoScreenCodeLines = 0xF8FF;
+
+        // The same access in the 8565 has lines 3 to 7 low as well.
+        private const ushort LaterChipBadLineLines = 0xF807;
+
+        /// <summary>Whether the chip is of the later kind, see <see cref="Vic2Base.IsLaterChip"/>.</summary>
+        internal bool IsLaterChip { get; set; }
+
         /// <summary>Address of the latest access.</summary>
         public ushort last_address;
 
         private VicMemoryFetch? _memoryFetcher;
+        private VicMemoryFetch? _secondHalfFetcher;
         private VicCharacterRomTest? _characterRomTest;
 
         private ushort Fetch(ushort address)
@@ -78,6 +92,13 @@ namespace RetroCore.Chips.MOS.Video.VICII
             return 0x00;
         }
 
+        // A read in the second half of the cycle, which the VIC takes from the CPU.
+        private ushort FetchInSecondHalf(ushort address)
+        {
+            last_address = address;
+            return _secondHalfFetcher is null ? (ushort)0 : _secondHalfFetcher(address);
+        }
+
         /// <summary>
         /// Reads one video-matrix byte at the address a c-access uses
         /// (|VM13..VM10|index|), for a debug read of the text screen. Changes no VIC state.
@@ -86,14 +107,19 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <returns>The screen code in that cell.</returns>
         public byte PeekVideoMatrix(int index)
         {
-            return (byte)Fetch((ushort)((index & 0x3FF) | c_addr_or));
+            return (byte)FetchInSecondHalf((ushort)((index & 0x3FF) | c_addr_or));
         }
 
         /// <summary>Install the machine's memory-fetch callback.</summary>
         /// <param name="fetcher">Callback that reads the VIC's bank.</param>
-        public void SetMemoryFetcher(VicMemoryFetch fetcher)
+        /// <param name="secondHalf">
+        /// The same for reads in the second half of a cycle (c-accesses, first and third sprite bytes),
+        /// when the machine shows other memory then; <see langword="null"/> when it does not.
+        /// </param>
+        public void SetMemoryFetcher(VicMemoryFetch fetcher, VicMemoryFetch? secondHalf = null)
         {
             _memoryFetcher = fetcher;
+            _secondHalfFetcher = secondHalf ?? fetcher;
         }
 
         /// <summary>Install the machine's test for the character ROM.</summary>
@@ -129,7 +155,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <param name="su">Sprite unit holding the per-sprite state.</param>
         public void s_i_access(uint s_index, SpriteUnit su)
         {
-            su.ShiftInDataByte(s_index, su.dma_enabled[s_index] ? FetchSpriteByte(s_index, su) : (byte)Fetch(IdleAddress));
+            su.ShiftInDataByte(s_index, su.dma_enabled[s_index] ? (byte)Fetch(SpriteAddress(s_index, su)) : (byte)Fetch(IdleAddress));
         }
 
         /// <summary>
@@ -148,7 +174,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
             {
                 if (busTaken)
                 {
-                    data = FetchSpriteByte(s_index, su);
+                    data = (byte)FetchInSecondHalf(SpriteAddress(s_index, su));
                 }
                 else
                 {
@@ -158,12 +184,12 @@ namespace RetroCore.Chips.MOS.Video.VICII
             su.ShiftInDataByte(s_index, data);
         }
 
-        // Address layout: |MP7..MP0|MC5..MC0|.
-        private byte FetchSpriteByte(uint s_index, SpriteUnit su)
+        // Address layout: |MP7..MP0|MC5..MC0|. Counts the byte.
+        private static ushort SpriteAddress(uint s_index, SpriteUnit su)
         {
             ushort addr = (ushort)((su.p_data[s_index] << 6) | su.mc[s_index]);
             su.CountDataByte(s_index);
-            return (byte)Fetch(addr);
+            return addr;
         }
 
         /// <summary>
@@ -190,7 +216,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
             }
             // addr = |VM13|VM12|VM11|VM10|VC9..VC0|
             ushort addr = (ushort)(rs.vc | c_addr_or);
-            vm.line[vm.vmli] = (ushort)(Fetch(addr) & 0x0FFF);
+            vm.line[vm.vmli] = (ushort)(FetchInSecondHalf(addr) & 0x0FFF);
         }
 
         /// <summary>
@@ -220,12 +246,34 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// its low eight address lines from the old mode: they were latched for the RAM's row
         /// address. Not in "vic-ii.txt"; other implementations agree, and the mode change
         /// programs of the C64 test collection check it.
+        ///
+        /// <para>An ECM bit that goes off also counts for one more access, but not for a character
+        /// in RAM. Read off the pictures of the videomode, modesplit and vicii_timing programs.
+        /// Real 6569 chips differ here: photos of a 6569R1 show no late access at all, those of a
+        /// 6569R5 show it for bitmaps only.</para>
+        ///
+        /// <para>An idle line that becomes a Bad Line reads $38FF once, in place of $3FFF. The
+        /// vsp-tester program of the collection found that address on four 6569 chips. It found $3807 on
+        /// most 8565 chips, and $38D7 and $38FF on one each.</para>
         /// </remarks>
         public byte g_i_access(byte ctrl_1, byte previous, RasterUnit rs, VideoMatrix vm)
         {
             if (!rs.display_state)
             {
+                if (rs.BadLineBegins(ctrl_1))
+                {
+                    return (byte)Fetch((ushort)(i_addr & (IsLaterChip ? LaterChipBadLineLines : NoScreenCodeLines)));
+                }
                 return i_access();
+            }
+
+            if (IsLaterChip)
+            {
+                // Both mode bits reach the address one access later, whether they go on or off. Read off the
+                // 8565 pictures of the modesplit and videomode programs.
+                ushort address = GraphicsAddress((previous & VicConstants.CTRL1_BMM) != 0, rs, vm, ModeLines(previous));
+                CountCharacter(rs, vm);
+                return (byte)Fetch(address);
             }
 
             bool bitmap = (ctrl_1 & VicConstants.CTRL1_BMM) != 0;
@@ -241,20 +289,39 @@ namespace RetroCore.Chips.MOS.Video.VICII
                 }
             }
 
-            rs.vc = (ushort)((rs.vc + 1) & 0x3FF);     // VC is a 10-bit counter
-            vm.vmli = (byte)((vm.vmli + 1) & 0x3F);    // VMLI is a 6-bit counter
+            if ((previous & ~ctrl_1 & VicConstants.CTRL1_ECM) != 0)
+            {
+                ushort masked = (ushort)(addr & EcmLines);
+                if (bitmap || bitmapBefore || (_characterRomTest != null && _characterRomTest(masked)))
+                {
+                    addr = masked;
+                }
+            }
+
+            CountCharacter(rs, vm);
             return (byte)Fetch(addr);
         }
 
-        private ushort GraphicsAddress(bool bitmap, RasterUnit rs, VideoMatrix vm)
+        private static void CountCharacter(RasterUnit rs, VideoMatrix vm)
+        {
+            rs.vc = (ushort)((rs.vc + 1) & 0x3FF);     // VC is a 10-bit counter
+            vm.vmli = (byte)((vm.vmli + 1) & 0x3F);    // VMLI is a 6-bit counter
+        }
+
+        private ushort GraphicsAddress(bool bitmap, RasterUnit rs, VideoMatrix vm) => GraphicsAddress(bitmap, rs, vm, g_addr_and);
+
+        // The address lines ECM leaves free.
+        private static ushort ModeLines(byte ctrl_1) => (ctrl_1 & VicConstants.CTRL1_ECM) != 0 ? EcmLines : (ushort)0x3FFF;
+
+        private ushort GraphicsAddress(bool bitmap, RasterUnit rs, VideoMatrix vm, ushort lines)
         {
             if (bitmap)
             {
                 // bitmap mode: addr=|CB13|VC9..VC0|RC2|RC1|RC0|
-                return (ushort)(((rs.vc << 3) | rs.rc | (g_addr_or & (1 << 13))) & g_addr_and);
+                return (ushort)(((rs.vc << 3) | rs.rc | (g_addr_or & (1 << 13))) & lines);
             }
             // text mode: addr=|CB13|CB12|CB11|D7..D0|RC2|RC1|RC0|
-            return (ushort)((((vm.line[vm.vmli] & 0xFF) << 3) | rs.rc | g_addr_or) & g_addr_and);
+            return (ushort)((((vm.line[vm.vmli] & 0xFF) << 3) | rs.rc | g_addr_or) & lines);
         }
 
         /// <summary>A refresh (r) access: |111111|REF7..REF0| ("vic-ii.txt" 3.13).</summary>

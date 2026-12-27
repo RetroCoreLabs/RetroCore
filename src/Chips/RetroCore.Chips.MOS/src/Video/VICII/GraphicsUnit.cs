@@ -30,6 +30,9 @@ namespace RetroCore.Chips.MOS.Video.VICII
         private byte _dot_mode;
         private bool _dot_pairs;
 
+        // The mode of the registers in the cycle before, which the later chip still shows in the first dot.
+        private byte _modeBefore;
+
         // The colours of the four dot values "00"-"11" in the current mode and colour data. Working
         // them out once per character cell instead of once per dot is what keeps the chip fast.
         private readonly uint[] _ink = new uint[4];
@@ -43,6 +46,9 @@ namespace RetroCore.Chips.MOS.Video.VICII
         private ushort _c_next, _c_after;
         private byte _xscroll;
         private byte _column;
+
+        /// <summary>Whether the chip is of the later kind, see <see cref="Vic2Base.IsLaterChip"/>.</summary>
+        internal bool IsLaterChip { get; set; }
 
         /// <summary>Current pixel shifter.</summary>
         public byte shift;
@@ -67,6 +73,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         {
             mode = 0;
             _dot_mode = 0;
+            _modeBefore = 0;
             _dot_pairs = false;
             _inkValid = false;
             _pair_start = false;
@@ -96,9 +103,29 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <param name="picture">Receives the dots at their own index (alpha = foreground membership).</param>
         public void Draw(int first, int end, Span<uint> picture)
         {
+            // Almost always the dots already are in the mode of the registers, and then no dot of the
+            // cycle changes it (FollowMode).
+            if (first == 0 && end == 8 && _dot_mode == mode && _modeBefore == mode)
+            {
+                _dot_pairs = (mode & (VicConstants.CTRL2_MCM >> 4)) != 0;
+                if (_xscroll > 0)
+                {
+                    DrawRun(0, _xscroll, picture);
+                }
+                LoadShifter();
+                DrawRun(_xscroll, 8, picture);
+                return;
+            }
             for (int dot = first; dot < end; dot++)
             {
-                FollowMode(dot);
+                if (IsLaterChip)
+                {
+                    FollowModeLaterChip(dot);
+                }
+                else
+                {
+                    FollowMode(dot);
+                }
                 int value = NextDot(dot);
                 if (!_inkValid)
                 {
@@ -106,6 +133,51 @@ namespace RetroCore.Chips.MOS.Video.VICII
                 }
                 picture[dot] = _ink[value];
             }
+            if (end == 8)
+            {
+                _modeBefore = mode;
+            }
+        }
+
+        // Draws dots between which neither the mode nor the data change: what FollowMode and NextDot do
+        // for each of them, with the questions that have one answer for all asked once.
+        private void DrawRun(int first, int end, Span<uint> picture)
+        {
+            if (!_inkValid)
+            {
+                MixInk();
+            }
+            bool pairData = HasPairData;
+            if (_dot_pairs && pairData)
+            {
+                for (int dot = first; dot < end; dot++)
+                {
+                    if (_pair_start)
+                    {
+                        outp2 = shift;
+                    }
+                    shift <<= 1;
+                    _pair_start = !_pair_start;
+                    picture[dot] = _ink[outp2 >> 6];
+                }
+            }
+            else
+            {
+                byte set = SetDot(pairData);
+                uint on = _ink[set >> 6];
+                uint off = _ink[0];
+                int bits = shift;
+                for (int dot = first; dot < end; dot++)
+                {
+                    picture[dot] = (bits & 0x80) != 0 ? on : off;
+                    bits <<= 1;
+                }
+                // The last dot drawn has just moved out of bit 7.
+                outp2 = (bits & 0x100) != 0 ? set : (byte)0;
+                shift = (byte)bits;
+                _pair_start ^= ((end - first) & 1) != 0;
+            }
+            outp = (byte)(outp2 & 0x80);
         }
 
         /// <summary>Background colours changed: the colours of the dots must be worked out again.</summary>
@@ -129,11 +201,15 @@ namespace RetroCore.Chips.MOS.Video.VICII
         }
 
         // Brings the mode bits of the registers to the dots, each at its own dot of the cycle: any
-        // bit that goes on at dot 4, MCM going off at dot 4 too, ECM and BMM going off at dot 6.
-        // The pairing of dots follows MCM at dot 7. While ECM is on, MCM goes off one dot later in
-        // both places. "vic-ii.txt" does not give these dots; they are read off the reference
-        // pictures of the videomode programs in the C64 test collection, which were matched
-        // against a real 6569.
+        // bit that goes on at dot 4, MCM going off at dot 4 too, ECM going off at dot 6. BMM goes
+        // off at dot 5 when ECM or MCM is on, and at dot 6 when both are off. The pairing of dots
+        // follows MCM at dot 7. While ECM is on, MCM goes off one dot later in both places.
+        //
+        // "vic-ii.txt" does not give these dots. They are read off the reference pictures of the
+        // videomode, modesplit and vicii_timing programs in the C64 test collection, which were
+        // matched against a real 6569. The pictures of videomode-v and -w show BMM going off one
+        // dot later than videomode-y and modesplit do for the very same change of mode; photos of
+        // a 6569R1 and a 6569R5 have it at dot 5 in all four.
         private void FollowMode(int dot)
         {
             const byte Extended = VicConstants.CTRL1_ECM >> 4;
@@ -156,6 +232,10 @@ namespace RetroCore.Chips.MOS.Video.VICII
                     break;
                 case 5:
                     _dot_mode &= (byte)(mode | Matrix);
+                    if ((_dot_mode & (Extended | Multicolour)) != 0)   // BMM alone waits for dot 6
+                    {
+                        _dot_mode &= (byte)(mode | Multicolour | Extended);
+                    }
                     break;
                 case 6:
                     _dot_mode &= (byte)(mode | Multicolour);
@@ -175,22 +255,71 @@ namespace RetroCore.Chips.MOS.Video.VICII
             }
         }
 
+        // The same for the 8565. MCM reaches the colours at dot 4 and the pairing at dot 7, as in the 6569. ECM
+        // and BMM come at the next cycle: at its dot 0 when they go on, at its dot 1 when they go off.
+        //
+        // Measured on captures of a real 8565R2 (videomode and modesplit programs of the C64 test
+        // collection): eight changes to "on" at dot 0.0, give or take 0.1, and thirty to "off" at dot 1.2 on
+        // average. The reference pictures of the collection have about half of the latter at dot 0.
+        private void FollowModeLaterChip(int dot)
+        {
+            const byte Matrix = (VicConstants.CTRL1_ECM | VicConstants.CTRL1_BMM) >> 4;
+            const byte Multicolour = VicConstants.CTRL2_MCM >> 4;
+
+            byte before = _dot_mode;
+            switch (dot)
+            {
+                case 0:
+                    _dot_mode |= (byte)(_modeBefore & Matrix);
+                    break;
+                case 1:
+                    _dot_mode &= (byte)(_modeBefore | Multicolour);
+                    break;
+                case 4:
+                    _dot_mode = (byte)((_dot_mode & Matrix) | (mode & Multicolour));
+                    break;
+                case 7:
+                    bool pairs = (mode & Multicolour) != 0;
+                    if (pairs && !_dot_pairs)
+                    {
+                        _pair_start = false;
+                    }
+                    _dot_pairs = pairs;
+                    break;
+            }
+            if (_dot_mode != before)
+            {
+                _inkValid = false;
+            }
+        }
+
+        private void LoadShifter()
+        {
+            shift = _g_next;
+            if (c_data != _c_next)
+            {
+                c_data = _c_next;
+                _inkValid = false;
+            }
+            _pair_start = true;
+        }
+
+        // Pairs are used in bitmap modes, and in text modes for characters with colour bit 3.
+        private bool HasPairData => (_dot_mode & (VicConstants.CTRL1_BMM >> 4)) != 0 || (c_data & 0x0800) != 0;
+
+        // What a set single dot reads as, in bits 7 and 6: "11", but "10" for pair data while the colours
+        // are already multicolour and the dots are not yet paired.
+        private byte SetDot(bool pairData) => (byte)(!_dot_pairs && pairData ? 0x80 : 0xC0);
+
         // The value of the next dot: 0-3 for a pair, 0 or 3 for a single dot.
         private int NextDot(int dot)
         {
             if (dot == _xscroll)
             {
-                shift = _g_next;
-                if (c_data != _c_next)
-                {
-                    c_data = _c_next;
-                    _inkValid = false;
-                }
-                _pair_start = true;
+                LoadShifter();
             }
 
-            // Pairs are used in bitmap modes, and in text modes for characters with colour bit 3.
-            bool pairData = (_dot_mode & (VicConstants.CTRL1_BMM >> 4)) != 0 || (c_data & 0x0800) != 0;
+            bool pairData = HasPairData;
             if (_dot_pairs && pairData)
             {
                 if (_pair_start)
@@ -198,15 +327,9 @@ namespace RetroCore.Chips.MOS.Video.VICII
                     outp2 = shift;
                 }
             }
-            else if ((shift & 0x80) == 0)
-            {
-                outp2 = 0;
-            }
             else
             {
-                // While the colours are already multicolour but the dots are not yet paired, a set
-                // dot of pair data reads as "10".
-                outp2 = (byte)(!_dot_pairs && pairData ? 0x80 : 0xC0);
+                outp2 = (shift & 0x80) != 0 ? SetDot(pairData) : (byte)0;
             }
             outp = (byte)(outp2 & 0x80);
 
