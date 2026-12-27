@@ -71,20 +71,32 @@ namespace RetroCore.Machines.TDV2215.Tests
             TDV2215Machine machine = NewMachine();
             Assert.That(RunUntilPc(machine, ChecksumComparePc, 5_000_000, out _), Is.True);
 
-            // The firmware parks in the frame-wait loop until RST 7.5 fires; with VSYNC wired it must
-            // leave it again. Run a good second of emulated time and look at where the PC visits.
-            bool sawWaitLoop = false;
-            bool sawSomethingElseAfterWait = false;
-            for (int i = 0; i < 400; i++)
+            // The firmware goes round the frame-wait loop until RST 7.5 fires; with VSYNC wired it must
+            // leave it again. Every instruction is looked at: a wait can be short, and where a coarser
+            // look lands depends on how long the instructions take.
+            int turns = 0;
+            int waitsLeft = 0;
+            bool waiting = false;
+            uint previousPc = machine.Intel8085.Registers.PC;
+            for (int i = 0; i < 800_000; i++)
             {
-                machine.Run(2_000);
+                machine.Run(1);
                 uint pc = machine.Intel8085.Registers.PC;
-                bool inWait = pc >= FrameWaitLoopStart && pc <= FrameWaitLoopEnd;
-                if (inWait) sawWaitLoop = true;
-                else if (sawWaitLoop) sawSomethingElseAfterWait = true;
+                if (pc == FrameWaitLoopStart && previousPc == FrameWaitLoopEnd)
+                {
+                    waiting = true;
+                    turns++;
+                }
+                else if (waiting && pc == FrameWaitLoopEnd + 3)
+                {
+                    waiting = false;
+                    waitsLeft++;
+                }
+                previousPc = pc;
             }
-            Assert.That(sawWaitLoop, Is.True, "the firmware never waited for a frame");
-            Assert.That(sawSomethingElseAfterWait, Is.True, "the firmware stayed in the frame-wait loop: no VSYNC interrupt reached RST 7.5");
+            TestContext.Out.WriteLine(turns + " turns of the frame-wait loop, " + waitsLeft + " waits ended");
+            Assert.That(turns, Is.GreaterThan(0), "the firmware never waited for a frame");
+            Assert.That(waitsLeft, Is.GreaterThan(0), "the firmware stayed in the frame-wait loop: no VSYNC interrupt reached RST 7.5");
         }
 
         private static int CountLitPixels(TDV2215Machine machine)

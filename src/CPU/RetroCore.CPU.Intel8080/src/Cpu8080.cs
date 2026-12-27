@@ -16,6 +16,9 @@ using RetroCore.CPU.Base;
 
 /*
     Reference:
+        Intel, MCS-80/85 Family User's Manual, January 1983 (8085: chapter 2, 8080: chapter 4,
+        instructions and clock states of both: chapter 5)
+
         https://en.wikipedia.org/wiki/Intel_8080
         https://en.wikipedia.org/wiki/Intel_8085
 
@@ -170,6 +173,16 @@ namespace RetroCore.CPU.Intel8080
             _disasm = new Cpu8080Disassembler(this, _regs, systemBus);
         }
 
+        /// <summary>
+        /// Clocks <see cref="ExecuteOne"/> lets pass at a time while the CPU is halted: one halt
+        /// state, because interrupts are sampled in every one of them.
+        /// </summary>
+        /// <remarks>
+        /// Source: Intel, MCS-80/85 Family User's Manual, January 1983: page 2-16 for the 8085, pages
+        /// 4-13 and 4-14 (figure 4-11) for the 8080.
+        /// </remarks>
+        private const int HaltStateClocks = 1;
+
         /// <summary>Hardware-reset the CPU — delegates to base (clears IRQ latch, StopMode, counters) then resets the 8080 register file.</summary>
         public override void Reset()
         {
@@ -194,7 +207,11 @@ namespace RetroCore.CPU.Intel8080
         /// and <c>TraceInstruction(AfterExecution)</c> afterward so the tracer can
         /// diff pre/post register state.</para>
         /// </summary>
-        /// <returns>Cycles consumed by this instruction, or 0 on invalid fetch.</returns>
+        /// <returns>
+        /// Cycles consumed by this instruction (0 on invalid fetch), plus those of the interrupt
+        /// entry when an interrupt was taken just before it. While the CPU is halted after HLT no
+        /// instruction is run or counted and it returns the one cycle of a halt state.
+        /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int ExecuteOne()
         {
@@ -205,17 +222,32 @@ namespace RetroCore.CPU.Intel8080
             // breakpoint enforcement — machines don't need to know about
             // BPs, they just call ExecuteOne and trust the CPU to halt
             // itself if a BP fires. Returns 0 cycles when halted (no
-            // instruction executed).
-            if (CheckBreakpointAndHaltIfHit()) return 0;
+            // instruction executed). Not after HLT: PC then stands on the next
+            // instruction, which runs only when an interrupt handler returns to it.
+            if ((_regs.State.stopMode & StopMode.WAIT) == 0 && CheckBreakpointAndHaltIfHit()) return 0;
 
             // Service any pending interrupt between instruction boundaries —
             // matches the silicon's interrupt-sampling window. Cheap when no
             // interrupt is pending (single int compare + early return inside
             // CheckForInterrupt); full dispatch only fires when the latch has
             // a bit set.
+            int interruptClocks = 0;
             if (_regs.InterruptPending != 0)
             {
-                CheckForInterrupt();
+                interruptClocks = CheckForInterrupt();
+                // Counted before the handler's first instruction is traced, so the trace shows that
+                // instruction starting after the entry.
+                AccountCycles(interruptClocks);
+
+                // The interrupt moved PC, and the check above was for the interrupted instruction.
+                if (interruptClocks != 0 && CheckBreakpointAndHaltIfHit()) return interruptClocks;
+            }
+
+            // Halted, and no interrupt ended it: time goes on and no instruction is run.
+            if ((_regs.State.stopMode & StopMode.WAIT) != 0)
+            {
+                AccountCycles(HaltStateClocks);
+                return interruptClocks + HaltStateClocks;
             }
 
             uint currentPc = _regs.PC;
@@ -225,7 +257,7 @@ namespace RetroCore.CPU.Intel8080
             Intel8080FetchedInstruction? fetched = FetchInstruction(currentPc);
             if (fetched == null || fetched.instruction == null)
             {
-                return 0;
+                return interruptClocks;
             }
 
             _regs.fetchedInstructionRef = fetched;
@@ -271,7 +303,7 @@ namespace RetroCore.CPU.Intel8080
             int actualCycles = _regs.Cycles;
             AccountInstruction(actualCycles);
             _regs.TotalInstructionsExecuted = TotalInstructionsExecuted;
-            return actualCycles;
+            return interruptClocks + actualCycles;
         }
     }
 }

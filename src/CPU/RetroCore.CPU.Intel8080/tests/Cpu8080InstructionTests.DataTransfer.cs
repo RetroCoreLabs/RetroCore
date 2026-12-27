@@ -14,7 +14,7 @@ namespace RetroCore.CPU.Intel8080.Tests
     /// group: MOV, MVI, LXI, LDA, STA, LHLD, SHLD, LDAX, STAX, XCHG, PCHL, SPHL.
     /// Each test sets up initial state, executes one instruction, and asserts
     /// register state + memory diff + exact cycle count against the 8080 cycle
-    /// table (https://pastraiser.com/cpu/i8080/i8080_opcodes.html). MOV / MVI
+    /// table (Intel, MCS-80/85 Family User's Manual, page 5-19). MOV / MVI
     /// are parameterized with <c>[TestCase]</c> to cover all 8 register
     /// variants from a single method body.
     /// </summary>
@@ -267,7 +267,7 @@ namespace RetroCore.CPU.Intel8080.Tests
             int cycles = LoadAndExecute(0xEB);
             Assert.That(HL, Is.EqualTo((ushort)0x2222));
             Assert.That(DE, Is.EqualTo((ushort)0x1111));
-            Assert.That(cycles, Is.EqualTo(5));
+            Assert.That(cycles, Is.EqualTo(4), "Intel, MCS-80/85 Family User's Manual, page 5-19");
         }
 
         [Test]
