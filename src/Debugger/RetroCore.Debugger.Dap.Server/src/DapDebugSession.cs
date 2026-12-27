@@ -1052,13 +1052,14 @@ namespace RetroCore.Debugger.Dap.Server
         /// </summary>
         /// <remarks>
         /// <para>The CPU's attached <c>ICallStackTracker</c> is the source of
-        /// truth — when that tracker is a rich
-        /// <c>RetroCore.Debugger.Symbols.CallStackTracker</c>
-        /// it has return-PC info and the call succeeds. The minimal
-        /// <see cref="CallStack.DapCallStackTracker"/> returns <c>null</c>
-        /// from <see cref="ICallStackTracker.GetStepOutTarget"/> and the
-        /// session emits a synthetic <c>stopped</c> event immediately —
-        /// the IDE sees the step "complete" rather than hanging.</para>
+        /// truth. Since 2026-12-28 the session's own
+        /// <see cref="CallStack.DapCallStackTracker"/> keeps the return address the
+        /// CPU reports with each call, as the rich
+        /// <c>RetroCore.Debugger.Symbols.CallStackTracker</c> does, so the call
+        /// succeeds whenever a call is tracked. With no call tracked (the CPU
+        /// reports none, or the program is in no subroutine) the session emits a
+        /// synthetic <c>stopped</c> event immediately: the IDE sees the step
+        /// "complete" rather than hanging.</para>
         /// <para>The one-shot BP is wired through the same
         /// <c>SetInstructionBreakpoints</c> machinery that the IDE uses for
         /// explicit BPs; the difference is that we tag the entry as

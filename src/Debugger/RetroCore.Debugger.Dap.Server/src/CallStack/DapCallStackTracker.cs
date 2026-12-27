@@ -41,6 +41,12 @@ namespace RetroCore.Debugger.Dap.Server.CallStack
         /// </summary>
         private readonly List<long> _slots = new List<long>(32);
 
+        /// <summary>
+        /// The return address of each frame in <see cref="_frames"/>, same index: where the
+        /// CPU said the subroutine comes back to. "Step out" stops there.
+        /// </summary>
+        private readonly List<uint> _returns = new List<uint>(32);
+
         /// <inheritdoc/>
         public int Depth => _frames.Count;
 
@@ -49,6 +55,7 @@ namespace RetroCore.Debugger.Dap.Server.CallStack
         {
             _frames.Add(callerPc);
             _slots.Add(NoSlot);
+            _returns.Add(returnPc);
         }
 
         /// <inheritdoc/>
@@ -59,6 +66,7 @@ namespace RetroCore.Debugger.Dap.Server.CallStack
             DropFramesBelow((long)returnSlot + 1);
             _frames.Add(callerPc);
             _slots.Add(returnSlot);
+            _returns.Add(returnPc);
         }
 
         /// <inheritdoc/>
@@ -68,6 +76,7 @@ namespace RetroCore.Debugger.Dap.Server.CallStack
             {
                 _frames.RemoveAt(_frames.Count - 1);
                 _slots.RemoveAt(_slots.Count - 1);
+                _returns.RemoveAt(_returns.Count - 1);
             }
         }
 
@@ -91,6 +100,7 @@ namespace RetroCore.Debugger.Dap.Server.CallStack
         {
             _frames.Clear();
             _slots.Clear();
+            _returns.Clear();
         }
 
         /// <inheritdoc/>
@@ -98,16 +108,14 @@ namespace RetroCore.Debugger.Dap.Server.CallStack
 
         /// <inheritdoc/>
         /// <remarks>
-        /// The minimal DAP tracker stores only caller-PCs (one per push) for
-        /// stack-trace rendering — it does NOT capture return PCs, so
-        /// stepOut cannot be resolved here. Real stepOut support requires
-        /// the rich <c>RetroCore.Debugger.Symbols.CallStackTracker</c>
-        /// to be wired as <c>cpu.CallStack</c>; <see cref="DapDebugSession"/>
-        /// consults <c>cpu.CallStack</c> directly when handling the
-        /// <c>stepOut</c> command, so this null is the documented
-        /// "stepOut unavailable" signal.
+        /// The return address of the deepest frame, as the CPU reported it with the call; null
+        /// when no call is tracked. (Until 2026-12-28 this tracker kept caller addresses only and
+        /// always answered null, so "step out" had a target only when a test had put the
+        /// <c>RetroCore.Debugger.Symbols.CallStackTracker</c> on the CPU.) The address is the
+        /// one recorded at the call: a subroutine that changes its return address on the way
+        /// comes back somewhere else, and the stop is then not reached.
         /// </remarks>
-        public uint? GetStepOutTarget() => null;
+        public uint? GetStepOutTarget() => _returns.Count == 0 ? null : _returns[_returns.Count - 1];
 
         /// <summary>
         /// Drop frames from the top of the stack while their return address lies below
@@ -140,6 +148,7 @@ namespace RetroCore.Debugger.Dap.Server.CallStack
             {
                 _frames.RemoveRange(top + 1, remove);
                 _slots.RemoveRange(top + 1, remove);
+                _returns.RemoveRange(top + 1, remove);
             }
         }
     }
