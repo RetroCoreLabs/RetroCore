@@ -58,13 +58,13 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// Gets control port 1 (CIA #1 port B, $DC01). By default it takes pad 2 and the arrow
         /// keys, because most games read control port 2.
         /// </summary>
-        public static ControllerPortInfo Port1 { get; } = Describe(Port1Id, "Control port 1", padIndex: 1);
+        public static ControllerPortInfo Port1 { get; } = ControllerPortInfo.SwitchPort(Port1Id, "Control port 1", fireButtons: 1, padIndex: 1);
 
         /// <summary>
         /// Gets control port 2 (CIA #1 port A, $DC00). By default it takes pad 1 and the numeric
         /// keypad, because most games read this port.
         /// </summary>
-        public static ControllerPortInfo Port2 { get; } = Describe(Port2Id, "Control port 2", padIndex: 0);
+        public static ControllerPortInfo Port2 { get; } = ControllerPortInfo.SwitchPort(Port2Id, "Control port 2", fireButtons: 1, padIndex: 0);
 
         // ── Public methods ──
 
@@ -99,17 +99,6 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         {
             cia1.SetPortAInputMask(LineMask(port2));
             cia1.SetPortBInputMask(LineMask(port1));
-        }
-
-        // ── Private methods ──
-
-        // One control port: on/off switches, one fire button, with the pad and key set of a
-        // given place in the default order.
-        private static ControllerPortInfo Describe(string id, string name, int padIndex)
-        {
-            ControllerPortInfo plain = new ControllerPortInfo(id, name, ControllerPortKind.Switches, fireButtons: 1);
-            ControllerPortSettings defaults = ControllerPortSettings.DefaultFor(plain, padIndex);
-            return new ControllerPortInfo(id, name, ControllerPortKind.Switches, fireButtons: 1, defaults: defaults);
         }
     }
 }
