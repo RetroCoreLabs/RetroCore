@@ -161,6 +161,7 @@ namespace RetroCore.Buses.ATA
         public void Reset()
         {
             _driveHead = 0;
+            _deviceControl = 0;
             _devices[0]?.Reset();
             _devices[1]?.Reset();
             UpdateInterrupt();
@@ -302,6 +303,10 @@ namespace RetroCore.Buses.ATA
                 _devices[1]?.SoftReset();
                 UpdateInterrupt();
             }
+            else
+            {
+                UpdateInterrupt();   // nIEN may have changed
+            }
         }
 
         /// <summary>
@@ -379,7 +384,10 @@ namespace RetroCore.Buses.ATA
 
         private void UpdateInterrupt()
         {
-            bool irq = SelectedDevice?.InterruptPending ?? false;
+            // ATA-3 (X3T13 2008D Revision 7b), 5.2.7: with nIEN set the device lets go of INTRQ. The
+            // request itself stays pending in the device and shows again when nIEN is cleared.
+            bool enabled = (_deviceControl & (byte)AtaDeviceControlBits.InterruptDisable) == 0;
+            bool irq = enabled && (SelectedDevice?.InterruptPending ?? false);
             if (irq != _interrupt)
             {
                 _interrupt = irq;
