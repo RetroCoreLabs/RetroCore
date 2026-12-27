@@ -1431,7 +1431,7 @@ namespace RetroCore.Buses.NDBus
         private readonly byte _thumbwheel;
 
         // CPU references
-        private NDSharedMemory _sharedMemory;
+        private NDSharedMemory? _sharedMemory;
         private IND500Cpu _nd500Cpu;
         // A microword CpuND5000UC does NOT implement the transport IND500Cpu, so it is never
         // stored in _nd500Cpu; this flag records "a microword CPU station is attached" so the
@@ -2164,7 +2164,8 @@ namespace RetroCore.Buses.NDBus
             _receiveFifo = new Queue<ushort>();
 
             // Initialize shared memory
-            _sharedMemory = new NDSharedMemory();
+            // (2 x 128 MB, and nothing reads it from this card: it is made the first time the
+            // SharedMemory property is read, not for every card. The 5MPM below is the card's real one.)
 
             // The MPM-5 (5MPM) is HARDWARE on the octobus/MPM card (PCB 3109 = octobus +
             // MPM), present whenever the card is - independent of whether an ND-5000 CPU
@@ -3427,7 +3428,7 @@ namespace RetroCore.Buses.NDBus
         /// <summary>
         /// Get shared memory interface for 5MPM access
         /// </summary>
-        public NDSharedMemory SharedMemory => _sharedMemory;
+        public NDSharedMemory SharedMemory => _sharedMemory ??= new NDSharedMemory();
 
         /// <summary>
         /// Initialize device RAM for shared memory region

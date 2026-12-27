@@ -1,9 +1,9 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors, 3 787 warnings; 40 copied files hand-edited); two test projects run: 471 passed / 8 failed / 10 skipped, and 642 passed / 0 failed / 4 skipped (the second only with the test memory limit raised); 38 copied test files are not in the build yet
+STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors, 3 787 warnings; 41 copied files hand-edited); two test projects run: 471 passed / 8 failed / 10 skipped, and 644 passed / 0 failed / 4 skipped; 38 copied test files are not in the build yet
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** Question 19 (the tests' set-up line and the stop state read from the registers) holds back 12 ND-100 instruction test files, 7 Octobus card test files and 4 red tests; it is first in the questions file. Nearly all work left waits for an answer: questions 19, 38, 39 and 40 for the tests, 33 for the console. Without an answer only the ND-500 machine's run method is left to test, and the ND-500 is later work by the order of the job. Fetch from GitHub again before the next change to a shared file.
+**Next:** Ronny answered questions 19, 38, 39 and 40 (decisions 21 to 24 in section 9). Open now, in this order: the copied tests are refitted to this repository's APIs (decision 21: 12 ND-100 instruction test files, 7 Octobus card test files, 4 red tests, then the other files out of the build); the small test data files are copied by the move tool (decision 22); the device manager test file gets its rule (decision 24). Fetch from GitHub again before the next change to a shared file.
 its own small machine (the card itself compiles now, untested; 24 errors left in the stand-alone test machine of the card, question 35), then the rest of the ND-500 files to compile only (24 errors, all in the stand-alone ND-500 machine class and its shell). Then the first test project. Edits 020 to 045 are in;
 the ND-100 machine's change of CPU type and memory size waits for question 29. Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
 the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
@@ -383,6 +383,7 @@ compiler's count.
 | 057 | `Machines/NorskData/RetroCore.Machines.ND100/tests/Rebuilt/Nd100OperatorConsoleTests.cs` (new file, not copied) | Tests for the operator console as a console port: with nothing attached the port says so; a plain character goes out as one byte and a national letter as its UTF-8 bytes; typed bytes wait until the machine asks and then arrive in order; the machine hands out one port and its two old text calls go through it. 5 passed. Shown to fail: with two lines broken on purpose two of the five go red. Not tested: the parity bit and the national character set, which are in the copied machine code. |
 | 058 | `Machines/NorskData/RetroCore.Machines.ND100/tests/Rebuilt/ND100MachineLevelBreakpointTests.cs` (new file, not copied) | Tests for a break point on a change of program level, end to end (level 5 raised through the pending and enable registers): without a break point the level changes and the run goes on; a break point on the level entered or on the level left pauses the CPU and the run method stops as paused; one on another level does not; after clearing nothing stops. 5 passed. Shown to fail: with the machine's answer forced to "no" two of the five go red. |
 | 059 | `Machines/NorskData/RetroCore.Machines.ND100/tests/Rebuilt/ND100MachineDebugMemoryPagingTests.cs` (new file, not copied) | Tests for the debugger's memory calls with paging on (16 page tables, extended mode; one virtual page mapped to three physical pages by three page tables): the prefix picks the page table; the level picks whose paging control register is used and the CPU stays on its level; a page with no entry is reported as unreadable and a write to it is refused; a write by virtual address lands in the physical page of that space; reading and writing leave no mark in the page table entry. 5 passed. Shown to fail: with the data side made to use the wrong table two of the five go red. |
+| 060 | `Buses/RetroCore.Buses.NDBus/src/NDBusOctobus.cs` (put on the hand-edit list for this; decision 23) and new test file `Buses/RetroCore.Buses.NDBus/tests/Rebuilt/OctobusCardMemoryTests.cs` | The card's 2 x 128 MB shared memory object is made the first time its property is read, not in the constructor. Three lines changed, the comment kept and a note added; the property and its type are as before. 2 new tests: a new card takes its own 8 MB and less than 32 MB (measured before the edit: 278 941 456 bytes, so that test was red); the property still gives the full-size object, the same one each time. |
 | 018 | the cards' interrupt lines into the CPU without the old per-tick loop | `NDBusDeviceBase.cs`; new `NDBusInterruptLines.cs`, `CpuND100.InterruptLines.cs` | 474 |
 | 016 | symbol names from the symbol provider (3 log lines); the old symbol type list as its own file; two do-nothing break point checks out of the old I/O port object | `Instructions.SequencingInstructions.cs`, `Instructions.RegisterOperations.cs`, `OldFramework/CPU/IOPorts.cs`, new `OldFramework/CPU/SymbolType.cs` | 474 |
 
@@ -614,7 +615,7 @@ Order: 1, 2, 3, 4. Each shared addition gets tests in the shared package and is 
 | CPU members: one-clock step, trace file range, trace header, disassemble, bus name | 9 | 4 files | each to read against plan 7.7 |
 | the ND-500 assembler namespace, the JSON package, a type named by its full old name | 8 | 3 files | name rules or references |
 
-**Second test project** `Buses/RetroCore.Buses.NDBus/tests/RetroCore.Buses.NDBus.Tests.csproj` (the old card test project, 64 files, old 703 / 0 / 4). First compiler list: 98 errors in 13 files. Four rule-table changes, applied by the move tool (no hand edit): the card tests and their helper folders get ONE namespace root (the old card project and the old general project's ND100 folder used the same old namespace, and the first rule table split the card tests over two roots, so the helper types were not found; a per-folder name rule is new in the tool); two types written with their full old name; one unused import line of a JSON package emptied; and the two Telnet files of the first project get their namespace. Copy check after it: 1 472 files, 0 errors. Left: 82 errors in 8 files, named in the project file as not in the build: 7 Octobus files (the old memory class and bus wrapper in their set-up, the stop state read from the registers, 3 of them also the ND-500 assembler - question 19) and `Dap/TestDapMemoryReference.cs` (tests the old debugger's own address parser, which was not copied). 56 files compile (0 errors, 70 warnings). **Run: 642 passed, 0 failed, 4 skipped (646)** - but only with the test memory limit raised for that one run. With this repository's limit of 4 096 MB the run is stopped at 354 passed: the ten tests of `OctobusCsLoadTests` use about 1.4 GB in a burst, and the test process reached 4 760 MB (7 089 MB when the Octobus folder runs alone). Measured in the old repository too: the same class there peaks at 1 371 MB (sampled every 100 ms), so the burst came with the old code and the old test project had no limit. Where the memory goes, measured with a test that counts bytes per step: making one Octobus card object takes 279 MB (its constructor makes a 2 x 128 MB shared memory object, `NDBusOctobus.cs` line 2167, that nothing in the copied source reads); the command itself takes 24 KB. Without the Octobus folder under the normal limit: 408 passed, 0 failed, 2 skipped. Question 39.
+**Second test project** `Buses/RetroCore.Buses.NDBus/tests/RetroCore.Buses.NDBus.Tests.csproj` (the old card test project, 64 files, old 703 / 0 / 4). First compiler list: 98 errors in 13 files. Four rule-table changes, applied by the move tool (no hand edit): the card tests and their helper folders get ONE namespace root (the old card project and the old general project's ND100 folder used the same old namespace, and the first rule table split the card tests over two roots, so the helper types were not found; a per-folder name rule is new in the tool); two types written with their full old name; one unused import line of a JSON package emptied; and the two Telnet files of the first project get their namespace. Copy check after it: 1 472 files, 0 errors. Left: 82 errors in 8 files, named in the project file as not in the build: 7 Octobus files (the old memory class and bus wrapper in their set-up, the stop state read from the registers, 3 of them also the ND-500 assembler - question 19) and `Dap/TestDapMemoryReference.cs` (tests the old debugger's own address parser, which was not copied). 56 files compile (0 errors, 70 warnings). **Run: 644 passed, 0 failed, 4 skipped (648)** under the normal memory limit, after hand edit 060 (before it every Octobus card object took 279 MB and the run was stopped by the 4 096 MB limit).
 
 ### 7.7 The joins of the ND-100 CPU class, member by member (read 2026-12-27, nothing edited)
 
@@ -856,6 +857,30 @@ before the rest, if they build without the 27 files that do. Not tried.
     and vector handed over in advance) is replaced by it.
 20. **The stand-alone ND-500 machine class and its shell are fitted now, to compile** on this
     repository's machine base; their tests are not fitted yet.
+
+21. **The copied tests are refitted to this repository's APIs** (Ronny, 2026-12-27, question 19,
+    in his own words: "tests are of courser refactred to fit the new apis. dont be stupid!! be
+    an architect!! anlayse , fixe"). This replaces the night rule "never edit a test to make it
+    pass" for set-up and API use: where a test builds or reaches something through an old API,
+    the test is changed to the API that is here. What a test checks is not changed; a check that
+    fails after that is a fault to find, or a row in `src/BUGS.md`.
+
+22. **Small test data is copied, images come from the media repository** (question 38, choice
+    1): the move tool copies the console line table, the captured network frames and the 29
+    vector files into the test folders; the floppy image and the ND-5000 microcode file come
+    from `retrocore-media`. The measuring file (BenchmarkDotNet) stays out of the build.
+
+23. **The Octobus card's 256 MB object** (question 39; Ronny: "analyse, do the right thing").
+    Read in the old repository's history: the object came with the card's first version
+    (commit `1dd5ce7c7`, 2026-01-30), taken over from the ND-500 interface card, which hands
+    its own to a simulated ND-500. On the Octobus card nothing reads it, in the old repository
+    or here; the card's real shared memory is its 8 MB MPM-5. Done (hand edit 060): the object
+    and its property stay and it is made on first use. Nothing was removed.
+
+24. **Three test files** (question 40, as proposed): the device manager test file gets a tool
+    rule for the list of card names; the autostart test file stays out of the build (it needs
+    a package from RetroIO's local feed) and is named in `src/BUGS.md`; the console window
+    test file waits for the answer about the operator console (question 33).
 
 ---
 

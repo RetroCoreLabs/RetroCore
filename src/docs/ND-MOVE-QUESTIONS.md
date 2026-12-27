@@ -38,7 +38,7 @@ Old numbers measured 2026-12-27, Debug build, .NET 10, in the old repository.
 
 | Test set | Old: passed / failed / skipped (total) | Here |
 |---|---|---|
-| Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **642 / 0 / 4 (646)** from the 56 files that compile, measured with the test memory limit raised for that run. Under the normal limit the run is stopped at 354 passed (question 39). 8 files are not in the build (7 wait for question 19) |
+| Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **644 / 0 / 4 (648)** from the 56 files that compile, 2 of them new tests, under the normal memory limit (the Octobus card's 256 MB object is now made on first use, plan decision 23). 8 files are not in the build (7 are being refitted, plan decision 21) |
 | ND-100 CPU and boot tests (old: `Emulated.Tests/ND100`) | 569 / 0 / 10 (579) | **136 passed, 8 failed** from the files that compiled after hand edit 052. Since then three more files compile (sync modem card tests 58 passed, Ethernet firmware tests 3 passed); the whole first test project is now 471 passed / 8 failed / 10 skipped, 31 of them new tests for rebuilt parts. 24 of the 61 files are not in the build yet: 12 instruction test files wait only for question 19, the others are listed in plan 7.12 |
 | Card tests (old: `Emulated.Tests/NDBusDevices`) | 197 / 0 / 0 (197) | **197 / 0 / 0 - the same** (after hand edit 052; 194 / 3 before it) |
 | Ethernet card ROM test (old: `Emulated.Tests/Ethernet`) | 42 / 0 / 0 (42) for the whole old folder; the one Norsk Data file of it, `LancePROMInitTests.cs`, alone: 4 / 0 / 0 | **4 / 0 / 0 - the same** |
@@ -79,7 +79,7 @@ The Norsk Data package compiles: 0 errors (643 at first), 3 787 warnings, after 
 - **Four tests in `ZZRtcPoll`** (`RtcSetting_IsListed_AndSwitchesTheLiveClockDevice`, `RtcSetting_DefaultIsWallClock_OutsideTheTestEnvironment`, `RtcSetting_SurvivesACpuConfigRebuild`, `UsersExactSequence_ND_then_cpuconfig_then_bootPoll`): the test takes the ND-100's memory object and uses it as a bus. Under decision 12 it is no longer a bus. Same matter as question 19.
 - **`ConsoleLineClassifierTests.TheShippedTable_LoadsAndStillCarriesTheEveryRunDefects`**, **`Nd100EthernetIIRuntPaddingTests.EveryCapturedHostFrameReachesTheLanceIntactAndPaddedOnlyWhenShort`** and **two tests in `OctobusMicrocodeMachineBringupTests`** (`MsgStart_LoadsContext_AndRunsAMacroProgram_OnTheMicrowordCpu`, `Resiwr_Copy_RunsOnTheMicrowordCpu_ThroughTheMachineSharedMpm`): each reads a data file that the old test project copied beside its tests. The move tool copies code files only. Question 38.
 - **30 of the 101 copied test files of this project are not in the build.** Each is named in the project file; what each misses is in plan 7.12. 12 of them are the ND-100 instruction tests and wait only for question 19.
-- **The card test project is stopped by the test memory limit** when run whole (4 760 MB used, limit 4 096 MB) while `OctobusCsLoadTests.Vparp_EchoesTheWordAtTheLparpPointer` runs. No test fails: with the limit raised it gives 642 passed, 0 failed, 4 skipped. Cause measured: every Octobus card object takes 279 MB, because its constructor makes a 2 x 128 MB shared memory object that nothing in the copied source reads. The old repository has the same line (the same test class there peaks at 1 371 MB). Question 39. 8 of this project's 64 files are not in the build (plan 7.12).
+- 8 of this project's 64 files are not in the build (plan 7.12).
 - **No test yet for the ND-100 CPU's instructions** (the plan's first test set) for that reason. The card tests were run ahead of the plan's order, as a measurement.
 
 Found and fixed at the cause this round: three Ethernet card tests failed because the card's own 68000 ran about ten times slower than in the old code (plan 7.8, hand edit 052; question 37 for what is still open about it).
@@ -311,6 +311,8 @@ folder), and the old repository's file `Nuget/MOVED-TO-RETROCORE.json`.
 (Recommended). 2. Leave both.
 
 ### Question 19 - the ND tests build the old memory class themselves
+
+**ANSWERED 2026-12-27**, in Ronny's words: "tests are of courser refactred to fit the new apis. dont be stupid!! be an architect!! anlayse , fixe". Plan section 9, decision 21. In work.
 
 **What it is about.** Under decision 12 the ND-100's memory is no longer its own bus class. But
 the copied tests make that class in their set-up, in two lines:
@@ -882,6 +884,8 @@ fields are ignored without a word, as before the move.
 
 ### Question 38 - data files and one package that the copied tests need
 
+**ANSWERED 2026-12-27: choice 1.** Plan section 9, decision 22. In work.
+
 **What it is about.** The old test project copied data files beside its tests. The move tool copies code files only, so four tests fail on a missing file, and one test file is not in the build because it needs a measuring package (BenchmarkDotNet) that this repository does not use.
 
 | File (old repository, under `Emulated.Tests`) | Size | Used by |
@@ -898,22 +902,11 @@ fields are ignored without a word, as before the move.
 2. Everything from the media repository. Cost: five red tests until that is wired; small text tables live far from the tests that check them.
 3. Everything copied into the test folder. Cost: a floppy image and a microcode image in this repository, against the earlier decision.
 
-### Question 39 - every Octobus card object takes 279 MB of memory, and the test memory limit here stops the card test run
-
-**What it is about.** This repository stops a test process that uses more than 4 096 MB. The old repository had no such limit. The card test project run whole reaches 4.7 to 7 GB and is stopped at 354 passed. Nothing fails: with the limit raised it gives 642 passed, 0 failed, 4 skipped.
-
-**The cause, measured (2026-12-27).** A test that counts the bytes taken by each step shows: making one Octobus card object takes 278 941 456 bytes (279 MB); the 8 MB shared memory of the test takes 8 MB; the command the tests send (VPARP) takes 24 KB. So it is not the command. Read in the code: the card's constructor makes a "shared memory" object of 2 x 128 MB (`_sharedMemory = new NDSharedMemory()`), and nothing in the copied Norsk Data source reads it back from the card (the card only hands it out through one property, `SharedMemory`; a search of the CPU, bus and machine folders finds no reader). The class itself carries a note from July 2026 about exactly this cost in tests, and has a second constructor with a size. The old repository has the same line, and the same test class there peaks at 1 371 MB.
-
-**Where.** `E:\Dev\RCL\RetroCore\src\Buses\RetroCore.Buses.NDBus\src\NDBusOctobus.cs`, line 2167 (the 256 MB object) and line 3430 (the property that hands it out); `E:\Dev\RCL\RetroCore\src\Buses\RetroCore.Buses.NDBus\src\SharedMemory\NDSharedMemory.cs`, lines 60 to 96.
-
-**Choices.**
-
-1. **The card makes the 256 MB object only when somebody asks for it through the property (Claude's recommendation).** Cost: a hand edit of a few lines in a copied file; it is a small improvement, which the move's rules do not allow without Ronny's yes. Nothing else changes: whoever asks still gets the full size.
-2. Take the object and its property out of the card, since nothing reads it. Cost: a removal; only if Ronny says so, and a reader outside the folders searched would stop compiling.
-3. Raise the memory limit for this one test project. Cost: 279 MB per card object stays, in tests and in every running ND-100 with an Octobus card.
-4. Leave it red in `src/BUGS.md` until after the move.
+### Question 39 - ANSWERED 2026-12-27 ("analyse, do the right thing"): done, plan section 9, decision 23
 
 ### Question 40 - three copied test files that need a small choice each
+
+**ANSWERED 2026-12-27: all three as proposed.** Plan section 9, decision 24. In work.
 
 Found by putting each file into the build and reading the compiler's messages (2026-12-27). None is changed.
 
