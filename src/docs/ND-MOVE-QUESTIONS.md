@@ -846,8 +846,8 @@ Claude has not removed the files; they stay as copied until Ronny answers.
 address. In the old repository such a break point could also carry a condition ("stop only if ...")
 and a hit count ("stop the fifth time"). The shared debugger of this repository takes both fields
 in the request for a break point on memory, and does nothing with them: it stops on every access.
-This is so for every machine, not only the ND-100. For break points on a register the shared
-debugger does read them.
+This is so for every machine, not only the ND-100. For break points on an instruction
+address the shared debugger does pass both on (read in the code, lines 955 and 1275; not run).
 
 **Where.** `E:\Dev\RCL\RetroCore\src\Debugger\RetroCore.Debugger.Dap.Server\src\DapDebugSession.cs`,
 the method that sets break points on memory (`HandleSetDataBreakpoints`). The old code:
