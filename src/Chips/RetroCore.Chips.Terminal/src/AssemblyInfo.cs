@@ -8,3 +8,4 @@
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("RetroCore.Chips.Terminal.Tests")]
+[assembly: InternalsVisibleTo("RetroCore.Machines.ND100")]
