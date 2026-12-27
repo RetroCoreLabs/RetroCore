@@ -510,6 +510,9 @@ namespace RetroCore.CPU.Intel8080
         /// <summary>Opcode read off the data bus after an INTR acknowledgement (non-vectored INTR only). Forwards to <see cref="CpuState8080.INTR_Opcode"/>.</summary>
         public byte INTR_Opcode { get => State.INTR_Opcode; set => State.INTR_Opcode = value; }
 
+        /// <summary>The bytes after that opcode, for an instruction that has more than one. Forwards to <see cref="CpuState8080.INTR_Operand"/>.</summary>
+        public ushort INTR_Operand { get => State.INTR_Operand; set => State.INTR_Operand = value; }
+
         #endregion Interrupt
 
         #region Register helper functions

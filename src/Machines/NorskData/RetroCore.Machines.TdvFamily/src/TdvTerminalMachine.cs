@@ -743,7 +743,9 @@ namespace RetroCore.Machines.TdvFamily
 
         /// <summary>
         /// Runs up to <paramref name="maxInstructions"/> instructions, advancing every scheduled chip
-        /// by the cycles each instruction took and throttling to <see cref="CurrentCpuHz"/>.
+        /// by the cycles each instruction took and throttling to <see cref="CurrentCpuHz"/>. While the
+        /// 8085 is halted after HLT each step is one cycle in which only the chips go on, until an
+        /// interrupt starts it again.
         /// </summary>
         /// <param name="maxInstructions">
         /// Upper bound on retired instructions this call.
