@@ -20,14 +20,14 @@ namespace RetroCore.Buses.NDBus.EthernetII.Machine
     /// This machine is a test-machine to be able to test the Ethernet II interface for the ND-100 series of machines
     /// Its actually a 68000 process, memory and some IO.
     /// </summary>
-    [MachineDescription(
+    [Machine(
         FolderName = "NDEthernet",
         WindowTitle = "ND ETH II Emulator",
         ScreenWidth = 400,
         ScreenHeight = 400,
         XFactor = 2,
         YFactor = 2)]
-    [MachineMediaDirectory(MachineMediaType.Programs, "Programs", "Binary programs and firmware")]
+    [MediaDirectory(MachineMediaType.Programs, "Programs", "Binary programs and firmware")]
     public class NDEthernetMachine : MachineBase
     {
         public NDEthernetMemory mem = null;

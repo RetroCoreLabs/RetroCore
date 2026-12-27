@@ -24,13 +24,13 @@ namespace RetroCore.Machines.ND500
     /// <summary>
     /// Norsk Data ND-500 Machine
     /// </summary>
-    [MachineDescription(
+    [Machine(
         FolderName = "ND500",
         WindowTitle = "ND-500 Emulator",
         ScreenWidth = 640,
         ScreenHeight = 480)]
-    [MachineMediaDirectory(MachineMediaType.Programs, "Programs", "Program files (.dom, .seg, .bin)")]
-    [MachineMediaDirectory(MachineMediaType.SaveStates, "SaveStates", "Save state files")]
+    [MediaDirectory(MachineMediaType.Programs, "Programs", "Program files (.dom, .seg, .bin)")]
+    [MediaDirectory(MachineMediaType.SaveStates, "SaveStates", "Save state files")]
     public class ND500Machine : MachineWithConfig
     {
         CpuND500 cpu500;

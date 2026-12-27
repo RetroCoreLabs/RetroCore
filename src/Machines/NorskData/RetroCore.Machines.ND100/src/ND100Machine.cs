@@ -37,13 +37,15 @@ using static RetroCore.CPU.ND100.CpuND100;
 
 namespace RetroCore.Machines.ND100
 {
-    [MachineDescription(
+    [Machine(
         FolderName = "ND100",
         WindowTitle = "ND-100 Emulator",
         ScreenWidth = 640,
-        ScreenHeight = 480)]
-    [MachineMediaDirectory(MachineMediaType.Programs, "Programs", "Program files (.bpun, .prog, .bin)")]
-    [MachineMediaDirectory(MachineMediaType.SaveStates, "SaveStates", "Save state files")]
+        ScreenHeight = 480,
+        XFactor = 2,
+        YFactor = 2)]
+    [MediaDirectory(MachineMediaType.Programs, "Programs", "Program files (.bpun, .prog, .bin)")]
+    [MediaDirectory(MachineMediaType.SaveStates, "SaveStates", "Save state files")]
     public partial class ND100Machine : MachineBase
     {
         CpuND100 NDcpu;
@@ -248,8 +250,7 @@ namespace RetroCore.Machines.ND100
             WindowTitle = "Norsk Data - " + cpuType.ToString();
             //base.ScreenWidth = 256;
             //base.ScreenHeight = 256;
-            base.xFactor = 2;
-            base.yFactor = 2;
+            // (The scale of 2 by 2 that was set here on the old base class is in the [Machine] lines above.)
 
 
             // Initialize pending config from current defaults
@@ -1249,7 +1250,10 @@ private void ClockIODevice(int i, in SchedulerTick tick)
             //byte[] buffer = File.ReadAllBytes(bpunfile);
 
             // NEW: Use service API for BPUN file loading
-            byte[] buffer = Media.ReadFile(MachineMediaType.Programs, bpunfile);
+            // The old media service looked the name up in the machine's program folder and gave
+            // null when the file was not there. The folder is asked from this repository's paths.
+            string bpunPath = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.GetDeclaredMediaPath(GetType(), MachineMediaType.Programs), bpunfile);
+            byte[] buffer = File.Exists(bpunPath) ? File.ReadAllBytes(bpunPath) : null;
             if (buffer == null)
             {
                 Logger.Dbg($"BPUN file not found: [{bpunfile}]");
