@@ -4,6 +4,20 @@ All notable changes to `RetroCore.Machines.Sun4c`.
 
 ## [Unreleased]
 
+### Fixed
+- **The machine ran far too much in one host frame, and too slowly.** Two causes:
+  - The clocks the CPU waits on the EPROM went to the scheduler but not into the CPU's cycle count.
+    An SS2 instruction from the EPROM with the cache off takes 57 clocks and was counted as 1. A
+    host sizes a frame by that count, so one frame held 57 times too much work, about 5 seconds
+    of real time in a debug build on a busy computer. Nothing could reach the machine meanwhile.
+  - The counter/timers were called on every CPU clock, about 57 times for such an instruction, to
+    count microseconds. They now sleep until a counter reaches its limit or its top. The PROM's
+    start-up runs about 10 times faster in a debug build.
+  - Later: the EPROM is the first device the bus asks in OBIO space. Behind six others it cost about 50
+    questions for each instruction fetched from it.
+- `EverySun4cModel_StartsThroughTheHost_WithItsProm_AndRuns` (desktop tests) was red because of the
+  first ("sun4c ran no instructions": the test could not look at the count between two frames).
+
 ### Changed
 - **Hard-disk images live in `Media/HardDisks`** (2026-11-03), no longer in `Media/Disks`: every machine
   keeps hard disks and floppies in folders of their own, and a mount from the wrong one is refused.

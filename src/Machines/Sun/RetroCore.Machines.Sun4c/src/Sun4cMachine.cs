@@ -105,7 +105,7 @@ namespace RetroCore.Machines.Sun4c
         Values = "cgthree|cgsix|bwtwo",
         ValueDescriptions =
             "cgthree=8-bit colour card, 1152x900. No card PROM is known, so the boot PROM does not draw on it." +
-            "|cgsix=TurboGX+ accelerated 8-bit colour card, 1152x900. Draws the boot screen when sunw,501-2253.bin is in Machines\\Sun4c\\Roms." +
+            "|cgsix=TurboGX+ accelerated 8-bit colour card, 1152x900. Draws the boot screen when sunw,501-2253.bin is in Machines\\Sun4c\\ROMs." +
             "|bwtwo=Black-and-white card, 1152x900. No card PROM is known, so the boot PROM does not draw on it.",
         Description = "Framebuffer card in SBus slot 1. Empty keeps the model's own card. The boot PROM draws only on a card whose FCode PROM is present; otherwise it reports \"Unknown device in Sbus slot#1\" and uses ttya.")]
     // Host networking for the "le" LANCE, the same two options the Sun-3 and the RISC-V machine
@@ -1275,7 +1275,8 @@ namespace RetroCore.Machines.Sun4c
         }
 
         /// <summary>
-        /// CPU clocks the last instruction waited on the EPROM, and clear the EPROM's count.
+        /// CPU clocks the last instruction waited on the EPROM. Clears the EPROM's count and adds
+        /// the clocks to the CPU's cycle count, which a host sizes a frame by.
         /// </summary>
         /// <remarks>
         /// Every byte the CPU read from the EPROM, its own instruction fetches included, was a
@@ -1291,7 +1292,9 @@ namespace RetroCore.Machines.Sun4c
         private int TakeEpromWaitClocks()
         {
             if (_eprom.PendingByteCycles == 0) return 0;
-            return _eprom.TakeByteCycles() * _epromByteCycleCpuClocks;
+            int clocks = _eprom.TakeByteCycles() * _epromByteCycleCpuClocks;
+            _cpu.AddWaitClocks(clocks);
+            return clocks;
         }
 
         /// <summary>
@@ -2433,17 +2436,19 @@ namespace RetroCore.Machines.Sun4c
                 .Space((int)Sun4cMemorySpace.OBMEM, "OBMEM")
                     .Ram(0x0000_0000, ramEnd, ramData, "Main RAM")
                 .Space((int)Sun4cMemorySpace.OBIO, "OBIO")
+                    // The whole 0xF6xxxxxx slot reaches the EPROM, addressed by the VA
+                    // (CS p21, p236); Sun4cMMU hands back the address inside this window.
+                    // A device rather than a fast region, so that every byte cycle on the
+                    // 8-bit port is seen and charged (Sun4cEprom).
+                    // First in the list: the bus asks the devices in this order, for each byte,
+                    // and no other device is read as often.
+                    .Device(eprom, "EPROM")
                     .Chip(sccKeyboard, "SCC0 (keyboard/mouse)")
                     .Chip(sccConsole, "SCC1 (serial)")
                     .Chip(nvram, "MK48T02 NVRAM/TOD")
                     .Chip(counterTimer, "Counter/timers")
                     .Chip(parity, "Memory error register")
                     .Chip(intReg, "Interrupt register")
-                    // The whole 0xF6xxxxxx slot reaches the EPROM, addressed by the VA
-                    // (CS p21, p236); Sun4cMMU hands back the address inside this window.
-                    // A device rather than a fast region, so that every byte cycle on the
-                    // 8-bit port is seen and charged (Sun4cEprom).
-                    .Device(eprom, "EPROM")
                     .Chip(fdc, "Intel 82072 floppy controller")
                     .Chip(auxio, "Auxiliary I/O")
                     .Rom(Sun4cSbusSlot0Base, Sun4cSbusSlot0Base + 3, slot0Id, "SBus slot 0 ID");
