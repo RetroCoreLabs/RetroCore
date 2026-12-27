@@ -19,6 +19,19 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
     {
         private readonly Dictionary<uint, BreakpointEntry> _byAddress = new Dictionary<uint, BreakpointEntry>();
         private readonly Dictionary<int, uint> _byId = new Dictionary<int, uint>();
+
+        /// <summary>
+        /// The condition and hit count rule of the break points that have one, by address. Most
+        /// break points have none, so <see cref="Contains"/> stays one lookup.
+        /// </summary>
+        private readonly Dictionary<uint, DapBreakpointCheck> _checks = new Dictionary<uint, DapBreakpointCheck>();
+
+        /// <summary>
+        /// Addresses where a one-time stop (step over, step out) lies on top of a break point
+        /// the user set. The user's entry stays as it is; this set only remembers that the
+        /// next arrival there stops whatever the user's condition says, once.
+        /// </summary>
+        private readonly HashSet<uint> _oneShotOver = new HashSet<uint>();
         private int _nextId = 1;
 
         /// <summary>True when at least one breakpoint is installed.</summary>
@@ -39,20 +52,37 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         }
 
         /// <summary>
+        /// Gives the condition and hit count rule of the break point at an address.
+        /// </summary>
+        /// <param name="pc">The address.</param>
+        /// <param name="check">Receives the check.</param>
+        /// <returns><see langword="false"/> when the break point there stops every time.</returns>
+        public bool TryGetCheck(uint pc, out DapBreakpointCheck? check) => _checks.TryGetValue(pc, out check);
+
+        /// <summary>
         /// Install a breakpoint at <paramref name="address"/>. Returns the
         /// assigned id (stable for the lifetime of the session, used in
         /// <c>stopped.hitBreakpointIds</c>).
         /// </summary>
-        public int Add(uint address, string? condition = null, string? hitCondition = null)
+        /// <param name="address">The address.</param>
+        /// <param name="condition">The condition text as the client sent it, for listings.</param>
+        /// <param name="hitCondition">The hit count rule text as the client sent it, for listings.</param>
+        /// <param name="check">The two texts read and ready to be asked; null when the break point stops every time.</param>
+        /// <returns>The number of the new break point.</returns>
+        public int Add(uint address, string? condition = null, string? hitCondition = null, DapBreakpointCheck? check = null)
         {
             // Replace if already present at this address — DAP semantics: a new set replaces the old.
             if (_byAddress.TryGetValue(address, out BreakpointEntry existing))
             {
                 _byId.Remove(existing.Id);
+                // A step that waits here keeps its one-time stop.
+                if (existing.IsOneShot) _oneShotOver.Add(address);
             }
             int id = _nextId++;
             BreakpointEntry entry = new BreakpointEntry(id, address, condition, hitCondition, isOneShot: false);
             _byAddress[address] = entry;
+            if (check != null) _checks[address] = check;
+            else _checks.Remove(address);
             _byId[id] = address;
             return id;
         }
@@ -69,13 +99,28 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         {
             if (_byAddress.TryGetValue(address, out BreakpointEntry existing))
             {
-                _byId.Remove(existing.Id);
+                // The user's break point (with its condition and its number) stays. A one-time
+                // stop that is already there is enough.
+                if (!existing.IsOneShot) _oneShotOver.Add(address);
+                return existing.Id;
             }
             int id = _nextId++;
             BreakpointEntry entry = new BreakpointEntry(id, address, condition: null, hitCondition: null, isOneShot: true);
             _byAddress[address] = entry;
             _byId[id] = address;
             return id;
+        }
+
+        /// <summary>
+        /// Tells whether a one-time stop waits at an address, alone or on top of a break point
+        /// the user set.
+        /// </summary>
+        /// <param name="address">The address.</param>
+        /// <returns><see langword="true"/> when the next arrival there stops once, whatever a condition says.</returns>
+        public bool HasOneShot(uint address)
+        {
+            if (_oneShotOver.Contains(address)) return true;
+            return _byAddress.TryGetValue(address, out BreakpointEntry e) && e.IsOneShot;
         }
 
         /// <summary>
@@ -88,6 +133,8 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         /// <returns><see langword="true"/> when a one-shot BP was consumed.</returns>
         public bool ConsumeOneShot(uint address)
         {
+            // On top of a user's break point: only the one-time stop goes.
+            if (_oneShotOver.Remove(address)) return true;
             if (_byAddress.TryGetValue(address, out BreakpointEntry e) && e.IsOneShot)
             {
                 _byAddress.Remove(address);
@@ -97,12 +144,41 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
             return false;
         }
 
+        /// <summary>
+        /// Takes away every one-time stop and leaves the break points the user set. Called
+        /// when the CPU stops, for whatever reason: a step over or step out ends at the first
+        /// stop, also when that stop is somewhere else than where the step was heading.
+        /// </summary>
+        public void ClearOneShots()
+        {
+            _oneShotOver.Clear();
+            int count = _byAddress.Count;
+            if (count == 0) return;
+
+            uint[] addresses = System.Buffers.ArrayPool<uint>.Shared.Rent(count);
+            int found = 0;
+            Dictionary<uint, BreakpointEntry>.Enumerator e = _byAddress.GetEnumerator();
+            while (e.MoveNext())
+            {
+                if (e.Current.Value.IsOneShot) addresses[found++] = e.Current.Key;
+            }
+            for (int i = 0; i < found; i++)
+            {
+                _byId.Remove(_byAddress[addresses[i]].Id);
+                _byAddress.Remove(addresses[i]);
+            }
+            System.Buffers.ArrayPool<uint>.Shared.Return(addresses);
+        }
+
         /// <summary>Remove by id. Returns true when the id existed.</summary>
         public bool Remove(int id)
         {
             if (!_byId.TryGetValue(id, out uint address)) return false;
             _byId.Remove(id);
             _byAddress.Remove(address);
+            _checks.Remove(address);
+            // A one-time stop that lay on top of it stays, now alone.
+            if (_oneShotOver.Remove(address)) AddOneShot(address);
             return true;
         }
 
@@ -111,6 +187,38 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         {
             _byAddress.Clear();
             _byId.Clear();
+            _checks.Clear();
+            _oneShotOver.Clear();
+        }
+
+        /// <summary>
+        /// Takes away every break point the user set and keeps the one-time stops, so that
+        /// setting the break points again while a step over or step out is under way does not
+        /// leave that step without its stop.
+        /// </summary>
+        public void ClearLasting()
+        {
+            int count = _byAddress.Count;
+            if (count == 0) return;
+
+            uint[] oneShots = System.Buffers.ArrayPool<uint>.Shared.Rent(count);
+            int kept = 0;
+            Dictionary<uint, BreakpointEntry>.Enumerator e = _byAddress.GetEnumerator();
+            while (e.MoveNext())
+            {
+                BreakpointEntry entry = e.Current.Value;
+                if (entry.IsOneShot || _oneShotOver.Contains(entry.Address))
+                {
+                    oneShots[kept++] = entry.Address;
+                }
+            }
+
+            Clear();
+            for (int i = 0; i < kept; i++)
+            {
+                AddOneShot(oneShots[i]);
+            }
+            System.Buffers.ArrayPool<uint>.Shared.Return(oneShots);
         }
 
         /// <summary>

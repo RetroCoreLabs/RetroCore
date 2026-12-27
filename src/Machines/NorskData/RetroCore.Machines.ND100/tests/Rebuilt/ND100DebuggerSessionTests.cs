@@ -1,0 +1,275 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using RetroCore.CPU.Base;
+using RetroCore.CPU.ND100;
+using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Debugger.Dap.Client;
+using RetroCore.Debugger.Dap.Client.Convenience;
+using RetroCore.Debugger.Dap.Client.Transport;
+using RetroCore.Debugger.Dap.Protocol.Responses;
+using RetroCore.Debugger.Dap.Protocol.Types;
+using RetroCore.Debugger.Dap.Server;
+using RetroCore.Machines.ND100;
+
+namespace RetroCore.Machines.ND100.Tests.Rebuilt
+{
+    /// <summary>
+    /// The ND-100 machine run through a debugger session: break points with a condition and
+    /// with a hit count, step over a subroutine call, step out of a subroutine.
+    /// </summary>
+    /// <remarks>
+    /// The program counts in the A register and calls a subroutine once per round:
+    /// <code>
+    /// 0600  SAA 0      A := 0                    octal 170400
+    /// 0601  AAA 1      A := A + 1   (loop head)  octal 172401
+    /// 0602  JPL *+3    call 0605                 octal 134003
+    /// 0603  JMP *-2    back to 0601              octal 124376
+    /// 0605  AAA 0      (the subroutine's body)   octal 172400
+    /// 0606  EXIT       COPY SL DP                octal 146142
+    /// </code>
+    /// The instruction codes are the ones in the CPU's own instruction table.
+    /// </remarks>
+    [TestFixture]
+    public class ND100DebuggerSessionTests
+    {
+        private const ushort Start = 0x0600;
+        private const ushort LoopHead = 0x0601;
+        private const ushort CallAddress = 0x0602;
+        private const ushort AfterCall = 0x0603;
+        private const ushort Subroutine = 0x0605;
+        private const ushort DataWord = 0x0700;
+
+        private ND100Machine _machine = null!;
+        private CpuND100 _cpu = null!;
+        private Registers _regs = null!;
+        private DapDebugSession _session = null!;
+        private InProcessTransport _transport = null!;
+        private DapClient _client = null!;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _machine = new ND100Machine(MachineEnvironment.Test);
+            _cpu = (CpuND100)_machine.cpu;
+            _regs = (Registers)_cpu.CpuRegisters;
+
+            Put(0x0600, 0xF100);
+            Put(0x0601, 0xF501);
+            Put(0x0602, 0xB803);
+            Put(0x0603, 0xA8FE);
+            Put(0x0605, 0xF500);
+            Put(0x0606, 0xCC62);
+            _regs.currentRegisters.P = Start;
+            _regs.runState = Registers.STATE.RUN;
+
+            _session = new DapDebugSession();
+            _session.Attach(_machine);
+            _transport = new InProcessTransport(_session);
+            _client = new DapClient(_transport);
+            _transport.Open();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            _client.Dispose();
+            _transport.Dispose();
+            _session.Dispose();
+        }
+
+        private void Put(ushort address, ushort word)
+        {
+            _cpu.WriteVirtualMemory(address, word, CpuND100.PageTable.StandardPageTable);
+        }
+
+        private Breakpoint SetBreakPoint(ushort address, string? condition = null, string? hitCondition = null)
+        {
+            SetBreakpointsResponseBody body = _client.SetInstructionBreakpoints(new InstructionBreakpoint
+            {
+                InstructionReference = "0x" + address.ToString("X"),
+                Condition = condition,
+                HitCondition = hitCondition,
+            });
+            Assert.That(body.Breakpoints, Has.Count.EqualTo(1));
+            return body.Breakpoints[0];
+        }
+
+        /// <summary>Runs until the CPU stops, at most <paramref name="instructions"/> instructions.</summary>
+        private bool RunUntilStopped(int instructions)
+        {
+            _machine.Run(instructions);
+            return _cpu.StopMode != StopMode.NONE;
+        }
+
+        [Test]
+        public void TheProgramItself_CountsAndCalls()
+        {
+            // No break point: after 1 + 5 * 5 instructions the loop has gone round five times.
+            _machine.Run(26);
+
+            Assert.That(_cpu.StopMode, Is.EqualTo(StopMode.NONE));
+            Assert.That(_regs.currentRegisters.A, Is.EqualTo(5));
+            Assert.That(_regs.currentRegisters.P, Is.EqualTo(LoopHead));
+        }
+
+        [Test]
+        public void ABreakPointWithACondition_StopsOnlyWhenTheConditionHolds()
+        {
+            Assert.That(SetBreakPoint(LoopHead, "A == 3").Verified, Is.True);
+
+            Assert.That(RunUntilStopped(1000), Is.True);
+
+            Assert.That(_regs.currentRegisters.P, Is.EqualTo(LoopHead));
+            Assert.That(_regs.currentRegisters.A, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void AConditionThatNeverHolds_NeverStops()
+        {
+            Assert.That(SetBreakPoint(LoopHead, "A == 3 && A == 4").Verified, Is.True);
+
+            Assert.That(RunUntilStopped(1000), Is.False);
+        }
+
+        [Test]
+        public void ABreakPointWithAHitCount_StopsOnThatArrival()
+        {
+            // The loop head is reached with A = 0, 1, 2, 3, ...: the fourth arrival has A = 3.
+            Assert.That(SetBreakPoint(LoopHead, null, "==4").Verified, Is.True);
+
+            Assert.That(RunUntilStopped(1000), Is.True);
+
+            Assert.That(_regs.currentRegisters.P, Is.EqualTo(LoopHead));
+            Assert.That(_regs.currentRegisters.A, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void AfterContinue_AConditionOnEveryRound_StopsOnTheNextRound()
+        {
+            Assert.That(SetBreakPoint(LoopHead, "A >= 2").Verified, Is.True);
+            Assert.That(RunUntilStopped(1000), Is.True);
+            Assert.That(_regs.currentRegisters.A, Is.EqualTo(2));
+
+            _client.Continue();
+            Assert.That(RunUntilStopped(1000), Is.True);
+
+            Assert.That(_regs.currentRegisters.P, Is.EqualTo(LoopHead));
+            Assert.That(_regs.currentRegisters.A, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void SquareBrackets_GiveTheWhole16BitWordAtTheAddress()
+        {
+            Put(DataWord, 0x1234);
+            Assert.That(SetBreakPoint(LoopHead, "[0x700] == 0x1234 && A >= 2").Verified, Is.True);
+
+            Assert.That(RunUntilStopped(1000), Is.True);
+            Assert.That(_regs.currentRegisters.A, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void SquareBrackets_AWordThatDiffersInItsUpperHalf_IsAnotherValue()
+        {
+            Put(DataWord, 0x5634);
+            Assert.That(SetBreakPoint(LoopHead, "[0x700] == 0x1234 || [0x700] == 0x34").Verified, Is.True);
+
+            Assert.That(RunUntilStopped(1000), Is.False);
+        }
+
+        [Test]
+        public void TheMachinesMemoryCell_IsTheWord_AndRefusesAnAddressAbove16Bits()
+        {
+            Put(DataWord, 0xBEEF);
+
+            Assert.That(_machine.TryReadDebugMemoryCell(DataWord, out ulong word), Is.True);
+            Assert.That(word, Is.EqualTo(0xBEEFul));
+            Assert.That(_machine.TryReadDebugMemoryCell(0x10000 + DataWord, out _), Is.False);
+        }
+
+        [Test]
+        public void AConditionNamingARegisterTheNd100DoesNotHave_IsRefused()
+        {
+            Breakpoint answer = SetBreakPoint(LoopHead, "NOSUCH == 1");
+
+            Assert.That(answer.Verified, Is.False);
+            Assert.That(answer.Message, Does.Contain("NOSUCH"));
+        }
+
+        [TestCase("A")]
+        [TestCase("B")]
+        [TestCase("D")]
+        [TestCase("T")]
+        [TestCase("X")]
+        [TestCase("L")]
+        [TestCase("P")]
+        [TestCase("STS")]
+        [TestCase("PIL")]
+        public void TheNd100RegisterNames_AreKnownInAConditions(string register)
+        {
+            Breakpoint answer = SetBreakPoint(LoopHead, register + " == " + register);
+
+            Assert.That(answer.Verified, Is.True, answer.Message);
+        }
+
+        [Test]
+        public void StepOver_OnTheCall_RunsTheSubroutine_AndStopsAtTheWordAfterTheCall()
+        {
+            SetBreakPoint(CallAddress);
+            Assert.That(RunUntilStopped(1000), Is.True);
+            Assert.That(_regs.currentRegisters.P, Is.EqualTo(CallAddress));
+
+            _client.Next(threadId: 1);
+            Assert.That(RunUntilStopped(1000), Is.True);
+
+            Assert.That(_regs.currentRegisters.P, Is.EqualTo(AfterCall));
+            Assert.That(_regs.currentRegisters.A, Is.EqualTo(1), "still the first round");
+        }
+
+        [Test]
+        public void StepOver_LeavesNoBreakPointBehind()
+        {
+            SetBreakPoint(CallAddress);
+            RunUntilStopped(1000);
+            _client.Next(threadId: 1);
+            RunUntilStopped(1000);
+            Assert.That(_regs.currentRegisters.P, Is.EqualTo(AfterCall));
+
+            _client.SetInstructionBreakpoints();
+            _client.Continue();
+
+            Assert.That(RunUntilStopped(1000), Is.False, "the one-time stop after the call is used up");
+        }
+
+        [Test]
+        public void StepOut_InsideTheSubroutine_StopsAtTheWordAfterTheCall()
+        {
+            SetBreakPoint(Subroutine);
+            Assert.That(RunUntilStopped(1000), Is.True);
+            Assert.That(_regs.currentRegisters.P, Is.EqualTo(Subroutine));
+
+            _client.StepOut(threadId: 1);
+            Assert.That(RunUntilStopped(1000), Is.True);
+
+            Assert.That(_regs.currentRegisters.P, Is.EqualTo(AfterCall));
+            Assert.That(_regs.currentRegisters.A, Is.EqualTo(1), "still the first round");
+        }
+
+        [Test]
+        public void AfterStepOut_TheCallStackIsEmptyAgain()
+        {
+            SetBreakPoint(Subroutine);
+            RunUntilStopped(1000);
+            Assert.That(_cpu.CallStack!.GetStepOutTarget(), Is.EqualTo((uint)AfterCall));
+
+            _client.StepOut(threadId: 1);
+            RunUntilStopped(1000);
+
+            Assert.That(_cpu.CallStack!.GetStepOutTarget(), Is.Null);
+        }
+    }
+}

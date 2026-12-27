@@ -22,6 +22,11 @@
     <ProjectReference Include="..\src\RetroCore.Machines.ND100.csproj" />
     <!-- The ND-500 assembler the tests write their ND-500 test programs with. -->
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.ND500.Assembler\src\RetroCore.CPU.ND500.Assembler.csproj" />
+    <!-- The shared debugger and its client, for the tests that drive the ND-100 through a
+         debugger session (break points with conditions, step over, step out). -->
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Client\src\RetroCore.Debugger.Dap.Client.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Protocol\src\RetroCore.Debugger.Dap.Protocol.csproj" />
   </ItemGroup>
   <!-- No test data lies in this folder (plan decision 31): the tests read the console line table,
        the captured network frames, the ND-110 vector files, the TPE floppy image and the ND-5000

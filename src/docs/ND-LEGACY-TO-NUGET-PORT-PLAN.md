@@ -1,5 +1,5 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 48 copied files hand-edited); two test projects run: 756 passed / 1 failed / 10 skipped (the one red test is new and named in `src/BUGS.md`: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
+STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 48 copied files hand-edited); two test projects run: 778 passed / 1 failed / 10 skipped (the one red test is new and named in `src/BUGS.md`: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
 
 # Norsk Data code: move from the old repository into this one
 
@@ -632,10 +632,6 @@ not copied):
 
 | # | Old function | Why it did nothing in the old code |
 |---|---|---|
-| B1 | Step over a call (CPU part done, see below) | "is this a call" always answered no |
-| B2 | Step out (done, see below) | the return address was always 0 |
-| B3 | Condition on an instruction break point | the condition readers returned nothing; the run loop stopped before looking |
-| B4 | Hit count on an instruction break point | never copied into the break point |
 | B5 | Log message instead of a stop (`{PC}`, `{ADDRESS}`, `{VALUE}`) | reachable only from source line break points |
 | B6 | Break point on an I/O port read or write | the hit was thrown away |
 | B7 | Condition and hit count on a memory break point | kept as text, never tested |
@@ -646,18 +642,26 @@ Seen on the way, to fix with the rows above: a physical memory break point's sto
 byte address and one byte, not the 16-bit word (decision 35 asks for the whole word); a stop on a
 change of interrupt level is reported to the client as "pause".
 
-B2 is done (2026-12-28): the debugger's own call stack keeper remembers each frame's return
-address, so step out has a target on every machine whose CPU reports its calls (6 tests in the
-shared debugger's test project, 4 fail with the answer switched off); and the ND-100 reports
-EXIT as a return (hand edit 070). Not yet shown: a whole step out through the debugger session
-on the ND-100 machine. Known limit, not built: the call stack is one list for all 16 interrupt
-levels, so a call on one level and a return on another are mixed.
+Built 2026-12-28 and taken off the list above: step over a call and step out (shown as whole
+runs through a debugger session on the ND-100 machine), a condition on an instruction break
+point, a hit count on an instruction break point. The condition language is the one of the
+nd100x debugger: registers by name, numbers (`123`, `0777` eight-based, `0xFF`), `[address]` for
+memory (on the ND-100 the 16-bit word), comparisons, `and` / `or` / `not`, arithmetic and bit
+operators. A text that cannot be read, or a register the CPU does not have, is refused when the
+break point is set; a condition that cannot be worked out when reached (memory with no page
+behind it, division by zero) stops the machine and says why. Hit count: `5` or `>=5` from the
+fifth time on, `==5`, `>5`, `<5`, `<=5`, `%5` every fifth.
 
-B1 is done for the ND-100 (2026-12-28): the CPU says when the next instruction is a JPL that
-saves the link (`CpuND100.StepOver.cs`), 8 tests, 7 green and 1 red on the fault named in
-`src/BUGS.md`. Not yet shown: a whole step over through the debugger session on the machine.
+Known limits, not built:
 
-Order: A3, A4, A6, A7 (session life) - B3, B4, B7, B8 and the whole word in the stop message - B5, B6 - A1, A2 -
+- The call stack is one list for all 16 interrupt levels, so a call on one level and a return on
+  another are mixed, and a step out can then wait at the wrong address.
+- `[address]` in a condition reads what a memory reference without a prefix reads (the normal
+  page table of the running level). Which table nd100x uses for it was not checked.
+- A stop at a one-time stop of step over or step out is reported to the client as "breakpoint",
+  not as "step".
+
+Order: B7, B8 and the whole word in the stop message - A10 - A3, A4, A6, A7 (session life) - B5, B6 - A1, A2 -
 A8 to A15. Each part gets tests in the shared debugger's test project, shown to fail first.
 
 ### 7.12 The copied tests: what runs, what is left (measured 2026-12-27)
@@ -670,7 +674,7 @@ A8 to A15. Each part gets tests in the shared debugger's test project, shown to 
 
 | Test project | Here: passed / failed / skipped | Old |
 |---|---|---|
-| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 91 compile) | **756 / 1 / 10 (767)**, 47 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
+| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 91 compile) | **778 / 1 / 10 (789)**, 69 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
 | Second: `Buses/RetroCore.Buses.NDBus/tests/RetroCore.Buses.NDBus.Tests.csproj` (old card test project; 64 files, 63 compile) | **682 / 0 / 4 (686)**, 2 of them new tests | 703 / 0 / 4 (707) |
 
 **Red tests in a normal run: none.** The two tests that were red for the missing ND-5000 microcode image pass since the tests take that image, and the TPE test floppy, from the test data folder (decision 28).

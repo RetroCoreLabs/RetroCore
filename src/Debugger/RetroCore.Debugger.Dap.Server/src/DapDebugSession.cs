@@ -931,9 +931,14 @@ namespace RetroCore.Debugger.Dap.Server
             // Capture existing state so we can emit `breakpoint` events for every
             // net-new / removed breakpoint. Spec requires per-change events.
             List<int> previousIds = new List<int>();
-            foreach (DapBreakpointTable.BreakpointEntry entry in _breakpoints.Snapshot()) previousIds.Add(entry.Id);
+            foreach (DapBreakpointTable.BreakpointEntry entry in _breakpoints.Snapshot())
+            {
+                // A one-time stop of a step over or step out is not the client's break point
+                // and is not taken away below.
+                if (!entry.IsOneShot) previousIds.Add(entry.Id);
+            }
 
-            _breakpoints.Clear();
+            _breakpoints.ClearLasting();
             List<Protocol.Types.Breakpoint> result = new List<Protocol.Types.Breakpoint>();
             List<Protocol.Types.Breakpoint> added = new List<Protocol.Types.Breakpoint>();
             if (args?.Breakpoints != null)
@@ -952,7 +957,20 @@ namespace RetroCore.Debugger.Dap.Server
                     }
                     int offset = bp.Offset ?? 0;
                     uint finalAddr = (uint)((long)addr + offset);
-                    int id = _breakpoints.Add(finalAddr, bp.Condition, bp.HitCondition);
+                    // A condition or hit count that cannot be read is refused here, with the
+                    // reason: a break point that silently never fires looks like a program
+                    // that never gets there.
+                    if (!TryReadBreakpointCheck(bp.Condition, bp.HitCondition, out DapBreakpointCheck? check, out string checkError))
+                    {
+                        result.Add(new Protocol.Types.Breakpoint
+                        {
+                            Verified = false,
+                            Message = checkError,
+                            InstructionReference = "0x" + finalAddr.ToString("X"),
+                        });
+                        continue;
+                    }
+                    int id = _breakpoints.Add(finalAddr, bp.Condition, bp.HitCondition, check);
                     Protocol.Types.Breakpoint resolved = new Protocol.Types.Breakpoint
                     {
                         Id = id,
@@ -1273,7 +1291,16 @@ namespace RetroCore.Debugger.Dap.Server
                     }
 
                     uint addr = entry.Address;
-                    int id = _breakpoints.Add(addr, bp.Condition, bp.HitCondition);
+                    if (!TryReadBreakpointCheck(bp.Condition, bp.HitCondition, out DapBreakpointCheck? check, out string checkError))
+                    {
+                        result.Add(new Protocol.Types.Breakpoint
+                        {
+                            Verified = false,
+                            Message = checkError,
+                        });
+                        continue;
+                    }
+                    int id = _breakpoints.Add(addr, bp.Condition, bp.HitCondition, check);
                     _functionBreakpointAddresses.Add(addr);
                     Protocol.Types.Breakpoint resolved = new Protocol.Types.Breakpoint
                     {
@@ -2856,7 +2883,12 @@ namespace RetroCore.Debugger.Dap.Server
             // skip we'd fire a duplicate stopped event here (Reason=Pause)
             // BEFORE the real one and the IDE would see both, racing on the
             // wire and confusing event-driven tests.
-            if (reason == "data breakpoint") return;
+            if (reason == "data breakpoint")
+            {
+                // The step over or step out that was under way ends here too.
+                _breakpoints.ClearOneShots();
+                return;
+            }
 
             // Register-watch stops fire from inside the CPU run loop (CpuBase.EvaluateRegisterWatches
             // → EnterStopMode("register watch") → this handler). There is no MatchAndFire equivalent
@@ -2878,6 +2910,7 @@ namespace RetroCore.Debugger.Dap.Server
                     }
                 });
                 PauseRequested?.Invoke();
+                _breakpoints.ClearOneShots();
                 return;
             }
 
@@ -2917,6 +2950,10 @@ namespace RetroCore.Debugger.Dap.Server
                 ? DapStopReason.Breakpoint
                 : StopReasonMapper.Map(newMode);
 
+            // Taken once: the next stop starts with no problem to report.
+            string conditionProblem = _conditionProblem;
+            _conditionProblem = "";
+
             // Respect the exception-filter toggle: if the IDE turned off
             // the "cpu" filter, swallow CRASHED / HALT stop events so the
             // user can choose to let bad-opcode behaviour run through. The
@@ -2924,6 +2961,8 @@ namespace RetroCore.Debugger.Dap.Server
             // suppressed.
             if (dapReason == DapStopReason.Exception && !_activeExceptionFilters.Contains("cpu"))
             {
+                // The CPU is stopped all the same: a step that was under way is over.
+                _breakpoints.ClearOneShots();
                 return;
             }
 
@@ -2934,6 +2973,9 @@ namespace RetroCore.Debugger.Dap.Server
                 {
                     Reason = dapReason,
                     Description = reason,
+                    // Says so when the stop is a break point whose condition could not be
+                    // worked out (memory that cannot be read, a division by zero).
+                    Text = (bpId.HasValue && conditionProblem.Length > 0) ? conditionProblem : null,
                     ThreadId = 1,
                     AllThreadsStopped = true,
                     HitBreakpointIds = hitIds,
@@ -2944,9 +2986,13 @@ namespace RetroCore.Debugger.Dap.Server
             // these transient BPs that vanish on first hit. The Contains
             // check inside ShouldBreak doesn't distinguish one-shot from
             // sticky BPs, so we sweep here after emitting the stopped event.
+            // Every one-time stop goes, not only one at the address of this stop: a step over
+            // or step out ends at the first stop, wherever it is. (Before 2026-12-28 this took
+            // away only a one-time stop at CpuBase.LastFaultingPC, which a break point stop
+            // never sets, so the one-time stop stayed as a break point nobody could see.)
             if (m != null)
             {
-                _breakpoints.ConsumeOneShot((uint)DebugCpu!.LastFaultingPC);
+                _breakpoints.ClearOneShots();
             }
         }
 
@@ -2955,7 +3001,26 @@ namespace RetroCore.Debugger.Dap.Server
         /// <inheritdoc/>
         public bool ShouldBreak(uint pc)
         {
-            return _breakpoints.Contains(pc);
+            if (!_breakpoints.Contains(pc))
+            {
+                return false;
+            }
+            // Most break points stop every time. One with a condition or a hit count is asked.
+            if (!_breakpoints.TryGetCheck(pc, out DapBreakpointCheck? check))
+            {
+                return true;
+            }
+            // A step over or step out that waits here stops whatever the condition says.
+            if (_breakpoints.HasOneShot(pc))
+            {
+                return true;
+            }
+            bool stop = check!.ShouldStop(this);
+            if (stop)
+            {
+                _conditionProblem = check.LastProblem;
+            }
+            return stop;
         }
 
         /// <inheritdoc/>
