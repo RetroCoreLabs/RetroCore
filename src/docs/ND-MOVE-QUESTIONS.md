@@ -409,3 +409,28 @@ errors). The instructions are in `Instructions.SequencingInstructions.cs` (JMP, 
 3. **Keep the file and give it a base class.** That base would be a copy of the old tracker,
    a second way of doing call stacks beside the one this repository has. Cost: two ways for
    one job.
+
+### Question 24 - the clock card waits on the PC's own clock
+
+**What it is about.** The ND-100's real-time clock card gives a pulse every 20 ms. The old card
+has two ways to time it. One counts emulated ticks (10 150 ticks = 20 ms); the old tests use
+it. The other, the default outside tests, looks at the PC's stopwatch and gives the pulse when
+20 ms of real time have passed, with counters for late and lost pulses and a report. A rule of
+this repository says nothing inside a machine reads the PC's clock: the program that shows the
+machine keeps it at real speed, from the scheduler's clock.
+
+**Where.** `src/Buses/RetroCore.Buses.NDBus/src/NDBusRTC.cs`: the stopwatch at line 184, the
+switch `WallClockPacing` at line 346 (default: on), the wait in `Clock()` from line 458, the
+report at line 301.
+
+**Choices.**
+
+1. **The machine here always uses tick counting; the stopwatch code stays in the file, switched
+   off (Claude's recommendation for now).** Nothing is removed, the card behaves as in the old
+   tests, and real speed comes from the host program. Cost: dead code in the card until Ronny
+   decides; SINTRAN's clock then follows emulated time, so it runs fast when the machine runs
+   faster than a real ND-100.
+2. **Take the stopwatch way out of the card.** Clean, but it removes about 150 lines and a
+   report Ronny may use. Claude does not do this without a yes.
+3. **Keep the stopwatch way as the default.** SINTRAN's clock follows the wall clock at any
+   emulation speed, as today. Cost: it breaks the rule above, and a run is not repeatable.
