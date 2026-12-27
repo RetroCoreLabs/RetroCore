@@ -86,8 +86,8 @@ Found and fixed at the cause this round: three Ethernet card tests failed becaus
 
 ## 3. What was not started
 
-- Fitting the 21 test files that miss something other than question 19 (plan 7.12).
-- Tests for the ND-100 side of the rebuilt parts that no copied test covers: scheduler rates, the run loop, break points by address space and level, the ND-500 machine's run method.
+- Fitting the test files that miss something other than question 19 (plan 7.12). Three are in since the first list (sync modem card, two Ethernet firmware files); three more are question 40.
+- Tests for the ND-100 side of the rebuilt parts that no copied test covers. Done: the run method and the scheduler feed (3 tests, `tests/Rebuilt/ND100MachineRunLoopTests.cs`). Not started: the console port, break points by address space and level, memory by space, the ND-500 machine's run method.
 - ND-500 instruction tests, the microcode CPU tests (later work by the order of the job).
 - The second half of step 6a and steps 5 to 8 of the plan.
 
