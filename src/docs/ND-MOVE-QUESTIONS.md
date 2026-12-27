@@ -58,7 +58,7 @@ The six tests that fail in the old repository, by name:
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 367 errors** (643 at first; 581 after the two name rules; 367 after twenty-two hand edits). Of the 367, 142 are in ND-500 files, which are not fitted tonight; 90 are in the Ethernet II card and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
+- **The copied Norsk Data package does not compile: 348 errors** (643 at first; 581 after the two name rules; 348 after twenty-three hand edits). Of the 348, 136 are in ND-500 files, which are fitted to compile only, not to their tests; 86 are in the Ethernet II card and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
@@ -586,4 +586,13 @@ that applies a changed CPU set-up (line 2600).
 3. **CPU type and memory size only when the machine is made.** Cost: the 26 test places that
    change them afterwards no longer fit, and tests may not be edited.
 
-Claude builds choice 1 unless Ronny says otherwise.
+**Looked at again the same day, before building.** The ND-100 CPU class has at least 40 fields
+of its own (counted in its 11 files), on top of what the shared CPU base class keeps (break
+points, counters, stop mode). The old code got all of them fresh by making a new CPU. A "become
+this type" method must bring every one back to its start value; one missed field is a silent
+difference that no test is aimed at. So choice 1 is less safe than it first read, and choice 2
+is the only one that does exactly what the old machine did. Choice 2 changes the shared base
+class, which is not Claude's to change without Ronny.
+
+**Claude builds neither until Ronny answers.** Until then the method that applies a changed
+CPU set-up does not compile (6 errors), and Claude works on the other parts.
