@@ -26,7 +26,7 @@ namespace RetroCore.Machines.CPM80.Tests
     /// expected values and halt on mismatch.</para>
     ///
     /// <para><b>Instruction-count golden numbers differ from the reference
-    /// emulator by a small offset</b>. The reference (superzazu/8080) uses
+    /// numbers by a small offset</b>. The reference numbers were counted with
     /// an OUT-port BDOS shim: CPM-program-CALLs to <c>0x0005</c> execute a
     /// real <c>OUT 1, A</c> followed by a real <c>RET</c>, so each BDOS
     /// round-trip counts as <i>two</i> real instructions on top of the
@@ -99,7 +99,7 @@ namespace RetroCore.Machines.CPM80.Tests
             Assert.That(m.ConsoleOutput, Does.Contain("CPU IS OPERATIONAL"),
                 "TST8080 prints 'CPU IS OPERATIONAL' only when every internal sub-test passes.");
 
-            // CPM80Machine golden: 648 instructions. Reference (superzazu): 651.
+            // CPM80Machine golden: 648 instructions. Reference: 651.
             // Offset = 3 BDOS calls × 1 saved OUT per call.
             Assert.That(retired, Is.EqualTo(648),
                 "TST8080 retires exactly 648 instructions through CPM80Machine. Reference: 651.");

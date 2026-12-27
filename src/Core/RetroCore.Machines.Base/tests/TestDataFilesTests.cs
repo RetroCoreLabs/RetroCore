@@ -11,6 +11,7 @@ using System.IO;
 using NUnit.Framework;
 
 using RetroCore.Abstractions.Paths;
+using RetroCore.Abstractions.Storage;
 using RetroCore.Testing;
 
 namespace RetroCore.Machines.Base.Tests
@@ -480,7 +481,6 @@ namespace RetroCore.Machines.Base.Tests
         /// sharing, and let go on a timer.
         /// </summary>
         [Test]
-        [Platform(Include = "Win", Reason = "The sharing violation (error 32) this waits for is how Windows refuses a file another program holds.")]
         public void WaitUntilReadable_FileHeldByAnotherHandle_WaitsUntilItIsLetGo()
         {
             Directory.CreateDirectory(_areaDir);
@@ -503,7 +503,6 @@ namespace RetroCore.Machines.Base.Tests
         /// after the two seconds the "in use" error itself comes out.
         /// </summary>
         [Test]
-        [Platform(Include = "Win", Reason = "The sharing violation (error 32) this waits for is how Windows refuses a file another program holds.")]
         public void WaitUntilReadable_FileStaysHeld_PassesTheErrorOn()
         {
             Directory.CreateDirectory(_areaDir);
@@ -515,7 +514,7 @@ namespace RetroCore.Machines.Base.Tests
                 IOException? error = Assert.Throws<IOException>(() => TestDataFiles.WaitUntilReadable(path));
 
                 Assert.That(error, Is.Not.Null);
-                Assert.That(error!.HResult & 0xFFFF, Is.EqualTo(32), "the sharing violation itself is passed on");
+                Assert.That(HeldFile.IsHeldByAnother(error!), Is.True, "the error of the held file itself is passed on: " + error!.HResult.ToString("X8"));
             }
         }
 

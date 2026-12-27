@@ -139,5 +139,19 @@ namespace RetroCore.Machines.Base.Tests.Storage
                 backend.Close(other);
             }
         }
+
+        /// <summary>
+        /// A file another program keeps wholly to itself is refused in plain words, for writing and
+        /// for reading, not with the system's own error.
+        /// </summary>
+        /// <param name="readOnly">Whether the image is opened read-only.</param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Open_ImageHeldWithoutSharing_IsRefusedAsInUse(bool readOnly)
+        {
+            using FileStream holder = new FileStream(_image, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+            Assert.Throws<DiskImageInUseException>(() => DiskImageFile.Open(_image, readOnly).Dispose());
+        }
     }
 }

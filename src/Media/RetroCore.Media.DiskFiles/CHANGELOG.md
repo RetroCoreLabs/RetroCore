@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- On Linux too, an image a machine or another program has open is refused as in use, in plain
+  words; only the Windows error numbers were known. Uses `HeldFile` from RetroCore.Abstractions.
 - First version: files onto and off floppy images and FAT partitions of MBR hard-disk images
   (list, read, write, overwrite, delete, make folders), the partition table listing, the
   `CopyWithFiles` test helper, and refusals by name (image in use, partition not FAT, no such

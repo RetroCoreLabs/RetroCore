@@ -42,6 +42,7 @@ using System.Threading;
 using NUnit.Framework;
 
 using RetroCore.Abstractions.Paths;
+using RetroCore.Abstractions.Storage;
 
 namespace RetroCore.Testing
 {
@@ -78,18 +79,6 @@ namespace RetroCore.Testing
 
         /// <summary>The sentence that ends every "test data files not installed" text (a whole data set).</summary>
         public const string ClosingSentenceForFiles = "Put the files there to run this test.";
-
-        /// <summary>
-        /// The Windows error number, in the low 16 bits of <see cref="Exception.HResult"/>, for
-        /// "the file is in use by another program" (sharing violation).
-        /// </summary>
-        private const int SharingViolation = 32;
-
-        /// <summary>
-        /// The Windows error number, in the low 16 bits of <see cref="Exception.HResult"/>, for
-        /// "another program has locked a part of the file" (lock violation).
-        /// </summary>
-        private const int LockViolation = 33;
 
         /// <summary>How long a file that was just written is waited for, in milliseconds.</summary>
         private const int NewFileWaitMilliseconds = 2000;
@@ -277,23 +266,11 @@ namespace RetroCore.Testing
                         return;
                     }
                 }
-                catch (IOException ex) when (IsHeldByAnotherProgram(ex) && Environment.TickCount64 < deadline)
+                catch (IOException ex) when (HeldFile.IsHeldByAnother(ex) && Environment.TickCount64 < deadline)
                 {
                     Thread.Sleep(NewFileRetryMilliseconds);
                 }
             }
-        }
-
-        /// <summary>
-        /// Says whether an error means "another program holds the file" (Windows sharing
-        /// violation 32 or lock violation 33).
-        /// </summary>
-        /// <param name="ex">The error from opening the file.</param>
-        /// <returns>True for a sharing or lock violation.</returns>
-        private static bool IsHeldByAnotherProgram(IOException ex)
-        {
-            int code = ex.HResult & 0xFFFF;
-            return code == SharingViolation || code == LockViolation;
         }
 
         /// <summary>
