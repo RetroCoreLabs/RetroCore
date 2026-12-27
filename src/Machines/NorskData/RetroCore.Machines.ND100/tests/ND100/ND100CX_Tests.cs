@@ -30,8 +30,8 @@ namespace RetroCore.Machines.ND100.Tests
             CpuND100.CpuType cputype = CpuND100.CpuType.ND100CX;
 
             mem = new ND100Memory(2 * 1024 * 1024 * 2, cputype, MachineEnvironment.Test); // 2 MWord = 4 MB            
-            var systemBus = new SystemBusAdapter(mem);
-            cpu = new CpuND100(systemBus, cputype);
+            var systemBus = mem.Bus;
+            cpu = new CpuND100(systemBus, cputype) { PhysicalMemory = mem };
             regs = (Registers)cpu.CpuRegisters;
             IOMEM = new ushort[64 * 1024]; // 64 KWord
             cpu.IOPort.OnIOWriteEvent += IOPort_OnIOWriteEvent;

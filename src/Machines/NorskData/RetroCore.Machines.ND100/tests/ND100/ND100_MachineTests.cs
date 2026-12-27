@@ -32,11 +32,11 @@ namespace RetroCore.Machines.ND100.Tests
         public void Setup()
         {
             mem = new ND100Memory(16 * 1024 * 1024 * 2, cputype, MachineEnvironment.Test); // 16 MWord = 32 MB
-            var systemBus = new SystemBusAdapter(mem);
+            var systemBus = mem.Bus;
             IOMEM = new ushort[64 * 1024]; // 64 KWord
             var testIO = new TestIODevice(IOMEM);
             systemBus.AttachIODevice16(testIO);
-            cpu = new CpuND100(systemBus, cputype, mmstype);
+            cpu = new CpuND100(systemBus, cputype, mmstype) { PhysicalMemory = mem };
             regs = (Registers)cpu.CpuRegisters;
         }
 
@@ -2373,10 +2373,12 @@ namespace RetroCore.Machines.ND100.Tests
             // Test disssasm of IOX opcodes
 
 
-            // Read IO memory 010 to Regs A
-            TestOpCode(address, (ushort)Numeric.ParseIntValue("164010"), "IOX", "IOX 10");
+            // Read IO memory 020 to Regs A
+            // (It was port 010. On this repository's bus the clock card that every ND-100 has
+            // answers at 010 to 013, before the test's own device; 020 has no card.)
+            TestOpCode(address, (ushort)Numeric.ParseIntValue("164020"), "IOX", "IOX 20");
 
-            IOMEM[(ushort)Numeric.ParseIntValue("010")] = test_value;
+            IOMEM[(ushort)Numeric.ParseIntValue("020")] = test_value;
             regs.currentRegisters.A = 0x00;
 
             regs.ExecuteFetchedInstruction();

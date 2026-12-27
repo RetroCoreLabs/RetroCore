@@ -35,7 +35,7 @@ namespace RetroCore.Machines.ND100.Tests
             CpuND100.CpuType cputype = CpuND100.CpuType.ND110;
 
             mem = new ND100Memory(16 * 1024 * 1024 * 2, cputype); // 16 MWord = 32 MB            
-            var systemBus = new SystemBusAdapter(mem);
+            var systemBus = mem.Bus;
             cpu = new CpuND100(systemBus, mem.NDBus, cputype);
             regs = (Registers)cpu.CpuRegisters;
         }

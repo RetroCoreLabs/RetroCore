@@ -37,8 +37,8 @@ namespace RetroCore.Machines.ND100.Tests
             CpuND100.CpuType cputype = CpuND100.CpuType.ND100;
 
             ND100Memory mem = new ND100Memory(16 * 1024 * 1024 * 2, cputype, MachineEnvironment.Test);
-            SystemBusAdapter systemBus = new SystemBusAdapter(mem);
-            cpu = new CpuND100(systemBus, cputype);
+            var systemBus = mem.Bus;
+            cpu = new CpuND100(systemBus, cputype) { PhysicalMemory = mem };
         }
 
         /// <summary>

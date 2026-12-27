@@ -57,8 +57,8 @@ namespace RetroCore.Machines.ND100.Tests
         public void Setup()
         {
             mem = new ND100Memory(16 * 1024 * 1024 * 2, cputype, MachineEnvironment.Test);
-            var systemBus = new SystemBusAdapter(mem);
-            cpu = new CpuND100(systemBus, cputype, mmstype);
+            var systemBus = mem.Bus;
+            cpu = new CpuND100(systemBus, cputype, mmstype) { PhysicalMemory = mem };
             regs = (Registers)cpu.CpuRegisters;
         }
 

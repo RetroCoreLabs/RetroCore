@@ -30,18 +30,6 @@
   <ItemGroup>
     <!-- Held back only by the one set-up line that makes the old bus wrapper
          (docs/ND-MOVE-QUESTIONS.md, question 19). -->
-    <Compile Remove="ND100\ND100CX_Tests.cs" />
-    <Compile Remove="ND100\ND100_ByteInstructionTests.cs" />
-    <Compile Remove="ND100\ND100_FileSystemTests.cs" />
-    <Compile Remove="ND100\ND100_IOTests.cs" />
-    <Compile Remove="ND100\ND100_IotDecodeTests.cs" />
-    <Compile Remove="ND100\ND100_MMS1Test.cs" />
-    <Compile Remove="ND100\ND100_MachineTests.cs" />
-    <Compile Remove="ND100\ND100_MovbSpecModelTests.cs" />
-    <Compile Remove="ND100\ND100_PIC_IRQ.cs" />
-    <Compile Remove="ND100\ND100_StackHandlingTests.cs" />
-    <Compile Remove="ND100\ND100_TestFPP32.cs" />
-    <Compile Remove="ND100\ND110_MachineTests.cs" />
     <!-- Miss old helper classes, old members or packages. -->
     <Compile Remove="ND100\ND100_DeviceManagerTests.cs" />
     <Compile Remove="ND100\ND100_MMS2Test.cs" />

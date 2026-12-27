@@ -48,8 +48,8 @@ namespace RetroCore.Machines.ND100.Tests
         {
             //mem = new ND100Memory(16 * 1024 * 1024 * 2, cputype, "", null); // 16 MWord = 32 MB (memory management was ready for 32MB)
             mem = new ND100Memory(8 * 1024 * 1024 * 2, cputype, MachineEnvironment.Test); // 8 MWord = 16 MB (max memory to be known ND machines had)
-            var systemBus = new SystemBusAdapter(mem);
-            cpu = new CpuND100(systemBus, cputype, mmstype);
+            var systemBus = mem.Bus;
+            cpu = new CpuND100(systemBus, cputype, mmstype) { PhysicalMemory = mem };
             regs = (Registers)cpu.CpuRegisters;
             ndregs = (RetroCore.CPU.ND100.Registers)regs;
         }
