@@ -20,7 +20,7 @@ Paths are from the repository root. "Old:" means a path in the old repository (A
 | 2 - hand-edit list | written into the plan (section 7.1) and into the rule table before any hand edit | - |
 | 3 - first name rule by the compiler | started - 1 rename done (the CPU base class calls its bus `Bus` where the old one said `SystemBus`: 57 places in 9 files, found by the compiler and written by the tool), commit `cd6ece3` on `nd100-move` | copy check after it: 1474 files, 0 errors. Compiler errors: 637 before, 581 after |
 
-| the copy is committed | branch `nd100-move`, three local commits on top of the rename: `81c8ff7` (the copy, 1 475 files), `56278c6` (two one-line additions, question 13), `cd6ece3` (the bus name) | `git log` read. Nothing is pushed. The checkout is still on `main` (question 4) |
+| the copy is committed | branch `nd100-move`, local commits on top of the rename: `81c8ff7` (the copy, 1 475 files), `56278c6` (two one-line additions, question 13), `cd6ece3` (the bus name), then the plan, this file and one row in `src/BUGS.md` | `git log` read. Nothing is pushed. The checkout is still on `main` (question 4) |
 | the checker can fail | in a trial, one comment was reworded and one code line taken out of a copied file: the checker stopped with `errors: 1`, named the comment and listed the line. The trial was put back; checker clean again | checker output read |
 | the ND-100 CPU's joins, member by member | read in the old and the new base class and written into the plan, section 7.7 | - |
 | the old set-up files (step 6a, first half) | the `.ini` files of the 17 set-up folders read; every command listed in the plan, section 8.1, with the nearest command here | counted with a search over the files |
