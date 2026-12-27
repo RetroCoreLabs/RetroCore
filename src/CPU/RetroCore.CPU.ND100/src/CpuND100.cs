@@ -612,6 +612,7 @@ namespace RetroCore.CPU.ND100
             regs = (Registers)base.CpuRegisters;
             // The stop mode is on the CPU class here; the registers' ClearHalt reaches it through this.
             regs.ClearStopModeOnCpu = ClearStopMode;
+            mmu = new Nd100Mmu(this, regs);
             cpuType = regs.cpuType;
 
             // The reported microprogram version is CPU-type dependent (ND-120 must report revision "L").

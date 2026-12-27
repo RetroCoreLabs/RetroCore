@@ -15,6 +15,7 @@
 using System;
 using RetroCore.CPU.Base; using RetroCore.CPU.Base.Registers; using RetroCore.Abstractions; using RetroCore.Abstractions.Bus; using RetroCore.Debugger.Abstractions; using RetroCore.Debugger.Symbols; using RetroCore.CPU.ND100.OldFramework.CPU;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
+using RetroCore.Abstractions.Cpu;
 using static RetroCore.CPU.ND100.Registers;
 
 /* Memory Management us needed to run the SINTRAN III/VSX (Virtual Storage) operating system. This is now standard on all ND-110 computers.
@@ -39,7 +40,7 @@ namespace RetroCore.CPU.ND100
     public partial class CpuND100 : CpuBase
     {
 
-        readonly int MAX_MEMORY = 0xFF_FFFF; // 8 MWords / 16 MBytes (actually, max memory is 16MW/32MB because if 24 bits adressing. But I have never seen any machine with this memory configuration)
+        internal readonly int MAX_MEMORY = 0xFF_FFFF; // 8 MWords / 16 MBytes (actually, max memory is 16MW/32MB because if 24 bits adressing. But I have never seen any machine with this memory configuration)
 
         /// <summary>
         /// This flag is updated after every level change to flag if we have had a RTC interrupt.
@@ -91,133 +92,48 @@ namespace RetroCore.CPU.ND100
         public int mapVirtualToPhysical(uint virtualAddress, AccessMode am = AccessMode.READ, PageTable pt = PageTable.StandardPageTable)
         {
 
-            virtualAddress = virtualAddress & 0xFFFF; // Make sure its no more than 16-bits
-            byte pageTable = 0;
+            // The mapping itself is in Nd100Mmu: the paging part that every CPU with paging has in
+            // this repository. It never throws: it answers with the fault. The paging status
+            // register and the internal interrupt are done here, in the same order as before.
+            AccessKind kind = am == AccessMode.WRITE ? AccessKind.Write
+                : (am == AccessMode.FETCH ? AccessKind.InstructionFetch : AccessKind.Read);
 
-            // Read PCR for the current level and calculate the ring we are executing the code under.
-            ushort pcr = regs.PCR[regs.PIL]; // Read out the Page Control Register for the current level
-            byte ring = (byte)(pcr & 0x03);  // 2 lower bits of the PCR is the Ring the current level is using
-
-
-            // Ring 3 is the most powerfull, and for Ring 3 RAM will always be in the shadow of PageTable RAM
-            if ((ring == 3) && (IsAddressShadowMemory(virtualAddress, false)))
+            if (mmu.Translate(virtualAddress, kind, Nd100Mmu.Side(am, pt), out uint physicalAddress, out _, out TranslationFault fault))
             {
-                return (int)virtualAddress; // Read/WritePhysical will handle the actual access to shadow memory
+            // Return physical address
+            return (int)physicalAddress;
             }
 
-            /*
-
-			The paging system maps the 16-bit virtual address from the address arithmetic into a physical address.
-			The number of bits in the physical address depends on whether the "normal" (19-bit NORD10/S compatible) mode is used.
-			If paging isnt enabed, virtual address maps directly to physical address - a 16 bit address
-
-
-			16-bit Virtual Address
-			+----------+-------+
-			| 15 -  10 | 9  - 0|
-			+----------+-------+
-			|   VPN    | DIP   |
-			+----------+-------+
-
-			To address any location within a 1K address space, 10 address bits are required.
-			These bits are refered as the displacement within a page (DIP).
-			The most significant part of the virtual address (bits 10-15) us used as an address slection on the 64 locations in the page table.
-			These six bits are referred to as the Virtual Page Number (VPN)
-
-
-			*/
-
-            // If memory management is not enabled, don't use mapping (physical = virtual)
-            if (regs.PONI == false)
-                return (int)(virtualAddress & 0xFFFF);
-
-
-            // Calculate VPN and DIP
-            uint DIP = virtualAddress & 0x3FF; // lower 10 bites - Displacement
-            uint VPN = (virtualAddress >> 10) & 0x3f; // upper 6 bits - Virtual Page number
-
-            PageTableMode ptm = PageTableMode.Four; // Default to four pagetables
-
-
-
-            // Find PageTable Number and identify if we have the optional 16 page-table mode
-            if ((regs.currentRegisters.STS.PTM) && (pt == PageTable.AlternativePageTable))
+            if ((fault == TranslationFault.PageFault) || (fault == TranslationFault.ProtectionError))
             {
-                if ((pcr & 1 << 2) != 0 && (mmsType == MMSType.MMS2))
-                {
-                    // Sixteen page table mode
-                    pageTable = (byte)((pcr >> 7) & 0xF); // AlternativePageTable - 16x
-                    ptm = PageTableMode.Sixteen;
-                }
-                else
-                {
-                    // Four page table mode
-                    pageTable = (byte)((pcr >> 7) & 0x03); // AlternativePageTable - 4x
-                    ptm = PageTableMode.Four;
-                }
+                RaisePageProtectionFault(fault, mmu.FaultVpn, (byte)mmu.FaultPageTable, mmu.FaultPageTableEntry, pt, am, virtualAddress & 0xFFFF);
             }
             else
             {
-                if ((pcr & 1 << 2) != 0 && (mmsType == MMSType.MMS2))
-                {
-                    // Sixteen page table mode
-                    pageTable = (byte)((pcr >> 11) & 0xF); // PageTable - 16x
-                    ptm = PageTableMode.Sixteen;
-                }
-                else
-                {
-                    // Four page table mode
-                    pageTable = (byte)((pcr >> 9) & 0x03); // PageTable - 4x
-                    ptm = PageTableMode.Four;
-                }
+                RaiseRingOrRangeFault(fault, mmu.FaultVpn, (byte)mmu.FaultPageTable, mmu.FaultPageTableEntry, am);
             }
 
-
-            // Find the PageTableEntry, PTe
-            uint pageTableEntry = regs.pagingTables.GetPageTableEntry(pageTable, VPN, regs.SEXI, ptm);
-
-            // Check for page protection
-            if (!checkPageProtection(VPN, pageTable, pageTableEntry, pt, am, virtualAddress))
-            {
                 // We should never get here, but added a return statement anyway! (Will end up here if interrupts are disabled?)
                 return -1;
-            }
+        }
 
+        /// <summary>
+        /// Does what the mapping did itself before it moved to <see cref="Nd100Mmu"/>, when the ring of
+        /// the level is too low for the page or when there is no memory at the physical address:
+        /// sets the paging status register and raises the internal interrupt.
+        /// </summary>
+        /// <param name="fault">What the paging part answered: ring violation, or no memory there.</param>
+        /// <param name="VPN">The virtual page number.</param>
+        /// <param name="pageTable">The page table that was used.</param>
+        /// <param name="pageTableEntry">The entry of that page.</param>
+        /// <param name="am">The kind of access.</param>
+        /// <exception cref="CPUException">Thrown by the internal interrupt.</exception>
+        private void RaiseRingOrRangeFault(TranslationFault fault, uint VPN, byte pageTable, uint pageTableEntry, AccessMode am)
+        {
+            byte ring = mmu.FaultRing;
+            byte pageTableRing = mmu.FaultPageTableRing;
 
-            byte pageTableRing = (byte)((pageTableEntry >> 25) & 0x03);
-
-            //if ((pageTableRing != ring) && (am == AccessMode.FETCH))
-            //	Debug.WriteLine("woot");
-
-            // Degrade ?
-            // If a program in ring 3 executes instructions assigned to rings 0,1 or 2, its ring number is reduced accordingly.
-            // Such accessess are detected by hardware which automatically changes the ring number in the PCR register for the current program level.
-            // NB! This degrading only occurs when lower ring instruction codes are executed, but not when data is accessed
-#if _DEGRADE_
-            if ((am.HasFlag(AccessMode.FETCH)) && (pageTableRing < ring) && (ring == 3)) // ?? => && (regs.PIL!=0))
-            {
-
-                if (Logger.IsLogEnabled(Logger.LogLevel.CPU))
-                    Logger.Log($"[{regs.PIL}] Ring Downgrade Trap. From  Ring={ring} to PT-Ring={pageTableRing} Accessmode ={am} PGS={Numeric.Num2Str(regs.PGS)} PageTable={pageTable} VPN={VPN} PageTableEntry=0x{pageTableEntry:X8}", Logger.LogLevel.CPU);
-
-                // Degrade!
-                ring = pageTableRing;
-
-                regs.PCR[regs.PIL] = (ushort)(regs.PCR[regs.PIL] & 0xFFFC); // Clear ring bits in PCR		
-                regs.PCR[regs.PIL] = (ushort)(regs.PCR[regs.PIL] | ring); // Set bit 0-1 in PCR to the current ring level
-            }
-#endif
-
-
-
-            #region Ring Protection Check
-            // Check for Ring Protection
-            // INFO: For the ND CPU Ring 3 is most powerfull, ring 0 least powerfull.
-            // If the current level has a "ring level" that is smaller than the ring level on the page, generate a fault
-            //
-            // The ring bits of the appropriate PCR are compared with the ring bits of the appropriate page table entry.
-            // The PCR ring bits should always be greater than or equal to the PT ring bits. If not, an internal interrupt (MPV) will be generated.
-            if (!(ring >= pageTableRing))
+            if (fault == TranslationFault.SupervisorViolation)
             {
                 // Update PGS
                 UpdatePGS(pageTable, VPN, am);
@@ -226,59 +142,11 @@ namespace RetroCore.CPU.ND100
                     Logger.Log($"[{regs.PIL}] Ring Protection Violation. Ring={ring} PTRing={pageTableRing} Accessmode={am} PGS={Numeric.Num2Str(regs.PGS)} PT={pageTable} VPN={VPN} PTe=0x{pageTableEntry:X8}", Logger.LogLevel.Device);
 
                 InternalInterruptLvl14(InternalInterrupt.MEMORY_PROTECTION_VIOLATION, pageTable, regs.PC); // (Ring) Memory Protection Violation, will throw CPUException
-
-                // We should never get here, but added a return statement anyway! (Will end up here if interrupts are disabled?)
-                return -1;
-            }
-            #endregion Ring Protection Check
-
-
-
-            // Map to physical page			
-            ushort PPN = 0;
-            if (regs.SEXI)
-            {
-                // Use lower 14-bit
-                PPN = (ushort)(pageTableEntry & 0x3FFF);
             }
             else
             {
-                // "normal" mode, use only the lower 9-bits
-                PPN = (ushort)(pageTableEntry & 0x1FF);
-            }
+                uint physicalAddress = mmu.FaultPhysicalAddress;
 
-            // Calculate physical address
-            uint physicalAddress = (uint)((PPN << 10) | DIP);
-
-            bool outOfRange = false;
-
-
-            if (physicalAddress > MAX_MEMORY)
-            {
-                //Debug.Assert(false); // Should be impossible, there must be something wrong with the content in the pageing tables
-                outOfRange = true;
-            }
-
-            if (!outOfRange)
-            {
-                // Check if physical memory is actually present at this address.
-                //
-                // This used to be done by issuing a real read inside a try/catch and treating the
-                // bus's "Unmapped memory" exception as absence. That cost a full memory read plus
-                // exception-driven control flow on EVERY translated access, and - because the read
-                // went through the same bus path as a genuine access - it was indistinguishable from
-                // real traffic in a memory trace (it aliased exactly onto the read-modify-write that
-                // byte instructions legitimately perform on the same address).
-                //
-                // IsAddressMapped answers the same question directly from the bus's mapping table:
-                // no read, no exception, no trace pollution. Underlying memory is byte addressed and
-                // ND memory is 16 bits wide, hence the <<1.
-                if (!Bus.IsAddressMapped((uint)(physicalAddress << 1)))
-                    outOfRange = true;
-            }
-
-            if (outOfRange)
-            {
                 UpdatePGS(pageTable, VPN, am);
 
                 if (Logger.IsLogEnabled(Logger.LogLevel.CPU))
@@ -293,26 +161,7 @@ namespace RetroCore.CPU.ND100
 
 
                 InternalInterruptLvl14(InternalInterrupt.MEMORY_OUT_OF_RANGE, regs.PC, physicalAddress); //Interrupt Level 9=MOR (Memory out of range)
-
-                // We should never get here, but added a return statement anyway! (Will end up here if interrupts are disabled?)
-                return -1;
             }
-            else
-            {
-                // Mark page used
-                pageTableEntry = regs.pagingTables.SetPageUsed(pageTable, VPN, regs.SEXI, ptm, pageTableEntry);
-                if (am == AccessMode.WRITE)
-                {
-                    // Mark page as "written to" (so SINTRAN knows it need to store it to disk before removing page from memory)
-                    pageTableEntry = regs.pagingTables.SetPageWritten(pageTable, VPN, regs.SEXI, ptm, pageTableEntry);
-                }
-            }
-
-
-
-
-            // Return physical address
-            return (int)physicalAddress;
         }
 
         private enum MemoryType
@@ -600,48 +449,25 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// Check if we have access to memory. A faulty access will generat an exception
         /// </summary>
+        /// <remarks>
+        /// The check itself is in <see cref="Nd100Mmu"/>, which never throws. This method does what the
+        /// check did on a faulty access: sets the paging status register and raises the internal interrupt.
+        /// </remarks>
+        /// <param name="fault">What the paging part answered: page not in memory, or this kind of access not permitted.</param>
         /// <param name="VPN"></param>
         /// <param name="pageTable"></param>
         /// <param name="pageTableEntry"></param>
         /// <param name="pt"></param>
         /// <param name="am"></param>
         /// <exception cref="CPUException"></exception>
-        private bool checkPageProtection(uint VPN, byte pageTable, ulong pageTableEntry, PageTable pt, AccessMode am, uint virtualAddress)
+        private void RaisePageProtectionFault(TranslationFault fault, uint VPN, byte pageTable, ulong pageTableEntry, PageTable pt, AccessMode am, uint virtualAddress)
         {
-            ulong accessBits = 0;
-            ulong pfMask = 7L << 29;
             string pageDebugDescription = "";
-
-
-            if (am.HasFlag(AccessMode.READ))
-            {
-                // RPM(Read Permit bit)
-                accessBits |= 1L << 30;
-            }
-            ;
-
-            if (am.HasFlag(AccessMode.WRITE))
-            {
-                // WPM (Write Permit bit)
-                accessBits |= 1L << 31;
-            }
-            ;
-
-            if (am.HasFlag(AccessMode.FETCH))
-            {
-                // FPM(Fetch Permit bit)
-                accessBits |= 1L << 29;
-            }
-            ;
-
 
             if (Logger.IsLogEnabled(Logger.LogLevel.Device))
                 pageDebugDescription = regs.pagingTables.GetPageTableEntryDebugInfo(pageTableEntry, regs.SEXI);
 
-
-            // Page 89 (Chapter 3) in ND-110 Functional Description
-            // If the combination of WPM, RPM and FPM are all zero, this is interpreted as page not in memory and will generate an internal interrupt as page fault
-            if ((pageTableEntry & pfMask) == 0)
+            if (fault == TranslationFault.PageFault)
             {
 
                 // PGS bit 14 (PM) MUST be TRUE here, even on a not-present page.
@@ -669,14 +495,11 @@ namespace RetroCore.CPU.ND100
                 InternalInterruptLvl14(InternalInterrupt.PAGE_FAULT, pageTable, regs.PC); // Page Fault
 
                 // Ends up here if Interrupt is not caught.
-                return false;
+                return;
             }
 
-            // Check is accessbit (or bits) is set, if so the AND will return a none zero value. A zero means no acccess
-            if ((pageTableEntry & accessBits) == 0)
+            if (fault == TranslationFault.ProtectionError)
             {
-
-
                 if (Logger.IsLogEnabled(Logger.LogLevel.CPU))
                     Logger.Log($"Memory protection Violation. Accessmode ={am} PGS={Numeric.Num2Str(regs.PGS)} PT={pageTable} VPN={VPN}  PTe={pageTableEntry:X8} ({pageDebugDescription}) {am} ACCESS DENIED", Logger.LogLevel.CPU); // 0x08 for the PTE
 
@@ -684,7 +507,7 @@ namespace RetroCore.CPU.ND100
 				if (Logger.IsLogEnabled(Logger.LogLevel.Device))
 					Logger.Log($"Memory protection Violation - !! IGNORED !!", Logger.LogLevel.Device);
 
-				return false;
+				return;
 
 #else
 
@@ -699,12 +522,9 @@ namespace RetroCore.CPU.ND100
                 InternalInterruptLvl14(InternalInterrupt.MEMORY_PROTECTION_VIOLATION, pageTable, regs.PC); // Memory Protection Violation
 
                 // Ends up here if Interrupt is not caught.
-                return false;
+                return;
 #endif
             }
-
-            // No errors :-)
-            return true;
         }
 
 
@@ -746,35 +566,7 @@ namespace RetroCore.CPU.ND100
         /// <returns></returns>
         bool IsAddressShadowMemory(uint addr, bool privileged)
         {
-            ushort pcr = regs.PCR[regs.PIL];
-            int ring = pcr & 0x03;
-            bool mms2Enabled = ((pcr & 1 << 2) != 0); // Is MMS-2 with 16-page-tables enabled on this PCR level ?
-
-            if ((ring == 3) || (regs.PONI == false) || privileged)
-            {
-                if (regs.SEXI == true)
-                {
-                    if ((this.mmsType == MMSType.MMS2) && mms2Enabled)
-                    {
-                        if ((addr >= 0xF800) && (addr <= 0xFFFF)) // SEXI enabled and Memory between 0174000 and 0177777
-                            return true;
-                    }
-                    else
-                    {
-                        if ((addr >= 0xFE00) && (addr <= 0xFFFF)) // SEXI enabled and Memory between 0177000 and 0177777
-                            return true;
-                    }
-                }
-                else
-                {
-                    if ((addr >= 0xFF00) && (addr <= 0xFFFF))  // SEXI disabled and Memory between 0177400 and 0177777
-                        return true;
-
-                }
-            }
-
-
-            return false;
+            return mmu.IsAddressShadowMemory(addr, regs.PCR[regs.PIL], privileged);
         }
 
         /// <summary>
@@ -1039,13 +831,9 @@ namespace RetroCore.CPU.ND100
                 return; // In case we hade a Memory Protection but it wasn't  caught => Memory Management disabled
             }
 
-#if ENABLE_BREAKPOINTS
-            if (IsBreakpoint((uint)pa, BreakpointType.MemoryWrite))
-            {
-                Logger.Dbg($"Memory WRITE breakpoint at {Numeric.Num2Str(pa)}  PC={Numeric.Num2Str(regs.PC)}");
-                Debugger.hitBreakpoint = true;
-            }
-#endif
+            // The break point check on a physical write that stood here is done by the bus in this
+            // repository: the bus tells the debugger's watch points about every access
+            // (MachineBase.AttachDebugger). The bus counts in bytes, so a word address is times two.
             ushort org = 0;
             switch (wm)
             {
@@ -1090,13 +878,9 @@ namespace RetroCore.CPU.ND100
                 return regs.pagingTables.Read(physicalAddress, regs.SEXI);
             }
 
-#if ENABLE_BREAKPOINTS
-            if (IsBreakpoint(physicalAddress, BreakpointType.MemoryRead))
-            {
-                Logger.Dbg($"Memory READ breakpoint at {Numeric.Num2Str(physicalAddress)}  PC={Numeric.Num2Str(regs.PC)}");
-                Debugger.hitBreakpoint = true;
-            }
-#endif
+            // The break point check on a physical read that stood here is done by the bus in this
+            // repository: the bus tells the debugger's watch points about every access
+            // (MachineBase.AttachDebugger). The bus counts in bytes, so a word address is times two.
 
             bool outOfRange = false;
             if ((physicalAddress > MAX_MEMORY) || (physicalAddress < 0))
@@ -1189,13 +973,9 @@ namespace RetroCore.CPU.ND100
             }
 
 
-#if ENABLE_BREAKPOINTS
-            if (IsBreakpoint(physicalAddress, BreakpointType.MemoryWrite))
-            {
-                Logger.Dbg($"Memory WRITE breakpoint at {Numeric.Num2Str(physicalAddress)}  PC={Numeric.Num2Str(regs.PC)}");
-                Debugger.hitBreakpoint = true;
-            }
-#endif
+            // The break point check on a physical write that stood here is done by the bus in this
+            // repository: the bus tells the debugger's watch points about every access
+            // (MachineBase.AttachDebugger). The bus counts in bytes, so a word address is times two.
             bool outOfRange = false;
 
 
