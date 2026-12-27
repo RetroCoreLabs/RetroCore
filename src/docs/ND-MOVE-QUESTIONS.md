@@ -48,7 +48,7 @@ Old numbers measured 2026-12-27, Debug build, .NET 10, in the old repository.
 | Boot tests that run only on request: SINTRAN III from the BIGDISK0-L disk image as ND-100CX, ND-110CX and ND-120CX (`Nd110CxSintranBootHarnessTests`) | not run in the old repository tonight | **3 / 0 - SINTRAN III boots on the moved ND-100 on all three CPU types** (run from a scratch copy of the image; `D:\BIGDISK0-L.IMG` was not touched) |
 | Boot tests that run only on request: paging and memory diagnostics from the TPE floppy (`Nd100PagingTpeBootHarnessTests`) | 8 / 0 | **8 / 0 - the same** |
 | Boot test that runs only on request: the HDLC card's maintenance loop from the TPE floppy (`HdlcTpeBootHarnessTests`) | 1 / 0 | red as it stands (floppy image not beside the tests, section 2); **1 / 0 when the image is put there for the run** |
-| Boot tests that run only on request: SINTRAN III with XMSG on the Ethernet II card, three tests of `Nd100SintranEthernetIIBootHarnessTests` | being compared as this is written | 2 passed; `Boot_Login_ModeTcpBoot_MustNotHalt` fails: SINTRAN answers `NO SUCH FILE NAME` to `mode tcp-boot:mode` on this disk image |
+| Boot tests that run only on request: SINTRAN III with XMSG on the Ethernet II card, three tests of `Nd100SintranEthernetIIBootHarnessTests` | `Boot_Login_ModeTcpBoot_MustNotHalt` fails the same way in the old repository with the same image (the other two not run there tonight) | 2 passed; `Boot_Login_ModeTcpBoot_MustNotHalt` fails: SINTRAN answers `NO SUCH FILE NAME` to `mode tcp-boot:mode` - the command file is not on `D:\BIGDISK0-L.IMG` as it is today. **The same as the old repository** |
 | ND-500 instruction tests (old: `Emulated.Tests.ND500`) | 2 576 / 0 / 16 (2 592) | later (not tonight's job) |
 | ND-500 microcode CPU tests | 457 / 5 / 0 (462) - five tests fail in the old repository too | later |
 | ND-5000 microcode CPU tests | 2 210 / 1 / 4 (2 215) - one test fails in the old repository too | later |
@@ -93,7 +93,7 @@ Found and fixed at the cause this round:
 
 ## 3. What was not started
 
-- The SINTRAN boot tests with XMSG, COSMOS and TCP/IP on the Ethernet II card: three of them are running as this is written; the others (two machines linked, a live network, a hub program) need things outside the test. The SINTRAN floppy boot test skips itself: its floppy image is not found.
+- The SINTRAN boot tests with XMSG, COSMOS and TCP/IP on the Ethernet II card: three were run (table above); the others (two machines linked, a live network, a hub program) need things outside the test. The SINTRAN floppy boot test skips itself: its floppy image is not found.
 - The seven start-up script tests of the device manager file and the console break tests: they need this repository's start-up script runner (plan step 6a, second half).
 - ND-500 instruction tests, the two ND-500 boot harness files, the microcode CPU tests (later work by the order of the job).
 - Putting the microcode files and the TPE floppy image into the media repository (plan step 5a).
