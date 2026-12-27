@@ -236,8 +236,8 @@ namespace RetroCore.Desktop.Tests
             RetroCoreConfigService a = new RetroCoreConfigService(_root, legacyPrefsPathOverride: NoLegacy());
             a.Machines.SetMachineStorage(new MachineConfigKey("C64", "C64"), new[]
             {
-                new MountedImage { SlotId = "drive", Unit = 0, Path = @"C:\games\arkanoid.d64", ReadOnly = true },
-                new MountedImage { SlotId = "drive", Unit = 1, Path = @"C:\games\disk2.d81", ReadOnly = false },
+                new MountedImage { SlotId = "drive", Unit = 0, Path = OutsideFile("games", "arkanoid.d64"), ReadOnly = true },
+                new MountedImage { SlotId = "drive", Unit = 1, Path = OutsideFile("games", "disk2.d81"), ReadOnly = false },
             });
             // Settings reach disk only when the setup is saved (machine setups, decision 2, 2026-11-18).
             a.Machines.SaveSetup(new MachineConfigKey("C64", "C64"), out _);
@@ -247,7 +247,7 @@ namespace RetroCore.Desktop.Tests
             Assert.That(disks, Is.Not.Null);
             Assert.That(disks!.Length, Is.EqualTo(2));
             Assert.That(disks[1].Unit, Is.EqualTo(1));
-            Assert.That(disks[1].Path, Is.EqualTo(@"C:\games\disk2.d81"));
+            Assert.That(disks[1].Path, Is.EqualTo(OutsideFile("games", "disk2.d81")));
             Assert.That(disks[0].ReadOnly, Is.True);
 
             // An empty set clears the section entirely (null, not an empty array).
@@ -269,10 +269,10 @@ namespace RetroCore.Desktop.Tests
             RetroCoreConfigService a = new RetroCoreConfigService(_root, legacyPrefsPathOverride: NoLegacy());
 
             // Mount two discs.
-            a.Machines.RecordMount(new MachineConfigKey("BBCMicro", "BBCMicro"), "disk", 0, @"C:\disks\exile.ssd", readOnly: false);
+            a.Machines.RecordMount(new MachineConfigKey("BBCMicro", "BBCMicro"), "disk", 0, OutsideFile("disks", "exile.ssd"), readOnly: false);
             // Settings reach disk only when the setup is saved (machine setups, decision 2, 2026-11-18).
             a.Machines.SaveSetup(new MachineConfigKey("BBCMicro", "BBCMicro"), out _);
-            a.Machines.RecordMount(new MachineConfigKey("BBCMicro", "BBCMicro"), "disk", 1, @"C:\disks\elite.ssd", readOnly: true);
+            a.Machines.RecordMount(new MachineConfigKey("BBCMicro", "BBCMicro"), "disk", 1, OutsideFile("disks", "elite.ssd"), readOnly: true);
             // Settings reach disk only when the setup is saved (machine setups, decision 2, 2026-11-18).
             a.Machines.SaveSetup(new MachineConfigKey("BBCMicro", "BBCMicro"), out _);
 
@@ -282,14 +282,14 @@ namespace RetroCore.Desktop.Tests
             Assert.That(disks.Length, Is.EqualTo(2));
 
             // Remounting drive 0 with a new image REPLACES the entry (not duplicates it).
-            b.Machines.RecordMount(new MachineConfigKey("BBCMicro", "BBCMicro"), "disk", 0, @"C:\disks\repton.ssd", readOnly: false);
+            b.Machines.RecordMount(new MachineConfigKey("BBCMicro", "BBCMicro"), "disk", 0, OutsideFile("disks", "repton.ssd"), readOnly: false);
             // Settings reach disk only when the setup is saved (machine setups, decision 2, 2026-11-18).
             b.Machines.SaveSetup(new MachineConfigKey("BBCMicro", "BBCMicro"), out _);
             RetroCoreConfigService c = new RetroCoreConfigService(_root, legacyPrefsPathOverride: NoLegacy());
             MountedImage[] afterRemount = c.Machines.GetMachine(new MachineConfigKey("BBCMicro", "BBCMicro")).Storage!.Disks!;
             Assert.That(afterRemount.Length, Is.EqualTo(2), "remount replaces, does not duplicate");
-            Assert.That(FindUnit(afterRemount, "disk", 0).Path, Is.EqualTo(@"C:\disks\repton.ssd"));
-            Assert.That(FindUnit(afterRemount, "disk", 1).Path, Is.EqualTo(@"C:\disks\elite.ssd"), "the other drive is untouched");
+            Assert.That(FindUnit(afterRemount, "disk", 0).Path, Is.EqualTo(OutsideFile("disks", "repton.ssd")));
+            Assert.That(FindUnit(afterRemount, "disk", 1).Path, Is.EqualTo(OutsideFile("disks", "elite.ssd")), "the other drive is untouched");
 
             // Ejecting drive 0 (null path) drops just that entry.
             c.Machines.RecordMount(new MachineConfigKey("BBCMicro", "BBCMicro"), "disk", 0, null, readOnly: false);
@@ -385,18 +385,31 @@ namespace RetroCore.Desktop.Tests
         public void Machine_cartridge_round_trips_and_clears()
         {
             RetroCoreConfigService a = new RetroCoreConfigService(_root, legacyPrefsPathOverride: NoLegacy());
-            a.Machines.SetMachineCartridge(new MachineConfigKey("C64", "C64"), @"C:\carts\simons-basic.crt");
+            a.Machines.SetMachineCartridge(new MachineConfigKey("C64", "C64"), OutsideFile("carts", "simons-basic.crt"));
             // Settings reach disk only when the setup is saved (machine setups, decision 2, 2026-11-18).
             a.Machines.SaveSetup(new MachineConfigKey("C64", "C64"), out _);
 
             RetroCoreConfigService b = new RetroCoreConfigService(_root, legacyPrefsPathOverride: NoLegacy());
-            Assert.That(b.Machines.GetMachine(new MachineConfigKey("C64", "C64")).Cartridge, Is.EqualTo(@"C:\carts\simons-basic.crt"));
+            Assert.That(b.Machines.GetMachine(new MachineConfigKey("C64", "C64")).Cartridge, Is.EqualTo(OutsideFile("carts", "simons-basic.crt")));
 
             b.Machines.SetMachineCartridge(new MachineConfigKey("C64", "C64"), null);
             // Settings reach disk only when the setup is saved (machine setups, decision 2, 2026-11-18).
             b.Machines.SaveSetup(new MachineConfigKey("C64", "C64"), out _);
             RetroCoreConfigService c = new RetroCoreConfigService(_root, legacyPrefsPathOverride: NoLegacy());
             Assert.That(c.Machines.GetMachine(new MachineConfigKey("C64", "C64")).Cartridge, Is.Null);
+        }
+
+        /// <summary>
+        /// The full path of a file outside the machine's media folder, on the system the test runs
+        /// on. "C:\..." is a full path on Windows only; elsewhere the settings take it as a name
+        /// inside the media folder.
+        /// </summary>
+        /// <param name="folder">The folder, directly under the root of the drive.</param>
+        /// <param name="file">The file name.</param>
+        /// <returns>The path. The file does not exist; the settings do not look for it.</returns>
+        private static string OutsideFile(string folder, string file)
+        {
+            return Path.Combine(Path.GetPathRoot(Path.GetTempPath())!, folder, file);
         }
 
         /// <summary>

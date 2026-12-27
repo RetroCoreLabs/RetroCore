@@ -131,10 +131,22 @@ namespace RetroCore.Desktop.Tests
             Directory.CreateDirectory(folder);
             File.WriteAllText(Path.Combine(folder, "config.json"),
                 "{\"Storage\":{\"Disks\":[{\"SlotId\":\"floppy\",\"Unit\":0,"
-                + "\"Path\":\"C:/Disks/SystemTools.img\",\"ReadOnly\":false}]},"
-                + "\"Cartridge\":\"C:/carts/game.crt\","
+                + "\"Path\":\"" + OutsideFile("Disks/SystemTools.img") + "\",\"ReadOnly\":false}]},"
+                + "\"Cartridge\":\"" + OutsideFile("carts/game.crt") + "\","
                 + "\"Options\":{\"absolute-mouse\":\"false\"},"
                 + "\"Ports\":{\"serial0\":{\"Kind\":\"null\"}}}");
+        }
+
+        /// <summary>
+        /// The full path of a file outside the machine's media folder, on the system the test runs
+        /// on, with forward slashes ("C:/own.d64" on Windows, "/own.d64" elsewhere). "C:/..." is a
+        /// full path on Windows only; elsewhere the settings take it as a name inside the media folder.
+        /// </summary>
+        /// <param name="path">The path from the root of the drive.</param>
+        /// <returns>The full path. The file does not exist; the settings do not look for it.</returns>
+        private static string OutsideFile(string path)
+        {
+            return Path.GetPathRoot(Path.GetTempPath())!.Replace('\\', '/') + path;
         }
 
         /// <summary>
@@ -250,7 +262,7 @@ namespace RetroCore.Desktop.Tests
 
             Assert.That(loaded.Storage?.Disks, Is.Not.Null.And.Length.EqualTo(1),
                 "the sole occupant of a folder must keep its disks.");
-            Assert.That(loaded.Cartridge, Is.EqualTo("C:/carts/game.crt"),
+            Assert.That(loaded.Cartridge, Is.EqualTo(OutsideFile("carts/game.crt")),
                 "the sole occupant must keep its cartridge.");
             Assert.That(config.Machines.GetMachineOptions(c64).ContainsKey("absolute-mouse"), Is.True,
                 "the sole occupant must keep its options.");
@@ -281,7 +293,7 @@ namespace RetroCore.Desktop.Tests
         {
             MachineConfigKey c64 = new MachineConfigKey("C64", "c64");
             RetroCoreConfigService saver = new RetroCoreConfigService(_root);
-            saver.Machines.SetMachineStorage(c64, new[] { Mount("disk", "C:/own.d64") });
+            saver.Machines.SetMachineStorage(c64, new[] { Mount("disk", OutsideFile("own.d64")) });
             // Settings reach disk only when the setup is saved (machine setups, decision 2, 2026-11-18).
             saver.Machines.SaveSetup(c64, out _);
             WriteLegacyFile("C64");
@@ -290,7 +302,7 @@ namespace RetroCore.Desktop.Tests
 
             MountedImage[]? disks = new RetroCoreConfigService(_root).Machines.GetMachine(c64).Storage?.Disks;
             Assert.That(disks, Is.Not.Null.And.Length.EqualTo(1));
-            Assert.That(disks![0].Path, Is.EqualTo("C:/own.d64"),
+            Assert.That(disks![0].Path, Is.EqualTo(OutsideFile("own.d64")),
                 "the model's newer settings were replaced by the older shared file.");
         }
 
