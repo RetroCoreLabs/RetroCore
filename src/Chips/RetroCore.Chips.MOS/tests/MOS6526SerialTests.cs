@@ -187,5 +187,25 @@ namespace RetroCore.Chips.MOS.Tests
             byte icr = cia.ReadByte(ICR);
             Assert.That(icr & ICR_SP, Is.EqualTo(0), "no CNT edges → no serial interrupt");
         }
+
+        /// <summary>
+        /// Turning the serial port round is reported once for each change, not for a write that keeps
+        /// the direction, and not by a reset.
+        /// </summary>
+        [Test]
+        public void SerialDirection_IsReportedOnlyWhenItChanges()
+        {
+            MOS6526 cia = NewChip();
+            List<bool> seen = new List<bool>();
+            cia.OnSerialDirectionChanged += output => seen.Add(output);
+
+            cia.WriteByte(CRA, CRA_SPOUT);
+            cia.WriteByte(CRA, CRA_SPOUT | CRA_START);
+            cia.WriteByte(CRA, CRA_START);
+            cia.WriteByte(CRA, CRA_SPOUT);
+            cia.Reset();
+
+            Assert.That(seen, Is.EqualTo(new[] { true, false, true }));
+        }
     }
 }
