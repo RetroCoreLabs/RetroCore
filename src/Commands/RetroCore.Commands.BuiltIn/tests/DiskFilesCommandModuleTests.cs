@@ -249,8 +249,11 @@ namespace RetroCore.Commands.BuiltIn.Tests
             h.Run("disk.dir " + Quote(damaged));
             Assert.That(h.Ctx.Sink.Errors[3], Does.Contain("checksum"));
 
-            // The test disk's partition table holds only the "use LBA" filler, so without --chs
-            // the shape is not known and the user is asked for it.
+            // The test disk's partition table holds only the "use LBA" filler. Since RetroIO
+            // 0.1.0-alpha.12 the partition's boot sector holds sectors per track and heads (offsets
+            // 24 and 26); an older disk has zeros there, and so has this one from here on. Then the
+            // shape is not known without --chs and the user is asked for it.
+            ClearBootSectorShape(_disk);
             h.Run("disk.convert " + Quote(_disk) + " " + Quote(Path.Combine(_folder, "z.vhd")));
             Assert.That(h.Ctx.Sink.Errors[4], Does.Contain("cylinders, heads and sectors"));
             Assert.That(File.Exists(Path.Combine(_folder, "z.vhd")), Is.False);
@@ -266,6 +269,18 @@ namespace RetroCore.Commands.BuiltIn.Tests
             fs.Write(new byte[] { 1, 1, 0 }, 0, 3);
             fs.Position = 446 + 5;
             fs.Write(new byte[] { 3, 0x91, 0x66 }, 0, 3);
+        }
+
+        // Clears sectors per track and heads in the boot sector of the first partition, whose first
+        // sector number is at offset 8 of its partition table entry.
+        private static void ClearBootSectorShape(string disk)
+        {
+            using FileStream fs = new FileStream(disk, FileMode.Open, FileAccess.ReadWrite);
+            byte[] start = new byte[4];
+            fs.Position = 446 + 8;
+            fs.ReadExactly(start, 0, start.Length);
+            fs.Position = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(start) * 512L + 24;
+            fs.Write(new byte[4], 0, 4);
         }
 
         // The 20 MB test disk with RetroCore's own VHD footer after it (615/4/17).
