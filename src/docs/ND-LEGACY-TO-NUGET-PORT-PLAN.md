@@ -556,6 +556,22 @@ interrupt costs its own clocks here; in the old emulator it cost none. (2) The t
 have their own clock counts per instruction. (3) The old "runaway guard" (halt after many traps
 in a row with no instruction finished) protected the host program and is not carried over.
 
+### 7.11 What the old ND-100 debugger file has, and where each part goes (decision 13)
+
+Read 2026-12-27: `src/Machines/NorskData/RetroCore.Machines.ND100/src/ND100Machine.Dap.cs` (438
+lines, 37 errors) and the debugger part of `ND100Machine.cs` (lines 1356 to 1589, 16 errors),
+against this repository's debugger session
+(`src/Debugger/RetroCore.Debugger.Dap.Server/src/DapDebugSession.cs`).
+
+| # | Old part | What it gives the person debugging | State here | Work |
+|---|---|---|---|---|
+| 1 | Four views of the machine: "Interrupt levels" (current level, previous level, the 16 levels, each opening into that level's registers with its paging register decoded), "Status flags", "Terminals" (receiver and transmitter state of every terminal), "HDLC" (state of every HDLC card) | answers "which level is this, what is the other level doing, why does typing not arrive" | the session shows two fixed views (registers, memory spaces) and a machine cannot add any | a small interface in the shared debugger package that a machine implements to hand in views and their values; the session lists and serves them; the ND-100 code that fills the views stays as it is |
+| 2 | Console: what the ND-100 console prints is kept for the debugger to read; text sent from the debugger is typed at the console, with `hex:1B0D` and backslash forms for control characters | drive SINTRAN unattended (log in, wake the terminal with ESC) | the protocol package has the `consoleWrite` request; the session does not answer it | the session answers it for every machine through the machine's console port, with the decoding of `hex:` and backslash forms in the session (the old comment says: decoding is the server's job) |
+| 3 | Memory read, write and disassembly in the ND-100's address spaces: physical, instruction side, data side, each at a chosen interrupt level | read another level's memory without switching to it | the session already reads the prefixes (`phys:`, `ispace:`, `dspace:`) and `@level`; what it does with them for a machine with level-bound paging is still to be read | to be read, then listed here |
+| 4 | Break points on memory by address space and level, and a break point on a change of interrupt level | stop when SINTRAN touches an address at level 12 | the ND-100 CPU already asks "is there a break point here" on every read, fetch, write and level change (hand edit 032), nobody answers yet; the session has watch points and says in a comment that the space is filled in "when ND-100 lands" | to be read, then listed here |
+
+Order: 1, 2, 3, 4. Each shared addition gets tests in the shared package and is shown to fail first.
+
 ### 7.7 The joins of the ND-100 CPU class, member by member (read 2026-12-27, nothing edited)
 
 What the copied ND-100 CPU files ask of the old CPU base class, what the old member did (read in
