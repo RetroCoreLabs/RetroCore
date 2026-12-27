@@ -154,7 +154,7 @@ namespace RetroCore.SystemBus.Memory
         }
 
         /// <summary>Apply the chip's address mask to produce the byte[] index.</summary>
-        internal uint FilterAddress(uint address)
+        protected internal uint FilterAddress(uint address)
         {
             if (_addressBitsMask == 0) return address;
             return address & _addressBitsMask;

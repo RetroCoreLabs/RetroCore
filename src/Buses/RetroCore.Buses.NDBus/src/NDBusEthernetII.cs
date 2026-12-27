@@ -664,9 +664,7 @@ namespace RetroCore.Buses.NDBus
                 CaptureFrame(false, data, length);
             };
 
-            MachineMemory mm = (MachineMemory)memoryMap;
-
-            ISystemBus bus = new SystemBusAdapter(mm);
+            ISystemBus bus = memoryMap.Bus;
 
             //cpu = new Cpu68KM(mem, Cpu68KM.CpuType.MC68010); // Needs to be a 010 because Musashi 68k emulator's bus-error logic
             cpu = new Cpu68K(bus, CpuType.MC68000); // Needs to be a 010 because Musashi 68k emulator's bus-error logic
@@ -2400,7 +2398,7 @@ namespace RetroCore.Buses.NDBus
         #endregion
     }
 
-    public class NDEthernetMemory : MachineMemory
+    public partial class NDEthernetMemory : RetroCore.SystemBus.IMemoryIntercept
     {
         RAM ram;
         RAM protect_table;
@@ -2972,7 +2970,7 @@ namespace RetroCore.Buses.NDBus
             _mailboxTracer = new EthMailboxTracer(off => ram.ReadZ(off), msg => Logger.Log(msg, Logger.LogLevel.Device));
 
             // 68000 is big-endian — WriteMemoryW/ReadMemoryW must use big-endian byte order
-            SetEndian(Endian.BigEndian);
+            BuildBus(Endian.BigEndian);
 
 
             // MFP: MC68901 registers use base 0xEF_00C0 with register index = (addr - base) >> 1.
@@ -3372,14 +3370,14 @@ namespace RetroCore.Buses.NDBus
             Logger.Log($"USART TX: 0x{data:X2} '{ascii}'", Logger.LogLevel.Device);
         }
 
-        public override void Clock(InterruptInfo ii)
+        public void Clock(InterruptInfo ii)
         {
             mfp.Tick();
             lance.Clock(ii);
             ethIoMem.Clock(ii);  // Timer controller countdown
         }
 
-        public override MemoryBase LoadRom(MemoryType type, byte[] bytes)
+        public MemoryBase LoadRom(RetroCore.CPU.ND100.OldFramework.Machine.MemoryType type, byte[] bytes)
         {
             if (ram.Load(0, bytes)) return ram;
             return null;
@@ -3398,7 +3396,7 @@ namespace RetroCore.Buses.NDBus
         }
 
 
-        public override void Reset()
+        public void Reset()
         {
             // Reset all memory and I/O devices
             ram.Reset();
@@ -3591,7 +3589,7 @@ namespace RetroCore.Buses.NDBus
             return address;
         }
 
-        private MemoryBase? FindMemoryBank(uint address)
+        private IMemoryDevice? FindMemoryBank(uint address)
         {
 
 
@@ -3641,14 +3639,14 @@ namespace RetroCore.Buses.NDBus
         /// <summary>Current 68000 function code, for the trace.</summary>
         public Func<int> TraceFunctionCode { get; set; } = () => 0;
 
-        public override byte ReadMemory(uint address)
+        public byte ReadMemory(uint address)
         {
             byte v = ReadMemoryUntraced(address);
             Trace?.M68k("R8", $"a={address:x} v={v:x} fc={TraceFunctionCode():x}");
             return v;
         }
 
-        public override void WriteMemory(uint address, byte value)
+        public void WriteMemory(uint address, byte value)
         {
             Trace?.M68k("W8", $"a={address:x} v={value:x} fc={TraceFunctionCode():x}");
             WriteMemoryUntraced(address, value);
@@ -3679,12 +3677,12 @@ namespace RetroCore.Buses.NDBus
             var mem = FindMemoryBank(address);
             if (mem is not null)
             {
-                if (mem is RAM)
+                if (mem is RAM ramBank)
                 {
-                    if (ramAddress < mem.Length)
+                    if (ramAddress < ramBank.Length)
                     {
                         if (_instrumentedRam != null) _instrumentedRam.Suppress68KLogging = true;
-                        byte val = mem.ReadZ(ramAddress);
+                        byte val = ramBank.ReadZ(ramAddress);
                         if (_instrumentedRam != null) _instrumentedRam.Suppress68KLogging = false;
                         // Log communication/control block access
                         LogBlockAccess(ramAddress, val, isWrite: false, fromNd100);
@@ -3708,9 +3706,9 @@ namespace RetroCore.Buses.NDBus
 
                 else if (mem == ethIoMem)
                     // ethIoMem needs the unresolved address for the Timer Controller decode
-                    return mem.Read(unmirroredAddress);
+                    return mem.ReadByte(unmirroredAddress);
                 else
-                    return mem.Read(address);
+                    return mem.ReadByte(address);
             }
 
 
@@ -3747,15 +3745,15 @@ namespace RetroCore.Buses.NDBus
             var mem = FindMemoryBank(address);
             if (mem is not null)
             {
-                if (mem is RAM)
+                if (mem is RAM ramBank)
                 {
                     // Memory starts at 0x00 for 68K cpu.
-                    if (ramAddress < mem.Length)
+                    if (ramAddress < ramBank.Length)
                     {
                         // Log communication/control block access
                         LogBlockAccess(ramAddress, value, isWrite: true, fromNd100);
                         if (_instrumentedRam != null) _instrumentedRam.Suppress68KLogging = true;
-                        mem.WriteZ(ramAddress, value);
+                        ramBank.WriteZ(ramAddress, value);
                         if (_instrumentedRam != null) _instrumentedRam.Suppress68KLogging = false;
 
                         // [PRKEY] DECISIVE start-gate signal. The SINTRAN kernel PISTA driver
@@ -3802,9 +3800,9 @@ namespace RetroCore.Buses.NDBus
                 }
                 else if (mem == ethIoMem)
                     // ethIoMem needs the unresolved address for the Timer Controller decode
-                    mem.Write(unmirroredAddress, value);
+                    mem.WriteByte(unmirroredAddress, value);
                 else
-                    mem.Write(address, value);
+                    mem.WriteByte(address, value);
                 return;
             }
 
@@ -3864,7 +3862,7 @@ namespace RetroCore.Buses.NDBus
             _lastErrorStatus = 0;
         }
 
-        public override string GetMemoryName(uint address)
+        public string GetMemoryName(uint address)
         {
             if (ram.IsMappedAddress(address))
                 return ram.MemoryName;
@@ -3872,7 +3870,7 @@ namespace RetroCore.Buses.NDBus
             return "(NULL)";
         }
 
-        public override bool IsROM(uint address)
+        public bool IsROM(uint address)
         {
             // This is RAM
             return false;
