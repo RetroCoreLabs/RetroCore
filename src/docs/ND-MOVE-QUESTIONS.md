@@ -521,3 +521,41 @@ the plan, section 7.9, "The cards' interrupt lines into the CPU".
    breaks that unless it is registered again), and it walks all cards on every instruction.
 3. **Something else Ronny has in mind.** Say what, and Claude reworks it; the change is three
    small files.
+
+### Question 28 - old-framework code that came along and has no real user
+
+**What it is about.** Ronny, 2026-12-27: much of what sits in the old-framework folder is not
+in use, do not port it. The folder holds code from the old repository's shared framework that
+the copied Norsk Data code names: 19 files, about 3 600 lines. Measured the same day by
+switching eleven of the files off in a trial compile (and on again) and reading which names
+the compiler then asked for, and from where.
+
+**Where.** `src/CPU/RetroCore.CPU.ND100/src/OldFramework/`.
+
+| File (lines) | Who needs it | Claude's proposal |
+|---|---|---|
+| `CPU/BasicBlock.cs` (168) | nobody outside the folder | take out |
+| `CPU/AnalysisResult.cs` (418) | one list of number bases, used only by the two decoders below; the other 12 types by nobody | take out with the decoders |
+| `CPU/IInstructionDecoder.cs` (131), `CPU/ArchitectureMetadataAttribute.cs` (215) | only `ND100InstructionDecoder.cs` (103 lines, ND-100 CPU folder) and `ND500InstructionDecoder.cs`. These two fed the old debugger's code analyser, which is not copied. The ND-100 one has no user at all; the ND-500 one is used by one test (`TestNC_AnalyzeExecution.cs`, two places) | take out together with the two decoders; that one ND-500 test then has nothing to test and goes too - Ronny's call |
+| `CPU/DisassembleInfo.cs` (95) | one method of the ND-100 CPU (`CpuND100.Disassemble`, line 679) | keep until the disassembler part is fitted, then decide |
+| `Chips/ChipMetadata.cs` (280), `Chips/IDebugChip.cs` (176) | only the Ethernet chip (`Am2990Lance.cs`): 31 attribute lines and one interface | decide with the Ethernet card (question 11) |
+| `Chips/ChipsAttributes.cs` (78) | one attribute line on the ND-500 CPU and one on the Ethernet chip | replace by this repository's own chip description when those two are fitted |
+| `Machine/MemoryType.cs` (50) - **added by Claude in hand edit 019** | only the first argument of three `LoadRom` methods (ND-100 memory class, two Ethernet memory classes). Nothing calls any of the three | take out the list and the three uncalled methods. Claude should not have added a 50-line list for this; it stays only until Ronny says yes, because taking out the methods is removing copied code |
+| `Machine/MachineEnvironment.cs` (36) - added by Claude in hand edit 019 | 12 places in ND code, 138 in ND tests | keep |
+| `UShortExtensions.cs` (63) | 29 places | keep |
+| `Machine/ConsoleBreakLine.cs` (292), `Machine/ConnectionManager.cs` (1 247), `Machine/IStreamDevice.cs`, `Machine/ICharacterDevice.cs` | the terminal lines and the machine (plan 7.4: comes along unchanged) | keep |
+| `CPU/IOPorts.cs` (120) | question 21 | as question 21 |
+| `CPU/SymbolType.cs` (73), `CPU/DataMemoryWidth.cs` (27) | ND-500 loader and a test; 7 places | keep |
+
+**Choices.**
+
+1. **Take out what has no user: the two decoders and the four files that only they need
+   (about 1 035 lines), and the uncalled `LoadRom` methods with their list (Claude's
+   recommendation).** Cost: one ND-500 test class about the old code analyser goes with it.
+2. **Take out only what nothing at all uses** (`BasicBlock.cs`, the ND-100 decoder, the uncalled
+   methods and their list). Keeps the ND-500 decoder and its test. Cost: about 760 lines of the
+   old analyser framework stay for one test.
+3. **Leave everything.** Cost: dead code in a new package.
+
+Until Ronny answers, nothing is taken out, and **no further old-framework type is copied
+unless the compiler shows a real user for it**; each one is named here with its users.

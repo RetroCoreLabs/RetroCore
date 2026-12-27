@@ -8,7 +8,9 @@ base - scheduler on, every card registered, the interrupt lines object, the run 
 machine guide, the CPU's physical memory read and write without the catch. The memory class
 is done (edit 019). Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
 the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
-ways built for card memory (26) and interrupt lines (27).
+ways built for card memory (26) and interrupt lines (27), and which unused old-framework
+code goes out (28). Rule from Ronny, 2026-12-27: no old-framework type is copied unless the
+compiler shows a real user for it.
 
 Rewritten 2026-12-27. It replaces the plan of 2026-09-09, which was written before this repository
 existed in its present form. Every number here was measured on 2026-12-27 on the old repository
