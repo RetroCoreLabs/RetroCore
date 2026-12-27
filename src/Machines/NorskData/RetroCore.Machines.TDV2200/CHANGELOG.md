@@ -27,6 +27,12 @@
 
 ### Fixed
 
+- The 8085 runs at 3.6864 MHz, the 9 S's own clock (was 2.4576 MHz, the TDV 2215's). Every delay
+  loop in the 9 S firmware is 1.5 times the 2215's, as its baud table is: at 3.6864 MHz the set-up
+  memory erase and write last 15.1 and 1.5 ms as in the 2215, at 2.4576 MHz they were longer than
+  the ER3400 allows. The terminal could not keep up with a 19200 baud menu redraw (its input buffer
+  ran full and ERROR lit).
+
 - Text typed through `kb.queue` and the paste queue: "-" reached the host as "+", ":" as "{" and
   20 more punctuation characters were wrong. The 4580's ROM holds codes by key position, not
   characters, and the firmware turns them into characters by the Nationality switch; text input

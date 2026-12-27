@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `TdvTerminalMachine` takes the model's 8085 clock in its constructor, next to the timer clock.
+  `CpuHz` is the TDV 2215's.
+
 - `TdvTerminalMachine.CpuSpeedFactor` (1, 2, 4, 8) and `CurrentCpuHz`: the 8085 can run faster
   than the real 2.4576 MHz while the 8253 baud timer, frame, keyboard line and sounder keep their
   real rates. The scheduler is built in one place (`RegisterScheduledDevices`) so it can be built

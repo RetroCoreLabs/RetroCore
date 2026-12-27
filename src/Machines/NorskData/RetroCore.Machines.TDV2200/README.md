@@ -171,7 +171,8 @@ terminal), so this is help from the emulator. It is on while a host is attached 
 Measured with the NOTIS-BG EX01/EX02 column chart at a true 19200 baud with XON/XOFF
 (`Tdv2200GraphicsLinkTests.NotisBgChartAt19200Baud_WithXonXoff_DrawsTheSamePicture`): the picture
 is exactly that of a slow replay at every CPU speed, also when the host ignores XOFF. Before the
-queue obeyed XOFF, factor 1 left 6,283 picture bytes wrong, factor 2 left 3,620, factor 4 none.
+queue obeyed XOFF, and with the 8085 still at the 2215's 2.4576 MHz, factor 1 left 6,283 picture
+bytes wrong, factor 2 left 3,620, factor 4 none.
 `cpu-speed` still makes the terminal draw faster in real time.
 
 ## ROMs
