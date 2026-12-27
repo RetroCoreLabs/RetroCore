@@ -170,8 +170,8 @@ Design only so far; each line points at its design. Done steps are deleted.
      Ethernet adapter in the style of the Asante EN/SC for the Plus, SE and Classic (System 6.0.7
      or later). Test guests: MacTCP (TCP/IP) and EtherTalk (AppleTalk over Ethernet). Which
      card and which adapter to model is found in the research step (their chips and drivers).
-14. **Build hygiene**: RetroCore needs RetroIO's storage packages in `eng/localfeed`
-    (run RetroIO's `src/eng/publish-local.ps1 -Feed`) until they are on nuget.org.
+14. **Build hygiene**: RetroCore takes RetroIO's and RetroFrame's packages from GitHub Packages
+    (login from two environment variables, BUGS.md) until they are on nuget.org.
     About a dozen packages are not in
     `RetroCore.slnx` at all (Chips.Mullard, Chips.NorskData, Chips.Sinclair, CPU.ND500.Common,
     CPU.ND5000, CPU.ND500UC, CPU.PIC16C5x, Machines.Accp, Machines.BBCMicro, Machines.Generic68K,

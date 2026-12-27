@@ -20,7 +20,7 @@
    - Reflective `Activator.CreateInstance(Type)` now works (default-param ctor wasn't enough).
 
 3. **libdap MCP server — migrated WSL → Windows native**
-   - Removed: `wsl -- bash -c "cd /home/ronny/repos/libdap/mcp-dap-server && python3 -m mcp_dap_server.server"`
+   - Removed: `wsl -- bash -c "cd ~/repos/libdap/mcp-dap-server && python3 -m mcp_dap_server.server"`
    - Installed: `py -3.11 -m pip install -e E:\Dev\Emulators\libdap\mcp-dap-server`
    - Registered: `claude mcp add --scope user dap-debugger -- "C:\Users\ronny\AppData\Local\Programs\Python\Python311\python.exe" -m mcp_dap_server.server`
    - **Verified:** `claude mcp list` → `dap-debugger: ✓ Connected`

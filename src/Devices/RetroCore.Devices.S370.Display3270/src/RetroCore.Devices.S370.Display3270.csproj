@@ -13,8 +13,8 @@
     <!-- The 3270 screen model (buffer, fields, orders, reads, AID keys) and the telnet byte layer
          are RetroIO's shared packages, from the local feed (see nuget.config). The version is set
          here and not in the shared Directory.Packages.props, which this package does not own. -->
-    <PackageReference Include="RetroIO.Protocols.Tn3270" VersionOverride="0.1.0-local.*" />
-    <PackageReference Include="RetroIO.Protocols.Telnet" VersionOverride="0.1.0-local.*" />
+    <PackageReference Include="RetroIO.Protocols.Tn3270" VersionOverride="0.1.0-alpha.9" />
+    <PackageReference Include="RetroIO.Protocols.Telnet" VersionOverride="0.1.0-alpha.9" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />

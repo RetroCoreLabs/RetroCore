@@ -35,14 +35,9 @@ from the repo root (e.g. `E:\Dev\Repos\Ronny\RetroCore` on Windows).
 
 ## Build and run
 
-Before the first build, fill the folder `src/eng/localfeed` with RetroIO's storage
-packages (they are not on nuget.org yet). From a RetroIO checkout:
-
-```
-pwsh src/eng/publish-local.ps1 -Feed <this repository>/src/eng/localfeed
-```
-
-Without them the build stops and says so. See the Nuget README, "RetroIO packages".
+RetroIO's and RetroFrame's packages are not on nuget.org yet; the build takes them from
+GitHub Packages. GitHub Packages asks for a login even to read a public package: set the environment variables `RETROCORE_NUGET_USER` (a GitHub user name) and `RETROCORE_NUGET_TOKEN` (a personal access token with the `read:packages` scope) before the first restore.
+Without them the restore fails with a 401 from `nuget.pkg.github.com`.
 
 From the repo root:
 

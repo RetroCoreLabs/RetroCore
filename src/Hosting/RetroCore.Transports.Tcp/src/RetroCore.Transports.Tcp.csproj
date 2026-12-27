@@ -5,6 +5,10 @@
          mux server) are #if !BROWSER'd OUT of the browser build; browser builds get JS-interop
          transports (Web Serial, WebSocket-gateway) instead. The browser TFM defines the BROWSER
          compile symbol automatically. -->
+    <!-- The shared build file sets TargetFramework (one target) for every project. With that
+         left in place, a build made the net11.0 library only, while pack listed both targets and
+         stopped on the missing browser DLL (NU5026). Emptied here, so TargetFrameworks decides. -->
+    <TargetFramework></TargetFramework>
     <TargetFrameworks>net11.0;net11.0-browser</TargetFrameworks>
     <PackageId>RetroCore.Transports.Tcp</PackageId>
     <RootNamespace>RetroCore.Transports.Tcp</RootNamespace>

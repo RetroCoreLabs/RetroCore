@@ -91,36 +91,41 @@
     <PackageVersion Include="SSH.NET" Version="2026.0.1" />
     <!-- RetroIO storage (FAT12/16/32 file systems, MBR partitions, disk image blocks), used by
          RetroCore.Media.DiskFiles to put files onto and read files from disk images. Not on
-         nuget.org yet: RetroIO's pack script fills the git-ignored folder src/eng/localfeed
-         (see RetroIoLocalFeed.targets for the command), and only the projects that need these
-         packages name that folder in their nuget.config. "0.1.0-local.*" takes the newest pack;
-         after a new pack, restore with dotnet restore force-evaluate (a floating version is
-         chosen at restore). -->
-    <PackageVersion Include="RetroIO.Storage.Core" Version="0.1.0-local.*" />
-    <PackageVersion Include="RetroIO.Storage.Local" Version="0.1.0-local.*" />
+         nuget.org yet. Until 2026-12-27 RetroIO's pack script filled the git-ignored folder
+         src/eng/localfeed and "0.1.0-local.*" took the newest pack there (the builds in use were
+         of 2026-11-23 to 2026-12-10). A build on GitHub cannot see a folder on a PC, so from
+         2026-12-27 every RetroIO package is pinned to 0.1.0-alpha.9, which RetroIO's v* tag
+         workflow published to GitHub Packages (the feed every nuget.config names). To move:
+         tag RetroIO, wait for its publish run, change the version here and in the five
+         VersionOverride lines of the S/370 device projects and the IBM 3705 tests. -->
+    <PackageVersion Include="RetroIO.Storage.Core" Version="0.1.0-alpha.9" />
+    <PackageVersion Include="RetroIO.Storage.Local" Version="0.1.0-alpha.9" />
     <!-- RetroIO's SLIP line protocol, used by RetroCore.Network.DialUp (the emulated ISP of
          Nuget/TODO.md item 18). Same local folder and floating version as above. -->
-    <PackageVersion Include="RetroIO.Protocols.Slip" Version="0.1.0-local.*" />
+    <PackageVersion Include="RetroIO.Protocols.Slip" Version="0.1.0-alpha.9" />
     <!-- RetroIO's network packages: the host side of a network card (backends, links), the
          built-in NAT, and the real-adapter bridge through Npcap. Moved out of RetroCore
          2026-11-22. Same local folder and floating version as above. -->
-    <PackageVersion Include="RetroIO.Network.Ethernet" Version="0.1.0-local.*" />
-    <PackageVersion Include="RetroIO.Network.Nat" Version="0.1.0-local.*" />
-    <PackageVersion Include="RetroIO.Network.Pcap" Version="0.1.0-local.*" />
+    <PackageVersion Include="RetroIO.Network.Ethernet" Version="0.1.0-alpha.9" />
+    <PackageVersion Include="RetroIO.Network.Nat" Version="0.1.0-alpha.9" />
+    <PackageVersion Include="RetroIO.Network.Pcap" Version="0.1.0-alpha.9" />
     <!-- RetroIO's dial-up session (login, then SLIP), used by RetroCore.Network.DialUp. -->
-    <PackageVersion Include="RetroIO.Network.DialUp" Version="0.1.0-local.*" />
+    <PackageVersion Include="RetroIO.Network.DialUp" Version="0.1.0-alpha.9" />
     <!-- RetroFrame: the shared window frame, side menu, settings tab and themes of every Retro
          desktop app (house UI style guide). Used by the desktop app (RetroCore.Desktop),
          which gets AppFolders (the pointer file that names the data root, and the hidden logs
          folder, house UI guide section 17) through RetroFrame.Storage below; RetroCore.Hosting.Machines uses
          RetroFrame.Storage alone, so retrocore-cli and the desktop app share one answer.
-         Packed by the RetroFrame repository into the same git-ignored local folder
-         (RetroFrameLocalFeed.targets has the command). Pinned on 2026-12-04 to the build of
+         Until 2026-12-27 packed by the RetroFrame repository into the same git-ignored local
+         folder. Pinned on 2026-12-04 to the build of
          RetroFrame commit 4f05956 (section 17 as settled that day: %USERPROFILE%\<app>\data-root.json
          names the data root, AppFolders.UseHome takeOver, no machine folders made, logs only in the
          hidden folder), moved to the build of RetroFrame commit bd62830 the same day (theme picker
-         with picture tiles, house UI guide section 9), so an older package in the folder can never be picked. -->
-    <PackageVersion Include="RetroFrame.Avalonia" Version="0.1.0-local.20261206125207" />
+         with picture tiles, house UI guide section 9), so an older package in the folder can never be picked.
+         From 2026-12-27: 0.1.0-alpha.1, published to GitHub Packages by RetroFrame's v* tag workflow
+         from RetroFrame commit 2ddc868 (the source is commit 7813048 of 2026-12-25 plus the
+         workflow files), so a build on GitHub can restore it. -->
+    <PackageVersion Include="RetroFrame.Avalonia" Version="0.1.0-alpha.1" />
     <!-- RetroFrame.Storage: RetroFrame's folder code (AppFolders, house UI guide section 17) on its
          own, with no Avalonia in it. Split out of RetroFrame.Avalonia on 2026-12-04 so
          RetroCore.Hosting.Machines and retrocore-cli get the data root without pulling in a window
@@ -128,12 +133,13 @@
          Exception from 2026-12-10: Storage alone moved to the build of RetroFrame commit 3fb8897
          (AppFolders.ForOneRun, for the retrocore-cli home option); that commit only adds to Storage, so
          RetroFrame.Avalonia 20261206125207 works with it, and the desktop app's window code stays
-         on the build it was tested with. -->
-    <PackageVersion Include="RetroFrame.Storage" Version="0.1.0-local.20261210145820" />
+         on the build it was tested with. From 2026-12-27 both are 0.1.0-alpha.1 again (see above). -->
+    <PackageVersion Include="RetroFrame.Storage" Version="0.1.0-alpha.1" />
   </ItemGroup>
   <PropertyGroup>
     <!-- Central package management refuses a floating version (NU1011) unless this is on; the
-         RetroIO packages above are the only floating ones. -->
+         RetroIO packages above were the only floating ones; since 2026-12-27 nothing floats, and the
+         switch is left on. -->
     <CentralPackageFloatingVersionsEnabled>true</CentralPackageFloatingVersionsEnabled>
   </PropertyGroup>
 </Project>

@@ -13,7 +13,4 @@
     <PackageReference Include="RetroIO.Storage.Core" />
     <PackageReference Include="RetroIO.Storage.Local" />
   </ItemGroup>
-  <!-- Stops the build with a plain message when the RetroIO packages have not been packed into
-       src/eng/localfeed yet. -->
-  <Import Project="..\..\..\eng\build\RetroIoLocalFeed.targets" />
 </Project>

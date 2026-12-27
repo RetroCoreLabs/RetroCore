@@ -489,7 +489,7 @@ SST pass-rate must not regress.
    - `DOCS/Architecture/intel8086-port-execution-plan.md` (this file) — add a forward-pointer
    - Any briefing for a machine that consumes this CPU (Machines.PCXT, future Machines.TDV2000 if 8086-based): update `<ProjectReference>` paths
    - `RetroCore.slnx` solution file — update the project path
-   - Memory entries that reference the package — search `C:/Users/ronny/.claude/projects/E--Dev-Repos-Ronny-RetroCore/memory/` for `CPU.Intel8086` and update
+   - Memory entries that reference the package — search the Claude Code memory folder for this project (under `%USERPROFILE%/.claude/projects/`, not in the repository) for `CPU.Intel8086` and update
    - Any `using RetroCore.CPU.Intel8086;` directive in any consuming machine package — should currently be NONE, but verify before committing.
 
 6. **Status fence + master index updates**:

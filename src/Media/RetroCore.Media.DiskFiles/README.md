@@ -36,17 +36,10 @@ turns RetroIO's errors into one exception with a reason.
 A floppy is read into memory when a machine mounts it, so no file lock shows it is in use;
 the `disk.*` commands also check the attached machine's mounted disks by file name.
 
-## Needs RetroIO's local packages
+## Needs RetroIO's packages from GitHub Packages
 
-RetroIO is not on nuget.org yet. Its packages come from the git-ignored folder
-`src/eng/localfeed` of this repository. Fill it from a RetroIO checkout:
-
-```
-pwsh src/eng/publish-local.ps1 -Feed <this repository>/src/eng/localfeed
-```
-
-then `dotnet restore --force-evaluate`. Without it the build stops with a message that says
-the same.
+RetroIO is not on nuget.org yet. Its packages come from GitHub Packages, at the version
+pinned in `src/eng/build/Directory.Packages.props`. GitHub Packages asks for a login even to read a public package: set the environment variables `RETROCORE_NUGET_USER` (a GitHub user name) and `RETROCORE_NUGET_TOKEN` (a personal access token with the `read:packages` scope) before the first restore.
 
 ## Tests
 

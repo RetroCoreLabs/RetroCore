@@ -179,8 +179,8 @@ PublishScripts/
 
 # NuGet Packages
 *.nupkg
-# RetroIO packages packed by RetroIO's pack script for RetroCore.Media.DiskFiles
-# (src/eng/build/RetroIoLocalFeed.targets says how to fill it).
+# Until 2026-12-27 RetroIO's and RetroFrame's packages were packed into this folder; they now come
+# from GitHub Packages. The folder may still lie on a developer's PC, so it stays ignored.
 src/eng/localfeed/
 # The packages folder can be ignored because of Package Restore
 **/packages/*

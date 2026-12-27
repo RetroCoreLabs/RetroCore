@@ -6,7 +6,7 @@ ecosystem. Three NuGet packages split along clean tiers, five transports,
 `libdap` C reference library.
 
 - **Spec:** <https://microsoft.github.io/debug-adapter-protocol/specification>
-- **Reference C library:** <https://github.com/RetroCoreLabs/libdap> (local checkout `/home/ronny/repos/libdap`)
+- **Reference C library:** <https://github.com/RetroCoreLabs/libdap> (local checkout `~/repos/libdap`)
 
 ---
 
@@ -436,7 +436,7 @@ override the dispatch switch to handle them.
 
 Parity is verified by the `Dap.Parity.Tests` project via fixture files
 extracted from the C reference library
-(`/home/ronny/repos/libdap/libdap/include/`):
+(`~/repos/libdap/libdap/include/`):
 
 | Fixture | Asserted | Test |
 |---------|----------|------|

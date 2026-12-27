@@ -13,9 +13,9 @@
     <!-- The frame check sequence is RetroIO's, from the local feed (see nuget.config). Its framing
          is octet-stuffed and cannot run on a bit-stuffed line; HdlcEncoder and HdlcDecoder are used
          only after the line's bits are whole frames, for the HDLC far end over TCP (HdlcFrameStation). -->
-    <PackageReference Include="RetroIO.Hdlc" VersionOverride="0.1.0-local.*" />
+    <PackageReference Include="RetroIO.Hdlc" VersionOverride="0.1.0-alpha.9" />
     <!-- The telnet byte layer and option negotiation of the start-stop terminals' TCP ports. -->
-    <PackageReference Include="RetroIO.Protocols.Telnet" VersionOverride="0.1.0-local.*" />
+    <PackageReference Include="RetroIO.Protocols.Telnet" VersionOverride="0.1.0-alpha.9" />
     <!-- The SNA 3274's displays use the 3270 screen model and shared-server station of the channel 3270. -->
     <ProjectReference Include="..\..\RetroCore.Devices.S370.Display3270\src\RetroCore.Devices.S370.Display3270.csproj" />
   </ItemGroup>

@@ -69,19 +69,19 @@ SunOS 4.1.1 vmunix stabs. After Phase A is done:
 **Reference docs (read before coding — do not duplicate):**
 
 - **`src/docs/symbol-provider.md`** — the existing design draft.
-  Cites libdap `/home/ronny/repos/libdap/libdap/include/dap_types.h:270-278`,
+  Cites libdap `~/repos/libdap/libdap/include/dap_types.h:270-278`,
   nd100x consumer pattern at
-  `/home/ronny/repos/nd100x/src/debugger/debugger.c:122`, and libsymbols
-  API at `/home/ronny/repos/libsymbols/include/symbols.h`.
+  `~/repos/nd100x/src/debugger/debugger.c:122`, and libsymbols
+  API at `~/repos/libsymbols/include/symbols.h`.
 - Skill `nd100-symbols` — ND-100 stabs / srcmap / a.out / libsymbols pipeline.
 - Skill `retrocore-debugger-spaces` — DAP protocol design for multi-space
   machines, aligned to libdap.
 
 ### A.1 — Study libdap + libsymbols (the prior art)
 
-- [x] (2026-05-29) **Read `/home/ronny/repos/libdap/libdap/include/dap_types.h` end-to-end.** Key structs noted in §A.1.notes.
+- [x] (2026-05-29) **Read `~/repos/libdap/libdap/include/dap_types.h` end-to-end.** Key structs noted in §A.1.notes.
 
-- [x] (2026-05-29) **Read `/home/ronny/repos/libsymbols/include/symbols.h`.** Six lookup directions documented in §A.1.notes. Critical caveat: libsymbols uses `uint16_t` for addresses (ND-100 16-bit). **RetroCore needs `uint32_t` for Sun-3 (24-bit MC68020), Mac IIci (32-bit MC68030), and any future 32-bit target.** Plain port would lose addressability.
+- [x] (2026-05-29) **Read `~/repos/libsymbols/include/symbols.h`.** Six lookup directions documented in §A.1.notes. Critical caveat: libsymbols uses `uint16_t` for addresses (ND-100 16-bit). **RetroCore needs `uint32_t` for Sun-3 (24-bit MC68020), Mac IIci (32-bit MC68030), and any future 32-bit target.** Plain port would lose addressability.
 
 - [ ] (deferred) Read nd100x consumer — not blocking. The .h files + the docs cover the priority chain. We'll consult nd100x at integration time if needed.
 

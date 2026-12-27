@@ -54,7 +54,4 @@
          window toolkit through this library. -->
     <PackageReference Include="RetroFrame.Storage" />
   </ItemGroup>
-
-  <!-- Stops with a plain message when RetroFrame's package is not in the local folder. -->
-  <Import Project="..\..\..\eng\build\RetroFrameLocalFeed.targets" />
 </Project>

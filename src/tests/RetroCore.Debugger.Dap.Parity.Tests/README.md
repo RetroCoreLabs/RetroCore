@@ -3,7 +3,7 @@
 Cross-cutting parity test project that validates the C# DAP Protocol + Server
 packages stay feature-equivalent with the `libdap` C reference library
 (<https://github.com/RetroCoreLabs/libdap>, local checkout at
-`/home/ronny/repos/libdap` in WSL).
+`~/repos/libdap` in WSL).
 
 The fixtures live under `fixtures/`:
 

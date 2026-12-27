@@ -52,8 +52,8 @@ end-of-tape marker, busy while moving tape, word count zero, backward and write 
 device end when the unit becomes ready after it answered not ready or was unloaded (page 25
 note, page 40 footnote).
 
-bzip2 HET blocks are decoded with `RetroIO.Storage.Compression` (`Bzip2Decoder`) from the local
-feed `src/eng/localfeed` (see `nuget.config`). CHOSEN: a bzip2 block may decode to at most
+bzip2 HET blocks are decoded with `RetroIO.Storage.Compression` (`Bzip2Decoder`), a package
+from GitHub Packages (see `nuget.config`). CHOSEN: a bzip2 block may decode to at most
 16 MiB.
 
 Sense bytes: byte 0 errors; byte 1 TU status A/B, load point, write status, file protect;

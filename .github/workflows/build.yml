@@ -16,6 +16,11 @@ jobs:
           global-json-file: src/global.json
       # No solution filename here on purpose: a bare `dotnet <verb>` uses the one solution file in
       # the working directory, whichever format it has.
+      # src/nuget.config reads these two values to log in to the RetroIO and RetroFrame packages on
+      # GitHub Packages.
       - run: dotnet restore
+        env:
+          RETROCORE_NUGET_USER: ${{ github.actor }}
+          RETROCORE_NUGET_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: dotnet build -c Release --no-restore -nodeReuse:false
       - run: dotnet test -c Release --no-build -nodeReuse:false

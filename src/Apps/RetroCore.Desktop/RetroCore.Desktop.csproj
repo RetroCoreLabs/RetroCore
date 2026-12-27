@@ -30,6 +30,10 @@
          bind by name at run time (several have no x:DataType). Off keeps what they do today. -->
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <!-- The program ships as ONE file. Without this, publish copies the .xml documentation file
+         of every referenced project (about 125 of them) into the folder beside RetroCore.exe.
+         The SDK's own switch: Microsoft.NET.Publish.targets, _ResolvedCopyLocalPublishAssets. -->
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
   </PropertyGroup>
 
   <!--
@@ -128,6 +132,16 @@
         <_Parameter1>GitDirty</_Parameter1>
         <_Parameter2>$(GitDirtyStamp)</_Parameter2>
       </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
+  <!-- The program ships as ONE file. The SkiaSharp and HarfBuzzSharp native packages carry the
+       debug files of their native libraries (libSkiaSharp.pdb, 84 MB, and libHarfBuzzSharp.pdb,
+       21 MB), and publish copied both into the folder beside RetroCore.exe. The program does not
+       read them. Taken off the publish list here, after the SDK has made it. -->
+  <Target Name="KeepDebugFilesOutOfPublish" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.Extension)' == '.pdb'" />
     </ItemGroup>
   </Target>
 
@@ -257,8 +271,5 @@
     <ProjectReference Include="..\..\Machines\Generic\RetroCore.Machines.CpmZ80\src\RetroCore.Machines.CpmZ80.csproj" />
     <ProjectReference Include="..\..\Chips\RetroCore.Chips.Terminal\src\RetroCore.Chips.Terminal.csproj" />
   </ItemGroup>
-
-  <!-- Stops with a plain message when RetroFrame's package is not in the local folder. -->
-  <Import Project="..\..\eng\build\RetroFrameLocalFeed.targets" />
 
 </Project>

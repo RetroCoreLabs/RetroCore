@@ -25,7 +25,7 @@ Verified by reading the source. File:line citations.
 
 ### 1.1 libdap data model (C reference)
 
-`/home/ronny/repos/libdap/libdap/include/dap_types.h:270-278`
+`~/repos/libdap/libdap/include/dap_types.h:270-278`
 
 ```c
 typedef struct {
@@ -61,7 +61,7 @@ Adjacent shapes that touch symbols on the wire:
 ### 1.2 nd100x consumer (the only real production DAP debugger using libdap today)
 
 Symbol storage is held in a process-global `SymbolTables symbol_tables`
-(`/home/ronny/repos/nd100x/src/debugger/debugger.c:122`). Five sub-tables
+(`~/repos/nd100x/src/debugger/debugger.c:122`). Five sub-tables
 are loaded eagerly at debugger init and consulted in priority order:
 
 1. `symbol_table_stabs` — PCC-compiled C, line-level mapping
@@ -74,7 +74,7 @@ are loaded eagerly at debugger init and consulted in priority order:
 5. The fallback chain is always: stabs → map → aout → debug_info.
 
 All five tables are populated by `libsymbols`. Its API is in
-`/home/ronny/repos/libsymbols/include/symbols.h`:
+`~/repos/libsymbols/include/symbols.h`:
 
 ```c
 symbol_table_t* symbols_create(void);
@@ -288,8 +288,8 @@ boots."
 
 | Machine | Symbol formats present today | When source-level debug matters | Priority |
 |---|---|---|---|
-| ND-100 | none in tree; PCC stabs + linker srcmap + a.out via libsymbols available externally (`/home/ronny/repos/libsymbols`) | User actively writes & debugs C / asm on ND-100 (see `nd100-symbols` + `nd100-debug` skills) | **must-have** |
-| ND-500 | none in nd500x emulator today (`/home/ronny/repos/nd500x/src/debugger/` exists but has no symbol pipeline yet) | User project; PCC pipeline mirrors ND-100, so a shared stabs+map+a.out reader covers both once nd500x grows symbol support | **must-have (later) — same readers as ND-100** |
+| ND-100 | none in tree; PCC stabs + linker srcmap + a.out via libsymbols available externally (`~/repos/libsymbols`) | User actively writes & debugs C / asm on ND-100 (see `nd100-symbols` + `nd100-debug` skills) | **must-have** |
+| ND-500 | none in nd500x emulator today (`~/repos/nd500x/src/debugger/` exists but has no symbol pipeline yet) | User project; PCC pipeline mirrors ND-100, so a shared stabs+map+a.out reader covers both once nd500x grows symbol support | **must-have (later) — same readers as ND-100** |
 | C64 | none; VICE `.labels` (`label = $C000`) is the de-facto format for assembled C64 code | Cross-dev assemblers (ACME / Kick / cc65) all emit VICE labels; high user demand for C64 source-level debug | **must-have** |
 | Vic-20 / C128 | same as C64 (VICE labels) | same toolchain | must-have |
 | BBC Micro | none; BBC asm sources use `BeebAsm` map files (similar key=value shape) | medium | nice-to-have |
@@ -1435,7 +1435,7 @@ All `ISymbolProvider` consumers — but especially Bucket 1 (tracer,
 profiler, listing generator) and Bucket 2 (disassembler decoration,
 gutter rendering) — are on hot enough paths that the implementation
 must follow RetroCore's zero-alloc rules from
-[`feedback_zero_alloc_hot_path`](../../../C:/Users/ronny/.claude/projects/E--Dev-Repos-Ronny-RetroCore/memory/feedback_zero_alloc_hot_path.md)
+`feedback_zero_alloc_hot_path` (a Claude Code memory note for this project, not in the repository)
 and the general C# standards
 (`DOCS/CSharp_Coding_Standards.md`). Concrete rules for every
 `ISymbolProvider` implementation (including `DefaultSymbolProvider`,
@@ -1563,7 +1563,7 @@ without reading the design conversation that produced it.
 #### OQ-1 — Port libsymbols or P/Invoke it? (RESOLVED)
 
 **OQ-1 — Port libsymbols or P/Invoke it?**
-libsymbols (`/home/ronny/repos/libsymbols`) is mature, battle-tested C
+libsymbols (`~/repos/libsymbols`) is mature, battle-tested C
 code that nd100x already trusts. We could either (a) port the stabs /
 mapfile / a.out parsers to C# (~1000 LoC), or (b) P/Invoke libsymbols
 and keep its single source-of-truth. (b) is faster and reuses bug
