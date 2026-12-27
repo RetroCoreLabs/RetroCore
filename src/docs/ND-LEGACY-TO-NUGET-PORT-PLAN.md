@@ -3,9 +3,12 @@ STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** section 7.9, part 4: the ND-100 machine on this repository's machine base, with the
-scheduler and the run loop of the machine guide (design notes in the table of 7.9). The ND-100
-CPU's last open places wait for answers (questions 20 to 23), the clock card for question 24.
+**Next:** section 7.9, part 4, first piece: a board class for the ND-100 that builds the bus with
+the fluent builder (RAM, the clock card and the console that every ND-100 has) and takes cards
+that are plugged in later - read `ND100Memory.cs` in full first (913 lines; its first 200 are
+read). Then the machine class on this repository's machine base. Waiting for answers: the
+ND-100 CPU's last places (questions 20 to 23), the clock card (24), the SCSI card (25), the
+test set-up (19).
 
 Rewritten 2026-12-27. It replaces the plan of 2026-09-09, which was written before this repository
 existed in its present form. Every number here was measured on 2026-12-27 on the old repository

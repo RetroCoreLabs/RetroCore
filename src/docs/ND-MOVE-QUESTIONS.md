@@ -434,3 +434,34 @@ report at line 301.
    report Ronny may use. Claude does not do this without a yes.
 3. **Keep the stopwatch way as the default.** SINTRAN's clock follows the wall clock at any
    emulation speed, as today. Cost: it breaks the rule above, and a run is not repeatable.
+
+### Question 25 - the ND SCSI card was written against a newer SCSI base than this repository has
+
+**What it is about.** The ND-100's SCSI disc card and its Tandberg tape drive use the SCSI
+device classes of the old repository's main code. This repository's SCSI package came from an
+older copy of those classes and has since been changed here. The two have drifted apart in both
+directions. Measured 2026-12-27, lines that differ between the old file and the file here:
+`SCSIDevice` 205, `SCSIFullDevice` 358, `SCSIHDD` 798, `SCSIHDDMicropolis` 269, `SCSIBus` 239.
+The old side last changed on 1 November 2026 (the Tandberg streamer on a SIMH tape image).
+
+The ND code needs four things the package here does not have (9 of the 474 errors):
+a switch for a SCSI trace (`ScsiTrace`), a way for a drive to end a data phase early
+(`scsi_end_data_phase`, used by the tape when it hits a file mark), a call a drive gets when
+the SCSI bus is reset (`scsi_bus_reset`), and `Dispose` on the Micropolis disc.
+
+**Where.** ND side: `src/Buses/RetroCore.Buses.NDBus/src/NDBusDiscControllerSCSI.cs` lines 213,
+214, 818; `src/Buses/RetroCore.Buses.NDBus/src/SCSI/SCSITapeTandbergTDC3600.cs` lines 695, 758,
+769, 804, 820, 1915. Package side: `src/Buses/RetroCore.Buses.SCSI/src/` and
+`src/Devices/RetroCore.Devices.SCSI/src/`. Old: `Emulated.HW/Common/SCSI/`.
+
+**Choices.**
+
+1. **Bring the four missing things from the old code into the SCSI package here, each with its
+   old comments and a test (Claude's recommendation).** Small, additive, and every other machine
+   that uses the package keeps what it has. Cost: a change in a shared package that the PC, Sun
+   and Mac machines also use; its tests must stay green. Claude has not yet checked whether the
+   four fit the changed state machine here without more changes.
+2. **Compare the two SCSI code lines in full and merge them.** Finds everything that drifted,
+   not only the four. Cost: a job of its own, about 1 900 differing lines to read.
+3. **Leave the SCSI card and the tape red tonight.** Entry in `src/BUGS.md`; the machine can be
+   built without them. Cost: no SCSI disc on the ND-100 here until it is done.
