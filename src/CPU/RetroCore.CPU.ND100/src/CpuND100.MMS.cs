@@ -582,7 +582,7 @@ namespace RetroCore.CPU.ND100
             if (IsBreakpoint(virtualAddress, BreakpointType.VirtualMemoryRead))
             {
                 Logger.Dbg($"Virtual Memory READ breakpoint at {Numeric.Num2Str(virtualAddress)}  PC={Numeric.Num2Str(regs.PC)}");
-                Debugger.hitBreakpoint = true;
+                EnterStopMode(RetroCore.CPU.Base.StopMode.PAUSED, "Virtual memory read breakpoint");
             }
 #endif
             int pa = mapVirtualToPhysical(virtualAddress, AccessMode.READ, pt);
@@ -642,7 +642,7 @@ namespace RetroCore.CPU.ND100
             if (IsBreakpoint(virtualAddress, BreakpointType.VirtualMemoryRead))
             {
                 Logger.Dbg($"Virtual Memory READ breakpoint at {Numeric.Num2Str(virtualAddress)}  PC={Numeric.Num2Str(regs.PC)}");
-                Debugger.hitBreakpoint = true;
+                EnterStopMode(RetroCore.CPU.Base.StopMode.PAUSED, "Virtual memory read breakpoint");
             }
 #endif
             int pa = mapVirtualToPhysical(virtualAddress, AccessMode.READ_FETCH, pt);
@@ -670,7 +670,7 @@ namespace RetroCore.CPU.ND100
             if (IsBreakpoint(virtualAddress, BreakpointType.VirtualMemoryRead))
             {
                 Logger.Dbg($"Virtual Memory READ (FETCH) breakpoint at {Numeric.Num2Str(virtualAddress)}  PC={Numeric.Num2Str(regs.PC)}");
-                Debugger.hitBreakpoint = true;
+                EnterStopMode(RetroCore.CPU.Base.StopMode.PAUSED, "Virtual memory read (fetch) breakpoint");
             }
 #endif
             int pa = mapVirtualToPhysical(virtualAddress, AccessMode.FETCH, pt);
@@ -698,7 +698,7 @@ namespace RetroCore.CPU.ND100
             if (IsBreakpoint(virtualAddress, BreakpointType.VirtualMemoryWrite))
             {
                 Logger.Dbg($"Virtual Memory WRITE breakpoint at {Numeric.Num2Str(virtualAddress)}  PC={Numeric.Num2Str(regs.PC)}");
-                Debugger.hitBreakpoint = true;
+                EnterStopMode(RetroCore.CPU.Base.StopMode.PAUSED, "Virtual memory write breakpoint");
             }
 #endif
 

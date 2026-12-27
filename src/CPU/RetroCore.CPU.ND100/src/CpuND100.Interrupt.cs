@@ -181,7 +181,7 @@ namespace RetroCore.CPU.ND100
                     )
             {
                 Logger.Dbg($"Virtual 'Level shift' {regs.PIL}->{PK} breakpoint at {Numeric.Num2Str(regs.PC)}", Logger.LogLevel.CPU);
-                Debugger.hitBreakpoint = true;
+                EnterStopMode(RetroCore.CPU.Base.StopMode.PAUSED, "Level shift breakpoint");
 
             }
 
