@@ -669,7 +669,7 @@ namespace RetroCore.CPU.ND100
         /// Compiled away when WIDE_CPU_TRACE is not defined - then the base default (2) gives the narrow,
         /// pre-existing trace line.
         /// </summary>
-        protected override int MaxTraceRegisterGroupOrder => 4;
+        protected int MaxTraceRegisterGroupOrder => 4;
 #endif
 
         public Dictionary<uint, string> Disassemble(uint address, uint endAddress)
@@ -1573,7 +1573,7 @@ namespace RetroCore.CPU.ND100
             }
         }
 
-        protected override uint ExecuteOneClockCycleImpl(bool IsStepping)
+        protected uint ExecuteOneClockCycleImpl(bool IsStepping)
         {
             uint orgPC = regs.PC;
 
@@ -1621,7 +1621,7 @@ namespace RetroCore.CPU.ND100
 
 
             // Clock all IO devices   
-            base.ExecuteClockOut();
+            ExecuteClockOut();
 
             return regs.PC;
         }
