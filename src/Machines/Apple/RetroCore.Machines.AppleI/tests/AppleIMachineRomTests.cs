@@ -75,7 +75,9 @@ namespace RetroCore.Machines.AppleI.Tests
                 AppleIMachine machine = new AppleIMachine();
 
                 Assert.That(machine.HasMissingRequiredRoms, Is.True);
-                Assert.That(machine.RomReport.Count, Is.EqualTo(1));
+                Assert.That(machine.RomReport.Count, Is.EqualTo(2));
+                Assert.That(machine.RomReport[1].Slot, Is.EqualTo("cassette"));
+                Assert.That(machine.RomReport[1].IsCritical, Is.False, "the machine runs without the cassette interface's program");
                 Assert.That(machine.RomReport[0].Slot, Is.EqualTo("system"));
                 Assert.That(machine.RomReport[0].State, Is.EqualTo(RomSlotState.Missing));
                 Assert.That(machine.RomReport[0].IsCritical, Is.True);

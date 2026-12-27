@@ -7,11 +7,15 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
+using RetroCore.Common;
 
-namespace RetroCore.Machines.AppleII
+namespace RetroCore.Machines.Base.Cassette
 {
     /// <summary>
-    /// Apple II cassette interface — the motherboard's tape I/O at <c>$C020</c>
+    /// The cassette recorder of the Apple I and the Apple II. Both turn an output over with each access and
+    /// look at one input bit, on the same CPU clock (the Apple I through its cassette interface card).
+    /// The rest of this text names the Apple II's addresses: the motherboard's tape I/O at <c>$C020</c>
     /// (TAPEOUT) and <c>$C060</c> (TAPEIN). The Apple II has no tape controller
     /// chip: data is encoded as an audio square wave whose half-cycle PERIOD
     /// carries the bit value, and the Monitor's READ/WRITE routines bit-bang it.
@@ -34,7 +38,7 @@ namespace RetroCore.Machines.AppleII
     ///   <item><description>Trailer: a checksum byte = XOR of all data bytes (seed $FF).</description></item>
     /// </list>
     /// </summary>
-    public sealed class AppleIICassette
+    public sealed class AppleCassette
     {
         // Half-cycle durations in CPU cycles at the Apple II's 1.0227 MHz clock.
         // period(µs) = 1e6 / freq;  half(µs) = period/2;  cycles = half * 1.0227.
@@ -59,8 +63,13 @@ namespace RetroCore.Machines.AppleII
         private long _lastOutputCycle;
         private readonly List<int> _recordedHalfCycles = new List<int>();
 
-        /// <summary>True when a tape is mounted (input has data to play).</summary>
-        public bool IsMounted => _half.Length > 0;
+        // The file a blank tape is recorded into, and how much of the recording is in it.
+        private const int WavRate = 44_100;
+        private string? _recordPath;
+        private int _savedHalfCycles;
+
+        /// <summary>True when a tape is in: one to play, or a blank one to record on.</summary>
+        public bool IsMounted => _half.Length > 0 || _recordPath != null;
 
         /// <summary>True once playback has been started and not yet run off the end.</summary>
         public bool IsPlaying => _playing && _idx < _half.Length;
@@ -177,7 +186,8 @@ namespace RetroCore.Machines.AppleII
         /// <returns>True when a tape was in.</returns>
         public bool Eject()
         {
-            bool had = _half.Length > 0;
+            bool had = IsMounted;
+            StopRecording();
             _half = Array.Empty<int>();
             _idx = 0;
             _idxStartCycle = 0;
@@ -234,8 +244,104 @@ namespace RetroCore.Machines.AppleII
 
         // ── Helpers ─────────────────────────────────────────────────────────────
 
+        /// <summary>
+        /// Puts in a blank tape: all that the guest sends to the tape from now on goes into a <c>.wav</c>
+        /// file, which <see cref="MountWav"/> can play.
+        /// </summary>
+        /// <param name="path">The file; it is made, and is empty until something is recorded.</param>
+        /// <returns>False when the file cannot be written.</returns>
+        public bool RecordTo(string path)
+        {
+            try
+            {
+                using FileStream file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                Logger.Log("Cassette: cannot write " + path + ": " + ex.Message, Logger.LogLevel.Warning);
+                return false;
+            }
+            Eject();
+            _recordedHalfCycles.Clear();
+            _savedHalfCycles = 0;
+            _lastOutputCycle = 0;
+            _recordPath = path;
+            return true;
+        }
+
+        /// <summary>
+        /// Writes the recording to its file once the guest has sent nothing for a second. There is no motor
+        /// line that tells the end of a recording, so the machine calls this now and then.
+        /// </summary>
+        public void SaveWhenSilent()
+        {
+            if (_recordPath == null || _recordedHalfCycles.Count == _savedHalfCycles) return;
+            if ((_cpuCycles?.Invoke() ?? 0) - _lastOutputCycle >= CpuClockHz) SaveRecording();
+        }
+
+        private void StopRecording()
+        {
+            SaveRecording();
+            _recordPath = null;
+        }
+
+        private void SaveRecording()
+        {
+            if (_recordPath == null || _recordedHalfCycles.Count == _savedHalfCycles) return;
+            try
+            {
+                File.WriteAllBytes(_recordPath, RecordingToWav());
+                _savedHalfCycles = _recordedHalfCycles.Count;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                Logger.Log("Cassette: cannot write " + _recordPath + ": " + ex.Message, Logger.LogLevel.Warning);
+            }
+        }
+
+        // The recording as 8-bit mono sound. A tenth of a second stands before and after it, so that the
+        // first and the last time the output turned over are in the sound too.
+        private byte[] RecordingToWav()
+        {
+            const int HeaderBytes = 44;
+            const int Margin = CpuClockHz / 10;
+            const byte Low = 64;
+            const byte High = 192;
+            long cycles = 2L * Margin;
+            for (int i = 0; i < _recordedHalfCycles.Count; i++) cycles += _recordedHalfCycles[i];
+            int samples = (int)(cycles * WavRate / CpuClockHz);
+
+            byte[] wav = new byte[HeaderBytes + samples + (samples & 1)];
+            "RIFF"u8.CopyTo(wav);
+            BitConverter.TryWriteBytes(wav.AsSpan(4), wav.Length - 8);
+            "WAVEfmt "u8.CopyTo(wav.AsSpan(8));
+            BitConverter.TryWriteBytes(wav.AsSpan(16), 16);
+            BitConverter.TryWriteBytes(wav.AsSpan(20), (short)1);
+            BitConverter.TryWriteBytes(wav.AsSpan(22), (short)1);
+            BitConverter.TryWriteBytes(wav.AsSpan(24), WavRate);
+            BitConverter.TryWriteBytes(wav.AsSpan(28), WavRate);
+            BitConverter.TryWriteBytes(wav.AsSpan(32), (short)1);
+            BitConverter.TryWriteBytes(wav.AsSpan(34), (short)8);
+            "data"u8.CopyTo(wav.AsSpan(36));
+            BitConverter.TryWriteBytes(wav.AsSpan(40), samples);
+
+            long end = 0;
+            int at = 0;
+            bool high = false;
+            for (int i = -1; i <= _recordedHalfCycles.Count; i++)
+            {
+                end += i < 0 || i == _recordedHalfCycles.Count ? Margin : _recordedHalfCycles[i];
+                int until = (int)(end * WavRate / CpuClockHz);
+                wav.AsSpan(HeaderBytes + at, until - at).Fill(high ? High : Low);
+                at = until;
+                high = !high;
+            }
+            return wav;
+        }
+
         private void StartPlayback(int[] half)
         {
+            StopRecording();
             _half = half;
             Rewind();
         }

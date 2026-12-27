@@ -7,6 +7,7 @@
 
 using RetroCore.Abstractions.Controllers;
 using RetroCore.Chips.Base;
+using RetroCore.Machines.Base.Cassette;
 
 namespace RetroCore.Machines.AppleII
 {
@@ -111,7 +112,7 @@ namespace RetroCore.Machines.AppleII
         public AppleIISpeaker? Speaker { get; set; }
 
         /// <summary>Cassette interface — TAPEOUT toggles ($C020) and TAPEIN reads ($C060). Set by the machine; null when no tape support is wired.</summary>
-        public AppleIICassette? Cassette { get; set; }
+        public AppleCassette? Cassette { get; set; }
 
         /// <summary>Peripheral-slot bus. When set, device-I/O accesses in <c>$C090-$C0FF</c> are routed to the installed cards. Null when no slot bus is wired.</summary>
         public AppleIISlotManager? SlotManager { get; set; }

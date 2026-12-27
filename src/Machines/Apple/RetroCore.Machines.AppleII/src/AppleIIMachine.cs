@@ -13,6 +13,7 @@ using RetroCore.Abstractions.Machines;
 using RetroCore.Chips.Base;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.MOS6502;
+using RetroCore.Machines.Base.Cassette;
 using RetroCore.Machines.Base;
 using RetroCore.SystemBus;
 
@@ -105,7 +106,7 @@ namespace RetroCore.Machines.AppleII
         private readonly AppleIISoftSwitches _softSwitches;
         private readonly AppleIIMemoryMap _memory;
         private readonly AppleIISpeaker _speaker;
-        private readonly AppleIICassette _cassette;
+        private readonly AppleCassette _cassette;
         private readonly AppleIISlotManager _slots;
         private readonly SoundMixer _mixer;
 
@@ -139,7 +140,7 @@ namespace RetroCore.Machines.AppleII
         public AppleIISpeaker Speaker => _speaker;
 
         /// <summary>Strongly-typed accessor for the cassette interface (<c>$C020</c> TAPEOUT / <c>$C060</c> TAPEIN).</summary>
-        public AppleIICassette Cassette => _cassette;
+        public AppleCassette Cassette => _cassette;
 
         /// <summary>The peripheral-slot bus. Install cards with <see cref="InstallCard"/>.</summary>
         public AppleIISlotManager Slots => _slots;
@@ -663,7 +664,7 @@ namespace RetroCore.Machines.AppleII
 
             // Cassette interface ($C020 TAPEOUT / $C060 TAPEIN), timed against
             // real CPU cycles like the paddles.
-            _cassette = new AppleIICassette();
+            _cassette = new AppleCassette();
             _cassette.SetCpuCycleSource(() => _cpu.TotalCycles);
             _softSwitches.Cassette = _cassette;
 

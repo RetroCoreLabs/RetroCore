@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
+using RetroCore.Machines.Base.Cassette;
 
 namespace RetroCore.Machines.AppleII.Tests
 {
@@ -24,7 +25,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void Output_Toggles_OnEachAccess()
         {
-            AppleIICassette c = new AppleIICassette();
+            AppleCassette c = new AppleCassette();
             long cyc = 0;
             c.SetCpuCycleSource(() => cyc);
 
@@ -38,7 +39,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void Input_FollowsSynthesisedLeader_TogglingEachHalfCycle()
         {
-            AppleIICassette c = new AppleIICassette();
+            AppleCassette c = new AppleCassette();
             long cyc = 0;
             c.SetCpuCycleSource(() => cyc);
             c.MountPayload(new byte[] { 0x00 });
@@ -60,7 +61,7 @@ namespace RetroCore.Machines.AppleII.Tests
             short[] samples = { 8000, 8000, -8000, -8000, 8000, 8000, -8000, -8000 };
             byte[] wav = BuildWav16(8000, samples);
 
-            AppleIICassette c = new AppleIICassette();
+            AppleCassette c = new AppleCassette();
             long cyc = 0;
             c.SetCpuCycleSource(() => cyc);
 
@@ -71,7 +72,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void Wav_Garbage_Rejected()
         {
-            AppleIICassette c = new AppleIICassette();
+            AppleCassette c = new AppleCassette();
             Assert.That(c.MountWav(new byte[] { 1, 2, 3, 4 }), Is.False);
             Assert.That(c.IsMounted, Is.False);
         }
@@ -80,7 +81,7 @@ namespace RetroCore.Machines.AppleII.Tests
         public void SoftSwitches_RouteC020AndC060()
         {
             AppleIISoftSwitches sw = new AppleIISoftSwitches();
-            AppleIICassette c = new AppleIICassette();
+            AppleCassette c = new AppleCassette();
             long cyc = 0;
             c.SetCpuCycleSource(() => cyc);
             sw.Cassette = c;

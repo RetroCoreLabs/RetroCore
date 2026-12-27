@@ -37,7 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   listed in `Nuget/BUGS.md` (two Apple II Disk II rows).
 
 - The cassette port is a `tape` storage slot (`.wav`, `.cas`), so the Storage window can insert and
-  eject a tape. `AppleIICassette.Eject` takes the tape out and keeps what the guest recorded.
+  eject a tape. `AppleCassette.Eject` takes the tape out and keeps what the guest recorded.
 - Every Apple II catalogue entry (`appleii` and the six model variants) declares
   `[OnlineMediaSource("internetarchive", "collection:softwarelibrary_apple")]`, so
   the Online tab of the media picker and `media.*` search the Internet Archive Apple II library.

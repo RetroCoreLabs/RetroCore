@@ -51,7 +51,7 @@ separate implementation.
 - No ROM needed. Unlocks most arcade games. **← building first.**
 
 ### Phase 2 — Cassette tape  *(motherboard)*  — **DONE (mechanism)**
-- `AppleIICassette`: `$C020` TAPEOUT toggles the output line (toggles captured for
+- `AppleCassette`: `$C020` TAPEOUT toggles the output line (toggles captured for
   a future SAVE-to-WAV); `$C060` TAPEIN is a cycle-timed half-cycle player. Source
   = synthesised Apple II waveform from a raw payload (`MountPayload`) **or** a PCM
   `.wav` via zero-crossing (`MountWav`). Wired through the soft switches; machine

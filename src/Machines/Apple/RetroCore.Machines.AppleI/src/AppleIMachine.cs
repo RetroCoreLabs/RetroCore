@@ -9,9 +9,11 @@ using System;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Machines;
+using RetroCore.Abstractions.Storage;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.MOS6502;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Cassette;
 using RetroCore.SystemBus;
 
 namespace RetroCore.Machines.AppleI
@@ -48,7 +50,7 @@ namespace RetroCore.Machines.AppleI
         Family = "6502",
         Vendor = "Apple Computer",
         Tags = new[] { "micro", "6502", "vintage", "1976" })]
-    [MediaDirectory(MachineMediaType.Tapes, "Tapes", "Apple I cassette tape files (.wav, .cas)")]
+    [MediaDirectory(MachineMediaType.Tapes, "Tapes", "Apple I cassette tapes, as recorded sound (.wav)")]
     [MediaDirectory(MachineMediaType.Programs, "Programs", "Apple I programs (.bas, .prg)")]
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "Apple I ROM (Integer BASIC + Krusader + WozMon, 8 KB)")]
     // REQUIRED system-ROM slot: the machine holds no ROM bytes of its own. The $E000-$FFFF ROM is
@@ -60,6 +62,10 @@ namespace RetroCore.Machines.AppleI
         Description = "Apple I $E000-$FFFF ROM (Integer BASIC + Krusader + WozMon, 8 KB).",
         Files = new[] { "apple1.rom", "appleI.rom", "applei.rom", "apple1.bin" },
         Sizes = new[] { 0x2000 })]
+    [MachineRom("cassette", Required = false,
+        Description = "Program of the Apple-1 Cassette Interface at $C100 (256 bytes). Without it the machine cannot use tapes.",
+        Files = new[] { "aci.rom", "apple1aci.rom" },
+        Sizes = new[] { AppleICassetteInterface.ProgramBytes })]
     public sealed class AppleIMachine : MachineBase, IGraphicsMachine, IInputMachine
     {
         private const int InstructionsPerFrame = 17060;   // ~1 MHz / 60 Hz.
@@ -77,6 +83,15 @@ namespace RetroCore.Machines.AppleI
         private readonly AppleIDisplay _display;
         private readonly AppleIPia _pia;
 
+        private const string CassetteRomSlot = "cassette";
+        private const string TapeSlot = "tape";
+
+        private readonly AppleCassette _tape;
+        private readonly AppleICassetteInterface _cassetteInterface;
+
+        // The tape's clock: a reset sets the CPU's count back to zero, and the tape goes on.
+        private long _cyclesBeforeReset;
+
         private int _instructionsSinceLastFrame;
         private bool _shiftDown;
 
@@ -91,6 +106,12 @@ namespace RetroCore.Machines.AppleI
 
         /// <summary>Display PIA half.</summary>
         public AppleIDisplay Video => _display;
+
+        /// <summary>The tape recorder.</summary>
+        public AppleCassette Cassette => _tape;
+
+        /// <summary>The cassette interface card at <c>$C000-$C1FF</c>.</summary>
+        public AppleICassetteInterface CassetteInterface => _cassetteInterface;
 
         /// <summary>Combined PIA router that owns the <c>$D000-$DFFF</c> memory window.</summary>
         public AppleIPia Pia => _pia;
@@ -205,6 +226,20 @@ namespace RetroCore.Machines.AppleI
             // Record the result so the host can tell the user about a missing or wrong ROM file.
             SetRomReport(components.romReport);
 
+            _tape = new AppleCassette();
+            _tape.SetCpuCycleSource(() => _cyclesBeforeReset + _cpu.TotalCycles);
+            _cassetteInterface = new AppleICassetteInterface(_tape);
+            for (int i = 0; i < components.romReport.Count; i++)
+            {
+                RomSlotResult rom = components.romReport[i];
+                if (rom.Slot == CassetteRomSlot && rom.IsSatisfied && rom.Data.Length == AppleICassetteInterface.ProgramBytes)
+                {
+                    _cassetteInterface.LoadProgram(rom.Data);
+                }
+            }
+            _bus.AttachMemoryDevice(_cassetteInterface);
+            RegisterTapeSlot();
+
             // Service the RESET pin now so Activator.CreateInstance callers
             // (the Cli machine session, generic runners) see a ready-to-run
             // machine without having to remember Reset(). Matches the pattern
@@ -261,6 +296,7 @@ namespace RetroCore.Machines.AppleI
         /// via <see cref="MachineBuilder"/> with:
         /// <list type="bullet">
         ///   <item><description><c>$0000-$BFFF</c> — 48 KB RAM (fast-path)</description></item>
+        ///   <item><description><c>$C000-$C1FF</c> — <see cref="AppleICassetteInterface"/>, put in by the constructor</description></item>
         ///   <item><description><c>$D000-$DFFF</c> — <see cref="AppleIPia"/> (memory-mapped chip; aliases bits 0..1 across the 4 KB page)</description></item>
         ///   <item><description><c>$E000-$FFFF</c> — ROM from the <c>system</c> slot (Integer BASIC + Krusader + WozMon + vectors, fast-path read-only)</description></item>
         /// </list>
@@ -291,9 +327,36 @@ namespace RetroCore.Machines.AppleI
             return (bus, cpu, keyboard, display, pia, romReport);
         }
 
+        // A file with sound in it is played from its start as soon as it goes in. A new or empty file is a
+        // blank tape, and is recorded on. A tape with something on it is never recorded over: the interface
+        // turns its output over while it reads too, so the output does not tell play from record.
+        private void RegisterTapeSlot()
+        {
+            Storage.RegisterSlot(
+                new StorageSlotDescriptor(TapeSlot, MachineMediaType.Tapes, 1, "Cassette", new[] { ".wav" }, allowsNewFile: true),
+                mountHandler: (_, stream, _, _) =>
+                {
+                    using System.IO.MemoryStream copy = new System.IO.MemoryStream();
+                    stream.CopyTo(copy);
+                    return _tape.MountWav(copy.ToArray());
+                },
+                mountFileHandler: (_, path, readOnly) =>
+                {
+                    System.IO.FileInfo file = new System.IO.FileInfo(path);
+                    if (!file.Exists || file.Length == 0) return !readOnly && _tape.RecordTo(path);
+                    return _tape.MountWav(System.IO.File.ReadAllBytes(path));
+                },
+                unmountHandler: _ => _tape.Eject(),
+                isMountedHandler: _ => _tape.IsMounted);
+            Storage.SetMountNote(TapeSlot, _ => _cassetteInterface.HasProgram
+                ? null
+                : "The Apple I cannot use the tape yet: the cassette interface's program is missing. Put aci.rom (256 bytes) in the AppleI ROMs folder.");
+        }
+
         /// <inheritdoc/>
         public override void Reset()
         {
+            _cyclesBeforeReset += _cpu.TotalCycles;
             _bus.Reset();
             _cpu.Reset();
             _keyboard.Reset();
@@ -347,6 +410,7 @@ namespace RetroCore.Machines.AppleI
             }
             finally
             {
+                _tape.SaveWhenSilent();
                 if (RunState == MachineRunState.Running)
                 {
                     EnterStopped();
