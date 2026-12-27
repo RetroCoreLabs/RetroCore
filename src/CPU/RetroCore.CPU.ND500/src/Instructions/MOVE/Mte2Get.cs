@@ -1,0 +1,26 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+namespace RetroCore.CPU.ND500
+{
+    public partial class Instructionset
+    {
+        /// <summary>
+        /// Mte2Get (mte2=:) - Store MTE2 register
+        /// Operation: MTE2 -> <dest>
+        /// Reference: ND-500 Reference Manual, Chapter 10
+        /// </summary>
+        void Mte2Get()
+        {
+            var fi = regs.fetchedInstruction;
+
+            ulong value = regs.MTE2;
+            WriteOperandValue(fi.Operands[0], value, DataType.W, 4);
+            SetStatusZS(value, DataType.W);
+        }
+    }
+}

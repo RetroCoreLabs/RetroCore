@@ -1,0 +1,116 @@
+﻿//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs - https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+namespace RetroCore.CPU.ND500
+{
+    public partial class Instructionset
+    {
+        /// <summary>
+        /// One float or double ADD, SUB, MUL or DIV formed exactly and rounded ONCE, per manual
+        /// 7.2.7. Host arithmetic cannot be used for this: IEEE single rounds at 24 mantissa bits
+        /// where the ND-500 has 23, and IEEE double keeps 53 of the ND-500's 55, so a host result
+        /// is rounded twice and its last bits are wrong. See ND500ExactFloat.
+        /// </summary>
+        /// <remarks>
+        /// Out of range, manual 6.5.1: overflow stores the largest value with the sign of the
+        /// result, underflow a zero with that sign. An operand whose exponent field is zero IS zero
+        /// (7.2.5), so such a divisor is a divide by zero. Manual 6.5.1, DZ: "A division with zero
+        /// will leave the largest possible value in the destination with the sign of the dividend,
+        /// unless the dividend is also zero. Zero divided by zero gives a result of zero."
+        /// </remarks>
+        protected ulong FloatExactOp(char op, ulong a, ulong b, bool isDouble, out uint exc)
+        {
+            exc = 0;
+            if (op == '/' && FloatOperandIsZero(b, isDouble))
+            {
+                exc = FloatExcDz;
+                if (FloatOperandIsZero(a, isDouble))
+                {
+                    return 0;
+                }
+
+                // The sign of the dividend is its top bit (bit 31 float, bit 63 double).
+                bool dividendNegative = ((a >> (isDouble ? 63 : 31)) & 1) != 0;
+                return ND500ExactFloat.Largest(dividendNegative, isDouble);
+            }
+            return ND500ExactFloat.Op(op, a, b, isDouble, out exc);
+        }
+
+        /// <summary>Divide by zero, alongside ND500ExactFloat.ExcFo and ExcFu.</summary>
+        protected const uint FloatExcDz = 4;
+
+        /// <summary>
+        /// True when the value is a floating zero: manual 7.2.5, "the number zero is represented by
+        /// an exponent field of zero", whatever the mantissa and sign hold.
+        /// </summary>
+        protected static bool FloatOperandIsZero(ulong bits, bool isDouble)
+        {
+            int mantissaBits = isDouble ? 54 : 22;
+            return ((bits >> mantissaBits) & 0x1FF) == 0;
+        }
+
+        /// <summary>
+        /// The status a float or double COMPARE leaves. F COMP runs COMPF @002143, D COMP runs
+        /// COMPD @002147, F COMP2 runs COMP2F @002155 and D COMP2 runs COMP2D @002161: an AAP
+        /// subtract, then ST,SAVF, then the status is ANDed with NOT 0x6000, which clears FU and FO
+        /// so no floating trap is left behind. Z and S come from the difference and C is 0.
+        /// </summary>
+        protected void FloatCompareStatus(ulong difference, uint exc, bool isDouble)
+        {
+            SetStatusZSFloat(difference, isDouble);
+            regs.ST.FO = false;
+            regs.ST.FU = false;
+            if ((exc & ND500ExactFloat.ExcFo) != 0)
+            {
+                regs.ST.O = true;
+            }
+        }
+
+        /// <summary>
+        /// The status a float or double arithmetic result leaves, and the trap it raises. Z and S
+        /// come from the value, so a minus zero sets Z; C and O are named by no float arithmetic
+        /// list and are reset (manual 6.5.1). Underflow also sets Z, because the stored value is a
+        /// zero. The caller stores the result BEFORE calling: the manual's out-of-range rules
+        /// describe a value that IS stored.
+        /// </summary>
+        protected void FloatArithmeticStatus(ulong result, uint exc, bool isDouble, string name)
+        {
+            SetStatusZSFloat(result, isDouble);
+            regs.ST.FO = false;
+            regs.ST.FU = false;
+
+            if ((exc & FloatExcDz) != 0)
+            {
+                // A floating divide by zero STORES a result (the largest value with the sign of
+                // the dividend, or zero for 0/0; see FloatExactOp), so Z and S describe that
+                // stored result like any other, and DZ is added with the trap.
+                regs.ST.DZ = true;
+                cpu.TrapDivideByZero(regs.PC, $"{name} floating divide by zero");
+                return;
+            }
+
+            if ((exc & ND500ExactFloat.ExcFo) != 0)
+            {
+                regs.ST.FO = true;
+            }
+            if ((exc & ND500ExactFloat.ExcFu) != 0)
+            {
+                regs.ST.FU = true;
+                regs.ST.Z = true;
+            }
+
+            if ((exc & ND500ExactFloat.ExcFo) != 0)
+            {
+                cpu.TrapFloatingOverflow(regs.PC, $"{name} floating overflow");
+            }
+            else if ((exc & ND500ExactFloat.ExcFu) != 0)
+            {
+                cpu.TrapFloatingUnderflow(regs.PC, $"{name} floating underflow");
+            }
+        }
+    }
+}

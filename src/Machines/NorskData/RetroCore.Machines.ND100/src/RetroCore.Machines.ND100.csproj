@@ -1,0 +1,83 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Norsk Data ND-100 machine - and, for the time being, ALL the Norsk Data code that came
+    over from the old repository, in this ONE package (docs/ND-LEGACY-TO-NUGET-PORT-PLAN.md,
+    section 7.2: "one package first, split later").
+
+    Why one package: in the old repository the ND-100 CPU, the ND-500 CPU, the bus cards and the
+    two machines were one project, and they refer to each other in loops (the ND-100 CPU calls the
+    ND-500 helper, four cards use the ND-500 code, the ND-500 code uses the cards). Separate
+    packages cannot build until those loops are cut, and cutting them means changing code. So the
+    files already lie in their final folders with their final namespaces, and this project
+    compiles them from there. Each cut of step 7 of the plan gives one of those folders its own
+    project file and takes its Compile line out of this one.
+  -->
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.ND100</PackageId>
+    <RootNamespace>RetroCore.Machines.ND100</RootNamespace>
+    <Description>Norsk Data ND-100 minicomputer: CPU, bus cards and machine, with the ND-500 CPU and machine that share its bus.</Description>
+    <PackageTags>emulation;machine;nd;norsk-data;nd100;nd500;sintran;retro</PackageTags>
+
+    <!-- The settings the old project (Emulated.HW) compiled this code with. The code is copied
+         unchanged, so it is compiled the way it was written: no implicit `using` lines (the old
+         project had none, and adding them changes which type a bare name means), and its
+         warnings stay warnings (the old build has about 1 900 of them). Making this code
+         warning-free means editing thousands of lines, which the plan's rule 7 ("nothing is
+         improved on the way") rules out for the copy itself. Listed as an open question in
+         docs/ND-MOVE-QUESTIONS.md. -->
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+
+    <!-- The three compile switches of the old project. SINTRAN_EMULATION: the ND-500 CPU hands
+         calls into segment 31 to the built-in SINTRAN monitor functions. WIDE_CPU_TRACE: the
+         one-line CPU trace also prints the working registers. SHARPPCAP_AVAILABLE: raw Ethernet
+         packets through npcap for the LANCE card. -->
+    <DefineConstants>$(DefineConstants);SINTRAN_EMULATION;WIDE_CPU_TRACE;SHARPPCAP_AVAILABLE</DefineConstants>
+  </PropertyGroup>
+
+  <!-- The folders of the later packages, compiled into this one until their cut (see above). -->
+  <ItemGroup>
+    <Compile Include="..\..\..\..\CPU\RetroCore.CPU.ND100\src\**\*.cs" LinkBase="CPU.ND100" />
+    <Compile Include="..\..\..\..\CPU\RetroCore.CPU.ND500\src\**\*.cs" LinkBase="CPU.ND500" />
+    <Compile Include="..\..\..\..\Buses\RetroCore.Buses.NDBus\src\**\*.cs" LinkBase="Buses.NDBus" />
+    <Compile Include="..\..\RetroCore.Machines.ND500\src\**\*.cs" LinkBase="Machines.ND500" />
+  </ItemGroup>
+
+  <!-- The old project let its test projects see internal members. Same here. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="RetroCore.Machines.ND100.Tests" />
+    <InternalsVisibleTo Include="RetroCore.Buses.NDBus.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Symbols\src\RetroCore.Debugger.Symbols.csproj" />
+    <ProjectReference Include="..\..\..\..\Buses\RetroCore.Buses.SCSI\src\RetroCore.Buses.SCSI.csproj" />
+    <ProjectReference Include="..\..\..\..\Devices\RetroCore.Devices.SCSI\src\RetroCore.Devices.SCSI.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Terminal\src\RetroCore.Chips.Terminal.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Motorola\src\RetroCore.Chips.Motorola.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.MC68K\src\RetroCore.CPU.MC68K.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.ND500.Common\src\RetroCore.CPU.ND500.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.Microcode.ND5000UC\src\RetroCore.CPU.Microcode.ND5000UC.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.Microcode.ND500UC\src\RetroCore.CPU.Microcode.ND500UC.csproj" />
+    <ProjectReference Include="..\..\RetroCore.Machines.Accp\src\RetroCore.Machines.Accp.csproj" />
+  </ItemGroup>
+
+  <!-- The packages the old project used. The three RetroIO ones have their version in the shared
+       version file. The other three are used by this code only, so their version is stated here
+       (the same versions the old project named). -->
+  <ItemGroup>
+    <PackageReference Include="RetroIO.Network.Ethernet" />
+    <PackageReference Include="RetroIO.Network.Nat" />
+    <PackageReference Include="RetroIO.Network.Pcap" />
+    <PackageReference Include="SharpPcap" VersionOverride="6.3.1" />
+    <PackageReference Include="PacketDotNet" VersionOverride="1.4.8" />
+    <PackageReference Include="System.IO.Ports" VersionOverride="9.0.0" />
+  </ItemGroup>
+</Project>

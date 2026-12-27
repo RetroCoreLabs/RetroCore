@@ -1,0 +1,503 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using NUnit.Framework;
+
+namespace RetroCore.CPU.Microcode.ND500UC.Tests
+{
+    /// <summary>
+    /// MILESTONE 6b: INSTRUCTION-SIDE paging. A real 3START whose context AL#17
+    /// word turns IPROCC.PON on (bits 31-24 = the IPROCC image, start path
+    /// 011507-011517): instruction FETCHES translate through the IMM, the first
+    /// fetch misses the ITSB, the hardware raises S2 bit 8 (instruction
+    /// failure, NEC-01 §3.17.3), the sorter's I-side triage (011133-011135:
+    /// ISTS0 bit 4, IMSTS bit 6 TSEF) dispatches the REAL instruction walker
+    /// (012207-012324) which reads the PROGRAM capability at DIT + seg*2 (the
+    /// program table at +0, 012245-012247; the data table sits at +100B), walks
+    /// PST/index, writes D,ITSB (012304/012320) and RESTARTS - the program then
+    /// fetches from the PHYSICAL page and runs. A zero index entry instead
+    /// answers the carved 46B record with the PROGRAM-side flag: composed
+    /// status = TRAPINF(bit 4 = IMM pending)&lt;&lt;8 | subtype +100B.
+    /// </summary>
+    [TestFixture]
+    public class InstructionPagingMilestoneTests
+    {
+        private const int IdleLow = 0x120C;         // 011014B
+        private const int IdleHigh = 0x1211;        // 011021B
+        private const uint MsgBase = 0x40;
+        private const ushort X5Cpu = 2;
+        private const uint CtxBase = (uint)(X5Cpu + 1) * 0x100;
+
+        // ── classic tables: PST at 0 (PSTBASE = the 007771 LARG = 0), DIT page
+        // 2. The PROGRAM segment 0 maps logical page 3 -> physical page 7. ──
+        private const uint Ps = 1;
+        private const uint DitPage = 2;
+        private const uint ProgPsn = 3;             // program segment 0's physical segment
+        private const uint IndexPage = 1;           // single-index page (0x800)
+        private const uint ProgLaPage = 3;          // logical page 3 (0x1800-0x1FFF)
+        private const uint ProgPhysPage = 7;        // physical page 7 (0x3800-0x3FFF)
+
+        private const uint ProgramLa = ProgLaPage * 2048;           // logical 0x1800
+        private const uint ProgramPhys = ProgPhysPage * 2048;       // physical 0x3800
+        private const uint SecondPhysPage = 8;                      // logical page 4 -> physical page 8
+        private const uint SecondPhys = SecondPhysPage * 2048;      // physical 0x4000
+
+        /// <summary>
+        /// Stages a 3START whose INSTRUCTION side pages (IPROCC.PON in AL#17
+        /// bits 31-24); the data side stays physical (DPROCC image 0). The
+        /// program bytes live ONLY at the PHYSICAL page - a non-translating
+        /// fetch would read zeros at the logical address.
+        /// </summary>
+        private static CpuND500UC ActivatedStart(byte[] program, bool mapProgramPage,
+            out Nd3022Model nd3022, out ArrayMicroMemory mem)
+        {
+            return ActivatedStart(program, mapProgramPage, out nd3022, out mem, 0, false);
+        }
+
+        /// <summary>
+        /// As above, but the program can start part-way into the page
+        /// (<paramref name="programOffset"/>) so an instruction can be made to
+        /// STRADDLE the page boundary, and the FOLLOWING logical page 4 can be
+        /// mapped too (<paramref name="mapSecondPage"/>) - logical page 4
+        /// -&gt; physical page 8.
+        /// </summary>
+        private static CpuND500UC ActivatedStart(byte[] program, bool mapProgramPage,
+            out Nd3022Model nd3022, out ArrayMicroMemory mem,
+            uint programOffset, bool mapSecondPage)
+        {
+            CpuND500UC cpu = new CpuND500UC(TestImage.LoadStore());
+            cpu.Reset();
+            nd3022 = new Nd3022Model();
+            cpu.IoSink = nd3022;
+
+            Assert.That(cpu.RunUntil(IdleLow, IdleHigh, 200), Is.True, "init path must reach IDLE first");
+            cpu.Run(10);
+
+            // 32 KB, not 16 - the straddle test needs a SECOND physical program
+            // page (page 8 = 0x4000), which 16 KB cannot hold.
+            mem = new ArrayMicroMemory(32 * 1024);
+            cpu.Memory = mem;
+
+            mem.Write(Ps * 2, 2, DitPage);                  // PST[1] = direct -> DIT page
+            mem.Write(ProgPsn * 2, 2, 0x4000u | IndexPage); // PST[3] = single-index
+            // DIT dom 0, PROGRAM cap for seg 0 at +0 (the data table is at
+            // +100B): direct program capability = PSN in the low 13 bits
+            // (ND-05.009.4 fig 9; bit 15 = indirect, off).
+            mem.Write(DitPage * 2048 + 0, 2, ProgPsn);
+            if (mapProgramPage)
+            {
+                mem.Write(IndexPage * 2048 + ProgLaPage * 2, 2, ProgPhysPage);
+            }
+            if (mapSecondPage)
+            {
+                mem.Write(IndexPage * 2048 + (ProgLaPage + 1) * 2, 2, SecondPhysPage);
+            }
+
+            // Context: P = the LOGICAL program address; AL#17 packs
+            // IPROCC image (bits 31-24) = PON, DPROCC image (23-16) = 0, PS.
+            mem.Write(CtxBase + 0, 4, ProgramLa + programOffset);
+            mem.Write(CtxBase + 16, 4, 0x11111111);         // slot 5: X#0 = W1
+            mem.Write(CtxBase + 4 * 18, 4, (MmsChannel.ProccPon << 24) | Ps);
+            mem.Write(CtxBase + 4 * 23, 4, 0);              // AM#15 main domain
+            mem.Write(CtxBase + 4 * 24, 4, 0);              // AM#14 alternative domain
+
+            // Program bytes at the PHYSICAL page only. Bytes that run past the
+            // end of page 3 land on the SECOND physical page, which is what
+            // makes a straddling instruction a real translation test rather
+            // than a contiguous-memory one.
+            for (uint i = 0; i < program.Length; i++)
+            {
+                uint off = programOffset + i;
+                mem.Bytes[(off < 2048 ? ProgramPhys + off : SecondPhys + (off - 2048))] = program[i];
+            }
+
+            ushort[] m = nd3022.Nd100Memory;
+            m[MsgBase + 0] = 0xFFFF;
+            m[MsgBase + 1] = 0xFFFF;
+            m[MsgBase + 2] = 1;
+            m[MsgBase + 4] = X5Cpu;
+            m[MsgBase + 6] = 0x13;                  // MICFU = 23B 3START
+            for (uint i = 7; i < 32; i++)
+            {
+                m[MsgBase + i] = 0;
+            }
+
+            nd3022.Activate(MsgBase);
+            cpu.Regs.S2 = 1u << 5;
+            return cpu;
+        }
+
+        private static void RunToIdle(CpuND500UC cpu)
+        {
+            const int ActivateEntry = 0xF78;        // 007570B
+            bool reached = false;
+            for (int i = 0; i < 20 && !reached; i++)
+            {
+                cpu.Tick();
+                reached = cpu.State.Mpc == ActivateEntry;
+            }
+            Assert.That(reached, Is.True, "activate never dispatched");
+            Assert.That(cpu.RunUntil(IdleLow, IdleHigh, 20000), Is.True,
+                $"must run back to IDLE; parked at CS {Convert.ToString(cpu.State.Mpc, 8)}B");
+        }
+
+        /// <summary>
+        /// THE MILESTONE: instruction fetches translate through the IMM. The
+        /// first fetch (PRF,START at 011400) misses the ITSB, the REAL
+        /// instruction walker (012207+) maps the page through the PROGRAM
+        /// capability and restarts; the macro program - visible ONLY at the
+        /// physical page - then runs to its normal 41B stop.
+        /// </summary>
+        [Test]
+        public void Real3Start_InstructionPaging_FetchThroughRealIWalker()
+        {
+            byte[] program =
+            {
+                0x54, 0x02,                         // W1 + 2 (register + short constant - no data access)
+                0x54, 0x05,                         // W1 + 5
+                0x00,                               // terminator
+            };
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: true,
+                out Nd3022Model nd3022, out ArrayMicroMemory mem);
+            RunToIdle(cpu);
+
+            // The program REALLY ran - and it only exists at the physical page.
+            Assert.That(cpu.Regs.X[0], Is.EqualTo(0x11111111u + 7),
+                "W1 = context value + 2 + 5 - the fetches translated to the physical page");
+
+            // Exactly one instruction-side walk (all bytes share page 3).
+            Assert.That(cpu.Regs.Imm.TsbMisses, Is.EqualTo(1), "one ITSB miss (the first fetch)");
+            Assert.That(cpu.Regs.Imm.TsbHits, Is.GreaterThan(0), "the restart + later fetches hit");
+            Assert.That(cpu.Regs.Imm.Locked, Is.False, "the D,ITSB write unlocked the channel");
+            Assert.That(cpu.Regs.Dmm.TsbMisses, Is.Zero, "data side physical - no data walks");
+
+            // The REAL instruction walker executed: head, program-capability
+            // path and the D,ITSB write (012304 main / 012320 alternate).
+            Assert.That(cpu.ExecCount[0x148A], Is.GreaterThan(0), "012212: I-walker head (ILADDR reload)");
+            Assert.That(cpu.ExecCount[0x14A5], Is.GreaterThan(0), "012245: program-side domain arm");
+            Assert.That(cpu.ExecCount[0x14C4] + cpu.ExecCount[0x14D0], Is.GreaterThan(0),
+                "012304/012320: D,ITSB write");
+
+            // Normal stop - the walk left no trace in the answer.
+            ushort[] m = nd3022.Nd100Memory;
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "N5STA = 3");
+            Assert.That(m[MsgBase + 14], Is.EqualTo((ushort)0x21), "TRAPN = 41B (the terminator)");
+            Assert.That(cpu.Regs.S2, Is.Zero, "S2 clean at IDLE");
+        }
+
+        /// <summary>
+        /// AN INSTRUCTION THAT STRADDLES A PAGE BOUNDARY (2026-08-19). This is
+        /// the shape that stops SINTRAN's swapper during RUN: at PSEG 0x17FE it
+        /// executes <c>78 c4 08 02 3f 28</c> = <c>W1 / &lt;absolute&gt;</c>, six
+        /// bytes running 0x17FE..0x1803 - so the opcode and one operand byte are
+        /// on one page and the four address-part bytes are on the NEXT one. The
+        /// engine's fault trail showed the decode faulting on the second page
+        /// (<c>IMM LADDR=0x08001800</c>) and then a data access going out at
+        /// <c>LADDR=0x00000000</c> - an address no operand of that instruction
+        /// has - which is what SINTRAN reported as PROTECT VIOLATION /
+        /// "accessing non existing logical segment, capability is 0".
+        /// <para>Here BOTH pages are mapped, so nothing may fault at all and the
+        /// instruction must simply work: a decode that reads its operand bytes
+        /// through the IMM one at a time crosses the boundary without noticing.
+        /// The sibling test below removes the second page's mapping so the
+        /// walker has to map it mid-instruction.</para>
+        /// </summary>
+        [Test]
+        public void Straddle_InstructionCrossesPageBoundary_BothPagesMapped()
+        {
+            // At logical 0x1FFE: `W2 := <absolute 0x2FF8>` = 0D C4 00 00 2F F8
+            // (two bytes on page 3, the four address bytes on page 4), then the
+            // 00 terminator.
+            byte[] program = { 0x0D, 0xC4, 0x00, 0x00, 0x2F, 0xF8, 0x00 };
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: true,
+                out Nd3022Model nd3022, out ArrayMicroMemory mem,
+                programOffset: 0x7FE, mapSecondPage: true);
+            mem.Write(0x2FF8, 4, 0x5A5A1234);           // the data side is physical here
+
+            RunToIdle(cpu);
+
+            Assert.That(cpu.Regs.X[1], Is.EqualTo(0x5A5A1234u),
+                "W2 must hold the loaded word - the four address-part bytes come from the SECOND page");
+            ushort[] m = nd3022.Nd100Memory;
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "N5STA = 3 (normal answer)");
+            Assert.That(m[MsgBase + 14], Is.EqualTo((ushort)0x21),
+                "TRAPN = 41B - the 00 terminator, i.e. the straddling instruction RETIRED first");
+        }
+
+        /// <summary>
+        /// The same straddling instruction with the SECOND page unmapped: the
+        /// decode faults part-way through the instruction, the real I-walker
+        /// maps the page, and the instruction must RESTART and complete - not
+        /// leave a half-decoded operand behind. In the boot this is where a data
+        /// access at logical address 0 appeared out of nowhere.
+        /// </summary>
+        [Test]
+        public void Straddle_InstructionCrossesPageBoundary_SecondPageFaultsThenMaps()
+        {
+            byte[] program = { 0x0D, 0xC4, 0x00, 0x00, 0x2F, 0xF8, 0x00 };
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: true,
+                out Nd3022Model nd3022, out ArrayMicroMemory mem,
+                programOffset: 0x7FE, mapSecondPage: false);
+            mem.Write(0x2FF8, 4, 0x5A5A1234);
+            // The walker will map logical page 4 when it faults: give the index
+            // entry a value it can find only by walking (the test's point is
+            // that the RESTART works, so the mapping is staged the same way the
+            // walker would leave it).
+            mem.Write(IndexPage * 2048 + (ProgLaPage + 1) * 2, 2, SecondPhysPage);
+            for (uint i = 2; i < program.Length; i++)
+            {
+                mem.Bytes[SecondPhys + (0x7FE + i - 2048)] = program[i];
+            }
+
+            RunToIdle(cpu);
+
+            Assert.That(cpu.Regs.X[1], Is.EqualTo(0x5A5A1234u),
+                "W2 must hold the loaded word after the mid-instruction walk and restart");
+            Assert.That(cpu.Regs.Imm.TsbMisses, Is.GreaterThan(0), "the second page really did miss");
+        }
+
+        /// <summary>
+        /// THE BOOT'S CASE: a straddling instruction whose second page cannot
+        /// be mapped by the walker at all (zero index entry), so the decode is
+        /// abandoned PART-WAY THROUGH and the fault has to go out to SINTRAN as
+        /// a page-fault report. The instruction never runs, and the point of
+        /// this test is that it must not do anything else either - in the boot
+        /// a data access at logical address 0 appeared right after this fault,
+        /// which SINTRAN reported as PROTECT VIOLATION / "accessing non existing
+        /// logical segment, capability is 0" and which no operand of that
+        /// instruction could explain.
+        /// </summary>
+        [Test]
+        public void Straddle_SecondPageUnmappable_ReportsCleanlyWithNoStrayDataAccess()
+        {
+            byte[] program = { 0x0D, 0xC4, 0x00, 0x00, 0x2F, 0xF8, 0x00 };
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: true,
+                out Nd3022Model nd3022, out ArrayMicroMemory mem,
+                programOffset: 0x7FE, mapSecondPage: false);
+            mem.Write(0x2FF8, 4, 0x5A5A1234);
+
+            RunToIdle(cpu);
+
+            // The fault that matters is the INSTRUCTION-side one on the second
+            // page (logical 0x2000). Nothing may have gone out on the data side
+            // at address 0 - that is the boot's symptom.
+            bool strayDataAccessAtZero = false;
+            bool instructionFaultOnSecondPage = false;
+            for (int i = 0; i < cpu.FaultTrail.Count; i++)
+            {
+                string f = cpu.FaultTrail[i];
+                if (f.StartsWith("DMM", StringComparison.Ordinal) && f.Contains("LADDR=0x00000000"))
+                {
+                    strayDataAccessAtZero = true;
+                }
+                if (f.StartsWith("IMM", StringComparison.Ordinal) && f.Contains("LADDR=0x00002000"))
+                {
+                    instructionFaultOnSecondPage = true;
+                }
+            }
+            Assert.That(instructionFaultOnSecondPage, Is.True,
+                $"the decode must fault on the SECOND page. Trail:\n  {string.Join("\n  ", cpu.FaultTrail)}");
+            Assert.That(strayDataAccessAtZero, Is.False,
+                $"an abandoned decode must not issue a data access at logical address 0. Trail:\n  {string.Join("\n  ", cpu.FaultTrail)}");
+        }
+
+        /// <summary>
+        /// THE BOOT'S EXACT PAIRING. The straddling instruction is not the one
+        /// that matters - what matters is that the instruction BEFORE it ends
+        /// on a word that carries both an ORB and a PRF,EOP (every load does:
+        /// 000002B is <c>ALU,BDIR ORB ORD ORT JMPMAP PRF,EOP</c>). That single
+        /// word reads its own operand AND decodes the next instruction, so when
+        /// the decode faults part-way across the page boundary the word has to
+        /// be re-run - and it must re-run against ITS OWN operand, not against
+        /// whatever the abandoned decode left behind.
+        /// <para>In the boot both faults were recorded at CS 2B for the same
+        /// P: first <c>IMM LADDR=0x08001800</c> (the decode crossing the page)
+        /// and then <c>DMM LADDR=0x00000000</c> - a data read at address zero
+        /// that no operand of either instruction can account for.</para>
+        /// </summary>
+        [Test]
+        public void Straddle_AfterAnOrbEopWord_NoStrayDataAccessAtZero()
+        {
+            // Two loads back to back: the first ends exactly at 0x1FFE, the
+            // second starts there and runs across the boundary into page 4.
+            byte[] program =
+            {
+                0x0D, 0xC4, 0x00, 0x00, 0x2F, 0xF8,     // W2 := <abs 0x2FF8>   (0x1FF8-0x1FFD)
+                0x0C, 0xC4, 0x00, 0x00, 0x2F, 0xFC,     // W1 := <abs 0x2FFC>   (0x1FFE-0x2003, STRADDLES)
+                0x00,                                   // terminator
+            };
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: true,
+                out Nd3022Model nd3022, out ArrayMicroMemory mem,
+                programOffset: 0x7F8, mapSecondPage: false);
+            mem.Write(0x2FF8, 4, 0x5A5A1234);
+            mem.Write(0x2FFC, 4, 0xA5A5DCBA);
+
+            RunToIdle(cpu);
+
+            bool strayDataAccessAtZero = false;
+            for (int i = 0; i < cpu.FaultTrail.Count; i++)
+            {
+                string f = cpu.FaultTrail[i];
+                if (f.StartsWith("DMM", StringComparison.Ordinal) && f.Contains("LADDR=0x00000000"))
+                {
+                    strayDataAccessAtZero = true;
+                }
+            }
+            Assert.That(strayDataAccessAtZero, Is.False,
+                $"a load word whose PRF,EOP decode faulted must not re-run its ORB against the abandoned "
+                + $"decode's operand. Trail:\n  {string.Join("\n  ", cpu.FaultTrail)}");
+            Assert.That(cpu.Regs.X[1], Is.EqualTo(0x5A5A1234u),
+                "the FIRST load must still have delivered its own operand");
+        }
+
+        /// <summary>
+        /// THE BOOT'S BUG, reproduced: a straddling instruction whose second
+        /// page is unmappable, with the DATA SIDE PAGED TOO.
+        /// <para>That last detail is the whole reason the three tests above pass
+        /// and this one used to fail. When the decode faults part-way through
+        /// the instruction, <c>ReadInstr</c> delivers 0 for the bytes it could
+        /// not read, so an ABSOLUTE operand's address part decodes as
+        /// 0x00000000. With the data side physical, probing that address is a
+        /// harmless read of physical byte 0 and nothing is raised. With the data
+        /// side PAGED - which is how a real user process runs - the probe
+        /// translates, misses, and raises a second, entirely fictitious
+        /// DATA-side fault at logical address 0 on top of the genuine
+        /// instruction-side one. SINTRAN then sees a data protect violation
+        /// ("accessing non existing logical segment, capability is 0") where it
+        /// should have seen a program page fault it knows how to service, and
+        /// stops the swapper.</para>
+        /// <para>MEASURED in the boot at PSEG 0x17FE on
+        /// <c>78 c4 08 02 3f 28</c>; the fix is in Prefetch500.SetMemoryOperand
+        /// - a faulted decode resolves no effective address at all.</para>
+        /// </summary>
+        [Test]
+        public void Straddle_SecondPageUnmappable_DataSidePaged_RaisesNoFictitiousFaultAtZero()
+        {
+            const uint DataPsn = 4;
+            const uint DataIndexPage = 5;
+            const uint DataLaPage = 4;
+            const uint DataPhysPage = 6;
+
+            // At logical 0x1FFE: `W2 := <absolute 0x2020>` - two bytes on page
+            // 3, the four address-part bytes on the unmappable page 4.
+            byte[] program = { 0x0D, 0xC4, 0x00, 0x00, 0x20, 0x20, 0x00 };
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: true,
+                out Nd3022Model nd3022, out ArrayMicroMemory mem,
+                programOffset: 0x7FE, mapSecondPage: false);
+
+            // Page the DATA side as well, so a probe of logical 0 has to
+            // translate instead of hitting physical memory unchecked.
+            mem.Write(CtxBase + 4 * 18, 4,
+                (MmsChannel.ProccPon << 24) | (MmsChannel.ProccPon << 16) | Ps);
+            mem.Write(DataPsn * 2, 2, 0x4000u | DataIndexPage);
+            mem.Write(DitPage * 2048 + 64, 2, 0x8000u | DataPsn);
+            mem.Write(DataIndexPage * 2048 + DataLaPage * 2, 2, DataPhysPage);
+
+            RunToIdle(cpu);
+
+            bool fictitiousFaultAtZero = false;
+            for (int i = 0; i < cpu.FaultTrail.Count; i++)
+            {
+                string f = cpu.FaultTrail[i];
+                if (f.StartsWith("DMM", StringComparison.Ordinal) && f.Contains("LADDR=0x00000000"))
+                {
+                    fictitiousFaultAtZero = true;
+                }
+            }
+            Assert.That(fictitiousFaultAtZero, Is.False,
+                "a decode that faulted mid-instruction must not resolve an operand address from the "
+                + $"zeros ReadInstr returns, and must not probe it. Trail:\n  {string.Join("\n  ", cpu.FaultTrail)}");
+        }
+
+        /// <summary>
+        /// The INSTRUCTION-side page fault: the program page is NOT mapped
+        /// (zero index entry), so the I-walker faults out through its +100B
+        /// subtype arms (012406-012412) and the trap writer answers the carved
+        /// 46B record with the PROGRAM-side flag - composed status halfword =
+        /// TRAPINF (bit 4 = IMM pending, 20B) &lt;&lt; 8 | subtype 102B (zero
+        /// last-level index entry + the 100B instruction-side flag; the carve's
+        /// "bit 6 = program side").
+        /// </summary>
+        [Test]
+        public void Real3Start_InstructionPageFault_Answers46BWithProgramFlag()
+        {
+            byte[] program = { 0x54, 0x02, 0x00 };
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: false,
+                out Nd3022Model nd3022, out ArrayMicroMemory mem);
+            RunToIdle(cpu);
+
+            ushort[] m = nd3022.Nd100Memory;
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "N5STA = 3 - answered in place");
+            Assert.That(m[MsgBase + 9], Is.EqualTo((ushort)2), "STOPR = 2");
+            Assert.That(m[MsgBase + 14], Is.EqualTo((ushort)0x26), "TRAPN = 46B PAGE FAULT");
+            Assert.That(((uint)m[MsgBase + 10] << 16) | m[MsgBase + 11], Is.EqualTo(ProgramLa),
+                "restart P = the never-fetched instruction");
+            Assert.That(((uint)m[MsgBase + 12] << 16) | m[MsgBase + 13], Is.EqualTo(ProgramLa),
+                "P = same - nothing executed");
+
+            // The carved 46B fault parameters, instruction-side flavor.
+            Assert.That(((uint)m[MsgBase + 15] << 16) | m[MsgBase + 16], Is.EqualTo(ProgramLa),
+                "fault LA (hw 17-20) = the unmapped LOGICAL fetch address (ILADDR)");
+            Assert.That(m[MsgBase + 17], Is.EqualTo((ushort)ProgPsn),
+                "physical segment (hw 21) = the PROGRAM capability's PSN (cap & 7777B, I-scratch slot 5)");
+            Assert.That(m[MsgBase + 18], Is.EqualTo((ushort)0x1042),
+                "composed status (hw 22) = TRAPINF 20B (IMM pending) << 8 | subtype 102B "
+                + "(100B = instruction side + 2 = zero last-level index entry)");
+
+            Assert.That(cpu.Regs.Imm.LAddr, Is.EqualTo(ProgramLa), "ILADDR latched the fetch LA");
+            Assert.That(cpu.ExecCount[0x148A], Is.GreaterThan(0), "the real I-walker ran");
+            Assert.That(cpu.Regs.X[0], Is.EqualTo(0x11111111u), "W1 untouched");
+            Assert.That(cpu.Regs.S2, Is.Zero, "S2 clean at IDLE");
+        }
+
+        /// <summary>
+        /// BOTH sides paged at once: instruction fetches through the IMM,
+        /// data operands through the DMM - two independent walks (program
+        /// capability at DIT+0, data capability at DIT+100B), then the load
+        /// completes from the data side's physical page.
+        /// </summary>
+        [Test]
+        public void Real3Start_BothSidesPaged_TwoIndependentWalks()
+        {
+            // Data segment 0: logical page 4 -> physical page 6 through its own
+            // physical segment 4 and index page (reuse page 1: entries live at
+            // different slots - program page 3 at +6, data page 4 at +8...
+            // distinct PSNs share the index page only if their PST entries
+            // point at DIFFERENT pages; give data its own index page 5).
+            const uint DataPsn = 4;
+            const uint DataIndexPage = 5;           // 0x2800
+            const uint DataLaPage = 4;
+            const uint DataPhysPage = 6;
+            uint loadPhys = DataPhysPage * 2048 + 0x20;         // physical 0x3020 of logical 0x2020
+
+            byte[] program =
+            {
+                0x0C, 0xC4, 0x00, 0x00, 0x20, 0x20,             // W1 := absolute 0x2020
+                0x00,
+            };
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: true,
+                out Nd3022Model nd3022, out ArrayMicroMemory mem);
+
+            // Add the DATA side on top of the harness: DPROCC image = PON in
+            // AL#17 bits 23-16, data capability + tables.
+            mem.Write(CtxBase + 4 * 18, 4,
+                (MmsChannel.ProccPon << 24) | (MmsChannel.ProccPon << 16) | Ps);
+            mem.Write(DataPsn * 2, 2, 0x4000u | DataIndexPage);     // PST[4] single-index
+            mem.Write(DitPage * 2048 + 64, 2, 0x8000u | DataPsn);   // data cap seg 0: WPM + PSN
+            mem.Write(DataIndexPage * 2048 + DataLaPage * 2, 2, DataPhysPage);
+            mem.Write(loadPhys, 4, 0xFEED5EEDu);
+
+            RunToIdle(cpu);
+
+            Assert.That(cpu.Regs.X[0], Is.EqualTo(0xFEED5EEDu),
+                "W1 loaded through BOTH translations (I-fetch + D-operand)");
+            Assert.That(cpu.Regs.Imm.TsbMisses, Is.EqualTo(1), "one instruction walk");
+            Assert.That(cpu.Regs.Dmm.TsbMisses, Is.EqualTo(1), "one data walk");
+            Assert.That(nd3022.Nd100Memory[MsgBase + 14], Is.EqualTo((ushort)0x21), "clean 41B stop");
+        }
+    }
+}

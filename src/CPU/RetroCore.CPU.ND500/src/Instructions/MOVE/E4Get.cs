@@ -1,0 +1,32 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+namespace RetroCore.CPU.ND500
+{
+    public partial class Instructionset
+    {
+        /// <summary>
+        /// E4Get (e4=:) - Store E4 register
+        /// Operation: regs.E4 -> <dest>
+        /// Reference: ND-500 Reference Manual, Chapter 10
+        /// </summary>
+        void E4Get()
+        {
+            var fi = regs.fetchedInstruction;
+
+            if (fi.OperandCount != 1)
+                return;
+
+            ulong value = regs.E4;
+            WriteOperandValue(fi.Operands[0], value, DataType.W, 4);
+            SetStatusZS(value, DataType.W);
+            // ST,SAVA: C and O cleared; K unchanged.
+            regs.ST.C = false;
+            regs.ST.O = false;
+        }
+    }
+}

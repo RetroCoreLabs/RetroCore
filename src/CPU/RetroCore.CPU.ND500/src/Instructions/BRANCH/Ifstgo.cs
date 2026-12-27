@@ -1,0 +1,97 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+using System.Diagnostics;
+using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
+
+namespace RetroCore.CPU.ND500
+{
+    public partial class Instructionset
+    {
+        /// <summary>
+        /// IF ST GO - Conditional jump if specified bit in status register IS SET
+        ///
+        /// Format: IF ST GO &lt;bit No./r/BY&gt;, &lt;&lt;displacement&gt;&gt;
+        ///
+        /// Assembly:
+        ///   IF ST GO:B (conditional jump if status bit IS SET, byte displacement)    Hex 0xFD64
+        ///   IF ST GO:H (conditional jump if status bit IS SET, halfword displacement) Hex 0xFC7B
+        ///
+        /// Operation: if specified bit in status register IS SET then P + &lt;&lt;displacement&gt;&gt; -&gt; P
+        ///
+        /// Description:
+        ///   A conditional jump causes transfer of control if and only if the specified
+        ///   bit in the status register IS SET. The &lt;bit No.&gt; operand specifies which
+        ///   bit in the status register to test. &lt;bit No.&gt; has the range 0 to 29 inclusive.
+        ///   Other values for &lt;bit No.&gt; will cause an illegal operand value trap condition.
+        ///
+        /// Note: IF -ST GO (jump if bit NOT set) is a different instruction (IfStackGo).
+        ///
+        /// Trap conditions: Addressing traps, Branch trap (BT), Illegal operand value (IOV)
+        ///
+        /// Data status bits: Unaffected
+        ///
+        /// Reference: ND-500 Reference Manual, Chapter 13.3
+        /// </summary>
+        void Ifstgo()
+        {
+            var fi = regs.fetchedInstruction;
+
+            if (fi.OperandCount != 2)
+            {
+                // DEBUG: Logger.Log($"ND-500: IF -ST GO expects 2 operands, got {fi.OperandCount} at PC={regs.PC:X8}", Logger.LogLevel.Machine);
+                return;
+            }
+
+            // Read bit number operand
+            uint bitNumber = (uint)ReadOperandValue(fi.Operands[0], fi.DataType, fi.DataWidth);
+
+            // Validate bit number (0 to 29 inclusive)
+            if (bitNumber > 29)
+            {
+                // Operand value out of legal range is IOV (bit 16), not IVO (bit 11).
+                // ND-05.009.4 6.5.3.1 names the bit-field/call family as its example.
+                cpu.TrapIllegalOperandValue(regs.PC, "IF ST GO bit number must be 0-29");
+                return;
+            }
+
+            // Check if specified bit in status register IS SET
+            bool bitSet = IsStatusBitSet(bitNumber);
+
+            if (bitSet)
+            {
+                // Read displacement operand
+                long displacement = (int)ReadOperandValue(fi.Operands[1], fi.DataType, fi.DataWidth);
+
+                // Sign-extend displacement based on data width
+                if (fi.DataWidth == 1) // Byte displacement
+                {
+                    displacement = (sbyte)displacement;
+                }
+                else if (fi.DataWidth == 2) // Halfword displacement
+                {
+                    displacement = (short)displacement;
+                }
+
+                // Add displacement to program counter (relative to instruction START address)
+                regs.PC = (uint)(fi.StartAddress + displacement);
+
+                // Handle branch trap (BT) if jump occurs
+                cpu.TrapBranch(regs.PC);
+
+                // DEBUG: Logger.Log($"ND-500: IF ST GO at PC={regs.PC:X8} (bit {bitNumber} IS SET, jumped by {displacement})", Logger.LogLevel.Machine);
+            }
+            else
+            {
+                // DEBUG: Logger.Log($"ND-500: IF ST GO at PC={regs.PC:X8} (bit {bitNumber} NOT set, no jump)", Logger.LogLevel.Machine);
+            }
+
+            // Data status bits are unaffected for this instruction
+        }
+    }
+}

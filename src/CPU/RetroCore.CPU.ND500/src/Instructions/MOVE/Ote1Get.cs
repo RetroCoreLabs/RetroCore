@@ -1,0 +1,26 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+namespace RetroCore.CPU.ND500
+{
+    public partial class Instructionset
+    {
+        /// <summary>
+        /// Ote1Get (ote1=:) - Store OTE1 register
+        /// Operation: OTE1 -> <dest>
+        /// Reference: ND-500 Reference Manual, Chapter 10
+        /// </summary>
+        void Ote1Get()
+        {
+            var fi = regs.fetchedInstruction;
+
+            ulong value = regs.OTE1;
+            WriteOperandValue(fi.Operands[0], value, DataType.W, 4);
+            SetStatusZS(value, DataType.W);
+        }
+    }
+}
