@@ -31,9 +31,11 @@ using RetroCore.Chips.MOS.Video.VICII;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.MOS6502;
 using RetroCore.CPU.Z80;
+using RetroCore.Devices.CommodoreExpansion;
 using RetroCore.Devices.IEC;
 using RetroCore.Devices.IEC.Lle;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Expansion;
 using RetroCore.Machines.C128.Keyboard;
 using RetroCore.SystemBus;
 using RetroCore.SystemBus.Paging;
@@ -101,7 +103,9 @@ namespace RetroCore.Machines.C128
         Vendor = "Commodore",
         Tags = new[] { "micro", "6502", "8502", "z80", "c128", "commodore", "home-computer", "1985" },
         ScreenWidth = 392, ScreenHeight = 272,
-        XFactor = 2, YFactor = 2)]
+        XFactor = 2, YFactor = 2,
+        // Commodore 1351 mouse in a control port (see the mouse option and _mouse).
+        Mouse = MouseType.Commodore1351)]
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "C128 BASIC / KERNAL / CHARGEN ROM images")]
     [MediaDirectory(MachineMediaType.Disks, "Disks", "Disk images (.d64, .d71, .d81)")]
     [MediaDirectory(MachineMediaType.Programs, "Programs", "Programs (.prg)")]
@@ -156,6 +160,17 @@ namespace RetroCore.Machines.C128
         Description = "Swiss C128D ASCII/DIN character set (zimmers.net characters.swiss.325173-01D.bin).")]
     [MachineOption(Name = "character-rom", RomVariants = "chargen", Default = RomVariantCatalogue.DefaultChoice,
         Description = "Which character ROM the machine uses: the usual characters.bin, or another version found in the ROMs folder (recognised by its checksum, or named characters.NAME.bin). Applied at start; the machine restarts when the ROM changes. In an .ini script: machine.start c128 --args \"--character-rom=norwegian\".")]
+    // The 80-column chip. The plain C128 has an 8563 with 16 KB of video RAM; the C128DCR, and
+    // a C128 with the RAM upgrade, has 64 KB. GEOS 128 reads both: it uses its colour modes 2-4
+    // only with 64 KB, and writes another value to register 25 when the version is not 0 (GEOS
+    // source kernal/c128/vdc.s, _SetColorMode). Which version number goes with which chip is
+    // not agreed between the sources read (GEOS128-VDC-NOTES.md in the Chips.MOS package), so
+    // the option only names the number.
+    [MachineOption(Name = VdcRamOption, Kind = MachineOptionKind.Enum, Default = "16", Values = "16|64",
+        ValueLabels = "16=16 KB (C128)|64=64 KB (C128DCR, or a C128 with the RAM upgrade)",
+        Description = "Video RAM of the 80-column chip: 16 KB or 64 KB. GEOS 128 colour modes 2-4 need 64. The machine restarts when the size changes, because the new RAM is empty.")]
+    [MachineOption(Name = VdcVersionOption, Kind = MachineOptionKind.Enum, Default = "0", Values = "0|1|2", RequiresReset = false,
+        Description = "The version number the 80-column chip shows in its status port (bits 0-2). Programs read it: GEOS 128 sets up the screen differently when it is not 0.")]
     // The C128's built-in C64-mode ROM: a single 16 KB image holding the C64 BASIC V2
     // (first 8 KB, mapped at $A000-$BFFF) and the C64 KERNAL (second 8 KB, mapped at
     // $E000-$FFFF). GO64 banks these in place of the C128 ROMs. Required only to boot
@@ -166,13 +181,33 @@ namespace RetroCore.Machines.C128
     [MachineRom("z80bios", Required = false,
         Description = "C128 Z80 BIOS ROM (4 KB) — deferred CP/M support.",
         Files = new[] { "z80bios.bin" }, Sizes = new[] { 0x1000 })]
+    // What is in the expansion port (CommodoreExpansionDevices has the names and makes the device).
+    [MachineOption(Name = CommodoreExpansionDevices.OptionName, Kind = MachineOptionKind.Enum,
+        Tab = MachineOptionTab.Cards, Default = CommodoreExpansionDevices.None,
+        Values = CommodoreExpansionDevices.OptionValues,
+        ValueLabels = CommodoreExpansionDevices.OptionValueLabels,
+        Description = "What is plugged into the expansion port: nothing, a Commodore RAM Expansion Unit (1700, 1764, 1750) or a geoRAM. In an .ini script: machine.start c128 --args \"--expansion=reu1750\".")]
+    // The file that keeps the memory of the REU or geoRAM between runs (CommodoreExpansionMemoryFile
+    // has the name, the help text and the rule).
+    [MachineOption(Name = CommodoreExpansionMemoryFile.OptionName, Kind = MachineOptionKind.File,
+        Tab = MachineOptionTab.Cards, Default = "", RequiresReset = false,
+        Description = CommodoreExpansionMemoryFile.Help)]
+    // The Commodore 1351 mouse and the control port it is in (Commodore1351MouseOption has the texts).
+    [MachineOption(Tab = MachineOptionTab.Controllers, Name = Commodore1351MouseOption.Name, Default = MouseDefault, RequiresReset = false,
+        Values = Commodore1351MouseOption.Values, ValueLabels = Commodore1351MouseOption.Labels, ValueDescriptions = Commodore1351MouseOption.Descriptions,
+        Description = Commodore1351MouseOption.Help)]
     public sealed class C128Machine : MachineBase, IGraphicsMachine, IMultiDisplayMachine,
         IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, IAudioMachine,
         IProgramLoadable, IIecBusMachine, IIecTransportMachine, IPrinterMachine, IPrinterPortMachine,
-        IConfigurableMachine, IMultiCpuDebugMachine, IScreenTextMachine
+        IConfigurableMachine, IMultiCpuDebugMachine, IScreenTextMachine, ICommodoreExpansionPort, IDisposable,
+        IPluggablePointerMachine
     {
         // PAL 8502 clock — identical to the PAL C64 VIC-II dot clock.
         private const float PalClock = 985_248.0f;
+
+        // Pulses a second on the TOD pins of the two CIAs: the mains frequency, 50 Hz, as this
+        // is the PAL machine. The time-of-day clocks count these pulses (MOS 6526 data sheet).
+        private const uint MainsHz = 50;
 
         // FAST (2 MHz) clock — the C128's VIC-IIe $D030 bit 0 doubles the 8502.
         // It is exactly 2× the φ2 rate (the divide-by-two that derives φ2 from the
@@ -198,10 +233,9 @@ namespace RetroCore.Machines.C128
         // the 8502 directly; so the framework defaults _activeCpu = the 8502 and the
         // Z80 stays idle unless $D505 bit 0 selects it.
         //
-        // POLARITY (cross-checked against VICE src/c128/c128mmu.c): the $D505 read-back
-        // decode prints "(mmu[5] & 1) ? \"8502\" : \"Z80\"" and the store handler does
-        // "mmu_switch_cpu(value & 1)" where mmu_switch_cpu(0) selects the Z80 and any
-        // non-zero selects the 6502. So bit 0 SET = 8502 active, bit 0 CLEAR = Z80.
+        // POLARITY: $D505 bit 0 SET = 8502 active, bit 0 CLEAR = Z80 active. Not measured on a real C128.
+        // The CP/M tests of this project (C128CpmHandbackTests) hand over between the two
+        // processors with this polarity.
         private CpuBase _activeCpu;
 
         // True while the Z80 is the active CPU (mirrors _activeCpu == _z80 for a cheap
@@ -212,6 +246,9 @@ namespace RetroCore.Machines.C128
         // UpdateCharRomOverlay only touches the bus + invalidates the paged dispatch cache
         // on an actual state flip (CP/M rewrites the configuration register on every bank switch).
         private bool _charRomOverlayEnabled;
+        // True while a banked DMA write of the expansion device is on its way through the bus, so
+        // the listener for processor writes to $FF00 does not take it for one (OnFF00Written).
+        private bool _dmaBusWrite;
         // Tracks the Z80 $1000-$13FF colour-RAM alias state so UpdateZ80ColorRamOverlay only touches
         // the bus + invalidates the paged dispatch cache when it actually flips (CP/M toggles I/O
         // in/out constantly, so an unconditional invalidate here would be a hot-path cost).
@@ -241,10 +278,19 @@ namespace RetroCore.Machines.C128
         private byte _lastCpuSelectBit;
 
         private readonly Mos6510CpuPort _cpuPort;   // the 8502 $00/$01 on-chip port
+        private bool _capsLockKeyDown;              // the CAPS LOCK key (8502 port bit 6 reads 0 while down)
         private readonly MOS8722 _mmu;
         private readonly MOS6569 _vic;      // 40-column primary display
         private readonly MOS8563 _vdc;      // 80-column secondary display
         private readonly MOS6581 _sid;
+        // The paddle lines of the two control ports, switched onto the SID by CIA1 port A bits 6-7.
+        private readonly CommodorePaddleSwitch _paddles;
+        // The 1351 mouse; its Port says which control port it is in (0 = not plugged in).
+        private readonly Commodore1351Mouse _mouse;
+
+        // The mouse setting's default: control port 1, where the GEOS 128 mouse driver reads it
+        // (GEOS source input/mse1351.s: button at $DC01, $DC00 = $40 for the paddle lines).
+        internal const string MouseDefault = Commodore1351MouseOption.Port1;
         private readonly MOS6526 _cia1;
         private readonly MOS6526 _cia2;
 
@@ -305,13 +351,29 @@ namespace RetroCore.Machines.C128
 
         // The MMU mode-configuration register's C64-mode select bit ($D505 bit 6).
         // When the C128 KERNAL writes $D505 with this bit SET it is requesting GO64 —
-        // the machine resets the 8502 into the C64 personality. (Cross-checked against
-        // VICE src/c128/c128mmu.c mmu_update_config(): "if (mmu[5] & 0x40)
-        // mmu_switch_to_c64mode()". Bit 6 SET = C64 mode, clear = C128 mode.)
+        // the machine resets the 8502 into the C64 personality. Bit 6 SET = C64 mode,
+        // clear = C128 mode. Not measured on a real C128.
         private const byte McrC64ModeBit = 0x40;
 
         // The switch that picks the character ROM (the character-rom option).
         private const string CharacterRomArg = "--character-rom=";
+
+        // The names of the two options of the 80-column chip, and their switches.
+        internal const string VdcRamOption = "vdc-ram";
+        internal const string VdcVersionOption = "vdc-version";
+        private const string VdcRamArg = "--" + VdcRamOption + "=";
+        private const string VdcVersionArg = "--" + VdcVersionOption + "=";
+
+        // The switch of the expansion option (what is plugged into the expansion port).
+        private const string ExpansionArg = "--" + CommodoreExpansionDevices.OptionName + "=";
+
+        // The switch that names the file the expansion device's memory is kept in.
+        private const string ExpansionFileArg = "--" + CommodoreExpansionMemoryFile.OptionName + "=";
+
+        // The file the memory of the REU or geoRAM is kept in between runs, when one is named
+        // (option expansion-file). Read when a device goes into the port, written when it is
+        // taken out and when the machine closes (Dispose).
+        private readonly CommodoreExpansionMemoryFile _expansionFile = new CommodoreExpansionMemoryFile();
 
         // The 8722 configuration-register value that, in native mode, makes EVERY
         // ROM-or-RAM region transparent RAM while keeping the $D000-$DFFF I/O window
@@ -322,8 +384,8 @@ namespace RetroCore.Machines.C128
         //   bit1=1  $4000-$7FFF = RAM,
         //   bits2-3=11  $8000-$BFFF = RAM,
         //   bits4-5=11  $C000-$FFFF = RAM.
-        // (Matches the C64-mode register value VICE forces — c128mmu.c
-        // mmu_switch_to_c64mode forced-path "mmu[0] = 0x3e".)
+        // Whether a real 8722 holds this value in C64 mode is not measured; here it is
+        // only the value that gives the all-RAM base the C64 overlays sit on.
         private const byte C64ModeConfigRegister = 0x3E;
 
         // Overlay names for the C64-mode ROM halves (installed disabled in the ctor,
@@ -336,13 +398,11 @@ namespace RetroCore.Machines.C128
 
         // ── Z80 BIOS overlay (dual-CPU framework) ──
         // The Z80 sees a DIFFERENT low-memory map than the 8502: its 4 KB BIOS ROM is
-        // visible at $0000-$0FFF (VICE src/c128/z80mem.c: mem_read_tab[0..1][0..0x0f]
-        // = bios_read for the default Z80 config the reset selects). The 8502, by
+        // visible at $0000-$0FFF in the configuration the reset selects. The 8502, by
         // contrast, sees normal zero-page RAM there. We model this with a TIER-0
         // read-only overlay over $0000-$0FFF that is ENABLED ONLY while the Z80 is the
         // active CPU and DISABLED while the 8502 runs. Read-only means Z80 WRITES to
-        // $0000-$0FFF fall through to the RAM underneath — matching z80mem.c, where the
-        // BIOS region's store handler targets RAM (z80_io_ram_bank0_store), not the ROM.
+        // $0000-$0FFF fall through to the RAM underneath, not to the ROM. Not measured on a real C128.
         private const string Z80BiosOverlay = "Z80_BIOS";
 
         // Overlay name for the character ROM in the $D000-$DFFF hole. On the C128 the
@@ -353,19 +413,17 @@ namespace RetroCore.Machines.C128
         // native map otherwise let the KERNAL ROM body show through that hole, so the font
         // copy read garbage and the VDC rendered a repeated-glyph mess. A TIER-0 read-only
         // overlay (wins over the paged KERNAL ROM) toggled by UpdateCharRomOverlay fixes it.
-        // (Cross-checked against VICE c128mem.c: chargen_read is mapped at $D000-$DFFF for
-        // the system-ROM-with-I/O-off configs; MMU.cs IsIoVisible already documents that the
-        // window "is the character ROM (if the high ROM is banked in)".)
+        // (MMU.cs IsIoVisible says the same: the window "is the character ROM (if the high
+        // ROM is banked in)". Seen in this project: with the overlay the 80-column font is
+        // right, without it the screen showed one repeated wrong glyph.)
         private const string CharRomOverlay = "C128_CHARROM";
 
         // Overlay name for the VIC COLOUR RAM aliased into the Z80's $1000-$13FF window. On the
         // C128 the Z80 (CP/M) memory map — which is SEPARATE from the 8502's — shows the 1 KB VIC
         // colour RAM (normally at $D800-$DBFF) at $1000-$13FF whenever I/O is banked IN (CR bit 0 =
         // 0); with I/O banked out that range is ordinary main RAM. This is a Z80-ONLY aliasing —
-        // the 8502 always sees main RAM there (its BASIC programs live at $1000+). Verified against
-        // VICE z80mem.c (pages $10-$13: the odd z80mem configs, i.e. CR bit 0 = 0, use
-        // colorram_read/colorram_store; the even configs use ram_read/ram_store) and reproduced on
-        // MAME. WHY IT MATTERS: C128 CP/M's console horizontal-scroll de-interleave (Z80 BIOS
+        // the 8502 always sees main RAM there (its BASIC programs live at $1000+). Not measured on a real C128.
+        // WHY IT MATTERS: C128 CP/M's console horizontal-scroll de-interleave (Z80 BIOS
         // $0C0C→$0C2D LDIR, buffer-B dst=$1000) runs with I/O IN, so its scratch writes land in
         // colour RAM — harmless. Without this alias those writes hit main-RAM $1000-$13FF and stomp
         // the keyboard decode table at $1290 (CONIN reads $FD09=$1290 with I/O OUT = main RAM), so
@@ -375,8 +433,7 @@ namespace RetroCore.Machines.C128
         private const string Z80ColorRamOverlay = "C128_Z80_COLORRAM";
 
         // MMU mode-configuration register ($D505) bit 0 — the CPU-select / /Z80EN line.
-        // SET (1) = 8502 active, CLEAR (0) = Z80 active (VICE c128mmu.c, see _activeCpu
-        // remarks). On a power-on/reset the MMU clears the MCR to 0, which on real
+        // SET (1) = 8502 active, CLEAR (0) = Z80 active (see the _activeCpu remarks). On a power-on/reset the MMU clears the MCR to 0, which on real
         // hardware means the Z80 is the reset CPU; our native boot overrides that by
         // forcing the 8502 active at reset (see Reset()).
         private const byte McrCpuSelectBit = 0x01;
@@ -397,15 +454,46 @@ namespace RetroCore.Machines.C128
         private const int ZpDeviceNumber = 0xBA;  // FA   — current device
         private const int ZpFileNamePtr = 0xBB;   // FNADR (lo/hi) — filename pointer
         private const int ZpLoadEnd = 0xAE;       // end-of-load pointer (lo/hi)
+        private const int ZpLoadStart = 0xAC;     // where the load started (lo/hi)
+        private const int ZpLastSerialByte = 0xA4; // the byte the serial bus gave last
+        private const int ZpLogicalFile = 0xB8;   // LA   — logical file number
+        private const byte KernalStatusEndOfFile = 0x40; // ST after a LOAD that reached the end of the file
+        private const byte KernalLoadChannel = 0x60;     // SA after a LOAD: channel 0 with the "talk" bits
+
+        // The C128 KERNAL keeps a memory bank number for the data of a LOAD or SAVE and one
+        // for the file name; a program sets both with SETBNK ($FF68). Read from the KERNAL
+        // ROM (US 318020-05 and Norwegian 325177-02, same bytes in both): the name is fetched
+        // at $F7AE with "LDX $C7", the loaded bytes are stored at $F7BC with "LDX $C6" and
+        // the bytes to save are fetched at $F7C9 with "LDX $C6".
+        private const int ZpDataBank = 0xC6;      // BA
+        private const int ZpFileNameBank = 0xC7;  // FNBANK
+
+        // The MMU configuration register address that is there in every configuration.
+        private const uint MmuConfigurationAddress = 0xFF00;
+
+        // KERNAL bank number 0-15 -> the MMU configuration the KERNAL uses for it. The 16
+        // bytes at $F7F0 of the KERNAL ROM, the table GETCFG ($FF6B -> "LDA $F7F0,X") reads;
+        // the same in the US 318020-05 and the Norwegian 325177-02 ROM (read 2026-12-26).
+        private static readonly byte[] s_kernalBankConfigurations =
+        {
+            0x3F, 0x7F, 0xBF, 0xFF, 0x16, 0x56, 0x96, 0xD6,
+            0x2A, 0x6A, 0xAA, 0xEA, 0x06, 0x0A, 0x01, 0x00,
+        };
 
         // Error codes the KERNAL returns in A (carry set).
         private const byte KernalFileNotFound = 4;   // "FILE NOT FOUND"
         private const byte KernalWriteError = 5;     // "WRITE ERROR" (read-only / disk full)
 
-        // IEC disk drives the machine exposes: device numbers 8..11 (a real C128 bus
-        // addresses up to four drives). Unit 0 = device 8, unit 1 = device 9, etc.
+        // IEC disk drives the machine exposes: device numbers 8..11, unit 0 = device 8,
+        // unit 1 = device 9, etc.
         private const int FirstDriveDevice = 8;
         private const int DriveCount = 4;
+
+        // A new machine has one drive, on device 8; 9 to 11 are empty until the user attaches
+        // a device there (Ronny's decision of 2026-12-26). A drive on every number made GEOS
+        // with a RAM expansion wait for ever: its deskTop opens device 10, and the plain drive
+        // that answered there cannot run the drive code GEOS sends (src/BUGS.md).
+        private const int DrivesAtStart = 1;
 
         // IStorageMountable slot id for the disk drives.
         private const string DriveSlotId = "drive";
@@ -437,16 +525,35 @@ namespace RetroCore.Machines.C128
         // The shared IEC drive bay owns the four HLE drive "brains" (LOAD"$"/LOAD"name",
         // devices 8..11), the printers (4..7), the kind-per-address device-slot map and the
         // mounted-image metadata — the same component the C64 / Commodore LCD use, so this
-        // glue is not duplicated. The C128-specific genuine-ROM lle1571 (CP/M over burst) is
-        // wired through the bay's SpecialHooks (see InitIecBay): _lleAtUnit tracks the LLE
+        // glue is not duplicated. The real-ROM drives (lle1571, CP/M over burst; lle1541) are
+        // wired through the bay's SpecialHooks (see InitIecBay): _realRomDrives holds the real-ROM
         // drive at a unit when one is attached (mount/query routes to it), and _burstLle
         // guards the CIA cross-wiring so a detached drive stops being fed. Both null in the
         // default four-1541 config, so the whole HLE path is untouched unless an lle1571 is
         // attached.
         private IecDriveBay _bay = null!;
         private bool _kernalTrapEnabled = true;
-        private readonly Lle1571Drive?[] _lleAtUnit = new Lle1571Drive?[DriveCount];
-        private Lle1571Drive? _burstLle;
+        // A real-ROM drive can sit on any device number from 8 to the highest a drive kind
+        // allows (the CMD HD: 30). Its place is the number counted from 8; places 0 to 3 are
+        // the bay's drive units, the ones above hold no floppy drive.
+        private const int RealRomPlaceCount = IecDeviceFactory.HighestDriveAddress - FirstDriveDevice + 1;
+        // The real-ROM drives by place, and the putting in and taking out of their disks:
+        // the part that has nothing to do with the C128, shared with other machines
+        // (IecRealRomDrives). Made in InitIecBay.
+        private IecRealRomDrives _realRomDrives = null!;
+        // A drive the burst lines are wired to: a 1571 or a 1581 (the 1541 has no such lines).
+        // With more than one wired it is the one wired last that is still attached; every
+        // wired drive takes part in the fast serial traffic (_lleBurstLink), this field only
+        // answers "is a fast drive wired, and which" (BurstLleDrive).
+        private ILleFastSerialDrive? _burstLle;
+        // What the attach of the real-ROM drive at a unit changed on the machine, so the detach
+        // of that unit puts back exactly that (see C128RealRomDriveSettings).
+        private readonly bool[] _lleSetZ80First = new bool[RealRomPlaceCount];
+        private readonly bool[] _lleTurnedTrapOff = new bool[RealRomPlaceCount];
+        // The burst hand-over from a wired drive's CIA to CIA1, one per unit; null = not wired.
+        private readonly BurstLink?[] _lleBurstLink = new BurstLink?[RealRomPlaceCount];
+        // True once the machine's own CIA #1 handler for burst bytes is subscribed (once, ever).
+        private bool _hostBurstHandlerAdded;
 
         // The authentic IEC serial bus: CIA2 port A drives the controller side
         // (ATN/CLK/DATA out + CLK/DATA in), the drives sit on the bus as serial
@@ -520,12 +627,15 @@ namespace RetroCore.Machines.C128
             _pagedMemory = components.PagedMemory;
             _cpu = components.Cpu;
             _cpu.ClockSpeed = PalClock;
+            _speedLimiter = new SpeedLimiter(_cpu);
 
             _cpuPort = components.CpuPort;
             _mmu = components.Mmu;
             _vic = components.Vic;
             _vdc = components.Vdc;
             _sid = components.Sid;
+            _paddles = new CommodorePaddleSwitch(_sid);
+            _mouse = new Commodore1351Mouse(_paddles);
             _cia1 = components.Cia1;
             _cia2 = components.Cia2;
             _ioBlock = components.IoBlock;
@@ -544,6 +654,7 @@ namespace RetroCore.Machines.C128
             // mode-config register ($D505) bit 0 is cleared (see CheckCpuSelect).
             _z80 = new CpuZ80(_bus);
             _z80.ClockSpeed = FastClock;  // the C128 Z80 runs at the 2 MHz system clock (CIAs stay ~1 MHz)
+            _z80SpeedLimiter = new SpeedLimiter(_z80);
             _activeCpu = _cpu;            // native boot: the 8502 is the active CPU
             _z80Active = false;
 
@@ -553,7 +664,7 @@ namespace RetroCore.Machines.C128
             // same memory the 8502 sees. The MachineBuilder defaults the bus to an 8-bit port mask
             // (which would truncate BC=$DC00 → $00); widen it to 16 bits and install a catch-all I/O
             // handler that forwards every port access to memory. The 8502 never issues port I/O, so this
-            // is Z80-only in effect. Mirrors VICE z80mem.c's z80_io_* handlers.
+            // is Z80-only in effect.
             _bus.SetIOPortMask(16);
             _bus.AttachIODevice(new RetroCore.SystemBus.LambdaIOHandler(
                 0x0000, 0xFFFF,
@@ -596,8 +707,7 @@ namespace RetroCore.Machines.C128
             // register ($D505) with its C64-mode bit (bit 6) SET. Every $D500-$D50B
             // write raises OnConfigurationChanged, so check the MCR here: a 0→1 on bit 6
             // requests GO64, which switches banking and cold-resets the 8502 into the
-            // C64 personality. (VICE c128mmu.c mmu_update_config(): bit 6 set →
-            // mmu_switch_to_c64mode().) Subscribed AFTER the invalidate so the paged
+            // C64 personality. Subscribed AFTER the invalidate so the paged
             // table is rebuilt first; harmless because EnterC64Mode re-does the map.
             _mmu.OnConfigurationChanged += CheckForGo64;
 
@@ -611,8 +721,7 @@ namespace RetroCore.Machines.C128
             // $D500-$D50B write raises OnConfigurationChanged, so re-evaluate bit 0 here
             // and flip _activeCpu (Z80 ↔ 8502) on a change. The Run loop reads _activeCpu
             // on its NEXT step, so a mid-run write to $D505 swaps the executing CPU
-            // cleanly at the following instruction boundary. (VICE c128mmu.c case 5:
-            // mmu_switch_cpu(value & 1).)
+            // cleanly at the following instruction boundary.
             _mmu.OnConfigurationChanged += CheckCpuSelect;
 
             // ── Z80 BIOS overlay ($0000-$0FFF) follows the config-register bank bits ──
@@ -633,10 +742,6 @@ namespace RetroCore.Machines.C128
             // on-chip port (LORAM/HIRAM/CHAREN), exactly like a real C64 — NOT the 8722
             // MMU. Re-evaluate the C64 overlays + I/O-block mode on every port change;
             // a no-op while in native mode (the MMU owns banking there).
-            // The CAPS LOCK (ASCII/DIN) key is on bit 6 of the port. The KERNAL reads it at $C563
-            // (LDA $01, AND #$40, EOR #$40, LSR, LSR, STA $D3), so 0 means down; a national KERNAL
-            // takes its own key tables only then. The key is not on the host keyboard, so it stays up.
-            _cpuPort.SetPin6(true);
             _cpuPort.OnPortOutputChanged += _ =>
             {
                 if (_mode == C128Mode.C64)
@@ -650,9 +755,8 @@ namespace RetroCore.Machines.C128
             // block captures that write (so the shared MOS6569 / the C64 stay
             // untouched) and raises OnFastModeChanged; we re-pace the CPU throttle
             // here and let Run() halve the device-scheduler tick rate so every other
-            // chip keeps its 1 MHz φ2 wall-rate. (Cross-checked against VICE
-            // src/c128/c128cpu.c — only the CPU speeds up; the VIC cannot fetch at
-            // 2 MHz, which is why the 40-column display degrades in fast mode.)
+            // chip keeps its 1 MHz φ2 wall-rate. Only the CPU speeds up; the VIC cannot
+            // fetch at 2 MHz, which is why the 40-column display degrades in fast mode.
             _ioBlock.OnFastModeChanged += SetFastMode;
 
             // The standard-key matrix shares the C64's electrical layout on CIA1; it
@@ -690,6 +794,9 @@ namespace RetroCore.Machines.C128
                 if (port == PortType.PORT_A)
                 {
                     _keyboard.SetKeyboardColumn(value);
+                    // The same port A pins 6 and 7 choose which control port's paddle lines
+                    // reach the SID (CommodorePaddleSwitch has the schematic reference).
+                    _paddles.SetSelectLines(value);
                 }
             };
             _cia1.OnPortRead += (PortType pt, ref byte value) =>
@@ -703,6 +810,12 @@ namespace RetroCore.Machines.C128
                 }
             };
 
+            // ── CAPS LOCK key ──
+            // Not in the key matrix: the key has a line of its own into bit 6 of the 8502's
+            // on-chip port ($01), 1 = key up (see CapsLockKeyDown for the source). Wire the line
+            // and start with the key up; without this the bit read 0 = key held down.
+            _cpuPort.SetBit6Input(!_capsLockKeyDown);
+
             // ── Joysticks ──
             // The two control ports on CIA1, wired as on the C64 (port 1 on Port B, port 2 on
             // Port A; see CommodoreControlPorts for the manual pages and the conflict in the C128
@@ -711,12 +824,30 @@ namespace RetroCore.Machines.C128
             _controlPort1 = AddControllerPort(CommodoreControlPorts.Port1, OnControlPortChanged);
             _controlPort2 = AddControllerPort(CommodoreControlPorts.Port2, OnControlPortChanged);
 
+            // The 1351 mouse shares the joystick lines of its port: left button = FIRE, right = UP.
+            // Setting the port raises LinesChanged, which drives both ports into CIA1.
+            _mouse.LinesChanged += OnMouseLinesChanged;
+            _mouse.Port = Commodore1351MouseOption.PortOf(MouseDefault);
+
             // ── VIC video memory fetch ──
             // The VIC reads its own 16 KB bank (selected by CIA2 port A, inverted).
             // The character ROM is mirrored into the VIC's view at $1000-$1FFF and
             // $9000-$9FFF; everything else is the DRAM underneath. The colour nibble
             // (bits 8-11) comes from the colour RAM, indexed by the low 10 bits.
             _vic.SetMemoryFetcher(VicFetch);
+
+            // The chip is also told WHERE it sees the character ROM: a few of its accesses go
+            // to another address when the character comes from the ROM (a mode bit that changes
+            // in the middle of a line; MemoryUnit.g_i_access has the rules). The answer is the
+            // same rule VicFetch reads by (IsCharGenWindow: the mode, and in native mode the
+            // CHAREN line of the processor port), so the two cannot disagree.
+            // The second answer is the byte the processor has on the data bus, which the chip
+            // sees on its colour lines when it reads the screen before the processor has let
+            // go of the bus. This machine's 8502 does not report each of its accesses yet, so
+            // that byte is not known here: $FF is given, which is what the chip used before
+            // it could ask. NOT RIGHT on a real C128 for that one case; to be done when the
+            // 8502 reports its accesses to the scheduler.
+            _vic.SetBusCallbacks(IsCharacterRomForVic, () => 0xFF);
 
             // ── IEC serial bus (controller side) ──
             // Created here so the CIA2 port-A handler below can capture the controller.
@@ -786,6 +917,9 @@ namespace RetroCore.Machines.C128
             RegisterDeviceByFrequency(_sid, CpuClockHz, "SID");
             RegisterDeviceByFrequency(_cia1, CpuClockHz, "CIA1");
             RegisterDeviceByFrequency(_cia2, CpuClockHz, "CIA2");
+            // The 1351 sends its position every 512 microseconds, in step with the SID's
+            // 512-cycle paddle conversion (1351 manual 2.3; 6581 specification).
+            RegisterDeviceByFrequency(_mouse, CpuClockHz / Commodore1351Mouse.CyclesPerSample, "1351 mouse");
             // LAST on purpose: the scheduler fires due devices in registration order, and the
             // run loop used to clock the IEC bus immediately after ProcessTick. Registering it
             // here preserves that order for the drive handshake timing.
@@ -909,13 +1043,14 @@ namespace RetroCore.Machines.C128
             // Z80 CP/M processor — secondary, off by default for DAP.
             list.Add(new DebuggableCpu("z80", _z80, false, _z80.ClockSpeed));
 
-            // Any attached LLE-1571 drive contributes its own 6502. Unit index
-            // 0..3 maps to IEC device number 8..11, so the name is drive8..11.
-            for (int unit = 0; unit < DriveCount; unit++)
+            // Any attached real-ROM drive contributes its own 6502. The place counted
+            // from 8 is the device number the drive was attached at, so the name is
+            // drive8, drive9 and so on.
+            for (int unit = 0; unit < RealRomPlaceCount; unit++)
             {
-                Lle1571Drive? drive = _lleAtUnit[unit];
+                LleDriveBoard? drive = _realRomDrives.At(unit);
                 if (drive == null) continue;
-                int deviceNumber = 8 + unit;
+                int deviceNumber = FirstDriveDevice + unit;
                 CpuBase driveCpu = drive.Cpu;
                 list.Add(new DebuggableCpu("drive" + deviceNumber, driveCpu, false, driveCpu.ClockSpeed));
             }
@@ -941,20 +1076,106 @@ namespace RetroCore.Machines.C128
         /// </summary>
         public C128KeyboardMatrix Keyboard => _keyboard;
 
+        /// <summary>
+        /// The CAPS LOCK key, a latching key with a line of its own into bit 6 of the 8502 port
+        /// at <c>$01</c>: <see langword="true"/> = key down (the bit reads 0),
+        /// <see langword="false"/> = key up (the bit reads 1). Starts up; a reset does not move
+        /// the key.
+        /// </summary>
+        /// <remarks>
+        /// Source: "Mapping the Commodore 128" (Cowper, 1986), location $01: "Bit 6: The line for
+        /// this bit is connected to the CAPS LOCK key on the keyboard ... The bit will return a %1
+        /// while the key is in the up position (CAPS LOCK off), and a %0 when the key is down".
+        ///
+        /// On a machine with a national KERNAL the same key is the ASCII/DIN key: the key scan
+        /// (KERNAL $C55D: <c>LDA $01 / AND #$40 / EOR #$40 / LSR / LSR / STA $D3</c>) turns the bit
+        /// into bit 4 of $D3, and with that bit set the national KERNAL decodes the keys through
+        /// its second, national set of key tables (read in the national KERNAL image used for the
+        /// tests: code at $FC66, table list at $FE34). Key down on such a machine therefore gives
+        /// the national layout, where the ';' key types '[' and the ':' key the pound sign.
+        /// </remarks>
+        public bool CapsLockKeyDown
+        {
+            get => _capsLockKeyDown;
+            set
+            {
+                _capsLockKeyDown = value;
+                _cpuPort.SetBit6Input(!value);
+            }
+        }
+
         /// <summary>The first HLE disk drive (device 8) serving <c>LOAD</c> requests (diagnostic / test access).</summary>
         public IECDiskDrive Drive => _bay.Drives[0];
 
         /// <summary>The IEC serial bus the CIA2 controller drives (diagnostic / test access).</summary>
         public IECBus IecBus => _iecBus;
 
-        /// <summary>The genuine-ROM LLE 1571 wired for burst fast-serial, or <c>null</c> when none is attached (diagnostic / test access — e.g. sampling the drive 6502 PC during CP/M boot).</summary>
-        public Lle1571Drive? BurstLleDrive => _burstLle;
+        /// <summary>The real-ROM drive (1571 or 1581) wired for burst fast-serial, or <c>null</c> when none is attached (diagnostic / test access — e.g. sampling the drive 6502 PC during CP/M boot).</summary>
+        public ILleFastSerialDrive? BurstLleDrive => _burstLle;
+
+        /// <summary>
+        /// Gives the real-ROM drive (kind <c>lle1571</c>, <c>lle1541</c> or <c>lle1581</c>)
+        /// attached at a drive unit, whether or not it is wired for burst. For tests and debug
+        /// views that look at the drive's processor, chips and head; the caller asks for the
+        /// drive model it expects (<see cref="LleGcrDriveBoard"/>, <see cref="Lle1581Drive"/>).
+        /// </summary>
+        /// <param name="unit">
+        /// The device number the drive was attached at, counted from 8: 0 to 3 for the floppy
+        /// drives (device 8 to 11), up to 22 for a CMD HD (device 30).
+        /// </param>
+        /// <returns>The drive, or <see langword="null"/> when the unit holds no real-ROM drive or is out of range.</returns>
+        public LleDriveBoard? RealRomDrive(int unit)
+        {
+            return _realRomDrives.At(unit);
+        }
+
+        /// <summary>
+        /// Gives the attached CMD HD hard drive (kind <c>cmdhd</c>), for its front panel: the
+        /// buttons (<see cref="CmdHdDrive.PressReset"/>, <see cref="CmdHdDrive.PressSwap8"/>,
+        /// <see cref="CmdHdDrive.PressSwap9"/>, <see cref="CmdHdDrive.PressWriteProtect"/>),
+        /// the two power-on modes (<see cref="CmdHdDrive.ResetIntoInstallMode"/>,
+        /// <see cref="CmdHdDrive.ResetIntoConfigurationMode"/>) and the lamps. With more than
+        /// one attached it is the one at the lowest device number.
+        /// </summary>
+        public CmdHdDrive? CmdHardDrive
+        {
+            get
+            {
+                for (int place = 0; place < RealRomPlaceCount; place++)
+                {
+                    if (_realRomDrives.At(place) is CmdHdDrive hardDrive)
+                    {
+                        return hardDrive;
+                    }
+                }
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// What an attach of a real-ROM drive (kind <c>lle1571</c>) changes on the machine: Z80
+        /// first at reset, KERNAL trap off, burst wiring, a reset. All on from the start (the
+        /// CP/M-over-burst set-up); change the switches before the attach for another set-up.
+        /// </summary>
+        public C128RealRomDriveSettings RealRomDriveAttach { get; } = new C128RealRomDriveSettings();
 
         /// <summary>The 80-column VDC (MOS8563) — diagnostic / test access (e.g. dumping the CP/M screen).</summary>
         public MOS8563 Vdc => _vdc;
 
         /// <summary>CIA1 ($DC00) — keyboard/joystick + the fast-serial (burst) SP/CNT pins (diagnostic / test access).</summary>
         public MOS6526 Cia1 => _cia1;
+
+        /// <summary>
+        /// The paddle (POT) lines of the two control ports and the switch that connects one port
+        /// at a time to the SID's POTX / POTY registers (<c>$D419</c> / <c>$D41A</c>), steered by
+        /// CIA #1 port A bit 6 (port 1) and bit 7 (port 2). Set a port's two values with
+        /// <see cref="CommodorePaddleSwitch.SetPort"/>; with nothing set every line reads
+        /// <c>$FF</c>. This is where a paddle or a 1351 mouse will put its values.
+        /// </summary>
+        public CommodorePaddleSwitch Paddles => _paddles;
+
+        /// <summary>The Commodore 1351 mouse; <see cref="Commodore1351Mouse.Port"/> is 0 when the mouse setting is none.</summary>
+        public Commodore1351Mouse Mouse => _mouse;
 
         /// <summary>
         /// The host's current fast-serial (burst) contribution to the wired-OR IEC bus — the lines
@@ -1222,6 +1443,9 @@ namespace RetroCore.Machines.C128
             _iecBus.Reset();
             UpdateIecInputMask();
 
+            // The expansion port carries the RESET line: the device on it resets too.
+            _ioBlock.Expansion.ResetDevice();
+
             // Power-on / reset drops back to 1 MHz. SetFastMode is a no-op when already
             // slow; force the flag + carry + clock back to the 1 MHz baseline so a warm
             // reset out of fast mode never strands the CPU at 2 MHz. (The I/O block's
@@ -1251,6 +1475,28 @@ namespace RetroCore.Machines.C128
             RunState = MachineRunState.Stopped;
         }
 
+        // ── IPointerInputMachine / IPluggablePointerMachine ──
+
+        /// <summary>
+        /// Gets a value indicating whether the 1351 mouse is in a control port (the mouse setting
+        /// is not none). A host does not take the user's pointer for a machine with no mouse.
+        /// </summary>
+        public bool PointerPluggedIn => _mouse.Port != 0;
+
+        /// <summary>
+        /// Host mouse movement and buttons into the 1351 mouse. One host pixel is one mouse count;
+        /// the mouse turns the Y sign round itself. With the mouse setting at none the mouse is
+        /// in no port and the machine sees nothing.
+        /// </summary>
+        /// <param name="deltaX">Host pixels to the right.</param>
+        /// <param name="deltaY">Host pixels down.</param>
+        /// <param name="button1">The left button (the FIRE line of the port).</param>
+        /// <param name="button2">The right button (the UP line of the port).</param>
+        public void MovePointer(int deltaX, int deltaY, bool button1, bool button2)
+        {
+            _mouse.Move(deltaX, deltaY, button1, button2);
+        }
+
         // ── IConfigurableMachine ──
 
         /// <summary>
@@ -1270,8 +1516,25 @@ namespace RetroCore.Machines.C128
         /// change the machine restarts, because the KERNAL copies the font into the VDC at start.
         /// A version whose file is not there is refused with a message that names the file; the
         /// other switches are still applied first.</para>
+        /// <para><c>--vdc-ram=16|64</c> fits that many KB of video RAM to the 80-column chip. When
+        /// the size changes the machine restarts: it stands for changing the RAM chips with the
+        /// power off, the new RAM is empty, and the KERNAL writes its 80-column font into that RAM
+        /// at start. <c>--vdc-version=0|1|2</c> sets the number the chip shows in status bits
+        /// 0-2; it takes effect at once.</para>
+        /// <para><c>--mouse=none|port1|port2</c> plugs the 1351 mouse into that control port, or
+        /// pulls it out; it takes effect at once.</para>
+        /// <para><c>--expansion=NAME</c> plugs a device into the expansion port: <c>none</c>, a RAM
+        /// Expansion Unit (<c>reu1700</c>, <c>reu1764</c>, <c>reu1750</c>) or a geoRAM
+        /// (<c>georam512</c>, <c>georam1024</c>, <c>georam2048</c>). The device is new each time,
+        /// so its memory is empty unless a file keeps it.</para>
+        /// <para><c>--expansion-file=PATH</c> names the file that keeps the memory of the REU or
+        /// geoRAM (<see cref="CommodoreExpansionMemoryFile"/> has the rule); an empty value stops
+        /// the keeping. The two switches may come in either order: the device that leaves is
+        /// written to the file named before, and the device that is in the port after the call
+        /// is read from the file named after it. A relative path is taken from the program's
+        /// current folder.</para>
         /// </remarks>
-        /// <exception cref="ArgumentException">Thrown when <c>--column</c> is given an unknown value, or when the character ROM chosen with <c>--character-rom</c> is not in the ROMs folder.</exception>
+        /// <exception cref="ArgumentException">Thrown when <c>--column</c>, <c>--vdc-ram</c>, <c>--vdc-version</c> or <c>--expansion</c> is given an unknown value, when the file of <c>--expansion-file</c> is not as long as the device's memory, when <c>--mouse</c> is not none, port1 or port2, or when the character ROM chosen with <c>--character-rom</c> is not in the ROMs folder.</exception>
         public void ConfigureFromArgs(string[] args)
         {
             if (args == null)
@@ -1279,9 +1542,64 @@ namespace RetroCore.Machines.C128
                 return;
             }
             string? characterRom = null;
+            string? expansionChoice = null;
+            string? expansionFile = null;
+            bool restart = false;
             for (int i = 0; i < args.Length; i++)
             {
                 string a = args[i];
+                if (Commodore1351MouseOption.TryReadArg(a, out int mousePort))
+                {
+                    _mouse.Port = mousePort;      // raises LinesChanged, which drives the ports again
+                    continue;
+                }
+                if (a.StartsWith(ExpansionArg, StringComparison.OrdinalIgnoreCase))
+                {
+                    // Applied after the loop together with the file switch, so the two may
+                    // come in either order.
+                    expansionChoice = a.Substring(ExpansionArg.Length).Trim();
+                    continue;
+                }
+                if (a.StartsWith(ExpansionFileArg, StringComparison.OrdinalIgnoreCase))
+                {
+                    expansionFile = a.Substring(ExpansionFileArg.Length).Trim();
+                    continue;
+                }
+                if (a.StartsWith(VdcRamArg, StringComparison.OrdinalIgnoreCase))
+                {
+                    string kilobytes = a.Substring(VdcRamArg.Length).Trim();
+                    int bytes;
+                    if (string.Equals(kilobytes, "16", StringComparison.Ordinal))
+                    {
+                        bytes = 16384;
+                    }
+                    else if (string.Equals(kilobytes, "64", StringComparison.Ordinal))
+                    {
+                        bytes = 65536;
+                    }
+                    else
+                    {
+                        throw new ArgumentException("Unknown --" + VdcRamOption + " value '" + kilobytes + "' - use 16 or 64.");
+                    }
+                    if (bytes != _vdc.VideoRamSize)
+                    {
+                        // New RAM chips are empty; the restart after the loop lets the KERNAL
+                        // write its font into them.
+                        _vdc.SetVideoRamSize(bytes);
+                        restart = true;
+                    }
+                    continue;
+                }
+                if (a.StartsWith(VdcVersionArg, StringComparison.OrdinalIgnoreCase))
+                {
+                    string version = a.Substring(VdcVersionArg.Length).Trim();
+                    if (version.Length != 1 || version[0] < '0' || version[0] > '2')
+                    {
+                        throw new ArgumentException("Unknown --" + VdcVersionOption + " value '" + version + "' - use 0, 1 or 2.");
+                    }
+                    _vdc.Version = (byte)(version[0] - '0');
+                    continue;
+                }
                 if (a.StartsWith(CharacterRomArg, StringComparison.OrdinalIgnoreCase))
                 {
                     // Applied after the loop, so a missing file never stops the other switches.
@@ -1305,6 +1623,30 @@ namespace RetroCore.Machines.C128
                         throw new ArgumentException("Unknown --column value '" + value + "' — use 40 or 80.");
                     }
                 }
+            }
+            if (expansionChoice != null || expansionFile != null)
+            {
+                ICommodoreExpansionDevice? present = ExpansionDevice;
+                ICommodoreExpansionDevice? next = present;
+                if (expansionChoice != null)
+                {
+                    // Create throws ArgumentException for a name it does not know, before
+                    // anything is changed; "none" gives null, which empties the port.
+                    next = CommodoreExpansionDevices.Create(expansionChoice);
+                }
+
+                // The device that leaves is written to the file named before; the device that
+                // follows is read from the file named now. A file of the wrong length throws
+                // here, before the port is touched.
+                _expansionFile.Change(expansionFile ?? _expansionFile.Path, present, next);
+                if (expansionChoice != null)
+                {
+                    PlugExpansionDevice(next);
+                }
+            }
+            if (restart)
+            {
+                Reset();
             }
             if (characterRom != null)
             {
@@ -1361,13 +1703,199 @@ namespace RetroCore.Machines.C128
             Reset();
         }
 
+        // ── Expansion port ──
+
+        /// <summary>The device on the expansion port, or <see langword="null"/>.</summary>
+        public ICommodoreExpansionDevice? ExpansionDevice => _ioBlock.Expansion.Device;
+
+        /// <summary>
+        /// Plugs a device into the expansion port, or pulls the present one out
+        /// (<see langword="null"/>). The device answers the I/O area <c>$DE00-$DFFF</c>, can read
+        /// and write the machine's RAM, can pull IRQ and is told of every write to <c>$FF00</c>
+        /// (see <see cref="ICommodoreExpansionDevice"/> and <see cref="ICommodoreExpansionPort"/>).
+        /// </summary>
+        /// <remarks>
+        /// <para>While a device is in the port the bus carries a listener for writes to <c>$FF00</c>
+        /// (<see cref="MemoryWriteWatch"/>), which costs one extra call per memory access; with
+        /// the port empty it is not there. The write to <c>$FF00</c> still reaches the MMU.</para>
+        /// <para>With a memory file named (<see cref="ExpansionFile"/>) the device that leaves
+        /// is written to the file first, and the new device's memory is read from it before it
+        /// goes in. A file that is not as long as the new device's memory throws, and the port
+        /// is left as it was.</para>
+        /// </remarks>
+        /// <param name="device">The device, or <see langword="null"/> for an empty port.</param>
+        /// <exception cref="ArgumentException">Thrown when the memory file is not as long as the new device's memory.</exception>
+        public void AttachExpansionDevice(ICommodoreExpansionDevice? device)
+        {
+            _expansionFile.Save(ExpansionDevice);
+            _expansionFile.Load(device);
+            PlugExpansionDevice(device);
+        }
+
+        /// <summary>
+        /// The file that keeps the memory of the REU or geoRAM between runs (option
+        /// <c>expansion-file</c>), or an empty string when the memory is not kept.
+        /// </summary>
+        public string ExpansionFile => _expansionFile.Path;
+
+        // Puts the device in the port (or empties it) and sets the $FF00 listener; the memory
+        // file is the caller's business.
+        private void PlugExpansionDevice(ICommodoreExpansionDevice? device)
+        {
+            _ioBlock.Expansion.Attach(device, this);
+            _bus.SetMemoryIntercept(device != null
+                ? new MemoryWriteWatch(CommodoreExpansionIo.FF00Address, OnFF00Written)
+                : null);
+        }
+
+        // The processor wrote $FF00 (heard by the bus listener BEFORE the write reaches the MMU).
+        // In native mode $FF00 is the MMU's configuration register, and a device that starts work
+        // on this write must find the NEW configuration in force: the option exists "to bank out
+        // the computer I/O space, replacing it with the RAM underneath, before the DMA takes
+        // place" (1750 clone user's guide, programmer's reference). So the value goes into the
+        // MMU first; the bus then writes the same value again, which changes nothing. In C64 mode
+        // $FF00 is not the MMU, so nothing is done ahead of the device there.
+        private void OnFF00Written(byte value)
+        {
+            if (_dmaBusWrite)
+            {
+                // The device's own DMA write passing through the bus, not a processor write.
+                return;
+            }
+            if (_mode != C128Mode.C64)
+            {
+                _mmu.Write(CommodoreExpansionIo.FF00Address, value);
+            }
+            _ioBlock.Expansion.NotifyFF00Written(value);
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// RAM of the 64 KB block MMU register <c>$D506</c> bits 6-7 select
+        /// (<see cref="MOS8722.MapVideoRamAddress"/>), the block the VIC uses too; never a ROM or
+        /// an I/O chip, and without the page 0 / page 1 relocation and the common RAM areas.
+        /// </remarks>
+        byte ICommodoreExpansionPort.ReadDmaRam(ushort address)
+        {
+            return _pagedMemory.ReadVideoByte(_mmu.MapVideoRamAddress(address));
+        }
+
+        /// <inheritdoc/>
+        void ICommodoreExpansionPort.WriteDmaRam(ushort address, byte value)
+        {
+            _pagedMemory.WriteDmaByte(_mmu.MapVideoRamAddress(address), value);
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Where the processor has an I/O chip, a ROM or the MMU's <c>$FF00-$FF04</c> registers
+        /// banked in, the read goes the processor's way; everywhere else it is the RAM of
+        /// <see cref="ICommodoreExpansionPort.ReadDmaRam"/> (the block of <c>$D506</c> bits 6-7,
+        /// which need not be the block the processor is in). See <see cref="BankedInAt"/> for
+        /// what is and is not modelled.
+        /// </remarks>
+        byte ICommodoreExpansionPort.ReadDmaBanked(ushort address)
+        {
+            if (BankedInAt(address, write: false))
+            {
+                return _bus.ReadMemory(address);
+            }
+            return _pagedMemory.ReadVideoByte(_mmu.MapVideoRamAddress(address));
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Where the processor has an I/O chip or the MMU's <c>$FF00-$FF04</c> registers banked
+        /// in, the write reaches that register; everywhere else, also where a ROM is banked in,
+        /// it goes to the RAM of <see cref="ICommodoreExpansionPort.WriteDmaRam"/>.
+        /// </remarks>
+        void ICommodoreExpansionPort.WriteDmaBanked(ushort address, byte value)
+        {
+            if (BankedInAt(address, write: true))
+            {
+                _dmaBusWrite = true;
+                try
+                {
+                    _bus.WriteMemory(address, value);
+                }
+                finally
+                {
+                    _dmaBusWrite = false;
+                }
+                return;
+            }
+            _pagedMemory.WriteDmaByte(_mmu.MapVideoRamAddress(address), value);
+        }
+
+        // Tells whether something other than RAM answers the processor at an address right now:
+        // an I/O chip, the MMU's $FF00-$FF04 registers, or (for a read) a ROM. A write where a
+        // ROM is banked in is not "banked in": it lands in the RAM under the ROM.
+        //
+        // Native mode: the MMU configuration register decides (bit 0 = 0: I/O chips at
+        // $D000-$DFFF; bit 1, bits 2-3, bits 4-5 = 0: system ROM at $4000, $8000, $C000; the
+        // character ROM shows at $D000 with I/O out and the system ROM in). C64 mode: the C64
+        // PLA result that ApplyC64Banking put into the I/O block and the two C64 ROM overlays.
+        // NOT modelled: the Z80's BIOS ROM at $0000-$0FFF while the Z80 runs (a transfer there
+        // reaches RAM), and function ROMs (the machine has none).
+        private bool BankedInAt(ushort address, bool write)
+        {
+            if (address >= 0xD000 && address <= 0xDFFF)
+            {
+                if (_mode == C128Mode.C64)
+                {
+                    return _ioBlock.Mode == C128IoMode.Io || (!write && _ioBlock.Mode == C128IoMode.CharGen);
+                }
+                if (_mmu.IsIoVisible(MOS8722.RegionIo))
+                {
+                    return true;
+                }
+                return !write && _charRomOverlayEnabled;
+            }
+            if (_mode == C128Mode.C64)
+            {
+                if (write)
+                {
+                    return false;
+                }
+                if (address >= 0xE000)
+                {
+                    return _bus.IsOverlayEnabled(C64KernalOverlay);
+                }
+                return address >= 0xA000 && address <= 0xBFFF && _bus.IsOverlayEnabled(C64BasicOverlay);
+            }
+            if (address >= CommodoreExpansionIo.FF00Address && address <= 0xFF04)
+            {
+                return true;
+            }
+            if (write)
+            {
+                return false;
+            }
+            if (address >= 0xC000)
+            {
+                return _mmu.GetActiveBankForRegion(MOS8722.RegionKernal) == 0;
+            }
+            if (address >= 0x8000)
+            {
+                return _mmu.GetActiveBankForRegion(MOS8722.RegionBasicHi) == 0;
+            }
+            return address >= 0x4000 && _mmu.GetActiveBankForRegion(MOS8722.RegionBasicLo) == 0;
+        }
+
+        /// <inheritdoc/>
+        void ICommodoreExpansionPort.SetIrq(bool asserted) => SetIrqSource(IrqSources.Expansion, asserted);
+
+        // One limiter for each CPU: only the active one runs, and each has its own clock. Both count
+        // the CPU's own cycles, not the scheduler's ticks: at 2 MHz there is one tick for two cycles.
+        // The time the video chip holds the 8502 is in its cycles.
+        private readonly SpeedLimiter _speedLimiter;
+        private readonly SpeedLimiter _z80SpeedLimiter;
+
         /// <inheritdoc/>
         public override long Run(int maxInstructions)
         {
             EnterRunning();
             long executed = 0;
-            int throttleAcc = 0;
-            const int ThrottleBatchSize = 30000;
             while (executed < maxInstructions && !StopRequested)
             {
                 // ── Dual-CPU dispatch ──
@@ -1408,13 +1936,7 @@ namespace RetroCore.Machines.C128
                         }
                     }
 
-                    throttleAcc += z80Cycles;
-                    if (throttleAcc >= ThrottleBatchSize)
-                    {
-                        _z80.DelayClockSpeedTicks(throttleAcc);
-                        throttleAcc = 0;
-                    }
-
+                    _z80SpeedLimiter.Add(z80Cycles);
                     executed++;
                     continue;
                 }
@@ -1458,18 +1980,12 @@ namespace RetroCore.Machines.C128
                 // The VIC stalls the CPU on a Bad Line (BA → RDY) — but ONLY at 1 MHz.
                 // RDY semantics: HIGH (true) = CPU runs, LOW (false) = CPU frozen.
                 // In 2 MHz FAST mode the VIC-IIe cannot fetch, so it does not steal CPU
-                // cycles (VICE: badline DMA is skipped while vicii.fastmode != 0) — keep
+                // cycles (no Bad Line fetch happens while the fast bit is set) — keep
                 // RDY HIGH so the CPU never freezes. At 1 MHz, RDY follows the VIC: it
                 // drops on a Bad Line (BaActive) to stall the CPU for the fetch.
                 _cpu.SetRdy(_fast || !_vic.BaActive);
 
-                throttleAcc += cycles;
-                if (throttleAcc >= ThrottleBatchSize)
-                {
-                    _cpu.DelayClockSpeedTicks(throttleAcc);
-                    throttleAcc = 0;
-                }
-
+                _speedLimiter.Add(cycles);
                 executed++;
             }
             EnterStopped();
@@ -1543,6 +2059,9 @@ namespace RetroCore.Machines.C128
 
             /// <summary>VIC-IIe — raster and sprite collision interrupts.</summary>
             Vic = 1 << 1,
+
+            /// <summary>The device on the expansion port (the port's IRQ pin).</summary>
+            Expansion = 1 << 2,
         }
 
         /// <summary>Which sources are currently asserting IRQ.</summary>
@@ -1570,11 +2089,8 @@ namespace RetroCore.Machines.C128
         /// interrupt never arrived. Both symptoms come from that one line: the cursor blink and
         /// the keyboard scan BOTH live in the 60 Hz handler.
         ///
-        /// VICE models the same thing as a COUNT rather than a mask — <c>interrupt_set_irq</c>
-        /// keeps <c>pending_int[int_num]</c> per source and only clears the global IRQ when
-        /// <c>--nirq == 0</c> (<c>src/interrupt.h</c>). A mask is the same idea written for the
-        /// handful of fixed sources this machine has; nothing is ported, only the behaviour of
-        /// the real wired-OR reproduced.
+        /// A mask with one bit per source is the wired-OR written for the handful of fixed
+        /// sources this machine has: the line is released only when no source holds it.
         /// </remarks>
         private void SetIrqSource(IrqSources source, bool asserted)
         {
@@ -1597,9 +2113,8 @@ namespace RetroCore.Machines.C128
 
         private void SetCpuIrq(IrqType type, bool asserted)
         {
-            // The C128 IRQ/NMI line is SHARED by both CPUs. VICE models it with a single
-            // interrupt_cpu_status_t that both the 6502 main loop AND z80_mainloop consult, so whichever
-            // core is currently clocked services the request. Only the ACTIVE CPU is ticked in our Run
+            // The C128 IRQ/NMI line is SHARED by both CPUs: whichever processor runs services the
+            // request. Only the ACTIVE CPU is ticked in our Run
             // loop, so raise/clear the interrupt on BOTH cores: the 8502 takes it in native mode, and the
             // Z80 takes it in CP/M mode. This is REQUIRED for the CP/M keyboard: at the A> prompt the Z80
             // is active with interrupts enabled in IM 2, and its CP/M BIOS scans the keyboard from the
@@ -1623,8 +2138,10 @@ namespace RetroCore.Machines.C128
                 if (asserted)
                 {
                     _cpu.RaiseInterrupt(type);
-                    // In IM 2 on the C128 the data bus reads 0 during the Z80 interrupt-ack cycle (VICE
-                    // forms the vector from reg_i<<8), so present 0x00, NOT the open-bus 0xFF default.
+                    // In IM 2 the vector's low byte is taken as 0 here (the vector is then I * 256),
+                    // NOT the open-bus 0xFF default. What a real C128 puts on the data bus in the
+                    // Z80's interrupt-acknowledge cycle is not measured; CP/M's keyboard interrupt
+                    // works with 0.
                     _z80.SetINT(0x00);
                 }
                 else
@@ -1642,8 +2159,7 @@ namespace RetroCore.Machines.C128
         /// C64 personality and cold-reset the 8502.
         /// </summary>
         /// <remarks>
-        /// Cross-checked against VICE <c>src/c128/c128mmu.c</c> <c>mmu_update_config()</c>:
-        /// "if (mmu[5] &amp; 0x40) mmu_switch_to_c64mode()". We only act on the native→C64
+        /// We only act on the native→C64
         /// edge (and only when a real C64-mode ROM is present); once in C64 mode the MMU
         /// is bypassed, so further $D505 activity is irrelevant to banking.
         /// </remarks>
@@ -1666,10 +2182,8 @@ namespace RetroCore.Machines.C128
         /// 8502, CLEAR selects the Z80. Switch <see cref="_activeCpu"/> to match.
         /// </summary>
         /// <remarks>
-        /// Cross-checked against VICE <c>src/c128/c128mmu.c</c>: the $D505 store handler
-        /// runs <c>mmu_switch_cpu(value &amp; 1)</c> (case 5) and the read-back decode
-        /// prints <c>(mmu[5] &amp; 1) ? "8502" : "Z80"</c>; <c>mmu_switch_cpu(0)</c>
-        /// selects the Z80, any non-zero selects the 6502. While in C64 (GO64) mode the
+        /// The polarity is not measured on a real C128 (see the remarks at
+        /// <see cref="_activeCpu"/>). While in C64 (GO64) mode the
         /// machine is a plain 8502 Commodore 64 — there is no Z80 hand-off — so the
         /// select is ignored there and the 8502 always stays active.
         /// </remarks>
@@ -1777,9 +2291,8 @@ namespace RetroCore.Machines.C128
         /// and the 8502 always sees main RAM there.
         /// </summary>
         /// <remarks>
-        /// Mirrors VICE <c>z80mem.c</c> pages <c>$10-$13</c>: the odd Z80 memory configs (those with
-        /// configuration-register bit 0 = 0) map <c>colorram_read</c>/<c>colorram_store</c>; the even
-        /// configs map <c>ram_read</c>/<c>ram_store</c>. Re-evaluated on every CPU switch, on reset,
+        /// With configuration-register bit 0 = 0 the Z80 sees the colour RAM at $1000-$13FF; with
+        /// bit 0 = 1 it sees main RAM there (not measured on a real C128). Re-evaluated on every CPU switch, on reset,
         /// and on every MMU configuration change (subscribed to
         /// <see cref="MOS8722.OnConfigurationChanged"/>). Gated on an actual state flip because CP/M
         /// toggles I/O in/out constantly — see <see cref="_z80ColorRamOverlayEnabled"/>.
@@ -1933,15 +2446,11 @@ namespace RetroCore.Machines.C128
         /// character generator as if it were text. Measured: after SPRDEF the VIC sits at
         /// $D018 = $79 — screen base $1C00, char base $2000 — squarely inside the bad window.
         ///
-        /// VICE makes the window a per-machine option rather than a constant
-        /// (<c>vicii_set_chargen_addr_options(mask, value)</c>) and its C128 picks per mode
-        /// (<c>src/c128/c128mem.c</c>, <c>mem_update_config</c>):
+        /// The rule used here, per mode (the address is compared after the mask):
         ///  - C64 mode: mask $7000, value $1000 — the familiar C64 shadow.
-        ///  - native mode, CHAREN set: mask $FFFF value $FFFF, a pair that can never match, so
-        ///    there is NO character-ROM shadow at all and the VIC sees plain DRAM.
-        ///  - native mode, CHAREN clear: the narrower mask $3000, value $1000.
-        ///
-        /// That is the behaviour reproduced here. Nothing is ported; only the rule is the same.
+        ///  - native mode, CHAREN set: NO character-ROM shadow at all; the VIC sees plain DRAM.
+        ///    This is the case measured above with SPRDEF.
+        ///  - native mode, CHAREN clear: the narrower mask $3000, value $1000 (not measured).
         /// </remarks>
         private bool IsCharGenWindow(int full)
         {
@@ -1960,6 +2469,23 @@ namespace RetroCore.Machines.C128
             return (full & 0x3000) == 0x1000;
         }
 
+        // Whether the VIC sees the character ROM at one of its own 14-bit addresses right
+        // now: the address in the VIC's 16 KB bank, judged by IsCharGenWindow as VicFetch does.
+        private bool IsCharacterRomForVic(ushort vicAddress)
+        {
+            return IsCharGenWindow((_vicBankBase | (vicAddress & 0x3FFF)) & 0xFFFF);
+        }
+
+        /// <summary>
+        /// The byte the VIC chip fetches for one of its own 14-bit addresses right now: the
+        /// character ROM where it shadows RAM, otherwise the RAM of the VIC's 16 KB video bank
+        /// (CIA2 port A bits 0-1) inside the VIC's 64 KB RAM block (MMU <c>$D506</c> bits 6-7).
+        /// Nothing is changed by the call. For tests and the debugger.
+        /// </summary>
+        /// <param name="vicAddress">The VIC address, <c>$0000-$3FFF</c>; higher bits are ignored.</param>
+        /// <returns>The data byte (without the colour RAM nibble).</returns>
+        public byte ReadVideoMemory(ushort vicAddress) => (byte)VicFetch(vicAddress);
+
         private ushort VicFetch(ushort vicAddress)
         {
             int full = (_vicBankBase | (vicAddress & 0x3FFF)) & 0xFFFF;
@@ -1969,13 +2495,16 @@ namespace RetroCore.Machines.C128
             {
                 data = _charGen[full & 0x0FFF];
             }
-            else if (full >= 0xD000 && full <= 0xDFFF)
-            {
-                data = _ioBlock.UnderRam[full & 0x0FFF];
-            }
             else
             {
-                data = _pagedMemory.ReadVideoByte((uint)full);
+                // RAM, in the 64 KB block the MMU gives the VIC: $D506 bits 6-7, NOT the
+                // processor's block and without the common RAM areas ("Mapping the Commodore
+                // 128" p.415 and p.418; GEOS 128 puts its 40-column screen in block 1 this way,
+                // start128.s "LoadB mmu+6, %01000000"). $D000-$DFFF is the same RAM as everywhere
+                // else: the VIC never sees the I/O chips. The same rule is used in C64 mode,
+                // where the MMU register keeps its last value (INFERRED: no source was read
+                // for what the VIC's block is in C64 mode).
+                data = _pagedMemory.ReadVideoByte(_mmu.MapVideoRamAddress((uint)full));
             }
 
             byte color = _ioBlock.ColorRam[full & 0x03FF];
@@ -2100,21 +2629,28 @@ namespace RetroCore.Machines.C128
         /// </summary>
         private void InitIecBay()
         {
+            // The CMD HD makes its SCSI disk through the SCSI bus factory, which must know the
+            // disk model before the first such drive is made (the device factory makes the
+            // drive before the attach hook below runs). Registering twice changes nothing.
+            RetroCore.Devices.SCSI.SCSIConfigurableHDDRegistration.Register();
+
+            _realRomDrives = new IecRealRomDrives(RealRomPlaceCount, RaiseStorageChanged);
             IecDriveBay.SpecialHooks hooks = new IecDriveBay.SpecialHooks
             {
                 OnAttachSpecial = AttachLleSpecial,
                 OnDetachUnit = DetachLleUnit,
-                IsSpecialUnit = unit => _lleAtUnit[unit] != null,
-                MountSpecialUnit = MountLleUnit,
-                MountSpecialStream = MountLleStream,
-                UnmountSpecialUnit = UnmountLleUnit,
+                IsSpecialUnit = _realRomDrives.Holds,
+                MountSpecialUnit = _realRomDrives.Mount,
+                MountSpecialStream = _realRomDrives.MountBytes,
+                UnmountSpecialUnit = _realRomDrives.Unmount,
             };
             // The C128 supports the full catalogue: HLE 1541/1571/1581, the genuine 1571 (lle1571 for
             // CP/M over burst), the directory floppy and MPS printers.
             _bay = new IecDriveBay(
                 _iecBus, FirstDriveDevice, DriveCount, DriveSlotId,
                 "Commodore disk drives (devices 8-11)", new[] { ".d64", ".d71", ".d81" },
-                () => IecDeviceFactory.Catalogue, OnIecChanged, () => PrintersChanged?.Invoke(), hooks);
+                () => IecDeviceFactory.Catalogue, OnIecChanged, () => PrintersChanged?.Invoke(), hooks, DrivesAtStart);
+            _realRomDrives.UseBay(_bay);
             // The drives answer storage through MachineBase like every other machine's slots: one
             // registration of the bay into the shared registry, no private IStorageMountable copy.
             Storage.RegisterSlots(_bay);
@@ -2147,51 +2683,8 @@ namespace RetroCore.Machines.C128
         // MachineBase.Storage where the bay is built, so every caller sees it whatever type it
         // holds this machine as.
 
-        // ── LLE 1571 (genuine-ROM, CP/M over burst) — the C128's IecDriveBay special hooks ──
-
-        /// <summary>Load a <c>.d64</c>/<c>.d71</c> image FILE into the LLE 1571 at <paramref name="unit"/>.</summary>
-        /// <param name="unit">The drive unit the LLE drive sits on.</param>
-        /// <param name="path">The image path.</param>
-        /// <returns><c>true</c> when the image was read and mounted (the bay records the name/size).</returns>
-        private bool MountLleUnit(int unit, string path)
-        {
-            try
-            {
-                byte[] bytes = File.ReadAllBytes(path);
-                _lleAtUnit[unit]!.MountD64(new CbmDiskImage(bytes, path));
-                RaiseStorageChanged();
-                return true;
-            }
-            catch (IOException)
-            {
-                return false;
-            }
-            catch (UnauthorizedAccessException)
-            {
-                return false;
-            }
-        }
-
-        /// <summary>Load image BYTES into the LLE 1571 at <paramref name="unit"/> (the stream-mount path).</summary>
-        /// <param name="unit">The drive unit the LLE drive sits on.</param>
-        /// <param name="bytes">The image bytes.</param>
-        /// <param name="name">Display name (recorded by the bay).</param>
-        /// <returns><c>true</c> when mounted.</returns>
-        private bool MountLleStream(int unit, byte[] bytes, string name)
-        {
-            _lleAtUnit[unit]!.MountD64(new CbmDiskImage(bytes));
-            return true;
-        }
-
-        /// <summary>Eject the GCR disk from the LLE 1571 at <paramref name="unit"/>.</summary>
-        /// <param name="unit">The drive unit the LLE drive sits on.</param>
-        /// <returns><c>true</c> when ejected.</returns>
-        private bool UnmountLleUnit(int unit)
-        {
-            _lleAtUnit[unit]!.MountDisk(null);
-            RaiseStorageChanged();
-            return true;
-        }
+        // ── Real-ROM drives: what the C128 itself does at an attach and a detach ──
+        // (The putting in and taking out of their disks is in IecRealRomDrives.)
 
         /// <summary>Notify hosts and mark the persisted IEC map dirty after an attach/detach.</summary>
         private void OnIecChanged()
@@ -2201,10 +2694,11 @@ namespace RetroCore.Machines.C128
         }
 
         /// <summary>
-        /// Bay <see cref="IecDriveBay.SpecialHooks.OnAttachSpecial"/>: wire a genuine-ROM 1571 (CP/M
-        /// over burst) when one is attached. The bay has already swapped the device onto the bus for
-        /// <paramref name="unit"/> and reset that unit's metadata; a plain HLE drive is left to the
-        /// bay (returns <c>false</c>).
+        /// Bay <see cref="IecDriveBay.SpecialHooks.OnAttachSpecial"/>: set the machine up for a
+        /// genuine-ROM 1571 when one is attached, as <see cref="RealRomDriveAttach"/> says (by
+        /// default: Z80 first, KERNAL trap off, burst wired, reset — CP/M over burst). The bay has
+        /// already swapped the device onto the bus for <paramref name="unit"/> and reset that
+        /// unit's metadata; a plain HLE drive is left to the bay (returns <c>false</c>).
         /// </summary>
         /// <param name="deviceNumber">Target IEC device number (8..11).</param>
         /// <param name="device">The freshly constructed device now on the bus.</param>
@@ -2213,80 +2707,239 @@ namespace RetroCore.Machines.C128
         /// <returns><c>true</c> when an LLE drive was wired; <c>false</c> for a plain HLE drive.</returns>
         private bool AttachLleSpecial(int deviceNumber, IECDevice device, IecDeviceKindInfo info, int unit)
         {
-            if (device is Lle1571Drive lle)
+            if (device is LleDriveBoard lle)
             {
-                _lleAtUnit[unit] = lle;
-                WireLleBurst(lle);
-                // The boot posture changed (Z80-first, trap off) — re-enter the authentic CP/M
-                // power-on so machine.run starts from the right state.
-                Reset();
+                C128RealRomDriveSettings settings = RealRomDriveAttach;
+                _realRomDrives.Add(unit, lle);
+
+                // The 1571 and the 1581 have the fast serial (burst) lines; a real-ROM 1541 is
+                // slow serial only, whatever the switch says.
+                if (settings.WireBurst && lle is ILleFastSerialDrive burstDrive)
+                {
+                    _lleBurstLink[unit] = WireLleBurst(burstDrive);
+                }
+
+                // "Z80 first" is for starting CP/M from a GCR boot disk (1541, 1571); a 1581
+                // and a CMD HD are not such boot drives, so attaching one never changes which
+                // processor starts.
+                bool z80First = settings.StartWithZ80 && lle is LleGcrDriveBoard;
+                _lleSetZ80First[unit] = z80First;
+                if (z80First)
+                {
+                    Z80FirstBoot = true;
+                }
+                _lleTurnedTrapOff[unit] = settings.TurnKernalTrapOff;
+                if (settings.TurnKernalTrapOff)
+                {
+                    KernalTrapEnabled = false;
+                }
+                if (settings.ResetMachine)
+                {
+                    // The start-up state changed (by default Z80 first, trap off) — start the
+                    // machine again so machine.run begins from it.
+                    Reset();
+                }
                 return true;
             }
 
             // A plain HLE drive replacing a previously-LLE unit: clear the LLE marker and let the
             // bay track the HLE drive.
-            _lleAtUnit[unit] = null;
+            _realRomDrives.Forget(unit);
             return false;
         }
 
         /// <summary>
-        /// Bay <see cref="IecDriveBay.SpecialHooks.OnDetachUnit"/>: unwind the LLE / burst state when a
-        /// unit is detached back to a default HLE 1541 (the bay has already put a fresh HLE drive on
-        /// the bus). Restores the default non-burst, 8502-first, HLE-trap boot posture.
+        /// Bay <see cref="IecDriveBay.SpecialHooks.OnDetachUnit"/>: undo what the attach of the
+        /// real-ROM drive at this unit changed (the bay has already taken the drive off the
+        /// bus). With the default settings that restores burst off, 8502 first and the KERNAL trap
+        /// on, and resets the machine.
         /// </summary>
         /// <param name="deviceNumber">The device number detached (8..11).</param>
         /// <param name="unit">The drive-bay unit index.</param>
         private void DetachLleUnit(int deviceNumber, int unit)
         {
-            if (_lleAtUnit[unit] == null)
+            // The drive finishes its writes and leaves the table (IecRealRomDrives.Remove).
+            if (_realRomDrives.Remove(unit) == null)
             {
                 return;
             }
-            if (_burstLle == _lleAtUnit[unit])
+
+            BurstLink? link = _lleBurstLink[unit];
+            if (link != null)
             {
-                _burstLle = null;
+                _lleBurstLink[unit] = null;
+                UnwireLleBurst(link);
             }
-            _lleAtUnit[unit] = null;
-            BurstFastSerialInputsEnabled = false;
-            BurstReceiveWholeByte = false;
-            KernalTrapEnabled = true;
-            Z80FirstBoot = false;
-            Reset();
+            // The trap comes back on, and the 8502 starts first again, only when no other
+            // attached real-ROM drive asked for the same: with a 1571 on 8 and on 9, taking 9
+            // away must leave the machine set up for the one on 8.
+            if (_lleTurnedTrapOff[unit])
+            {
+                _lleTurnedTrapOff[unit] = false;
+                if (!AnySet(_lleTurnedTrapOff))
+                {
+                    KernalTrapEnabled = true;
+                }
+            }
+            if (_lleSetZ80First[unit])
+            {
+                _lleSetZ80First[unit] = false;
+                if (!AnySet(_lleSetZ80First))
+                {
+                    Z80FirstBoot = false;
+                }
+            }
+            if (RealRomDriveAttach.ResetMachine)
+            {
+                Reset();
+            }
         }
 
         /// <summary>
-        /// Reproduce the validated C128 CP/M burst wiring for an attached genuine-ROM
-        /// 1571: the whole-byte CIA1↔drive-CIA fast-serial cross-feed, the burst flags,
-        /// and the authentic Z80-first boot with the HLE KERNAL trap disabled.
+        /// Lets every attached real-ROM 1581 write what its ROM still holds in RAM and closes
+        /// the disk file of an attached CMD HD. A host
+        /// calls this when it throws the machine away (MachineSession disposes a machine that
+        /// is <see cref="IDisposable"/>). The memory of a REU or geoRAM is written to its file
+        /// when one is named (option <c>expansion-file</c>).
+        /// </summary>
+        public void Dispose()
+        {
+            try
+            {
+                _realRomDrives.SettleAll();
+            }
+            finally
+            {
+                // After the drives, and even when one of them failed: a RAM disk is only in
+                // this memory, so it is not lost to a fault somewhere else.
+                _expansionFile.Save(ExpansionDevice);
+            }
+        }
+
+        /// <summary>
+        /// The burst wiring for an attached genuine-ROM 1571: the burst flags on the machine and
+        /// on the drive, and the whole-byte hand-over between CIA #1 and the drive's CIA. This is
+        /// the wiring the C128 CP/M boot was proven with.
         /// </summary>
         /// <param name="lle">The genuine-ROM 1571 drive to wire.</param>
-        private void WireLleBurst(Lle1571Drive lle)
+        /// <returns>The drive-to-host hand-over, to give to <see cref="UnwireLleBurst"/> at the detach.</returns>
+        private BurstLink WireLleBurst(ILleFastSerialDrive lle)
         {
             BurstFastSerialInputsEnabled = true;
             BurstReceiveWholeByte = true;
             lle.BurstWiringEnabled = true;
             lle.BurstReceiveWholeByte = true;
-            Z80FirstBoot = true;
-            KernalTrapEnabled = false;
             _burstLle = lle;
 
-            // Host CIA1 SDR write → drive CIA, only while FSDIR routes host→drive. Guarded
-            // by _burstLle so a later detach stops feeding the (removed) drive.
-            _cia1.OnSdrWrite += b =>
+            // Host CIA1 SDR write → drive CIA. The machine's handler is added ONCE and looks up
+            // the wired drive each time (it used to be added again at every attach and never
+            // removed, so every drive ever attached stayed referenced by CIA1).
+            if (!_hostBurstHandlerAdded)
             {
-                if (_burstLle == lle && FsDir)
-                {
-                    lle.Cia.DeliverFastSerialByte(b);
-                }
-            };
-            // Drive CIA SDR write → host CIA1 (the burst bytes the drive streams back).
-            lle.Cia.OnSdrWrite += b =>
+                _cia1.OnSdrWrite += OnHostBurstByteSent;
+                _hostBurstHandlerAdded = true;
+            }
+            // Drive CIA SDR write → host CIA1 (the burst bytes the drive streams back). Removed
+            // again in UnwireLleBurst.
+            BurstLink link = new BurstLink(this, lle);
+            lle.Cia.OnSdrWrite += link.OnDriveByteSent;
+            return link;
+        }
+
+        /// <summary>
+        /// Takes the burst wiring of <see cref="WireLleBurst"/> away again, for this one
+        /// drive. The machine's own two fast serial switches go off only when no wired drive
+        /// is left. The caller has already cleared the drive's entry in the table of links.
+        /// </summary>
+        /// <param name="link">What <see cref="WireLleBurst"/> returned for the drive.</param>
+        private void UnwireLleBurst(BurstLink link)
+        {
+            link.Drive.Cia.OnSdrWrite -= link.OnDriveByteSent;
+
+            // Another drive that is still wired, the one at the highest place, or none.
+            ILleFastSerialDrive? stillWired = null;
+            for (int place = 0; place < _lleBurstLink.Length; place++)
             {
-                if (_burstLle == lle)
+                BurstLink? other = _lleBurstLink[place];
+                if (other != null)
                 {
-                    _cia1.DeliverFastSerialByte(b);
+                    stillWired = other.Drive;
                 }
-            };
+            }
+            if (_burstLle == link.Drive)
+            {
+                _burstLle = stillWired;
+            }
+            if (stillWired == null)
+            {
+                BurstFastSerialInputsEnabled = false;
+                BurstReceiveWholeByte = false;
+            }
+        }
+
+        // CIA1 wrote its serial data register: hand the whole byte to the CIA of every wired
+        // drive, only while FSDIR routes host→drive. The fast serial lines are shared by all
+        // devices on the bus, so every fast drive sees the byte; the drive's ROM decides
+        // whether it is meant for it. With no drive wired the byte goes nowhere.
+        private void OnHostBurstByteSent(byte data)
+        {
+            if (!FsDir)
+            {
+                return;
+            }
+
+            // For the bus trace: one record for the byte. It names one drive; with more than
+            // one wired, all of them see the byte and the record names the one wired last.
+            ILleFastSerialDrive? named = _burstLle;
+            if (named != null)
+            {
+                _iecBus.NoteFastByte(named.DeviceNumber, data, false);
+            }
+            for (int place = 0; place < _lleBurstLink.Length; place++)
+            {
+                BurstLink? link = _lleBurstLink[place];
+                if (link != null)
+                {
+                    link.Drive.Cia.DeliverFastSerialByte(data);
+                }
+            }
+        }
+
+        // Whether any entry of a per-place switch table is set.
+        private static bool AnySet(bool[] flags)
+        {
+            for (int i = 0; i < flags.Length; i++)
+            {
+                if (flags[i])
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // The hand-over of burst bytes from one wired drive's CIA to CIA1. A small object of
+        // its own, so the handler knows WHICH drive wrote and can be removed again at the detach.
+        private sealed class BurstLink
+        {
+            private readonly C128Machine _machine;
+
+            public BurstLink(C128Machine machine, ILleFastSerialDrive drive)
+            {
+                _machine = machine;
+                Drive = drive;
+            }
+
+            public ILleFastSerialDrive Drive { get; }
+
+            // The drive's CIA wrote its serial data register: hand the whole byte to CIA1.
+            // Every wired drive's bytes reach the computer, as on the shared lines of the bus
+            // (this handler is on the drive's CIA only while the drive is wired).
+            public void OnDriveByteSent(byte data)
+            {
+                _machine._iecBus.NoteFastByte(Drive.DeviceNumber, data, true);
+                _machine._cia1.DeliverFastSerialByte(data);
+            }
         }
 
         /// <inheritdoc/>
@@ -2299,6 +2952,17 @@ namespace RetroCore.Machines.C128
 
         /// <inheritdoc/>
         bool IIecBusMachine.AttachIecDevice(int deviceNumber, string kindId) => _bay.AttachIecDevice(deviceNumber, kindId);
+
+        /// <summary>
+        /// Attaches a device kind at a device number with options: the ROM bytes of a real-ROM
+        /// drive (a caller that holds them needs no ROM file in the data folder), the folder
+        /// of the directory drive, the disk file and size of the CMD HD.
+        /// </summary>
+        /// <param name="deviceNumber">Target IEC device number.</param>
+        /// <param name="kindId">The kind id.</param>
+        /// <param name="options">The options of the kind.</param>
+        /// <returns><c>true</c> when attached.</returns>
+        public bool AttachIecDevice(int deviceNumber, string kindId, IecDeviceOptions options) => _bay.AttachIecDevice(deviceNumber, kindId, options);
 
         /// <inheritdoc/>
         bool IIecBusMachine.DetachIecDevice(int deviceNumber) => _bay.DetachIecDevice(deviceNumber);
@@ -2346,7 +3010,9 @@ namespace RetroCore.Machines.C128
         /// At entry the accumulator holds the verify flag and X/Y hold the requested load
         /// address; the device, secondary address, and filename are in zero page. Only a
         /// disk device (8-11) with a disk mounted is fast-pathed; any other device, an
-        /// empty drive, and the verify path decline so the real KERNAL handles them. On
+        /// empty drive, and the verify path decline so the real KERNAL handles them. The
+        /// file name is read in the KERNAL's name bank ($C7) and the file is written into
+        /// the KERNAL's data bank ($C6), as the real routine does. On
         /// success the file body (its 2-byte load-address header stripped) is DMA'd into
         /// RAM, the end-of-load pointer ($AE/$AF) and X/Y are set to one past the last
         /// byte, carry is cleared, and an RTS resumes the caller.
@@ -2375,15 +3041,18 @@ namespace RetroCore.Machines.C128
                 return false;
             }
 
-            // Build the PETSCII filename from FNADR / FNLEN.
-            int nameLen = Peek(ZpFileNameLen);
-            int namePtr = Peek(ZpFileNamePtr) | (Peek(ZpFileNamePtr + 1) << 8);
-            StringBuilder sb = new StringBuilder(nameLen);
-            for (int i = 0; i < nameLen; i++)
+            // The data bank and the name bank must be bank numbers the KERNAL's table has;
+            // with anything else the real KERNAL does the load its own way.
+            int dataBank = Peek(ZpDataBank);
+            int nameBank = Peek(ZpFileNameBank);
+            if (dataBank >= s_kernalBankConfigurations.Length || nameBank >= s_kernalBankConfigurations.Length)
             {
-                sb.Append((char)Peek((uint)((namePtr + i) & 0xFFFF)));
+                return false;
             }
-            string name = sb.ToString();
+
+            // Build the PETSCII filename from FNADR / FNLEN, read in the name's bank.
+            int nameLen = Peek(ZpFileNameLen);
+            string name = ReadFileNameInBank(nameBank, nameLen);
 
             int secondary = Peek(ZpSecondaryAddr);
 
@@ -2405,6 +3074,8 @@ namespace RetroCore.Machines.C128
 
             if (file == null || file.Length < 2)
             {
+                // Also a LOAD that failed is said in the bus trace: no bit moved on the bus.
+                _iecBus.NoteShortcut(IecShortcut.Load, device, name, 0, "FILE NOT FOUND");
                 ReturnFromKernal(KernalFileNotFound);
                 return true;
             }
@@ -2419,23 +3090,42 @@ namespace RetroCore.Machines.C128
             int bodyLen = file.Length - 2;
             for (int i = 0; i < bodyLen; i++)
             {
-                Poke((uint)((start + i) & 0xFFFF), file[2 + i]);
+                PokeInKernalBank(dataBank, (start + i) & 0xFFFF, file[2 + i]);
             }
             int end = (start + bodyLen) & 0xFFFF;
 
             // The file went into memory without a bit on the IEC bus: say so in the bus trace,
             // which would otherwise show a LOAD that did nothing on the bus.
-            _iecBus.NoteBusSkipped(device, name, bodyLen);
+            _iecBus.NoteShortcut(IecShortcut.Load, device, name, bodyLen, string.Empty);
 
             // KERNAL LOAD returns the end address (one past the last byte) in X/Y and
-            // $AE/$AF, with STATUS clear and carry clear for success.
+            // $AE/$AF, with carry clear for success.
             Poke(ZpLoadEnd, (byte)(end & 0xFF));
             Poke(ZpLoadEnd + 1, (byte)((end >> 8) & 0xFF));
-            Poke(ZpStatus, 0x00);
+            LeaveAsTheKernalsLoadDoes(start, bodyLen > 0 ? file[file.Length - 1] : (byte)0);
             _cpu.Registers.State.X = (byte)(end & 0xFF);
             _cpu.Registers.State.Y = (byte)((end >> 8) & 0xFF);
             ReturnFromKernal(errorCode: -1);
             return true;
+        }
+
+        // What the KERNAL's own LOAD over the serial bus leaves behind in its work places,
+        // which BASIC (ST) and programs look at afterwards. Measured 2026-12-27 on this machine
+        // with the US KERNAL 318020-05 and LOAD"TEST",8,1 of a three-byte file at $2000 from
+        // the built-in drive: ST = $40 (the last byte came with end of file), $A4 = the last
+        // byte received, $AC/$AD = the address the load started at, $B8 (logical file) = 0,
+        // $B9 (secondary address) = $60 (the KERNAL reads the file on channel 0). The serial
+        // lines in $DD00 and timer B of CIA 1 were the same both ways and are left alone.
+        // NOT made equal, as what they hold was not found out: $92, $9E and $9F
+        // (C128DiskLoadTests.LoadFromBasic_Intercepted_LeavesWhatTheKernalsOwnLoadLeaves).
+        private void LeaveAsTheKernalsLoadDoes(int start, byte lastByte)
+        {
+            Poke(ZpStatus, KernalStatusEndOfFile);
+            Poke(ZpLastSerialByte, lastByte);
+            Poke(ZpLoadStart, (byte)(start & 0xFF));
+            Poke(ZpLoadStart + 1, (byte)((start >> 8) & 0xFF));
+            Poke(ZpLogicalFile, 0x00);
+            Poke(ZpSecondaryAddr, KernalLoadChannel);
         }
 
         /// <summary>
@@ -2474,13 +3164,14 @@ namespace RetroCore.Machines.C128
             {
                 return false;
             }
-            int namePtr = Peek(ZpFileNamePtr) | (Peek(ZpFileNamePtr + 1) << 8);
-            StringBuilder sb = new StringBuilder(nameLen);
-            for (int i = 0; i < nameLen; i++)
+            // As in the LOAD trap: the name and the data are read in the KERNAL's banks.
+            int dataBank = Peek(ZpDataBank);
+            int nameBank = Peek(ZpFileNameBank);
+            if (dataBank >= s_kernalBankConfigurations.Length || nameBank >= s_kernalBankConfigurations.Length)
             {
-                sb.Append((char)Peek((uint)((namePtr + i) & 0xFFFF)));
+                return false;
             }
-            string name = sb.ToString();
+            string name = ReadFileNameInBank(nameBank, nameLen);
 
             // A = zero-page address of the start-of-memory pointer; X/Y = end + 1.
             int startPtr = _cpu.Registers.State.A;
@@ -2488,6 +3179,7 @@ namespace RetroCore.Machines.C128
             int end = _cpu.Registers.State.X | (_cpu.Registers.State.Y << 8);
             if (end < start)
             {
+                _iecBus.NoteShortcut(IecShortcut.Save, device, name, 0, "WRITE ERROR");
                 ReturnFromKernal(KernalWriteError);
                 return true;
             }
@@ -2499,20 +3191,63 @@ namespace RetroCore.Machines.C128
             file[1] = (byte)((start >> 8) & 0xFF);
             for (int i = 0; i < bodyLen; i++)
             {
-                file[2 + i] = Peek((uint)((start + i) & 0xFFFF));
+                file[2 + i] = PeekInKernalBank(dataBank, (start + i) & 0xFFFF);
             }
 
             // A read-only image (not IWritableDiskImage) returns false → WRITE ERROR,
             // matching a write-protected disk rather than silently succeeding.
             if (!drive.SaveFile(name, file))
             {
+                _iecBus.NoteShortcut(IecShortcut.Save, device, name, 0, "WRITE ERROR");
                 ReturnFromKernal(KernalWriteError);
                 return true;
             }
 
+            // The file went to the disk without a bit on the IEC bus: say so in the bus trace.
+            _iecBus.NoteShortcut(IecShortcut.Save, device, name, bodyLen, string.Empty);
+
             Poke(ZpStatus, 0x00);
             ReturnFromKernal(errorCode: -1);
             return true;
+        }
+
+        // The file name of a LOAD or SAVE (FNADR, length given), read in the KERNAL bank it
+        // lives in. BASIC 7.0 keeps its strings in RAM bank 1, so the name of LOAD"TEST",8,1
+        // is not where the processor's present configuration looks: measured 2026-12-26 at
+        // the $FFD5 trap, US KERNAL: configuration $00 (ROMs in), FNADR $FEFA, name bank
+        // ($C7) 1, data bank ($C6) 0; read through the present configuration $FEFA gave $FF
+        // bytes of the KERNAL ROM, and the trap answered FILE NOT FOUND.
+        private string ReadFileNameInBank(int bank, int length)
+        {
+            int pointer = Peek(ZpFileNamePtr) | (Peek(ZpFileNamePtr + 1) << 8);
+            StringBuilder name = new StringBuilder(length);
+            for (int i = 0; i < length; i++)
+            {
+                name.Append((char)PeekInKernalBank(bank, (pointer + i) & 0xFFFF));
+            }
+            return name.ToString();
+        }
+
+        // Reads one byte the way the KERNAL's fetch routine does ($02A2 in common RAM, called
+        // from $F7D0): the MMU configuration of the bank number is put in $FF00, the byte is
+        // read, and the configuration is put back.
+        private byte PeekInKernalBank(int bank, int address)
+        {
+            byte before = Peek(MmuConfigurationAddress);
+            Poke(MmuConfigurationAddress, s_kernalBankConfigurations[bank]);
+            byte value = Peek((uint)address);
+            Poke(MmuConfigurationAddress, before);
+            return value;
+        }
+
+        // Writes one byte the way the KERNAL's store routine does ($02AF in common RAM,
+        // called from $F7DA): configuration of the bank number in, byte written, put back.
+        private void PokeInKernalBank(int bank, int address, byte value)
+        {
+            byte before = Peek(MmuConfigurationAddress);
+            Poke(MmuConfigurationAddress, s_kernalBankConfigurations[bank]);
+            Poke((uint)address, value);
+            Poke(MmuConfigurationAddress, before);
         }
 
         /// <summary>
@@ -2554,7 +3289,15 @@ namespace RetroCore.Machines.C128
         // (Port A = control port 2, Port B = control port 1).
         private void ApplyJoystickMasks()
         {
-            CommodoreControlPorts.Drive(_cia1, _controlPort1.State, _controlPort2.State);
+            // The mouse pulls the lines of its own port low as well (left button = FIRE,
+            // right button = UP); with no mouse plugged in this is CommodoreControlPorts.Drive.
+            _mouse.DriveControlPorts(_cia1, _controlPort1.State, _controlPort2.State);
+        }
+
+        // A mouse button (or a direction line in joystick mode) changed, or the mouse changed port.
+        private void OnMouseLinesChanged(Commodore1351Mouse mouse)
+        {
+            ApplyJoystickMasks();
         }
 
         // Reflect the wired-OR bus CLK/DATA onto CIA2 port A inputs: PA6 = CLK in,
@@ -2800,6 +3543,13 @@ namespace RetroCore.Machines.C128
             MOS6526 cia2 = new MOS6526("CIA2");
             cia2.SetAddressRange(0xDD00, 0xDDFF);
 
+            // The TOD pins of both chips get the mains frequency. Without this a CIA counts a
+            // tenth of a second for every 100 000 of its clocks, and with the 985 248 clocks a
+            // second of this machine its clock then loses 1.5 seconds in every 100 (measured
+            // 2026-12-27: 128.1 s on the clock of GEOS in 130.0 emulated seconds).
+            cia1.SetTodPinRate((uint)PalClock, MainsHz);
+            cia2.SetTodPinRate((uint)PalClock, MainsHz);
+
             C128IoBlock ioBlock = new C128IoBlock(vic, sid, mmu, vdc, cia1, cia2, charGen);
 
             // ── Memory map, declared fluently ──
@@ -2864,6 +3614,10 @@ namespace RetroCore.Machines.C128
             // lives in RAM bank 1) rendered repeated-glyph garbage instead of reaching A>.
             pagedMemory.SetRamBankController(mmu);
 
+            // The RAM under $D000-$DFFF is this same RAM: the I/O block reaches it through the
+            // paged memory when C64 mode banks the I/O out (one RAM, not a copy in the block).
+            ioBlock.AttachRam(pagedMemory, mmu);
+
             // ── C64-mode (GO64) ROM overlays — installed DISABLED ──
             // These TIER-0 overlays sit above EVERYTHING the paged model produces
             // (native RAM AND the always-visible $FF00-$FF04 MMU window), so when GO64
@@ -2879,8 +3633,7 @@ namespace RetroCore.Machines.C128
             // Enabled ONLY while the Z80 is the active CPU (SwitchActiveCpu), so the 8502
             // sees normal zero-page RAM there in native mode and the framework is
             // completely inert until $D505 bit 0 selects the Z80. Read-only → Z80 writes
-            // to $0000-$0FFF fall through to the RAM underneath (matches VICE z80mem.c
-            // where the BIOS region's store handler targets RAM, not the ROM).
+            // to $0000-$0FFF fall through to the RAM underneath, not to the ROM.
             bus.InstallOverlay(0x0000, 0x0FFF, z80Bios, readOnly: true, Z80BiosOverlay, enabled: false);
 
             // ── Character-ROM window at $D000-$DFFF — installed DISABLED ──
@@ -2899,7 +3652,7 @@ namespace RetroCore.Machines.C128
             // A TIER-0 READ-WRITE overlay whose window IS the I/O block's 1 KB colour-RAM array, so
             // $1000-$13FF and $D800-$DBFF are the same physical bytes. Enabled by
             // UpdateZ80ColorRamOverlay only while the Z80 is active AND I/O is banked in (CR bit 0 =
-            // 0) — the C128 Z80 memory map (VICE z80mem.c pages $10-$13, odd configs) shows colour
+            // 0) — the C128 Z80 memory map shows colour
             // RAM here, unlike the 8502. Read-WRITE because C128 CP/M's console de-interleave STORES
             // its screen-attribute scratch through this window; redirecting those writes to colour
             // RAM (instead of main RAM) is exactly what keeps them off the keyboard decode table at
