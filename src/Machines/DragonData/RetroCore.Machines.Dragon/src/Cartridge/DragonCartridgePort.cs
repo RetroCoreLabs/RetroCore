@@ -9,6 +9,7 @@ using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Expansion;
+using RetroCore.Machines.Base.Storage;
 using RetroCore.Machines.Dragon.Floppy;
 using RetroCore.Machines.Dragon.Rom;
 
@@ -155,11 +156,14 @@ namespace RetroCore.Machines.Dragon.Cartridge
                     if (bytes.Length == 0) return false;
                     return MountDisk((byte)unit, name ?? "disk", bytes, readOnly);
                 },
+                mountFileHandler: (unit, path, readOnly) => EnsureDragonDos() is DragonDosCartridge dos && dos.MountDiskFile((byte)unit, path, readOnly),
                 unmountHandler: unit =>
                 {
                     (_installedCard as DragonDosCartridge)?.UnmountDisk((byte)unit);
                     return true;
-                });
+                },
+                isMountedHandler: unit => _machine.StorageManager.IsMounted(DragonDosCartridge.DriveControllerId((byte)unit), 0));
+            _machine.Storage.SetMountNote("disk", unit => DriveFile.WriteProtectNote(_machine.StorageManager, DragonDosCartridge.DriveControllerId((byte)unit), 0));
         }
 
         /// <summary>

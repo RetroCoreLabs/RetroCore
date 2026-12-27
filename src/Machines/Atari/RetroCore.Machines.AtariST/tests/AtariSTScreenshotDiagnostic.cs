@@ -123,7 +123,7 @@ namespace RetroCore.Machines.AtariST.Tests
                 RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
                 "Machines", "AtariST", "HardDisks", "sdcard-acsi.img");
             if (System.IO.File.Exists(acsi))
-                TestContext.Out.WriteLine($"[live] acsi0 {(machine.MountFile("acsi0", 0, acsi, false) ? "mounted" : "FAILED")}");
+                TestContext.Out.WriteLine($"[live] acsi0 {(AtariStDiskCopy.Mount(machine, "acsi0", acsi) ? "mounted" : "FAILED")}");
 
             for (int c = 0; c < BootChunks; c++)
                 machine.Run(BootChunk);
@@ -197,7 +197,7 @@ namespace RetroCore.Machines.AtariST.Tests
                 // Reset first so the monitor strap is sampled, then mount before the run.
                 machine.Monitor = monitor;
                 machine.Reset();
-                bool ok = machine.MountFile("acsi0", 0, acsi, readOnly: false);
+                bool ok = AtariStDiskCopy.Mount(machine, "acsi0", acsi);
                 TestContext.Out.WriteLine($"[screenshot] acsi0 {(ok ? "mounted" : "FAILED")}: {acsi}");
                 RunAndShoot(machine, monitor, label);
                 return;

@@ -195,6 +195,9 @@ described in the `RetroCore.Chips.Creative` README.
 
 ### Disks
 
+What a program writes to a floppy goes into the image file at once; use a copy of an image that must
+stay as it is. A file marked read-only is a write-protected diskette.
+
 Floppy images (`.img` / `.ima` / `.dsk`) mount into the 4-drive uPD765 slot. Put them
 in the machine-home disks folder:
 

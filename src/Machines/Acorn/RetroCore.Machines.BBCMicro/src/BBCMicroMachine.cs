@@ -30,6 +30,7 @@ using RetroCore.Chips.WesternDigital.Floppy.FD179X;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.MOS6502;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Storage;
 using BusBuilder = RetroCore.SystemBus;
 
 namespace RetroCore.Machines.BBCMicro
@@ -1559,8 +1560,9 @@ namespace RetroCore.Machines.BBCMicro
 
         /// <summary>
         /// Mount a BBC disc image (DFS <c>.ssd</c>/<c>.dsd</c> or ADFS
-        /// <c>.adf</c>/<c>.adl</c>) into a drive. Geometry is inferred from the file
-        /// size + extension by the WD17XX format auto-detect.
+        /// <c>.adf</c>/<c>.adl</c>) that is in memory into a drive. Geometry is inferred from the
+        /// size + extension by the WD17XX format auto-detect. What the guest writes stays in memory;
+        /// a file mounted through the storage slot is written to.
         /// </summary>
         /// <param name="drive">Drive number 0..1.</param>
         /// <param name="name">Image filename (its extension selects the format).</param>
@@ -1573,9 +1575,8 @@ namespace RetroCore.Machines.BBCMicro
             WD17XXFDC? fdc = _floppy.GetDrive(drive);
             if (fdc == null) return false;
             string controllerId = FloppyControllerId(drive);
-            if (!StorageManager.MountFromData(controllerId, 0, name, image, writeProtected))
-                return false;
-            return fdc.InsertMountedFloppy(writeProtected);
+            return StorageManager.MountFromData(controllerId, 0, name, image, writeProtected)
+                && DriveFile.Insert(StorageManager, controllerId, 0, writeProtected, fdc.InsertMountedFloppy, fdc.RemoveFloppy);
         }
 
         /// <summary>Eject the disc from a drive.</summary>
@@ -1585,7 +1586,7 @@ namespace RetroCore.Machines.BBCMicro
         {
             WD17XXFDC? fdc = _floppy.GetDrive(drive);
             if (fdc == null) return false;
-            StorageManager.Unmount(FloppyControllerId(drive), 0);
+            DriveFile.Eject(StorageManager, FloppyControllerId(drive), 0, fdc.RemoveFloppy);
             fdc.Reset();
             return true;
         }
@@ -1597,8 +1598,11 @@ namespace RetroCore.Machines.BBCMicro
                     "BBC floppy drive (DFS / ADFS)", new[] { ".ssd", ".dsd", ".adf", ".adl" }),
                 mountHandler: (unit, stream, name, readOnly) =>
                     MountDisk((byte)unit, name ?? "disk.ssd", ReadAllBytes(stream), readOnly),
+                mountFileHandler: (unit, path, readOnly) => _floppy.GetDrive((byte)unit) is WD17XXFDC drive
+                    && DriveFile.Mount(StorageManager, FloppyControllerId((byte)unit), 0, path, readOnly, drive.InsertMountedFloppy, drive.RemoveFloppy),
                 unmountHandler: unit => UnmountDisk((byte)unit),
                 isMountedHandler: unit => StorageManager.IsMounted(FloppyControllerId((byte)unit), 0));
+            Storage.SetMountNote("disk", unit => DriveFile.WriteProtectNote(StorageManager, FloppyControllerId((byte)unit), 0));
 
             Storage.RegisterSlot(
                 new StorageSlotDescriptor("tape", MachineMediaType.Tapes, 1, "Cassette tape", new[] { ".uef" }),

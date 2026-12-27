@@ -220,7 +220,7 @@ namespace RetroCore.Machines.PCXT.Tests
             Assert.That(machine.HardDiskBiosMode, Is.EqualTo(HddBiosMode.Hle), "default HDD bios mode should be HLE");
 
             // Mount the DOS floppy in A: ...
-            Assert.That(machine.LoadFloppyDisk(0, img!), Is.True, "failed to mount the DOS floppy in drive A:");
+            Assert.That(machine.MountFloppy(0, File.ReadAllBytes(img), PcDosFloppy.FileName), Is.True, "failed to mount the DOS floppy in drive A:");
 
             // ... AND a bootable HDBOOTOK hard disk in C:. The floppy must win.
             byte[] hddImage = new byte[10 * 1024 * 1024];

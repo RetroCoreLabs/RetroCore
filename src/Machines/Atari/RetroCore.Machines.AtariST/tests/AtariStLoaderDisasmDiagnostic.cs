@@ -259,7 +259,7 @@ namespace RetroCore.Machines.AtariST.Tests
                     RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
                     "Machines", "AtariST", "HardDisks", "sdcard-acsi.img");
                 if (File.Exists(hdd))
-                    machine.MountFile("acsi0", 0, hdd, readOnly: false);
+                    AtariStDiskCopy.Mount(machine, "acsi0", hdd);
             }
 
             // Reproduce the interactive disk-swap: boot a TOS floppy to the desktop, then swap

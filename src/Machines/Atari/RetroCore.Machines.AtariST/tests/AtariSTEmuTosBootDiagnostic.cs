@@ -315,7 +315,7 @@ namespace RetroCore.Machines.AtariST.Tests
             if (img == null)
                 Assert.Ignore($"No .st floppy image under {disksDir}; stage one to run this.");
 
-            bool mounted = machine.MountFile("floppy0", 0, img, readOnly: false);
+            bool mounted = AtariStDiskCopy.Mount(machine, "floppy0", img);
             Assert.That(mounted, Is.True, "the .st image must mount on floppy0 unit 0");
 
             for (int c = 0; c < BootChunks; c++)
@@ -360,7 +360,7 @@ namespace RetroCore.Machines.AtariST.Tests
             if (!System.IO.File.Exists(img))
                 Assert.Ignore($"No ACSI image at {img}; stage the EmuTOS bootloader sdcard-acsi.img to run this.");
 
-            bool mounted = machine.MountFile("acsi0", 0, img, readOnly: false);
+            bool mounted = AtariStDiskCopy.Mount(machine, "acsi0", img);
             Assert.That(mounted, Is.True, "sdcard-acsi.img must mount on acsi0 unit 0");
 
             for (int c = 0; c < BootChunks; c++)

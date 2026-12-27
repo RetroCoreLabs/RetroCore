@@ -18,6 +18,7 @@ using RetroCore.Chips.Zilog;
 using RetroCore.Chips.Zilog.SIO;
 using RetroCore.CPU.Z80;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Storage;
 using RetroCore.Machines.Tiki100.Keyboard;
 using RetroCore.Machines.Tiki100.Video;
 using RetroCore.SystemBus;
@@ -503,11 +504,13 @@ namespace RetroCore.Machines.Tiki100
             // copyToMemory → volatile in-memory (copy-on-write); otherwise a
             // persistent file-backed mount. Both go through the StorageManager
             // backing store; the FDC then reads/writes sectors via callbacks.
-            bool mounted = copyToMemory
-                ? StorageManager.MountFromData(id, 0, fileName, File.ReadAllBytes(fileName), readOnly: writeProtected)
-                : StorageManager.Mount(id, 0, fileName, readOnly: writeProtected);
-            if (!mounted) return false;
-            return _floppy.InsertMounted(drive, writeProtected);
+            if (!copyToMemory)
+            {
+                return DriveFile.Mount(StorageManager, id, 0, fileName, writeProtected,
+                    isProtected => _floppy.InsertMounted(drive, isProtected), () => _floppy.GetController(drive)?.RemoveFloppy());
+            }
+            return StorageManager.MountFromData(id, 0, fileName, File.ReadAllBytes(fileName), readOnly: writeProtected)
+                && _floppy.InsertMounted(drive, writeProtected);
         }
 
         // ─── Storage slots (host UI attach surface) ─────────────────────────
@@ -538,6 +541,7 @@ namespace RetroCore.Machines.Tiki100
                     if (!StorageManager.MountFromData(id, 0, name ?? id, bytes, readOnly)) return false;
                     return _floppy.InsertMounted((byte)unit, readOnly);
                 },
+                mountFileHandler: (unit, path, readOnly) => MountFloppy((byte)unit, path, copyToMemory: false, readOnly),
                 unmountHandler: unit =>
                 {
                     if (unit < 0 || unit > 1) return false;
@@ -545,6 +549,7 @@ namespace RetroCore.Machines.Tiki100
                     string id = "floppy" + unit.ToString(System.Globalization.CultureInfo.InvariantCulture);
                     return StorageManager.Unmount(id, 0);
                 });
+            Storage.SetMountNote("floppy", unit => DriveFile.WriteProtectNote(StorageManager, "floppy" + unit.ToString(System.Globalization.CultureInfo.InvariantCulture), 0));
 
             Storage.RegisterSlot(
                 new StorageSlotDescriptor("hdd", MachineMediaType.HardDisks, 2,
@@ -557,11 +562,14 @@ namespace RetroCore.Machines.Tiki100
                     // Both HDD units live on the one "hdd0" controller (addressed by unit).
                     return StorageManager.MountFromData("hdd0", unit, name ?? ("hd" + unit), bytes, readOnly);
                 },
+                mountFileHandler: (unit, path, readOnly) =>
+                    DriveFile.Mount(StorageManager, "hdd0", unit, path, readOnly, insert: null, remove: null),
                 unmountHandler: unit =>
                 {
                     if (unit < 0 || unit > 1) return false;
                     return StorageManager.Unmount("hdd0", unit);
                 });
+            Storage.SetMountNote("hdd", unit => DriveFile.WriteProtectNote(StorageManager, "hdd0", unit));
         }
 
         /// <summary>
