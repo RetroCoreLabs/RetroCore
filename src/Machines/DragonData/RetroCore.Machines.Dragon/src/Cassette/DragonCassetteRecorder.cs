@@ -29,6 +29,11 @@ namespace RetroCore.Machines.Dragon.Cassette
     /// to no byte (the first bit after the motor starts may be missed), so the bits are held until a $55 byte followed
     /// by $3C shows where the bytes start; bits before the first whole byte are dropped. A recording that never shows
     /// $3C is packed from its first bit. Bits left over when the motor stops, fewer than eight, are dropped.
+    ///
+    /// The motor also moves a tape that is being played, and there is no record button to tell the two apart. So the
+    /// eighth bit, the first point where there is something to put on the tape, makes it a recording
+    /// (<see cref="DragonCassette.BeginRecording"/>): the tape goes back to where the first of them began, and until the
+    /// motor stops only recorded bytes move it.
     /// Only recorded while the motor runs and a tape that is not read-only is attached.
     /// </remarks>
     public sealed class DragonCassetteRecorder
@@ -51,6 +56,9 @@ namespace RetroCore.Machines.Dragon.Cassette
         private readonly byte[] _pending = new byte[4096];
         private int _pendingBits;
         private bool _aligned;
+
+        // Where the tape stood at the first bit of the recording.
+        private long _startPosition;
 
         // Whole-byte packing once aligned.
         private int _byte;
@@ -163,6 +171,11 @@ namespace RetroCore.Machines.Dragon.Cassette
                 return;
             }
 
+            if (_pendingBits == 0)
+            {
+                _startPosition = _cassette.Position;
+            }
+
             if (_pendingBits < _pending.Length * 8)
             {
                 int index = _pendingBits >> 3;
@@ -177,6 +190,10 @@ namespace RetroCore.Machines.Dragon.Cassette
                 }
 
                 _pendingBits++;
+                if (_pendingBits == 8)
+                {
+                    _cassette.BeginRecording(_startPosition);
+                }
             }
 
             // $55 then $3C, each least significant bit first: the older byte in bits 0-7 of the window.
