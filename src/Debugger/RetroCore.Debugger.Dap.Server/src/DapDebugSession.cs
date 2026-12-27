@@ -54,6 +54,7 @@ namespace RetroCore.Debugger.Dap.Server
         IDebuggerHost,
         ICallStackTracker,
         IWatchpointManager,
+        IVirtualAccessCheck,
         IMemoryHookProvider,
         IDapRequestSink,
         IDisposable
@@ -1350,6 +1351,12 @@ namespace RetroCore.Debugger.Dap.Server
             // table — clear them here too so each setDataBreakpoints request fully
             // re-arms the set (DAP wire contract: the request is the complete list).
             DebugCpu?.ClearRegisterWatches();
+
+            // A machine that knows its own break points on memory (address unit, address spaces,
+            // program level, change of program level). Its level break points are part of the
+            // complete list too, so they are taken away first.
+            IMachineDataBreakpoints? machineBreakpoints = _machine as IMachineDataBreakpoints;
+            machineBreakpoints?.ClearLevelChangeBreakpoints();
             List<Protocol.Types.Breakpoint> result = new List<Protocol.Types.Breakpoint>();
             if (args?.Breakpoints != null)
             {
@@ -1366,6 +1373,14 @@ namespace RetroCore.Debugger.Dap.Server
                         continue;
                     }
 
+                    // Break point on a change of program level (level:N): the machine keeps it and
+                    // its CPU stops itself. Checked before the address parse, like reg:NAME.
+                    if (bp.DataId != null && bp.DataId.StartsWith(LevelChangeDataIdPrefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        result.Add(AddLevelChangeBreakpoint(machineBreakpoints, bp.DataId));
+                        continue;
+                    }
+
                     // libdap-aligned parse: pulls (addr, space, pil) from the dataId
                     // string. Structured fields on the DataBreakpoint then take
                     // priority when present (non-default).
@@ -1378,6 +1393,25 @@ namespace RetroCore.Debugger.Dap.Server
                     Protocol.Enums.DapDataAddressSpace effectiveSpace =
                         bp.AddressSpace != Protocol.Enums.DapDataAddressSpace.Virtual ? bp.AddressSpace : parsedSpace;
                     sbyte effectivePil = bp.Pil != -1 ? bp.Pil : parsedPil;
+
+                    // The machine says what to watch: its address unit, its address spaces, its levels.
+                    if (machineBreakpoints != null)
+                    {
+                        DebugMemoryReference reference = default;
+                        reference.Space = (DebugAddressSpace)(int)effectiveSpace;
+                        reference.Pil = effectivePil;
+                        reference.Address = addr;
+                        if (!machineBreakpoints.TryMapDataBreakpoint(reference, out DebugWatchRange range, out string? refusal))
+                        {
+                            result.Add(new Protocol.Types.Breakpoint { Verified = false, Message = refusal ?? "The machine cannot watch " + bp.DataId });
+                            continue;
+                        }
+                        int machineId = _nextWatchpointId++;
+                        _watchpoints[machineId] = new WatchpointEntry(range.Start, range.End, MapAccessType(bp.AccessType), range.IsVirtual, range.Space, effectivePil);
+                        RefreshBusWatch();
+                        result.Add(new Protocol.Types.Breakpoint { Id = machineId, Verified = true });
+                        continue;
+                    }
 
                     // Reject PIL filter if machine doesn't support it. Better UX
                     // than silent never-match on a non-ND-100 machine.
@@ -1424,6 +1458,27 @@ namespace RetroCore.Debugger.Dap.Server
             }
             resp.Success = true;
             resp.Body = new Protocol.Responses.SetBreakpointsResponseBody { Breakpoints = result };
+        }
+
+        /// <summary>The start of a data break point id that means "stop on a change of program level": <c>level:12</c>.</summary>
+        internal const string LevelChangeDataIdPrefix = "level:";
+
+        // Sets one break point on a change of program level on the machine.
+        private Protocol.Types.Breakpoint AddLevelChangeBreakpoint(IMachineDataBreakpoints? machineBreakpoints, string dataId)
+        {
+            if (machineBreakpoints == null)
+            {
+                return new Protocol.Types.Breakpoint { Verified = false, Message = "This machine has no break point on a change of program level" };
+            }
+            if (!int.TryParse(dataId.AsSpan(LevelChangeDataIdPrefix.Length), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int level))
+            {
+                return new Protocol.Types.Breakpoint { Verified = false, Message = "Bad dataId: " + dataId + ". Expected level:N" };
+            }
+            if (!machineBreakpoints.TryAddLevelChangeBreakpoint(level, out string? refusal))
+            {
+                return new Protocol.Types.Breakpoint { Verified = false, Message = refusal ?? "The machine has no program level " + level };
+            }
+            return new Protocol.Types.Breakpoint { Id = _nextWatchpointId++, Verified = true };
         }
 
         private static MemoryAccessType MapAccessType(Protocol.Enums.DapDataAccessType a)
@@ -3038,13 +3093,19 @@ namespace RetroCore.Debugger.Dap.Server
         // every hit id. Multiple matches in the same access are reported
         // together so the IDE can attribute correctly when the user has
         // overlapping watchpoints.
-        private void MatchAndFire(uint addr, int space, byte value, bool isWrite, MemoryAccessType accessType, bool isVirtualHit)
+        //
+        // level: the program level the CPU is on when the caller knows it; NoLevelGiven asks the
+        // machine, and only when a watchpoint is bound to a level. hasValue is false when the
+        // access is reported before it happens (IVirtualAccessCheck), so there is no value to show.
+        private const int NoLevelGiven = int.MinValue;
+
+        private bool MatchAndFire(uint addr, int space, byte value, bool isWrite, MemoryAccessType accessType, bool isVirtualHit, int level = NoLevelGiven, bool hasValue = true)
         {
-            if (_machine == null) return;
+            if (_machine == null) return false;
             // Skip debugger-initiated reads — those happen when the IDE itself
             // is inspecting memory (readMemory, disassemble) and must not
             // re-trigger watchpoints.
-            if ((accessType & MemoryAccessType.Debug) != 0) return;
+            if ((accessType & MemoryAccessType.Debug) != 0) return false;
 
             List<int>? hits = null;
             foreach (KeyValuePair<int, WatchpointEntry> kv in _watchpoints)
@@ -3054,10 +3115,23 @@ namespace RetroCore.Debugger.Dap.Server
                 if (addr < w.StartAddress || addr > w.EndAddress) continue;
                 if ((w.AccessType & accessType) == 0) continue;
                 if (w.Space != WatchpointSpace.Any && w.Space != space) continue;
+                if (w.Pil >= 0)
+                {
+                    if (level == NoLevelGiven)
+                    {
+                        level = _machine is IMachineDataBreakpoints levelSource ? levelSource.CurrentDebugLevel : -1;
+                    }
+                    if (level != w.Pil) continue;
+                }
                 if (hits == null) hits = new List<int>();
                 hits.Add(kv.Key);
             }
-            if (hits == null) return;
+            if (hits == null) return false;
+
+            // One stop is told once. A 16-bit access comes from the bus as two byte accesses, and a
+            // watchpoint that covers both bytes (every watchpoint on a word machine does) would
+            // otherwise send two stopped events for the one stop.
+            if (DebugCpu!.StopMode == StopMode.PAUSED && DebugCpu.LastStopReason == "data breakpoint") return true;
 
             DebugCpu!.EnterStopMode(StopMode.PAUSED, "data breakpoint");
             EmitEvent(new DapEvent
@@ -3071,12 +3145,20 @@ namespace RetroCore.Debugger.Dap.Server
                     HitBreakpointIds = hits,
                     // The access that hit, so a client can tell one write from the next (a guest loop that
                     // writes the same address again stops there again, correctly).
-                    Description = "Watchpoint at 0x" + addr.ToString("X") + (isWrite ? ": write 0x" : ": read 0x") + value.ToString("X2"),
+                    Description = "Watchpoint at 0x" + addr.ToString("X") + (isWrite ? ": write" : ": read") + (hasValue ? " 0x" + value.ToString("X2") : ""),
                 }
             });
             // Also close the host's auto-tick so the next frame doesn't slip
             // an instruction through after the stop event.
             PauseRequested?.Invoke();
+            return true;
+        }
+
+        /// <inheritdoc/>
+        public bool CheckVirtualAccess(uint virtualAddress, int space, int level, bool isWrite)
+        {
+            if (_watchpoints.Count == 0) return false;
+            return MatchAndFire(virtualAddress, space, 0, isWrite, isWrite ? MemoryAccessType.Write : MemoryAccessType.Read, isVirtualHit: true, level, hasValue: false);
         }
 
         /// <inheritdoc/>
@@ -3173,8 +3255,12 @@ namespace RetroCore.Debugger.Dap.Server
             public bool IsVirtual { get; }
             public int Space { get; }
 
-            public WatchpointEntry(uint start, uint end, MemoryAccessType accessType, bool isVirtual, int space)
+            /// <summary>The program level the break point is bound to, -1 for any level.</summary>
+            public int Pil { get; }
+
+            public WatchpointEntry(uint start, uint end, MemoryAccessType accessType, bool isVirtual, int space, int pil = -1)
             {
+                Pil = pil;
                 StartAddress = start;
                 EndAddress = end;
                 AccessType = accessType;

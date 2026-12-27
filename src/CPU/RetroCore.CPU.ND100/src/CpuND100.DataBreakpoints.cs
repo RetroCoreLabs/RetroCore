@@ -15,7 +15,8 @@ namespace RetroCore.CPU.ND100
     /// <param name="address">Virtual word address, or the interrupt level for a level-shift break point.</param>
     /// <param name="type">The kind of break point asked about.</param>
     /// <returns><see langword="true"/> when the CPU is to stop.</returns>
-    public delegate bool Nd100BreakpointCheck(uint address, BreakpointType type);
+    /// <param name="pageTable">The page table of an access by virtual address; the standard one for a level-shift break point.</param>
+    public delegate bool Nd100BreakpointCheck(uint address, BreakpointType type, CpuND100.PageTable pageTable);
 
     // Written new for the move from the old repository (docs/ND-LEGACY-TO-NUGET-PORT-PLAN.md).
     //
@@ -42,8 +43,20 @@ namespace RetroCore.CPU.ND100
         /// <returns></returns>
         public bool IsBreakpoint(uint addr, BreakpointType type)
         {
+            return IsBreakpoint(addr, type, PageTable.StandardPageTable);
+        }
+
+        /// <summary>
+        /// The same question for an access by virtual address, with the page table it goes through.
+        /// </summary>
+        /// <param name="addr">Virtual word address.</param>
+        /// <param name="type">The kind of break point asked about.</param>
+        /// <param name="pt">Standard or alternative page table.</param>
+        /// <returns><see langword="true"/> when the CPU is to stop.</returns>
+        public bool IsBreakpoint(uint addr, BreakpointType type, PageTable pt)
+        {
             Nd100BreakpointCheck? check = BreakpointCheck;
-            return check != null && check(addr, type);
+            return check != null && check(addr, type, pt);
         }
     }
 }

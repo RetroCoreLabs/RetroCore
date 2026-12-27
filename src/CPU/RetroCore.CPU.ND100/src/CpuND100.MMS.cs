@@ -579,7 +579,7 @@ namespace RetroCore.CPU.ND100
         public int ReadVirtualMemory(uint virtualAddress, PageTable pt)
         {
 #if ENABLE_BREAKPOINTS
-            if (IsBreakpoint(virtualAddress, BreakpointType.VirtualMemoryRead))
+            if (IsBreakpoint(virtualAddress, BreakpointType.VirtualMemoryRead, pt))
             {
                 Logger.Dbg($"Virtual Memory READ breakpoint at {Numeric.Num2Str(virtualAddress)}  PC={Numeric.Num2Str(regs.PC)}");
                 EnterStopMode(RetroCore.CPU.Base.StopMode.PAUSED, "Virtual memory read breakpoint");
@@ -639,7 +639,7 @@ namespace RetroCore.CPU.ND100
         public int ReadIndirectVirtualMemory(uint virtualAddress, PageTable pt)
         {
 #if ENABLE_BREAKPOINTS
-            if (IsBreakpoint(virtualAddress, BreakpointType.VirtualMemoryRead))
+            if (IsBreakpoint(virtualAddress, BreakpointType.VirtualMemoryRead, pt))
             {
                 Logger.Dbg($"Virtual Memory READ breakpoint at {Numeric.Num2Str(virtualAddress)}  PC={Numeric.Num2Str(regs.PC)}");
                 EnterStopMode(RetroCore.CPU.Base.StopMode.PAUSED, "Virtual memory read breakpoint");
@@ -667,7 +667,7 @@ namespace RetroCore.CPU.ND100
         {
 
 #if ENABLE_BREAKPOINTS
-            if (IsBreakpoint(virtualAddress, BreakpointType.VirtualMemoryRead))
+            if (IsBreakpoint(virtualAddress, BreakpointType.VirtualMemoryRead, pt))
             {
                 Logger.Dbg($"Virtual Memory READ (FETCH) breakpoint at {Numeric.Num2Str(virtualAddress)}  PC={Numeric.Num2Str(regs.PC)}");
                 EnterStopMode(RetroCore.CPU.Base.StopMode.PAUSED, "Virtual memory read (fetch) breakpoint");
@@ -695,7 +695,7 @@ namespace RetroCore.CPU.ND100
         public void WriteVirtualMemory(uint virtualAddress, ushort value, PageTable pt, WriteMode wm = WriteMode.WORD)
         {
 #if ENABLE_BREAKPOINTS
-            if (IsBreakpoint(virtualAddress, BreakpointType.VirtualMemoryWrite))
+            if (IsBreakpoint(virtualAddress, BreakpointType.VirtualMemoryWrite, pt))
             {
                 Logger.Dbg($"Virtual Memory WRITE breakpoint at {Numeric.Num2Str(virtualAddress)}  PC={Numeric.Num2Str(regs.PC)}");
                 EnterStopMode(RetroCore.CPU.Base.StopMode.PAUSED, "Virtual memory write breakpoint");
