@@ -246,6 +246,20 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         }
 
         /// <summary>
+        /// True while <see cref="Clock"/> has something to do: a transfer is going on that the chip
+        /// clocks itself.
+        /// </summary>
+        internal bool IsClocking
+        {
+            get
+            {
+                ACRFlags srMode = _regs.ACR & ACRFlags.SRC_MASK;
+                return _active && srMode != ACRFlags.SRC_DISABLED
+                    && srMode != ACRFlags.SRC_ShiftInClock && srMode != ACRFlags.SRC_ShiftOutClock;
+            }
+        }
+
+        /// <summary>
         /// Called every PHI2 cycle. Handles PHI2-clocked and T2-clocked SR modes.
         /// </summary>
         internal void Clock()
