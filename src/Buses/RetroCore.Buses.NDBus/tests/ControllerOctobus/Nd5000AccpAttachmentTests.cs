@@ -7,7 +7,7 @@
 
 using RetroCore.Buses.NDBus;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     /// <summary>
     /// Joining a REAL ACCP - an MC68000 running the dumped ND-324716 firmware - to an

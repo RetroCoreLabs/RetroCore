@@ -35,7 +35,7 @@ using RetroCore.Buses.NDBus;
 using NUnit.Framework;
 using OctobusCommandCode = RetroCore.Buses.NDBus.NDBusOctobus.OctobusCommandCode;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     [TestFixture]
     public class OctobusPhase3ThreadedTests

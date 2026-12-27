@@ -1,7 +1,7 @@
 using System;
 using RetroCore.Buses.NDBus.Telnet;
 
-namespace RetroCore.Machines.ND100.Tests.Mocks
+namespace RetroCore.Buses.NDBus.Tests.Mocks
 {
     /// <summary>
     /// Mock modem implementation for testing HDLC adapters without TCP.

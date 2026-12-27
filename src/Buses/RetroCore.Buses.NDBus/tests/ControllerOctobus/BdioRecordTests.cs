@@ -9,7 +9,7 @@ using System;
 using RetroCore.Buses.NDBus;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     /// <summary>
     /// Decode tests for <see cref="BdioRecord"/> - the byte-verified BDIO message

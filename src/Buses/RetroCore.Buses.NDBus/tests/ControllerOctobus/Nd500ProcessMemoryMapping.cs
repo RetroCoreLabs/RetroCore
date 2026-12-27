@@ -8,7 +8,7 @@
 using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
 using RetroCore.CPU.ND500;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     /// <summary>
     /// Gives a started ND-500 process a REAL data mapping for its own low memory, so it can

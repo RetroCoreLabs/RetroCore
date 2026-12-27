@@ -8,10 +8,10 @@ using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using Retr
 using RetroCore.Buses.NDBus;
 using RetroCore.Buses.NDBus.HDLC;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
-using RetroCore.Machines.ND100.Tests.Mocks;
+using RetroCore.Buses.NDBus.Tests.Mocks;
 using NUnit.Framework;
 
-namespace RetroCore.Machines.ND100.Tests.Helpers
+namespace RetroCore.Buses.NDBus.Tests.Helpers
 {
     /// <summary>
     /// Helper class for ND100 HDLC tests providing common utilities and patterns

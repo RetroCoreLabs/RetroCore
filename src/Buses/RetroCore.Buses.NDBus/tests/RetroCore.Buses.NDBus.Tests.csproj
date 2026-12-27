@@ -21,4 +21,25 @@
     <!-- The card code is compiled by the one Norsk Data project while the move runs (plan 7.2). -->
     <ProjectReference Include="..\..\..\Machines\NorskData\RetroCore.Machines.ND100\src\RetroCore.Machines.ND100.csproj" />
   </ItemGroup>
+  <!--
+    NOT IN THE BUILD YET: test files the compiler does not take as copied (list made by the
+    compiler on 2026-12-27; what each one misses is in docs/ND-LEGACY-TO-NUGET-PORT-PLAN.md,
+    section 7.12). Every line here is a red entry, not a skipped test: a line goes when its
+    file is fitted, and the plan is not finished while one line is left.
+  -->
+  <ItemGroup>
+    <!-- These make the old memory class and the old bus wrapper in their set-up and read the
+         stop state from the registers (docs/ND-MOVE-QUESTIONS.md, question 19). Three of them
+         also use the ND-500 assembler, which is copied and not fitted yet. -->
+    <Compile Remove="ControllerOctobus\OctobusMailboxO1Tests.cs" />
+    <Compile Remove="ControllerOctobus\OctobusPhase3ExecBringupTests.cs" />
+    <Compile Remove="ControllerOctobus\OctobusPhase3MonBringupTests.cs" />
+    <Compile Remove="ControllerOctobus\OctobusPhase3RestartTests.cs" />
+    <Compile Remove="ControllerOctobus\OctobusPhase3ThreadedTests.cs" />
+    <Compile Remove="ControllerOctobus\OctobusPhase3TrapTests.cs" />
+    <Compile Remove="ControllerOctobus\OctobusPreemptKickTests.cs" />
+    <!-- Tests the old debugger's own address parser (old namespace Emulated.DAP), which was
+         not copied: the shared debugger here has its own. -->
+    <Compile Remove="Dap\TestDapMemoryReference.cs" />
+  </ItemGroup>
 </Project>

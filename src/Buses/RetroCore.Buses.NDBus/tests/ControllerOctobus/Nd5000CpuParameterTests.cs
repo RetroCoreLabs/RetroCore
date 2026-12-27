@@ -7,7 +7,7 @@
 
 using RetroCore.Buses.NDBus;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     /// <summary>
     /// The CPU parameter the 3RMICV reply carries in its second halfword.

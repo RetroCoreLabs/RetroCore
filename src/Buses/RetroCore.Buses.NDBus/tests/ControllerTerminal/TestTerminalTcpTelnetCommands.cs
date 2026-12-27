@@ -13,7 +13,7 @@ using System.Threading;
 using RetroCore.Buses.NDBus.Network;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerTerminal
+namespace RetroCore.Buses.NDBus.Tests.ControllerTerminal
 {
     /// <summary>
     /// Telnet commands a client sends on a terminal line are for the server. They must never reach

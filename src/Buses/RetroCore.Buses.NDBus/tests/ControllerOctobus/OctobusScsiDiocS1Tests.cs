@@ -9,7 +9,7 @@ using System.Collections.Generic;
 using RetroCore.Buses.NDBus;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     /// <summary>
     /// Phase S1 bring-up tests for the DOMINO SCSI DIOC octobus station

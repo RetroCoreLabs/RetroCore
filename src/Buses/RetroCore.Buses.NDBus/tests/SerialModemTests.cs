@@ -10,7 +10,7 @@ using System.Threading;
 using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.CPU.ND100.OldFramework.Machine;
 using RetroCore.Buses.NDBus.Serial;
 using RetroCore.Buses.NDBus;
-using RetroCore.Machines.ND100.Tests.Mocks;
+using RetroCore.Buses.NDBus.Tests.Mocks;
 
 namespace RetroCore.Buses.NDBus.Tests
 {

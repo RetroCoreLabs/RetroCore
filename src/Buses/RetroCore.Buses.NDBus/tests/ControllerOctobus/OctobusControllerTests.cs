@@ -8,7 +8,7 @@
 using RetroCore.Buses.NDBus;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     /// <summary>
     /// Unit tests for the Octobus controller (NDBusOctobus).

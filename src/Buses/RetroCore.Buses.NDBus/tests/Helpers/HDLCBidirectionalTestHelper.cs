@@ -6,9 +6,9 @@ using RetroCore.Buses.NDBus.HDLC;
 using RetroCore.Buses.NDBus;
 using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
 using RetroCore.Buses.NDBus.Network;
-using RetroCore.Machines.ND100.Tests.Mocks;
+using RetroCore.Buses.NDBus.Tests.Mocks;
 
-namespace RetroCore.Machines.ND100.Tests.Helpers
+namespace RetroCore.Buses.NDBus.Tests.Helpers
 {
     /// <summary>
     /// Comprehensive helper class for bidirectional HDLC testing

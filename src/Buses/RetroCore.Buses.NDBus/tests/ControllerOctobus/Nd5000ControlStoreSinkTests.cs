@@ -10,7 +10,7 @@ using RetroCore.CPU.Microcode.ND5000UC;
 using RetroCore.Machines.Accp;
 using RetroCore.Machines.Accp.Devices;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     /// <summary>
     /// The production join between the ACCP's control-store link and the ND-5000's real

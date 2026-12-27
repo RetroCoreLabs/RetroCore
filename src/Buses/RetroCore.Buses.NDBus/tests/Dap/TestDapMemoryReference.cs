@@ -7,7 +7,7 @@
 
 using Emulated.DAP;
 
-namespace RetroCore.Machines.ND100.Tests.Dap
+namespace RetroCore.Buses.NDBus.Tests.Dap
 {
     /// <summary>
     /// Tests for the DAP memoryReference grammar: [prefix:]address[@pil].

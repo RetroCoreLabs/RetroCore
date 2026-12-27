@@ -10,7 +10,7 @@ using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using Retr
 using RetroCore.Buses.NDBus;
 using NUnit.Framework;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     /// <summary>
     /// The X5ACT doorbell self-discovery sniff and the two configuration keys that tune it, checked

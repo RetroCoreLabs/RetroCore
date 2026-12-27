@@ -1,7 +1,7 @@
 using System;
 using System.Diagnostics;
 
-namespace RetroCore.Machines.ND100.Tests.Mocks
+namespace RetroCore.Buses.NDBus.Tests.Mocks
 {
     /// <summary>
     /// Simple memory manager for testing DMA operations

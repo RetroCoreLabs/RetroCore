@@ -1,5 +1,5 @@
 using NUnit.Framework;
-using RetroCore.Machines.ND100.Tests.Mocks;
+using RetroCore.Buses.NDBus.Tests.Mocks;
 using RetroCore.Buses.NDBus.Network;
 using System;
 using System.Threading;

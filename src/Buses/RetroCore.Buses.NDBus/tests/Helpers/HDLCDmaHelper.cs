@@ -2,11 +2,11 @@ using System;
 using RetroCore.Buses.NDBus;
 using RetroCore.Buses.NDBus.HDLC;
 using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
-using RetroCore.Machines.ND100.Tests.Mocks;
+using RetroCore.Buses.NDBus.Tests.Mocks;
 using System.Formats.Asn1;
-using Newtonsoft.Json.Serialization;
 
-namespace RetroCore.Machines.ND100.Tests.Helpers
+
+namespace RetroCore.Buses.NDBus.Tests.Helpers
 {
 
     /// <summary>

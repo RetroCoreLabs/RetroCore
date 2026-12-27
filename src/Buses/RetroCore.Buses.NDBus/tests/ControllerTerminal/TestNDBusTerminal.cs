@@ -8,7 +8,7 @@
 using RetroCore.Buses.NDBus;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerTerminal
+namespace RetroCore.Buses.NDBus.Tests.ControllerTerminal
 {
     /// <summary>
     /// Line timing and the optional send / receive FIFOs of the ND terminal (console) card.

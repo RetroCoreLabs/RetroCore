@@ -7,7 +7,7 @@
 
 using RetroCore.Buses.NDBus;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     /// <summary>
     /// Measures the start/stop microprogram test's real pass condition with a live

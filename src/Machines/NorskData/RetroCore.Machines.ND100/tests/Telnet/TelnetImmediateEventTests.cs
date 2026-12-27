@@ -16,7 +16,7 @@ using System.Threading.Tasks;
 using RetroCore.Buses.NDBus.Telnet;
 using NUnit.Framework;
 
-namespace Emulated.Tests
+namespace RetroCore.Machines.ND100.Tests
 {
     [TestFixture]
     public class TelnetImmediateEventTests

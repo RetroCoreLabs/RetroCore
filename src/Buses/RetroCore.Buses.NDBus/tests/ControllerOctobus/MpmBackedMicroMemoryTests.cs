@@ -10,7 +10,7 @@ using RetroCore.Buses.NDBus;
 using RetroCore.CPU.Microcode.ND5000UC;
 using NUnit.Framework;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     /// <summary>
     /// Unit tests for <see cref="MpmBackedMicroMemory"/> - the unified memory a microword

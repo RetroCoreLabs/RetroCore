@@ -8,7 +8,7 @@
 using RetroCore.Buses.NDBus;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerFloppyDMA
+namespace RetroCore.Buses.NDBus.Tests.ControllerFloppyDMA
 {
 	[TestFixture]
 	public class TestNDBusFloppyDMA
@@ -383,7 +383,7 @@ namespace RetroCore.Machines.ND100.Tests.ControllerFloppyDMA
 			_floppy.ControllerId = "floppy0";
 			_floppy.IsMountedCallback = (id, u) => true;
 			_floppy.DeviceInfoCallback = (id, u) =>
-				new Emulated.HW.Common.Machine.DeviceInfo { Size = 1261568, IsReadOnly = true };
+				new RetroCore.Abstractions.Storage.DeviceInfo { Size = 1261568, IsReadOnly = true };
 			bool wrote = false;
 			_floppy.BlockWriteCallback = (id, u, pos, data) => { wrote = true; };
 
@@ -436,7 +436,7 @@ namespace RetroCore.Machines.ND100.Tests.ControllerFloppyDMA
 			_floppy.ControllerId = "floppy0";
 			_floppy.IsMountedCallback = (id, u) => true;
 			_floppy.DeviceInfoCallback = (id, u) =>
-				new Emulated.HW.Common.Machine.DeviceInfo { Size = 1261568, IsReadOnly = false };
+				new RetroCore.Abstractions.Storage.DeviceInfo { Size = 1261568, IsReadOnly = false };
 			long readPosition = -1;
 			int readCount = -1;
 			_floppy.BlockReadCallback = (id, u, pos, count) =>
@@ -471,7 +471,7 @@ namespace RetroCore.Machines.ND100.Tests.ControllerFloppyDMA
 			_floppy.ControllerId = "floppy0";
 			_floppy.IsMountedCallback = (id, u) => true;
 			_floppy.DeviceInfoCallback = (id, u) =>
-				new Emulated.HW.Common.Machine.DeviceInfo { Size = 1261568, IsReadOnly = false };
+				new RetroCore.Abstractions.Storage.DeviceInfo { Size = 1261568, IsReadOnly = false };
 
 			uint cb = 0x100;
 			mem[cb + 0] = 0x0038; // IdentifyFloppy = 0x38, unit 0

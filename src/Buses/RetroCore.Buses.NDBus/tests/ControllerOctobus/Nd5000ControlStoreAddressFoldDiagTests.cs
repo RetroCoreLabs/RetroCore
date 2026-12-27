@@ -7,7 +7,7 @@
 
 using RetroCore.Buses.NDBus;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     /// <summary>
     /// Diagnostic: dumps the control-store link's own operation trace for the real firmware CS

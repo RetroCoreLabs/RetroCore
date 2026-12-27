@@ -11,7 +11,7 @@ using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using Retr
 using RetroCore.Buses.NDBus;
 using NUnit.Framework;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerDiscSMD
+namespace RetroCore.Buses.NDBus.Tests.ControllerDiscSMD
 {
     /// <summary>
     /// The SMD controller (ND-11.020.01) with a real backing file on unit 0, for what nd100x

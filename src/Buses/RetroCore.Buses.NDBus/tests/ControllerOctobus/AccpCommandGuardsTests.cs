@@ -1,7 +1,7 @@
 using RetroCore.Buses.NDBus;
 using NUnit.Framework;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     /// <summary>
     /// Pins <see cref="AccpCommandGuards"/> to what the REAL ACCP firmware was measured to answer.

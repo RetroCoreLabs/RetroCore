@@ -24,7 +24,7 @@ using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using Retr
 using RetroCore.Buses.NDBus;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerFloppyDMA
+namespace RetroCore.Buses.NDBus.Tests.ControllerFloppyDMA
 {
 	[TestFixture]
 	public class TestNDBusFloppyDMATestMode

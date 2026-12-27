@@ -8,7 +8,7 @@
 using RetroCore.Buses.NDBus;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerDiscHawk
+namespace RetroCore.Buses.NDBus.Tests.ControllerDiscHawk
 {
 	[TestFixture]
 	public class TestNDBusDiscControllerHawk

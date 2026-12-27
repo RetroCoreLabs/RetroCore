@@ -8,7 +8,7 @@
 using System.Collections.Generic;
 using RetroCore.Buses.NDBus;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     /// <summary>
     /// Sends a real ACCP command library message over the octobus to the REAL card, and

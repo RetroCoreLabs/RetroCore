@@ -33,7 +33,7 @@ using RetroCore.CPU.ND500.Servicer;
 using RetroCore.Buses.NDBus;
 using NUnit.Framework;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     [TestFixture]
     public class OctobusPreemptKickTests

@@ -8,7 +8,7 @@
 using RetroCore.Buses.NDBus;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerFloppyPIO
+namespace RetroCore.Buses.NDBus.Tests.ControllerFloppyPIO
 {
 	[TestFixture]
 	public class TestNDBusFloppyPIO

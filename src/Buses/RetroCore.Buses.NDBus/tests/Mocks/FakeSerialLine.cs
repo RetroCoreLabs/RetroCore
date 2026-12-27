@@ -10,7 +10,7 @@ using System.IO;
 using System.Threading;
 using RetroCore.Buses.NDBus.Serial;
 
-namespace RetroCore.Machines.ND100.Tests.Mocks
+namespace RetroCore.Buses.NDBus.Tests.Mocks
 {
     /// <summary>
     /// A serial port that exists only in memory, for testing <see cref="SerialModem"/> without a

@@ -4,7 +4,7 @@ using RetroCore.CPU.ND500;
 using RetroCore.Buses.NDBus;
 using NUnit.Framework;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     /// <summary>
     /// Replays real SINTRAN message sequences against the EMULATED ACCP and requires every reply

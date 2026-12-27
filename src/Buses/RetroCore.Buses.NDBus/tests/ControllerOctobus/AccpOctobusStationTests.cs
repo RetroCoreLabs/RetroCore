@@ -7,7 +7,7 @@
 
 using RetroCore.Buses.NDBus;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     /// <summary>
     /// The real ACCP on the octobus fabric, answering with its own firmware.

@@ -14,9 +14,9 @@ using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using Retr
 using RetroCore.Buses.NDBus;
 using RetroCore.Buses.NDBus.HDLC;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
-using RetroCore.Machines.ND100.Tests.Mocks;
+using RetroCore.Buses.NDBus.Tests.Mocks;
 
-namespace RetroCore.Machines.ND100.Tests.Helpers
+namespace RetroCore.Buses.NDBus.Tests.Helpers
 {
     /// <summary>
     /// Encapsulates all state and components for a single HDLC test machine.

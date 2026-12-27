@@ -13,7 +13,7 @@ using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 using OctobusCommandCode = RetroCore.Buses.NDBus.NDBusOctobus.OctobusCommandCode;
 using OctobusKickNumber = RetroCore.Buses.NDBus.NDBusOctobus.OctobusKickNumber;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     /// <summary>
     /// Comprehensive tests for the octobus fabric, the ND-5000 access-module

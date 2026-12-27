@@ -8,7 +8,7 @@
 using RetroCore.Buses.NDBus;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerTerminal
+namespace RetroCore.Buses.NDBus.Tests.ControllerTerminal
 {
     /// <summary>
     /// Character length (input control bits 11-12) on the ND terminal card: how many data bits go out

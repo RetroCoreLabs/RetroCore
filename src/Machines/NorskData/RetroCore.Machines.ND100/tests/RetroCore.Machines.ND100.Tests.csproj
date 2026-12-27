@@ -48,7 +48,6 @@
     <Compile Remove="ND100\ND100_SystemBusTests.cs" />
     <Compile Remove="ND100\ND110_MMS2_TestLDA.cs" />
     <Compile Remove="ND100\ND110_VersnIdentityTests.cs" />
-    <Compile Remove="ND100\NDBusSyncModemTests.cs" />
     <Compile Remove="ND100\Nd100ConsoleParityTests.cs" />
     <Compile Remove="ND100\Nd100EthernetIIOracleDramDumpTests.cs" />
     <Compile Remove="ND100\Nd100FlomonAutostartTests.cs" />

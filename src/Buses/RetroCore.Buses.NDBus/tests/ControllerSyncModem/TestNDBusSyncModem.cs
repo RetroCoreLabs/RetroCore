@@ -10,7 +10,7 @@ using RetroCore.Buses.NDBus;
 using RetroCore.Chips.Smc.COM.COM2601;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerSyncModem
+namespace RetroCore.Buses.NDBus.Tests.ControllerSyncModem
 {
     /// <summary>
     /// The synchronous modem buffer card (1050) and its COM2601 USRT. Expected values come from

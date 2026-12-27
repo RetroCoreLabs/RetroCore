@@ -12,7 +12,7 @@ using RetroCore.Buses.NDBus;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 using NUnit.Framework;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerDiscWinchester
+namespace RetroCore.Buses.NDBus.Tests.ControllerDiscWinchester
 {
     /// <summary>
     /// The Winchester controller (ND-11.015.01, cards 3041/3038) with both disk units, driven

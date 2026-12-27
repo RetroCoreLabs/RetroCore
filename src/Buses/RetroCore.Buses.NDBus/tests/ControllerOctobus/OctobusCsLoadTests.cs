@@ -11,7 +11,7 @@ using RetroCore.CPU.ND500;
 using RetroCore.Buses.NDBus;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     /// <summary>
     /// REGRESSION tests for the ND-5000 ACCP control-store load (CS-load) over the

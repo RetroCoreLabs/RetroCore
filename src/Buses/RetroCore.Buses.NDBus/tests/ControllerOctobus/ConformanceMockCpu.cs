@@ -2,7 +2,7 @@ using RetroCore.CPU.Base; using RetroCore.CPU.Base.Registers; using RetroCore.Ab
 using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
 using RetroCore.CPU.ND500;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     /// <summary>
     /// Do-nothing <see cref="IND500Cpu"/> whose only job is to let an

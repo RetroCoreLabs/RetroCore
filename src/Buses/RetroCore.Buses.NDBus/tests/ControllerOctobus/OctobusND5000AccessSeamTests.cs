@@ -8,7 +8,7 @@
 using RetroCore.Buses.NDBus;
 using AccessModule = RetroCore.CPU.Microcode.ND5000UC.AccessModule;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     /// <summary>
     /// The ACCP station &lt;-&gt; ND-5000 access-module seam: proves that a word the

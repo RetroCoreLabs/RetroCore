@@ -9,7 +9,7 @@ using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using Retr
 using RetroCore.Buses.NDBus;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
-namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
+namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 {
     /// <summary>
     /// Tests for the phase-S2 <see cref="NucleusClient"/> scaffold: the typed

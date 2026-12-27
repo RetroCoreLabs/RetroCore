@@ -1,7 +1,7 @@
 using System;
 using System.Buffers;
 
-namespace RetroCore.Machines.ND100.Tests.Mocks
+namespace RetroCore.Buses.NDBus.Tests.Mocks
 {
     /// <summary>
     /// High-performance memory channel connecting two HDLC adapters for testing.
