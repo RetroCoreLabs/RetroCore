@@ -111,13 +111,29 @@ namespace RetroCore.SystemBus
             return new MemoryBuilder(_machineBuilder);
         }
 
-        /// <summary>Pre-load ROM contents as a toggleable overlay (ROM-switching scenarios like CP/M's ROM-at-0x0000 disabled by an I/O port write). The overlay is installed on <see cref="SystemBus"/> at <see cref="MachineBuilder.Build"/> time via <see cref="SystemBus.InstallOverlay(uint, uint, byte[], bool, string, bool)"/>.</summary>
-        public MemoryBuilder LoadArrayAsOverlay(byte[] data, bool enabledAtBoot = true)
+        /// <summary>
+        /// Pre-load ROM contents as an overlay that can be switched off, as for the ROM at 0 of a CP/M
+        /// machine that an I/O port write takes away. <see cref="MachineBuilder.Build"/> installs it on the bus.
+        /// </summary>
+        /// <param name="data">
+        /// The ROM.
+        /// </param>
+        /// <param name="enabledAtBoot">
+        /// Whether the overlay starts enabled.
+        /// </param>
+        /// <param name="dropsWrites">
+        /// False when a write into the range reaches the memory underneath, which is usual; true when the
+        /// board does not select that memory while the ROM is there, so the write is lost.
+        /// </param>
+        /// <returns>
+        /// The memory words of the builder.
+        /// </returns>
+        public MemoryBuilder LoadArrayAsOverlay(byte[] data, bool enabledAtBoot = true, bool dropsWrites = false)
         {
             // Overlays aren't in the fast-memory-range list — they need to go
             // through SystemBus.InstallOverlay which happens post-Build. Track
             // on the machine builder and install after the bus is created.
-            _machineBuilder.TrackOverlay(_startAddress, _endAddress, data, readOnly: true, _name, enabledAtBoot);
+            _machineBuilder.TrackOverlay(_startAddress, _endAddress, data, readOnly: true, _name, enabledAtBoot, dropsWrites);
             return new MemoryBuilder(_machineBuilder);
         }
     }

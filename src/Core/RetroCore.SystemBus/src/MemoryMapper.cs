@@ -142,6 +142,20 @@ namespace RetroCore.SystemBus
         }
 
         /// <summary>
+        /// The device that claims both bytes of a word, or null when no single device does.
+        /// </summary>
+        /// <remarks>
+        /// On the same terms as <see cref="TryRead16"/>.
+        /// </remarks>
+        /// <param name="address">
+        /// The address of the first byte.
+        /// </param>
+        /// <returns>
+        /// The device, or null.
+        /// </returns>
+        public IMemoryDevice? DeviceForWord(uint address) => OneDeviceFor(address, 2);
+
+        /// <summary>
         /// Attempt a 2-byte read as one call to the device that claims both bytes.
         /// </summary>
         /// <remarks>
