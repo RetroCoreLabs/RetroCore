@@ -6,6 +6,7 @@
 //
 
 using System;
+using RetroCore.Chips.Sun;
 using RetroCore.CPU.SPARC;
 
 namespace RetroCore.Machines.Sun4c
@@ -141,6 +142,17 @@ namespace RetroCore.Machines.Sun4c
         public SparcTimingModel CpuTiming { get; init; }
 
         /// <summary>
+        /// The floating-point unit on the board.
+        /// </summary>
+        /// <remarks>
+        /// The Cypress CY7C602 on the SPARCstation 2 and the IPX. ASSUMPTION: no document found
+        /// names the chip. Both PROMs know an FPU with FSR version 3 that never raises underflow
+        /// (0xFFE85A10 in ss2-29.rom and ipx-29.rom), which is what Cypress says of the CY7C602,
+        /// the FPU that belongs to the CY7C601.
+        /// </remarks>
+        public SparcFpuModel Fpu { get; init; }
+
+        /// <summary>
         /// Clock of the S4 chip set's bus cycles (the SBus clock) in hertz; 0 where no document
         /// gives it.
         /// </summary>
@@ -233,8 +245,32 @@ namespace RetroCore.Machines.Sun4c
         /// <summary>Number of PMEGs in the Sun-4c MMU: 128 on SS1 / SS1+ / IPC / SLC, 256 on ELC / IPX / SS2 (sun4c-hardware-spec.md, per-model table).</summary>
         public int PmegCount { get; init; }
 
-        /// <summary>Number of MMU contexts: 8 on SS1 / SS1+ / IPC / SLC / ELC, 16 on IPX / SS2 (sun4c-hardware-spec.md, per-model table; the ELC value is not in the Sun documents).</summary>
+        /// <summary>
+        /// Number of MMU contexts: 16 on the SS2, 8 on every other model.
+        /// </summary>
+        /// <remarks>
+        /// SS1: S4 Chip Set, Programmer's Model (PDF page 29). SS2 and IPX: their OpenBoot 2.9
+        /// PROMs, which are the same program apart from this number. Each loop over the contexts
+        /// ends at 16 in ss2-29.rom and at 8 in ipx-29.rom (the context register test at
+        /// 0xFFE838DC, for one), and the property mmu-nctx is 0x10 and 0x08. The value of the other
+        /// models is not in a Sun document (sun4c-hardware-spec.md, per-model table).
+        /// </remarks>
         public int ContextCount { get; init; }
+
+        /// <summary>
+        /// Number of contexts the cache tag can tell apart: 8 (three context bits) or 16 (four).
+        /// </summary>
+        /// <remarks>
+        /// SS1: "Note that only CID2:0 are present" (Programmer's Model 7.3). SS2 and IPX: the tag
+        /// test of both PROMs (0xFFE83B50) wants 0x03F8FFFC back, four context bits, although the
+        /// IPX has only 8 contexts.
+        /// </remarks>
+        public int CacheTagContexts { get; init; } = 8;
+
+        /// <summary>
+        /// What a store does to a cache line on this board.
+        /// </summary>
+        public Sun4cCacheRules CacheRules { get; init; } = Sun4cCacheRules.SparcStation1;
 
         /// <summary>
         /// Bytes in one line of the 64 KB cache: 16 or 32, or 0 where it is not known.
@@ -268,8 +304,10 @@ namespace RetroCore.Machines.Sun4c
         /// </summary>
         /// <remarks>
         /// Confirmed for the SPARCstation 1 by its Programmer's Model (section 4.2.2.1.3), and for
-        /// the SS1+ by its PROM, which boots from it ("le(0,0,0)vmunix"). Not yet checked for the
-        /// other variants, so they leave it out and an access to that address times out.
+        /// the SS1+ by its PROM, which boots from it ("le(0,0,0)vmunix"). The SPARCstation 2 and
+        /// IPX PROMs find it in slot 0 ("Probing /sbus@1,f8000000 at 0,0 dma esp sd st le") and
+        /// boot from "/sbus/le@0,c00000". Not yet checked for the other variants, so they leave it
+        /// out and an access to that address times out.
         /// </remarks>
         public bool HasLance { get; init; }
 
@@ -423,11 +461,15 @@ namespace RetroCore.Machines.Sun4c
                     RamSizeBytes = 32 * 1024 * 1024,
                     DefaultDisplay = Sun4cDisplayType.CgThree,
                     IdpromMachineType = 0x55,   // the Sun idprom header; not checked against the SS2 PROM
+                    Fpu = SparcFpuModel.Cy7C602,
                     IsSparcV8 = true,
                     PmegCount = 256,
                     ContextCount = 16,
+                    CacheTagContexts = 16,
+                    CacheRules = Sun4cCacheRules.SparcStation2,
                     CacheLineBytes = 32,          // vac-linesize 0x20 in ss2-29.rom
                     HasScsi = true,
+                    HasLance = true,
                     PromSize = 256 * 1024,
                     // Real SS2 silicon shipped ss2-29.rom (256 KB OBP 2.9). The SS1+ PROM
                     // is not a fallback: its IDPROM check requires machine type 0x53, and
@@ -469,11 +511,15 @@ namespace RetroCore.Machines.Sun4c
                     DefaultDisplay = Sun4cDisplayType.CgSix,
                     DisplayOnBoard = true,
                     IdpromMachineType = 0x57,   // not verified
+                    Fpu = SparcFpuModel.Cy7C602,
                     IsSparcV8 = true,
                     PmegCount = 256,
-                    ContextCount = 16,
+                    ContextCount = 8,
+                    CacheTagContexts = 16,
+                    CacheRules = Sun4cCacheRules.SparcStation2,
                     CacheLineBytes = 32,          // vac-linesize 0x20 in ipx-29.rom
                     HasScsi = true,
+                    HasLance = true,
                     PromSize = 256 * 1024,
                     // OBP 2.9 from the oldsilicon.com Sun ROM archive (README, PROM images).
                     PromFileNames = new[] { "ipx-29.rom" },

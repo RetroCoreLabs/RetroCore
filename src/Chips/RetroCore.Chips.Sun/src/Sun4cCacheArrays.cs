@@ -39,6 +39,10 @@ namespace RetroCore.Chips.Sun
     /// context equal to the context register, and either a read or a write to a line with W set
     /// that is not a store double, with the SBus idle. On a read hit the data comes from the data
     /// RAM and the MMU takes no part.
+    /// <para>
+    /// That document is the SPARCstation 1's. The SPARCstation 2 and IPX treat stores otherwise;
+    /// <see cref="Sun4cCacheRules"/> has both sets of rules and where they come from.
+    /// </para>
     /// <para><b>Fills</b></para>
     /// S4-Cache, "Cache Fills": a read in device space fills its line when the page is cacheable
     /// (no Don't Cache bit), the cache is enabled, and the MMU finds no protection error. A fill
@@ -56,8 +60,10 @@ namespace RetroCore.Chips.Sun
     ///    ("1 = Cache enabled", Programmer's Model, system enable register) and from the SS1+ and
     ///    SS2 PROMs, which fill the tags with test patterns while the bit is clear and run on.
     ///  - The SBus is taken as idle on every write, since a buffered write here completes at once.
-    ///  - An invalidated line (a write miss, or a flush that matched) has V clear; what the other
-    ///    tag bits then hold is not stated, so a control-space read of that tag throws.
+    ///  - An invalidated line (a write miss, or a flush that matched) has V clear and keeps its
+    ///    other tag bits. That V reads back 0 is certain: the SS2 PROM's "Cache TAG Comparator
+    ///    Write Hit Test" reads the tag after a write miss (ss2-29.rom 0xFFE8E1A4) and tests that
+    ///    bit alone. What the other bits hold is stated nowhere.
     /// <para><b>Fails loudly</b></para>
     ///  - A line not written since reset is unknown: a lookup or a control-space read of it throws.
     ///    Programming Note 1 says software must clear the valid bits before turning the cache on.
@@ -74,10 +80,9 @@ namespace RetroCore.Chips.Sun
     /// </remarks>
     public sealed class Sun4cCacheArrays
     {
-        // Line state: nothing known since reset, V known clear (other tag bits unknown), tag known.
+        // Line state: nothing known since reset, or the tag known.
         private const byte LineUnknown = 0;
-        private const byte LineInvalid = 1;
-        private const byte LineKnown = 2;
+        private const byte LineKnown = 1;
 
         private readonly uint[] _tags;
         private readonly byte[] _lineState;
@@ -96,9 +101,13 @@ namespace RetroCore.Chips.Sun
         private readonly int _lineBytes;
         private bool _cacheOn;
 
+        // What one hardware flush covers.
+        private const int PageBytes = 4096;
+
         // The bits a tag holds and the context field mask, from the board's context count.
         private readonly uint _tagBits;
         private readonly uint _contextMask;
+        private readonly Sun4cCacheRules _rules;
 
         /// <summary>
         /// Number of 32-bit words in the 64 KB data RAM.
@@ -136,15 +145,19 @@ namespace RetroCore.Chips.Sun
         /// <paramref name="lineBytes"/>-byte lines.
         /// </summary>
         /// <param name="contexts">
-        /// 8 (the SPARCstation 1 family: CID2:0) or 16 (CID3:0).
+        /// How many contexts the tag can tell apart: 8 (the SPARCstation 1 family: CID2:0) or 16
+        /// (CID3:0). The IPX has 8 contexts and a tag for 16.
         /// </param>
         /// <param name="lineBytes">
         /// 16 (SPARCstation 1) or 32 (SPARCstation 2 and IPX).
         /// </param>
+        /// <param name="rules">
+        /// What a store does to a line on this board.
+        /// </param>
         /// <exception cref="ArgumentOutOfRangeException">
         /// Any other context count or line size; no Sun-4c has one.
         /// </exception>
-        public Sun4cCacheArrays(int contexts = 8, int lineBytes = 16)
+        public Sun4cCacheArrays(int contexts = 8, int lineBytes = 16, Sun4cCacheRules rules = Sun4cCacheRules.SparcStation1)
         {
             if (contexts != 8 && contexts != 16)
             {
@@ -155,6 +168,7 @@ namespace RetroCore.Chips.Sun
                 throw new ArgumentOutOfRangeException(nameof(lineBytes), lineBytes, "a Sun-4c cache line is 16 or 32 bytes");
             }
             _contextMask = (uint)contexts - 1;
+            _rules = rules;
             _tagBits = (TagMask & ~(7u << 22)) | (_contextMask << 22);
             _lineBytes = lineBytes;
             _lineShift = lineBytes == 16 ? 4 : 5;
@@ -271,12 +285,15 @@ namespace RetroCore.Chips.Sun
         /// The data, right-aligned.
         /// </param>
         /// <param name="storeDouble">
-        /// The store is half of a store double, which never hits.
+        /// The store is half of a store double.
+        /// </param>
+        /// <param name="cacheable">
+        /// The page may be cached (its Don't Cache bit is clear).
         /// </param>
         /// <returns>
         /// <c>true</c> on a hit. Either way the write must also go to memory.
         /// </returns>
-        public bool WriteThrough(uint virtualAddress, bool supervisor, int context, int sizeBytes, uint value, bool storeDouble)
+        public bool WriteThrough(uint virtualAddress, bool supervisor, int context, int sizeBytes, uint value, bool storeDouble, bool cacheable)
         {
             int line = (int)((virtualAddress >> _lineShift) & _lineMask);
             byte state = _lineState[line];
@@ -285,12 +302,12 @@ namespace RetroCore.Chips.Sun
                 // Hit or miss cannot be told; either way memory takes the write. The line stays unknown.
                 return false;
             }
-            if (!storeDouble && Hits(line, virtualAddress, supervisor, context) && (_tags[line] & TagWritable) != 0)
+            if ((!storeDouble || _rules == Sun4cCacheRules.SparcStation2) && Hits(line, virtualAddress, supervisor, context) && (_tags[line] & TagWritable) != 0)
             {
                 WriteLanes(virtualAddress, sizeBytes, value);
                 return true;
             }
-            Invalidate(line);
+            if (cacheable || _rules == Sun4cCacheRules.SparcStation1) Invalidate(line);
             return false;
         }
 
@@ -403,7 +420,7 @@ namespace RetroCore.Chips.Sun
             if (_lineState[line] != LineKnown)
             {
                 throw new InvalidOperationException(
-                    $"Sun-4c cache tag 0x{address:X8} read while its value is not known: not written since reset, or invalidated by a write miss or a flush, which leaves only V known");
+                    $"Sun-4c cache tag 0x{address:X8} read while its value is not known: not written since reset");
             }
             return _tags[line];
         }
@@ -488,7 +505,7 @@ namespace RetroCore.Chips.Sun
         ///  - segment: CT_A(29:18) == A29:18, and CT_S or (not CT_S and CT_C == CID).
         /// Only CID2:0 exist on the SPARCstation 1 (Programmer's Model 7.3). What the flush writes
         /// into a matching tag is shown only as a write strobe in the timing diagram; the flush
-        /// exists to remove the line, so V becomes clear and the other bits unknown. A line whose
+        /// exists to remove the line, so V becomes clear (see the class remarks). A line whose
         /// tag is unknown stays unknown. The documents do not tie the flush to the cache-enable
         /// bit, so it is applied whether or not the cache is on.
         /// </remarks>
@@ -510,7 +527,49 @@ namespace RetroCore.Chips.Sun
         public void Flush(Sun4cCacheFlushKind kind, uint address, int sizeBytes, int context)
         {
             CheckWord("flush", address, sizeBytes);
-            int line = (int)((address >> _lineShift) & _lineMask);
+            FlushLine(kind, (int)((address >> _lineShift) & _lineMask), address, context);
+        }
+
+        /// <summary>
+        /// A store to a hardware flush ASI of the SPARCstation 2 and IPX (0x05 segment, 0x06 page,
+        /// 0x07 context, 0x0F any): one store does the 4 KB of lines that A15:12 pick.
+        /// </summary>
+        /// <remarks>
+        /// From the tag flush tests of the OpenBoot 2.9 PROMs (ss2-29.rom 0xFFE84560 to
+        /// 0xFFE84EAC): after one store to 0xE000 the lines at 0xE000 and up to 0xEF80 are gone
+        /// when their tag matches, by the same rule as the one-line flush of that name, and the
+        /// line at 0xF000 is still valid. ASI 0x0F takes lines of all contexts. That it takes
+        /// supervisor lines too follows from the name of its test, "Unconditional Block Flush
+        /// Test"; the test itself has none.
+        /// </remarks>
+        /// <param name="kind">
+        /// Which lines go.
+        /// </param>
+        /// <param name="address">
+        /// The store address.
+        /// </param>
+        /// <param name="sizeBytes">
+        /// Access size; must be 4 (the PROM stores words).
+        /// </param>
+        /// <param name="context">
+        /// The context register.
+        /// </param>
+        /// <exception cref="InvalidOperationException">
+        /// Any other size.
+        /// </exception>
+        public void FlushPageOfLines(Sun4cCacheFlushKind kind, uint address, int sizeBytes, int context)
+        {
+            CheckWord("flush", address, sizeBytes);
+            int lines = PageBytes >> _lineShift;
+            int first = (int)((address >> _lineShift) & _lineMask) & ~(lines - 1);
+            for (int i = 0; i < lines; i++)
+            {
+                FlushLine(kind, first + i, address, context);
+            }
+        }
+
+        private void FlushLine(Sun4cCacheFlushKind kind, int line, uint address, int context)
+        {
             if (_lineState[line] != LineKnown) return;
 
             uint tag = _tags[line];
@@ -524,6 +583,9 @@ namespace RetroCore.Chips.Sun
                     break;
                 case Sun4cCacheFlushKind.Page:
                     match = ((tag >> 2) & 0x3FFFu) == ((address >> 16) & 0x3FFFu) && (supervisor || contextMatch);
+                    break;
+                case Sun4cCacheFlushKind.Any:
+                    match = true;
                     break;
                 default:
                     match = ((tag >> 4) & 0xFFFu) == ((address >> 18) & 0xFFFu) && (supervisor || contextMatch);
@@ -565,7 +627,6 @@ namespace RetroCore.Chips.Sun
             byte state = _lineState[line];
             if (state != LineKnown)
             {
-                if (state == LineInvalid) return false;
                 ThrowUnknownLine(line, virtualAddress);
             }
             uint tag = _tags[line];
@@ -577,10 +638,11 @@ namespace RetroCore.Chips.Sun
             return ((tag >> 22) & _contextMask) == ((uint)context & _contextMask);
         }
 
+        // Clears V. The line's tag must be known: both callers have just compared it.
         private void Invalidate(int line)
         {
             Release(line);
-            _lineState[line] = LineInvalid;
+            _tags[line] &= ~TagValid;
         }
 
         // Drops what the line held from the bookkeeping, before its state changes.
@@ -707,5 +769,10 @@ namespace RetroCore.Chips.Sun
         /// ASI 0x0E, Flush Cache (Context).
         /// </summary>
         Context,
+
+        /// <summary>
+        /// ASI 0x0F of the SPARCstation 2 and IPX: every line, whatever its tag.
+        /// </summary>
+        Any,
     }
 }

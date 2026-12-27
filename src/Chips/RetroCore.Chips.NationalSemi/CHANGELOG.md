@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- MM58167B: counts on from the time the guest writes, and shows thousandths when it is read often. It
+  runs from its 32.768 kHz crystal and needs no scheduler call while nobody reads it.
 - DP8390 Network Interface Controller, from National's DP8390D data sheet (July 1995): the
   three register pages, the receive buffer ring (PSTART, PSTOP, BNRY, CURR) with its 4-byte
   header, remote DMA read, write and send packet, transmit at the 10 Mbit/s wire rate, the

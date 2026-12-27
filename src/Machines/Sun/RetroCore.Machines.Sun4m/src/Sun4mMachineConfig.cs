@@ -77,16 +77,21 @@ namespace RetroCore.Machines.Sun4m
     }
 
     /// <summary>
-    /// Display options surfaced by the Sun-4m machine. TCX is the canonical
-    /// sun4m framebuffer; until <c>SunTcx</c> lands in <c>Chips.Sun</c> the
-    /// machine falls back to <c>cgthree</c> so construction stays clean.
+    /// The frame buffer a Sun-4m model has on its board, as its own boot PROM names it. The TCX and
+    /// the cgfourteen are not built; <see cref="Sun4mMachine"/> has a <c>cgthree</c> in their place.
     /// </summary>
     public enum Sun4mDisplayType
     {
-        /// <summary>TCX — sun4m default. 8-bit or 24-bit color. Not yet in Chips.Sun.</summary>
+        /// <summary>TCX: 8-bit or 24-bit colour. The SPARCstation 4's PROM names it. Not built.</summary>
         Tcx,
 
-        /// <summary>cgthree — 8-bit color, Bt458 RAMDAC. Used as TCX placeholder.</summary>
+        /// <summary>
+        /// cgfourteen: the frame buffer the SPARCstation 10 and 20 PROMs name (Sun OBP 2.25,
+        /// "cgfourteen" at offset 190098 of the SS10's and 190090 of the SS20's). Not built.
+        /// </summary>
+        CgFourteen,
+
+        /// <summary>cgthree: 8-bit colour, Bt458 RAMDAC. Stands in for the TCX and the cgfourteen.</summary>
         CgThree,
 
         /// <summary>cgsix — 8-bit accelerated color (GX), Bt458. Default for LX / Classic.</summary>
@@ -122,7 +127,7 @@ namespace RetroCore.Machines.Sun4m
         /// <summary>Default framebuffer pixel height.</summary>
         public int ScreenHeight { get; init; } = 900;
 
-        /// <summary>Default framebuffer type. <c>Sun4mDisplayType.Tcx</c> currently falls back to cgthree.</summary>
+        /// <summary>The frame buffer on the model's board. Nothing reads it yet.</summary>
         public Sun4mDisplayType DefaultDisplay { get; init; } = Sun4mDisplayType.Tcx;
 
         /// <summary>IDPROM machine-type byte (stored at IDPROM[1]; PROM reads it during POST).</summary>
@@ -235,7 +240,7 @@ namespace RetroCore.Machines.Sun4m
                     DisplayName = "Sun SPARCstation 10",
                     CpuClockHz = 40_000_000,
                     RamSizeBytes = 64u * 1024u * 1024u,
-                    DefaultDisplay = Sun4mDisplayType.Tcx,
+                    DefaultDisplay = Sun4mDisplayType.CgFourteen,
                     IdpromMachineType = 0x72,
                     MaxCpus = 4,
                     // ss10_v2.25_rom is the name the real Sun OBP 2.25 dump carries (512 KB,
@@ -252,7 +257,7 @@ namespace RetroCore.Machines.Sun4m
                     DisplayName = "Sun SPARCstation 20",
                     CpuClockHz = 50_000_000,
                     RamSizeBytes = 64u * 1024u * 1024u,
-                    DefaultDisplay = Sun4mDisplayType.Tcx,
+                    DefaultDisplay = Sun4mDisplayType.CgFourteen,
                     // 0x72, the same byte as the SS10: the IDPROM of a real SS20 (kernel.org
                     // prtconfs tree, file ss20, idprom 01720800.20213d63...) has format 01 and
                     // machine type 72. 0x71 (the old value) is not an SS20.

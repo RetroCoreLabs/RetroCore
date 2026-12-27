@@ -5,8 +5,10 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using System.Collections.Generic;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.SystemBus;
 using NUnit.Framework;
 
@@ -884,6 +886,96 @@ namespace RetroCore.Chips.Amd.Tests
             Assert.That(ReadRegister(stc, 2, 4), Is.EqualTo((ushort)900), "Hold, Element cycle code");
             Assert.That(ReadRegister(stc, 3, 4), Is.EqualTo((ushort)900), "Hold, Hold cycle code");
             Assert.That(ReadRegister(stc, 1, 4), Is.EqualTo((ushort)1000), "the Load register is untouched");
+        }
+
+        /// <summary>
+        /// A chip that sleeps between its counts to zero gives the same OUT pins at the same
+        /// clocks, the same counts and the same FOUT periods as one clocked every F1 period.
+        /// </summary>
+        [Test]
+        public void Sleeping_GivesTheSameAsEveryClock([Range(1, 40)] int seed)
+        {
+            const int Clocks = 300_000;
+            Random random = new Random(seed);
+            Am9513STC every = new Am9513STC();
+            Am9513STC sleeping = new Am9513STC();
+            List<string> everyPins = new List<string>();
+            List<string> sleepingPins = new List<string>();
+            long now = 0;
+            every.OnInterruptTimer += (state, id) => everyPins.Add(now + ":" + id + state);
+            sleeping.OnInterruptTimer += (state, id) => sleepingPins.Add(now + ":" + id + state);
+            long clocked = 0;
+            sleeping.AttachWake(() => CatchUp(sleeping, now, ref clocked), 4_915_200);
+            int calls = 0;
+
+            // Master mode: both scaler divisions, any FOUT source and divider, at times a comparator.
+            ushort master = (ushort)((random.Next(2) << 15) | (1 << 13) | (random.Next(16) << 8) | (random.Next(16) << 4)
+                | (random.Next(4) == 0 ? random.Next(4) << 2 : 0));
+            WriteBoth(every, sleeping, 2, 7, master);
+            for (int id = 1; id <= 5; id++)
+            {
+                // Count source: TC of the counter below, or F1 to F5; up or down, now and then BCD.
+                int source = random.Next(6) == 0 ? 0 : 0xB + random.Next(5);
+                bool bcd = random.Next(4) == 0;
+                WriteBoth(every, sleeping, 0, id, (ushort)((source << 8) | (bcd ? 0x10 : 0) | (random.Next(2) << 3) | 0x22));
+                WriteBoth(every, sleeping, 1, id, (ushort)(bcd ? random.Next(10) : random.Next(3) == 0 ? random.Next(20) : random.Next(0x1_0000)));
+            }
+
+            for (now = 1; now <= Clocks; now++)
+            {
+                if (random.Next(5_000) == 0)
+                {
+                    // The guest looks or gives a command between two clocks.
+                    ushort command = random.Next(4) switch
+                    {
+                        0 => CmdSave(0x1F),
+                        1 => CmdLoadAndArm((byte)random.Next(1, 32)),
+                        2 => CmdClearOutput((byte)random.Next(1, 6)),
+                        _ => CmdDisarm((byte)random.Next(1, 32)),
+                    };
+                    now--;
+                    WriteCommand(every, command);
+                    WriteCommand(sleeping, command);
+                    Assert.That(sleeping.FoutPulses, Is.EqualTo(every.FoutPulses), "clock " + now);
+                    now++;
+                }
+                every.Tick();
+                if (now - clocked > sleeping.ClocksUntilWork())
+                {
+                    sleeping.Clock(new SchedulerTick(0, 0, now - clocked));
+                    clocked = now;
+                    calls++;
+                }
+            }
+            now = Clocks;
+            for (byte id = 1; id <= 5; id++) Assert.That(SaveAndRead(sleeping, id), Is.EqualTo(SaveAndRead(every, id)), "counter " + id);
+            Assert.That(sleepingPins, Is.EqualTo(everyPins));
+            TestContext.Out.WriteLine(calls + " calls, " + everyPins.Count + " pin changes");
+        }
+
+        [Test]
+        public void ACounterOnF2_IsCalledOnlyWhenItReachesZero()
+        {
+            Am9513STC stc = new Am9513STC();
+            Assert.That(stc.ClocksUntilWork(), Is.EqualTo(IWakeableDevice.NoWorkUntilWoken), "nothing is armed");
+            WriteCommand(stc, 0x00EF);
+            WriteRegister(stc, 0, 1, 0x0C22);                  // F2, count down, as SunOS sets its clock
+            WriteRegister(stc, 1, 1, 1000);
+            WriteCommand(stc, CmdLoadAndArm(SBit(1)));
+            Assert.That(stc.ClocksUntilWork(), Is.EqualTo(16 * 1000 - 1));
+        }
+
+        private static void CatchUp(Am9513STC stc, long now, ref long clocked)
+        {
+            if (now == clocked) return;
+            stc.Clock(new SchedulerTick(0, 0, now - clocked));
+            clocked = now;
+        }
+
+        private static void WriteBoth(Am9513STC a, Am9513STC b, int element, int group, ushort value)
+        {
+            WriteRegister(a, element, group, value);
+            WriteRegister(b, element, group, value);
         }
     }
 }

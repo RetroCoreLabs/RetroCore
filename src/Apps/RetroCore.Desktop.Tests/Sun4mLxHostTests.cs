@@ -5,12 +5,16 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
 using RetroCore.Hosting.Abstractions;
 using RetroCore.Abstractions.Machines;
+using RetroCore.Abstractions.Storage;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Sun4m;
+using RetroCore.Media.Catalogue;
 using RetroCore.Desktop.Hosting;
 using NUnit.Framework;
 
@@ -85,6 +89,36 @@ namespace RetroCore.Desktop.Tests
             {
                 host.Shutdown();
             }
+        }
+
+        /// <summary>
+        /// What the disk picker offers "on this computer" for SCSI target 3 of the LX: the SunOS
+        /// disk in the machine's own folder.
+        /// </summary>
+        [Test]
+        [Explicit("Needs LX_SunOS-4-1-4_configured.img in the data folder. Run by name.")]
+        public void TheDiskPicker_OffersTheSunOsDisk()
+        {
+            Sun4mLxMachine machine = new Sun4mLxMachine();
+            IStorageMountable storage = machine;
+            IReadOnlyList<StorageSlotDescriptor> slots = storage.GetStorageSlots();
+            MediaPickRequest? request = null;
+            for (int i = 0; i < slots.Count; i++)
+            {
+                if (slots[i].SlotId == "scsi0") request = MediaPickRequest.ForSlot(storage, slots[i], 3);
+            }
+            Assert.That(request, Is.Not.Null, "the LX has a SCSI row");
+
+            MediaCatalogueService service = new MediaCatalogueService(MediaCatalogueRegistry.CreateDefault(), typeof(Sun4mLxMachine));
+            LocalMediaFile[] files = service.ListLocalFiles(request!);
+
+            bool offered = false;
+            for (int i = 0; i < files.Length; i++)
+            {
+                TestContext.Out.WriteLine(files[i].Place + ": " + files[i].Path);
+                offered |= files[i].Place == LocalMediaPlace.MediaFolder && files[i].Path.EndsWith("LX_SunOS-4-1-4_configured.img", StringComparison.Ordinal);
+            }
+            Assert.That(offered, Is.True, "the SunOS disk is not offered");
         }
     }
 }

@@ -93,7 +93,7 @@ namespace RetroCore.Chips.Sun
     /// <see cref="ReadRegister"/> / <see cref="WriteRegister"/> and
     /// <see cref="ReadDiagnostic"/> / <see cref="WriteDiagnostic"/>.
     /// </remarks>
-    public sealed class MicroSparcMmu : IAddressTranslator
+    public sealed partial class MicroSparcMmu : IAddressTranslator
     {
         private readonly TlbEntry[] _tlb = new TlbEntry[TlbEntries];
 
@@ -169,6 +169,12 @@ namespace RetroCore.Chips.Sun
         /// Reads one 32-bit word of physical memory for the table walk.
         /// </summary>
         public MicroSparcPhysicalRead? PhysicalReadUInt32;
+
+        /// <summary>
+        /// Reads one 32-bit word of physical memory for a lookup that must change nothing: no wait
+        /// clocks, no trace on the memory bus. Without it such a lookup uses <see cref="PhysicalReadUInt32"/>.
+        /// </summary>
+        public MicroSparcPhysicalRead? PhysicalPeekUInt32;
 
         /// <summary>
         /// Writes one 32-bit word of physical memory, for the R and M bit updates of the walk.
@@ -1221,7 +1227,7 @@ namespace RetroCore.Chips.Sun
             uint entryAddress = ((ContextTablePointer & CtprMask) << 4) | ((uint)context << 2);
             for (level = 0; level <= 3; level++)
             {
-                uint entry = ReadTableEntry(entryAddress, out bool fromTlb);
+                uint entry = ReadTableEntry(entryAddress, live, out bool fromTlb);
                 pteAddress = entryAddress;
                 switch (entry & EntryTypeMask)
                 {
@@ -1292,7 +1298,7 @@ namespace RetroCore.Chips.Sun
         /// <summary>
         /// Reads a table entry, from a cached PTP in the TLB when one matches its physical address.
         /// </summary>
-        private uint ReadTableEntry(uint entryAddress, out bool fromTlb)
+        private uint ReadTableEntry(uint entryAddress, bool live, out bool fromTlb)
         {
             uint key = PtpTag(entryAddress);
             for (int i = 0; i < TlbEntries; i++)
@@ -1306,7 +1312,8 @@ namespace RetroCore.Chips.Sun
                 }
             }
             fromTlb = false;
-            return PhysicalReadUInt32 == null ? 0u : PhysicalReadUInt32(entryAddress);
+            MicroSparcPhysicalRead? read = live ? PhysicalReadUInt32 : PhysicalPeekUInt32 ?? PhysicalReadUInt32;
+            return read == null ? 0u : read(entryAddress);
         }
 
         /// <summary>

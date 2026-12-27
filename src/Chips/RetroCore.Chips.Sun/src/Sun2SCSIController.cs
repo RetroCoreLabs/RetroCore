@@ -66,6 +66,20 @@ namespace RetroCore.Chips.Sun.SCSI
 
 
 
+        // The timer steps on the clock that finds it at 0 or below, timerTicks + 1 clocks from
+        // now; until then a clock only counts it down. With no timer running the controller has
+        // no work until a register access or a bus line starts one.
+        internal override long ClocksUntilStep()
+        {
+            if (!regs.timerEnabled) return long.MaxValue;
+            return regs.timerTicks <= 0 ? 1 : (long)regs.timerTicks + 1;
+        }
+
+        internal override void SkipClocks(long clocks)
+        {
+            if (regs.timerEnabled) regs.timerTicks -= (int)clocks;
+        }
+
         /// <summary>
         /// Clock the device.
         /// </summary>

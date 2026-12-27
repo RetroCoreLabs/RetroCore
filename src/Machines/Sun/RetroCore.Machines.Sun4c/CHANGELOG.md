@@ -4,7 +4,19 @@ All notable changes to `RetroCore.Machines.Sun4c`.
 
 ## [Unreleased]
 
+### Added
+- `mmu.status`, `mmu.map`, `mmu.translate` and the debugger's "MMU" group show the context, the error
+  registers and the pages the current context maps, on every model. Looking changes nothing.
+
 ### Fixed
+- **The SS2 and IPX pass the cache tests of their PROM.** Their cache chip is not the one of the SS1:
+  a store double can hit, a store to a page that is not cacheable leaves the line alone, and ASI 5, 6,
+  7 and 0xF flush 4 KB of lines at once. A tag can be read after its line was dropped.
+- **The SS2 and IPX pass the floating-point tests of their PROM**, and with them all its power-on tests.
+  Their FPU is the Cypress CY7C602 with its exceptions; before, exceptions were not modelled.
+- **The SS2 and IPX have their network chip.** Their PROMs start from it, and stopped with "Level 15
+  Interrupt" because nothing answered at its address.
+- **The IPX has 8 memory contexts**, as its PROM declares and tests, not 16.
 - **The machine ran far too much in one host frame, and too slowly.** Two causes:
   - The clocks the CPU waits on the EPROM went to the scheduler but not into the CPU's cycle count.
     An SS2 instruction from the EPROM with the cache off takes 57 clocks and was counted as 1. A

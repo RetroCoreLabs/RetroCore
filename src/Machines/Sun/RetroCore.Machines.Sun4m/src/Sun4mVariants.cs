@@ -82,7 +82,7 @@ namespace RetroCore.Machines.Sun4m
     }
 
     /// <summary>
-    /// Sun SPARCstation 10: SuperSPARC, up to four CPUs on the MBus, TCX frame buffer.
+    /// Sun SPARCstation 10: SuperSPARC, up to four CPUs on the MBus, cgfourteen frame buffer (not built).
     /// </summary>
     [Machine(
         // The Sun abort key, shown in a host's window title (text kept beside the key mapping).
@@ -114,7 +114,7 @@ namespace RetroCore.Machines.Sun4m
     }
 
     /// <summary>
-    /// Sun SPARCstation 20: SuperSPARC II, up to four CPUs on the MBus, TCX frame buffer.
+    /// Sun SPARCstation 20: SuperSPARC II, up to four CPUs on the MBus, cgfourteen frame buffer (not built).
     /// </summary>
     /// <remarks>
     /// About the real machine:

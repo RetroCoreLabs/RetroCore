@@ -97,6 +97,7 @@ internal static class ExceptionHandling
 
         // Set TBR.TT field and jump to trap handler
         cpu.TBR = (cpu.TBR & 0xFFFFF000) | ((uint)tt << 4);
+        cpu.Owner?.ReportTrap(cpu.PC, cpu.TBR, tt);
         cpu.PC = cpu.TBR;
         cpu.NPC = cpu.TBR + 4;
 

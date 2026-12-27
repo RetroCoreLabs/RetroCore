@@ -69,15 +69,26 @@ namespace RetroCore.Machines.Sun4c.Tests
         }
 
         // Spec section 3 per-model table (S4 Chip Set PDF p29 for the SS1; 256 PMEGs on the SS2 / IPX).
+        // Contexts of the SS2 and IPX: the counts their OpenBoot 2.9 PROMs step through and declare.
         [TestCase("ss1",  128, 8)]
         [TestCase("ss2",  256, 16)]
-        [TestCase("ipx",  256, 16)]
+        [TestCase("ipx",  256, 8)]
         [TestCase("slc",  128, 8)]
         public void Construction_MmuSizedPerVariant(string configId, int pmegs, int contexts)
         {
             Sun4cMachine m = new Sun4cMachine(configId);
             Assert.That(m.MmuChip.PmegCount, Is.EqualTo(pmegs));
             Assert.That(m.MmuChip.ContextCount, Is.EqualTo(contexts));
+        }
+
+        // The SS2 and IPX PROMs both want 0x03F8FFFC back from a tag written with ones, so the IPX
+        // tag has the fourth context bit although the board has 8 contexts.
+        [TestCase("ss1", 0x01F8_FFFCu)]
+        [TestCase("ss2", 0x03F8_FFFCu)]
+        [TestCase("ipx", 0x03F8_FFFCu)]
+        public void Construction_CacheTagHoldsTheBitsThePromTests(string configId, uint tagBits)
+        {
+            Assert.That(new Sun4cMachine(configId).CacheArrays.TagBits, Is.EqualTo(tagBits));
         }
 
         [Test]

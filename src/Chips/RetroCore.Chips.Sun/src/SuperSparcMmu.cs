@@ -56,7 +56,7 @@ namespace RetroCore.Chips.Sun
     /// Viking User Documentation (Sun 800-4510-02, rev 2.00), sections 4.3.4, 4.11.9, 4.11.11
     /// and 4.14.4. See the file comment for what is built and what throws.
     /// </remarks>
-    public sealed class SuperSparcMmu : IAddressTranslator
+    public sealed partial class SuperSparcMmu : IAddressTranslator
     {
         // ── MCNTL bits (page 96) ────────────────────────────────────────
         private const uint McntlEnable = 1u << 0;            // EN

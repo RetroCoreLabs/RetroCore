@@ -70,8 +70,8 @@ namespace RetroCore.Chips.NationalSemi
         /// The time the counters show before the first clock.
         /// </param>
         /// <param name="clocksPerSecond">
-        /// How many machine clocks make one second. The Sun-2 clocks the chip once per CPU
-        /// instruction, so this is the instruction rate the guest should believe in.
+        /// How many clocks make one second: <see cref="MM58167B.CrystalHz"/> for a machine that
+        /// clocks the chip at its crystal's rate.
         /// </param>
         /// <returns>
         /// The source.

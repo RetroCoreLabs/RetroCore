@@ -127,7 +127,7 @@ namespace RetroCore.Chips.Sun
     /// shows the per-translation cost matters.
     /// </para>
     /// </remarks>
-    public sealed class Srmmu : IAddressTranslator
+    public sealed partial class Srmmu : IAddressTranslator
     {
         // ── Page-walk constants (V8 Appendix H.3) ───────────────────────
         private const uint EntryTypeMask = 0x3u;
@@ -226,6 +226,12 @@ namespace RetroCore.Chips.Sun
 
         /// <summary>Physical-memory reader callback. Set by the host machine after construction.</summary>
         public Func<uint, uint>? PhysicalReadUInt32;
+
+        /// <summary>
+        /// Reads physical memory for a translation that must change nothing: the debugger's.
+        /// Without it such a walk uses <see cref="PhysicalReadUInt32"/>.
+        /// </summary>
+        public Func<uint, uint>? PhysicalPeekUInt32;
 
         /// <summary>Physical-memory writer callback for accessed/modified bit updates. Set by the host machine.</summary>
         public Action<uint, uint>? PhysicalWriteUInt32;
@@ -782,6 +788,9 @@ namespace RetroCore.Chips.Sun
             return tableBase + (index << 2);
         }
 
+        private uint PeekTableEntry(uint physicalAddress)
+            => PhysicalPeekUInt32 != null ? PhysicalPeekUInt32(physicalAddress) : PhysicalReadUInt32!(physicalAddress);
+
         private bool Walk(
             uint virtualAddr, AccessKind kind, int sideChannel, int context, bool live,
             out uint physicalAddr, out int space, out TranslationFault fault, out int acc, out uint leafPte)
@@ -823,8 +832,8 @@ namespace RetroCore.Chips.Sun
 
             for (int level = 0; level <= 3; level++)
             {
-                if (TlbEnabled) _ptPages.Add(entryPa & ~0xFFFu);     // PT-region snoop
-                uint entry = PhysicalReadUInt32(entryPa);
+                if (live && TlbEnabled) _ptPages.Add(entryPa & ~0xFFFu);     // PT-region snoop
+                uint entry = live ? PhysicalReadUInt32(entryPa) : PeekTableEntry(entryPa);
 
                 switch ((int)(entry & EntryTypeMask))
                 {

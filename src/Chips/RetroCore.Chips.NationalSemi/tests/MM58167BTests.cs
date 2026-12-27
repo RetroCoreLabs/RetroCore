@@ -384,6 +384,38 @@ namespace RetroCore.Chips.NationalSemi.Tests
         }
 
         [Test]
+        public void MachineClock_CountsOnFromTheTimeTheGuestWrites()
+        {
+            // The guest sets 28 February 23:59:59 over 31 May: the date passes through
+            // "31 February" on the way, which does not exist.
+            MM58167B rtc = new MM58167B(clock: MM58167BClockSource.Machine(new DateTime(1989, 5, 31, 12, 0, 0), 1000));
+            for (int i = 0; i < 300; i++) rtc.Tick();
+            rtc.Write(0x0E, 0x02);
+            rtc.Write(0x0C, 0x28);
+            rtc.Write(0x08, 0x23);
+            rtc.Write(0x06, 0x59);
+            rtc.Write(0x04, 0x59);
+            for (int i = 0; i < 1500; i++) rtc.Tick();
+
+            Assert.That(rtc.Read(0x0E), Is.EqualTo((byte)0x03), "month March");
+            Assert.That(rtc.Read(0x0C), Is.EqualTo((byte)0x01), "day 1");
+            Assert.That(rtc.Read(0x08), Is.EqualTo((byte)0x00), "hour 0");
+            Assert.That(rtc.Read(0x04), Is.EqualTo((byte)0x00), "second 0");
+        }
+
+        [Test]
+        public void MachineClock_MovesBetweenReadsAMillisecondApart()
+        {
+            // At the crystal's rate a millisecond is 33 clocks, far fewer than RefreshClocks.
+            MM58167B rtc = new MM58167B(clock: MM58167BClockSource.Machine(new DateTime(1989, 6, 1, 12, 0, 0), MM58167B.CrystalHz));
+            byte before = rtc.Read(0x00);
+            for (int i = 0; i < 33; i++) rtc.Tick();
+
+            Assert.That(before, Is.EqualTo((byte)0x00));
+            Assert.That(rtc.Read(0x00), Is.EqualTo((byte)0x10));
+        }
+
+        [Test]
         public void DefaultClockSource_IsTheHostClock()
         {
             MM58167B rtc = new MM58167B();

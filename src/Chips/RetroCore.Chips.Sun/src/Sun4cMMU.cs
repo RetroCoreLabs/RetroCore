@@ -54,7 +54,7 @@ namespace RetroCore.Chips.Sun
           PPN  — 16-bit page number; PPN ‖ VA[11:0] = 28-bit physical address
 
         Contexts and PMEGs per model (spec "Per-model numbers"): 8 / 128 on SS1, SS1+,
-        SLC, IPC; 8 / 256 on ELC; 16 / 256 on IPX and SS2. The S4-MMU chip can hold 16 /
+        SLC, IPC; 8 / 256 on ELC and IPX; 16 / 256 on SS2. The S4-MMU chip can hold 16 /
         256 (CS p230-231); the SS1 is wired for 8 / 128.
 
         Side channel: the SPARC ASI. The CPU hands the translator only the four device-
@@ -157,7 +157,7 @@ namespace RetroCore.Chips.Sun
     /// <see cref="BootState"/> from the system enable register.
     /// </para>
     /// </remarks>
-    public sealed class Sun4cMMU : IAddressTranslator
+    public sealed partial class Sun4cMMU : IAddressTranslator
     {
         private const int PageSizeLog2 = 12;                  // 4 KB pages
         private const int PageSize = 1 << PageSizeLog2;
@@ -262,7 +262,7 @@ namespace RetroCore.Chips.Sun
         }
 
         /// <summary>
-        /// Number of contexts this MMU instance was built for: 8 (SS1, SS1+, SLC, IPC, ELC) or 16 (IPX, SS2).
+        /// Number of contexts this MMU instance was built for: 8, or 16 (SS2).
         /// </summary>
         public int ContextCount => _contextCount;
 
@@ -709,11 +709,20 @@ namespace RetroCore.Chips.Sun
                 }
             }
 
-            // Extract page type + physical address.
+            physicalAddr = PhysicalAddress(pte, virtualAddr, out space);
+            return true;
+        }
+
+        /// <summary>
+        /// The physical address a page map entry gives an address, and the page type, which is the bus space.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private uint PhysicalAddress(uint pte, uint va, out int space)
+        {
             int pageType = (int)((pte & PgTypeMask) >> PgTypeShift);
             space = pageType;
             uint pgframe = pte & PgframeMask;
-            uint pa = (pgframe << PageSizeLog2) | (virtualAddr & PageOffsetMask);
+            uint pa = (pgframe << PageSizeLog2) | (va & PageOffsetMask);
 
             // Type 1 physical addresses are 28 bits like all others; the documents
             // write them with PA31:28 as ones (CS p17), and the machine's OBIO space
@@ -730,12 +739,10 @@ namespace RetroCore.Chips.Sun
                 // sees, which keeps it inside the EPROM's own 128 / 256 KiB window.
                 if ((pa & 0xFF00_0000u) == PromPhysicalBase)
                 {
-                    pa = PromPhysicalBase | (virtualAddr & _promOffsetMask);
+                    pa = PromPhysicalBase | (va & _promOffsetMask);
                 }
             }
-
-            physicalAddr = pa;
-            return true;
+            return pa;
         }
 
         /// <summary>

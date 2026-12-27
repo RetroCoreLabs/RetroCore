@@ -100,10 +100,9 @@ Read before the next Sun-4c change; nothing in this folder was touched.
 - [ ] System enable: every bit, incl. software reset of the CPU and the DVMA / cache enables.
 - [ ] Sync/async error registers through control space from a CPU `lda` / `sta` (the register rules
       have tests in `Sun4cBusLayoutTests`).
-- [ ] SS2 POST "FAILURE: Incorrect Cache Data Compare, CDATA (90000000) Exp = 00040000, Obs =
-      fedcba98" (2026-10-30, after the cache landed). Find the PROM test that prints it, decode it
-      frame by frame, and see which cache rule is wrong. Lead: 0xFEDCBA98 looks like a pattern the
-      PROM stored earlier, 0x00040000 a value it expects a fill or a byte store to leave.
+- [x] SS2 POST "FAILURE: Incorrect Cache Data Compare" (2026-12-27): on this board a store double
+      hits (`Sun4cCacheRules`). Both the SS2 and the IPX pass all cache tests of their PROM.
+- [x] SS2 and IPX: a floating-point unit with IEEE exceptions (CY7C602, 2026-12-27).
 - [ ] Cache parts that fail loudly (throw) until a source says what the hardware does: a DVMA
       write to memory a valid line may hold (does the cache see DVMA writes?); a bus timeout during
       a line fill; a CPU write the MMU faults (its line becomes unknown); a byte or halfword access
@@ -113,9 +112,9 @@ Read before the next Sun-4c change; nothing in this folder was touched.
       data access through the CD_WE(3:0) byte enables; the SBus taken as idle on every write.
 - [ ] Cache line size of the ELC and SLC (`CacheLineBytes` 0: their cache throws when used), and
       of the SS1+ and IPC (16 assumed from the SPARCstation 1; their PROMs hold no vac-linesize).
-- [ ] IPX context count: the IPX OpenBoot 2.9 PROM declares mmu-nctx 0x08 (file offset 0x3C8FE),
-      the config says 16 from the spec table. The SS2 PROM declares 0x10. Settle before the IPX
-      POST is rerun; the cache tag CID width depends on it.
+- [x] IPX context count: 8 (2026-12-27). Its PROM declares mmu-nctx 0x08 and all its context loops
+      count to 8, where the SS2 PROM, otherwise the same program, counts to 16. Its cache tag still
+      has four context bits: both PROMs want 0x03F8FFFC back from a tag.
 - [ ] Prove the new cache tests (Sun4cCacheArraysTests: fills, hits, write-through, byte lanes,
       MayHold) and the machine's cache path can fail: break each rule, watch the test go red.
 - [ ] What a flush writes into a matching tag (S4-Cache page 20 shows only the write strobe). A
@@ -170,7 +169,7 @@ Read before the next Sun-4c change; nothing in this folder was touched.
 - [ ] ELC and SLC in the RetroCore app: no PROM image for either is known, so neither has an entry.
 
 - [ ] LANCE ethernet at SBus slot 0 offset 0xC00000, PA 0xF8C00000 (Programmer's Model 4.2.2.1.3,
-      Am7990). Wired on the SS1 and SS1+ (`HasLance`): `SunLance` in OBIO, INTR on level 5 (CS p27),
+      Am7990). Wired on the SS1, SS1+, SS2 and IPX (`HasLance`): `SunLance` in OBIO, INTR on level 5 (CS p27),
       DVMA through the MMU in context 0 with the top 8 VA bits all ones (spec §10). Still open:
   - [ ] The other variants: find each board's document or PROM before turning `HasLance` on.
   - [ ] Access size: the documents say halfword; a byte or word access is not refused yet.
@@ -178,7 +177,7 @@ Read before the next Sun-4c change; nothing in this folder was touched.
   - [ ] No host network attached: transmitted frames go nowhere, nothing is received.
   - [ ] Speed: with the LANCE ticked every CPU clock, the 800-million-instruction SS1+ boot took
         8 min 3 s, against 5 min 50 s without it (2026-10-29). Not yet measured where the time
-        goes. The perf gate runs on the SS2, which has no LANCE, so it does not see this.
+        goes.
 
 ### 9. Toward SunOS (detail written when step 7 is done)
 

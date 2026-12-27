@@ -558,6 +558,17 @@ namespace RetroCore.Chips.Sun.SCSI
         DeviceWake? _wake;
         readonly ScsiTargets _targets;
         readonly int _maxDevices = 7;
+
+        /// <summary>
+        /// How many times a second a machine calls <see cref="Tick"/>: the model moves one byte in
+        /// two calls, and the NCR 5380 moves at most 1.5 million bytes a second (NCR 5380 SCSI
+        /// Interface Chip Design Manual, May 1985, "Maximum Transfer Rate").
+        /// </summary>
+        /// <remarks>
+        /// The calls are steps of the model, not a clock of the chip: "The NCR 5380 is a clockless
+        /// device" (the same manual, page 18).
+        /// </remarks>
+        public const int StepHz = 2 * 1_500_000;
         readonly SIBoardType _boardType;
 
         // Address mapping for IMemoryDevice surface

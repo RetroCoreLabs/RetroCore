@@ -6,7 +6,11 @@
 //
 
 using System;
+using System.IO;
+using System.Text;
 using NUnit.Framework;
+using RetroCore.Abstractions.Machines;
+using RetroCore.Abstractions.Paths;
 
 namespace RetroCore.Machines.Sun4m.Tests
 {
@@ -19,6 +23,30 @@ namespace RetroCore.Machines.Sun4m.Tests
     [TestFixture]
     public class Sun4mMachineConfigTests
     {
+        /// <summary>
+        /// Each model has the frame buffer its own Sun PROM names. The SS10 and SS20 said TCX, a name
+        /// their PROMs do not hold.
+        /// </summary>
+        [TestCase("ss10", Sun4mDisplayType.CgFourteen, "cgfourteen")]
+        [TestCase("ss20", Sun4mDisplayType.CgFourteen, "cgfourteen")]
+        [TestCase("ss4", Sun4mDisplayType.Tcx, "tcx")]
+        public void DefaultDisplay_IsTheFrameBufferThePromNames(string configId, Sun4mDisplayType display, string name)
+        {
+            Sun4mMachineConfig config = Sun4mMachineConfig.ForVariant(Sun4mMachineConfig.ParseConfigId(configId));
+
+            Assert.That(config.DefaultDisplay, Is.EqualTo(display));
+
+            string folder = RetroCorePaths.GetDeclaredMediaPath(typeof(Sun4mMachine), MachineMediaType.Firmware);
+            string prom = Path.Combine(folder, config.PromFileNames[0]);
+            Assert.That(File.Exists(prom), Is.True, "PROM not found: " + prom);
+            string text = Encoding.Latin1.GetString(File.ReadAllBytes(prom));
+            string[] others = { "cgfourteen", "tcx" };
+            for (int i = 0; i < others.Length; i++)
+            {
+                Assert.That(text.Contains(others[i], StringComparison.OrdinalIgnoreCase), Is.EqualTo(others[i] == name), others[i]);
+            }
+        }
+
         [TestCase("ss5", Sun4mMachineVariant.SS5)]
         [TestCase("ss4", Sun4mMachineVariant.SS4)]
         [TestCase("ss10", Sun4mMachineVariant.SS10)]
