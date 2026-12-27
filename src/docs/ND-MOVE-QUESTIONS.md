@@ -657,6 +657,15 @@ interrupt acknowledge it does not.
    is taken; if a more urgent timer-chip source turns up in between, the real chip would answer
    with that one. The seven methods are rewritten, and the "nobody" answer goes.
 
+3. **Found 2026-12-27, and now Claude's recommendation: the card asks itself at the right
+   moment.** The card decides when its 68000 runs the next instruction. Just before that, the
+   card's own priority logic sees that an interrupt is due, asks its seven methods "who is
+   it?" - the same moment as in the old code - and hands level and vector to the 68000, which
+   takes the interrupt in that same step. The seven methods stay as they are, "nobody" still
+   works, and nothing in the shared 68000 changes. Cost: none found; the priority logic that
+   the old 68000 emulator had inside it now lives with the card (plan 7.10). Claude builds
+   this one next and marks it "built, yes or no wanted".
+
 Claude builds neither before Ronny answers; the rest of the card (its memory, its chips) does
 not depend on the answer.
 

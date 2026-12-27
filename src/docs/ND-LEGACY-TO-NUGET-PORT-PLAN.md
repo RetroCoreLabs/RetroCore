@@ -527,6 +527,29 @@ Open points found while reading; each goes to the questions file when its part i
 - **Test set-up.** The tests build the old memory class and the old bus wrapper themselves
   (18 files, 100 files). Question 19 in the questions file.
 
+### 7.10 The Ethernet II card's own 68000: how it is joined (read 2026-12-27, not built yet)
+
+Read in the old 68000 emulator (old repository, `Emulated.HW/Motorola/CPU/MC68K`, files
+`Cpu68K.cs`, `Cpu68K.Interrupts.cs`, `Cpu68K.Fetch.cs`) and in this repository's
+(`src/CPU/RetroCore.CPU.MC68K/src/MC68KCpu.cs`). The card and its tests use these old members;
+each gets a home in ONE new class of the card package, named as before (`Cpu68K`), which holds
+this repository's 68000 and the board logic that the old emulator had inside it:
+
+| Old member (users) | Old behaviour | Here |
+|---|---|---|
+| `ExecuteOneClockCycle` (card) | one clock; at "no clocks left": look for an interrupt, run one instruction, take its clock count; then count one down | the same, with `ExecuteOneSafe()` giving the clock count (this repository's 68000 counts clocks: the `CYCLE_ACCURATE` build) |
+| `SetHalt` (card) | a halt bit; a halted CPU runs no instruction and takes no interrupt | a flag in the new class |
+| `pending_irq`, `InterruptControllerSetInterrupt`, `EnableInterrupts` (card, tests) | one bit per level 1 to 7, highest above the CPU's mask wins; level 7 is queued when the mask is 7; an on/off switch | word for word in the new class |
+| `OnInterruptAck` with `InterruptAck` (card, 7 methods; tests) | at the instruction boundary: clear the level's bit, ask the card, enter the interrupt with the answered vector | the new class does the same at the same moment, then writes level and vector into this repository's 68000, whose next step enters the interrupt at once. No change to the shared 68000. Third choice of question 30 |
+| `RaiseTrapBusError` (card) | throws inside the memory access | throws this repository's `BusErrorException`, which `ExecuteOneSafe` turns into the bus error entry |
+| `SetIrqFlag(RESET)`, `OnReset` (card, tests) | switch the priority part on, tell the card, clear the CPU, read stack pointer and start address; a start address of 0 keeps the CPU stopped | `Reset()` of this repository's 68000, the rest in the new class |
+| `regs.PC`, `regs.IPL`, `regs.A0..A3`, `regs.D0`, `regs.D1`, `regs.StatusRegister`, `regs.FunctionCode` (card, tests) | registers | a small view onto this repository's registers |
+
+Differences that stay and are to be measured when the card's tests run: (1) entering an
+interrupt costs its own clocks here; in the old emulator it cost none. (2) The two emulators
+have their own clock counts per instruction. (3) The old "runaway guard" (halt after many traps
+in a row with no instruction finished) protected the host program and is not carried over.
+
 ### 7.7 The joins of the ND-100 CPU class, member by member (read 2026-12-27, nothing edited)
 
 What the copied ND-100 CPU files ask of the old CPU base class, what the old member did (read in
