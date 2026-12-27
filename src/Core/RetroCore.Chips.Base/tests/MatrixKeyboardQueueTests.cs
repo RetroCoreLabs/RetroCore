@@ -130,6 +130,64 @@ namespace RetroCore.Chips.Base.Tests
             Assert.That(kb.QueuedCount, Is.EqualTo(0));
         }
 
+        /// <summary>
+        /// A guest that reads all columns together first, and one by one only when a key is down: the queue
+        /// presses the next key only after such a read found every key up, not in the middle of a pass.
+        /// </summary>
+        [Test]
+        public void KeyUpNeedsAllColumnRead_SecondLikeKeyWaitsForAnEmptyReadOfAllColumns()
+        {
+            TestKeyboard kb = new TestKeyboard();
+            kb.KeyUpNeedsAllColumnRead = true;
+            kb.IdleScansBetweenPresses = 24;
+            kb.QueueChar('a');
+            kb.QueueChar('a');
+
+            kb.SetKeyboardColumn(0x00);
+            kb.NotifyScanned();             // press
+            Assert.That(kb.IsPressed(HostKey.A), Is.True, "first press");
+
+            kb.SetKeyboardColumn(0xFE);
+            kb.NotifyScanned();             // the hold is over: up, in the middle of a pass
+            Assert.That(kb.IsPressed(HostKey.A), Is.False, "let go");
+
+            for (int read = 0; read < 16; read++)
+            {
+                kb.SetKeyboardColumn((byte)~(1 << (read / 2)));
+                kb.NotifyScanned();
+                Assert.That(kb.IsPressed(HostKey.A), Is.False, "still up in the rest of the pass, read " + read);
+            }
+
+            kb.SetKeyboardColumn(0x00);
+            kb.NotifyScanned();             // the guest finds no key down
+            Assert.That(kb.IsPressed(HostKey.A), Is.False, "up in the read of all columns");
+
+            kb.NotifyScanned();
+            Assert.That(kb.IsPressed(HostKey.A), Is.True, "second press");
+        }
+
+        /// <summary>A program that never reads all columns together gets the next key after the longest wait.</summary>
+        [Test]
+        public void KeyUpNeedsAllColumnRead_ProgramThatNeverDoesSo_GetsTheKeyAfterTheLongestWait()
+        {
+            TestKeyboard kb = new TestKeyboard();
+            kb.KeyUpNeedsAllColumnRead = true;
+            kb.IdleScansBetweenPresses = 5;
+            kb.QueueChar('a');
+            kb.QueueChar('b');
+            kb.SetKeyboardColumn(0xFE);
+
+            kb.NotifyScanned();             // press 'a'
+            kb.NotifyScanned();             // let go
+            for (int read = 0; read < 5; read++)
+            {
+                kb.NotifyScanned();
+                Assert.That(kb.IsPressed(HostKey.B), Is.False, "waiting, read " + read);
+            }
+            kb.NotifyScanned();
+            Assert.That(kb.IsPressed(HostKey.B), Is.True);
+        }
+
         [Test]
         public void ColumnObservationGate_HoldsUntilOwnColumnScannedNTimes()
         {

@@ -23,6 +23,11 @@ namespace RetroCore.Machines.C64.Tests
     [TestFixture]
     public class C64KeyboardTests
     {
+        // The text screen after power-on, and TBLX, the cursor's row (KERNAL zero page, $D6).
+        private const int ScreenMemory = 0x0400;
+        private const int ScreenColumns = 40;
+        private const uint CursorRow = 0xD6;
+
         // Expected KERNAL keyboard-decode index (column*8 + row) for a spread of
         // keys across the whole matrix. These are the canonical C64 positions.
         private static readonly (HostKey Key, int Index)[] ExpectedIndices =
@@ -86,6 +91,30 @@ namespace RetroCore.Machines.C64.Tests
             // RETURN is matrix index 1 (column 0, row 1).
             Assert.That(ScanForPressedIndex(kb), Is.EqualTo(1), "held for the first scan");
             Assert.That(ScanForPressedIndex(kb), Is.EqualTo(-1), "released after one scan");
+        }
+
+        /// <summary>
+        /// Text typed through the queue reaches the screen whole, like characters in a row and shifted ones
+        /// too. The real KERNAL reads the matrix here; it takes a key held through two passes for one key.
+        /// </summary>
+        [Test]
+        public void QueuedText_LikeCharactersInARow_AllReachTheScreen()
+        {
+            const string text = "S+11 *220 AABB\"\"!!";
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
+
+            C64TestSupport.TypeCommand(c64, text);
+
+            Assert.That(c64.Keyboard.QueuedCount, Is.EqualTo(0), "the whole text is typed");
+            uint line = (uint)(ScreenMemory + ScreenColumns * c64.Peek(CursorRow));
+            char[] seen = new char[text.Length + 1];
+            for (int i = 0; i < seen.Length; i++)
+            {
+                // Screen codes 1-26 are the letters; bit 7 is the blinking cursor.
+                int code = c64.Peek(line + (uint)i) & 0x7F;
+                seen[i] = (char)(code < 0x20 ? code + 0x40 : code);
+            }
+            Assert.That(new string(seen), Is.EqualTo(text + " "));
         }
 
         /// <summary>Tab is the Commodore (C=) key — pressing it holds the C= matrix cell.</summary>

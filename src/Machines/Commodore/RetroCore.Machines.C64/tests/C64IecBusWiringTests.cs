@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.Abstractions.Iec;
 using RetroCore.Buses.IEC;
 using RetroCore.Machines.C64;
 using NUnit.Framework;
@@ -100,6 +101,27 @@ namespace RetroCore.Machines.C64.Tests
             // Releasing ATN + CLK drops the drives out of command mode → DATA released.
             c64.Poke(Cia2PortA, 0x00);
             Assert.That(c64.IecBus.IsAsserted(IECLine.Data), Is.False, "DATA released when ATN lifts");
+        }
+
+        /// <summary>
+        /// A new machine has one drive, on device 8. With that one gone nobody pulls DATA when ATN comes. A drive
+        /// left on 9 to 11 pulls it, and a loader that uses ATN as its clock (the demo Edge of Disgrace) waits
+        /// for ever.
+        /// </summary>
+        [Test]
+        public void ANewMachine_HasADriveOn8Only_SoNoOtherDevicePullsDataOnAtn()
+        {
+            C64Machine c64 = NewWiredMachine();
+            IIecBusMachine iec = c64;
+
+            Assert.That(iec.IecDevices.Count, Is.EqualTo(1), "one device in the machine's list");
+            Assert.That(iec.IecDevices[0].DeviceNumber, Is.EqualTo(8));
+            Assert.That(iec.DetachIecDevice(8), Is.True, "take the drive on 8 off the bus");
+
+            c64.Poke(Cia2PortA, AtnOut);
+
+            Assert.That(c64.IecBus.IsAsserted(IECLine.Atn), Is.True, "ATN asserted by the C64");
+            Assert.That(c64.IecBus.IsAsserted(IECLine.Data), Is.False, "nobody is left to pull DATA");
         }
 
         /// <summary>CLK on the bus reads back inverted on PA6 (asserted → 0).</summary>

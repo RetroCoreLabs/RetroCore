@@ -8,7 +8,9 @@
 using System.Collections.Generic;
 using System.IO;
 using RetroCore.Abstractions.Diagnostics;
+using RetroCore.Abstractions.Iec;
 using RetroCore.Abstractions.Storage;
+using RetroCore.Devices.IEC;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.C64;
 using NUnit.Framework;
@@ -50,6 +52,11 @@ namespace RetroCore.Machines.C64.Tests
             if (traceOn)
             {
                 Trace(c64).SetTracing(true);
+            }
+            if (device != 8)
+            {
+                // A new C64 has a drive on 8 only (C64Machine.DrivesAtStart).
+                Assert.That(((IIecBusMachine)c64).AttachIecDevice(device, IecDeviceFactory.Kind1541), Is.True, "a drive on " + device);
             }
             c64.MountDrive(device - 8, folder);
 

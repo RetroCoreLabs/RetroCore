@@ -154,10 +154,10 @@ namespace RetroCore.Machines.C128.Keyboard
             // standard matrix identically.)
             OwnColumnObservationsRequired = 0;
             ScansPerQueuedKey = 20;
-            // Release gap of ~1.3 frames so back-to-back identical cells (the "LL"
-            // in "HELLO", "OO" in "BOOT") give the editor a full all-keys-up scan
-            // between the two presses.
-            IdleScansBetweenPresses = 12;
+            // The next key waits until the editor has read all columns with every key up; 24 reads is the
+            // longest wait. Without it the second of two like keys was lost (see KeyUpNeedsAllColumnRead).
+            KeyUpNeedsAllColumnRead = true;
+            IdleScansBetweenPresses = 24;
 
             // The electrical matrix scrambles the physical key arrangement (matrix
             // row PB0 is DEL/3/5/7/9/+/£/1), so render the on-screen keyboard from

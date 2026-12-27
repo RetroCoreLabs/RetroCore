@@ -232,6 +232,30 @@ namespace RetroCore.Machines.C128.Tests
         }
 
         /// <summary>
+        /// Like characters in a row, shifted ones too, all reach the screen: the editor takes a key held
+        /// through two passes for one key, so the queue must let it see every key up in between.
+        /// </summary>
+        [Test]
+        public void QueuedText_LikeCharactersInARow_AllReachTheScreen()
+        {
+            const string text = "+11 *220 \"\"!!";      // screen code = ASCII for all of these
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
+            for (int i = 0; i < 60; i++) c128.Run(100_000);
+
+            byte[] screenCodes = new byte[text.Length];
+            for (int i = 0; i < text.Length; i++)
+            {
+                screenCodes[i] = (byte)text[i];
+                ((IMatrixKeyboardMachine)c128).QueueChar(text[i]);
+            }
+            for (int i = 0; i < 400 && c128.Keyboard.QueuedCount > 0; i++) c128.Run(8_000);
+            Assert.That(c128.Keyboard.QueuedCount, Is.EqualTo(0), "the whole text is typed");
+            for (int i = 0; i < 40; i++) c128.Run(20_000);
+
+            Assert.That(C128TestSupport.ScreenContains(c128, NativeScreenBase, screenCodes), Is.True);
+        }
+
+        /// <summary>
         /// The CAPS LOCK key is bit 6 of the 8502 port at $01: 1 with the key up, 0 with it down
         /// ("Mapping the Commodore 128", location $01). The key starts up and a reset leaves it
         /// where it is. Needs no ROM: only the port is read.

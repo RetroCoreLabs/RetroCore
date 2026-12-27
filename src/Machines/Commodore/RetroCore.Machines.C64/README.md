@@ -112,8 +112,12 @@ works from any host that drives that capability.
 
 ### Disk drives (devices 8–11)
 
-The machine exposes **four HLE disk drives**, IEC devices 8–11 (unit 0 = device 8
-… unit 3 = device 11). Each drive serves either a CBM disk image (`.d64` / `.d71`)
+A new C64 has **one HLE disk drive**, on device 8. The device numbers 9, 10 and 11 hold nothing
+until a drive is added (`machine.iec.attach 9 1541`; unit 0 = device 8 … unit 3 = device 11), so a
+program that asks gets "device not present" there. More drives than needed do harm: each one answers
+on the serial bus, and some fast loaders (the demo Edge of Disgrace) wait for ever when a second one
+does. Settings saved by an older version may still list drives on 9 to 11: take them off with
+`machine.iec.detach 9`. Each drive serves either a CBM disk image (`.d64` / `.d71`)
 or a **host folder as a disk** (see below). `C64Machine` implements
 `IStorageMountable`, so the RetroCore **Storage / Disks** window shows one row per
 device with **Mount… / Change… / Folder… / Eject**. Dropping a `.d64` / `.d71`
@@ -124,7 +128,7 @@ From BASIC:
   - `LOAD"$",8` — list the directory of device 8 (then `LIST`).
   - `LOAD"NAME",8` — load `NAME`, relocating it to the BASIC start (`$0801`).
   - `LOAD"NAME",8,1` — load `NAME` at the address stored in its own header.
-  - Use `,9` / `,10` / `,11` to address the other drives.
+  - Use `,9` / `,10` / `,11` to address the other drives, once they are added.
 
 > Gotcha (authentic): `LOAD"$",8,1` loads the **directory** at its own address
 > `$0401`, which is screen RAM — so you see garbage on the screen and `LIST` shows
@@ -133,7 +137,7 @@ From BASIC:
 
 ### Drives that run their own ROM
 
-The four drives above answer as a disk service: they have no processor. A program that sends its own
+The drives above answer as a disk service: they have no processor. A program that sends its own
 code to the drive (GEOS, most fast loaders and copy protections) needs a drive that runs the real ROM.
 Attach one in the drive window, or from the command line, and then put the disk in:
 

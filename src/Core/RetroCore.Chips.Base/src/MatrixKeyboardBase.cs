@@ -491,6 +491,21 @@ namespace RetroCore.Chips.Base
         /// </remarks>
         public bool RequireFullIdleScans { get; set; } = false;
 
+        /// <summary>
+        /// When <see langword="true"/>, the queue presses the next key only after the guest has read all
+        /// columns at once with the last key up. <see cref="IdleScansBetweenPresses"/> is then the longest
+        /// wait, for a program that never reads the keyboard that way.
+        /// </summary>
+        /// <remarks>
+        /// For a guest that first reads all columns together and goes through them one by one only when that
+        /// read shows a key: the C64 KERNAL's SCNKEY ($EA87: $00 to $DC00, then $DC01). With a key down one
+        /// pass is 17 reads. A key let go and pressed again within one pass was never up for the guest, so the
+        /// second of two like keys was lost; and a shifted key pressed between the reads of its two columns is
+        /// taken without its shift. After an empty read of all columns the guest has seen the key-up, and its
+        /// pass is over.
+        /// </remarks>
+        public bool KeyUpNeedsAllColumnRead { get; set; } = false;
+
         /// <summary>Number of keys still waiting in the paste queue.</summary>
         public int QueuedCount => _queue.Count + (_activeQueued is null ? 0 : 1);
 
@@ -1117,7 +1132,13 @@ namespace RetroCore.Chips.Base
                 // RequireFullIdleScans disables the early-end for fast, all-columns-at-once
                 // pollers (OS-9 keydrv) where a single re-strobe does NOT prove a debounced
                 // key-up — there we must burn the whole IdleScansBetweenPresses window.
-                if (!RequireFullIdleScans && _idleObserveColumn >= 0 && _columnScansSincePress[_idleObserveColumn] >= 1)
+                if (KeyUpNeedsAllColumnRead)
+                {
+                    // This read finds the key up; the next one may find the next key down.
+                    bool allColumnsRead = _columnMask == 0;
+                    _idleScansRemaining = allColumnsRead ? 0 : _idleScansRemaining - 1;
+                }
+                else if (!RequireFullIdleScans && _idleObserveColumn >= 0 && _columnScansSincePress[_idleObserveColumn] >= 1)
                 {
                     _idleScansRemaining = 0;
                     _idleObserveColumn = -1;

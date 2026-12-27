@@ -9,7 +9,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
+using RetroCore.Abstractions.Iec;
 using RetroCore.Abstractions.Storage;
+using RetroCore.Devices.IEC;
 using RetroCore.Machines.Base;
 
 using NUnit.Framework;
@@ -55,6 +57,10 @@ namespace RetroCore.Machines.C64.Tests
                 C64Machine machine = new C64Machine();
                 MachineBase asBase = machine;
                 IStorageMountable asInterface = machine;
+
+                // A new C64 has a drive on 8 only (C64Machine.DrivesAtStart).
+                Assert.That(asBase.MountFile(DriveSlot, 1, folder, false, null), Is.False, "no drive on 9 yet");
+                Assert.That(((IIecBusMachine)machine).AttachIecDevice(9, IecDeviceFactory.Kind1541), Is.True, "a drive on 9");
 
                 // The Storage window's Mount button calls this overload with the row's device kind,
                 // null when the slot has none.
