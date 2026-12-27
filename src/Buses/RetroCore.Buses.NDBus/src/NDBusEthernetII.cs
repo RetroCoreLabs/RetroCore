@@ -2986,7 +2986,10 @@ namespace RetroCore.Buses.NDBus
             // MFP timer clock = 3CLK = 12.5 MHz / 4 = 3.125 MHz (ND-324534 schematic page 1,
             // 3CLK wired to MFP XTAL1/CLK). Was 3.6864 MHz which ran all timers ~18% fast
             // (RTC/Timer C, USART baud, and any TPE frequency window). Fixed 2026-07-08 (C-4).
-            mfp.SetTimerClock(3_125_000); // 3.125 MHz
+            // 3.125 MHz
+            // (The old timer chip class had a SetTimerClock method with an empty body, called here with
+            // 3_125_000. This repository's timer chip has no such method; the timers count one step per
+            // clock call, as they did in the old code.)
             mfp.OnGPIO += Mfp_OnGPIO;
             mfp.OnIRQ += Mfp_OnIRQ;
             mfp.OnSerialByteTransmit += Mfp_OnSerialByteTransmit;
@@ -3371,7 +3374,7 @@ namespace RetroCore.Buses.NDBus
 
         public override void Clock(InterruptInfo ii)
         {
-            mfp.Clock(ii);
+            mfp.Tick();
             lance.Clock(ii);
             ethIoMem.Clock(ii);  // Timer controller countdown
         }
@@ -4686,7 +4689,7 @@ namespace RetroCore.Buses.NDBus
                     if (isWrite)
                     {
                         OnNDInterrupt?.Invoke();                 // SCIP -> ND-100 level 12
-                        MfpChip?.Write(address + 0x40, value);   // keep driving MFP GPDR (diagnostic uses this lane)
+                        MfpChip?.WriteByte(address + 0x40, value);   // keep driving MFP GPDR (diagnostic uses this lane)
                         Logger.Log($"SCIP write 0x{address:X6}=0x{value:X2} -> ND-100 INT12", Logger.LogLevel.Device);
                         // Grouped decoded "mail" dump: the 68000 just posted to the ND-100.
                         // The tracer lives in NDEthernetMemory, so signal it via this callback.
@@ -4695,7 +4698,7 @@ namespace RetroCore.Buses.NDBus
                     }
                     // Reads are NOT a SCIP trigger (SCIP is write-only). The diagnostic
                     // firmware polls the MFP GPIP via this lane, so mirror GPDR on read.
-                    return MfpChip?.Read(address + 0x40) ?? 0xFF;
+                    return MfpChip?.ReadByte(address + 0x40) ?? 0xFF;
                 }
 
                 // 0xEF0082-0x9F: SCIP channel registers (vector programming) - diagnostic path.

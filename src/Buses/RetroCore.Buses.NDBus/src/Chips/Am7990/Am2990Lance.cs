@@ -519,7 +519,7 @@ namespace RetroCore.Chips.Amd.LANCE.Am7990
     [ChipConfig(10000000, Name = "AMD7990", Manufacturer = "AMD",
           Description = "Local Area Network Controller for Ethernet (LANCE)",
           PartNumber = "Am7990", Year = 1982)]
-    public class Am7990Lance : IOMemoryBase, IDebugChip
+    public class Am7990Lance : IOMemoryBase
     {
         /// <summary>
         /// Swap the byte lanes of the 16-bit RDP/RAP register ports.
