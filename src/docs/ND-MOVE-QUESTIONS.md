@@ -596,3 +596,35 @@ class, which is not Claude's to change without Ronny.
 
 **Claude builds neither until Ronny answers.** Until then the method that applies a changed
 CPU set-up does not compile (6 errors), and Claude works on the other parts.
+
+### Question 30 - who names the interrupt vector for the Ethernet card's 68000
+
+**What it is about.** The Ethernet II card has a 68000 CPU of its own. When a 68000 takes an
+interrupt it asks the hardware "who is it?" (the interrupt acknowledge cycle), and the hardware
+answers at that moment: a vector number from the timer chip (MFP 68901), "use the standard
+vector for this level", or "nobody" (spurious). The old 68000 emulator called the card at that
+moment, and the card answers in seven small methods
+(`src/Buses/RetroCore.Buses.NDBus/src/NDBusEthernetII.cs`, lines 746 to 960).
+
+This repository's 68000 emulator works the other way round (read in
+`src/CPU/RetroCore.CPU.MC68K/src/MC68KCpu.cs`, lines 390 to 472): the hardware writes the level
+and the vector into the CPU **before** the interrupt is taken, and is only told afterwards that
+it was taken. The Atari ST machine here does it that way: it asks its timer chip for the vector
+in advance. There is no "nobody answered" case.
+
+This replaces what question 11 said ("the new emulator does have the same things"): for the
+interrupt acknowledge it does not.
+
+**Choices.**
+
+1. **Give this repository's 68000 a call at the moment of acknowledge (Claude's
+   recommendation).** One new, optional hook on the 68000 emulator, with tests; machines that
+   do not use it run as today. The card's seven methods stay as they are. Cost: a change in the
+   68000 package that every 68000 machine shares.
+2. **Do it the way the Atari ST machine here does:** the card works out the vector in advance,
+   each time a request changes. Cost: the vector is fixed when the request is made, not when it
+   is taken; if a more urgent timer-chip source turns up in between, the real chip would answer
+   with that one. The seven methods are rewritten, and the "nobody" answer goes.
+
+Claude builds neither before Ronny answers; the rest of the card (its memory, its chips) does
+not depend on the answer.
