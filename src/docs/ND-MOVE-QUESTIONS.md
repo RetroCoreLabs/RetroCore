@@ -58,7 +58,7 @@ The six tests that fail in the old repository, by name:
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 258 errors** (643 at first; 581 after the two name rules; 258 after twenty-six hand edits). Of the 258, 48 are in ND-500 files, which are fitted to compile only, not to their tests; 86 are in the Ethernet II card and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
+- **The copied Norsk Data package does not compile: 254 errors** (643 at first; 581 after the two name rules; 254 after twenty-seven hand edits). Of the 254, 44 are in ND-500 files, which are fitted to compile only, not to their tests; 86 are in the Ethernet II card and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
@@ -636,5 +636,7 @@ count of executed instructions (`src/CPU/RetroCore.CPU.ND500/src/Sintran/MON_11_
 In the old repository nothing ever added to that count for the ND-500 (searched the whole old
 hardware tree for a write to it: the ARM, PDP-11 and 8080 CPUs write it, the ND-500 does not).
 So the call returned 0 there. The line is moved as it is and now reads the count on the CPU
-class. Whether the count moves here is decided when the ND-500 instruction loop is fitted; if
-it does, this call starts to give a rising time, which is what the code was written to do.
+class. The ND-500 instruction loop is now fitted (hand edit 027) and still does not count
+executed instructions, so the call still returns 0 here: nothing is changed on the way. Making
+it count is one line (the loop would report an executed instruction instead of a clock cycle);
+it then gives a rising time, which is what the code was written to do. That is Ronny's to say.

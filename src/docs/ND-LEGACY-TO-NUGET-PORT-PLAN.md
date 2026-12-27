@@ -1,10 +1,10 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (258 errors; 29 copied files hand-edited so far)
+STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (254 errors; 29 copied files hand-edited so far)
 
 # Norsk Data code: move from the old repository into this one
 
 **Next:** the package must compile before any test can run, and it is one package: the Ethernet II card and
-its own small machine (86 errors, questions 11 and 30), then the rest of the ND-500 files to compile only (48 errors: the run method, the trace call, symbols, the ND-500 machine class), then the
+its own small machine (86 errors, questions 11 and 30), then the rest of the ND-500 files to compile only (44 errors: the trace call, symbols, the ND-500 machine class), then the
 CPU's physical memory read and write without the catch. Then the first test project. Edits 020 to 023 are in;
 the ND-100 machine's change of CPU type and memory size waits for question 29, its console lines for the console piece. Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
 the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
@@ -353,6 +353,7 @@ compiler's count.
 | 024 | ND-500 files, to compile only. The stop mode is on the CPU class here, not in the register set: 55 places in 13 files. Reads go to the CPU. The 25 writes go through one new method on the ND-500 CPU (`SetStopMode`, own file `CpuND500.StopModeOnCpu.cs`), which keeps the reason text as the old field writes did. The nested run saved and restored the stop mode as part of the registers; it now keeps it beside them. The Octobus station knows the CPU through an interface only and parks it when it is a CPU of this repository's base class. | 348 to 290 |
 | 025 | ND-500 files, to compile only. "What the CPU is blocked on" (4 places) and the count of executed instructions (1 place) are read and written on the CPU class. The fetched-instruction reference is held by the ND-500 registers class itself (own file `Registers.OldBaseMembers.cs`, as for the ND-100). Found on the way: in the old code nothing ever added to the ND-500's instruction count, so the SINTRAN time call that divides it (MON 11) always gave 0 there; written into the questions file as a finding, not changed. | 290 to 279 |
 | 026 | ND-500 files, to compile only. The CPU constructor (registers, address masks), the instruction set and the disassembler fitted to the base classes here, the same way as for the ND-100 in edits 001, 003, 004 and 008. Two own files: `CpuND500.OldBaseMembers.cs` (three old base members, each with its users) and `DisAssembler.MnemonicOnly.cs`. The run method, the trace call and the symbol look-ups are not in this edit. | 279 to 258 |
+| 027 | ND-500 files, to compile only. The ND-500 CPU gets the run method of this repository's CPUs (`ExecuteOne`: one step per call, one tick returned, break point check first) in place of the old per-cycle method, as for the ND-100 in edit 012. Its two own run loops call it. The old per-cycle event that clocked the ND-500 machine's devices is not raised any more; the machine's scheduler takes that over when the ND-500 machine class is fitted. The step is counted as a clock cycle, not as an instruction, because the old code did not count instructions either. | 258 to 254 |
 | 018 | the cards' interrupt lines into the CPU without the old per-tick loop | `NDBusDeviceBase.cs`; new `NDBusInterruptLines.cs`, `CpuND100.InterruptLines.cs` | 474 |
 | 016 | symbol names from the symbol provider (3 log lines); the old symbol type list as its own file; two do-nothing break point checks out of the old I/O port object | `Instructions.SequencingInstructions.cs`, `Instructions.RegisterOperations.cs`, `OldFramework/CPU/IOPorts.cs`, new `OldFramework/CPU/SymbolType.cs` | 474 |
 
