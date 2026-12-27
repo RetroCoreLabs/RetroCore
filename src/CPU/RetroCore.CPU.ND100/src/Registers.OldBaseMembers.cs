@@ -25,5 +25,21 @@ namespace RetroCore.CPU.ND100
         /// Pointer to the currently decoded opcode, Updated when Program Counter moves to next instruction
         /// </summary>
         public FetchedInstructionBase? fetchedInstructionRef;
+
+
+        /// <summary>
+        /// Helper function to execute the decoded instruction while checking for null references
+        /// </summary>
+        /// <returns>True if the instruction was executed</returns>
+        // (Users: the copied instruction tests, 170 calls in 8 files; nothing in the ND-100 CPU
+        // itself. Counted from the compiler's list of the test project, 2026-12-27.)
+        public bool ExecuteFetchedInstruction()
+        {
+            var instr = fetchedInstructionRef?.instruction?.Execute;
+            if (instr == null) return false;
+            instr.Invoke();
+
+            return true;
+        }
     }
 }

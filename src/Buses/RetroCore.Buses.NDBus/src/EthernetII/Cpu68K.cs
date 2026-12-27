@@ -25,9 +25,17 @@ namespace RetroCore.Buses.NDBus
     /// its tests keep calling the names they called before. Only members that the card or a test
     /// uses are here.</para>
     ///
-    /// <para>Differences from the old emulator that stay: entering an interrupt costs its own
-    /// clocks here (none there); each emulator has its own clock count per instruction; the old
-    /// "runaway guard" (halt after many traps in a row) is not carried over.</para>
+    /// <para>Clocks: the old emulator had a clock count on one instruction only (NOP: 4) and
+    /// none on any other, and entering an interrupt cost none. So one call of
+    /// <see cref="ExecuteOneClockCycle"/> ran one whole instruction, and a NOP held the CPU for
+    /// 4 calls. That is kept here as it was, because the card is clocked by the ND-100 side at
+    /// the rate the old code clocked it and the card's tests count those calls. This
+    /// repository's 68000 does count real clocks per instruction; they are not used by this
+    /// class. Giving the card's 68000 its real clock is an open question of the move (question
+    /// 37 in the questions file of the move).</para>
+    ///
+    /// <para>Difference from the old emulator that stays: the old "runaway guard" (halt after
+    /// many traps in a row) is not carried over.</para>
     /// </remarks>
     public sealed class Cpu68K
     {
@@ -42,6 +50,15 @@ namespace RetroCore.Buses.NDBus
         // Clocks still to pass before the instruction that ran last is over. Old emulator:
         // regs.Cycles.
         private int _clocksLeft;
+
+        // The old emulator's instruction table gave NOP a clock count of 4 ("cycles: 4") and
+        // every other instruction none.
+        private const ushort NopOpcode = 0x4E71;
+        private const int OldClocksOfNop = 4;
+
+        // Set when the 68000 asks for an interrupt vector: the step that is running enters an
+        // interrupt and runs no instruction.
+        private bool _interruptEntered;
 
         // The halt line (old emulator: the HALT bit of its stop mode).
         private bool _halted;
@@ -65,8 +82,8 @@ namespace RetroCore.Buses.NDBus
 
         /// <summary>
         /// One clock of the 68000. When the last instruction's clocks are used up: look for an
-        /// interrupt, then run the next instruction and take its clock count. Then one clock
-        /// passes.
+        /// interrupt, then run the next instruction and take its clock count (the old emulator's
+        /// count: 4 for NOP, none for all others). Then one clock passes.
         /// </summary>
         /// <param name="IsStepping">Not used (old signature).</param>
         /// <returns>The program counter.</returns>
@@ -83,7 +100,21 @@ namespace RetroCore.Buses.NDBus
                 if (_clocksLeft == 0)
                 {
                     // Cycles == 0 means we are starting a new opcode
-                    _clocksLeft = _core.ExecuteOneSafe();
+                    long finishedBefore = _core.TotalInstructionsExecuted;
+                    _interruptEntered = false;
+                    _core.ExecuteOneSafe();
+                    if (_interruptEntered)
+                    {
+                        // Old emulator: entering the interrupt and the first instruction of
+                        // its handler happened in the same clock.
+                        _core.ExecuteOneSafe();
+                    }
+
+                    // Old emulator: regs.Cycles = the instruction's count from the table.
+                    if (_core.TotalInstructionsExecuted != finishedBefore && _core.State.IR == NopOpcode)
+                        _clocksLeft = OldClocksOfNop;
+                    else
+                        _clocksLeft = 0;
 
                     // The RESET instruction ran: reset the devices around the cpu.
                     if (_core.State.ResetPending != 0)
@@ -349,6 +380,7 @@ namespace RetroCore.Buses.NDBus
         /// <returns>The vector number.</returns>
         private int AnswerInterruptVector(int level)
         {
+            _interruptEntered = true;
             byte pendingInterruptLevel = (byte)level;
 
             // vector number = 24 + interrupt priority level

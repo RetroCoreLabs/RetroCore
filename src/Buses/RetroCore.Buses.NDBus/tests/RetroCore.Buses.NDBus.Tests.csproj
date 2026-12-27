@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The tests of the Norsk Data bus cards that came from the old repository's own card test
+    project (old name: Emulated.Tests.ND100), copied unchanged by the move tool
+    (docs/ND-LEGACY-TO-NUGET-PORT-PLAN.md).
+  -->
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Buses.NDBus.Tests</RootNamespace>
+
+    <!-- The settings the old test project compiled these files with: implicit `using` lines on,
+         and warnings left as warnings (the same open question as for the package itself,
+         docs/ND-MOVE-QUESTIONS.md, question 3). -->
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The old test project file had the same line. -->
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The card code is compiled by the one Norsk Data project while the move runs (plan 7.2). -->
+    <ProjectReference Include="..\..\..\Machines\NorskData\RetroCore.Machines.ND100\src\RetroCore.Machines.ND100.csproj" />
+  </ItemGroup>
+</Project>

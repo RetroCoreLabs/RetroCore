@@ -1,0 +1,68 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The tests of the Norsk Data ND-100 package that came from the old repository's general test
+    project (its folders ND100, ND110, NDBusDevices, Ethernet and Telnet), copied unchanged by
+    the move tool (docs/ND-LEGACY-TO-NUGET-PORT-PLAN.md).
+  -->
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Machines.ND100.Tests</RootNamespace>
+
+    <!-- The settings the old test project compiled these files with: implicit `using` lines on,
+         and warnings left as warnings (the same open question as for the package itself,
+         docs/ND-MOVE-QUESTIONS.md, question 3). -->
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The old test project had one file outside the copied folders, Usings.cs, with this one
+         line in it: global using NUnit.Framework; -->
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Machines.ND100.csproj" />
+  </ItemGroup>
+  <!--
+    NOT IN THE BUILD YET: test files the compiler does not take as copied (list made by the
+    compiler on 2026-12-27; what each one misses is in docs/ND-LEGACY-TO-NUGET-PORT-PLAN.md).
+    Every line here is a red entry, not a skipped test: a line goes when its file is fitted,
+    and the plan is not finished while one line is left.
+  -->
+  <ItemGroup>
+    <!-- Held back only by the one set-up line that makes the old bus wrapper
+         (docs/ND-MOVE-QUESTIONS.md, question 19). -->
+    <Compile Remove="ND100\ND100CX_Tests.cs" />
+    <Compile Remove="ND100\ND100_ByteInstructionTests.cs" />
+    <Compile Remove="ND100\ND100_FileSystemTests.cs" />
+    <Compile Remove="ND100\ND100_IOTests.cs" />
+    <Compile Remove="ND100\ND100_IotDecodeTests.cs" />
+    <Compile Remove="ND100\ND100_MMS1Test.cs" />
+    <Compile Remove="ND100\ND100_MachineTests.cs" />
+    <Compile Remove="ND100\ND100_MovbSpecModelTests.cs" />
+    <Compile Remove="ND100\ND100_PIC_IRQ.cs" />
+    <Compile Remove="ND100\ND100_StackHandlingTests.cs" />
+    <Compile Remove="ND100\ND100_TestFPP32.cs" />
+    <Compile Remove="ND100\ND110_MachineTests.cs" />
+    <!-- Miss old helper classes, old members or packages. -->
+    <Compile Remove="ND100\ND100_DeviceManagerTests.cs" />
+    <Compile Remove="ND100\ND100_MMS2Test.cs" />
+    <Compile Remove="ND100\ND100_SystemBusTests.cs" />
+    <Compile Remove="ND100\ND110_MMS2_TestLDA.cs" />
+    <Compile Remove="ND100\ND110_VersnIdentityTests.cs" />
+    <Compile Remove="ND100\NDBusSyncModemTests.cs" />
+    <Compile Remove="ND100\Nd100ConsoleParityTests.cs" />
+    <Compile Remove="ND100\Nd100EthernetIIOracleDramDumpTests.cs" />
+    <Compile Remove="ND100\Nd100FlomonAutostartTests.cs" />
+    <Compile Remove="ND100\Nd100SintranNd5000OctobusBootHarnessTests.cs" />
+    <Compile Remove="ND100\Nd100SintranNd500BootHarnessTests.cs" />
+    <Compile Remove="ND100\Nd100TcpConsoleBreakTests.cs" />
+    <Compile Remove="ND100\Nd100TcpIpFirmwareExecutionTests.cs" />
+    <Compile Remove="ND100\Nd110InstructionVerifyHarnessTests.cs" />
+    <Compile Remove="ND100\OctobusMachineBringupTests.cs" />
+    <Compile Remove="ND110\MicrocodeGenerator\OpcodeMicrocodeGenerator.cs" />
+    <Compile Remove="ND110\ND110_CompareOpcodes.cs" />
+    <Compile Remove="ND110\ND110_CompareProgOpcodes.cs" />
+    <Compile Remove="ND110\ND110_FloatingPoint32.cs" />
+    <Compile Remove="ND110\ND110_GroupVectorTests.cs" />
+    <Compile Remove="Telnet\TelnetPerformanceTests.cs" />
+  </ItemGroup>
+</Project>
