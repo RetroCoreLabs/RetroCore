@@ -468,19 +468,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
         public void OnlineTab_FetchesTheRatingsByItself_AfterTheIndexes_AndTheRowsGetTheirRating()
         {
             using TempRetroCoreRoot root = TempRetroCoreRoot.Create(RootPrefix);
-            FakeSite site = new FakeSite();
-            using (MemoryStream bytes = new MemoryStream())
-            {
-                using (System.IO.Compression.ZipArchive z = new System.IO.Compression.ZipArchive(bytes, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
-                {
-                    using StreamWriter w = new StreamWriter(z.CreateEntry("Metadata.xml").Open());
-                    w.Write("<?xml version=\"1.0\" standalone=\"yes\"?><LaunchBox>"
-                        + "<Game><Name>Tape Game</Name><DatabaseID>1</DatabaseID><CommunityRating>4.5</CommunityRating>"
-                        + "<CommunityRatingCount>10</CommunityRatingCount><Platform>Dragon 32/64</Platform><Genres>Platform</Genres></Game>"
-                        + "</LaunchBox>");
-                }
-                site.RatingsZip = bytes.ToArray();
-            }
+            FakeSite site = new FakeSite { RatingsZip = OneRating() };
             MediaCatalogueService service = new MediaCatalogueService(MediaCatalogueRegistry.CreateDefault(site, Path.Combine(root.Path, "Cache")), typeof(Dragon32Machine), Path.Combine(root.Path, "Home"));
             Dragon32Machine machine = new Dragon32Machine();
             MediaPickRequest tapeRow = new MediaPickRequest(MachineMediaType.Tapes, new[] { ".cas" }, "Cassette tape", MediaTypeMap.FromMachine(machine));
@@ -506,6 +494,101 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 Assert.That(FindRow(panel, "Tape Game"), Is.Not.Null);
                 Assert.That(FindRow(panel, "Tape Game")!.RatingText, Does.StartWith("4.5"), "the row on screen gets the rating the download brought");
                 Assert.That(FindRow(panel, "Cart Game")!.RatingText, Is.Empty, "LaunchBox has no Cart Game");
+            }
+            finally
+            {
+                window.Close();
+                PumpFor(50);
+            }
+        }
+
+        /// <summary>
+        /// The background typing took a release from the list before the ratings came and hands it
+        /// back after: the release in the list must keep its rating.
+        /// </summary>
+        [AvaloniaTest]
+        public void OnlineTab_ARowTypedWhileTheRatingsCome_KeepsItsRating()
+        {
+            using TempRetroCoreRoot root = TempRetroCoreRoot.Create(RootPrefix);
+            using System.Threading.ManualResetEventSlim typing = new System.Threading.ManualResetEventSlim(false);
+            using System.Threading.ManualResetEventSlim rated = new System.Threading.ManualResetEventSlim(false);
+            FakeSite site = new FakeSite { RatingsZip = OneRating() };
+            // The ratings wait until the typing has asked for the tape's files; the files wait until
+            // the rating is on screen.
+            site.BeforeRatings = () => typing.Wait(EventLimitMs);
+            site.BeforeTapeFiles = () =>
+            {
+                typing.Set();
+                rated.Wait(EventLimitMs);
+            };
+            MediaCatalogueService service = new MediaCatalogueService(MediaCatalogueRegistry.CreateDefault(site, Path.Combine(root.Path, "Cache")), typeof(Dragon32Machine), Path.Combine(root.Path, "Home"));
+            Dragon32Machine machine = new Dragon32Machine();
+            MediaPickRequest tapeRow = new MediaPickRequest(MachineMediaType.Tapes, new[] { ".cas" }, "Cassette tape", MediaTypeMap.FromMachine(machine));
+            MediaPickerWindow window = new MediaPickerWindow(service, tapeRow, "Dragon 32");
+            try
+            {
+                window.Show();
+                OnlineMediaPanel panel = FindFirst<OnlineMediaPanel>(window);
+                FindFirst<TabControl>(window).SelectedIndex = 1;
+                panel.BeginBackgroundWork();
+
+                Assert.That(PumpUntil(() => FindRow(panel, "Tape Game") is OnlineReleaseRow row && row.RatingText.Length != 0), Is.True, "the rating came on screen");
+                Assert.That(FindRow(panel, "Tape Game")!.Item!.HasKnownExtensions, Is.False, "the typing is still held back");
+                rated.Set();
+                Assert.That(PumpUntil(() => FindRow(panel, "Tape Game")!.Item!.HasKnownExtensions), Is.True, "the release is typed");
+
+                Assert.That(FindRow(panel, "Tape Game")!.RatingText, Does.StartWith("4.5"));
+                // The filters, the sort order and the next drawing of the list read the release itself.
+                Assert.That(FindRow(panel, "Tape Game")!.Item!.Details.Rating, Is.Not.Null, "the typed release replaced the rated one");
+            }
+            finally
+            {
+                rated.Set();
+                window.Close();
+                PumpFor(50);
+            }
+        }
+
+        /// <summary>
+        /// The ratings come after a search has filled its releases in and before its answer is on
+        /// screen: the rows get their rating.
+        /// </summary>
+        [AvaloniaTest]
+        public void OnlineTab_RatingsThatComeWhileASearchEnds_AreInItsRows()
+        {
+            using TempRetroCoreRoot root = TempRetroCoreRoot.Create(RootPrefix);
+            FakeSite site = new FakeSite();
+            MediaCatalogueService service = new MediaCatalogueService(MediaCatalogueRegistry.CreateDefault(site, Path.Combine(root.Path, "Cache")), typeof(Dragon32Machine), Path.Combine(root.Path, "Home"));
+            Dragon32Machine machine = new Dragon32Machine();
+            MediaPickRequest tapeRow = new MediaPickRequest(MachineMediaType.Tapes, new[] { ".cas" }, "Cassette tape", MediaTypeMap.FromMachine(machine));
+            MediaPickerWindow window = new MediaPickerWindow(service, tapeRow, "Dragon 32");
+            // The search writes this line on its own thread, so the test knows which thread to wait for.
+            System.Threading.Thread? searcher = null;
+            using System.Threading.ManualResetEventSlim searching = new System.Threading.ManualResetEventSlim(false);
+            service.Activity.OnActivityAdded += entry =>
+            {
+                if (entry.Message.StartsWith("Search for", StringComparison.Ordinal))
+                {
+                    searcher = System.Threading.Thread.CurrentThread;
+                    searching.Set();
+                }
+            };
+            try
+            {
+                window.Show();
+                OnlineMediaPanel panel = FindFirst<OnlineMediaPanel>(window);
+                FindFirst<TabControl>(window).SelectedIndex = 1;
+                panel.StartSearch();
+
+                // The screen's thread is this one: nothing is shown until PumpUntil.
+                Assert.That(searching.Wait(EventLimitMs), Is.True, "the search ran");
+                Assert.That(searcher!.Join(EventLimitMs), Is.True, "the search ended");
+                string zip = Path.Combine(root.Path, "Metadata.zip");
+                File.WriteAllBytes(zip, OneRating());
+                service.ImportLaunchBoxRatings(zip);
+
+                Assert.That(PumpUntil(() => FindRow(panel, "Tape Game") != null), Is.True, "the answer is on screen");
+                Assert.That(FindRow(panel, "Tape Game")!.RatingText, Does.StartWith("4.5"));
             }
             finally
             {
@@ -829,6 +912,42 @@ namespace RetroCore.Desktop.Tests.Avalonia
             return window;
         }
 
+        /// <summary>The longest a test waits for something that should happen; only a fault takes this long.</summary>
+        private const int EventLimitMs = 30000;
+
+        /// <summary>A LaunchBox download that rates "Tape Game" for the Dragon and nothing else.</summary>
+        /// <returns>The zip.</returns>
+        private static byte[] OneRating()
+        {
+            using MemoryStream bytes = new MemoryStream();
+            using (System.IO.Compression.ZipArchive z = new System.IO.Compression.ZipArchive(bytes, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+            {
+                using StreamWriter w = new StreamWriter(z.CreateEntry("Metadata.xml").Open());
+                w.Write("<?xml version=\"1.0\" standalone=\"yes\"?><LaunchBox>"
+                    + "<Game><Name>Tape Game</Name><DatabaseID>1</DatabaseID><CommunityRating>4.5</CommunityRating>"
+                    + "<CommunityRatingCount>10</CommunityRatingCount><Platform>Dragon 32/64</Platform><Genres>Platform</Genres></Game>"
+                    + "</LaunchBox>");
+            }
+            return bytes.ToArray();
+        }
+
+        /// <summary>Lets the screen's thread work until something is so.</summary>
+        /// <param name="condition">What to wait for.</param>
+        /// <returns>False when it did not happen within <see cref="EventLimitMs"/>.</returns>
+        private static bool PumpUntil(Func<bool> condition)
+        {
+            long end = Environment.TickCount64 + EventLimitMs;
+            while (!condition())
+            {
+                if (Environment.TickCount64 > end)
+                {
+                    return false;
+                }
+                PumpFor(10);
+            }
+            return true;
+        }
+
         private static void PumpFor(int milliseconds)
         {
             DateTime end = DateTime.UtcNow.AddMilliseconds(milliseconds);
@@ -1030,6 +1149,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 }
                 if (formBody == RetroCore.Media.Catalogue.Providers.WorldOfDragonProvider.BuildListingForm(Root + "/Pub/Tape Game"))
                 {
+                    BeforeTapeFiles?.Invoke();
                     return "{\"files\":{\"Tape Game.cas\":{\"basename\":\"Tape Game.cas\",\"is_dir\":false,\"filesize\":10,\"url_path\":\"" + Root + "/Pub/Tape Game/Tape Game.cas\"}}}";
                 }
                 if (formBody == RetroCore.Media.Catalogue.Providers.WorldOfDragonProvider.BuildListingForm(Root + "/Pub/Cart Game"))
@@ -1046,11 +1166,18 @@ namespace RetroCore.Desktop.Tests.Avalonia
 
             public int RatingsFetches;
 
+            /// <summary>Called on the fetching thread before the ratings are answered.</summary>
+            public Action? BeforeRatings;
+
+            /// <summary>Called on the asking thread before the files of "Tape Game" are answered.</summary>
+            public Action? BeforeTapeFiles;
+
             public long GetToStream(string url, Stream destination, MediaCatalogueProgress? progress)
             {
                 if (RatingsZip != null && url == "https://gamesdb.launchbox-app.com/Metadata.zip")
                 {
                     System.Threading.Interlocked.Increment(ref RatingsFetches);
+                    BeforeRatings?.Invoke();
                     destination.Write(RatingsZip, 0, RatingsZip.Length);
                     return RatingsZip.Length;
                 }

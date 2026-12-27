@@ -13,6 +13,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   to the machine's `IStorageMountable.MediaProblem`. A picker marks a file the drive cannot read
   before the user chooses it, with the machine's reason.
 
+### Fixed
+
+- `MediaCatalogueService.Ratings` no longer says "no ratings" to one thread while another is reading
+  the ratings file, and a ratings import that ends meanwhile is not forgotten.
+
 ### Changed
 
 - **The site links are shipped JSON, not machine attributes.** `Sources/online-sources.json`
