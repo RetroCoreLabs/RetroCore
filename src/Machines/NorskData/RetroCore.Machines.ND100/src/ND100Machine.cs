@@ -260,8 +260,8 @@ namespace RetroCore.Machines.ND100
             _pendingMemSize = memSize;
             _hasPendingConfig = false;
 
-            base.AddTerminalText(base.WindowTitle);
-            base.AddTerminalText("\r\n");
+            AddTerminalText(WindowTitle);
+            AddTerminalText("\r\n");
         }
 
         /// <summary>
@@ -2649,7 +2649,7 @@ private void ClockIODevice(int i, in SchedulerTick tick)
             }
 
             // Update window title
-            base.WindowTitle = "Norsk Data - " + cpuType.ToString();
+            WindowTitle = "Norsk Data - " + cpuType.ToString();
 
             _hasPendingConfig = false;
 
@@ -2781,7 +2781,7 @@ private void ClockIODevice(int i, in SchedulerTick tick)
             // the same even parity on the way in. The card's own output to any other terminal
             // still carries the bit.
             char c = Nd100NationalCharset.SevenBitToDisplay((char)(out_char & 0x7F), ConsoleCharset);
-            if (!base.AddConsoleChar(c))
+            if (!AddConsoleChar(c))
                 Logger.DbgC(c.ToString());
         }
 
