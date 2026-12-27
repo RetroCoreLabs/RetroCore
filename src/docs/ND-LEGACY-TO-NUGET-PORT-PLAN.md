@@ -401,6 +401,22 @@ every rate has a source written beside it.
 - The 13 old break point checks in these methods go out; the translator's access event and the
   bus's access event take their place (decision 9).
 
+**Part 4, the memory class - what it does and where each thing goes** (`ND100Memory.cs` read in
+full, 2026-12-27). The old class is the bus, the card cage and the console switch in one:
+
+| What the old class does | Where it goes in this repository |
+|---|---|
+| Main RAM, with the memory type code 0x08 that the error-correction check asks for | `.Ram(...)` in the builder chain |
+| The clock card and the console terminal that every ND-100 has; on an ND-10 five more fixed cards | made by the board class, put on the bus as 16-bit I/O devices |
+| Cards plugged in later (from a set-up script or a console command) | the board class attaches them to the bus and registers them with the scheduler, the way the PC machines here take a card |
+| A card's own memory window over main RAM (Ethernet card 512 KB, ND-500 interface, octobus card), found first, before RAM | each card puts its window on the bus as a memory device of its own |
+| Things done on every access to the octobus window: the read that the ND-5000 station answers in place of the memory, the note when a word is written to zero, traces and probes | into the octobus card's own window device - the card owns its window. This touches ND-5000 traffic and needs its tests |
+| The log of ND-100 accesses to a live Ethernet card's memory | into the Ethernet card's window device |
+| "No memory here": throws, and the CPU turns the catch into the memory-out-of-range interrupt | the bus's own handler for an unmapped access (it exists: the 68000 machines use it for their bus error); the CPU's physical read and write ask `IsAddressMapped` first instead of catching |
+| 16-bit I/O (IOX) by a port table | the bus has it (`ReadIOWord`, `WriteIOWord`, `AttachIODevice16`) |
+| Which console terminal the keyboard goes to (F1 to F5), key presses | stays with the board or the machine; it is not bus work |
+| Everything else of the bus interface answered with "not supported" | gone: the standard bus answers |
+
 Open points found while reading; each goes to the questions file when its part is opened:
 
 - **The tick unit.** One tick per instruction means the scheduler is given "instructions per
