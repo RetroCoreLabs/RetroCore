@@ -8,8 +8,8 @@ base - scheduler on, every card registered, the interrupt lines object, the run 
 machine guide, the CPU's physical memory read and write without the catch. The memory class
 is done (edit 019). Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
 the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
-ways built for card memory (26) and interrupt lines (27), and which unused old-framework
-code goes out (28). Rule from Ronny, 2026-12-27: no old-framework type is copied unless the
+ways built for card memory (26) and interrupt lines (27), which unused old-framework
+code goes out (28), and how a CPU type or memory size change is done (29). Rule from Ronny, 2026-12-27: no old-framework type is copied unless the
 compiler shows a real user for it.
 
 Rewritten 2026-12-27. It replaces the plan of 2026-09-09, which was written before this repository
@@ -565,6 +565,37 @@ There are three ND-500-family CPU emulators. They must never be mixed up.
   their old names (question 16 names two places that do).
 
 ---
+
+
+### The ND-100 machine class - what was read before building it (2026-12-27)
+
+All of this was read in the code or counted, none of it is taken from memory.
+
+1. **The copied tests drive the machine through the old machine base.** Counted in the copied
+   ND tests: old run method `Run(address, maxTicks, ...)` 51 calls, `SerialDataOutput(char)` 79,
+   `ConnectionManager` 38, `mem` 30, `cpu` 24, `LastAttachError` 22, `AttachDeviceFile` 22,
+   `LoadBootStrapperFromDevice` 25, `systemBus` 13, `StorageManager` 12, `GetHardwareDevices` 12,
+   `StopCpu` 3, `RunTicks` 2. Tests may not be edited, so the machine class must offer these
+   members with the old shapes, built on this repository's base. Each one is added only with
+   its counted users.
+2. **Two run methods.** This repository's base wants `Run(int maxInstructions)` (the loop of
+   the machine guide). The tests call the old one with six arguments: start address, tick
+   limit, stop address, single step. Both step the machine the same way: one instruction, then
+   the scheduler gets that instruction's ticks.
+3. **Bus and CPU are fixed for the machine's life here**; the old machine made new ones when
+   the CPU set-up changed. Question 29.
+4. **The second constructor argument** (`"ND-110-1"`, 8 test places) did nothing in the old
+   code: it was stored only by a method (`InitializeMachineConfig`) the ND-100 machine never
+   calls. It stays as an argument so the tests compile, and is not used.
+5. **What this repository's base already has** under the same names: controller list
+   (`AddController`, `HasController`, `GetController`, `RemoveController`, `GetControllerIds`),
+   `StorageManager` with `Mount`, `MountFromData`, `IsMounted`, `ReadBlock`. Not here: the
+   last attach error text, the hardware device list, the old terminal text window, the old
+   key handling, the old debugger link (question 3 and on).
+6. **Terminal lines.** The old connection manager (plan 7.4, copied unchanged) was an object
+   the old base owned. Here the ND-100 machine owns it. Showing the ND console in this
+   repository's desktop program needs this repository's console interface on the machine;
+   that is not started.
 
 ## 8. Order of work, with what must be true after each step
 

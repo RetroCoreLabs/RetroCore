@@ -559,3 +559,31 @@ the compiler then asked for, and from where.
 
 Until Ronny answers, nothing is taken out, and **no further old-framework type is copied
 unless the compiler shows a real user for it**; each one is named here with its users.
+
+### Question 29 - changing CPU type or memory size after the machine is made
+
+**What it is about.** The old ND-100 machine could be told "be an ND-110 with 4 MB" after it
+was made: it threw away its memory object, all cards and its CPU, and made new ones. The copied
+tests do this in 26 places (and set a value first in 102 places). In this repository a machine
+gets its bus and its CPU when it is made and keeps them for life (read in
+`src/Core/RetroCore.Machines.Base/src/MachineBase.cs`: both are set once in the constructor).
+Also read: the standard bus has no way to take a 16-bit I/O card off again
+(`src/Core/RetroCore.SystemBus/src/IOPortMapper16.cs` has install and find, no remove).
+
+**Where.** `src/Machines/NorskData/RetroCore.Machines.ND100/src/ND100Machine.cs`, the method
+that applies a changed CPU set-up (line 2600).
+
+**Choices.**
+
+1. **Rebuild in place (Claude's recommendation).** The bus and the CPU object stay. The bus
+   gets one new word, "take all 16-bit I/O cards off", with a test. The memory class takes its
+   cards off, puts new main memory in and plugs new cards. The CPU gets a method "become this
+   type" that holds what its constructor does today. Cost: anything the CPU remembers from
+   before the change must be cleared by that method, or it stays; this needs its own tests.
+   No test is edited.
+2. **Let the machine base swap bus and CPU.** Cost: a change to the base class every machine
+   in the repository uses.
+3. **CPU type and memory size only when the machine is made.** Cost: the 26 test places that
+   change them afterwards no longer fit, and tests may not be edited.
+
+Claude builds choice 1 unless Ronny says otherwise.
