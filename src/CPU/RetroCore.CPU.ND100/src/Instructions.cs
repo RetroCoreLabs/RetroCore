@@ -40,12 +40,12 @@ namespace RetroCore.CPU.ND100
         public Instruction[] OpCodeArray = new Instruction[64 * 1024];
 #endif
 
-        public Instructions(CpuContext context)
+        public Instructions(CpuND100 cpu, Registers regs, ISystemBus bus)
         {
-            this.cpu = (CpuND100)context.Cpu;
-            this.regs = (Registers)context.Registers;
-            this.bus = context.SystemBus;
-            this.ports = context.Cpu.IOPort;
+            this.cpu = cpu;
+            this.regs = regs;
+            this.bus = bus;
+            this.ports = cpu.IOPort;
 
             initializeInstructions();
 #if OPCODE_ARRAY

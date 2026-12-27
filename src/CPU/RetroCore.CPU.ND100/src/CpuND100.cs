@@ -640,9 +640,9 @@ namespace RetroCore.CPU.ND100
             //regs = new Registers(cpuType, mmsType, fppType);
             //base.AttachCpuRegisters(regs);
 
-            instructions = new Instructions(this.ctx);
+            instructions = new Instructions(this, regs, Bus);
             disassembler = new DisAssembler(this.ctx, instructions);
-            sintran = new SintranLayer(this.ctx);  // SINTRAN Emulator layer
+            sintran = new SintranLayer(this, regs, Bus);  // SINTRAN Emulator layer
 
             // Set default layout to use Octal for debug/dissasm
             Numeric.currentNumericPresentation = NumericPresentation.Octal;

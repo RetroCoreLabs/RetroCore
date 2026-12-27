@@ -35,12 +35,12 @@ namespace RetroCore.CPU.ND100.Sintran
         internal Dictionary<ushort, MonitorFunction> _MontorDictionary = new Dictionary<ushort, MonitorFunction>();
 
 
-        public SintranLayer(CpuContext context)
+        public SintranLayer(CpuND100 cpu, Registers regs, ISystemBus bus)
         {
-            this._ndcpu = (CpuND100)context.Cpu;
-            this._regs = (Registers)context.Registers;
-            this._bus = context.SystemBus;
-            this._ports = context.Cpu.IOPort;
+            this._ndcpu = cpu;
+            this._regs = regs;
+            this._bus = bus;
+            this._ports = cpu.IOPort;
 
             InitializeLayer();
         }
