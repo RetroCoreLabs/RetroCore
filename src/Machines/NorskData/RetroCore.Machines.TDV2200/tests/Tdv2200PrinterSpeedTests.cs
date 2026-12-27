@@ -29,9 +29,9 @@ namespace RetroCore.Machines.TDV2200.Tests
     /// <para>The bytes reach the printer through CSI 5 i (printer relay, U93 3BC6), sent from the host
     /// faster than the printer takes them. Only once the last host byte is in is the printer line the
     /// only limit, so the gaps are measured from there. While the host still sends at 19200 baud the
-    /// firmware needs 4100 to 5900 CPU cycles for each printed byte (measured 2026-12-27; one byte lasts
-    /// 4224 on a 9600 baud line): three host interrupts and the 50 Hz tick in one byte time made it
-    /// write a byte 1524 cycles after the line had gone idle.</para>
+    /// bytes leave 4608 to 7296 CPU cycles apart (measured 2026-12-27; one byte lasts 4224 on a 9600 baud
+    /// line): the firmware takes the host's interrupts and the 50 Hz tick in the same time and writes the
+    /// next byte after the line has gone idle.</para>
     /// </remarks>
     [TestFixture]
     public class Tdv2200PrinterSpeedTests

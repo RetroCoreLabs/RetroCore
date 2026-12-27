@@ -332,7 +332,7 @@ namespace RetroCore.Machines.TDV2200.Tests
                 "[20:15:17.102]");
             TestContext.Out.WriteLine("host bytes replayed: " + host.Length);
             TDV2200Machine machine = BootedOnline(out IMachineConsole line);
-            // 10 bits a byte at 9600 baud on the 2,457,600 Hz 8085 clock: 2560 cycles.
+            // Run counts instructions: 2560 of them last longer than a byte at 9600 baud (3840 cycles).
             for (int i = 0; i < host.Length; i++)
             {
                 Assert.That(line.TryWriteByte(host[i]), Is.True);
@@ -518,7 +518,7 @@ namespace RetroCore.Machines.TDV2200.Tests
 
         /// <summary>
         /// Speed: the NOTIS-BG line chart replay, timed. Prints machine time (8085 cycles over its
-        /// 2,457,600 Hz clock) against wall time; above 1.0 the machine runs faster than a real
+        /// clock) against wall time; above 1.0 the machine runs faster than a real
         /// terminal.
         /// </summary>
         [Test]
@@ -590,15 +590,14 @@ namespace RetroCore.Machines.TDV2200.Tests
         /// <remarks>
         /// The host here behaves like a real one: one byte every 19200-baud character time of real
         /// time, and nothing while the terminal's last flow-control byte was XOFF. Communication
-        /// Handshake is set to XON/XOFF through the terminal's own set-up menu. At factor 1 the
-        /// 8085, then emulated at 2.4576 MHz (too slow, see Tdv2200CpuHz), could not keep its
-        /// 256-byte input buffer from filling while it drew, and bytes were dropped (measured 2026-12-06: 2,326 dropped). The test compares the graphics
-        /// board's whole picture memory with a replay slow enough that nothing is dropped. Measured
-        /// the same day with this test: factor 1 leaves 6,283 picture bytes different, factor 2
-        /// leaves 3,620, factor 4 draws exactly the slow replay's picture. Since the host-line queue
-        /// obeys the terminal's XOFF too (bytes already sent wait in the emulator instead of
-        /// overflowing the terminal), every factor draws the exact picture, even with a host that
-        /// ignores XOFF.
+        /// Handshake is set to XON/XOFF through the terminal's own set-up menu. The test compares the
+        /// graphics board's whole picture memory with a replay slow enough that nothing is dropped.
+        /// The host-line queue obeys the terminal's XOFF too (bytes already sent wait in the emulator
+        /// instead of overflowing the terminal), so every factor draws the exact picture, even with a
+        /// host that ignores XOFF. Measured 2026-12-27 with that switched off
+        /// (HoldInputAfterXoff = false): a host that obeys XOFF still gets the exact picture at
+        /// factors 1 and 2. With a host that ignores it, factor 1 leaves 7,303 picture bytes different,
+        /// factor 2 leaves 6,699 and factor 4 none.
         /// </remarks>
         /// <param name="factor">
         /// The CPU speed factor.
