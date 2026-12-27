@@ -2174,7 +2174,7 @@ namespace RetroCore.CPU.ND100
 
         }
 
-        public override void SetIrqFlag(IrqType type)
+        public override void RaiseInterrupt(IrqType type)
         {
             switch (type)
             {
