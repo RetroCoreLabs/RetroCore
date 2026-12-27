@@ -51,7 +51,7 @@ The six tests that fail in the old repository, by name:
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 581 errors in 56 files** (643 before the two name rules). Not one of them is
+- **The copied Norsk Data package does not compile: 524 errors** (643 at first; 581 after the two name rules; 524 after the first five hand edits). Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
@@ -61,9 +61,9 @@ The six tests that fail in the old repository, by name:
 
 ## 3. What was not started
 
-- **Hand edits. Not one copied file has been edited by hand.** Claude read every join of the
-  ND-100 CPU class against the base class here (plan 7.7) and stopped at the table until Ronny
-  had answered (he has; see section 4). The hand edits start now.
+- **Most of the hand edits.** Five are made (plan 7.8), all in the ND-100 CPU files; the
+  compiler's count went from 581 to 524. Each was made from a written edit file, checked (no
+  comment lost) and committed on its own.
 - So also: the ND-100 instruction tests, the card tests and the boot tests. None has run here.
 - The two test projects for the copied tests (the test files are copied; no project file yet).
 - The second half of step 6a (checking that each nearest command here does what the old one

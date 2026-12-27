@@ -1,10 +1,11 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (581 errors in 56 of 1 474 files)
+STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (524 errors; 5 files hand-edited so far)
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** the hand edits of the ND-100 CPU files, by the table in section 7.7 and decisions 8
-to 11 of section 9; the compiler's error count after each.
+**Next:** in the ND-100 CPU files, by the table in section 7.7: the stop mode, the instruction
+and cycle count, the interrupt flag method, the trace call, the clock method and its two hooks;
+then the break point places (decision 9, lines shown to Ronny first), the symbols, the call stack.
 
 Rewritten 2026-12-27. It replaces the plan of 2026-09-09, which was written before this repository
 existed in its present form. Every number here was measured on 2026-12-27 on the old repository
@@ -314,6 +315,32 @@ their inner members) took the full list from 817 to 643.
 After that, two name rules (the trace stage type, by the rule table; the CPU base class's bus
 member `SystemBus` -> `Bus`, 57 places found by the compiler tool): **581 errors**. The hand-edit
 list of 7.1 still names the same 56 files.
+
+### 7.8 Hand edits made so far (each one an edit file, a checker run and a commit)
+
+Every hand edit is written down as an edit file in the tool folder (`nd-hand-edits/NNN-*.json`:
+the old text, the new text, per file) and made by `nd-hand-edit.py`, which also puts the file on
+the hand-edit list. After each: the checker (no comment lost; removed lines listed) and the
+compiler's count.
+
+| # | What | Files | Errors after |
+|---|---|---|---:|
+| 001 | constructor: one-argument base, registers set by the CPU class, bus mask 25 bits and CPU mask 16 bits, the two old debugger values kept on the CPU class | `CpuND100.cs`; new `CpuND100.OldBaseMembers.cs`, `OldFramework/CPU/DataMemoryWidth.cs` | 575 |
+| 002 | the I/O port object held by the ND-100 CPU class | `CpuND100.OldBaseMembers.cs` | - |
+| 003 | the instruction class and the SINTRAN layer take the CPU, the registers and the bus instead of the old context object | `Instructions.cs`, `Sintran/SintranLayer.cs`, `CpuND100.cs` | 555 |
+| 004 | the disassembler: its three listing steps as ordinary methods, the break point mark asked of the debugger, the bare instruction name (new file), the CPU hands it out; the old listing-info class as a file of its own | `DisAssembler.cs`, `CpuND100.cs`; new `DisAssembler.MnemonicOnly.cs`, `OldFramework/CPU/DisassembleInfo.cs` | 537 |
+| 005 | the cycle counter and the fetched-instruction reference held by the ND-100 registers class | `Registers.cs`; new `Registers.OldBaseMembers.cs` | 524 |
+
+Read for the next edits, not yet done:
+
+- **Cycle count.** The host program's run loop here measures progress by the CPU's cycle total
+  (`TotalCycles`, read in `Hosting/RetroCore.Hosting/src/EmulationEngine.cs`). The old ND-100 code
+  kept no cycle total. The ND-100 is ticked once per clock cycle, so the clock method must add
+  one cycle per tick (`AccountCycles(1)`) and count the instruction where the old code did
+  `regs.TotalInstructionsExecuted++`.
+- **The registers' "clear halt" method** (`Registers.cs` line 1323) sets the stop mode and the
+  run state. The stop mode is on the CPU here and the registers class does not know its CPU.
+  Nothing in this repository calls the method yet. To be solved with the stop mode edit.
 
 ### 7.7 The joins of the ND-100 CPU class, member by member (read 2026-12-27, nothing edited)
 
