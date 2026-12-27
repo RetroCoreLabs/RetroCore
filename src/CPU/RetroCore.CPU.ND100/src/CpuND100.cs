@@ -1846,7 +1846,8 @@ namespace RetroCore.CPU.ND100
                         _diagPrevPil = (byte)regs.PIL;
                     }
                 }
-                regs.TotalInstructionsExecuted++;
+                // The count is on the CPU class here. Clock cycles are counted one per tick in the clock method.
+                AccountInstruction(0);
                 DiagTotalInstructions++;   // static mirror for cross-component diagnostics - see its declaration
 
                 // PAGE-IN COUPLING driver (ND-100 instruction loop). The octobus-WRITE-driven tick STOPS
@@ -1858,7 +1859,7 @@ namespace RetroCore.CPU.ND100
                 // genuinely-unbacked held page. N=256 at this 512-instr cadence => ~131k instrs to fire,
                 // ~6.5x over the ~20k-instr page-in latency, so a backed page clears (servicer, under lock)
                 // long before it could reach the threshold.
-                if ((regs.TotalInstructionsExecuted & 0x1FF) == 0)
+                if ((TotalInstructionsExecuted & 0x1FF) == 0)
                     RetroCore.CPU.ND500.Servicer.Nd500CpuProcessBridge.PollActiveCouplingFromStationWrite();
 
                 // XMSG monitor-return capture (see MonRetArmed): when the guest has returned to the armed
@@ -2160,7 +2161,7 @@ namespace RetroCore.CPU.ND100
 
                         eatxt = $" EA:{Numeric.Num2Str(ea)}";
                     }
-                    dbgout = $"=> {regValues} {stsValues} Cycles:{regs.Cycles} Instructions:{regs.TotalInstructionsExecuted}{eatxt}";
+                    dbgout = $"=> {regValues} {stsValues} Cycles:{regs.Cycles} Instructions:{TotalInstructionsExecuted}{eatxt}";
                 }
                 else
                 {
