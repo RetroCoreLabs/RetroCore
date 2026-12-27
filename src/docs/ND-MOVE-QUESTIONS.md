@@ -63,7 +63,7 @@ The six tests that fail in the old repository, by name:
 | SCSI bus package (`src/Buses/RetroCore.Buses.SCSI`) | early end of a data phase; a call to the target on bus reset; the trace switch | 153 passed, 0 failed (after the merge; SCSI device package before it: 190 passed, 0 failed) |
 | 68000 CPU (`src/CPU/RetroCore.CPU.MC68K`) | a call that asks the hardware for the interrupt vector when the interrupt is taken | 1 478 passed, 0 failed (after the merge) |
 | Machine base (`src/Core/RetroCore.Machines.Base`) | a machine may replace its bus and CPU; the debug bus list can replace a bus | 500 passed, 0 failed (after the merge) |
-| Debugger session (`src/Debugger/RetroCore.Debugger.Dap.Server`) | follows a machine to its new CPU; shows views a machine hands in; reads a machine's console and types at it; hands memory read, write and disassembly to a machine with several address spaces, and refuses an address space or level for any other machine | 206 passed, 0 failed (protocol package 329, client package 73) |
+| Debugger session (`src/Debugger/RetroCore.Debugger.Dap.Server`) | follows a machine to its new CPU; shows views a machine hands in; reads a machine's console and types at it; hands memory read, write and disassembly to a machine with several address spaces, and refuses an address space or level for any other machine; break points on memory by the machine's own address unit, address space and program level, and on a change of level; one stop message per stop | 217 passed, 0 failed (protocol package 329, client package 73) |
 | Bus (`src/Core/RetroCore.SystemBus`), earlier | two small widenings (hand edits 029 and 038) | 153 passed, 0 failed |
 
 **Merge of 2026-12-27.** 49 commits were pushed to GitHub from another machine while this work ran. They are merged: one merge commit on local `main` (which also held two commits never pushed: the microcode rename and the documentation site), and local `main` merged into `nd100-move`. Three files were joined by hand: `src/BUGS.md`, the SCSI package's list of friend assemblies, and the machine base class. Nothing is pushed; local `main` is three commits ahead of GitHub. The ND compiler error count is the same before and after (77).
@@ -74,7 +74,7 @@ reasoning, not a test run.
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 24 errors** (643 at first; 581 after the two name rules; 24 after forty-eight hand edits). All 24 are in the stand-alone ND-500 machine class and its shell (decision 20). The ND-100 machine class itself now compiles. Still owed for the ND-100 debugger (decision 13): break points on memory by address space and interrupt level, and on a change of level (plan section 7.11, part 4; next). Not one of them is
+- **The copied Norsk Data package does not compile: 24 errors** (643 at first; 581 after the two name rules; 24 after forty-nine hand edits). All 24 are in the stand-alone ND-500 machine class and its shell (decision 20; next). The ND-100 machine class itself compiles. Decision 13 (everything the old ND-100 debugger did, in the shared debugger) is built in four parts, each with tests in the shared debugger; the ND-100 side of it has no test yet, because there is no ND test project yet. Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
@@ -839,6 +839,33 @@ the errors).
    Cost: a new small machine written and tested for something nothing uses today.
 
 Claude has not removed the files; they stay as copied until Ronny answers.
+
+### Question 36 - a condition and a hit count on a break point on memory
+
+**What it is about.** A break point on memory stops the machine when a program reads or writes one
+address. In the old repository such a break point could also carry a condition ("stop only if ...")
+and a hit count ("stop the fifth time"). The shared debugger of this repository takes both fields
+in the request for a break point on memory, and does nothing with them: it stops on every access.
+This is so for every machine, not only the ND-100. For break points on a register the shared
+debugger does read them.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Debugger\RetroCore.Debugger.Dap.Server\src\DapDebugSession.cs`,
+the method that sets break points on memory (`HandleSetDataBreakpoints`). The old code:
+`E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\CPU\BreakpointManager.cs`, line 728 and on.
+
+**Choices.**
+
+1. **Claude adds condition and hit count to break points on memory in the shared debugger
+   (recommended).** All machines get them. Cost: the condition language of the shared debugger has
+   to be read first, and tests written; about half a day. Until then the ND-100 has less than it
+   had.
+2. **Leave it.** A break point on memory stops on every access. Cost: on a busy address (a SINTRAN
+   table) the machine stops thousands of times and the condition has to be checked by eye.
+3. **Refuse them loudly.** The debugger answers "not verified: a condition on a memory break point
+   is not built" instead of quietly ignoring it. Small. Can be done together with 1 or 2.
+
+**Recommendation.** 1, and 3 at once until 1 is done. Nothing was changed here yet: today the
+fields are ignored without a word, as before the move.
 
 ### Note for questions 11 and 30 - what the card's join to the 68000 is made of (read 2026-12-27)
 
