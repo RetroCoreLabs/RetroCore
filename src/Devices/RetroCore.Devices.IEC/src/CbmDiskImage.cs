@@ -12,7 +12,7 @@ using System.IO;
 namespace RetroCore.Devices.IEC
 {
     /// <summary>
-    /// A CBM-format disk image — a <c>.d64</c> (1541, 35 or 40 tracks) or a
+    /// A CBM-format disk image — a <c>.d64</c> (1541, 35, 40 or 42 tracks) or a
     /// <c>.d71</c> (1571, 70 tracks, double-sided). Both store the directory and
     /// BAM on track 18, so the parsing is shared.
     /// </summary>
@@ -47,6 +47,7 @@ namespace RetroCore.Devices.IEC
             {
                 174848 or 175531 => 35,   // 1541 35-track (optionally + error info)
                 196608 or 197376 => 40,   // 1541 40-track
+                205312 or 206114 => 42,   // 1541 42-track, as far as the head can go
                 349696 or 351062 => 70,   // 1571 70-track double-sided
                 _ => throw new ArgumentException($"Unrecognised CBM image size: {data.Length} bytes", nameof(data))
             };
@@ -55,7 +56,7 @@ namespace RetroCore.Devices.IEC
         /// <summary>True for a 70-track double-sided 1571 image.</summary>
         public bool IsDoubleSided => _tracks == 70;
 
-        /// <summary>The number of tracks in this image (35 / 40 / 70).</summary>
+        /// <summary>The number of tracks in this image (35 / 40 / 42 / 70).</summary>
         public int TrackCount => _tracks;
 
         /// <summary>

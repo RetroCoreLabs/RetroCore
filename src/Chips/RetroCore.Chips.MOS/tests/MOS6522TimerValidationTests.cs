@@ -33,13 +33,9 @@ namespace RetroCore.Chips.MOS.Tests
     ///   • MAME write T1CH (6522via.cpp:919-935): clears INT_T1, PB7→0, arms timer.
     ///   • MAME write T1LH (6522via.cpp:913-917): clears INT_T1 only.
     ///
-    /// IMPORTANT TIMING MODEL: our implementation is a per-tick counter that
-    /// decrements first and tests for &lt; 0 (Timer.Clock()). Loading the counter
-    /// with value N therefore underflows on the (N+1)-th Tick():
-    ///   N → N-1 → ... → 0 → -1 (=underflow). The tests below measure the exact
-    /// number of ticks to underflow rather than asserting an a-priori period, so
-    /// they validate the counter/latch/reload semantics independent of the exact
-    /// off-by-one period convention.
+    /// Clocks: the counter still shows N in the clock after the write, and times out when it goes from 0 to
+    /// $FFFF, N+2 clocks after the write (data sheet, Figures 15, 16 and 18). Real 1541 drives read the same
+    /// (via1 to via5 programs of the C64 test collection).
     ///
     /// Register offsets (chip mapped at base 0x0000, 16-byte window):
     ///   0=RB  1=RA  2=DDRB 3=DDRA 4=T1CL 5=T1CH 6=T1LL 7=T1LH
@@ -131,8 +127,26 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         /// <summary>
-        /// One-shot: the T1 interrupt flag sets on underflow. With our decrement-first
-        /// model, counter N underflows on the (N+1)-th Tick(). Verify exact tick count.
+        /// Timer 1 started before anything wrote its low latch counts from $xxFF: that is what the latch holds
+        /// at power-on, and a reset leaves it (R6522 data sheet, RES). Read from a real 1541C, whose ROM does not
+        /// write it either (timera program of the C64 test collection).
+        /// </summary>
+        [Test]
+        public void T1_LowLatch_IsFF_FromPowerOn_AndSurvivesReset()
+        {
+            MOS6522VIA via = NewChip();
+            via.WriteByte(T1CH, 0x12);
+            Assert.That(via.PeekByte(T1CL), Is.EqualTo((byte)0xFF));
+
+            via.WriteByte(T1CL, 0x34);
+            via.Reset();
+            via.WriteByte(T1CH, 0x12);
+            Assert.That(via.PeekByte(T1CL), Is.EqualTo((byte)0x34));
+        }
+
+        /// <summary>
+        /// One-shot: the T1 interrupt flag sets on underflow. The
+        /// counter N times out N+2 clocks after the write (data sheet, Figure 15).
         /// </summary>
         [Test]
         public void T1_OneShot_SetsT1FlagOnUnderflow_AtExpectedTick()
@@ -143,18 +157,17 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T1CH, 0x00); // counter = 5, start
 
             int ticks = TicksUntilFlag(via, T1_FLAG, 64);
-            // 5 → 4 → 3 → 2 → 1 → 0 → underflow: 6 ticks (N+1).
-            Assert.That(ticks, Is.EqualTo(6), "one-shot T1 underflows on the (N+1)-th tick");
+            // 5, 4, 3, 2, 1, 0, $FFFF
+            Assert.That(ticks, Is.EqualTo(7), "one-shot T1 times out after N+2 clocks");
             Assert.That((via.PeekByte(IFR) & T1_FLAG), Is.Not.EqualTo(0), "T1 IFR set on underflow");
         }
 
         /// <summary>
-        /// One-shot: after underflow the timer STOPS — it does NOT reload from the
-        /// latch and must not raise a second interrupt. MAME t1_tick sets
-        /// m_t1_active = 0 in the non-continuous branch.
+        /// One-shot: the counter goes on after the time-out, but raises no second interrupt until T1C-H is
+        /// written (data sheet, "Timer 1 One-Shot Mode").
         /// </summary>
         [Test]
-        public void T1_OneShot_DoesNotReload_NoSecondInterrupt()
+        public void T1_OneShot_NoSecondInterrupt()
         {
             MOS6522VIA via = NewChip();
             via.WriteByte(IER, (byte)(IER_SET | T1_FLAG));
@@ -166,17 +179,17 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T1CL, 0x03);
             via.WriteByte(T1CH, 0x00); // counter = 3
 
-            // Reach the underflow (3 → 2 → 1 → 0 → underflow = 4 ticks).
+            // 3, 2, 1, 0, $FFFF
             int ticks = TicksUntilFlag(via, T1_FLAG, 32);
-            Assert.That(ticks, Is.EqualTo(4), "T1 underflow at N+1 ticks");
+            Assert.That(ticks, Is.EqualTo(5), "T1 times out after N+2 clocks");
 
             // Acknowledge by reading T1CL (clears the flag) and keep ticking a full
-            // period more. One-shot must NOT reload → no second interrupt.
+            // period more.
             via.ReadByte(T1CL);
             for (int i = 0; i < 64; i++) via.Tick();
 
             Assert.That((via.PeekByte(IFR) & T1_FLAG), Is.EqualTo(0),
-                "one-shot T1 must NOT re-fire after a single underflow (no reload)");
+                "one-shot T1 must NOT re-fire after a single underflow");
             Assert.That(asserts, Is.EqualTo(1), "exactly one T1 interrupt edge in one-shot mode");
         }
 
@@ -186,8 +199,7 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// Free-run: on underflow the counter reloads from the latch and re-asserts
-        /// the T1 flag each period (continuous interrupts). MAME t1_tick re-arms in
-        /// the T1_CONTINUOUS branch.
+        /// the T1 flag each period of N+2 clocks (data sheet, Figure 16).
         /// </summary>
         [Test]
         public void T1_FreeRun_ReloadsFromLatch_ReassertsEachPeriod()
@@ -197,24 +209,24 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T1CL, 0x04);
             via.WriteByte(T1CH, 0x00); // counter = 4, free-run
 
-            // First underflow at N+1 = 5 ticks.
+            // 4, 3, 2, 1, 0, $FFFF
             int first = TicksUntilFlag(via, T1_FLAG, 32);
-            Assert.That(first, Is.EqualTo(5), "first free-run underflow at N+1 ticks");
+            Assert.That(first, Is.EqualTo(6), "first time-out after N+2 clocks");
 
             // Acknowledge by reading T1CL — clears the T1 flag but the timer keeps
             // running because it reloaded from the latch on the underflow.
             via.ReadByte(T1CL);
             Assert.That((via.PeekByte(IFR) & T1_FLAG), Is.EqualTo(0), "T1 flag cleared by reading T1CL");
 
-            // Second underflow comes after another full latch period (= latch+1 ticks).
+            // Second underflow comes after another full latch period (latch+2 clocks).
             int second = TicksUntilFlag(via, T1_FLAG, 32);
-            Assert.That(second, Is.EqualTo(5), "free-run reloads from latch → same period repeats");
+            Assert.That(second, Is.EqualTo(6), "free-run reloads from latch → same period repeats");
         }
 
         /// <summary>
-        /// REGRESSION (BBC Exile raster roll): the one-shot vs free-run reload decision
+        /// REGRESSION (BBC Exile raster roll): the one-shot vs free-run decision
         /// is made at UNDERFLOW from the LIVE ACR bit 6 — NOT the value latched when the
-        /// timer was armed. A T1 armed in free-run mode must STOP reloading once the
+        /// timer was armed. A T1 armed in free-run mode must stop its interrupts once the
         /// program switches ACR to one-shot, even without re-arming.
         /// </summary>
         /// <remarks>
@@ -225,7 +237,7 @@ namespace RetroCore.Chips.MOS.Tests
         /// live-ACR decision the timer stops, killing the spurious 100 Hz fires.
         /// </remarks>
         [Test]
-        public void T1_AcrSwitchedToOneShotWhileRunning_StopsReloading()
+        public void T1_AcrSwitchedToOneShotWhileRunning_StopsInterrupts()
         {
             MOS6522VIA via = NewChip();
             via.WriteByte(ACR, ACR_T1_FREERUN);
@@ -233,7 +245,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T1CH, 0x00); // arm continuous, counter = 3
 
             // Prove it is genuinely free-running: underflow, reload, underflow again.
-            Assert.That(TicksUntilFlag(via, T1_FLAG, 32), Is.EqualTo(4), "first free-run underflow at N+1 ticks");
+            Assert.That(TicksUntilFlag(via, T1_FLAG, 32), Is.EqualTo(5), "first time-out after N+2 clocks");
             via.ReadByte(T1CL); // ack
             Assert.That(TicksUntilFlag(via, T1_FLAG, 32), Is.GreaterThan(0), "free-run reloads + re-fires");
             via.ReadByte(T1CL); // ack
@@ -241,13 +253,13 @@ namespace RetroCore.Chips.MOS.Tests
             // Switch to one-shot WHILE running, WITHOUT re-arming (the Exile scenario).
             via.WriteByte(ACR, ACR_T1_ONESHOT);
 
-            // The in-flight period completes once more, then the timer must STOP.
+            // The period under way completes once more, then the interrupts must stop.
             TicksUntilFlag(via, T1_FLAG, 32);
             via.ReadByte(T1CL); // ack the final in-flight underflow
             for (int i = 0; i < 256; i++) via.Tick();
 
             Assert.That((via.PeekByte(IFR) & T1_FLAG), Is.EqualTo(0),
-                "after ACR switched to one-shot, T1 must stop reloading — no further interrupt " +
+                "after ACR switched to one-shot, no further interrupt from T1 " +
                 "(was: kept free-running at 100 Hz, rolling Exile's raster split)");
         }
 
@@ -409,7 +421,7 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// T2 timed mode: counter counts down from {T2CH,T2CL}; underflow sets the
-        /// T2 interrupt flag at the (N+1)-th tick.
+        /// T2 interrupt flag N+2 clocks after the write (data sheet, Figure 18).
         /// </summary>
         [Test]
         public void T2_TimedMode_CountsDown_SetsT2FlagOnUnderflow()
@@ -420,7 +432,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T2CH, 0x00); // counter = 6, start
 
             int ticks = TicksUntilFlag(via, T2_FLAG, 64);
-            Assert.That(ticks, Is.EqualTo(7), "T2 timed-mode underflow at N+1 ticks");
+            Assert.That(ticks, Is.EqualTo(8), "T2 times out after N+2 clocks");
             Assert.That((via.PeekByte(IFR) & T2_FLAG), Is.Not.EqualTo(0), "T2 IFR set on underflow");
         }
 
@@ -498,8 +510,8 @@ namespace RetroCore.Chips.MOS.Tests
         // ─────────────────────────────────────────────────────────────────────
 
         /// <summary>
-        /// After loading T1 with 0x00FF and ticking 3 times, the counter must read
-        /// 0x00FC (each Tick() decrements by exactly one).
+        /// After loading T1 with 0x00FF the counter must read 0x00FC four clocks after the write: it shows the
+        /// loaded value for one clock and then counts down (data sheet, Figure 15).
         /// </summary>
         [Test]
         public void T1_CounterValue_DecrementsByOnePerTick()
@@ -512,16 +524,17 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(via.PeekByte(T1CL), Is.EqualTo((byte)0xFF), "low counter right after load");
             Assert.That(via.ReadByte(T1CH), Is.EqualTo((byte)0x00), "high counter right after load");
 
+            via.Tick(); // still 0xFF
             via.Tick();
             via.Tick();
             via.Tick();
 
-            Assert.That(via.PeekByte(T1CL), Is.EqualTo((byte)0xFC), "3 ticks → 0xFF - 3 = 0xFC");
+            Assert.That(via.PeekByte(T1CL), Is.EqualTo((byte)0xFC), "one clock at 0xFF, then 3 down");
             Assert.That(via.ReadByte(T1CH), Is.EqualTo((byte)0x00), "high byte unchanged for small decrement");
         }
 
         /// <summary>
-        /// High-byte borrow: loading 0x0100 and ticking once decrements to 0x00FF,
+        /// High-byte borrow: loading 0x0100 gives 0x00FF two clocks after the write,
         /// exercising the borrow from the high counter byte into the low byte.
         /// </summary>
         [Test]
@@ -532,10 +545,162 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T1CL, 0x00);
             via.WriteByte(T1CH, 0x01); // counter = 0x0100
 
+            via.Tick(); // still 0x0100
             via.Tick(); // 0x0100 → 0x00FF
 
             Assert.That(via.ReadByte(T1CH), Is.EqualTo((byte)0x00), "high byte borrowed down to 0x00");
             Assert.That(via.PeekByte(T1CL), Is.EqualTo((byte)0xFF), "low byte rolled to 0xFF");
+        }
+
+        // ─────────────────────────────────────────────────────────────────────
+        // What the counters do after the time-out. Read from real 1541 drives by the programs named here,
+        // which are part of the C64 test collection.
+        // ─────────────────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Timer 1 goes on from its latch in one-shot mode as well (via1 and via2 programs).
+        /// </summary>
+        /// <param name="mode">The ACR.</param>
+        [TestCase(ACR_T1_ONESHOT)]
+        [TestCase(ACR_T1_FREERUN)]
+        public void T1_AfterTheTimeOut_CountsDownFromTheLatchAgain(byte mode)
+        {
+            MOS6522VIA via = NewChip();
+            via.WriteByte(ACR, mode);
+            via.WriteByte(T1CL, 0x01);
+            via.WriteByte(T1CH, 0x02);
+            via.WriteByte(T1LH, 0x00); // the next turn is from 0x0001
+            for (int i = 0; i < 0x0201 + 1; i++) via.Tick();
+
+            ushort[] expected = { 0x0000, 0xFFFF, 0x0001, 0x0000, 0xFFFF, 0x0001 };
+            for (int i = 0; i < expected.Length; i++)
+            {
+                Assert.That(Counter(via, T1CL, T1CH), Is.EqualTo(expected[i]), $"clock {i}");
+                via.Tick();
+            }
+        }
+
+        /// <summary>
+        /// Timer 2 counts on from $FFFF; it has no latch to go back to (data sheet, "the counter will continue
+        /// to decrement").
+        /// </summary>
+        [Test]
+        public void T2_AfterTheTimeOut_CountsOnFromFFFF()
+        {
+            MOS6522VIA via = NewChip();
+            via.WriteByte(T2CL, 0x01);
+            via.WriteByte(T2CH, 0x00);
+            for (int i = 0; i < 5; i++) via.Tick(); // 1, 0, $FFFF, $FFFE, $FFFD
+
+            Assert.That(Counter(via, T2CL, T2CH), Is.EqualTo(0xFFFD));
+        }
+
+        /// <summary>
+        /// The high latch shows what the write to T1C-H put there (data sheet, "Writing the Timer 1
+        /// Registers": T1C-H writes into the high order latch too).
+        /// </summary>
+        [Test]
+        public void T1_WritingT1ch_AlsoWritesTheHighLatch()
+        {
+            MOS6522VIA via = NewChip();
+            via.WriteByte(T1LH, 0x11);
+            via.WriteByte(T1CH, 0x22);
+
+            Assert.That(via.ReadByte(T1LH), Is.EqualTo((byte)0x22));
+        }
+
+        /// <summary>
+        /// A timer whose one interrupt is spent stays quiet when it is switched to free-running; T1C-H has to
+        /// be written first (via3a program, tests F and H).
+        /// </summary>
+        [Test]
+        public void T1_SwitchedToFreeRunAfterItsOneInterrupt_StaysQuiet()
+        {
+            MOS6522VIA via = NewChip();
+            via.WriteByte(ACR, ACR_T1_ONESHOT);
+            via.WriteByte(T1CL, 0x03);
+            via.WriteByte(T1CH, 0x00);
+            Assert.That(TicksUntilFlag(via, T1_FLAG, 32), Is.EqualTo(5));
+            via.ReadByte(T1CL);
+
+            via.WriteByte(ACR, ACR_T1_FREERUN);
+            Assert.That(TicksUntilFlag(via, T1_FLAG, 64), Is.EqualTo(-1), "quiet without a write to T1C-H");
+
+            via.WriteByte(T1CH, 0x00);
+            Assert.That(TicksUntilFlag(via, T1_FLAG, 32), Is.EqualTo(5));
+        }
+
+        /// <summary>
+        /// PB7 turns over at the time-out in one-shot mode too: high from before the output was switched on,
+        /// so low after it, and high again when the output is switched off (via10 to via13 programs, test D).
+        /// </summary>
+        [Test]
+        public void T1_OneShot_Pb7SwitchedOnWhileCounting_GoesLowAtTheTimeOut()
+        {
+            MOS6522VIA via = NewChip();
+            via.WriteByte(T1CL, 0x03);
+            via.WriteByte(T1CH, 0x00);
+            via.WriteByte(ACR, ACR_T1_PB7_ONESHOT);
+            Assert.That(via.PortBPin7, Is.True, "the write to T1C-H came before the output was on");
+
+            Assert.That(TicksUntilFlag(via, T1_FLAG, 32), Is.EqualTo(5));
+            Assert.That(via.PortBPin7, Is.False);
+
+            via.WriteByte(ACR, ACR_T1_ONESHOT);
+            via.WriteByte(ACR, ACR_T1_PB7_ONESHOT);
+            Assert.That(via.PortBPin7, Is.True);
+        }
+
+        /// <summary>
+        /// Timer 2 sees ACR bit 5 a clock late, when it stops counting clocks and when it begins again (via9
+        /// program, which switches it over and over).
+        /// </summary>
+        [Test]
+        public void T2_SeesTheChoiceOfClocksOrPulsesOneClockLate()
+        {
+            MOS6522VIA via = NewChip();
+            via.WriteByte(T2CL, 0x00);
+            via.WriteByte(T2CH, 0x01);
+            via.Tick(); // 0x0100
+            via.Tick(); // 0x00FF
+            via.WriteByte(ACR, ACR_T2_PB6_COUNT);
+            via.Tick();
+            Assert.That(Counter(via, T2CL, T2CH), Is.EqualTo(0x00FE), "one more clock is counted");
+            via.Tick();
+            via.Tick();
+            Assert.That(Counter(via, T2CL, T2CH), Is.EqualTo(0x00FE), "then it waits for pulses");
+
+            via.WriteByte(ACR, 0x00);
+            via.Tick();
+            Assert.That(Counter(via, T2CL, T2CH), Is.EqualTo(0x00FE), "the first clock is not counted");
+            via.Tick();
+            Assert.That(Counter(via, T2CL, T2CH), Is.EqualTo(0x00FD));
+        }
+
+        /// <summary>
+        /// As the clock of the shift register the low byte of timer 2 goes back to its latch after $FF, and the
+        /// high byte goes down by one each time (via20 and via21 programs).
+        /// </summary>
+        [Test]
+        public void T2_AsTheShiftRegistersClock_ReloadsItsLowByte()
+        {
+            MOS6522VIA via = NewChip();
+            via.WriteByte(ACR, 0x10); // free-running shift register
+            via.WriteByte(T2CL, 0x01);
+            via.WriteByte(T2CH, 0x01);
+
+            ushort[] expected = { 0x0101, 0x0101, 0x0100, 0x00FF, 0x0001, 0x0000, 0xFFFF, 0xFF01 };
+            for (int i = 0; i < expected.Length; i++)
+            {
+                Assert.That(Counter(via, T2CL, T2CH), Is.EqualTo(expected[i]), $"clock {i}");
+                Assert.That((via.PeekByte(IFR) & T2_FLAG) != 0, Is.EqualTo(i >= 6), $"flag in clock {i}");
+                via.Tick();
+            }
+        }
+
+        private static ushort Counter(MOS6522VIA via, uint low, uint high)
+        {
+            return (ushort)((via.PeekByte(high) << 8) | via.PeekByte(low));
         }
     }
 }

@@ -46,6 +46,7 @@ namespace RetroCore.CPU.MOS6502
         private uint _clockAddress;
         private bool _clockWrites;
         private byte _clockWriteValue;
+        private byte _lastBusByte;
 
         // The interrupt lines are looked at in every clock, and an instruction acts on what they
         // were in the clock BEFORE its last one. "Now" is the latest clock, "before" the one ahead
@@ -145,7 +146,7 @@ namespace RetroCore.CPU.MOS6502
             }
             _clocksThisStep++;
             SampleInterrupts();
-            return Bus.ReadMemory(address);
+            return _lastBusByte = Bus.ReadMemory(address);
         }
 
         private void ClockedWrite(uint address, byte value)
@@ -156,6 +157,7 @@ namespace RetroCore.CPU.MOS6502
             _busClock!();
             _clocksThisStep++;
             SampleInterrupts();
+            _lastBusByte = value;
             Bus.WriteMemory(address, value);
         }
 
@@ -189,6 +191,18 @@ namespace RetroCore.CPU.MOS6502
         {
             return _clockWrites ? _clockWriteValue : Bus.ReadMemory(_clockAddress, ReadFlags.Debugger);
         }
+
+        /// <summary>
+        /// The byte the last finished access had on the data bus, in bus-clocked execution. It is what a read
+        /// of an address with no chip finds: the lines hold their level until something drives them.
+        /// </summary>
+        public byte LastBusByte => _lastBusByte;
+
+        /// <summary>
+        /// The instruction at the program counter. Reads without side effects; an interrupt that is waiting
+        /// is not looked at.
+        /// </summary>
+        public MOS6502Instruction NextInstruction => _inst.Lookup(Bus.ReadMemory(_regs.State.PC, ReadFlags.Debugger))!;
 
         private byte ClockedFetch()
         {

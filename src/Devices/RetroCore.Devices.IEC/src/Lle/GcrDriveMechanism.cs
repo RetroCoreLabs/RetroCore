@@ -33,7 +33,8 @@ namespace RetroCore.Devices.IEC.Lle
     /// </list>
     ///
     /// <para><b>Reading.</b> The disk turns once in <see cref="GcrSpeedZone.RotationMicroseconds"/>
-    /// and bits pass the head at the rate of the zone the drive program selected. Each
+    /// and the drive takes bits at the rate of the zone the drive program selected. On a track of another
+    /// zone they are not the bits that were written (<see cref="GcrTrack.AdvanceAtOtherRate"/>). Each
     /// completed byte is put on port A and signalled as byte-ready.</para>
     ///
     /// <para><b>Writing.</b> While CB2 is low the head writes. At every byte border (eight bit
@@ -77,7 +78,13 @@ namespace RetroCore.Devices.IEC.Lle
         private int _quarterMicroseconds;
 
         private bool _motorOn;
-        private int _stepperPhase;
+
+        // The coil pair that has power (port B bits 0-1), the one the head stands at, and the quarter
+        // microseconds until the head has followed.
+        private int _coilPhase;
+        private int _headPhase;
+        private int _headMoveLeft;
+
         private int _zone;
         private bool _readMode = true;
         private bool _soEnabled = true;
@@ -98,7 +105,7 @@ namespace RetroCore.Devices.IEC.Lle
         // Quarter microseconds since the head last wrote; starts at the limit (never wrote).
         private long _sinceLastWrite = WritePauseQuarterMicroseconds;
 
-        // True once the refusal to write side two of a 40-track disk was logged for this disk.
+        // True once the refusal to write side two of a disk of more than 35 tracks was logged for this disk.
         private bool _secondSideRefusalLogged;
 
         // Quarter microseconds left of the write-protect sensor's "disk edge passing" pulse.
@@ -111,6 +118,14 @@ namespace RetroCore.Devices.IEC.Lle
         /// taken out (see the class remarks). Our choice.
         /// </summary>
         public const int DiskChangeMicroseconds = 300_000;
+
+        /// <summary>
+        /// How long a coil pair must have power before the head stands at it. The drive-emu-check program of
+        /// the C64 test collection switches the coils once every half millisecond or less, four times round,
+        /// and on a real 1541 the head has not moved; fast loaders step in some milliseconds. The value between
+        /// is our choice, not measured.
+        /// </summary>
+        public const int HeadMoveMicroseconds = 1_000;
 
         /// <summary>The CBM directory track, where the drive ROM believes the head is at power-on.</summary>
         private const int DirectoryTrack = 18;
@@ -291,7 +306,7 @@ namespace RetroCore.Devices.IEC.Lle
         /// Lets time pass for the mechanism: the disk turns under the head for as long as the
         /// given drive CPU cycles took.
         /// </summary>
-        /// <param name="cpuCycles">Drive CPU cycles of the instruction just run.</param>
+        /// <param name="cpuCycles">Drive CPU cycles that went by.</param>
         /// <param name="clockMultiplier">
         /// 1 when a drive CPU cycle is one microsecond, 2 when the 1571 runs its CPU at 2 MHz
         /// (a cycle is then half a microsecond; the disk turns no faster for it).
@@ -317,6 +332,15 @@ namespace RetroCore.Devices.IEC.Lle
                 }
             }
 
+            if (_headMoveLeft > 0)
+            {
+                _headMoveLeft -= cpuCycles * 4 / clockMultiplier;
+                if (_headMoveLeft <= 0)
+                {
+                    MoveHeadToCoil();
+                }
+            }
+
             GcrDisk? disk = _disk;
             if (disk == null || !_motorOn)
             {
@@ -330,7 +354,12 @@ namespace RetroCore.Devices.IEC.Lle
             // CellQuarterMicroseconds(zone) of them. Multiplying both by clockMultiplier keeps
             // everything in whole numbers, so no fraction of a bit is ever dropped.
             _quarterMicroseconds += cpuCycles * 4;
-            int cell = GcrSpeedZone.CellQuarterMicroseconds(_zone) * clockMultiplier;
+            int zoneCell = GcrSpeedZone.CellQuarterMicroseconds(_zone);
+            int cell = zoneCell * clockMultiplier;
+            if (_quarterMicroseconds < cell)
+            {
+                return;   // no bit passed, so nothing the drive program can see has changed
+            }
             int bits = _quarterMicroseconds / cell;
             _quarterMicroseconds -= bits * cell;
             DiagBitsAdvanced += bits;
@@ -343,7 +372,14 @@ namespace RetroCore.Devices.IEC.Lle
             {
                 for (int i = 0; i < bits; i++)
                 {
-                    track.AdvanceBits(1);
+                    if (zoneCell == track.CellQuarterMicroseconds)
+                    {
+                        track.AdvanceBits(1);
+                    }
+                    else
+                    {
+                        track.AdvanceAtOtherRate(zoneCell);
+                    }
                     if (track.TakeByteReadyEdge())
                     {
                         // The guest reads (DDRA AND ORA) OR (NOT DDRA AND these pins); the ROM
@@ -355,7 +391,7 @@ namespace RetroCore.Devices.IEC.Lle
             }
             else
             {
-                // Side two of a disk whose image can never hold it (40 tracks) is not written:
+                // Side two of a disk whose image can never hold it (more than 35 tracks) is not written:
                 // the surface stays as it is, so the ROM's own check after a write fails and
                 // it reports an error, where the write would otherwise be lost at the eject.
                 bool noSecondSide = disk.Side == 1 && _writeBack != null && _writeBack.SecondSideCannotBeWritten;
@@ -363,11 +399,15 @@ namespace RetroCore.Devices.IEC.Lle
                 {
                     _secondSideRefusalLogged = true;
                     RetroCore.Common.Logger.Log(
-                        $"GCR disk: the drive tried to write side two of the 40-track disk '{_writeBack!.Image.BackingPath ?? "(no file)"}'. "
+                        $"GCR disk: the drive tried to write side two of a disk of more than 35 tracks, '{_writeBack!.Image.BackingPath ?? "(no file)"}'. "
                         + "A two-sided image file holds 35 tracks per side, so this disk is one-sided: side two is not written.",
                         RetroCore.Common.Logger.LogLevel.Warning);
                 }
                 bool surfaceCanChange = !_writeProtected && !noSecondSide;
+                if (surfaceCanChange && zoneCell != track.CellQuarterMicroseconds)
+                {
+                    track = disk.ChangeRate(_zone);
+                }
                 for (int i = 0; i < bits; i++)
                 {
                     int bit = -1;
@@ -412,21 +452,29 @@ namespace RetroCore.Devices.IEC.Lle
             _motorOn = motor;
             _zone = (data >> PortBZoneShift) & 3;
 
-            // The two stepper bits count up to move the head toward higher track numbers and
-            // down to move it toward the rim, one half-track per count (ROM stepping code: it
-            // adds or takes 1 from the low two bits of $1C00; the GEOS driver D_DUNK6 does too).
-            int newPhase = data & PortBStepperMask;
-            if (_disk != null && _motorOn)
+            int phase = data & PortBStepperMask;
+            if (phase != _coilPhase)
             {
-                int delta = (newPhase - _stepperPhase) & 0x03;
-                if (delta == 1 || delta == 3)
-                {
-                    SaveCurrentTrack();
-                    _disk.StepHalfTracks(delta == 1 ? +1 : -1);
-                }
-                // delta 2 does not say which way: no move.
+                _coilPhase = phase;
+                _headMoveLeft = HeadMoveMicroseconds * 4;
             }
-            _stepperPhase = newPhase;
+        }
+
+        // The two stepper bits count up to move the head toward higher track numbers and down to move it
+        // toward the rim, one half-track per count (ROM stepping code: it adds or takes 1 from the low two bits
+        // of $1C00; the GEOS driver D_DUNK6 does too). Coils switched faster than the head can follow
+        // (HeadMoveMicroseconds) count only by where they end.
+        private void MoveHeadToCoil()
+        {
+            _headMoveLeft = 0;
+            int delta = (_coilPhase - _headPhase) & PortBStepperMask;
+            _headPhase = _coilPhase;
+            // delta 2 pulls both ways alike: no move.
+            if (_disk != null && _motorOn && (delta == 1 || delta == 3))
+            {
+                SaveCurrentTrack();
+                _disk.StepHalfTracks(delta == 1 ? +1 : -1);
+            }
         }
 
         // CB2: high = read, low = write.

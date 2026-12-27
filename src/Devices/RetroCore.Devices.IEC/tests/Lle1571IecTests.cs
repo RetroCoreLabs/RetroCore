@@ -38,6 +38,7 @@ namespace RetroCore.Devices.IEC.Tests
         // VIA1 register offsets (the 6522 decodes the low 4 bits of the $1800 window).
         private const uint Via1Orb = 0x1800 + 0x00;   // ORB / IRB
         private const uint Via1Ddrb = 0x1800 + 0x02;  // DDRB
+        private const byte RomPortBDirection = 0x1A;  // DDRB as the drive ROM sets it: DATA, CLK and ATNA are outputs
 
         // VIA1 Port B IEC bit roles (verified clean-room against VICE via1d1541.c read_prb).
         private const byte Pb0DataIn = 0x01;
@@ -110,20 +111,21 @@ namespace RetroCore.Devices.IEC.Tests
 
         /// <summary>
         /// Driving VIA1 Port B output bits (DATA OUT = PB1, CLK OUT = PB3) pulls the matching
-        /// wired-OR bus lines low; an input-configured pin must NOT drive the bus (the 6522 input
-        /// pull-up floats it). Uses the placeholder ROM so the CPU spins harmlessly while we poke
+        /// wired-OR bus lines low, and so does a pin that is an input: an open pin of port B is high,
+        /// and the inverter behind it pulls. A real 1541 reads $1F from port B with DDRB 0, its own CLK
+        /// and DATA pulled low (via10 program of the C64 test collection). Uses the placeholder ROM so the CPU spins harmlessly while we poke
         /// VIA1 directly through the drive's own memory bus.
         /// </summary>
         [Test]
-        public void Via1PortBOutput_PullsDataAndClk_OnlyWhenConfiguredAsOutput()
+        public void Via1PortB_PullsDataAndClk_ForAOneAndForAnInputPin()
         {
             IECBus bus = new IECBus();
             AttachController(bus);                       // a passive controller; leaves ATN released
             Lle1571Drive drive = new Lle1571Drive((byte[]?)null);
             bus.AddDevice(drive);
 
-            // DDRB: make PB1 (DATA OUT) and PB3 (CLK OUT) outputs; everything else input.
-            drive.Poke(Via1Ddrb, (byte)(Pb1DataOut | Pb3ClkOut));
+            // DDRB as the ROM sets it: DATA OUT, CLK OUT and ATNA are outputs.
+            drive.Poke(Via1Ddrb, RomPortBDirection);
 
             // Assert DATA OUT only.
             drive.Poke(Via1Orb, Pb1DataOut);
@@ -149,13 +151,13 @@ namespace RetroCore.Devices.IEC.Tests
                 Assert.That(bus.IsAsserted(IECLine.Clk), Is.False, "CLK released");
             });
 
-            // With DDRB clearing PB1 to an input, setting ORB bit 1 must NOT pull DATA (pin floats).
-            drive.Poke(Via1Ddrb, 0x00);                 // all inputs
-            drive.Poke(Via1Orb, (byte)(Pb1DataOut | Pb3ClkOut));
+            // Only the direction changes, ORB stays 0.
+            drive.Poke(Via1Ddrb, 0x00);
             Assert.Multiple(() =>
             {
-                Assert.That(bus.IsAsserted(IECLine.Data), Is.False, "an input pin must not drive DATA");
-                Assert.That(bus.IsAsserted(IECLine.Clk), Is.False, "an input pin must not drive CLK");
+                Assert.That(bus.IsAsserted(IECLine.Data), Is.True, "an open DATA OUT pin pulls DATA");
+                Assert.That(bus.IsAsserted(IECLine.Clk), Is.True, "an open CLK OUT pin pulls CLK");
+                Assert.That(drive.Peek(Via1Orb), Is.EqualTo(0x1F), "what a real drive reads");
             });
         }
 
@@ -163,8 +165,8 @@ namespace RetroCore.Devices.IEC.Tests
 
         /// <summary>
         /// Bus levels appear on VIA1's input pins: when the controller asserts CLK / DATA the drive,
-        /// reading Port B with DDRB = 0 (all inputs), sees CLK IN (PB2) and DATA IN (PB0) set — the
-        /// IN pins read 1 when the line is asserted (the VICE <c>drv_port ^ 0x85</c> convention).
+        /// reading Port B with its OUT pins at 0, sees CLK IN (PB2) and DATA IN (PB0) set — the
+        /// IN pins read 1 when the line is asserted.
         /// </summary>
         [Test]
         public void BusLevels_AppearOnVia1InputPins()
@@ -174,7 +176,7 @@ namespace RetroCore.Devices.IEC.Tests
             Lle1571Drive drive = new Lle1571Drive((byte[]?)null);
             bus.AddDevice(drive);
 
-            drive.Poke(Via1Ddrb, 0x00);                 // Port B all inputs
+            drive.Poke(Via1Ddrb, RomPortBDirection);
 
             // Nothing asserted → IN pins low.
             controller.SetLines(atn: false, clk: false, data: false);
@@ -226,8 +228,6 @@ namespace RetroCore.Devices.IEC.Tests
         /// DATA low whenever they DISAGREE: <c>DATA pulled = DATA OUT OR (ATN ≠ ATNA)</c>. So with
         /// ATNA = 0 (not acknowledged), the controller asserting ATN auto-holds DATA low even though
         /// the ROM is driving nothing; setting ATNA = 1 to acknowledge the ATN releases DATA.
-        /// Verified clean-room against VICE via1d1541.c store_prb's <c>(~drive_data ^ cpu_bus)</c>
-        /// bit-7 gate.
         /// </summary>
         [Test]
         public void AtnAcknowledge_AutoPullsData_UntilAtnaMatchesAtn()
@@ -238,7 +238,7 @@ namespace RetroCore.Devices.IEC.Tests
             bus.AddDevice(drive);
 
             // ATNA = PB4 is an output, but leave its level at 0 (not acknowledged).
-            drive.Poke(Via1Ddrb, Pb4Atna);
+            drive.Poke(Via1Ddrb, RomPortBDirection);
             drive.Poke(Via1Orb, 0x00);                  // ATNA = 0
 
             // No ATN on the bus yet → the auto-pull is inactive (ATN == ATNA == 0).
@@ -313,6 +313,7 @@ namespace RetroCore.Devices.IEC.Tests
             // The drive only DRIVES the fast-serial bus when SER DIR (VIA1 PA1) = 1 (talk mode),
             // mirroring the real 1571 (MAME c1571.cpp VIA0 PA1). Set it as an output and high.
             // VIA1 window $1800: DDRA = $03, ORA = $01.
+            drive.Poke(Via1Ddrb, RomPortBDirection);  // VIA1 lets go of DATA, so the CIA's DATA shows
             drive.Poke(0x1803, 0x02);                 // VIA1 DDRA: PA1 (SER DIR) = output
             drive.Poke(0x1801, 0x02);                 // VIA1 PA1 = 1 → talk
 
@@ -345,27 +346,30 @@ namespace RetroCore.Devices.IEC.Tests
                 "the CIA serial data (SP) must drive the bus DATA line during a burst shift-out");
         }
 
-        // ── bus reset releases the drive's lines ──
+        // ── bus reset ──
 
-        /// <summary>A bus RESET drops the drive back to power-on state and releases every line it held.</summary>
+        /// <summary>
+        /// A bus RESET makes all pins of VIA1 inputs. Open pins of port B are high, so the drive pulls DATA and
+        /// CLK until its ROM makes them outputs again (what a real 1541 reads with DDRB 0, see
+        /// <see cref="Via1PortB_PullsDataAndClk_ForAOneAndForAnInputPin"/>).
+        /// </summary>
         [Test]
-        public void BusReset_ReleasesDriveLines()
+        public void BusReset_DrivePullsDataAndClk_UntilTheRomSetsPortB()
         {
             IECBus bus = new IECBus();
             IecController controller = AttachController(bus);
             Lle1571Drive drive = new Lle1571Drive((byte[]?)null);
             bus.AddDevice(drive);
 
-            // Make the drive pull DATA + CLK.
-            drive.Poke(Via1Ddrb, (byte)(Pb1DataOut | Pb3ClkOut));
-            drive.Poke(Via1Orb, (byte)(Pb1DataOut | Pb3ClkOut));
-            Assert.That(drive.OutputLines & (IECLine.Data | IECLine.Clk),
-                Is.EqualTo(IECLine.Data | IECLine.Clk), "drive holds DATA + CLK before reset");
+            drive.Poke(Via1Ddrb, RomPortBDirection);
+            Assert.That(drive.OutputLines, Is.EqualTo(IECLine.None), "the ROM's setting lets go of both");
 
-            // Pull RESET on the bus → drive resets and releases all its lines.
             controller.SetReset(true);
-            Assert.That(drive.OutputLines & (IECLine.Data | IECLine.Clk), Is.EqualTo(IECLine.None),
-                "a bus RESET must release the drive's lines");
+            Assert.That(drive.OutputLines, Is.EqualTo(IECLine.Data | IECLine.Clk));
+
+            controller.SetReset(false);
+            drive.Poke(Via1Ddrb, RomPortBDirection);
+            Assert.That(drive.OutputLines, Is.EqualTo(IECLine.None));
         }
 
         // ── Real-ROM: ATN edge → CA1 → the drive's ATN-service handler ──

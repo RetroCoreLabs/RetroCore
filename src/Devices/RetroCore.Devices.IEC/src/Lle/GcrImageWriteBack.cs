@@ -53,7 +53,7 @@ namespace RetroCore.Devices.IEC.Lle
     ///   <item><description>the drive goes on with the <c>.d71</c> file, and
     ///   <see cref="ImageFileChanged"/> and one log line name both files.</description></item>
     /// </list>
-    /// <para>A 40-track image cannot become a <c>.d71</c>
+    /// <para>A 40- or 42-track image cannot become a <c>.d71</c>
     /// (<see cref="CbmDiskImage.CanBecomeDoubleSided"/>); the drive mechanism does not write
     /// side two of such a disk at all (<see cref="SecondSideCannotBeWritten"/>).</para>
     /// </remarks>
@@ -95,7 +95,7 @@ namespace RetroCore.Devices.IEC.Lle
         {
             _disk = disk ?? throw new ArgumentNullException(nameof(disk));
             _image = image ?? throw new ArgumentNullException(nameof(image));
-            _notInImage = new bool[2 * disk.TrackCount * MaxSectors];
+            _notInImage = new bool[2 * GcrDisk.LastHeadTrack * MaxSectors];
             if (image.CanBecomeDoubleSided && !image.IsReadOnly)
             {
                 _beforeTheseWrites = image.CopyBytes();
@@ -117,7 +117,7 @@ namespace RetroCore.Devices.IEC.Lle
         /// two-sided image file holds 35 per side. The drive mechanism then leaves side two
         /// unwritten, so the drive's ROM reports an error where a write would be lost.
         /// </summary>
-        public bool SecondSideCannotBeWritten => _image.TrackCount == 40;
+        public bool SecondSideCannotBeWritten => !_image.IsDoubleSided && _image.TrackCount > GcrDisk.TracksPerSideOfDoubleSidedDisk;
 
         /// <summary>
         /// Told by the drive mechanism each time the head starts to write after a pause of 2
@@ -164,7 +164,7 @@ namespace RetroCore.Devices.IEC.Lle
 
             int imageTrack = GcrDisk.ImageTrackNumber(side, physicalTrack);
             bool imageHasTrack = imageTrack <= _image.TrackCount && (side == 0 || _image.IsDoubleSided);
-            int flagBase = (side * _disk.TrackCount + (physicalTrack - 1)) * MaxSectors;
+            int flagBase = (side * GcrDisk.LastHeadTrack + (physicalTrack - 1)) * MaxSectors;
             if (!imageHasTrack)
             {
                 if (!_notInImage[flagBase])
@@ -289,7 +289,7 @@ namespace RetroCore.Devices.IEC.Lle
                 {
                     break;
                 }
-                for (int t = 1; t <= _disk.TrackCount; t++)
+                for (int t = 1; t <= GcrDisk.LastHeadTrack; t++)
                 {
                     SaveTrack(side, t);
                 }

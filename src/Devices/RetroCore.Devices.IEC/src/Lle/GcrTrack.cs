@@ -65,6 +65,7 @@ namespace RetroCore.Devices.IEC.Lle
         private readonly int _bitLength;
 
         // ── Read-head state ──
+        private int _timeInCell;           // quarter microseconds into the cell, for AdvanceAtOtherRate
         private int _headBit;              // current bit offset into the stream (0.._bitLength-1)
         private int _bitCounter;           // bits accumulated toward the next byte (0..7); reset inside SYNC
         private int _shift;                // last 10 bits clocked through the head (sync detector window)
@@ -85,6 +86,7 @@ namespace RetroCore.Devices.IEC.Lle
                 throw new ArgumentException("a GCR track must have at least one byte", nameof(rawGcr));
             }
             _bitLength = _data.Length * 8;
+            CellQuarterMicroseconds = (GcrSpeedZone.RotationMicroseconds * 4 + _bitLength / 2) / _bitLength;
         }
 
         /// <summary>The raw GCR bytes of the whole track (read-only view; the head wraps around this).</summary>
@@ -193,6 +195,64 @@ namespace RetroCore.Devices.IEC.Lle
             _syncFound = false;
         }
 
+        /// <summary>
+        /// The time one bit cell is under the head, in quarter microseconds. The disk turns at one speed, so
+        /// it follows from the number of cells on the track.
+        /// </summary>
+        public int CellQuarterMicroseconds { get; }
+
+        /// <summary>
+        /// One bit as a drive reads it that is set to another bit rate than the track has: a 1 when a flux
+        /// change went by in its bit time, otherwise a 0. What comes out is no data, as on a real drive; the
+        /// real read circuit also starts its bit time anew at each flux change, which is left out.
+        /// </summary>
+        /// <param name="driveCell">The bit time of the drive in quarter microseconds.</param>
+        public void AdvanceAtOtherRate(int driveCell)
+        {
+            _timeInCell += driveCell;
+            int bit = 0;
+            while (_timeInCell >= CellQuarterMicroseconds)
+            {
+                _timeInCell -= CellQuarterMicroseconds;
+                bit |= TakeCell();
+            }
+            ShiftIn(bit);
+        }
+
+        /// <summary>The same turn of the disk with another number of cells: each flux change stays at its angle.</summary>
+        /// <param name="byteLength">The new length in bytes.</param>
+        /// <returns>The new track, with the head where it was.</returns>
+        public GcrTrack AtOtherRate(int byteLength)
+        {
+            byte[] data = new byte[byteLength];
+            for (int from = 0; from < _bitLength; from++)
+            {
+                if (GetBit(from) != 0)
+                {
+                    int to = (int)((long)from * byteLength * 8 / _bitLength);
+                    data[to >> 3] |= (byte)(0x80 >> (to & 7));
+                }
+            }
+            GcrTrack track = new GcrTrack(data) { _dirty = _dirty };
+            track.ContinueFrom(this);
+            return track;
+        }
+
+        /// <summary>
+        /// Goes on where another track was left: the head moved, the disk did not stop. The angle stays the
+        /// same, and so do the bits already in the shift register, which belongs to the drive.
+        /// </summary>
+        /// <param name="left">The track the head was over.</param>
+        public void ContinueFrom(GcrTrack left)
+        {
+            _headBit = (int)((long)left._headBit * _bitLength / left._bitLength);
+            _bitCounter = left._bitCounter;
+            _shift = left._shift;
+            _lastByte = left._lastByte;
+            _byteReady = left._byteReady;
+            _syncFound = left._syncFound;
+        }
+
         /// <summary>Reset the head to the start of the track (bit 0) and clear the recovery state.</summary>
         public void ResetHead()
         {
@@ -291,13 +351,25 @@ namespace RetroCore.Devices.IEC.Lle
         // Clock a single bit through the read head: shift it into the 10-bit detector window,
         // update SYNC state, and assemble a byte every 8 non-sync bits. Sync is
         // "the last 10 bits were all 1" (window value 0x3ff).
-        private void ClockOneBit()
+        private void ClockOneBit() => ShiftIn(TakeCell());
+
+        // The cell under the head; the disk turns on by one, round to the start after the last.
+        private int TakeCell()
         {
             // Read the current bit (MSB-first within each GCR byte).
             int byteIndex = _headBit >> 3;
             int bitInByte = 7 - (_headBit & 7);
             int bit = (_data[byteIndex] >> bitInByte) & 1;
+            _headBit++;
+            if (_headBit >= _bitLength)
+            {
+                _headBit = 0;
+            }
+            return bit;
+        }
 
+        private void ShiftIn(int bit)
+        {
             // Maintain a 10-bit sliding window for SYNC detection.
             _shift = ((_shift << 1) | bit) & 0x3FF;
             _syncFound = _shift == 0x3FF;   // ten consecutive 1-bits
@@ -317,13 +389,6 @@ namespace RetroCore.Devices.IEC.Lle
                     _bitCounter = 0;
                     _byteReady = true;   // BYTE READY edge → SO pin
                 }
-            }
-
-            // Advance the head, wrapping at the end of the track (the disk is a loop).
-            _headBit++;
-            if (_headBit >= _bitLength)
-            {
-                _headBit = 0;
             }
         }
     }

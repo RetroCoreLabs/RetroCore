@@ -31,14 +31,17 @@ namespace RetroCore.Devices.IEC.Lle
     /// bit 0 DATA IN, bit 1 DATA OUT, bit 2 CLK IN, bit 3 CLK OUT, bit 4 ATNA (ATN acknowledge
     /// out), bits 5-6 device-number jumpers (00 = #8 … 11 = #11), bit 7 ATN IN. An IN bit reads 1
     /// while its line is pulled low on the bus. An OUT bit written 1 pulls its line low (the
-    /// board's open-collector inverter), but only when DDRB makes the pin an output. CA1 is
+    /// board's open-collector inverter), and so does an OUT pin that DDRB makes an input: an open
+    /// pin of port B is high. A real 1541 with DDRB 0 reads $1F here, its own CLK and DATA pulled
+    /// low (via10 to via13 programs of the C64 test collection). CA1 is
     /// ATN IN, so an ATN edge can interrupt the ROM. The board gate
     /// (<see cref="LleDriveBoard.AtnAckPullsData"/>) pulls DATA low while ATN and ATNA disagree.
     /// </para>
     ///
-    /// <para><b>Clock.</b> Each VIA is ticked by a <see cref="DeviceScheduler"/> once per drive
-    /// CPU cycle; <see cref="Step"/> runs one instruction, pumps the scheduler for its cycles
-    /// and lets the disk turn for the same time (<see cref="GcrDriveMechanism.Advance"/>).</para>
+    /// <para><b>Clock.</b> The CPU reads or writes in every one of its clocks. Before each access it
+    /// calls <see cref="ClockChips"/>, which gives the chips on the <see cref="DeviceScheduler"/> one clock
+    /// and lets the disk turn for the same time (<see cref="GcrDriveMechanism.Advance"/>). So a register
+    /// is read or written in the clock in which the instruction does it.</para>
     /// </remarks>
     public abstract class LleGcrDriveBoard : LleDriveBoard, IIecDriveStateSource
     {
@@ -147,9 +150,10 @@ namespace RetroCore.Devices.IEC.Lle
             _scheduler.RegisterDeviceByInterval(_via1, 1, modelName + "-VIA1");
             _scheduler.RegisterDeviceByInterval(_via2, 1, modelName + "-VIA2");
 
-            // The ROM bit-bangs ATN-ack / CLK / DATA on VIA1 port B; every write there changes
+            // The ROM bit-bangs ATN-ack / CLK / DATA on VIA1 port B; every write of it or of its direction changes
             // what the drive pulls low on the bus.
             _via1.OnPortBOutput += OnVia1PortBOutput;
+            _via1.OnPortBDirection += OnVia1PortBOutput;
 
             // Both 6522 IRQ outputs are tied to the 6502 /IRQ pin. The disk controller is
             // interrupt-driven: VIA2 timer 1 runs the routine that serves the job queue.
@@ -297,30 +301,34 @@ namespace RetroCore.Devices.IEC.Lle
         }
 
         /// <summary>
-        /// Run exactly one drive CPU instruction, advance the scheduled chips by the cycles it
-        /// took (one scheduler tick per drive CPU cycle), then let the disk turn for the same
-        /// time.
+        /// Runs one drive CPU instruction, or one interrupt entry. The chips and the disk go along clock by
+        /// clock (<see cref="ClockChips"/>).
         /// </summary>
-        /// <returns>The number of drive CPU cycles the instruction (or serviced interrupt) consumed.</returns>
+        /// <returns>The number of drive CPU cycles it took.</returns>
         public override int Step()
         {
-            // The 6502 /IRQ pin is LEVEL-sensitive, but the CPU core clears its IRQ latch when it
-            // services an interrupt. A VIA1 output that is asserted and held (the CA1 ATN flag,
-            // which the ROM clears only inside its handler) would be served once and then lost,
-            // so the level is put on the pin again before every instruction.
-            ReapplyCpuIrqLevel();
-
             OnDriveStep?.Invoke(_cpu.Registers.State.PC);   // diagnostic; null/zero-cost when unused
-            int cycles = _cpu.ExecuteOne();
-            for (int c = 0; c < cycles; c++)
-            {
-                _scheduler.ProcessTick();
-            }
-            _mechanism.Advance(cycles, ClockMultiplier);
-            return cycles;
+            return _cpu.ExecuteOne();
         }
 
         // ── Protected methods ──
+
+        /// <summary>
+        /// An instruction that loads, stores or tests a port register does so in its last clock (MCS6500
+        /// Hardware Manual, appendix A), so the whole instruction runs when that clock has come. A stored
+        /// level is on the serial line only after that clock, so a store runs one clock of the bus later.
+        /// </summary>
+        /// <remarks>
+        /// The openbus programs of the C64 test collection, right on real drives, need both to the clock: the
+        /// C64 reads the first two bits 14 clocks after it pulled ATN, and the drive, which stores the next two
+        /// 14 clocks after it saw ATN, must neither be too early with those nor too late with the first.
+        /// </remarks>
+        /// <returns>The length of the next instruction in clocks, and one bus clock more for a store.</returns>
+        protected override int ClocksUntilStep()
+        {
+            MOS6502Instruction next = _cpu.NextInstruction;
+            return next.WritesMemoryOperand ? next.Cycles + ClockMultiplier : next.Cycles;
+        }
 
         /// <summary>
         /// Finishes the board once the drive model has built its memory bus (with
@@ -332,6 +340,7 @@ namespace RetroCore.Devices.IEC.Lle
         {
             _bus = bus;
             _cpu = new CpuMOS6502(bus);
+            _cpu.AttachBusClock(ClockChips);
             _mechanism = new GcrDriveMechanism(_via2, _cpu);
         }
 
@@ -444,7 +453,7 @@ namespace RetroCore.Devices.IEC.Lle
             OnBusPresented(srqAsserted, dataAsserted);
         }
 
-        /// <summary>VIA1 port B was written: work out again what the drive pulls low.</summary>
+        /// <summary>VIA1 port B or its direction was written: work out again what the drive pulls low.</summary>
         /// <param name="data">The ORB value written.</param>
         /// <param name="ddr">The DDRB mask (set bits = output pins).</param>
         private void OnVia1PortBOutput(byte data, byte ddr)
@@ -454,14 +463,14 @@ namespace RetroCore.Devices.IEC.Lle
 
         /// <summary>
         /// Turns VIA1's port B output into the bus lines the drive pulls low: DATA OUT (PB1) and
-        /// CLK OUT (PB3) where DDRB makes them outputs, and DATA also while ATN and ATNA (PB4)
-        /// disagree (the board's ATN-acknowledge gate).
+        /// CLK OUT (PB3), and DATA also while ATN and ATNA (PB4) disagree (the board's ATN-acknowledge
+        /// gate). A pin that DDRB makes an input is high, so its inverter pulls.
         /// </summary>
         /// <param name="orb">The latched port B output register (ORB).</param>
         /// <param name="ddr">The DDRB mask (set bits = output pins).</param>
         private void RecomputeIecOutput(byte orb, byte ddr)
         {
-            byte effective = (byte)(orb & ddr);
+            byte effective = (byte)(orb | ~ddr);
 
             bool driveDataOut = (effective & Pb1DataOut) != 0;
             bool driveClkOut = (effective & Pb3ClkOut) != 0;
@@ -494,20 +503,14 @@ namespace RetroCore.Devices.IEC.Lle
         }
 
         /// <summary>
-        /// Puts VIA1's held interrupt level on the CPU /IRQ pin again before each instruction.
-        /// Only VIA1: its CA1 ATN flag is the one that is asserted and held. VIA2's timer
-        /// interrupt is acknowledged inside the ROM's handler and stays on the edge path
-        /// (<see cref="SetCpuIrq"/>); putting its level back every instruction would re-enter the
-        /// timer handler before the ROM clears the flag. Never clears: the edge path owns the
-        /// release.
+        /// One clock of the drive for everything but the CPU, which calls this before each of its bus accesses.
         /// </summary>
-        private void ReapplyCpuIrqLevel()
+        /// <returns>The RDY pin of the CPU, which nothing pulls low here.</returns>
+        private bool ClockChips()
         {
-            // InterruptAck clears nothing; it reports the chip's current /IRQ output.
-            if (_via1.InterruptAck(0))
-            {
-                _cpu.RaiseInterrupt(IrqType.IRQ);
-            }
+            _scheduler.ProcessTick();
+            _mechanism.Advance(1, ClockMultiplier);
+            return true;
         }
     }
 }

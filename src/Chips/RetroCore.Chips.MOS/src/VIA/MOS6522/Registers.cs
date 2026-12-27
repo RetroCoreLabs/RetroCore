@@ -17,8 +17,6 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         internal byte DDRA { get; set; }
         internal byte T1CL { get; set; }
         internal byte T1CH { get; set; }
-        internal byte T1LL { get; set; }
-        internal byte T1LH { get; set; }
         internal byte T2CL { get; set; }
         internal byte T2CH { get; set; }
 

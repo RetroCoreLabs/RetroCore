@@ -89,8 +89,11 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
     [ChipRegisterMap(typeof(Register))]
     public class MOS6522VIA : ChipBase, IMemoryDevice, IWakeableDevice
     {
-        readonly Timer _timer1 = new Timer();
-        readonly Timer _timer2 = new Timer();
+        readonly Timer _timer1 = new Timer(reloads: true);
+        readonly Timer _timer2 = new Timer(reloads: false);
+
+        // ACR bit 5 as timer 2 sees it, a clock late.
+        bool _timer2CountsClocks = true;
 
         // The scheduler's call that ends a sleep; null when the chip is clocked by hand.
         DeviceWake? _wake;
@@ -135,6 +138,12 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         /// <c>mask</c> is the DDRB (set bits = output pins).
         /// </summary>
         public event Mos6522PortOutput? OnPortBOutput;
+
+        /// <summary>
+        /// Raised when the guest writes DDRB, with the same two values as <see cref="OnPortBOutput"/>: pins
+        /// become inputs or outputs, so what stands on them can change while ORB stays the same.
+        /// </summary>
+        public event Mos6522PortOutput? OnPortBDirection;
 
         /// <summary>
         /// Raised when CA2 (in any output mode) toggles state.
@@ -185,8 +194,8 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         // A peripheral wired to the VIA's parallel ports as an open-collector bus (the
         // 1541/1571 IEC port on VIA1) needs to know what the guest is driving on its
         // OUTPUT pins so it can pull the shared bus lines. The OnPortBOutput event only
-        // fires on an ORB write; if the ROM changes DDRB alone the effective output set
-        // moves with no event. These read-only snoops let the peripheral recompute its
+        // fires on an ORB write; a change of DDRB alone moves the effective output set and
+        // raises OnPortBDirection. These read-only snoops let the peripheral recompute its
         // bus contribution from the live (ORB & DDRB) at any time, regardless of write
         // ordering. They are pure register reads — no IFR clear, no handshake, no IRQ.
 
@@ -275,33 +284,28 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
             sr.Clock();
 
             // Timer 1: decrement counter, check underflow
-            if (_timer1.Clock())
+            if (_timer1.Clock(counts: true))
             {
                 regs.IFR |= IrqFlags.Timer1;
 
-                // PB7 Timer 1 output (ACR bit 7)
+                // PB7 as timer 1's output (ACR bit 7) turns over, in one-shot mode too: a timer started
+                // before the output was switched on ends low (via10 program of the C64 test collection).
                 if (regs.PB7Output)
                 {
-                    bool freeRun = ((byte)regs.ACR & 0x40) != 0;
-                    if (freeRun)
-                        regs.PB7State = !regs.PB7State; // Toggle for square wave
-                    else
-                        regs.PB7State = true; // Go high on underflow for one-shot
+                    regs.PB7State = !regs.PB7State;
                 }
 
                 CheckIrq();
             }
 
-            // Timer 2: decrement counter (only in timed mode, not PB6 pulse counting)
-            // ACR bit 5: 0 = timed interrupt, 1 = count PB6 pulses
-            if (Timer2CountsClocks) // timed interrupt mode
+            // Timer 2 goes by what ACR bit 5 was a clock ago, both when it begins to count clocks and when it
+            // stops (via9 program of the C64 test collection, read from real drives).
+            if (_timer2.Clock(_timer2CountsClocks))
             {
-                if (_timer2.Clock())
-                {
-                    regs.IFR |= IrqFlags.Timer2;
-                    CheckIrq();
-                }
+                regs.IFR |= IrqFlags.Timer2;
+                CheckIrq();
             }
+            _timer2CountsClocks = Timer2CountsClocks;
         }
 
         /// <inheritdoc/>
@@ -318,9 +322,9 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         /// </returns>
         public long ClocksUntilWork()
         {
-            if (sr.IsClocking) return 0;
+            if (sr.IsClocking || _timer2CountsClocks != Timer2CountsClocks) return 0;
             long quiet = _timer1.QuietClocks();
-            return Timer2CountsClocks ? Math.Min(quiet, _timer2.QuietClocks()) : quiet;
+            return _timer2CountsClocks ? Math.Min(quiet, _timer2.QuietClocks()) : quiet;
         }
 
         /// <inheritdoc/>
@@ -333,8 +337,8 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
                 long quiet = Math.Min(clocks, ClocksUntilWork());
                 if (quiet > 0)
                 {
-                    _timer1.Skip(quiet);
-                    if (Timer2CountsClocks) _timer2.Skip(quiet);
+                    _timer1.Skip(quiet, counts: true);
+                    _timer2.Skip(quiet, _timer2CountsClocks);
                     clocks -= quiet;
                     if (clocks == 0) return;
                 }
@@ -501,8 +505,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         /// <summary>
         /// Debug-safe read used by the Cli chip browser. Returns the same value
         /// <see cref="ReadByte(uint)"/> would, but suppresses every side effect:
-        /// no IFR flag clears (RB/RA/T1CL/T2CL/SR), no underflow-flag reset on the
-        /// timer counters, and no IRQ-line re-evaluation.
+        /// no IFR flag clears (RB/RA/T1CL/T2CL/SR) and no IRQ-line re-evaluation.
         /// </summary>
         /// <param name="address">Full bus address.</param>
         /// <returns>Register value, side-effect free.</returns>
@@ -609,27 +612,27 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
                     break;
                 case Register.T1CL:
                     // Reading T1C-L clears Timer 1 IFR flag
-                    value = peek ? _timer1.PeekCounterLow() : _timer1.ReadCounterLow();
+                    value = _timer1.CounterLow;
                     if (!peek)
                         regs.IFR &= ~IrqFlags.Timer1;
                     break;
                 case Register.T1CH:
-                    value = _timer1.ReadCounterHigh();
+                    value = _timer1.CounterHigh;
                     break;
                 case Register.T1LL:
-                    value = regs.T1LL;
+                    value = _timer1.LatchLow;
                     break;
                 case Register.T1LH:
-                    value = regs.T1LH;
+                    value = _timer1.LatchHigh;
                     break;
                 case Register.T2CL:
                     // Reading T2C-L clears Timer 2 IFR flag
-                    value = peek ? _timer2.PeekCounterLow() : _timer2.ReadCounterLow();
+                    value = _timer2.CounterLow;
                     if (!peek)
                         regs.IFR &= ~IrqFlags.Timer2;
                     break;
                 case Register.T2CH:
-                    value = _timer2.ReadCounterHigh();
+                    value = _timer2.CounterHigh;
                     break;
                 case Register.SR:
                     value = sr.Read();
@@ -681,10 +684,10 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
             // The clocks slept through belong to the timers as they were before the reset.
             _wake?.Invoke();
             regs.Clear();
-            // Per Rockwell spec, timer counter/latch VALUES are preserved on reset,
-            // but timers are stopped (VICE also unsets alarms on reset).
-            _timer1.Stop();
-            _timer2.Stop();
+            // The counters and latches keep their values (data sheet, RES), and no time-out is reported until a
+            // timer is started.
+            _timer1.Reset();
+            _timer2.Reset();
             sr.Clear();
 
             // De-assert IRQ if it was asserted (no enabled interrupts after reset).
@@ -771,22 +774,20 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
                     break;
                 case Register.DDRB:
                     regs.DDRB = value;
+                    OnPortBDirection?.Invoke(regs.ORB, value);
                     break;
                 case Register.DDRA:
                     regs.DDRA = value;
                     break;
                 case Register.T1CL:
                     // Writing T1C-L loads the low-order latch (does NOT start timer)
-                    _timer1.WriteCounterLow(value);
-                    regs.T1LL = value; // Also update the latch register
+                    _timer1.LatchLow = value;
                     break;
                 case Register.T1CH:
                 // Writing T1C-H: load latches into counter, start timer, clear IFR
-                // ACR bit 6: 0 = one-shot, 1 = free-running
                 {
-                    bool freeRun = ((byte)regs.ACR & 0x40) != 0;
-                    _timer1.WriteLatchLow(regs.T1LL);
-                    _timer1.WriteCounterHigh(value, freeRun);
+                    _timer1.LatchHigh = value;
+                    _timer1.Start(value);
                     regs.IFR &= ~IrqFlags.Timer1;
                     // PB7: goes low on T1CH write (per datasheet)
                     if (regs.PB7Output)
@@ -797,34 +798,21 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
                 break;
                 case Register.T1LL:
                     // Writing T1L-L: load low-order latch
-                    regs.T1LL = value;
-                    _timer1.WriteLatchLow(value);
+                    _timer1.LatchLow = value;
                     break;
                 case Register.T1LH:
                     // Writing T1L-H: load high-order latch, clear IFR Timer1
-                    regs.T1LH = value;
-                    _timer1.WriteLatchHigh(value);
+                    _timer1.LatchHigh = value;
                     regs.IFR &= ~IrqFlags.Timer1;
                     break;
                 case Register.T2CL:
                     // Writing T2C-L: load low-order latch (does NOT start timer)
-                    _timer2.WriteCounterLow(value);
+                    _timer2.LatchLow = value;
                     regs.T2CL = value; // Store latch value for T2CH to use
                     break;
                 case Register.T2CH:
-                    // Writing T2C-H: update latches and clear IFR
-                    _timer2.WriteLatchLow(regs.T2CL);
-                    // Only start timer in timed interrupt mode, not in PB6 pulse counting mode
-                    if (((byte)regs.ACR & 0x20) == 0)
-                    {
-                        _timer2.WriteCounterHigh(value, false); // Timer 2 is always one-shot
-                    }
-                    else
-                    {
-                        // PB6 pulse-counting mode: load counter from latches but don't auto-decrement.
-                        _timer2.WriteCounterHigh(value, false);
-                        // Pulse counting decrements only on PB6 negative edges, not in Tick().
-                    }
+                    // Writing T2C-H loads the counter, starts it and clears IFR
+                    _timer2.Start(value);
                     regs.IFR &= ~IrqFlags.Timer2;
                     break;
                 case Register.SR:
@@ -840,14 +828,10 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
                 case Register.ACR:
                     regs.ACR = (ACRFlags)value;
                     regs.PB7Output = (value & 0x80) != 0;
-                    // The real 6522 decides Timer 1 reload-vs-stop at underflow from the
-                    // LIVE ACR bit 6, so an ACR write takes effect immediately on a timer
-                    // already counting. Without this, a T1 armed in continuous mode keeps
-                    // auto-reloading after the program switches to one-shot — the BBC Exile
-                    // raster roll (OS armed T1 continuous, the game switched ACR to one-shot
-                    // without re-arming; T1 must then stop at the next underflow, not free-
-                    // run at 100 Hz beating the 50 Hz field). T2 is always one-shot.
-                    _timer1.SetFreeRunning((value & 0x40) != 0);
+                    if (!regs.PB7Output) regs.PB7State = true;
+                    _timer2.LowByteReloads = sr.IsClockedByTimer2;
+                    // One-shot or repeating counts from now on, also for a timer that is running.
+                    _timer1.SetRepeats((value & 0x40) != 0);
                     break;
                 case Register.PCR:
                     regs.PCR = value;
@@ -1134,7 +1118,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
             // Only respond when T2 is in pulse-counting mode.
             if (((byte)regs.ACR & 0x20) != 0)
             {
-                if (_timer2.ExternalPulse())
+                if (_timer2.Count())
                 {
                     regs.IFR |= IrqFlags.Timer2;
                     CheckIrq();

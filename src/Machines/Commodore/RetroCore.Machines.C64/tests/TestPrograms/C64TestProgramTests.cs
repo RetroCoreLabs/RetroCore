@@ -30,8 +30,8 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
     /// are in three sets, see <see cref="C64ProgramLists"/>. Choose a set by its category, for example
     /// <c>--filter "TestCategory=C64ProgramsFailing"</c>, or some programs by name, for example
     /// <c>--filter "FullyQualifiedName~VICII/spritesteal"</c>.</para>
-    /// <para>A program that needs hardware the machine lacks (NTSC, a memory expansion, the newer
-    /// chips) is not a test here; <see cref="ListProgramsNotRun"/> prints those with the reason.</para>
+    /// <para>A program that needs hardware the machine lacks (NTSC, a memory expansion, the later CIA
+    /// and SID, a G64 or P64 disk) is not a test here; <see cref="ListProgramsNotRun"/> prints those with the reason.</para>
     /// </remarks>
     [TestFixture]
     [Explicit("Long: about 960 programs. Run some by name.")]
@@ -46,6 +46,9 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
         // The lists that say how each program is treated are copied beside the test program.
         internal static readonly string ListFolder = Path.Combine(TestContext.CurrentContext.TestDirectory, "TestPrograms");
         private static readonly C64ProgramLists Lists = new C64ProgramLists(ListFolder);
+
+        // The copy of the disk of the running program; empty when there is none.
+        private string _diskFolder = string.Empty;
 
         private const string HowToGet = "run src/eng/scripts/c64/get-test-programs.sh";
 
@@ -82,12 +85,13 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
             if (program.Cartridge.Length > 0)
                 InsertCopyOfCartridge(machine, Path.Combine(program.FolderPath, program.Cartridge));
             string realDrive = Lists.RealDriveOf(program.Name);
+            if (realDrive.Length == 0 && program.TestsTheDrive) realDrive = "lle1541";
             if (realDrive.Length > 0)
                 Assert.That(((IIecBusMachine)machine).AttachIecDevice(8, realDrive), Is.True, "the drive " + realDrive + " was refused");
             if (program.LoadName.Length > 0 && program.Disk.Length == 0)
                 Assert.That(machine.MountDrive(program.FolderPath), Is.True, "the folder was refused as a disk");
             if (program.Disk.Length > 0)
-                Assert.That(machine.MountDrive(Path.Combine(program.FolderPath, program.Disk)), Is.True, "the disk was refused");
+                Assert.That(machine.MountDrive(CopyOfDisk(Path.Combine(program.FolderPath, program.Disk))), Is.True, "the disk was refused");
 
             C64TestProgramRunner runner = new C64TestProgramRunner(machine);
             string? maxCycles = Environment.GetEnvironmentVariable(MaxCyclesVariable);
@@ -133,6 +137,11 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
         [TearDown]
         public void WriteResult()
         {
+            if (_diskFolder.Length > 0)
+            {
+                Directory.Delete(_diskFolder, recursive: true);
+                _diskFolder = string.Empty;
+            }
             string? folder = Environment.GetEnvironmentVariable(ResultsVariable);
             if (string.IsNullOrEmpty(folder) || TestContext.CurrentContext.Test.MethodName != nameof(Program)) return;
             bool passed = TestContext.CurrentContext.Result.Outcome.Status == TestStatus.Passed;
@@ -207,6 +216,15 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
                     .SetCategory(C64ProgramLists.Failing).SetCategory(C64ProgramLists.WrongPicture));
             }
             return cases;
+        }
+
+        // A program can write to its disk (drive/format formats it). The collection must stay as it is.
+        private string CopyOfDisk(string path)
+        {
+            _diskFolder = Directory.CreateTempSubdirectory("c64_disk_").FullName;
+            string copy = Path.Combine(_diskFolder, Path.GetFileName(path));
+            File.Copy(path, copy);
+            return copy;
         }
 
         // A program can write into its cartridge, and the machine saves that beside the file. The collection
