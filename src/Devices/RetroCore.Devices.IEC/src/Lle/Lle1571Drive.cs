@@ -513,10 +513,10 @@ namespace RetroCore.Devices.IEC.Lle
             // PA2 = the disk side. A 1571 disk has tracks 36-70 on its second side, at head
             // positions 1-35 (GEOS drv1571.s DriveLoop: track 36 and up sets this bit).
             Mechanism.SelectSide((data & Pa2Side) != 0 ? 1 : 0);
-            // PA5 = _1/2 MHZ (clean-room reference: bit5 selects 16 MHz/8 = 2 MHz vs /16 = 1 MHz, and the
-            // drive's sync/rotation is rescaled on the flip). The real 1571 runs its CPU (and VIAs+CIA) at 2 MHz
-            // during C128 burst fast-serial + native MFM so its handshake keeps pace with the C128's
-            // burst timing; at 1 MHz the drive's responses fall outside the C128's handshake windows.
+            // PA5 = the clock of the CPU, 0 = 1 MHz, 1 = 2 MHz. The board's gate array makes both from the
+            // drive's own 16 MHz crystal module Y1 (1571 service manual 314002-04, October 1986: gate
+            // array pins OSC, ACCL and CK, and the parts list). The VIAs and the CIA run on it too; the
+            // disk turns no faster. The C128's burst handshake needs the 2 MHz.
             ClockMultiplier = (data & Pa5TwoMegahertz) != 0 ? 2 : 1;
             PresentCiaFastInputs(Reads(IECLine.Srq), Reads(IECLine.Data));
             RefreshBusOutput();

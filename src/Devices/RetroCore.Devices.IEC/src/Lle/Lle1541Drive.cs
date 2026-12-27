@@ -20,20 +20,25 @@ namespace RetroCore.Devices.IEC.Lle
     /// <para><b>Memory map</b> as built here:</para>
     /// <para>
     /// - $0000-$07FF : 2 KB RAM.
+    /// - $0800-$17FF : nothing; a read finds the last byte on the bus (<see cref="LleOpenBus"/>).
     /// - $1800-$1BFF : VIA1, the IEC serial port (the 6522 decodes the low 4 address bits).
     /// - $1C00-$1FFF : VIA2, the disk controller.
+    /// - $2000-$7FFF : $0000-$1FFF three times more.
+    /// - $8000-$BFFF : the ROM again.
     /// - $C000-$FFFF : the 16 KB ROM (1541-II, part 251968-03; reset vector at $FFFC).
     /// </para>
-    /// <para>The addresses of RAM, the two VIAs and the ROM are the ones the ROM itself uses
-    /// (for example $1800 and $1C00 throughout, its vectors at $FFFA-$FFFF). The real board
-    /// decodes fewer address lines, so these blocks repeat at other addresses; those repeats are
-    /// NOT built here because where exactly they fall was not checked against the board drawing.
-    /// A drive program that used a repeat address would find nothing there.</para>
+    /// <para>The repeats follow from the address decoding in the 1541 service manual (314002-01, "Microprocessor
+    /// Control of RAM and ROM"): the 74LS42 UC7 that selects RAM and VIAs gets A10, A11, A12 and A15, and the
+    /// two ROMs are selected with A15 and A13. The 1541-II has a gate array in their place; whether it
+    /// decodes more is not known.</para>
     ///
     /// <para>Everything that makes the drive work is shared with the 1571: the bus seat and the
     /// clock in <see cref="LleDriveBoard"/>, the CPU, the VIAs and the IEC wiring in
     /// <see cref="LleGcrDriveBoard"/>, the disk mechanism in <see cref="GcrDriveMechanism"/>.
-    /// The 1541 has no CIA, no WD1770, no fast serial, one disk side and a fixed 1 MHz clock.</para>
+    /// The 1541 has no CIA, no WD1770, no fast serial, one disk side and a fixed 1 MHz clock:
+    /// "Crystal Y1 outputs a 16Mhz clock signal", divided by 16 for the processor (1540/1541 service
+    /// manual 314002-01, November 1985, "The Clock Circuits"). The disk's bit rates come from the same
+    /// crystal, divided by 13 to 16 (<see cref="GcrSpeedZone"/>).</para>
     ///
     /// <para>The ROM is Commodore copyright and is not shipped. It is looked up in the drive
     /// media folder <c>&lt;RetroCore root&gt;/Drives/1541/ROMs</c> (<see cref="LleDriveRoms"/>).</para>
@@ -62,6 +67,13 @@ namespace RetroCore.Devices.IEC.Lle
 
         private const uint RamBase = 0x0000;
         private const uint RamEnd = 0x07FF;
+
+        // The size of the block below $8000 that repeats, and the address lines nothing looks at there.
+        private const uint RepeatSize = 0x2000;
+        private const uint UndecodedLines = 0x6000;
+
+        // Below the ROM, where it shows a second time.
+        private const uint RomRepeatBase = 0x8000;
 
         /// <summary>First address of the 16 KB ROM.</summary>
         private const uint RomBase = 0xC000;
@@ -108,18 +120,25 @@ namespace RetroCore.Devices.IEC.Lle
                 Array.Copy(romImage!, _rom, RomSize);
             }
 
+            LleOpenBus openBus = new LleOpenBus(RamEnd + 1, Via1Base - 1, "1541-nothing");
             SystemBus.SystemBus bus = new MachineBuilder()
                 .WithCpuType(CpuArchitecture.MOS6502)
                 .Memory()
                     .Ram(RamBase, RamEnd, _ram, "1541-RAM")
-                    .Chip(Via1, "1541-VIA1")
-                    .Chip(Via2, "1541-VIA2")
+                    .Ram(RamBase + RepeatSize, RamEnd + RepeatSize, _ram, "1541-RAM-2")
+                    .Ram(RamBase + 2 * RepeatSize, RamEnd + 2 * RepeatSize, _ram, "1541-RAM-3")
+                    .Ram(RamBase + 3 * RepeatSize, RamEnd + 3 * RepeatSize, _ram, "1541-RAM-4")
+                    .Chip(Via1, "1541-VIA1").Mirror(UndecodedLines)
+                    .Chip(Via2, "1541-VIA2").Mirror(UndecodedLines)
+                    .Chip(openBus, "1541-nothing").Mirror(UndecodedLines)
                 .Build();
 
             // ROM as a read-only overlay, the way the 1571 board and the machines map ROM.
             bus.InstallOverlay(RomBase, RomEnd, _rom, readOnly: true, "1541-ROM", enabled: true);
+            bus.InstallOverlay(RomRepeatBase, RomBase - 1, _rom, readOnly: true, "1541-ROM-2", enabled: true);
 
             CompleteBoard(bus);
+            openBus.Cpu = Cpu;
 
             Reset();
         }

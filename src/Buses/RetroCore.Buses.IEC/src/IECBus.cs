@@ -239,8 +239,18 @@ namespace RetroCore.Buses.IEC
             }
         }
 
+        /// <summary>
+        /// How many clocks the bus gets in a second of machine time, for a device that has a clock of
+        /// its own; 0 when no scheduler clocks the bus and its owner calls <see cref="Clock()"/> itself.
+        /// </summary>
+        public long ClocksPerSecond { get; private set; }
+
         /// <inheritdoc/>
-        public void AttachWake(DeviceWake wake, double clockHz) => _wake = wake;
+        public void AttachWake(DeviceWake wake, double clockHz)
+        {
+            _wake = wake;
+            ClocksPerSecond = (long)Math.Round(clockHz);
+        }
 
         /// <summary>The clocks until the first device on the bus has something to do by itself.</summary>
         /// <returns>The clocks that only count; until woken when every device waits for a line.</returns>

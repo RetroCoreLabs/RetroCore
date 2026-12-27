@@ -6,7 +6,7 @@ HLE (high-level-emulation) Commodore IEC peripherals for the RetroCore ecosystem
   `.d71` image **or a host folder**, addressed 8–11 on the IEC bus. It answers
   `LOAD"$",8` with the classic CBM directory program, and `LOAD"name",8` with the
   file's bytes.
-- **`CbmDiskImage`** — parses the CBM directory (track 18) of a `.d64` (35/40
+- **`CbmDiskImage`** — parses the CBM directory (track 18) of a `.d64` (35/40/42
   track) or `.d71` (70 track, double-sided) image.
 - **`FolderDiskImage`** — presents a host folder as a virtual disk, each file an
   entry, so you can `LOAD` straight from a directory of programs.
@@ -15,10 +15,11 @@ HLE (high-level-emulation) Commodore IEC peripherals for the RetroCore ecosystem
 - **`CpmDirectory`** — a CP/M 32-byte directory-entry reader, for listing the
   C128's 1571 CP/M disks.
 
-Built on `RetroCore.Buses.IEC`. The drive is an `IECDevice`, so a
-true LLE 1541/1571 (its own 6502 + ROM, ticked by the machine clock via
-`IECDevice.Tick`) can later drop in beside these HLE drives with no machine
-changes.
+Built on `RetroCore.Buses.IEC`. A drive is an `IECDevice`, so the drives that run
+their own ROM on their own processor (1541, 1571, 1581 and CMD HD, in `src/Lle`)
+sit on the bus beside these. Such a drive has its own clock, 1 or 2 MHz, whatever
+the clock of the computer is: it counts the bus clocks as time
+(`src/Lle/LleDriveBoard.cs`, tests `LleDriveClockTests`).
 
 ## ROMs
 
@@ -55,7 +56,7 @@ when it formats (on a C128, `HEADER` does that). From the first write to side tw
   `GcrDriveMechanism.ImageFileChanged` is raised once. The C128's drive slot shows the new
   file from then on.
 
-A 40-track `.d64` cannot become a `.d71` (a `.d71` holds 35 tracks per side, and its tracks
+A 40- or 42-track `.d64` cannot become a `.d71` (a `.d71` holds 35 tracks per side, and its tracks
 36 to 70 are side two). The drive does not write side two of such a disk, so a format in
 1571 mode ends with the ROM's `20,READ ERROR` (measured 2026-12-26), where the second side
 would otherwise be lost. A disk mounted from bytes with no file is write protected, as before.
@@ -74,7 +75,7 @@ dotnet test src/Devices/RetroCore.Devices.IEC/tests -c Release
 dotnet test src/Devices/RetroCore.Devices.IEC/tests -c Release --filter "TestCategory=Slow1581"
 ```
 
-The first is the everyday run (259 tests on 2026-12-26). The second runs the slow group alone
+The first is the everyday run (317 tests on 2026-12-27). The second runs the slow group alone
 (33 tests, about a minute); run it before a merge and whenever the drive code changes. A run
 with `--filter` is not narrowed by the settings file (measured 2026-12-26 with the two
 commands above), so a filter that names a slow test runs it.

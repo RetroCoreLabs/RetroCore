@@ -36,7 +36,7 @@ namespace RetroCore.Devices.IEC.Tests
         }
 
         /// <summary>
-        /// The cycle budget: with instructions of 3 cycles and one drive cycle per host tick, 30
+        /// The cycle budget: with instructions of 3 cycles and one drive cycle per host tick (a bus no scheduler clocks counts as 1 MHz), 30
         /// host ticks run 10 instructions; with the multiplier at 2 they run 20.
         /// </summary>
         [Test]

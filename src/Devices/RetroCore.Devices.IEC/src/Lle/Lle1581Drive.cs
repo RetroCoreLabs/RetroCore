@@ -196,8 +196,10 @@ namespace RetroCore.Devices.IEC.Lle
         private const uint RomEnd = 0xFFFF;
         private const int RomSize = 0x8000;
 
-        // The drive CPU clock: 2 MHz, twice the host tick LleDriveBoard counts in.
-        private const int DriveCyclesPerHostTick = 2;
+        // The drive CPU clock: 2 MHz, from the drive's own 16 MHz crystal module Y1. It enters counter
+        // U10 (74LS93) at input B, and PHI 0 leaves at output QD, divided by 8 (1581 service manual
+        // 314982-01, June 1987, schematic 252380; QB, divided by 2, clocks the floppy controller).
+        private const int DriveClockMegahertz = 2;
         private const double DriveClockHz = 2_000_000.0;
         private const long DriveCyclesPerMillisecond = 2000;
 
@@ -270,7 +272,7 @@ namespace RetroCore.Devices.IEC.Lle
         public Lle1581Drive(byte[]? romImage, int deviceNumber)
             : base(deviceNumber, MinDeviceNumber, MaxDeviceNumber)
         {
-            ClockMultiplier = DriveCyclesPerHostTick;
+            ClockMultiplier = DriveClockMegahertz;
 
             _ram = new byte[DriveRamSize];
             _hasRom = romImage != null && romImage.Length == RomSize;
