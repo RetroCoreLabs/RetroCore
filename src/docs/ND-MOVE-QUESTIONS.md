@@ -3,6 +3,13 @@ STATUS: open - written during the night run of 2026-12-27
 
 # Norsk Data move: where it stands, and the questions for Ronny
 
+> **Change of method, 2026-12-27 (Ronny, in the selection box): the ND-100 is ported properly
+> onto this repository's way of building a machine** - no clock event on the CPU, the device
+> scheduler gives the cards their time, paging as a plug-in part, the machine declared with the
+> fluent builder. See plan section 9, decision 12. The eleven small hand edits made before this
+> are listed in plan 7.8; three of them (I/O port object, stop-state hook, per-tick method) are
+> redone.
+
 Paths are from the repository root. "Old:" means a path in the old repository (Azure DevOps
 `RetroCore`, branch `master`, commit `9dc734270`). The plan is `src/docs/ND-LEGACY-TO-NUGET-PORT-PLAN.md`.
 

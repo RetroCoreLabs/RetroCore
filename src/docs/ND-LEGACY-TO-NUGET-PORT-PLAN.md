@@ -3,9 +3,10 @@ STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** in the ND-100 CPU files, by the table in section 7.7: the stop mode, the instruction
-and cycle count, the interrupt flag method, the trace call, the clock method and its two hooks;
-then the break point places (decision 9, lines shown to Ronny first), the symbols, the call stack.
+**Next:** decision 12 (section 9): the ND-100 CPU gets the run method this repository's CPUs
+have (one instruction per call, cycles returned, break point check inside), read against the
+old per-tick loop first; then paging as a plug-in part; then the cards on the device scheduler;
+then the machine with the fluent builder.
 
 Rewritten 2026-12-27. It replaces the plan of 2026-09-09, which was written before this repository
 existed in its present form. Every number here was measured on 2026-12-27 on the old repository
@@ -503,6 +504,31 @@ before the rest, if they build without the 27 files that do. Not tried.
    stay as values on the ND-100 CPU; the places that set or clear a bit of the stop state call
    `EnterStopMode` with the old value plus or minus the bit and an empty reason; trace lines are
    built by the tracer here and may look different from the old ones.
+
+12. **The ND-100 is ported properly onto this repository's way of building a machine** (Ronny,
+   2026-12-27: "dont use clockout", "use the scheduler", "make sure to actually understand the
+   new architecture on base classes"; then chosen in the selection box). Read before the choice:
+   `docs/PACKAGE-STANDARD.md`, `Core/RetroCore.CPU.Base/src/CpuBase.cs` in full, and Ronny's
+   machine and paging guides. The copied code is built the old way in four places, and those
+   four framework-facing parts are rebuilt; the instruction code, the paging rules, each card's
+   register logic and every comment stay:
+   - **CPU run method.** Old: one clock tick per call, then a clock event that drives the cards.
+     Here: `ExecuteOne()` on the CPU class, not virtual, one instruction per call, returns the
+     cycles, checks break points itself. No clock event.
+   - **Paging.** Old: inside the CPU class, with memory as an own bus class
+     (`ND100Memory : MachineMemory, ISystemBus`). Here: a sealed part that implements
+     `IAddressTranslator`, plugged into the CPU; the bus is the standard one from the builder;
+     the debugger reads through the cold translate call.
+   - **Cards.** Old: 19 `Clock(...)` methods called by the machine, interrupt bits handed back
+     in a shared bag. Here: only the device scheduler calls a card, at a rate with a source
+     written beside it, and a card raises its interrupt itself.
+   - **Machine.** Old: put together line by line on the old machine base. Here: one fluent
+     chain (memory map, clocks, interrupts), `ConnectBoard()`, the run loop of the machine guide.
+   The guard "never delete more than a few lines" is lifted for these four parts only. Each
+   rebuilt part is listed in the questions file with what went out and what came in. Hand edits
+   002 (I/O port object on the CPU), 006 (stop-state hook on the registers) and 010 (per-tick
+   method) are redone this way. Decision 8 is narrowed by this: "written new" means on these
+   rules, not old helper classes carried into the ND package.
 
 ---
 
