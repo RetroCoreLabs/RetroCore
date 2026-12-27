@@ -667,7 +667,7 @@ namespace RetroCore.Buses.NDBus
             ISystemBus bus = memoryMap.Bus;
 
             //cpu = new Cpu68KM(mem, Cpu68KM.CpuType.MC68010); // Needs to be a 010 because Musashi 68k emulator's bus-error logic
-            cpu = new Cpu68K(bus, CpuType.MC68000); // Needs to be a 010 because Musashi 68k emulator's bus-error logic
+            cpu = new Cpu68K(bus, CpuLevel.M68000); // Needs to be a 010 because Musashi 68k emulator's bus-error logic
 
             cpu.OnInterruptAck += Cpu_OnInterruptAck;
             // NOTE: Do NOT connect cpu.OnReset to ResetPeripherals() — the RESET instruction
