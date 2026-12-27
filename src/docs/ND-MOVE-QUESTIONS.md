@@ -58,7 +58,7 @@ The six tests that fail in the old repository, by name:
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 219 errors** (643 at first; 581 after the two name rules; 219 after thirty-one hand edits). Of the 219, 24 are in ND-500 files, which are fitted to compile only, not to their tests; 86 are in the Ethernet II card and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
+- **The copied Norsk Data package does not compile: 208 errors** (643 at first; 581 after the two name rules; 208 after thirty-two hand edits). Of the 208, 24 are in ND-500 files, which are fitted to compile only, not to their tests; 86 are in the Ethernet II card and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
@@ -192,6 +192,17 @@ the ND-100's address spaces. 59 of the 737 errors.
    it is done the debugger shows an ND-100 without its own extra views.
 2. Bring the old debugger link along (old: `Emulated.DAP`, 14 files, 4 846 lines). Cost: two
    debugger links in one repository.
+
+**Added with hand edit 032 (the CPU's half is in).** The ND-100 CPU asks "is there a break
+point here" on every virtual memory read, fetch and write and on every change of interrupt
+level. In the old code the answer came from a list in the old CPU base class. Here the CPU
+asks whoever is attached to it and pauses on a yes
+(`src/CPU/RetroCore.CPU.ND100/src/CpuND100.DataBreakpoints.cs`). Nobody is attached yet: that
+is part of the new debugger link of this question. Until it is written, break points on ND-100
+memory and on interrupt level cannot be set. (`src/BUGS.md` already says that in the old
+program every memory watch point was accepted and never fired.) The debugger of this
+repository has watch points on virtual addresses, but no CPU reports to them yet and it has no
+break point on interrupt level; how the ND-100 joins them is to be designed with the link.
 
 ### Question 11 - the Ethernet card runs its firmware on a 68000 CPU
 
