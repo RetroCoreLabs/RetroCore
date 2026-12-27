@@ -58,7 +58,7 @@ The six tests that fail in the old repository, by name:
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 130 errors** (643 at first; 581 after the two name rules; 130 after forty-one hand edits). Of the 130: 37 are the old debugger link of the ND-100 machine (question 10); 26 are in the ND-100 machine class (questions 10, 12 and 29); 24 are in the stand-alone test machine of the Ethernet II card (question 35; the card itself compiles now); 24 are in the stand-alone ND-500 machine class and its shell, which are written against the old machine base class; 10 are the ND-100 call stack helper (question 23); 9 are the SCSI card and its tape drive (question 25). Every one of the 130 waits for an answer from Ronny; nothing is left that Claude can fit without one. Not one of them is
+- **The copied Norsk Data package does not compile: 85 errors** (643 at first; 581 after the two name rules; 85 after forty-five hand edits). Of the 85: 37 are the old debugger link of the ND-100 machine and 24 are in the ND-100 machine class (decisions 13 and 14 say how; being built); 24 are in the stand-alone ND-500 machine class and its shell (decision 20; being built). Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
@@ -68,8 +68,8 @@ The six tests that fail in the old repository, by name:
 
 ## 3. What was not started
 
-- **The rest of the hand edits.** Forty-one are made (plan 7.8, one row each); the
-  compiler's count went from 581 to 130. Each was made from a written edit file, checked (no
+- **The rest of the hand edits.** Forty-five are made (plan 7.8, one row each); the
+  compiler's count went from 581 to 85. Each was made from a written edit file, checked (no
   comment lost) and committed on its own. None of them is proven by a test yet, because the
   package has to compile as a whole before any test runs.
 - So also: the ND-100 instruction tests, the card tests and the boot tests. None has run here.
