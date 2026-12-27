@@ -38,12 +38,14 @@ Old numbers measured 2026-12-27, Debug build, .NET 10, in the old repository.
 
 | Test set | Old: passed / failed / skipped (total) | Here |
 |---|---|---|
-| Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **644 / 0 / 4 (648)** from the 56 files that compile, 2 of them new tests, under the normal memory limit (the Octobus card's 256 MB object is now made on first use, plan decision 23). 8 files are not in the build (7 are being refitted, plan decision 21) |
-| ND-100 CPU and boot tests (old: `Emulated.Tests/ND100`) | 569 / 0 / 10 (579) | **136 passed, 8 failed** from the files that compiled after hand edit 052. Since then three more files compile (sync modem card tests 58 passed, Ethernet firmware tests 3 passed); the whole first test project is now 471 passed / 8 failed / 10 skipped, 31 of them new tests for rebuilt parts. 24 of the 61 files are not in the build yet: 12 instruction test files wait only for question 19, the others are listed in plan 7.12 |
+| Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **682 / 0 / 4 (686)**, 2 of them new tests. 63 of the 64 files compile; the one left tests the old debugger's address reader (question 41) |
+| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **741 / 2 / 10 (753)**, 35 of them new tests for rebuilt parts. 90 of the 101 files compile. The 2 red tests miss the ND-5000 microcode file (section 2) |
 | Card tests (old: `Emulated.Tests/NDBusDevices`) | 197 / 0 / 0 (197) | **197 / 0 / 0 - the same** (after hand edit 052; 194 / 3 before it) |
 | Ethernet card ROM test (old: `Emulated.Tests/Ethernet`) | 42 / 0 / 0 (42) for the whole old folder; the one Norsk Data file of it, `LancePROMInitTests.cs`, alone: 4 / 0 / 0 | **4 / 0 / 0 - the same** |
 | Telnet line tests (old: `Emulated.Tests/Telnet`) | without the speed measuring file: 29 / 0 / 0 | **29 / 0 / 0 - the same.** The speed measuring file is not in the build (it needs a package that is not here, question 38) |
-| ND-110 instruction check (old: `Emulated.Tests/ND110`) | NOT MEASURED - see question 8 | 8 / 0 from the one file that compiles; 5 files not in the build (question 8) |
+| ND-110 instruction check against a second program (old: `Emulated.Tests/ND110`) | NOT MEASURED - see question 8 | 8 / 0 from the one file that compiles; 5 files not in the build (question 8) |
+| Boot tests that run only on request: the TPE test floppy with the INSTRUCTION program as ND-110CX and ND-120CX (`Nd110InstructionVerifyHarnessTests`) | the ND-110CX test run in the old repository: passed | **3 / 0 - the moved ND-100 boots the floppy and passes the instruction check on both CPU types** |
+| Boot tests that run only on request: paging and memory diagnostics from the TPE floppy (`Nd100PagingTpeBootHarnessTests`) | being run in the old repository as this is written | **8 / 0** |
 | ND-500 instruction tests (old: `Emulated.Tests.ND500`) | 2 576 / 0 / 16 (2 592) | later (not tonight's job) |
 | ND-500 microcode CPU tests | 457 / 5 / 0 (462) - five tests fail in the old repository too | later |
 | ND-5000 microcode CPU tests | 2 210 / 1 / 4 (2 215) - one test fails in the old repository too | later |
@@ -74,22 +76,25 @@ reasoning, not a test run.
 
 ## 2. What is red, and why
 
-The Norsk Data package compiles: 0 errors (643 at first), 3 787 warnings, after fifty-three hand edits. The first test project runs: **471 passed, 8 failed, 10 skipped** (30 of its 101 copied files are not in the build; 31 of the tests are new ones for rebuilt parts). Seen: the build's and the test run's last lines read, the result file read test by test.
+The Norsk Data package compiles: 0 errors. Both test projects were run whole on 2026-12-27 and every result line read.
 
-- **Four tests in `ZZRtcPoll`** (`RtcSetting_IsListed_AndSwitchesTheLiveClockDevice`, `RtcSetting_DefaultIsWallClock_OutsideTheTestEnvironment`, `RtcSetting_SurvivesACpuConfigRebuild`, `UsersExactSequence_ND_then_cpuconfig_then_bootPoll`): the test takes the ND-100's memory object and uses it as a bus. Under decision 12 it is no longer a bus. Same matter as question 19.
-- **`ConsoleLineClassifierTests.TheShippedTable_LoadsAndStillCarriesTheEveryRunDefects`**, **`Nd100EthernetIIRuntPaddingTests.EveryCapturedHostFrameReachesTheLanceIntactAndPaddedOnlyWhenShort`** and **two tests in `OctobusMicrocodeMachineBringupTests`** (`MsgStart_LoadsContext_AndRunsAMacroProgram_OnTheMicrowordCpu`, `Resiwr_Copy_RunsOnTheMicrowordCpu_ThroughTheMachineSharedMpm`): each reads a data file that the old test project copied beside its tests. The move tool copies code files only. Question 38.
-- **30 of the 101 copied test files of this project are not in the build.** Each is named in the project file; what each misses is in plan 7.12. 12 of them are the ND-100 instruction tests and wait only for question 19.
-- 8 of this project's 64 files are not in the build (plan 7.12).
-- **No test yet for the ND-100 CPU's instructions** (the plan's first test set) for that reason. The card tests were run ahead of the plan's order, as a measurement.
+- **Two tests in `OctobusMicrocodeMachineBringupTests`** (`MsgStart_LoadsContext_AndRunsAMacroProgram_OnTheMicrowordCpu`, `Resiwr_Copy_RunsOnTheMicrowordCpu_ThroughTheMachineSharedMpm`): both stop on a missing file, the ND-5000 microcode image, which the old project copied beside its tests. By decision 22 it comes from the media repository; it is not there yet (looked in `E:\Dev\RCL\retrocore-media` on 2026-12-27). Plan step 5a.
+- **`HdlcTpeBootHarnessTests.HdlcMegalink_RunDma_MaintenanceLoop_NoErrors`** (runs only on request): looks for the TPE floppy image beside the test binary only. Same source, same step.
+- **12 of the first project's 101 copied test files and 1 of the card project's 64 are not in the build.** Each is named in its project file and in `src/BUGS.md`; what each misses is in plan 7.12. Five wait for question 8, one for question 33, one for question 41, two are out by decision, two are ND-500 boot harnesses (later work), two test the old debugger's start-up script handling (plan step 6a).
 
-Found and fixed at the cause this round: three Ethernet card tests failed because the card's own 68000 ran about ten times slower than in the old code (plan 7.8, hand edit 052; question 37 for what is still open about it).
+Found and fixed at the cause this round:
+
+- **A card plugged in after the machine was made got no time and no interrupt line** (the floppy, terminals and disks of every set-up). A fault of the rebuilt timing, found by the first boot test: the TPE floppy never reached its prompt. Hand edits 066 and 067, four new tests.
+- **The shared bus said "Unmapped" for every address in fast RAM or ROM** when asked what is there, and the builder had no way to give RAM the machine's memory type. Fixed in the shared bus package with four new tests (hand edit 064).
+- Earlier: three Ethernet card tests failed because the card's own 68000 ran about ten times slower than in the old code (hand edit 052; question 37).
 
 ## 3. What was not started
 
-- Fitting the test files that miss something other than question 19 (plan 7.12). Three are in since the first list (sync modem card, two Ethernet firmware files); three more are question 40.
-- Tests for the ND-100 side of the rebuilt parts that no copied test covers. Done: the run method and the scheduler feed (3 tests, `tests/Rebuilt/ND100MachineRunLoopTests.cs`); memory by address space for the debugger with paging off (5 tests, `tests/Rebuilt/ND100MachineDebugMemoryTests.cs`); the machine's side of break points on memory and level (8 tests, `tests/Rebuilt/ND100MachineDataBreakpointTests.cs`); the operator console port (5 tests, `tests/Rebuilt/Nd100OperatorConsoleTests.cs`). a real stop on a change of program level (5 tests, `tests/Rebuilt/ND100MachineLevelBreakpointTests.cs`). Each set was shown to go red on a deliberate break. Also memory by address space with paging on and for another program level (5 tests, `tests/Rebuilt/ND100MachineDebugMemoryPagingTests.cs`). 31 new tests in all. Not started: the ND-500 machine's run method (later work by the order of the job).
-- ND-500 instruction tests, the microcode CPU tests (later work by the order of the job).
-- The second half of step 6a and steps 5 to 8 of the plan.
+- Boot tests that need a disk image (SINTRAN from the BIGDISK0-L image, the Ethernet II boot harness, the SINTRAN floppy): not run here yet.
+- The seven start-up script tests of the device manager file and the console break tests: they need this repository's start-up script runner (plan step 6a, second half).
+- ND-500 instruction tests, the two ND-500 boot harness files, the microcode CPU tests (later work by the order of the job).
+- Putting the microcode files and the TPE floppy image into the media repository (plan step 5a).
+- Steps 5 to 8 of the plan.
 
 ---
 
@@ -924,6 +929,27 @@ Found by putting each file into the build and reading the compiler's messages (2
 
 1. **Decide together with question 33 (Claude's recommendation):** when the console port's shape is settled, the test is rewritten once to read what the port sent. Cost: the file stays out until then.
 2. Bring the old terminal window members back on the machine for this test. Cost: old window code in the new machine, against decision 12.
+
+### Question 41 - how the debugger reads an address a client types, where the old ND debugger and the shared debugger differ
+
+**What it is about.** A debugger client names a memory address as text: an optional space name, the number, an optional `@` and a program level, for example `phys:0x40` or `dspace:0xBA60@3`. The old repository had its own reader for this text with a test file of 23 checks; that reader was not copied, because the shared debugger here has its own. The shared debugger's reader has no tests of its own, and the three readers do not agree. Read in the code on 2026-12-27:
+
+| Text typed | Old ND debugger (old: `Emulated.DAP`, tested) | The C library the other emulators use (`libdap`, `libdap/src/dap_server_cmds.c` line 213) | Shared debugger here |
+|---|---|---|---|
+| `1484` (no `0x`) | hexadecimal: 0x1484 | decimal 1484 | decimal 1484 |
+| `0100` (leading zero) | hexadecimal: 0x100 | octal: 64 | decimal 100 |
+| `PHYS:0x40` (space name in capitals) | taken as physical | refused | refused |
+| `0x40@16` (a level that does not exist) | refused | taken, level ignored | refused |
+
+The old test file says in its heading that the text "must agree exactly" with the C library, but two of its own checks (the first and the third row) ask for something the C library does not do.
+
+**Where.** Shared debugger: `E:\Dev\RCL\RetroCore\src\Debugger\RetroCore.Debugger.Dap.Server\src\DapDebugSession.cs`, method `TryParseMemoryReference` (line 2807). The copied test file, not in the build: `E:\Dev\RCL\RetroCore\src\Buses\RetroCore.Buses.NDBus\tests\Dap\TestDapMemoryReference.cs`.
+
+**Choices.**
+
+1. **The shared debugger stays as it is (a number without `0x` is decimal, space names in small letters only), and Claude moves the old checks that agree with it into the shared debugger's own test project, 19 of the 23 (counted by reading both, not yet run); the four that ask for hexadecimal without `0x`, for capitals, and for the text form of the old reader are left out and named in `src/BUGS.md` (Claude's recommendation).** Cost: somebody used to typing `1484` for 0x1484 in the old ND debugger gets address 1484 decimal here, with no warning.
+2. The shared debugger is changed to read a number without `0x` as hexadecimal and to take capitals, as the old ND debugger did. Cost: every other machine's debugger changes with it, and it then disagrees with the C library that the same client program also talks to.
+3. As choice 1, and also: a leading zero means octal, as in the C library. Cost: a change for every machine; `0100` then means 64.
 
 ### Findings from fitting the ND-500 machine (hand edit 050) - for Ronny to read, each with what Claude suggests
 
