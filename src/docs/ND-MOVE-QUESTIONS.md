@@ -912,6 +912,25 @@ fields are ignored without a word, as before the move.
 2. Raise the limit for this one test project in its settings. Cost: a real waste stays hidden, and a later real leak in the card tests is caught later.
 3. Leave it red in `src/BUGS.md` until after the move.
 
+### Question 40 - three copied test files that need a small choice each
+
+Found by putting each file into the build and reading the compiler's messages (2026-12-27). None is changed.
+
+**a) The card manager tests want the list of card names as an array.** `E:\Dev\RCL\RetroCore\src\Machines\NorskData\RetroCore.Machines.ND100\tests\ND100\ND100_DeviceManagerTests.cs`, lines 727, 747, 767, 787, 1410 and more (14 places): `string[] ids = machine.GetControllerIds();` and then `ids.Length`. In the old repository the machine base gave an array. This repository's machine base (`E:\Dev\RCL\RetroCore\src\Core\RetroCore.Machines.Base\src\MachineBase.cs`, line 2044) gives a read-only list, and every other machine here uses that.
+
+1. **A rule in the move tool for this one file: the variable becomes a read-only list and `.Length` becomes `.Count` (Claude's recommendation).** Cost: the tool changes a test file; the test still checks the same thing.
+2. Change the shared machine base to give an array. Cost: a change for every machine in the repository, for one test file.
+
+**b) The floppy start test needs RetroIO's Norsk Data file system package.** `E:\Dev\RCL\RetroCore\src\Machines\NorskData\RetroCore.Machines.ND100\tests\ND100\Nd100FlomonAutostartTests.cs`, lines 32, 33, 80-114. The test builds its floppy with the package `RetroIO.Storage.Ndfs`. The old test project took it from RetroIO's local package folder (version `0.1.0-local.*`). This repository names no RetroIO package and no such package folder today.
+
+1. **Leave the file out until RetroIO's packages are published where this repository's build can fetch them (Claude's recommendation).** Cost: one test file (floppy start of the ND-100) stays out.
+2. Add RetroIO's local package folder to this repository's package sources. Cost: the build then works only on a machine that has that folder.
+
+**c) The console parity test looks into the old console window.** `E:\Dev\RCL\RetroCore\src\Machines\NorskData\RetroCore.Machines.ND100\tests\ND100\Nd100ConsoleParityTests.cs`, lines 48-82. It calls the old machine's own terminal window (`InitiateTerminalGUI`, `consoleDisplay`) and reads the window's character buffer (`consoleBuffer`, `consoleWidth`, `consoleHeight`). The rebuilt ND-100 has no window of its own: its console is a port the host attaches a terminal to (question 33).
+
+1. **Decide together with question 33 (Claude's recommendation):** when the console port's shape is settled, the test is rewritten once to read what the port sent. Cost: the file stays out until then.
+2. Bring the old terminal window members back on the machine for this test. Cost: old window code in the new machine, against decision 12.
+
 ### Findings from fitting the ND-500 machine (hand edit 050) - for Ronny to read, each with what Claude suggests
 
 The stand-alone ND-500 machine was fitted to compile (decision 20). It has no test here yet. These are the places where it now behaves differently from the old code, or carries an unchecked number:
