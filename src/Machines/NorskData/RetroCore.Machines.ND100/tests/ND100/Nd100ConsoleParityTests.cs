@@ -45,7 +45,11 @@ namespace RetroCore.Machines.ND100.Tests
         {
             Numeric.currentNumericPresentation = Numeric.NumericPresentation.Octal;
             ND100Machine machine = new ND100Machine(MachineEnvironment.Test);
-            machine.InitiateTerminalGUI(TerminalType.TDV2200);
+            // (old: machine.InitiateTerminalGUI(TerminalType.TDV2200) gave the machine a text screen of its
+            // own. Here the machine has no screen: it hands the operator console's characters to its
+            // console port, and a terminal is put on that port. The test listens on the port.)
+            List<byte> shown = new List<byte>();
+            machine.OperatorConsole.OnByteOutput += b => shown.Add(b);
             machine.ConsoleCharset = Nd100Charset.Norwegian;
 
             NDBusTerminal console = machine.mem.DefaultConsoleTerminal;
@@ -60,28 +64,15 @@ namespace RetroCore.Machines.ND100.Tests
             Assert.That((int)sent[0], Is.EqualTo((int)'A'), "A has even parity already; the card emits it unchanged");
             Assert.That((int)sent[1], Is.EqualTo(0xDB), "the card still emits the parity bit for another terminal");
 
-            TerminalBase screen = machine.consoleDisplay!;
-            Assert.That(screen, Is.Not.Null);
-            bool drawn = false;
-            for (int y = 0; y < screen.consoleHeight && !drawn; y++)
+            // (old: the machine's own screen buffer was searched for 'A' followed by byte C6, and
+            // every cell was checked not to hold DB. The console port carries the same characters
+            // as UTF-8, where the letter Æ is the two bytes C3 86.)
+            string screen = System.Text.Encoding.UTF8.GetString(shown.ToArray());
+            Assert.That(screen, Does.Contain("A\u00C6"), "the screen shows A and Æ, the Norwegian letter for '['");
+            for (int i = 0; i < shown.Count; i++)
             {
-                for (int x = 0; x < screen.consoleWidth - 1; x++)
-                {
-                    if (screen.consoleBuffer[x, y] == (byte)'A' && screen.consoleBuffer[x + 1, y] == 0xC6)
-                    {
-                        drawn = true;
-                        break;
-                    }
-                }
-            }
-            Assert.That(drawn, Is.True, "the screen shows A and Æ, the Norwegian letter for '['");
-            for (int y = 0; y < screen.consoleHeight; y++)
-            {
-                for (int x = 0; x < screen.consoleWidth; x++)
-                {
-                    Assert.That(screen.consoleBuffer[x, y], Is.Not.EqualTo(0xDB),
-                        "the parity byte of '[' must not be drawn");
-                }
+                Assert.That(shown[i], Is.Not.EqualTo(0xDB),
+                    "the parity byte of '[' must not be drawn");
             }
         }
 
