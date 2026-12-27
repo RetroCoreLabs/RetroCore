@@ -774,7 +774,7 @@ namespace RetroCore.CPU.ND500
         }
 
 
-        protected override uint ExecuteOneClockCycleImpl(bool IsStepping)
+        protected uint ExecuteOneClockCycleImpl(bool IsStepping)
         {
 #if ND500_STEP_TRACE
             // Per-step file trace, opt-in at compile time only (R1b): the
@@ -792,7 +792,9 @@ namespace RetroCore.CPU.ND500
             TickCpu();
 
             // Clock all IO devices
-            base.ExecuteClockOut();
+            // (The old base class raised its per-cycle event here, which the ND-500 machine used to
+            // clock its devices. In this repository the machine's device scheduler does that with the
+            // ticks ExecuteOne returns, so nothing is raised here.)
 
 #if ND500_STEP_TRACE
             if (IsStepping)

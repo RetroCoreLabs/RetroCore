@@ -45,5 +45,34 @@ namespace RetroCore.CPU.ND500
 
         /// <inheritdoc/>
         public override DisassemblerBase? DebuggerDisassembler => disassembler;
+
+        /// <summary>
+        /// Runs one ND-500 step and returns the scheduler ticks it took. This is the run method
+        /// every CPU in this repository has: not virtual, called by a run loop, which then gives
+        /// the returned ticks to the device scheduler.
+        /// </summary>
+        /// <remarks>
+        /// <para>The unit is one tick per step. Read in the old code (2026-12-27): the old base
+        /// class called the CPU once per clock cycle, and each call ran one whole step of the
+        /// ND-500 (one instruction, or one trap taken), then raised the per-cycle event once. One
+        /// tick per step keeps that.</para>
+        /// <para>The break point check is the first thing, as in every CPU here; the old base
+        /// class did it around the per-cycle call. The old base class also held the speed down
+        /// to a clock rate here; in this repository that is the host program's job.</para>
+        /// <para>The step is counted as a clock cycle, not as an executed instruction: the old
+        /// ND-500 code never counted executed instructions (see the finding in
+        /// docs/ND-MOVE-QUESTIONS.md), and nothing is changed on the way.</para>
+        /// <para>Three callers: the two run loops in CpuND500.ProcessControl.cs (the bounded one
+        /// and the run thread), where the old per-cycle call stood, and the machine's run loop.</para>
+        /// </remarks>
+        /// <returns>The ticks taken: 1, or 0 when nothing ran (break point).</returns>
+        public int ExecuteOne()
+        {
+            if (CheckBreakpointAndHaltIfHit()) return 0;
+
+            ExecuteOneClockCycleImpl(false);
+            AccountCycles(1);
+            return 1;
+        }
     }
 }

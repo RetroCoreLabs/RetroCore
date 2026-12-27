@@ -999,7 +999,7 @@ namespace RetroCore.CPU.ND500
             {
                 try
                 {
-                    ExecuteOneClockCycle(false);
+                    ExecuteOne();
                 }
                 catch (Exception)
                 {
@@ -1179,7 +1179,7 @@ namespace RetroCore.CPU.ND500
 
                 try
                 {
-                    ExecuteOneClockCycle(false);
+                    ExecuteOne();
                     RunThreadCycles++;
                 }
                 catch (Exception)
