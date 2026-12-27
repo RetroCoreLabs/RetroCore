@@ -58,7 +58,7 @@ The six tests that fail in the old repository, by name:
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 169 errors** (643 at first; 581 after the two name rules; 169 after thirty-seven hand edits). Of the 169, 24 are in ND-500 files, which are fitted to compile only, not to their tests; 63 are in the Ethernet II card and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
+- **The copied Norsk Data package does not compile: 151 errors** (643 at first; 581 after the two name rules; 151 after thirty-nine hand edits). Of the 151, 24 are in ND-500 files, which are fitted to compile only, not to their tests; 48 are in the Ethernet II card and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
@@ -68,8 +68,8 @@ The six tests that fail in the old repository, by name:
 
 ## 3. What was not started
 
-- **The rest of the hand edits.** Thirty-seven are made (plan 7.8, one row each); the
-  compiler's count went from 581 to 169. Each was made from a written edit file, checked (no
+- **The rest of the hand edits.** Thirty-nine are made (plan 7.8, one row each); the
+  compiler's count went from 581 to 151. Each was made from a written edit file, checked (no
   comment lost) and committed on its own. None of them is proven by a test yet, because the
   package has to compile as a whole before any test runs.
 - So also: the ND-100 instruction tests, the card tests and the boot tests. None has run here.
@@ -786,3 +786,41 @@ call reaches (`SetTimerClock`) had an empty body, so the call changed nothing: t
 count one step each time the card clocks the chip. The call is gone in the move (hand edit
 036), the comment is kept. Whether the timers run at the right rate is to be measured once
 the card's tests run.
+
+### Question 35 - the Ethernet card's stand-alone test machine
+
+**What it is about.** The old program had a small machine of its own for trying the Ethernet
+II card alone: a 68000, 512 KB of memory and the card's chips, with a window of its own. It
+came along in the copy: `src/Buses/RetroCore.Buses.NDBus/src/EthernetII/Machine/NDEthernetMachine.cs`
+(86 lines) and `NDEthernetMemory.cs` beside it (167 lines). In the old repository the only
+thing that names it is the old debugger's list of machines. Nothing in the moved code or its
+tests uses it. It is written against the old machine base class and does not compile (24 of
+the errors).
+
+**Choices.**
+
+1. **Leave these two files out of the move; they stay in the old repository (Claude's
+   recommendation).** Cost: no stand-alone machine for the card here. The card itself and its
+   tests are not touched.
+2. **Rebuild it as a machine of this repository** (machine builder, scheduler, console port).
+   Cost: a new small machine written and tested for something nothing uses today.
+
+Claude has not removed the files; they stay as copied until Ronny answers.
+
+### Note for questions 11 and 30 - what the card's join to the 68000 is made of (read 2026-12-27)
+
+Question 11 said the 68000 join was a matter of names. It is more than that. The card uses
+eight things of the old 68000 emulator; this repository's has other ways for most of them:
+
+| The card does | Old 68000 emulator | This repository's 68000 |
+|---|---|---|
+| runs the 68000 one clock at a time, in step with the ND-100 | a call for one clock; the instruction runs when the last one's clocks are used up | a call for one whole instruction that returns its clocks; the card has to count them down itself |
+| holds the 68000 while the ND-100 keeps it in reset or halt | a halt switch | none; the card simply does not run it |
+| sets and clears interrupt levels 1 to 7, several at once | a small priority part inside the emulator | one level and one vector, written by the hardware; the priority part has to live in the card |
+| answers "who is it?" when an interrupt is taken | a call into the card | question 30 |
+| raises a bus error for an address with nothing behind it | a call on the emulator | to be read (the 68000 machines here do it from the bus) |
+| reads the function code for its trace | a register | to be read |
+| resets the 68000 | a flag | `Reset()` |
+| switches the priority part on and off | a call | goes with the priority part |
+
+Claude builds these in the card, up to the interrupt acknowledge, and lists each in the plan.
