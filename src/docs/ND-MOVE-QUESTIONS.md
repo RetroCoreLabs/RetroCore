@@ -58,7 +58,7 @@ The six tests that fail in the old repository, by name:
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 230 errors** (643 at first; 581 after the two name rules; 230 after twenty-nine hand edits). Of the 230, 31 are in ND-500 files, which are fitted to compile only, not to their tests; 86 are in the Ethernet II card and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
+- **The copied Norsk Data package does not compile: 223 errors** (643 at first; 581 after the two name rules; 223 after thirty hand edits). Of the 223, 28 are in ND-500 files, which are fitted to compile only, not to their tests; 86 are in the Ethernet II card and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
@@ -683,3 +683,28 @@ so the lines look as before. Two things differ from the old repository:
    code (about 250 lines in `CpuND500.Trace.cs`) goes out. One line per instruction, same look
    as every other CPU here, no "what changed" line. Claude does not take those lines out
    without Ronny saying so.
+
+### Question 32 - ND-500 program symbols and the debugger
+
+**What it is about.** When the ND-500 loads a program it keeps the program's names (labels)
+in a list: address, name, what kind of name (code, data, ...) and a mark for names the program
+uses but does not define ("unresolved"). The ND-500 disassembler prints these in its listing.
+In the old repository that list was part of the CPU base class. The CPU base class here has a
+"symbol provider" instead - the one place the debugger, the trace and the listing ask for
+names - and it has neither that kind of name nor the "unresolved" mark.
+
+**Where.** `src/CPU/RetroCore.CPU.ND500/src/CpuND500.Symbols.cs` (new; the old list, word for
+word), filled from `CpuND500.Loader.cs` line 1383, read in `DisAssembler.cs` lines 189 and 198.
+
+**What Claude built (hand edit 030).** The old list, kept inside the ND-500 CPU, so the ND-500
+listing reads as before. The debugger of this repository does not see these names.
+
+**Choices.**
+
+1. **Leave it so until the ND-500 is fitted (Claude's recommendation for now).** The ND-500 is
+   only made to compile in this round.
+2. **Also hand every loaded name to the symbol provider.** The debugger then shows ND-500
+   names in the call stack and at break points. Cost: one name per address there, so two
+   names on one address and the "unresolved" mark stay in the ND-500's own list; and the
+   ND-500 can have two programs at the same address in different domains, which the symbol
+   provider cannot tell apart. To be designed when the ND-500 is fitted.
