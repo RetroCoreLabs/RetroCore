@@ -465,3 +465,30 @@ the SCSI bus is reset (`scsi_bus_reset`), and `Dispose` on the Micropolis disc.
    not only the four. Cost: a job of its own, about 1 900 differing lines to read.
 3. **Leave the SCSI card and the tape red tonight.** Entry in `src/BUGS.md`; the machine can be
    built without them. Cost: no SCSI disc on the ND-100 here until it is done.
+
+### Question 26 - how a card's own memory sits on the bus
+
+**What it is about.** Three kinds of card carry memory that the ND-100 sees as part of its own
+physical memory: the Ethernet II card (512 KB), the ND-500 interface and the octobus card (the
+memory shared with the ND-500 / ND-5000). In the old code the memory class asked these cards
+first and main RAM last, so a card's memory covers main RAM where the two overlap. The shipped
+Ethernet set-ups do overlap (4 MB RAM, card window at 2 MB). In this repository's bus, RAM is
+asked first.
+
+**Where.** Old: `src/Machines/NorskData/RetroCore.Machines.ND100/src/ND100Memory.cs`, method
+`FindMemoryBank` (line 357) and the two access methods (lines 478 and 559).
+
+**Choices.**
+
+1. **The ND-100 memory class keeps its list of card windows and is the bus's intercept - the
+   hook the bus asks before RAM (what Claude builds, recommended).** Same order as the old code,
+   main RAM untouched, nothing new in the shared bus, and the code that runs on every access to
+   the octobus window stays where it is, unchanged. Cost: while a card with a window is plugged in,
+   every memory access first asks that object (as in the old code); machines without such a
+   card pay one test.
+2. **Cut a hole in main RAM where a card's window lies and put the card there as an ordinary
+   memory device.** RAM stays on the bus's fastest path. Cost: RAM has to be split and copied
+   when a card is plugged in, and the bytes under the window are gone, which the old code did
+   not do.
+3. **Give the shared bus a new word: a memory device that is asked before RAM.** Cleanest to
+   read. Cost: a change in the bus every machine uses, with tests of its own.

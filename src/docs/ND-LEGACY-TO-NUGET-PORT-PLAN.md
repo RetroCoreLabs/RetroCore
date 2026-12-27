@@ -409,13 +409,36 @@ full, 2026-12-27). The old class is the bus, the card cage and the console switc
 | Main RAM, with the memory type code 0x08 that the error-correction check asks for | `.Ram(...)` in the builder chain |
 | The clock card and the console terminal that every ND-100 has; on an ND-10 five more fixed cards | made by the board class, put on the bus as 16-bit I/O devices |
 | Cards plugged in later (from a set-up script or a console command) | the board class attaches them to the bus and registers them with the scheduler, the way the PC machines here take a card |
-| A card's own memory window over main RAM (Ethernet card 512 KB, ND-500 interface, octobus card), found first, before RAM | each card puts its window on the bus as a memory device of its own |
-| Things done on every access to the octobus window: the read that the ND-5000 station answers in place of the memory, the note when a word is written to zero, traces and probes | into the octobus card's own window device - the card owns its window. This touches ND-5000 traffic and needs its tests |
+| A card's own memory window over main RAM (Ethernet card 512 KB, ND-500 interface, octobus card), found first, before RAM | the memory class keeps its list of card windows and its two access methods, and is given to the bus as its intercept (the bus's hook that is asked before RAM); see the findings below and question 26 |
+| Things done on every access to the octobus window: the read that the ND-5000 station answers in place of the memory, the note when a word is written to zero, traces and probes | stays where it is, in the memory class's two access methods, byte and word branch alike; the intercept calls them for an address a card window claims |
 | The log of ND-100 accesses to a live Ethernet card's memory | into the Ethernet card's window device |
 | "No memory here": throws, and the CPU turns the catch into the memory-out-of-range interrupt | the bus's own handler for an unmapped access (it exists: the 68000 machines use it for their bus error); the CPU's physical read and write ask `IsAddressMapped` first instead of catching |
 | 16-bit I/O (IOX) by a port table | the bus has it (`ReadIOWord`, `WriteIOWord`, `AttachIODevice16`) |
 | Which console terminal the keyboard goes to (F1 to F5), key presses | stays with the board or the machine; it is not bus work |
 | Everything else of the bus interface answered with "not supported" | gone: the standard bus answers |
+
+**Findings that decide how the memory is built** (read in the code 2026-12-27):
+
+1. **The ND-100 uses the bus's plain memory calls, not its numbered address spaces.** The ND-100
+   has one physical memory. The CPU does its own paging first (`Nd100Mmu`) and then reads the
+   physical word with the bus's ordinary 16-bit read. The cards do their DMA with the same calls.
+   The debugger's watch points hang on these calls too. The bus's other set of calls (for machines
+   with several physical buses, such as the Sun) has no intercept and does not tell the debugger.
+2. **A card's window must win over main RAM, and the shipped set-ups rely on it.** The Ethernet
+   set-ups give the machine 4 MB of RAM; the Ethernet card's 512 KB window starts at 2 MB
+   (bank 16). In the old code the cards were asked first. In this repository's bus fast RAM is
+   asked first and devices last, so a card put on the bus as an ordinary memory device would
+   never be reached there. The bus has one hook that is asked before RAM (`IMemoryIntercept`,
+   made for memory expansions that must override base RAM). That is what the windows use.
+3. **Every ND-100 memory access by the CPU and the cards was byte by byte in the old code.** The
+   old 16-bit read is two byte reads (`MachineMemory.ReadMemoryW`), and each lands in the byte
+   branch of the old memory class. The bus here also hands a 16-bit access to the intercept as
+   two bytes, so the CPU and the cards reach the same branch as before. The word branch has
+   one caller: the ND-5000 octobus boot test reads whole words from the memory class directly
+   (`Nd100SintranNd5000OctobusBootHarnessTests.cs`). So both access methods stay on the memory
+   class unchanged, and the tests keep calling them.
+4. **"Is there memory at this address"** is asked by the paging code. The bus's own test does
+   not know the intercept, so the answer is: a card window claims it, or the bus says yes.
 
 Open points found while reading; each goes to the questions file when its part is opened:
 
