@@ -28,16 +28,14 @@ programmable interrupt/timer.
       2× PIA + MC6847 VDG + `CocoKeyboardMatrix`; `[MachineRom]` BASIC slots via
       `RomManager` + `CocoRomLoader` ($A000 Color / $8000 Extended / vector
       mirror); `Coco1Machine` + `Coco2Machine`. Synthetic-ROM regression test
-      verifies the full reset-vector→CPU→bus→RAM→VDG path. PENDING: cassette /
-      sound / joystick / cartridge slot, 64 KB SAM-TY banking, and the real
+      verifies the full reset-vector→CPU→bus→RAM→VDG path. DONE: cassette
+      and disk interface (`CocoMachineBase`). PENDING: sound, 64 KB SAM-TY banking, and the real
       Color BASIC boot anchor (needs a user ROM).
 - [~] **Phase 2 — CoCo Disk BASIC floppy (WD179x).** DONE: `CocoDiskController`
       (WD179x modelled as FD1793) @ $FF40 DSKREG + $FF48-$FF4B; one-hot drive
       select, motor/halt decode, /INTRQ→NMI, /DRQ→halt event; wired into
-      Coco3Machine (NMI→CPU); 4 register-level tests. PENDING: disk-image mount +
-      StorageManager slot, HALT-mode data handshake, the Disk BASIC controller
-      ROM (disk11.rom — NOT in the BASIC_OS archive folder) → no Disk BASIC /
-      NitrOS-9 boot yet. DriveWire/becker: see Phase 9.
+      Coco3Machine (NMI→CPU); 4 register-level tests. DONE: disk images in the storage
+      slot `disk` on the CoCo 1, 2 and 3, written back to their file. DriveWire/becker: see Phase 9.
 - [x] **Phase 3 — GIME chip core.** `Gime` (ChipBase) in `src/Gime/`
       (namespace `...Coco.Chips`) owns physical RAM (512 KB default); 8-entry MMU
       page table (standard top-64 KB map + MMU mode, two task sets via INIT1 TR);

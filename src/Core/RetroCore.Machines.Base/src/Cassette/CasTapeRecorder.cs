@@ -5,7 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-namespace RetroCore.Machines.Dragon.Cassette
+namespace RetroCore.Machines.Base.Cassette
 {
     /// <summary>
     /// Records what the machine sends to the cassette: it times the tape signal on the DAC and turns it into bits and
@@ -32,16 +32,16 @@ namespace RetroCore.Machines.Dragon.Cassette
     ///
     /// The motor also moves a tape that is being played, and there is no record button to tell the two apart. So the
     /// eighth bit, the first point where there is something to put on the tape, makes it a recording
-    /// (<see cref="DragonCassette.BeginRecording"/>): the tape goes back to where the first of them began, and until the
+    /// (<see cref="CasTape.BeginRecording"/>): the tape goes back to where the first of them began, and until the
     /// motor stops only recorded bytes move it.
     /// Only recorded while the motor runs and a tape that is not read-only is attached.
     /// </remarks>
-    public sealed class DragonCassetteRecorder
+    public sealed class CasTapeRecorder
     {
         // The middle level of the DAC; the sine table's first entry (TapeSineTab).
         private const byte MiddleLevel = 0x80;
 
-        private readonly DragonCassette _cassette;
+        private readonly CasTape _cassette;
 
         // Half-cycle limits in CPU cycles, from the CPU clock.
         private readonly long _boundary;
@@ -76,7 +76,7 @@ namespace RetroCore.Machines.Dragon.Cassette
         /// <param name="cpuClockHz">
         /// The CPU clock, which turns the tape frequencies into CPU cycles.
         /// </param>
-        public DragonCassetteRecorder(DragonCassette cassette, double cpuClockHz)
+        public CasTapeRecorder(CasTape cassette, double cpuClockHz)
         {
             _cassette = cassette;
             long half1200 = (long)(cpuClockHz / 2400.0);

@@ -20,7 +20,7 @@ Dragon 32 + Dragon 64 (MC6809 + MC6883 SAM + MC6847 VDG + MC6821 PIA × 2 + MC68
 
 ### Recently fixed (2026-12-27)
 
-- **The tape moves in machine time.** Before, `DragonCassette` gave the ROM one step
+- **The tape moves in machine time.** Before, `CasTape` gave the ROM one step
   of the signal for each read of PIA1 port A, whatever the time, so a tape could not be heard and
   a read of the port for another reason moved it. Now it plays with the CPU clock while the motor
   runs: one cycle of 1200 Hz for a 0 bit, one of 2400 Hz for a 1 bit. The ROM reads it through PA0,
@@ -51,13 +51,13 @@ Dragon 32 + Dragon 64 (MC6809 + MC6883 SAM + MC6847 VDG + MC6821 PIA × 2 + MC68
 - **CSAVE to a `.cas` file, and a tape counter.** The tape slot can be
   attached to a file that does not exist yet (Storage window "New…",
   or `machine.mount tape <path>` on the CLI); CSAVE creates it.
-  `DragonCassetteRecorder` times the DAC output on PIA1 port A in CPU
+  `CasTapeRecorder` times the DAC output on PIA1 port A in CPU
   cycles while the motor runs: from each up crossing of the middle level
   $80 to the next down crossing, half a cycle of 1200 Hz is a 0 and half a
   cycle of 2400 Hz a 1 (ROM routine CasByteOut, table TapeSineTab). Bytes
   start where $55 then $3C shows them. They are written at the tape
   position, over existing bytes or on the end, and the file is written
-  back when the motor stops. One position (`DragonCassette.Position`,
+  back when the motor stops. One position (`CasTape.Position`,
   `ITapeDeck`) serves play and record; the Storage window shows it in
   bytes and as time at 1200 baud, with Set, Rewind and To end. Tests:
   `DragonCassetteSaveTests`.

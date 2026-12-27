@@ -7,13 +7,14 @@
 
 using System;
 using System.IO;
+using RetroCore.Machines.Base.Cassette;
 using RetroCore.Machines.Dragon.Cassette;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.Dragon.Tests
 {
     /// <summary>
-    /// Tests for <see cref="DragonCassette"/> — tape-image load, motor
+    /// Tests for <see cref="CasTape"/> — tape-image load, motor
     /// on/off, bit-stream generation, and the Dragon 32 <c>tape</c> storage
     /// slot round-trip.
     /// </summary>
@@ -41,7 +42,7 @@ namespace RetroCore.Machines.Dragon.Tests
         [Test]
         public void LoadFromBytes_MarksMounted_AndKeepsData()
         {
-            DragonCassette tape = new DragonCassette(CpuHz);
+            CasTape tape = new CasTape(CpuHz);
             byte[] data = { 0x55, 0x3C, 0x00, 0x01, 0x02, 0x55 }; // leader + sync + nameblock header
             tape.LoadFromBytes(data);
 
@@ -53,7 +54,7 @@ namespace RetroCore.Machines.Dragon.Tests
         [Test]
         public void Motor_StartStop_TogglesMotorFlag()
         {
-            DragonCassette tape = new DragonCassette(CpuHz);
+            CasTape tape = new CasTape(CpuHz);
             tape.LoadFromBytes(new byte[] { 0x55 });
 
             Assert.That(tape.MotorRunning, Is.False);
@@ -66,7 +67,7 @@ namespace RetroCore.Machines.Dragon.Tests
         [Test]
         public void ReadBit_WithoutMount_ReturnsFalse()
         {
-            DragonCassette tape = new DragonCassette(CpuHz);
+            CasTape tape = new CasTape(CpuHz);
             Assert.That(tape.ReadBit(1000), Is.False);
         }
 
@@ -86,13 +87,13 @@ namespace RetroCore.Machines.Dragon.Tests
         {
             byte[] data = new byte[200];
             Array.Fill(data, value);
-            DragonCassette everyCycle = new DragonCassette(CpuHz);
+            CasTape everyCycle = new CasTape(CpuHz);
             everyCycle.LoadFromBytes(data);
             everyCycle.StartCasetteMotor(0);
             Assert.That(everyCycle.ReadBit(MotorStart - 1), Is.False);
             Assert.That(everyCycle.Position, Is.EqualTo(0), "no byte may pass while the motor starts");
 
-            DragonCassette seldom = new DragonCassette(CpuHz);
+            CasTape seldom = new CasTape(CpuHz);
             seldom.LoadFromBytes(data);
             seldom.StartCasetteMotor(0);
 
@@ -127,7 +128,7 @@ namespace RetroCore.Machines.Dragon.Tests
         [Test]
         public void MotorOff_TapeStandsStill()
         {
-            DragonCassette tape = new DragonCassette(CpuHz);
+            CasTape tape = new CasTape(CpuHz);
             tape.LoadFromBytes(new byte[] { 0x55, 0xAA, 0x00, 0xFF });
             Assert.That(tape.ReadBit(CpuHz), Is.False);
             Assert.That(tape.Position, Is.EqualTo(0));
@@ -150,9 +151,9 @@ namespace RetroCore.Machines.Dragon.Tests
         public void Recording_StartsWhereItsFirstBitBegan_AndTheTapeThenStopsPlaying()
         {
             byte[] data = new byte[100];
-            DragonCassette tape = new DragonCassette(CpuHz);
+            CasTape tape = new CasTape(CpuHz);
             tape.LoadFromBytes(data);
-            DragonCassetteRecorder recorder = new DragonCassetteRecorder(tape, CpuHz);
+            CasTapeRecorder recorder = new CasTapeRecorder(tape, CpuHz);
             tape.Position = 10;
             tape.StartCasetteMotor(0);
             recorder.MotorChanged(true);
@@ -188,7 +189,7 @@ namespace RetroCore.Machines.Dragon.Tests
         [Test]
         public void Rewind_ResetsOffset()
         {
-            DragonCassette tape = new DragonCassette(CpuHz);
+            CasTape tape = new CasTape(CpuHz);
             tape.LoadFromBytes(new byte[] { 0x55, 0xAA, 0x00, 0xFF });
             tape.StartCasetteMotor(0);
             tape.MoveTo(CpuHz);
@@ -201,7 +202,7 @@ namespace RetroCore.Machines.Dragon.Tests
         [Test]
         public void Unload_ClearsTape()
         {
-            DragonCassette tape = new DragonCassette(CpuHz);
+            CasTape tape = new CasTape(CpuHz);
             tape.LoadFromBytes(new byte[] { 0x55 });
             Assert.That(tape.IsMounted, Is.True);
 
@@ -214,7 +215,7 @@ namespace RetroCore.Machines.Dragon.Tests
         [Test]
         public void Reset_StopsMotorAndEjectsTape()
         {
-            DragonCassette tape = new DragonCassette(CpuHz);
+            CasTape tape = new CasTape(CpuHz);
             tape.LoadFromBytes(new byte[] { 0x55 });
             tape.StartCasetteMotor(0);
 

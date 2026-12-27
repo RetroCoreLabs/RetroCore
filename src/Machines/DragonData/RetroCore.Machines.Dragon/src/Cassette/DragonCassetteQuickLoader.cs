@@ -6,6 +6,7 @@
 //
 
 using RetroCore.CPU.MC6809;
+using RetroCore.Machines.Base.Cassette;
 
 namespace RetroCore.Machines.Dragon.Cassette
 {
@@ -38,7 +39,7 @@ namespace RetroCore.Machines.Dragon.Cassette
     ///
     /// The cycles of the skipped instructions are not spent, which is the point. The tape moves with machine time, so
     /// this class moves the tape on itself by the cycles each skipped instruction takes
-    /// (<see cref="DragonCassette.SkipAhead"/>): the same reads then fall on the same places of the tape as under the ROM.
+    /// (<see cref="CasTape.SkipAhead"/>): the same reads then fall on the same places of the tape as under the ROM.
     /// The routine is only done here when the tape plays (a tape that stands still would never give the level it waits
     /// for) and when IRQ and FIRQ are masked, as every ROM caller has them; otherwise the ROM runs it, since an interrupt
     /// could land between its reads.
@@ -89,7 +90,7 @@ namespace RetroCore.Machines.Dragon.Cassette
         private const byte CcIrqMask = 0x10;
         private const byte CcFirqMask = 0x40;
 
-        private readonly DragonCassette _cassette;
+        private readonly CasTape _cassette;
         private readonly MC6809Registers _regs;
         private readonly System.Func<uint, byte> _read;
         private readonly System.Action<uint, byte> _write;
@@ -109,7 +110,7 @@ namespace RetroCore.Machines.Dragon.Cassette
         /// <param name="write">
         /// Writes a byte through the machine's bus.
         /// </param>
-        public DragonCassetteQuickLoader(DragonCassette cassette, MC6809Registers regs, System.Func<uint, byte> read, System.Action<uint, byte> write)
+        public DragonCassetteQuickLoader(CasTape cassette, MC6809Registers regs, System.Func<uint, byte> read, System.Action<uint, byte> write)
         {
             _cassette = cassette;
             _regs = regs;

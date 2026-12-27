@@ -40,13 +40,14 @@ namespace RetroCore.Machines.Coco
     ///
     /// The two joysticks are connected (<see cref="CocoJoystick"/>, one button each): the DAC on
     /// PIA1 PA2-PA7, the comparator on PIA0 PA7, the multiplexer on PIA0 CA2 and CB2, and the
-    /// buttons on PIA0 PA0 and PA1. Sound and cassette are left for a later phase — neither is
-    /// needed to reach the Color BASIC <c>OK</c> prompt.
+    /// buttons on PIA0 PA0 and PA1. The cassette recorder is on PIA1 too
+    /// (<see cref="CocoMachineBase.WireCassette"/>). Sound is left for a later phase.
     ///
     /// The cartridge slot holds a ROM only ($C000-$FEFF, the <c>cart</c> ROM
-    /// slot, <c>--rom:cart=FILE</c>): no CART interrupt line and no cartridge
-    /// I/O. That is enough for a disk ROM such as HDB-DOS, which Extended Color
-    /// BASIC finds by its "DK" signature. The Becker port ($FF41/$FF42, DriveWire
+    /// slot, <c>--rom:cart=FILE</c>): no CART interrupt line. That is enough for
+    /// a disk ROM such as HDB-DOS, which Extended Color BASIC finds by its "DK"
+    /// signature. The disk interface ($FF40-$FF4B and its ROM) goes in with the
+    /// first disk (<see cref="InsertDiskInterface"/>). The Becker port ($FF41/$FF42, DriveWire
     /// over TCP) is fitted and off by default; with HDB-DOS for the Becker port
     /// (<c>hdbdw3bck.rom</c>) in the slot, Disk BASIC runs from a DriveWire server.
     /// </remarks>
@@ -79,6 +80,14 @@ namespace RetroCore.Machines.Coco
         // a second overlay for a new ROM would leave the old one in front.
         private const string CartridgeOverlayName = "CartridgeROM";
         private readonly byte[] _cartridgeWindow = new byte[CocoRomLoader.CartridgeWindowSize];
+
+        // The ROM of the disk interface, from the "disk" slot, and whether that is what is in the cartridge port. It
+        // goes in only with the first disk, so that a machine without one starts as it always did.
+        private byte[]? _diskRom;
+        private bool _hasDiskInterface;
+
+        // BASIC looks for a disk ROM only at a cold start.
+        private bool _needsColdStart;
 
         // Highest-precedence per-slot ROM overrides (populated from --rom:slot=path).
         private readonly Dictionary<string, string> _romOverrides =
@@ -161,6 +170,9 @@ namespace RetroCore.Machines.Coco
             _bus.AttachMemoryDevice(_pia1);
             // Off (claims no address) until the becker option connects it.
             _bus.AttachMemoryDevice(_becker);
+            // Off as well, until a disk goes in; after the Becker port, whose two addresses lie in its window.
+            Fdc.IsEnabled = false;
+            _bus.AttachMemoryDevice(Fdc);
 
             // The VDG reads display memory through an OnReadMemory callback, not
             // the bus mapper — register it so the Cli chip browser still sees it.
@@ -173,6 +185,8 @@ namespace RetroCore.Machines.Coco
             WirePia1VdgMode();
             WireJoystick();
             WireSamOverlays();
+            WireCassette(_pia1);
+            WireDiskInterface(InsertDiskInterface);
 
             // Empty cartridge slot until a cart ROM is resolved: the window reads as unmapped.
             _bus.InstallOverlay(CocoRomLoader.CartridgeBase, CocoRomLoader.CartridgeEnd, _cartridgeWindow,
@@ -206,6 +220,7 @@ namespace RetroCore.Machines.Coco
             EnableDeviceScheduler(ModelConfig.CpuClockHz);
 
             RegisterDeviceByFrequency(_vdg, ModelConfig.CpuClockHz, "VDG");
+            RegisterDeviceByFrequency(Fdc, ModelConfig.CpuClockHz, "CoCo-FDC");
         }
 
         /// <summary>
@@ -226,6 +241,8 @@ namespace RetroCore.Machines.Coco
             _vdg.Reset();
             _keyboard.Reset();
             _joystick.Reset();
+            Fdc.Reset();
+            StopTape();
             Cpu6809.RaiseInterrupt(IrqType.RESET);
             Cpu6809.Reset();
             RunState = MachineRunState.Stopped;
@@ -244,6 +261,7 @@ namespace RetroCore.Machines.Coco
                 _bus.WriteMemory(addr, 0);
             }
 
+            _needsColdStart = false;
             Reset();
         }
 
@@ -338,10 +356,11 @@ namespace RetroCore.Machines.Coco
 
                 string slot = rest.Substring(0, eq).Trim();
                 string path = rest.Substring(eq + 1).Trim();
-                if (!string.Equals(slot, "cart", System.StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(slot, "cart", System.StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(slot, "disk", System.StringComparison.OrdinalIgnoreCase))
                 {
                     throw new System.ArgumentException(
-                        $"--rom:{slot}: the CoCo 1/2 takes --rom:cart=FILE only; its BASIC ROMs are read when the machine is built.");
+                        $"--rom:{slot}: the CoCo 1/2 takes --rom:cart=FILE and --rom:disk=FILE only; its BASIC ROMs are read when the machine is built.");
                 }
 
                 if (path.Length > 0)
@@ -382,7 +401,9 @@ namespace RetroCore.Machines.Coco
 
                 if (!r.IsSatisfied) continue;
 
-                if (string.Equals(r.Slot, "basic", System.StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(r.Slot, "disk", System.StringComparison.OrdinalIgnoreCase))
+                    _diskRom = r.Data;
+                else if (string.Equals(r.Slot, "basic", System.StringComparison.OrdinalIgnoreCase))
                     basic = r.Data;
                 else if (string.Equals(r.Slot, "extbasic", System.StringComparison.OrdinalIgnoreCase))
                     extBasic = r.Data;
@@ -407,7 +428,50 @@ namespace RetroCore.Machines.Coco
                 }
 
                 _bus.SetOverlayEnabled(CartridgeOverlayName, false);
+                if (_hasDiskInterface) FitDiskRom();
             }
+        }
+
+        /// <summary>
+        /// Puts the disk interface into the cartridge port: its registers at $FF40-$FF4B and its ROM at $C000.
+        /// </summary>
+        /// <remarks>
+        /// Source: Radio Shack, Color Computer Disk Interface Service Manual, 26-3022, pages 2 and 4. A ROM given
+        /// with <c>--rom:cart</c> stays: it is then the ROM in the interface (a DOS other than Disk BASIC).
+        /// </remarks>
+        /// <returns>False when there is no ROM for it; the log says which file is missing.</returns>
+        private bool InsertDiskInterface()
+        {
+            if (_hasDiskInterface) return true;
+            if (!HasCartridgeRom)
+            {
+                if (_diskRom == null)
+                {
+                    RetroCore.Common.Logger.Log("[CoCo] The disk interface has no ROM: put disk11.rom (Disk Extended Color BASIC, 8 KB) in the Coco ROMs folder, or give --rom:disk=FILE.",
+                        RetroCore.Common.Logger.LogLevel.Error);
+                    return false;
+                }
+                FitDiskRom();
+                _needsColdStart = Cpu6809.TotalInstructionsExecuted > 0;
+            }
+            Fdc.IsEnabled = true;
+            _hasDiskInterface = true;
+            return true;
+        }
+
+        private void FitDiskRom()
+        {
+            CocoRomLoader.FillCartridgeWindow(_cartridgeWindow, _diskRom!);
+            _bus.SetOverlayEnabled(CartridgeOverlayName, true);
+        }
+
+        /// <inheritdoc/>
+        protected override string? DiskNote(int unit)
+        {
+            string? note = base.DiskNote(unit);
+            if (!_needsColdStart) return note;
+            return "The disk interface is in the cartridge port now. Switch the machine off and on to start Disk BASIC."
+                + (note == null ? string.Empty : " " + note);
         }
 
         // ─── Event wiring (ported from Dragon32Machine, CoCo keyboard) ───────

@@ -20,6 +20,7 @@ using RetroCore.Chips.Motorola.SAM.MC6883;
 using RetroCore.Chips.Motorola.Video.MC6847;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.MC6809;
+using RetroCore.Machines.Base.Cassette;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Expansion;
 using RetroCore.Machines.Dragon.Cartridge;
@@ -134,7 +135,7 @@ namespace RetroCore.Machines.Dragon
         private readonly MC6847VDG _vdg;
         private readonly DragonKeyboardMatrix _keyboard;
         private readonly DragonSoundChip _sound;
-        private readonly DragonCassette _cassette;
+        private readonly CasTape _cassette;
         private readonly DragonJoystick _joystick;
         private readonly SoundMixer _soundMixer;
         private readonly DefaultExpansionHost _expansionHost;
@@ -153,7 +154,7 @@ namespace RetroCore.Machines.Dragon
         // ── Quick load (the "quick-load" machine option) ────────────────────
         private readonly DragonCassetteQuickLoader _quickLoader;
         // Records what the ROM sends to the cassette (DAC on PIA1 port A) onto the attached tape.
-        private readonly DragonCassetteRecorder _recorder;
+        private readonly CasTapeRecorder _recorder;
         // Address of the ROM's CasBitIn in each BASIC bank, read from that ROM's jump table.
         private readonly int _quickLoadBitInIc17;
         private readonly int _quickLoadBitInIc18;
@@ -262,7 +263,7 @@ namespace RetroCore.Machines.Dragon
         /// <summary>
         /// Cassette tape reader.
         /// </summary>
-        public DragonCassette Cassette => _cassette;
+        public CasTape Cassette => _cassette;
 
         /// <summary>
         /// Analogue joystick interface (two ports). Hosts feed it indirectly
@@ -347,11 +348,11 @@ namespace RetroCore.Machines.Dragon
             _vdg = new MC6847VDG(name: "VDG", padding: VdgFieldPadding.ClockStopped);
             _keyboard = new DragonKeyboardMatrix();
             _sound = new DragonSoundChip(NominalCpuClockHz);
-            _cassette = new DragonCassette(NominalCpuClockHz);
+            _cassette = new CasTape(NominalCpuClockHz);
             _sound.ConnectCassette(_cassette);
             _quickLoader = new DragonCassetteQuickLoader(_cassette, _cpu.Registers,
                 address => _bus.ReadMemory(address), (address, value) => _bus.WriteMemory(address, value));
-            _recorder = new DragonCassetteRecorder(_cassette, NominalCpuClockHz);
+            _recorder = new CasTapeRecorder(_cassette, NominalCpuClockHz);
             _joystick = new DragonJoystick();
             _soundMixer = new SoundMixer(sampleRate: 44100, bufferSize: 512);
 

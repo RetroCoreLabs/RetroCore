@@ -10,10 +10,10 @@ using System.IO;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Common;
 
-namespace RetroCore.Machines.Dragon.Cassette
+namespace RetroCore.Machines.Base.Cassette
 {
     /// <summary>
-    /// The Dragon's cassette recorder: plays CAS tape images in machine time, and keeps what is recorded.
+    /// The cassette recorder of the Dragon and the Color Computer: plays CAS tape images in machine time, and keeps what is recorded.
     /// </summary>
     /// <remarks>
     /// <b>Playing.</b> While the motor runs, the tape moves with the CPU clock, whether or not the program looks at it.
@@ -52,8 +52,11 @@ namespace RetroCore.Machines.Dragon.Cassette
     /// 4. Another leader block of $55 bytes.
     /// 5. One or more data blocks.
     /// 6. End-of-file block.
+    ///
+    /// The Color Computer's tape is the same: one cycle of 1200 Hz for a 0, one of 2400 Hz for a 1, and these six parts
+    /// (Radio Shack, TRS-80 Color Computer Technical Reference Manual, 26-3193, page 32).
     /// </remarks>
-    public sealed class DragonCassette : ITapeDeck
+    public sealed class CasTape : ITapeDeck
     {
         // The wave is played in steps, 32 to one cycle of the tone. Time is counted in 1/76800 of a CPU cycle, so a step of
         // either tone is a whole number of units and the tape never drifts from the CPU clock: a step of the 2400 Hz tone is
@@ -175,7 +178,7 @@ namespace RetroCore.Machines.Dragon.Cassette
         /// <param name="cpuClockHz">
         /// The CPU clock in Hz; every cycle time given to the cassette counts cycles of this clock.
         /// </param>
-        public DragonCassette(long cpuClockHz)
+        public CasTape(long cpuClockHz)
         {
             if (cpuClockHz <= 0)
             {
@@ -284,7 +287,7 @@ namespace RetroCore.Machines.Dragon.Cassette
         /// <param name="value">
         /// The byte recorded.
         /// </param>
-        internal void RecordByte(byte value)
+        public void RecordByte(byte value)
         {
             if (cassette_data == null || tape_read_only)
             {
@@ -313,7 +316,7 @@ namespace RetroCore.Machines.Dragon.Cassette
         /// <summary>
         /// True when recording is possible: a tape is attached and it is not read-only.
         /// </summary>
-        internal bool CanRecord => cassette_data != null && !tape_read_only;
+        public bool CanRecord => cassette_data != null && !tape_read_only;
 
         /// <summary>
         /// Writes recorded bytes back to the attached file. Called when the motor stops, on eject and on reset.
@@ -514,7 +517,7 @@ namespace RetroCore.Machines.Dragon.Cassette
         /// <param name="cycles">
         /// The CPU cycles the left out instructions take.
         /// </param>
-        internal void SkipAhead(int cycles)
+        public void SkipAhead(int cycles)
         {
             if (IsPlaying)
             {
@@ -529,7 +532,7 @@ namespace RetroCore.Machines.Dragon.Cassette
         /// <param name="position">
         /// The tape position when the first recorded bit began.
         /// </param>
-        internal void BeginRecording(long position)
+        public void BeginRecording(long position)
         {
             _recording = true;
             Position = position;
