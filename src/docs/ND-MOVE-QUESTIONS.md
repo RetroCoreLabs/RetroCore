@@ -58,7 +58,7 @@ The six tests that fail in the old repository, by name:
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 248 errors** (643 at first; 581 after the two name rules; 248 after twenty-eight hand edits). Of the 248, 38 are in ND-500 files, which are fitted to compile only, not to their tests; 86 are in the Ethernet II card and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
+- **The copied Norsk Data package does not compile: 230 errors** (643 at first; 581 after the two name rules; 230 after twenty-nine hand edits). Of the 230, 31 are in ND-500 files, which are fitted to compile only, not to their tests; 86 are in the Ethernet II card and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
@@ -386,6 +386,17 @@ line 232; `src/CPU/RetroCore.CPU.ND500/src/CpuND500.Memory.cs` lines 659 and 662
    old comment says it should; it belongs to the ND code.
 2. **Add the lock to this repository's RAM class.** Same shape as before. Cost: a thread lock
    in a core class that every machine uses, for the sake of one machine family.
+
+**Looked at again, and choice 2 built (hand edit 029; yes or no wanted).** Choice 1 does not
+hold. The lock is only half of it: the code also needs a call on the RAM object that stores a
+byte and hands back the old one in one step. The tracing RAM (the RAM that records every access
+to the memory shared with the ND-500) replaces that call with its own, and five lines of the
+old ND-500 tests call it and the lock on a plain RAM object. With choice 1 those tests would
+have to be changed, or the trace would lose the test-and-set stores. So Claude added the two
+members to this repository's RAM class, word for word from the old one, with four tests of
+their own; the 153 tests of the shared bus pass. Cost as written under choice 2. No machine
+takes the lock unless it runs a test-and-set. If Ronny says no, the 41 lines come out again
+and the ND code needs its own RAM class.
 
 ### Question 23 - the ND-100 call stack helper that nothing uses
 
