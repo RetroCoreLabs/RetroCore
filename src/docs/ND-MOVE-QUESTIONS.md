@@ -143,6 +143,8 @@ still prints 635 warnings; how many more there are with them on was not measured
 
 ### Question 4 - how the commits were made, and why the branch is not checked out
 
+**ANSWERED 2026-12-27: the branch comes into main when Ronny says. Plan decision 45.**
+
 **What it is about.** Another session is working in this same folder on branch `main`, with about
 150 changed files of its own, and it runs tests. Switching the folder to the branch `nd100-move`
 would have put that session's next commit on the wrong branch. So Claude did not switch. The
@@ -331,6 +333,8 @@ package to it. It is built by naming its project file.
 solution then fails to build until the package compiles).
 
 ### Question 16 - things outside this repository that still use the old microcode CPU names
+
+**ANSWERED 2026-12-27: Claude updates the skill text. Plan decision 46.**
 
 Not changed, only listed: the Claude skill `nd5000-microcode` (it names `CpuND5000` and the old
 folder), and the old repository's file `Nuget/MOVED-TO-RETROCORE.json`.
@@ -562,6 +566,8 @@ the SCSI bus is reset (`scsi_bus_reset`), and `Dispose` on the Micropolis disc.
 
 ### Question 26 - how a card's own memory sits on the bus
 
+**ANSWERED 2026-12-27: keep as built. Plan decision 39.**
+
 **What it is about.** Three kinds of card carry memory that the ND-100 sees as part of its own
 physical memory: the Ethernet II card (512 KB), the ND-500 interface and the octobus card (the
 memory shared with the ND-500 / ND-5000). In the old code the memory class asked these cards
@@ -593,6 +599,8 @@ asked first.
 
 ### Question 27 - how the cards' interrupt bits reach the CPU now that the scheduler calls the cards
 
+**ANSWERED 2026-12-27: keep as built. Plan decision 40.**
+
 **What it is about.** Ronny's point of 2026-12-27: the old ND-100 loop called every card after
 each instruction and got back the OR of all cards' interrupt bits, which it gave to the CPU.
 The scheduler's call returns nothing, so the bits need another way in. The full analysis is in
@@ -617,6 +625,8 @@ the plan, section 7.9, "The cards' interrupt lines into the CPU".
    small files.
 
 ### Question 28 - old-framework code that came along and has no real user
+
+**ANSWERED 2026-12-27: nothing taken out during the move; decided in the later rework. Plan decision 41.**
 
 **What it is about.** Ronny, 2026-12-27: much of what sits in the old-framework folder is not
 in use, do not port it. The folder holds code from the old repository's shared framework that
@@ -745,6 +755,8 @@ it then gives a rising time, which is what the code was written to do. That is R
 
 ### Question 31 - the ND-500 trace lines (built; yes or no wanted)
 
+**ANSWERED 2026-12-27: keep the old ND-500 trace lines. Plan decision 42.**
+
 **What it is about.** The old ND-500 CPU wrote its own trace: for every instruction one line
 with address, bytes, instruction and the registers I1 to I4, flags, B, L and R, further lines
 for the rest of a long instruction's bytes, and a line with the registers the instruction
@@ -833,6 +845,8 @@ used, so they get the parity bit SINTRAN wants.
 
 ### Question 34 - two models of the LANCE Ethernet chip and of its neighbours on the card
 
+**ANSWERED 2026-12-27: one chip model with all functionality, defaults that work for the Sun machines. Plan decision 43.**
+
 **What it is about.** The Ethernet II card uses three chips: its own 68000, a timer chip
 (68901) and the LANCE Ethernet chip (Am7990). This repository already has all three. For the
 68000 and the timer chip the card now uses this repository's (the timer chip turned out to
@@ -882,6 +896,8 @@ Claude has not removed the files; they stay as copied until Ronny answers.
 
 ### Question 36 - a condition and a hit count on a break point on memory
 
+**ANSWERED 2026-12-27: answered by decision 35 (all functionality of the old ND-100 debugger): built in the shared debugger.**
+
 **What it is about.** A break point on memory stops the machine when a program reads or writes one
 address. In the old repository such a break point could also carry a condition ("stop only if ...")
 and a hit count ("stop the fifth time"). The shared debugger of this repository takes both fields
@@ -908,6 +924,8 @@ the method that sets break points on memory (`HandleSetDataBreakpoints`). The ol
 fields are ignored without a word, as before the move.
 
 ### Question 37 - the clock of the Ethernet card's own 68000
+
+**ANSWERED 2026-12-27: real clock as its own job after the move. Plan decision 44.**
 
 **What it is about.** The Ethernet II card has its own 68000 processor that runs the card's firmware. In the old code this processor ran one whole instruction each time the ND-100 side clocked the card: the old 68000 emulator had a clock count on one instruction only (NOP: 4 clocks) and none on any other. A real 68000 needs 4 to over 100 clocks per instruction, and this repository's 68000 counts them. The card's tests are written against the old behaviour: they give the firmware 2 million clock calls to start, and with real counts its memory size loop alone needs about 2.9 million.
 

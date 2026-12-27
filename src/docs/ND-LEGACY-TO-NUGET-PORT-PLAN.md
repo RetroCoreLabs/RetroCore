@@ -933,6 +933,29 @@ before the rest, if they build without the 27 files that do. Not tried.
     (question 22).
 38. **The clock card keeps both ways of timing** (question 24; Ronny: "both stays"): counting
     emulated time and following the PC's stopwatch, as in the old card.
+39. **A card's own memory stays as built** (question 26): the ND-100 memory object keeps its
+    list of card windows and the bus asks it before RAM.
+40. **The cards' interrupt lines into the CPU stay as built** (question 27).
+41. **Unused old-framework code is not taken out during the move** (question 28); each file is
+    decided in the later rework (decision 33).
+42. **The ND-500 keeps its own trace lines** (question 31).
+43. **One LANCE Ethernet chip model with all functionality** (question 34; Ronny: "do the
+    right thing: one chip with all functionality - use defaults that work for the sun
+    machines"). The shared chip (`Chips/RetroCore.Chips.Amd/src/Am7990Lance.cs`) gets what
+    the ND card needs (byte order switch, report of received frames, and whatever else a
+    read of both models shows), with defaults that leave the Sun machines as they are; the
+    Ethernet II card moves to it; the copied model goes when the card's tests and the Sun
+    tests are green. NOT DONE YET.
+44. **The Ethernet II card's own 68000 gets its real clock as a job after the move**
+    (question 37).
+45. **The branch `nd100-move` comes into main when Ronny says** (question 4).
+46. **Claude updates the skill text `nd5000-microcode` to the new names** (question 16). NOT
+    DONE YET.
+
+Decision 35 also answers question 36: a condition and a hit count on a break point on memory
+are part of what the old ND-100 debugger had, so they are built in the shared debugger.
+Not asked, left as they are: the emptied import lines (question 6), CodeQL not used
+(question 14), ND-500 program names in the debugger (question 32, with the ND-500 work).
 
 ## 10. Not known yet
 
