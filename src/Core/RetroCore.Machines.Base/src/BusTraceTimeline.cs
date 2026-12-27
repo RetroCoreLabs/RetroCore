@@ -26,7 +26,7 @@ namespace RetroCore.Machines.Base
         /// The record number from the machine's order counter.
         /// </param>
         /// <param name="time">
-        /// The time stamp, in CPU cycles.
+        /// The time stamp, in cycles of the clock the machine declares.
         /// </param>
         /// <param name="busId">
         /// The id of the bus (<c>cpu</c> for the CPU trace); for a marker, the first bus it is on.
@@ -52,7 +52,7 @@ namespace RetroCore.Machines.Base
         public long Number { get; }
 
         /// <summary>
-        /// Gets the time stamp, in CPU cycles.
+        /// Gets the time stamp, in cycles of the clock the machine declares.
         /// </summary>
         public ulong Time { get; }
 
@@ -119,7 +119,12 @@ namespace RetroCore.Machines.Base
                 IBusTraceSource? trace = buses[i].Trace;
                 if (trace != null)
                 {
-                    _streams.Add(new Stream(buses[i].Id, trace, null));
+                    _streams.Add(new Stream(buses[i].Id, trace, trace.Recorder, null));
+                    BusTraceRecorder? lines = trace.LineRecorder;
+                    if (lines != null)
+                    {
+                        _streams.Add(new Stream(buses[i].Id, trace, lines, null));
+                    }
                 }
             }
             if (cpu != null && cpu.TraceRingBufferEnabled)
@@ -134,7 +139,7 @@ namespace RetroCore.Machines.Base
                         numbered.Add(ring[i]);
                     }
                 }
-                _streams.Add(new Stream(CpuId, null, numbered));
+                _streams.Add(new Stream(CpuId, null, null, numbered));
                 CpuEntries = numbered.Count;
             }
         }
@@ -204,18 +209,14 @@ namespace RetroCore.Machines.Base
         }
 
         // Walks the lists in order of record number from 'since' on, adds the entries from 'skip'
-        // on, 'take' of them, to 'into' when given, and returns how many entries there are.
+        // on, 'take' of them, to 'into' when given; without it, returns how many entries there are.
         private int Walk(long since, bool raw, int skip, int take, List<BusTraceTimelineEntry>? into)
         {
             int n = _streams.Count;
             for (int b = 0; b < n; b++)
             {
                 Stream s = _streams[b];
-                s.Next = 0;
-                while (s.Next < s.Count && s.NumberAt(s.Next) < since)
-                {
-                    s.Next++;
-                }
+                s.Next = s.FirstFrom(since);
             }
             StringBuilder text = new StringBuilder(96);
             StringBuilder on = new StringBuilder();
@@ -261,7 +262,7 @@ namespace RetroCore.Machines.Base
                 }
                 else
                 {
-                    BusTraceRecorder recorder = from.Trace!.Recorder;
+                    BusTraceRecorder recorder = from.Recorder!;
                     BusTraceRecord record = recorder.Get(at);
                     if (record.IsMarker)
                     {
@@ -271,9 +272,9 @@ namespace RetroCore.Machines.Base
                         for (int b = 0; b < n; b++)
                         {
                             Stream other = _streams[b];
-                            if (b != pick && other.Trace != null && other.Next < other.Count)
+                            if (b != pick && other.Recorder != null && other.Next < other.Count)
                             {
-                                BusTraceRecord twin = other.Trace.Recorder.Get(other.Next);
+                                BusTraceRecord twin = other.Recorder.Get(other.Next);
                                 if (twin.IsMarker && twin.Number == record.Number)
                                 {
                                     other.Next++;
@@ -295,22 +296,27 @@ namespace RetroCore.Machines.Base
                         }
                         else
                         {
-                            text.Append(from.Trace.DescribeRecord(in record));
+                            text.Append(from.Trace!.DescribeRecord(in record));
                         }
                         into!.Add(new BusTraceTimelineEntry(record.Number, record.Time, from.Id, text.ToString(), string.Empty));
                     }
                 }
                 index++;
+                if (into != null && index >= skip + take)
+                {
+                    return index;   // all that was asked for is read; only Count needs the rest
+                }
             }
         }
 
         // One list the merge walks: a bus's trace, or the CPU trace's numbered entries.
         private sealed class Stream
         {
-            public Stream(string id, IBusTraceSource? trace, List<ExecutionTrace>? cpu)
+            public Stream(string id, IBusTraceSource? trace, BusTraceRecorder? recorder, List<ExecutionTrace>? cpu)
             {
                 Id = id;
                 Trace = trace;
+                Recorder = recorder;
                 Cpu = cpu;
             }
 
@@ -318,14 +324,38 @@ namespace RetroCore.Machines.Base
 
             public IBusTraceSource? Trace { get; }
 
+            // The store this list reads: the bus's own, or its store for line changes.
+            public BusTraceRecorder? Recorder { get; }
+
             public List<ExecutionTrace>? Cpu { get; }
 
             // The next entry to take.
             public int Next { get; set; }
 
-            public int Count => Cpu != null ? Cpu.Count : Trace!.Recorder.Count;
+            public int Count => Cpu != null ? Cpu.Count : Recorder!.Count;
 
-            public long NumberAt(int index) => Cpu != null ? Cpu[index].Order : Trace!.Recorder.Get(index).Number;
+            public long NumberAt(int index) => Cpu != null ? Cpu[index].Order : Recorder!.Get(index).Number;
+
+            // The first entry with this number or a later one. The numbers only grow, so it is found
+            // by halving.
+            public int FirstFrom(long number)
+            {
+                int low = 0;
+                int high = Count;
+                while (low < high)
+                {
+                    int middle = low + ((high - low) / 2);
+                    if (NumberAt(middle) < number)
+                    {
+                        low = middle + 1;
+                    }
+                    else
+                    {
+                        high = middle;
+                    }
+                }
+                return low;
+            }
         }
     }
 }

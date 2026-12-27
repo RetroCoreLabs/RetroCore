@@ -5,7 +5,10 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using System.Collections.Generic;
+using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless.NUnit;
 using Avalonia.Media;
 using RetroCore.Abstractions.Diagnostics;
@@ -372,6 +375,181 @@ namespace RetroCore.Desktop.Tests.Avalonia
             {
                 window.Close();
             }
+        }
+
+        /// <summary>
+        /// A filter the bus refuses stays in its field so it can be mended, and the text under the
+        /// tree says what goes on being recorded. A filter set elsewhere afterwards shows in the field.
+        /// </summary>
+        [AvaloniaTest]
+        public void ARefusedFilter_StaysInTheField()
+        {
+            (EmulationEngine engine, SystemBus _) = EngineWithBuses();
+            BusActivityWindow window = new BusActivityWindow(engine);
+            try
+            {
+                Layout(window);
+                window.TickNow();
+                Assert.That(window.SetBusTreeFilter(0, "kind:write"), Is.Empty);
+
+                string refused = window.SetBusTreeFilter(0, "kind:wrte addr:400");
+                window.TickNow();
+                Assert.That(refused, Does.EndWith("Not changed: it goes on recording only kind:write."));
+                Assert.That(window.BusTreeFilterField(0), Is.EqualTo("kind:wrte addr:400"), "what was typed is still there");
+
+                IBusTraceSource memory = engine.CurrentMachine!.DebugBuses.Buses[0].Trace!;
+                Assert.That(memory.TrySetFilter("kind:read", out string error), Is.True, error);   // as bus.filter would
+                window.TickNow();
+                Assert.That(window.BusTreeFilterField(0), Is.EqualTo("kind:read"));
+            }
+            finally
+            {
+                window.Close();
+                engine.DetachMachine();
+            }
+        }
+
+        /// <summary>
+        /// The Timeline's rows can be read in the light and the dark theme: 4.5 to 1 against the list,
+        /// the WCAG 2.1 AA limit for text. They were in the bus's own colour, 4.22 and 3.77 to 1.
+        /// </summary>
+        [AvaloniaTest]
+        public void TheTimelineRows_CanBeRead_InBothThemes()
+        {
+            AssertTimelineReadable(BuiltInThemes.Light);
+            AssertTimelineReadable(BuiltInThemes.Dark);
+        }
+
+        private static void AssertTimelineReadable(ThemeDefinition theme)
+        {
+            ThemeManager.Instance.ApplyTheme(theme, persist: false);
+            RecordingBus recording = new RecordingBus();
+            EmulationEngine engine = new EmulationEngine();
+            engine.AttachMachine(new RecordingBusMachine(new SystemBus(), recording));
+            BusActivityWindow window = new BusActivityWindow(engine);
+            try
+            {
+                Layout(window);
+                recording.SetTracing(true);
+                recording.Recorder.Add(10, 0x3F8, 0x41, BusActivityKind.IoWrite, 1);
+                recording.Recorder.AddMarker(engine.CurrentMachine!.DebugBuses.Order.Next(), 20, "a mark");
+                window.ShowTimelineNow();
+                window.UpdateLayout();
+                Color ground = ColourOf(ThemeBrushes.PanelBackground);
+                int seen = 0;
+                List<TextBlock> texts = PartsOf<TextBlock>(window);
+                for (int i = 0; i < texts.Count; i++)
+                {
+                    if (texts[i].Text == null || !texts[i].Text!.StartsWith('#')) continue;
+                    seen++;
+                    Assert.That(UiContrast.Of(ColourOf(texts[i].Foreground), ground), Is.GreaterThanOrEqualTo(4.5), theme.DisplayName + ": " + texts[i].Text);
+                }
+                Assert.That(seen, Is.EqualTo(2), "both rows are on the screen");
+            }
+            finally
+            {
+                window.Close();
+                engine.DetachMachine();
+            }
+        }
+
+        /// <summary>
+        /// The names of the kinds can be read in the light and the dark theme: 4.5 to 1 against the
+        /// window, the WCAG 2.1 AA limit for text. "control" was cyan on white, 1.62 to 1.
+        /// </summary>
+        [AvaloniaTest]
+        public void TheKindNames_CanBeRead_InBothThemes()
+        {
+            AssertKindNamesReadable(BuiltInThemes.Light);
+            AssertKindNamesReadable(BuiltInThemes.Dark);
+        }
+
+        private static void AssertKindNamesReadable(ThemeDefinition theme)
+        {
+            ThemeManager.Instance.ApplyTheme(theme, persist: false);
+            (EmulationEngine engine, SystemBus _) = EngineWithBuses();
+            BusActivityWindow window = new BusActivityWindow(engine);
+            try
+            {
+                Layout(window);
+                window.SelectSource(1);
+                window.UpdateLayout();
+                Color ground = ColourOf(window.Background);
+                int seen = 0;
+                List<TextBlock> texts = PartsOf<TextBlock>(window);
+                for (int i = 0; i < texts.Count; i++)
+                {
+                    if (texts[i].Text != "control") continue;
+                    seen++;
+                    double contrast = UiContrast.Of(ColourOf(texts[i].Foreground), ground);
+                    Assert.That(contrast, Is.GreaterThanOrEqualTo(4.5), theme.DisplayName + ": 'control' in " + ColourOf(texts[i].Foreground));
+                }
+                Assert.That(seen, Is.EqualTo(2), "the check box and the legend");
+            }
+            finally
+            {
+                window.Close();
+                engine.DetachMachine();
+            }
+        }
+
+        /// <summary>
+        /// At its smallest size, 760 by 480, the window shows every control of the top bar and the
+        /// whole status text.
+        /// </summary>
+        [AvaloniaTest]
+        public void AtItsSmallestSize_TheTopBarAndItsText_AreInsideTheWindow()
+        {
+            (EmulationEngine engine, SystemBus _) = EngineWithBuses();
+            BusActivityWindow window = new BusActivityWindow(engine) { Width = 760, Height = 480 };
+            try
+            {
+                window.Show();
+                window.TickNow();
+                window.UpdateLayout();
+
+                List<CheckBox> boxes = PartsOf<CheckBox>(window);
+                Assert.That(boxes.Count, Is.GreaterThan(4));
+                for (int i = 0; i < boxes.Count; i++)
+                {
+                    AssertInside(window, boxes[i]);
+                }
+                List<TextBlock> texts = PartsOf<TextBlock>(window);
+                TextBlock? status = null;
+                for (int i = 0; i < texts.Count && status == null; i++)
+                {
+                    if (texts[i].Text == "Watching Memory") status = texts[i];
+                }
+                Assert.That(status, Is.Not.Null, "the top bar says which bus is watched");
+                AssertInside(window, status!);
+            }
+            finally
+            {
+                window.Close();
+                engine.DetachMachine();
+            }
+        }
+
+        // Every control of one type the window holds.
+        private static List<T> PartsOf<T>(BusActivityWindow window) where T : Control
+        {
+            List<T> parts = new List<T>();
+            using (IEnumerator<Visual> all = global::Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).GetEnumerator())
+            {
+                while (all.MoveNext())
+                {
+                    if (all.Current is T part) parts.Add(part);
+                }
+            }
+            return parts;
+        }
+
+        private static void AssertInside(BusActivityWindow window, Control part)
+        {
+            Point? corner = part.TranslatePoint(new Point(part.Bounds.Width, part.Bounds.Height), window);
+            Assert.That(corner, Is.Not.Null);
+            string what = part is TextBlock text ? "'" + text.Text + "'" : "a check box";
+            Assert.That(corner!.Value.X, Is.LessThanOrEqualTo(window.Width), what + " ends inside the window");
         }
 
         [AvaloniaTest]

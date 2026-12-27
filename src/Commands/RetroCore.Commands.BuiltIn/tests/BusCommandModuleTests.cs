@@ -384,6 +384,14 @@ namespace RetroCore.Commands.BuiltIn.Tests
         [TestCase("bus.clear")]
         [TestCase("bus.dump all")]
         [TestCase("bus.mark step one")]
+        [TestCase("bus.read iec")]
+        [TestCase("bus.stop iec error")]
+        [TestCase("bus.stop.list")]
+        [TestCase("bus.stop.clear")]
+        [TestCase("bus.lines iec")]
+        [TestCase("bus.transfers iec")]
+        [TestCase("bus.transfer iec")]
+        [TestCase("bus.save iec never-written.txt")]
         public void NoMachine_EveryCommandSaysSo(string line)
         {
             CommandRegistry registry = new CommandRegistry();
@@ -446,6 +454,37 @@ namespace RetroCore.Commands.BuiltIn.Tests
             return records;
         }
 
+        /// <summary>
+        /// A bus with a store of its own for line changes: size, mode, counts, dump and clear take in
+        /// both stores, and the dump puts their records in order by number.
+        /// </summary>
+        [Test]
+        public void ABusWithTwoStores_IsHandledAsOne()
+        {
+            Harness h = Setup();
+            h.Trace.Lines = new BusTraceRecorder { Order = h.Machine.DebugBuses.Order };
+
+            h.Run("bus.trace on isa --ring=8 --mode=newest");
+            h.Trace.Recorder.Add(0, 1, 0, BusActivityKind.Data, 0);
+            h.Trace.Lines.Add(0, 2, 0, BusActivityKind.Control, 0);
+            h.Trace.Recorder.Add(0, 3, 0, BusActivityKind.Data, 0);
+            Assert.That(h.Trace.Lines.Capacity, Is.EqualTo(8));
+            Assert.That(h.Trace.Lines.Mode, Is.EqualTo(BusTraceFullMode.KeepNewest));
+
+            h.Ctx.Sink.Lines.Clear();
+            h.Run("bus.dump isa");
+            Assert.That(h.Ctx.Sink.Lines[0], Does.Contain("3 records kept"));
+            Assert.That(RecordLines(h), Is.EqualTo(new[]
+            {
+                "#1  t=0  member 0 wrote 0 at 1",
+                "#2  t=0  member 0 wrote 0 at 2",
+                "#3  t=0  member 0 wrote 0 at 3",
+            }));
+
+            h.Run("bus.clear isa");
+            Assert.That(h.Trace.Recorder.Count + h.Trace.Lines.Count, Is.Zero);
+        }
+
         // A machine with its memory bus and a recording bus registered as "ISA", attached, behind
         // a dispatcher holding only the bus.* commands.
         private static Harness Setup()
@@ -501,6 +540,10 @@ namespace RetroCore.Commands.BuiltIn.Tests
             public bool IsTracing => _on;
 
             public BusTraceRecorder Recorder => _recorder;
+
+            public BusTraceRecorder? Lines { get; set; }
+
+            BusTraceRecorder? IBusTraceSource.LineRecorder => Lines;
 
             public string FilterText => _filter;
 

@@ -139,7 +139,7 @@ namespace RetroCore.Commands.Mcp
             server.AddTool(new McpTool(
                 "bus_trace_on",
                 "Switch a bus's trace on. Optionally set its recording filter first (what is recorded, not just shown), its size and what it does when full. Wraps 'bus.filter' and 'bus.trace on'.",
-                "{\"type\":\"object\",\"properties\":{\"bus\":{\"type\":\"string\",\"description\":\"Bus id as bus_list shows it, e.g. 'isa'.\"},\"filter\":{\"type\":\"string\",\"description\":\"Optional filter terms, e.g. 'card:2 kind:io,irq'. ISA knows card:<slot, card id or part of its name>, port:<hex port or range>, kind:io,in,out,irq,dma. Memory knows addr:<hex address or range>, kind:read,write,fetch,in,out,io,dma, space:<space name>. IDE knows reg:<register name, control, or 0-8>, kind:read,write,data,command, drive:0,1. SCSI knows kind:control,data,command, phase:data-out,data-in,command,status,msg-out,msg-in, target:0-7. IEC knows kind:lines,bytes,fastload, line:atn,clk,data,srq,reset. Econet knows station:<0-255>, port:<hex>. Omit to keep the current filter.\"},\"ring\":{\"type\":\"integer\",\"description\":\"Records to keep (default 65536). A new size forgets what was kept.\"},\"mode\":{\"type\":\"string\",\"enum\":[\"first\",\"newest\"],\"description\":\"When full: keep the first records (default) or the newest.\"}},\"required\":[\"bus\"]}",
+                "{\"type\":\"object\",\"properties\":{\"bus\":{\"type\":\"string\",\"description\":\"Bus id as bus_list shows it, e.g. 'isa'.\"},\"filter\":{\"type\":\"string\",\"description\":\"Optional filter terms, e.g. 'card:2 kind:io,irq'. ISA knows card:<slot, card id or part of its name>, port:<hex port or range>, kind:io,in,out,irq,dma. Memory knows addr:<hex address or range>, kind:read,write,fetch,in,out,io,dma, space:<space name>. IDE knows reg:<register name, control, or 0-8>, kind:read,write,data,command, drive:0,1. SCSI knows kind:control,data,command, phase:data-out,data-in,command,status,msg-out,msg-in, target:0-7. IEC knows kind:lines,bytes,fastload, line:atn,clk,data,srq,reset. Econet knows station:<0-255>, port:<hex>. Omit to keep the current filter.\"},\"ring\":{\"type\":\"integer\",\"description\":\"Records to keep (default 65536). A new size forgets what was kept.\"},\"mode\":{\"type\":\"string\",\"enum\":[\"first\",\"newest\"],\"description\":\"When full: keep the first records, or drop the oldest and keep the newest. Omit to leave it; at the start it is 'first', on the IEC bus 'newest'.\"}},\"required\":[\"bus\"]}",
                 BusTraceOn));
 
             server.AddTool(new McpTool(
@@ -171,6 +171,8 @@ namespace RetroCore.Commands.Mcp
                 "Put a marker on every bus whose trace is on, to line the trace up with a step (for example 'login prompt seen'). The marker takes one record number, so it sits in order among every bus's records; bus_trace_dump shows it as 'mark: text'. Refused when no bus trace is on. Wraps 'bus.mark'.",
                 "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"What the marker says.\"}},\"required\":[\"text\"]}",
                 BusTraceMark));
+
+            RegisterBusEventTools(server);
 
             if (_outputReader != null)
             {
@@ -218,7 +220,21 @@ namespace RetroCore.Commands.Mcp
             });
 
             string output = capture.ToString();
-            bool failed = (result != null && !result.Success) || capture.HadError;
+            return ResultOf(result, output, capture.HadError, before, after);
+        }
+
+        // Runs a command that waits for the running machine, on this thread and without the machine's
+        // lock: the command takes the lock itself for the moments it needs it.
+        private McpToolResult RunWaitingCommandLine(string command)
+        {
+            CapturingOutputSink capture = new CapturingOutputSink();
+            ICommandResult result = _dispatcher.InvokeText(command, new WaitingContext(this, _context, capture));
+            return ResultOf(result, capture.ToString(), capture.HadError, -1, -1);
+        }
+
+        private static McpToolResult ResultOf(ICommandResult? result, string output, bool hadError, int before, int after)
+        {
+            bool failed = (result != null && !result.Success) || hadError;
 
             if (failed)
             {
@@ -333,7 +349,7 @@ namespace RetroCore.Commands.Mcp
             int? count = GetOptionalIntOrNull(arguments, "count");
             if (count.HasValue) cmd.Append(' ').Append(count.Value.ToString(CultureInfo.InvariantCulture));
             if (GetOptionalBool(arguments, "last")) cmd.Append(" --last");
-            int? since = GetOptionalIntOrNull(arguments, "since");
+            long? since = GetOptionalLongOrNull(arguments, "since");
             if (since.HasValue) cmd.Append(" --since=").Append(since.Value.ToString(CultureInfo.InvariantCulture));
             if (GetOptionalBool(arguments, "raw")) cmd.Append(" --raw");
             return RunCommandLine(cmd.ToString());
@@ -375,6 +391,163 @@ namespace RetroCore.Commands.Mcp
             }
             return trimmed;
         }
+
+        // ── Following a bus: what a running bus does, as it does it ─────────
+
+        private void RegisterBusEventTools(McpServer server)
+        {
+            const string busArgument = "\"bus\":{\"type\":\"string\",\"description\":\"Bus id as bus_list shows it, e.g. 'iec'.\"}";
+            const string jsonArgument = "\"json\":{\"type\":\"boolean\",\"description\":\"True to answer in JSON.\"}";
+            const string eventArgument = "\"event\":{\"type\":\"string\",\"description\":\"The event; all words given must fit. IEC: transfer-end, error, device:<0-30>, channel:<0-15>, dir:in,out (in = to the computer), command:listen,unlisten,talk,untalk,open,close,secondary, byte:<hex>, text:\\\"READ ERROR\\\", line:atn,clk,data,srq,reset. Any other bus: text:\\\"words in a record\\\". Example: error device:8\"}";
+
+            server.AddTool(new McpTool(
+                "bus_read",
+                "Read what a bus recorded after a record you know, to follow it: give 'after' the number of the last record you read. bus 'all' reads every bus and the CPU trace in order. Wraps 'bus.read'.",
+                "{\"type\":\"object\",\"properties\":{" + busArgument + ",\"after\":{\"type\":\"integer\",\"description\":\"Only records with a higher number than this.\"},\"count\":{\"type\":\"integer\",\"description\":\"The most records to give (default 200).\"}," + jsonArgument + "},\"required\":[\"bus\"]}",
+                BusRead));
+
+            server.AddTool(new McpTool(
+                "bus_wait",
+                "Wait until something happens on a bus; the machine runs on meanwhile and the call answers when the event comes or the time is up. Give 'command' to run a command line once the waiting has begun (for example typing a LOAD at the machine), so the event cannot be missed. The bus's trace must be on (bus_trace_on). Wraps 'bus.wait'.",
+                "{\"type\":\"object\",\"properties\":{" + busArgument + "," + eventArgument + ",\"timeoutMs\":{\"type\":\"integer\",\"description\":\"The longest time to wait, in milliseconds of real time (default 10000, most 600000).\"},\"command\":{\"type\":\"string\",\"description\":\"A command line to run once the waiting has begun.\"}," + jsonArgument + "},\"required\":[\"bus\",\"event\"]}",
+                BusWait));
+
+            server.AddTool(new McpTool(
+                "bus_stop",
+                "Stop the machine each time something happens on a bus, as a breakpoint does; the machine is paused and the reason says what came. The bus's trace must be on. Wraps 'bus.stop'.",
+                "{\"type\":\"object\",\"properties\":{" + busArgument + "," + eventArgument + "},\"required\":[\"bus\",\"event\"]}",
+                BusStop));
+
+            server.AddTool(new McpTool(
+                "bus_stop_list",
+                "List the bus events that stop the machine, how often each came, and why one cannot come now. Wraps 'bus.stop.list'.",
+                "{\"type\":\"object\",\"properties\":{" + jsonArgument + "}}",
+                arguments => RunCommandLine("bus.stop.list" + JsonFlag(arguments))));
+
+            server.AddTool(new McpTool(
+                "bus_stop_clear",
+                "Take away one bus event that stops the machine, or all when 'number' is omitted. Wraps 'bus.stop.clear'.",
+                "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"The number bus_stop_list shows.\"}}}",
+                BusStopClear));
+
+            server.AddTool(new McpTool(
+                "bus_lines",
+                "Show the lines of a bus now: low or high, and which device holds a low one. Works with the trace off. The IEC bus has it. Wraps 'bus.lines'.",
+                "{\"type\":\"object\",\"properties\":{" + busArgument + "," + jsonArgument + "},\"required\":[\"bus\"]}",
+                BusLines));
+
+            server.AddTool(new McpTool(
+                "iec_state",
+                "Show each device on a Commodore machine's serial bus as it is now: its disk, and for a drive with its real ROM the track and side of the head, the motor and the lights. Wraps 'machine.iec.state'.",
+                "{\"type\":\"object\",\"properties\":{\"device\":{\"type\":\"integer\",\"description\":\"Only this device number; omit for all.\"}," + jsonArgument + "}}",
+                IecState));
+
+            server.AddTool(new McpTool(
+                "bus_transfers",
+                "List what a bus did in the words of its user, the newest last: LOAD, SAVE, directory, disk command, status, print, each with result, bytes and how long it took. The bus's trace must have been on. The IEC bus has it. Start here when a LOAD or SAVE goes wrong. Wraps 'bus.transfers'.",
+                "{\"type\":\"object\",\"properties\":{" + busArgument + ",\"count\":{\"type\":\"integer\",\"description\":\"How many of the newest (default 20, 0 = all).\"},\"errors\":{\"type\":\"boolean\",\"description\":\"True for those that went wrong only.\"}," + jsonArgument + "},\"required\":[\"bus\"]}",
+                BusTransfers));
+
+            server.AddTool(new McpTool(
+                "bus_transfer",
+                "Show one transfer with its steps, and with 'bytes' its data. Wraps 'bus.transfer'.",
+                "{\"type\":\"object\",\"properties\":{" + busArgument + ",\"number\":{\"type\":\"integer\",\"description\":\"The number bus_transfers shows; omit for the newest.\"},\"bytes\":{\"type\":\"boolean\",\"description\":\"True to give the data bytes too.\"}," + jsonArgument + "},\"required\":[\"bus\"]}",
+                BusTransfer));
+
+            server.AddTool(new McpTool(
+                "bus_save",
+                "Save what a bus recorded, or 'all', to a file on the machine RetroCore runs on. The form follows the file name (.csv, .json, else text) or 'format'. Wraps 'bus.save'.",
+                "{\"type\":\"object\",\"properties\":{" + busArgument + ",\"file\":{\"type\":\"string\",\"description\":\"The file to write.\"},\"format\":{\"type\":\"string\",\"enum\":[\"text\",\"csv\",\"json\"]},\"transfers\":{\"type\":\"boolean\",\"description\":\"True to save the transfers with steps and bytes, not the records.\"},\"replace\":{\"type\":\"boolean\",\"description\":\"True to write over a file that is there.\"}},\"required\":[\"bus\",\"file\"]}",
+                BusSave));
+        }
+
+        private McpToolResult IecState(JsonElement arguments)
+        {
+            int? device = GetOptionalIntOrNull(arguments, "device");
+            return RunCommandLine("machine.iec.state"
+                + (device.HasValue ? " " + device.Value.ToString(CultureInfo.InvariantCulture) : string.Empty) + JsonFlag(arguments));
+        }
+
+        private McpToolResult BusRead(JsonElement arguments)
+        {
+            string? bus = GetBusToken(arguments, out McpToolResult refused);
+            if (bus == null) return refused;
+            StringBuilder cmd = new StringBuilder("bus.read ").Append(bus);
+            long? after = GetOptionalLongOrNull(arguments, "after");
+            if (after.HasValue) cmd.Append(" --after=").Append(after.Value.ToString(CultureInfo.InvariantCulture));
+            int? count = GetOptionalIntOrNull(arguments, "count");
+            if (count.HasValue) cmd.Append(" --count=").Append(count.Value.ToString(CultureInfo.InvariantCulture));
+            return RunCommandLine(cmd.Append(JsonFlag(arguments)).ToString());
+        }
+
+        private McpToolResult BusWait(JsonElement arguments)
+        {
+            string? bus = GetBusToken(arguments, out McpToolResult refused);
+            if (bus == null) return refused;
+            StringBuilder cmd = new StringBuilder("bus.wait");
+            int? timeout = GetOptionalIntOrNull(arguments, "timeoutMs");
+            if (timeout.HasValue) cmd.Append(" --timeout=").Append(timeout.Value.ToString(CultureInfo.InvariantCulture));
+            string? command = GetOptionalString(arguments, "command");
+            if (!string.IsNullOrWhiteSpace(command)) cmd.Append(" --run=").Append(CommandLineText.Quote(command!));
+            cmd.Append(JsonFlag(arguments)).Append(' ').Append(bus).Append(' ').Append(CommandLineText.OneLine(GetString(arguments, "event")));
+            return RunWaitingCommandLine(cmd.ToString());
+        }
+
+        private McpToolResult BusStop(JsonElement arguments)
+        {
+            string? bus = GetBusToken(arguments, out McpToolResult refused);
+            return bus == null ? refused : RunCommandLine("bus.stop " + bus + " " + CommandLineText.OneLine(GetString(arguments, "event")));
+        }
+
+        private McpToolResult BusStopClear(JsonElement arguments)
+        {
+            int? number = GetOptionalIntOrNull(arguments, "number");
+            return RunCommandLine(number.HasValue ? "bus.stop.clear " + number.Value.ToString(CultureInfo.InvariantCulture) : "bus.stop.clear");
+        }
+
+        private McpToolResult BusLines(JsonElement arguments)
+        {
+            string? bus = GetBusToken(arguments, out McpToolResult refused);
+            return bus == null ? refused : RunCommandLine("bus.lines " + bus + JsonFlag(arguments));
+        }
+
+        private McpToolResult BusTransfers(JsonElement arguments)
+        {
+            string? bus = GetBusToken(arguments, out McpToolResult refused);
+            if (bus == null) return refused;
+            int? count = GetOptionalIntOrNull(arguments, "count");
+            return RunCommandLine("bus.transfers " + bus
+                + (count.HasValue ? " " + count.Value.ToString(CultureInfo.InvariantCulture) : string.Empty)
+                + (GetOptionalBool(arguments, "errors") ? " --errors" : string.Empty) + JsonFlag(arguments));
+        }
+
+        private McpToolResult BusTransfer(JsonElement arguments)
+        {
+            string? bus = GetBusToken(arguments, out McpToolResult refused);
+            if (bus == null) return refused;
+            int? number = GetOptionalIntOrNull(arguments, "number");
+            return RunCommandLine("bus.transfer " + bus
+                + (number.HasValue ? " " + number.Value.ToString(CultureInfo.InvariantCulture) : string.Empty)
+                + (GetOptionalBool(arguments, "bytes") ? " --bytes" : string.Empty) + JsonFlag(arguments));
+        }
+
+        private McpToolResult BusSave(JsonElement arguments)
+        {
+            string? bus = GetBusToken(arguments, out McpToolResult refused);
+            if (bus == null) return refused;
+            string file = GetString(arguments, "file");
+            if (string.IsNullOrWhiteSpace(file)) return McpToolResult.Error("bus_save needs 'file', the file to write.");
+            string? format = GetOptionalString(arguments, "format");
+            string line = "bus.save " + bus + " " + CommandLineText.Quote(file)
+                + (string.IsNullOrWhiteSpace(format) ? string.Empty : " --format=" + format!.Trim())
+                + (GetOptionalBool(arguments, "transfers") ? " --transfers" : string.Empty)
+                + (GetOptionalBool(arguments, "replace") ? " --replace" : string.Empty);
+
+            // Not on the host thread: the command writes the file without holding the machine up.
+            return RunWaitingCommandLine(line);
+        }
+
+        private static string JsonFlag(JsonElement arguments) => GetOptionalBool(arguments, "json") ? " --json" : string.Empty;
 
         private McpToolResult ListCommands(JsonElement arguments)
         {
@@ -560,6 +733,20 @@ namespace RetroCore.Commands.Mcp
         }
 
         /// <summary>
+        /// Read an optional whole number that can pass the 32-bit range, such as a bus record
+        /// number; null when absent or not a whole number.
+        /// </summary>
+        private static long? GetOptionalLongOrNull(JsonElement args, string name)
+        {
+            if (args.ValueKind != JsonValueKind.Object) return null;
+            if (!args.TryGetProperty(name, out JsonElement v)) return null;
+            if (v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out long n)) return n;
+            if (v.ValueKind == JsonValueKind.String
+                && long.TryParse(v.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed)) return parsed;
+            return null;
+        }
+
+        /// <summary>
         /// Read an optional address argument as a CLI token. A JSON number is
         /// rendered as <c>0xHEX</c> (unambiguous regardless of the CLI radix);
         /// a JSON string is passed through verbatim (the CLI's Numeric parser
@@ -617,6 +804,53 @@ namespace RetroCore.Commands.Mcp
             }
 
             public void InvokeOnMachineThread(MachineThreadAction action) => _inner.InvokeOnMachineThread(action);
+        }
+
+        /// <summary>
+        /// The context for a command that waits: its caller is this server's own thread, which does not
+        /// hold the machine's lock. Everything but the output is the live context's.
+        /// </summary>
+        private sealed class WaitingContext : IWaitingCommandContext
+        {
+            private readonly CliMcpBridge _bridge;
+            private readonly ICommandContext _inner;
+            private readonly CapturingOutputSink _output;
+
+            public WaitingContext(CliMcpBridge bridge, ICommandContext inner, CapturingOutputSink output)
+            {
+                _bridge = bridge;
+                _inner = inner;
+                _output = output;
+            }
+
+            public event ContextChanged? HostChanged
+            {
+                add { _inner.HostChanged += value; }
+                remove { _inner.HostChanged -= value; }
+            }
+
+            public object? Host => _inner.Host;
+
+            public ICommandOutputSink Output => _output;
+
+            public IDictionary<string, object?> State => _inner.State;
+
+            public IServiceProvider Services => _inner.Services;
+
+            public bool IsOnMachineThread => _inner.IsOnMachineThread;
+
+            public void InvokeOnMachineThread(MachineThreadAction action) => _inner.InvokeOnMachineThread(action);
+
+            public string RunCommand(string line)
+            {
+                McpToolResult result = _bridge.RunCommandLine(line);
+                if (result.IsError)
+                {
+                    return result.Text;
+                }
+                _output.WriteLine(result.Text);
+                return string.Empty;
+            }
         }
     }
 }

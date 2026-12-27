@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Reflection;
 using System.Text;
@@ -109,7 +110,7 @@ namespace RetroCore.Buses.IEC
         }
 
         /// <summary>
-        /// Decode a traffic (data) byte: hex + printable character (when in the printable ASCII range)
+        /// Decode a traffic (data) byte: hex + its PETSCII character
         /// + the inferred direction — e.g. "$54 'T' controller -&gt; device".
         /// </summary>
         /// <param name="value">The data byte.</param>
@@ -117,8 +118,44 @@ namespace RetroCore.Buses.IEC
         /// <returns>A descriptive string for the byte.</returns>
         public static string DescribeData(byte value, IecByteDirection direction)
         {
-            char c = (value >= 0x20 && value < 0x7F) ? (char)value : '.';
-            return $"${value:X2} '{c}' {Describe(direction)}";
+            return $"${value:X2} '{Character(value)}' {Describe(direction)}";
+        }
+
+        /// <summary>
+        /// The character a byte is in PETSCII, the way the machines print it after power-on: capital
+        /// letters and signs. Everything else is a full stop.
+        /// </summary>
+        /// <param name="value">The byte.</param>
+        /// <returns>The character.</returns>
+        public static char Character(byte value)
+        {
+            // $5C, $5E and $5F are where PETSCII differs from ASCII among the signs.
+            switch (value)
+            {
+                case 0x5C: return '\u00A3';   // pound sign
+                case 0x5E: return '\u2191';   // arrow up
+                case 0x5F: return '\u2190';   // arrow left
+                case 0xA0: return ' ';        // shifted space
+                default: return value >= 0x20 && value <= 0x5D ? (char)value : '.';
+            }
+        }
+
+        /// <summary>The text of some bytes in PETSCII, without a carriage return at the end.</summary>
+        /// <param name="bytes">The bytes.</param>
+        /// <returns>The text.</returns>
+        public static string Text(IReadOnlyList<byte> bytes)
+        {
+            int count = bytes.Count;
+            if (count > 0 && bytes[count - 1] == 0x0D)
+            {
+                count--;
+            }
+            StringBuilder text = new StringBuilder(count);
+            for (int i = 0; i < count; i++)
+            {
+                text.Append(Character(bytes[i]));
+            }
+            return text.ToString();
         }
 
         // Build a description array indexed by the enum's integer value (enum assumed contiguous from 0).

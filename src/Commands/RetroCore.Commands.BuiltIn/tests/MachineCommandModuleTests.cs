@@ -114,6 +114,32 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(machine.IecTransportMode, Is.EqualTo(IecTransportMode.BitLevel), "mode stays bit-level");
         }
 
+        /// <summary>
+        /// The help names every kind of device, the CMD HD's own range of numbers among them, and says
+        /// that a detached number is empty (it used to promise a default drive that never came).
+        /// </summary>
+        [Test]
+        public void IecHelp_NamesEveryKind_AndSaysADetachedNumberIsEmpty()
+        {
+            (CommandDispatcher d, RecordingContext ctx, _, _) = Setup();
+            string[] kinds = { "1541", "1571", "1581", "lle1541", "lle1571", "lle1581", "dir", "cmdhd", "8-30", "printer-mps803" };
+
+            d.InvokeText("machine.iec.attach ?", ctx);
+            d.InvokeText("machine.iec.list ?", ctx);
+            string text = string.Join('\n', ctx.Sink.Lines);
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                Assert.That(text, Does.Contain(kinds[i]));
+            }
+            Assert.That(text, Does.Not.Contain("C128-only"), "machine.iec.list's table says what a machine takes");
+
+            ctx.Sink.Lines.Clear();
+            d.InvokeText("machine.iec.detach ?", ctx);
+            text = string.Join('\n', ctx.Sink.Lines);
+            Assert.That(text, Does.Contain("the number is empty afterwards"));
+            Assert.That(text, Does.Not.Contain("default"));
+        }
+
         [Test]
         public void Info_Unknown_Id_Prints_Error()
         {

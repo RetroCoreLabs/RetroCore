@@ -176,6 +176,17 @@ namespace RetroCore.Desktop
         private BusActivityWindow? _busActivityWindow;
 
         /// <summary>
+        /// The window with the transfers of the IEC bus while open, or <c>null</c> when closed (single instance).
+        /// </summary>
+        private IecBusWindow? _iecBusWindow;
+
+        /// <summary>The IEC devices window while open, or <c>null</c> when closed (single instance).</summary>
+        private IecDevicesWindow? _iecDevicesWindow;
+
+        /// <summary>The machine that window was opened for; it shows no other.</summary>
+        private object? _iecDevicesMachine;
+
+        /// <summary>
         /// The MMU inspector window while open, or <c>null</c> when closed (single instance).
         /// </summary>
         private MmuInspectorWindow? _mmuInspectorWindow;
@@ -2233,7 +2244,39 @@ namespace RetroCore.Desktop
 
             _busActivityWindow = new BusActivityWindow(_host.Engine);
             _busActivityWindow.Closed += OnBusActivityClosed;
+            _busActivityWindow.TransfersWanted += OpenIecBus;
             _busActivityWindow.Show(this);
+        }
+
+        /// <summary>
+        /// Opens (or focuses) the single window with the transfers of the IEC bus.
+        /// </summary>
+        public void OpenIecBus()
+        {
+            if (_iecBusWindow != null)
+            {
+                _iecBusWindow.Activate();
+                return;
+            }
+
+            _iecBusWindow = new IecBusWindow(_host.Engine, _host.TryRunCommand);
+            _iecBusWindow.Closed += OnIecBusClosed;
+            _iecBusWindow.Show(this);
+        }
+
+        /// <summary>
+        /// Forgets the IEC bus window once the user closes it, and hands focus back to the display.
+        /// </summary>
+        /// <param name="sender">
+        /// The closing window.
+        /// </param>
+        /// <param name="e">
+        /// Event data.
+        /// </param>
+        private void OnIecBusClosed(object? sender, EventArgs e)
+        {
+            _iecBusWindow = null;
+            _display.Focus();
         }
 
         /// <summary>
@@ -3026,11 +3069,33 @@ namespace RetroCore.Desktop
         /// <param name="e">Routed event data.</param>
         private void OnIecDevicesClicked(object? sender, RoutedEventArgs e)
         {
+            object? machine = _host.Engine.CurrentMachine;
+            if (_iecDevicesWindow != null && ReferenceEquals(_iecDevicesMachine, machine))
+            {
+                _iecDevicesWindow.Activate();
+                return;
+            }
+            // One that shows a machine that is gone makes room for this one's.
+            _iecDevicesWindow?.Close();
+
             // The window degrades gracefully when the machine has no IEC bus.
-            IecDevicesWindow window = new IecDevicesWindow(_host.Engine.CurrentMachine);
+            IecDevicesWindow window = new IecDevicesWindow(machine);
             // Disk mounts done here persist through the same path as the Storage window.
             window.MediaChanged += RecordDiskMount;
+            window.Closed += OnIecDevicesClosed;
+            _iecDevicesWindow = window;
+            _iecDevicesMachine = machine;
             window.Show(this);
+        }
+
+        /// <summary>Forgets the IEC devices window once it is closed, and hands focus back to the display.</summary>
+        /// <param name="sender">The closing window.</param>
+        /// <param name="e">Event data.</param>
+        private void OnIecDevicesClosed(object? sender, EventArgs e)
+        {
+            _iecDevicesWindow = null;
+            _iecDevicesMachine = null;
+            _display.Focus();
         }
 
         /// <summary>

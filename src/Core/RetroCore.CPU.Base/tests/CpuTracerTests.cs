@@ -186,6 +186,7 @@ namespace RetroCore.CPU.Base.Tests
                 Tracer = new FormattingTracer(),
                 TracingEnabled = true,
                 TraceOrder = order,
+                TraceClock = () => 77,
             };
             cpu.EnableTraceRingBuffer(capacity: 8);
 
@@ -195,6 +196,7 @@ namespace RetroCore.CPU.Base.Tests
 
             IReadOnlyList<ExecutionTrace> snap = cpu.GetTraceRingSnapshot();
             Assert.That(snap[0].Order, Is.EqualTo(2L));
+            Assert.That(snap[0].Cycles, Is.EqualTo(77L), "the machine's clock");
             Assert.That(bus.Get(1).Number, Is.EqualTo(3L));
 
             cpu.TraceOrder = null;

@@ -70,6 +70,8 @@ namespace RetroCore.Desktop
         private readonly StackPanel _filters;
         private readonly CheckBox _pause;
         private readonly CheckBox _record;
+        private readonly Button _transfers;
+        private volatile string _state = "open";
         private readonly TextBlock _status;
         private readonly TextBlock _axisText;
         private readonly TextBlock _hoverText;
@@ -81,7 +83,7 @@ namespace RetroCore.Desktop
         private readonly TabItem _timelineTab;
         private readonly ListBox _timelineList;
         private readonly TextBlock _timelineStatus;
-        private readonly ObservableCollection<TextBlock> _timelineItems = new ObservableCollection<TextBlock>();
+        private readonly ObservableCollection<Control> _timelineItems = new ObservableCollection<Control>();
         private readonly List<string> _timelineRows = new List<string>();
         private readonly List<BusTraceTimelineEntry> _timelineEntries = new List<BusTraceTimelineEntry>();
         private readonly List<string> _timelineBusIds = new List<string>();   // bus ids in colour order
@@ -101,6 +103,16 @@ namespace RetroCore.Desktop
         private BusActivityMap? _map;
         private int _kindMask;
         private bool _syncingRecord;            // true while the window itself sets the Record box
+
+        /// <summary>
+        /// The user asks for the window with the transfers of the selected bus.
+        /// </summary>
+        public delegate void TransfersAsked();
+
+        /// <summary>
+        /// Raised by the Transfers button.
+        /// </summary>
+        public event TransfersAsked? TransfersWanted;
 
         /// <summary>
         /// Builds the window against <paramref name="engine"/>, which owns the machine.
@@ -150,21 +162,31 @@ namespace RetroCore.Desktop
             Button rescan = new Button { Content = "Rescan buses" };
             rescan.Click += (s, e) => RescanBuses();
 
+            _transfers = new Button { Content = "Transfers\u2026", IsVisible = false };
+            ToolTip.SetTip(_transfers, "Open the window with the transfers, lines and bytes of this bus");
+            _transfers.Click += (s, e) => TransfersWanted?.Invoke();
+
             _filters = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
 
+            // On a line of its own under the controls, and both break into more lines in a narrow
+            // window: beside the controls the text ran out of the window at its smallest size.
             _status = UiParts.Caption(string.Empty);
-            _status.Margin = new Thickness(12, 0, 0, 0);
+            _status.TextWrapping = TextWrapping.Wrap;
+            _status.Margin = new Thickness(10, 0, 10, 6);
 
-            StackPanel toolbar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 8, 10, 6) };
+            WrapPanel toolbar = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 8, LineSpacing = 4, Margin = new Thickness(10, 8, 10, 4) };
             toolbar.Children.Add(UiParts.Caption("Bus"));
             toolbar.Children.Add(_picker);
             toolbar.Children.Add(rescan);
             toolbar.Children.Add(_record);
             toolbar.Children.Add(_pause);
             toolbar.Children.Add(clear);
+            toolbar.Children.Add(_transfers);
             toolbar.Children.Add(UiParts.Caption("Show"));
             toolbar.Children.Add(_filters);
-            toolbar.Children.Add(_status);
+            StackPanel top = new StackPanel();
+            top.Children.Add(toolbar);
+            top.Children.Add(_status);
 
             // Created before the heatmap so its PointerExited handler never sees an unset field.
             _hoverText = UiParts.Mono(string.Empty);
@@ -263,9 +285,9 @@ namespace RetroCore.Desktop
             main.Children.Add(_tabs);
 
             Grid root = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), Margin = new Thickness(0, 0, 0, 10) };
-            Grid.SetRow(toolbar, 0);
+            Grid.SetRow(top, 0);
             Grid.SetRow(main, 1);
-            root.Children.Add(toolbar);
+            root.Children.Add(top);
             root.Children.Add(main);
             Content = root;
 
@@ -341,7 +363,7 @@ namespace RetroCore.Desktop
         }
 
         /// <summary>
-        /// The colour a Timeline line is drawn in. Exposed for tests.
+        /// The colour of the bar in front of a Timeline line, which tells the buses apart. Exposed for tests.
         /// </summary>
         /// <param name="index">
         /// Zero-based line.
@@ -351,7 +373,7 @@ namespace RetroCore.Desktop
         /// </returns>
         public IBrush? TimelineRowBrush(int index)
         {
-            return _timelineItems[index].Foreground;
+            return ((Border)((StackPanel)_timelineItems[index]).Children[0]).Background;
         }
 
         /// <summary>
@@ -392,6 +414,20 @@ namespace RetroCore.Desktop
         }
 
         /// <summary>
+        /// The text in a tree row's filter field. Exposed for tests.
+        /// </summary>
+        /// <param name="row">
+        /// Zero-based row.
+        /// </param>
+        /// <returns>
+        /// The text.
+        /// </returns>
+        public string BusTreeFilterField(int row)
+        {
+            return _treeControls[row].Filter.Text ?? string.Empty;
+        }
+
+        /// <summary>
         /// Types a filter into a tree row's field and applies it as Enter would. Exposed for tests.
         /// </summary>
         /// <param name="row">
@@ -421,11 +457,48 @@ namespace RetroCore.Desktop
         }
 
         /// <summary>
+        /// Gets what the window shows, in words, for <c>ui.state</c>.
+        /// </summary>
+        public string StateText => _state;
+
+        /// <summary>
         /// Runs one timer tick now. Exposed for tests.
         /// </summary>
         public void TickNow()
         {
             OnTick(null, EventArgs.Empty);
+        }
+
+        /// <summary>
+        /// Selects a bus by its name, as the picker does. A name that is not in the picker changes nothing.
+        /// </summary>
+        /// <param name="name">
+        /// The name shown in the picker, or the id <c>bus.list</c> prints.
+        /// </param>
+        public void SelectBus(string name)
+        {
+            for (int i = 0; i < _sources.Count; i++)
+            {
+                if (string.Equals(_sources[i].Name, name, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(BusDebugRegistry.IdOf(_sources[i].Name), name, StringComparison.OrdinalIgnoreCase))
+                {
+                    SelectSource(i);
+                    break;
+                }
+            }
+            NoteState();
+        }
+
+        /// <summary>
+        /// Shows the timeline of every bus, or the picture of the selected one, as the tabs do.
+        /// </summary>
+        /// <param name="timeline">
+        /// True for the timeline.
+        /// </param>
+        public void ShowTimeline(bool timeline)
+        {
+            _tabs.SelectedIndex = timeline ? 1 : 0;
+            NoteState();
         }
 
         /// <summary>
@@ -520,6 +593,11 @@ namespace RetroCore.Desktop
         /// <param name="source">
         /// The bus.
         /// </param>
+        private void NoteState()
+        {
+            _state = "open, " + (ReferenceEquals(_tabs.SelectedItem, _timelineTab) ? "timeline" : "selected bus") + ", bus: " + (_source?.Name ?? "none");
+        }
+
         private void AttachSource(IBusActivitySource source)
         {
             DetachSource();
@@ -537,6 +615,7 @@ namespace RetroCore.Desktop
             source.Attach(_map);
             _trace = source as IBusTraceSource;
             _record.IsVisible = _trace != null;
+            _transfers.IsVisible = _trace is IBusTransferSource;
             SyncRecordBox();
             Repaint();
         }
@@ -555,6 +634,7 @@ namespace RetroCore.Desktop
             // The bus's trace is left as it is: the CLI or the MCP may be using it.
             _trace = null;
             _record.IsVisible = false;
+            _transfers.IsVisible = false;
             _map = null;
         }
 
@@ -665,7 +745,7 @@ namespace RetroCore.Desktop
                 }
                 string text = line.ToString();
                 _timelineRows.Add(text);
-                _timelineItems.Add(new TextBlock { Text = text, Foreground = TimelineBrush(e) });
+                _timelineItems.Add(TimelineRow(text, TimelineBrush(e), e.IsMarker));
             }
             if (_timelineItems.Count > 0)
             {
@@ -714,8 +794,9 @@ namespace RetroCore.Desktop
                     {
                         c.Box.IsChecked = row.IsTracing;
                     }
-                    // Leave a field alone while the user is typing in it.
-                    if (!c.Filter.IsFocused && (c.Filter.Text ?? string.Empty) != row.FilterText)
+                    // Leave a field alone while the user is typing in it, or while it shows a filter
+                    // the bus refused, so the user can mend it.
+                    if (!c.Filter.IsFocused && !c.ShowsRefused(row.FilterText) && (c.Filter.Text ?? string.Empty) != row.FilterText)
                     {
                         c.Filter.Text = row.FilterText;
                     }
@@ -786,8 +867,9 @@ namespace RetroCore.Desktop
             SyncRecordBox();
         }
 
-        // The user set a tree filter: hand it to the bus under the engine's lock, and show why when
-        // the bus refuses it (the old filter then stays, and the field shows it again).
+        // The user set a tree filter: hand it to the bus under the engine's lock. When the bus refuses
+        // it, the field keeps what was typed so it can be mended, and the text under the tree says why
+        // and what the trace goes on recording (the old filter stays).
         private void ApplyTreeFilter(TreeRowControls controls)
         {
             if (_syncingTree) return;
@@ -798,12 +880,22 @@ namespace RetroCore.Desktop
             bool taken = false;
             string error = string.Empty;
             _engine.Invoke(() => taken = BusTraceTree.TrySetFilter(machine.DebugBuses, id, text, out error));
-            _treeError.Text = taken ? string.Empty : id + ": " + error;
-            if (!taken)
-            {
-                controls.Filter.Text = string.Empty;   // refreshed to the bus's own filter on the next look
-            }
+            controls.SetRefused(taken ? null : text, FilterInForce(id));
+            _treeError.Text = taken
+                ? string.Empty
+                : id + ": " + error + " Not changed: it goes on recording "
+                    + (controls.InForce.Length > 0 ? "only " + controls.InForce : "everything") + ".";
             RefreshTree();
+        }
+
+        // The filter the tree last read from this bus, which a refused filter leaves in force.
+        private string FilterInForce(string id)
+        {
+            for (int i = 0; i < _treeData.Count; i++)
+            {
+                if (_treeData[i].Id == id) return _treeData[i].FilterText;
+            }
+            return string.Empty;
         }
 
         // Empties the Timeline lines.
@@ -813,7 +905,21 @@ namespace RetroCore.Desktop
             _timelineItems.Clear();
         }
 
-        // The colour of a Timeline line: markers in the warning colour, the CPU in the secondary
+        // One Timeline line: a bar in the bus's colour and the text in the theme's text colour. The
+        // text itself was in the bus's colour before; the accent then had a contrast of 3.77 to 1 in the
+        // dark theme and 4.22 in the light one, where text needs 4.5 (WCAG 2.1 AA). The line names its
+        // bus, so the bar is never the only sign.
+        private static Control TimelineRow(string text, IBrush colour, bool isMarker)
+        {
+            StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            row.Children.Add(new Border { Width = 4, CornerRadius = new CornerRadius(2), Background = colour });
+            TextBlock words = UiParts.Mono(text);
+            words.FontWeight = isMarker ? FontWeight.Bold : FontWeight.Normal;
+            row.Children.Add(words);
+            return row;
+        }
+
+        // The colour of a Timeline line's bar: markers in the warning colour, the CPU in the secondary
         // text colour, and each bus in its own colour from the theme, in the order the buses are
         // first seen.
         private IBrush TimelineBrush(in BusTraceTimelineEntry entry)
@@ -860,11 +966,10 @@ namespace RetroCore.Desktop
 
                 CheckBox box = new CheckBox
                 {
-                    Content = BusActivityKinds.NameOf(kind),
+                    Content = KindLabel(kind, Themes.ThemeBrushes.PrimaryText),
                     IsChecked = true,
                     Tag = kind,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = BusActivityHeatmapControl.LegendBrush(kind),
                 };
                 box.IsCheckedChanged += OnFilterChanged;
                 _filters.Children.Add(box);
@@ -902,6 +1007,7 @@ namespace RetroCore.Desktop
         /// </param>
         private void OnTick(object? sender, EventArgs e)
         {
+            NoteState();
             if (!ReferenceEquals(_engine.CurrentMachine, _scannedMachine))
             {
                 RescanBuses();
@@ -1038,14 +1144,45 @@ namespace RetroCore.Desktop
             WrapPanel legend = new WrapPanel { Orientation = Orientation.Horizontal };
             for (int i = 0; i < BusActivityKinds.Count; i++)
             {
-                BusActivityKind kind = BusActivityKinds.All[i];
-                StackPanel item = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 0, 10, 2) };
-                item.Children.Add(new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(2), Background = BusActivityHeatmapControl.LegendBrush(kind), VerticalAlignment = VerticalAlignment.Center });
-                item.Children.Add(UiParts.Caption(BusActivityKinds.NameOf(kind)));
+                StackPanel item = KindLabel(BusActivityKinds.All[i], Themes.ThemeBrushes.SecondaryText);
+                item.Margin = new Thickness(0, 0, 10, 2);
                 legend.Children.Add(item);
             }
 
             return legend;
+        }
+
+        /// <summary>
+        /// A kind's name beside a small square in the heat map's colour for it. The name is never
+        /// written in that colour: the colours are made for the heat map's black ground, and "control"
+        /// in cyan on the light theme had a contrast of 1.62 to 1 where text needs 4.5 (WCAG 2.1 AA).
+        /// </summary>
+        /// <param name="kind">
+        /// The kind.
+        /// </param>
+        /// <param name="text">
+        /// The theme's brush for the name.
+        /// </param>
+        /// <returns>
+        /// The square and the name.
+        /// </returns>
+        private static StackPanel KindLabel(BusActivityKind kind, IBrush text)
+        {
+            StackPanel label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            label.Children.Add(new Border
+            {
+                Width = 12,
+                Height = 12,
+                CornerRadius = new CornerRadius(2),
+                Background = BusActivityHeatmapControl.LegendBrush(kind),
+                BorderBrush = Themes.ThemeBrushes.SecondaryText,
+                BorderThickness = new Thickness(1),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            TextBlock name = UiParts.Caption(BusActivityKinds.NameOf(kind));
+            name.Foreground = text;
+            label.Children.Add(name);
+            return label;
         }
 
         /// <summary>
@@ -1071,6 +1208,24 @@ namespace RetroCore.Desktop
             public TextBox Filter { get; }
 
             public TextBlock Counts { get; }
+
+            // The typed filter the bus refused, null when it took the last one, and the filter that
+            // was in force then.
+            public string? Refused { get; private set; }
+
+            public string InForce { get; private set; } = string.Empty;
+
+            public void SetRefused(string? typed, string inForce)
+            {
+                Refused = typed;
+                InForce = inForce;
+            }
+
+            // True while the field still shows the refused text and nobody has set another filter.
+            public bool ShowsRefused(string filterNow)
+            {
+                return Refused != null && Filter.Text == Refused && filterNow == InForce;
+            }
         }
 
         private sealed class RecentSink : IBusActivityRecentSink

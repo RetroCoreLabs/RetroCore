@@ -31,8 +31,8 @@ namespace RetroCore.Machines.Base
             IBusTraceSource? trace = entry.Trace;
             HasTrace = trace != null;
             IsTracing = trace != null && trace.IsTracing;
-            Count = trace != null ? trace.Recorder.Count : 0;
-            Lost = trace != null ? trace.Recorder.Lost : 0;
+            Count = trace != null ? BusTraceStores.Count(trace) : 0;
+            Lost = trace != null ? BusTraceStores.Lost(trace) : 0;
             Capacity = trace != null ? trace.Recorder.Capacity : 0;
             Mode = trace != null ? trace.Recorder.Mode : BusTraceFullMode.KeepFirst;
             FilterText = trace != null ? trace.FilterText : string.Empty;
@@ -75,7 +75,7 @@ namespace RetroCore.Machines.Base
         public long Lost { get; }
 
         /// <summary>
-        /// Gets how many records the trace holds.
+        /// Gets how many records the trace holds (each of its stores, when it has two).
         /// </summary>
         public int Capacity { get; }
 
