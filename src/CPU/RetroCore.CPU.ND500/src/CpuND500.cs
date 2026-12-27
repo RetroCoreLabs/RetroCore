@@ -682,8 +682,10 @@ namespace RetroCore.CPU.ND500
         public SintranEmulation SintranEmulation { get; private set; }
 #endif
 
-        public CpuND500(RegistersBase regs, ISystemBus systemBus) : base(new Registers(), systemBus)
+        public CpuND500(RegistersBase regs, ISystemBus systemBus) : base(systemBus)
         {
+            // The base class here takes only the bus; the old one also took the registers.
+            CpuRegisters = new Registers();
             this.regs = (Registers)CpuRegisters;  // FIX: Use 'this.' to assign to field, not parameter!
             systemBus.SetEndian(Endian.BigEndian); // ND-500 uses Big Endian
             Numeric.currentNumericPresentation = Numeric.NumericPresentation.Hex; // Set default numeric to Hexadecimal
@@ -693,8 +695,12 @@ namespace RetroCore.CPU.ND500
             //   - Physical addresses: 24 bits (actual RAM addresses, 16MB maximum physical memory)
             //   - MMU translates: 32-bit virtual → 24-bit physical via segment/page tables
             //   - MemoryAddressBits = 32 controls PC display width and address masking
-            base.DataMemoryWidth = DataMemoryWidth.Bit8;  // Data bus is 8-bit (byte-addressed)
-            base.MemoryAddressBits = 32; // 32-bit virtual addressing (PC width and display format)
+            this.DataMemoryWidth = DataMemoryWidth.Bit8;  // Data bus is 8-bit (byte-addressed)
+            this.MemoryAddressBits = 32; // 32-bit virtual addressing (PC width and display format)
+            // In this repository the bus mask and the CPU's own mask are two values, and neither is
+            // worked out from the line above. Both get the same 32 bits the old base class gave them.
+            Bus.SetAddressBusMask(32);
+            AddressMask = 0xFFFFFFFF;
 
             this.regs = (Registers)base.CpuRegisters;  // FIX: Use 'this.' to assign to field, not parameter!
 
@@ -703,16 +709,17 @@ namespace RetroCore.CPU.ND500
             ConfigureFrameProbeFromEnvironment();
 
             // Initialize instructionset with context (SystemBus pattern)
-            instructionset = new Instructionset(ctx);
+            instructionset = new Instructionset(this, this.regs, Bus);
 
             // Initialize disassembler with context
-            disassembler = new DisAssembler(ctx);
+            disassembler = new DisAssembler(this);
 
             // Set trace header for file output
             InitializeTraceHeader();
 
             // Initialize breakpoint manager (CPU infrastructure)
-            InitializeBreakpointManager();
+            // (The old base class made its own break point manager here. In this repository break points
+            // are with the debugger that is attached to the CPU, so there is nothing to make.)
 
             // Initialize MMU (PST, PCB table)
             InitializeMMU();
@@ -752,16 +759,16 @@ namespace RetroCore.CPU.ND500
         /// </summary>
         public Registers Registers => regs;
 
-        public override Dictionary<uint, string> Disassemble(uint address, uint endAddress)
+        public Dictionary<uint, string> Disassemble(uint address, uint endAddress)
         {
             return disassembler.Disassemble(address, endAddress);
         }
 
-        public override List<string> DumpOpCodes()
+        public List<string> DumpOpCodes()
         {
             return instructionset.DumpOpCodes();
         }
-        public override void SetIrqFlag(IrqType type)
+        public override void RaiseInterrupt(IrqType type)
         {
 
         }

@@ -12,20 +12,20 @@ using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
 namespace RetroCore.CPU.ND500
 {
-    internal class DisAssembler : DisassemblerBase
+    internal partial class DisAssembler : DisassemblerBase
     {
         private CpuND500 _cpu;
 
-        public DisAssembler(CpuContext ctx) : base(ctx)
+        public DisAssembler(CpuND500 cpu)
         {
-            _cpu = (CpuND500)ctx.Cpu;
+            _cpu = cpu;
         }
 
         // =====================================================
         // IMPLEMENT ABSTRACT METHODS FROM DisassemblerBase
         // =====================================================
 
-        protected override FetchedInstructionBase? FetchInstruction(uint address)
+        protected FetchedInstructionBase? FetchInstruction(uint address)
         {
             return _cpu.FetchInstruction(address);
         }
@@ -33,7 +33,7 @@ namespace RetroCore.CPU.ND500
         // FormatDisassemblyAddress is inherited - uses Numeric.Num2Str() which respects
         // the global currentNumericPresentation setting (hex/octal/decimal)
 
-        protected override void FormatInstructionBytes(FetchedInstructionBase fetched, uint address, StringBuilder builder)
+        protected void FormatInstructionBytes(FetchedInstructionBase fetched, uint address, StringBuilder builder)
         {
             // ND-500: BYTE-addressed architecture - show individual BYTES
             // Format: uppercase hex without 0x prefix, space separated (nd500-dis compatible)
@@ -49,7 +49,7 @@ namespace RetroCore.CPU.ND500
             }
         }
 
-        protected override void FormatInstructionText(FetchedInstructionBase fetched, uint address, StringBuilder builder)
+        protected void FormatInstructionText(FetchedInstructionBase fetched, uint address, StringBuilder builder)
         {
             // Build instruction text directly from FetchedInstruction (nd500-dis compatible)
             // Format: "mnemonic         operand1,operand2"
@@ -129,11 +129,11 @@ namespace RetroCore.CPU.ND500
         internal string DissasmLine(FetchedInstruction di, uint address, int extraInfo = 0)
         {
             // Is there a breakpoint on this address?
-            bool isbp = cpu.IsBreakpoint(address, BreakpointType.Execution);
+            bool isbp = _cpu.Debugger != null && _cpu.Debugger.ShouldBreak(address);
             string bp = isbp ? " * " : "    ";
 
             // Format address prefix (4 chars for BP + 10 chars for address)
-            byte addrLen = (byte)((cpu.MemoryAddressBits + 7) / 8);
+            byte addrLen = (byte)((_cpu.MemoryAddressBits + 7) / 8);
             string preFix = bp + Numeric.Num2Str(address, len: addrLen).PadRight(10);
 
             // Build byte string (ND-500 is BYTE-addressed)

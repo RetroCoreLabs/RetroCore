@@ -18,7 +18,6 @@ namespace RetroCore.CPU.ND500
 {
     public partial class Instructionset
     {
-        private CpuContext _ctx;
         private CpuND500 cpu;
         private Registers regs;
         private ISystemBus bus;
@@ -27,12 +26,11 @@ namespace RetroCore.CPU.ND500
 
         public Instruction[] OpCodeArray = new Instruction[64 * 1024];
 
-        public Instructionset(CpuContext ctx)
+        public Instructionset(CpuND500 cpu, Registers regs, ISystemBus bus)
         {
-            _ctx = ctx;
-            this.cpu = (CpuND500)ctx.Cpu;
-            this.regs = (Registers)ctx.Registers;
-            this.bus = ctx.SystemBus;
+            this.cpu = cpu;
+            this.regs = regs;
+            this.bus = bus;
 
 
             // Auto-generated from nd500_instructions.h
