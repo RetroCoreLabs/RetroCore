@@ -1621,7 +1621,8 @@ namespace RetroCore.CPU.ND100
 
 
             // Clock all IO devices   
-            ExecuteClockOut();
+            // (Not from here in this repository: the machine's run loop advances the device
+            // scheduler, which gives the cards their time. The CPU raises no clock event.)
 
             return regs.PC;
         }

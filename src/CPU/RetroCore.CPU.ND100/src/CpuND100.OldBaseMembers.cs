@@ -48,17 +48,12 @@ namespace RetroCore.CPU.ND100
         public DisassemblerBase? disassembler;
 
         // ── The clock ────────────────────────────────────────────────────────────────────────
-        // The old CPU base class called the CPU once per clock tick and raised a clock event that
-        // the cards and the machine hooked. In this repository the machine owns the run loop and
-        // the CPU base class has no clock members, so the ND-100 CPU class holds them. Left to the
-        // ND-100 machine's run loop, which is where this repository puts them: the check for a
-        // break point at the program address (CheckBreakpointAndHaltIfHit) and holding the speed
-        // down. The old base class did both inside ExecuteOneClockCycle.
-
-        /// <summary>
-        /// Trigger Clock output on every clock cycle - hooked by memory mapped devices and periperhals
-        /// </summary>
-        public event Action<bool>? OnClockOut;
+        // The old CPU base class called the CPU once per clock tick and then raised a clock event
+        // (OnClockOut) that the machine hooked to give the cards their time. This repository does
+        // not do that: the machine owns the run loop and the cards get their time from the device
+        // scheduler (DeviceScheduler), which the machine's run loop advances. So the ND-100 CPU
+        // raises no clock event. Also left to the machine's run loop: the check for a break point
+        // at the program address (CheckBreakpointAndHaltIfHit) and holding the speed down.
 
         /// <summary>
         /// Deterministic idle fast-forward hook (task #55, opt-in). When set, CpuND100's level-0 idle
@@ -69,12 +64,6 @@ namespace RetroCore.CPU.ND100
         /// the ND-500 monitor "status" phase dropped from ~18min to ~185s.
         /// </summary>
         public Func<bool>? OnIdleFastForward;
-
-        /// <summary>After every opcode - this event will be raised</summary>
-        public delegate void OpcodeCompleteEvent(uint PC);
-
-        /// <summary>After every opcode - this event will be raised</summary>
-        public event OpcodeCompleteEvent? OnOpcodeComplete;
 
         /// <summary>
         /// One clock cycle of the CPU: the ND-100's own clock method, then one cycle added to the
@@ -89,30 +78,5 @@ namespace RetroCore.CPU.ND100
             AccountCycles(1);
             return pcAfterExecution;
         }
-
-        /// <summary>
-        /// Raises the clock event, and the opcode-completed event when the instruction has no cycles
-        /// left. Same body as in the old base class.
-        /// </summary>
-        internal void ExecuteClockOut()
-        {
-            OnClockOut?.Invoke(true);
-            if (regs.Cycles == 0)
-            {
-                OpcodeCompleted();
-            }
-        }
-
-        /// <summary>Raises <see cref="OnOpcodeComplete"/>. Same body as in the old base class.</summary>
-        internal void OpcodeCompleted()
-        {
-            if (OnOpcodeComplete != null)
-            {
-                OnOpcodeComplete(regs.PC);
-            }
-        }
-
-        /// <inheritdoc/>
-        public override DisassemblerBase? DebuggerDisassembler => disassembler;
     }
 }
