@@ -815,7 +815,9 @@ namespace RetroCore.Buses.NDBus
                 if (hdd != null)
                 {
                     scsi_bus.RemoveDevice(hdd);
-                    hdd.Dispose();
+                    // (Old code: hdd.Dispose() here let go of the disc's own file object. The disc of
+                    // this repository has no such object - its blocks come through the call-backs this
+                    // card hands in - so there is nothing to let go of.)
                     SCSIDisks[unit] = null;
                 }
 

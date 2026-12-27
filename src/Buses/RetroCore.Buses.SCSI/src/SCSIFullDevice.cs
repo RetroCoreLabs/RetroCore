@@ -252,6 +252,11 @@ namespace RetroCore.Buses.SCSI
             {
                 Log("scsi bus reset");
                 DeviceReset();
+                // After the base state is reset, let the concrete target post its
+                // own reset behaviour (UNIT ATTENTION, tape position). Same order
+                // as nd100x scsi_device.c: scsi_device_device_reset, then the
+                // target's scsi_bus_reset hook.
+                scsi_bus_reset();
                 return;
             }
 
@@ -793,6 +798,47 @@ namespace RetroCore.Buses.SCSI
             c.param2 = size;
         }
 
+
+        /// <summary>
+        /// End the DATA IN or DATA OUT phase now in progress after the byte being
+        /// moved, before the queued size is reached (nd100x scsi_device_end_data_phase).
+        /// </summary>
+        /// <remarks>
+        /// A target calls this from its <see cref="scsi_get_data"/> /
+        /// <see cref="scsi_put_data"/> override when the transfer has to stop early -
+        /// a tape read that meets a filemark, a tape write that reaches the end of the
+        /// tape. The target then moves to the next queued phase, which the override
+        /// queues itself (normally STATUS). The initiator sees the phase change and
+        /// stops the transfer, as on a real bus.
+        /// <para>
+        /// The byte-handshake substate is kept: the byte now on the bus finishes its
+        /// REQ/ACK, and then the state machine pops the next queued phase instead of
+        /// asking for another data byte. Outside a data phase this does nothing.
+        /// </para>
+        /// </remarks>
+        internal void scsi_end_data_phase()
+        {
+            STATE main = regs.scsi_state & STATE.STATE_MASK;
+            if (main != STATE.TARGET_WAIT_DATA_IN_BYTE && main != STATE.TARGET_WAIT_DATA_OUT_BYTE)
+                return;
+
+            regs.scsi_state = (regs.scsi_state & STATE.SUB_MASK) | STATE.TARGET_NEXT_CONTROL;
+            Log($"data phase ended early at byte {regs.data_buffer_pos} of {regs.data_buffer_size}");
+        }
+
+        /// <summary>
+        /// Called from the bus state machine after <see cref="DeviceReset"/> when the
+        /// SCSI bus shows RST (nd100x scsi_device.h scsi_bus_reset hook), so a concrete
+        /// target can post its own reset behaviour (UNIT ATTENTION, tape position,
+        /// saved mode parameters). The base does nothing.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="DeviceReset"/> is not used for this because the targets also call
+        /// it from their constructors; this hook runs only on a bus reset.
+        /// </remarks>
+        internal virtual void scsi_bus_reset()
+        {
+        }
 
         // *** SENSE **
         #region SENSE 

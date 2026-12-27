@@ -34,6 +34,17 @@ namespace RetroCore.Buses.SCSI
         /// </summary>
         public string device_name = "SCSI";
 
+        // Master toggle for [SCSI-TRACE] mount-transaction logging (off by default).
+        // Enable with NDBusDiscControllerSCSI.ScsiTrace = true (which forwards here),
+        // or set this field directly. Every trace line is guarded by "if (ScsiTrace)"
+        // so tracing is free when disabled.
+        // Provenance: NDInsight SINTRAN/Devices/SCSI/SCSI-MOUNT-FIX-PLAN.md
+        /// <summary>
+        /// Switches the [SCSI-TRACE] lines on or off for every SCSI device. Brought over with the
+        /// Norsk Data SCSI disc card, with the start value it had there.
+        /// </summary>
+        public static bool ScsiTrace = true;
+
         /// <summary>
         /// Lookup table mapping the three SCSI phase bits to a readable phase
         /// name (DATA OUT, DATA IN, COMMAND, STATUS, MESSAGE OUT, MESSAGE IN).
