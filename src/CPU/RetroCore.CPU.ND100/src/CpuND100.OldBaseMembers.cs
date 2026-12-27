@@ -66,17 +66,38 @@ namespace RetroCore.CPU.ND100
         public Func<bool>? OnIdleFastForward;
 
         /// <summary>
-        /// One clock cycle of the CPU: the ND-100's own clock method, then one cycle added to the
-        /// CPU's cycle total, which the host program's run loop in this repository measures progress
-        /// by. (The old code kept no cycle total.)
+        /// Runs one ND-100 instruction and returns the scheduler ticks it took. This is the run
+        /// method every CPU in this repository has: not virtual, called by the machine's run loop,
+        /// which then gives the returned ticks to the device scheduler.
         /// </summary>
-        /// <param name="IsStepping">True when the debugger steps; forces the run state.</param>
-        /// <returns>The program counter after the cycle.</returns>
-        public uint ExecuteOneClockCycle(bool IsStepping)
+        /// <remarks>
+        /// <para>The unit is one tick per instruction. Read in the old code (2026-12-27): the old
+        /// base class called the CPU once per clock tick, and the ND-100 loop waits for the
+        /// registers' cycle counter to reach zero before it takes the next instruction - but no
+        /// ND-100 code ever sets that counter (the instruction table's cycle value, 1 by default,
+        /// is never copied into it). So every old clock tick ran exactly one instruction and the
+        /// cards were clocked once per instruction. One tick per instruction keeps that.</para>
+        /// <para>While the CPU is in the operator's communication state (OPCOM) or stopped, a call
+        /// runs one step of the operator's communication instead and still takes one tick, as the
+        /// old loop did. When the CPU is halted nothing runs: the stop mode is set and 0 is
+        /// returned, so the machine's run loop stops with time standing still.</para>
+        /// <para>The break point check is the first thing, as in every CPU here; the old base
+        /// class did it around the per-tick call.</para>
+        /// </remarks>
+        /// <returns>The ticks taken: 1, or 0 when nothing ran (break point, halt).</returns>
+        public int ExecuteOne()
         {
-            uint pcAfterExecution = ExecuteOneClockCycleImpl(IsStepping);
-            AccountCycles(1);
-            return pcAfterExecution;
+            if (CheckBreakpointAndHaltIfHit()) return 0;
+
+            long before = TotalCycles;
+            bool instructionState = (regs.runState != Registers.STATE.OPCOM) && (regs.runState != Registers.STATE.STOP);
+            ExecuteOneClockCycleImpl(false);
+
+            // An instruction counts itself (AccountInstruction in the instruction loop). A step of
+            // the operator's communication is one tick with no instruction.
+            if (!instructionState) AccountCycles(1);
+
+            return (int)(TotalCycles - before);
         }
     }
 }

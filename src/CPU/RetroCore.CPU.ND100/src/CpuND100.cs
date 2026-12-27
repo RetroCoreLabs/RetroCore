@@ -1847,8 +1847,8 @@ namespace RetroCore.CPU.ND100
                         _diagPrevPil = (byte)regs.PIL;
                     }
                 }
-                // The count is on the CPU class here. Clock cycles are counted one per tick in the clock method.
-                AccountInstruction(0);
+                // The count is on the CPU class here. One instruction is one scheduler tick (see ExecuteOne).
+                AccountInstruction(1);
                 DiagTotalInstructions++;   // static mirror for cross-component diagnostics - see its declaration
 
                 // PAGE-IN COUPLING driver (ND-100 instruction loop). The octobus-WRITE-driven tick STOPS
