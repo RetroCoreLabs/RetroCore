@@ -58,7 +58,7 @@ The six tests that fail in the old repository, by name:
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 203 errors** (643 at first; 581 after the two name rules; 203 after thirty-three hand edits). Of the 203, 24 are in ND-500 files, which are fitted to compile only, not to their tests; 86 are in the Ethernet II card and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
+- **The copied Norsk Data package does not compile: 169 errors** (643 at first; 581 after the two name rules; 169 after thirty-seven hand edits). Of the 169, 24 are in ND-500 files, which are fitted to compile only, not to their tests; 63 are in the Ethernet II card and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
@@ -68,8 +68,8 @@ The six tests that fail in the old repository, by name:
 
 ## 3. What was not started
 
-- **The rest of the hand edits.** Thirty-three are made (plan 7.8, one row each); the
-  compiler's count went from 581 to 203. Each was made from a written edit file, checked (no
+- **The rest of the hand edits.** Thirty-seven are made (plan 7.8, one row each); the
+  compiler's count went from 581 to 169. Each was made from a written edit file, checked (no
   comment lost) and committed on its own. None of them is proven by a test yet, because the
   package has to compile as a whole before any test runs.
 - So also: the ND-100 instruction tests, the card tests and the boot tests. None has run here.
@@ -204,6 +204,14 @@ memory and on interrupt level cannot be set. (`src/BUGS.md` already says that in
 program every memory watch point was accepted and never fired.) The debugger of this
 repository has watch points on virtual addresses, but no CPU reports to them yet and it has no
 break point on interrupt level; how the ND-100 joins them is to be designed with the link.
+
+**Added 2026-12-27, after reading this repository's debugger.** It shows two views for every
+machine - the registers and the memory spaces - and has no way for a machine to add views of
+its own (`src/Debugger/RetroCore.Debugger.Dap.Server/src/DapDebugSession.cs`, the method that
+lists the views, about line 1540). So choice 1 is more than a rewrite of the ND-100 file: the
+shared debugger first needs a small, new way for a machine to hand in extra views (interrupt
+levels, terminals, HDLC lines). That is a change in a part every machine uses, so Claude has
+not started it. Wanted from Ronny: yes or no to adding that to the shared debugger.
 
 ### Question 11 - the Ethernet card runs its firmware on a 68000 CPU
 
@@ -749,3 +757,32 @@ used, so they get the parity bit SINTRAN wants.
    on the port (RetroTerm, a Tandberg terminal emulation) then picks the national set itself,
    as a real terminal did. Cost: the machine's own national-set setting no longer does
    anything for the console, and a plain terminal shows `{` where the letter should be.
+
+### Question 34 - two models of the LANCE Ethernet chip and of its neighbours on the card
+
+**What it is about.** The Ethernet II card uses three chips: its own 68000, a timer chip
+(68901) and the LANCE Ethernet chip (Am7990). This repository already has all three. For the
+68000 and the timer chip the card now uses this repository's (the timer chip turned out to
+be the same model under other method names). For the LANCE it does not: the old program had
+its own LANCE model, which came along in the copy
+(`src/Buses/RetroCore.Buses.NDBus/src/Chips/Am7990/Am2990Lance.cs`, 1 967 lines), and this
+repository has another one (`src/Chips/RetroCore.Chips.Amd/src/Am7990Lance.cs`, 1 850
+lines). The two are not the same code: the copied one has a switch for the 68000's byte
+order and reports received frames to the card, which the card uses; this repository's has
+neither under those names.
+
+**Choices.**
+
+1. **Keep the copied LANCE model for the Ethernet II card (as it is now; Claude's
+   recommendation for the move).** The card's 42 tests were written against it. Cost: two
+   models of one chip in the repository until somebody joins them.
+2. **Move the card to this repository's LANCE model and drop the copied one.** One model.
+   Cost: the card's use of the chip is rewritten, the missing parts are added to the shared
+   chip (with tests), and the card's tests have to be shown green again on the other model.
+
+**A finding on the way (no choice).** The card sets the timer chip's clock to 3.125 MHz with a
+call whose comment says this fixed timers that ran 18 % fast. In the old code the method that
+call reaches (`SetTimerClock`) had an empty body, so the call changed nothing: the timers
+count one step each time the card clocks the chip. The call is gone in the move (hand edit
+036), the comment is kept. Whether the timers run at the right rate is to be measured once
+the card's tests run.
