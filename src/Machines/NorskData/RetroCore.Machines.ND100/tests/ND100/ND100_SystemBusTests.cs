@@ -38,7 +38,7 @@ namespace RetroCore.Machines.ND100.Tests
             mem = new ND100Memory(16 * 1024 * 1024 * 2, cputype, MachineEnvironment.Test);
 
             // Pass mem directly as ISystemBus — the core of this refactoring
-            cpu = new CpuND100(mem, cputype);
+            cpu = new CpuND100(mem.Bus, cputype) { PhysicalMemory = mem };
             regs = (Registers)cpu.CpuRegisters;
         }
 
@@ -54,15 +54,17 @@ namespace RetroCore.Machines.ND100.Tests
         [Test]
         public void ND100Memory_Implements_ISystemBus()
         {
-            Assert.That(mem, Is.InstanceOf<ISystemBus>());
+            // (Here the memory class holds the bus; see the class comment of ND100Memory.)
+            Assert.That(mem.Bus, Is.InstanceOf<ISystemBus>());
         }
 
         [Test]
         public void ND100Memory_Is_Same_Object_As_SystemBus()
         {
             // Verify the CPU's systemBus reference IS the mem object (no wrapper)
-            ISystemBus bus = mem;
-            Assert.That(bus, Is.SameAs(mem));
+            // (Here: the CPU's bus is the very bus the memory class holds, with no wrapper between.)
+            ISystemBus bus = mem.Bus;
+            Assert.That(cpu.Bus, Is.SameAs(bus));
         }
 
         // ====================================================================
@@ -72,7 +74,7 @@ namespace RetroCore.Machines.ND100.Tests
         [Test]
         public void ReadWrite_Byte_Via_ISystemBus()
         {
-            ISystemBus bus = mem;
+            ISystemBus bus = mem.Bus;
 
             // Write a byte and read it back
             bus.WriteMemory(0x100, 0xAB);
@@ -84,7 +86,7 @@ namespace RetroCore.Machines.ND100.Tests
         [Test]
         public void ReadWrite_Word_Via_ISystemBus()
         {
-            ISystemBus bus = mem;
+            ISystemBus bus = mem.Bus;
 
             // Write a 16-bit word and read it back
             bus.WriteMemory16(0x200, 0xBEEF);
@@ -96,7 +98,7 @@ namespace RetroCore.Machines.ND100.Tests
         [Test]
         public void ReadWrite_DWord_Via_ISystemBus()
         {
-            ISystemBus bus = mem;
+            ISystemBus bus = mem.Bus;
 
             // Write a 32-bit value and read it back
             bus.WriteMemory32(0x300, 0xDEADBEEF);
@@ -108,7 +110,7 @@ namespace RetroCore.Machines.ND100.Tests
         [Test]
         public void Memory_Consistency_Between_Direct_And_Interface()
         {
-            ISystemBus bus = mem;
+            ISystemBus bus = mem.Bus;
 
             // Write via direct MachineMemory method
             mem.WriteMemory(0x400, 0x42);
@@ -136,7 +138,7 @@ namespace RetroCore.Machines.ND100.Tests
         {
             // ND100Memory constructor registers RTC + Console terminal
             // Verify they appear in GetIODevices16()
-            ISystemBus bus = mem;
+            ISystemBus bus = mem.Bus;
             var devices = bus.GetIODevices16();
 
             Assert.That(devices, Is.Not.Null);
@@ -154,7 +156,7 @@ namespace RetroCore.Machines.ND100.Tests
                 NDBusDeviceBase device = devices[i] as NDBusDeviceBase;
                 if (device == null) continue;
 
-                Assert.That(device.DMABus, Is.SameAs(mem),
+                Assert.That(device.DMABus, Is.SameAs(mem.Bus),
                     $"Device '{device.Name}' DMABus should reference the ND100Memory instance");
             }
         }
@@ -163,7 +165,7 @@ namespace RetroCore.Machines.ND100.Tests
         public void PostConstruction_RegisterIODevice_Works()
         {
             // Simulate adding a device after construction (needed for 'device add' command)
-            ISystemBus bus = mem;
+            ISystemBus bus = mem.Bus;
 
             int beforeCount = bus.GetIODevices16().Count;
 
@@ -175,7 +177,7 @@ namespace RetroCore.Machines.ND100.Tests
 
             Assert.That(afterCount, Is.EqualTo(beforeCount + 1),
                 "Device count should increase by 1 after RegisterIODevice");
-            Assert.That(floppy.DMABus, Is.SameAs(mem),
+            Assert.That(floppy.DMABus, Is.SameAs(mem.Bus),
                 "Newly registered device DMABus should reference ND100Memory");
         }
 
@@ -186,7 +188,7 @@ namespace RetroCore.Machines.ND100.Tests
         [Test]
         public void ReadIOWord_Returns_False_For_Unmapped_Port()
         {
-            ISystemBus bus = mem;
+            ISystemBus bus = mem.Bus;
 
             // Use an address that no device maps to
             bool found = bus.ReadIOWord(0xFFFF, out ushort value);
@@ -197,7 +199,7 @@ namespace RetroCore.Machines.ND100.Tests
         [Test]
         public void ReadIOWord_Returns_True_For_RTC_Port()
         {
-            ISystemBus bus = mem;
+            ISystemBus bus = mem.Bus;
 
             // RTC is always registered. Its NDBusAddressBase is octal 10 = decimal 8
             bool found = bus.ReadIOWord(8, out ushort value);
@@ -294,14 +296,14 @@ namespace RetroCore.Machines.ND100.Tests
         [Test]
         public void ISystemBus_IsMemoryMapped_Returns_True()
         {
-            ISystemBus bus = mem;
+            ISystemBus bus = mem.Bus;
             Assert.That(bus.IsMemoryMapped, Is.True);
         }
 
         [Test]
         public void ISystemBus_GetDeviceName_Returns_RAM()
         {
-            ISystemBus bus = mem;
+            ISystemBus bus = mem.Bus;
             string name = bus.GetDeviceName(0x100);
             Assert.That(name, Is.EqualTo("RAM"));
         }
@@ -309,7 +311,7 @@ namespace RetroCore.Machines.ND100.Tests
         [Test]
         public void ISystemBus_GetMemoryType_Returns_KMECCR()
         {
-            ISystemBus bus = mem;
+            ISystemBus bus = mem.Bus;
             // ND100Memory sets RAM MemoryType to 0x08 (KMECCR - Local RAM)
             ushort memType = bus.GetMemoryType(0x100);
             Assert.That(memType, Is.EqualTo(0x08));
@@ -322,7 +324,7 @@ namespace RetroCore.Machines.ND100.Tests
         [Test]
         public void ISystemBus_8bit_IO_Throws_NotSupported()
         {
-            ISystemBus bus = mem;
+            ISystemBus bus = mem.Bus;
 
             Assert.Throws<NotSupportedException>(() => bus.ReadIO(0x10));
             Assert.Throws<NotSupportedException>(() => bus.WriteIO(0x10, 0));

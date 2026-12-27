@@ -68,7 +68,7 @@ namespace RetroCore.Machines.ND100.Tests
             regs.currentRegisters.P = (ushort)TestAddress;
             regs.currentRegisters.A = (ushort)((index & 0x0F) << 8);
 
-            cpu.ExecuteOneClockCycle(false);
+            cpu.ExecuteOne();
 
             a = regs.currentRegisters.A;
             t = regs.currentRegisters.T;

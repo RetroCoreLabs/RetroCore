@@ -32,22 +32,18 @@
          (docs/ND-MOVE-QUESTIONS.md, question 19). -->
     <!-- Miss old helper classes, old members or packages. -->
     <Compile Remove="ND100\ND100_DeviceManagerTests.cs" />
-    <Compile Remove="ND100\ND100_MMS2Test.cs" />
-    <Compile Remove="ND100\ND100_SystemBusTests.cs" />
-    <Compile Remove="ND100\ND110_MMS2_TestLDA.cs" />
-    <Compile Remove="ND100\ND110_VersnIdentityTests.cs" />
-    <Compile Remove="ND100\Nd100ConsoleParityTests.cs" />
-    <Compile Remove="ND100\Nd100FlomonAutostartTests.cs" />
     <Compile Remove="ND100\Nd100SintranNd5000OctobusBootHarnessTests.cs" />
     <Compile Remove="ND100\Nd100SintranNd500BootHarnessTests.cs" />
     <Compile Remove="ND100\Nd100TcpConsoleBreakTests.cs" />
     <Compile Remove="ND100\Nd110InstructionVerifyHarnessTests.cs" />
+    <Compile Remove="ND100\Nd100ConsoleParityTests.cs" />
     <Compile Remove="ND100\OctobusMachineBringupTests.cs" />
     <Compile Remove="ND110\MicrocodeGenerator\OpcodeMicrocodeGenerator.cs" />
     <Compile Remove="ND110\ND110_CompareOpcodes.cs" />
     <Compile Remove="ND110\ND110_CompareProgOpcodes.cs" />
     <Compile Remove="ND110\ND110_FloatingPoint32.cs" />
     <Compile Remove="ND110\ND110_GroupVectorTests.cs" />
+    <Compile Remove="ND100\Nd100FlomonAutostartTests.cs" />
     <Compile Remove="Telnet\TelnetPerformanceTests.cs" />
   </ItemGroup>
 </Project>

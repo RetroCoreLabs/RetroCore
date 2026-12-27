@@ -204,7 +204,7 @@ namespace RetroCore.SystemBus
         // ── Internal tracking (called by fluent sub-builders) ─────────────
 
         /// <summary>Track a fast-memory range for deferred install at <see cref="Build"/>.</summary>
-        internal void TrackFastMemory(uint start, uint end, byte[] data, bool isReadOnly, string name)
+        internal void TrackFastMemory(uint start, uint end, byte[] data, bool isReadOnly, string name, ushort memoryType = 0)
         {
             _fastMemoryRanges.Add(new FastMemoryDef
             {
@@ -212,7 +212,8 @@ namespace RetroCore.SystemBus
                 EndAddress = end,
                 Data = data,
                 IsReadOnly = isReadOnly,
-                Name = name
+                Name = name,
+                MemoryType = memoryType
             });
         }
 
@@ -470,7 +471,7 @@ namespace RetroCore.SystemBus
             for (int i = 0; i < _fastMemoryRanges.Count; i++)
             {
                 FastMemoryDef range = _fastMemoryRanges[i];
-                systemBus.InstallFastMemory(range.StartAddress, range.EndAddress, range.Data, range.IsReadOnly, range.Name);
+                systemBus.InstallFastMemory(range.StartAddress, range.EndAddress, range.Data, range.IsReadOnly, range.Name, range.MemoryType);
             }
 
             for (int i = 0; i < _overlays.Count; i++)

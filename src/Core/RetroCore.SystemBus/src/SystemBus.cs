@@ -1077,6 +1077,17 @@ namespace RetroCore.SystemBus
         public string GetDeviceName(uint address)
         {
             address &= _addressMask;
+
+            // Fast RAM and ROM first, in the same order GetMemoryType and the read path look:
+            // they are not memory devices, so the loop below never saw them and every address
+            // in them was reported as "Unmapped".
+            for (int i = 0; i < _fastRangeCount; i++)
+            {
+                ref readonly FastMemoryRange range = ref _fastRanges[i];
+                if (address >= range.StartAddress && address <= range.EndAddress)
+                    return _fastRangeNames[i];
+            }
+
             IReadOnlyList<IMemoryDevice> devices = _memoryMapper.GetDevices();
             for (int i = 0; i < devices.Count; i++)
             {

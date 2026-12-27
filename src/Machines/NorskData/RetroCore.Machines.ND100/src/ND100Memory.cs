@@ -168,7 +168,11 @@ namespace RetroCore.Machines.ND100
             // is plugged in (RegisterIODevice).
             Bus = new MachineBuilder()
                 .Memory()
-                    .Ram(0, memsize - 1, _ram.RawData, "RAM")   // main memory, byte addresses
+                    .Ram(0, memsize - 1, _ram.RawData, "RAM", _ram.MemoryType)   // main memory, byte addresses
+                .IO()
+                    // The ND-100 has 16-bit word I/O only (IOX), and that goes through the bus's
+                    // 16-bit port table. Byte-wide I/O is refused, as the old memory class did.
+                    .Handler(0x0000, 0xFFFF, RefuseByteIORead, RefuseByteIOWrite, "No byte I/O on the ND-100")
                 .Build();
 
             // No memory at an address: the old memory class threw, and the CPU turns that into
@@ -204,6 +208,23 @@ namespace RetroCore.Machines.ND100
 
             // Machine starts bare — all devices added via .ini scripts or console commands
         }
+
+        /// <summary>
+        /// A byte-wide I/O read on the ND-100's bus: there is no such thing, so it is an error in
+        /// the calling code and is refused (the old memory class threw the same for ReadIO and ReadIO16).
+        /// </summary>
+        /// <param name="port">The port that was asked for.</param>
+        /// <returns>Never returns.</returns>
+        private static byte RefuseByteIORead(uint port) =>
+            throw new NotSupportedException("ND-100 uses 16-bit word IO (IOX), not 8-bit IO");
+
+        /// <summary>
+        /// A byte-wide I/O write on the ND-100's bus: refused, see <see cref="RefuseByteIORead"/>.
+        /// </summary>
+        /// <param name="port">The port that was asked for.</param>
+        /// <param name="value">The byte that was to be written.</param>
+        private static void RefuseByteIOWrite(uint port, byte value) =>
+            throw new NotSupportedException("ND-100 uses 16-bit word IO (IOX), not 8-bit IO");
 
         /// <summary>
         /// Register IO device with IOPortMapper16 for SystemBus IO operations.

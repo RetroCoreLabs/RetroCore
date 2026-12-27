@@ -6,10 +6,10 @@
 //
 
 using System.IO;
-using Emulated.Debugger;
+
 using RetroCore.CPU.Base; using RetroCore.CPU.Base.Registers; using RetroCore.Abstractions; using RetroCore.Abstractions.Bus; using RetroCore.Debugger.Abstractions; using RetroCore.Debugger.Symbols; using RetroCore.CPU.ND100.OldFramework.CPU;
 using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.CPU.ND100.OldFramework.Machine;
-using Emulated.HW.Common.Storage;
+
 using RetroCore.CPU.ND100;
 using RetroCore.Buses.NDBus;
 using RetroCore.Machines.ND100;
@@ -38,7 +38,7 @@ namespace RetroCore.Machines.ND100.Tests
         {
             CpuND100.CpuType cputype = CpuND100.CpuType.ND100;
             mem = new ND100Memory(16 * 1024 * 1024 * 2, cputype, MachineEnvironment.Test);
-            cpu = new CpuND100(mem, cputype);
+            cpu = new CpuND100(mem.Bus, cputype) { PhysicalMemory = mem };
 
             // Create standalone StorageManager for storage tests
             IStorageBackend backend = new FileSystemStorageBackend();

@@ -100,7 +100,7 @@ namespace RetroCore.Machines.ND100.Tests
             if (enableMM)
                 regs.PONI = true; // Enable Memory management 
 
-            cpu.ExecuteOneClockCycle(false);  // should trigger Page Fault
+            cpu.ExecuteOne();  // should trigger Page Fault
 
             // Now we test that PID bit 14 is set and that P register == addrress (the P should not be address +1)
             if (enableMM)

@@ -29,5 +29,7 @@ namespace RetroCore.SystemBus
 
         /// <summary>Friendly identifier logged at install time and retained for device-name lookups.</summary>
         public string Name;
+        /// <summary>The machine's own memory type code for the region (0 when the machine gives none); the bus answers it from <c>GetMemoryType</c>.</summary>
+        public ushort MemoryType;
     }
 }

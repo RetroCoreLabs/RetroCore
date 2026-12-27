@@ -49,6 +49,26 @@ namespace RetroCore.SystemBus
             return this;
         }
 
+        /// <summary>
+        /// Declare a RAM region backed by an externally-owned byte array, with the machine's own
+        /// memory type code for it.
+        /// </summary>
+        /// <param name="startAddress">First address of the region (inclusive).</param>
+        /// <param name="endAddress">Last address of the region (inclusive).</param>
+        /// <param name="existingData">The byte array that holds the memory.</param>
+        /// <param name="name">Name of the region, as the bus reports it for an address in it.</param>
+        /// <param name="memoryType">
+        /// What <see cref="SystemBus.GetMemoryType"/> answers for an address in the region. The
+        /// meaning belongs to the machine (the ND-100 tells local memory, 0x08, from memory it
+        /// shares with an ND-500 by it); the bus only keeps the number.
+        /// </param>
+        /// <returns>This builder, for the next region.</returns>
+        public MemoryBuilder Ram(uint startAddress, uint endAddress, byte[] existingData, string name, ushort memoryType)
+        {
+            _machineBuilder.TrackFastMemory(startAddress, endAddress, existingData, isReadOnly: false, name, memoryType);
+            return this;
+        }
+
         /// <summary>Start declaring a ROM region at <paramref name="startAddress"/>..<paramref name="endAddress"/>. Returns a <see cref="ROMBuilder"/> so the caller can chain <c>.LoadArray(data)</c> / <c>.LoadFile(name)</c> / <c>.WithBankController(...)</c>.</summary>
         public ROMBuilder ROM(uint startAddress, uint endAddress, string name) => new ROMBuilder(_machineBuilder, startAddress, endAddress, name);
 
