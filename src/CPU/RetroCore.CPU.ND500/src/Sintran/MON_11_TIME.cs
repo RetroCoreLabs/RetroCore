@@ -51,7 +51,7 @@ namespace RetroCore.CPU.ND500.Sintran
 
             // Use CPU instruction counter to calculate basic time units
             // 50 basic time units per second, ~2MHz = 40000 instructions per time unit
-            uint currentTime = (uint)(_regs.TotalInstructionsExecuted / 40000);
+            uint currentTime = (uint)(_cpu.TotalInstructionsExecuted / 40000);
 
             // Return result in W1 register (required for ASSEMBLY-500 callers)
             SetI1(currentTime);

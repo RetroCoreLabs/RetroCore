@@ -525,8 +525,7 @@ namespace RetroCore.CPU.ND500.Sintran
             var termState = _terminalStateManager.Get(deviceNo);
 
             // Re-set blocking state for debugger visibility
-            _regs.BlockingState = BlockingState.WaitingForInput;
-            _regs.BlockingDescription = "MON 503 DVINST - resuming terminal input";
+            _cpu.EnterBlockingState(BlockingState.WaitingForInput, "MON 503 DVINST - resuming terminal input");
 
             try
             {
@@ -598,8 +597,7 @@ namespace RetroCore.CPU.ND500.Sintran
             finally
             {
                 // Clear blocking state when done
-                _regs.BlockingState = BlockingState.None;
-                _regs.BlockingDescription = "";
+                _cpu.ClearBlockingState();
             }
 
             // Write buffer to emulator memory

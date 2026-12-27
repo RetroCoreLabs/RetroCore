@@ -185,8 +185,7 @@ namespace RetroCore.CPU.ND500.Sintran
                 }
 
                 // Set blocking state for debugger visibility
-                _regs.BlockingState = BlockingState.WaitingForInput;
-                _regs.BlockingDescription = "MON 503 DVINST - waiting for terminal input";
+                _cpu.EnterBlockingState(BlockingState.WaitingForInput, "MON 503 DVINST - waiting for terminal input");
 
                 try
                 {
@@ -283,8 +282,7 @@ namespace RetroCore.CPU.ND500.Sintran
                 finally
                 {
                     // Clear blocking state when done (even on exception)
-                    _regs.BlockingState = BlockingState.None;
-                    _regs.BlockingDescription = "";
+                    _cpu.ClearBlockingState();
                 }
 
                 Logger.Log($"MON 503B [DVINST]: Read {bytesRead} bytes from console (device {deviceNo})", Logger.LogLevel.Debug);

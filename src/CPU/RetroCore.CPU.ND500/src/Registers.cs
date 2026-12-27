@@ -540,7 +540,7 @@ namespace RetroCore.CPU.ND500
     [RegisterGroup("Control", "== Control Registers ==", 8)]
     public partial class Registers : RegistersBase
     {
-        public FetchedInstruction fetchedInstruction { get { return base.fetchedInstructionRef as FetchedInstruction; } }
+        public FetchedInstruction fetchedInstruction { get { return fetchedInstructionRef as FetchedInstruction; } }
 
         #region Core Registers (PC and Status)
 
