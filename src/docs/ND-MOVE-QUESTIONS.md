@@ -62,9 +62,8 @@ The six tests that fail in the old repository, by name:
 ## 3. What was not started
 
 - **Hand edits. Not one copied file has been edited by hand.** Claude read every join of the
-  ND-100 CPU class against the base class here (plan 7.7). Each one either waits for question 1
-  or 17, or holds a small judgement of its own (question 18), and none can be tested before the
-  whole package compiles. So Claude stopped at the table instead of editing on its own choices.
+  ND-100 CPU class against the base class here (plan 7.7) and stopped at the table until Ronny
+  had answered (he has; see section 4). The hand edits start now.
 - So also: the ND-100 instruction tests, the card tests and the boot tests. None has run here.
 - The two test projects for the copied tests (the test files are copied; no project file yet).
 - The second half of step 6a (checking that each nearest command here does what the old one
@@ -74,76 +73,11 @@ The six tests that fail in the old repository, by name:
 
 ## 4. Questions
 
-### Question 1 - the old framework services that have no twin here (the big one)
-
-**What it is about.** The plan says: where the old and the new base class differ, edit by hand at
-the join. That works where the new base class has the same thing in another shape. The compiler's
-list shows that in several places this repository has NOTHING that does the same job. Then there
-is no join to edit; something has to be written, or brought along.
-
-The services with no twin, and who needs them:
-
-| Service of the old framework | Size in the old repository | Needed by |
-|---|---|---|
-| Breakpoints of other kinds than "stop at this program address": stop on a memory read or write, on an address before paging, on an interrupt level change, on an I/O port | old: `Emulated.HW/Common/CPU/BreakpointManager.cs` and three more files, 2 174 lines | the ND-100 CPU asks in 12 places (`CpuND100.MMS.cs`, `CpuND100.Interrupt.cs`), the I/O port object, the old memory-map class. The CPU base class here only asks the debugger "stop at this program address?" |
-| The memory-map base class (a machine's memory as one class that owns RAM, ROM and device registers) | old: `Emulated.HW/Common/Memory/MachineMemory.cs`, 608 lines | the ND-100 memory class (`ND100Memory.cs`), the small computer inside the Ethernet card, the plain memory the ND-500 tests use. Here a machine's memory is put together by a builder; there is no class to inherit |
-| The base class for a chip with registers and direct memory access | old: `Emulated.HW/Memory/IOMemoryBase.cs`, 763 lines | the LANCE Ethernet chip, the Ethernet card |
-| The old run loop of a CPU (one clock step, clock-out signal, idle fast-forward), its I/O port object, its trace, its symbol list | inside old: `Emulated.HW/Common/CPU/CpuBase.cs`, 3 273 lines | both CPU classes |
-| The old machine base class: terminals over TCP, the storage manager, adding cards, the console, the debugger hooks | old: `Emulated.HW/Common/Machine/MachineBase.cs`, 2 725 lines, and four more files | the ND-100 machine (112 errors in `ND100Machine.cs`), the ND-500 machine, the Ethernet card's own machine |
-| Extra members of the old RAM class added for Norsk Data: a lock for the test-and-set instructions, an exchange call, a write watch | old: `Emulated.HW/Memory/RAM.cs` | the ND-100 byte instructions, the memory shared by ND-100 and ND-500 |
-
-**Measured during the night, two things.**
-
-- Claude tried bringing the old memory-map class and the old chip base class along with the
-  copy tool (4 files). The error count went UP, by 69: each old class pulls in the next (the old
-  memory-map class needs the old breakpoint manager and the old CPU base class). The trial was
-  undone.
-- Claude then let the compiler follow, in the old repository, everything the ND code uses to the
-  files that declare it, and on from those files, until nothing new turned up. Taken as whole
-  files, the ND code leans on **1 182 other files with 400 855 lines** - the other machines and
-  CPUs included (Commodore, Sun, Intel, Zilog ...). The old framework cannot be brought along as
-  "a few base classes"; as whole files it is most of the old repository.
-
-**The choices.**
-
-1. **Write the missing services new, in new files, on top of this repository's base classes**
-   (Recommended). The copied ND files are then edited by hand only where they call them. Cost:
-   this is the largest piece of the whole move - 56 files to edit and about five new service
-   files to write (Claude's estimate: several days), and no test runs until it all compiles.
-   What it gives: the ND machines sit on the same base classes as every other machine here, so
-   `retrocore-cli`, the debugger and the set-up scripts work for them (plan decision 7).
-2. **Bring the old framework along, cut down by hand to what the ND code really uses.** Cost:
-   cutting 400 000 lines down is hand work in files that are not Norsk Data code, with nothing to
-   check it against; and the ND machines then run on a second framework here. Claude does not
-   recommend it.
-3. **Drop the services with no twin for the first round** (typed breakpoints, the debugger
-   views) and write them later. Cost: code that calls them must be taken out or left not
-   compiling - that breaks the rule "never delete more than a few lines", so Claude will not do
-   this without Ronny saying so, with the lines shown.
-
-Claude recommends choice 1: it is what the plan already decided (section 7.1), and the
-measurement shows there is no cheap way around it.
-
-**One consequence Ronny should know.** The plan's guard says "the tests of that part are at the
-old numbers before the next file is opened". With all code in one package that cannot be kept:
-nothing can be tested until all 56 files compile. What can be kept for every hand-edited file:
-the checker (no comment lost, every removed line reported) and the compiler's error count going
-down. The tests come after the last file, and every difference is then fixed at its cause.
-
-### Question 2 - the ND-500 CPU must be fitted far enough to compile, also for the ND-100 job
-
-**What it is about.** The night's order said: fit the ND-100 only, copy the ND-500 but do not
-fit it. Measured in the copied code with the compiler: the ND-100 CPU folder needs, directly or
-through other files, **every one of the other 721 files of the package** - the cards, the
-machine and the whole ND-500 CPU. So no ND-100 test can run until the ND-500 files compile too:
-157 errors in 19 ND-500 CPU files and 41 in the ND-500 machine.
-
-**The choices.**
-1. **Fit the ND-500 files' compile errors together with the ND-100 ones** (Recommended) - they
-   are the same edits against the same base classes. The ND-500 TESTS still come later.
-2. Cut the ND-500 code out into its own package now. Cost: the ties between the parts must be
-   broken first, which means changing code the plan wanted left alone until step 7; and the
-   measurement says the ties go everywhere.
+Answered by Ronny on 2026-12-27 and moved into the plan (section 9, decisions 8 to 11): the old
+helper parts with no twin are written new; the memory, level and I/O break points go this
+repository's way; the ND-500 files are fitted far enough to compile together with the ND-100
+ones; and the four small choices in the ND-100 CPU class are as Claude proposed. The numbers of
+the questions below are kept as they were.
 
 ### Question 3 - two build settings are switched off for the ND package
 
@@ -325,67 +259,3 @@ folder), and the old repository's file `Nuget/MOVED-TO-RETROCORE.json`.
 
 **The choices.** 1. **Claude updates the skill text; the old repository stays untouched**
 (Recommended). 2. Leave both.
-
-### Question 17 - where the memory, level and I/O break points go
-
-**What it is about.** The old ND-100 CPU can stop the machine on more than "the program reached
-this address": on a read or write of a memory address (before or after paging), on a change of
-interrupt level, and on an I/O address. In the copied code that is nine `IsBreakpoint(address,
-kind)` calls, eight lines that set a "hit" flag, and two calls in the I/O port class.
-
-**Where.** `src/CPU/RetroCore.CPU.ND100/src/CpuND100.MMS.cs` lines 789-908, 1043, 1094, 1193;
-`src/CPU/RetroCore.CPU.ND100/src/CpuND100.Interrupt.cs` lines 179-184;
-`src/CPU/RetroCore.CPU.ND100/src/OldFramework/CPU/IOPorts.cs` lines 55 and 82.
-
-**What is here.** The CPU base class knows only "stop at this program address". Memory watch
-points live in the debugger: it is told about every memory access by the bus, and has a second
-entry for accesses before paging that no CPU here feeds yet. The text of that interface
-(`src/Debugger/RetroCore.Debugger.Abstractions/src/IWatchpointManager.cs`) names the ND-100 as a
-coming user, with a watch point manager of its own that can also filter on interrupt level. That
-manager does not exist yet.
-
-**Worth knowing.** `src/BUGS.md` already has three rows, written by another session, that say the
-old debugger's memory watch points, register break points and break point conditions do not work
-in the old program either. Claude has not checked those rows.
-
-**The choices.**
-1. **Do it this repository's way** (Recommended): the ND-100 paging code tells the debugger about
-   each access before paging, the bus already tells it about each access after paging, and an
-   ND-100 watch point manager is written new (in new files) that also knows interrupt levels and
-   I/O addresses. Cost: the nine checks in the copied paging and interrupt code are replaced by a
-   call that reports the access - about four lines out and one in at each place, shown to Ronny
-   before it is done; and the new manager is real work (Claude's estimate: a day with its tests).
-2. Bring the old break point manager along with the copy tool (old: `Emulated.HW/Common/CPU`,
-   about 2 200 lines in the break point files). Cost: it leans on the old CPU base class, so it
-   needs hand fitting too, and the debugger here would not know about its break points.
-3. Switch the checks off for now and do choice 1 later. Seven of the nine checks (all those in the
-   paging file) are already under a switch written on line 12 of that file
-   (`#define ENABLE_BREAKPOINTS`); taking that one line out switches them off. Cost: until choice 1
-   is done the ND-100 has only "stop at this program address"; and the level check and the two
-   I/O checks are not under the switch, so they still need an edit. Claude does not recommend it:
-   it is a "for now".
-
-### Question 18 - small judgements in the ND-100 CPU class
-
-The plan's table 7.7 lists what Claude would do at each join. Four of them hold a choice that is
-Ronny's. All in `src/CPU/RetroCore.CPU.ND100/src/CpuND100.cs`.
-
-1. **Address width (line 603).** The old code says "address bits = 25", which set the CPU's own
-   address mask and the bus's mask together. Here they are two values, and the CPU's own mask also
-   decides how many digits an address has in a trace line. The ND-100's program counter is 16 bits;
-   its bus addresses are 25 bits. Claude would set the bus mask to 25 bits and the CPU's own mask
-   to 16 bits. The other way (both 25) keeps the old numbers but prints seven-digit addresses.
-2. **Two values nobody here reads (lines 591 and 605).** "Data width = 16 bits" and "GDB
-   architecture = nd100" were read by the old debugger and the old GDB server, which are not
-   copied. Keep them as two values on the ND-100 CPU class (nothing lost, nothing reads them), or
-   take the two lines out (two lines of code gone, comments kept).
-3. **The stop mode (58 places, 2 of them in the ND-100 CPU).** Old code sets and clears single
-   bits of the stop mode on the registers object, silently. Here the stop mode is on the CPU and
-   is changed through a method that takes a reason text and tells the host program. Claude would
-   call that method with the old value plus or minus the bit and an empty reason. The other way:
-   give each place a reason text - better for the user, but 58 new texts that are not in the old
-   code.
-4. **The trace line (lines 2102-2156).** The old base class built the trace line; here a tracer
-   object builds it from the registers marked for tracing. Claude has not checked that the line
-   comes out the same. If the old layout matters (scripts or eyes used to it), say so, and the
-   old line builder is kept as ND-100 code instead.

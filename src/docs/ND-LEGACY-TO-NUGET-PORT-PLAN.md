@@ -3,9 +3,8 @@ STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** Ronny answers questions 1 and 17 of `ND-MOVE-QUESTIONS.md` (the old framework services
-with no twin here; where the memory and level break points go). Then the hand edits of the ND-100
-CPU files, by the table in section 7.7.
+**Next:** the hand edits of the ND-100 CPU files, by the table in section 7.7 and decisions 8
+to 11 of section 9; the compiler's error count after each.
 
 Rewritten 2026-12-27. It replaces the plan of 2026-09-09, which was written before this repository
 existed in its present form. Every number here was measured on 2026-12-27 on the old repository
@@ -258,7 +257,7 @@ window and trace (3) and the octobus station (1). The joins are in the CPU class
 classes, the memory class and the Ethernet card.
 
 All ND code is one package, so the ND-500 files must compile before any ND-100 test can run
-(question 2).
+(decision 10 of section 9).
 
 ### 7.2 Packages: one package first, split later
 
@@ -301,8 +300,8 @@ framework behind each error:
 | Old disassembler base and call stack tracker | 59 | 11 | a disassembler base with three steps to fill in; a call stack tracker to inherit from; a symbol list on the CPU with a symbol kind (`SymbolType`, 27 places) | a disassembler base with three other methods; a finished call stack tracker that cannot be inherited; a symbol provider without that kind |
 | Old machine base class | 144 | 10 | `cpu`, `systemBus`, the TCP line manager, the storage manager, `AddController` / `HasController`, the console, machine description attributes, the machine environment | a machine base built around a builder; storage and terminals are done differently |
 | Old debugger link | 59 | 6 | its variable, scope, memory-reference and response types; the flag `hitBreakpoint` | another debugger link with other types (question 10) |
-| Old memory-map base class | 50 | 12 | a class to inherit that owns RAM, ROM and device registers; "memory not there" answers; the test-and-set lock and the exchange call of the old RAM class | no such class; the RAM class here lacks those members (question 1) |
-| Old chip base class with direct memory access | 27 | 6 | a base class for the LANCE chip and the Ethernet card's register block; a bus adapter | another chip base class (question 1) |
+| Old memory-map base class | 50 | 12 | a class to inherit that owns RAM, ROM and device registers; "memory not there" answers; the test-and-set lock and the exchange call of the old RAM class | no such class; the RAM class here lacks those members (decision 8) |
+| Old chip base class with direct memory access | 27 | 6 | a base class for the LANCE chip and the Ethernet card's register block; a bus adapter | another chip base class (decision 8) |
 | Old 68000 CPU class | 21 | 2 | its class name and its interrupt-acknowledge call | another 68000 emulator; same things, other shape (question 11) |
 | SCSI base class | 9 | 2 | three members the SCSI base class here does not have (`scsi_end_data_phase`, a trace switch, removing a device from the bus) | to be read against the SCSI package |
 | Other | 60 | 17 | single members, each to be read | - |
@@ -328,14 +327,14 @@ the old `CpuBase.cs` and `RegistersBase.cs`), and what this repository has (read
 | base constructor `(registers, bus)` | kept both; built the register layout; read endian, address bits and number base from the CPU's description attribute; set up the break point manager and the call stack | base constructor `(bus)`; reads the description attribute and sets the bus endian; the registers are set by the CPU class | call the one-argument base, set the registers on the next line | - |
 | `DataMemoryWidth`, `MemoryAddressBits`, `gdbArchitecture` set in the constructor | `MemoryAddressBits = 25` also set the bus's address mask (the comment in `CpuND100.cs` says why 25 and not 24); the other two were not followed to their readers | `AddressMask` on the CPU; `SetAddressBusMask` on the bus; no member with the other two names | address bits: set the mask on the CPU and on the bus. The other two: find who reads them first | - |
 | the context object given to the instruction, disassembler and SINTRAN classes (`ctx`, `CpuContext`) | one object holding the CPU, its registers and the bus | not here; the CPU classes here hand those three over as they are | the three constructors take the CPU, the registers and the bus | - |
-| `IOPort` (16 places; the IOX instruction and the operator's panel code) | an object on the CPU that raises a read, write and identify event per I/O address; it also asks the break point manager about I/O break points | not here. The class itself was copied (`OldFramework/CPU/IOPorts.cs`) | declare it on the ND-100 CPU class | question 17 for its two break point lines |
-| `ExecuteOneClockCycleImpl`, `base.ExecuteClockOut()`, `OnClockOut`, `OnIdleFastForward` | the old base called the CPU once per clock tick, checked execution break points, held the speed down, and raised a clock event that the cards and the machine hooked | here the machine owns the run loop (`MachineBase.Run`), calls the CPU, and clocks the devices itself; the base class has an execution break point check (`CheckBreakpointAndHaltIfHit`) and a speed hold (`DelayClockSpeedTicks`) | the clock method stays on the ND-100 CPU as an ordinary method; the clock event and the idle hook are declared on the ND-100 CPU class; the ND-100 machine's run loop calls them | question 1 (machine base) |
+| `IOPort` (16 places; the IOX instruction and the operator's panel code) | an object on the CPU that raises a read, write and identify event per I/O address; it also asks the break point manager about I/O break points | not here. The class itself was copied (`OldFramework/CPU/IOPorts.cs`) | declare it on the ND-100 CPU class | decision 9 for its two break point lines |
+| `ExecuteOneClockCycleImpl`, `base.ExecuteClockOut()`, `OnClockOut`, `OnIdleFastForward` | the old base called the CPU once per clock tick, checked execution break points, held the speed down, and raised a clock event that the cards and the machine hooked | here the machine owns the run loop (`MachineBase.Run`), calls the CPU, and clocks the devices itself; the base class has an execution break point check (`CheckBreakpointAndHaltIfHit`) and a speed hold (`DelayClockSpeedTicks`) | the clock method stays on the ND-100 CPU as an ordinary method; the clock event and the idle hook are declared on the ND-100 CPU class; the ND-100 machine's run loop calls them | decision 8 |
 | `regs.stopMode` (ND-100: 2 places; ND-500 side: 54) | a plain value on the registers object, set and cleared bit by bit from anywhere | `StopMode` on the CPU, set only through `EnterStopMode(mode, reason)` and `ClearStopMode()`, which also tell the host program | each place calls the CPU's method with the old value plus or minus the bit | - |
 | `regs.Cycles`, `regs.fetchedInstructionRef`, `regs.TotalInstructionsExecuted` | values on the old registers base | the count is on the CPU base (`TotalInstructionsExecuted`, raised by `AccountInstruction`); the registers base here has neither of the other two | declare the two on the ND-100 registers class; count through `AccountInstruction` | - |
 | `TraceExecution(stage)` | built one trace line (address, bytes, text, registers) and sent it to the ring, the file and the log | `TraceInstruction(event, stage)` with a tracer object that builds the line from the registers marked for tracing | call the new one; mark the ND-100 registers for tracing. Whether the line then looks like the old one is not checked | - |
-| `IsBreakpoint(address, kind)` with the kinds virtual read, virtual write, memory read, memory write, level change (9 places) and `Debugger.hitBreakpoint` (8) | asked the old break point manager; set a flag the old run loop read | execution break points on the CPU; memory watch points in the debugger, fed by a bus event and by an event before address translation that no CPU here raises yet. The interface text names the ND-100 as a coming user | question 17 | question 17 |
-| `GetSymbols(address)` and the symbol kind (`SymbolType`, 27 places) | a symbol table on the CPU with a kind per symbol | `SymbolProvider` on the CPU; `AddSymbol(address, name)` without a kind | to be read against `RetroCore.Debugger.Symbols` | question 1 |
-| a call stack tracker to inherit from, with a calling-convention value | a class with steps to fill in per CPU | a closed class `CallStackTracker` and the interface `ICallStackTracker` | to be read: whether the ND-100 tracker can implement the interface with its own steps | question 1 |
+| `IsBreakpoint(address, kind)` with the kinds virtual read, virtual write, memory read, memory write, level change (9 places) and `Debugger.hitBreakpoint` (8) | asked the old break point manager; set a flag the old run loop read | execution break points on the CPU; memory watch points in the debugger, fed by a bus event and by an event before address translation that no CPU here raises yet. The interface text names the ND-100 as a coming user | decision 9 | - |
+| `GetSymbols(address)` and the symbol kind (`SymbolType`, 27 places) | a symbol table on the CPU with a kind per symbol | `SymbolProvider` on the CPU; `AddSymbol(address, name)` without a kind | to be read against `RetroCore.Debugger.Symbols` | decision 8 |
+| a call stack tracker to inherit from, with a calling-convention value | a class with steps to fill in per CPU | a closed class `CallStackTracker` and the interface `ICallStackTracker` | to be read: whether the ND-100 tracker can implement the interface with its own steps | decision 8 |
 | a disassembler base with three steps to fill in, `Disassemble(address)` giving a `DisassembleInfo`, `DumpOpCodes` on the CPU | the base built the listing lines from the three steps | a base with `Disassemble`, `DisassembleSingleInstruction`, `GetMnemonicOnly`; the CPU hands it out as `DebuggerDisassembler` | the ND-100 disassembler keeps its three methods as ordinary methods and gains `GetMnemonicOnly`; the CPU hands it out | - |
 | `SetIrqFlag` as an override | abstract on the old base; the ND-100 one, on RESET, also resets the registers and goes to the operator's panel state | `RaiseInterrupt(kind)`, which can be overridden, sets the flag on the registers | the ND-100 method becomes the override of `RaiseInterrupt`; its callers named by the compiler | - |
 
@@ -345,7 +344,7 @@ example, read in the code: the old "address bits = 25" set two things at once, t
 and the bus mask. Here the CPU's mask also decides how many digits an address gets in a trace
 line, and the ND-100's program counter is 16 bits wide while its bus addresses are 25. So the two
 masks must be set apart, and which value the CPU's own mask gets is a choice. Claude made none of
-these edits in the night run; they are question 18.
+these edits in the night run; Ronny has since decided them (section 9, decision 11).
 
 ### 7.5 Names: microcode CPU against macrocode CPU (decided by Ronny, 2026-12-27)
 
@@ -375,7 +374,7 @@ There are three ND-500-family CPU emulators. They must never be mixed up.
 
 | # | Step | Must be true |
 |---|---|---|
-| 3 | Name rules by the compiler tool (`rename-member`); then the hand edits of 7.1, file by file, in the order of 7.3. The services with no twin wait for Ronny's answer to question 1. | builds with no warning switched off (question 3); checker clean; the report of removed lines read |
+| 3 | Name rules by the compiler tool (`rename-member`); then the hand edits of 7.1, file by file, in the order of 7.3. The services with no twin are written new (decision 8). | builds with no warning switched off (question 3); checker clean; the report of removed lines read |
 | 4 | Tests, in the order of 7.3, each set to the old numbers. Every difference fixed at its cause or written into BUGS.md by name. | same pass counts as step 0 |
 | 5 | The microcode CPU test projects into the build. | BUGS.md row removed; both CPUs run tests here |
 | 5a | Microcode and swapper files into `retrocore-media` with a README; the installer program extended to put them in the ND-5000 and ND-500 machine folders. | the installer puts each file where the tests and machines read it; checked on a clean folder |
@@ -461,6 +460,23 @@ before the rest, if they build without the 27 files that do. Not tried.
    `retrocore-cli.exe` and an `.ini` file that is loaded automatically, and every one is run to
    validate the whole move.
 
+8. **Old helper parts with no twin here are written new**, in new files, on this repository's
+   base classes: the machine base join, the memory map, the chip base with direct memory access,
+   the clock loop, the symbol table with kinds. Measured before the choice: brought along as whole
+   files they pull in 1 182 other old files (400 855 lines).
+9. **Memory, level and I/O break points go this repository's way.** The ND-100 paging code
+   reports each access to the debugger; an ND-100 watch point part is written new, which also
+   knows interrupt levels and I/O addresses. At each of the 13 places the old check goes out and
+   the report comes in; the lines are shown to Ronny before the edit (guard point 3).
+10. **The ND-500 files are fitted far enough to compile together with the ND-100 ones.** Measured:
+   the ND-100 CPU needs every other file of the package. The ND-500 tests still come in the
+   order of 7.3.
+11. **Four small choices in the ND-100 CPU class:** the bus mask is 25 bits and the CPU's own
+   address mask 16 bits; the two values only the old debugger read (data width, GDB architecture)
+   stay as values on the ND-100 CPU; the places that set or clear a bit of the stop state call
+   `EnterStopMode` with the old value plus or minus the bit and an empty reason; trace lines are
+   built by the tracer here and may look different from the old ones.
+
 ---
 
 ## 10. Not known yet
@@ -468,7 +484,7 @@ before the rest, if they build without the 27 files that do. Not tried.
 - The old numbers of the ND-110 instruction check (question 8).
 - What the compiler shows once the 643 errors are gone. A file that compiles is not yet a file
   that behaves the same; the tests say that, and they cannot run before the whole package
-  compiles (question 1, last paragraph).
+  compiles (7.1, last paragraph).
 - Whether the microcode tests that import nothing old build without the 27 files that do.
 - How the 259 test data files (about 150 MB) are laid out in the outside test-data folder
   (question 7).

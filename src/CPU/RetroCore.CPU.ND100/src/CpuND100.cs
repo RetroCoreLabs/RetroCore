@@ -580,15 +580,17 @@ namespace RetroCore.CPU.ND100
         #endregion CPU identity (VERSN, opcode 140133)
 
 
-        public CpuND100(ISystemBus systemBus, CpuType cputype = CpuType.ND100CX, MMSType mms = MMSType.MMS2, FPPType fpp = FPPType.FPP48) : base(new Registers(cputype, mms, fpp), systemBus)
+        public CpuND100(ISystemBus systemBus, CpuType cputype = CpuType.ND100CX, MMSType mms = MMSType.MMS2, FPPType fpp = FPPType.FPP48) : base(systemBus)
         {
+            // The base class here takes only the bus; the old one also took the registers.
+            CpuRegisters = new Registers(cputype, mms, fpp);
 
 
             systemBus.SetEndian(Endian.BigEndian); // The ND100 uses Big Endian for WORD Read/Write
             Numeric.currentNumericPresentation = Numeric.NumericPresentation.Octal; // Set default numeric to Octal
 
             // Make sure the rest of the platform logic knows that this CPU uses 16 bits memory addressing for DATA
-            base.DataMemoryWidth = DataMemoryWidth.Bit16;
+            this.DataMemoryWidth = DataMemoryWidth.Bit16;
             // 25, NOT 24. The ND-100 physical address is 24-bit WORD-addressed, but RetroCore's SystemBus
             // is BYTE-addressed and the CPU shifts word<<1 for every access, so the BYTE address space is
             // 25 bits (max byte address = 0xFFFFFF<<1 = 0x1FFFFFE). MemoryAddressBits drives the bus
@@ -600,9 +602,12 @@ namespace RetroCore.CPU.ND100
             // generation" reported "different addresses generated" for 43777777B..43756000B. 25 bits masks
             // with 0x1FFFFFF, leaving the full 25-bit byte address intact so out-of-range highs reach
             // FindMemoryBank -> null -> MOR (with PES/PEA capturing the real 24-bit address).
-            base.MemoryAddressBits = 25;
+            // In this repository the bus mask and the CPU's own mask are two values. The bus gets the 25
+            // bits described above. The CPU's own mask is the width of the program counter, 16 bits.
+            Bus.SetAddressBusMask(25);
+            AddressMask = 0xFFFF;
 
-            base.gdbArchitecture = "nd100";
+            this.gdbArchitecture = "nd100";
 
             regs = (Registers)base.CpuRegisters;
             cpuType = regs.cpuType;
