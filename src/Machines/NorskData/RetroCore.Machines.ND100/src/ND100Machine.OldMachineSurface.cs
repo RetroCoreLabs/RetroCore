@@ -1,0 +1,40 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using RetroCore.Abstractions.Bus;
+using RetroCore.CPU.Base;
+using RetroCore.CPU.ND100.OldFramework.Machine;
+
+namespace RetroCore.Machines.ND100
+{
+    // Members the old machine base class had, which the copied ND code and the copied ND tests
+    // still call by these names. Tests may not be edited, so the names stay. Each member is here
+    // only because something calls it; the count beside it was taken on 2026-12-27.
+    public partial class ND100Machine
+    {
+        /// <summary>The machine's bus, under the old base class's name. Tests: 13 uses; this class: 17.</summary>
+        public ISystemBus? systemBus => Bus;
+
+        /// <summary>The machine's CPU, under the old base class's name. Tests: 24 uses.</summary>
+        public CpuBase? cpu => Cpu;
+
+        /// <summary>Where the machine runs: console, window, web page or test. ND code: 12 uses; tests: 138.</summary>
+        public MachineEnvironment Environment { get; set; } = MachineEnvironment.Console;
+
+        /// <summary>
+        /// The terminal and data lines of the machine (TCP, serial, console). The old base class
+        /// owned this object; here the ND-100 machine does. ND code: 53 uses; tests: 38.
+        /// </summary>
+        public ConnectionManager ConnectionManager { get; } = new ConnectionManager();
+
+        /// <summary>Text for the host's window title. This class: 3 uses.</summary>
+        public string WindowTitle = "RetroMachine";
+
+        /// <summary>Why the last attach of a disk or tape file failed, or null. This class: 6 uses; tests: 22.</summary>
+        public string? LastAttachError { get; protected set; }
+    }
+}

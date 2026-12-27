@@ -43,10 +43,10 @@ namespace RetroCore.Machines.ND100
         ScreenHeight = 480)]
     [MachineMediaDirectory(MachineMediaType.Programs, "Programs", "Program files (.bpun, .prog, .bin)")]
     [MachineMediaDirectory(MachineMediaType.SaveStates, "SaveStates", "Save state files")]
-    public partial class ND100Machine : MachineWithConfig
+    public partial class ND100Machine : MachineBase
     {
         CpuND100 NDcpu;
-        InterruptInfo ii = new InterruptInfo();
+
         public ND100Memory mem = null;
 
         // Cached IO device array for fast Clock iteration (no allocation per cycle)
@@ -57,7 +57,7 @@ namespace RetroCore.Machines.ND100
         /// Bit positions correspond to interrupt levels 10-13.
         /// Used by debugger/test code to check interrupt state.
         /// </summary>
-        public ushort AggregatedInterruptBits => ii.interruptBits;
+        public ushort AggregatedInterruptBits => _interruptLines.Bits;
 
         /// <summary>
         /// National 7-bit ISO 646 charset for the LOCAL console (screen + physical
@@ -67,10 +67,10 @@ namespace RetroCore.Machines.ND100
         public Nd100Charset ConsoleCharset { get; set; } = Nd100Charset.Norwegian;
 
         // Active CPU configuration
-        CpuND100.CpuType cpuType = CpuND100.CpuType.ND100CX;
-        CpuND100.MMSType mmsType = CpuND100.MMSType.MMS2;
-        CpuND100.FPPType fppType = CpuND100.FPPType.FPP48;
-        uint memSize = 2 * 1024 * 1024; // 2 MB (2048 KB) - According to Tor, 2MB RAM is the most normal ND-100 configuration
+        CpuND100.CpuType cpuType = StartCpuType;
+        CpuND100.MMSType mmsType = StartMmsType;
+        CpuND100.FPPType fppType = StartFppType;
+        uint memSize = StartMemSize; // 2 MB (2048 KB) - According to Tor, 2MB RAM is the most normal ND-100 configuration
 
         // Pending CPU configuration (set via SetCpuConfigValue, applied via ApplyCpuConfig)
         private CpuND100.CpuType _pendingCpuType;
@@ -180,19 +180,31 @@ namespace RetroCore.Machines.ND100
         /// </summary>
         private const int MinimumSintranMicrocodeVersion = 0x0B;
 
-        public ND100Machine(MachineEnvironment env, string configID = "") : base(env, configID, TerminalType.TDV2200)
+        public ND100Machine(MachineEnvironment env, string configID = "")
+            : this(env, new ND100Memory(StartMemSize, StartCpuType, env))
+        {
+        }
+
+        // This repository's machine base is given the bus and the CPU when it is made. So the
+        // memory (it builds the bus) and the CPU are made first, one constructor step each.
+        private ND100Machine(MachineEnvironment env, ND100Memory memory)
+            : this(env, memory, new CpuND100(memory.Bus, StartCpuType, StartMmsType, StartFppType))
+        {
+        }
+
+        private ND100Machine(MachineEnvironment env, ND100Memory memory, CpuND100 ndCpu) : base(memory.Bus, ndCpu)
         {
 
             Numeric.currentNumericPresentation = Numeric.NumericPresentation.Octal; // Set default numeric to Octal
-            KeyboardType = KeyboardType.Console;
 
-            base.Environment = env;
+            Environment = env;
 
-            mem = new ND100Memory(memSize, cpuType, base.Environment);
-            systemBus = mem;
+            mem = memory;
 
-            NDcpu = new CpuND100(systemBus, cpuType, mmsType, fppType);
-            this.cpu = NDcpu;
+            NDcpu = ndCpu;
+            // The CPU asks the memory class which addresses hold memory and of which kind,
+            // because a card's own memory lies over main memory (see ND100Memory).
+            NDcpu.PhysicalMemory = mem;
 
             // No CPU-level throttling — the ND-100 RTC uses wall-clock 20ms timing
             // for real-time pacing, so CpuBase throttling is unnecessary and harmful.
@@ -203,7 +215,8 @@ namespace RetroCore.Machines.ND100
             // Console debugger uses Run(addr, -1) which runs continuously.
             // Avalonia needs a finite batch so it can yield the lock for debugger access.
             // 500K gives ~10ms batches which balances throughput with debugger responsiveness.
-            cycles_pr_frame = 500_000;
+            // The old base class had a field for this batch size (cycles_pr_frame). This
+            // repository's machine base has none, so nothing is set here.
 
             // Cache IO device array for fast Clock iteration (no allocation per cycle)
             CacheIODevices();
@@ -214,7 +227,7 @@ namespace RetroCore.Machines.ND100
             // Wire up machine-level IDENT handler (new SystemBus path)
             NDcpu.OnIdentIODevice = IdentIODevice;
 
-            cpu.OnClockOut += Cpu_OnClockOut;
+            RegisterScheduledDevices();
             ConnectionManager.OnActiveConsoleOutput += ConsoleOutput;
             mem.OnActiveTerminalChanged = (idx) => ConnectionManager.SwitchConsole(idx);
 
@@ -681,12 +694,8 @@ namespace RetroCore.Machines.ND100
         /// Clock all 16-bit IO devices and aggregate interrupt bits.
         /// Uses cached device array for zero allocations.
         /// </summary>
-        private void ClockIODevices()
+private void ClockIODevice(int i, in SchedulerTick tick)
         {
-            if (_ioDevices == null) return;
-
-            ii.interruptBits = 0;
-            for (int i = 0; i < _ioDevices.Length; i++)
             {
                 var device = _ioDevices[i];
 
@@ -713,14 +722,13 @@ namespace RetroCore.Machines.ND100
                 // settled instead of assumed.
                 if (_clockIsolationDisabled)
                 {
-                    device.Clock();
-                    ii.interruptBits |= device.InterruptBits;
-                    continue;
+                    device.Clock(in tick);
+                    return;
                 }
 
                 try
                 {
-                    device.Clock();
+                    device.Clock(in tick);
                 }
                 catch (Exception ex)
                 {
@@ -748,7 +756,8 @@ namespace RetroCore.Machines.ND100
                 // Aggregate regardless: a device that failed to tick may still be holding a
                 // valid interrupt bit from an earlier tick, and dropping it here would be a
                 // second, quieter bug.
-                ii.interruptBits |= device.InterruptBits;
+                // (The card keeps its interrupt bits itself, and the ND bus's interrupt lines
+                // object reads them whenever they change, so nothing is gathered here now.)
             }
         }
 
@@ -1311,31 +1320,10 @@ namespace RetroCore.Machines.ND100
         }
 
 
-        private void Cpu_OnClockOut(bool obj)
-        {
-            ii.Clear();
-            mem.Clock(ii);
-
-            // Clock ConnectionManager for TCP server polling
-            ConnectionManager.Clock();
-
-            // Clock all IO devices and aggregate interrupt bits
-            ClockIODevices();
-
-            // Debug: Log when Level 12 interrupt bit is set
-#if DEBUG_DETAIL
-            if ((ii.interruptBits & 0x1000) != 0)
-            {
-                Logger.Log($"ND100Machine: ii.interruptBits=0x{ii.interruptBits:X4} before ExternalInterruptUpdate", Logger.LogLevel.Device);
-            }
-#endif
-            NDcpu.ExternalInterruptUpdate(ii.interruptBits);
-        }
-
         public override void Reset()
         {
             mem.Reset();
-            cpu.SetIrqFlag(IrqType.RESET);
+            NDcpu.RaiseInterrupt(IrqType.RESET);
         }
 
         #region DAP address-space / PIL aware memory access
