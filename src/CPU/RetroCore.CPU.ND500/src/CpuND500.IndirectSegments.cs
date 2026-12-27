@@ -574,7 +574,7 @@ namespace RetroCore.CPU.ND500
             if (Bus == null)
                 return 0;
 
-            return (byte)Bus.ReadMemory(physicalAddress, Emulated.HW.Common.Memory.MachineMemory.MemoryAccessType.Read);
+            return (byte)Bus.ReadMemory(physicalAddress, RetroCore.Abstractions.Memory.MemoryAccessType.Read);
         }
 
         #endregion

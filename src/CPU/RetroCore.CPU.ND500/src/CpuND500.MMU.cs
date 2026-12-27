@@ -2427,7 +2427,7 @@ namespace RetroCore.CPU.ND500
         /// private). Those accesses must NOT go through the MMU.
         /// </remarks>
         public byte ReadPhysicalByteForMonitor(uint physicalAddress)
-            => ReadPhysical8(physicalAddress, Common.Memory.MachineMemory.MemoryAccessType.Read);
+            => ReadPhysical8(physicalAddress, RetroCore.Abstractions.Memory.MemoryAccessType.Read);
 
         /// <summary>
         /// Writes one byte to PHYSICAL memory, bypassing translation - the monitor-call equivalent
@@ -2437,7 +2437,7 @@ namespace RetroCore.CPU.ND500
         /// <param name="value">Byte to store.</param>
         /// <remarks>See <see cref="ReadPhysicalByteForMonitor"/> for why MON 600B needs this.</remarks>
         public void WritePhysicalByteForMonitor(uint physicalAddress, byte value)
-            => WritePhysical8(physicalAddress, value, Common.Memory.MachineMemory.MemoryAccessType.Write);
+            => WritePhysical8(physicalAddress, value, RetroCore.Abstractions.Memory.MemoryAccessType.Write);
 
         /// <summary>
         /// Reads consecutive 32-bit words from DATA virtual memory for inspection, showing the

@@ -1557,7 +1557,7 @@ namespace RetroCore.CPU.ND500
         {
             if (data == null) return;
             for (int i = 0; i < data.Length; i++)
-                WritePhysical8(physByteBase + (uint)i, data[i], Emulated.HW.Common.Memory.MachineMemory.MemoryAccessType.Write);
+                WritePhysical8(physByteBase + (uint)i, data[i], RetroCore.Abstractions.Memory.MemoryAccessType.Write);
         }
 
         /// <summary>

@@ -590,7 +590,7 @@ namespace RetroCore.CPU.ND500
                 if (pfn == 0) return false;
 
                 uint phys = (pfn << PGSHIFT) + (byteOffset & (NBPG - 1));
-                WritePhysical8(phys, data[i], Common.Memory.MachineMemory.MemoryAccessType.Write);
+                WritePhysical8(phys, data[i], RetroCore.Abstractions.Memory.MemoryAccessType.Write);
             }
             return true;
         }
@@ -802,7 +802,7 @@ namespace RetroCore.CPU.ND500
 
                             for (uint i = 0; i < NBPG; i++)
                             {
-                                page[i] = ReadPhysical8(phys + i, Common.Memory.MachineMemory.MemoryAccessType.Read);
+                                page[i] = ReadPhysical8(phys + i, RetroCore.Abstractions.Memory.MemoryAccessType.Read);
                             }
 
                             fs.Seek(offset, SeekOrigin.Begin);

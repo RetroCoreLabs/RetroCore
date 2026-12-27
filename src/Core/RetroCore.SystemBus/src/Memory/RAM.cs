@@ -121,6 +121,47 @@ namespace RetroCore.SystemBus.Memory
             }
         }
 
+        /// <summary>
+        /// The one lock every test-and-set on this memory takes, whoever does it: an ND-500
+        /// CPU's TSET, an octobus station's X5SEM take, the NUCLEUS port lock. It belongs to
+        /// the memory and not to a port, because several ports (one MpmWindow per station, one
+        /// CPU per station) address the same cells.
+        /// </summary>
+        /// <remarks>
+        /// It is ONE object for the whole process (<see cref="AnyTestAndSetLock"/>), not one per
+        /// memory: the ND-100's TSET and TSETP reach the shared memory through the ND-100's own
+        /// memory system and do not hold the RAM object they end up in. One lock for every
+        /// machine in the process costs nothing - a test-and-set is a few instructions long.
+        /// </remarks>
+        public object TestAndSetLock => AnyTestAndSetLock;
+
+        /// <summary>The lock behind every <see cref="TestAndSetLock"/>; see there.</summary>
+        public static readonly object AnyTestAndSetLock = new object();
+
+        /// <summary>
+        /// Stores <paramref name="value"/> and returns the byte that was there, as ONE operation
+        /// no other thread can come between. This is the memory half of a test-and-set cycle.
+        /// </summary>
+        /// <param name="address">Address of the cell, as given to <see cref="Read"/> and <see cref="Write"/>.</param>
+        /// <param name="value">The byte to store.</param>
+        /// <returns>The byte that was in the cell; 0xFF for an address outside this memory.</returns>
+        /// <remarks>
+        /// A read followed by a write is not enough even under a lock: a semaphore is released
+        /// with an ordinary store that takes no lock, and a release that lands between the read
+        /// and the write is overwritten - the cell stays set with no owner. Measured in nd500x
+        /// 11-OCT-2026 with four ND-5000 CPUs on one byte semaphore.
+        /// </remarks>
+        public virtual byte Exchange(uint address, byte value)
+        {
+            address = FilterAddress(address);
+            if (address >= memory.Length)
+                return 0xFF;
+            byte old = System.Threading.Interlocked.Exchange(ref memory[address], value);
+            if (_dataBitsMask > 0)
+                old = (byte)(old & _dataBitsMask);
+            return old;
+        }
+
         /// <summary>Non-virtual inlined write used by tight bridge loops.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void WriteFast(uint address, byte value)
