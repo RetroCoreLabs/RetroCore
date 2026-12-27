@@ -249,7 +249,7 @@ namespace RetroCore.CPU.ND100
     {
 
 
-        public FetchedInstruction fetched { get { return base.fetchedInstructionRef as FetchedInstruction; } }
+        public FetchedInstruction fetched { get { return this.fetchedInstructionRef as FetchedInstruction; } }
 
         /// <summary>
         /// What CPU type is this ? ND10 ? ND100 ? ND110 ?
