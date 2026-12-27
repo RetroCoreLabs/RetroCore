@@ -266,3 +266,43 @@ folder), and the old repository's file `Nuget/MOVED-TO-RETROCORE.json`.
 
 **The choices.** 1. **Claude updates the skill text; the old repository stays untouched**
 (Recommended). 2. Leave both.
+
+### Question 19 - the ND tests build the old memory class themselves
+
+**What it is about.** Under decision 12 the ND-100's memory is no longer its own bus class. But
+the copied tests make that class in their set-up, in two lines:
+
+```
+mem = new ND100Memory(8 * 1024 * 1024 * 2, cputype, MachineEnvironment.Test);
+var systemBus = new SystemBusAdapter(mem);
+```
+
+`ND100Memory` is the old ND-100 memory class (it IS the bus, which the rules here forbid).
+`SystemBusAdapter` is the old wrapper that made an old bus look like a new one (this repository
+has a document about retiring it). Counted in the copied code: 18 files make an `ND100Memory`,
+100 files name `SystemBusAdapter`. The tests then use the memory object for: writing and reading
+memory (52 places), listing and adding I/O cards (25), I/O events (8), "is this address mapped"
+(3), the console terminal (2).
+
+**Where.** For example
+`src/Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/ND100_ByteInstructionTests.cs`,
+lines 62 to 68. The class is `src/Machines/NorskData/RetroCore.Machines.ND100/src/ND100Memory.cs`.
+
+**The rule it meets.** "Never edit a test to make it pass." The set-up lines are not checks,
+but they are test code.
+
+**Choices.**
+
+1. **Keep the name, change what it is (Claude's recommendation).** `ND100Memory` stays as a
+   class with the same constructor and the same methods the tests call, but it is no longer a
+   bus: it builds the standard bus with the fluent builder and holds it (the ND-100's memory
+   board, like the C64's memory map class here). One rule in the rule table then changes
+   `new SystemBusAdapter(mem)` to `mem.Bus` in every test. No test is edited by hand and no
+   check changes. Cost: one class keeps an old name with a new meaning.
+2. **A new test helper, set-up lines rewritten by rule.** A new class builds the bus; the rule
+   table rewrites both set-up lines and every `mem.` call in the tests. Cost: about 100 test
+   lines change by rule, and the rules need care for each call form.
+3. **Ronny reviews the set-up change per test file.** Claude shows the changed lines of each
+   file before committing. Cost: 18 files to look at.
+
+Nothing is blocked by this yet: the paging part and the cards can be built first.

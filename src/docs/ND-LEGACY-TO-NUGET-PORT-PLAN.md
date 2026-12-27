@@ -366,6 +366,32 @@ every rate has a source written beside it.
 | 3. Cards | not started | 19 `Clock` methods. `NDBusDeviceBase` already implements this repository's 16-bit I/O interface. The clock card (`NDBusRTC`) counts instruction ticks down to its 20 ms pulse and, outside the tests, waits on the host's wall clock - not allowed here. |
 | 4. Machine | not started | `ND100Machine : MachineWithConfig` (old base), no builder, no scheduler, clock event hooked in two places. |
 
+**Part 2, paging - what the old code does and how it is moved** (read in full, 2026-12-27:
+`CpuND100.MMS.cs`, 1 281 lines):
+
+- `mapVirtualToPhysical` turns a 16-bit address into a physical one: picks the page table from
+  the level's control register (4 tables, or 16 on the second paging type), checks the permit
+  bits and the ring, lowers the ring when ring 3 runs lower-ring code, checks that memory exists
+  there, marks the page used / written. On a fault it sets the paging status register and
+  raises the internal interrupt by throwing, from inside the mapping.
+- Ring 3 (or paging off) sees the page tables themselves at the top addresses ("shadow
+  memory"); they are kept in the registers object, not in memory on the bus.
+- The physical read and write catch any exception from the bus and treat it as "no memory
+  there".
+- **Moved to:** a sealed class `Nd100Mmu : IAddressTranslator` in the CPU package holding the
+  mapping. It never throws: it returns the fault and keeps which table, which page and which
+  interrupt it was. The CPU's own `mapVirtualToPhysical` stays as the caller: on a fault it
+  sets the status register and raises the interrupt exactly as before. The cold calls (for the
+  debugger) change nothing: no used / written marks, no ring lowering, no status register.
+  "Is memory there" is asked of the bus (`IsAddressMapped`) instead of catching an exception.
+  The side value says which page table (standard or alternative) and whether it is an indirect
+  read; the context override is the interrupt level. One physical space (0): both page tables
+  of the ND-100 lead to the same memory. (The sketch in the paging guide - one table per level,
+  an instruction space and a data space - is not how the machine works: the level's control
+  register picks among 4 or 16 tables.)
+- The 13 old break point checks in these methods go out; the translator's access event and the
+  bus's access event take their place (decision 9).
+
 Open points found while reading; each goes to the questions file when its part is opened:
 
 - **The tick unit.** One tick per instruction means the scheduler is given "instructions per
@@ -379,6 +405,8 @@ Open points found while reading; each goes to the questions file when its part i
 - **Tests.** Four test files call the old per-tick method by name
   (`ExecuteOneClockCycle(false)`). They are not edited by hand; the name change goes into the
   rule table when the test projects are made.
+- **Test set-up.** The tests build the old memory class and the old bus wrapper themselves
+  (18 files, 100 files). Question 19 in the questions file.
 
 ### 7.7 The joins of the ND-100 CPU class, member by member (read 2026-12-27, nothing edited)
 
