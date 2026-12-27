@@ -20,9 +20,14 @@ namespace RetroCore.CPU.Z80
     /// <c>LD IX/IY,(nn)</c>, <c>INC/DEC IX/IY</c>, <c>PUSH/POP IX/IY</c>,
     /// <c>EX (SP),IX/IY</c>, <c>JP (IX/IY)</c>, <c>LD SP,IX/IY</c> group,
     /// plus the indexed (IX+d) / (IY+d) load/store, ALU, INC/DEC, and LD n
-    /// variants. Undocumented <c>IXH/IXL/IYH/IYL</c> access is not registered
-    /// — instructions that hit those slots fall through to the root handler
-    /// via the <c>IsPrefixFallback</c> path (prefix cost 4 T-states).</para>
+    /// variants.</para>
+    ///
+    /// <para>The opcodes that name H or L work on the high or low half of the index
+    /// register (<c>IXH</c>, <c>IXL</c>, <c>IYH</c>, <c>IYL</c>). Zilog's manual leaves these
+    /// out, but the chip has them and much software uses them; the source is Sean Young,
+    /// "The Undocumented Z80 Documented", the chapter on the DD and FD prefixes. An opcode
+    /// that uses neither HL, H nor L is not registered here: it runs from the root table
+    /// through the <c>IsPrefixFallback</c> path (the prefix costs 4 T-states).</para>
     /// </summary>
     public partial class Z80Instructionset
     {
@@ -89,13 +94,58 @@ namespace RetroCore.CPU.Z80
             // ── INC/DEC (IX+d) — 23 T-states, read-modify-write ──
             AddIndex(isIY, 0x34, "INC (IX+d)", () => DoIncDecIdx(isIY, isInc: true),  cycles: 23, operand: Z80OperandKind.Displacement8);
             AddIndex(isIY, 0x35, "DEC (IX+d)", () => DoIncDecIdx(isIY, isInc: false), cycles: 23, operand: Z80OperandKind.Displacement8);
+
+            RegisterIndexHalves(isIY);
+        }
+
+        // Register numbers in an opcode: 4 is H and 5 is L, 6 stands for (HL).
+        private const int GprH = 4;
+        private const int GprL = 5;
+        private const int GprMemory = 6;
+
+        /// <summary>
+        /// Register the opcodes that work on one half of IX or IY: LD r,r' with H or L on
+        /// either side, LD n, INC, DEC and the eight sums and tests on A. A form that also uses
+        /// (HL) is left out: there the prefix changes the address only, and H and L stay
+        /// themselves (LD H,(IX+d)).
+        /// </summary>
+        private void RegisterIndexHalves(bool isIY)
+        {
+            string[] names = { "B", "C", "D", "E", "IXH", "IXL", "(HL)", "A" };
+            for (int dst = 0; dst < 8; dst++)
+            {
+                for (int src = 0; src < 8; src++)
+                {
+                    if (dst == GprMemory || src == GprMemory) continue;
+                    if (dst != GprH && dst != GprL && src != GprH && src != GprL) continue;
+                    int dstReg = dst;
+                    int srcReg = src;
+                    AddIndex(isIY, (byte)(0x40 | (dst << 3) | src), $"LD {names[dst]},{names[src]}",
+                        () => WriteGprOrHalf(isIY, dstReg, ReadGprOrHalf(isIY, srcReg)), cycles: 8, undocumented: true);
+                }
+            }
+
+            string[] aluNames = { "ADD", "ADC", "SUB", "SBC", "AND", "XOR", "OR", "CP" };
+            ByteAluOp[] aluOps = { OpAdd, OpAdc, OpSub, OpSbc, OpAnd, OpXor, OpOr, OpCp };
+            for (int half = GprH; half <= GprL; half++)
+            {
+                int reg = half;
+                AddIndex(isIY, (byte)(0x04 | (half << 3)), $"INC {names[half]}", () => WriteGprOrHalf(isIY, reg, AluInc8(ReadGprOrHalf(isIY, reg))), cycles: 8, undocumented: true);
+                AddIndex(isIY, (byte)(0x05 | (half << 3)), $"DEC {names[half]}", () => WriteGprOrHalf(isIY, reg, AluDec8(ReadGprOrHalf(isIY, reg))), cycles: 8, undocumented: true);
+                AddIndex(isIY, (byte)(0x06 | (half << 3)), $"LD {names[half]},n", () => WriteGprOrHalf(isIY, reg, (byte)_regs.fetched!.OperandData), cycles: 11, operand: Z80OperandKind.Immediate8, undocumented: true);
+                for (int op = 0; op < aluOps.Length; op++)
+                {
+                    ByteAluOp aluOp = aluOps[op];
+                    AddIndex(isIY, (byte)(0x80 | (op << 3) | half), $"{aluNames[op]} A,{names[half]}", () => aluOp(ReadGprOrHalf(isIY, reg)), cycles: 8, undocumented: true);
+                }
+            }
         }
 
         /// <summary>Thin wrapper so the call sites above read as DD-like without cluttering with isIY conditionals.</summary>
-        private void AddIndex(bool isIY, byte opcode, string name, InstructionExecute handler, byte cycles, Z80OperandKind operand = Z80OperandKind.None)
+        private void AddIndex(bool isIY, byte opcode, string name, InstructionExecute handler, byte cycles, Z80OperandKind operand = Z80OperandKind.None, bool undocumented = false)
         {
-            if (isIY) AddFD(opcode, name.Replace("IX", "IY"), handler, cycles, operand);
-            else      AddDD(opcode, name,                     handler, cycles, operand);
+            if (isIY) AddFD(opcode, name.Replace("IX", "IY"), handler, cycles, operand, undocumented);
+            else      AddDD(opcode, name,                     handler, cycles, operand, undocumented);
         }
 
         // ─── IX / IY accessors ─────────────────────────────────────────────
@@ -103,6 +153,25 @@ namespace RetroCore.CPU.Z80
         private void SetIX(bool isIY, ushort value)
         {
             if (isIY) _regs.State.IY = value; else _regs.State.IX = value;
+        }
+
+        /// <summary>Read a register by its opcode number, with the index register's halves in place of H and L.</summary>
+        private byte ReadGprOrHalf(bool isIY, int reg) => reg switch
+        {
+            GprH => (byte)(GetIX(isIY) >> 8),
+            GprL => (byte)GetIX(isIY),
+            _ => ReadGpr(reg),
+        };
+
+        /// <summary>Write a register by its opcode number, with the index register's halves in place of H and L.</summary>
+        private void WriteGprOrHalf(bool isIY, int reg, byte value)
+        {
+            switch (reg)
+            {
+                case GprH: SetIX(isIY, (ushort)((value << 8) | (GetIX(isIY) & 0x00FF))); break;
+                case GprL: SetIX(isIY, (ushort)((GetIX(isIY) & 0xFF00) | value)); break;
+                default: WriteGpr(reg, value); break;
+            }
         }
 
         // ─── ADD IX/IY,rp — 16-bit add, affects H and C only ──────────────
