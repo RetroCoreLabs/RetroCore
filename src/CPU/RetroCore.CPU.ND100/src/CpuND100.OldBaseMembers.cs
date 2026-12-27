@@ -29,5 +29,13 @@ namespace RetroCore.CPU.ND100
         /// Old base class: read by the old GDB server; nothing in this repository reads it yet.
         /// </summary>
         public string gdbArchitecture { get; internal set; } = "";
+
+        /// <summary>
+        /// The I/O port object: raises a read, a write and an identify event per I/O address. The IOX
+        /// instructions and the operator's panel code go through it.
+        /// Old base class: the same line. The old base class never gave this object its CPU (the
+        /// call stood in a switched-off block), and neither does this class.
+        /// </summary>
+        public IOPorts IOPort = new IOPorts();
     }
 }
