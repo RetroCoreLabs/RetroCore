@@ -276,6 +276,25 @@ namespace RetroCore.Devices.SCSI.Tests
             }
         }
 
+        /// <summary>
+        /// Every machine's slot takes the raw disk images of the common endings; .hdf is what Amiga
+        /// users call theirs.
+        /// </summary>
+        /// <param name="extension">
+        /// The file ending.
+        /// </param>
+        [TestCase(".img")]
+        [TestCase(".hda")]
+        [TestCase(".hdf")]
+        public void HardDisk_TakesRawImages(string extension)
+        {
+            ScsiStorageSlot slot = NewSlot("Sun3Disk", null, null);
+
+            Assert.That(slot.DeviceTypes[0].FileExtensions, Does.Contain(extension));
+            Assert.That(slot.AllExtensions, Does.Contain(extension));
+            Assert.That(slot.SuggestDeviceType("x" + extension), Is.EqualTo(ScsiStorageSlot.DiskType));
+        }
+
         private static void MakeCapacityFollowImage(string deviceType, SCSIDeviceConfig config)
         {
             config.CapacityFromImage = true;

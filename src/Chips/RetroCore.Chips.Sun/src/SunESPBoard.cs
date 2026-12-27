@@ -333,7 +333,7 @@ namespace RetroCore.Chips.Sun.SCSI
         // ── Fields ──
         readonly SCSIBus _scsiBus;
         readonly NCR53C90 _esp;
-        readonly SCSIFullDevice?[] _devices;
+        readonly ScsiTargets _targets;
         readonly DmaRegisterWindow _dmaWindow;
         readonly uint _dmaDeviceId;
         readonly int _clockHz;
@@ -369,14 +369,6 @@ namespace RetroCore.Chips.Sun.SCSI
         uint _dmaCsr;
         uint _dmaAddress;
         uint _dmaByteCount;
-
-        // Storage wiring — standard block-device callbacks, distributed to each
-        // attached SCSI target. Set by the machine via AddController.
-        string _controllerId = "scsi0";
-        BlockReadDelegate? _readBlock;
-        BlockWriteDelegate? _writeBlock;
-        IsMountedDelegate? _isMounted;
-        DeviceInfoDelegate? _deviceInfo;
 
         /// <summary>Raised when the board's host IRQ output changes state.</summary>
         public event SunESPBoardInterruptChanged? OnInterrupt;
@@ -479,24 +471,7 @@ namespace RetroCore.Chips.Sun.SCSI
             IsMountedDelegate isMounted,
             DeviceInfoDelegate deviceInfo)
         {
-            ControllerId = controllerId;
-            _readBlock = readBlock;
-            _writeBlock = writeBlock;
-            _isMounted = isMounted;
-            _deviceInfo = deviceInfo;
-            for (int i = 0; i < MaxDevices; i++)
-                if (_devices[i] != null) WireDeviceStorage(_devices[i]!, i);
-        }
-
-        /// <summary>Distribute the wired storage callbacks (and routing keys) to one attached SCSI target.</summary>
-        private void WireDeviceStorage(SCSIFullDevice device, int unit)
-        {
-            device.ControllerId = _controllerId;
-            device.DeviceUnit = unit;
-            device.BlockReadCallback = _readBlock;
-            device.BlockWriteCallback = _writeBlock;
-            device.IsMountedCallback = _isMounted;
-            device.DeviceInfoCallback = _deviceInfo;
+            _targets.WireStorageCallbacks(controllerId, readBlock, writeBlock, isMounted, deviceInfo);
         }
 
         /// <summary>
@@ -504,15 +479,8 @@ namespace RetroCore.Chips.Sun.SCSI
         /// </summary>
         public string ControllerId
         {
-            get => _controllerId;
-            set
-            {
-                _controllerId = value;
-                for (int i = 0; i < MaxDevices; i++)
-                {
-                    if (_devices[i] != null) _devices[i]!.ControllerId = value;
-                }
-            }
+            get => _targets.ControllerId;
+            set => _targets.ControllerId = value;
         }
 
         /// <summary>
@@ -563,7 +531,7 @@ namespace RetroCore.Chips.Sun.SCSI
             _esp = new NCR53C90(_scsiBus, EspControllerID, espClockHz);
             _esp.OnInterruptChanged += Esp_OnInterruptChanged;
             _esp.OnDmaRequestChanged += Esp_OnDmaRequestChanged;
-            _devices = new SCSIFullDevice?[MaxDevices];
+            _targets = new ScsiTargets(_scsiBus, MaxDevices);
 
             // The DMA2 registers take a word access only; the S4-DMA window has no such rule.
             _dmaWindow = dmaDeviceId == DmaRevisionDma2
@@ -739,11 +707,7 @@ namespace RetroCore.Chips.Sun.SCSI
         // ══════════════════════════════════════════════════════════════════
 
         /// <inheritdoc/>
-        public SCSIFullDevice? GetSCSIDevice(int scsiId)
-        {
-            if (scsiId < 0 || scsiId >= MaxDevices) return null;
-            return _devices[scsiId];
-        }
+        public SCSIFullDevice? GetSCSIDevice(int scsiId) => _targets.Get(scsiId);
 
         /// <summary>Create a SCSI hard disk at the given SCSI ID using a default ESP-friendly config.</summary>
         /// <param name="scsiId">SCSI target ID (0..<see cref="MaxSCSIDevices"/>-1).</param>
@@ -756,28 +720,14 @@ namespace RetroCore.Chips.Sun.SCSI
         public void CreateSCSIDevice(int scsiId, SCSIDeviceConfig config)
         {
             Wake();
-            if (scsiId < 0 || scsiId >= MaxDevices) return;
-            if (_devices[scsiId] != null) return;
-
-            SCSIFullDevice device = SCSIDeviceFactory.Create(_scsiBus, (byte)scsiId, 0, config);
-            device.DeviceStart();
-            _devices[scsiId] = device;
-
-            // Propagate storage callbacks + controller wiring immediately.
-            WireDeviceStorage(device, scsiId);
+            _targets.Create(scsiId, config);
         }
 
         /// <inheritdoc/>
         public void RemoveSCSIDevice(int scsiId)
         {
             Wake();
-            if (scsiId < 0 || scsiId >= MaxDevices) return;
-            SCSIFullDevice? existing = _devices[scsiId];
-            if (existing != null)
-            {
-                _scsiBus.RemoveDevice(existing);
-                _devices[scsiId] = null;
-            }
+            _targets.Remove(scsiId);
         }
 
         // ══════════════════════════════════════════════════════════════════

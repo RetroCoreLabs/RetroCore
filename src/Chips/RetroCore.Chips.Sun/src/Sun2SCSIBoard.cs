@@ -127,7 +127,7 @@ namespace RetroCore.Chips.Sun.SCSI
         readonly SCSIBus _scsiBus;
         readonly Sun2SCSIController _controller;
         readonly Sun2SCSIHostRegisters _regs;
-        readonly SCSIFullDevice?[] _devices;
+        readonly ScsiTargets _targets;
         readonly Sun2SCSIBoardType _boardType;
         readonly int _maxDevices = 7;     // unit 0-6. 7 = controller
         readonly int _clockSpeed = 40_000; // 40 kHz tick base (matches legacy default — used by the soft state-machine timer)
@@ -137,13 +137,6 @@ namespace RetroCore.Chips.Sun.SCSI
         uint _startAddress;
         uint _endAddress;
         ushort _memoryType;
-
-        // ── Storage wiring — standard block-device callbacks ──
-        string _controllerId = "scsi0";
-        BlockReadDelegate? _readBlock;
-        BlockWriteDelegate? _writeBlock;
-        IsMountedDelegate? _isMounted;
-        DeviceInfoDelegate? _deviceInfo;
 
         /// <summary>Raised when the board's host-side IRQ output changes state.</summary>
         public event Sun2SCSIBoardInterruptChanged? OnInterrupt;
@@ -190,24 +183,7 @@ namespace RetroCore.Chips.Sun.SCSI
             IsMountedDelegate isMounted,
             DeviceInfoDelegate deviceInfo)
         {
-            ControllerId = controllerId;
-            _readBlock = readBlock;
-            _writeBlock = writeBlock;
-            _isMounted = isMounted;
-            _deviceInfo = deviceInfo;
-            for (int i = 0; i < _maxDevices; i++)
-                if (_devices[i] != null) WireDeviceStorage(_devices[i]!, i);
-        }
-
-        /// <summary>Distribute the wired storage callbacks (and routing keys) to one attached SCSI target.</summary>
-        private void WireDeviceStorage(SCSIFullDevice device, int unit)
-        {
-            device.ControllerId = _controllerId;
-            device.DeviceUnit = unit;
-            device.BlockReadCallback = _readBlock;
-            device.BlockWriteCallback = _writeBlock;
-            device.IsMountedCallback = _isMounted;
-            device.DeviceInfoCallback = _deviceInfo;
+            _targets.WireStorageCallbacks(controllerId, readBlock, writeBlock, isMounted, deviceInfo);
         }
 
         /// <summary>
@@ -215,15 +191,8 @@ namespace RetroCore.Chips.Sun.SCSI
         /// </summary>
         public string ControllerId
         {
-            get => _controllerId;
-            set
-            {
-                _controllerId = value;
-                for (int i = 0; i < _maxDevices; i++)
-                {
-                    if (_devices[i] != null) _devices[i]!.ControllerId = value;
-                }
-            }
+            get => _targets.ControllerId;
+            set => _targets.ControllerId = value;
         }
 
         /// <summary>
@@ -246,7 +215,7 @@ namespace RetroCore.Chips.Sun.SCSI
             #region INIT SCSI Controller
 
             _scsiBus = new SCSIBus();
-            _devices = new SCSIFullDevice?[_maxDevices];
+            _targets = new ScsiTargets(_scsiBus, _maxDevices, _clockSpeed);
 
 
             // Initialize the SUN controller and add it to the SCSI bus
@@ -283,22 +252,12 @@ namespace RetroCore.Chips.Sun.SCSI
         // ══════════════════════════════════════════════════════════════════
 
         /// <inheritdoc/>
-        public SCSIFullDevice? GetSCSIDevice(int scsiId)
-        {
-            if (scsiId < 0 || scsiId >= _maxDevices) return null;
-            return _devices[scsiId];
-        }
+        public SCSIFullDevice? GetSCSIDevice(int scsiId) => _targets.Get(scsiId);
 
         /// <inheritdoc/>
         public void RemoveSCSIDevice(int scsiId)
         {
-            if (scsiId < 0 || scsiId >= _maxDevices) return;
-            SCSIFullDevice? existing = _devices[scsiId];
-            if (existing != null)
-            {
-                _scsiBus.RemoveDevice(existing);
-                _devices[scsiId] = null;
-            }
+            _targets.Remove(scsiId);
         }
 
         /// <summary>
@@ -309,21 +268,9 @@ namespace RetroCore.Chips.Sun.SCSI
         /// <param name="config">Device configuration.</param>
         public void CreateSCSIDevice(int scsiId, SCSIDeviceConfig config)
         {
-            if (scsiId < 0 || scsiId >= _maxDevices) return;
-
-            SCSIFullDevice? existing = _devices[scsiId];
-            if (existing != null)
-            {
-                _scsiBus.RemoveDevice(existing);
-                _devices[scsiId] = null;
-            }
-
-            SCSIFullDevice device = SCSIDeviceFactory.Create(_scsiBus, (byte)scsiId, _clockSpeed, config);
-            device.DeviceStart();
-            _devices[scsiId] = device;
-
-            // Propagate storage callbacks + controller wiring immediately.
-            WireDeviceStorage(device, scsiId);
+            // A device that is there already is replaced.
+            _targets.Remove(scsiId);
+            _targets.Create(scsiId, config);
         }
 
         // ══════════════════════════════════════════════════════════════════

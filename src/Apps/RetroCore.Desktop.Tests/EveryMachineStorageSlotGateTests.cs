@@ -41,6 +41,11 @@ namespace RetroCore.Desktop.Tests
     /// the machine DLLs next to this test. Each is built with its parameterless constructor, which
     /// is where every machine registers its slots, and is not run.
     /// </para>
+    /// <para>
+    /// Some drives belong to a unit the user fits with an option, such as the hard disk unit of an Amiga
+    /// 500, which was sold without one. When a kind of slot is missing, the values of the options on the
+    /// machine's Cards tab are tried one by one, and one of them must bring it.
+    /// </para>
     /// </remarks>
     [TestFixture]
     [NonParallelizable]
@@ -178,6 +183,9 @@ namespace RetroCore.Desktop.Tests
                 }
                 report.AppendLine($"{type.Name}: slots{names} ({sw.ElapsedMilliseconds} ms)");
 
+                hasDisks = hasDisks || !wantsDisks || AnOptionBrings(type, MachineMediaType.Disks, report);
+                hasTapes = hasTapes || !wantsTapes || AnOptionBrings(type, MachineMediaType.Tapes, report);
+                hasHardDisks = hasHardDisks || !wantsHardDisks || AnOptionBrings(type, MachineMediaType.HardDisks, report);
                 if (wantsDisks && !hasDisks)
                 {
                     problems.AppendLine($"{type.FullName}: declares a Disks folder but has no disk slot");
@@ -197,6 +205,48 @@ namespace RetroCore.Desktop.Tests
                 {
                     disposable.Dispose();
                 }
+            }
+        }
+
+        // True when one value of one option on the Cards tab gives the machine a slot of this kind. The other
+        // options can open files and lines of the PC, so they are left alone.
+        private static bool AnOptionBrings(Type type, MachineMediaType kind, StringBuilder report)
+        {
+            if (!typeof(IConfigurableMachine).IsAssignableFrom(type)) return false;
+            object[] options = type.GetCustomAttributes(typeof(MachineOptionAttribute), true);
+            for (int i = 0; i < options.Length; i++)
+            {
+                MachineOptionAttribute option = (MachineOptionAttribute)options[i];
+                if (option.Tab != MachineOptionTab.Cards) continue;
+                string[] values = option.Values.Split('|', StringSplitOptions.RemoveEmptyEntries);
+                for (int j = 0; j < values.Length; j++)
+                {
+                    if (values[j] == option.Default) continue;
+                    string argument = "--" + option.Name + "=" + values[j];
+                    if (!HasSlotWith(type, argument, kind)) continue;
+                    report.AppendLine($"{type.Name}: {kind} slot with {argument}");
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool HasSlotWith(Type type, string argument, MachineMediaType kind)
+        {
+            MachineBase machine = (MachineBase)Activator.CreateInstance(type)!;
+            try
+            {
+                ((IConfigurableMachine)machine).ConfigureFromArgs(new[] { argument });
+                IReadOnlyList<StorageSlotDescriptor> slots = machine.GetStorageSlots();
+                for (int i = 0; i < slots.Count; i++)
+                {
+                    if (slots[i].MediaCategory == kind) return true;
+                }
+                return false;
+            }
+            finally
+            {
+                if (machine is IDisposable disposable) disposable.Dispose();
             }
         }
 
