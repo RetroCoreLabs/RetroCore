@@ -5,7 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-using RetroCore.CPU.ND5000;
+using RetroCore.CPU.Microcode.ND5000UC;
 using RetroCore.Machines.Accp.Devices;
 using NUnit.Framework;
 
@@ -18,7 +18,7 @@ namespace RetroCore.Machines.Accp.Tests
     /// Every other test in this area proves the link carries microwords correctly, but they all
     /// end at a test double. This one closes the last gap in the chain: the firmware's typed
     /// <c>LOAD-CONTROL-STORE</c> ends up in the same <see cref="ControlStore"/> object a
-    /// <c>CpuND5000</c> executes from. Without it, "the controller loads code into the ND-5000"
+    /// <c>CpuND5000UC</c> executes from. Without it, "the controller loads code into the ND-5000"
     /// would still be one adapter short of true.
     /// </para>
     /// </summary>

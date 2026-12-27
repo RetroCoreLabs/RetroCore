@@ -24,7 +24,7 @@ downstream fallout of a garbage quotient. The real defects, all in the ENGINE:
    first decrement (load overwrites it) is load-bearing: it makes the loop run 25 passes,
    putting the pre-loop Q=1 "first step subtracts" seed at bit 25 and the quotient INTEGER
    bit at bit 24 = exactly what the @024443 `AND BM30,SC13` normalize test reads.
-2. **64-bit chained divide step (CpuND5000.cs ExecuteBody):** @024411/@024441 are the HIGH
+2. **64-bit chained divide step (CpuND5000UC.cs ExecuteBody):** @024411/@024441 are the HIGH
    word of a two-word step `R' = (R ± D) << 1`; their CRY,MC/CRYF,MC is the carry chain
    from the LOW word @024410/@024440, and the F-bus serial input takes the LOW word's
    pre-shift MSB (M31) into bit 0. The engine's divide override (shift-then-operate
@@ -51,7 +51,7 @@ downstream fallout of a garbage quotient. The real defects, all in the ENGINE:
    the mantissa stream (the handoff's "forced LOW, bit-identical, reverted" experiment was
    blind to it because the old loop semantics never consumed the stream).
 
-**Files:** `src\Conditions.cs` (LCZ/AQSLZ peek), `src\CpuND5000.cs` (chained step + majority
+**Files:** `src\Conditions.cs` (LCZ/AQSLZ peek), `src\CpuND5000UC.cs` (chained step + majority
 DIVR + EXCYC2 + sneak C,ALU uses EvaluateAlu), `src\OperandRouter.cs` (deferred low read),
 `tests\DivIntTraceDiagTests.cs` (new: W1 0x78 integer-divide trace diag; also documents that
 the red `Div_W1` tests write 0xE8 = D1 / and were already red at baseline),
@@ -192,7 +192,7 @@ exponent-reconstruct + SC14-mantissa-combine, which is `C,ALU`(condition-selecte
 ## 4. RESUME PLAN (when you come back)
 
 1. Re-run `TraceDoubleDivide_Diag` (ND5000_DIVTRACE=1) to reload the picture.
-2. **Audit the engine's EXUC + `C,ALU`/`ALUF` dual-ALU handling** in `CpuND5000.cs` against
+2. **Audit the engine's EXUC + `C,ALU`/`ALUF` dual-ALU handling** in `CpuND5000UC.cs` against
    what the DEX64 words expect: which ALU result goes to the D dest vs the sneak, how
    `CRYF,MC`/`CRY,MC` chain, and — critically — **where the [1,2) normalize (mantissa ≫1,
    exp +1) is supposed to happen** and why it isn't. Compare a KNOWN-GOOD `C,ALU/ALUF` user

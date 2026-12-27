@@ -14,6 +14,6 @@
       IControlStoreSink interface; this reference exists only to prove a real ControlStore
       satisfies it.
     -->
-    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.ND5000\src\RetroCore.CPU.ND5000.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.Microcode.ND5000UC\src\RetroCore.CPU.Microcode.ND5000UC.csproj" />
   </ItemGroup>
 </Project>

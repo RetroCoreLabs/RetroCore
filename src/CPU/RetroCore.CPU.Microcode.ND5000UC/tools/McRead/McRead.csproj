@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>McRead</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- mcread: read raw 128-bit microwords straight out of MICRO-5800-B30.DATA and decode
+         them with the SAME Microword/MicroMnemonics code the CPU uses. Exists because the
+         rendered .md listing mis-renders the overlapping ORCON/MARG/SARG/SCAL fields and the
+         octal-vs-hex radix trap has burned real sessions (see ND5000UC
+         AI-FRICTION-REVIEW-2026-08-08.md F4). Usage: see Program.cs header. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\RetroCore.CPU.Microcode.ND5000UC.csproj" />
+  </ItemGroup>
+</Project>

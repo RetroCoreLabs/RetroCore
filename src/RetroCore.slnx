@@ -141,11 +141,11 @@
     <Project Path="CPU/RetroCore.CPU.MOS6502/tests/RetroCore.CPU.MOS6502.Tests.csproj" />
     <Project Path="CPU/RetroCore.CPU.ND500.Common/src/RetroCore.CPU.ND500.Common.csproj" />
     <Project Path="CPU/RetroCore.CPU.ND500.Common/tests/RetroCore.CPU.ND500.Common.Tests.csproj" />
-    <Project Path="CPU/RetroCore.CPU.ND5000/src/RetroCore.CPU.ND5000.csproj" />
-    <Project Path="CPU/RetroCore.CPU.ND5000/stub/RetroCore.CPU.ND5000.OctobusStub.csproj" />
-    <Project Path="CPU/RetroCore.CPU.ND5000/tools/McRead/McRead.csproj" />
-    <Project Path="CPU/RetroCore.CPU.ND5000/tools/ND5000FieldGen/ND5000FieldGen.csproj" />
-    <Project Path="CPU/RetroCore.CPU.ND500UC/src/RetroCore.CPU.ND500UC.csproj" />
+    <Project Path="CPU/RetroCore.CPU.Microcode.ND5000UC/src/RetroCore.CPU.Microcode.ND5000UC.csproj" />
+    <Project Path="CPU/RetroCore.CPU.Microcode.ND5000UC/stub/RetroCore.CPU.Microcode.ND5000UC.OctobusStub.csproj" />
+    <Project Path="CPU/RetroCore.CPU.Microcode.ND5000UC/tools/McRead/McRead.csproj" />
+    <Project Path="CPU/RetroCore.CPU.Microcode.ND5000UC/tools/ND5000FieldGen/ND5000FieldGen.csproj" />
+    <Project Path="CPU/RetroCore.CPU.Microcode.ND500UC/src/RetroCore.CPU.Microcode.ND500UC.csproj" />
     <Project Path="CPU/RetroCore.CPU.PIC16C5x/src/RetroCore.CPU.PIC16C5x.csproj" />
     <Project Path="CPU/RetroCore.CPU.PIC16C5x/tests/RetroCore.CPU.PIC16C5x.Tests.csproj" />
     <Project Path="CPU/RetroCore.CPU.PowerPC/src/RetroCore.CPU.PowerPC.csproj" />

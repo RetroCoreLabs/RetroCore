@@ -2,7 +2,7 @@
 
 Full path: `E:\Dev\Repos\Ronny\RetroCore\src\docs\ND5000-TRANSCENDENTAL-COS-FIXED-EXP-HANDOFF-2026-08-04.md`
 
-Scope: the `CpuND5000` microword CPU's single-precision transcendentals
+Scope: the `CpuND5000UC` microword CPU's single-precision transcendentals
 (`FloatManualCoverageTests.Transcendental_Value_Manual_OPEN`, cases SIN/COS/EXP).
 Sibling skill: `nd5000-microcode`.
 
@@ -58,7 +58,7 @@ LC stayed **23**, `1<<23` bumped the EXPONENT field, and INTRF returned **2.0**.
 the reduced argument `x - 1.5*pi = -4.21` instead of `-1.07`, and the polynomial produced
 the wrong sign.
 
-**Fix** (`CpuND5000.cs`, the `LCDECR` block): a straight-line `LCDECR` now COMPOSES its
+**Fix** (`CpuND5000UC.cs`, the `LCDECR` block): a straight-line `LCDECR` now COMPOSES its
 decrement into the pending LC-load pipeline stages, so the load commits as 22. Divide-step
 words (`Q,Q*DIV` / `QReg==2`) are EXCLUDED, so `DIV_64`'s required "lost first decrement"
 (the §9.14 "end-of-F load wins" behaviour that DIVD depends on) is untouched. This is the
@@ -77,7 +77,7 @@ Where SC2 comes from:
 - @025703 `ALU,A Q,F AAP2,IMUL A,BM26 B,SC2 D,SC2` — computes the scale
   `IMUL(BM26, k+1) = BM26 * 2`. `BM26 = 1<<22 = 0x400000` (A_OP=22, verified from DATA;
   matches the pattern BM36=`0x40000000`=1<<30). So the IMUL PRODUCT is `0x800000` (2 steps).
-- BUT this word has `QReg==1` (`Q,F`), and `CpuND5000.cs` (AapCtrl==84 block) deliberately
+- BUT this word has `QReg==1` (`Q,F`), and `CpuND5000UC.cs` (AapCtrl==84 block) deliberately
   does NOT let the IMUL product override the F-bus for `QReg==1` words — so `D,SC2` stores
   `ALU,A = BM26 = 0x400000` (one step), and that is what flows via @025710 `D,SRF16` and
   @025717 back into SC2 and finally into the @027451 exponent add.

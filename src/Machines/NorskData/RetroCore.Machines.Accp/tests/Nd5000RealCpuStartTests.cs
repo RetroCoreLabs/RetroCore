@@ -8,19 +8,19 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
-using RetroCore.CPU.ND5000;
+using RetroCore.CPU.Microcode.ND5000UC;
 using RetroCore.Machines.Accp.Devices;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.Accp.Tests
 {
     /// <summary>
-    /// The card's start/stop microprogram test, driven against the REAL microword CpuND5000.
+    /// The card's start/stop microprogram test, driven against the REAL microword CpuND5000UC.
     /// <para>
     /// This is the P4.1 seam (task #11): <see cref="IControlStoreSink.StartMicroprogram"/> has
     /// so far only ever answered <see langword="false"/> (a sink that stores microwords is not a
     /// microengine), and the card honestly reports the start/stop failure. Here the sink holds a
-    /// real <see cref="CpuND5000"/>: the firmware's own test microwords land in its control
+    /// real <see cref="CpuND5000UC"/>: the firmware's own test microwords land in its control
     /// store, and the ARM strobe (register 0x0017, the same one the octobus STARTMIC path uses)
     /// sets Mpc and ticks the engine.
     /// </para>
@@ -61,7 +61,7 @@ namespace RetroCore.Machines.Accp.Tests
         /// </summary>
         private sealed class RealCpuSink : IControlStoreSink
         {
-            public readonly CpuND5000 Cpu;
+            public readonly CpuND5000UC Cpu;
             public readonly List<string> Log = new List<string>();
             public readonly List<int> WrittenAddresses = new List<int>();
             public int Starts;
@@ -71,7 +71,7 @@ namespace RetroCore.Machines.Accp.Tests
 
             public RealCpuSink()
             {
-                Cpu = new CpuND5000();
+                Cpu = new CpuND5000UC();
                 // 1 MB of plain RAM: the firmware's test microprogram is self-contained, but an
                 // engine with no memory throws on the first memory op - give it somewhere to land
                 // so the log shows WHAT it did rather than a null-memory refusal.

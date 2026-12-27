@@ -59,7 +59,7 @@ then in the new repo: `dotnet build RetroCore.slnx -nodeReuse:false` (0 warnings
 - The RetroIO CS0118 alias rule must stay OFF for this family: the rename keeps every namespace shape, and the rule was inserting a wrong alias into CPU.Base.
 - `perf\perf-history.jsonl` keys carry the package id; they are rewritten (text rule) so the processor-local medians survive.
 - Two csproj pack a `..\README.md` that does not exist in the source (`Machines.Accp`, `Machines.PCXT`) — pre-existing; write the READMEs.
-- Two test projects cannot move (they `ProjectReference` the legacy `Emulated.HW`): `CPU.ND5000\tests`, `CPU.ND500UC\tests`. They are `leave` rows and come over with ND wave B.
+- Two test projects cannot move (they `ProjectReference` the legacy `Emulated.HW`): `CPU.Microcode.ND5000UC\tests`, `CPU.Microcode.ND500UC\tests`. They are `leave` rows and come over with ND wave B.
 
 ## Baseline (to be measured in option B)
 

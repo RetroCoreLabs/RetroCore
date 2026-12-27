@@ -28,13 +28,13 @@ namespace RetroCore.CPU.ND500.Common
     /// The GENERIC ND-500/5000 address translator: the capability -&gt; PST -&gt; PTE three-level walk
     /// that turns an ND-500 virtual byte address into a physical one, exposed through the ecosystem's
     /// <see cref="IAddressTranslator"/> so ONE implementation serves both the functional macrocode CPU
-    /// (<c>CpuND500</c>) and the microcode CPU (<c>CpuND5000</c>).
+    /// (<c>CpuND500</c>) and the microcode CPU (<c>CpuND5000UC</c>).
     /// </summary>
     /// <remarks>
     /// <para>
     /// EVIDENCE: the walk is the same three-level model implemented independently by the PROVEN
     /// functional MMU (<c>Emulated.HW\ND\CPU\ND500\CpuND500.MMU.cs</c> - runs the swapper on the 3022
-    /// track) and by the microcode session's pure <c>MmsUnit</c> (<c>CPU.ND5000\src\MmsUnit.cs</c>,
+    /// track) and by the microcode session's pure <c>MmsUnit</c> (<c>CPU.Microcode.ND5000UC\src\MmsUnit.cs</c>,
     /// derived from <c>spec\ND500_MMU_SPECIFICATION.md</c> + the running nd500x C emulator
     /// <c>nd500_mmu.c</c>). This class carries that walk; a differential test asserts it agrees with
     /// both. It reads PCB, PST and PTE ALL from guest physical memory (via <see cref="IPhysicalMemory"/>)

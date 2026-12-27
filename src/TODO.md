@@ -174,7 +174,7 @@ Design only so far; each line points at its design. Done steps are deleted.
     (login from two environment variables, BUGS.md) until they are on nuget.org.
     About a dozen packages are not in
     `RetroCore.slnx` at all (Chips.Mullard, Chips.NorskData, Chips.Sinclair, CPU.ND500.Common,
-    CPU.ND5000, CPU.ND500UC, CPU.PIC16C5x, Machines.Accp, Machines.BBCMicro, Machines.Generic68K,
+    CPU.Microcode.ND5000UC, CPU.Microcode.ND500UC, CPU.PIC16C5x, Machines.Accp, Machines.BBCMicro, Machines.Generic68K,
     Machines.ZXSpectrum, Transports.Modem), so a solution build can leave their tests stale.
 15. **More PC operating systems, and serial logins on each** (in work 2026-11-22):
     COHERENT 4.0.1 (disk 1 installs; the first start hangs because the keyboard rejected the

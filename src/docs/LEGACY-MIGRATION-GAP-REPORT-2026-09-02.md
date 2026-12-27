@@ -22,7 +22,7 @@ MacIIci, PCAT, Sun2, Sun3, Sun4c, Sun4m, Tiki100, ZXSpectrum).
 | Legacy machine (file) | CPU it uses | NuGet folder state | Notes |
 |---|---|---|---|
 | ND-100 (`ND\ND100\ND100Machine*.cs`, `ND100Memory.cs`) | CpuND100 | `Machines.ND100\` = TODO.md only. `CPU.ND100\` = TODO.md only | Known. Legacy body: 36 CPU files + 14 SINTRAN files + 40 NDBUS files + SharedMemory (3). |
-| ND-500 (`ND\ND500\ND500Machine.cs` + `Shell\` 12 files) | CpuND500 | `Machines.ND500\` = TODO.md only. There is NO `CPU.ND500` folder; only `CPU.ND500.Common` (MMU, 3 files), `CPU.ND500UC` and `CPU.ND5000` | Known. Legacy body: 42 CPU files + ~254 instruction files + 242 SINTRAN files + 10 Servicer files. Also `Emulated.Tests.ND500` (201 files) and `Emulated.Tests.ND100` (48 files). |
+| ND-500 (`ND\ND500\ND500Machine.cs` + `Shell\` 12 files) | CpuND500 | `Machines.ND500\` = TODO.md only. There is NO `CPU.ND500` folder; only `CPU.ND500.Common` (MMU, 3 files), `CPU.Microcode.ND500UC` and `CPU.Microcode.ND5000UC` | Known. Legacy body: 42 CPU files + ~254 instruction files + 242 SINTRAN files + 10 Servicer files. Also `Emulated.Tests.ND500` (201 files) and `Emulated.Tests.ND100` (48 files). |
 | ND Ethernet II test machine (`ND\ETHII\NDEthernetMachine.cs`) | Cpu68KM (legacy only) | nothing | Part of the ND ETH work. `Cpu68KM` (8 files, `Motorola\CPU\MC68KM`) is used only here and by `NDBusEthernetII.cs`. |
 | ND-3201 SCSI DIOC machine (`ND\NDSCSI\ND3201Machine.cs`) | CpuZ80 | nothing | ND. |
 | PDP-11 (`Digital\PDP11\PDP11Machine.cs`) | CPUPDP11 | `Machines.PDP11\` and `CPU.PDP11\` = TODO.md only | Known. Legacy body: 24 CPU files + 17 UniBus devices (DEUNA, DL11, DUP11, DZ11, KW11L/P, LP11, PC11, RK11, RL11, RP11, TM11, TU58, VG11, VT11, CpuMem). Zero UniBus hits in NuGet. |
@@ -49,7 +49,7 @@ MacIIci, PCAT, Sun2, Sun3, Sun4c, Sun4m, Tiki100, ZXSpectrum).
 | Legacy CPU | NuGet |
 |---|---|
 | ND-100 (`ND\CPU\ND100`, 36 files + SINTRAN 14) | not ported (`CPU.ND100` empty) |
-| ND-500 (`ND\CPU\ND500`, ~300 files) | not ported as the functional CPU. The NuGet `CPU.ND5000` (microword) and `CPU.ND500UC` are new designs, not ports of this. |
+| ND-500 (`ND\CPU\ND500`, ~300 files) | not ported as the functional CPU. The NuGet `CPU.Microcode.ND5000UC` (microword) and `CPU.Microcode.ND500UC` are new designs, not ports of this. |
 | PDP-11 (`DEC\CPU\PDP11`, 24 files) | not ported (`CPU.PDP11` empty) |
 | MC68KM (`Motorola\CPU\MC68KM`, 8 files) | not ported. Only the ND Ethernet II code uses it. |
 | ARM1 (`Acorn\CPU\Arm1`, 13 files) | not ported, and NOTHING in the legacy tree uses it either (zero references outside its own folder). Dead code. |

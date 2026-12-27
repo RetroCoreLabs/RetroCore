@@ -2,7 +2,7 @@
   <PropertyGroup>
     <PackageId>RetroCore.CPU.ND500.Common</PackageId>
     <RootNamespace>RetroCore.CPU.ND500.Common</RootNamespace>
-    <Description>Shared ND-500/5000 CPU classes for the RetroCoreLabs Emulation ecosystem. First tenant: Nd500Mmu, the generic ND-500 three-level (capability -&gt; PST -&gt; PTE) address translator implementing IAddressTranslator, consumed by BOTH the functional macrocode CPU (CpuND500) and the microcode CPU (CpuND5000). The octobus interfaces/structures/bus follow here as the two CPUs consolidate into Nuget.</Description>
+    <Description>Shared ND-500/5000 CPU classes for the RetroCoreLabs Emulation ecosystem. First tenant: Nd500Mmu, the generic ND-500 three-level (capability -&gt; PST -&gt; PTE) address translator implementing IAddressTranslator, consumed by BOTH the functional macrocode CPU (CpuND500) and the microcode CPU (CpuND5000UC). The octobus interfaces/structures/bus follow here as the two CPUs consolidate into Nuget.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;cpu;norsk-data;nd-500;nd-5000;mmu;address-translation;retro</PackageTags>
   </PropertyGroup>

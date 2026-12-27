@@ -41,7 +41,7 @@ Still by hand after the real run (the tool cannot know these):
    a bare `Nuget\Tools`). Text, not paths anything runs; grep `Nuget[/\\]` in the new repo and fix by hand
    or leave.
  - 2 test projects LEFT BEHIND (they `ProjectReference` the legacy `Emulated.HW`):
-   `CPU.ND5000\tests`, `CPU.ND500UC\tests`. They move with ND port wave B.
+   `CPU.Microcode.ND5000UC\tests`, `CPU.Microcode.ND500UC\tests`. They move with ND port wave B.
 
 **Decided 2026-09-09 (Ronny):**
 1. **NEW repo** (the empty `RetroCore` folder in the RetroCoreLabs workspace folder) (RCL `PLAN.md` item 3). This repo becomes `RetroCore-legacy` on Azure. The tool writes the renamed tree into the empty folder; one import commit "Import Nuget from RetroCore @ <sha>".

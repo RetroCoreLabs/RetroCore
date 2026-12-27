@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.CPU.Microcode.ND500UC</PackageId>
+    <RootNamespace>RetroCore.CPU.Microcode.ND500UC</RootNamespace>
+    <Description>Microcode-level classic ND-500 CPU emulator for the RetroCoreLabs Emulation ecosystem. Executes the real CONT-STORE-10611 144-bit control-store image (8192 words, PACKED18 on-disk format, odd-parity bit 143 verified per word) one microword per tick: the power-on init path, the register-file constants, and the IDLE loop run as genuine microcode. Field bit positions come from the round-trip-proven ND500Fields partition; all numeric codes from Appendix A of ND-30.013.02.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;cpu;norsk-data;nd-500;microcode;retro</PackageTags>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>
