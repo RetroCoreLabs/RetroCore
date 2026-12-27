@@ -3,6 +3,11 @@
     <RootNamespace>RetroCore.Buses.IEC.Tests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Line changes recorded from running machines, read by IecRecording. -->
+    <EmbeddedResource Include="Recordings\*.txt" LogicalName="%(Filename)" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Buses.IEC.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Machines.Base.Scheduler\src\RetroCore.Machines.Base.Scheduler.csproj" />
   </ItemGroup>
 </Project>

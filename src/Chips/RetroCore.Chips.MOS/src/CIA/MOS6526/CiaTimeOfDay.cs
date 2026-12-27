@@ -6,6 +6,7 @@
 //
 
 using System;
+using RetroCore.Abstractions.Scheduling;
 
 //  Implementation of the TimeOfDay part of the CIA.
 //
@@ -251,6 +252,33 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
                 TimeOfDayRegister.Minutes => shown.minutes,
                 _ => shown.hours
             };
+        }
+
+        /// <summary>
+        /// How many of the next clocks only count towards the next pulse or tenth.
+        /// </summary>
+        /// <returns>The clocks <see cref="Skip"/> can take the place of.</returns>
+        internal long ClocksUntilWork()
+        {
+            if (pinRate != 0)
+            {
+                return pinPhase >= pinClockRate ? 0 : (pinClockRate - pinPhase - 1) / pinRate;
+            }
+            return stopped ? IWakeableDevice.NoWorkUntilWoken : divider >= cyclesPerTenth ? 0 : cyclesPerTenth - divider - 1;
+        }
+
+        /// <summary>Does what so many clocks do, no more than <see cref="ClocksUntilWork"/> says.</summary>
+        /// <param name="clocks">The number of clocks.</param>
+        internal void Skip(long clocks)
+        {
+            if (pinRate != 0)
+            {
+                pinPhase += (uint)(clocks * pinRate);
+            }
+            else if (!stopped)
+            {
+                divider += (uint)clocks;
+            }
         }
 
         /// <summary>
