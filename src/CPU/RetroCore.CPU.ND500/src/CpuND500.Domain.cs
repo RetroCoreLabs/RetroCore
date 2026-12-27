@@ -820,9 +820,9 @@ namespace RetroCore.CPU.ND500
             uint targetPCBAddress = regs.DITBASE + (uint)(targetDomain * PCB_SIZE);
 
             // Write to pcb_call structure in TARGET domain's PCB
-            SystemBus.WriteMemory(targetPCBAddress + PCB_CALL_CE_OFFSET, callingDomain);        // pcb_call.call_ce
-            SystemBus.WriteMemory(targetPCBAddress + PCB_CALL_CA_OFFSET, callingDomain);        // pcb_call.call_ca (same as CE)
-            SystemBus.WriteMemory(targetPCBAddress + PCB_CALL_X_OFFSET, 0);                    // pcb_call.call_x (reserved)
+            Bus.WriteMemory(targetPCBAddress + PCB_CALL_CE_OFFSET, callingDomain);        // pcb_call.call_ce
+            Bus.WriteMemory(targetPCBAddress + PCB_CALL_CA_OFFSET, callingDomain);        // pcb_call.call_ca (same as CE)
+            Bus.WriteMemory(targetPCBAddress + PCB_CALL_X_OFFSET, 0);                    // pcb_call.call_x (reserved)
             WriteMemory32(targetPCBAddress + PCB_CALL_P_OFFSET, callingP);                     // pcb_call.call_p
             WriteMemory32(targetPCBAddress + PCB_CALL_B_OFFSET, callingB);                     // pcb_call.call_b
 
@@ -859,7 +859,7 @@ namespace RetroCore.CPU.ND500
             uint pcbAddress = regs.DITBASE + (uint)(domain * PCB_SIZE);
 
             // Read from pcb_call structure
-            callingDomain = SystemBus.ReadMemory(pcbAddress + PCB_CALL_CE_OFFSET);
+            callingDomain = Bus.ReadMemory(pcbAddress + PCB_CALL_CE_OFFSET);
             callingP = ReadMemory32(pcbAddress + PCB_CALL_P_OFFSET);
             callingB = ReadMemory32(pcbAddress + PCB_CALL_B_OFFSET);
 

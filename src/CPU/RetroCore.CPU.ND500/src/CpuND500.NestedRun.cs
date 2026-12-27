@@ -110,7 +110,7 @@ namespace RetroCore.CPU.ND500
             state.Memory = new byte[state.MemorySize];
             for (uint a = 0; a < state.MemorySize; a++)
             {
-                state.Memory[a] = SystemBus.ReadMemory(a);
+                state.Memory[a] = Bus.ReadMemory(a);
             }
 
             Logger.Log($"ND-500: nested-run state saved ({state.MemorySize / 1024}KB RAM, {MAXDOM} PCBs, {state.FreePageFrames.Count} free pages)", Logger.LogLevel.Debug);
@@ -153,7 +153,7 @@ namespace RetroCore.CPU.ND500
 
             for (uint a = 0; a < state.MemorySize; a++)
             {
-                SystemBus.WriteMemory(a, state.Memory[a]);
+                Bus.WriteMemory(a, state.Memory[a]);
             }
 
             if (state.Registers != null)

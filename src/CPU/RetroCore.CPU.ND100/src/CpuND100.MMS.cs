@@ -273,7 +273,7 @@ namespace RetroCore.CPU.ND100
                 // IsAddressMapped answers the same question directly from the bus's mapping table:
                 // no read, no exception, no trace pollution. Underlying memory is byte addressed and
                 // ND memory is 16 bits wide, hence the <<1.
-                if (!SystemBus.IsAddressMapped((uint)(physicalAddress << 1)))
+                if (!Bus.IsAddressMapped((uint)(physicalAddress << 1)))
                     outOfRange = true;
             }
 
@@ -515,7 +515,7 @@ namespace RetroCore.CPU.ND100
                 return;
 
             // Beyond here the ECC test sequence is active (rare); fuller checks are allowed to cost more.
-            if (SystemBus == null)
+            if (Bus == null)
                 return;
 
             // NOTE: do NOT bail here on DisableECC (ECCR bit 3). The CONFIGURATION diagnostic arms the
@@ -537,7 +537,7 @@ namespace RetroCore.CPU.ND100
             // MPM5 and mis-maps its shared-memory window. Commit b1b08a83e established the
             // word-address form specifically to make that ND-500 detection correct; a
             // speculative <<1 (84a5634c1) regressed it. DO NOT re-add the shift here.
-            MemoryType mt = (MemoryType)SystemBus.GetMemoryType(physicalAddress);
+            MemoryType mt = (MemoryType)Bus.GetMemoryType(physicalAddress);
             if (mt != MemoryType.LocalRAM)
                 return;
 
@@ -1078,7 +1078,7 @@ namespace RetroCore.CPU.ND100
         public int ReadPhysicalMemory(uint physicalAddress, bool privileged = false)
         {
 
-            if (SystemBus == null) return 0;
+            if (Bus == null) return 0;
 
             physicalAddress = physicalAddress & ((1 << 24) - 1); // limit address to max 24 bits
 
@@ -1106,7 +1106,7 @@ namespace RetroCore.CPU.ND100
             {
                 try
                 {
-                    int rvValue = SystemBus.ReadMemory16(physicalAddress << 1); // Underlying memory object uses bytes. ND Memory is 16-bits wide so we need to compensate for that with *2 or <<1
+                    int rvValue = Bus.ReadMemory16(physicalAddress << 1); // Underlying memory object uses bytes. ND Memory is 16-bits wide so we need to compensate for that with *2 or <<1
                     // OPT-IN OFT file-type watch (see CpuND100.OftWatch.cs). One bool test when
                     // disarmed; records the READ value only when the address is in the window.
                     if (_oftWatch) Nd100OftWatchNote(false, physicalAddress, (ushort)rvValue);
@@ -1150,7 +1150,7 @@ namespace RetroCore.CPU.ND100
         public void WritePhysicalMemory(uint physicalAddress, ushort value, bool privileged = false)
         {
 
-            if (SystemBus == null) return;
+            if (Bus == null) return;
 
             physicalAddress = physicalAddress & ((1 << 24) - 1); // max 24 bits
 
@@ -1209,7 +1209,7 @@ namespace RetroCore.CPU.ND100
                 Nd100CpuStoreDepth++;
                 try
                 {
-                    SystemBus.WriteMemory16(physicalAddress << 1, value);
+                    Bus.WriteMemory16(physicalAddress << 1, value);
                 }
                 catch (Exception)
                 {

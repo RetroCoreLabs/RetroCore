@@ -571,10 +571,10 @@ namespace RetroCore.CPU.ND500
         /// <returns>Byte value</returns>
         private byte ReadPhysicalMemory(uint physicalAddress)
         {
-            if (SystemBus == null)
+            if (Bus == null)
                 return 0;
 
-            return (byte)SystemBus.ReadMemory(physicalAddress, Emulated.HW.Common.Memory.MachineMemory.MemoryAccessType.Read);
+            return (byte)Bus.ReadMemory(physicalAddress, Emulated.HW.Common.Memory.MachineMemory.MemoryAccessType.Read);
         }
 
         #endregion

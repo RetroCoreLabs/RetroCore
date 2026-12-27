@@ -226,14 +226,14 @@ namespace RetroCore.CPU.ND100
         /// <returns>Word value, or null if unreadable</returns>
         public ushort? ReadPhysicalWordSafe(uint physicalAddress)
         {
-            if (SystemBus == null)
+            if (Bus == null)
                 return null;
             if (physicalAddress > 0xFFFFFF)
                 return null;
 
             try
             {
-                return (ushort)SystemBus.ReadMemory16(physicalAddress << 1);
+                return (ushort)Bus.ReadMemory16(physicalAddress << 1);
             }
             catch
             {
@@ -477,13 +477,13 @@ namespace RetroCore.CPU.ND100
         /// <returns>True on success.</returns>
         public bool Dbg_WritePhysicalWord(uint physicalAddress, ushort value)
         {
-            if (SystemBus == null) return false;
+            if (Bus == null) return false;
             if (physicalAddress > 0xFFFFFF) return false;
 
             try
             {
                 // Physical addresses are WORD addresses; the byte-addressed bus needs them doubled.
-                SystemBus.WriteMemory16(physicalAddress << 1, value);
+                Bus.WriteMemory16(physicalAddress << 1, value);
                 return true;
             }
             catch

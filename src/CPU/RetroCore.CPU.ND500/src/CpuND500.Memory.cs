@@ -79,7 +79,7 @@ namespace RetroCore.CPU.ND500
                 TraceMpm500(false, off, v, 1, space);
                 return v;
             }
-            return SystemBus.ReadMemory(physicalAddress, ma);
+            return Bus.ReadMemory(physicalAddress, ma);
         }
 
         /// <summary>
@@ -193,7 +193,7 @@ namespace RetroCore.CPU.ND500
                 TraceMpm500(true, off, value, 1, RetroCore.Buses.NDBus.Memory.MpmAccessTrace.SpaceData);
                 return;
             }
-            SystemBus.WriteMemory(physicalAddress, value, ma);
+            Bus.WriteMemory(physicalAddress, value, ma);
         }
 
         private ushort ReadPhysical16(uint physicalAddress)
@@ -206,7 +206,7 @@ namespace RetroCore.CPU.ND500
                 MonTraceNoteMem(false, physicalAddress, v, 2);
                 return v;
             }
-            ushort bv = SystemBus.ReadMemory16(physicalAddress);
+            ushort bv = Bus.ReadMemory16(physicalAddress);
             MonTraceNoteMem(false, physicalAddress, bv, 2);
             return bv;
         }
@@ -222,7 +222,7 @@ namespace RetroCore.CPU.ND500
                 TraceMpm500(true, off, value, 2, RetroCore.Buses.NDBus.Memory.MpmAccessTrace.SpaceData);
                 return;
             }
-            SystemBus.WriteMemory16(physicalAddress, value);
+            Bus.WriteMemory16(physicalAddress, value);
         }
 
         private uint ReadPhysical32(uint physicalAddress)
@@ -234,7 +234,7 @@ namespace RetroCore.CPU.ND500
                 MonTraceNoteMem(false, physicalAddress, v, 4);
                 return v;
             }
-            uint bv = SystemBus.ReadMemory32(physicalAddress);
+            uint bv = Bus.ReadMemory32(physicalAddress);
             MonTraceNoteMem(false, physicalAddress, bv, 4);
             return bv;
         }
@@ -249,7 +249,7 @@ namespace RetroCore.CPU.ND500
                 TraceMpm500(true, off, value, 4, RetroCore.Buses.NDBus.Memory.MpmAccessTrace.SpaceData);
                 return;
             }
-            SystemBus.WriteMemory32(physicalAddress, value);
+            Bus.WriteMemory32(physicalAddress, value);
         }
 
         /// <summary>
@@ -260,7 +260,7 @@ namespace RetroCore.CPU.ND500
         /// <returns></returns>
         public uint FetchVirtualMemory(uint virtualAddress)
         {
-            if (SystemBus == null) return 0;
+            if (Bus == null) return 0;
 
             // ALREADY ABORTED - bail without raising a SECOND trap (2026-08-24, measured).
             //
@@ -362,7 +362,7 @@ namespace RetroCore.CPU.ND500
         /// <returns></returns>
         public uint ReadVirtualMemory(uint virtualAddress)
         {
-            if (SystemBus == null) return 0;
+            if (Bus == null) return 0;
             WatchRead(virtualAddress, 1);
 
             MemoryAccessType ma = MemoryAccessType.Read;
@@ -585,7 +585,7 @@ namespace RetroCore.CPU.ND500
 
         public bool WriteVirtualMemory(uint virtualAddress, byte data)
         {
-            if (SystemBus == null) return false;
+            if (Bus == null) return false;
             WatchWrite(virtualAddress, 1, data);
 
             MemoryAccessType ma = MemoryAccessType.Write;
@@ -637,7 +637,7 @@ namespace RetroCore.CPU.ND500
         public bool TestAndSetVirtualMemory8(uint virtualAddress, out byte oldValue)
         {
             oldValue = 0;
-            if (SystemBus == null) return false;
+            if (Bus == null) return false;
             WatchWrite(virtualAddress, 1, 0xFF);
 
             MemoryAccessType ma = MemoryAccessType.Write;
@@ -667,8 +667,8 @@ namespace RetroCore.CPU.ND500
             }
             else
             {
-                oldValue = SystemBus.ReadMemory(physicalAddress, MemoryAccessType.Read);
-                SystemBus.WriteMemory(physicalAddress, 0xFF, ma);
+                oldValue = Bus.ReadMemory(physicalAddress, MemoryAccessType.Read);
+                Bus.WriteMemory(physicalAddress, 0xFF, ma);
             }
             NoteDataWrite(virtualAddress, physicalAddress, 1, 0xFF, dataMMUEnabled);
             return true;
@@ -783,7 +783,7 @@ namespace RetroCore.CPU.ND500
         public ushort ReadVirtualMemory16(uint virtualAddress)
         {
             WatchRead(virtualAddress, 2);
-            if (SystemBus == null) return 0;
+            if (Bus == null) return 0;
 
             // Page-straddling access: translate each byte on its own. See CrossesPageBoundary.
             if (CrossesPageBoundary(virtualAddress, 2))
@@ -843,7 +843,7 @@ namespace RetroCore.CPU.ND500
         /// </summary>
         public uint ReadVirtualMemory32(uint virtualAddress)
         {
-            if (SystemBus == null) return 0;
+            if (Bus == null) return 0;
             // Watch the WHOLE 32-bit access. On the page-straddling path below this
             // reports again per byte, so a straddling read shows up twice - the same
             // way the 16-bit path has always behaved. Harmless for the hunt: we are
@@ -952,7 +952,7 @@ namespace RetroCore.CPU.ND500
         /// </summary>
         public bool WriteVirtualMemory16(uint virtualAddress, ushort value)
         {
-            if (SystemBus == null) return false;
+            if (Bus == null) return false;
             WatchWrite(virtualAddress, 2, value);
 
             // Page-straddling access: translate each byte on its own. See CrossesPageBoundary.
@@ -997,7 +997,7 @@ namespace RetroCore.CPU.ND500
         /// </summary>
         public bool WriteVirtualMemory32(uint virtualAddress, uint value)
         {
-            if (SystemBus == null) return false;
+            if (Bus == null) return false;
             WatchWrite(virtualAddress, 4, value);
 
             // Page-straddling access: translate each byte on its own. See CrossesPageBoundary.

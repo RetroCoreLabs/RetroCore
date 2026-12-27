@@ -1774,9 +1774,9 @@ namespace RetroCore.CPU.ND100
                             {
                                 uint fa = (uint)((regs.B_Current + DiagEntryFrameOffset) & 0xFFFF);
                                 int fp = DiagTranslateDataSafe(fa);
-                                e.FrameWord = fp < 0 || SystemBus == null
+                                e.FrameWord = fp < 0 || Bus == null
                                     ? 0xFFFFFFFFu               // did not translate - NOT a value
-                                    : SystemBus.ReadMemory16((uint)fp * 2);
+                                    : Bus.ReadMemory16((uint)fp * 2);
                             }
                             else
                             {
@@ -1798,9 +1798,9 @@ namespace RetroCore.CPU.ND100
                                 {
                                     wp = -1;
                                 }
-                                e.Word = wp < 0 || SystemBus == null
+                                e.Word = wp < 0 || Bus == null
                                     ? 0xFFFFFFFFu               // did not translate - NOT a value
-                                    : SystemBus.ReadMemory16((uint)wp * 2);
+                                    : Bus.ReadMemory16((uint)wp * 2);
                             }
                             else
                             {

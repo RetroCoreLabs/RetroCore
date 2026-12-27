@@ -152,7 +152,7 @@ namespace RetroCore.CPU.ND500
                 uint start = PFNToPhysical(basePFN);
                 uint end = start + (uint)count * (uint)NBPG;
                 for (uint a = start; a < end; a += 4)
-                    SystemBus.WriteMemory32(a, 0);
+                    Bus.WriteMemory32(a, 0);
             }
 
             Logger.Log($"ND-500: Allocated {count} pages starting at PFN {basePFN} (physical 0x{basePFN << 11:X8})", Logger.LogLevel.Machine);
@@ -563,7 +563,7 @@ namespace RetroCore.CPU.ND500
             // Write to physical memory via SystemBus
             for (int i = 0; i < psegData.Length; i++)
             {
-                SystemBus.WriteMemory(physicalAddr + (uint)i, psegData[i]);
+                Bus.WriteMemory(physicalAddr + (uint)i, psegData[i]);
             }
 
             Logger.Log($"ND-500: Loaded PSEG {Path.GetFileName(filename)} ({psegData.Length} bytes) to PFN {basePFN}", Logger.LogLevel.Machine);
@@ -598,7 +598,7 @@ namespace RetroCore.CPU.ND500
             // Write to physical memory via SystemBus
             for (int i = 0; i < dsegData.Length; i++)
             {
-                SystemBus.WriteMemory(physicalAddr + (uint)i, dsegData[i]);
+                Bus.WriteMemory(physicalAddr + (uint)i, dsegData[i]);
             }
 
             Logger.Log($"ND-500: Loaded DSEG {Path.GetFileName(filename)} ({dsegData.Length} bytes) to PFN {basePFN}", Logger.LogLevel.Machine);
@@ -1157,7 +1157,7 @@ namespace RetroCore.CPU.ND500
                     uint physAddr = PFNToPhysical(result.TextPFN);
                     for (int i = 0; i < textData.Length; i++)
                     {
-                        SystemBus.WriteMemory(physAddr + (uint)i, textData[i]);
+                        Bus.WriteMemory(physAddr + (uint)i, textData[i]);
                     }
 
                     Logger.Log($"ND-500: Loaded TEXT from a.out ({header.TextSize} bytes)", Logger.LogLevel.Machine);
@@ -1180,7 +1180,7 @@ namespace RetroCore.CPU.ND500
                         byte[] dataData = reader.ReadBytes((int)header.DataSize);
                         for (int i = 0; i < dataData.Length; i++)
                         {
-                            SystemBus.WriteMemory(physAddr + (uint)i, dataData[i]);
+                            Bus.WriteMemory(physAddr + (uint)i, dataData[i]);
                         }
                         Logger.Log($"ND-500: Loaded DATA from a.out ({header.DataSize} bytes)", Logger.LogLevel.Machine);
                     }
@@ -1191,7 +1191,7 @@ namespace RetroCore.CPU.ND500
                         uint bssStart = physAddr + header.DataSize;
                         for (uint i = 0; i < header.BssSize; i++)
                         {
-                            SystemBus.WriteMemory(bssStart + i, 0);
+                            Bus.WriteMemory(bssStart + i, 0);
                         }
                         Logger.Log($"ND-500: Zeroed BSS ({header.BssSize} bytes)", Logger.LogLevel.Machine);
                     }
@@ -1427,7 +1427,7 @@ namespace RetroCore.CPU.ND500
             // Write program data to physical memory
             for (int i = 0; i < programData.Length; i++)
             {
-                SystemBus.WriteMemory(physicalAddr + (uint)i, programData[i]);
+                Bus.WriteMemory(physicalAddr + (uint)i, programData[i]);
             }
 
             // Allocate PST index for this segment
@@ -1766,7 +1766,7 @@ namespace RetroCore.CPU.ND500
             uint totalBytes = pagesNeeded * (uint)NBPG;
             for (uint i = 0; i < totalBytes; i++)
             {
-                SystemBus.WriteMemory(physicalAddr + i, 0);
+                Bus.WriteMemory(physicalAddr + i, 0);
             }
 
             // Step 5: Allocate and setup PST entry
@@ -1820,10 +1820,10 @@ namespace RetroCore.CPU.ND500
                     uint pte = pfn;  // page number in bits 29-0, bit 31 clear = writable
                     uint pteAddr = pageTableAddr + (i * 4);
                     // Write PTE in big-endian format
-                    SystemBus.WriteMemory(pteAddr, (byte)(pte >> 24));
-                    SystemBus.WriteMemory(pteAddr + 1, (byte)(pte >> 16));
-                    SystemBus.WriteMemory(pteAddr + 2, (byte)(pte >> 8));
-                    SystemBus.WriteMemory(pteAddr + 3, (byte)(pte & 0xFF));
+                    Bus.WriteMemory(pteAddr, (byte)(pte >> 24));
+                    Bus.WriteMemory(pteAddr + 1, (byte)(pte >> 16));
+                    Bus.WriteMemory(pteAddr + 2, (byte)(pte >> 8));
+                    Bus.WriteMemory(pteAddr + 3, (byte)(pte & 0xFF));
                 }
 
                 // PST entry points to page table
@@ -1921,7 +1921,7 @@ namespace RetroCore.CPU.ND500
 
             for (int i = 0; i < data.Length; i++)
             {
-                SystemBus.WriteMemory(physAddr + (uint)i, data[i]);
+                Bus.WriteMemory(physAddr + (uint)i, data[i]);
             }
         }
 
@@ -2353,7 +2353,7 @@ namespace RetroCore.CPU.ND500
                     for (uint page = 0; page < totalPages; page++)
                     {
                         uint pte = (basePFN + page) | PTE_READONLY;  // page number bits 29-0, bit 31 = read-only
-                        SystemBus.WriteMemory32(pageTableAddr + (page * 4), pte);
+                        Bus.WriteMemory32(pageTableAddr + (page * 4), pte);
                     }
                     // DEBUG: // DEBUG: Debug.WriteLine($"    Created page table: {totalPages} entries mapping to PFN {basePFN}-{basePFN + totalPages - 1}");
                 }
@@ -2389,14 +2389,14 @@ namespace RetroCore.CPU.ND500
 
                         // Write L1 entry pointing to L2 table (bit 31 reserved for L1 entries)
                         uint l1Entry = l2TablePFN | PTE_READONLY;  // page number bits 29-0, bit 31 = read-only
-                        SystemBus.WriteMemory32(l1TableAddr + (l1Idx * 4), l1Entry);
+                        Bus.WriteMemory32(l1TableAddr + (l1Idx * 4), l1Entry);
 
                         // Fill L2 table entries
                         uint pagesInThisL2 = Math.Min(L2_ENTRIES, totalPages - pageIndex);
                         for (uint l2Idx = 0; l2Idx < pagesInThisL2; l2Idx++)
                         {
                             uint pte = (basePFN + pageIndex) | PTE_READONLY;  // page number + read-only bit
-                            SystemBus.WriteMemory32(l2TableAddr + (l2Idx * 4), pte);
+                            Bus.WriteMemory32(l2TableAddr + (l2Idx * 4), pte);
                             pageIndex++;
                         }
                     }
@@ -2458,7 +2458,7 @@ namespace RetroCore.CPU.ND500
                         for (uint page = 0; page < dataPages; page++)
                         {
                             uint pte = dataBasePFN + page;  // bit 31 clear = writable, for data
-                            SystemBus.WriteMemory32(dataPageTableAddr + (page * 4), pte);
+                            Bus.WriteMemory32(dataPageTableAddr + (page * 4), pte);
                         }
                     }
                     // DEBUG: // DEBUG: Debug.WriteLine($"    Separate DATA PST[{dataPstIndex}] -> PFN {dataBasePFN} ({dataPages} pages)");

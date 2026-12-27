@@ -68,7 +68,7 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
             // Record IO read access for debugger streaming (zero overhead when disabled)
             if (_cpu != null)
             {
-                _cpu.SystemBus.MemoryStreamer?.RecordMemoryAccess(port, result, MemoryAccessType.IORead);
+                _cpu.Bus.MemoryStreamer?.RecordMemoryAccess(port, result, MemoryAccessType.IORead);
             }
 
             return result;
