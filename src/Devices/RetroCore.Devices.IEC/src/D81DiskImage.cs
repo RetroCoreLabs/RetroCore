@@ -440,6 +440,12 @@ namespace RetroCore.Devices.IEC
             return false;
         }
 
+        /// <summary>
+        /// True when the image comes from a file that is marked read-only on the host: a drive
+        /// must treat the disk as write protected, as a write could not reach the file.
+        /// </summary>
+        public bool IsReadOnly => HostImageFile.IsMarkedReadOnly(_backingPath);
+
         private void Persist()
         {
             if (string.IsNullOrEmpty(_backingPath))
