@@ -32,7 +32,7 @@ namespace RetroCore.Machines.ND100.Tests.ND110
     [TestFixture]
     internal class ND110_GroupVectorTests
     {
-        static string VectorDir => Path.Combine(TestContext.CurrentContext.TestDirectory, "ND110", "Vectors");
+        static string VectorDir => RetroCore.Testing.TestDataFiles.Folder("Nd110Vectors");
 
         public static IEnumerable<string> VectorFiles()
         {

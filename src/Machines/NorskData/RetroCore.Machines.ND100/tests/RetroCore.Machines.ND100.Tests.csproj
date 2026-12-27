@@ -23,24 +23,9 @@
     <!-- The ND-500 assembler the tests write their ND-500 test programs with. -->
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.ND500.Assembler\src\RetroCore.CPU.ND500.Assembler.csproj" />
   </ItemGroup>
-  <ItemGroup>
-    <!-- Test data the copied tests read at run time, copied beside the test binary under the
-         same folder names the old test project used (plan decision 22). The files themselves
-         are copied from the old repository byte for byte by the move tool. -->
-    <!-- The console-line classification table; see ND100\ConsoleLineClassifier.cs for why it exists. -->
-    <Content Include="ND100\console-lines.tsv">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <!-- The ND-110/ND-120 instruction group test vectors; ND110\ND110_GroupVectorTests.cs replays them. -->
-    <Content Include="ND110\Vectors\*.vec">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <!-- Frames a Windows host sent to the emulated ND Ethernet II card, captured with tshark. -->
-    <Content Include="ND100\TestData\km-test-loopback-host-frames.pcap">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <TargetPath>ND100\TestData\km-test-loopback-host-frames.pcap</TargetPath>
-    </Content>
-  </ItemGroup>
+  <!-- No test data lies in this folder (plan decision 31): the tests read the console line table,
+       the captured network frames, the ND-110 vector files, the TPE floppy image and the ND-5000
+       microcode image from the test data folder, where the media repository's installer puts them. -->
 
   <!--
     NOT IN THE BUILD YET: test files the compiler does not take as copied (list made by the

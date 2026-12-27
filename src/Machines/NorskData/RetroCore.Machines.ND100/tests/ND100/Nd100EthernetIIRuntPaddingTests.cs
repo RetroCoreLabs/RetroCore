@@ -195,8 +195,7 @@ namespace RetroCore.Machines.ND100.Tests
         [Test]
         public void EveryCapturedHostFrameReachesTheLanceIntactAndPaddedOnlyWhenShort()
         {
-            string path = System.IO.Path.Combine(TestContext.CurrentContext.TestDirectory,
-                "ND100", "TestData", "km-test-loopback-host-frames.pcap");
+            string path = RetroCore.Testing.TestDataFiles.Require("Nd100", "km-test-loopback-host-frames.pcap");
             Assert.That(System.IO.File.Exists(path), Is.True, "test asset missing: " + path);
             var frames = ReadPcap(path);
             Assert.That(frames.Count, Is.GreaterThan(300), "expected the full capture, got " + frames.Count);

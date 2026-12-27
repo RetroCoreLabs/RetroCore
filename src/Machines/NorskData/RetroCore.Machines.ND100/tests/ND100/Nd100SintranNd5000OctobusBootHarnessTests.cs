@@ -8086,7 +8086,7 @@ namespace RetroCore.Machines.ND100.Tests
             DumpBuildStamp();
             DumpInvariantChecks("end of run");
 
-            string tablePath = Path.Combine(TestContext.CurrentContext.TestDirectory, "ND100", "console-lines.tsv");
+            string tablePath = RetroCore.Testing.TestDataFiles.Require("Nd100", "console-lines.tsv");
             if (!File.Exists(tablePath))
                 tablePath = Path.Combine(TestContext.CurrentContext.TestDirectory, "console-lines.tsv");
 
