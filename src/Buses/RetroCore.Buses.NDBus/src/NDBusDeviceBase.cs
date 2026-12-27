@@ -13,6 +13,7 @@ using RetroCore.CPU.Base; using RetroCore.CPU.Base.Registers; using RetroCore.Ab
 using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.CPU.ND100.OldFramework.Machine;
 using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
+using RetroCore.Abstractions.Scheduling;
 
 namespace RetroCore.Buses.NDBus
 
@@ -74,7 +75,7 @@ namespace RetroCore.Buses.NDBus
     /// Implements IIODevice16 for 16-bit word-oriented IO via SystemBus.
     /// All storage I/O goes through StorageManager via BlockReadCallback/BlockWriteCallback.
     /// </summary>
-    public abstract class NDBusDeviceBase : DeviceControllerBase, IIODevice16
+    public abstract class NDBusDeviceBase : DeviceControllerBase, IIODevice16, ISchedulableDevice
     {
 
         internal readonly ushort IODELAY_TERMINAL = 100;
@@ -687,6 +688,22 @@ namespace RetroCore.Buses.NDBus
                 }
             }
             // InterruptBits is now read by machine after Clock() - no need to propagate here
+        }
+
+        /// <summary>
+        /// The device scheduler's call. In this repository only the scheduler gives a card its time;
+        /// the machine registers every card with it and never calls a card itself.
+        /// </summary>
+        /// <remarks>
+        /// One call is one tick of the ND-100's device clock, which is what <see cref="Clock()"/> has
+        /// always counted: the old machine called it once after every instruction, and every card's
+        /// delays and periods are written in those ticks (<c>NDBusRTC.TicksPer20Ms</c>: 10150 ticks in
+        /// 20 ms). So the machine registers each card at the scheduler's own tick rate.
+        /// </remarks>
+        /// <param name="tick">The scheduler's time; the cards count ticks themselves and do not read it.</param>
+        public void Clock(in SchedulerTick tick)
+        {
+            Clock();
         }
 
 
