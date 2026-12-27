@@ -8,6 +8,7 @@
 using System;
 using System.IO;
 
+using RetroCore.Abstractions.Paths;
 using RetroCore.Machines.Base;
 using RetroCore.Testing;
 using NUnit.Framework;
@@ -135,8 +136,12 @@ namespace RetroCore.Machines.C64.Tests
         }
 
         /// <summary>Scans the 1000-byte screen matrix at $0400 for a screen-code sequence.</summary>
-        public static bool ScreenContains(C64Machine c64, byte[] codes)
+        public static bool ScreenContains(C64Machine c64, byte[] codes) => CountOnScreen(c64, codes) > 0;
+
+        /// <summary>Counts how often a screen-code sequence is in the 1000-byte screen matrix at $0400.</summary>
+        public static int CountOnScreen(C64Machine c64, byte[] codes)
         {
+            int count = 0;
             const int screenBase = 0x0400;
             for (int baseAddr = screenBase; baseAddr <= screenBase + 1000 - codes.Length; baseAddr++)
             {
@@ -151,10 +156,10 @@ namespace RetroCore.Machines.C64.Tests
                 }
                 if (match)
                 {
-                    return true;
+                    count++;
                 }
             }
-            return false;
+            return count;
         }
     }
 }
