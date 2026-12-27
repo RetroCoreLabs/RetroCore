@@ -31,5 +31,13 @@
          scheduler package is standalone (depends only on Common), so the LLE drive can use it
          without dragging in the full Machines.Base runtime (the drive is a board, not a MachineBase). -->
     <ProjectReference Include="..\..\..\Core\RetroCore.Machines.Base.Scheduler\src\RetroCore.Machines.Base.Scheduler.csproj" />
+    <!-- The CMD HD board (CmdHdDrive) has an 8255 and works a SCSI hard disk by moving the
+         SCSI lines from VIA and 8255 pins. Both packages are in lower layers (chips, buses)
+         and neither references Devices.IEC. The disk model itself is in Devices.SCSI, which
+         this package must NOT reference (two device packages do not reference each other):
+         the drive makes the disk through SCSIDeviceFactory in Buses.SCSI, and the program
+         that uses the drive registers the disk model there. -->
+    <ProjectReference Include="..\..\..\Chips\RetroCore.Chips.Intel\src\RetroCore.Chips.Intel.csproj" />
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.SCSI\src\RetroCore.Buses.SCSI.csproj" />
   </ItemGroup>
 </Project>
