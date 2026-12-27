@@ -56,9 +56,23 @@ The six tests that fail in the old repository, by name:
 `Smovn_By_SourceBaseAboveDest_EndAlignsTheDestination_FINDING` (ND-500 microcode CPU) and
 `Sweep_EveryGoldenVector_MatchesTheFunctionalCpu` (ND-5000 microcode CPU).
 
+### Shared parts changed for the move (each with tests; all on branch `nd100-move`, not pushed)
+
+| Shared part | What was added | Its tests after the change |
+|---|---|---|
+| SCSI bus package (`src/Buses/RetroCore.Buses.SCSI`) | early end of a data phase; a call to the target on bus reset; the trace switch | 148 passed, 0 failed (SCSI device package: 190 passed, 0 failed) |
+| 68000 CPU (`src/CPU/RetroCore.CPU.MC68K`) | a call that asks the hardware for the interrupt vector when the interrupt is taken | 1 443 passed, 0 failed |
+| Machine base (`src/Core/RetroCore.Machines.Base`) | a machine may replace its bus and CPU; the debug bus list can replace a bus | 469 passed, 0 failed |
+| Debugger session (`src/Debugger/RetroCore.Debugger.Dap.Server`) | follows a machine to its new CPU | 166 passed, 0 failed |
+| Bus (`src/Core/RetroCore.SystemBus`), earlier | two small widenings (hand edits 029 and 038) | 153 passed, 0 failed |
+
+Not run after these changes: the tests of the machines that use these parts (PC, Sun, Mac,
+Atari, Amiga and the others). The additions do nothing unless a machine calls them, but that is
+reasoning, not a test run.
+
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 85 errors** (643 at first; 581 after the two name rules; 85 after forty-five hand edits). Of the 85: 37 are the old debugger link of the ND-100 machine and 24 are in the ND-100 machine class (decisions 13 and 14 say how; being built); 24 are in the stand-alone ND-500 machine class and its shell (decision 20; being built). Not one of them is
+- **The copied Norsk Data package does not compile: 77 errors** (643 at first; 581 after the two name rules; 77 after forty-six hand edits). Of the 77: 53 are the old debugger link of the ND-100 machine (decision 13 says how; next); 24 are in the stand-alone ND-500 machine class and its shell (decision 20). Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
@@ -68,8 +82,8 @@ The six tests that fail in the old repository, by name:
 
 ## 3. What was not started
 
-- **The rest of the hand edits.** Forty-five are made (plan 7.8, one row each); the
-  compiler's count went from 581 to 85. Each was made from a written edit file, checked (no
+- **The rest of the hand edits.** Forty-six are made (plan 7.8, one row each); the
+  compiler's count went from 581 to 77. Each was made from a written edit file, checked (no
   comment lost) and committed on its own. None of them is proven by a test yet, because the
   package has to compile as a whole before any test runs.
 - So also: the ND-100 instruction tests, the card tests and the boot tests. None has run here.
