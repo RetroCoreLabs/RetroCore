@@ -38,7 +38,7 @@ Old numbers measured 2026-12-27, Debug build, .NET 10, in the old repository.
 
 | Test set | Old: passed / failed / skipped (total) | Here |
 |---|---|---|
-| Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | not built yet: the project file is written, its compiler list is the next job |
+| Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **642 / 0 / 4 (646)** from the 56 files that compile, measured with the test memory limit raised for that run. Under the normal limit the run is stopped at 354 passed (question 39). 8 files are not in the build (7 wait for question 19) |
 | ND-100 CPU and boot tests (old: `Emulated.Tests/ND100`) | 569 / 0 / 10 (579) | **136 passed, 8 failed** from the files that compile. 27 of the 61 files are not in the build yet: 12 instruction test files wait only for question 19, the others are listed in plan 7.12 |
 | Card tests (old: `Emulated.Tests/NDBusDevices`) | 197 / 0 / 0 (197) | **197 / 0 / 0 - the same** (after hand edit 052; 194 / 3 before it) |
 | Ethernet card ROM test (old: `Emulated.Tests/Ethernet`) | 42 / 0 / 0 (42) for the whole old folder; the one Norsk Data file of it, `LancePROMInitTests.cs`, alone: 4 / 0 / 0 | **4 / 0 / 0 - the same** |
@@ -79,13 +79,13 @@ The Norsk Data package compiles: 0 errors (643 at first), 3 787 warnings, after 
 - **Four tests in `ZZRtcPoll`** (`RtcSetting_IsListed_AndSwitchesTheLiveClockDevice`, `RtcSetting_DefaultIsWallClock_OutsideTheTestEnvironment`, `RtcSetting_SurvivesACpuConfigRebuild`, `UsersExactSequence_ND_then_cpuconfig_then_bootPoll`): the test takes the ND-100's memory object and uses it as a bus. Under decision 12 it is no longer a bus. Same matter as question 19.
 - **`ConsoleLineClassifierTests.TheShippedTable_LoadsAndStillCarriesTheEveryRunDefects`**, **`Nd100EthernetIIRuntPaddingTests.EveryCapturedHostFrameReachesTheLanceIntactAndPaddedOnlyWhenShort`** and **two tests in `OctobusMicrocodeMachineBringupTests`** (`MsgStart_LoadsContext_AndRunsAMacroProgram_OnTheMicrowordCpu`, `Resiwr_Copy_RunsOnTheMicrowordCpu_ThroughTheMachineSharedMpm`): each reads a data file that the old test project copied beside its tests. The move tool copies code files only. Question 38.
 - **33 of the 101 copied test files of this project are not in the build.** Each is named in the project file; what each misses is in plan 7.12. 12 of them are the ND-100 instruction tests and wait only for question 19.
+- **The card test project is stopped by the test memory limit** when run whole (4 760 MB used, limit 4 096 MB) while `OctobusCsLoadTests.Vparp_EchoesTheWordAtTheLparpPointer` runs. No test fails: with the limit raised it gives 642 passed, 0 failed, 4 skipped. The ten tests of that class use about 1.4 GB in a burst; the same class in the old repository peaks at 1 371 MB, so it came with the old code. Where the memory goes is not found. Question 39. 8 of this project's 64 files are not in the build (plan 7.12).
 - **No test yet for the ND-100 CPU's instructions** (the plan's first test set) for that reason. The card tests were run ahead of the plan's order, as a measurement.
 
 Found and fixed at the cause this round: three Ethernet card tests failed because the card's own 68000 ran about ten times slower than in the old code (plan 7.8, hand edit 052; question 37 for what is still open about it).
 
 ## 3. What was not started
 
-- The card test project (64 files, old 703 / 0 / 4): project file written, not built.
 - Fitting the 21 test files that miss something other than question 19 (plan 7.12).
 - Tests for the ND-100 side of the rebuilt parts that no copied test covers: scheduler rates, the run loop, break points by address space and level, the ND-500 machine's run method.
 - ND-500 instruction tests, the microcode CPU tests (later work by the order of the job).
@@ -349,6 +349,8 @@ but they are test code.
    file before committing. Cost: 18 files to look at.
 
 **This now blocks the plan's first test set (2026-12-27).** The memory class was built the way of choice 1 (it holds a standard bus). What is not done is the rule for the tests: 12 ND-100 instruction test files are held back by this one set-up line alone (19 places in 16 files), and four tests in `ZZRtcPoll` fail on a second form of the same thing (`((ISystemBus)m.mem)`, the memory object taken as a bus; with choice 1 a second rule turns it into `m.mem.Bus`). Claude has not applied either rule, because they change test files.
+
+**A third form of the same thing (found with the card test project):** the tests read and write the CPU's stop state through the registers (`cpu.regs.stopMode`, 37 places in 10 test files). In this repository the stop state is on the CPU, and the source was fitted by hand to that. For the tests it needs either a rule that rewrites those places, or the old member put back on the ND registers classes. 7 Octobus card test files wait for this together with the set-up line.
 
 ### Question 20 - break points on a virtual address, and on a change of interrupt level
 
@@ -895,6 +897,20 @@ fields are ignored without a word, as before the move.
 1. **The three kinds of small test data (table, captured frames, vectors) are copied into the test folder by the move tool; the floppy image and the microcode image come from the media repository, as Ronny decided for programs, disks and microcode (plan section 9, points 4 and 5); the measuring file stays out of the build and is listed in `src/BUGS.md` (Claude's recommendation).** Cost: about 620 KB of test data in this repository; the two microcode tests and the boot tests stay red until the media files are wired.
 2. Everything from the media repository. Cost: five red tests until that is wired; small text tables live far from the tests that check them.
 3. Everything copied into the test folder. Cost: a floppy image and a microcode image in this repository, against the earlier decision.
+
+### Question 39 - one card test class uses about 1.4 GB of memory, and the test memory limit here stops the run
+
+**What it is about.** This repository stops a test process that uses more than 4 096 MB. The old repository had no such limit. The ten tests of one class (`OctobusCsLoadTests`, the loading of the ND-5000 control store through the Octobus card) use about 1.4 GB in a burst. Run with the rest of the card tests the process reaches 4.7 to 7 GB before the memory is given back, and the run is stopped. Nothing fails: with the limit raised the project gives 642 passed, 0 failed, 4 skipped. The same class in the old repository peaks at 1 371 MB, so this was not made by the move.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Buses\RetroCore.Buses.NDBus\tests\ControllerOctobus\OctobusCsLoadTests.cs`; the card code it runs is `E:\Dev\RCL\RetroCore\src\Buses\RetroCore.Buses.NDBus\src\OctobusND5000Station.cs` (the reply to the command VPARP, line 4012 and on).
+
+**Not known.** Which lines use the memory. Claude read the path (a search for a test pattern through 8 MB of shared memory) and found nothing there that takes memory; that is reading, not a measurement.
+
+**Choices.**
+
+1. **Claude measures where the memory goes with a test that counts it step by step, and fixes the cause in the card code (Claude's recommendation).** Cost: a change in a copied file, so it goes on the hand-edit list; not a pure move any more for that file.
+2. Raise the limit for this one test project in its settings. Cost: a real waste stays hidden, and a later real leak in the card tests is caught later.
+3. Leave it red in `src/BUGS.md` until after the move.
 
 ### Findings from fitting the ND-500 machine (hand edit 050) - for Ronny to read, each with what Claude suggests
 
