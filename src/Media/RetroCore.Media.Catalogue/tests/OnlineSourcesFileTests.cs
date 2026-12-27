@@ -262,6 +262,9 @@ namespace RetroCore.Media.Catalogue.Tests
             // BBC Micro models (5) and the SidecarTridge floppy database for the two Atari ST
             // models (2), both read by the list page shape. Then 155 (2026-11-02): the archive
             // items for MINIX, IBM PC Xenix, SCO Xenix and QNX for the three PC/AT models (3).
+            // Counted 2026-12-26: the file held 160 while this pin still said 155 (five pairs
+            // had been added without moving it; which five was not looked up). Then 161: the
+            // geos/c128 folder of the zimmers mirror for the C128 (1).
             // Then 160 (2026-11-08): the fourth PC/AT model, pcat486-cs4031, joined the IBM PC/AT
             // group, which has five sources (5). That change did not move this number, so this
             // test failed from that day until 2026-12-26.
@@ -274,7 +277,7 @@ namespace RetroCore.Media.Catalogue.Tests
             }
 
             Assert.That(shipped.GroupNames.Count, Is.EqualTo(15));
-            Assert.That(pairs, Is.EqualTo(160));
+            Assert.That(pairs, Is.EqualTo(161));
             Assert.That(ShippedOnlineSources.LoadShipped(), Is.SameAs(shipped), "read once per process");
             MediaSourceDeclaration[] dragon = shipped.ForMachine("dragon32");
             Assert.That(dragon.Length, Is.GreaterThan(0));
