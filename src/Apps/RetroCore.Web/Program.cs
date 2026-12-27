@@ -20,6 +20,7 @@ builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.
 string[] machineAssemblies =
 {
     "RetroCore.Machines.C64",
+    "RetroCore.Machines.Amiga",
     "RetroCore.Machines.BBCMicro",
     "RetroCore.Machines.AppleI",
     "RetroCore.Machines.AppleII",

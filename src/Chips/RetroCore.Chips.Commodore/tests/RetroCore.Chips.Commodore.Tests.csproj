@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.Chips.Commodore.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.Chips.Commodore.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Machines.Base.Scheduler\src\RetroCore.Machines.Base.Scheduler.csproj" />
+  </ItemGroup>
+</Project>

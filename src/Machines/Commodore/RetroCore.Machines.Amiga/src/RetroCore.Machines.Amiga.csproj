@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Machines.Amiga</PackageId>
+    <RootNamespace>RetroCore.Machines.Amiga</RootNamespace>
+    <Description>Commodore Amiga 500: MC68000 at 7.09 MHz, original chip set (Agnus, Denise, Paula), two 8520 CIAs, Kickstart from a file.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;machine;commodore;amiga;amiga-500;mc68000;kickstart;ocs;agnus;denise;paula;retro</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RetroCore.Machines.Amiga.Tests" />
+    <InternalsVisibleTo Include="RetroCore.Desktop.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.MC68K\src\RetroCore.CPU.MC68K.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.MOS\src\RetroCore.Chips.MOS.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Commodore\src\RetroCore.Chips.Commodore.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.WesternDigital\src\RetroCore.Chips.WesternDigital.csproj" />
+    <ProjectReference Include="..\..\..\..\Buses\RetroCore.Buses.SCSI\src\RetroCore.Buses.SCSI.csproj" />
+    <ProjectReference Include="..\..\..\..\Devices\RetroCore.Devices.SCSI\src\RetroCore.Devices.SCSI.csproj" />
+    <ProjectReference Include="..\..\..\..\Buses\RetroCore.Buses.ATA\src\RetroCore.Buses.ATA.csproj" />
+    <ProjectReference Include="..\..\..\..\Devices\RetroCore.Devices.ATA\src\RetroCore.Devices.ATA.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Makes the raw tracks of an .adf file for the floppy drives. -->
+    <PackageReference Include="RetroIO.Storage.Core" />
+    <PackageReference Include="RetroIO.Storage.Local" />
+  </ItemGroup>
+</Project>

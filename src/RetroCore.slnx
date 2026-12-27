@@ -36,6 +36,8 @@
     <Project Path="Chips/RetroCore.Chips.Atari/tests/RetroCore.Chips.Atari.Tests.csproj" />
     <Project Path="Chips/RetroCore.Chips.Cirrus/src/RetroCore.Chips.Cirrus.csproj" />
     <Project Path="Chips/RetroCore.Chips.Cirrus/tests/RetroCore.Chips.Cirrus.Tests.csproj" />
+    <Project Path="Chips/RetroCore.Chips.Commodore/src/RetroCore.Chips.Commodore.csproj" />
+    <Project Path="Chips/RetroCore.Chips.Commodore/tests/RetroCore.Chips.Commodore.Tests.csproj" />
     <Project Path="Chips/RetroCore.Chips.Creative/src/RetroCore.Chips.Creative.csproj" />
     <Project Path="Chips/RetroCore.Chips.Creative/tests/RetroCore.Chips.Creative.Tests.csproj" />
     <Project Path="Chips/RetroCore.Chips.GeneralInstruments/src/RetroCore.Chips.GeneralInstruments.csproj" />
@@ -178,6 +180,8 @@
   <Folder Name="/Devices/">
     <Project Path="Devices/RetroCore.Devices.ATA/src/RetroCore.Devices.ATA.csproj" />
     <Project Path="Devices/RetroCore.Devices.ATA/tests/RetroCore.Devices.ATA.Tests.csproj" />
+    <Project Path="Devices/RetroCore.Devices.CommodoreExpansion/src/RetroCore.Devices.CommodoreExpansion.csproj" />
+    <Project Path="Devices/RetroCore.Devices.CommodoreExpansion/tests/RetroCore.Devices.CommodoreExpansion.Tests.csproj" />
     <Project Path="Devices/RetroCore.Devices.IEC/src/RetroCore.Devices.IEC.csproj" />
     <Project Path="Devices/RetroCore.Devices.IEC/tests/RetroCore.Devices.IEC.Tests.csproj" />
     <Project Path="Devices/RetroCore.Devices.Isa/src/RetroCore.Devices.Isa.csproj" />
@@ -245,6 +249,8 @@
     <Project Path="Machines/Atari/RetroCore.Machines.AtariST/tests/RetroCore.Machines.AtariST.Tests.csproj" />
   </Folder>
   <Folder Name="/Machines/Commodore/">
+    <Project Path="Machines/Commodore/RetroCore.Machines.Amiga/src/RetroCore.Machines.Amiga.csproj" />
+    <Project Path="Machines/Commodore/RetroCore.Machines.Amiga/tests/RetroCore.Machines.Amiga.Tests.csproj" />
     <Project Path="Machines/Commodore/RetroCore.Machines.C128/src/RetroCore.Machines.C128.csproj" />
     <Project Path="Machines/Commodore/RetroCore.Machines.C128/tests/RetroCore.Machines.C128.Tests.csproj" />
     <Project Path="Machines/Commodore/RetroCore.Machines.C64/src/RetroCore.Machines.C64.csproj" />
