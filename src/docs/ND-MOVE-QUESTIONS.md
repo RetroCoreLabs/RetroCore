@@ -774,7 +774,7 @@ neither under those names.
 **Choices.**
 
 1. **Keep the copied LANCE model for the Ethernet II card (as it is now; Claude's
-   recommendation for the move).** The card's 42 tests were written against it. Cost: two
+   recommendation for the move).** The card's own tests were written against it. Cost: two
    models of one chip in the repository until somebody joins them.
 2. **Move the card to this repository's LANCE model and drop the copied one.** One model.
    Cost: the card's use of the chip is rewritten, the missing parts are added to the shared
