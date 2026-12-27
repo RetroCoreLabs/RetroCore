@@ -112,7 +112,7 @@ root (the RetroCore folder in your Documents folder, unless you moved it):
 | `Media/CD/` | CD images (`.iso`) |
 
 A file name with no folder, given to `machine.mount`, is looked for in the folder for that
-kind of drive. No OS image is in this repository except `pcdos330.img`.
+kind of drive. No OS image is in this repository.
 
 **Test images and your own images (2026-11-21).** A hard disk image the tests use has a name
 that starts with `unittest-` (for example `HardDisks/unittest-os2-warp3.img`). The tests only

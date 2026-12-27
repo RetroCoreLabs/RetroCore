@@ -29,7 +29,8 @@ checksums.
 | `pcdos330.img` | `Media/Disks/` | 368 640 (one 360 KB floppy) | `402efc0f1a4895215cdfdbf851ec678a539a6a929a9c729c43b433970536b432` |
 | `hd10.img` | `Media/HardDisks/` | 10 653 696 (a 10 MB disk) | `ede5b9038c9756c4471cc2f31094fc3c108b569d30083f8ea1dd935d55bb3cc0` |
 
-`pcdos330.img` is also in this repository, at `Emulated.Tests/Intel/FDC/TestData/pcdos330.img`.
+Neither file is in this repository. The old RetroCore repository kept `pcdos330.img` at
+`Emulated.Tests/Intel/FDC/TestData/pcdos330.img`; it was not moved over.
 How `hd10.img` was made is not recorded in this package (not verified).
 
 The RetroCore online media list (`Sources/online-sources.json` in the media catalogue package)
