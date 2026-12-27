@@ -276,6 +276,8 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (_machine == null) return;
             _machine.BusAndCpuReplaced -= OnMachineBusAndCpuReplaced;
+            // Let go of the machine's console: its output is no longer kept for this session.
+            _consoleCapture.Disable();
             DebugCpu!.StopModeChanged -= OnCpuStopModeChanged;
             DebugCpu!.OnTraceLine -= EmitTraceOutput;
             // Release the trace tracer we may have bound via setCpuTracing so the
@@ -748,6 +750,15 @@ namespace RetroCore.Debugger.Dap.Server
                     return;
                 case DapCommands.SymbolList:
                     HandleSymbolList(resp);
+                    return;
+                case DapCommands.ConsoleEnable:
+                    HandleConsoleEnable(request, resp);
+                    return;
+                case DapCommands.ConsoleRead:
+                    HandleConsoleRead(resp);
+                    return;
+                case DapCommands.ConsoleWrite:
+                    HandleConsoleWrite(request, resp);
                     return;
                 case DapCommands.ListInstructionBreakpoints:
                     HandleListInstructionBreakpoints(resp);
@@ -2136,6 +2147,99 @@ namespace RetroCore.Debugger.Dap.Server
                 Description = DebugCpu?.LastStopReason ?? "",
                 BreakMode = Protocol.Enums.ExceptionBreakMode.Always,
             };
+        }
+
+        // What the machine's console prints, kept for a client that has no screen.
+        private readonly ConsoleIo.ConsoleCapture _consoleCapture = new ConsoleIo.ConsoleCapture();
+
+        /// <summary>
+        /// The console a debugger client reads and types at: the machine's primary console port
+        /// (<see cref="RetroCore.Abstractions.Machines.Console.IConsoleHost.PrimaryConsole"/>).
+        /// </summary>
+        /// <remarks>
+        /// The <c>terminal</c> number of the request is not used to pick a console: the clients
+        /// send different things in it (the MCP debugger client sends a Norsk Data device
+        /// address), and the code this was moved from used the active console whatever it said.
+        /// </remarks>
+        /// <returns>The console, or null for a machine without console ports.</returns>
+        private RetroCore.Abstractions.Machines.Console.IMachineConsole? DebugConsole()
+        {
+            return _machine is RetroCore.Abstractions.Machines.Console.IConsoleHost host ? host.PrimaryConsole : null;
+        }
+
+        // consoleEnable: start or stop keeping what the console prints.
+        private void HandleConsoleEnable(DapRequest req, DapResponse resp)
+        {
+            Protocol.Requests.ConsoleEnableRequest? args = DeserialiseArgs<Protocol.Requests.ConsoleEnableRequest>(req.Arguments);
+            // A request that does not say (no arguments, or no "enable" among them) means
+            // "enable", as before.
+            bool enable = args == null || args.Enable
+                || (req.Arguments is JsonElement json
+                    && (json.ValueKind != JsonValueKind.Object || !json.TryGetProperty("enable", out _)));
+
+            if (!enable)
+            {
+                _consoleCapture.Disable();
+                resp.Success = true;
+                resp.Body = new Protocol.Responses.ConsoleEnableResponseBody { Enabled = false };
+                return;
+            }
+
+            RetroCore.Abstractions.Machines.Console.IMachineConsole? console = DebugConsole();
+            if (console == null)
+            {
+                resp.Success = false;
+                resp.Message = "This machine has no console port to read";
+                return;
+            }
+
+            // Attach the machine's own output source. Without this the ring buffer is
+            // never written and every read comes back empty.
+            _consoleCapture.Enable(console);
+            resp.Success = true;
+            resp.Body = new Protocol.Responses.ConsoleEnableResponseBody { Enabled = true };
+        }
+
+        // consoleRead: what the console printed since the last read.
+        private void HandleConsoleRead(DapResponse resp)
+        {
+            resp.Success = true;
+            resp.Body = new Protocol.Responses.ConsoleReadResponseBody { Output = _consoleCapture.Read() };
+        }
+
+        // consoleWrite: type at the console.
+        private void HandleConsoleWrite(DapRequest req, DapResponse resp)
+        {
+            Protocol.Requests.ConsoleWriteRequest? args = DeserialiseArgs<Protocol.Requests.ConsoleWriteRequest>(req.Arguments);
+            RetroCore.Abstractions.Machines.Console.IMachineConsole? console = DebugConsole();
+            if (console == null)
+            {
+                resp.Success = false;
+                resp.Message = "Console input not supported on this machine";
+                return;
+            }
+
+            List<byte> bytes = new List<byte>();
+            ConsoleIo.ConsoleInputDecoder.Decode(args?.Input, args != null && args.Hex, bytes);
+
+            // One byte at a time, so the count says how many the console took when its input
+            // queue fills up part of the way through.
+            int sent = 0;
+            for (int i = 0; i < bytes.Count; i++)
+            {
+                if (!console.TryWriteByte(bytes[i])) break;
+                sent++;
+            }
+
+            if (sent < bytes.Count)
+            {
+                resp.Success = false;
+                resp.Message = "The console took " + sent + " of " + bytes.Count + " bytes: its input queue is full";
+                resp.Body = new Protocol.Responses.ConsoleWriteResponseBody { Sent = sent };
+                return;
+            }
+            resp.Success = true;
+            resp.Body = new Protocol.Responses.ConsoleWriteResponseBody { Sent = sent };
         }
 
         private void HandleSymbolList(DapResponse resp)

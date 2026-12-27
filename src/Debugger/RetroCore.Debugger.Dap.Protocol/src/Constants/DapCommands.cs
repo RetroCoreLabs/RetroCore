@@ -178,6 +178,12 @@ namespace RetroCore.Debugger.Dap.Protocol.Constants
         /// <summary>Send input to a captured console device (libdap-custom).</summary>
         public const string ConsoleWrite = "consoleWrite";
 
+        /// <summary>
+        /// Fetch what the captured console has printed since the last read (custom; the name the
+        /// MCP debugger client sends).
+        /// </summary>
+        public const string ConsoleRead = "consoleRead";
+
         /// <summary>Fetch the loaded symbol table (libdap-custom).</summary>
         public const string SymbolList = "symbolList";
 

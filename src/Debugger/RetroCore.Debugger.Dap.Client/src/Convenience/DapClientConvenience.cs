@@ -265,6 +265,13 @@ namespace RetroCore.Debugger.Dap.Client.Convenience
         public static void ConsoleWrite(this DapClient c, int terminal, string input, bool hex = false)
             => c.SendRequest(DapCommands.ConsoleWrite, new ConsoleWriteRequest { Terminal = terminal, Input = input, Hex = hex });
 
+        /// <summary>Send <c>consoleRead</c> (custom): what the console printed since the last read.</summary>
+        public static ConsoleReadResponseBody ConsoleRead(this DapClient c)
+        {
+            DapResponse r = c.SendRequest<object>(DapCommands.ConsoleRead, null);
+            return DapClient.DeserializeBody<ConsoleReadResponseBody>(r);
+        }
+
         // ── Spec-declared but-stub commands (adapters override when supported) ──
 
         /// <summary>Send <c>goto</c>.</summary>
