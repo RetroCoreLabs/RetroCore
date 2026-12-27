@@ -1,12 +1,10 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (524 errors; 5 files hand-edited so far)
+STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (510 errors; 5 copied files hand-edited so far)
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** decision 12 (section 9): the ND-100 CPU gets the run method this repository's CPUs
-have (one instruction per call, cycles returned, break point check inside), read against the
-old per-tick loop first; then paging as a plug-in part; then the cards on the device scheduler;
-then the machine with the fluent builder.
+**Next:** section 7.9, part 2: the ND-100 paging as a plug-in part (`IAddressTranslator`), read
+against `CpuND100.MMS.cs` first. Hand edits 002 and 006 are redone on the way.
 
 Rewritten 2026-12-27. It replaces the plan of 2026-09-09, which was written before this repository
 existed in its present form. Every number here was measured on 2026-12-27 on the old repository
@@ -331,6 +329,12 @@ compiler's count.
 | 003 | the instruction class and the SINTRAN layer take the CPU, the registers and the bus instead of the old context object | `Instructions.cs`, `Sintran/SintranLayer.cs`, `CpuND100.cs` | 555 |
 | 004 | the disassembler: its three listing steps as ordinary methods, the break point mark asked of the debugger, the bare instruction name (new file), the CPU hands it out; the old listing-info class as a file of its own | `DisAssembler.cs`, `CpuND100.cs`; new `DisAssembler.MnemonicOnly.cs`, `OldFramework/CPU/DisassembleInfo.cs` | 537 |
 | 005 | the cycle counter and the fetched-instruction reference held by the ND-100 registers class | `Registers.cs`; new `Registers.OldBaseMembers.cs` | 524 |
+| 006 | stop mode set and cleared through the CPU class (the hook on the registers is redone in part 2) | `CpuND100.cs`, `Registers.cs`, `Registers.OldBaseMembers.cs` | - |
+| 007 | instruction count on the CPU class | `CpuND100.cs` | - |
+| 008 | the interrupt flag method is `RaiseInterrupt` here | `CpuND100.cs` | - |
+| 009 | trace through the base class here | `CpuND100.cs` | 516 |
+| 010, 011 | clock event put on the CPU, then taken off again (Ronny: no clock-out) | `CpuND100.cs`, `CpuND100.OldBaseMembers.cs` | 510 |
+| 012 | `ExecuteOne()`, the run method of the CPUs here | `CpuND100.cs`, `CpuND100.OldBaseMembers.cs` | 510 |
 
 Read for the next edits, not yet done:
 
@@ -342,6 +346,39 @@ Read for the next edits, not yet done:
 - **The registers' "clear halt" method** (`Registers.cs` line 1323) sets the stop mode and the
   run state. The stop mode is on the CPU here and the registers class does not know its CPU.
   Nothing in this repository calls the method yet. To be solved with the stop mode edit.
+
+### 7.9 The port onto this repository's way, part by part (decision 12)
+
+Read first, in full: `docs/PACKAGE-STANDARD.md`; `Core/RetroCore.CPU.Base/src/CpuBase.cs`; the
+machine guide and the paging guide (Ronny's skills `retrocore-machine` and `retrocore-cpu-mmu`);
+the Z80 CPU's `ExecuteOne` as the pattern. What the rules ask of a machine here, in short: the
+CPU has `ExecuteOne()` (not virtual, returns the ticks, checks break points itself); the machine's
+`Run` gives those ticks to the device scheduler with `ProcessTicks`; only the scheduler calls a
+chip; a CPU never steps other chips; paging is a sealed `IAddressTranslator` plugged into the
+CPU and it never throws; nobody subclasses the bus; the machine is one fluent `MachineBuilder`
+chain with `.Clocks(...)`, `.Interrupts()` and `ConnectBoard()`; nothing reads the host's clock;
+every rate has a source written beside it.
+
+| Part | State | What was found (read in the code, 2026-12-27) |
+|---|---|---|
+| 1. CPU run method | **done** (edits 011, 012; errors 510) | The old loop waits for the registers' cycle counter to reach zero, but no ND-100 code ever sets it. So each old clock tick ran one instruction and the cards were clocked once per instruction. `ExecuteOne()` returns 1 tick per instruction (0 at a break point or halt). |
+| 2. Paging | not started | Old: inside the CPU (`CpuND100.MMS.cs`), memory as its own bus class (`ND100Memory : MachineMemory, ISystemBus`, forbidden here). Faults are thrown as `CPUException` and caught in the loop; the translator here must return the fault instead. The 13 break point places sit in this code. |
+| 3. Cards | not started | 19 `Clock` methods. `NDBusDeviceBase` already implements this repository's 16-bit I/O interface. The clock card (`NDBusRTC`) counts instruction ticks down to its 20 ms pulse and, outside the tests, waits on the host's wall clock - not allowed here. |
+| 4. Machine | not started | `ND100Machine : MachineWithConfig` (old base), no builder, no scheduler, clock event hooked in two places. |
+
+Open points found while reading; each goes to the questions file when its part is opened:
+
+- **The tick unit.** One tick per instruction means the scheduler is given "instructions per
+  emulated second" (as the S/370 machine here does). The number needs a source (an ND-100
+  manual's instruction times). Not looked up yet.
+- **Idle fast-forward.** The CPU holds a hook to the clock card that fires its next pulse when
+  SINTRAN idles on level 0. Here that is the machine's job: jump the scheduler to the next due
+  tick. The hook leaves the CPU when the machine part is done.
+- **Stepping.** The old per-tick method took a flag that forced the run state while the old
+  debugger stepped. `ExecuteOne()` has no flag; how a step is asked for here is read with part 4.
+- **Tests.** Four test files call the old per-tick method by name
+  (`ExecuteOneClockCycle(false)`). They are not edited by hand; the name change goes into the
+  rule table when the test projects are made.
 
 ### 7.7 The joins of the ND-100 CPU class, member by member (read 2026-12-27, nothing edited)
 

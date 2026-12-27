@@ -58,7 +58,7 @@ The six tests that fail in the old repository, by name:
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 524 errors** (643 at first; 581 after the two name rules; 524 after the first five hand edits). Not one of them is
+- **The copied Norsk Data package does not compile: 510 errors** (643 at first; 581 after the two name rules; 510 after twelve hand edits). Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
