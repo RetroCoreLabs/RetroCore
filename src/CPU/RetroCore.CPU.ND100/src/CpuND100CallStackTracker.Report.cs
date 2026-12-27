@@ -52,6 +52,21 @@ namespace RetroCore.CPU.ND100
         }
     }
 
+    public partial class CpuND100CallStackTracker
+    {
+        /// <summary>
+        /// Reports a register operation that is about to put the L register into P (EXIT) as a
+        /// return. Call it before the operation changes P.
+        /// </summary>
+        internal void ReportReturnThroughLink()
+        {
+            ICallStackTracker? tracker = _cpuND100.CallStack;
+            if (tracker == null) return;
+
+            tracker.OnReturn(_cpuND100.regs.currentRegisters.L);
+        }
+    }
+
     public partial class CpuND100
     {
         private CpuND100CallStackTracker? _callStackRules;

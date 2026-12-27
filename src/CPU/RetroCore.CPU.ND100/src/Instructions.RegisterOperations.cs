@@ -301,6 +301,10 @@ namespace RetroCore.CPU.ND100
         #region Actual ROP calculations
         private void doROP()
         {
+            // The L register put into P by the add and copy family (EXIT = COPY SL DP) is a return
+            // from a subroutine: tell the debugger's call stack, as JMP does for a jump to L.
+            if ((cpu.CallStack != null) && (regs.fetched.roRAD != 0) && (regs.fetched.roSrc == ROPRegister.L) && (regs.fetched.roDst == ROPRegister.P))
+                cpu.CallStackRules.ReportReturnThroughLink();
             if (regs.fetched.roRAD == 0)
             {
                 doBinaryRegisterOperations();
