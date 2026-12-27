@@ -887,19 +887,20 @@ namespace RetroCore.CPU.ND100
             if ((physicalAddress > MAX_MEMORY) || (physicalAddress < 0))
                 outOfRange = true;
 
+            // (old: the read stood inside a try, and any exception from the bus counted as "no
+            // memory there". Here the question is asked first - see IsPhysicalMemoryThere - so an
+            // exception from a card is no longer taken for missing memory.)
+            if (!outOfRange && !IsPhysicalMemoryThere(physicalAddress))
+                outOfRange = true;
+
             if (!outOfRange)
             {
-                try
                 {
                     int rvValue = Bus.ReadMemory16(physicalAddress << 1); // Underlying memory object uses bytes. ND Memory is 16-bits wide so we need to compensate for that with *2 or <<1
                     // OPT-IN OFT file-type watch (see CpuND100.OftWatch.cs). One bool test when
                     // disarmed; records the READ value only when the address is in the window.
                     if (_oftWatch) Nd100OftWatchNote(false, physicalAddress, (ushort)rvValue);
                     return rvValue;
-                }
-                catch (Exception)
-                {
-                    outOfRange = true;
                 }
             }
 
@@ -983,6 +984,11 @@ namespace RetroCore.CPU.ND100
             if ((physicalAddress > MAX_MEMORY) || (physicalAddress < 0))
                 outOfRange = true;
 
+            // (old: the write stood inside a try with a catch that counted any exception from the
+            // bus as "no memory there". Here the question is asked first, as for the read.)
+            if (!outOfRange && !IsPhysicalMemoryThere(physicalAddress))
+                outOfRange = true;
+
             if (!outOfRange)
             {
                 // Mark the store so a memory trace can name the ND-100 CPU as the writer instead
@@ -991,10 +997,6 @@ namespace RetroCore.CPU.ND100
                 try
                 {
                     Bus.WriteMemory16(physicalAddress << 1, value);
-                }
-                catch (Exception)
-                {
-                    outOfRange = true;
                 }
                 finally { Nd100CpuStoreDepth--; }
             }

@@ -31,5 +31,27 @@ namespace RetroCore.CPU.ND100
         /// everywhere, and the bus is asked for the kind of memory.
         /// </summary>
         public INd100PhysicalMemory? PhysicalMemory { get; set; }
+
+        /// <summary>
+        /// Reports whether a physical word address has memory behind it, without reading it.
+        /// </summary>
+        /// <remarks>
+        /// The CPU's physical read and write ask this before they touch the bus. In the old
+        /// repository they did the access inside a try and took any exception as "no memory
+        /// there", which then became the memory-out-of-range interrupt. The card crate answers
+        /// when the machine has plugged one in (<see cref="PhysicalMemory"/>); a CPU on a plain
+        /// bus asks the bus itself, and on a bus of another kind (a test's own) takes memory as
+        /// present, as the paging part does.
+        /// </remarks>
+        /// <param name="physicalAddress">Physical word address (the bus counts in bytes: times two).</param>
+        /// <returns>True when memory is there.</returns>
+        internal bool IsPhysicalMemoryThere(uint physicalAddress)
+        {
+            INd100PhysicalMemory? crate = PhysicalMemory;
+            uint byteAddress = physicalAddress << 1;
+            if (crate != null) return crate.IsAddressMapped(byteAddress);
+            if (Bus is RetroCore.SystemBus.SystemBus plainBus) return plainBus.IsAddressMapped(byteAddress);
+            return true;
+        }
     }
 }
