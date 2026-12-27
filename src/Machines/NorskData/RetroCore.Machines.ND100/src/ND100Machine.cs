@@ -725,13 +725,13 @@ private void ClockIODevice(int i, in SchedulerTick tick)
                 // settled instead of assumed.
                 if (_clockIsolationDisabled)
                 {
-                    device.Clock(in tick);
+                    ((NDBusDeviceBase)device).Clock(in tick);
                     return;
                 }
 
                 try
                 {
-                    device.Clock(in tick);
+                    ((NDBusDeviceBase)device).Clock(in tick);
                 }
                 catch (Exception ex)
                 {
