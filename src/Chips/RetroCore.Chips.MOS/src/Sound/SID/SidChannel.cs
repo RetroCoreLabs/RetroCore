@@ -156,6 +156,10 @@ namespace RetroCore.Chips.MOS.Sound.SID
             }
             else if (_noiseWait != 0 && --_noiseWait == 0)
             {
+                if ((_control & WaveformBits) == (Noise | Pulse))
+                {
+                    WriteNoiseBack(_output);    // pulse alone pulls only in the shift, see PullsNoise
+                }
                 ShiftNoise((_noise >> 22) & 1);
             }
         }
@@ -228,6 +232,10 @@ namespace RetroCore.Chips.MOS.Sound.SID
                     // The lines were held at zero, and noise and pulse alone let them rise this far.
                     WriteNoiseBack(NoiseAndPulseRisen);
                 }
+                else if ((before & WaveformBits) == (Noise | Pulse) && _output == 0)
+                {
+                    WriteNoiseBack(0);
+                }
                 ShiftNoise(1);
             }
 
@@ -263,8 +271,11 @@ namespace RetroCore.Chips.MOS.Sound.SID
                 | ((o & 0x080) << 2) | ((o & 0x040) >> 1) | ((o & 0x020) >> 3) | ((o & 0x010) >> 4);
         }
 
-        // True when noise is joined with triangle or sawtooth. Noise with pulse alone leaves the
-        // noise register as it is on a 6581.
+        // True when noise is joined with triangle or sawtooth, which pull the noise register low all
+        // the time on a 6581. Pulse alone is weaker: it only decides what a shift passes on to the
+        // next bit. Both come from real chips. In the noise_writeback_check programs of the C64 test
+        // collection the voice stands still, and pulse leaves the register as it is; in wf12nsr it
+        // runs, and three shifts turn $7FFFFE into $040200.
         private static bool PullsNoise(byte control)
         {
             return (control & Noise) != 0 && (control & (Triangle | Saw)) != 0;
@@ -312,7 +323,13 @@ namespace RetroCore.Chips.MOS.Sound.SID
             if ((_control & Noise) != 0)
             {
                 output &= NoiseOutput();
-                if ((_control & Pulse) != 0)
+                if ((_control & WaveformBits) == (Noise | Pulse) && (_control & Test) == 0 && output != 0xFF0)
+                {
+                    // One low noise line pulls all the others down: wf12nsr reads zero with only the
+                    // lowest of them low. The test bit holds the lines up.
+                    output = 0;
+                }
+                else if ((_control & Pulse) != 0)
                 {
                     output = output < 0xF00 ? 0 : output & (output << 1) & (output << 2);
                 }

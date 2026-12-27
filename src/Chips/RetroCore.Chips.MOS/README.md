@@ -2,7 +2,7 @@
 
 MOS Technology peripheral chip emulations: 6522 VIA (Versatile Interface Adapter).
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Chips.MOS.html) for the full surface area exposed by this NuGet package.
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 

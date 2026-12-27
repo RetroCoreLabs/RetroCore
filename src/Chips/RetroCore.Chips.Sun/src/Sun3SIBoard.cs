@@ -556,7 +556,7 @@ namespace RetroCore.Chips.Sun.SCSI
         // The scheduler's wake: brings the sleeping card up to this moment before outside work
         // (a register access, a reset, a disk added or removed). Null when not scheduled.
         DeviceWake? _wake;
-        readonly SCSIFullDevice?[] _devices;
+        readonly ScsiTargets _targets;
         readonly int _maxDevices = 7;
         readonly SIBoardType _boardType;
 
@@ -590,13 +590,6 @@ namespace RetroCore.Chips.Sun.SCSI
         // Registers used by PROM: 0x22=addr_lo, 0x26=addr_hi, 0x38=word_count
         readonly ushort[] _udcRegs = new ushort[64]; // 64 indirect registers
         bool _udcMasterEnabled;
-
-        // ── Storage wiring — standard block-device callbacks ──
-        string _controllerId = "scsi0";
-        BlockReadDelegate? _readBlock;
-        BlockWriteDelegate? _writeBlock;
-        IsMountedDelegate? _isMounted;
-        DeviceInfoDelegate? _deviceInfo;
 
         /// <summary>Raised when the board's host-side IRQ output changes state.</summary>
         public event Sun3SIBoardInterruptChanged? OnInterrupt;
@@ -661,24 +654,7 @@ namespace RetroCore.Chips.Sun.SCSI
             IsMountedDelegate isMounted,
             DeviceInfoDelegate deviceInfo)
         {
-            ControllerId = controllerId;
-            _readBlock = readBlock;
-            _writeBlock = writeBlock;
-            _isMounted = isMounted;
-            _deviceInfo = deviceInfo;
-            for (int i = 0; i < _maxDevices; i++)
-                if (_devices[i] != null) WireDeviceStorage(_devices[i]!, i);
-        }
-
-        /// <summary>Distribute the wired storage callbacks (and routing keys) to one attached SCSI target.</summary>
-        private void WireDeviceStorage(SCSIFullDevice device, int unit)
-        {
-            device.ControllerId = _controllerId;
-            device.DeviceUnit = unit;
-            device.BlockReadCallback = _readBlock;
-            device.BlockWriteCallback = _writeBlock;
-            device.IsMountedCallback = _isMounted;
-            device.DeviceInfoCallback = _deviceInfo;
+            _targets.WireStorageCallbacks(controllerId, readBlock, writeBlock, isMounted, deviceInfo);
         }
 
         /// <summary>
@@ -686,15 +662,8 @@ namespace RetroCore.Chips.Sun.SCSI
         /// </summary>
         public string ControllerId
         {
-            get => _controllerId;
-            set
-            {
-                _controllerId = value;
-                for (int i = 0; i < _maxDevices; i++)
-                {
-                    if (_devices[i] != null) _devices[i]!.ControllerId = value;
-                }
-            }
+            get => _targets.ControllerId;
+            set => _targets.ControllerId = value;
         }
 
         /// <summary>
@@ -716,7 +685,7 @@ namespace RetroCore.Chips.Sun.SCSI
             _ncr = new NCR5380SCSI(_scsiBus, 7, 0); // controller ID 7 (standard for initiator)
             _ncr.OnInterrupt += Ncr_OnInterrupt;
             _ncr.OnDataRequest += Ncr_OnDataRequest;
-            _devices = new SCSIFullDevice?[_maxDevices];
+            _targets = new ScsiTargets(_scsiBus, _maxDevices);
 
             // NCR5380 trace verbosity — configurable at runtime via the Trace property.
             // Default = Phases | Interrupts | Errors (no per-byte noise).
@@ -770,23 +739,13 @@ namespace RetroCore.Chips.Sun.SCSI
         // ══════════════════════════════════════════════════════════════════
 
         /// <inheritdoc/>
-        public SCSIFullDevice? GetSCSIDevice(int scsiId)
-        {
-            if (scsiId < 0 || scsiId >= _maxDevices) return null;
-            return _devices[scsiId];
-        }
+        public SCSIFullDevice? GetSCSIDevice(int scsiId) => _targets.Get(scsiId);
 
         /// <inheritdoc/>
         public void RemoveSCSIDevice(int scsiId)
         {
-            if (scsiId < 0 || scsiId >= _maxDevices) return;
             _wake?.Invoke();
-            SCSIFullDevice? existing = _devices[scsiId];
-            if (existing != null)
-            {
-                _scsiBus.RemoveDevice(existing);
-                _devices[scsiId] = null;
-            }
+            _targets.Remove(scsiId);
         }
 
         /// <summary>Create a SCSI hard disk at the given SCSI ID using default Sun-3 config.</summary>
@@ -804,16 +763,8 @@ namespace RetroCore.Chips.Sun.SCSI
         /// <param name="config">SCSI device configuration record.</param>
         public void CreateSCSIDevice(int scsiId, SCSIDeviceConfig config)
         {
-            if (scsiId < 0 || scsiId >= _maxDevices) return;
-            if (_devices[scsiId] != null) return;
             _wake?.Invoke();
-
-            SCSIFullDevice device = SCSIDeviceFactory.Create(_scsiBus, (byte)scsiId, 0, config);
-            device.DeviceStart();
-            _devices[scsiId] = device;
-
-            // Propagate storage callbacks + controller wiring immediately.
-            WireDeviceStorage(device, scsiId);
+            _targets.Create(scsiId, config);
         }
 
         // ══════════════════════════════════════════════════════════════════

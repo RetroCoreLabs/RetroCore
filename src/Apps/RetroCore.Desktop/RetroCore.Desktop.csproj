@@ -250,6 +250,7 @@
     <ProjectReference Include="..\..\Machines\Acorn\RetroCore.Machines.BBCMicro\src\RetroCore.Machines.BBCMicro.csproj" />
     <ProjectReference Include="..\..\Machines\Atari\RetroCore.Machines.AtariST\src\RetroCore.Machines.AtariST.csproj" />
     <ProjectReference Include="..\..\Machines\Commodore\RetroCore.Machines.C64\src\RetroCore.Machines.C64.csproj" />
+    <ProjectReference Include="..\..\Machines\Commodore\RetroCore.Machines.Amiga\src\RetroCore.Machines.Amiga.csproj" />
     <ProjectReference Include="..\..\Machines\Commodore\RetroCore.Machines.C128\src\RetroCore.Machines.C128.csproj" />
     <ProjectReference Include="..\..\Machines\Tandy\RetroCore.Machines.Coco\src\RetroCore.Machines.Coco.csproj" />
     <!-- Commodore LCD (1985 prototype): G65SC102 (65C02) + custom MMU/LCD gate arrays + 2x R65C22 VIA.

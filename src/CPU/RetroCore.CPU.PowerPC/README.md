@@ -2,7 +2,7 @@
 
 PowerPC CPU emulator for the RetroCoreLabs emulation ecosystem
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.CPU.PowerPC.html) for the full surface area exposed by this NuGet package.
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 

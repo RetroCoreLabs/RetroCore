@@ -81,10 +81,13 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             }
         }
 
+        /// <summary>True when nothing is on its way, so a clock changes nothing.</summary>
+        internal bool IsIdle => (_new | _raise | _raiseShown | _clearShown) == 0 && _sinceRead == 3;
+
         /// <summary>Runs one clock, after the timers have run theirs.</summary>
         internal void Clock()
         {
-            if ((_new | _raise | _raiseShown | _clearShown) == 0 && _sinceRead == 3)
+            if (IsIdle)
             {
                 return;
             }

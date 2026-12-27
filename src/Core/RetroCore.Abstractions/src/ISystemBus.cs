@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Diagnostics;
+using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Memory;
 
 namespace RetroCore.Abstractions
@@ -380,6 +381,12 @@ namespace RetroCore.Abstractions
 
         /// <summary>Return all chips registered for frequency-based scheduling (MachineBuilder.WithFrequency()).</summary>
         IReadOnlyList<ScheduledChipInfo> GetScheduledChips();
+
+        /// <summary>
+        /// Gets the clocks and interrupt lines given in the machine's fluent chain, or <see langword="null"/>
+        /// for a bus made another way. The machine puts them to work with <c>MachineBase.ConnectBoard()</c>.
+        /// </summary>
+        BoardWiring? Wiring => null;
 
         /// <summary>Sets the bus endianness used by the multi-byte read / write helpers.</summary>
         /// <remarks>Affects <c>ReadMemory16</c> / <c>ReadMemory32</c> / <c>WriteMemory16</c> / <c>WriteMemory32</c>. Single-byte access is unaffected. Endianness is a machine-wide invariant — usually set once during bus construction.</remarks>

@@ -23,7 +23,7 @@ CharMap page and DragonPy's `dragon_font.py`; `font_6847t1` says it was made by 
 compared with any of those. **Licence: not known.** XRoar's own site says GPL version 3 or later;
 if these bytes did come from it, that licence would apply rather than this package's MIT licence.
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Chips.Motorola.html) for the full surface area exposed by this NuGet package.
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 

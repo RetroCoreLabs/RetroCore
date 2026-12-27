@@ -5,6 +5,9 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
+using RetroCore.Abstractions.Scheduling;
+
 namespace RetroCore.Buses.IEC
 {
     /// <summary>
@@ -44,6 +47,21 @@ namespace RetroCore.Buses.IEC
         private const int TalkerSetupHoldTicks = 80;  // Ts: CLK low, data setup
         private const int TalkerValidHoldTicks = 70;  // Tv: CLK high, data valid (≥60µs for a C64 listener)
 
+        // How long CLOCK stays pulled when the device becomes the talker, before it is ready with the
+        // first byte. Counted in the 1541-II ROM 251968-03 from the write that pulls CLOCK ($E9B3,
+        // called from $E8F4) to the write that lets it go ($E9BC, called from $E91F), for a file that
+        // is ready to be read: 138 processor cycles at 1 MHz. A controller that looks at the line only
+        // now and then must still see it; with 80 the bustakeover program of the C64 test collection
+        // missed it and waited for ever.
+        private const int TurnaroundHoldTicks = 138;
+
+        // How long DATA stays pulled as the answer to a LISTEN or TALK address of another
+        // device before this device lets go of the bus. Counted in the 1541-II ROM 251968-03
+        // from the write that pulls DATA after the eighth bit ($E9AA, called from $EA28) to
+        // the write that lets go ($E8FF) on the path of an address that is not the drive's:
+        // 52 processor cycles at 1 MHz.
+        private const int OtherAddressAckHoldTicks = 52;
+
         private Phase _phase = Phase.Idle;
         private bool _atnPrev;
 
@@ -72,6 +90,38 @@ namespace RetroCore.Buses.IEC
 
         /// <inheritdoc/>
         public override bool NeedsClock => true;
+
+        /// <inheritdoc/>
+        public override long ClocksUntilWork()
+        {
+            int limit = TimedClocks();
+            return limit == 0 ? IWakeableDevice.NoWorkUntilWoken : Math.Max(0, limit - _timer - 1);
+        }
+
+        /// <inheritdoc/>
+        public override void SkipClocks(long clocks)
+        {
+            if (TimedClocks() != 0)
+            {
+                _timer += (int)clocks;
+            }
+        }
+
+        // The clocks Tick waits in the phase the device is in, or 0 when it waits for a line.
+        private int TimedClocks()
+        {
+            switch (_phase)
+            {
+                case Phase.RxWaitClk: return _commandMode ? 0 : EoiTimeoutTicks;
+                case Phase.RxEoiAck: return EoiAckHoldTicks;
+                case Phase.RxAckThenLeave: return OtherAddressAckHoldTicks;
+                case Phase.TxBitHold: return TalkerValidHoldTicks;
+                case Phase.TxBitHigh: return TalkerSetupHoldTicks;
+                case Phase.TxStart: return TurnaroundHoldTicks;
+                case Phase.TxClkBeat: return TalkerSetupHoldTicks;
+                default: return 0;
+            }
+        }
 
         /// <inheritdoc/>
         public override void Reset()
@@ -117,6 +167,15 @@ namespace RetroCore.Buses.IEC
                     }
                     break;
 
+                case Phase.RxAckThenLeave:
+                    if (++_timer >= OtherAddressAckHoldTicks)
+                    {
+                        Release(IECLine.Data);
+                        Release(IECLine.Clk);
+                        _phase = Phase.Idle;
+                    }
+                    break;
+
                 case Phase.TxBitHold:
                     // CLK released (data valid) hold — Tv; the listener samples here.
                     if (++_timer >= TalkerValidHoldTicks)
@@ -140,7 +199,7 @@ namespace RetroCore.Buses.IEC
                     // CIA2 between instructions — observes the talker handover (CLK low)
                     // before we release CLK for the first bit. Without it the KERNAL
                     // misses the brief CLK pulse and deadlocks holding DATA.
-                    if (++_timer >= TalkerSetupHoldTicks)
+                    if (++_timer >= TurnaroundHoldTicks)
                     {
                         BeginTalkByte();
                     }
@@ -182,11 +241,32 @@ namespace RetroCore.Buses.IEC
 
         // ── Addressing helpers used by OnCommand implementations ──
 
-        /// <summary>Mark this device as the addressed listener (after LISTEN to our number).</summary>
-        protected void BecomeListener() => _listening = true;
+        /// <summary>
+        /// Mark this device as the addressed listener (after LISTEN to our number). It is no
+        /// longer the talker: a device is never both.
+        /// </summary>
+        /// <remarks>
+        /// A computer that gave up on a device it told to send (a file that is not there:
+        /// the device sends nothing) may go on with a LISTEN without an UNTALK first. While
+        /// the device still counted as the talker it turned the bus round at the end of the
+        /// next command instead of taking the bytes, so every later LOAD failed (measured
+        /// 2026-12-27 on the C64 and the C128 with the built-in drive).
+        /// </remarks>
+        protected void BecomeListener()
+        {
+            _listening = true;
+            _talking = false;
+        }
 
-        /// <summary>Mark this device as the addressed talker (after TALK to our number).</summary>
-        protected void BecomeTalker() => _talking = true;
+        /// <summary>
+        /// Mark this device as the addressed talker (after TALK to our number). It is no
+        /// longer a listener: a device is never both.
+        /// </summary>
+        protected void BecomeTalker()
+        {
+            _talking = true;
+            _listening = false;
+        }
 
         /// <summary>Stop listening (UNLISTEN, or LISTEN to another device).</summary>
         protected void StopListening() => _listening = false;
@@ -350,7 +430,16 @@ namespace RetroCore.Buses.IEC
                     {
                         Assert(IECLine.Data);
                         DeliverByte();
-                        if (_eoi)
+                        if (_commandMode && IsAddressOfAnotherDevice(_shift))
+                        {
+                            // The controller called another device: answer this byte like
+                            // every device does, then let go of the bus and stay out until
+                            // ATN ends, so the controller sees an empty number as empty
+                            // (see IsAddressOfAnotherDevice; Tick ends the answer).
+                            _timer = 0;
+                            _phase = Phase.RxAckThenLeave;
+                        }
+                        else if (_eoi)
                         {
                             _phase = Phase.Idle;
                         }
@@ -411,6 +500,41 @@ namespace RetroCore.Buses.IEC
                     }
                     break;
             }
+        }
+
+        /// <summary>
+        /// Says whether a byte sent under ATN is a LISTEN or TALK address of another device.
+        /// </summary>
+        /// <remarks>
+        /// Every device on the bus takes the first byte under ATN. A device that is not the
+        /// one called then lets go of DATA and CLOCK and waits for ATN to end; it does not
+        /// answer the bytes that follow. That is how the controller finds a number empty: its
+        /// next byte gets no answer on DATA ("device not present"). Read from the 1541-II ROM
+        /// 251968-03, ATN service at $E884-$E907: the byte is compared with $3F (unlisten),
+        /// $5F (untalk), the drive's own talk address ($78) and listen address ($77); any other
+        /// byte whose bits 5 and 6 are not both set goes to $E8FD, which writes $10 to $1800
+        /// (DATA and CLOCK let go, no automatic answer to ATN) and loops at $E902 until ATN
+        /// is gone. Before this rule the device answered every byte under ATN, so a call to a
+        /// number with no device looked answered (measured 2026-12-26 on the C128: status 0
+        /// for device 12, and GEOS 128 waiting for ever on a drive that was not there).
+        /// </remarks>
+        /// <param name="commandByte">The byte received under ATN.</param>
+        /// <returns>True when the byte calls another device.</returns>
+        private bool IsAddressOfAnotherDevice(byte commandByte)
+        {
+            const byte Unlisten = 0x3F;
+            const byte Untalk = 0x5F;
+            const byte SecondaryBits = 0x60;
+            const byte DeviceBits = 0x1F;
+            if (commandByte == Unlisten || commandByte == Untalk)
+            {
+                return false;
+            }
+            if ((commandByte & SecondaryBits) == SecondaryBits)
+            {
+                return false;   // a secondary address ($60-$7F, $E0-$FF)
+            }
+            return (commandByte & DeviceBits) != DeviceNumber;
         }
 
         private void DeliverByte()
@@ -496,6 +620,7 @@ namespace RetroCore.Buses.IEC
             RxBitWaitRelease,
             RxBitWaitAssert,
             RxFrameAck,
+            RxAckThenLeave,   // answered the address of another device; lets go after a hold
 
             // Turnaround.
             TurnaroundWaitClk,

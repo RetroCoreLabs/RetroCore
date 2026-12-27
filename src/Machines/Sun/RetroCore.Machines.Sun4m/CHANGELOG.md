@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Tests: the No Fault measurement runs on the SS5 board model
+
+- `SS5_SunPromToOk_NeverSetsNoFault` built the general `Sun4mMachine`, on which `ss5.bin` halts
+  after 92 instructions, so it never measured anything. It now builds `Sun4mSs5Machine`, and
+  `MicroSparc2Mmu` counts what it reads (`NoFaultWrites`, `FaultsWhileNoFault`). Measured: ok after
+  about 704 M instructions, NF never set.
+- The run to ok (Stop-A when the network boot retries) is in one place, `Sun4mSs5PromRun`.
+
+### Fixed: the PROMs are found on Linux
+
+- The Sun-4m machines looked for their PROMs in `Machines/Sun4m/Roms`. Every other machine, and
+  the folder the programs make, has `ROMs`. Windows takes the two names as one folder; Linux does
+  not, so no PROM was ever found there. The machines now name `ROMs`.
+
 ### Changed — the SS5 PROM reaches ok
 
 - `SunProm_ReachesOkPrompt_OnTheSs5Board` now does what an owner does once the network boot

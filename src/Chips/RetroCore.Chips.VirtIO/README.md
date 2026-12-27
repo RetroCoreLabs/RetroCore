@@ -35,7 +35,7 @@ sets DEVICE_NEEDS_RESET.
 Not modelled: indirect descriptors and event indexes (not offered), packed virtqueues,
 and announcing a disk mounted while the guest runs.
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Chips.VirtIO.html) for the full surface area exposed by this NuGet package.
 
 ## Installation
 

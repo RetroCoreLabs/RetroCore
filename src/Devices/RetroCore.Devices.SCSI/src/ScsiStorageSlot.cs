@@ -54,7 +54,7 @@ namespace RetroCore.Devices.SCSI
         /// <summary>
         /// The image extensions a hard disk target accepts.
         /// </summary>
-        public static readonly string[] DiskExtensions = { ".img", ".dsk", ".hdd", ".hda" };
+        public static readonly string[] DiskExtensions = { ".img", ".dsk", ".hdd", ".hda", ".hdf" };
 
         /// <summary>
         /// The image extensions a tape target accepts.

@@ -7,6 +7,11 @@
     <ProjectReference Include="..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
     <!-- PIC1654S core: runs the REAL ADB-modem firmware (LLE) as the cross-validation reference. -->
     <ProjectReference Include="..\..\..\CPU\RetroCore.CPU.PIC16C5x\src\RetroCore.CPU.PIC16C5x.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Machines.Base.Scheduler\src\RetroCore.Machines.Base.Scheduler.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Two chips side by side, one that sleeps and one that does not. -->
+    <Compile Include="..\..\..\eng\test-helpers\SleepCheck.cs" Link="SleepCheck.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- Apple ADB-modem firmware (342S0440-B, CRC cffb33eb). Copied to the test output so

@@ -295,6 +295,23 @@ public partial class SPARCCpu : CpuBase
     }
 
     /// <summary>
+    /// Adds clocks the processor stood still waiting for memory after an instruction, so that
+    /// the cycle count is the time that has passed on the machine.
+    /// </summary>
+    /// <remarks>
+    /// Only the machine knows how slow the memory on its board is. A host sizes a frame by the
+    /// cycle count, so waits that are left out make it run the machine too far.
+    /// </remarks>
+    /// <param name="clocks">
+    /// Processor clocks, not counted in what <see cref="ExecuteOne"/> returned.
+    /// </param>
+    public void AddWaitClocks(int clocks)
+    {
+        _regs.State.TotalCycles += clocks;
+        AccountCycles(clocks);
+    }
+
+    /// <summary>
     /// Execute a single instruction. Returns cycle count.
     /// Implements SPARC delay slot model: fetch at PC, execute, then advance PC=nPC, nPC=nPC+4.
     /// </summary>

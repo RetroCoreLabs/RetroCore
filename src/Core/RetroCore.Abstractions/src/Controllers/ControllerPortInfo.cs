@@ -190,6 +190,34 @@ namespace RetroCore.Abstractions.Controllers
         // ── Public methods ──
 
         /// <summary>
+        /// Describes a port of on/off switches that takes the pad and the key set of another place in
+        /// the default order than its own place in the machine's list. A machine whose games read the
+        /// second port gives that one the first pad this way.
+        /// </summary>
+        /// <param name="id">
+        /// The port's id.
+        /// </param>
+        /// <param name="name">
+        /// The port's name as the machine's manual gives it.
+        /// </param>
+        /// <param name="fireButtons">
+        /// How many fire buttons the port reads, 0 to 8.
+        /// </param>
+        /// <param name="padIndex">
+        /// The place in the default order, counted from 0: 0 is pad 1 and the numeric keypad, 1 is pad
+        /// 2 and the arrow keys (<see cref="ControllerPortSettings.DefaultFor"/>).
+        /// </param>
+        /// <returns>
+        /// The description.
+        /// </returns>
+        public static ControllerPortInfo SwitchPort(string id, string name, int fireButtons, int padIndex)
+        {
+            ControllerPortInfo plain = new ControllerPortInfo(id, name, ControllerPortKind.Switches, fireButtons);
+            return new ControllerPortInfo(id, name, ControllerPortKind.Switches, fireButtons,
+                defaults: ControllerPortSettings.DefaultFor(plain, padIndex));
+        }
+
+        /// <summary>
         /// Turns an axis value of the shared convention into the range this port reads.
         /// </summary>
         /// <param name="value">

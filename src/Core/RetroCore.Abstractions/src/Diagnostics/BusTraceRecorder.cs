@@ -10,6 +10,10 @@ using System.Collections.Generic;
 
 namespace RetroCore.Abstractions.Diagnostics
 {
+    /// <summary>Told of a record the moment it is made, on the machine's thread.</summary>
+    /// <param name="record">The record.</param>
+    public delegate void BusTraceRecorded(in BusTraceRecord record);
+
     /// <summary>
     /// Reads the time stamp put on each recorded bus event, for example the CPU's cycle count.
     /// </summary>
@@ -212,6 +216,19 @@ namespace RetroCore.Abstractions.Diagnostics
         public BusTraceFullMode Mode { get; set; } = BusTraceFullMode.KeepFirst;
 
         /// <summary>
+        /// Gets or sets who is told of every record as it is made, on the machine's thread, also when
+        /// the store is full and refuses it; null for nobody. Someone waiting for an event on the bus
+        /// adds itself here (<see cref="BusTraceWatch"/>).
+        /// </summary>
+        public BusTraceRecorded? Recorded { get; set; }
+
+        /// <summary>
+        /// Gets how many times the store was cleared, so that a reader who keeps its own tally of the
+        /// records knows when to start again.
+        /// </summary>
+        public int ClearCount { get; private set; }
+
+        /// <summary>
         /// Gets how many records are kept now.
         /// </summary>
         public int Count => _written < _capacity ? (int)_written : _capacity;
@@ -297,6 +314,7 @@ namespace RetroCore.Abstractions.Diagnostics
         /// </summary>
         public void Clear()
         {
+            ClearCount++;
             _written = 0;
             _number = 0;
             _lost = 0;
@@ -346,21 +364,49 @@ namespace RetroCore.Abstractions.Diagnostics
             return _records![(int)((oldest + index) % _capacity)];
         }
 
-        // Keeps one numbered record, or counts it lost when the store is full and keeps the first.
-        private void Store(long number, ulong time, uint address, uint value, BusActivityKind kind, int member)
+        /// <summary>
+        /// Finds where a record number is, or would be, among the kept records. By number and not by
+        /// time: the clock starts again at 0 when the machine is reset, the numbers never do.
+        /// </summary>
+        /// <param name="number">The record number.</param>
+        /// <returns>The index of the first kept record with this number or a higher one; <see cref="Count"/> when there is none.</returns>
+        public int FirstAtOrAfter(long number)
         {
-            int capacity = _capacity;
-            if (_written >= capacity)
+            int low = 0;
+            int high = Count;
+            while (low < high)
             {
-                _lost++;
-                if (Mode == BusTraceFullMode.KeepFirst)
+                int middle = low + ((high - low) / 2);
+                if (Get(middle).Number < number)
                 {
-                    return;
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
                 }
             }
-            BusTraceRecord[] records = _records ??= new BusTraceRecord[capacity];
-            records[(int)(_written % capacity)] = new BusTraceRecord(number, time, address, value, kind, member);
-            _written++;
+            return low;
+        }
+
+        // Keeps one numbered record, or counts what is lost when the store is full, and tells whoever
+        // waits for records.
+        private void Store(long number, ulong time, uint address, uint value, BusActivityKind kind, int member)
+        {
+            BusTraceRecord record = new BusTraceRecord(number, time, address, value, kind, member);
+            int capacity = _capacity;
+            bool full = _written >= capacity;
+            if (full)
+            {
+                _lost++;
+            }
+            if (!full || Mode == BusTraceFullMode.KeepNewest)
+            {
+                BusTraceRecord[] records = _records ??= new BusTraceRecord[capacity];
+                records[(int)(_written % capacity)] = record;
+                _written++;
+            }
+            Recorded?.Invoke(in record);
         }
 
         // The size must fit an array and stay within reason.

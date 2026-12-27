@@ -95,18 +95,18 @@ namespace RetroCore.CPU.MC68K
                 }
 
                 case "BRA":
-                    FormatBranch(sb, opcode, bus, address, "BRA", ref totalSize);
+                    FormatBranch(sb, opcode, bus, address, "BRA", level, ref totalSize);
                     break;
 
                 case "BSR":
-                    FormatBranch(sb, opcode, bus, address, "BSR", ref totalSize);
+                    FormatBranch(sb, opcode, bus, address, "BSR", level, ref totalSize);
                     break;
 
                 case "Bcc":
                 {
                     int cc = (opcode >> 8) & 0xF;
                     string ccName = "B" + ConditionCodes.GetMnemonic(cc);
-                    FormatBranch(sb, opcode, bus, address, ccName, ref totalSize);
+                    FormatBranch(sb, opcode, bus, address, ccName, level, ref totalSize);
                 }
                 break;
 
@@ -454,7 +454,7 @@ namespace RetroCore.CPU.MC68K
             }
         }
 
-        private static void FormatBranch(StringBuilder sb, ushort opcode, Mc68kCodeReader bus, uint address, string mnemonic, ref int totalSize)
+        private static void FormatBranch(StringBuilder sb, ushort opcode, Mc68kCodeReader bus, uint address, string mnemonic, CpuLevel level, ref int totalSize)
         {
             int disp8 = opcode & 0xFF;
             uint target;
@@ -468,10 +468,9 @@ namespace RetroCore.CPU.MC68K
                 sb.Append(mnemonic);
                 sb.Append(".W $");
             }
-            else if (disp8 == 0xFF)
+            else if (disp8 == 0xFF && level >= CpuLevel.M68020)
             {
-                // Could be 32-bit on 020+, or -1 on 68000
-                // Format as .L for display
+                // $FF announces a 32-bit displacement from the 68020 on. The 68000 and 68010 take it as -1.
                 uint disp32 = bus.ReadMemory32(address + 2);
                 target = (uint)((int)(address + 2) + (int)disp32);
                 totalSize = 6;
@@ -657,7 +656,8 @@ namespace RetroCore.CPU.MC68K
         {
             int regNum = (opcode >> 9) & 7;
             int opmode = (opcode >> 6) & 7;
-            OperationSize size = (opmode & 3) == 3 ? OperationSize.Word : OperationSize.Long;
+            // Opmode 011 is the word form and 111 the long form (Programmer's Reference Manual, ADDA).
+            OperationSize size = opmode == 3 ? OperationSize.Word : OperationSize.Long;
             AddressingMode eaMode = EADecoder.GetMode(opcode);
             int eaReg = EADecoder.GetRegister(opcode);
 

@@ -147,7 +147,7 @@ by putting the address/hostname in the image's `/etc/hostname.le0` + `/etc/hosts
 
 ---
 
-## 7. Worked example: Sun‑3 on the LAN
+## 7. Worked example: Sun-3 on the LAN
 
 `src\UI\RetroCore.UI.Sdl2\start-sun3.bat` does the whole dance — mounts a SunOS
 SCSI disk, lists adapters, bridges the chosen one, and boots:

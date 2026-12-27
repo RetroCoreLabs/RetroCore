@@ -2,7 +2,7 @@
 
 Canonical ISystemBus implementation for the RetroCoreLabs Emulation ecosystem. Three-tier dispatch — runtime-toggleable overlays (ROM banking), fast-path byte[] memory (RAM/ROM), slow-path device mappers (memory-mapped + I/O port). Machines compose by calling InstallFastMemory / InstallOverlay / AttachMemoryDevice / AttachIODevice; they must NOT subclass ISystemBus.
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.SystemBus.html) for the full surface area exposed by this NuGet package.
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 

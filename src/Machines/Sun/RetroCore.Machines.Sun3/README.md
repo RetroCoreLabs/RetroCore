@@ -4,7 +4,7 @@ Sun-3 family workstation emulator — Sun-3/50, 3/60, 3/75, 3/110, 3/140,
 3/160 and 3/260 on the canonical NuGet `SystemBus` + `MachineBuilder`
 stack.
 
-A single [`Sun3Machine`](src/Sun3Machine.cs) class covers all seven
+A single [`Sun3Machine`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun3/src/Sun3Machine.cs) class covers all seven
 within-family variants via a constructor `configId`. Default = Sun-3/60
 (the variant the legacy emulator boots SunOS on).
 
@@ -319,7 +319,7 @@ returns "no display present", and calls `Reset()` so the next boot
 re-reads the EEPROM. The cold-boot Enable register lands on `0xA0`
 (NOTBOOT | SDVMA — no VIDEO because bwtwo is off) instead of the
 usual `0xA8`. Regression-locked by
-[`tests/Sun3_60_ConsoleOutputDuringBootTests.SerialConsoleMode_OutputAppearsOnTtya`](tests/Sun3_60_ConsoleOutputDuringBootTests.cs)
+[`tests/Sun3_60_ConsoleOutputDuringBootTests.SerialConsoleMode_OutputAppearsOnTtya`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun3/tests/Sun3_60_ConsoleOutputDuringBootTests.cs)
 which asserts 450+ bytes flow through ttya during cold boot.
 
 ## Cli `--args` reference
@@ -382,15 +382,15 @@ the Sun-4c `Sun4cSS2BootTests` precedent.
 
 Tight NOP loop running from RAM at PA 0x1000 (MMU bypassed pending the
 boot-mode redirect work): hard floor is `> 1 M instr/sec` on every
-commit — see [`tests/Sun3MachinePerfTests.cs`](tests/Sun3MachinePerfTests.cs)
+commit — see [`tests/Sun3MachinePerfTests.cs`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun3/tests/Sun3MachinePerfTests.cs)
 and the machine-local history in
-[`perf/perf-history.jsonl`](perf/perf-history.jsonl).
+[`perf/perf-history.jsonl`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun3/perf/perf-history.jsonl).
 
 ## Handoff
 
 For continuation work (SunOS / NetBSD installation media boot, the next
 milestone past PROM cold boot), read
-[`DOCS/HANDOFF.md`](DOCS/HANDOFF.md). It names every relevant chip,
+[`DOCS/HANDOFF.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun3/DOCS/HANDOFF.md). It names every relevant chip,
 test, ROM offset, and known unknown — a cold-start agent can pick up
 without re-reading the boot history.
 
@@ -468,4 +468,4 @@ Design + migration plan: `src/docs/docfx-publish-plan.md`
 
 ## Test reports
 
-Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\Sun3\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\Sun3\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../docs/OS-Test-Reports.md).
+Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\Sun3\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\Sun3\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../../../docs/OS-Test-Reports.md).

@@ -137,12 +137,41 @@ boots by reading the boot sector from the drive and handing control to the Z80.
 Note: full CP/M boot also requires the disk drive (1571, ideally in burst mode) and
 the Z80 I/O map + the KERNAL↔Z80 hand-off — see `TODO.md` for the current status.
 
+## Disk drives
+
+A new C128 has one disk drive, on device 8. The device numbers 9, 10 and 11 hold nothing
+until a drive is added, so a program that asks gets "device not present" there, as on a real
+C128 with one drive. To add a drive, attach a device kind to the number and then put a disk
+in it (unit 0 is device 8, unit 1 is device 9, and so on):
+
+```
+machine.iec.list
+machine.iec.attach 9 lle1571
+machine.mount drive "disk.d71" --unit 1
+machine.iec.detach 9
+```
+
+`machine.iec.list` shows the kinds and the numbers each may take. In code the same is
+`IIecBusMachine.AttachIecDevice(9, IecDeviceFactory.KindLle1571)` followed by
+`IStorageMountable.MountFile("drive", 1, path)`. A disk cannot be mounted on a number that
+holds no drive. GEOS needs a real-ROM kind (`lle1541`, `lle1571`, `lle1581`): it loads its
+own code into the drive, which the plain kinds (`1541`, `1571`, `1581`) cannot run.
+
 ## Controller ports
 
 Joysticks: control ports `control1` and `control2`, the same shared code as the C64. See `src/docs/architecture/controller-input-design.md`.
+
+Mouse: a Commodore 1351 is part of the machine. Option `mouse` = `none`, `port1` (the default: GEOS 128's mouse driver reads control port 1) or `port2`. While the mouse is plugged in, the POT registers `$D419`/`$D41A` of that port give the mouse's counters, not a paddle, and the host takes the pointer for the machine; with `none` the host leaves the pointer free. The C64 has the same option with `none` as its default.
+
+## Expansion port and VDC options
+
+- `expansion` = `none` (default), `reu1700`, `reu1764`, `reu1750`, `georam512`, `georam1024` or `georam2048`: a RAM Expansion Unit or a geoRAM in the expansion port (`RetroCore.Devices.CommodoreExpansion`, see its README for what is and is not modelled).
+- `expansion-file` = a file that keeps the memory of the REU or geoRAM, so a RAM disk is there again at the next start; empty (default) = not kept. The memory is read from the file when the device goes into the port and written back when the device is taken out or the machine closes. A file that does not exist yet is made then. A file that is not exactly as long as the device's memory is refused with a message; it is never cut or filled up. Example: `machine.start c128 --args "--expansion=reu1750 --expansion-file=ramdisk.reu"`. A relative path is taken from the program's current folder.
+- `vdc-ram` = `16` (default) or `64`: the VDC's video RAM in KB. Changing it restarts the machine, because the KERNAL sizes the video RAM at start-up.
+- `vdc-version` = `0` (default), `1` or `2`: the chip version the VDC's status register shows in bits 0-2.
 
 `machine.screen.text` reads the 40-column VIC screen (not the 80-column VDC screen). Known defect: a typed `;` arrives as `[` and `:` as the pound sign (Nuget/BUGS.md row "C128 typed ; and :").
 
 ## Test reports
 
-Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\C128\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\C128\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../docs/OS-Test-Reports.md).
+Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\C128\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\C128\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../../../docs/OS-Test-Reports.md).

@@ -39,6 +39,9 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <summary>Sprite DMA enabled, per sprite.</summary>
         public bool[] dma_enabled = new bool[8];
 
+        // The same as one bit for each sprite: it is asked for in every cycle.
+        private byte _dmaBits;
+
         /// <summary>Sprite display enabled, per sprite.</summary>
         public bool[] disp_enabled = new bool[8];
 
@@ -76,6 +79,9 @@ namespace RetroCore.Chips.MOS.Video.VICII
         // Registers as the dots see them; a write reaches them in the middle of a cycle.
         private byte _expandX, _multicolour, _behind;
 
+        // The sprite (one bit) that is held at the next dot because its data is read then.
+        private byte _heldNext;
+
         // The X position as the comparator sees it, one cycle after the register.
         private readonly byte[] _startCell = new byte[8];
         private readonly byte[] _startDot = new byte[8];
@@ -87,6 +93,9 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// reused as a bitmask marking which sprite produced the colour.
         /// </summary>
         public uint[,] colors = new uint[8, 4];
+
+        /// <summary>Whether the chip is of the later kind, see <see cref="Vic2Base.IsLaterChip"/>.</summary>
+        internal bool IsLaterChip { get; set; }
 
         /// <summary>Reset all per-sprite state.</summary>
         public void Reset()
@@ -112,6 +121,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
                     colors[i, j] = 0;
                 }
             }
+            _dmaBits = 0;
             _waiting = 0;
             _running = 0;
             _held = 0;
@@ -120,6 +130,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
             _expandX = 0;
             _multicolour = 0;
             _behind = 0;
+            _heldNext = 0;
             _positionsChanged = true;
         }
 
@@ -137,6 +148,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
                 if (!dma_enabled[i] && (me & (1 << i)) != 0 && (v_count & 0xFF) == reg[VReg.SP0Y + (i * 2)])
                 {
                     dma_enabled[i] = true;
+                    _dmaBits |= (byte)(1 << i);
                     mc_base[i] = 0;
                     expand[i] = true;
                 }
@@ -198,6 +210,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
                     if (mc_base[i] == 0x3F)
                     {
                         dma_enabled[i] = false;
+                        _dmaBits &= (byte)~(1 << i);
                     }
                 }
             }
@@ -250,7 +263,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <returns>Bit 0 for sprite 0.</returns>
         public byte DmaBits()
         {
-            return Bits(dma_enabled);
+            return _dmaBits;
         }
 
         private static byte Bits(bool[] flags)
@@ -284,12 +297,17 @@ namespace RetroCore.Chips.MOS.Video.VICII
             switch (dot)
             {
                 case 2:
+                    if (pointerSprite >= 0)
+                    {
+                        _heldNext = (byte)(1 << pointerSprite);
+                    }
                     if (dataSprite >= 0)
                     {
                         _running &= (byte)~(1 << dataSprite);
                     }
                     break;
                 case 3:
+                    _heldNext = 0;
                     if (pointerSprite >= 0)
                     {
                         _held |= (byte)(1 << pointerSprite);
@@ -307,9 +325,16 @@ namespace RetroCore.Chips.MOS.Video.VICII
                     break;
                 case 6:
                     FollowPriority(reg);
+                    if (IsLaterChip)
+                    {
+                        FollowMulticolourLaterChip(reg);
+                    }
                     break;
                 case 7:
-                    FollowMulticolour(reg);
+                    if (!IsLaterChip)
+                    {
+                        FollowMulticolour(reg);
+                    }
                     if (dataSprite >= 0)
                     {
                         _held &= (byte)~(1 << dataSprite);
@@ -346,6 +371,17 @@ namespace RetroCore.Chips.MOS.Video.VICII
             _multicolour = multicolour;
         }
 
+        // The 8565 sees the change one dot earlier. The flip-flop of the pairs goes on as it was, but a sprite
+        // that does not shift at this dot (X-expanded, second half of a dot) takes the change as if it came
+        // before that dot. Read off the 8565 pictures of the spritesplit programs of the C64 test collection.
+        private void FollowMulticolourLaterChip(VicRegisters reg)
+        {
+            byte multicolour = reg[VReg.SPMC_mmc];
+            int changed = (multicolour ^ _multicolour) & ~_shiftNow;
+            _pairStart = (byte)((_pairStart & ~(changed & multicolour)) | (changed & ~multicolour));
+            _multicolour = multicolour;
+        }
+
         /// <summary>
         /// Tells whether any sprite can show a dot in the next 8 dots. Only for a cycle without
         /// sprite accesses and without the display check.
@@ -375,7 +411,14 @@ namespace RetroCore.Chips.MOS.Video.VICII
         public void SkipCell(VicRegisters reg)
         {
             FollowPriority(reg);
-            FollowMulticolour(reg);
+            if (IsLaterChip)
+            {
+                FollowMulticolourLaterChip(reg);
+            }
+            else
+            {
+                FollowMulticolour(reg);
+            }
         }
 
         private uint ShiftRunning(VicRegisters reg)
@@ -426,13 +469,20 @@ namespace RetroCore.Chips.MOS.Video.VICII
             {
                 if ((_multicolour & bit) == 0)
                 {
-                    outp[i] = (byte)((shift[i] >> 22) & 2);
+                    // In the 8565 a pair that has begun is shown to its end.
+                    if (!IsLaterChip || (_pairStart & bit) != 0)
+                    {
+                        outp[i] = (byte)((shift[i] >> 22) & 2);
+                    }
+                    _pairStart |= bit;
                 }
                 else
                 {
                     if ((_pairStart & bit) != 0)
                     {
-                        outp[i] = (byte)((shift[i] >> 22) & 3);
+                        // The 8565 loses the second bit of a pair that begins in the last dot before the
+                        // sprite is held (the spritefetchbug program and its picture of a C64C).
+                        outp[i] = (byte)((shift[i] >> 22) & (IsLaterChip && (_heldNext & bit) != 0 ? 2 : 3));
                     }
                     _pairStart ^= bit;
                 }

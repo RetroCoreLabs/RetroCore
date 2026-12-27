@@ -55,7 +55,7 @@ namespace RetroCore.Machines.Sun4m.Tests
                 RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
                 "Machines", "Sun4m");
 
-            string promDir = Path.Combine(root, "Roms");
+            string promDir = Path.Combine(root, "ROMs");
             string fcodeDir = Path.Combine(root, "Fcode");
             string promPath = Path.Combine(promDir, "openbios-sparc32");
             string fcodePath = Path.Combine(fcodeDir, "QEMU,cgthree.bin");
@@ -73,7 +73,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             }
 
             // OpenBIOS by NAME, plus the FCode ROM. The parameterless ctor would pick the real Sun
-            // PROM (ss5.bin) once it is in the Roms folder, because PromFileNames lists it first,
+            // PROM (ss5.bin) once it is in the ROMs folder, because PromFileNames lists it first,
             // and this test checks OpenBIOS's own boot path.
             Sun4mMachine machine = new Sun4mMachine("ss5", File.ReadAllBytes(promPath), File.ReadAllBytes(fcodePath));
 

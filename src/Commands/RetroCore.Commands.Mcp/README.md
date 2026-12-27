@@ -4,7 +4,7 @@ Model Context Protocol (MCP) server for the RetroCoreLabs CLI framework —
 exposes any `ICommandDispatcher` command surface to an LLM over a synchronous
 JSON-RPC 2.0 / newline-delimited TCP transport.
 
-See [`src/docs/README.md`](src/docs/README.md) for the full description and a
+See `src/docs/README.md` for the full description and a
 host-wiring quick start, and [`CONNECTING.md`](CONNECTING.md) for how to connect
 an LLM client such as Claude Code (including the stdio↔TCP bridge it requires).
 
@@ -48,7 +48,7 @@ beyond `System.Text.Json`. A Cli host enables it with a flag (`--mcp` in
 ## Connecting Claude Code
 
 Claude Code has no raw-TCP transport, so a stdio↔TCP bridge
-([`tools/mcp-stdio-bridge.py`](tools/mcp-stdio-bridge.py)) sits between the two.
+([`tools/mcp-stdio-bridge.py`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Commands/RetroCore.Commands.Mcp/tools/mcp-stdio-bridge.py)) sits between the two.
 Both sides speak newline-delimited JSON-RPC, so it forwards `tools/call`
 verbatim — but it is **not** a blind pipe: it answers the MCP handshake and tool
 listing locally, modelled on libdap's Python MCP server. This makes it stay

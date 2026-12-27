@@ -75,7 +75,7 @@ namespace RetroCore.Machines.Sun4m
         Mouse = MouseType.SunMouseSystems)]
     [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", "Sun-4m SCSI disk images")]
     [MediaDirectory(MachineMediaType.OpticalDisks, "CD", "Sun-4m SCSI CD-ROM images (.iso)")]
-    [MediaDirectory(MachineMediaType.Firmware, "Roms", "Sun-4m boot PROM images")]
+    [MediaDirectory(MachineMediaType.Firmware, "ROMs", "Sun-4m boot PROM images")]
     [MachineRom("prom", Required = true,
         Description = "SPARCstation 5 boot PROM (256 KB).",
         Files = new[] { "ss5.bin" })]
@@ -633,7 +633,7 @@ namespace RetroCore.Machines.Sun4m
         /// resets the machine afterwards, so the CPU starts in the new image.
         /// </remarks>
         /// <param name="romsRoot">
-        /// The machine's media folder, which holds the Roms folder.
+        /// The machine's media folder, which holds the ROMs folder.
         /// </param>
         /// <returns>
         /// True when a PROM was found and installed.

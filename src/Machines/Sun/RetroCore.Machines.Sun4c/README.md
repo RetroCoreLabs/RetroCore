@@ -8,12 +8,12 @@ ELC / SLC on the canonical NuGet `SystemBus` + `MachineBuilder` stack.
 State (2026-10-29): the SPARCstation 1, 2 and IPX OpenBoot 2.9 PROMs boot to their banner and
 the `ok` prompt on a cgsix (GX), on the TurboGX+ card in slot 1 or, on the IPX, on its own GX.
 No operating system boots yet. The cgthree the other models have by default does not draw yet
-(`Nuget/BUGS.md`, "Sun cgthree layout and resolution"). What is left is in [`TODO.md`](TODO.md).
+(`Nuget/BUGS.md`, "Sun cgthree layout and resolution"). What is left is in [`TODO.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun4c/TODO.md).
 
 ## Boot screens
 
 These pictures are the machine's own frames, written by the boot tests in
-[`tests/Sun4cDisplayCardTests.cs`](tests/Sun4cDisplayCardTests.cs). A test replaces its
+[`tests/Sun4cDisplayCardTests.cs`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun4c/tests/Sun4cDisplayCardTests.cs). A test replaces its
 picture only when the frame passes its check: at least two colours, and at least 1% of the
 pixels different from the background, so a black or blank screen fails and is never kept.
 The tests boot the real PROMs from the media folder (see [PROM images](#prom-images)) and run
@@ -34,7 +34,7 @@ failed its check (POST FAILED, too few lit pixels), so do not take it as a worki
 |---|---|
 | ![SS2 OpenBoot 2.9 on the TurboGX+](screenshots/ss2-openboot29-turbogxplus.png) | ![IPX OpenBoot 2.9 on the TurboGX+](screenshots/ipx-openboot29-turbogxplus.png) |
 
-A single [`Sun4cMachine`](src/Sun4cMachine.cs) class covers all seven
+A single [`Sun4cMachine`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun4c/src/Sun4cMachine.cs) class covers all seven
 within-family variants via a constructor `configId`. Default = SS2 (the
 variant the legacy emulator reaches `post_main_init` on).
 
@@ -62,11 +62,11 @@ chips do not exist in the legacy emulator. Constructing
 ## PROM images
 
 The PROMs are not in this repository. The host loads them from the machine's media folder,
-`Machines/Sun4c/Roms` under the RetroCore media root (the file names each variant looks for are in
+`Machines/Sun4c/ROMs` under the RetroCore media root (the file names each variant looks for are in
 `Sun4cMachineConfig.PromFileNames`). The user supplies every file; what each image is,
 is in [`docs/PROM-IMAGES.md`](docs/PROM-IMAGES.md).
 
-Checksums of the files in the user's `Sun4c/Roms` folder (measured 2026-11-16; the user supplies
+Checksums of the files in the user's `Sun4c/ROMs` folder (measured 2026-11-16; the user supplies
 every one, and no checksum is checked by the code). Licence of all of them: **not known**; the
 sources state none.
 
@@ -95,8 +95,8 @@ sources state none.
 Tight NOP loop running from RAM (MMU bypassed, briefing unknown #4 still
 open): **~91 M instr/sec** on commodity x64 (Release). Hard floor on every
 commit is `> 1 M instr/sec` — see
-[`tests/Sun4cMachinePerfTests.cs`](tests/Sun4cMachinePerfTests.cs) and the
-machine-local history in [`perf/perf-history.jsonl`](perf/perf-history.jsonl).
+[`tests/Sun4cMachinePerfTests.cs`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun4c/tests/Sun4cMachinePerfTests.cs) and the
+machine-local history in [`perf/perf-history.jsonl`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun4c/perf/perf-history.jsonl).
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 
@@ -156,4 +156,4 @@ Design + migration plan: `src/docs/docfx-publish-plan.md`
 
 ## Test reports
 
-Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\Sun4c\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\Sun4c\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../docs/OS-Test-Reports.md).
+Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\Sun4c\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\Sun4c\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../../../docs/OS-Test-Reports.md).

@@ -2,7 +2,7 @@
 
 Sun-2 family workstation emulator (MC68010 @ 10 MHz, 24-bit virtual addressing via Sun-2 MMU, 4 MB RAM ceiling, bwtwo monochrome console, Z8530 SCC keyboard/mouse/serial, Sun-2 Multibus SCSI board with SCSI disk and QIC tape, 3C400 Ethernet, MM58167B RTC). Variants: Sun-2/50 (VMEbus desktop) and Sun-2/120 (Multibus deskside). Built on the canonical SystemBus + MachineBuilder.
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Machines.Sun2.html) for the full surface area exposed by this NuGet package.
 
 ## Variant status
 
@@ -137,4 +137,4 @@ Design + migration plan: `src/docs/docfx-publish-plan.md`
 
 ## Test reports
 
-Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\Sun2\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\Sun2\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../docs/OS-Test-Reports.md).
+Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\Sun2\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\Sun2\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../../../docs/OS-Test-Reports.md).

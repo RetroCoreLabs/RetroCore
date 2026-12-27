@@ -482,6 +482,15 @@ namespace RetroCore.Machines.Base
         public bool RunFullSpeed { get; private set; }
 
         /// <summary>
+        /// Gets a value indicating whether the program that runs this machine holds its speed, so the
+        /// machine's own CPU throttles are off.
+        /// </summary>
+        /// <value>
+        /// <see langword="false"/> in a new machine. Set by <see cref="SetHostPaces"/>.
+        /// </value>
+        public bool HostPaces { get; private set; }
+
+        /// <summary>
         /// Gets a value indicating whether the host runs this machine with its full-speed loop
         /// (slice after slice, no wait to the rated clock) whatever the host's speed setting is.
         /// </summary>
@@ -630,12 +639,13 @@ namespace RetroCore.Machines.Base
 
             // Every machine has the memory bus — register it for debug discovery up front. Machines
             // add their IEC / SCSI buses to DebugBuses as they build them.
-            // Bus traces are stamped with the CPU's cycle count. Set before the first bus is
-            // registered, since a trace takes the clock that was set when its bus was registered.
+            // Bus traces are stamped with machine time. Set before the first bus is registered,
+            // since a trace takes the clock that was set when its bus was registered.
             DebugBuses.Clock = ReadTraceClock;
             // The CPU trace numbers its ring entries from the same counter as the bus traces, so
             // bus.dump all can interleave instructions and bus records (design section 3.7).
             Cpu.TraceOrder = DebugBuses.Order;
+            Cpu.TraceClock = ReadTraceClock;
             DebugBuses.Register("Memory", BusKind.Memory, Bus);
 
             // Hook the block manager's activity into the central hub (event-driven, no polling).
@@ -712,6 +722,7 @@ namespace RetroCore.Machines.Base
             Cpu = cpu;
 
             Cpu.TraceOrder = DebugBuses.Order;
+            Cpu.TraceClock = ReadTraceClock;
             if (!DebugBuses.Replace(oldBus, bus))
             {
                 DebugBuses.Register("Memory", BusKind.Memory, Bus);
@@ -726,9 +737,19 @@ namespace RetroCore.Machines.Base
             BusAndCpuReplaced?.Invoke(oldBus, oldCpu);
         }
 
-        /// <summary>The time stamp of a bus trace record: the CPU's cycle count.</summary>
-        /// <returns>The cycle count.</returns>
-        private ulong ReadTraceClock() => (ulong)Cpu.TotalCycles;
+        /// <summary>
+        /// The time stamp of a trace record: the scheduler's time, in cycles of <see cref="CpuClockHz"/>,
+        /// so that dividing by that clock gives seconds of machine time. The CPU's own count does not:
+        /// a C128 makes two cycles in one in FAST mode, and its 8502 stands still while the Z80 runs.
+        /// </summary>
+        /// <returns>The time; the CPU's cycle count on a machine without a scheduler.</returns>
+        private ulong ReadTraceClock()
+        {
+            DeviceScheduler? scheduler = DeviceScheduler;
+            return scheduler == null || CpuClockHz <= 0
+                ? (ulong)Cpu.TotalCycles
+                : (ulong)Math.Round(scheduler.CurrentTime.Nanoseconds * CpuClockHz / 1e9);
+        }
 
         // Machine time for delayed console auto-replies: the device scheduler's clock, or none.
         private long ReadAutoReplyClock()
@@ -758,6 +779,7 @@ namespace RetroCore.Machines.Base
 
             cpu.SpeedFactor = RunSpeedFactor;
             cpu.TurboMode = RunFullSpeed;
+            cpu.HostPaces = HostPaces;
         }
 
         /// <summary>
@@ -1070,9 +1092,9 @@ namespace RetroCore.Machines.Base
         /// <para>
         /// Many machines hold their own clock: their run loop calls <c>DelayClockSpeedTicks</c>,
         /// which sleeps so the CPU does not get ahead of <c>ClockSpeed</c>. The host's run loop
-        /// paces as well. Both have to follow the speed setting, or the slower of the two wins and
-        /// a 200 % setting or full speed changes nothing. The host calls this whenever the setting
-        /// changes and when a machine is attached.
+        /// can hold the speed instead (<see cref="SetHostPaces"/>). The throttle has to follow the
+        /// speed setting, or a 200 % setting or full speed changes nothing when it is on. The host
+        /// calls this whenever the setting changes and when a machine is attached.
         /// </para>
         /// <para>
         /// The base applies it to <see cref="Cpu"/>. A machine with a second CPU that has its own
@@ -1084,6 +1106,31 @@ namespace RetroCore.Machines.Base
             RunSpeedFactor = factor > 0.0 ? factor : 1.0;
             RunFullSpeed = fullSpeed;
             ApplyRunSpeedTo(Cpu);
+
+            // The chips make samples for the machine's time; the mixer makes them fit the device's.
+            // At full speed the speed is not known, and the mixer drops what is too much.
+            if (this is IAudioMachine audio)
+            {
+                audio.Mixer?.SetRunSpeed(RunSpeedFactor);
+            }
+        }
+
+        /// <summary>
+        /// Says who holds the machine's speed: the program that runs it, or the machine itself.
+        /// </summary>
+        /// <param name="hostPaces">
+        /// <see langword="true"/> when the caller waits between its calls of <see cref="Run"/> so the
+        /// machine keeps its rated clock; <see langword="false"/> to let the machine wait by itself.
+        /// </param>
+        /// <remarks>
+        /// The engine sets it while a machine is attached. A program that calls <see cref="Run"/> in a
+        /// plain loop leaves it off, and the machine's own throttle keeps the speed. It goes through
+        /// <see cref="ApplyRunSpeed"/>, so a machine with a second CPU covers that one too.
+        /// </remarks>
+        public void SetHostPaces(bool hostPaces)
+        {
+            HostPaces = hostPaces;
+            ApplyRunSpeed(RunSpeedFactor, RunFullSpeed);
         }
 
         /// <summary>

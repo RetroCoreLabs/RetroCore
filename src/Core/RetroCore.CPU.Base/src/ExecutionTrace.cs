@@ -38,7 +38,10 @@ namespace RetroCore.CPU.Base
         /// </summary>
         public long Order;
 
-        /// <summary>The CPU's cycle count (<see cref="CpuBase.TotalCycles"/>) when the entry was written.</summary>
+        /// <summary>
+        /// The time the entry was written: the machine's trace clock (<see cref="CpuBase.TraceClock"/>),
+        /// or the CPU's cycle count (<see cref="CpuBase.TotalCycles"/>) when it has none.
+        /// </summary>
         public long Cycles;
     }
 }

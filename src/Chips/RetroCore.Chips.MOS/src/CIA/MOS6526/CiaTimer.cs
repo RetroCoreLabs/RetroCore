@@ -5,6 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.Abstractions.Scheduling;
+
 namespace RetroCore.Chips.MOS.CIA.MOS6526
 {
     /// <summary>
@@ -36,6 +38,12 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
 
         /// <summary>Changes with every underflow; the toggle form of the port B output.</summary>
         internal bool ToggleLevel;
+
+        /// <summary>
+        /// True on the 8520: in one-shot mode a write to the high byte loads and starts the timer
+        /// (Amiga Hardware Reference Manual, appendix F, "One-Shot/Continuous").
+        /// </summary>
+        internal bool HighByteStartsOneShot;
 
         private byte _control;
         private bool _countClocks = true;
@@ -93,12 +101,50 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             {
                 Counter = Latch;
             }
+            if (HighByteStartsOneShot && (_control & OneShot) != 0)
+            {
+                Counter = Latch;
+                if (!_running) ToggleLevel = true;   // as for a start through the control register
+                _running = true;
+            }
         }
 
         /// <summary>Asks for one count on the next clock, when the timer counts something else than clocks.</summary>
         internal void Step()
         {
             _step = _running;
+        }
+
+        /// <summary>
+        /// How many of the next clocks only count, or change nothing at all: see
+        /// <see cref="IWakeableDevice.ClocksUntilWork"/>.
+        /// </summary>
+        /// <returns>The clocks <see cref="Skip"/> can take the place of.</returns>
+        internal long ClocksUntilWork()
+        {
+            // A change of one-shot mode need not be waited for: the clock that ends the sleep moves it on
+            // before it looks at it.
+            if (Underflow || _loadAsked || _loadNext || _loadNow || _step)
+            {
+                return 0;
+            }
+            bool counts = _running && _countClocks;
+            if (_countNow != counts || _countNext != counts)
+            {
+                return 0;
+            }
+            // The clock that takes the counter to 0 is work; the one that takes it to 1 is not.
+            return !counts ? IWakeableDevice.NoWorkUntilWoken : Counter > 1 ? Counter - 1 : 0;
+        }
+
+        /// <summary>Does what so many clocks do, no more than <see cref="ClocksUntilWork"/> says.</summary>
+        /// <param name="clocks">The number of clocks.</param>
+        internal void Skip(long clocks)
+        {
+            if (_countNow)
+            {
+                Counter -= (ushort)clocks;
+            }
         }
 
         /// <summary>Runs one clock.</summary>

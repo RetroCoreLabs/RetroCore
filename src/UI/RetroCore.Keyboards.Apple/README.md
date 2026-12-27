@@ -11,7 +11,7 @@ so there is one definition, not one per model.
 
 ## License
 
-MIT — see [LICENSE](LICENSE)
+MIT — see [LICENSE](https://github.com/RetroCoreLabs/RetroCore/blob/main/LICENSE)
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 

@@ -118,8 +118,8 @@ namespace RetroCore.Devices.S370.Tape
         }
 
         /// <summary>
-        /// Open the image file. When Windows says another program has the file open in a way that
-        /// shuts this open out (a sharing or lock violation), the open is tried again every
+        /// Open the image file. When the system says another program has the file open in a way that
+        /// shuts this open out (<see cref="IsInUse"/>), the open is tried again every
         /// <see cref="InUseRetryMilliseconds"/> for up to <see cref="InUseWaitMilliseconds"/>, then
         /// the error is passed on unchanged. A file just written is often held for a moment by the
         /// virus scanner or the search indexer right after it is closed. The same wait as
@@ -144,13 +144,23 @@ namespace RetroCore.Devices.S370.Tape
             }
         }
 
-        /// <summary>True when the error is Windows' ERROR_SHARING_VIOLATION (32) or ERROR_LOCK_VIOLATION (33): another program has the file open.</summary>
+        /// <summary>True when the error says another program has the file open.</summary>
+        /// <remarks>
+        /// Windows gives ERROR_SHARING_VIOLATION (32) or ERROR_LOCK_VIOLATION (33). On other systems
+        /// .NET puts an advisory lock on the file and passes on the system's own error for a lock
+        /// that is taken, EWOULDBLOCK: 11 on Linux (measured with .NET 11, 2026-12-27), 35 on macOS
+        /// (its errno.h; not measured). The same numbers mean other things on Windows, so the
+        /// system is asked first. That lock is weaker than the Windows rule: only an open that
+        /// shares nothing (FileShare.None) shuts others out, so a file open elsewhere for reading,
+        /// or for writing with read sharing, is not reported as in use there.
+        /// </remarks>
         /// <param name="e">The error.</param>
         /// <returns>True for a file in use.</returns>
         private static bool IsInUse(IOException e)
         {
             int code = e.HResult & 0xFFFF;
-            return code == 32 || code == 33;
+            if (OperatingSystem.IsWindows()) return code == 32 || code == 33;
+            return code == (OperatingSystem.IsMacOS() ? 35 : 11);
         }
 
         /// <summary>

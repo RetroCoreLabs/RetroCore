@@ -325,7 +325,7 @@ namespace RetroCore.Commands.BuiltIn.Tests
     /// declines everything else. Every call to the loader is recorded, so a test can show that
     /// <c>kb.load</c> never asks it.
     /// </summary>
-    internal sealed class FakeLoaderMachine
+    internal class FakeLoaderMachine
         : RetroCore.Machines.Base.MachineBase,
           RetroCore.Machines.Base.IInputMachine,
           RetroCore.Machines.Base.IMatrixKeyboardMachine

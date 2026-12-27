@@ -1,0 +1,5 @@
+# C64 test programs that need a disk drive with its own processor and ROM as device 8: program, tab,
+# drive (lle1541, lle1571 or lle1581), tab, reason.
+CIA/1581/ciaflag.prg+ciaflag.d81	lle1581	reads the disk with its own code in a 1581
+general/fuxxortest/ef2-inst1.prg	lle1541	runs its own code in the 1541
+general/fuxxortest/test-fuxxored.prg	lle1541	runs its own code in the 1541

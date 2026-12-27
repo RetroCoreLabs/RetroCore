@@ -119,6 +119,61 @@ namespace RetroCore.Desktop.Tests.Avalonia
             });
         }
 
+        /// <summary>The commands of the bus windows open one copy each, change it, and ui.state tells what it shows.</summary>
+        [AvaloniaTest]
+        public void BusWindowCommands_OpenOneCopy_AndTellTheState()
+        {
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreFrame");
+            Run(window =>
+            {
+                Assert.That(RunLine(window, "ui.state"), Does.Contain("IEC bus window: closed").And.Contain("bus activity window: closed"));
+                RunLine(window, "ui.iec.open");
+                RunLine(window, "ui.iec.show --device 9 --errors");
+                RunLine(window, "ui.iec.bytes commands");
+                RunLine(window, "ui.bus.open");
+                RunLine(window, "ui.bus.view timeline");
+                PumpFor(50);
+
+                Assert.That(window.OwnedWindows, Has.Count.EqualTo(2), "one of each");
+                Assert.That(RunLine(window, "ui.state"), Does.Contain("device: 9, channel: all, errors only, bytes: commands").And.Contain("bus activity window: open, timeline"));
+
+                RunLine(window, "ui.iec.close");
+                RunLine(window, "ui.bus.close");
+                PumpFor(50);
+                Assert.That(window.OwnedWindows, Is.Empty);
+            });
+        }
+
+        /// <summary>
+        /// The IEC devices window opens once and comes to the front when asked for again; after another
+        /// machine is started it is opened anew, for that machine.
+        /// </summary>
+        [AvaloniaTest]
+        public void IecDevices_OpenOneCopy_OfTheMachineThatRuns()
+        {
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreFrame");
+            Run(window =>
+            {
+                window.OpenIecDevices();
+                window.OpenIecDevices();
+                PumpFor(50);
+                Assert.That(window.OwnedWindows, Has.Count.EqualTo(1));
+                Window first = window.OwnedWindows[0];
+
+                window.SwitchMachine(MachineId);
+                PumpFor(200);
+                window.OpenIecDevices();
+                PumpFor(50);
+                Assert.That(window.OwnedWindows, Has.Count.EqualTo(1));
+                Assert.That(window.OwnedWindows[0], Is.Not.SameAs(first), "the first showed the machine before");
+
+                window.OwnedWindows[0].Close();
+                PumpFor(50);
+                window.OpenIecDevices();
+                Assert.That(window.OwnedWindows, Has.Count.EqualTo(1), "closed by the user, it opens again");
+            });
+        }
+
         /// <summary>The grouping chosen in the list is saved and used by the next window.</summary>
         [AvaloniaTest]
         public void Grouping_IsSaved_AndUsedNextTime()
@@ -789,6 +844,13 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 Dispatcher.UIThread.RunJobs();
                 System.Threading.Thread.Sleep(20);
             }
+        }
+
+        // Runs a command and gives back what it printed; it must work.
+        private static string RunLine(MainWindow window, string line)
+        {
+            Assert.That(window.HostForTests.TryRunCommand(line, out string answer), Is.True, answer);
+            return answer;
         }
     }
 }

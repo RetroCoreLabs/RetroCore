@@ -5,6 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.Abstractions.Scheduling;
+
 namespace RetroCore.Buses.IEC
 {
     /// <summary>
@@ -67,6 +69,20 @@ namespace RetroCore.Buses.IEC
         /// no machine changes.
         /// </summary>
         public virtual void Tick()
+        {
+        }
+
+        /// <summary>
+        /// How many of the next calls of <see cref="Tick"/> would only count, as
+        /// <see cref="IWakeableDevice.ClocksUntilWork"/> says it. Every change of a bus line asks
+        /// again. A device that needs its clock and says nothing here gets every one of them.
+        /// </summary>
+        /// <returns>The clocks <see cref="SkipClocks"/> can take the place of.</returns>
+        public virtual long ClocksUntilWork() => NeedsClock ? 0 : IWakeableDevice.NoWorkUntilWoken;
+
+        /// <summary>Does what so many clocks do, no more than <see cref="ClocksUntilWork"/> says.</summary>
+        /// <param name="clocks">The number of clocks.</param>
+        public virtual void SkipClocks(long clocks)
         {
         }
 

@@ -36,7 +36,8 @@ namespace RetroCore.Machines.TdvFamily
     /// </summary>
     /// <remarks>
     /// <para><b>Hardware</b></para>
-    ///  - Intel 8085 at 2.4576 MHz (4.9152 MHz crystal); see the note on <see cref="CpuHz"/>.
+    ///  - Intel 8085 at the model's clock: 2.4576 MHz on the TDV 2215 (<see cref="CpuHz"/>), 3.6864 MHz
+    ///    on the TDV 2200/9 S.
     ///  - TMS9927 video timer at I/O 0x30-0x3F, the character generator display it drives, VSYNC on RST 7.5.
     ///  - ER3400 EAROM (setup parameters and the power-on test table) behind the 0x6000 window when NVSEL is set.
     ///  - Two MC6850 ACIAs: keyboard at 0x10-0x11 (RST 5.5), printer at 0x18-0x19 (INTR, vector 0xF7),
@@ -59,7 +60,7 @@ namespace RetroCore.Machines.TdvFamily
         IPrinterMachine, IPrinterPortMachine, IScreenTextMachine
     {
         /// <summary>
-        /// The CPU clock the emulation runs at: 2.4576 MHz.
+        /// The TDV 2215's CPU clock: 2.4576 MHz.
         /// </summary>
         /// <remarks>
         /// The legacy machine ran 4.9152 MHz, which is the crystal: an 8085A halves its crystal, and
@@ -68,9 +69,8 @@ namespace RetroCore.Machines.TdvFamily
         /// <see cref="PitClockHz"/>) put the timer at 1.2288 MHz, the CPU clock halved once more,
         /// which is the ratio at which the firmware keeps up with its own 19200 baud line. At the
         /// legacy 1:1 ratio it dropped two thirds of a 19200 stream into its full receive ring.
-        /// That timer-is-half-the-CPU ratio holds for the TDV 2215 only: the TDV 2200/9 S timer
-        /// runs at 1.8432 MHz (see TDV2200Machine.Tdv2200PitClockHz), which is not a halving of
-        /// this clock. The 9 S CPU clock itself has not been checked against its firmware.
+        /// The TDV 2200/9 S runs both clocks 1.5 times faster, read from its own firmware the same way
+        /// (TDV2200Machine.Tdv2200CpuHz), and passes them to the constructor.
         /// The mainboard service notes beside the KiCad redraw of the schematic (the
         /// tandberg-tdv2200-series repository) say the same: "a crystal clock with a frequency of
         /// 4.9152 MHz" at the CPU, which an 8085 halves.
@@ -108,11 +108,6 @@ namespace RetroCore.Machines.TdvFamily
         /// The INTR vector the printer ACIA interrupt logic puts on the bus: RST 6.
         /// </summary>
         private const byte PrinterInterruptOpcode = 0xF7;
-
-        /// <summary>
-        /// Cycles between throttle checks.
-        /// </summary>
-        private const int ThrottleBatchCycles = 30_000;
 
         /// <summary>
         /// The cable model's delay, in instructions (about 80 ms at 2.4576 MHz), between CTS
@@ -156,6 +151,7 @@ namespace RetroCore.Machines.TdvFamily
 
         private readonly RetroCore.SystemBus.SystemBus _bus;
         private readonly Cpu8080 _cpu;
+        private readonly SpeedLimiter _speedLimiter;
         private readonly TdvTerminalParts _parts;
         private readonly string _logName;
         private readonly Z80Sio2ChannelConsole _serial0;
@@ -173,7 +169,9 @@ namespace RetroCore.Machines.TdvFamily
         private IConsoleTransport? _hostLine;
         // The 8253 input clock, kept so the scheduler can be built again when the CPU clock changes.
         private readonly double _pitClockHz;
-        // The 8085 clock the machine runs at: CpuHz times the CPU speed setting.
+        // The model's real 8085 clock.
+        private readonly double _realCpuHz;
+        // The 8085 clock the machine runs at: _realCpuHz times the CPU speed setting.
         private double _cpuClockHz;
         private int _cpuSpeedFactor = 1;
 
@@ -285,13 +283,16 @@ namespace RetroCore.Machines.TdvFamily
         /// <param name="parts">
         /// The parts, built with <see cref="BuildParts"/>.
         /// </param>
+        /// <param name="cpuHz">
+        /// The model's real 8085 clock in Hz (<see cref="CpuHz"/> on the TDV 2215).
+        /// </param>
         /// <param name="pitClockHz">
-        /// The 8253 input clock in Hz, normally <see cref="PitClockHz"/>.
+        /// The 8253 input clock in Hz (<see cref="PitClockHz"/> on the TDV 2215).
         /// </param>
         /// <param name="logName">
         /// The name log lines carry, such as TDV2215.
         /// </param>
-        protected TdvTerminalMachine(TdvTerminalParts parts, double pitClockHz, string logName)
+        protected TdvTerminalMachine(TdvTerminalParts parts, double cpuHz, double pitClockHz, string logName)
             : base((parts ?? throw new ArgumentNullException(nameof(parts))).Bus, new Cpu8080(parts.Bus, Cpu8080.CpuType.CPU8085))
         {
             _parts = parts;
@@ -359,7 +360,8 @@ namespace RetroCore.Machines.TdvFamily
             CharacterDevices.OnTransportDetached += OnHostLineTransportDetached;
 
             _pitClockHz = pitClockHz;
-            _cpuClockHz = CpuHz;
+            _realCpuHz = cpuHz;
+            _cpuClockHz = cpuHz;
             RegisterScheduledDevices();
 
             // Setup memory: factory contents are programmed in BuildParts; a saved image replaces them.
@@ -367,13 +369,14 @@ namespace RetroCore.Machines.TdvFamily
             SetupMemoryRestored = LoadNonVolatileMemory() > 0;
 
             // The autosave interval counts CPU cycles, and the base class default (25 million) assumes a
-            // machine ten times this fast: on a 2.4576 MHz 8085 it is more than ten seconds of waiting
+            // machine ten times this fast: on the 2215's 2.4576 MHz 8085 it is more than ten seconds of waiting
             // before a changed setup memory reaches the disk. One second of this machine's own clock, so
             // "Make Switches Permanent" is on disk a second later even if the process never shuts down
             // cleanly. Only dirty regions are written, so a quiet terminal does no file I/O at all.
             NvramAutoSaveTickInterval = (long)_cpuClockHz;
 
             _cpu.ClockSpeed = (float)_cpuClockHz;
+            _speedLimiter = new SpeedLimiter(_cpu);
 
             Reset();
         }
@@ -382,7 +385,7 @@ namespace RetroCore.Machines.TdvFamily
         /// The CPU speed setting: how many times faster than the real terminal the processors run.
         /// </summary>
         /// <remarks>
-        /// 1 is the real 2.4576 MHz 8085. A higher factor raises the clock the 8085 runs at, and with it
+        /// 1 is the model's real 8085 clock. A higher factor raises the clock the 8085 runs at, and with it
         /// every processor that takes its time from the 8085 (the TDV 2200's graphics board Z80), so the
         /// firmware gets through more work per second of machine time. Everything with a real-world
         /// rate stays at its real rate: the 8253 baud timer and so the host line and printer speeds,
@@ -409,7 +412,7 @@ namespace RetroCore.Machines.TdvFamily
                     return;
                 }
                 _cpuSpeedFactor = value;
-                _cpuClockHz = CpuHz * value;
+                _cpuClockHz = _realCpuHz * value;
                 CpuClockHz = _cpuClockHz;
                 RegisterScheduledDevices();
                 NvramAutoSaveTickInterval = (long)_cpuClockHz;
@@ -418,7 +421,7 @@ namespace RetroCore.Machines.TdvFamily
         }
 
         /// <summary>
-        /// The clock the 8085 runs at now: <see cref="CpuHz"/> times <see cref="CpuSpeedFactor"/>.
+        /// The clock the 8085 runs at now: the model's real clock times <see cref="CpuSpeedFactor"/>.
         /// </summary>
         public double CurrentCpuHz => _cpuClockHz;
 
@@ -758,7 +761,6 @@ namespace RetroCore.Machines.TdvFamily
 
             EnterRunning();
             long executed = 0;
-            int throttleCycles = 0;
             try
             {
                 while (executed < maxInstructions && !StopRequested)
@@ -815,12 +817,7 @@ namespace RetroCore.Machines.TdvFamily
                     ServiceHostLine(batch);
                     ServiceNonVolatileMemory(batchCycles);
 
-                    throttleCycles += (int)batchCycles;
-                    if (throttleCycles >= ThrottleBatchCycles)
-                    {
-                        _cpu.DelayClockSpeedTicks(throttleCycles);
-                        throttleCycles = 0;
-                    }
+                    _speedLimiter.Add((int)batchCycles);
                 }
             }
             finally

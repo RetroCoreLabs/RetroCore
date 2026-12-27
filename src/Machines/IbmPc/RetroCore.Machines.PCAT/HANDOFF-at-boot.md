@@ -142,9 +142,10 @@ All in `src/Machines/IbmPc/RetroCore.Machines.PCAT/tests/PcAtFloppyBootTests.cs`
 
 **ROM override mechanism:** write `roms.override.json` (`{ "bios": "<forward/slash/path>" }`)
 into the machine home `C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\`. Staged
-sweep ROMs (`sweep_award286.rom` etc.) live there; the genuine Award is at
-`C:\Utils\86Box-Windows-64\roms\machines\award286\award.bin`. `pcdos330.img` floppy is at
-`Emulated.Tests\Intel\FDC\TestData\pcdos330.img`.
+sweep ROMs (`sweep_award286.rom` etc.) live there; the genuine Award 286 BIOS is a file of
+65,536 bytes with SHA-1 `c40a15c2636cf734e83ddf22213f637766f6456e`. `pcdos330.img` goes in
+`Machines/PCAT/Media/Disks/` of the data folder; it is not in this repository
+(size and checksum: [docs/pc-dos-3.30.md](docs/pc-dos-3.30.md)).
 
 ---
 

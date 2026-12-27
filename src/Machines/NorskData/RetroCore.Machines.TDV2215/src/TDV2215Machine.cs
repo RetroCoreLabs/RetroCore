@@ -139,7 +139,7 @@ namespace RetroCore.Machines.TDV2215
         /// The 8253 input clock in Hz.
         /// </param>
         public TDV2215Machine(double pitClockHz)
-            : base(BuildTdv2215Parts(ResolveRoms()), pitClockHz, "TDV2215")
+            : base(BuildTdv2215Parts(ResolveRoms()), CpuHz, pitClockHz, "TDV2215")
         {
         }
 

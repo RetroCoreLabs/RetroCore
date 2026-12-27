@@ -24,7 +24,7 @@ namespace RetroCore.Machines.Sun4c
     //
     // [Machine] and [MachineRom] are not inherited, so each subclass declares both. The
     // [MediaDirectory] folders are inherited, and every model shares the "Sun4c" folder, so
-    // all the PROMs sit together in its Roms folder and each model picks its own by name.
+    // all the PROMs sit together in its ROMs folder and each model picks its own by name.
     //
     // The ELC and the SLC have configs but no catalogue entry: no PROM image for either is
     // known, so they could never start (TODO.md).

@@ -33,11 +33,11 @@ namespace RetroCore.Machines.PCAT.Tests
         [Explicit("BIOS setup and a DOS boot, runs for minutes; needs unittest-hd10.img in the PC/AT HardDisks folder")]
         public void AmiBios_Hd10_WithType1And360Floppy_BootsPcDosToTheCPrompt()
         {
-            string image = Hd10Image();
+            string image = UnitTestHardDisk.RequirePath();
             PcAt486Cs4031Machine machine = AmiCs4031Setup.PreparedBoard("360", image);
             Assert.That(machine.Rtc.ReadRegisterDirect(0x10) >> 4, Is.EqualTo(1), "the setup saved Floppy Drive A: as 360 KB");
 
-            string copy = CopyOf(image);
+            string copy = UnitTestHardDisk.CopyOf(image);
             try
             {
                 Assert.That(machine.MountHardDiskFile(0, copy), Is.True, "mount a copy of unittest-hd10.img as C:");
@@ -59,7 +59,7 @@ namespace RetroCore.Machines.PCAT.Tests
             finally
             {
                 machine.UnmountHardDisk(0);
-                TryDelete(copy);
+                UnitTestHardDisk.TryDelete(copy);
             }
         }
 
@@ -88,8 +88,8 @@ namespace RetroCore.Machines.PCAT.Tests
         [Explicit("BIOS setup and a failed boot, runs for minutes; needs unittest-hd10.img in the PC/AT HardDisks folder")]
         public void AmiBios_Hd10_WithType32And144Floppy_FailsWithCDriveError_AndDosNeverStarts()
         {
-            string image = Hd10Image();
-            string copy = CopyOf(image);
+            string image = UnitTestHardDisk.RequirePath();
+            string copy = UnitTestHardDisk.CopyOf(image);
             PcAt486Cs4031Machine machine = AmiCs4031Setup.NewBoard();
             try
             {
@@ -109,32 +109,8 @@ namespace RetroCore.Machines.PCAT.Tests
             finally
             {
                 machine.UnmountHardDisk(0);
-                TryDelete(copy);
+                UnitTestHardDisk.TryDelete(copy);
             }
-        }
-
-        // unittest-hd10.img in the PC/AT HardDisks folder; the test fails, naming the folder, when it is not there.
-        private static string Hd10Image()
-        {
-            string folder = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineMediaRoot(typeof(PcAt386Machine)), "HardDisks");
-            string image = Path.Combine(folder, "unittest-hd10.img");
-            Assert.That(File.Exists(image), Is.True, "The PC-DOS hard disk image unittest-hd10.img must be in the folder " + folder);
-            return image;
-        }
-
-        // A temporary copy of a disk image, so the kept image is never written.
-        private static string CopyOf(string image)
-        {
-            string copy = Path.Combine(Path.GetTempPath(), "retrocore-hd10-" + Guid.NewGuid().ToString("N") + ".img");
-            File.Copy(image, copy);
-            OsTestReport.Current?.Media("disk image (the run used a temp copy)", image);
-            File.SetAttributes(copy, FileAttributes.Normal);
-            return copy;
-        }
-
-        private static void TryDelete(string path)
-        {
-            try { File.Delete(path); } catch (IOException) { }
         }
 
         /// <summary>

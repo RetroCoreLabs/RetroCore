@@ -1,0 +1,124 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using RetroCore.Chips.Commodore.Bus;
+
+namespace RetroCore.Chips.Commodore.Agnus
+{
+    // The sprite pointers and the sixteen sprite slots of each line: two words for each of the eight
+    // sprites, either its two control words or one line of its picture. Amiga Hardware Reference
+    // Manual, chapter 4 ("Sprite Hardware Details", "Reusing Sprite DMA Channels") and figure 6-9.
+    internal sealed class SpriteFetch
+    {
+        // Slots of sprite 0's first and sprite 7's second word, on every second clock between them.
+        // The numbers printed in figure 6-9 are 4 lower than the beam count.
+        public const int FirstSlot = 0x19;
+        public const int LastSlot = 0x37;
+
+        private const int Sprites = 8;
+        private const int RegistersOfOneSprite = 8;
+        // From SPRxPOS and SPRxCTL to SPRxDATA and SPRxDATB.
+        private const int DataWords = 4;
+
+        private enum Words
+        {
+            None,
+            Control,
+            Data
+        }
+
+        private readonly ChipMemory _memory;
+        private readonly RegisterWriter _write;
+        private readonly AmigaBeam _beam;
+        private readonly uint[] _pointers = new uint[Sprites];
+        private readonly ushort[] _position = new ushort[Sprites];
+        private readonly ushort[] _control = new ushort[Sprites];
+
+        // One bit for each sprite whose lines are being fetched.
+        private int _running;
+        private Words _words;
+
+        public SpriteFetch(ChipMemory memory, RegisterWriter write, AmigaBeam beam)
+        {
+            _memory = memory;
+            _write = write;
+            _beam = beam;
+        }
+
+        public void Reset()
+        {
+            _running = 0;
+            _words = Words.None;
+        }
+
+        // One sprite slot (an odd count from FirstSlot to LastSlot). True when a word was fetched.
+        // Blocked: a bitplane fetch keeps the sprite out. The lines are compared all the same, also
+        // with sprite DMA off.
+        public bool Clock(bool enabled, bool blocked)
+        {
+            int place = _beam.Horizontal - FirstSlot;
+            int sprite = place >> 2;
+            bool second = (place & 2) != 0;
+            if (!second) _words = ChooseWords(sprite);
+            if (_words == Words.None || !enabled || blocked) return false;
+
+            int offset = AmigaRegister.SPR0POS + (sprite * RegistersOfOneSprite) + (second ? 2 : 0);
+            if (_words == Words.Data) offset += DataWords;
+            uint pointer = _pointers[sprite];
+            _pointers[sprite] = _memory.Add(pointer, 2);
+            _write(offset, _memory.Read(pointer));
+            return true;
+        }
+
+        // True when the register belongs to this unit.
+        public bool WriteRegister(int offset, ushort value)
+        {
+            if (offset >= AmigaRegister.SPR0PTH && offset <= AmigaRegister.SPR7PTL)
+            {
+                int channel = (offset - AmigaRegister.SPR0PTH) >> 2;
+                _pointers[channel] = (offset & 2) == 0 ? _memory.WithHigh(_pointers[channel], value) : _memory.WithLow(_pointers[channel], value);
+                return true;
+            }
+            if (offset < AmigaRegister.SPR0POS || offset > AmigaRegister.SPR7DATB) return false;
+            // The data words are for Denise only.
+            if ((offset & DataWords) != 0) return true;
+
+            // The lines are compared with the old value and with the new one (not in the Commodore
+            // manuals). This holds for fetched words too: they come in over the same bus.
+            int sprite = (offset - AmigaRegister.SPR0POS) / RegistersOfOneSprite;
+            CompareLines(sprite);
+            if ((offset & 2) == 0) _position[sprite] = value;
+            else _control[sprite] = value;
+            CompareLines(sprite);
+            return true;
+        }
+
+        // In the vertical blank nothing is fetched, except on its last line: there every sprite reads
+        // its first control words (not in the Commodore manuals, which only say that the pointers must
+        // be set in the blank). The stop line reads the control words of the sprite's next use.
+        private Words ChooseWords(int sprite)
+        {
+            if (_beam.Line < AmigaBeam.LastBlankLine) return Words.None;
+            if (CompareLines(sprite)) return Words.Control;
+            return (_running & (1 << sprite)) != 0 ? Words.Data : Words.None;
+        }
+
+        // Start is looked at first and stop last, so a sprite with both on one line shows nothing.
+        // True on a line where the sprite stops.
+        private bool CompareLines(int sprite)
+        {
+            int line = _beam.Line;
+            if (line < AmigaBeam.LastBlankLine) return false;
+            int control = _control[sprite];
+            // The ninth bits of the lines are bits 2 (start) and 1 (stop) of SPRxCTL.
+            if (line == ((_position[sprite] >> 8) | ((control & 4) << 6))) _running |= 1 << sprite;
+            if (line != ((control >> 8) | ((control & 2) << 7)) && line != AmigaBeam.LastBlankLine) return false;
+            _running &= ~(1 << sprite);
+            return true;
+        }
+    }
+}

@@ -150,6 +150,7 @@
                     <MenuItem Header="C_hip Inspector…" Command="{Binding OpenChipInspectorCommand}" />
                     <MenuItem Header="Memory _Map…" Command="{Binding OpenMemoryMapCommand}" />
                     <MenuItem Header="_Bus Activity…" Command="{Binding OpenBusActivityCommand}" />
+                    <MenuItem Header="_IEC Bus…" Command="{Binding OpenIecBusCommand}" IsVisible="{Binding HasIecBus}" />
                     <MenuItem Header="MM_U Inspector…" Command="{Binding OpenMmuInspectorCommand}" IsVisible="{Binding HasMmu}" />
                     <MenuItem Header="Serial Byte _Trace…" Command="{Binding OpenSerialTraceCommand}" IsVisible="{Binding HasSerialPorts}" />
                     <MenuItem Header="_Log Messages…" Command="{Binding OpenLogCommand}" />

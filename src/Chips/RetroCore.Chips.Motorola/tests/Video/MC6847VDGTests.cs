@@ -34,7 +34,7 @@ namespace RetroCore.Chips.Motorola.Tests.Video
         {
             Assert.That(_vdg.Capabilities.Width, Is.EqualTo(256));
             Assert.That(_vdg.Capabilities.Height, Is.EqualTo(192));
-            Assert.That(_vdg.Capabilities.RefreshRate, Is.EqualTo(50.0));
+            Assert.That(_vdg.Capabilities.RefreshRate, Is.EqualTo(60.05).Within(0.01));
             Assert.That(_vdg.Capabilities.DisplayName, Is.EqualTo("MC6847 VDG"));
         }
 
@@ -83,8 +83,8 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             int hsyncCount = 0;
             _vdg.OnHsync += _ => hsyncCount++;
 
-            // 1 MHz / 50 Hz / 192 lines ≈ 104 cycles per line. Tick one line's worth.
-            for (int i = 0; i < 110; i++) _vdg.Tick(1);
+            // A line is 56.875 CPU cycles (227.5 periods of the chip's clock).
+            for (int i = 0; i < 57; i++) _vdg.Tick(1);
 
             Assert.That(hsyncCount, Is.GreaterThanOrEqualTo(1), "HSYNC must fire at least once per scanline-worth of cycles.");
         }
@@ -95,10 +95,10 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             int vsyncCount = 0;
             _vdg.OnVsync += _ => vsyncCount++;
 
-            // Full frame = 192 lines × ~104 cycles = ~20000 cycles. Give headroom.
+            // A field is 262 lines, 14 901 cycles.
             for (int i = 0; i < 25000; i++) _vdg.Tick(1);
 
-            Assert.That(vsyncCount, Is.GreaterThanOrEqualTo(1), "VSYNC must fire at least once per ~20000-cycle frame.");
+            Assert.That(vsyncCount, Is.GreaterThanOrEqualTo(1), "VSYNC must fire at least once per field.");
         }
 
         [Test]

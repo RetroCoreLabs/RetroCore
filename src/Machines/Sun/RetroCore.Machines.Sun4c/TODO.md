@@ -198,6 +198,6 @@ Read before the next Sun-4c change; nothing in this folder was touched.
 - `src/docs/architecture/sun4c-machine-port-briefing.md` — the original port briefing.
 - `src/docs/sun-reference-emulators.md` — which reference emulator implements what.
 - `docs/PROM-IMAGES.md` (this package) — PROM images; the SS1+ image is in the media root under
-  `Sun4c/Roms/525-1108-05_1.3_ver_4.bin`.
+  `Sun4c/ROMs/525-1108-05_1.3_ver_4.bin`.
 - `CHANGELOG.md` (this package) — history of what has landed.
 - Boot tracer: `dotnet test tests --filter Sun4cSS1PlusBootTracerTests -nodeReuse:false`.

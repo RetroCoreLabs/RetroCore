@@ -66,7 +66,7 @@ namespace RetroCore.Machines.Sun4c.Tests
         public void TryLoadRomFromDirectory_InstallsTheModelsOwnProm_AndIgnoresAnother()
         {
             string root = Path.Combine(Path.GetTempPath(), "sun4c-rom-" + Guid.NewGuid().ToString("N"));
-            string roms = Path.Combine(root, "Roms");
+            string roms = Path.Combine(root, "ROMs");
             Directory.CreateDirectory(roms);
             try
             {

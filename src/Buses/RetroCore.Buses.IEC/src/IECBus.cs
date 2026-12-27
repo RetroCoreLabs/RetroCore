@@ -5,12 +5,20 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using System.Collections.Generic;
 using RetroCore.Abstractions.Diagnostics;
+using RetroCore.Abstractions.Iec;
 using RetroCore.Abstractions.Scheduling;
 
 namespace RetroCore.Buses.IEC
 {
+    /// <summary>Told which device pulls what, before the bus takes on its new state.</summary>
+    /// <param name="devices">The devices on the bus, each with its output lines.</param>
+    /// <param name="before">The lines before.</param>
+    /// <param name="after">The lines after.</param>
+    internal delegate void IecOutputsChanged(IReadOnlyList<IECDevice> devices, IECLine before, IECLine after);
+
     /// <summary>Raised when the wired-OR bus state changes (any line edge).</summary>
     /// <param name="busState">The new bus state (the OR of every device's pulled-low lines).</param>
     public delegate void IECBusChanged(IECLine busState);
@@ -37,7 +45,7 @@ namespace RetroCore.Buses.IEC
     /// run to a fixed point — a device that changes a line during notification
     /// triggers another recompute — with a safety cap to bound pathological cases.
     /// </remarks>
-    public sealed class IECBus : ISchedulableDevice, IBusTraceProvider
+    public sealed class IECBus : IWakeableDevice, IBusTraceProvider, IIecDriveStates
     {
         // The bus's one trace for bus.* / the MCP / the window; built on first ask, joins
         // OnBusActivity only while it records or a window watches.
@@ -47,6 +55,10 @@ namespace RetroCore.Buses.IEC
 
         private readonly List<IECDevice> _devices = new List<IECDevice>();
         private bool _updating;
+
+        // Brings the devices up to now before a line changes: the scheduler skips the clocks in
+        // which they only count.
+        private DeviceWake? _wake;
         private bool _dirty;
 
         // Optional high-level protocol sniffer (commands/data bytes). Null until attached; the bus
@@ -68,6 +80,28 @@ namespace RetroCore.Buses.IEC
         public event IECBusActivity? OnBusActivity;
 
         /// <summary>
+        /// Gets or sets who is told, each time the bus works out its lines, which device pulls what.
+        /// The bus's own trace, while it records; null otherwise.
+        /// </summary>
+        internal IecOutputsChanged? LineWatcher { get; set; }
+
+        /// <summary>Gets the devices on the bus, the computer among them.</summary>
+        internal IReadOnlyList<IECDevice> Devices => _devices;
+
+        /// <inheritdoc/>
+        public IecDriveState? ReadDriveState(int device)
+        {
+            for (int i = 0; i < _devices.Count; i++)
+            {
+                if (_devices[i].DeviceNumber == device && _devices[i] is IIecDriveStateSource source)
+                {
+                    return source.ReadDriveState();
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
         /// Gets the bus's one trace for the bus.* commands, the MCP tools and the bus activity
         /// window, building it on the first call. It costs nothing until it records or a window
         /// watches it.
@@ -85,16 +119,43 @@ namespace RetroCore.Buses.IEC
         }
 
         /// <summary>
-        /// A machine moved a file without the bus (a fast load straight from the drive into
-        /// memory): the trace, while it records, keeps one record saying so in plain words, since
-        /// the bus itself saw nothing. Costs one null check and one flag check otherwise.
+        /// A machine loaded a file without the bus and it went well; the same as
+        /// <see cref="NoteShortcut"/> with <see cref="IecShortcut.Load"/> and no error.
         /// </summary>
         /// <param name="device">The device number, e.g. 8.</param>
         /// <param name="fileName">The file name as the program asked for it.</param>
         /// <param name="bytes">The bytes put into memory.</param>
         public void NoteBusSkipped(int device, string fileName, int bytes)
         {
-            _trace?.RecordBusSkipped(device, fileName, bytes);
+            NoteShortcut(IecShortcut.Load, device, fileName, bytes, string.Empty);
+        }
+
+        /// <summary>
+        /// A machine moved a file without the bus (straight between the drive and memory), or tried
+        /// to: the trace, while it records, keeps one record saying so in plain words, since the bus
+        /// itself saw nothing. Costs one null check and one flag check otherwise.
+        /// </summary>
+        /// <param name="what">Load or save.</param>
+        /// <param name="device">The device number, e.g. 8.</param>
+        /// <param name="fileName">The file name as the program asked for it.</param>
+        /// <param name="bytes">The bytes moved; 0 when it went wrong.</param>
+        /// <param name="error">What went wrong, in the words the user sees, e.g. FILE NOT FOUND; empty when nothing did.</param>
+        public void NoteShortcut(IecShortcut what, int device, string fileName, int bytes, string error)
+        {
+            _trace?.RecordShortcut(what, device, fileName, bytes, error);
+        }
+
+        /// <summary>
+        /// A machine handed a fast serial byte over whole, from the serial register of one chip to the
+        /// serial register of the other, so its bits are not on the lines: the trace, while it records,
+        /// keeps the byte and marks it so. Costs one null check and one flag check otherwise.
+        /// </summary>
+        /// <param name="device">The drive that sends or takes the byte.</param>
+        /// <param name="value">The byte.</param>
+        /// <param name="fromDevice">True when the drive sends it, false when the computer does.</param>
+        public void NoteFastByte(int device, byte value, bool fromDevice)
+        {
+            _trace?.RecordFastByte(device, value, fromDevice);
         }
 
         /// <summary>
@@ -154,9 +215,44 @@ namespace RetroCore.Buses.IEC
         /// one that could drift from it.
         /// </remarks>
         /// <param name="tick">
-        /// Scheduler timing payload; unused — one tick is one machine cycle.
+        /// The call; it stands for one machine cycle and those skipped before it.
         /// </param>
-        public void Clock(in SchedulerTick tick) => Clock();
+        public void Clock(in SchedulerTick tick)
+        {
+            long clocks = tick.Clocks;
+            while (clocks > 0)
+            {
+                long idle = clocks == 1 ? 0 : Math.Min(ClocksUntilWork(), clocks);
+                if (idle > 0)
+                {
+                    for (int i = 0; i < _devices.Count; i++)
+                    {
+                        _devices[i].SkipClocks(idle);
+                    }
+                    clocks -= idle;
+                }
+                else
+                {
+                    Clock();
+                    clocks--;
+                }
+            }
+        }
+
+        /// <inheritdoc/>
+        public void AttachWake(DeviceWake wake, double clockHz) => _wake = wake;
+
+        /// <summary>The clocks until the first device on the bus has something to do by itself.</summary>
+        /// <returns>The clocks that only count; until woken when every device waits for a line.</returns>
+        public long ClocksUntilWork()
+        {
+            long clocks = IWakeableDevice.NoWorkUntilWoken;
+            for (int i = 0; i < _devices.Count && clocks > 0; i++)
+            {
+                clocks = Math.Min(clocks, _devices[i].ClocksUntilWork());
+            }
+            return clocks;
+        }
 
         /// <summary>
         /// Advance every attached device by one machine clock tick. A machine that
@@ -215,6 +311,7 @@ namespace RetroCore.Buses.IEC
                 return;
             }
 
+            _wake?.Invoke();
             _updating = true;
             int iterations = 0;
             do
@@ -226,6 +323,10 @@ namespace RetroCore.Buses.IEC
                 {
                     state |= _devices[i].OutputLines;
                 }
+
+                // Who pulls what, for the trace: also when the line itself stays as it was because
+                // somebody else pulls it too. Null unless the trace is on.
+                LineWatcher?.Invoke(_devices, BusState, state);
 
                 if (state != BusState)
                 {

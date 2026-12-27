@@ -20,10 +20,17 @@ front end gets the same correct, lock-light plumbing instead of re-inventing it.
   the thread-safe surfaces below. Honours a cooperative pause/run flag so a
   debugger can park the loop without cross-thread CPU mutation.
 - Speed: `EmulationEngine.SpeedPercent` (10-1000, default 100) scales the cycles each
-  frame gets; `FullSpeed` stops waiting altogether. Both are handed to the machine's own CPU
-  limit through `MachineBase.ApplyRunSpeed`, so machines that hold their clock themselves
-  follow them. `RatedClockHz`, `TargetClockHz` and `MeasuredClockHz` give the real machine's
-  clock, the clock the setting asks for, and the clock actually reached.
+  frame gets; `FullSpeed` stops waiting altogether. The engine alone holds the speed of an attached
+  machine: `MachineBase.SetHostPaces` switches the machine's own CPU limit off until it is detached.
+  `FramePacer` adds the frames' time up, so a late wait is made up by the next frame; while a sound
+  device pulls, it makes the frames up to half a percent longer or shorter to keep the sound buffer
+  filled. On a computer that is too slow for the machine, `SoundStretch` plays the sound slower by
+  the same part as the machine, so it is lower but whole. `RatedClockHz`, `TargetClockHz` and
+  `MeasuredClockHz` give the real machine's clock, the clock the setting asks for, and the clock
+  actually reached.
+- `PictureFollower` lets a frame end where a picture of the machine's screen ends
+  (`IDisplayChip.PictureDone`), so a 50 Hz machine gives 50 whole pictures a second at even times. A
+  screen without that signal gets frames of `1 / TargetFps`.
 - `EmulationEngine.PauseWithNotice` — pauses like any pause and shows why until the user carries
   on; the memory limit uses it.
 - `FrameBufferExchange` — triple-buffered `uint[]` ARGB hand-off. The emulation
@@ -52,7 +59,7 @@ No Avalonia, no SDL, no CLI dependency — that is the whole point.
 
 ## License
 
-MIT — see [LICENSE](LICENSE)
+MIT — see [LICENSE](https://github.com/RetroCoreLabs/RetroCore/blob/main/LICENSE)
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 

@@ -6,6 +6,7 @@
 //
 
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
 
 namespace RetroCore.Chips.MOS.Sound.SID
@@ -39,8 +40,12 @@ namespace RetroCore.Chips.MOS.Sound.SID
         HasNoiseGenerator = true,
         HasEnvelopeGenerator = true)]
     [ChipRegisterMap(typeof(SidRegister))]
-    public sealed class MOS6581 : ChipBase, IMemoryDevice, ISoundChip
+    public sealed class MOS6581 : ChipBase, IMemoryDevice, ISoundChip, IWakeableDevice
     {
+        // Brings the chip up to now. Called before a register is read or written, because the
+        // scheduler calls the chip once for each sample and not for each clock.
+        private DeviceWake? _wake;
+
         private SidEngine _engine = new SidEngine();
         private ISoundMixer? _mixer;
 
@@ -71,7 +76,42 @@ namespace RetroCore.Chips.MOS.Sound.SID
         public float CpuClockSpeed
         {
             get => _engine.CpuClockSpeed;
-            set => _engine.CpuClockSpeed = value;
+            set
+            {
+                _wake?.Invoke();
+                _engine.CpuClockSpeed = value;
+            }
+        }
+
+        // ── Paddle (POT) inputs ──
+
+        /// <summary>What POTX and POTY read with nothing connected ($FF; source on <see cref="SidEngine.PotNotConnected"/>).</summary>
+        public const byte PotNotConnected = SidEngine.PotNotConnected;
+
+        /// <summary>The value register <c>$19</c> (POTX) reads now.</summary>
+        public byte PotX => _engine.PotX;
+
+        /// <summary>The value register <c>$1A</c> (POTY) reads now.</summary>
+        public byte PotY => _engine.PotY;
+
+        /// <summary>
+        /// Sets what the two paddle registers read: the machine calls this with the converted
+        /// value of whatever is on the chip's POTX and POTY pins (a paddle, a 1351 mouse, or
+        /// <see cref="PotNotConnected"/>). The values stay until set again; a reset of the chip
+        /// does not change them, because they belong to the outside lines.
+        /// </summary>
+        /// <remarks>
+        /// The real chip takes a new reading every 512 clock cycles (6581 specification,
+        /// Programmer's Reference Guide p.469: "The value is always valid and is updated every
+        /// 512 (phi-2) clock cycles"). Here a new value shows at once: CHOSEN, simpler, and a
+        /// program cannot tell unless it reads within those 512 cycles of a change.
+        /// </remarks>
+        /// <param name="potX">Value for register <c>$19</c>.</param>
+        /// <param name="potY">Value for register <c>$1A</c>.</param>
+        public void SetPotInputs(byte potX, byte potY)
+        {
+            _engine.PotX = potX;
+            _engine.PotY = potY;
         }
 
         // ── IMemoryDevice ──
@@ -103,12 +143,14 @@ namespace RetroCore.Chips.MOS.Sound.SID
         /// <inheritdoc/>
         public byte ReadByte(uint address)
         {
+            _wake?.Invoke();
             return _engine.ReadByte((int)((address - _startAddress) & 0x1F));
         }
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
+            _wake?.Invoke();
             _engine.WriteByte((int)((address - _startAddress) & 0x1F), value);
         }
 
@@ -121,6 +163,7 @@ namespace RetroCore.Chips.MOS.Sound.SID
         /// <returns>The stored register value.</returns>
         public byte PeekByte(uint address)
         {
+            _wake?.Invoke();   // voice 3 can be looked at, and it moves with time
             return _engine.PeekByte((int)((address - _startAddress) & 0x1F));
         }
 
@@ -140,9 +183,30 @@ namespace RetroCore.Chips.MOS.Sound.SID
             }
         }
 
+        /// <summary>Runs the clocks of one call from the scheduler, handing over each sample on its clock.</summary>
+        /// <param name="tick">The call; it stands for one clock and those skipped before it.</param>
+        public override void Clock(in SchedulerTick tick)
+        {
+            for (long clocks = tick.Clocks; clocks > 0; clocks--)
+            {
+                Tick();
+            }
+        }
+
+        /// <inheritdoc/>
+        public void AttachWake(DeviceWake wake, double clockHz) => _wake = wake;
+
+        /// <summary>
+        /// The clocks before the one that hands over the next sample. The voices do move in them, but
+        /// nothing outside the chip can tell until a register is read, and that wakes the chip.
+        /// </summary>
+        /// <returns>The clocks nobody sees.</returns>
+        public long ClocksUntilWork() => _engine.ClocksUntilSample - 1;
+
         /// <inheritdoc/>
         public override void Reset()
         {
+            _wake?.Invoke();
             _engine.Reset();
         }
 
@@ -155,6 +219,7 @@ namespace RetroCore.Chips.MOS.Sound.SID
             {
                 return;
             }
+            _wake?.Invoke();
             // SoundState.SampleRate is owned by the mixer; we only retune the engine.
             _engine.SampleRate = hz;
         }

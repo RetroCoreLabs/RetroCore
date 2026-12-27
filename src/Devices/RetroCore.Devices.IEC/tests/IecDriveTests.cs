@@ -405,6 +405,41 @@ namespace RetroCore.Devices.IEC.Tests
             }
         }
 
+        /// <summary>
+        /// A disk image file marked read-only on the host is a write protected disk for the
+        /// built-in drive: SAVE is refused, an open for writing gives status 26, and neither
+        /// the disk in memory nor the file changes. Before 2026-12-27 the SAVE was taken into
+        /// memory, could not be written to the file, and was lost without a word (the
+        /// <c>.d64</c> case was mended first, the <c>.d81</c> case with this test).
+        /// </summary>
+        /// <param name="extension">The kind of image file.</param>
+        [TestCase(".d64")]
+        [TestCase(".d81")]
+        public void Save_ToAnImageFileMarkedReadOnlyOnTheHost_IsRefusedWithStatus26(string extension)
+        {
+            byte[] blank = extension == ".d81" ? BuildBlankD81() : BlankCbmDisk.Build35();
+            string path = Path.Combine(Path.GetTempPath(), "rodisk_" + Path.GetRandomFileName() + extension);
+            File.WriteAllBytes(path, blank);
+            File.SetAttributes(path, FileAttributes.ReadOnly);
+            try
+            {
+                IECDiskDrive drive = new IECDiskDrive(8);
+                drive.Mount(path);
+
+                Assert.That(drive.RefusesWrites, Is.True, "a file marked read-only is a write protected disk");
+                Assert.That(drive.SaveFile("ONE", new byte[] { 0x01, 0x08, 0x11 }), Is.False, "SAVE is refused");
+                Assert.That(drive.Open(1, "TWO"), Is.False, "an open for writing is refused");
+                Assert.That(drive.Status, Does.StartWith("26,"), "the status line of a write protected disk");
+                Assert.That(drive.GetFile("ONE"), Is.Null, "nothing was written to the disk in memory");
+                Assert.That(File.ReadAllBytes(path), Is.EqualTo(blank), "the file on the host is as it was");
+            }
+            finally
+            {
+                File.SetAttributes(path, FileAttributes.Normal);
+                File.Delete(path);
+            }
+        }
+
         // A blank 1581 image: header (40/0 → first dir 40/3), both BAM sectors all-free
         // (40 sectors/track, 5-byte bitmaps), empty directory at 40/3.
         private static byte[] BuildBlankD81()

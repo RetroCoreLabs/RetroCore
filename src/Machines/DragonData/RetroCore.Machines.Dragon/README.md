@@ -2,7 +2,7 @@
 
 Dragon 32 / Dragon 64 machine — MC6809E @ 0.89 MHz, MC6883 SAM, dual MC6821 PIAs, MC6847 VDG, 32 KB (Dragon 32) or 64 KB (Dragon 64) RAM, 16 KB BASIC ROM (a file in the ROMs folder), 8x7 keyboard matrix, 6-bit DAC + 1-bit sound, cassette tape, cartridge slot, DragonDOS floppy (via Chips.WesternDigital). Built on the canonical SystemBus + MachineBuilder — no SystemBusAdapter.
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Machines.Dragon.html) for the full surface area exposed by this NuGet package.
 
 ## ROMs
 

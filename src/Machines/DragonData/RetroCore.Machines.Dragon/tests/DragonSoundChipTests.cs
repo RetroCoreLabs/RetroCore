@@ -227,12 +227,11 @@ namespace RetroCore.Machines.Dragon.Tests
             Assert.That(sound.OutputLevel, Is.EqualTo(SingleBitHigh).Within(1e-5f));
         }
 
-        // ── Not modelled yet (BUGS.md) ─────────────────────────────────────
+        // ── The tape on the sound line ─────────────────────────────────────
 
         [Test]
         public void CassetteSource_WithTapePlaying_CarriesTheTapeSignal()
         {
-            // RED until the cassette model gives a tape level over machine time (BUGS.md).
             Dragon32Machine m = BuildMachine(out CaptureMixer mixer);
             byte[] tape = new byte[512];
             for (int i = 0; i < tape.Length; i++) tape[i] = 0x55;
@@ -251,7 +250,9 @@ namespace RetroCore.Machines.Dragon.Tests
             m.Bus.WriteMemory((uint)(at + 3), 0x20);
             m.Bus.WriteMemory((uint)(at + 4), 0xFB);
             m.Cpu6809.Registers.State.PC = at;
-            m.Run(20_000);
+            // 4 cycles an instruction on average: 0.9 s, past the half second the tape gives no signal after the motor starts.
+            m.Cpu6809.TurboMode = true;
+            m.Run(200_000);
 
             float min = float.MaxValue;
             float max = float.MinValue;
@@ -263,6 +264,74 @@ namespace RetroCore.Machines.Dragon.Tests
 
             Assert.That(mixer.Samples.Count, Is.GreaterThan(1000));
             Assert.That(max - min, Is.GreaterThan(0.01f), "The tape signal should reach the sound line.");
+        }
+
+        /// <summary>
+        /// A tape of equal bits is heard as its own tone, 1200 Hz for 0 bits and 2400 Hz for 1 bits, while the program does
+        /// not read the tape at all, and is not heard with the DAC on the sound line.
+        /// </summary>
+        /// <param name="value">
+        /// The byte on the tape, eight equal bits.
+        /// </param>
+        /// <param name="hertz">
+        /// The tone it plays.
+        /// </param>
+        /// <param name="selected">
+        /// True with the multiplexer on the cassette.
+        /// </param>
+        [TestCase((byte)0x00, 1200, true)]
+        [TestCase((byte)0xFF, 2400, true)]
+        [TestCase((byte)0xFF, 2400, false)]
+        public void CassetteSource_PlaysTheTonesOfTheBits_WithoutTheTapeBeingRead(byte value, int hertz, bool selected)
+        {
+            Dragon32Machine m = BuildMachine(out CaptureMixer mixer);
+            byte[] tape = new byte[1000];
+            System.Array.Fill(tape, value);
+            m.Cassette.LoadFromBytes(tape);
+
+            SetUpPia1PortA(m);
+            m.Bus.WriteMemory(0xFF21, 0x3C);   // CA2 high: motor on
+            SetUpPia1PortB(m, ddr: 0x00, crbData: 0x3C);
+            SelectMux(m, low: selected, high: false);
+
+            // BRA to itself, 3 cycles: past the half second the motor takes to start, then one second of tape.
+            m.Bus.WriteMemory(0x4000, 0x20);
+            m.Bus.WriteMemory(0x4001, 0xFE);
+            m.Cpu6809.TurboMode = true;
+            m.Cpu6809.Registers.State.PC = 0x4000;
+            m.Run((int)(CpuHz * 6 / 10 / 3));
+            Assert.That(m.Cassette.Position, Is.GreaterThan(0), "the tape moves without being read");
+            mixer.Samples.Clear();
+            m.Run((int)(CpuHz / 3));
+
+            // One whole tone cycle to each upward crossing of the wave's middle: 0.5 x 0.50 V + 2.05 V.
+            const float Middle = ((0.5f * 0.50f) + 2.05f) / 4.70f;
+            int first = -1;
+            int last = -1;
+            int crossings = 0;
+            for (int i = 1; i < mixer.Samples.Count; i++)
+            {
+                if (mixer.Samples[i - 1] < Middle && mixer.Samples[i] >= Middle)
+                {
+                    if (first < 0)
+                    {
+                        first = i;
+                    }
+
+                    last = i;
+                    crossings++;
+                }
+            }
+
+            if (!selected)
+            {
+                Assert.That(crossings, Is.EqualTo(0), "the tape is not on the sound line");
+                return;
+            }
+
+            Assert.That(crossings, Is.GreaterThan(hertz * 9 / 10));
+            double measured = (crossings - 1) * (double)SampleRate / (last - first);
+            Assert.That(measured, Is.EqualTo(hertz).Within(hertz * 0.002));
         }
 
         // ── Helpers ────────────────────────────────────────────────────────

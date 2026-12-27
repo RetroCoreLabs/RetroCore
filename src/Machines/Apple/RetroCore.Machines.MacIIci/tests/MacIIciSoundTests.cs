@@ -22,7 +22,7 @@ namespace RetroCore.Machines.MacIIci.Tests
     [TestFixture]
     public class MacIIciSoundTests
     {
-        private const string RomRoot = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Macintosh";
+        private static readonly string RomRoot = RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome(typeof(MacIIciMachine));
         private static readonly string FwPath = Path.Combine(RetroCore.Testing.RepoFolders.Package("RetroCore.Chips.Apple"), "tests", "Harness", "Firmware", "342s0440-b.bin");
 
         // ASC register window on the IIci bus (0x50F14000, per maciici.cpp:416).
@@ -32,7 +32,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         private const uint AscVolume = AscBase + 0x806u;
         private const uint AscClock = AscBase + 0x807u;
 
-        private static bool RomAvailable() => Directory.Exists(Path.Combine(RomRoot, "Roms"));
+        private static bool RomAvailable() => Directory.Exists(Path.Combine(RomRoot, "ROMs"));
 
         /// <summary>
         /// The mixer must exist and have the ASC registered. This is the wiring contract the generic
@@ -103,7 +103,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(300_000)]
         public void RealRom_Boot_ChordSustainTimeline_Diagnostic()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
 
             MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig
@@ -166,7 +166,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(300_000)]
         public void RealRom_Boot_CaptureChordWav()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
 
             MacIIciMachineConfig config = new MacIIciMachineConfig
@@ -291,7 +291,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(300_000)]
         public void RealRom_Boot_ChordThroughMixer_BalancedPull_Diagnostic()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
 
             MacIIciMachineConfig config = new MacIIciMachineConfig
@@ -621,7 +621,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(300_000)]
         public void RealRom_Boot_PramReadTrace()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
 
             MacIIciMachineConfig config = new MacIIciMachineConfig
@@ -675,7 +675,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Timeout(900_000)]
         public void RealRom_Boot_PlaysStartupChord()
         {
-            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\Roms."); }
+            if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             string scsiImg = Path.Combine(RomRoot, "Media", "HardDisks", "hd1.img");
             if (!File.Exists(scsiImg)) { Assert.Ignore($"SCSI image not present: {scsiImg}"); }

@@ -153,6 +153,20 @@ namespace RetroCore.Chips.Sun
         public uint ProcessorControl;
 
         /// <summary>
+        /// Number of PCR stores that set NF (bit 1).
+        /// </summary>
+        /// <remarks>
+        /// Counted, as in <see cref="Srmmu"/>, to find out whether a PROM or a system ever runs
+        /// with NF set: what a load that faults then returns is not documented.
+        /// </remarks>
+        public long NoFaultWrites;
+
+        /// <summary>
+        /// Number of live translation faults while NF was set, on any ASI.
+        /// </summary>
+        public long FaultsWhileNoFault;
+
+        /// <summary>
         /// Context Table Pointer Register, bits 23:6 (Figure 5.11).
         /// </summary>
         public uint ContextTablePointer;
@@ -469,6 +483,8 @@ namespace RetroCore.Chips.Sun
         public void Reset()
         {
             ProcessorControl = PcrBootMode;
+            NoFaultWrites = 0;
+            FaultsWhileNoFault = 0;
             ContextTablePointer = 0;
             ContextNumber = 0;
             FaultStatus = 0;
@@ -1046,6 +1062,10 @@ namespace RetroCore.Chips.Sun
                             $"microSPARC-II MMU: PCR store 0x{value:X8} sets ST (software table walk) or WP (watch point trap); neither is modelled.");
                     }
                     ProcessorControl = value & PcrWritableMask;
+                    if (NoFault)
+                    {
+                        NoFaultWrites++;
+                    }
                     break;
                 case 0x01:
                     ContextTablePointer = value & CtprMask;
@@ -1933,6 +1953,10 @@ namespace RetroCore.Chips.Sun
                     ? FaultClassTranslation
                     : kind == AccessKind.InstructionFetch ? FaultClassInstruction : FaultClassData;
                 RecordFault(ft, level, at, va, faultClass);
+                if (NoFault)
+                {
+                    FaultsWhileNoFault++;
+                }
             }
             return false;
         }

@@ -146,6 +146,36 @@ namespace RetroCore.Hosting.Machines.Tests
             Assert.That(sink.Errors[0], Does.Contain("no open question window has a button 'Don't'"));
         }
 
+        /// <summary>The commands of the two bus windows reach the window, and wrong words do not.</summary>
+        [Test]
+        public void The_bus_window_commands_reach_the_window()
+        {
+            FakeWindow window = new FakeWindow();
+            CliBootstrapResult r = Boot(window, out TestSink sink);
+            string[] good =
+            {
+                "ui.bus.open", "ui.bus.select iec", "ui.bus.view timeline", "ui.bus.view activity", "ui.bus.close",
+                "ui.iec.open", "ui.iec.transfer 3", "ui.iec.transfer newest", "ui.iec.show --device 8 --errors", "ui.iec.show",
+                "ui.iec.bytes commands", "ui.iec.bytes data", "ui.iec.lines in", "ui.iec.lines later", "ui.iec.close",
+            };
+            for (int i = 0; i < good.Length; i++) r.Dispatcher.InvokeText(good[i], r.Context);
+            Assert.That(sink.Errors, Is.Empty);
+            Assert.That(window.Calls, Is.EqualTo(new[]
+            {
+                "bus Open ", "bus Select iec", "bus ShowTimeline ", "bus ShowSelectedBus ", "bus Close ",
+                "iec Open 0", "iec Choose 3", "iec Choose 0", "show 8 -1 True", "show -1 -1 False",
+                "iec ShowCommands 0", "iec ShowData 0", "iec ZoomIn 0", "iec Later 0", "iec Close 0",
+            }));
+
+            string[] wrong = { "ui.bus.view both", "ui.iec.transfer 0", "ui.iec.transfer x", "ui.iec.show --device 31", "ui.iec.show --channel 16", "ui.iec.bytes all", "ui.iec.lines up" };
+            for (int i = 0; i < wrong.Length; i++)
+            {
+                r.Dispatcher.InvokeText(wrong[i], r.Context);
+                Assert.That(sink.Errors, Has.Count.EqualTo(i + 1), wrong[i]);
+            }
+            Assert.That(window.Calls, Has.Count.EqualTo(good.Length));
+        }
+
         /// <summary>Without a window the new window commands say so; the kinds list works in both programs.</summary>
         [Test]
         public void Without_a_window_the_kinds_are_printed_and_the_window_commands_say_there_is_none()
@@ -229,6 +259,12 @@ namespace RetroCore.Hosting.Machines.Tests
                     || string.Equals(words, "Don't save", StringComparison.OrdinalIgnoreCase);
                 return "ok";
             }
+
+            public string? BusActivity(BusActivityAction action, string value) => Note("bus " + action + " " + value);
+
+            public string? IecBus(IecBusAction action, int number) => Note("iec " + action + " " + number);
+
+            public string? ShowTransfers(RetroCore.Machines.Base.BusTransferFilter filter) => Note("show " + filter.Device + " " + filter.Channel + " " + filter.ErrorsOnly);
 
             public IReadOnlyList<string> State() => Array.Empty<string>();
 

@@ -269,6 +269,68 @@ namespace RetroCore.CPU.MC68K
         }
 
         /// <summary>
+        /// Step over treats JSR, BSR and TRAP as one step. Encodings and lengths: M68000 Family
+        /// Programmer's Reference Manual.
+        /// </summary>
+        /// <param name="address">
+        /// The address after the call; 0 when there is no call.
+        /// </param>
+        /// <returns>
+        /// True when the next instruction is a call.
+        /// </returns>
+        public override bool TryGetStepOverTarget(out uint address)
+        {
+            uint pc = _state.PC;
+            int opcode = (ReadByteForDebugger(pc & AddressMask) << 8) | ReadByteForDebugger((pc + 1) & AddressMask);
+            uint length = CallLength(opcode, pc);
+            address = length == 0 ? 0 : (pc + length) & AddressMask;
+            return length != 0;
+        }
+
+        // Bytes of the call at pc, 0 when the opcode is not a call.
+        private uint CallLength(int opcode, uint pc)
+        {
+            if ((opcode & 0xFFF0) == 0x4E40) return 2;          // TRAP #n
+            if ((opcode & 0xFF00) == 0x6100)                    // BSR
+            {
+                int displacement = opcode & 0xFF;
+                if (displacement == 0) return 4;
+                return displacement == 0xFF && _state.Is020Plus != 0 ? 6u : 2u;
+            }
+            if ((opcode & 0xFFC0) != 0x4E80) return 0;          // not JSR
+
+            switch (opcode & 0x3F)
+            {
+                case 0x38: return 4;                            // (xxx).W
+                case 0x39: return 6;                            // (xxx).L
+                case 0x3A: return 4;                            // (d16,PC)
+                case 0x3B: return IndexedCallLength(pc);        // (d8,PC,Xn)
+            }
+            switch ((opcode >> 3) & 7)
+            {
+                case 2: return 2;                               // (An)
+                case 5: return 4;                               // (d16,An)
+                case 6: return IndexedCallLength(pc);           // (d8,An,Xn)
+                default: return 0;
+            }
+        }
+
+        // The 68020 can put up to four more words behind the extension word (bit 8 set): base
+        // displacement size in bits 5-4, outer displacement size in bits 1-0 (2 = word, 3 = long).
+        private uint IndexedCallLength(uint pc)
+        {
+            int extension = (ReadByteForDebugger((pc + 2) & AddressMask) << 8) | ReadByteForDebugger((pc + 3) & AddressMask);
+            if (_state.Is020Plus == 0 || (extension & 0x100) == 0) return 4;
+
+            uint length = 4;
+            int baseSize = (extension >> 4) & 3;
+            int outerSize = extension & 3;
+            if (baseSize >= 2) length += baseSize == 2 ? 2u : 4u;
+            if (outerSize >= 2) length += outerSize == 2 ? 2u : 4u;
+            return length;
+        }
+
+        /// <summary>
         /// Create a new MC68K CPU emulator without a bus (for testing only).
         /// </summary>
         public MC68KCpu()
@@ -336,9 +398,16 @@ namespace RetroCore.CPU.MC68K
             // whose RAM/ROM lives in a physical memory space — e.g. the Atari ST, whose
             // decoder redirects $0-$7 to the TOS ROM header — maps the reset fetch the same
             // way it maps execution, while flat-bus machines behave byte-for-byte as before.
+            // A reset takes no time here, so the clock is not told of these reads.
+            RetroCore.Abstractions.Scheduling.ICpuAccessClock? clock = _state.AccessClock;
+            _state.AccessClock = null;
             _state.PC = 0;
             _state.SSP = MemoryAccess.FetchLong(ref _state);   // SSP from $0 (PC advances to 4)
             _state.PC = MemoryAccess.FetchLong(ref _state);    // PC  from $4
+            _state.AccessClock = clock;
+            _state.BusCycleClocks = 0;
+            _state.ReportedClocks = 0;
+            _state.WaitClocks = 0;
 
             // Clear VBR (68010+), initialize SFC/DFC to UserDataSpace.
             // Motorola spec says SFC/DFC are "unaffected" by reset (undefined on power-up).
@@ -428,6 +497,12 @@ namespace RetroCore.CPU.MC68K
         /// </remarks>
         public event InterruptAcknowledgedHandler? OnInterruptAcknowledged;
 
+#if CYCLE_ACCURATE
+        // The clocks of one step in STOP: about those of an ordinary instruction, because the host works
+        // out how many steps to ask for from the clocks a step takes.
+        private const int MostClocksOfAWait = 16;
+#endif
+
         /// <summary>
         /// Delegate for the interrupt acknowledge cycle: the hardware around the CPU is asked which
         /// vector the interrupt at <paramref name="level"/> uses, at the moment the CPU takes it.
@@ -462,9 +537,15 @@ namespace RetroCore.CPU.MC68K
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int ExecuteOne()
         {
-            // CPU halted (double bus fault) — do nothing
+            // CPU halted (double bus fault): nothing runs
+            // but the clock: the rest of the machine goes on.
             if (_state.HaltedFlag != 0)
-                return 1;
+            {
+#if CYCLE_ACCURATE
+                _state.Cycles = 1;
+#endif
+                return EndWithoutInstruction();
+            }
 
             // Breakpoint check at instruction boundary. Single null-check when no
             // debugger is attached (predicted-not-taken). When a DAP client has
@@ -512,12 +593,7 @@ namespace RetroCore.CPU.MC68K
                 // Emulated.Machines/Sun/Sun3/MachineSun3.cs:285 ->
                 // MachineSun3Memory.InterruptAck (lines 2011-2061).
                 OnInterruptAcknowledged?.Invoke(ackedLevel, ackedVector);
-#if CYCLE_ACCURATE
-                _state.TotalCycles += _state.Cycles;
-                return _state.Cycles;
-#else
-                return 1;
-#endif
+                return EndWithoutInstruction();
             }
 
             // Soft stop (STOP instruction was executed) — idle until next IRQ
@@ -526,8 +602,14 @@ namespace RetroCore.CPU.MC68K
             // at MC68KCpu.cs:491. Without this, ExecuteOne would fetch the
             // instruction past STOP and run unintended code (SunOS idle loop
             // becomes a runaway spin).
+            // The clock keeps running while the CPU waits.
             if (_state.StopFlag != 0)
-                return 1;
+            {
+#if CYCLE_ACCURATE
+                _state.Cycles = _state.AccessClock != null ? WaitForInterrupt(_state.AccessClock) : 1;
+#endif
+                return EndWithoutInstruction();
+            }
 
             _state.PPC = _state.PC;
 
@@ -592,6 +674,9 @@ namespace RetroCore.CPU.MC68K
             // TotalInstructionsExecuted / TotalCycles stay 0 — the trace-ring header
             // and the DAP getCpuTraceRing report both read these, so an unaccounted
             // CPU reports "0 instructions executed" even while the PC advances.
+#if CYCLE_ACCURATE
+            if (_state.AccessClock != null) ReportEnd();
+#endif
             AccountInstruction(_state.Cycles);
 
 #if CYCLE_ACCURATE
@@ -657,11 +742,8 @@ namespace RetroCore.CPU.MC68K
 
 #if CYCLE_ACCURATE
                 _state.Cycles += 50;
-                _state.TotalCycles += _state.Cycles;
-                return _state.Cycles;
-#else
-                return 1;
 #endif
+                return EndWithoutInstruction();
             }
             catch (BusErrorException busError)
             {
@@ -687,12 +769,87 @@ namespace RetroCore.CPU.MC68K
 
 #if CYCLE_ACCURATE
                 _state.Cycles += 50;
-                _state.TotalCycles += _state.Cycles;
-                return _state.Cycles;
-#else
-                return 1;
 #endif
+                return EndWithoutInstruction();
             }
+        }
+
+#if CYCLE_ACCURATE
+        // Lets clocks pass from chip to chip until one asks for an interrupt that will be taken, so the
+        // CPU wakes on the same clock as when it looks on every clock. The clocks are reported already.
+        private int WaitForInterrupt(RetroCore.Abstractions.Scheduling.ICpuAccessClock clock)
+        {
+            int waited = 0;
+            do
+            {
+                waited += clock.WhileWaiting(MostClocksOfAWait - waited);
+            }
+            while (waited < MostClocksOfAWait && PendingInterruptLevel <= _state.InterruptMask && PendingInterruptLevel != 7);
+            _state.ReportedClocks = waited;
+            return waited;
+        }
+#endif
+
+        /// <summary>
+        /// Ends a step that retired no instruction (interrupt entry, trap, waiting in STOP): its
+        /// clocks count, so <see cref="CpuBase.TotalCycles"/> is always the sum of what was returned.
+        /// </summary>
+        /// <returns>
+        /// The clocks of the step; 1 in the fast build, which counts none.
+        /// </returns>
+        private int EndWithoutInstruction()
+        {
+#if CYCLE_ACCURATE
+            if (_state.AccessClock != null) ReportEnd();
+            AccountCycles(_state.Cycles);
+            _state.TotalCycles += _state.Cycles;
+            return _state.Cycles;
+#else
+            return 1;
+#endif
+        }
+
+        /// <summary>
+        /// Gives the clock what is left of this step and adds the waits to its length. After it the
+        /// clock and <see cref="CpuState.Cycles"/> agree.
+        /// </summary>
+        private void ReportEnd()
+        {
+            // A trap in the middle of an instruction starts its own count, and a wrong entry in the
+            // cycle table can be too low: the bus cycles that were done are the least it can be.
+            int cycles = System.Math.Max(_state.Cycles, _state.BusCycleClocks);
+            _state.AccessClock!.AfterInstruction(cycles - _state.ReportedClocks);
+            _state.Cycles = cycles + _state.WaitClocks;
+            _state.BusCycleClocks = 0;
+            _state.ReportedClocks = 0;
+            _state.WaitClocks = 0;
+        }
+
+        /// <summary>
+        /// Makes the CPU report its clocks before each memory access and at the end of each
+        /// instruction, or stops it when <paramref name="clock"/> is null.
+        /// </summary>
+        /// <remarks>
+        /// For a 68000 or 68010 on a flat bus: every long is two word bus cycles of four clocks. The
+        /// later CPUs have other bus cycles and no cycle tables here.
+        /// </remarks>
+        /// <param name="clock">
+        /// Receives the clocks. It moves the chips itself, so the machine's run loop must not.
+        /// </param>
+        /// <exception cref="System.NotSupportedException">
+        /// Thrown for a 68020 or later, with an address translator, or in the fast build.
+        /// </exception>
+        public void AttachAccessClock(RetroCore.Abstractions.Scheduling.ICpuAccessClock? clock)
+        {
+            if (clock != null && (!CountsCycles || _state.Is020Plus != 0 || _state.Translator != null))
+            {
+                throw new System.NotSupportedException(
+                    "Reporting each access needs a 68000 or 68010 without address translation, in the build that counts cycles.");
+            }
+            _state.AccessClock = clock;
+            _state.BusCycleClocks = 0;
+            _state.ReportedClocks = 0;
+            _state.WaitClocks = 0;
         }
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]

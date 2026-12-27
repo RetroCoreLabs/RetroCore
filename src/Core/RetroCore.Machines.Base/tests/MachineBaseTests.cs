@@ -337,6 +337,22 @@ namespace RetroCore.Machines.Base.Tests
         }
 
         [Test]
+        public void ReplaceBusAndCpu_TheNewCpuGetsTheTraceNumberingAndTheTraceClockOfTheFirst()
+        {
+            NullBus bus = new NullBus();
+            CountingCpu cpu = new CountingCpu(bus);
+            ToyMachine machine = new ToyMachine(bus, cpu);
+            Assert.That(cpu.TraceClock, Is.Not.Null, "The machine gives its first CPU a trace clock.");
+
+            NullBus newBus = new NullBus();
+            CountingCpu newCpu = new CountingCpu(newBus);
+            machine.Swap(newBus, newCpu);
+
+            Assert.That(newCpu.TraceOrder, Is.SameAs(machine.DebugBuses.Order));
+            Assert.That(newCpu.TraceClock, Is.Not.Null, "A CPU put in later is set up as the first one was.");
+        }
+
+        [Test]
         public void ReplaceBusAndCpu_WhileRunning_Throws_AndChangesNothing()
         {
             NullBus bus = new NullBus();
@@ -634,6 +650,7 @@ namespace RetroCore.Machines.Base.Tests
         internal sealed class NullBus : ISystemBus
         {
             public IReadOnlyList<IMemorySpace>? MemorySpaces => null;
+            public RetroCore.Abstractions.Machines.BoardWiring? Wiring { get; set; }
             public byte ReadMemory(uint address) => 0;
             public void WriteMemory(uint address, byte value) { }
             public ushort ReadMemory16(uint address) => 0;

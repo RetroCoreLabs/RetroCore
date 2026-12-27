@@ -7,6 +7,7 @@
 
 using System;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
 using RetroCore.Common;
 
@@ -73,6 +74,11 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
     /// <c>bus.AttachMemoryDevice(via, start, end)</c>; this constructor does not
     /// own an address range. Register selection uses the low 4 bits of the
     /// offset from <see cref="StartAddress"/>.
+    /// <para><b>Sleeping</b></para>
+    /// While the timers only count, the chip tells the scheduler to leave those clocks out
+    /// (<see cref="ClocksUntilWork"/>). A register access, also a debugger's, wakes it first, so that a
+    /// read shows the count of this moment. It stays awake while the shift register is clocked by the
+    /// chip itself.
     /// </remarks>
     [Chip(0,
         Name = "MOS 6522 VIA",
@@ -81,10 +87,13 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         PartNumber = "MOS6522",
         Year = 1977)]
     [ChipRegisterMap(typeof(Register))]
-    public class MOS6522VIA : ChipBase, IMemoryDevice
+    public class MOS6522VIA : ChipBase, IMemoryDevice, IWakeableDevice
     {
         readonly Timer _timer1 = new Timer();
         readonly Timer _timer2 = new Timer();
+
+        // The scheduler's call that ends a sleep; null when the chip is clocked by hand.
+        DeviceWake? _wake;
 
         /// <summary>
         /// Raised when the 6522 IRQ output line changes state. Wire to the CPU
@@ -103,6 +112,23 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         /// drive to FORCE GCR byte-ready on a data-port read while the drive CPU is in 2 MHz mode.
         /// </summary>
         public event Mos6522PortReadNotify? OnPortARead;
+
+        /// <summary>
+        /// Raised on EVERY guest write of Port A through the handshake register (ORA, register 1),
+        /// also when the byte written equals the one already there. <see cref="OnPortAOutput"/> is
+        /// raised only when the byte changed, which is not enough for a device that reacts to the
+        /// write itself: on the 1571 disk drive each write of the head data port drops the
+        /// byte-ready latch, and two equal bytes in a row are normal on a disk. <c>data</c> is the
+        /// ORA value, <c>mask</c> is the DDRA (set bits = output pins).
+        /// </summary>
+        public event Mos6522PortOutput? OnPortAWrite;
+
+        /// <summary>
+        /// Raised when the guest READS Port B (register 0, real bus access only, not a debugger
+        /// peek), with the value the read returned. Used by the 1571 disk drive, where a read of
+        /// the disk control port drops the byte-ready latch.
+        /// </summary>
+        public event Mos6522PortReadNotify? OnPortBRead;
 
         /// <summary>
         /// Raised when the guest writes Port B — <c>data</c> is the ORB value,
@@ -268,7 +294,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
 
             // Timer 2: decrement counter (only in timed mode, not PB6 pulse counting)
             // ACR bit 5: 0 = timed interrupt, 1 = count PB6 pulses
-            if (((byte)regs.ACR & 0x20) == 0) // ACR bit 5 = 0 → timed interrupt mode
+            if (Timer2CountsClocks) // timed interrupt mode
             {
                 if (_timer2.Clock())
                 {
@@ -277,6 +303,48 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
                 }
             }
         }
+
+        /// <inheritdoc/>
+        public void AttachWake(DeviceWake wake, double clockHz)
+        {
+            _wake = wake;
+        }
+
+        /// <summary>
+        /// Answers how many clocks can pass before a timer underflows or the shift register shifts.
+        /// </summary>
+        /// <returns>
+        /// The clocks to skip; <see cref="IWakeableDevice.NoWorkUntilWoken"/> when nothing counts.
+        /// </returns>
+        public long ClocksUntilWork()
+        {
+            if (sr.IsClocking) return 0;
+            long quiet = _timer1.QuietClocks();
+            return Timer2CountsClocks ? Math.Min(quiet, _timer2.QuietClocks()) : quiet;
+        }
+
+        /// <inheritdoc/>
+        public override void Clock(in SchedulerTick tick)
+        {
+            long clocks = tick.Clocks;
+            while (clocks > 0)
+            {
+                // The clocks that only count are taken in one step, the one after them by itself.
+                long quiet = Math.Min(clocks, ClocksUntilWork());
+                if (quiet > 0)
+                {
+                    _timer1.Skip(quiet);
+                    if (Timer2CountsClocks) _timer2.Skip(quiet);
+                    clocks -= quiet;
+                    if (clocks == 0) return;
+                }
+                Tick();
+                clocks--;
+            }
+        }
+
+        // ACR bit 5: 0 = timer 2 counts clocks, 1 = it counts pulses on PB6.
+        private bool Timer2CountsClocks => ((byte)regs.ACR & 0x20) == 0;
 
         /// <summary>
         /// Drive the Port A input pins. The guest reads
@@ -451,6 +519,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         /// <returns>Register value.</returns>
         private byte ReadByte(uint address, bool peek)
         {
+            _wake?.Invoke(); // the counters move with time: bring them up to now
             if (!peek) AccessCount++; // real bus access — charged the E-clock penalty by the machine
             Register r = (Register)((address - _startAddress) & 0x0F);
             byte value = 0;
@@ -485,6 +554,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
                     {
                         value = (byte)((value & 0x7F) | (regs.PB7State ? 0x80 : 0x00));
                     }
+                    if (!peek) { OnPortBRead?.Invoke(value); }
                     break;
                 case Register.RA:
                     // Reading Port A clears CA1 and CA2 IFR flags (per datasheet)
@@ -608,6 +678,8 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         /// </summary>
         public override void Reset()
         {
+            // The clocks slept through belong to the timers as they were before the reset.
+            _wake?.Invoke();
             regs.Clear();
             // Per Rockwell spec, timer counter/latch VALUES are preserved on reset,
             // but timers are stopped (VICE also unsets alarms on reset).
@@ -627,6 +699,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
+            _wake?.Invoke(); // a write can load or start a timer, or the shift register
             AccessCount++; // real bus access — charged the E-clock penalty by the machine
             Register r = (Register)((address - _startAddress) & 0x0F);
 
@@ -686,6 +759,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
                     {
                         OnPortAOutput?.Invoke(value, regs.DDRA);
                     }
+                    OnPortAWrite?.Invoke(value, regs.DDRA);
                     break;
                 case Register.RA_ALT:
                     // RA_ALT: no handshake, no IFR clearing

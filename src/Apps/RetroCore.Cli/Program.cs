@@ -617,9 +617,9 @@ if (autoMachineId != null)
         // (its parameterless ctor only wires the chip graph). The catalogue attaches
         // via Activator.CreateInstance (parameterless ctor), so the host loads the
         // firmware here from the player's media root:
-        //   <RetroCore home>\Machines\Macintosh\Roms\
+        //   <RetroCore home>\Machines\Macintosh\ROMs\
         // The "Macintosh" leaf matches the machine's [Machine(FolderName)]; the
-        // "Roms" sub-directory is appended by the [MediaDirectory(Firmware)] walk
+        // "ROMs" sub-directory is appended by the [MediaDirectory(Firmware)] walk
         // inside TryLoadRomFromDirectory. Without this the 68030 fetches a zeroed
         // reset vector and marches through empty RAM. (Self-loading machines like
         // Sun-3 resolve their PROM in-ctor; the Mac IIci can't because its tests
@@ -1041,12 +1041,12 @@ RetroCore.Hosting.Machines.Engine.EngineHost.MachineAttachedToEngine onMachineAt
                 // Re-latch the MC68030 reset vector now the ROM bytes are installed —
                 // it only resolves into the ROM mirror after LoadRom.
                 macAttach.Reset();
-                sink.WriteLine("[retrocore-cli] Mac IIci ROM loaded from " + macRomRoot + "\\Roms.");
+                sink.WriteLine("[retrocore-cli] Mac IIci ROM loaded from " + macRomRoot + "\\ROMs.");
             }
             else
             {
                 sink.WriteError("[retrocore-cli] No checksum-0x368CADFE Mac IIci ROM under "
-                    + macRomRoot + "\\Roms — the machine will not boot.");
+                    + macRomRoot + "\\ROMs — the machine will not boot.");
             }
         });
     }

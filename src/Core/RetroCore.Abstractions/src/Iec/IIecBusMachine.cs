@@ -56,7 +56,7 @@ namespace RetroCore.Abstractions.Iec
         /// <summary>
         /// Attach a device kind at an IEC address, replacing any current occupant.
         /// </summary>
-        /// <param name="deviceNumber">Target IEC device number (drives 8-11, printers 4-7).</param>
+        /// <param name="deviceNumber">Target IEC device number (disk drives 8-11, a CMD HD 8-30, printers 4-7).</param>
         /// <param name="kindId">One of <see cref="AvailableIecKinds"/>.</param>
         /// <returns><c>true</c> when attached.</returns>
         /// <exception cref="System.IO.FileNotFoundException">
@@ -66,7 +66,9 @@ namespace RetroCore.Abstractions.Iec
         bool AttachIecDevice(int deviceNumber, string kindId);
 
         /// <summary>
-        /// Detach the device at an IEC address, restoring the machine's default.
+        /// Detach the device at an IEC address. The number is empty afterwards: the machine
+        /// gets no answer there on the bus ("device not present") until a device is attached
+        /// to it again.
         /// </summary>
         /// <param name="deviceNumber">The device number to detach.</param>
         /// <returns><c>true</c> when a device was detached.</returns>

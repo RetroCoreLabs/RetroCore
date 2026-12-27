@@ -592,6 +592,9 @@ namespace RetroCore.Buses.ATA.Tests
             _cd.InsertMedium(_disc);
             _bus.WriteDeviceControl(0x0E);
             _bus.WriteDeviceControl(0x0A);
+            // The reset above was held with nIEN set, which keeps INTRQ off (ATA-3 X3T13 2008D
+            // Revision 7b, 5.2.7). The packets below wait for INTRQ, so the host enables it first.
+            _bus.WriteDeviceControl(0x08);
 
             AssertCheckCondition(Packet(Cdb(0x00)), 0x6, 0x28, 0x00);
             AssertGood(Packet(Cdb(0x00)));

@@ -101,6 +101,8 @@
          machine.start bbcmicro -->
     <ProjectReference Include="..\..\Machines\Acorn\RetroCore.Machines.BBCMicro\src\RetroCore.Machines.BBCMicro.csproj" />
     <ProjectReference Include="..\..\Machines\Commodore\RetroCore.Machines.C64\src\RetroCore.Machines.C64.csproj" />
+    <!-- Amiga 500: 68000 + original chip set, up to the insert-disk picture; machine.start amiga500 -->
+    <ProjectReference Include="..\..\Machines\Commodore\RetroCore.Machines.Amiga\src\RetroCore.Machines.Amiga.csproj" />
     <!-- C128: native mode (8502 + 8722 MMU + VIC-IIe 40-col + VDC 80-col); machine.start c128 -->
     <ProjectReference Include="..\..\Machines\Commodore\RetroCore.Machines.C128\src\RetroCore.Machines.C128.csproj" />
     <!-- Coco: CoCo 1/2/3 (MC6809 + GIME). Exercises the matrix KeyDown path,

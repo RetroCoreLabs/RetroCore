@@ -13,6 +13,43 @@ using RetroCore.Abstractions.Memory;
 namespace RetroCore.CPU.MC68K.Tests.SingleStep
 {
     /// <summary>
+    /// One access the CPU made on the 16-bit bus.
+    /// </summary>
+    public readonly struct RecordedBusAccess
+    {
+        /// <summary>
+        /// Address the CPU put on the bus.
+        /// </summary>
+        public readonly uint Address;
+
+        /// <summary>
+        /// True for a write.
+        /// </summary>
+        public readonly bool IsWrite;
+
+        /// <summary>
+        /// True for a byte access, false for a word access.
+        /// </summary>
+        public readonly bool IsByte;
+
+        /// <summary>
+        /// The byte or word that was moved.
+        /// </summary>
+        public readonly ushort Value;
+
+        /// <summary>
+        /// Makes a record of one access.
+        /// </summary>
+        public RecordedBusAccess(uint address, bool isWrite, bool isByte, ushort value)
+        {
+            Address = address & 0xFFFFFF;
+            IsWrite = isWrite;
+            IsByte = isByte;
+            Value = value;
+        }
+    }
+
+    /// <summary>
     /// System bus mock that tracks memory writes during instruction execution.
     /// Used by the single-step test harness to capture what bytes changed.
     /// </summary>
@@ -22,6 +59,12 @@ namespace RetroCore.CPU.MC68K.Tests.SingleStep
         private readonly int _size;
         private readonly Dictionary<uint, byte> _writes;
         private bool _trackingEnabled;
+
+        /// <summary>
+        /// When set, every access the CPU makes is added to this list in the order it was made.
+        /// A long access is added as two words, high word first, because the 68000 has a 16-bit bus.
+        /// </summary>
+        public List<RecordedBusAccess>? AccessLog { get; set; }
 
         public TrackingSystemBus(int size = 0x100000) // 1MB default
         {
@@ -81,6 +124,7 @@ namespace RetroCore.CPU.MC68K.Tests.SingleStep
 
         public byte ReadMemory(uint address)
         {
+            AccessLog?.Add(new RecordedBusAccess(address, false, true, _memory[address % _size]));
             return _memory[address % _size];
         }
 
@@ -88,6 +132,7 @@ namespace RetroCore.CPU.MC68K.Tests.SingleStep
         {
             uint addr = address % (uint)_size;
             _memory[addr] = value;
+            AccessLog?.Add(new RecordedBusAccess(address, true, true, value));
             if (_trackingEnabled)
             {
                 _writes[addr] = value;
@@ -97,7 +142,9 @@ namespace RetroCore.CPU.MC68K.Tests.SingleStep
         public ushort ReadMemory16(uint address)
         {
             int addr = (int)(address % _size);
-            return (ushort)((_memory[addr] << 8) | _memory[addr + 1]);
+            ushort word = (ushort)((_memory[addr] << 8) | _memory[addr + 1]);
+            AccessLog?.Add(new RecordedBusAccess(address, false, false, word));
+            return word;
         }
 
         public void WriteMemory16(uint address, ushort value)
@@ -105,6 +152,7 @@ namespace RetroCore.CPU.MC68K.Tests.SingleStep
             uint baseAddr = address % (uint)_size;
             _memory[baseAddr] = (byte)(value >> 8);
             _memory[baseAddr + 1] = (byte)value;
+            AccessLog?.Add(new RecordedBusAccess(address, true, false, value));
             if (_trackingEnabled)
             {
                 _writes[baseAddr] = (byte)(value >> 8);
@@ -115,6 +163,8 @@ namespace RetroCore.CPU.MC68K.Tests.SingleStep
         public uint ReadMemory32(uint address)
         {
             int addr = (int)(address % _size);
+            AccessLog?.Add(new RecordedBusAccess(address, false, false, (ushort)((_memory[addr] << 8) | _memory[addr + 1])));
+            AccessLog?.Add(new RecordedBusAccess(address + 2, false, false, (ushort)((_memory[addr + 2] << 8) | _memory[addr + 3])));
             return ((uint)_memory[addr] << 24) |
                    ((uint)_memory[addr + 1] << 16) |
                    ((uint)_memory[addr + 2] << 8) |
@@ -128,6 +178,8 @@ namespace RetroCore.CPU.MC68K.Tests.SingleStep
             _memory[baseAddr + 1] = (byte)(value >> 16);
             _memory[baseAddr + 2] = (byte)(value >> 8);
             _memory[baseAddr + 3] = (byte)value;
+            AccessLog?.Add(new RecordedBusAccess(address, true, false, (ushort)(value >> 16)));
+            AccessLog?.Add(new RecordedBusAccess(address + 2, true, false, (ushort)value));
             if (_trackingEnabled)
             {
                 _writes[baseAddr] = (byte)(value >> 24);

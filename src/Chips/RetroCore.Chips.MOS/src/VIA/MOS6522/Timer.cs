@@ -162,6 +162,27 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         }
 
         /// <summary>
+        /// How many of the next clocks only count down.
+        /// </summary>
+        /// <returns>
+        /// The clocks before the one that underflows; <see cref="long.MaxValue"/> for a timer that stands
+        /// still.
+        /// </returns>
+        public long QuietClocks()
+        {
+            return _running ? _counter : long.MaxValue;
+        }
+
+        /// <summary>
+        /// Counts down by several clocks at once.
+        /// </summary>
+        /// <param name="clocks">Not more than <see cref="QuietClocks"/>.</param>
+        public void Skip(long clocks)
+        {
+            if (_running) _counter -= (int)clocks;
+        }
+
+        /// <summary>
         /// Decrement the timer counter by one external pulse (used by Timer 2
         /// in PB6 pulse-counting mode, ACR bit 5 = 1). Does not require the
         /// timer to be in the running state — the counter decrements on every

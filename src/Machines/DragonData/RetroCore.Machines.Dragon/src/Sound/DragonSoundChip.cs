@@ -8,6 +8,7 @@
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
+using RetroCore.Machines.Dragon.Cassette;
 
 namespace RetroCore.Machines.Dragon.Sound
 {
@@ -29,7 +30,7 @@ namespace RetroCore.Machines.Dragon.Sound
     /// <b>Timing.</b> Programs make tones by changing the DAC or the 1-bit line thousands of times
     /// a second, so every change is applied at the CPU cycle it happened. Each setter takes the
     /// machine's cycle count; the chip first lets the old output level run up to that time
-    /// (<see cref="AudioResampler.AdvanceTo"/>), then applies the change. The resampler turns the
+    /// (<see cref="AudioResampler.AdvanceTo(long, float)"/>), then applies the change. The resampler turns the
     /// stepped wave into host-rate samples and pushes them into the mixer. The machine's
     /// DeviceScheduler also calls <see cref="Clock"/> every few hundred cycles so a level that
     /// does not change still reaches the mixer on time.
@@ -41,8 +42,13 @@ namespace RetroCore.Machines.Dragon.Sound
     /// for "1-bit not driven", "1-bit driven low" and "1-bit driven high".
     /// </para>
     /// <para>
-    /// Not modelled, see BUGS.md: the cassette and cartridge inputs to the multiplexer carry no
-    /// signal here, and the cartridge path's levels were never measured.
+    /// <b>Cassette.</b> The tape's own wave is the input of source 1 (<see cref="ConnectCassette"/>), so
+    /// a tape is heard while it loads when the program puts that source on the sound line. The chip moves
+    /// the tape on to the time it makes samples for, and takes each step of the wave at its own cycle.
+    /// </para>
+    /// <para>
+    /// Not modelled, see BUGS.md: the cartridge input to the multiplexer carries no signal here, and
+    /// that path's levels were never measured.
     /// </para>
     /// </remarks>
     // NOTE on Cli chip-browser decoration (retrocore-chip-cli-decoration skill):
@@ -126,6 +132,10 @@ namespace RetroCore.Machines.Dragon.Sound
         private bool _soundEnabled;
         private int _muxSource;
 
+        // The tape on multiplexer source 1 and its signal, 0..1. No recorder connected: 0.
+        private DragonCassette? _cassette;
+        private float _cassetteLevel;
+
         // The sound line level the current state gives, 0..1 of MaxVolts.
         private float _outputLevel;
 
@@ -195,6 +205,20 @@ namespace RetroCore.Machines.Dragon.Sound
         /// </summary>
         public long SampledUpToTick => _resampler.LastTick;
 
+        /// <summary>
+        /// Connects the cassette recorder's output to multiplexer source 1.
+        /// </summary>
+        /// <param name="cassette">
+        /// The machine's cassette recorder, on the same CPU clock.
+        /// </param>
+        public void ConnectCassette(DragonCassette cassette)
+        {
+            _cassette = cassette;
+            _cassetteLevel = cassette.Level;
+            cassette.LevelChanged = WriteCassetteLevel;
+            _outputLevel = ComputeOutputLevel();
+        }
+
         /// <inheritdoc/>
         public void SetSampleRate(int hz)
         {
@@ -229,7 +253,7 @@ namespace RetroCore.Machines.Dragon.Sound
         /// </param>
         public void WriteDac(byte value6bit, long cpuTick)
         {
-            _resampler.AdvanceTo(cpuTick, _outputLevel);
+            RunTo(cpuTick);
             _dacValue = (byte)(value6bit & 0x3F);
             _outputLevel = ComputeOutputLevel();
         }
@@ -248,7 +272,7 @@ namespace RetroCore.Machines.Dragon.Sound
         /// </param>
         public void WriteSingleBit(bool isOutput, bool level, long cpuTick)
         {
-            _resampler.AdvanceTo(cpuTick, _outputLevel);
+            RunTo(cpuTick);
             _singleBitEnabled = isOutput;
             _singleBitLevel = level;
             _outputLevel = ComputeOutputLevel();
@@ -265,7 +289,7 @@ namespace RetroCore.Machines.Dragon.Sound
         /// </param>
         public void SetSoundEnable(bool enabled, long cpuTick)
         {
-            _resampler.AdvanceTo(cpuTick, _outputLevel);
+            RunTo(cpuTick);
             _soundEnabled = enabled;
             _outputLevel = ComputeOutputLevel();
         }
@@ -281,7 +305,7 @@ namespace RetroCore.Machines.Dragon.Sound
         /// </param>
         public void SetMuxSelectLow(bool high, long cpuTick)
         {
-            _resampler.AdvanceTo(cpuTick, _outputLevel);
+            RunTo(cpuTick);
             _muxSource = high ? (_muxSource | 1) : (_muxSource & 2);
             _outputLevel = ComputeOutputLevel();
         }
@@ -297,7 +321,7 @@ namespace RetroCore.Machines.Dragon.Sound
         /// </param>
         public void SetMuxSelectHigh(bool high, long cpuTick)
         {
-            _resampler.AdvanceTo(cpuTick, _outputLevel);
+            RunTo(cpuTick);
             _muxSource = high ? (_muxSource | 2) : (_muxSource & 1);
             _outputLevel = ComputeOutputLevel();
         }
@@ -311,7 +335,7 @@ namespace RetroCore.Machines.Dragon.Sound
         /// </param>
         public void Clock(in SchedulerTick tick)
         {
-            _resampler.AdvanceTo(tick.CpuTick, _outputLevel);
+            RunTo(tick.CpuTick);
         }
 
         /// <summary>
@@ -338,6 +362,30 @@ namespace RetroCore.Machines.Dragon.Sound
             _state.RegisterWithSoundMixer(mixer);
         }
 
+        // Makes the output up to this cycle. The tape goes first: it calls WriteCassetteLevel for each step of its wave on
+        // the way, so those land before the rest of the stretch.
+        private void RunTo(long cpuTick)
+        {
+            _cassette?.MoveTo(cpuTick);
+            _resampler.AdvanceTo(cpuTick, _outputLevel);
+        }
+
+        private void WriteCassetteLevel(float level, long cpuTick)
+        {
+            // Off the sound line the level is only remembered: nothing changes there.
+            bool heard = _soundEnabled && _muxSource == SourceCassette;
+            if (heard)
+            {
+                _resampler.AdvanceTo(cpuTick, _outputLevel);
+            }
+
+            _cassetteLevel = level;
+            if (heard)
+            {
+                _outputLevel = ComputeOutputLevel();
+            }
+        }
+
         private void PushSample(float sample)
         {
             ISoundMixer? mixer = _state.Mixer;
@@ -356,8 +404,17 @@ namespace RetroCore.Machines.Dragon.Sound
                 return singleBitIndex == 2 ? SingleBitHighVolts / MaxVolts : 0.0f;
             }
 
-            // Only the DAC carries a signal here; the cassette and cartridge inputs are not fed (BUGS.md).
-            float input = _muxSource == SourceDac ? _dacValue / 63.0f : 0.0f;
+            // The cartridge input is not fed (BUGS.md).
+            float input = 0.0f;
+            if (_muxSource == SourceDac)
+            {
+                input = _dacValue / 63.0f;
+            }
+            else if (_muxSource == SourceCassette)
+            {
+                input = _cassetteLevel;
+            }
+
             int index = (_muxSource * 3) + singleBitIndex;
             float volts = (input * SourceGainVolts[index]) + SourceOffsetVolts[index];
             return volts / MaxVolts;

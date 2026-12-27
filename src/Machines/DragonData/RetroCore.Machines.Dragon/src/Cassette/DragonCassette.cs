@@ -13,12 +13,29 @@ using RetroCore.Common;
 namespace RetroCore.Machines.Dragon.Cassette
 {
     /// <summary>
-    /// Reads Dragon CAS cassette tape images.
+    /// The Dragon's cassette recorder: plays CAS tape images in machine time, and keeps what is recorded.
     /// </summary>
     /// <remarks>
+    /// <b>Playing.</b> While the motor runs, the tape moves with the CPU clock, whether or not the program looks at it.
+    /// <see cref="MoveTo"/> takes it to a CPU cycle; the PIA read, the motor relay and the sound output call it with the
+    /// cycle they happen at. The signal is one cycle of a 1200 Hz sine for a 0 bit and one of 2400 Hz for a 1 bit (the
+    /// format page below). It goes two ways: <see cref="ReadBit"/> gives the ROM the signal as the input comparator
+    /// makes it, low or high; <see cref="LevelChanged"/> gives the sound output the wave itself.
+    ///
+    /// The first half of each bit is the low one here. Which half is low on a real Dragon is not known to this code; the
+    /// ROM finds out for itself while it reads the leader and keeps the answer in CasPhaseFlag ($84), so both work.
+    ///
+    /// <b>Motor start.</b> The tape gives no signal for the first half second. The ROM turns the motor on and then waits
+    /// the count in $95:$96 before it looks at the tape: 55900 ($DA5C, set at start-up) times LEAX -1,X ; BNE at 8 cycles
+    /// is 447200 cycles, half a second. On a real tape that wait passes over blank tape or leader. A CAS file has no blank
+    /// tape in it, and its leaders are often cut short, so the wait must not eat into the file.
+    ///
+    /// <b>End of the tape.</b> Past the last byte <see cref="ReadBit"/> goes on giving leader ($55) for ever, so the ROM can
+    /// finish the last bit, while the sound output gets silence. A real tape is blank there.
+    ///
     /// Ported from the <c>pia.c</c> code in the "Dragon32-RPi-Bare-Metal" emulator
-    /// (https://github.com/eyalabraham/Dragon32-RPi-Bare-Metal, MIT-licensed),
-    /// with only namespace changes and the logger swap.
+    /// (https://github.com/eyalabraham/Dragon32-RPi-Bare-Metal, MIT-licensed);
+    /// the playing in machine time, the recording and the tape counter are not from there.
     ///
     /// CAS file format reference:
     /// https://archive.worldofdragon.org/index.php?title=Tape%5CDisk_Preservation
@@ -38,13 +55,42 @@ namespace RetroCore.Machines.Dragon.Cassette
     /// </remarks>
     public sealed class DragonCassette : ITapeDeck
     {
-        private readonly byte BIT_THRESHOLD_HI = 4;
-        private readonly byte BIT_THRESHOLD_LO = 20;
+        // The wave is played in steps, 32 to one cycle of the tone. Time is counted in 1/76800 of a CPU cycle, so a step of
+        // either tone is a whole number of units and the tape never drifts from the CPU clock: a step of the 2400 Hz tone is
+        // 1/76800 second, so its length in units is the CPU clock itself, and a step of the 1200 Hz tone twice that.
+        private const int StepsPerBit = 32;
+        private const long UnitsPerCycle = 2400 * StepsPerBit;
 
-        private byte cassette_byte = 0;
-        private int cassette_bit_index = 0;
-        private int cassette_bit_timing_threshold = 0;
-        private int cassette_bit_timing_count = 0;
+        // The level of a tape that gives no signal: the middle of the wave.
+        private const float SilenceLevel = 0.5f;
+
+        // One cycle of the wave, 0 to 1, going down first (see the remarks on which half is low).
+        private static readonly float[] Wave = BuildWave();
+
+        private readonly long _oneStepUnits;
+        private readonly long _zeroStepUnits;
+        private readonly long _motorStartUnits;
+
+        // The CPU cycle the tape has been moved to, and what is left of the running step at that cycle.
+        private long _cycle;
+        private long _unitsLeft;
+
+        // The running step of the running bit. While _starting, the tape is still in its half second without signal.
+        private int _step;
+        private bool _starting;
+        private bool _bitIsOne;
+        private bool _pastEnd;
+        private bool _input;
+        private float _level = SilenceLevel;
+
+        // Bits of the running byte that have not started yet, the next one in bit 0. No bit running: the next step starts a
+        // new byte.
+        private byte _bits;
+        private int _bitsLeft;
+        private bool _bitRunning;
+
+        // A recording is being made: the tape is moved by the bytes recorded on it, not by playing.
+        private bool _recording;
 
         private int data_offset = 0;
         private byte[]? cassette_data;
@@ -97,7 +143,7 @@ namespace RetroCore.Machines.Dragon.Cassette
                 }
 
                 data_offset = (int)clamped;
-                cassette_bit_index = 0;
+                StartAtByte();
             }
         }
 
@@ -126,9 +172,36 @@ namespace RetroCore.Machines.Dragon.Cassette
         /// <summary>
         /// Construct an empty cassette reader. The tape image is attached later via <see cref="MountCasFile"/> or <see cref="LoadFromBytes"/>.
         /// </summary>
-        public DragonCassette()
+        /// <param name="cpuClockHz">
+        /// The CPU clock in Hz; every cycle time given to the cassette counts cycles of this clock.
+        /// </param>
+        public DragonCassette(long cpuClockHz)
         {
+            if (cpuClockHz <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(cpuClockHz), cpuClockHz, "The CPU clock must be above zero.");
+            }
+
+            _oneStepUnits = cpuClockHz;
+            _zeroStepUnits = 2 * cpuClockHz;
+            _motorStartUnits = cpuClockHz / 2 * UnitsPerCycle;
         }
+
+        /// <summary>
+        /// Called when the signal of a playing tape changes: the new level, 0 to 1 with silence at 0.5, and the CPU cycle
+        /// it changes at. For the sound output, which can put the tape on the sound line.
+        /// </summary>
+        public Action<float, long>? LevelChanged { get; set; }
+
+        /// <summary>
+        /// The level of the tape signal now, 0 to 1; 0.5 is silence.
+        /// </summary>
+        public float Level => _level;
+
+        /// <summary>
+        /// True while the tape plays: attached, the motor on and nothing being recorded.
+        /// </summary>
+        public bool IsPlaying => casetteStarted && cassette_data != null && !_recording;
 
         /// <summary>
         /// Mount a <c>.cas</c> file from a path. The file is not read until the
@@ -158,7 +231,8 @@ namespace RetroCore.Machines.Dragon.Cassette
             cassette_data = data ?? throw new ArgumentNullException(nameof(data));
             data_length = data.Length;
             data_offset = 0;
-            cassette_bit_index = 0;
+            _recording = false;
+            StartAtByte();
             tape_path = null;
             tape_read_only = false;
             tape_dirty = false;
@@ -232,7 +306,7 @@ namespace RetroCore.Machines.Dragon.Cassette
                 data_length = data_offset;
             }
 
-            cassette_bit_index = 0;
+            StartAtByte();
             tape_dirty = true;
         }
 
@@ -278,18 +352,27 @@ namespace RetroCore.Machines.Dragon.Cassette
         }
 
         /// <summary>
-        /// Start the cassette motor (PIA1 CA2 high).
+        /// Start the cassette motor (PIA1 CA2 high). Does nothing when it already runs.
         /// </summary>
         /// <remarks>
         /// On the first start after a fresh <see cref="MountCasFile"/>, the file is read from
-        /// disk — tapes are lazy-loaded.
+        /// disk — tapes are lazy-loaded. A bit that was cut off when the motor stopped is played again from its start.
         /// </remarks>
+        /// <param name="cycle">
+        /// The CPU cycle the relay changes at.
+        /// </param>
         /// <returns>
         /// <c>true</c> if the tape became ready (or was already loaded); <c>false</c> on read failure.
         /// </returns>
-        public bool StartCasetteMotor()
+        public bool StartCasetteMotor(long cycle)
         {
-            casetteStarted = true;
+            MoveTo(cycle);
+            if (!casetteStarted)
+            {
+                casetteStarted = true;
+                _starting = true;
+                _unitsLeft = _motorStartUnits;
+            }
 
             // First time we start the motor we also need to load the file from disk
             if (cassette_data is null)
@@ -304,11 +387,17 @@ namespace RetroCore.Machines.Dragon.Cassette
         /// Stop the cassette motor (PIA1 CA2 low).
         /// </summary>
         /// <remarks>
-        /// The tape image stays loaded; a subsequent <see cref="StartCasetteMotor"/> continues from the last read position.
+        /// The tape image stays loaded; a subsequent <see cref="StartCasetteMotor"/> continues from where the tape stopped.
         /// </remarks>
-        public bool StopCasetteMotor()
+        /// <param name="cycle">
+        /// The CPU cycle the relay changes at.
+        /// </param>
+        public bool StopCasetteMotor(long cycle)
         {
+            MoveTo(cycle);
             casetteStarted = false;
+            _recording = false;
+            Silence();
             SaveRecording();
             return true;
         }
@@ -323,6 +412,8 @@ namespace RetroCore.Machines.Dragon.Cassette
         {
             SaveRecording();
             casetteStarted = false;
+            _recording = false;
+            Silence();
             cassette_data = null;
             data_length = 0;
             tape_path = null;
@@ -339,7 +430,7 @@ namespace RetroCore.Machines.Dragon.Cassette
             if (cassette_data is not null) return true;
 
             data_offset = 0;
-            cassette_bit_index = 0;
+            StartAtByte();
             try
             {
                 cassette_data = File.ReadAllBytes(cas_file);
@@ -363,7 +454,7 @@ namespace RetroCore.Machines.Dragon.Cassette
         {
             if (cassette_data is null) return false;
             data_offset = 0;
-            cassette_bit_index = 0;
+            StartAtByte();
             return true;
         }
 
@@ -373,6 +464,8 @@ namespace RetroCore.Machines.Dragon.Cassette
         public bool UnloadCasette()
         {
             SaveRecording();
+            _recording = false;
+            Silence();
             cassette_data = null;
             data_length = 0;
             tape_path = null;
@@ -380,68 +473,173 @@ namespace RetroCore.Machines.Dragon.Cassette
         }
 
         /// <summary>
-        /// Read a bit from the cassette tape (PIA1-PA0 input).
+        /// The cassette input as the program reads it (PIA1 PA0).
         /// </summary>
         /// <remarks>
-        /// Bits are fed into PA0 LSB first. A '1' bit toggles PA0 0-then-1 for BIT_THRESHOLD_HI/2
-        /// reads; a '0' bit for BIT_THRESHOLD_LO/2 reads. The read-count threshold that determines
-        /// the bit state is 18, per the Dragon ROM listing. The normal PA0 state is '0'.
-        ///
-        /// This fakes the bit stream from the cassette interface so it can synchronize on the bit reads.
-        /// Load time can be sped up by lowering the threshold at Dragon RAM location $0092.
+        /// The ROM counts how many times it has to read before the input has gone through one low and one high, and takes
+        /// a count over $92 (18) as a 0 bit. One read there takes 28 CPU cycles, so a 0 bit is about 27 reads and a 1 bit 13.
         /// </remarks>
-        public bool ReadBitFromTape()
+        /// <param name="cycle">
+        /// The CPU cycle of the read.
+        /// </param>
+        /// <returns>
+        /// True while the signal is in the high half of a bit; false otherwise, and always with no tape playing.
+        /// </returns>
+        public bool ReadBit(long cycle)
         {
-            bool dataBit = false;
-            bool cas_eof = false;
-            if (cassette_data is null) return false;
+            MoveTo(cycle);
+            return _input;
+        }
 
-            if (cassette_bit_index == 0)
+        /// <summary>
+        /// Moves the tape on to a CPU cycle, when it plays.
+        /// </summary>
+        /// <param name="cycle">
+        /// The CPU cycle. One before the last (the machine started its count again) only sets the time.
+        /// </param>
+        public void MoveTo(long cycle)
+        {
+            long elapsed = cycle - _cycle;
+            if (elapsed > 0 && IsPlaying)
             {
-                if (data_length > data_offset)
-                    cassette_byte = cassette_data[data_offset++];
-                else
-                    cas_eof = true;
-
-                cassette_bit_index = 9;
-                cassette_bit_timing_threshold = 0;
-                cassette_bit_timing_count = 0;
-
-                if (cas_eof)
-                {
-                    cassette_byte = 0x55;
-                }
+                Play(elapsed, true);
             }
 
-            if (cassette_bit_timing_count == cassette_bit_timing_threshold)
+            _cycle = cycle;
+        }
+
+        /// <summary>
+        /// Moves the tape on without machine time passing: quick load, which leaves out the ROM's waiting loops.
+        /// </summary>
+        /// <param name="cycles">
+        /// The CPU cycles the left out instructions take.
+        /// </param>
+        internal void SkipAhead(int cycles)
+        {
+            if (IsPlaying)
             {
-                if ((cassette_byte & 0b00000001) != 0)
-                {
-                    cassette_bit_timing_threshold = BIT_THRESHOLD_HI;
-                }
-                else
-                {
-                    cassette_bit_timing_threshold = BIT_THRESHOLD_LO;
-                }
+                Play(cycles, false);
+            }
+        }
 
-                cassette_bit_timing_count = 0;
+        /// <summary>
+        /// The recorder has seen that the program is writing a tape: the tape goes back to where that started, and from
+        /// now until the motor stops it is moved by the recorded bytes only.
+        /// </summary>
+        /// <param name="position">
+        /// The tape position when the first recorded bit began.
+        /// </param>
+        internal void BeginRecording(long position)
+        {
+            _recording = true;
+            Position = position;
+            Silence();
+        }
 
-                cassette_byte = (byte)(cassette_byte >> 1);
-                cassette_bit_index--;
+        /// <summary>
+        /// Plays the tape for a number of CPU cycles.
+        /// </summary>
+        /// <param name="cycles">
+        /// The cycles to play.
+        /// </param>
+        /// <param name="inMachineTime">
+        /// True when they are the cycles after <see cref="_cycle"/>, so a level change has its own cycle; false when no
+        /// machine time passes and every change is now.
+        /// </param>
+        private void Play(long cycles, bool inMachineTime)
+        {
+            long units = cycles * UnitsPerCycle;
+            long done = 0;
+            while (_unitsLeft <= units - done)
+            {
+                done += _unitsLeft;
+                NextStep();
+                _unitsLeft = _bitIsOne ? _oneStepUnits : _zeroStepUnits;
+                SetLevel(_pastEnd ? SilenceLevel : Wave[_step], inMachineTime ? _cycle + (done / UnitsPerCycle) : _cycle);
             }
 
-            if (cassette_bit_timing_count < (cassette_bit_timing_threshold / 2))
+            _unitsLeft -= units - done;
+        }
+
+        /// <summary>
+        /// Goes to the next step of the wave, and at the end of a bit to the next bit.
+        /// </summary>
+        private void NextStep()
+        {
+            if (_starting)
             {
-                dataBit = false;
+                _starting = false;
+                _step = 0;
             }
             else
             {
-                dataBit = true;
+                _step++;
             }
 
-            cassette_bit_timing_count++;
+            if (!_bitRunning || _step == StepsPerBit)
+            {
+                NextBit();
+                _step = 0;
+            }
 
-            return dataBit;
+            _input = _step >= StepsPerBit / 2;
+        }
+
+        /// <summary>
+        /// Takes the next bit, least significant first, from the running byte or the next one on the tape.
+        /// </summary>
+        private void NextBit()
+        {
+            if (_bitsLeft == 0)
+            {
+                _pastEnd = data_offset >= data_length;
+                _bits = _pastEnd ? (byte)0x55 : cassette_data![data_offset++];
+                _bitsLeft = 8;
+            }
+
+            _bitIsOne = (_bits & 1) != 0;
+            _bits >>= 1;
+            _bitsLeft--;
+            _bitRunning = true;
+        }
+
+        /// <summary>
+        /// The tape was moved by hand or changed: the next step starts the byte at the tape position.
+        /// </summary>
+        private void StartAtByte()
+        {
+            _bitsLeft = 0;
+            _bitRunning = false;
+        }
+
+        /// <summary>
+        /// The signal stops: motor off, tape out, or recording.
+        /// </summary>
+        private void Silence()
+        {
+            _input = false;
+            SetLevel(SilenceLevel, _cycle);
+        }
+
+        private void SetLevel(float level, long cycle)
+        {
+            if (level != _level)
+            {
+                _level = level;
+                LevelChanged?.Invoke(level, cycle);
+            }
+        }
+
+        private static float[] BuildWave()
+        {
+            float[] wave = new float[StepsPerBit];
+            for (int i = 0; i < wave.Length; i++)
+            {
+                // The value half way through the step, so the 32 steps are the same up and down.
+                wave[i] = 0.5f - (0.5f * MathF.Sin((i + 0.5f) * 2.0f * MathF.PI / StepsPerBit));
+            }
+
+            return wave;
         }
     }
 }

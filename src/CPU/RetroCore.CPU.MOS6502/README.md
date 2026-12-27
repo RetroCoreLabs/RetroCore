@@ -2,7 +2,7 @@
 
 MOS Technology 6502 and WDC 65C02 CPU emulator package.
 
-See [`src/docs/README.md`](src/docs/README.md) (the packed NuGet readme) for current port status and variant coverage. Authoritative layout and coding rules for this package live in:
+See `src/docs/README.md` (the packed NuGet readme) for current port status and variant coverage. Authoritative layout and coding rules for this package live in:
 
 - `..\docs\PACKAGE-STANDARD.md` (§6.12 + §6.12a — dual-surface registers, typed Registers / Instructionset / Disassembler fields, non-virtual `ExecuteOne()`).
 - `..\..\DOCS\CSharp_Coding_Standards.md`
@@ -10,7 +10,7 @@ See [`src/docs/README.md`](src/docs/README.md) (the packed NuGet readme) for cur
 
 ## Cycle / bus-trace accuracy
 
-[`cycle-fix.md`](cycle-fix.md) — status and plan for per-cycle bus accuracy against
+[`cycle-fix.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/CPU/RetroCore.CPU.MOS6502/cycle-fix.md) — status and plan for per-cycle bus accuracy against
 the Tom Harte SingleStepTests corpus. **Final state is 256/256 opcodes correct**
 (~2.56M cases); the per-cycle bus trace is exact for **96/256** opcodes. The doc maps
 the 160 diverging opcodes by root cause (missing internal "dummy" cycles), describes

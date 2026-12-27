@@ -65,6 +65,7 @@ namespace RetroCore.Machines.C64.Tests
                 Assert.That(c64.Peek(0x32), Is.EqualTo(hi), "STREND hi");
                 Assert.That(c64.Peek(0xAE), Is.EqualTo(lo), "end of load lo");
                 Assert.That(c64.Peek(0xAF), Is.EqualTo(hi), "end of load hi");
+                Assert.That(c64.Peek(0xBA), Is.EqualTo(8), "the last device, where a program looks for the drive it came from");
             });
         }
 

@@ -79,6 +79,11 @@ namespace RetroCore.SystemBus
         /// <summary>Transition the fluent chain back into memory declarations.</summary>
         public MemoryBuilder Memory() => new MemoryBuilder(_machineBuilder);
 
+        /// <summary>Goes on to the parts that run on a clock.</summary>
+        /// <param name="clockHz">The clock of the board in Hz.</param>
+        /// <returns>The clock builder.</returns>
+        public ClockBuilder Clocks(double clockHz) => _machineBuilder.Clocks(clockHz);
+
         /// <summary>Terminate the chain and materialise the <see cref="SystemBus"/>.</summary>
         public SystemBus Build() => _machineBuilder.Build();
     }

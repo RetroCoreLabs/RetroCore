@@ -8,6 +8,7 @@
 using System;
 using System.IO;
 using NUnit.Framework;
+using RetroCore.Chips.Zilog.SIO;
 
 namespace RetroCore.Machines.TDV2200.Tests
 {
@@ -26,7 +27,11 @@ namespace RetroCore.Machines.TDV2200.Tests
     /// Select): 101 is 8 bits, no parity, 1 stop (10 bit times); the other values used in the table
     /// (000, 001, 110, 111) are 11 bit times.</para>
     /// <para>The bytes reach the printer through CSI 5 i (printer relay, U93 3BC6), sent from the host
-    /// faster than the printer takes them, so after the first few the printer line is the only limit.</para>
+    /// faster than the printer takes them. Only once the last host byte is in is the printer line the
+    /// only limit, so the gaps are measured from there. While the host still sends at 19200 baud the
+    /// firmware needs 4100 to 5900 CPU cycles for each printed byte (measured 2026-12-27; one byte lasts
+    /// 4224 on a 9600 baud line): three host interrupts and the 50 Hz tick in one byte time made it
+    /// write a byte 1524 cycles after the line had gone idle.</para>
     /// </remarks>
     [TestFixture]
     public class Tdv2200PrinterSpeedTests
@@ -36,10 +41,13 @@ namespace RetroCore.Machines.TDV2200.Tests
         private const ushort PrinterSpeedField = 0x5F0B;
         private const ushort PrinterControlCopy = 0x5E11;
 
-        // Bytes relayed to the printer, and how many of the first are left out of the measurement while
-        // the relay starts.
-        private const int RelayBytes = 24;
-        private const int SkippedBytes = 4;
+        // Bytes relayed to the printer. The host sends them in 25 ms, in which a 9600 baud printer line
+        // carries about 22, so about as many are left to measure.
+        private const int RelayBytes = 48;
+        // Bytes that leave the line after the last host byte came in before the first gap counts: the
+        // one on the line at that moment, and the one after it, which may have been written late.
+        private const int BytesAlreadyUnderWay = 2;
+        private const int FewestGapsMeasured = 20;
 
         private static readonly string s_nvramScratch =
             Path.Combine(Path.GetTempPath(), "RetroCore.TDV2200.PrinterSpeedTests", Guid.NewGuid().ToString("N"));
@@ -95,6 +103,7 @@ namespace RetroCore.Machines.TDV2200.Tests
             rig.SendFromHost(new byte[] { 0x1B, (byte)'[', (byte)'5', (byte)'i' });
 
             LineClock clock = new LineClock(machine);
+            int firstMeasured = -1;
             machine.PrinterAcia.OnTransmitData += clock.OnByte;
             try
             {
@@ -113,7 +122,13 @@ namespace RetroCore.Machines.TDV2200.Tests
                 long ran = 0;
                 while (clock.Count < RelayBytes && ran < 200_000_000)
                 {
-                    ran += machine.Run(10_000);
+                    ran += machine.Run(200);
+                    // The port refills the chip's queue up to 8 bytes before each run, so an empty
+                    // queue means the last host byte is in.
+                    if (firstMeasured < 0 && machine.Sio.PendingReceiveCount(CHANNEL.A) == 0)
+                    {
+                        firstMeasured = clock.Count + BytesAlreadyUnderWay;
+                    }
                 }
             }
             finally
@@ -123,11 +138,12 @@ namespace RetroCore.Machines.TDV2200.Tests
 
             Assert.That(clock.Count, Is.EqualTo(RelayBytes), "every relayed byte reached the printer");
 
-            // The shortest gap between two bytes after the start: the printer line's character time
-            // when the relay is waiting on it.
+            Assert.That(firstMeasured, Is.InRange(0, RelayBytes - FewestGapsMeasured), "enough bytes left after the last host byte came in");
+
+            // The shortest and the longest gap between two bytes when only the printer line decides.
             long shortest = long.MaxValue;
             long longest = 0;
-            for (int i = SkippedBytes + 1; i < RelayBytes; i++)
+            for (int i = firstMeasured; i < RelayBytes; i++)
             {
                 long gap = clock.Ticks[i] - clock.Ticks[i - 1];
                 shortest = Math.Min(shortest, gap);

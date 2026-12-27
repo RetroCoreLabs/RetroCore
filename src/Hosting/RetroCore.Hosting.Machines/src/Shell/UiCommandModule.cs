@@ -7,8 +7,10 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using RetroCore.Commands.Abstractions;
 using RetroCore.Hosting.Abstractions;
+using RetroCore.Machines.Base;
 
 namespace RetroCore.Hosting.Machines.Shell
 {
@@ -262,9 +264,141 @@ namespace RetroCore.Hosting.Machines.Shell
             Answer(ctx, Window(ctx)?.SetColouredIcons(on));
         }
 
+        /// <summary>Open the bus activity window.</summary>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.bus.open", Description = "Open the Bus Activity window, or bring it to the front. Window app only (bus.list and bus.read in retrocore-cli).")]
+        public void BusOpen(ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.BusActivity(BusActivityAction.Open, string.Empty));
+        }
+
+        /// <summary>Close the bus activity window.</summary>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.bus.close", Description = "Close the Bus Activity window. Window app only.")]
+        public void BusClose(ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.BusActivity(BusActivityAction.Close, string.Empty));
+        }
+
+        /// <summary>Select a bus in the bus activity window.</summary>
+        /// <param name="bus">The bus.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.bus.select", Description = "Select a bus in the Bus Activity window by its name or the id bus.list prints: ui.bus.select iec. Window app only.")]
+        public void BusSelect([Arg(Name = "bus", Description = "The bus id or name", Rest = true)] string bus, ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.BusActivity(BusActivityAction.Select, bus));
+        }
+
+        /// <summary>Choose the view of the bus activity window.</summary>
+        /// <param name="view">The view.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.bus.view", Description = "Choose the tab of the Bus Activity window: activity (the selected bus) or timeline (every bus that records). Window app only.")]
+        public void BusView([Arg(Name = "view", Description = "activity or timeline")] string view, ICommandContext ctx)
+        {
+            bool timeline = string.Equals(view, "timeline", StringComparison.OrdinalIgnoreCase);
+            if (!timeline && !string.Equals(view, "activity", StringComparison.OrdinalIgnoreCase))
+            {
+                ctx.Output.WriteError("ui: the view is activity or timeline, not '" + view + "'.");
+                return;
+            }
+
+            Answer(ctx, Window(ctx)?.BusActivity(timeline ? BusActivityAction.ShowTimeline : BusActivityAction.ShowSelectedBus, string.Empty));
+        }
+
+        /// <summary>Open the IEC bus window.</summary>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.iec.open", Description = "Open the IEC Bus window (transfers, lines and bytes of the serial bus), or bring it to the front. Window app only (bus.transfers iec in retrocore-cli).")]
+        public void IecOpen(ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.IecBus(IecBusAction.Open, 0));
+        }
+
+        /// <summary>Close the IEC bus window.</summary>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.iec.close", Description = "Close the IEC Bus window. Window app only.")]
+        public void IecClose(ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.IecBus(IecBusAction.Close, 0));
+        }
+
+        /// <summary>Choose a transfer in the IEC bus window.</summary>
+        /// <param name="which">Which one.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.iec.transfer", Description = "Choose a transfer in the IEC Bus window by its number, or 'newest' to follow the newest: ui.iec.transfer 3. Window app only (bus.transfer iec 3 prints it).")]
+        public void IecTransfer([Arg(Name = "which", Description = "The number, or newest")] string which, ICommandContext ctx)
+        {
+            int number = 0;
+            if (!string.Equals(which, "newest", StringComparison.OrdinalIgnoreCase)
+                && (!int.TryParse(which, NumberStyles.None, CultureInfo.InvariantCulture, out number) || number < 1))
+            {
+                ctx.Output.WriteError("ui: a transfer is a number from 1, or newest, not '" + which + "'.");
+                return;
+            }
+
+            Answer(ctx, Window(ctx)?.IecBus(IecBusAction.Choose, number));
+        }
+
+        /// <summary>Choose which transfers the IEC bus window shows.</summary>
+        /// <param name="device">The device.</param>
+        /// <param name="channel">The channel.</param>
+        /// <param name="errors">Only those that went wrong.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.iec.show", Description = "Choose which transfers the IEC Bus window shows: ui.iec.show --device 8 --channel 0 --errors. An option that is left out means all. Window app only.")]
+        public void IecShow(
+            [Opt(Name = "device", Description = "Only this device, 0 to 30; -1 for all.", DefaultValue = -1)] int device,
+            [Opt(Name = "channel", Description = "Only this channel, 0 to 15; -1 for all.", DefaultValue = -1)] int channel,
+            [Opt(Name = "errors", Description = "Only transfers that went wrong.")] bool errors,
+            ICommandContext ctx)
+        {
+            if (device < BusTransferFilter.Every || device > 30 || channel < BusTransferFilter.Every || channel > 15)
+            {
+                ctx.Output.WriteError("ui: a device is 0 to 30 and a channel 0 to 15.");
+                return;
+            }
+
+            Answer(ctx, Window(ctx)?.ShowTransfers(new BusTransferFilter(device, channel, errors)));
+        }
+
+        /// <summary>Choose which bytes the IEC bus window shows.</summary>
+        /// <param name="kind">The kind.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.iec.bytes", Description = "Choose which bytes of the transfer the IEC Bus window shows: data or commands. Window app only.")]
+        public void IecBytes([Arg(Name = "kind", Description = "data or commands")] string kind, ICommandContext ctx)
+        {
+            bool commands = string.Equals(kind, "commands", StringComparison.OrdinalIgnoreCase);
+            if (!commands && !string.Equals(kind, "data", StringComparison.OrdinalIgnoreCase))
+            {
+                ctx.Output.WriteError("ui: the bytes are data or commands, not '" + kind + "'.");
+                return;
+            }
+
+            Answer(ctx, Window(ctx)?.IecBus(commands ? IecBusAction.ShowCommands : IecBusAction.ShowData, 0));
+        }
+
+        /// <summary>Move or zoom the lines in the IEC bus window.</summary>
+        /// <param name="what">What to do.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.iec.lines", Description = "The picture of the lines in the IEC Bus window: in or out zooms, earlier or later shows the next part of a transfer too long for one picture. Window app only (bus.lines iec prints the lines now).")]
+        public void IecLines([Arg(Name = "what", Description = "in, out, earlier or later")] string what, ICommandContext ctx)
+        {
+            IecBusAction action;
+            switch ((what ?? string.Empty).ToLowerInvariant())
+            {
+                case "in": action = IecBusAction.ZoomIn; break;
+                case "out": action = IecBusAction.ZoomOut; break;
+                case "earlier": action = IecBusAction.Earlier; break;
+                case "later": action = IecBusAction.Later; break;
+                default:
+                    ctx.Output.WriteError("ui: the lines take in, out, earlier or later, not '" + what + "'.");
+                    return;
+            }
+
+            Answer(ctx, Window(ctx)?.IecBus(action, 0));
+        }
+
         /// <summary>Print the window's state.</summary>
         /// <param name="ctx">Context.</param>
-        [Command("ui.state", Description = "The window's state: side panel, chosen machine, grouping, theme, settings. Window app only.")]
+        [Command("ui.state", Description = "The window's state: side panel, chosen machine, grouping, theme, settings, and what the bus windows show. Window app only.")]
         public void State(ICommandContext ctx)
         {
             IShellWindow? window = Window(ctx);

@@ -23,13 +23,12 @@ namespace RetroCore.Devices.IEC.Lle
     /// ones — so real data can never accidentally look like a SYNC. Four data bytes (8 nibbles)
     /// therefore become five GCR bytes (8 × 5 = 40 bits).</para>
     ///
-    /// <para><b>Clean-room provenance.</b> The 16-entry forward nibble table and the framing
-    /// (header = <c>$08, checksum, sector, track</c> then <c>id2, id1, $0F, $0F</c>; data =
-    /// <c>$07</c> + 256 bytes + XOR checksum) were read from the BEHAVIOUR of VICE
-    /// <c>src/gcr.c</c> (<c>GCR_conv_data[]</c>, <c>gcr_convert_sector_to_GCR()</c>) and the
-    /// "Inside Commodore DOS" / 1541 service-manual descriptions in <c>E:\Dev\RetroDocs</c>.
-    /// The table values are a hardware constant (they describe the silicon's PLA), not copied
-    /// code; the framing is re-derived here in original C#.</para>
+    /// <para><b>Where the facts come from.</b> The 16-entry nibble table is the one the drive
+    /// ROM itself encodes with: 1541-II ROM 251968-03, 16 bytes at <c>$F77F</c> (checked byte
+    /// for byte). The framing (header = <c>$08, checksum, sector, track</c> then
+    /// <c>id2, id1, $0F, $0F</c>; data = <c>$07</c> + 256 bytes + XOR checksum) is what the
+    /// same ROM's format routine builds and writes (<c>$FC3F-$FD0C</c>), and the real ROMs
+    /// read and write tracks framed this way in <c>LleDriveWriteTests</c>.</para>
     ///
     /// <para><b>Header checksum</b> = <c>sector XOR track XOR id2 XOR id1</c>.
     /// <b>Data checksum</b> = XOR of all 256 data bytes. Both verified against
@@ -38,8 +37,8 @@ namespace RetroCore.Devices.IEC.Lle
     public static class GcrCodec
     {
         /// <summary>
-        /// Forward GCR table: nibble (0..15) → 5-bit code. Hardware constant read from VICE
-        /// <c>gcr.c:GCR_conv_data[]</c> (a description of the 1541 controller PLA, not code).
+        /// Forward GCR table: nibble (0..15) → 5-bit code. The same 16 values as the drive ROM's
+        /// own table (1541-II ROM 251968-03 at <c>$F77F</c>).
         /// </summary>
         private static readonly byte[] NibbleToGcr =
         {
@@ -95,10 +94,23 @@ namespace RetroCore.Devices.IEC.Lle
         /// <returns><c>true</c> when every 5-bit group was a valid GCR code; <c>false</c> if any group was invalid.</returns>
         public static bool Decode4Bytes(ReadOnlySpan<byte> src, Span<byte> dest)
         {
+            return Decode4BytesMarkingBad(src, dest) == 0;
+        }
+
+        /// <summary>
+        /// Decode five GCR bytes into four data bytes like <see cref="Decode4Bytes"/>, and say
+        /// WHICH of the four bytes held a 5-bit code the encoder never makes. The track decoder
+        /// needs this: the last bytes of a block on a real disk are filler the drive never fully
+        /// writes (see <see cref="GcrTrackDecoder"/>), so a bad code there must not fail the block.
+        /// </summary>
+        /// <param name="src">Five GCR bytes (<c>src[0..4]</c>).</param>
+        /// <param name="dest">Four-byte destination (<c>dest[0..3]</c>).</param>
+        /// <returns>A mask: bit <c>i</c> is set when <c>dest[i]</c> came from an invalid code. 0 = all four good.</returns>
+        public static int Decode4BytesMarkingBad(ReadOnlySpan<byte> src, Span<byte> dest)
+        {
             ulong acc = ((ulong)src[0] << 32) | ((ulong)src[1] << 24)
                       | ((ulong)src[2] << 16) | ((ulong)src[3] << 8) | src[4];
-
-            bool ok = true;
+            int bad = 0;
             for (int i = 0; i < 4; i++)
             {
                 // High nibble first (the earlier two 5-bit codes), then low.
@@ -108,13 +120,13 @@ namespace RetroCore.Devices.IEC.Lle
                 byte lo = GcrToNibble[loCode];
                 if (hi == 0xFF || lo == 0xFF)
                 {
-                    ok = false;
+                    bad |= 1 << i;
                     hi &= 0x0F;
                     lo &= 0x0F;
                 }
                 dest[i] = (byte)((hi << 4) | lo);
             }
-            return ok;
+            return bad;
         }
 
         /// <summary>

@@ -7,6 +7,7 @@
 
 using System.Collections.Generic;
 using System.Text.Json;
+using RetroCore.Commands.Abstractions;
 using RetroCore.Commands.Mcp;
 using NUnit.Framework;
 
@@ -28,7 +29,8 @@ namespace RetroCore.Commands.Mcp.Tests
             McpServer server = ServerRecording(new List<string>());
             string list = server.HandleMessage("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}")!;
 
-            string[] tools = { "bus_list", "bus_trace_on", "bus_trace_off", "bus_trace_filter", "bus_trace_dump", "bus_trace_clear", "bus_trace_mark" };
+            string[] tools = { "bus_list", "bus_trace_on", "bus_trace_off", "bus_trace_filter", "bus_trace_dump", "bus_trace_clear", "bus_trace_mark",
+                "bus_read", "bus_wait", "bus_stop", "bus_stop_list", "bus_stop_clear", "bus_lines", "bus_transfers", "bus_transfer", "bus_save", "iec_state" };
             for (int i = 0; i < tools.Length; i++)
             {
                 Assert.That(list, Does.Contain("\"" + tools[i] + "\""), tools[i]);
@@ -80,6 +82,7 @@ namespace RetroCore.Commands.Mcp.Tests
             CallTool(server, "bus_trace_clear", "{}");
             CallTool(server, "bus_trace_clear", "{\"bus\":\"isa\"}");
             CallTool(server, "bus_trace_dump", "{\"bus\":\"all\",\"count\":0,\"since\":120,\"raw\":true}");
+            CallTool(server, "bus_trace_dump", "{\"bus\":\"iec\",\"since\":3000000000}");   // past 32 bits
             CallTool(server, "bus_trace_mark", "{\"text\":\"login prompt seen\"}");
             CallTool(server, "bus_list", "{}");
 
@@ -93,6 +96,7 @@ namespace RetroCore.Commands.Mcp.Tests
                 "bus.clear",
                 "bus.clear isa",
                 "bus.dump all 0 --since=120 --raw",
+                "bus.dump iec --since=3000000000",
                 "bus.mark login prompt seen",
                 "bus.list",
             }));
@@ -132,6 +136,63 @@ namespace RetroCore.Commands.Mcp.Tests
 
             Assert.That(CallToolIsError(server, "bus_trace_on", "{\"bus\":\"isa\",\"filter\":\"addr:1\"}"), Is.True);
             Assert.That(ran, Is.EqualTo(new[] { "bus.filter isa addr:1" }));
+        }
+
+        /// <summary>The tools that follow a running bus build the line a user would type.</summary>
+        /// <param name="tool">The tool.</param>
+        /// <param name="arguments">Its arguments.</param>
+        /// <param name="line">The command line.</param>
+        [TestCase("bus_read", "{\"bus\":\"iec\",\"after\":3000000000,\"count\":5,\"json\":true}", "bus.read iec --after=3000000000 --count=5 --json")]
+        [TestCase("bus_wait", "{\"bus\":\"iec\",\"event\":\"text:\\\"READ ERROR\\\" device:8\",\"timeoutMs\":500,\"command\":\"kb.queue LOAD\\\"A\\\"\"}", "bus.wait --timeout=500 --run=\"kb.queue LOAD\\\"A\\\"\" iec text:\"READ ERROR\" device:8")]
+        [TestCase("bus_stop", "{\"bus\":\"iec\",\"event\":\"error\"}", "bus.stop iec error")]
+        [TestCase("bus_stop_list", "{}", "bus.stop.list")]
+        [TestCase("bus_stop_clear", "{\"number\":2}", "bus.stop.clear 2")]
+        [TestCase("iec_state", "{}", "machine.iec.state")]
+        [TestCase("iec_state", "{\"device\":8,\"json\":true}", "machine.iec.state 8 --json")]
+        [TestCase("bus_lines", "{\"bus\":\"iec\"}", "bus.lines iec")]
+        [TestCase("bus_transfers", "{\"bus\":\"iec\",\"count\":0,\"errors\":true}", "bus.transfers iec 0 --errors")]
+        [TestCase("bus_transfer", "{\"bus\":\"iec\",\"number\":4,\"bytes\":true}", "bus.transfer iec 4 --bytes")]
+        [TestCase("bus_save", "{\"bus\":\"all\",\"file\":\"my trace.csv\",\"replace\":true}", "bus.save all \"my trace.csv\" --replace")]
+        public void EventTools_BuildTheCommandLine(string tool, string arguments, string line)
+        {
+            List<string> ran = new List<string>();
+            McpServer server = ServerRecording(ran);
+
+            CallTool(server, tool, arguments);
+
+            Assert.That(ran, Is.EqualTo(new[] { line }));
+        }
+
+        /// <summary>
+        /// bus_wait does not run inside the host's marshaller: that holds the machine's lock, and the
+        /// machine must run on for the event to come. A command given with it does run inside.
+        /// </summary>
+        [Test]
+        public void Wait_RunsOutsideTheMachinesLock()
+        {
+            bool locked = false;
+            List<string> ran = new List<string>();
+            FakeContext ctx = new FakeContext(new CapturingOutputSink());
+            FakeDispatcher dispatcher = new FakeDispatcher((line, c) =>
+            {
+                ran.Add((locked ? "locked " : "free ") + line);
+                if (c is IWaitingCommandContext caller)
+                {
+                    Assert.That(caller.RunCommand("kb.queue A"), Is.Empty);
+                }
+                return new FakeResult { Success = true };
+            });
+            McpServer server = new McpServer();
+            CliMcpBridge.Register(server, dispatcher, ctx, action =>
+            {
+                locked = true;
+                action();
+                locked = false;
+            });
+
+            CallTool(server, "bus_wait", "{\"bus\":\"iec\",\"event\":\"error\"}");
+
+            Assert.That(ran, Is.EqualTo(new[] { "free bus.wait iec error", "locked kb.queue A" }));
         }
 
         // A server whose dispatcher records each command line and answers "ran <line>".

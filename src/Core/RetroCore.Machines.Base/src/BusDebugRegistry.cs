@@ -140,7 +140,7 @@ namespace RetroCore.Machines.Base
 
         /// <summary>
         /// Gets or sets what stamps the records of a trace this registry builds (see
-        /// <see cref="IBusTraceProvider"/>), normally the CPU's cycle count; set by
+        /// <see cref="IBusTraceProvider"/>), normally machine time in cycles of the declared clock; set by
         /// <see cref="MachineBase"/>. A trace takes the clock that was set when its bus was
         /// registered.
         /// </summary>
@@ -153,6 +153,9 @@ namespace RetroCore.Machines.Base
         /// of the bus tracing design).
         /// </summary>
         public BusTraceOrder Order { get; } = new BusTraceOrder();
+
+        /// <summary>Gets the bus events that stop the machine.</summary>
+        public BusEventStops Stops { get; } = new BusEventStops();
 
         /// <summary>
         /// The short id of a bus name: lower case, without spaces or <c>#</c>, so "ISA" is
@@ -243,6 +246,11 @@ namespace RetroCore.Machines.Base
             if (trace != null)
             {
                 trace.Recorder.Order = Order;
+                BusTraceRecorder? lines = trace.LineRecorder;
+                if (lines != null)
+                {
+                    lines.Order = Order;
+                }
             }
 
             string parentId = parent != null
@@ -342,6 +350,11 @@ namespace RetroCore.Machines.Base
                 if (trace != null)
                 {
                     trace.Recorder.Order = Order;
+                    BusTraceRecorder? lines = trace.LineRecorder;
+                    if (lines != null)
+                    {
+                        lines.Order = Order;
+                    }
                 }
                 _buses[i] = new DebugBusEntry(old.Name, old.Kind, newBus, trace, old.ParentId);
                 return true;

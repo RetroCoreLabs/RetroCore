@@ -1,0 +1,7 @@
+# DocFX output - regenerated on every build
+_site/
+api/*.yml
+api/.manifest
+obj/
+# The root .gitignore ignores every "packages" folder (NuGet output); this one holds site pages.
+!packages/*

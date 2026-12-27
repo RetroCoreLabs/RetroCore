@@ -167,6 +167,9 @@ namespace RetroCore.Desktop.ViewModels
         /// </summary>
         void OpenBusActivity();
 
+        /// <summary>Opens the window with the transfers, lines and bytes of the IEC bus.</summary>
+        void OpenIecBus();
+
         /// <summary>
         /// Brings the attached machine's drawn operator panel to the front (its Display tab, or its
         /// own window when the panel is not the machine's main display).

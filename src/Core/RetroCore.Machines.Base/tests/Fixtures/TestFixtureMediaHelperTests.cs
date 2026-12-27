@@ -51,9 +51,9 @@ namespace RetroCore.Machines.Base.Tests.Fixtures
         [Test]
         public void UnpackedFiles_LiveUnderRomsSubdir()
         {
-            string romsDir = Path.Combine(_media.RomsRoot, "Roms");
+            string romsDir = Path.Combine(_media.RomsRoot, "ROMs");
             Assert.That(Directory.Exists(romsDir), Is.True,
-                "Helper should unpack zip contents under <RomsRoot>/Roms/ so MediaDirectory(Firmware, \"Roms\") resolves.");
+                "Helper should unpack zip contents under <RomsRoot>/ROMs/ so MediaDirectory(Firmware, \"Roms\") resolves.");
 
             string helloPath = Path.Combine(romsDir, "hello.bin");
             string worldPath = Path.Combine(romsDir, "world.rom");
@@ -65,7 +65,7 @@ namespace RetroCore.Machines.Base.Tests.Fixtures
         [Test]
         public void UnpackedBytes_MatchOriginal()
         {
-            string romsDir = Path.Combine(_media.RomsRoot, "Roms");
+            string romsDir = Path.Combine(_media.RomsRoot, "ROMs");
             byte[] hello = File.ReadAllBytes(Path.Combine(romsDir, "hello.bin"));
             byte[] world = File.ReadAllBytes(Path.Combine(romsDir, "world.rom"));
             Assert.That(hello, Is.EqualTo(new byte[] { 0x48, 0x65, 0x6c, 0x6c, 0x6f }),

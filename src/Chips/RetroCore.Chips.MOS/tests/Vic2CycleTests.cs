@@ -406,6 +406,239 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         /// <summary>
+        /// The dot at which BMM goes off: 6 in the plain modes, 5 when MCM or ECM is on. Read off
+        /// the pictures of the videomode, modesplit and vicii_timing programs of the C64 test
+        /// collection, made on a real 6569.
+        /// </summary>
+        /// <param name="mode1">ECM, or 0.</param>
+        /// <param name="mode2">MCM, or 0.</param>
+        /// <param name="pattern">Graphics byte: every dot changes colour with BMM.</param>
+        /// <param name="bitmapColour">The colour while BMM is on.</param>
+        /// <param name="expected">The first dot in the new mode.</param>
+        [TestCase(0x00, 0x00, 0x00, 5, 6)]
+        [TestCase(0x00, 0x10, 0xAA, 5, 5)]
+        [TestCase(0x40, 0x00, 0x00, 0, 5)]
+        public void BitmapModeOff_IsSeenAtItsDot(int mode1, int mode2, int pattern, int bitmapColour, int expected)
+        {
+            const int CellOfWrite = 13;   // cycle 30; the first of the 40 cells is drawn in cycle 17
+            _matrix = 0x25;
+            _pattern = (byte)pattern;
+            Write(VReg.BGCOL0, 6);
+            Write(VReg.SCROLX_ctrl_2, 0x08 | mode2);
+            Write(VReg.SCROLY_ctrl_1, 0x3B | mode1);
+            MoveTo(101, 30);
+            Write(VReg.SCROLY_ctrl_1, 0x1B | mode1);
+
+            Cycles(CyclesPerLine);   // the rest of the line
+            uint[] picture = _vic.GetDisplayBuffer()!;
+            int dot = 0;
+            while (dot < 320 && At(picture, dot, 101) == (VicPalette.Colors[bitmapColour] | 0xFF000000))
+            {
+                dot++;
+            }
+            Assert.That(dot, Is.EqualTo((CellOfWrite * 8) + expected));
+        }
+
+        /// <summary>
+        /// ECM that goes off holds address lines 9 and 10 low for one more access, in bitmaps and
+        /// for characters from the character ROM, not for characters in RAM. From the same pictures.
+        /// </summary>
+        /// <param name="bitmap">BMM on.</param>
+        /// <param name="rom">The characters are in the character ROM.</param>
+        /// <param name="late">One more access with the lines low is expected.</param>
+        [TestCase(true, false, true)]
+        [TestCase(false, true, true)]
+        [TestCase(false, false, false)]
+        public void EcmOff_HoldsTheAddressLinesForOneMoreAccess(bool bitmap, bool rom, bool late)
+        {
+            const int EcmLines = 0x0600;
+            int others = bitmap ? 0x3B : 0x1B;
+            _matrix = 0xFF;
+            _vic.SetBusCallbacks(address => rom, () => (byte)0xFF);
+            Write(VReg.SCROLY_ctrl_1, others | 0x40);
+            MoveTo(95, 40);   // row 5, cells 200 to 239: bits 9 and 10 of the bitmap address are set
+            Write(VReg.SCROLY_ctrl_1, others);
+
+            _fetches.Clear();
+            Cycles(2);
+            Assert.That(_fetches.Count, Is.EqualTo(2), "one graphics access in each cycle");
+            Assert.That(_fetches[0] & EcmLines, Is.EqualTo(late ? 0 : EcmLines), "first access");
+            Assert.That(_fetches[1] & EcmLines, Is.EqualTo(EcmLines), "second access");
+        }
+
+        /// <summary>
+        /// The screen codes and the first and third byte of a sprite line are read in the second half of
+        /// the cycle ("vic-ii.txt" 3.6.3), so they go to the callback for that half; the rest does not.
+        /// </summary>
+        [Test]
+        public void SecondHalfReads_GoToTheirOwnCallback()
+        {
+            List<ushort> secondHalf = new List<ushort>();
+            _vic.SetMemoryFetcher(Fetch, address =>
+            {
+                secondHalf.Add(address);
+                return 0;
+            });
+            Write(VReg.SP0X, 100);
+            Write(VReg.SP0Y, 98);
+            Write(VReg.SPENA_me, 1);
+
+            MoveTo(99, 10);         // a Bad Line, and the sprite is on
+            _fetches.Clear();
+            secondHalf.Clear();
+            Cycles(CyclesPerLine);
+
+            int matrixInFirst = 0;
+            int spriteInFirst = 0;
+            for (int i = 0; i < _fetches.Count; i++)
+            {
+                matrixInFirst += _fetches[i] >= 0x0400 && _fetches[i] < 0x07E8 ? 1 : 0;
+                spriteInFirst += _fetches[i] >= 0x0C00 && _fetches[i] < 0x0C40 ? 1 : 0;
+            }
+            int matrix = 0;
+            int sprite = 0;
+            for (int i = 0; i < secondHalf.Count; i++)
+            {
+                matrix += secondHalf[i] >= 0x0400 && secondHalf[i] < 0x07E8 ? 1 : 0;
+                sprite += secondHalf[i] >= 0x0C00 && secondHalf[i] < 0x0C40 ? 1 : 0;
+            }
+            Assert.That(matrixInFirst, Is.Zero);
+            Assert.That(matrix, Is.EqualTo(40));
+            Assert.That(spriteInFirst, Is.EqualTo(1));
+            Assert.That(sprite, Is.EqualTo(2));
+        }
+
+        /// <summary>
+        /// An idle line that is made a Bad Line reads $38FF once, then the graphics. The
+        /// vsp-tester program of the C64 test collection found that address on four 6569 chips.
+        /// </summary>
+        [Test]
+        public void Idle_LineMadeABadLine_ReadsAt38FFOnce()
+        {
+            MoveTo(49, 30);
+            Write(VReg.SCROLY_ctrl_1, 0x19);
+            _fetches.Clear();
+            Cycles(2);
+            Assert.That(_fetches[0], Is.EqualTo(0x38FF), "the cycle in which the line becomes one");
+            Assert.That(_fetches[_fetches.Count - 1] & 0xF000, Is.EqualTo(0x2000), "a character");
+        }
+
+        /// <summary>The same in an 8565: $3807, as the vsp-tester program found on most of them.</summary>
+        [Test]
+        public void LaterChip_IdleLineMadeABadLine_ReadsAt3807Once()
+        {
+            _vic.IsLaterChip = true;
+            MoveTo(49, 30);
+            Write(VReg.SCROLY_ctrl_1, 0x19);
+            _fetches.Clear();
+            Cycles(1);
+            Assert.That(_fetches[0], Is.EqualTo(0x3807));
+        }
+
+        /// <summary>
+        /// In an 8565 a mode bit that goes off is seen at dot 1 of the next cycle and one that goes on at its
+        /// dot 0, as measured on captures of a real 8565R2 in the videomode and modesplit programs.
+        /// </summary>
+        /// <param name="before">$D011 before the write.</param>
+        /// <param name="after">$D011 after it.</param>
+        /// <param name="colour">The colour before the write.</param>
+        /// <param name="expected">The first dot in the new mode, from the cycle of the write.</param>
+        [TestCase(0x3B, 0x1B, 5, 9)]
+        [TestCase(0x7B, 0x3B, 0, 9)]
+        [TestCase(0x1B, 0x3B, 6, 8)]
+        [TestCase(0x3B, 0x7B, 5, 8)]
+        public void LaterChip_ModeBit_IsSeenInTheNextCycle(int before, int after, int colour, int expected)
+        {
+            const int CellOfWrite = 13;
+            _vic.IsLaterChip = true;
+            _matrix = 0x25;
+            Write(VReg.BGCOL0, 6);
+            Write(VReg.SCROLY_ctrl_1, before);
+            MoveTo(101, 30);
+            Write(VReg.SCROLY_ctrl_1, after);
+            Cycles(CyclesPerLine);
+            uint[] picture = _vic.GetDisplayBuffer()!;
+            int dot = 0;
+            while (dot < 320 && At(picture, dot, 101) == (VicPalette.Colors[colour] | 0xFF000000))
+            {
+                dot++;
+            }
+            Assert.That(dot, Is.EqualTo((CellOfWrite * 8) + expected));
+        }
+
+        /// <summary>
+        /// Both mode bits reach the address of the graphics access one access late in an 8565, going on as well
+        /// as going off (its pictures of the modesplit and videomode programs).
+        /// </summary>
+        /// <param name="before">$D011 before the write.</param>
+        /// <param name="after">$D011 after it.</param>
+        [TestCase(0x1B, 0x3B)]
+        [TestCase(0x3B, 0x1B)]
+        [TestCase(0x1B, 0x5B)]
+        [TestCase(0x5B, 0x1B)]
+        public void LaterChip_ModeBit_ReachesTheAddressOneAccessLate(int before, int after)
+        {
+            _vic.IsLaterChip = true;
+            _matrix = 0xFF;                             // characters at $27F8, $21F8 with ECM
+            Write(VReg.SCROLY_ctrl_1, before);
+            MoveTo(95, 40);
+            _fetches.Clear();
+            Cycles(1);
+            Write(VReg.SCROLY_ctrl_1, after);
+            Cycles(2);
+            Assert.That(_fetches.Count, Is.EqualTo(3));
+            // The bitmap address goes on by 8 for each cell, the character stays the same.
+            int step = (before & 0x20) != 0 ? 8 : 0;
+            Assert.That(_fetches[1], Is.EqualTo(_fetches[0] + step), "still the old mode");
+            Assert.That(_fetches[2], Is.Not.EqualTo(_fetches[1] + step), "the new one");
+        }
+
+        /// <summary>
+        /// In an 8565 the dot of a colour write is light grey, also when the colour stays the same (the greydot
+        /// program). A 6569 shows nothing.
+        /// </summary>
+        /// <param name="later">True for the 8565.</param>
+        /// <param name="expected">The colour of that dot.</param>
+        [TestCase(true, 15)]
+        [TestCase(false, 6)]
+        public void ColourWrite_ShowsAGreyDotInTheLaterChip(bool later, int expected)
+        {
+            _vic.IsLaterChip = later;
+            Write(VReg.BGCOL0, 6);
+            MoveTo(101, 30);
+            Write(VReg.BGCOL0, 6);
+            Cycles(CyclesPerLine);
+            uint[] picture = _vic.GetDisplayBuffer()!;
+            Assert.That(At(picture, (13 * 8) - 1, 101), Is.EqualTo(VicPalette.Colors[6] | 0xFF000000), "the dot before");
+            Assert.That(At(picture, 13 * 8, 101), Is.EqualTo(VicPalette.Colors[expected] | 0xFF000000));
+            Assert.That(At(picture, (13 * 8) + 1, 101), Is.EqualTo(VicPalette.Colors[6] | 0xFF000000), "the dot after");
+        }
+
+        /// <summary>
+        /// An 8565 latches a light pen pulse one step of X earlier than a 6569, and a pen held low into the next
+        /// frame at the same $D1, as the lightpen program read from both.
+        /// </summary>
+        [Test]
+        public void LaterChip_LightPen_LatchesOneStepEarlier()
+        {
+            int first = PenX();
+            NewChip();
+            _vic.IsLaterChip = true;
+            Assert.That(PenX(), Is.EqualTo(first - 1));
+
+            Cycles(CyclesPerLine * Lines);
+            Assert.That(Read(VReg.LPENX), Is.EqualTo(0xD1), "still low as the next frame began");
+        }
+
+        private int PenX()
+        {
+            MoveTo(100, 30);
+            _vic.SetLightPen(true);
+            Cycles(1);
+            return Read(VReg.LPENX);
+        }
+
+        /// <summary>
         /// ECM with BMM shows black, but the graphics under it still count as foreground (3.7.3.7).
         /// </summary>
         [Test]

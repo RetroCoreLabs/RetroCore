@@ -11,6 +11,7 @@ using System.Globalization;
 using System.IO;
 using NUnit.Framework;
 using NUnit.Framework.Interfaces;
+using RetroCore.Abstractions.Iec;
 using RetroCore.Abstractions.Paths;
 using RetroCore.Chips.MOS.Video.VICII;
 using RetroCore.Testing;
@@ -25,8 +26,10 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
     /// <para>The programs are not in the repository. <c>src/eng/scripts/c64/get-test-programs.sh</c>
     /// puts them in <c>Machines/C64/test-programs</c> under the data folder, or in the folder the
     /// <c>C64_TEST_PROGRAMS</c> environment variable names.</para>
-    /// <para>All tests are <c>[Explicit]</c>. Choose some by name, for example
-    /// <c>--filter "FullyQualifiedName~C64TestProgramTests&amp;Name~VICII/spritesteal"</c>.</para>
+    /// <para>All tests are <c>[Explicit]</c>, so an ordinary test run starts none of them. They
+    /// are in three sets, see <see cref="C64ProgramLists"/>. Choose a set by its category, for example
+    /// <c>--filter "TestCategory=C64ProgramsFailing"</c>, or some programs by name, for example
+    /// <c>--filter "FullyQualifiedName~VICII/spritesteal"</c>.</para>
     /// <para>A program that needs hardware the machine lacks (NTSC, a memory expansion, the newer
     /// chips) is not a test here; <see cref="ListProgramsNotRun"/> prints those with the reason.</para>
     /// </remarks>
@@ -39,6 +42,11 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
         private const string ShardVariable = "C64_TEST_SHARD";           // "2/12": every 12th program, from the third
         private const string ResultsVariable = "C64_TEST_RESULTS";       // folder for one results file per process
         private const string MaxCyclesVariable = "C64_TEST_MAX_CYCLES";  // give up earlier than the list says
+        private const string PicturesVariable = "C64_TEST_PICTURES";     // folder for the picture of each picture program
+        // The lists that say how each program is treated are copied beside the test program.
+        internal static readonly string ListFolder = Path.Combine(TestContext.CurrentContext.TestDirectory, "TestPrograms");
+        private static readonly C64ProgramLists Lists = new C64ProgramLists(ListFolder);
+
         private const string HowToGet = "run src/eng/scripts/c64/get-test-programs.sh";
 
         // Where the top left text pixel is: (32, 35) in the reference pictures (the collection's
@@ -69,8 +77,15 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
                 TestRoms.Bytes(typeof(C64Machine), "basic"),
                 TestRoms.Bytes(typeof(C64Machine), "kernal"),
                 TestRoms.Bytes(typeof(C64Machine), "chargen"));
+            if (program.NeedsLaterVideoChip)
+                machine.ConfigureFromArgs(new[] { "--video-chip=8565" });
             if (program.Cartridge.Length > 0)
-                Assert.That(machine.InsertCartridgeFromFile(Path.Combine(program.FolderPath, program.Cartridge)), Is.True, "the cartridge was refused");
+                InsertCopyOfCartridge(machine, Path.Combine(program.FolderPath, program.Cartridge));
+            string realDrive = Lists.RealDriveOf(program.Name);
+            if (realDrive.Length > 0)
+                Assert.That(((IIecBusMachine)machine).AttachIecDevice(8, realDrive), Is.True, "the drive " + realDrive + " was refused");
+            if (program.LoadName.Length > 0 && program.Disk.Length == 0)
+                Assert.That(machine.MountDrive(program.FolderPath), Is.True, "the folder was refused as a disk");
             if (program.Disk.Length > 0)
                 Assert.That(machine.MountDrive(Path.Combine(program.FolderPath, program.Disk)), Is.True, "the disk was refused");
 
@@ -78,7 +93,9 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
             string? maxCycles = Environment.GetEnvironmentVariable(MaxCyclesVariable);
             long limit = program.CycleLimit;
             if (!string.IsNullOrEmpty(maxCycles)) limit = Math.Min(limit, long.Parse(maxCycles, CultureInfo.InvariantCulture));
-            string? notStarted = runner.Run(image, limit);
+            string? notStarted = program.LoadName.Length > 0
+                ? runner.LoadAndRun(program.LoadName, limit)
+                : runner.Run(image, limit, Lists.StartDelayOf(program.Name));
             Assert.That(notStarted, Is.Null);
 
             string cycles = " after " + runner.Cycles + " cycles, PC $" + machine.ProgramCounter.ToString("X4");
@@ -99,7 +116,11 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
             Assert.That(referencePath, Is.Not.Null, "the collection has no reference picture for this program");
             C64ColourPicture reference = C64ColourPicture.FromPng(referencePath!);
             C64ColourPicture picture = C64ColourPicture.FromFrameBuffer(machine.Framebuffer!, VicTiming.Pal().VisibleW, VicPalette.Colors);
-            int different = picture.CountDifferences(reference, ShiftX, ShiftY, out string first);
+            // Asked for with C64_TEST_PICTURES: our picture as colour numbers, one byte a dot.
+            string? pictureFolder = Environment.GetEnvironmentVariable(PicturesVariable);
+            if (!string.IsNullOrEmpty(pictureFolder))
+                File.WriteAllBytes(Path.Combine(pictureFolder, program.Program + "." + picture.Width + "x" + picture.Height + ".raw"), picture.Colours.ToArray());
+            int different = picture.CountDifferences(reference, ShiftX, ShiftY, Lists.WrongDotsOf(program.Name), out string first);
             if (program.ExpectsError)
                 Assert.That(different, Is.GreaterThan(0), "the picture should differ from the reference");
             else
@@ -139,6 +160,23 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
             TestContext.Out.WriteLine(count + " of " + all.Count + " programs not run");
         }
 
+        /// <summary>
+        /// The lists name only programs that are run, so a line for one that is gone is found.
+        /// </summary>
+        [Test]
+        public void Lists_NameOnlyProgramsThatAreRun()
+        {
+            HashSet<string> known = new HashSet<string>();
+            List<C64TestProgram> all = C64TestProgram.ReadList(CollectionFolder());
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (all[i].Missing.Length == 0) known.Add(all[i].Name);
+            }
+            List<string> unknown = Lists.Names();
+            unknown.RemoveAll(known.Contains);
+            Assert.That(unknown, Is.Empty);
+        }
+
         private static string CollectionFolder()
         {
             string? folder = Environment.GetEnvironmentVariable(FolderVariable);
@@ -159,11 +197,33 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
                 int shards = int.Parse(shard[1], CultureInfo.InvariantCulture);
                 for (int i = 0; i < all.Count; i++)
                 {
-                    if (all[i].Missing.Length == 0 && i % shards == own) cases.Add(new TestCaseData(all[i]).SetName(all[i].Name));
+                    if (all[i].Missing.Length == 0 && i % shards == own) cases.Add(new TestCaseData(all[i]).SetName(all[i].Name).SetCategory(Lists.CategoryOf(all[i].Name)));
                 }
             }
-            if (cases.Count == 0) cases.Add(new TestCaseData(null).SetName("test-programs-missing"));
+            // In every set, so a set asked for without the programs fails and says how to get them.
+            if (cases.Count == 0)
+            {
+                cases.Add(new TestCaseData(null).SetName("test-programs-missing").SetCategory(C64ProgramLists.Passing)
+                    .SetCategory(C64ProgramLists.Failing).SetCategory(C64ProgramLists.WrongPicture));
+            }
             return cases;
+        }
+
+        // A program can write into its cartridge, and the machine saves that beside the file. The collection
+        // must stay as it is, so the machine gets a copy.
+        private static void InsertCopyOfCartridge(C64Machine machine, string path)
+        {
+            string folder = Directory.CreateTempSubdirectory("c64_cartridge_").FullName;
+            try
+            {
+                string copy = Path.Combine(folder, Path.GetFileName(path));
+                File.Copy(path, copy);
+                Assert.That(machine.InsertCartridgeFromFile(copy), Is.True, "the cartridge was refused");
+            }
+            finally
+            {
+                Directory.Delete(folder, recursive: true);
+            }
         }
     }
 }

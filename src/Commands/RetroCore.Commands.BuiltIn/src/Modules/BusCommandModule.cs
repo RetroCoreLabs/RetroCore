@@ -36,7 +36,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// <c>#</c>, as <c>bus.list</c> shows it: <c>isa</c>, <c>ide2</c>) or by its registered name.</para>
     /// </remarks>
     [CommandModule(Name = "bus", Description = "Bus traces — list the machine's buses, switch a trace on or off, filter what is recorded, dump and clear it. Works in .ini scripts.")]
-    public sealed class BusCommandModule
+    public sealed partial class BusCommandModule
     {
         private readonly IMachineSession? _session;
 
@@ -128,18 +128,18 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// recorded.
         /// </param>
         /// <param name="mode">
-        /// When given with <c>on</c>: <c>first</c> keeps the first records once full (the default),
-        /// <c>newest</c> keeps the newest.
+        /// When given with <c>on</c>: <c>first</c> keeps the first records once full,
+        /// <c>newest</c> keeps the newest; left as it is when omitted.
         /// </param>
         /// <param name="ctx">
         /// Dispatch context.
         /// </param>
-        [Command("bus.trace", Description = "Switch a bus's trace on or off: bus.trace on isa, bus.trace off isa. --ring N sets how many records it keeps (default 65536; a new size forgets what was kept). --mode first keeps the first records once full (the default), --mode newest keeps the newest. Switching on keeps what was recorded before; use bus.clear to start again.", RequiresMachineThread = true)]
+        [Command("bus.trace", Description = "Switch a bus's trace on or off: bus.trace on isa, bus.trace off isa. --ring N sets how many records it keeps (default 65536; a new size forgets what was kept). --mode says what happens when it is full: first keeps the first records, newest drops the oldest; as it is set until changed, first at the start and newest on the IEC bus, which keeps its line changes apart from its commands and bytes, each kind up to N. Switching on keeps what was recorded before; use bus.clear to start again.", RequiresMachineThread = true)]
         public void Trace(
             [Arg(Name = "state", Description = "on or off.", Required = true)] string state,
             [Arg(Name = "bus", Description = "The bus id or name, as bus.list shows it (e.g. isa).", Required = true)] string bus,
             [Opt(Name = "ring", Description = "Records to keep (1 to 16777216). Only with on.")] string ring,
-            [Opt(Name = "mode", Description = "first (keep the first records once full, the default) or newest (keep the newest). Only with on.")] string mode,
+            [Opt(Name = "mode", Description = "When full: first (keep the first records) or newest (drop the oldest). Unchanged when omitted; at the start first, on the IEC bus newest. Only with on.")] string mode,
             ICommandContext ctx)
         {
             bool on;
@@ -170,8 +170,8 @@ namespace RetroCore.Commands.BuiltIn.Modules
                     return;
                 }
                 trace.SetTracing(false);
-                ctx.Output.WriteLine(trace.Name + " trace: off. " + recorder.Count.ToString(CultureInfo.InvariantCulture)
-                    + " records kept, " + recorder.Lost.ToString(CultureInfo.InvariantCulture) + " lost.");
+                ctx.Output.WriteLine(trace.Name + " trace: off. " + BusTraceStores.Count(trace).ToString(CultureInfo.InvariantCulture)
+                    + " records kept, " + BusTraceStores.Lost(trace).ToString(CultureInfo.InvariantCulture) + " lost.");
                 return;
             }
 
@@ -204,14 +204,10 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 }
             }
 
-            if (capacity != recorder.Capacity)
-            {
-                recorder.Resize(capacity);
-            }
-            recorder.Mode = fullMode;
+            BusTraceStores.SetUp(trace, capacity, fullMode);
             trace.SetTracing(true);
             ctx.Output.WriteLine(trace.Name + " trace: on, keeps " + recorder.Capacity.ToString(CultureInfo.InvariantCulture)
-                + " records, " + ModeName(recorder.Mode) + " when full, records "
+                + (trace.LineRecorder != null ? " line changes and as many other records, " : " records, ") + ModeName(recorder.Mode) + " when full, records "
                 + (trace.FilterText.Length > 0 ? "only " + trace.FilterText : "everything") + ".");
         }
 
@@ -318,10 +314,11 @@ namespace RetroCore.Commands.BuiltIn.Modules
             }
 
             BusTraceRecorder recorder = trace.Recorder;
-            int kept = recorder.Count;
+            int kept = BusTraceStores.Count(trace);
+            long lost = BusTraceStores.Lost(trace);
             ctx.Output.WriteLine(trace.Name + " trace: " + (trace.IsTracing ? "on" : "off") + ", "
                 + kept.ToString(CultureInfo.InvariantCulture) + " records kept, "
-                + recorder.Lost.ToString(CultureInfo.InvariantCulture) + " lost ("
+                + lost.ToString(CultureInfo.InvariantCulture) + " lost ("
                 + ModeName(recorder.Mode) + " when full), filter "
                 + (trace.FilterText.Length > 0 ? trace.FilterText : "(everything)") + ".");
             if (kept == 0)
@@ -332,17 +329,15 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
 
-            // One bus is a merge of one list; the entry's kind is not used by the merge.
-            DebugBusEntry[] one = { new DebugBusEntry(trace.Name, BusKind.Memory, trace, trace) };
-            int shown = PrintMerged(ctx, new BusTraceTimeline(one, null), options, false, out int total);
+            int shown = PrintMerged(ctx, TimelineOf(trace), options, false, out int total);
             if (total == 0)
             {
                 ctx.Output.WriteLine("(no record from #" + from.ToString(CultureInfo.InvariantCulture) + " on)");
                 return;
             }
-            if (recorder.Lost > 0 && recorder.Mode == BusTraceFullMode.KeepFirst && (!last || shown == total))
+            if (lost > 0 && recorder.Mode == BusTraceFullMode.KeepFirst && (!last || shown == total))
             {
-                ctx.Output.WriteLine("... then " + recorder.Lost.ToString(CultureInfo.InvariantCulture)
+                ctx.Output.WriteLine("... then " + lost.ToString(CultureInfo.InvariantCulture)
                     + " more events were lost because the trace was full.");
             }
         }
@@ -367,7 +362,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 {
                     return;
                 }
-                trace.Recorder.Clear();
+                BusTraceStores.Clear(trace);
                 ctx.Output.WriteLine(trace.Name + " trace cleared.");
                 return;
             }
@@ -383,7 +378,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 IBusTraceSource? each = buses[i].Trace;
                 if (each != null)
                 {
-                    each.Recorder.Clear();
+                    BusTraceStores.Clear(each);
                     cleared++;
                 }
             }
@@ -473,10 +468,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 {
                     firstId = buses[i].Id;
                 }
-                BusTraceRecorder r = each.Recorder;
                 ctx.Output.WriteLine("  " + buses[i].Id + ": " + (each.IsTracing ? "on" : "off") + ", "
-                    + r.Count.ToString(CultureInfo.InvariantCulture) + " records kept, "
-                    + r.Lost.ToString(CultureInfo.InvariantCulture) + " lost, filter "
+                    + BusTraceStores.Count(each).ToString(CultureInfo.InvariantCulture) + " records kept, "
+                    + BusTraceStores.Lost(each).ToString(CultureInfo.InvariantCulture) + " lost, filter "
                     + (each.FilterText.Length > 0 ? each.FilterText : "(everything)") + ".");
             }
 
@@ -525,30 +519,19 @@ namespace RetroCore.Commands.BuiltIn.Modules
             StringBuilder line = new StringBuilder(96);
             for (int i = 0; i < entries.Count; i++)
             {
-                BusTraceTimelineEntry e = entries[i];
+                BusTraceTimelineEntry entry = entries[i];
                 line.Clear();
-                line.Append('#').Append(e.Number.ToString(CultureInfo.InvariantCulture))
-                    .Append("  t=").Append(e.Time.ToString(CultureInfo.InvariantCulture))
-                    .Append("  ");
-                if (e.IsMarker)
-                {
-                    line.Append("mark: ").Append(e.Text);
-                    if (nameBus)
-                    {
-                        line.Append(" (on ").Append(e.MarkerBuses).Append(')');
-                    }
-                }
-                else
-                {
-                    if (nameBus)
-                    {
-                        line.Append(e.BusId).Append("  ");
-                    }
-                    line.Append(e.Text);
-                }
+                BusTraceWriter.AppendLine(line, in entry, nameBus);
                 ctx.Output.WriteLine(line.ToString());
             }
             return shown;
+        }
+
+        // One bus is a merge of its own stores; the entry's kind is not used by the merge.
+        private static BusTraceTimeline TimelineOf(IBusTraceSource trace)
+        {
+            DebugBusEntry[] one = { new DebugBusEntry(trace.Name, BusKind.Memory, trace, trace) };
+            return new BusTraceTimeline(one, null);
         }
 
         // "first" or "newest", as the commands write the mode.

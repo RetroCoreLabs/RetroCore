@@ -19,7 +19,7 @@ virt board:
 Every chip takes byte accesses, as the bus delivers them; a 32-bit store arrives as four
 bytes, lowest address first.
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Chips.RiscV.html) for the full surface area exposed by this NuGet package.
 
 ## Installation
 

@@ -38,9 +38,9 @@ namespace RetroCore.Machines.Base.Tests.Fixtures
     /// Layout inside the zip is flat -- a top-level set of files that the
     /// firmware loader scans by filename. The loader is fed the unpack
     /// directory as the <c>romsRoot</c> argument; the
-    /// <c>[MediaDirectory(MachineMediaType.Firmware, "Roms")]</c> attribute on
+    /// <c>[MediaDirectory(MachineMediaType.Firmware, "ROMs")]</c> attribute on
     /// the concrete machine then resolves to
-    /// <c>UNPACK-DIR/Roms/FILENAME</c>. The helper therefore
+    /// <c>UNPACK-DIR/ROMs/FILENAME</c>. The helper therefore
     /// unpacks the zip's contents under a <c>Roms</c> subdirectory of the
     /// temp dir so the existing
     /// <see cref="RetroCore.Abstractions.Machines.MediaDirectoryAttribute"/>
@@ -88,7 +88,7 @@ namespace RetroCore.Machines.Base.Tests.Fixtures
     public sealed class TestFixtureMediaHelper : IDisposable
     {
         private const string FixturesSubdir = "test-fixtures";
-        private const string RomsSubdir = "Roms";
+        private const string RomsSubdir = "ROMs";
 
         private readonly string _tempDir;
         private readonly string _romsRoot;
@@ -99,8 +99,8 @@ namespace RetroCore.Machines.Base.Tests.Fixtures
         /// Absolute path to the directory the host should pass to
         /// <c>MachineBase.TryLoadFirmwareByFilename</c> as <c>romsRoot</c>.
         /// Equivalent to <c>TEMP-DIR</c>; the zip contents live under
-        /// <c>TEMP-DIR/Roms/</c> so the firmware loader's
-        /// <c>[MediaDirectory(Firmware, "Roms")]</c> resolution finds them.
+        /// <c>TEMP-DIR/ROMs/</c> so the firmware loader's
+        /// <c>[MediaDirectory(Firmware, "ROMs")]</c> resolution finds them.
         /// </summary>
         public string RomsRoot => _romsRoot;
 
@@ -154,7 +154,7 @@ namespace RetroCore.Machines.Base.Tests.Fixtures
             string tempDir = Path.Combine(
                 Path.GetTempPath(),
                 "RetroCore-TestFixture-" + machineName + "-" + Guid.NewGuid().ToString("N"));
-            string romsRoot = tempDir; // [MediaDirectory(Firmware, "Roms")] resolves <romsRoot>/Roms/
+            string romsRoot = tempDir; // [MediaDirectory(Firmware, "ROMs")] resolves <romsRoot>/ROMs/
             string unpackDir = Path.Combine(romsRoot, RomsSubdir);
             Directory.CreateDirectory(unpackDir);
 

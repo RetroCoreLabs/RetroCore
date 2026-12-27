@@ -1051,7 +1051,7 @@ for what would have been VIA2 on Mac II.
 ## Cross-references
 
 - [`BIOS_POST_Walkthrough_PLAN.md`](BIOS_POST_Walkthrough_PLAN.md) — plan for this effort.
-- [`../TODO.md`](../TODO.md) — current MacIIci port status.
+- [`../TODO.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Apple/RetroCore.Machines.MacIIci/TODO.md) — current MacIIci port status.
 - `Emulated.Machines/Apple/MacII/MachineMacIIci.cs` — legacy machine class with extra notes.
 - MAME source: `E:\Dev\Emulators\mame\src\mame\apple\maciici.cpp` — MAME's IIci.
 - NetBSD source: `E:\Dev\Emulators\os\netbsd\sys\arch\mac68k\` — cold-boot driver init expectations.

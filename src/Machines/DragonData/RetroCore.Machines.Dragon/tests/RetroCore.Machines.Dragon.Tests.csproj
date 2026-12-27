@@ -6,4 +6,11 @@
     <ProjectReference Include="..\src\RetroCore.Machines.Dragon.csproj" />
     <ProjectReference Include="..\..\..\..\Hosting\RetroCore.Hosting\src\RetroCore.Hosting.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The check that the machine's own speed limiter holds it. -->
+    <Compile Include="..\..\..\..\eng\test-helpers\SpeedLimiterCheck.cs" Link="Helpers\SpeedLimiterCheck.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\PictureRateCheck.cs" Link="Helpers\PictureRateCheck.cs" />
+    <!-- An engine clock that only moves when the engine waits. -->
+    <Compile Include="..\..\..\..\eng\test-helpers\SimulatedClock.cs" Link="Helpers\SimulatedClock.cs" />
+  </ItemGroup>
 </Project>

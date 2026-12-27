@@ -191,6 +191,21 @@ namespace RetroCore.Abstractions.Tests
         // ── ControllerPortSettings ──
 
         /// <summary>
+        /// A switch port can take the pad and keys of another place than its own, and keeps its own id.
+        /// </summary>
+        [Test]
+        public void SwitchPort_TakesTheDefaultsOfTheGivenPlace()
+        {
+            ControllerPortInfo info = ControllerPortInfo.SwitchPort("second", "Second port", fireButtons: 2, padIndex: 0);
+            ControllerPort port = new ControllerPort(info, 1, null);
+            Assert.That(port.Settings.Port, Is.EqualTo("second"));
+            Assert.That(port.Settings.Pad, Is.EqualTo(1));
+            Assert.That(port.Settings.Keys, Is.EqualTo(KeyboardKeySet.Numpad));
+            Assert.That(info.Kind, Is.EqualTo(ControllerPortKind.Switches));
+            Assert.That(info.FireButtons, Is.EqualTo(2));
+        }
+
+        /// <summary>
         /// The default mapping: port i takes pad i+1; the key sets are the numeric keypad, the
         /// arrows and W A S D for the first three ports.
         /// </summary>

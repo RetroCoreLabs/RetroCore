@@ -23,24 +23,33 @@ namespace RetroCore.Machines.C64
     internal sealed class C64UltimaxMemory : IMemoryIntercept
     {
         private readonly C64Pla _pla;
+        private readonly C64Cartridge _cartridge;
         private readonly C64IoBlock.OpenBusRead _openBus;
 
         /// <summary>Creates the filter.</summary>
         /// <param name="pla">The PLA, which knows what each address selects.</param>
+        /// <param name="cartridge">The slot; the cartridge gets the writes to its own area.</param>
         /// <param name="openBus">Gives the byte left on the data bus where nothing answers.</param>
-        internal C64UltimaxMemory(C64Pla pla, C64IoBlock.OpenBusRead openBus)
+        internal C64UltimaxMemory(C64Pla pla, C64Cartridge cartridge, C64IoBlock.OpenBusRead openBus)
         {
             _pla = pla;
+            _cartridge = cartridge;
             _openBus = openBus;
         }
 
         /// <inheritdoc/>
         public bool TryReadMemory(uint address, out byte value)
         {
-            if (Selected(address) == C64BankSource.Unmapped)
+            C64BankSource source = Selected(address);
+            if (source == C64BankSource.Unmapped)
             {
                 value = _openBus();
                 return true;
+            }
+            if (_cartridge.WatchesMemory
+                && (source == C64BankSource.CartridgeRomLo || source == C64BankSource.CartridgeRomHi))
+            {
+                return _cartridge.TryReadMemory(address, selected: true, _openBus(), out value);
             }
             value = 0;
             return false;
@@ -50,9 +59,12 @@ namespace RetroCore.Machines.C64
         public bool TryWriteMemory(uint address, byte value)
         {
             C64BankSource source = Selected(address);
-            return source == C64BankSource.Unmapped
-                || source == C64BankSource.CartridgeRomLo
-                || source == C64BankSource.CartridgeRomHi;
+            if (source == C64BankSource.CartridgeRomLo || source == C64BankSource.CartridgeRomHi)
+            {
+                _cartridge.WriteMemory(address, value);
+                return true;
+            }
+            return source == C64BankSource.Unmapped;
         }
 
         // In Ultimax mode the lines of the CPU port do not matter.

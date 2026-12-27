@@ -1,0 +1,47 @@
+# C64 test programs whose reference picture is wrong for the video chip in a few dots. These dots are
+# not compared, all others are. Columns, with a tab between: program, line (or lines, as 172-178), first dot, last dot (counted
+# from 0 in the reference picture), proof.
+VICII/videomode/videomode-v.prg (picture)	100	232	239	the 6569R5 photo of the collection shows ee226666, the byte $D0 read at the ECM address; the picture has pairs that start at an odd dot, which this mode cannot draw
+VICII/videomode/videomode-v.prg (picture)	105	189	189	BMM off is one dot later than in videomode-y for the same change of mode; the photos of a 6569R1 and a 6569R5 have it at the same dot in both
+VICII/videomode/videomode-w.prg (picture)	100	237	237	BMM off is one dot later than in modesplit for the same change of mode; both photos have it at dot 5
+VICII/videomode/videomode-w.prg (picture)	105	205	283	colours 1 and 2, but the program writes 7 and 5 to $D022 and $D023; the 8565 picture of the same program has 7 and 5
+VICII/videomode/videomode-x.prg (picture)	105	134	135	the byte read there is $8D, its last pair is 01; the 6569R5 photo and the 8565 picture show that pair, this picture has 00
+VICII/videomode/videomode-z.prg (picture)	105	216	223	picture of a 6569R1; the 6569R5 photo shows the late ECM address that videomode-x also has
+VICII/colorfetchbug/main.prg (picture)	32	40	47	picture from 2021 with $3FFF in the cycle the line becomes a Bad Line; vsp-tester found $38FF on real 6569 chips in 2023
+VICII/spritefetchbug/test-136-2a.prg (picture)	43-44	362	369	picture of a C64C (8565), which passes as the (8565) program; the notes of the program say a 6569R3 shows these dots in multicolour, as here
+VICII/spritefetchbug/test-136-2a.prg (picture)	47-48	362	369	picture of a C64C (8565), which passes as the (8565) program; the notes of the program say a 6569R3 shows these dots in multicolour, as here
+VICII/spritefetchbug/test-136-2a.prg (picture)	51-52	362	369	picture of a C64C (8565), which passes as the (8565) program; the notes of the program say a 6569R3 shows these dots in multicolour, as here
+VICII/spritefetchbug/test-136-2a.prg (picture)	55-56	362	369	picture of a C64C (8565), which passes as the (8565) program; the notes of the program say a 6569R3 shows these dots in multicolour, as here
+VICII/spritefetchbug/test-136-2a.prg (picture)	59-60	362	369	picture of a C64C (8565), which passes as the (8565) program; the notes of the program say a 6569R3 shows these dots in multicolour, as here
+VICII/spritefetchbug/test-136-2a.prg (picture)	63-64	362	369	picture of a C64C (8565), which passes as the (8565) program; the notes of the program say a 6569R3 shows these dots in multicolour, as here
+VICII/spritefetchbug/test-136-2a.prg (picture)	67-68	362	369	picture of a C64C (8565), which passes as the (8565) program; the notes of the program say a 6569R3 shows these dots in multicolour, as here
+VICII/spritefetchbug/test-136-2a.prg (picture)	71-72	362	369	picture of a C64C (8565), which passes as the (8565) program; the notes of the program say a 6569R3 shows these dots in multicolour, as here
+VICII/spritefetchbug/test-136-2a.prg (picture)	75-76	362	369	picture of a C64C (8565), which passes as the (8565) program; the notes of the program say a 6569R3 shows these dots in multicolour, as here
+VICII/spritefetchbug/test-136-2a.prg (picture)	79-80	362	369	picture of a C64C (8565), which passes as the (8565) program; the notes of the program say a 6569R3 shows these dots in multicolour, as here
+VICII/videomode/videomode2.prg (picture) (8565)	110	152	152	BMM goes off at dot 1 of the next cycle, as captures of a real 8565R2 show in the other videomode programs; the capture of this line is too unclear to measure
+VICII/videomode/videomode-v.prg (picture) (8565)	105	192	192	a mode bit that goes off is seen at dot 1 of the next cycle; the capture of a real 8565R2 has this change at dot 0.8, the picture at dot 0
+VICII/videomode/videomode-w.prg (picture) (8565)	100	240	240	a mode bit that goes off is seen at dot 1 of the next cycle; the capture of a real 8565R2 has this change at dot 1.4, the picture at dot 0
+VICII/videomode/videomode-x.prg (picture) (8565)	105	128	128	a mode bit that goes off is seen at dot 1 of the next cycle; the capture of a real 8565R2 has this change at dot 1.2, the picture at dot 0
+VICII/videomode/videomode-x.prg (picture) (8565)	105	288	288	a mode bit that goes off is seen at dot 1 of the next cycle; the capture of a real 8565R2 has this change at dot 1.0, the picture at dot 0
+VICII/videomode/videomode-y.prg (picture) (8565)	100	240	240	a mode bit that goes off is seen at dot 1 of the next cycle; the capture of a real 8565R2 has this change at dot 1.0, the picture at dot 0
+VICII/videomode/videomode-y.prg (picture) (8565)	105	208	208	a mode bit that goes off is seen at dot 1 of the next cycle; the capture of a real 8565R2 has this change at dot 1.2, the picture at dot 0
+VICII/videomode/videomode-z.prg (picture) (8565)	105	208	208	a mode bit that goes off is seen at dot 1 of the next cycle; the capture of a real 8565R2 has this change at dot 1.3, the picture at dot 0
+VICII/vicii_timing/vicii_reg_timing.prg (picture) (8565)	172-178	112	112	BMM off at dot 0, but the picture of vicii_reg_timing-ff has the same change at dot 1, as the captures of a real 8565R2 in videomode
+VICII/vicii_timing/vicii_reg_timing.prg (picture) (8565)	181-186	112	112	ECM off at dot 0; the capture of a real 8565R2 in modesplit has the same change at dot 0.9 to 1.0
+VICII/vicii_timing/vicii_reg_timing-a5.prg (picture) (8565)	172-178	112	112	BMM off at dot 0, but the picture of vicii_reg_timing-ff has the same change at dot 1, as the captures of a real 8565R2 in videomode
+VICII/vicii_timing/vicii_reg_timing-a5.prg (picture) (8565)	181-186	112	112	ECM off at dot 0; the capture of a real 8565R2 in modesplit has the same change at dot 0.9 to 1.0
+VICII/vicii_timing/vicii_reg_timing-ff.prg (picture) (8565)	181-186	112	112	ECM off at dot 0; the capture of a real 8565R2 in modesplit has the same change at dot 0.9 to 1.0
+VICII/split-tests/fetchsplit/fetchsplit.prg (picture) (8565)	72-73	65	70	the notes of the program name this character as one that differs from one 8565 to the next, and in one chip while it warms up
+VICII/split-tests/fetchsplit/fetchsplit.prg (picture) (8565)	136-137	65	70	the notes of the program name this character as one that differs from one 8565 to the next, and in one chip while it warms up
+VICII/split-tests/fetchsplit/fetchsplit.prg (picture) (8565)	200-201	65	70	the notes of the program name this character as one that differs from one 8565 to the next, and in one chip while it warms up
+VICII/split-tests/fetchsplit/fetchsplit.prg (picture) (8565)	69-72	113	118	the notes of the program name this character as one that differs from one 8565 to the next, and in one chip while it warms up
+VICII/split-tests/fetchsplit/fetchsplit.prg (picture) (8565)	133-136	113	118	the notes of the program name this character as one that differs from one 8565 to the next, and in one chip while it warms up
+VICII/split-tests/fetchsplit/fetchsplit.prg (picture) (8565)	197-200	113	118	the notes of the program name this character as one that differs from one 8565 to the next, and in one chip while it warms up
+VICII/split-tests/fetchsplit/fetchsplit.prg (picture) (8565)	85-88	257	262	the notes of the program name this character as one that differs from one 8565 to the next, and in one chip while it warms up
+VICII/split-tests/fetchsplit/fetchsplit.prg (picture) (8565)	149-152	257	262	the notes of the program name this character as one that differs from one 8565 to the next, and in one chip while it warms up
+VICII/split-tests/fetchsplit/fetchsplit.prg (picture) (8565)	213-216	257	262	the notes of the program name this character as one that differs from one 8565 to the next, and in one chip while it warms up
+VICII/split-tests/fetchsplit/fetchsplit.prg (picture) (8565)	88-89	305	310	the notes of the program name this character as one that differs from one 8565 to the next, and in one chip while it warms up
+VICII/split-tests/fetchsplit/fetchsplit.prg (picture) (8565)	152-153	305	310	the notes of the program name this character as one that differs from one 8565 to the next, and in one chip while it warms up
+VICII/split-tests/fetchsplit/fetchsplit.prg (picture) (8565)	160-161	305	310	the notes of the program name this character as one that differs from one 8565 to the next, and in one chip while it warms up
+VICII/split-tests/fetchsplit/fetchsplit.prg (picture) (8565)	216-217	305	310	the notes of the program name this character as one that differs from one 8565 to the next, and in one chip while it warms up
+VICII/split-tests/fetchsplit/fetchsplit.prg (picture) (8565)	224-225	305	310	the notes of the program name this character as one that differs from one 8565 to the next, and in one chip while it warms up

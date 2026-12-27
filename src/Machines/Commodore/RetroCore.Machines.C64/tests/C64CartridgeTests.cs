@@ -10,6 +10,9 @@ using System.IO;
 
 using RetroCore.Machines.Base;
 using NUnit.Framework;
+using RetroCore.Abstractions.Machines;
+using RetroCore.Chips.MOS.Video.VICII;
+using RetroCore.Testing;
 
 namespace RetroCore.Machines.C64.Tests
 {
@@ -297,6 +300,33 @@ namespace RetroCore.Machines.C64.Tests
             }
         }
 
+        /// <summary>
+        /// The expansion port holds one thing: with a cartridge in it, <c>--expansion=reu1750</c>
+        /// is refused with a message that says why, and the cartridge stays.
+        /// </summary>
+        [Test]
+        public void ExpansionOption_WithACartridgeInThePort_IsRefused()
+        {
+            C64Machine c64 = new C64Machine(basicRom: null);
+            byte[] rom = new byte[0x2000];
+            rom[0x0000] = 0x11;
+            string path = Path.Combine(Path.GetTempPath(), "c64_" + Path.GetRandomFileName() + ".crt");
+            File.WriteAllBytes(path, BuildCrt(exromByte: 0, gameByte: 1, "8K CART", 0x8000, rom));
+            try
+            {
+                Assert.That(c64.InsertCartridgeFromFile(path), Is.True);
+                System.ArgumentException? refused = Assert.Throws<System.ArgumentException>(
+                    () => c64.ConfigureFromArgs(new[] { "--expansion=reu1750" }));
+                Assert.That(refused!.Message, Does.Contain("cartridge"));
+                Assert.That(c64.ExpansionDevice, Is.Null);
+                Assert.That(c64.Peek(0x8000), Is.EqualTo(0x11), "the cartridge is still there");
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
         // ── Bank-switched mappers ──
 
         /// <summary>A multi-bank .crt parses every bank's ROML.</summary>
@@ -422,6 +452,96 @@ namespace RetroCore.Machines.C64.Tests
                 c64.Poke(0xDD00, 0x00);     // VIC bank $C000
                 c64.Poke(0xD018, 0x80);     // screen at $E000
                 Assert.That(c64.ReadScreenText()[0], Does.StartWith("??@@@@??"), "a write to ROMH does not reach the RAM");
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        /// <summary>
+        /// Switched off and on with an Ultimax cartridge in place, all RAM gets its power-on contents,
+        /// also where the processor cannot reach it. The VIC sees that RAM.
+        /// </summary>
+        [Test]
+        public void ColdReset_WithAnUltimaxCartridge_FillsAllOfTheRam()
+        {
+            C64Machine c64 = new C64Machine(new byte[0x2000], Fill(0x2000, 0xEA), Fill(0x1000, 0x15));
+            string path = Path.Combine(Path.GetTempPath(), "c64_" + Path.GetRandomFileName() + ".crt");
+            File.WriteAllBytes(path, BuildCrt(exromByte: 1, gameByte: 0, "ULTIMAX", 0xE000, Fill(0x2000, 0x01)));
+            try
+            {
+                Assert.That(c64.InsertCartridgeFromFile(path), Is.True);
+                c64.ColdReset();
+                c64.Poke(0xD018, 0x40);     // screen at $1000
+                Assert.That(c64.ReadScreenText()[0], Does.StartWith("@@????@@"));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        /// <summary>
+        /// A cartridge put in the place of another leaves nothing of the old one behind: with a normal
+        /// cartridge nothing answers at $DE00, so a read gives the byte the VIC read last.
+        /// </summary>
+        [Test]
+        public void Insert_InPlaceOfABankedCartridge_LeavesNothingOfTheOldOne()
+        {
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
+            string banked = Path.Combine(Path.GetTempPath(), "c64_" + Path.GetRandomFileName() + ".crt");
+            string normal = Path.Combine(Path.GetTempPath(), "c64_" + Path.GetRandomFileName() + ".crt");
+            File.WriteAllBytes(banked, BuildBankedCrt(exromByte: 0, gameByte: 1, hwType: 15, "C64GS", MakeBanks(16, 0xC0)));
+            File.WriteAllBytes(normal, BuildCrt(exromByte: 0, gameByte: 1, "NORMAL", 0x8000, Fill(0x2000, 0x33)));
+            try
+            {
+                Assert.That(c64.InsertCartridgeFromFile(banked), Is.True);
+                Assert.That(c64.InsertCartridgeFromFile(normal), Is.True);
+                c64.Cpu.ExecuteOne();       // the reset; its clocks make the VIC read
+                Assert.That(c64.Peek(0xDE00), Is.EqualTo(((Vic2Base)((IGraphicsMachine)c64).Display).FirstHalfByte()));
+            }
+            finally
+            {
+                File.Delete(banked);
+                File.Delete(normal);
+            }
+        }
+
+        /// <summary>
+        /// The bus has one place for an object that sees every memory access, and two users: the
+        /// listener for writes to $FF00 of a device on the expansion port, and the Ultimax memory
+        /// map. A banking change must leave the listener in place, and an Ultimax cartridge
+        /// (which pulls the device out of the port) must get its memory map.
+        /// </summary>
+        [Test]
+        public void BankingChange_KeepsTheFF00Listener_AndAnUltimaxCartridgeGetsItsMemoryMap()
+        {
+            C64Machine c64 = new C64Machine(new byte[0x2000], Fill(0x2000, 0xEA), Fill(0x1000, 0x15));
+            FakeCommodoreExpansionDevice device = new FakeCommodoreExpansionDevice();
+            Assert.That(c64.AttachExpansionDevice(device), Is.True);
+
+            c64.Poke(0x0000, 0x2F);
+            c64.Poke(0x0001, 0x35);     // banking change: ROMs out
+            c64.Poke(0x0001, 0x37);     // and in again
+            c64.Poke(0xFF00, 0x5A);
+            Assert.That(device.FF00WriteCount, Is.EqualTo(1), "the listener is still on the bus after a banking change");
+            Assert.That(device.LastFF00Value, Is.EqualTo(0x5A));
+
+            string path = Path.Combine(Path.GetTempPath(), "c64_" + Path.GetRandomFileName() + ".crt");
+            File.WriteAllBytes(path, BuildCrt(exromByte: 1, gameByte: 0, "ULTIMAX", 0xE000, Fill(0x2000, 0x01)));
+            try
+            {
+                Assert.That(c64.InsertCartridgeFromFile(path), Is.True);
+                Assert.That(c64.ExpansionDevice, Is.Null, "the cartridge took the port");
+                c64.Cpu.ExecuteOne();       // the reset; its clocks give the VIC a byte to leave on the bus
+
+                c64.Poke(0x1000, 0x05);
+                c64.Poke(0x1000, 0x06);
+                Assert.That(c64.Peek(0x1000), Is.EqualTo(c64.Peek(0xA000)), "Ultimax: $1000 and $A000 both read the open bus");
+                Assert.That(c64.Peek(0x1000), Is.Not.EqualTo(0x06), "Ultimax: the write to $1000 is lost");
+                c64.Poke(0xFF00, 0x11);
+                Assert.That(device.FF00WriteCount, Is.EqualTo(1), "the pulled-out device hears nothing more");
             }
             finally
             {

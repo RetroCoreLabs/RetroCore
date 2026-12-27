@@ -2,7 +2,7 @@
 
 Zilog peripheral chip family. Currently ships: Z80CTC (Z8430 — 4-channel counter/timer), Z80PIO (Z8420 — 2-port parallel I/O), Z80SIO (Z8440/Z8470 — serial I/O controller covering both full SIO and DART variants). Machines consume via IIODevice attachment to SystemBus. Interrupt generation is surfaced as an event — the host wires it to the CPU's SetINT API so chip packages stay CPU-agnostic.
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Chips.Zilog.html) for the full surface area exposed by this NuGet package.
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 

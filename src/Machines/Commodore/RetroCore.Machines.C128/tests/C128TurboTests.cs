@@ -89,6 +89,30 @@ namespace RetroCore.Machines.C128.Tests
         }
 
         /// <summary>
+        /// Bus records and the CPU trace carry machine time. In FAST mode the CPU makes two cycles in
+        /// one of the bus clock, and stamping those cycles made every time in the bus windows and
+        /// commands read twice as long.
+        /// </summary>
+        /// <param name="fast">Whether FAST mode is on.</param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TraceTimes_AreMachineTime_InBothSpeeds(bool fast)
+        {
+            C128Machine c128 = NopSledMachine(fast);
+            long startNs = c128.DeviceScheduler!.CurrentTime.Nanoseconds;
+            ulong start = c128.DebugBuses.Clock!();
+            long startCycles = c128.Cpu.TotalCycles;
+
+            c128.Run(100);
+
+            double seconds = (c128.DeviceScheduler.CurrentTime.Nanoseconds - startNs) / 1e9;
+            Assert.That((c128.DebugBuses.Clock() - start) / c128.CpuClockHz, Is.EqualTo(seconds).Within(1.5 / c128.CpuClockHz));
+            Assert.That(c128.Cpu.TotalCycles - startCycles, Is.EqualTo(200), "precondition: 100 NOPs of two cycles");
+            Assert.That(c128.DebugBuses.Clock() - start, Is.EqualTo(fast ? 100UL : 200UL).Within(1UL));
+            Assert.That(c128.Cpu.TraceClock, Is.Not.Null, "the CPU trace takes the same time");
+        }
+
+        /// <summary>
         /// The device scheduler (and therefore every φ2-clocked chip) advances at the
         /// full CPU-cycle rate in slow mode but at HALF the CPU-cycle rate in FAST
         /// mode — i.e. the chips do NOT speed up when the 8502 doubles. This is the
@@ -128,16 +152,8 @@ namespace RetroCore.Machines.C128.Tests
                 "Fast mode chip-tick rate per CPU cycle must be half the slow-mode rate.");
         }
 
-        /// <summary>
-        /// Builds a NOP sled in low RAM, points the CPU at it, optionally enables FAST,
-        /// runs a fixed instruction budget with throttling disabled (TurboMode) and
-        /// returns how many device-scheduler ticks elapsed.
-        /// </summary>
-        /// <param name="fast">Whether to set the VIC-IIe $D030 FAST bit first.</param>
-        /// <param name="instructions">Number of instructions to execute.</param>
-        /// <param name="cycles">Out: the number of CPU cycles consumed during the timed run.</param>
-        /// <returns>The number of scheduler ticks that elapsed during the run.</returns>
-        private static int RunNopSledAndCountTicks(bool fast, int instructions, out long cycles)
+        // A machine about to run a sled of NOPs, with nothing that steals cycles, not held to real time.
+        private static C128Machine NopSledMachine(bool fast)
         {
             C128Machine c128 = new C128Machine();
 
@@ -176,6 +192,21 @@ namespace RetroCore.Machines.C128.Tests
                 c128.Poke(D030, 0x01);
                 Assert.That(c128.Fast, Is.True);
             }
+            return c128;
+        }
+
+        /// <summary>
+        /// Builds a NOP sled in low RAM, points the CPU at it, optionally enables FAST,
+        /// runs a fixed instruction budget with throttling disabled (TurboMode) and
+        /// returns how many device-scheduler ticks elapsed.
+        /// </summary>
+        /// <param name="fast">Whether to set the VIC-IIe $D030 FAST bit first.</param>
+        /// <param name="instructions">Number of instructions to execute.</param>
+        /// <param name="cycles">Out: the number of CPU cycles consumed during the timed run.</param>
+        /// <returns>The number of scheduler ticks that elapsed during the run.</returns>
+        private static int RunNopSledAndCountTicks(bool fast, int instructions, out long cycles)
+        {
+            C128Machine c128 = NopSledMachine(fast);
 
             long startTick = c128.DeviceScheduler!.CurrentTick;
             long startCycles = c128.Cpu.TotalCycles;

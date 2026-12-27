@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.0] - Unreleased
 
 ### Added
+- `CpuBase.HostPaces` (default false): the program that runs the machine holds its speed, so
+  `DelayClockSpeedTicks` returns at once. `TurboMode` keeps its meaning: nobody holds the speed.
 - `CpuBase.SpeedFactor` (default 1.0): the speed setting reaches the CPU throttle. At 2.0
   `DelayClockSpeedTicks` gives each cycle half the wall time, at 0.5 twice. The guest's own
   cycle counts do not change.

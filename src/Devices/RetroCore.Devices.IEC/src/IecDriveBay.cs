@@ -41,7 +41,10 @@ namespace RetroCore.Devices.IEC
         public sealed class SpecialHooks
         {
             /// <summary>
-            /// Wire a kind the bay does not natively handle (e.g. the C128 <c>lle1571</c>). Signature is
+            /// Wire a kind the bay does not natively handle (e.g. the C128 <c>lle1571</c>). Also
+            /// called for a drive on a device number above the bay's units (the CMD HD), with the
+            /// number's place counted from the first device as the unit; false then refuses the
+            /// attach. Signature is
             /// <c>(deviceNumber, device, info, unit) → handled</c>: the device has already been swapped
             /// onto the bus for the unit and the bay's per-unit metadata reset. Returns <c>true</c> when
             /// the machine recognised and finished wiring it, or <c>false</c> to leave the bay's default
@@ -50,8 +53,9 @@ namespace RetroCore.Devices.IEC
             public Func<int, IECDevice, IecDeviceKindInfo, int, bool>? OnAttachSpecial;
 
             /// <summary>
-            /// Unwind any machine-specific state for a unit when it is detached back to a default HLE
-            /// 1541 (the C128 tears down its burst wiring + boot posture here). Signature is
+            /// Unwind any machine-specific state for a unit when its device is detached and the
+            /// number becomes empty (the C128 tears down its burst wiring + boot posture here). Also
+            /// called for a number above the bay's units. Signature is
             /// <c>(deviceNumber, unit)</c>.
             /// </summary>
             public Action<int, int>? OnDetachUnit;
@@ -66,12 +70,17 @@ namespace RetroCore.Devices.IEC
             /// <summary>
             /// Load an image file/folder into a special (non-HLE) unit; return <c>true</c> when handled.
             /// The bay records the display name / size itself. Signature is <c>(unit, path) → ok</c>.
+            /// Whether the disk is to be write protected is asked of the bay
+            /// (<see cref="IsWriteProtected"/>), which holds the caller's read-only flag.
             /// </summary>
             public Func<int, string, bool>? MountSpecialUnit;
 
             /// <summary>
             /// Load image bytes into a special (non-HLE) unit; return <c>true</c> when handled. The bay
             /// records the display name / size itself. Signature is <c>(unit, bytes, name) → ok</c>.
+            /// Such a disk has no file behind it, so what the drive wrote would be lost when the
+            /// disk is taken out: the hook must mount it write protected, and the bay reports it
+            /// read-only.
             /// </summary>
             public Func<int, byte[], string, bool>? MountSpecialStream;
 
@@ -93,17 +102,26 @@ namespace RetroCore.Devices.IEC
         private readonly IECDiskDrive[] _drives;
         private readonly IECDevice[] _iecAtUnit;
         private readonly SortedDictionary<int, IECPrinter> _printersByDev = new SortedDictionary<int, IECPrinter>();
+        // Drives on device numbers above the bay's units, by device number (see AttachAboveTheUnits).
+        private readonly Dictionary<int, IECDevice> _aboveUnitsByDev = new Dictionary<int, IECDevice>();
 
         // The printers on the bus as the machine hands them out (the shared list, read again after
         // a printer is attached or detached).
         private readonly PrinterPortList _printerList;
         private readonly string?[] _driveImageNames;
         private readonly long[] _driveImageSizes;
+        // Special (real-ROM) units only: the disk in the unit is write protected, because the
+        // caller mounted it read-only or because it has no file to write to.
+        private readonly bool[] _driveWriteProtected;
+        // The device number of the unit holds no device (it was detached): nothing of the unit
+        // is on the bus and nothing can be mounted there until a device is attached again.
+        private readonly bool[] _unitEmpty;
         private readonly IecBusManager _manager;
 
         /// <summary>
         /// Construct the drive bay: create the HLE drives, add them to the bus, and seed the default
-        /// device map (four 1541s).
+        /// device map (a 1541 on every unit, or on the first <paramref name="drivesAtStart"/>
+        /// units only).
         /// </summary>
         /// <param name="bus">The IEC bus the drives + printers live on (the machine bridges its CIA/VIA to it).</param>
         /// <param name="firstDevice">The device number of unit 0 (8 on every Commodore machine).</param>
@@ -115,6 +133,14 @@ namespace RetroCore.Devices.IEC
         /// <param name="onChanged">Raised after an attach/detach so the host re-persists + refreshes.</param>
         /// <param name="onPrintersChanged">Raised when the printer set changes.</param>
         /// <param name="hooks">Optional machine-specific wiring hooks, or <c>null</c> for plain HLE.</param>
+        /// <param name="drivesAtStart">
+        /// How many units hold a drive when the bay is made, counted from the first; the other
+        /// units start empty, exactly as after a detach (nothing answers on that device number
+        /// until a device is attached). Negative, the default, means every unit.
+        /// </param>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="drivesAtStart"/> is larger than <paramref name="driveCount"/>.
+        /// </exception>
         public IecDriveBay(
             IECBus bus,
             int firstDevice,
@@ -125,8 +151,11 @@ namespace RetroCore.Devices.IEC
             Func<IReadOnlyList<IecDeviceKindInfo>> availableKinds,
             Action onChanged,
             PrinterListChangedHandler onPrintersChanged,
-            SpecialHooks? hooks = null)
+            SpecialHooks? hooks = null,
+            int drivesAtStart = -1)
         {
+            if (drivesAtStart > driveCount) throw new ArgumentOutOfRangeException(nameof(drivesAtStart), "more drives at the start than the bay has units");
+            int seeded = drivesAtStart < 0 ? driveCount : drivesAtStart;
             _bus = bus ?? throw new ArgumentNullException(nameof(bus));
             _firstDevice = firstDevice;
             _driveCount = driveCount;
@@ -143,18 +172,30 @@ namespace RetroCore.Devices.IEC
             _iecAtUnit = new IECDevice[driveCount];
             _driveImageNames = new string?[driveCount];
             _driveImageSizes = new long[driveCount];
+            _driveWriteProtected = new bool[driveCount];
+            _unitEmpty = new bool[driveCount];
 
             for (int i = 0; i < driveCount; i++)
             {
                 _drives[i] = new IECDiskDrive(firstDevice + i);
                 _driveImageSizes[i] = -1;
-                _bus.AddDevice(_drives[i]);   // reachable over the real bit-level bus
                 _iecAtUnit[i] = _drives[i];
+                if (i < seeded)
+                {
+                    _bus.AddDevice(_drives[i]);   // reachable over the real bit-level bus
+                }
+                else
+                {
+                    // An empty unit, the same state ApplyIecDetach leaves: the drive object is
+                    // not on the bus and is there only so the drive array never holds null.
+                    _unitEmpty[i] = true;
+                }
             }
 
-            // Default map = four HLE 1541s (already created above → seed without re-applying).
+            // Default map = an HLE 1541 on each unit that starts with a drive (already created
+            // above → seed without re-applying). An empty unit has no entry in the map.
             _manager = new IecBusManager(ApplyIecAttach, ApplyIecDetach, onChanged);
-            for (int i = 0; i < driveCount; i++)
+            for (int i = 0; i < seeded; i++)
             {
                 _manager.SeedDefault(firstDevice + i, IecDeviceFactory.Kind1541);
             }
@@ -192,10 +233,14 @@ namespace RetroCore.Devices.IEC
         /// </summary>
         /// <param name="unit">Drive unit index.</param>
         /// <param name="path">Folder or disk-image path.</param>
+        /// <param name="readOnly">
+        /// Mount the disk write protected: neither a special (real-ROM) unit nor a built-in drive
+        /// then writes to it.
+        /// </param>
         /// <returns><c>true</c> when mounted; <c>false</c> when the unit is invalid or the path could not be read.</returns>
-        public bool MountDrive(int unit, string path)
+        public bool MountDrive(int unit, string path, bool readOnly = false)
         {
-            if (!IsValidUnit(unit))
+            if (!IsValidUnit(unit) || _unitEmpty[unit])
             {
                 return false;
             }
@@ -203,12 +248,17 @@ namespace RetroCore.Devices.IEC
             bool ok;
             if (_hooks.IsSpecialUnit != null && _hooks.IsSpecialUnit(unit) && _hooks.MountSpecialUnit != null)
             {
-                // A machine-special unit (C128 LLE 1571): the hook loads the image into the drive;
-                // the bay still owns the display name / size so IsMounted / GetMountInfo are uniform.
+                // A machine-special unit (C128 real-ROM drive): the hook loads the image into the
+                // drive; the bay still owns the display name / size so IsMounted / GetMountInfo
+                // are uniform. The flag is set first: the hook reads it through IsWriteProtected.
+                _driveWriteProtected[unit] = readOnly;
                 ok = _hooks.MountSpecialUnit(unit, path);
             }
             else
             {
+                // A built-in drive writes its disk on SAVE: the flag is its write-protect switch.
+                _driveWriteProtected[unit] = readOnly;
+                _drives[unit].WriteProtected = readOnly;
                 try
                 {
                     _drives[unit].Mount(path);
@@ -232,6 +282,23 @@ namespace RetroCore.Devices.IEC
             return ok;
         }
 
+        /// <summary>
+        /// Records that the disk in a special (real-ROM) unit is now kept in another file: a
+        /// real-ROM 1571 that wrote side two of a disk from a <c>.d64</c> file goes on with a
+        /// new <c>.d71</c> file. The unit's shown name and size follow the new file.
+        /// </summary>
+        /// <param name="unit">Drive unit index.</param>
+        /// <param name="path">The file the disk is kept in from now on.</param>
+        public void NoteMountedFileChanged(int unit, string path)
+        {
+            if (!IsValidUnit(unit) || _driveImageNames[unit] == null)
+            {
+                return;
+            }
+            _driveImageNames[unit] = Path.GetFileName(path);
+            _driveImageSizes[unit] = SafeFileLength(path);
+        }
+
         /// <summary>Mount a pre-built disk image into a unit (HLE units only).</summary>
         /// <param name="unit">Drive unit index.</param>
         /// <param name="image">The image to serve, or <c>null</c> to unmount.</param>
@@ -243,6 +310,8 @@ namespace RetroCore.Devices.IEC
                 return;
             }
             _drives[unit].Mount(image);
+            _driveWriteProtected[unit] = false;
+            _drives[unit].WriteProtected = false;
             _driveImageNames[unit] = image == null ? null : name;
             _driveImageSizes[unit] = -1;
         }
@@ -304,10 +373,15 @@ namespace RetroCore.Devices.IEC
         /// <param name="unit">Drive unit index.</param>
         /// <param name="image">The image stream.</param>
         /// <param name="name">Display name.</param>
+        /// <param name="readOnly">
+        /// Mount the disk write protected. A special (real-ROM) unit gets a write-protected
+        /// disk whatever this says. A built-in drive goes by it: writable, a SAVE changes the
+        /// disk in memory only, as there is no file behind the bytes.
+        /// </param>
         /// <returns><c>true</c> when mounted.</returns>
-        public bool MountStream(string slotId, int unit, Stream image, string name)
+        public bool MountStream(string slotId, int unit, Stream image, string name, bool readOnly = false)
         {
-            if (slotId != _slotId || !IsValidUnit(unit))
+            if (slotId != _slotId || !IsValidUnit(unit) || _unitEmpty[unit])
             {
                 return false;
             }
@@ -317,6 +391,8 @@ namespace RetroCore.Devices.IEC
 
             if (_hooks.IsSpecialUnit != null && _hooks.IsSpecialUnit(unit) && _hooks.MountSpecialStream != null)
             {
+                // No file behind the bytes: write protected (see the hook's own comment).
+                _driveWriteProtected[unit] = true;
                 bool special = _hooks.MountSpecialStream(unit, bytes, name);
                 if (special)
                 {
@@ -327,17 +403,28 @@ namespace RetroCore.Devices.IEC
             }
 
             _drives[unit].Mount(new CbmDiskImage(bytes));
+            _driveWriteProtected[unit] = readOnly;
+            _drives[unit].WriteProtected = readOnly;
             _driveImageNames[unit] = name;
             _driveImageSizes[unit] = bytes.Length;
             return _drives[unit].HasDisk;
         }
 
-        /// <summary>Mount a file/folder into a unit (via <see cref="MountDrive(int, string)"/>).</summary>
+        /// <summary>Mount a file/folder into a unit (via <see cref="MountDrive(int, string, bool)"/>).</summary>
         /// <param name="slotId">The slot id (must match this bay's slot).</param>
         /// <param name="unit">Drive unit index.</param>
         /// <param name="path">Folder or image path.</param>
+        /// <param name="readOnly">Mount the disk write protected (see <see cref="MountDrive(int, string, bool)"/>).</param>
         /// <returns><c>true</c> when mounted.</returns>
-        public bool MountFile(string slotId, int unit, string path) => slotId == _slotId && MountDrive(unit, path);
+        public bool MountFile(string slotId, int unit, string path, bool readOnly = false) => slotId == _slotId && MountDrive(unit, path, readOnly);
+
+        /// <summary>
+        /// Whether the disk in a unit was mounted write protected: mounted read-only, or, in a
+        /// special (real-ROM) unit, mounted from bytes with no file to write to.
+        /// </summary>
+        /// <param name="unit">Drive unit index.</param>
+        /// <returns><c>true</c> when the drive must refuse to write.</returns>
+        public bool IsWriteProtected(int unit) => IsValidUnit(unit) && _driveWriteProtected[unit];
 
         /// <summary>Unmount an HLE unit.</summary>
         /// <param name="slotId">The slot id (must match this bay's slot).</param>
@@ -367,6 +454,8 @@ namespace RetroCore.Devices.IEC
                 return false;
             }
             _drives[unit].Mount((IDiskImage?)null);
+            _driveWriteProtected[unit] = false;
+            _drives[unit].WriteProtected = false;
             _driveImageNames[unit] = null;
             _driveImageSizes[unit] = -1;
             return true;
@@ -388,7 +477,17 @@ namespace RetroCore.Devices.IEC
             {
                 return null;
             }
-            return new MountedMediaInfo(_slotId, unit, _driveImageNames[unit] ?? "image", _driveImageSizes[unit], isReadOnly: true);
+            // Read-only means: the drive does not write this disk. A special (real-ROM) unit
+            // writes to the image file unless the disk is write protected. A built-in drive
+            // writes on SAVE unless it refuses to (IECDiskDrive.RefusesWrites: the write-protect
+            // switch, an image kind that cannot be written, a file marked read-only).
+            // A disk mounted from bytes into a built-in drive (no file behind it) is writable
+            // unless it was mounted read-only: a SAVE then changes the disk in memory only.
+            // Kept on purpose (Ronny, 2026-12-27): a host without files, such as the web
+            // program, needs SAVE to work that way.
+            bool special = _hooks.IsSpecialUnit != null && _hooks.IsSpecialUnit(unit);
+            return new MountedMediaInfo(_slotId, unit, _driveImageNames[unit] ?? "image", _driveImageSizes[unit],
+                isReadOnly: special ? _driveWriteProtected[unit] : _drives[unit].RefusesWrites);
         }
 
         /// <summary>The drive-array controller when the slot id matches, else <c>null</c>.</summary>
@@ -397,14 +496,20 @@ namespace RetroCore.Devices.IEC
         public object? GetController(string slotId) => slotId == _slotId ? _drives : null;
 
         /// <inheritdoc/>
-        /// <remarks>The drives are always read as served; the read-only flag does not change what they do.</remarks>
+        /// <remarks>
+        /// A special (real-ROM) unit gets a write-protected disk whatever the flag says: a stream
+        /// has no file to write to. A built-in drive goes by the flag.
+        /// </remarks>
         bool IStorageMountable.Mount(string slotId, int unit, Stream image, string name, bool readOnly)
-            => MountStream(slotId, unit, image, name);
+            => MountStream(slotId, unit, image, name, readOnly);
 
         /// <inheritdoc/>
-        /// <remarks>The drives are always read as served; the read-only flag does not change what they do.</remarks>
+        /// <remarks>
+        /// A read-only mount is a write-protected disk, in a special (real-ROM) unit and in a
+        /// built-in drive alike; otherwise the drive writes into the file.
+        /// </remarks>
         bool IStorageMountable.MountFile(string slotId, int unit, string path, bool readOnly)
-            => MountFile(slotId, unit, path);
+            => MountFile(slotId, unit, path, readOnly);
 
         /// <inheritdoc/>
         /// <remarks>
@@ -442,7 +547,21 @@ namespace RetroCore.Devices.IEC
         /// <returns><c>true</c> when attached.</returns>
         public bool AttachIecDevice(int deviceNumber, string kindId) => _manager.Attach(deviceNumber, kindId, IecDeviceOptions.None);
 
-        /// <summary>Detach the device at an IEC address, restoring the default.</summary>
+        /// <summary>
+        /// Attach a device kind at an IEC address with options: the ROM bytes of a real-ROM
+        /// drive (so a caller that holds them needs no file in the data folder), the folder of
+        /// the directory drive, the disk file of the CMD HD.
+        /// </summary>
+        /// <param name="deviceNumber">Target IEC device number.</param>
+        /// <param name="kindId">The kind id.</param>
+        /// <param name="options">The options of the kind.</param>
+        /// <returns><c>true</c> when attached.</returns>
+        public bool AttachIecDevice(int deviceNumber, string kindId, IecDeviceOptions options) => _manager.Attach(deviceNumber, kindId, options);
+
+        /// <summary>
+        /// Detach the device at an IEC address. The number is empty afterwards: nothing answers
+        /// there on the bus until a device is attached again (also a plain 1541, by its kind).
+        /// </summary>
         /// <param name="deviceNumber">The device number.</param>
         /// <returns><c>true</c> when detached.</returns>
         public bool DetachIecDevice(int deviceNumber) => _manager.Detach(deviceNumber);
@@ -496,15 +615,18 @@ namespace RetroCore.Devices.IEC
             int unit = deviceNumber - _firstDevice;
             if (!IsValidUnit(unit))
             {
-                return false;
+                return AttachAboveTheUnits(deviceNumber, device, info, unit);
             }
 
-            // Swap the live device on the bus for this unit + reset its metadata.
+            // Swap the live device on the bus for this unit + reset its metadata. (After a
+            // detach the unit's drive object is not on the bus; RemoveDevice then does nothing.)
+            _unitEmpty[unit] = false;
             _bus.RemoveDevice(_iecAtUnit[unit]);
             _bus.AddDevice(device);
             _iecAtUnit[unit] = device;
             _driveImageNames[unit] = null;
             _driveImageSizes[unit] = -1;
+            _driveWriteProtected[unit] = false;
 
             // A machine-special kind (C128 lle1571) is wired by the machine's hook; otherwise the
             // device must be a plain HLE drive, which the bay tracks in its drive array.
@@ -531,6 +653,37 @@ namespace RetroCore.Devices.IEC
             }
         }
 
+        // A drive on a device number above the bay's units (the CMD HD, up to 30). The bay has
+        // no plain drive and no mounting for such a number, so only a device the machine's
+        // hook wires can go there. The hook gets the number's place counted from the first
+        // device like a unit (device 12 = 4), which is past the bay's own units.
+        private bool AttachAboveTheUnits(int deviceNumber, IECDevice device, IecDeviceKindInfo info, int place)
+        {
+            if (place < 0 || info.Category != IecDeviceCategory.Drive || _hooks.OnAttachSpecial == null)
+            {
+                return false;
+            }
+            if (_aboveUnitsByDev.ContainsKey(deviceNumber))
+            {
+                DetachAboveTheUnits(deviceNumber);
+            }
+            _bus.AddDevice(device);
+            if (!_hooks.OnAttachSpecial(deviceNumber, device, info, place))
+            {
+                _bus.RemoveDevice(device);
+                return false;
+            }
+            _aboveUnitsByDev[deviceNumber] = device;
+            return true;
+        }
+
+        private void DetachAboveTheUnits(int deviceNumber)
+        {
+            _bus.RemoveDevice(_aboveUnitsByDev[deviceNumber]);
+            _aboveUnitsByDev.Remove(deviceNumber);
+            _hooks.OnDetachUnit?.Invoke(deviceNumber, deviceNumber - _firstDevice);
+        }
+
         private bool ApplyIecDetach(int deviceNumber, string kindId)
         {
             // Printer addresses (4..7) first.
@@ -545,19 +698,30 @@ namespace RetroCore.Devices.IEC
                 return true;
             }
 
+            if (_aboveUnitsByDev.ContainsKey(deviceNumber))
+            {
+                DetachAboveTheUnits(deviceNumber);
+                return true;
+            }
+
             int unit = deviceNumber - _firstDevice;
             if (!IsValidUnit(unit))
             {
                 return false;
             }
 
+            // The number is empty from here on: nothing of this unit stays on the bus, so the
+            // machine gets no answer there ("device not present"), as the device map says.
+            // The unit keeps a drive object that is NOT on the bus, only so that the drive
+            // array never holds null; it has no disk, and Mount refuses an empty number.
             _bus.RemoveDevice(_iecAtUnit[unit]);
             IECDiskDrive fresh = new IECDiskDrive(deviceNumber, DriveModel.Vic1541);
-            _bus.AddDevice(fresh);
             _iecAtUnit[unit] = fresh;
+            _unitEmpty[unit] = true;
             _drives[unit] = fresh;
             _driveImageNames[unit] = null;
             _driveImageSizes[unit] = -1;
+            _driveWriteProtected[unit] = false;
 
             // Let the machine unwind any special (LLE / burst) state it had wired for this unit.
             _hooks.OnDetachUnit?.Invoke(deviceNumber, unit);

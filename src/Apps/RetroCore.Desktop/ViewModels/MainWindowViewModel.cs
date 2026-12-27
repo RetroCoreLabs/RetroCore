@@ -325,6 +325,7 @@ namespace RetroCore.Desktop.ViewModels
             OpenMmuInspectorCommand.NotifyCanExecuteChanged();
             OpenEconetCommand.NotifyCanExecuteChanged();
             OpenIecDevicesCommand.NotifyCanExecuteChanged();
+            OpenIecBusCommand.NotifyCanExecuteChanged();
             OpenSerialPortsCommand.NotifyCanExecuteChanged();
             OpenSerialTraceCommand.NotifyCanExecuteChanged();
             OpenPrinterCommand.NotifyCanExecuteChanged();
@@ -469,6 +470,7 @@ namespace RetroCore.Desktop.ViewModels
         partial void OnHasIecBusChanged(bool value)
         {
             OpenIecDevicesCommand.NotifyCanExecuteChanged();
+            OpenIecBusCommand.NotifyCanExecuteChanged();
         }
 
         /// <summary>Re-evaluates the Serial Ports command when its capability flag flips.</summary>
@@ -609,6 +611,13 @@ namespace RetroCore.Desktop.ViewModels
         private void OpenIecDevices()
         {
             _shell.OpenIecDevices();
+        }
+
+        /// <summary>Opens the window with the transfers, lines and bytes of the IEC bus.</summary>
+        [RelayCommand(CanExecute = nameof(CanUseIecDevices))]
+        private void OpenIecBus()
+        {
+            _shell.OpenIecBus();
         }
 
         /// <summary>Opens the serial and network ports window.</summary>

@@ -34,6 +34,16 @@ namespace RetroCore.Devices.IEC
     /// MPS-803 model and the outputs. On the IEC bus the printer is the device itself, so the model
     /// cannot be changed (<see cref="PortPrinter.ModelFixed"/>). A <c>CLOSE</c> of the printer's
     /// channel ends the print job.</para>
+    /// <para><b>No idle end while a channel is open.</b> A computer that sent an <c>OPEN</c>
+    /// (F0h + channel) will send a <c>CLOSE</c>, so between the two a pause does not end the job
+    /// (<see cref="PortPrinter.IdleMilliseconds"/> is 0 until the CLOSE or a reset). The case
+    /// that needs it: the GEOS printer driver "MPS-803" opens channel 7 for a page and, after the
+    /// first line, runs at least 5.64 million 6502 cycles of its own before the next byte
+    /// (measured on the driver's code), longer than the 5 second idle time at 1 MHz; cut there,
+    /// the rest of the page would start a new sheet. BASIC's <c>OPEN 4,4</c> puts no OPEN on the
+    /// bus (C64 KERNAL, F3D9h: with a file name of length 0 the serial OPEN returns before its
+    /// LISTEN), so for it the idle time ends a job as before. This rule is ours, not the
+    /// printer's: the printer has no print jobs.</para>
     /// <para>The text members (<see cref="Lines"/>, <see cref="Segments"/>, <see cref="Mode"/>,
     /// <see cref="ToPdf"/>) read the model, so the printer window and the <c>machine.print.*</c>
     /// commands see what they always saw.</para>
@@ -46,6 +56,11 @@ namespace RetroCore.Devices.IEC
         private readonly PortPrinter _port;
 
         private bool _imListener;
+
+        // True from an OPEN of a printer channel to its CLOSE; while it is, the port's idle time is
+        // switched off and its setting is kept here (see the class remarks).
+        private bool _channelOpen;
+        private int _idleMillisecondsKept;
 
         // ── Events ──
 
@@ -69,6 +84,25 @@ namespace RetroCore.Devices.IEC
         {
             _model = new CommodoreMpsPrinter();
             _port = new PortPrinter("iec" + deviceNumber, "IEC printer (device " + deviceNumber + ")", PrinterConnection.CommodoreIec, _model)
+            {
+                ModelFixed = true,
+            };
+            _model.LinePrinted += OnModelLinePrinted;
+        }
+
+        /// <summary>
+        /// Builds an IEC printer whose idle time is measured on a clock of the caller's, for tests.
+        /// </summary>
+        /// <param name="deviceNumber">
+        /// IEC bus address (4-7 for printers).
+        /// </param>
+        /// <param name="clock">
+        /// The clock, in milliseconds.
+        /// </param>
+        public IECPrinter(int deviceNumber, PrinterClock clock) : base(deviceNumber)
+        {
+            _model = new CommodoreMpsPrinter();
+            _port = new PortPrinter("iec" + deviceNumber, "IEC printer (device " + deviceNumber + ")", PrinterConnection.CommodoreIec, _model, clock)
             {
                 ModelFixed = true,
             };
@@ -180,6 +214,7 @@ namespace RetroCore.Devices.IEC
         {
             base.Reset();
             _port.Flush();
+            ReleaseJobHold();
             Clear();
             _model.ResetMode();
             _imListener = false;
@@ -211,6 +246,15 @@ namespace RetroCore.Devices.IEC
                     break;
 
                 case IECCommand.Open:
+                    // The secondary address selects the character set (0 = graphics, 7 = business),
+                    // and from here to the CLOSE a pause does not end the print job.
+                    if (_imListener)
+                    {
+                        SelectChannel(command.Address);
+                        HoldJobUntilClose();
+                    }
+                    break;
+
                 case IECCommand.Secondary:
                     // The secondary address selects the character set (0 = graphics, 7 = business).
                     if (_imListener)
@@ -224,6 +268,7 @@ namespace RetroCore.Devices.IEC
                     if (_imListener)
                     {
                         _port.PortClosed();
+                        ReleaseJobHold();
                     }
                     break;
             }
@@ -245,6 +290,31 @@ namespace RetroCore.Devices.IEC
         }
 
         // ── Private methods ──
+
+        // A channel was opened: the idle time is switched off until ReleaseJobHold. A job that was
+        // already left alone for the idle time ends first, so the new printout does not join it.
+        private void HoldJobUntilClose()
+        {
+            if (_channelOpen)
+            {
+                return;
+            }
+            _port.CheckIdle();
+            _channelOpen = true;
+            _idleMillisecondsKept = _port.IdleMilliseconds;
+            _port.IdleMilliseconds = 0;
+        }
+
+        // The channel was closed, or the printer reset: the idle time counts again.
+        private void ReleaseJobHold()
+        {
+            if (!_channelOpen)
+            {
+                return;
+            }
+            _channelOpen = false;
+            _port.IdleMilliseconds = _idleMillisecondsKept;
+        }
 
         // The model finished a text line: pass it on through both events.
         private void OnModelLinePrinted(string line)

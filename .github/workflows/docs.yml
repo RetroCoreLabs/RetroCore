@@ -1,0 +1,65 @@
+name: Docs
+
+# Builds the DocFX site (API reference, package READMEs, guides) and publishes it to GitHub Pages
+# on every push to main. Repository Settings -> Pages -> Source must be "GitHub Actions".
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  packages: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build DocFX site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: src/global.json
+
+      - uses: actions/configure-pages@v6
+
+      # The package menu is generated from the tracked files; fail when it is stale.
+      - name: Check the generated menu
+        run: python3 src/docfx/gen_toc.py --check
+
+      - name: Install DocFX
+        run: dotnet tool install -g docfx
+
+      # DocFX restores and compiles every package itself to read the XML comments. The restore
+      # takes RetroIO's and RetroFrame's packages from GitHub Packages; nuget.config reads the
+      # login from these two values.
+      - name: Build site
+        working-directory: src
+        run: docfx docfx/docfx.json --warningsAsErrors
+        env:
+          RETROCORE_NUGET_USER: ${{ github.actor }}
+          RETROCORE_NUGET_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: src/docfx/_site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

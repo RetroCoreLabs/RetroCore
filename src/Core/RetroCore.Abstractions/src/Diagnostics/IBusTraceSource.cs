@@ -38,6 +38,13 @@ namespace RetroCore.Abstractions.Diagnostics
         BusTraceRecorder Recorder { get; }
 
         /// <summary>
+        /// Gets the store for line changes, on a bus that keeps them apart so that they never push out
+        /// its commands and bytes; null on a bus with one store. Both stores number their records from
+        /// one counter, so a reader puts them in order by number.
+        /// </summary>
+        BusTraceRecorder? LineRecorder => null;
+
+        /// <summary>
         /// Gets the filter as it was last set, in the words of <see cref="TrySetFilter"/>; empty
         /// when everything is recorded.
         /// </summary>

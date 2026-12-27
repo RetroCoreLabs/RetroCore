@@ -7,7 +7,7 @@
 > accepts host keyboard input (PC F11 = Sun L1 / Stop, F11 + A =
 > Stop-A). SCSI disk mounting wired end-to-end; SunOS kernel boot
 > depends on ESP/IOMMU completion of the actual `load` data path —
-> see [`TODO.md`](./TODO.md).
+> see [`TODO.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun4m/TODO.md).
 
 Sun-4m family emulator covering SPARCstation 5 / 4 / 10 / 20 / LX /
 Classic. Single `[Machine]` class covers all six variants via
@@ -51,7 +51,7 @@ constructor `configId`.
 
 These pictures are written by the unit tests, not by hand. A boot-screen test saves the
 guest's own frame (taken from the emulated display chip, never from the host screen),
-measures it, and copies it into [`screenshots/`](./screenshots) only when it passes. A black,
+measures it, and copies it into [`screenshots/`](https://github.com/RetroCoreLabs/RetroCore/tree/main/src/Machines/Sun/RetroCore.Machines.Sun4m/screenshots) only when it passes. A black,
 blank or one-colour screen fails and leaves the old picture in place. Run the test again and
 the picture is updated.
 
@@ -158,7 +158,7 @@ The diagnostic test that captures the byte stream is
 
 The documents below are the authority for how this package behaves. Where a
 document leaves something open, the code fails loudly and the gap is listed in
-[`TODO.md`](./TODO.md) or `Nuget/BUGS.md`; it is never filled with a guess.
+[`TODO.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun4m/TODO.md) or `Nuget/BUGS.md`; it is never filled with a guess.
 Earlier SS-5 work on OpenBIOS was also compared with another emulator's
 source. Such a comparison catches regressions; it does not show that the
 behaviour is right.
@@ -229,11 +229,11 @@ behaviour is right.
   and <https://github.com/andarazoroflove/sparc>.
 - **`openbios-sparc32`**: the OpenBIOS firmware that `Sun4mMachine` boots to
   its `0 >` prompt today. OpenBIOS cannot boot SunOS 4.1.4.
-- Firmware files are loaded from `Documents/RetroCore/Machines/Sun4m/Roms`
+- Firmware files are loaded from `Documents/RetroCore/Machines/Sun4m/ROMs`
   under the user's profile and are not part of this package.
 
 **Every file, with checksums** (the user's files, measured 2026-11-16; the user supplies all of
-them, and the code checks no checksum). PROMs are read from `Sun4m/Roms`, frame buffer FCode from
+them, and the code checks no checksum). PROMs are read from `Sun4m/ROMs`, frame buffer FCode from
 `Sun4m/Fcode`, both under the RetroCore machines folder.
 
 | File | Used by | Size | MD5 | SHA-1 | Where it came from | Licence |
@@ -248,7 +248,7 @@ them, and the code checks no checksum). PROMs are read from `Sun4m/Roms`, frame 
 | `QEMU,cgthree.bin` (or `cgthree-fcode.bin`) in `Fcode` | the cgthree frame buffer's FCode under OpenBIOS | 850 | `99133378a8a9e141e133773f6d2480b0` | `619b86fb02faf8f682474be3f0653b58015008ba` | **source not recorded** (checked the READMEs, `TODO.md`, `BUGS.md`, the shared docs and the code comments); a file of this name is in the same QEMU `pc-bios` folder, not compared | not known |
 | `QEMU,tcx.bin` in `Fcode` | nothing loads it today | 1,402 | `cc4d512c65fb42a0ac5d0fa38747d310` | `5f1792a73ee47d78b2160191ecb2c92f353f93ad` | source not recorded; the same name is in QEMU `pc-bios`, not compared | not known |
 
-The `Roms` folder also holds `cpu10.bin`, `cpu24.bin`, `lx564.bin`, `ross225r.bin`, `ss5-170.bin`,
+The `ROMs` folder also holds `cpu10.bin`, `cpu24.bin`, `lx564.bin`, `ross225r.bin`, `ss5-170.bin`,
 `ss600mp.bin` and `voyager.bin`, all listed in NeXTSPARC `ROMs/SPARC/` at the same sizes; no
 model reads them. The ID PROM is not a file: `Sun4mNvramLayout.Seed` writes it into the NVRAM.
 
@@ -276,7 +276,7 @@ tests/
     …
 media/
     Disks/                    SunOS / Solaris hard-disk images (gitignored)
-    Roms/                     PROM images (gitignored)
+    ROMs/                     PROM images (gitignored)
     Fcode/                    SBus FCode device ROMs
 TODO.md       phased plan + status block
 README.md     this file
@@ -285,7 +285,7 @@ CHANGELOG.md
 
 ## Status
 
-See the pinned status block in [`TODO.md`](TODO.md).
+See the pinned status block in [`TODO.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun4m/TODO.md).
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 
@@ -345,4 +345,4 @@ Design + migration plan: `src/docs/docfx-publish-plan.md`
 
 ## Test reports
 
-Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\Sun4m\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\Sun4m\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../docs/OS-Test-Reports.md).
+Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\Sun4m\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\Sun4m\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../../../docs/OS-Test-Reports.md).

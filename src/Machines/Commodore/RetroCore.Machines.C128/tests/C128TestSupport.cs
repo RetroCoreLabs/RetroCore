@@ -7,6 +7,8 @@
 
 using RetroCore.Testing;
 
+using RetroCore.Devices.IEC.Lle;
+
 namespace RetroCore.Machines.C128.Tests
 {
     /// <summary>
@@ -38,6 +40,71 @@ namespace RetroCore.Machines.C128.Tests
             TestRoms.Bytes(typeof(C128Machine), "z80bios");
 
             return new C128Machine();
+        }
+
+        /// <summary>
+        /// SHA-1 of the US C128 KERNAL, Commodore part 318020-05 (measured on the installed
+        /// file with sha1sum, 2026-12-26).
+        /// </summary>
+        public const string UsKernalSha1 = "ceb6e1a1bf7e08eb9cbc651afa29e26adccf38ab";
+
+        /// <summary>
+        /// SHA-1 of the Norwegian C128 KERNAL, Commodore part 325177-02 (measured on the
+        /// installed file with sha1sum, 2026-12-26). A national KERNAL reads the CAPS LOCK
+        /// (ASCII/DIN) key and has a second set of key tables; the US one has not.
+        /// </summary>
+        public const string NorwegianKernalSha1 = "ff57f6e26cb8d9ab5f270a1772c7bdb6cbbfc716";
+
+        /// <summary>
+        /// Builds a C128 as <see cref="BuildBootMachine()"/> does, with one known KERNAL
+        /// version: the file in the C128 ROM folder that has the given SHA-1, whatever its
+        /// name. For a test whose result depends on which KERNAL runs. The other ROMs come
+        /// through the ROM lookup. Fails the test with the standard text when no installed
+        /// file has that checksum.
+        /// </summary>
+        /// <param name="kernalSha1">
+        /// SHA-1 of the wanted KERNAL, or null for the KERNAL the ROM lookup finds.
+        /// </param>
+        /// <returns>The machine, never <c>null</c>.</returns>
+        public static C128Machine BuildBootMachine(string? kernalSha1)
+        {
+            if (kernalSha1 == null)
+            {
+                return BuildBootMachine();
+            }
+            byte[] kernal = TestRoms.MachineRomBySha1(typeof(C128Machine), "C128 KERNAL with SHA-1 " + kernalSha1, kernalSha1);
+            return new C128Machine(
+                TestRoms.Bytes(typeof(C128Machine), "basic-lo"),
+                TestRoms.Bytes(typeof(C128Machine), "basic-hi"),
+                kernal,
+                TestRoms.Bytes(typeof(C128Machine), "chargen"),
+                TestRoms.Bytes(typeof(C128Machine), "c64rom"),
+                TestRoms.Bytes(typeof(C128Machine), "z80bios"));
+        }
+
+        /// <summary>
+        /// Fails the test with the standard "ROM not installed" text when the ROM of a
+        /// real-ROM disk drive is not in the drive's ROM folder of the data folder in use
+        /// (<c>Drives/&lt;model&gt;/ROMs</c>). The attach of such a drive by kind refuses a
+        /// missing ROM by itself; this gives the test's own text first, with the folder and
+        /// the file names, through the one lookup for drive ROMs
+        /// (<see cref="TestRoms.DriveRomBytes"/>).
+        /// </summary>
+        /// <param name="model">"1571", "1541" or "1581".</param>
+        public static void RequireDriveRom(string model)
+        {
+            switch (model)
+            {
+                case "1541":
+                    TestRoms.DriveRomBytes(Lle1541Drive.DriveDisplayName, Lle1541Drive.DriveFolderName, Lle1541Drive.RomFileNames, Lle1541Drive.RomImageSize);
+                    break;
+                case "1581":
+                    TestRoms.DriveRomBytes(Lle1581Drive.DriveDisplayName, Lle1581Drive.DriveFolderName, Lle1581Drive.RomFileNames, Lle1581Drive.RomImageSize);
+                    break;
+                default:
+                    TestRoms.DriveRomBytes(Lle1571Drive.DriveDisplayName, Lle1571Drive.DriveFolderName, Lle1571Drive.RomFileNames, Lle1571Drive.RomImageSize);
+                    break;
+            }
         }
 
         /// <summary>Scans the screen matrix at <paramref name="screenBase"/> for a screen-code sequence.</summary>

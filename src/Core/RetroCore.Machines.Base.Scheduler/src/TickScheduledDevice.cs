@@ -11,6 +11,12 @@ using RetroCore.Abstractions.Scheduling;
 namespace RetroCore.Machines.Base.Scheduler
 {
     /// <summary>
+    /// A device's clock.
+    /// </summary>
+    /// <param name="tick">The tick it is called for.</param>
+    internal delegate void DeviceClock(in SchedulerTick tick);
+
+    /// <summary>
     /// Internal class to track scheduled devices with tick-based timing.
     /// </summary>
     /// <remarks>
@@ -28,7 +34,7 @@ namespace RetroCore.Machines.Base.Scheduler
     /// have passed, hands them over, and puts the device back on its next one. The grid
     /// arithmetic here uses 128-bit values; it runs once per sleep and per wake, not per tick.
     /// </remarks>
-    internal class TickScheduledDevice
+    internal sealed class TickScheduledDevice   // sealed: storing one in an array then needs no type check
     {
         /// <summary>Where the entry is kept: in none of the scheduler's queues (it left the scheduler).</summary>
         internal const byte InNoQueue = 0;
@@ -36,11 +42,14 @@ namespace RetroCore.Machines.Base.Scheduler
         /// <summary>Where the entry is kept: in the scheduler's heap of devices sorted by next tick.</summary>
         internal const byte InHeap = 1;
 
-        /// <summary>Where the entry is kept: in the scheduler's list of devices due on the very next tick.</summary>
+        /// <summary>Where the entry is kept: in the scheduler's list of devices that fire together on the soonest tick.</summary>
         internal const byte InNextTick = 2;
 
         /// <summary>Where the entry is kept: in the list of the pass that runs now.</summary>
         internal const byte InPass = 3;
+
+        /// <summary>Where the entry is kept: in a group of devices on one clock (<see cref="Group"/>).</summary>
+        internal const byte InGroup = 4;
 
         private const int FractionBits = 32;
         private const ulong FractionOne = 1UL << FractionBits;
@@ -90,6 +99,7 @@ namespace RetroCore.Machines.Base.Scheduler
         {
             _owner = owner;
             Device = device;
+            ClockCall = device.Clock;
             Wakeable = device as IWakeableDevice;
             RunBehind = device as IRunBehindDevice;
             SourceFrequency = sourceFrequency;
@@ -102,6 +112,27 @@ namespace RetroCore.Machines.Base.Scheduler
         /// The device to be scheduled
         /// </summary>
         public ISchedulableDevice Device { get; }
+
+        /// <summary>
+        /// The device's clock, called by the scheduler. A delegate, as a call through the interface
+        /// has to look up the class each time when devices of many classes are called from one place.
+        /// </summary>
+        public DeviceClock ClockCall { get; }
+
+        /// <summary>
+        /// The group the entry fires with, or null when it is scheduled by itself.
+        /// </summary>
+        public ClockGroup? Group { get; set; }
+
+        /// <summary>
+        /// The whole-tick part of the exact due time.
+        /// </summary>
+        public long DueWhole => _dueWhole;
+
+        /// <summary>
+        /// The fractional part of the exact due time, in units of 2^-32 tick.
+        /// </summary>
+        public uint DueFraction => _dueFraction;
 
         /// <summary>
         /// The device as a sleeping device, or null when it is clocked on every interval.
@@ -207,6 +238,27 @@ namespace RetroCore.Machines.Base.Scheduler
             _sleeping = false;
             _untilWoken = false;
             _owed = 0;
+            UpdateNextTick();
+        }
+
+        /// <summary>
+        /// Whether this entry and another fire on the same ticks from now on.
+        /// </summary>
+        /// <param name="other">The other entry.</param>
+        /// <returns>True when interval and due time are the same, to the fraction.</returns>
+        public bool SameClock(TickScheduledDevice other)
+            => IntervalWhole == other.IntervalWhole && IntervalFraction == other.IntervalFraction
+                && _dueWhole == other._dueWhole && _dueFraction == other._dueFraction;
+
+        /// <summary>
+        /// Sets the exact due time (the end of a group).
+        /// </summary>
+        /// <param name="whole">The whole ticks.</param>
+        /// <param name="fraction">The fraction, in units of 2^-32 tick.</param>
+        public void SetDue(long whole, uint fraction)
+        {
+            _dueWhole = whole;
+            _dueFraction = fraction;
             UpdateNextTick();
         }
 
@@ -354,9 +406,7 @@ namespace RetroCore.Machines.Base.Scheduler
 
         private void SetDue(UInt128 exact)
         {
-            _dueWhole = (long)(ulong)(exact >> FractionBits);
-            _dueFraction = (uint)(ulong)(exact & (FractionOne - 1));
-            UpdateNextTick();
+            SetDue((long)(ulong)(exact >> FractionBits), (uint)(ulong)(exact & (FractionOne - 1)));
         }
 
         // The first whole tick at or after the exact due time, or long.MaxValue while the device

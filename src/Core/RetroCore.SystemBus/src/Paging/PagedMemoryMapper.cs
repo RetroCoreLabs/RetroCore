@@ -713,6 +713,23 @@ namespace RetroCore.SystemBus.Paging
         }
 
         /// <summary>
+        /// Write a byte straight into the base RAM at a physical address: the write partner of
+        /// <see cref="ReadVideoByte"/>. For a device that owns the bus while it writes (a DMA
+        /// device such as a RAM expansion unit on the expansion port) and for a machine's own
+        /// I/O block reaching the RAM under it. Like the read it goes past the I/O devices, the
+        /// ROM banks and the page relocation; the caller has already chosen the RAM block.
+        /// </summary>
+        /// <param name="address">Physical base-RAM address.</param>
+        /// <param name="value">The byte to store. Dropped when no base RAM covers the address.</param>
+        public void WriteDmaByte(uint address, byte value)
+        {
+            if (_baseRAM != null && _baseRAM.IsMappedAddress(address))
+            {
+                _baseRAM.WriteByte(address, value);
+            }
+        }
+
+        /// <summary>
         /// Resolve a CPU address to its physical base-RAM index. First honours any
         /// page-relocation region (C128 zero-page / stack), which carries its own RAM
         /// bank via the block pointers; then, for every other address, applies the

@@ -99,15 +99,21 @@ level 2 for the one-operand functions: 503 files, 99,999,488 vectors. Of those, 
 32,993,776 vectors are for binary16. There are no TestFloat vectors for the 80-bit format
 yet: they need a second SoftFloat build with the 8086 specialization in the vector script.
 
-The vectors are about 1.2 GB gzipped and are not in the repository. Build them once into the
-RiscV media root (`%USERPROFILE%\OneDrive\Documents\RetroCore\Machines\RiscV\softfloat`):
+The vectors are about 1.2 GB gzipped and are not in the repository. The tests that read them are
+marked explicit: they run only when asked for by name.
 
-```powershell
-powershell -File src/eng/scripts/riscv/build-guests.ps1 -Only testfloat
+```
+dotnet test src/Core/RetroCore.Common.SoftFloat/tests -c Release --filter "FullyQualifiedName~TestFloatVectorTests" --logger "console;verbosity=normal"
 ```
 
-A missing vector file fails its test with that command in the message. A handful of cases
-worked by hand from IEEE 754-2008 (0.1 + 0.2, sqrt(-1), 1/0, the sign of an exact zero, a
+When a vector file is missing, that run makes them all first, with
+`src/eng/scripts/riscv/build-guests.sh` (on Windows `build-guests.ps1`, which runs it in WSL): it
+downloads the two Berkeley repositories at the pinned commits, builds the generator and writes the
+files into `Machines/RiscV/softfloat` in the RetroCore data folder. It needs git, make and gcc. This
+takes long, but only once; the logger option shows how it goes. If it fails, every test fails with the
+command and the end of its output.
+
+A handful of cases worked by hand from IEEE 754-2008 (0.1 + 0.2, sqrt(-1), 1/0, the sign of an exact zero, a
 signaling NaN operand, and for binary16 the largest finite value, overflow and the smallest
 subnormal) run without the vectors, and so do 24 cases for the 80-bit format worked out by hand
 (1/3 at the three precisions, sqrt(2), 0.1 through binary64, overflow, underflow with tininess

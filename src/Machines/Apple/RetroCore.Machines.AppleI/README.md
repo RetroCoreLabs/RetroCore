@@ -1,6 +1,6 @@
 # RetroCore.Machines.AppleI
 
-Apple I (1976) machine package. See [src/docs/README.md](src/docs/README.md).
+Apple I (1976) machine package. See `src/docs/README.md`.
 
 ## Build + test
 
