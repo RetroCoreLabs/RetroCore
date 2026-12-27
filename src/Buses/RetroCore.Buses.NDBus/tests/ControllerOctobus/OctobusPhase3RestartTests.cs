@@ -84,7 +84,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
             station.AttachSharedMemory(ram, MPM_BASE, MPM_SIZE);
             station.ConfigureMailbox(HEADER, cpuNumber: CPU_NUMBER);
             InitMailboxStructures();
-            cpu = new CpuND500(new Registers(), new SystemBusAdapter(new GenericMachineMemory(64 * 1024)));
+            cpu = new CpuND500(new Registers(), new RetroCore.SystemBus.MachineBuilder().Memory().Ram(0, 64 * 1024 - 1, "RAM").Build());
             bridge = station.AttachRealCpu(cpu, startRunThread: false);
 
             // The started process must be able to touch its own memory (MON argument blocks and
@@ -204,7 +204,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 
             station.ServiceMailbox();
             cpu.RunUntilStop(1000);
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT), "canary parked at MON stop");
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT), "canary parked at MON stop");
             Assert.That(MsgStatus(MSG), Is.EqualTo((ushort)N5MessageStatus.Answer), "canary MON answered");
         }
 
@@ -241,7 +241,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 
             Assert.That(cpu.regs.I1, Is.EqualTo(0x12345678u), "FUNCV -> I1 (microcode X1)");
             Assert.That(cpu.regs.ST.K, Is.True, "KFLIP -> K flag");
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo((StopMode)0), "CPU un-parked by the restart");
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo((StopMode)0), "CPU un-parked by the restart");
             Assert.That(cpu.ReadVirtualMemory32(WB_TARGET), Is.EqualTo(0xCAFEBABEu), "write-back pair applied to process memory");
             Assert.That(station.Servicer.ActiveProcessMessageAddress, Is.EqualTo(MSG2), "24B message is the new answer-in-place target");
             Assert.That(MsgField(MSG2, N5MessageOffsets.MICFU), Is.EqualTo(0x13), "MICFU rewritten to 23B (MSG_CON10 bookkeeping)");
@@ -261,7 +261,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
                 wbAddr: WB_TARGET, wbVal: 0);
             ActivateInto(MSG2);
             station.ServiceMailbox();
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo((StopMode)0), "un-parked");
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo((StopMode)0), "un-parked");
 
             DrainReceiveFifo();
 
@@ -269,7 +269,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
             // which is where the SECOND CALLG was placed -> a second MON stop.
             cpu.RunUntilStop(1000);
 
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT), "parked again at the second MON stop");
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT), "parked again at the second MON stop");
             Assert.That(MsgStatus(MSG2), Is.EqualTo((ushort)N5MessageStatus.Answer), "the 24B message (active target) is answered by the next stop");
 
             Assert.That(PumpUntilRx(), Is.True, "post-restart GIVEINT frame reached the FIFO");
@@ -307,7 +307,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
             Assert.That(cpu.ReadVirtualMemory32(WB_TARGET), Is.EqualTo(0x33334444u), "write-back pair applied");
             Assert.That(cpu.ReadVirtualMemory32(COPY_DEST + 0), Is.EqualTo(0xDEADBEEFu), "ABUFA block copied (word 0)");
             Assert.That(cpu.ReadVirtualMemory32(COPY_DEST + 4), Is.EqualTo(0x0BADF00Du), "ABUFA block copied (word 1)");
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo((StopMode)0), "CPU un-parked");
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo((StopMode)0), "CPU un-parked");
         }
 
         [Test]
@@ -331,7 +331,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
             Assert.That(cpu.regs.I1, Is.EqualTo(0x7Cu), "oversize -> forced FUNCV = 0o174 into I1");
             Assert.That(cpu.regs.ST.K, Is.True, "oversize -> forced K = 1 (error result)");
             Assert.That(cpu.ReadVirtualMemory32(COPY_DEST), Is.EqualTo(destBefore), "no block copy on the oversize guard");
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo((StopMode)0), "process still resumes (guard is not a reject)");
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo((StopMode)0), "process still resumes (guard is not a reject)");
         }
     }
 }

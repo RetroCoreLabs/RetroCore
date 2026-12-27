@@ -31,15 +31,11 @@
     <!-- These make the old memory class and the old bus wrapper in their set-up and read the
          stop state from the registers (docs/ND-MOVE-QUESTIONS.md, question 19). Three of them
          also use the ND-500 assembler, which is copied and not fitted yet. -->
-    <Compile Remove="ControllerOctobus\OctobusMailboxO1Tests.cs" />
-    <Compile Remove="ControllerOctobus\OctobusPhase3ExecBringupTests.cs" />
-    <Compile Remove="ControllerOctobus\OctobusPhase3MonBringupTests.cs" />
-    <Compile Remove="ControllerOctobus\OctobusPhase3RestartTests.cs" />
-    <Compile Remove="ControllerOctobus\OctobusPhase3ThreadedTests.cs" />
-    <Compile Remove="ControllerOctobus\OctobusPhase3TrapTests.cs" />
-    <Compile Remove="ControllerOctobus\OctobusPreemptKickTests.cs" />
     <!-- Tests the old debugger's own address parser (old namespace Emulated.DAP), which was
          not copied: the shared debugger here has its own. -->
+    <Compile Remove="ControllerOctobus\OctobusPhase3ThreadedTests.cs" />
+    <Compile Remove="ControllerOctobus\OctobusPhase3RestartTests.cs" />
+    <Compile Remove="ControllerOctobus\OctobusPhase3ExecBringupTests.cs" />
     <Compile Remove="Dap\TestDapMemoryReference.cs" />
   </ItemGroup>
 </Project>

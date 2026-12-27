@@ -78,7 +78,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
             station.AttachSharedMemory(ram, MPM_BASE, MPM_SIZE);
             station.ConfigureMailbox(HEADER, cpuNumber: CPU_NUMBER);
             InitMailboxStructures();
-            cpu = new CpuND500(new Registers(), new SystemBusAdapter(new GenericMachineMemory(64 * 1024)));
+            cpu = new CpuND500(new Registers(), new RetroCore.SystemBus.MachineBuilder().Memory().Ram(0, 64 * 1024 - 1, "RAM").Build());
             station.EnableKicks();
             bridge = station.AttachRealCpu(cpu, startRunThread: true);
             Nd500ProcessMemoryMapping.GrantLowDataSegment(cpu, ram, MPM_BASE);
@@ -153,7 +153,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
             QueueAndKick();
             Assert.That(WaitFor(() => ReadWord(X5PRO) == PROCESS), Is.True,
                 "X5PRO names process 1 once the CPU executes it");
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.NONE), "the process is executing");
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.NONE), "the process is executing");
             Assert.That(Status(MSG), Is.EqualTo((ushort)N5MessageStatus.Waiting),
                 "its message is WAITING, unanswered");
             Assert.That(bridge.Preempts, Is.EqualTo(0), "nothing has been preempted yet");
@@ -173,7 +173,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
                 $"the kick saved P into the context block, inside the spin (0x{savedP:X8})");
             Assert.That(ram.Read(MPM_BASE + DATA_OFFSET), Is.EqualTo(0xFF),
                 "the semaphore is still held: the process did not start over and fall through");
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.NONE), "the process is executing");
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.NONE), "the process is executing");
             Assert.That(bridge.Preempts, Is.EqualTo(1), "one kick, one preempt");
         }
 
@@ -209,7 +209,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
             Thread.Sleep(300);
             Assert.That(bridge.Preempts, Is.EqualTo(0), "a CPU's kick to itself does not preempt it");
             Assert.That(ReadWord(X5PRO), Is.EqualTo(PROCESS), "X5PRO still names process 1");
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.NONE));
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.NONE));
         }
 
         /// <summary>
@@ -250,7 +250,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
                 "the message for process 2 is still in the queue, untouched: not taken, not answered");
             Assert.That(bridge.DeferredMessages, Is.EqualTo(0), "it was never looked at, so it was not deferred either");
             Assert.That(ReadWord(X5PRO), Is.EqualTo(PROCESS), "X5PRO still names process 1");
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.NONE), "and process 1 still executes");
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.NONE), "and process 1 still executes");
         }
     }
 }

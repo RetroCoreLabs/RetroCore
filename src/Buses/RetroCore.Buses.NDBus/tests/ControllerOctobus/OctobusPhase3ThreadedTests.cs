@@ -78,7 +78,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
             station.AttachSharedMemory(ram, MPM_BASE, MPM_SIZE);
             station.ConfigureMailbox(HEADER, cpuNumber: CPU_NUMBER);
             InitMailboxStructures();
-            cpu = new CpuND500(new Registers(), new SystemBusAdapter(new GenericMachineMemory(64 * 1024)));
+            cpu = new CpuND500(new Registers(), new RetroCore.SystemBus.MachineBuilder().Memory().Ram(0, 64 * 1024 - 1, "RAM").Build());
             station.EnableKicks();
             // Real run thread — starts PARKED (WAIT = IDLE), woken by the kick.
             bridge = station.AttachRealCpu(cpu, startRunThread: true);
@@ -224,7 +224,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
             Assert.That(last & 0x8000, Is.EqualTo(0x8000), "C bit set on the GIVEINT frame");
             Assert.That(last & 0x00FF, Is.EqualTo(0x0001), "100401B payload — the answer doorbell");
 
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT),
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT),
                 "CPU parked again at the MON stop");
         }
     }

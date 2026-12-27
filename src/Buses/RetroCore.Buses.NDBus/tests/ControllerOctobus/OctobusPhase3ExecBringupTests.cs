@@ -96,7 +96,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
             station.ConfigureMailbox(HEADER, cpuNumber: CPU_NUMBER);
             InitMailboxStructures();
 
-            cpu = new CpuND500(new Registers(), new SystemBusAdapter(new GenericMachineMemory(64 * 1024)));
+            cpu = new CpuND500(new Registers(), new RetroCore.SystemBus.MachineBuilder().Memory().Ram(0, 64 * 1024 - 1, "RAM").Build());
             bridge = station.AttachRealCpu(cpu, startRunThread: false);
 
             // The started process must be able to touch its own memory. Without a data
@@ -268,7 +268,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
             // Take the start: the CPU is armed at P = CODE_OFFSET.
             station.ServiceMailbox();
             Assert.That(cpu.regs.PC, Is.EqualTo(CODE_OFFSET), "CPU armed at the macro entry point");
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.NONE), "process running");
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.NONE), "process running");
 
             DrainReceiveFifo(); // clear any activation-time frames
 
@@ -279,7 +279,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
             int steps = cpu.RunUntilStop(maxSteps: 1000);
 
             Assert.That(steps, Is.GreaterThan(0), "at least the CALLG executed");
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT),
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT),
                 "the MON call parked the CPU awaiting 3MONCO — the seg-31 sink fired via the 3a synthetic capability");
 
             // The MOCALL stop record landed in the activation message.

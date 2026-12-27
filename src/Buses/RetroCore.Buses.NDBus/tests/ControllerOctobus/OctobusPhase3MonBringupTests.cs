@@ -114,7 +114,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
             // The real ND-500 CPU behind the station, deterministic (no run thread):
             // AttachRealCpu wires the bridge (ProcessHost + MonitorCallSink + TrapSink)
             // and hands the shared MPM to the CPU's Port B (same backing array).
-            cpu = new CpuND500(new Registers(), new SystemBusAdapter(new GenericMachineMemory(64 * 1024)));
+            cpu = new CpuND500(new Registers(), new RetroCore.SystemBus.MachineBuilder().Memory().Ram(0, 64 * 1024 - 1, "RAM").Build());
             bridge = station.AttachRealCpu(cpu, startRunThread: false);
 
             // A started process must be able to touch its OWN memory. Translation is always on
@@ -342,7 +342,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
             Assert.That(cpu.regs.ST.ST1, Is.EqualTo(0u), "ST1 cleared");
             Assert.That(cpu.regs.ST.ST2, Is.EqualTo(0u), "ST2 cleared");
             Assert.That(cpu.SamsonInitApplied, Is.True, "SamsonInitApplied set");
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.WAIT),
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.WAIT),
                 "parked in the microcode IDLE loop (StopMode.WAIT)");
         }
 
@@ -431,7 +431,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
                 "a taken start answers nothing yet (message stays WAITING until the stop)");
             Assert.That(cpu.regs.PC, Is.EqualTo(SWAPPER_P),
                 "P loaded from the SAMSON context block at ctx = 0o4000 + 0o400*(X5CPU+1)");
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.NONE),
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.NONE),
                 "CPU armed for execution (un-parked) by the taken start");
             Assert.That(MsgStatus(), Is.EqualTo((ushort)N5MessageStatus.Waiting),
                 "a taken start leaves the activation message WAITING — answered at the next stop");
@@ -476,7 +476,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
             // A taken start returns false (answers nothing until the stop); the
             // CPU state is the proof it was taken.
             station.ServiceMailbox();
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.NONE), "process running");
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.NONE), "process running");
             Assert.That(station.Servicer.ActiveProcessMessageAddress, Is.EqualTo(MSG),
                 "active answer-in-place message set");
 
@@ -499,11 +499,11 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
             // "But was: NONE", which hides whether the CPU stayed running (sink never
             // reached) or was HALTed (sink reached but DECLINED the call - the
             // "not taken" branch in HandleIndirectSegmentCall). Report the real mode.
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT),
-                $"CPU parks awaiting 3MONCO after the MON call - actual stopMode={cpu.regs.stopMode}, "
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT),
+                $"CPU parks awaiting 3MONCO after the MON call - actual stopMode={cpu.StopMode}, "
                 + $"activeMsg=0x{station.Servicer.ActiveProcessMessageAddress:X8}, "
                 + $"monSink={(cpu.MonitorCallSink != null ? "attached" : "NULL")}, "
-                + $"lastStopReason='{cpu.regs.LastStopReason}'");
+                + $"lastStopReason='{cpu.LastStopReason}'");
 
             // The MOCALL stop record landed in the ACTIVATION message [V §3.8/§3.10].
             Assert.That(MsgField(N5MessageOffsets.STOPR), Is.EqualTo(1), "STOPR = MOCALL(1)");

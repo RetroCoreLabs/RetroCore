@@ -555,15 +555,16 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 			// doorbell wakes it, and the park hook drains the mailbox ON the CPU
 			// thread. The CPU never executes instructions here (it stays stopped)
 			// - the mailbox service alone must happen.
-			var mem = new Emulated.HW.Common.Memory.GenericMachineMemory(64 * 1024);
-			var bus = new Emulated.HW.Common.Chips.SystemBusAdapter(mem);
+			// (old: a bus adapter around the old plain memory class with 64 KB of RAM. The bus
+			// builder makes the same here: one bus with 64 KB of RAM and nothing else on it.)
+			var bus = new RetroCore.SystemBus.MachineBuilder().Memory().Ram(0, 64 * 1024 - 1, "RAM").Build();
 			var cpu = new RetroCore.CPU.ND500.CpuND500(new RetroCore.CPU.ND500.Registers(), bus);
 
 			BuildMessage((ushort)N5MicroFunction.CacheControl);
 			ReplayActivationInserts();
 			station.EnableKicks();
 
-			cpu.CpuRegisters.stopMode = RetroCore.CPU.Base.StopMode.HALT; // parked
+			cpu.SetStopMode(RetroCore.CPU.Base.StopMode.HALT); // parked
 			cpu.OnRunThreadPark = () => station.DrainDoorbells();
 			station.MailboxDoorbell += cpu.WakeRunThread;
 			cpu.StartRunThread("r1b-test-cpu");
@@ -593,8 +594,9 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 			// R2: the production wiring helper must reproduce the manual wiring
 			// of FullThreadedPath_* exactly - AttachCpu + bridge + doorbell ->
 			// wake + park-hook -> drain + thread started PARKED (WAIT = IDLE).
-			var mem = new Emulated.HW.Common.Memory.GenericMachineMemory(64 * 1024);
-			var bus = new Emulated.HW.Common.Chips.SystemBusAdapter(mem);
+			// (old: a bus adapter around the old plain memory class with 64 KB of RAM. The bus
+			// builder makes the same here: one bus with 64 KB of RAM and nothing else on it.)
+			var bus = new RetroCore.SystemBus.MachineBuilder().Memory().Ram(0, 64 * 1024 - 1, "RAM").Build();
 			var cpu = new RetroCore.CPU.ND500.CpuND500(new RetroCore.CPU.ND500.Registers(), bus);
 
 			BuildMessage((ushort)N5MicroFunction.CacheControl);
