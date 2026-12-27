@@ -7,6 +7,7 @@
 
 using System;
 using System.IO;
+using RetroCore.Abstractions.Storage;
 
 namespace RetroCore.Devices.IEC
 {

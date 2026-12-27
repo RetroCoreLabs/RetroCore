@@ -27,6 +27,10 @@ See the [API reference](api/index.md) for the full surface area exposed by this 
 - **Mouse + joystick + keyboard** through the IKBD.
 - **Sound** — full YM2149 synthesis, aligned to the Hatari reference (no measured GPL data copied).
 - **Floppy drive A:** detection + boot, and **ACSI hard disk** (drive C:).
+- **Floppy images:** `.st`, `.img`, `.msa` (unpacked with RetroIO's `MsaImage`) and `.stx`. What a program
+  writes goes into the file at once; the first write to an `.msa` file stores its tracks unpacked, so the
+  file grows. A file marked read-only is a write-protected
+  disk. An `.stx` disk cannot be written: the drive reports an error.
 - **Real-time 50 fps** (PAL field rate); the emulator is several × faster than real-time unthrottled.
 - **Mega ST (`megast`)** — the ST plus the **BLiTTER** block-transfer coprocessor
   (`$FF8A00-$FF8A3D`): full HOP/LOP/halftone/skew/FXSR/NFSR/endmask block copy

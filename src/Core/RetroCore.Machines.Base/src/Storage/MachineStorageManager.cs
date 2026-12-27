@@ -153,11 +153,35 @@ namespace RetroCore.Machines.Base.Storage
         /// </code>
         /// </remarks>
         public bool Mount(string controllerId, int deviceNum, string resourcePath, bool readOnly)
+            => Mount(controllerId, deviceNum, resourcePath, readOnly, _backend.Open);
+
+        /// <summary>
+        /// Opens an image file for a mount.
+        /// </summary>
+        /// <param name="resourcePath">The file.</param>
+        /// <param name="readOnly">Whether the guest may not write.</param>
+        /// <returns>The open image. When it is <see cref="IDisposable"/> the unmount disposes it.</returns>
+        public delegate IStorageHandle StorageHandleOpener(string resourcePath, bool readOnly);
+
+        /// <summary>
+        /// Mounts a file that is not the plain bytes of a disk: the machine gives the handle that turns
+        /// one into the other. All else is as in <see cref="Mount(string, int, string, bool)"/>.
+        /// </summary>
+        /// <param name="controllerId">Controller identifier.</param>
+        /// <param name="deviceNum">Device number within the controller (0-based).</param>
+        /// <param name="resourcePath">The file.</param>
+        /// <param name="readOnly">If true, mounts the device as read-only.</param>
+        /// <param name="open">
+        /// Opens the file. It opens it with <see cref="DiskImageFile.Open"/>, for the one-writer rule, and
+        /// throws when it cannot use it.
+        /// </param>
+        /// <returns>True if mounted, false on error; what was mounted before then stays.</returns>
+        public bool Mount(string controllerId, int deviceNum, string resourcePath, bool readOnly, StorageHandleOpener open)
         {
             try
             {
                 // Open storage handle
-                IStorageHandle handle = _backend.Open(resourcePath, readOnly);
+                IStorageHandle handle = open(resourcePath, readOnly);
 
                 // Ensure controller dictionary exists
                 if (!_mountedDevices.ContainsKey(controllerId))
@@ -640,7 +664,11 @@ namespace RetroCore.Machines.Base.Storage
         // what the guest wrote.
         private void CloseHandle(IStorageHandle handle)
         {
-            _backend.Close(handle is SnapshotStorageHandle snapshot ? snapshot.Image : handle);
+            IStorageHandle image = handle is SnapshotStorageHandle snapshot ? snapshot.Image : handle;
+            _backend.Close(image);
+
+            // The backend closes only what it opened. A second Dispose does nothing.
+            (image as IDisposable)?.Dispose();
         }
 
     }

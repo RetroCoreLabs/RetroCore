@@ -37,6 +37,7 @@ using RetroCore.CPU.Base;
 using RetroCore.CPU.MC68K;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Scheduler;
+using RetroCore.Machines.Base.Storage;
 using RetroCore.SystemBus;
 
 namespace RetroCore.Machines.AtariST
@@ -122,7 +123,8 @@ namespace RetroCore.Machines.AtariST
         /// </remarks>
         public bool ShowHostCursor => _showHostCursor;
 
-        // PAL timing — used by the Run-loop hook for HBL/VBL interrupt scheduling.
+        // The clocks of the 68000 that the run loop and the scheduler count, and the PAL picture in them.
+        private const int Cpu68000ClockHz = 8_000_000;
         private const int CyclesPerHBL = 512;
         private const int ScanlinesPerFrame = 313;
         private const int VDE_Start = 63;
@@ -627,21 +629,13 @@ namespace RetroCore.Machines.AtariST
             _soundMixer = new SoundMixer(sampleRate: 44100, bufferSize: 512);
             _soundMixer.AddChip(_psg);
 
-            _cpu.ClockSpeed = 8_000_000f;
+            _cpu.ClockSpeed = Cpu68000ClockHz;
 
-            // Device scheduler at the 8 MHz CPU clock. The Shifter is registered
-            // at the 50 Hz PAL field rate so its Tick() latches one new-frame /
-            // VSync per emulated field — the canonical display bring-up pattern
-            // (Sun3Machine.cs:642, bwtwo @ 66 Hz). Registering at the CPU clock
-            // would fire the VSync handler ~160 000x too often and explode
-            // FrameCount; registering at 0 Hz never ticks (black screen).
-            // Phase 4 makes this rate follow the $FF820A sync / $FF8260
-            // resolution mode (50 / 60 / mono 71 Hz).
-            EnableDeviceScheduler(8_000_000);
-
-            // Shifter frame heartbeat at the 50 Hz PAL field rate (Phase 4 makes
-            // the rate follow $FF820A sync / $FF8260 resolution: 50/60/71 Hz).
-            RegisterDeviceByFrequency(_shifter, 50.0, "AtariSTShifter (framebuffer, 50 Hz PAL field rate)");
+            // The scheduler counts clocks of the 68000. The Shifter gets one tick for each picture,
+            // at the same number of clocks as the vertical interrupt that the run loop counts, so
+            // the two stay together.
+            EnableDeviceScheduler(Cpu68000ClockHz);
+            RegisterDeviceByFrequency(_shifter, Cpu68000ClockHz / (double)(CyclesPerHBL * ScanlinesPerFrame), "AtariSTShifter (one tick a PAL picture)");
 
             // Every time-driven chip is scheduler-owned — NOT hand-ticked in
             // Run(). Each is registered at its real silicon clock so the chip's
@@ -665,7 +659,7 @@ namespace RetroCore.Machines.AtariST
             // Sun3 is the precedent for "register at the silicon clock, internal
             // divider decides events".
             RegisterDeviceByFrequency(_mfp, 2_457_600.0, "MC68901 MFP (Y1 2.4576 MHz timer clock)");
-            // IKBD scheduled at 500 kHz (one tick per ~16 CPU instructions), NOT the
+            // IKBD scheduled at 500 kHz (one tick per 16 CPU clocks), NOT the
             // CPU clock. The HD6301's work — scan the mouse/joystick ~100x/s, drain
             // its serial output queue, run the power-on reset delay — needs nowhere
             // near per-instruction resolution. Its internal cadence constants
@@ -1354,7 +1348,7 @@ namespace RetroCore.Machines.AtariST
 
             // One "floppy0" slot exposing two units (A: = unit 0, B: = unit 1). The host
             // (retrocore-cli mount / AutoMount of the declared Disks MediaDirectory) mounts
-            // a .st/.img image on either unit; the mount routes to the matching drive's
+            // a .st/.img/.msa image on either unit; the mount routes to the matching drive's
             // WD1772, which re-reads the geometry from its StorageManager-backed unit.
             // Both drives are permanently present (see WireFdcDma), so EmuTOS shows both
             // A: and B: desktop icons; an empty drive fails on access rather than vanishing.
@@ -1374,25 +1368,107 @@ namespace RetroCore.Machines.AtariST
                     if (StxDiskImage.LooksLikeStx(bytes))
                         return MountStxDisk(unit, bytes, readOnly);
 
+                    if (IsMsaName(name))
+                    {
+                        byte[]? sectors = MsaStorageHandle.Unpack(bytes, out _, out string? problem);
+                        if (sectors == null)
+                        {
+                            Logger.Log($"[AtariST] {name} refused on drive {unit}: {problem}", Logger.LogLevel.Warning);
+                            return false;
+                        }
+                        bytes = sectors;
+                    }
+
                     // Standard sector-image disk: drop any STX disk first, then mount via
                     // the WD path (StorageManager-backed block reads).
                     _stx[unit]?.EjectDisk();
                     string ctrl = FloppyDriveControllerId(unit);
                     if (!StorageManager.MountFromData(ctrl, 0, name, bytes, readOnly))
                         return false;
-                    return (unit == 0 ? _fdc : _fdcB).InsertMountedFloppy(readOnly);
+                    return InsertMountedDisk(unit, readOnly);
                 },
+                mountFileHandler: MountFloppyFile,
                 unmountHandler: unit =>
                 {
                     if (unit != 0 && unit != 1) return false;
-                    _stx[unit]?.EjectDisk();
-                    (unit == 0 ? _fdc : _fdcB).RemoveFloppy();
-                    StorageManager.Unmount(FloppyDriveControllerId(unit), 0);
+                    EjectFloppy(unit);
                     return true;
                 },
                 isMountedHandler: unit =>
                     (unit == 0 || unit == 1)
-                    && ((_stx[unit]?.HasDisk ?? false) || StorageManager.IsMounted(FloppyDriveControllerId(unit), 0)));
+                    && ((_stx[unit]?.HasDisk ?? false) || StorageManager.IsMounted(FloppyDriveControllerId(unit), 0)),
+                mediaProblemHandler: FindFloppyProblem);
+            Storage.SetMountNote(FloppyControllerId, unit => DriveFile.WriteProtectNote(StorageManager, FloppyDriveControllerId(unit), 0));
+        }
+
+        // A floppy from a file: what the guest writes goes to the file at once (the storage manager's
+        // file handle does it, as for the hard disks of other machines). The stream handler of the slot,
+        // for a host without files, keeps it in memory.
+        private bool MountFloppyFile(int unit, string path, bool readOnly)
+        {
+            if (unit != 0 && unit != 1) return false;
+
+            try
+            {
+                using FileStream file = DiskImageFile.Open(path, readOnly: true);
+                byte[] start = new byte[16];
+                file.ReadAtLeast(start, start.Length, throwOnEndOfStream: false);
+                if (StxDiskImage.LooksLikeStx(start))
+                {
+                    file.Position = 0;
+                    return MountStxDisk(unit, ReadAllBytes(file), readOnly);
+                }
+            }
+            catch (IOException ex)
+            {
+                Logger.Log($"[AtariST] {path} cannot be read: {ex.Message}", Logger.LogLevel.Warning);
+                return false;
+            }
+
+            WD17XXFDC drive = unit == 0 ? _fdc : _fdcB;
+            if (!DriveFile.Mount(StorageManager, FloppyDriveControllerId(unit), 0, path, readOnly,
+                drive.InsertMountedFloppy, drive.RemoveFloppy, IsMsaName(path) ? MsaStorageHandle.Open : null))
+            {
+                return false;
+            }
+            _stx[unit]?.EjectDisk();
+            return true;
+        }
+
+        // Puts what the storage manager holds for the drive into it.
+        private bool InsertMountedDisk(int unit, bool readOnly)
+        {
+            WD17XXFDC drive = unit == 0 ? _fdc : _fdcB;
+            return DriveFile.Insert(StorageManager, FloppyDriveControllerId(unit), 0, readOnly, drive.InsertMountedFloppy, drive.RemoveFloppy);
+        }
+
+        private void EjectFloppy(int unit)
+        {
+            _stx[unit]?.EjectDisk();
+            DriveFile.Eject(StorageManager, FloppyDriveControllerId(unit), 0, (unit == 0 ? _fdc : _fdcB).RemoveFloppy);
+        }
+
+        private static bool IsMsaName(string name) => name.EndsWith(".msa", System.StringComparison.OrdinalIgnoreCase);
+
+        // Why the drive cannot take a file, in words for the user, or null. Only .msa files are looked
+        // into; hosts ask this before they offer a file, and after a refused mount.
+        private static string? FindFloppyProblem(int unit, string path)
+        {
+            if (!IsMsaName(path)) return null;
+            try
+            {
+                using FileStream file = DiskImageFile.Open(path, readOnly: true);
+                MsaStorageHandle.Unpack(ReadAllBytes(file), out _, out string? problem);
+                return problem;
+            }
+            catch (IOException ex)
+            {
+                return ex.Message;
+            }
+            catch (System.UnauthorizedAccessException ex)
+            {
+                return ex.Message;
+            }
         }
 
         /// <summary>
@@ -1530,12 +1606,15 @@ namespace RetroCore.Machines.AtariST
                     if (bytes.Length == 0) return false;
                     return StorageManager.MountFromData(AcsiControllerId, unit, name, bytes, readOnly);
                 },
+                mountFileHandler: (unit, path, readOnly) =>
+                    DriveFile.Mount(StorageManager, AcsiControllerId, unit, path, readOnly, insert: null, remove: null),
                 unmountHandler: unit =>
                 {
                     StorageManager.Unmount(AcsiControllerId, unit);
                     return true;
                 },
                 isMountedHandler: unit => StorageManager.IsMounted(AcsiControllerId, unit));
+            Storage.SetMountNote(AcsiControllerId, unit => DriveFile.WriteProtectNote(StorageManager, AcsiControllerId, unit));
         }
 
         /// <summary>
@@ -1965,6 +2044,10 @@ namespace RetroCore.Machines.AtariST
             _ikbd.PowerOn();
             _blitter?.Reset();
             _rtc?.Reset();
+            // The MFP's reset forgot what is on its input pins. The interrupt lines are still there,
+            // high while nobody asks, and the first request has to be a falling edge.
+            UpdateAciaInterrupt();
+            UpdateDiskInterrupt();
             _hblCounter = 0;
             _scanline = 0;
             _mfpIrq = false;
@@ -2002,8 +2085,7 @@ namespace RetroCore.Machines.AtariST
             try
             {
                 // Local copy so the inner loop doesn't reload the property per
-                // iteration; ProcessTick has its own early-out when no device
-                // is due. Drives the scheduler-registered Shifter at 50 Hz.
+                // iteration.
                 DeviceScheduler? scheduler = DeviceScheduler;
 
                 while (executed < maxInstructions && !StopRequested)
@@ -2021,9 +2103,8 @@ namespace RetroCore.Machines.AtariST
                         int cycles = _cpu.ExecuteOneSafe();
                         executed++;
 
-                        // Drive HBL/VBL scheduling from the CPU cycle count.
-                        // Raster timing is cycle-derived in the Run loop (the
-                        // skill-sanctioned exception — it needs cycle resolution).
+                        // The lines of the picture are counted in the same clocks: 512 of the 68000
+                        // for a line, 313 lines for a PAL picture.
                         _hblCounter += cycles;
                         if (_hblCounter >= CyclesPerHBL)
                         {
@@ -2065,33 +2146,9 @@ namespace RetroCore.Machines.AtariST
                             RecomputeInterruptLevel();
                         }
 
-                        // ONE TICK PER INSTRUCTION, DELIBERATELY — do not "fix" this to
-                        // ProcessTicks(cycles). It looks wrong: the scheduler owns ALL chip
-                        // ticking here and every device is registered by a REAL frequency — the
-                        // MFP at 2.4576 MHz, the ACIAs and IKBD at 500 kHz, the PSG at 2 MHz,
-                        // the Shifter at the 50 Hz PAL field rate — which
-                        // RegisterDeviceByFrequency turns into an interval in CPU CYCLES.
-                        //
-                        // But the host sizes each frame as CpuClockSpeed / TargetFps
-                        // INSTRUCTIONS (EmulationEngine — 133 333 of them at 8 MHz and 60 fps),
-                        // which is only the right number if one instruction is one cycle. Both
-                        // halves have to use the same unit. Pacing the wheel by cycles under an
-                        // instruction-sized budget floods it by the average cycles-per-
-                        // instruction, which on a 68000 is about eight: the 50 Hz field rate
-                        // would arrive at 400 Hz.
-                        //
-                        // Measured on the PC/XT, which has the same shape and a CPU that
-                        // really does return cycle counts: cycle-pacing made its PIT fire 19.48
-                        // times too often per frame. Tried, measured, reverted there too.
-                        //
-                        // Worth knowing while reading this: on THIS machine the question is
-                        // currently moot, because the MC68K package builds with FastMode=true
-                        // and ExecuteOneSafe returns 1 for every instruction whatever the cycle
-                        // tables say (200 000 instructions advanced this wheel by exactly
-                        // 200 000 ticks). The real fix for both is to size the host's slice in
-                        // CYCLES rather than instructions — that touches the shared host and so
-                        // every machine. See src/docs/BUGFIX-LOOP-PLAN.md.
-                        scheduler?.ProcessTick();
+                        // The chips' rates are set against the 68000's 8 MHz clock, so they move by
+                        // the clocks this instruction took.
+                        scheduler?.ProcessTicks(cycles);
                     }
                 }
             }
