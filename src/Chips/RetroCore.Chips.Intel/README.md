@@ -16,7 +16,7 @@ and DMA core (consumed by the PC/XT machine). Each is CPU-agnostic:
 interrupt and transfer signals are surfaced as named-delegate events the machine
 wires to the CPU and peripherals.
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Chips.Intel.html) for the full surface area exposed by this NuGet package.
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 

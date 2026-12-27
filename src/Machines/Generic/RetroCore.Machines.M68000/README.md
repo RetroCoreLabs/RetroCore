@@ -18,7 +18,7 @@ machine. Put a file you own in that folder.
   freely distributed for personal use only. All commercial rights are reserved." It is not under
   this package's MIT licence.
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Machines.M68000.html) for the full surface area exposed by this NuGet package.
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 

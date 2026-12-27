@@ -52,7 +52,7 @@ Interrupts: the two VIAs + ACIA wire-OR onto **IRQ**; the floppy /INTRQ + /DRQ
 each byte). The Econet NMI is masked by the INTON (`$FE20`) / INTOFF (`$FE18`)
 flip-flop, so turning INTON on with the ADLC IRQ pending fires a delayed NMI.
 
-See **[`ARCHITECTURE.md`](ARCHITECTURE.md)** for full diagrams (memory map, SHEILA
+See **[`ARCHITECTURE.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Acorn/RetroCore.Machines.BBCMicro/ARCHITECTURE.md)** for full diagrams (memory map, SHEILA
 decode, interrupt topology, keyboard scan, run loop).
 
 ## ROMs
@@ -128,4 +128,4 @@ Joysticks: analog controller ports `joystick1` and `joystick2` (the names on the
 
 ## Test reports
 
-Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\BBCMicro\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\BBCMicro\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../docs/OS-Test-Reports.md).
+Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\BBCMicro\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\BBCMicro\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../../../docs/OS-Test-Reports.md).

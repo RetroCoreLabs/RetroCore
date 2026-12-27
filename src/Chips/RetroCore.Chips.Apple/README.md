@@ -9,7 +9,7 @@ This package holds no ROM data. `AppleADBModemPic` runs the ADB transceiver chip
 over; where that file comes from is written in the MacClassic and MacIIci READMEs (source not
 recorded). The tests read their own copy from `tests/Harness/Firmware`, which is not committed.
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Chips.Apple.html) for the full surface area exposed by this NuGet package.
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 

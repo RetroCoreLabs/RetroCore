@@ -30,7 +30,7 @@ The chip core accepts SELECT, but the SCSI target side returns no
 data for the CDBs OpenBoot's `boot disk` issues (`INQUIRY`,
 `TEST UNIT READY`, `REQUEST SENSE`, `READ CAPACITY`, `READ(6)`,
 `READ(10)`). OBP reports `No valid state has been set by load or
-init-program`. Full checklist in [`TODO.md`](./TODO.md) item **S1**.
+init-program`. Full checklist in [`TODO.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Chips/RetroCore.Chips.Ncr/TODO.md) item **S1**.
 
 This is the single biggest blocker for SunOS 4.1.4 boot on Sun-4m.
 

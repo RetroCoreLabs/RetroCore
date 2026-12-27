@@ -52,7 +52,7 @@ No Avalonia, no SDL, no CLI dependency — that is the whole point.
 
 ## License
 
-MIT — see [LICENSE](LICENSE)
+MIT — see [LICENSE](https://github.com/RetroCoreLabs/RetroCore/blob/main/LICENSE)
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 

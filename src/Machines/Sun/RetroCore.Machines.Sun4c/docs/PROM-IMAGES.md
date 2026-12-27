@@ -62,7 +62,7 @@ What each boot PROM does with the TurboGX+ PROM (2026-10-29, `Sun4cDisplayCardTe
   this OpenBoot does not have. This FCode needs a newer OpenBoot.
 - SS1, SS2, IPX (OpenBoot 2.9): "Probing /sbus@1,f8000000 at 1,0 cgsix", then the FCode draws the
   probe lines, the Sun logo and the banner on the card. The pictures are in
-  [`../screenshots/`](../screenshots/), written by the boot tests when the frame passes.
+  [`../screenshots/`](https://github.com/RetroCoreLabs/RetroCore/tree/main/src/Machines/Sun/RetroCore.Machines.Sun4c/screenshots), written by the boot tests when the frame passes.
 - IPX with slot 1 empty: the GX on the board at slot 3 has no card PROM. The IPX boot PROM carries
   its driver (`@(#)cg6.fth 3.4 91/01/08`), probes "at 3,0 cgsix" and draws the banner there.
 

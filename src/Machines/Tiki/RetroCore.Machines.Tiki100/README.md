@@ -36,7 +36,7 @@ a 2021 folder rename). For the HD monitor that comment pointed to
 <https://archive.sundby.com/files/tiki-100/tikihd/>; that folder was not opened to confirm the file.
 Licence of all of them: not known.
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Machines.Tiki100.html) for the full surface area exposed by this NuGet package.
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 

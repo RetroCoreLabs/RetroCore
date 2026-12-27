@@ -2,7 +2,7 @@
 
 SDL2-CS bindings (flibitijibibo) packaged for the RetroCoreLabs ecosystem. Provides SDL2 + SDL2_ttf + SDL2_image + SDL2_mixer + SDL2_gfx P/Invoke surfaces and ships the win-x64 native DLLs alongside the assembly. Used by RetroCore.UI.Sdl2 and any host that runs an SDL2 window.
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/index.html) for the full surface area exposed by this NuGet package.
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 

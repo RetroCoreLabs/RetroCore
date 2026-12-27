@@ -7,7 +7,7 @@
 > accepts host keyboard input (PC F11 = Sun L1 / Stop, F11 + A =
 > Stop-A). SCSI disk mounting wired end-to-end; SunOS kernel boot
 > depends on ESP/IOMMU completion of the actual `load` data path —
-> see [`TODO.md`](./TODO.md).
+> see [`TODO.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun4m/TODO.md).
 
 Sun-4m family emulator covering SPARCstation 5 / 4 / 10 / 20 / LX /
 Classic. Single `[Machine]` class covers all six variants via
@@ -51,7 +51,7 @@ constructor `configId`.
 
 These pictures are written by the unit tests, not by hand. A boot-screen test saves the
 guest's own frame (taken from the emulated display chip, never from the host screen),
-measures it, and copies it into [`screenshots/`](./screenshots) only when it passes. A black,
+measures it, and copies it into [`screenshots/`](https://github.com/RetroCoreLabs/RetroCore/tree/main/src/Machines/Sun/RetroCore.Machines.Sun4m/screenshots) only when it passes. A black,
 blank or one-colour screen fails and leaves the old picture in place. Run the test again and
 the picture is updated.
 
@@ -158,7 +158,7 @@ The diagnostic test that captures the byte stream is
 
 The documents below are the authority for how this package behaves. Where a
 document leaves something open, the code fails loudly and the gap is listed in
-[`TODO.md`](./TODO.md) or `Nuget/BUGS.md`; it is never filled with a guess.
+[`TODO.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun4m/TODO.md) or `Nuget/BUGS.md`; it is never filled with a guess.
 Earlier SS-5 work on OpenBIOS was also compared with another emulator's
 source. Such a comparison catches regressions; it does not show that the
 behaviour is right.
@@ -285,7 +285,7 @@ CHANGELOG.md
 
 ## Status
 
-See the pinned status block in [`TODO.md`](TODO.md).
+See the pinned status block in [`TODO.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun4m/TODO.md).
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 
@@ -345,4 +345,4 @@ Design + migration plan: `src/docs/docfx-publish-plan.md`
 
 ## Test reports
 
-Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\Sun4m\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\Sun4m\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../docs/OS-Test-Reports.md).
+Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\Sun4m\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\Sun4m\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../../../docs/OS-Test-Reports.md).

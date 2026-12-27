@@ -17,7 +17,7 @@ as recorded:
 | `FontVDU301` | source not recorded (checked the file header, this README and the file's git history) | not known |
 | `FontBedstead` | Bedstead 3.261 by Ben Harris, <https://bjh21.me.uk/bedstead/>, mirror <https://github.com/glxxyz/bedstead>; see `docs/FontBedstead.md` | public domain (mirror: CC0-1.0) |
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Chips.Terminal.html) for the full surface area exposed by this NuGet package.
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 

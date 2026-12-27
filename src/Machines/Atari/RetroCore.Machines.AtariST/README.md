@@ -4,7 +4,7 @@ Atari ST family emulation (520ST / 1040ST / Mega ST 2 / Mega ST 4) — MC68000 @
 
 It boots EmuTOS (the free GPL TOS) straight to the GEM desktop at real-time 50 fps, with working mouse, joystick, keyboard, sound, floppy (drive A:) and ACSI hard disk.
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Machines.AtariST.html) for the full surface area exposed by this NuGet package.
 
 ## Hardware emulated
 
@@ -232,4 +232,4 @@ Joysticks: controller ports `joystick0` (the mouse socket) and `joystick1`, thro
 
 ## Test reports
 
-Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\AtariST\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\AtariST\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../docs/OS-Test-Reports.md).
+Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\AtariST\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\AtariST\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../../../docs/OS-Test-Reports.md).

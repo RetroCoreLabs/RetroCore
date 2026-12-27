@@ -82,7 +82,7 @@ in the Sun machine READMEs.
 ## Status
 
 Bulk of the silicon is ported and unit-tested. Outstanding
-boot-blocking work is enumerated in [`TODO.md`](./TODO.md):
+boot-blocking work is enumerated in [`TODO.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Chips/RetroCore.Chips.Sun/TODO.md):
 
 - **S2** — NVRAM CHRP partition checksum (Sun4m active).
 - **S3** — NVRAM default `boot-device` entry.

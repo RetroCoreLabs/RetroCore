@@ -113,7 +113,7 @@ Every 400K disk above was booted on a 512K with its own ROM and the screen saved
 
 **Start-up scripts are one per machine.** The host runs `startup-<machine id>.cli` from the Macintosh folder when that machine starts (`startup-mac128.cli`, `startup-mac512.cli`, `startup-macclassic.cli`, `startup-macse.cli`; the IIci has `startup-macIIci.cli`), so the 128K and 512K can mount a 400K System disk while the Plus and SE mount System 7 and a SCSI disk. There is no shared script: one that mounted a System 7 floppy into every model gave the 512K a Sad Mac at every start.
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Machines.MacClassic.html) for the full surface area exposed by this NuGet package.
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 
@@ -173,4 +173,4 @@ Design + migration plan: `src/docs/docfx-publish-plan.md`
 
 ## Test reports
 
-Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\Macintosh\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\Macintosh\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../docs/OS-Test-Reports.md).
+Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\Macintosh\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\Macintosh\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../../../docs/OS-Test-Reports.md).

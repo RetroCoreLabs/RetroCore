@@ -67,12 +67,12 @@ builds the tests into the media root (`RiscV/riscv-arch-test/`); the work folder
   `26053590d9a0f65ef06a06e85970a697d83eefa1` (another build may differ). Licence: BSD 2-clause
   (OpenSBI's `COPYING.BSD`).
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Machines.RiscV.html) for the full surface area exposed by this NuGet package.
 
 ## Screenshots
 
 What the RetroCore app shows once each system has booted. The pictures in
-[`screenshots/`](screenshots/) are written by `RiscVOsInTheHostTests` in
+[`screenshots/`](https://github.com/RetroCoreLabs/RetroCore/tree/main/src/Machines/Generic/RetroCore.Machines.RiscV/screenshots) are written by `RiscVOsInTheHostTests` in
 `RetroCore.Desktop.Tests` each time it runs: the test starts the machine in the app,
 types into the window as a person would, and saves the app's own picture only after it has
 checked that the picture is not blank.
@@ -116,4 +116,4 @@ MIT License — see [LICENSE](LICENSE).
 
 ## Test reports
 
-Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\RiscV\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\RiscV\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../docs/OS-Test-Reports.md).
+Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\RiscV\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\RiscV\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../../../docs/OS-Test-Reports.md).

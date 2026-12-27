@@ -1,0 +1,124 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dotnet/docfx/main/schemas/docfx.schema.json",
+  "metadata": [
+    {
+      "src": [
+        {
+          "files": [
+            "**/src/*.csproj"
+          ],
+          "exclude": [
+            "**/tests/**",
+            "**/obj/**",
+            "**/bin/**",
+            "eng/**",
+            "tools/**",
+            "docfx/**"
+          ],
+          "src": ".."
+        }
+      ],
+      "dest": "api",
+      "properties": {
+        "TargetFramework": "net11.0"
+      },
+      "includePrivateMembers": false,
+      "disableGitFeatures": false,
+      "disableDefaultFilter": false,
+      "noRestore": false,
+      "namespaceLayout": "nested",
+      "memberLayout": "samePage",
+      "allowCompilationErrors": false,
+      "outputFormat": "mref"
+    }
+  ],
+  "build": {
+    "content": [
+      {
+        "files": [
+          "api/**.yml",
+          "api/index.md"
+        ]
+      },
+      {
+        "files": [
+          "*.md",
+          "toc.yml",
+          "packages/toc.yml",
+          "packages/index.md"
+        ]
+      },
+      {
+        "files": [
+          "*/RetroCore.*/README.md",
+          "*/*/RetroCore.*/README.md",
+          "*/RetroCore.*/docs/**/*.md",
+          "*/*/RetroCore.*/docs/**/*.md",
+          "*/RetroCore.*/src/docs/**/*.md",
+          "*/*/RetroCore.*/src/docs/**/*.md",
+          "docs/Adding_ROM_Files.md",
+          "docs/RetroCore.Cli.UserGuide.md",
+          "docs/Debug_Commands_Guide.md",
+          "docs/Ethernet_Networking_Guide.md",
+          "docs/OS-Test-Reports.md",
+          "Commands/RetroCore.Commands.Mcp/CONNECTING.md"
+        ],
+        "exclude": [
+          "Apps/**",
+          "tests/**"
+        ],
+        "src": ".."
+      }
+    ],
+    "resource": [
+      {
+        "files": [
+          "RetroCore.svg",
+          "RetroCore.ico"
+        ],
+        "src": "../Apps/RetroCore.Desktop/Assets",
+        "dest": "images"
+      },
+      {
+        "files": [
+          "*/RetroCore.*/LICENSE",
+          "*/*/RetroCore.*/LICENSE",
+          "*/RetroCore.*/**/*.png",
+          "*/*/RetroCore.*/**/*.png",
+          "Machines/Ibm/RetroCore.Machines.S370/docs/s370-map.html"
+        ],
+        "exclude": [
+          "**/bin/**",
+          "**/obj/**",
+          "Apps/**",
+          "tests/**"
+        ],
+        "src": ".."
+      }
+    ],
+    "output": "_site",
+    "globalMetadata": {
+      "_appName": "RetroCore",
+      "_appTitle": "RetroCore",
+      "_appLogoPath": "images/RetroCore.svg",
+      "_appFaviconPath": "images/RetroCore.ico",
+      "_appFooter": "Copyright (c) Ronny Hansen - MIT License - RetroCore Labs - <a href=\"https://github.com/RetroCoreLabs/RetroCore\">RetroCore on GitHub</a>",
+      "_enableSearch": true,
+      "_disableContribution": false,
+      "_gitContribute": {
+        "repo": "https://github.com/RetroCoreLabs/RetroCore",
+        "branch": "main"
+      }
+    },
+    "template": [
+      "default",
+      "modern",
+      "template"
+    ],
+    "postProcessors": [
+      "ExtractSearchIndex"
+    ],
+    "keepFileLink": false,
+    "disableGitFeatures": false
+  }
+}

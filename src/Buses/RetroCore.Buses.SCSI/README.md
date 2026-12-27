@@ -2,7 +2,7 @@
 
 SCSI bus protocol emulation for the RetroCore ecosystem. Provides the wired-OR control bus, REQ/ACK byte handshake, target FSM (SCSIFullDevice), SCSI message/command/status/sense plumbing, and the ISCSIStorageBackend contract that lets a host machine plug storage into emulated SCSI peripherals.
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Buses.SCSI.html) for the full surface area exposed by this NuGet package.
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 

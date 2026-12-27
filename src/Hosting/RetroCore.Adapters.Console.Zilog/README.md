@@ -2,7 +2,7 @@
 
 Layer-2 console adapters bridging Zilog Z8530 SCC and Z80 SIO channels to IMachineConsole. Ships Z8530ChannelConsole and Z80Sio2ChannelConsole — each subscribes to its chip's transmit event and re-raises OnByteOutput. In the other direction TryWriteByte only queues: the caller is usually a transport's own thread (a COM port reader, a socket, an SSH session) or the UI's paste, and the chip must stay on the machine thread. Both adapters implement IQueuedInputConsole; the machine thread calls DeliverQueuedInput (through MachineBase.DrainConsoleInput, which every host calls before each run slice) to move the queue into the chip. The queue is a MachineConsole ring, the same one every plain console port uses. History retention is still the machine's job: wrap with HistoryBufferedConsole when late-attach replay is wanted. Sun-3, Sun-4m, TIKI-100 and TDV-2215 consume this package.
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Adapters.Console.Zilog.html) for the full surface area exposed by this NuGet package.
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 

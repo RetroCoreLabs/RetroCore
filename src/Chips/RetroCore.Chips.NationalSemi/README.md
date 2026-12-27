@@ -38,7 +38,7 @@ Things the chip does not do yet fail loudly with an exception; they are listed i
 The clock and the UART were in a package of their own, under the old brand name, until
 2026-12-22; the two packages were merged into this one.
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Chips.NationalSemi.html) for the full surface area exposed by this NuGet package.
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 

@@ -15,7 +15,7 @@ off. The first 2 billion desktop-boot instructions run
 `src/docs/architecture/riscv-jit-plan.md`, what was measured in `riscv-jit-history.md`
 and the lessons in `jit-lessons-learned.md` beside it.
 
-See the [API reference](api/index.md) for the full surface area exposed by this NuGet package.
+See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.CPU.RiscV.html) for the full surface area exposed by this NuGet package.
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 

@@ -7,10 +7,10 @@ NCR5380 SCSI, ASC sound, IWM floppy, ADB Modem).
 
 | Document | What it is |
 |----------|------------|
-| [`DOCS/MacIIci_BIOS_POST_BootFlow.md`](DOCS/MacIIci_BIOS_POST_BootFlow.md) | **Read first** — comprehensive boot/POST flow with mermaid diagrams, the banked memory map, the machine-classifier flow, the VIA1 per-pin bit tables, the CPU-ID + monitor-type tables, and a key-ROM-symbol index (matches the Ghidra database). |
-| [`TODO.md`](TODO.md) | Status fence + next-session task list. |
-| [`DOCS/BIOS_POST_Walkthrough.md`](DOCS/BIOS_POST_Walkthrough.md) | Earlier BIOS POST walkthrough with mermaid flowcharts, Phases 1-6, hardware memory map, and a 35-landmark master table. |
-| [`DOCS/HANDOFF.md`](DOCS/HANDOFF.md) | Historical session handoff (predates the banked-RAM fix; see the boot-flow doc for current state). |
+| [`DOCS/MacIIci_BIOS_POST_BootFlow.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Apple/RetroCore.Machines.MacIIci/DOCS/MacIIci_BIOS_POST_BootFlow.md) | **Read first** — comprehensive boot/POST flow with mermaid diagrams, the banked memory map, the machine-classifier flow, the VIA1 per-pin bit tables, the CPU-ID + monitor-type tables, and a key-ROM-symbol index (matches the Ghidra database). |
+| [`TODO.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Apple/RetroCore.Machines.MacIIci/TODO.md) | Status fence + next-session task list. |
+| [`DOCS/BIOS_POST_Walkthrough.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Apple/RetroCore.Machines.MacIIci/DOCS/BIOS_POST_Walkthrough.md) | Earlier BIOS POST walkthrough with mermaid flowcharts, Phases 1-6, hardware memory map, and a 35-landmark master table. |
+| [`DOCS/HANDOFF.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Apple/RetroCore.Machines.MacIIci/DOCS/HANDOFF.md) | Historical session handoff (predates the banked-RAM fix; see the boot-flow doc for current state). |
 
 ## Boot status
 
@@ -142,7 +142,7 @@ or from the `retrocore-cli` command line). Two strongly-typed enums select the V
 Port A model-ID strap and the built-in-video monitor; every value is cited against
 MAME 0.244 and the Apple "Guide to Macintosh Family Hardware". Full tables and the
 per-pin bit layout are in
-[`DOCS/MacIIci_BIOS_POST_BootFlow.md`](DOCS/MacIIci_BIOS_POST_BootFlow.md) §4–§5b.
+[`DOCS/MacIIci_BIOS_POST_BootFlow.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Apple/RetroCore.Machines.MacIIci/DOCS/MacIIci_BIOS_POST_BootFlow.md) §4–§5b.
 
 ```csharp
 using RetroCore.Machines.MacIIci;
@@ -227,7 +227,7 @@ dotnet build RetroCore.Machines.MacIIci.csproj
 dotnet test  tests/RetroCore.Machines.MacIIci.Tests.csproj
 ```
 
-📋 **[`Tests.md`](Tests.md)** documents the full test suite — the boot/POST regression
+📋 **[`Tests.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Apple/RetroCore.Machines.MacIIci/Tests.md)** documents the full test suite — the boot/POST regression
 gates, the sound/ASC chord tests (incl. the WAV capture + reference comparison), the
 real-time performance gates, the ADB/input + mouse bring-up diagnostics, and PRAM
 persistence — with what each test checks and how to run the `[Explicit]` diagnostics.
@@ -369,4 +369,4 @@ Design + migration plan: `src/docs/docfx-publish-plan.md`
 
 ## Test reports
 
-Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\Macintosh\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\Macintosh\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../docs/OS-Test-Reports.md).
+Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `Machines\Macintosh\Reports\<test name>.md` in the RetroCore media folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Machines\Macintosh\Screenshots\`), recordings and logs. See [OS-Test-Reports.md](../../../docs/OS-Test-Reports.md).
