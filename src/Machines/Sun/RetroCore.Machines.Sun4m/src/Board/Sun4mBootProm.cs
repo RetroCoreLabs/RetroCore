@@ -53,7 +53,7 @@ namespace RetroCore.Machines.Sun4m
         /// The concrete machine type, whose <c>[MachineRom("prom")]</c> lists the file names.
         /// </param>
         /// <param name="romsRoot">
-        /// The machine's media folder, which holds the Roms folder.
+        /// The machine's media folder, which holds the ROMs folder.
         /// </param>
         /// <param name="promData">
         /// The PROM array the bus reads, filled in place.

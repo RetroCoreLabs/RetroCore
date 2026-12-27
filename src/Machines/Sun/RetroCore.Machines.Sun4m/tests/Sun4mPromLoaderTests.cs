@@ -71,13 +71,13 @@ namespace RetroCore.Machines.Sun4m.Tests
         public void FromRomDirectory_NoFilesPresent_ConstructsWithPlaceholder()
         {
             string tempDir = Path.Combine(Path.GetTempPath(), "sun4m-loader-test-" + Path.GetRandomFileName());
-            Directory.CreateDirectory(Path.Combine(tempDir, "Roms"));
+            Directory.CreateDirectory(Path.Combine(tempDir, "ROMs"));
             try
             {
                 Sun4mMachine machine = Sun4mMachine.FromRomDirectory("ss5", tempDir, out string loadedPath);
 
                 Assert.That(loadedPath, Is.Empty,
-                    "Empty Roms dir => no path loaded");
+                    "Empty ROMs dir => no path loaded");
                 Assert.That(machine.Bus.ReadMemory(0xFFD0_0000u), Is.EqualTo((byte)0xFF),
                     "Placeholder PROM is still in place when no file found");
             }
@@ -91,7 +91,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         public void FromRomDirectory_WithBundledImage_LoadsAndLandsAtPromBase()
         {
             string tempDir = Path.Combine(Path.GetTempPath(), "sun4m-loader-test-" + Path.GetRandomFileName());
-            string romsSubdir = Path.Combine(tempDir, "Roms");
+            string romsSubdir = Path.Combine(tempDir, "ROMs");
             Directory.CreateDirectory(romsSubdir);
 
             byte[] fakePromBytes = new byte[64];

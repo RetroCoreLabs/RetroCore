@@ -23,7 +23,7 @@ namespace RetroCore.Machines.Sun4m.Tests
     /// PROM source: the ROM sources list (kept outside this repository)
     /// — the SPARC32 OpenBIOS image is the file <c>openbios-sparc32</c>.
     /// Drop the file anywhere on a host-supplied roms-root then run with
-    /// <c>SUN4M_ROMS_ROOT</c> set to the parent of <c>Roms/</c>.
+    /// <c>SUN4M_ROMS_ROOT</c> set to the parent of <c>ROMs/</c>.
     /// </para>
     /// <para>
     /// The Sun-4m machine constructs cleanly with a 0xFF placeholder PROM
@@ -44,7 +44,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         /// <summary>
         /// Resolve the host roms root for Sun-4m. Order of preference:
         /// <list type="number">
-        ///   <item><description><c>SUN4M_ROMS_ROOT</c> environment variable (full path to the dir containing <c>Roms/</c>).</description></item>
+        ///   <item><description><c>SUN4M_ROMS_ROOT</c> environment variable (full path to the dir containing <c>ROMs/</c>).</description></item>
         ///   <item><description><c>%MyDocuments%\RetroCore\Machines\Sun4m</c> (host UI runtime default).</description></item>
         /// </list>
         /// </summary>
@@ -60,7 +60,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         public void SS5_PromBoot_MakesForwardProgress_OrInconclusiveWithoutImage()
         {
             string romsRoot = ResolveRomsRoot();
-            string romsSubdir = Path.Combine(romsRoot, "Roms");
+            string romsSubdir = Path.Combine(romsRoot, "ROMs");
             if (!Directory.Exists(romsSubdir))
             {
                 Assert.Inconclusive(
@@ -72,7 +72,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             }
 
             // OpenBIOS by NAME: this traces OpenBIOS's boot, and with the real Sun PROM (ss5.bin)
-            // in the Roms folder FromRomDirectory would load that instead.
+            // in the ROMs folder FromRomDirectory would load that instead.
             string loadedPath = Path.Combine(romsSubdir, "openbios-sparc32");
             if (!File.Exists(loadedPath))
             {

@@ -97,6 +97,12 @@ namespace RetroCore.Chips.Sun
     ///    increments will be missed." A word read reaches this chip as four byte reads inside
     ///    one instruction; the word is taken at its first byte and the other three come from
     ///    that copy, and time that passes meanwhile is counted afterwards.
+    /// <para><b>Sleeping</b></para>
+    /// The chip is on the CPU clock, so that a count and an interrupt come on the right clock,
+    /// but it has work only when a counter reaches its limit or its top. It tells the scheduler
+    /// how many clocks it can skip until then (<see cref="IWakeableDevice"/>). A register access
+    /// wakes it first and counts the time slept through. A debugger peek does not wake it: it
+    /// shows the count of the last call.
     /// <para><b>Not documented</b></para>
     /// Choices where no page says what the hardware does:
     ///  - a write never changes L; only the 21-bit value is written.
@@ -112,7 +118,7 @@ namespace RetroCore.Chips.Sun
         PartNumber = "Sun-4c Counter/Timer",
         Year = 1989)]
     [ChipRegisterMap(typeof(Sun4cCounterTimerRegister))]
-    public sealed class Sun4cCounterTimer : ChipBase, IMemoryDevice
+    public sealed class Sun4cCounterTimer : ChipBase, IMemoryDevice, IWakeableDevice
     {
         /// <summary>
         /// Default Sun-4c base address.
@@ -151,6 +157,12 @@ namespace RetroCore.Chips.Sun
         private long _lastNs;
         private bool _haveLastNs;
         private long _pendingNs;
+
+        // The scheduler's call that brings the counters up to the present before a register
+        // access while the chip sleeps, and the rate it clocks the chip at. Null and 0 when the
+        // chip is driven by hand.
+        private DeviceWake? _wake;
+        private double _clockHz;
 
         // A read in progress: the word taken at its byte 0, and how many of its bytes in a
         // row have been read since.
@@ -217,6 +229,7 @@ namespace RetroCore.Chips.Sun
         /// </summary>
         public override void Reset()
         {
+            _wake?.Invoke();
             for (int t = 0; t < 2; t++)
             {
                 _count[t] = 1;
@@ -244,12 +257,44 @@ namespace RetroCore.Chips.Sun
             _haveLastNs = true;
             _readActive = false;
 
-            while (_pendingNs >= NanosecondsPerMicrosecond)
+            long microseconds = _pendingNs / NanosecondsPerMicrosecond;
+            _pendingNs -= microseconds * NanosecondsPerMicrosecond;
+            while (microseconds > 0)
             {
-                _pendingNs -= NanosecondsPerMicrosecond;
+                // Microseconds that only count are taken in one step; the one after them is work.
+                uint quiet = QuietMicroseconds();
+                if (quiet >= microseconds)
+                {
+                    _count[0] += (uint)microseconds;
+                    _count[1] += (uint)microseconds;
+                    return;
+                }
+                _count[0] += quiet;
+                _count[1] += quiet;
                 CountOneMicrosecond(0);
                 CountOneMicrosecond(1);
+                microseconds -= quiet + 1L;
             }
+        }
+
+        /// <inheritdoc/>
+        public void AttachWake(DeviceWake wake, double clockHz)
+        {
+            _wake = wake;
+            _clockHz = clockHz;
+        }
+
+        /// <summary>
+        /// Answers how many clocks can pass before the next limit match or overflow.
+        /// </summary>
+        /// <returns>
+        /// The clocks to skip.
+        /// </returns>
+        public long ClocksUntilWork()
+        {
+            if (!_haveLastNs || _clockHz <= 0) return 0;
+            long due = _lastNs - _pendingNs + ((QuietMicroseconds() + 1L) * NanosecondsPerMicrosecond);
+            return WakeClocks.Until(_lastNs, due, _clockHz);
         }
 
         /// <inheritdoc/>
@@ -304,6 +349,10 @@ namespace RetroCore.Chips.Sun
                 return (byte)(WordValue(wordOffset) >> ((3 - byteIndex) * 8));
             }
 
+            // Counts the time slept through, and has the chip clocked after this instruction,
+            // which ends a read that is broken off.
+            _wake?.Invoke();
+
             if (byteIndex == 0)
             {
                 _readActive = true;
@@ -342,6 +391,7 @@ namespace RetroCore.Chips.Sun
         /// </param>
         public void WriteByte(uint address, byte value)
         {
+            _wake?.Invoke();
             uint offset = address - _startAddress;
             uint wordOffset = offset & 0x0C;
             int t = (int)(wordOffset >> 3);
@@ -389,6 +439,31 @@ namespace RetroCore.Chips.Sun
         {
             _limitReached[t] = false;
             SetInterrupt(t, false);
+        }
+
+        /// <summary>
+        /// How many of the next microseconds only add one to both counters.
+        /// </summary>
+        /// <returns>
+        /// The count for the counter that is first at its limit or its top; 0 when the next
+        /// microsecond has work.
+        /// </returns>
+        private uint QuietMicroseconds() => Math.Min(QuietMicroseconds(0), QuietMicroseconds(1));
+
+        /// <summary>
+        /// How many of the next microseconds only add one to a counter.
+        /// </summary>
+        /// <param name="t">
+        /// Timer 0 or 1.
+        /// </param>
+        /// <returns>
+        /// Microseconds until the counter equals its limit, or the top of its 21 bits when it
+        /// runs free or is past its limit.
+        /// </returns>
+        private uint QuietMicroseconds(int t)
+        {
+            uint last = _limit[t] != 0 && _count[t] <= _limit[t] ? _limit[t] : CountMax;
+            return last - _count[t];
         }
 
         /// <summary>

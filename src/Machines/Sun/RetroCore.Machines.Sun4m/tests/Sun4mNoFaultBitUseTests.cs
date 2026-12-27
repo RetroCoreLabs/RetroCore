@@ -32,53 +32,15 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void SS5_SunPromToOk_NeverSetsNoFault()
         {
-            string promPath = Path.Combine(
-                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
-                "Machines", "Sun4m", "Roms", "ss5.bin");
-            if (!File.Exists(promPath))
-            {
-                Assert.Fail($"Sun PROM not at {promPath}. This measurement needs the real OBP.");
-                return;
-            }
+            // The SS5 board model with its microSPARC-II. Sun4mMachine's general "ss5" set-up has a
+            // microSPARC-I style MMU, on which this PROM halts after 92 instructions.
+            Sun4mSs5Machine machine = new Sun4mSs5Machine();
+            new Sun4mSs5PromRun(machine, "ss5").RunToOk();
 
-            // No FCode ROM: without a display the PROM uses ttya, where the ok prompt is read.
-            Sun4mMachine machine = new Sun4mMachine("ss5", File.ReadAllBytes(promPath));
-            StringBuilder ttya = new StringBuilder();
-            machine.SccConsole.OnChannelATransmit += b =>
-            {
-                if ((b >= 0x20 && b < 0x7F) || b == (byte)'\n' || b == (byte)'\r')
-                {
-                    ttya.Append((char)b);
-                }
-            };
-
-            machine.Reset();
-
-            const long InstructionBudget = 3_000_000_000;
-            long executed = 0;
-            bool atOk = false;
-            for (long i = 0; i < InstructionBudget; i++)
-            {
-                if (machine.Sparc.State.HaltedFlag != 0)
-                {
-                    break;
-                }
-                machine.Step();
-                executed++;
-                if ((executed & 0xFFFFF) == 0 && EndsWithOkPrompt(ttya))
-                {
-                    atOk = true;
-                    break;
-                }
-            }
-
-            TestContext.Out.WriteLine($"[nf] {executed:N0} instructions, final PC 0x{machine.Sparc.State.PC:X8}");
             TestContext.Out.WriteLine($"[nf] control writes with NF set: {machine.Mmu.NoFaultWrites}");
             TestContext.Out.WriteLine($"[nf] faults while NF set: {machine.Mmu.FaultsWhileNoFault}");
-            TestContext.Out.WriteLine($"[nf] control register now 0x{machine.Mmu.ControlRegister:X8}");
-            TestContext.Out.WriteLine($"[nf] ttya ({ttya.Length} chars): {ttya}");
+            TestContext.Out.WriteLine($"[nf] control register now 0x{machine.Mmu.ProcessorControl:X8}");
 
-            Assert.That(atOk, Is.True, "The PROM must reach its ok prompt, or the measurement covers only part of the boot");
             Assert.That(machine.Mmu.NoFaultWrites, Is.EqualTo(0L),
                 "The PROM sets NF, so the No Fault behaviour is on the boot path (Sun-4m TODO item 1)");
         }
@@ -91,7 +53,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         {
             string promPath = Path.Combine(
                 RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
-                "Machines", "Sun4m", "Roms", promFile);
+                "Machines", "Sun4m", "ROMs", promFile);
             byte[] prom = File.ReadAllBytes(promPath);
             Sun4mMachine machine = new Sun4mMachine(configId, prom);
             machine.Reset();
@@ -122,7 +84,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         {
             string promPath = Path.Combine(
                 RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
-                "Machines", "Sun4m", "Roms", "ss20_v2.25_rom");
+                "Machines", "Sun4m", "ROMs", "ss20_v2.25_rom");
             Assert.That(File.Exists(promPath), Is.True, "SS20 PROM not found at " + promPath);
 
             byte[] prom = File.ReadAllBytes(promPath);

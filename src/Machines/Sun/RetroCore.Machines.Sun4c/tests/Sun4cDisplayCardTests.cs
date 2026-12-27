@@ -271,7 +271,7 @@ namespace RetroCore.Machines.Sun4c.Tests
             TestRoms.Require(m.GetType());
             if (turboGxInSlot1)
             {
-                string cardProm = Path.Combine(root, "Roms", CardPromFile);
+                string cardProm = Path.Combine(root, "ROMs", CardPromFile);
                 Assert.That(File.Exists(cardProm), Is.True,
                     $"ROM not installed. The TurboGX+ card PROM is not at {cardProm}. {TestRoms.ClosingSentence}");
             }
@@ -469,11 +469,11 @@ namespace RetroCore.Machines.Sun4c.Tests
 
         private static SystemBus.SystemBus Phys(Sun4cMachine m) => (SystemBus.SystemBus)m.Bus;
 
-        // A media folder with a Roms folder holding a made-up cgsix card PROM of the given size.
+        // A media folder with a ROMs folder holding a made-up cgsix card PROM of the given size.
         private static string NewMediaFolder(int cardPromSize)
         {
             string root = Path.Combine(Path.GetTempPath(), "sun4c-card-" + Guid.NewGuid().ToString("N"));
-            string roms = Path.Combine(root, "Roms");
+            string roms = Path.Combine(root, "ROMs");
             Directory.CreateDirectory(roms);
             byte[] prom = new byte[cardPromSize];
             prom[0] = 0xFD;

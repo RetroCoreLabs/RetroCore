@@ -26,7 +26,7 @@ namespace RetroCore.Desktop.Tests
     /// through the host with their PROM from the media folder, and fed by the host mouse.
     /// </summary>
     /// <remarks>
-    /// The PROMs come from the user's media folder (Machines\Sun4c\Roms). A missing PROM raises
+    /// The PROMs come from the user's media folder (Machines\Sun4c\ROMs). A missing PROM raises
     /// the host's missing-ROM notice, and the start test fails on it rather than skipping.
     /// </remarks>
     [TestFixture]

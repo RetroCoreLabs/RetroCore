@@ -61,6 +61,39 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         [Test]
+        public void NoFaultWrites_CountsThePcrStoresThatSetNf()
+        {
+            MicroSparc2Mmu mmu = NewMmu();
+
+            mmu.WriteRegister(0x000u, 0x0000_0001u);
+            Assert.That(mmu.NoFaultWrites, Is.EqualTo(0L), "NF clear");
+            mmu.WriteRegister(0x000u, 0x0000_0003u);
+            mmu.WriteRegister(0x000u, 0x0000_0003u);
+            mmu.WriteRegister(0x100u, 0x0000_0002u);
+            Assert.That(mmu.NoFaultWrites, Is.EqualTo(2L), "two PCR stores with bit 1; a store to another register is none");
+
+            mmu.Reset();
+            Assert.That(mmu.NoFaultWrites, Is.EqualTo(0L));
+        }
+
+        [Test]
+        public void FaultsWhileNoFault_CountsLiveFaultsOnAnyAsi_OnlyWithNfSet()
+        {
+            // No tables: every translation faults.
+            MicroSparc2Mmu mmu = NewMmu();
+            mmu.WriteRegister(0x000u, 0x0000_0001u);
+            mmu.Translate(0x1000u, AccessKind.Read, 0x0B, out _, out _, out _);
+            Assert.That(mmu.FaultsWhileNoFault, Is.EqualTo(0L), "NF clear");
+
+            mmu.WriteRegister(0x000u, 0x0000_0003u);
+            mmu.TestAddress(0x1000u, AccessKind.Read, 0x0B, out _, out _, out _);
+            Assert.That(mmu.FaultsWhileNoFault, Is.EqualTo(0L), "a debugger's look is no fault");
+            mmu.Translate(0x1000u, AccessKind.InstructionFetch, 0x09, out _, out _, out _);
+            Assert.Throws<NotSupportedException>(() => mmu.Translate(0x1000u, AccessKind.Read, 0x0B, out _, out _, out _));
+            Assert.That(mmu.FaultsWhileNoFault, Is.EqualTo(2L), "ASI 9, which still traps, and ASI 0xB");
+        }
+
+        [Test]
         public void Pcr_SoftwareTablewalkIsNotModelled_Throws()
         {
             MicroSparc2Mmu mmu = NewMmu();

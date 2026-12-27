@@ -78,7 +78,7 @@ namespace RetroCore.Desktop.Tests
 
                 Assert.That(isLx, Is.True, "machine.start " + MachineId + " did not attach a Sun4mLxMachine");
                 Assert.That(romLoaded, Is.True,
-                    "the host did not load lx.bin from Documents\\RetroCore\\Machines\\Sun4m\\Roms");
+                    "the host did not load lx.bin from Documents\\RetroCore\\Machines\\Sun4m\\ROMs");
                 Assert.That(instructions, Is.GreaterThan(0), "the CPU never ran");
             }
             finally

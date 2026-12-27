@@ -41,7 +41,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         {
             string promPath = Path.Combine(
                 RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
-                "Machines", "Sun4m", "Roms", "ss5.bin");
+                "Machines", "Sun4m", "ROMs", "ss5.bin");
             if (!File.Exists(promPath))
             {
                 Assert.Ignore($"Sun PROM not at {promPath}. This boot needs the real OBP.");
