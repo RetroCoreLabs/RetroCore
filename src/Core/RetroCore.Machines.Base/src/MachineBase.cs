@@ -84,7 +84,7 @@ namespace RetroCore.Machines.Base
         /// System bus the machine wires its CPU and peripherals onto. Never null
         /// after construction.
         /// </summary>
-        public ISystemBus Bus { get; }
+        public ISystemBus Bus { get; private set; }
 
         /// <summary>
         /// CPU the machine is built around. Typed as the CPU-domain base so that
@@ -92,7 +92,7 @@ namespace RetroCore.Machines.Base
         /// concrete machines keep a strongly-typed field pointing at the concrete
         /// CPU so their <see cref="Run"/> loops call non-virtually.
         /// </summary>
-        public CpuBase Cpu { get; }
+        public CpuBase Cpu { get; private set; }
 
         /// <summary>Current lifecycle state — set by the machine on Reset / Run start / Run end / Halt.</summary>
         public MachineRunState RunState { get; protected set; } = MachineRunState.Stopped;
@@ -650,6 +650,80 @@ namespace RetroCore.Machines.Base
             // auto-refresh on any slot register/unregister or mount/unmount —
             // including dynamic IEC device hot-attach.
             Storage.StorageChanged += OnStorageRegistryChanged;
+        }
+
+        /// <summary>
+        /// Delegate for <see cref="BusAndCpuReplaced"/>.
+        /// </summary>
+        /// <param name="oldBus">The bus the machine had before; no longer used by the machine.</param>
+        /// <param name="oldCpu">The CPU the machine had before; no longer used by the machine.</param>
+        public delegate void BusAndCpuReplacedHandler(ISystemBus oldBus, CpuBase oldCpu);
+
+        /// <summary>
+        /// Raised after <see cref="ReplaceBusAndCpu"/> has put a new bus and a new CPU in place.
+        /// <see cref="Bus"/> and <see cref="Cpu"/> already return the new ones. Anything outside the
+        /// machine that kept the old objects, or hooked their events, moves over here.
+        /// </summary>
+        public event BusAndCpuReplacedHandler? BusAndCpuReplaced;
+
+        /// <summary>
+        /// Puts a new bus and a new CPU in the place of the ones the machine was made with.
+        /// </summary>
+        /// <remarks>
+        /// <para>For a machine whose CPU type or memory size can be changed after it is made, and
+        /// that makes everything fresh when that happens (the Norsk Data ND-100: "be an ND-110 with
+        /// 4 MB"). Most machines never call this.</para>
+        /// <para>What the base moves over: an attached debugger (taken off the old CPU and bus and
+        /// attached to the new ones), the memory bus in <see cref="DebugBuses"/> (same name and
+        /// place), the numbering of trace records, and the run speed. What the calling machine
+        /// does itself: its own fields that point at the old bus or CPU, its cards and chips, and
+        /// the device scheduler's list (the chips are new objects, so the machine registers them
+        /// again).</para>
+        /// <para>Not allowed while the machine is running: stop it first.</para>
+        /// </remarks>
+        /// <param name="bus">The new bus.</param>
+        /// <param name="cpu">The new CPU, already built on <paramref name="bus"/>.</param>
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="bus"/> or <paramref name="cpu"/> is null.
+        /// </exception>
+        /// <exception cref="InvalidOperationException">The machine is running.</exception>
+        protected void ReplaceBusAndCpu(ISystemBus bus, CpuBase cpu)
+        {
+            if (bus == null) throw new ArgumentNullException(nameof(bus));
+            if (cpu == null) throw new ArgumentNullException(nameof(cpu));
+            if (RunState == MachineRunState.Running)
+            {
+                throw new InvalidOperationException(
+                    "The bus and the CPU cannot be replaced while the machine is running. Stop it first.");
+            }
+
+            ISystemBus oldBus = Bus;
+            CpuBase oldCpu = Cpu;
+
+            // The debugger's hooks sit on the old CPU and the old bus: take them off there and put
+            // them on the new ones, through the same two methods an attach and a detach use.
+            IDebuggerHost? host = Debugger;
+            if (host != null)
+            {
+                DetachDebugger();
+            }
+
+            Bus = bus;
+            Cpu = cpu;
+
+            Cpu.TraceOrder = DebugBuses.Order;
+            if (!DebugBuses.Replace(oldBus, bus))
+            {
+                DebugBuses.Register("Memory", BusKind.Memory, Bus);
+            }
+            ApplyRunSpeedTo(Cpu);
+
+            if (host != null)
+            {
+                AttachDebugger(host);
+            }
+
+            BusAndCpuReplaced?.Invoke(oldBus, oldCpu);
         }
 
         /// <summary>The time stamp of a bus trace record: the CPU's cycle count.</summary>

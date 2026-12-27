@@ -173,6 +173,9 @@ namespace RetroCore.Debugger.Dap.Server
             _debugCpu = machine.Cpu;
             _secondaryCpu = false;
             _machine.AttachDebugger(this);
+            // A machine that makes itself a new bus and CPU (MachineBase.ReplaceBusAndCpu) says so,
+            // and the session moves over to the new CPU.
+            _machine.BusAndCpuReplaced += OnMachineBusAndCpuReplaced;
             DebugCpu!.StopModeChanged += OnCpuStopModeChanged;
             // Stream formatted trace lines to the client as output events. The CPU's
             // tracer is the shared GenericDisassemblyTracer (bound on setCpuTracing),
@@ -272,6 +275,7 @@ namespace RetroCore.Debugger.Dap.Server
         public void Detach()
         {
             if (_machine == null) return;
+            _machine.BusAndCpuReplaced -= OnMachineBusAndCpuReplaced;
             DebugCpu!.StopModeChanged -= OnCpuStopModeChanged;
             DebugCpu!.OnTraceLine -= EmitTraceOutput;
             // Release the trace tracer we may have bound via setCpuTracing so the
@@ -299,6 +303,35 @@ namespace RetroCore.Debugger.Dap.Server
             _secondaryCpu = false;
             _debugCpu = null;
             _machine = null;
+        }
+
+        /// <summary>
+        /// The machine has put a new bus and a new CPU in the place of the ones this session was
+        /// attached to (<c>MachineBase.ReplaceBusAndCpu</c>). The machine base has already moved the
+        /// debugger slot, the call stack and the tracer slot to the new CPU; the session moves its
+        /// own hooks here.
+        /// </summary>
+        /// <remarks>
+        /// A session that is looking at another CPU of the machine (after <see cref="RebindCpu"/>)
+        /// is left alone. Instruction tracing that was switched on for the old CPU is switched off:
+        /// its tracer was built for that CPU object. Break points stay, they are kept by address.
+        /// </remarks>
+        /// <param name="oldBus">The bus the machine had before.</param>
+        /// <param name="oldCpu">The CPU the machine had before.</param>
+        private void OnMachineBusAndCpuReplaced(ISystemBus oldBus, CpuBase oldCpu)
+        {
+            if (_machine == null || _secondaryCpu || !ReferenceEquals(_debugCpu, oldCpu)) return;
+
+            oldCpu.StopModeChanged -= OnCpuStopModeChanged;
+            oldCpu.OnTraceLine -= EmitTraceOutput;
+            oldCpu.Tracer = null;
+            oldCpu.TracingEnabled = false;
+            StopWatchingBus();
+
+            _debugCpu = _machine.Cpu;
+            _debugCpu.StopModeChanged += OnCpuStopModeChanged;
+            _debugCpu.OnTraceLine += EmitTraceOutput;
+            RefreshBusWatch();
         }
 
         /// <summary>

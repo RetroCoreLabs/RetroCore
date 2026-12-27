@@ -308,6 +308,47 @@ namespace RetroCore.Machines.Base
             return false;
         }
 
+        /// <summary>
+        /// Puts another bus object in the place of a registered one: same name, same kind, same place
+        /// in the tree, so the buses that hang off it stay where they are. Used when a machine
+        /// rebuilds its memory bus (see <c>MachineBase.ReplaceBusAndCpu</c>).
+        /// </summary>
+        /// <remarks>
+        /// The new bus gets its own trace, built the way <see cref="Register(string, BusKind, object?, string?)"/>
+        /// builds one; what the old bus had recorded stays with the old bus.
+        /// </remarks>
+        /// <param name="oldBus">The registered bus instance to take out.</param>
+        /// <param name="newBus">The bus instance that takes its place.</param>
+        /// <returns><c>true</c> when <paramref name="oldBus"/> was registered and has been replaced.</returns>
+        public bool Replace(object? oldBus, object? newBus)
+        {
+            if (oldBus == null || newBus == null)
+            {
+                return false;
+            }
+            for (int i = 0; i < _buses.Count; i++)
+            {
+                if (!ReferenceEquals(_buses[i].Bus, oldBus))
+                {
+                    continue;
+                }
+
+                DebugBusEntry old = _buses[i];
+                IBusTraceSource? trace = newBus as IBusTraceSource;
+                if (trace == null && newBus is IBusTraceProvider provider)
+                {
+                    trace = provider.GetBusTrace(old.Name, Clock);
+                }
+                if (trace != null)
+                {
+                    trace.Recorder.Order = Order;
+                }
+                _buses[i] = new DebugBusEntry(old.Name, old.Kind, newBus, trace, old.ParentId);
+                return true;
+            }
+            return false;
+        }
+
         // Adds a bus and, below it, every bus that hangs off it.
         private void AddSubtree(int index, int depth, bool[] placed, List<DebugBusEntry> ordered, List<int> depths)
         {

@@ -256,6 +256,111 @@ namespace RetroCore.Machines.Base.Tests
             Assert.That(cpu.Tracer, Is.Null, "Host is not an ICpuTracer — Cpu.Tracer must stay null.");
         }
 
+        // ── Replacing bus and CPU ───────────────────────────────────────────
+
+        [Test]
+        public void ReplaceBusAndCpu_MachineHandsOutTheNewOnes_AndTellsListeners()
+        {
+            FiringBus bus = new FiringBus();
+            CountingCpu cpu = new CountingCpu(bus);
+            ToyMachine machine = new ToyMachine(bus, cpu);
+
+            ISystemBus? toldOldBus = null;
+            CpuBase? toldOldCpu = null;
+            ISystemBus? busSeenByListener = null;
+            int told = 0;
+            machine.BusAndCpuReplaced += (oldBus, oldCpu) =>
+            {
+                told++;
+                toldOldBus = oldBus;
+                toldOldCpu = oldCpu;
+                busSeenByListener = machine.Bus;
+            };
+
+            FiringBus newBus = new FiringBus();
+            CountingCpu newCpu = new CountingCpu(newBus);
+            machine.Swap(newBus, newCpu);
+
+            Assert.That(machine.Bus, Is.SameAs(newBus));
+            Assert.That(machine.Cpu, Is.SameAs(newCpu));
+            Assert.That(told, Is.EqualTo(1));
+            Assert.That(toldOldBus, Is.SameAs(bus));
+            Assert.That(toldOldCpu, Is.SameAs(cpu));
+            Assert.That(busSeenByListener, Is.SameAs(newBus), "The listener is told after the new ones are in place.");
+
+            machine.Reset();
+            Assert.That(newCpu.ResetCalls, Is.EqualTo(1), "The machine now drives the new CPU.");
+            Assert.That(cpu.ResetCalls, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void ReplaceBusAndCpu_AttachedDebuggerMovesToTheNewCpuAndBus()
+        {
+            FiringBus bus = new FiringBus();
+            CountingCpu cpu = new CountingCpu(bus);
+            ToyMachine machine = new ToyMachine(bus, cpu);
+            FullDebugger host = new FullDebugger();
+            machine.AttachDebugger(host);
+
+            FiringBus newBus = new FiringBus();
+            CountingCpu newCpu = new CountingCpu(newBus);
+            machine.Swap(newBus, newCpu);
+
+            Assert.That(machine.Debugger, Is.SameAs(host));
+            Assert.That(newCpu.Debugger, Is.SameAs(host));
+            Assert.That(newCpu.Tracer, Is.SameAs(host));
+            Assert.That(cpu.Debugger, Is.Null, "The old CPU is let go of.");
+            Assert.That(cpu.Tracer, Is.Null);
+
+            bus.FireMemoryAccessed(0x1234, 0xAB, isWrite: true, deviceName: "ram", accessType: MemoryAccessType.Write);
+            Assert.That(host.PhysicalAccessCalls, Is.EqualTo(0), "The old bus no longer reaches the debugger.");
+            newBus.FireMemoryAccessed(0x1234, 0xAB, isWrite: true, deviceName: "ram", accessType: MemoryAccessType.Write);
+            Assert.That(host.PhysicalAccessCalls, Is.EqualTo(1), "The new bus does.");
+        }
+
+        [Test]
+        public void ReplaceBusAndCpu_TheMemoryBusInTheDebugListIsTheNewOne_SameNameSamePlace()
+        {
+            NullBus bus = new NullBus();
+            CountingCpu cpu = new CountingCpu(bus);
+            ToyMachine machine = new ToyMachine(bus, cpu);
+            object other = new object();
+            machine.DebugBuses.Register("Other", BusKind.Memory, other);
+
+            NullBus newBus = new NullBus();
+            machine.Swap(newBus, new CountingCpu(newBus));
+
+            Assert.That(machine.DebugBuses.Buses.Count, Is.EqualTo(2));
+            Assert.That(machine.DebugBuses.Buses[0].Bus, Is.SameAs(newBus));
+            Assert.That(machine.DebugBuses.Buses[0].Name, Is.EqualTo("Memory"));
+            Assert.That(machine.DebugBuses.Buses[1].Bus, Is.SameAs(other));
+        }
+
+        [Test]
+        public void ReplaceBusAndCpu_WhileRunning_Throws_AndChangesNothing()
+        {
+            NullBus bus = new NullBus();
+            CountingCpu cpu = new CountingCpu(bus);
+            ToyMachine machine = new ToyMachine(bus, cpu);
+            machine.MarkRunning();
+
+            NullBus newBus = new NullBus();
+            Assert.Throws<InvalidOperationException>(() => machine.Swap(newBus, new CountingCpu(newBus)));
+            Assert.That(machine.Bus, Is.SameAs(bus));
+            Assert.That(machine.Cpu, Is.SameAs(cpu));
+        }
+
+        [Test]
+        public void ReplaceBusAndCpu_Null_Throws()
+        {
+            NullBus bus = new NullBus();
+            CountingCpu cpu = new CountingCpu(bus);
+            ToyMachine machine = new ToyMachine(bus, cpu);
+
+            Assert.Throws<ArgumentNullException>(() => machine.Swap(null!, cpu));
+            Assert.Throws<ArgumentNullException>(() => machine.Swap(bus, null!));
+        }
+
         [Test]
         public void AttachDebugger_NullHost_Throws()
         {
@@ -328,11 +433,24 @@ namespace RetroCore.Machines.Base.Tests
         /// </summary>
         internal class ToyMachine : MachineBase
         {
-            private readonly CountingCpu _cpu;
+            private CountingCpu _cpu;
 
             public ToyMachine(ISystemBus bus, CountingCpu cpu) : base(bus, cpu)
             {
                 _cpu = cpu;
+            }
+
+            /// <summary>What a machine does when it makes everything fresh: new bus, new CPU.</summary>
+            public void Swap(ISystemBus bus, CountingCpu cpu)
+            {
+                ReplaceBusAndCpu(bus, cpu);
+                _cpu = cpu;
+            }
+
+            /// <summary>Lets a test put the machine into the running state without a run loop.</summary>
+            public void MarkRunning()
+            {
+                EnterRunning();
             }
 
             public override void Reset()

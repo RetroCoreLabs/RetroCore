@@ -55,6 +55,45 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Lifecycle
         }
 
         [Test]
+        public void MachineReplacesBusAndCpu_SessionFollowsToTheNewCpu_AndLetsGoOfTheOldOne()
+        {
+            MockMachine m = MockMachine.Create();
+            DapDebugSession s = new DapDebugSession();
+            s.Attach(m);
+            MockCpu oldCpu = m.MockCpu;
+
+            m.ReplaceWithFreshBusAndCpu();
+
+            Assert.That(m.MockCpu, Is.Not.SameAs(oldCpu));
+            Assert.That(s.DebugCpu, Is.SameAs(m.MockCpu), "The session looks at the new CPU.");
+            Assert.That(m.Debugger, Is.SameAs(s));
+            Assert.That(m.MockCpu.Debugger, Is.SameAs(s));
+            Assert.That(m.MockCpu.CallStack, Is.SameAs(s));
+            Assert.That(oldCpu.Debugger, Is.Null, "The old CPU is let go of.");
+            Assert.That(oldCpu.CallStack, Is.Null);
+
+            s.Detach();
+            Assert.That(m.MockCpu.Debugger, Is.Null, "Detach unhooks the new CPU.");
+            Assert.That(m.Debugger, Is.Null);
+            s.Dispose();
+        }
+
+        [Test]
+        public void MachineReplacesBusAndCpu_AfterDetach_SessionIsNotTouched()
+        {
+            MockMachine m = MockMachine.Create();
+            DapDebugSession s = new DapDebugSession();
+            s.Attach(m);
+            s.Detach();
+
+            m.ReplaceWithFreshBusAndCpu();
+
+            Assert.That(s.DebugCpu, Is.Null);
+            Assert.That(m.MockCpu.Debugger, Is.Null);
+            s.Dispose();
+        }
+
+        [Test]
         public void Attach_WhenAlreadyAttached_Throws()
         {
             MockMachine m = MockMachine.Create();
