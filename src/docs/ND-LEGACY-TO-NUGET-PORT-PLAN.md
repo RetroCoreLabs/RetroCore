@@ -950,8 +950,7 @@ before the rest, if they build without the 27 files that do. Not tried.
 44. **The Ethernet II card's own 68000 gets its real clock as a job after the move**
     (question 37).
 45. **The branch `nd100-move` comes into main when Ronny says** (question 4).
-46. **Claude updates the skill text `nd5000-microcode` to the new names** (question 16). NOT
-    DONE YET.
+46. **The skill text `nd5000-microcode` names the new class and folder** (question 16). Done.
 
 Decision 35 also answers question 36: a condition and a hit count on a break point on memory
 are part of what the old ND-100 debugger had, so they are built in the shared debugger.
