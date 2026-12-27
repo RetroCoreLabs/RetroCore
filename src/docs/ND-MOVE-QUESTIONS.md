@@ -58,7 +58,7 @@ The six tests that fail in the old repository, by name:
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 208 errors** (643 at first; 581 after the two name rules; 208 after thirty-two hand edits). Of the 208, 24 are in ND-500 files, which are fitted to compile only, not to their tests; 86 are in the Ethernet II card and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
+- **The copied Norsk Data package does not compile: 203 errors** (643 at first; 581 after the two name rules; 203 after thirty-three hand edits). Of the 203, 24 are in ND-500 files, which are fitted to compile only, not to their tests; 86 are in the Ethernet II card and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
@@ -68,8 +68,8 @@ The six tests that fail in the old repository, by name:
 
 ## 3. What was not started
 
-- **The rest of the hand edits.** Thirty-two are made (plan 7.8, one row each); the
-  compiler's count went from 581 to 208. Each was made from a written edit file, checked (no
+- **The rest of the hand edits.** Thirty-three are made (plan 7.8, one row each); the
+  compiler's count went from 581 to 203. Each was made from a written edit file, checked (no
   comment lost) and committed on its own. None of them is proven by a test yet, because the
   package has to compile as a whole before any test runs.
 - So also: the ND-100 instruction tests, the card tests and the boot tests. None has run here.
@@ -720,3 +720,32 @@ listing reads as before. The debugger of this repository does not see these name
    names on one address and the "unresolved" mark stay in the ND-500's own list; and the
    ND-500 can have two programs at the same address in different domains, which the symbol
    provider cannot tell apart. To be designed when the ND-500 is fitted.
+
+### Question 33 - what the ND-100's operator console sends to the host (built; yes or no wanted)
+
+**What it is about.** In the old program the machine owned a text screen of its own and wrote
+the operator console's characters onto it. Before a character reached that screen the machine
+took off the parity bit and changed the seven-bit national positions into the real letter
+(with the Norwegian set, the code for `{` becomes `ae` as one letter, and so on). This
+repository has no screen inside a machine. A machine hands out a "console port" - a stream of
+bytes in each direction - and the host program puts a terminal window, a terminal program or
+a network line on it.
+
+**Where.** `src/Machines/NorskData/RetroCore.Machines.ND100/src/Console/Nd100OperatorConsole.cs`
+(new) and `src/Machines/NorskData/RetroCore.Machines.ND100/src/ND100Machine.cs`, method
+`ConsoleOutput` (about line 2761), where the character is prepared.
+
+**What Claude built (hand edit 033).** The port sends what the old screen got: no parity bit,
+national letters already changed, each character as UTF-8 (one byte, except the national
+letters, which are two). Keys go the other way through the method the old window keyboard
+used, so they get the parity bit SINTRAN wants.
+
+**Choices.**
+
+1. **Keep it as built (Claude's recommendation).** The setting for the national character set
+   keeps working as before. Cost: a terminal window on the port must read UTF-8; Claude has
+   not checked that the terminal windows of this repository do.
+2. **Send the raw seven-bit characters, as a real terminal cable carries them.** The terminal
+   on the port (RetroTerm, a Tandberg terminal emulation) then picks the national set itself,
+   as a real terminal did. Cost: the machine's own national-set setting no longer does
+   anything for the console, and a plain terminal shows `{` where the letter should be.

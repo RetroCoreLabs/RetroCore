@@ -1,12 +1,12 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (208 errors; 35 copied files hand-edited so far)
+STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (203 errors; 35 copied files hand-edited so far)
 
 # Norsk Data code: move from the old repository into this one
 
 **Next:** the package must compile before any test can run, and it is one package: the Ethernet II card and
 its own small machine (86 errors, questions 11 and 30), then the rest of the ND-500 files to compile only (24 errors, all in the stand-alone ND-500 machine class and its shell), then the
 CPU's physical memory read and write without the catch. Then the first test project. Edits 020 to 023 are in;
-the ND-100 machine's change of CPU type and memory size waits for question 29, its console lines for the console piece. Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
+the ND-100 machine's change of CPU type and memory size waits for question 29. Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
 the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
 ways built for card memory (26) and interrupt lines (27), which unused old-framework
 code goes out (28), and how a CPU type or memory size change is done (29). Rule from Ronny, 2026-12-27: no old-framework type is copied unless the
@@ -359,6 +359,7 @@ compiler's count.
 | 030 | ND-500 files, to compile only. The symbol list of the old CPU base class (address, name, symbol type, "unresolved" mark) as an own file of the ND-500 CPU (`CpuND500.Symbols.cs`), word for word with its comments. Members taken along, with their users counted in the copied code: set the symbol domain (2), add a symbol (3), look up a label (1), look up an unresolved name (1). Not taken along (no user): clear, read the domain, list all. The a.out loader's unused method names the ND-500 CPU as its CPU type (one word). The debugger of this repository does not see these symbols: question 32. | 230 to 223 |
 | 031 | ND-100 machine. The small bus of its own (64 KB of RAM, nothing else) that the machine gives an attached ND-500 or ND-5000 CPU when the caller brings none is made with the bus builder of this repository. **Went out:** the old bus adapter around the old plain memory class (one line in each of two files). | 223 to 219 |
 | 032 | ND-100 CPU. The break point checks on every virtual memory read, fetch and write (4 places) and on a change of interrupt level (1 place) ask an attached checker (own file `CpuND100.DataBreakpoints.cs`: one field and the old method name `IsBreakpoint`) and pause the CPU on a hit. **Went out:** the call into the old base class's break point list and the flag on the old debugger object that the old machine loop read (5 lines changed, log lines kept). **Not there yet:** nothing attaches a checker; that is the debugger link of the ND-100 machine (question 10). Until then these break points cannot be set. | 219 to 208 |
+| 033 | ND-100 machine. The operator console is a console port of this repository (new `Console/Nd100OperatorConsole.cs` and `ND100Machine.OperatorConsole.cs`): the host attaches a screen or a line to it; typed bytes wait in a ring and enter the machine on the machine thread through the old window-keyboard method (which adds the parity bit). **Went out:** the three calls into the old machine base class's own text screen (`base.` taken off four lines; the two method names are kept on the machine). Output goes out as UTF-8 after the national-letter change, as the old screen got it: question 33. No test yet. | 208 to 203 |
 | 018 | the cards' interrupt lines into the CPU without the old per-tick loop | `NDBusDeviceBase.cs`; new `NDBusInterruptLines.cs`, `CpuND100.InterruptLines.cs` | 474 |
 | 016 | symbol names from the symbol provider (3 log lines); the old symbol type list as its own file; two do-nothing break point checks out of the old I/O port object | `Instructions.SequencingInstructions.cs`, `Instructions.RegisterOperations.cs`, `OldFramework/CPU/IOPorts.cs`, new `OldFramework/CPU/SymbolType.cs` | 474 |
 
