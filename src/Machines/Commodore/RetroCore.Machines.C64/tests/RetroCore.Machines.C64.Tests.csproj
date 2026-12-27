@@ -9,4 +9,14 @@
     <ProjectReference Include="..\..\..\..\Media\RetroCore.Media.Catalogue\src\RetroCore.Media.Catalogue.csproj" />
     <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Which C64 test programs do not pass yet, whose reference picture is wrong, and which wait before the start. -->
+    <None Include="TestPrograms\*.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The empty disk image the drive tests make; one source for both test projects. -->
+    <Compile Include="..\..\..\..\Devices\RetroCore.Devices.IEC\tests\BlankCbmDisk.cs" Link="BlankCbmDisk.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The made-up expansion port device both Commodore machines' port tests use. -->
+    <Compile Include="..\..\..\..\eng\test-helpers\FakeCommodoreExpansionDevice.cs" Link="Helpers\FakeCommodoreExpansionDevice.cs" />
+  </ItemGroup>
 </Project>

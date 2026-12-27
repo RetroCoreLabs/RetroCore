@@ -6,6 +6,8 @@
 //
 
 using RetroCore.Abstractions.Chips;
+using RetroCore.Machines.Base.Expansion;
+using RetroCore.SystemBus.Paging;
 
 namespace RetroCore.Machines.C128
 {
@@ -32,23 +34,35 @@ namespace RetroCore.Machines.C128
     /// Modelled exactly on the C64's <c>C64IoBlock</c>: on the SystemBus a fast-RAM
     /// range would always shadow a memory-mapped device, so this single device
     /// resolves the three-way overlap itself rather than relying on overlay
-    /// precedence. It owns the 4 KB of RAM that lives under the window and the 1 KB of
-    /// colour RAM, and routes I/O accesses to the chips by sub-region:
+    /// precedence. It owns the 1 KB of colour RAM, and routes I/O accesses to the chips by
+    /// sub-region:
     ///  - <c>$D000-$D3FF</c> VIC-IIe (mirrors every 64 bytes),
     ///  - <c>$D400-$D4FF</c> SID (mirrors every 32 bytes),
     ///  - <c>$D500-$D5FF</c> MMU registers (the I/O-block MMU window),
     ///  - <c>$D600-$D7FF</c> VDC (two external registers at $D600/$D601, mirrored),
     ///  - <c>$D800-$DBFF</c> colour RAM (4-bit; high nibble reads open),
     ///  - <c>$DC00-$DCFF</c> CIA1, <c>$DD00-$DDFF</c> CIA2 (mirror every 16 bytes),
-    ///  - <c>$DE00-$DFFF</c> expansion I/O (open bus when no cartridge).
+    ///  - <c>$DE00-$DFFF</c> expansion I/O (<see cref="Expansion"/>; open bus with nothing plugged in).
     ///
     /// Note the two extra C128 chips compared with the C64: the MMU at <c>$D500</c>
     /// and the VDC at <c>$D600</c>. Both are passed in as <see cref="IMemoryDevice"/>
     /// so the routing here is identical in shape to the C64 block.
     ///
-    /// Writes while in I/O mode also fall through to the RAM underneath (real
-    /// hardware always latches the write into DRAM), so the VIC can read values a
-    /// program stored "under" the I/O.
+    /// <para><b>The RAM under the window is the machine's RAM, not a copy.</b> There is one
+    /// RAM at <c>$D000-$DFFF</c> in each 64 KB block. In <see cref="C128IoMode.Ram"/> and
+    /// <see cref="C128IoMode.CharGen"/> mode (C64 mode with the 6510 port banking the I/O out)
+    /// this block reads and writes that RAM through the machine's paged memory
+    /// (<see cref="AttachRam"/>), in the 64 KB block the MMU gives the processor. In native
+    /// mode the paged memory itself serves the RAM whenever the MMU has the I/O banked out, so
+    /// both modes and the VIC see the same bytes. (This block used to keep a 4 KB array of its
+    /// own for the RAM "under" the I/O; the processor's native-mode writes never reached it, so
+    /// the VIC fetched stale bytes from <c>$D000-$DFFF</c>.)</para>
+    ///
+    /// <para><b>A write to an I/O register does not reach the RAM under it.</b> The C64 PLA
+    /// turns the RAM off for every access that selects the I/O chips, reads and writes alike
+    /// (C64 PLA logic equations, Marko Makela and others, 1994: the terms of the CASRAM output
+    /// hold the I/O accesses; "The C64 PLA Dissected", Thomas Giesel, p.14). For the C128's own
+    /// PLA in native mode no source was at hand; the same rule is used there (INFERRED).</para>
     /// </remarks>
     public sealed class C128IoBlock : IMemoryDevice
     {
@@ -87,7 +101,11 @@ namespace RetroCore.Machines.C128
         private readonly IMemoryDevice _cia1;
         private readonly IMemoryDevice _cia2;
 
-        private readonly byte[] _underRam = new byte[0x1000]; // RAM beneath $D000-$DFFF
+        // The machine's RAM, for the RAM under $D000-$DFFF (see AttachRam). Null until attached:
+        // RAM-mode reads then return $FF and writes are dropped.
+        private PagedMemoryMapper? _ram;
+        private IRamBankController? _ramBlocks;
+
         private readonly byte[] _colorRam = new byte[0x0400]; // $D800-$DBFF (low nibble)
         private readonly byte[] _charGen;                     // character ROM (8 KB on C128)
 
@@ -173,6 +191,26 @@ namespace RetroCore.Machines.C128
             remove => _onExtendedKeyboardRowSelect -= value;
         }
 
+        /// <summary>
+        /// The expansion port's I/O area <c>$DE00-$DFFF</c> and the device plugged in. The same
+        /// class serves the C64 (shared code in <see cref="CommodoreExpansionIo"/>).
+        /// </summary>
+        public CommodoreExpansionIo Expansion { get; } = new CommodoreExpansionIo();
+
+        /// <summary>Handler for writes to $DE00-$DFFF, or <c>null</c> when nothing listens (same shape as the C64's).</summary>
+        public CommodoreExpansionWrite? OnExpansionWrite
+        {
+            get => Expansion.OnExpansionWrite;
+            set => Expansion.OnExpansionWrite = value;
+        }
+
+        /// <summary>Handler for reads from $DE00-$DFFF, or <c>null</c> (open bus) when none (same shape as the C64's).</summary>
+        public CommodoreExpansionRead? OnExpansionRead
+        {
+            get => Expansion.OnExpansionRead;
+            set => Expansion.OnExpansionRead = value;
+        }
+
         /// <summary>The current window mode (set by the machine's banking logic).</summary>
         public C128IoMode Mode { get; set; } = C128IoMode.Io;
 
@@ -192,8 +230,18 @@ namespace RetroCore.Machines.C128
         /// <summary>The colour RAM (low nibble per cell), for the VIC to read directly.</summary>
         public byte[] ColorRam => _colorRam;
 
-        /// <summary>The RAM beneath the I/O window, for the VIC video fetch.</summary>
-        public byte[] UnderRam => _underRam;
+        /// <summary>
+        /// Gives the block the machine's RAM, for the RAM under <c>$D000-$DFFF</c>. Called once by
+        /// the machine after the memory is built (the block is made first, because the memory
+        /// builder needs it).
+        /// </summary>
+        /// <param name="ram">The machine's paged memory, which holds the RAM blocks.</param>
+        /// <param name="ramBlocks">The MMU: turns a processor address into the address inside the processor's 64 KB block.</param>
+        public void AttachRam(PagedMemoryMapper ram, IRamBankController ramBlocks)
+        {
+            _ram = ram;
+            _ramBlocks = ramBlocks;
+        }
 
         /// <inheritdoc/>
         public string Name => "C128-IO";
@@ -207,10 +255,6 @@ namespace RetroCore.Machines.C128
         /// <inheritdoc/>
         public void Reset()
         {
-            for (int i = 0; i < _underRam.Length; i++)
-            {
-                _underRam[i] = 0;
-            }
             for (int i = 0; i < _colorRam.Length; i++)
             {
                 _colorRam[i] = 0;
@@ -257,7 +301,7 @@ namespace RetroCore.Machines.C128
             switch (Mode)
             {
                 case C128IoMode.Ram:
-                    return _underRam[off];
+                    return ReadRamUnder(address);
                 case C128IoMode.CharGen:
                     // The character ROM is 8 KB but only the low 4 KB falls in this
                     // window; mask to the ROM size to stay in range.
@@ -276,14 +320,33 @@ namespace RetroCore.Machines.C128
                 case C128IoMode.Ram:
                 case C128IoMode.CharGen:
                     // Character ROM is not writable; the write lands in the RAM beneath.
-                    _underRam[off] = value;
+                    WriteRamUnder(address, value);
                     break;
                 default:
+                    // The chip only: the RAM is off while the I/O chips are selected (see the
+                    // class remarks for the source).
                     WriteIo(address, off, value);
-                    // Real hardware always latches the write into the DRAM underneath.
-                    _underRam[off] = value;
                     break;
             }
+        }
+
+        // The machine RAM at this address, in the 64 KB block the MMU gives the processor.
+        private byte ReadRamUnder(uint address)
+        {
+            if (_ram == null || _ramBlocks == null)
+            {
+                return 0xFF;
+            }
+            return _ram.ReadVideoByte(_ramBlocks.MapRamAddress(address));
+        }
+
+        private void WriteRamUnder(uint address, byte value)
+        {
+            if (_ram == null || _ramBlocks == null)
+            {
+                return;
+            }
+            _ram.WriteDmaByte(_ramBlocks.MapRamAddress(address), value);
         }
 
         /// <summary>
@@ -303,8 +366,7 @@ namespace RetroCore.Machines.C128
         /// <summary>
         /// Always decode an I/O WRITE to the $D000-$DFFF chips, ignoring the banking <see cref="Mode"/>
         /// (the Z80 I/O-cycle write path; see <see cref="ReadIoDirect"/>). An I/O cycle hits only the
-        /// chip, so unlike the memory <see cref="WriteByte"/> it does NOT also latch the byte into the
-        /// DRAM underneath.
+        /// chip.
         /// </summary>
         public void WriteIoDirect(uint address, byte value)
         {
@@ -361,8 +423,8 @@ namespace RetroCore.Machines.C128
             {
                 return _cia2.ReadByte(address);
             }
-            // $DE00-$DFFF expansion I/O — open bus with no cartridge fitted.
-            return 0xFF;
+            // $DE00-$DFFF expansion I/O — the device on the expansion port answers, else open bus.
+            return Expansion.Read(address);
         }
 
         private void WriteIo(uint address, int off, byte value)
@@ -426,7 +488,11 @@ namespace RetroCore.Machines.C128
             {
                 _cia2.WriteByte(address, value);
             }
-            // $DE00-$DFFF expansion I/O — no cartridge, nothing to do.
+            else
+            {
+                // $DE00-$DFFF expansion I/O — the device on the expansion port, if any.
+                Expansion.Write(address, value);
+            }
         }
     }
 }

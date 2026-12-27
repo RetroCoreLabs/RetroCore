@@ -16,9 +16,15 @@
     <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.MOS6502\src\RetroCore.CPU.MOS6502.csproj" />
     <ProjectReference Include="..\..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <!-- The flash chips of the EasyFlash cartridge. -->
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Amd\src\RetroCore.Chips.Amd.csproj" />
     <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.MOS\src\RetroCore.Chips.MOS.csproj" />
     <ProjectReference Include="..\..\..\..\Buses\RetroCore.Buses.IEC\src\RetroCore.Buses.IEC.csproj" />
     <ProjectReference Include="..\..\..\..\Devices\RetroCore.Devices.IEC\src\RetroCore.Devices.IEC.csproj" />
+    <!-- The CMD HD (kind cmdhd) makes its disk through the SCSI bus factory; the disk model is registered from here. -->
+    <ProjectReference Include="..\..\..\..\Devices\RetroCore.Devices.SCSI\src\RetroCore.Devices.SCSI.csproj" />
+    <!-- The devices the expansion option can plug into the port: RAM Expansion Units and geoRAM. -->
+    <ProjectReference Include="..\..\..\..\Devices\RetroCore.Devices.CommodoreExpansion\src\RetroCore.Devices.CommodoreExpansion.csproj" />
     <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
     <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
   </ItemGroup>

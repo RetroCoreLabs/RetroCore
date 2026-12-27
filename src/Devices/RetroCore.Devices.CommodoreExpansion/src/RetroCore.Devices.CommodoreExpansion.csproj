@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.Devices.CommodoreExpansion</PackageId>
+    <RootNamespace>RetroCore.Devices.CommodoreExpansion</RootNamespace>
+    <Description>Devices for the expansion port of the Commodore 64 and 128 in the RetroCore ecosystem: the Commodore 1700, 1764 and 1750 RAM Expansion Units (128, 256 and 512 KB, moved to and from the computer's memory by the unit's own controller) and the geoRAM (512 KB to 2 MB, seen through a 256-byte window at $DE00). Both plug into the one port the two machines share (ICommodoreExpansionDevice in RetroCore.Machines.Base).</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;commodore;c64;c128;reu;1700;1764;1750;georam;ram-expansion;geos;retro</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <!-- The port the devices plug into (Expansion/CommodoreExpansionPort.cs) and CartridgeDetail. -->
+    <ProjectReference Include="..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
+  </ItemGroup>
+</Project>
