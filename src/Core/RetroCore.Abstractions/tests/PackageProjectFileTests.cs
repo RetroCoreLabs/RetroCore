@@ -108,7 +108,7 @@ namespace RetroCore.Abstractions.Tests
                     {
                         problems.Append(shown).Append(": names ").Append(readme).AppendLine(" as the package README but packs no such file.");
                     }
-                    else if (!File.Exists(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, packed))))
+                    else if (!File.Exists(ProjectPath(path, packed)))
                     {
                         problems.Append(shown).Append(": packs ").Append(packed).AppendLine(", which does not exist.");
                     }
@@ -193,6 +193,23 @@ namespace RetroCore.Abstractions.Tests
                 return string.Empty;
             }
             return text.Substring(start, end - start).Trim();
+        }
+
+        /// <summary>
+        /// Turns a path written in a project file into a full path on this computer.
+        /// </summary>
+        /// <remarks>
+        /// Project files here write folders with a backslash, and the build takes that on every
+        /// system. Linux and macOS do not: there a backslash is an ordinary character in a file
+        /// name, so <c>..\README.md</c> would name one file in the project's own folder.
+        /// </remarks>
+        /// <param name="projectFile">The project file, full path.</param>
+        /// <param name="written">The path as written in the project file.</param>
+        /// <returns>The full path.</returns>
+        private static string ProjectPath(string projectFile, string written)
+        {
+            string local = written.Replace('\\', Path.DirectorySeparatorChar);
+            return Path.GetFullPath(Path.Combine(Path.GetDirectoryName(projectFile)!, local));
         }
 
         /// <summary>

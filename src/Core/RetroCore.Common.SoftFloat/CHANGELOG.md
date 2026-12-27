@@ -17,6 +17,8 @@
 - The rounding to a signed integer takes its invalid results as arguments, so one translation
   serves both specializations; the RISC-V results are unchanged.
 - Tests: 24 cases for the 80-bit format worked out by hand. No TestFloat vectors for it yet.
+- Tests: the 503 TestFloat vector tests run only when asked for (`[Explicit]`). When a vector file is
+  missing, that run makes them with `build-guests` (testfloat), into the data folder in use.
 
 ## 0.2.0 — binary16
 

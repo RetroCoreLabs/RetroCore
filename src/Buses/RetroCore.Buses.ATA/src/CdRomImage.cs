@@ -168,7 +168,16 @@ namespace RetroCore.Buses.ATA
             string[] sheets;
             try
             {
-                sheets = Directory.GetFiles(folder, "*.cue");
+                // Linux tells GAME.CUE and game.cue apart, so the search is told not to. The other
+                // two settings are what GetFiles does without options: it also gives hidden files,
+                // and it reports a folder it may not read.
+                EnumerationOptions anyCase = new EnumerationOptions
+                {
+                    MatchCasing = MatchCasing.CaseInsensitive,
+                    AttributesToSkip = 0,
+                    IgnoreInaccessible = false,
+                };
+                sheets = Directory.GetFiles(folder, "*.cue", anyCase);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {

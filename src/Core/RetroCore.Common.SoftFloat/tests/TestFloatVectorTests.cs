@@ -23,10 +23,13 @@ namespace RetroCore.Common.SoftFloat.Tests
     /// specialization, both pinned by commit (build-guests.ps1 -Only testfloat), and live in the
     /// RiscV media root under softfloat/. One gzipped file per function, rounding mode and level
     /// (and, for conversions to an integer, with and without the inexact flag). Each line is the
-    /// operands, the expected result and the expected flags, all in hex. A missing file fails.
+    /// operands, the expected result and the expected flags, all in hex.
+    /// The tests run only when asked for, because of the size of the files (about 1.2 GB). A run that
+    /// finds a file missing makes them first (<see cref="TestFloatVectorFiles"/>).
     /// The list of files here matches the lists in src/eng/scripts/riscv/build-guests.sh.
     /// </remarks>
     [TestFixture]
+    [Explicit("100 million TestFloat vectors, about 1.2 GB of files; the run downloads and makes them when they are missing")]
     public class TestFloatVectorTests
     {
         private static readonly string[] ModeNames = { "near_even", "minMag", "min", "max", "near_maxMag" };
@@ -38,7 +41,7 @@ namespace RetroCore.Common.SoftFloat.Tests
 
         private static Dictionary<string, long>? counts;
 
-        private const string BuildCommand = "run src/eng/scripts/riscv/build-guests.ps1 -Only testfloat";
+        private const string BuildCommand = "made by src/eng/scripts/riscv/build-guests (testfloat)";
         private const int MismatchesShown = 8;
 
         /// <summary>
@@ -136,10 +139,27 @@ namespace RetroCore.Common.SoftFloat.Tests
             return cases;
         }
 
+        /// <summary>
+        /// Makes the vector files when one is missing. A failure here fails every test of the class with the reason.
+        /// </summary>
+        [OneTimeSetUp]
+        public void MakeVectorFilesWhenMissing()
+        {
+            List<TestCaseData> cases = VectorFiles();
+            string[] files = new string[cases.Count];
+            for (int i = 0; i < files.Length; i++)
+            {
+                files[i] = (string)cases[i].Arguments[0]!;
+            }
+
+            TestFloatVectorFiles.MakeWhenMissing(RetroCorePaths.GetMachineHome("RiscV"), files,
+                TestFloatVectorFiles.ScriptFolder(), TestContext.Progress.WriteLine);
+        }
+
         [TestCaseSource(nameof(VectorFiles))]
         public void Vectors(string file, Fn fn, RoundingMode mode, bool exact)
         {
-            string folder = Path.Combine(RetroCorePaths.GetMachineHome("RiscV"), "softfloat");
+            string folder = Path.Combine(RetroCorePaths.GetMachineHome("RiscV"), TestFloatVectorFiles.FolderName);
             string path = Path.Combine(folder, file);
             Assert.That(File.Exists(path), Is.True, "vector file missing: " + path + " - " + BuildCommand);
 
@@ -197,7 +217,7 @@ namespace RetroCore.Common.SoftFloat.Tests
         {
             if (counts == null)
             {
-                string countsPath = Path.Combine(folder, "COUNTS.txt");
+                string countsPath = Path.Combine(folder, TestFloatVectorFiles.CountsFile);
                 Assert.That(File.Exists(countsPath), Is.True, "missing: " + countsPath + " - " + BuildCommand);
                 Dictionary<string, long> read = new Dictionary<string, long>();
                 string[] lines = File.ReadAllLines(countsPath);
