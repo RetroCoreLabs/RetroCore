@@ -1377,6 +1377,7 @@ namespace RetroCore.Machines.C128
             // owns the banking. (A real C128 powers on / hard-resets into 128 mode; GO64
             // is reached afterwards by the KERNAL writing $D505.)
             _mode = C128Mode.Native;
+            _ioBlock.MmuPresent = true;
             _bus.SetOverlayEnabled(C64BasicOverlay, false);
             _bus.SetOverlayEnabled(C64KernalOverlay, false);
 
@@ -2018,6 +2019,7 @@ namespace RetroCore.Machines.C128
             }
 
             SwitchToC64Mode();
+            ResetInC64Mode();
             return true;
         }
 
@@ -2155,8 +2157,10 @@ namespace RetroCore.Machines.C128
         /// <summary>
         /// GO64 detection — invoked on every MMU register write. When the machine is
         /// still in native mode and the MMU mode-configuration register ($D505) has its
-        /// C64-mode bit (bit 6) set, the C128 KERNAL has requested GO64; switch into the
-        /// C64 personality and cold-reset the 8502.
+        /// C64-mode bit (bit 6) set, the program has asked for C64 mode; switch the memory
+        /// map. The 8502 is not reset: it goes on with its next instruction. The KERNAL's GO64
+        /// code jumps through the C64 reset vector itself (318020-05, <c>$E263</c>:
+        /// <c>LDA #$F7, STA $D505, JMP ($FFFC)</c>), and a program of its own may run on.
         /// </summary>
         /// <remarks>
         /// We only act on the native→C64
@@ -2345,8 +2349,8 @@ namespace RetroCore.Machines.C128
         /// <summary>
         /// Perform the native→C64 transition: pin the 8722 to its all-RAM/I/O-on
         /// configuration (so the native paged banking yields and the C64 PLA owns the
-        /// map), enable the C64-mode ROM overlays through the PLA, then cold-reset the
-        /// 8502 so it fetches the C64 KERNAL reset vector and runs the C64 power-on.
+        /// map) and enable the C64-mode ROM overlays through the PLA. The 8502 itself is left
+        /// alone (<see cref="ResetInC64Mode"/> is for the host).
         /// </summary>
         private void SwitchToC64Mode()
         {
@@ -2359,10 +2363,24 @@ namespace RetroCore.Machines.C128
             // (Writing $FF00 stores the configuration register directly — see MOS8722.)
             _mmu.Write(0xFF00, C64ModeConfigRegister);
 
+            // From here on the processor cannot reach the MMU, so that value stays.
+            _ioBlock.MmuPresent = false;
+
             // Evaluate the C64 banking for the current 8502 port lines + enable the
             // overlays / set the I/O-block mode.
             ApplyC64Banking();
 
+            // Native-mode char-ROM window must yield in C64 mode — the C64 PLA + the I/O block's
+            // own CharGen mode own $D000-$DFFF there. UpdateCharRomOverlay disables it (mode is now C64).
+            UpdateCharRomOverlay();
+        }
+
+        /// <summary>
+        /// Resets the 8502 when the host, not a program, chose C64 mode, so that it starts the
+        /// C64 KERNAL from its reset vector.
+        /// </summary>
+        private void ResetInC64Mode()
+        {
             // Cold-reset the 8502 into the C64 personality: reset the CPU (clears
             // latches) then raise RESET so the first ExecuteOne services it and fetches
             // the C64 KERNAL reset vector at $FFFC. The C64 power-on (RAMTAS / IOINIT /
@@ -2373,10 +2391,6 @@ namespace RetroCore.Machines.C128
             // A real GO64 reset clears the on-chip port to its power-on direction/value;
             // re-apply C64 banking so the overlays reflect the reset port state.
             ApplyC64Banking();
-
-            // Native-mode char-ROM window must yield in C64 mode — the C64 PLA + the I/O block's
-            // own CharGen mode own $D000-$DFFF there. UpdateCharRomOverlay disables it (mode is now C64).
-            UpdateCharRomOverlay();
         }
 
         /// <summary>
@@ -3565,7 +3579,8 @@ namespace RetroCore.Machines.C128
             //   $8000-$BFFF  BASIC-HI ROM or RAM     (MMU CR bits 2-3)
             //   $C000-$FFFF  KERNAL  ROM or RAM      (MMU CR bits 4-5)
             //   $D000-$DFFF  I/O block (gated)       (MMU CR bit 0)
-            //   $FF00-$FF04  MMU load-config window  (always visible — wins over KERNAL)
+            //   $FF00-$FF04  MMU load-config window  (always visible — wins over KERNAL;
+            //                RAM in C64 mode, see C128MmuWindow)
             MachineBuilder builder = new MachineBuilder()
                 .WithCpuType(CpuArchitecture.MOS6502);
 
@@ -3601,7 +3616,7 @@ namespace RetroCore.Machines.C128
                 // MMU load-config registers at $FF00-$FF04 (the latter wins over the
                 // KERNAL ROM body at those five bytes through the paging priority).
                 .AlwaysVisibleIo(cpuPort, 0x0000, 0x0001)
-                .AlwaysVisibleIo(mmu, 0xFF00, 0xFF04);
+                .AlwaysVisibleIo(new C128MmuWindow(mmu, ioBlock), 0xFF00, 0xFF04);
 
             SystemBus.SystemBus bus = builder.Build();
             PagedMemoryMapper pagedMemory = builder.PagedMemory

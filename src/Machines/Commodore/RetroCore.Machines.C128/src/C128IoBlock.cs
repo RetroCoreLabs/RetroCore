@@ -243,6 +243,13 @@ namespace RetroCore.Machines.C128
             _ramBlocks = ramBlocks;
         }
 
+        /// <summary>
+        /// Whether the processor can reach the MMU's registers, at <c>$D500</c> and at
+        /// <c>$FF00-$FF04</c>. True in native mode, false in C64 mode: "The MMU is not present at
+        /// all in the C64 memory map" (Commodore 128 Programmer's Reference Guide, p. 460).
+        /// </summary>
+        public bool MmuPresent { get; set; } = true;
+
         /// <inheritdoc/>
         public string Name => "C128-IO";
 
@@ -330,8 +337,9 @@ namespace RetroCore.Machines.C128
             }
         }
 
-        // The machine RAM at this address, in the 64 KB block the MMU gives the processor.
-        private byte ReadRamUnder(uint address)
+        // The machine RAM at this address, in the 64 KB block the MMU gives the processor. Also
+        // used for $FF00-$FF04 in C64 mode (C128MmuWindow).
+        internal byte ReadRamUnder(uint address)
         {
             if (_ram == null || _ramBlocks == null)
             {
@@ -340,7 +348,7 @@ namespace RetroCore.Machines.C128
             return _ram.ReadVideoByte(_ramBlocks.MapRamAddress(address));
         }
 
-        private void WriteRamUnder(uint address, byte value)
+        internal void WriteRamUnder(uint address, byte value)
         {
             if (_ram == null || _ramBlocks == null)
             {
@@ -402,8 +410,10 @@ namespace RetroCore.Machines.C128
             }
             if (off < 0x0600)
             {
-                // $D500-$D5FF — MMU I/O-block registers.
-                return _mmu.ReadByte(address);
+                // $D500-$D5FF — MMU I/O-block registers. In C64 mode the MMU is gone
+                // (MmuPresent); what a real machine gives there instead is not known, so the
+                // read is taken as an open bus.
+                return MmuPresent ? _mmu.ReadByte(address) : (byte)0xFF;
             }
             if (off < 0x0800)
             {
@@ -468,8 +478,11 @@ namespace RetroCore.Machines.C128
             }
             else if (off < 0x0600)
             {
-                // $D500-$D5FF — MMU I/O-block registers.
-                _mmu.WriteByte(address, value);
+                // $D500-$D5FF — MMU I/O-block registers, gone in C64 mode (MmuPresent).
+                if (MmuPresent)
+                {
+                    _mmu.WriteByte(address, value);
+                }
             }
             else if (off < 0x0800)
             {

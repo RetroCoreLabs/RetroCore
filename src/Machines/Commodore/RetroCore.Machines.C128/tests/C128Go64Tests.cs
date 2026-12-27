@@ -112,6 +112,134 @@ namespace RetroCore.Machines.C128.Tests
         }
 
         /// <summary>
+        /// In C64 mode with all the ROMs off, <c>$FF00-$FF04</c> is plain RAM and a write there
+        /// leaves the memory map alone. In native mode the same bytes are the MMU's registers,
+        /// and a zero in <c>$FF00</c> puts the C128's own BASIC ROM at <c>$4000</c>.
+        /// </summary>
+        /// <remarks>
+        /// Source: Commodore 128 Programmer's Reference Guide, p. 460: "The MMU is not present at
+        /// all in the C64 memory map". Commando's unpacker fills all of the RAM, and the MMU took
+        /// one of its bytes for a new configuration.
+        /// </remarks>
+        [Test]
+        public void C64Mode_TheMmuDoesNotAnswerAtFF00()
+        {
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
+            c128.EnterC64Mode();
+            c128.Poke(0x0000, 0x2F);
+            c128.Poke(0x0001, 0x30);   // LORAM and HIRAM low: RAM everywhere
+            c128.Poke(0x4000, 0x5A);
+
+            for (uint i = 0; i < 5; i++)
+            {
+                c128.Poke(0xFF00 + i, (byte)(i << 4));
+            }
+
+            for (uint i = 0; i < 5; i++)
+            {
+                Assert.That(c128.Peek(0xFF00 + i), Is.EqualTo((byte)(i << 4)), $"$FF0{i} is RAM");
+            }
+            Assert.That(c128.Peek(0x4000), Is.EqualTo(0x5A), "$4000 is still RAM");
+        }
+
+        /// <summary>
+        /// A write to <c>$FF00</c> with the C64 KERNAL in the map goes to the RAM under the ROM.
+        /// </summary>
+        [Test]
+        public void C64Mode_AWriteToFF00UnderTheKernalGoesToTheRam()
+        {
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
+            c128.EnterC64Mode();
+            c128.Poke(0x0000, 0x2F);
+            c128.Poke(0x0001, 0x37);
+            c128.Poke(0x4000, 0x5A);
+            c128.Poke(0xFF00, 0x01);
+
+            Assert.That(c128.Peek(0x4000), Is.EqualTo(0x5A), "$4000 is still RAM");
+            c128.Poke(0x0001, 0x30);
+            Assert.That(c128.Peek(0xFF00), Is.EqualTo(0x01), "the byte is in the RAM");
+        }
+
+        /// <summary>
+        /// The MMU's second set of registers, at <c>$D500</c>, is gone in C64 mode too: a
+        /// write there leaves the memory map alone (same source as above).
+        /// </summary>
+        [Test]
+        public void C64Mode_TheMmuDoesNotAnswerAtD500()
+        {
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
+            c128.EnterC64Mode();
+            c128.Poke(0x0000, 0x2F);
+            c128.Poke(0x0001, 0x37);
+            c128.Poke(0x4000, 0x5A);
+            c128.Poke(0xD500, 0x00);
+
+            Assert.That(c128.Peek(0x4000), Is.EqualTo(0x5A), "$4000 is still RAM");
+        }
+
+        /// <summary>
+        /// A program that sets the C64 bit in <c>$D505</c> goes on with its next instruction,
+        /// in the C64 memory map: the store changes the map and does not reset the processor.
+        /// </summary>
+        /// <remarks>
+        /// Source: the C128 KERNAL's own GO64 code (318020-05, <c>$E263</c>, copied to the
+        /// zero page) is <c>LDA #$F7, STA $D505, JMP ($FFFC)</c>. It takes the C64 reset vector itself, which
+        /// would have no use if the store reset the processor. The demo Risen from Oblivion
+        /// stores the same value and runs on from there.
+        /// </remarks>
+        [Test]
+        public void StoreToD505_WithTheC64Bit_DoesNotResetTheProcessor()
+        {
+            const uint Program = 0x1000;
+            const uint Marker = 0x2000;
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
+            c128.Run(1000);
+            byte[] code =
+            {
+                0x78,               // SEI
+                0xA9, 0xE3,         // LDA #$E3
+                0x85, 0x01,         // STA $01
+                0xA9, 0x2F,         // LDA #$2F
+                0x85, 0x00,         // STA $00
+                0xA2, 0x11,         // LDX #$11
+                0xA9, 0xF7,         // LDA #$F7
+                0x8D, 0x05, 0xD5,   // STA $D505
+                0x8E, 0x00, 0x20,   // STX $2000
+                0x4C, 0x13, 0x10,   // JMP $1013 (itself)
+            };
+            c128.Poke(0xFF00, 0x00);
+            for (int i = 0; i < code.Length; i++)
+            {
+                c128.Poke(Program + (uint)i, code[i]);
+            }
+            c128.Poke(Marker, 0x00);
+            c128.Cpu.Registers.PC = (ushort)Program;
+
+            c128.Run(12);
+
+            Assert.That(c128.Mode, Is.EqualTo(C128Mode.C64), "the store chose C64 mode");
+            Assert.That(c128.Peek(Marker), Is.EqualTo(0x11), "the next instruction ran");
+            Assert.That(c128.Cpu.Registers.PC, Is.EqualTo(0x1013), "the program goes on where it was");
+            Assert.That(c128.Peek(0xA004), Is.EqualTo(0x43), "the C64 BASIC ROM is at $A000");
+        }
+
+        /// <summary>
+        /// A reset from C64 mode brings the MMU back: <c>$FF00</c> chooses the map again.
+        /// </summary>
+        [Test]
+        public void Reset_FromC64Mode_BringsTheMmuBack()
+        {
+            C128Machine c128 = C128TestSupport.BuildBootMachine();
+            c128.EnterC64Mode();
+            c128.Reset();
+            c128.Poke(0xFF00, 0x3E);   // RAM at $4000, the I/O block in the map
+            c128.Poke(0x4000, 0x5A);
+            Assert.That(c128.Peek(0x4000), Is.EqualTo(0x5A), "RAM with $3E");
+            c128.Poke(0xFF00, 0x00);
+            Assert.That(c128.Peek(0x4000), Is.Not.EqualTo(0x5A), "BASIC ROM with $00");
+        }
+
+        /// <summary>
         /// Full GO64 boot: switch to C64 mode and run; the real C64-mode KERNAL prints
         /// the "COMMODORE 64 BASIC V2" banner into screen RAM at $0400 — the D4 gate.
         /// </summary>
