@@ -10,7 +10,7 @@ using RetroCore.Abstractions.Chips;
 namespace RetroCore.Chips.MOS.Video.VICII
 {
     /// <summary>
-    /// The PAL-B VIC-II (MOS 6569 / 8565 / 8566): 63 cycles per line, 312 raster
+    /// The PAL-B VIC-II (MOS 6569, and the 8565 with <see cref="Vic2Base.IsLaterChip"/> set): 63 cycles per line, 312 raster
     /// lines, ≈50.12 Hz. Used by the PAL Commodore 64 and the 40-column path of
     /// the PAL Commodore 128.
     /// </summary>
