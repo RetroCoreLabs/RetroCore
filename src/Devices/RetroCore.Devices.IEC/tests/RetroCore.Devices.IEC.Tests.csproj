@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>RetroCore.Devices.IEC.Tests</RootNamespace>
+    <!-- A plain "dotnet test" of this project leaves the slow real-ROM 1581 tests out
+         (category Slow1581); everyday.runsettings says so in one place and the README gives
+         the command that runs them. -->
+    <RunSettingsFilePath>$(MSBuildProjectDirectory)/everyday.runsettings</RunSettingsFilePath>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Devices.IEC.csproj" />
@@ -12,5 +16,8 @@
          genuine C128-mode LOAD. C128 already depends on Devices.IEC, so this is an upward
          reference from the test assembly only (no compile cycle). -->
     <ProjectReference Include="..\..\..\Machines\Commodore\RetroCore.Machines.C128\src\RetroCore.Machines.C128.csproj" />
+    <!-- The CMD HD tests need the SCSI hard disk model registered with the SCSI bus factory.
+         A reference from the test assembly only. -->
+    <ProjectReference Include="..\..\RetroCore.Devices.SCSI\src\RetroCore.Devices.SCSI.csproj" />
   </ItemGroup>
 </Project>

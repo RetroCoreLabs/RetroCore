@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The settings a plain "dotnet test" of this project runs with (the project file names this
+  file in RunSettingsFilePath, so the runner script and the build workflow both use it).
+
+  The tests that power the real-ROM 1581 on (category Slow1581) are left out of the everyday
+  run: they take minutes. Run them on purpose before a merge and when the drive code changes;
+  the README of this project gives the command.
+-->
+<RunSettings>
+  <NUnit>
+    <Where>cat != Slow1581</Where>
+  </NUnit>
+</RunSettings>
