@@ -1,9 +1,9 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (24 errors; 40 copied files hand-edited so far)
+STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors, 3 787 warnings; 40 copied files hand-edited); the first test project runs 374 passed, 8 failed, 10 skipped with 33 of its 101 files not in the build yet
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** 24 compiler errors are left, all in the stand-alone ND-500 machine class (23) and its shell (1), decision 20. Then the first test project; the ND-100 side of hand edits 018 to 049 has no test yet. Fetch from GitHub again before the next change to a shared file.
+**Next:** Question 19 (the tests' set-up line) holds back 12 ND-100 instruction test files and 4 red tests; it is first in the questions file. Without it: the compiler list of the card test project (64 files, project file written, not built yet), then the 21 other test files not in the build (section 7.12). The ND-100 side of hand edits 018 to 051 has tests only where section 7.12 says so. Fetch from GitHub again before the next change to a shared file.
 its own small machine (the card itself compiles now, untested; 24 errors left in the stand-alone test machine of the card, question 35), then the rest of the ND-500 files to compile only (24 errors, all in the stand-alone ND-500 machine class and its shell). Then the first test project. Edits 020 to 045 are in;
 the ND-100 machine's change of CPU type and memory size waits for question 29. Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
 the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
@@ -373,6 +373,9 @@ compiler's count.
 | 047 | Decision 13, parts 1 and 2 of section 7.11. **Shared debugger:** it now answers `consoleEnable`, `consoleRead` and `consoleWrite` for every machine through the machine's console port (the newest 8192 bytes of output are kept; typed text may carry `hex:1B0D`, the hex flag, or backslash forms). Fourteen new tests, thirteen shown to fail with the handlers off; protocol tests 329 passed, client tests 73, session tests 186. **ND-100 debugger file** (`ND100Machine.Dap.cs`): the machine hands its four views to the shared debugger; the code that fills them is untouched (two name aliases at the top instead of edits in 21 places). The two console methods, 103 lines, are out of the file: their work and their comments are in the shared debugger (`ConsoleIo/ConsoleCapture.cs`, `ConsoleIo/ConsoleInputDecoder.cs`). One comment line holds a real Escape byte, which may not stand in an XML comment; it is kept word for word in a part of the file the compiler does not read. Finding: the two older console tests in the debugger's test project assert nothing and passed while the server answered "not supported"; left as they are. | 77 to 40 |
 | 048 | Decision 13, part 3 of section 7.11. **Shared debugger:** memory read, write and disassembly are handed to a machine that has the new interface `IMachineDebugMemory` (shared debugger package, with the address space list and the decoded address from the old debugger code, comments carried over). The address may carry `phys:`, `ispace:`, `dspace:` or `virt:` and a level as `@N`, or the level in the request's own field (which wins). The answer to a read gives the address back in full and the count of unreadable bytes; the answer to a write says how many bytes the machine took. A machine without the interface now refuses a prefix or a level (before: the session refused the whole text as unparseable). 20 new tests, 16 shown to fail with the hand-over and the refusal off; debugger session tests 206 passed, 0 failed. **ND-100 machine class:** has the interface; its three methods and their comments are untouched, three short methods pass the calls on. The old base's flag `SupportsDapAddressSpaces` is kept as a plain property (nobody reads it now). | `ND100Machine.cs`, `ND100Machine.Dap.cs`; shared: `DapDebugSession.cs`, new `IMachineDebugMemory.cs`, 2 new test files | 24 |
 | 049 | Decision 13, part 4 of section 7.11. **Shared debugger:** a machine may say what to watch for a break point address (interface `IMachineDataBreakpoints`: address unit, address spaces, the current program level, break points on a change of level); a break point may be bound to a program level; a data break point with the id `level:N` goes to the machine; a CPU that asks before an access by virtual address is answered by the session (`IVirtualAccessCheck`), without a value in the stop text because none is known yet; one stop is told once, also when a 16-bit access comes from the bus as two bytes (before: two stop messages). 11 new tests, 9 shown to fail on the session as it was; debugger session tests 217 passed, 0 failed. **ND-100:** the CPU's question before each read, fetch and write by virtual address now also carries the page table (4 call sites, one argument added each); the machine passes it to the attached debugger with the current level, keeps the level break points as 16 bits, and maps a break point address: physical word N is the bus bytes 2N and 2N+1, `ispace:` is the standard page table, `dspace:` the alternative one, a bare address both. **Not tested on the ND-100 side** (no ND test project yet). **Differences from the old code:** the old list had a condition and a hit count on a memory break point; the session's watch points have neither (question 36). A level break point could only be set from the old command line; now from the debugger. | `CpuND100.MMS.cs`, `CpuND100.DataBreakpoints.cs`, new `ND100Machine.DataBreakpoints.cs`; shared: `DapDebugSession.cs`, new `IMachineDataBreakpoints.cs`, 1 new test file | 24 |
+| 050 | Decision 20: the stand-alone ND-500 machine class on this repository's machine base. Memory by the bus builder (16 MB RAM), the CPU made before the base constructor, the device scheduler at 40 000 000 ticks a second with one tick per CPU step (the old code's number, not checked against a manual), a run method with the stop checks of this repository, a console port, cold reset. Each old base-class call with no home here is replaced by a comment that says what it was. The shell steps the CPU with this repository's call. Compiler errors 24 to 0; the package builds for the first time. Not tested (the ND-500 tests are later work). What changed in behaviour is in the questions file, "Findings from fitting the ND-500 machine". | `ND500Machine.cs`, `Nd500MachineShell.cs`; new `ND500Machine.MachineBase.cs`; own files `Nd100OperatorConsole.cs`, `ND100Machine.OperatorConsole.cs` | 0 |
+| 051 | The old registers base class had a helper that runs the decoded instruction (`ExecuteFetchedInstruction`). The copied instruction tests call it (170 calls in 8 files), so the ND-100 registers class gets it back as it was. | own file `Registers.OldBaseMembers.cs` | 0 |
+| 052 | The Ethernet II card's 68000 ran about ten times slower than in the old code, and three card tests that count clock calls failed. Read in the old 68000 emulator: its instruction table has a clock count on NOP only (4); every other instruction has none, and entering an interrupt cost none, so one clock call ran one whole instruction. The rebuilt join (edits 038 to 045) had taken this repository's real clock counts instead. The old counts are put back, and the first instruction of an interrupt handler runs in the clock that enters the interrupt, as before. Card tests after it: 197 passed, 0 failed (old: 197 / 0). The real clock of the card's 68000 is question 37. | own file `EthernetII/Cpu68K.cs` | 0 |
 | 018 | the cards' interrupt lines into the CPU without the old per-tick loop | `NDBusDeviceBase.cs`; new `NDBusInterruptLines.cs`, `CpuND100.InterruptLines.cs` | 474 |
 | 016 | symbol names from the symbol provider (3 log lines); the old symbol type list as its own file; two do-nothing break point checks out of the old I/O port object | `Instructions.SequencingInstructions.cs`, `Instructions.RegisterOperations.cs`, `OldFramework/CPU/IOPorts.cs`, new `OldFramework/CPU/SymbolType.cs` | 474 |
 
@@ -538,7 +541,7 @@ Open points found while reading; each goes to the questions file when its part i
 - **Test set-up.** The tests build the old memory class and the old bus wrapper themselves
   (18 files, 100 files). Question 19 in the questions file.
 
-### 7.10 The Ethernet II card's own 68000: how it is joined (read 2026-12-27; built as hand edit 040, no test yet)
+### 7.10 The Ethernet II card's own 68000: how it is joined (read 2026-12-27; built as hand edits 038 to 045 and 052; the card's 197 tests pass)
 
 Read in the old 68000 emulator (old repository, `Emulated.HW/Motorola/CPU/MC68K`, files
 `Cpu68K.cs`, `Cpu68K.Interrupts.cs`, `Cpu68K.Fetch.cs`) and in this repository's
@@ -548,7 +551,7 @@ this repository's 68000 and the board logic that the old emulator had inside it:
 
 | Old member (users) | Old behaviour | Here |
 |---|---|---|
-| `ExecuteOneClockCycle` (card) | one clock; at "no clocks left": look for an interrupt, run one instruction, take its clock count; then count one down | the same, with `ExecuteOneSafe()` giving the clock count (this repository's 68000 counts clocks: the `CYCLE_ACCURATE` build) |
+| `ExecuteOneClockCycle` (card) | one clock; at "no clocks left": look for an interrupt, run one instruction, take its clock count; then count one down. The old table has a count on NOP only (4), so in practice one instruction per clock | the same, with the old counts (hand edit 052). This repository's 68000 counts real clocks per instruction; they are not used for the card (question 37) |
 | `SetHalt` (card) | a halt bit; a halted CPU runs no instruction and takes no interrupt | a flag in the new class |
 | `pending_irq`, `InterruptControllerSetInterrupt`, `EnableInterrupts` (card, tests) | one bit per level 1 to 7, highest above the CPU's mask wins; level 7 is queued when the mask is 7; an on/off switch | word for word in the new class |
 | `OnInterruptAck` with `InterruptAck` (card, 7 methods; tests) | at the instruction boundary: clear the level's bit, ask the card, enter the interrupt with the answered vector | the new class does the same at the same moment, then writes level and vector into this repository's 68000, whose next step enters the interrupt at once. No change to the shared 68000. Third choice of question 30 |
@@ -556,10 +559,7 @@ this repository's 68000 and the board logic that the old emulator had inside it:
 | `SetIrqFlag(RESET)`, `OnReset` (card, tests) | switch the priority part on, tell the card, clear the CPU, read stack pointer and start address; a start address of 0 keeps the CPU stopped | `Reset()` of this repository's 68000, the rest in the new class |
 | `regs.PC`, `regs.IPL`, `regs.A0..A3`, `regs.D0`, `regs.D1`, `regs.StatusRegister`, `regs.FunctionCode` (card, tests) | registers | a small view onto this repository's registers |
 
-Differences that stay and are to be measured when the card's tests run: (1) entering an
-interrupt costs its own clocks here; in the old emulator it cost none. (2) The two emulators
-have their own clock counts per instruction. (3) The old "runaway guard" (halt after many traps
-in a row with no instruction finished) protected the host program and is not carried over.
+Difference that stays: the old "runaway guard" (halt after many traps in a row with no instruction finished) protected the host program and is not carried over. Measured when the card's tests ran (2026-12-27): with this repository's real clock counts the firmware's memory size loop alone needs about 2.9 million clocks (131 072 rounds of a 12-clock and a 10-clock instruction) where the old emulator used 262 144, and the tests allow 2 million; with the old counts the firmware reaches its first result at clock 267 000 and its second at 268 000, the same as in the old repository.
 
 ### 7.11 What the old ND-100 debugger file has, and where each part goes (decision 13)
 
@@ -576,6 +576,41 @@ against this repository's debugger session
 | 4 (done, hand edit 049; ND-100 side not tested yet) | Break points on memory by address space and level, and a break point on a change of interrupt level | stop when SINTRAN touches an address at level 12 | read 2026-12-27: the old debugger request made a list entry with address and kind (virtual or physical, read or write), a condition and a hit count, and no level filter; a level break point came from the old command line only. The ND-100 CPU asked an attached checker and nobody was attached. The paging part's access event is never raised (its raising method has no caller) and is left as it is. | the CPU's own question is answered: the machine passes it to the session (address, page table, level). The unit is settled in one place, the machine: a break point address is a word address like in a memory read; the machine turns a physical one into the two bus bytes. |
 
 Order: 1, 2, 3, 4. Each shared addition gets tests in the shared package and is shown to fail first.
+
+### 7.12 The copied tests: what compiles, what ran, what is left (measured 2026-12-27)
+
+**First test project** `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (the old general test project's folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files). The compiler's first list was 3 842 errors; 411 after the old project's one global import line was put into the project file; 241 in 33 files after hand edit 051. Those 33 files are named in the project file as not in the build; 68 files compile (0 errors, 86 warnings). Run of all of it after hand edit 052: **374 passed, 8 failed, 10 skipped (392)**; tests marked to run only on request are not in these numbers.
+
+| Part | Here: passed / failed | Old, same files |
+|---|---|---|
+| Card tests (folder NDBusDevices, 21 files) | 197 / 0 | 197 / 0 |
+| Telnet line tests (11 of 12 files; the speed measuring file needs a package that is not here) | 29 / 0 | 29 / 0 (measured without that file) |
+| Ethernet chip ROM test (1 file) | 4 / 0 | 4 / 0 (measured for that file alone) |
+| ND-110 folder (the files that compile) | 8 / 0 | not measured for these files alone |
+| ND-100 folder (the files that compile: machine, console, boot helpers, cards in a machine) | 136 passed, 8 failed | not measured for these files alone; the whole old folder is 569 / 0 / 10 |
+
+**The 8 red tests** (also in `src/BUGS.md`): four in `ZZRtcPoll` (the test takes the ND-100 memory object as a bus; question 19); `ConsoleLineClassifierTests.TheShippedTable_LoadsAndStillCarriesTheEveryRunDefects`, `Nd100EthernetIIRuntPaddingTests.EveryCapturedHostFrameReachesTheLanceIntactAndPaddedOnlyWhenShort` and two in `OctobusMicrocodeMachineBringupTests` (a data file the old project copied beside its tests is not here; question 38).
+
+**The 33 files not in the build, by what they miss** (the compiler's messages, counted):
+
+| Misses | Places | Files | Way forward |
+|---|---|---|---|
+| the old bus wrapper around the ND-100 memory object (`SystemBusAdapter`), and the memory object used as a bus | 19 + 15 | 12 files held back by this alone (ND100CX, byte instructions, file system, I/O, IOT decode, MMS1, machine, MOVB, PIC, stack, FPP32, ND110 machine) and 4 more | question 19 |
+| the card list comes back as a read-only list, the tests want an array | 14 | `ND100_DeviceManagerTests.cs` | to read: which side changed |
+| the old ND-110 test helper and its remote debugger types (old folder `Emulated.Debugger`, not copied) | 22 | 5 files in the ND110 folder | question 8 |
+| write-watch members on RAM, RAM instance number, the old machine memory class | 25 | the two SINTRAN boot harness files | to read: real users first (Ronny's rule) |
+| the stop state as a member of the registers (`stopMode`) | 15 | 4 files | the member is on the CPU here; a name rule if it is the same member |
+| the old command line types (`CommandParser`, `ConsoleBreakSession`) | 9 | 2 files | not copied; to read |
+| the measuring package BenchmarkDotNet | 25 | `TelnetPerformanceTests.cs` | a package to add, or the file stays out: Ronny (question 38) |
+| 68000 register names the card's register view does not have yet (`WriteA`, `A6`, `A7`, `S`, `stopMode`) | 11 | 2 Ethernet firmware files | add to the view (own file); each has a user now |
+| old terminal screen members, the terminal type, the console window call | 9 | `Nd100ConsoleParityTests.cs` | to read |
+| the ND file system package of RetroIO | 9 | `Nd100FlomonAutostartTests.cs` | a package reference; to read which |
+| CPU members: one-clock step, trace file range, trace header, disassemble, bus name | 9 | 4 files | each to read against plan 7.7 |
+| the ND-500 assembler namespace, the JSON package, a type named by its full old name | 8 | 3 files | name rules or references |
+
+**Two copied test files still carry an old namespace** (`namespace Emulated.Tests`, bare): `Telnet/TelnetImmediateEventTests.cs` and `Telnet/TelnetSimplePerfTests.cs`. The rule table has no rule for the bare name. They compile and their 6 tests pass. A rule is to be added and the copy re-checked.
+
+**Second test project** `Buses/RetroCore.Buses.NDBus/tests/RetroCore.Buses.NDBus.Tests.csproj` (the old card test project, 64 files, old 703 / 0 / 4): project file written, not built yet.
 
 ### 7.7 The joins of the ND-100 CPU class, member by member (read 2026-12-27, nothing edited)
 

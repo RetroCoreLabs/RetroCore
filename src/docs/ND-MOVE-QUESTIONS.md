@@ -38,12 +38,12 @@ Old numbers measured 2026-12-27, Debug build, .NET 10, in the old repository.
 
 | Test set | Old: passed / failed / skipped (total) | Here |
 |---|---|---|
-| Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | not run: the package does not compile yet |
-| ND-100 CPU and boot tests (old: `Emulated.Tests/ND100`) | 569 / 0 / 10 (579) | not run: same reason |
-| Card tests (old: `Emulated.Tests/NDBusDevices`) | 197 / 0 / 0 (197) | not run: same reason |
-| Ethernet card ROM test (old: `Emulated.Tests/Ethernet`) | 42 / 0 / 0 (42) - the whole old folder; only `LancePROMInitTests.cs` of it is Norsk Data code | not run: same reason |
-| Telnet line tests (old: `Emulated.Tests/Telnet`) | 25 / 0 / 0 (25) | not run: same reason |
-| ND-110 instruction check (old: `Emulated.Tests/ND110`) | NOT MEASURED - see question 8 | - |
+| Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | not built yet: the project file is written, its compiler list is the next job |
+| ND-100 CPU and boot tests (old: `Emulated.Tests/ND100`) | 569 / 0 / 10 (579) | **136 passed, 8 failed** from the files that compile. 27 of the 61 files are not in the build yet: 12 instruction test files wait only for question 19, the others are listed in plan 7.12 |
+| Card tests (old: `Emulated.Tests/NDBusDevices`) | 197 / 0 / 0 (197) | **197 / 0 / 0 - the same** (after hand edit 052; 194 / 3 before it) |
+| Ethernet card ROM test (old: `Emulated.Tests/Ethernet`) | 42 / 0 / 0 (42) for the whole old folder; the one Norsk Data file of it, `LancePROMInitTests.cs`, alone: 4 / 0 / 0 | **4 / 0 / 0 - the same** |
+| Telnet line tests (old: `Emulated.Tests/Telnet`) | without the speed measuring file: 29 / 0 / 0 | **29 / 0 / 0 - the same.** The speed measuring file is not in the build (it needs a package that is not here, question 38) |
+| ND-110 instruction check (old: `Emulated.Tests/ND110`) | NOT MEASURED - see question 8 | 8 / 0 from the one file that compiles; 5 files not in the build (question 8) |
 | ND-500 instruction tests (old: `Emulated.Tests.ND500`) | 2 576 / 0 / 16 (2 592) | later (not tonight's job) |
 | ND-500 microcode CPU tests | 457 / 5 / 0 (462) - five tests fail in the old repository too | later |
 | ND-5000 microcode CPU tests | 2 210 / 1 / 4 (2 215) - one test fails in the old repository too | later |
@@ -74,24 +74,22 @@ reasoning, not a test run.
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 24 errors** (643 at first; 581 after the two name rules; 24 after forty-nine hand edits). All 24 are in the stand-alone ND-500 machine class and its shell (decision 20; next). The ND-100 machine class itself compiles. Decision 13 (everything the old ND-100 debugger did, in the shared debugger) is built in four parts, each with tests in the shared debugger; the ND-100 side of it has no test yet, because there is no ND test project yet. Not one of them is
-  a mistake in the copy. Every one is a place where the old code uses something of the old
-  framework (the old CPU base class, the old machine base class, the old memory-map class ...)
-  that this repository does not have, or has in another shape. The plan called these "the joins"
-  and expected them; the size is now measured (plan section 7.6).
-- **No Norsk Data test has run in this repository.** All the code is one package (plan 7.2), so
-  no test can run before all 56 files compile.
+The Norsk Data package compiles: 0 errors (643 at first), 3 787 warnings, after fifty-two hand edits. The first test project runs: **374 passed, 8 failed, 10 skipped**. Seen: the build's and the test run's last lines read, the result file read test by test.
+
+- **Four tests in `ZZRtcPoll`** (`RtcSetting_IsListed_AndSwitchesTheLiveClockDevice`, `RtcSetting_DefaultIsWallClock_OutsideTheTestEnvironment`, `RtcSetting_SurvivesACpuConfigRebuild`, `UsersExactSequence_ND_then_cpuconfig_then_bootPoll`): the test takes the ND-100's memory object and uses it as a bus. Under decision 12 it is no longer a bus. Same matter as question 19.
+- **`ConsoleLineClassifierTests.TheShippedTable_LoadsAndStillCarriesTheEveryRunDefects`**, **`Nd100EthernetIIRuntPaddingTests.EveryCapturedHostFrameReachesTheLanceIntactAndPaddedOnlyWhenShort`** and **two tests in `OctobusMicrocodeMachineBringupTests`** (`MsgStart_LoadsContext_AndRunsAMacroProgram_OnTheMicrowordCpu`, `Resiwr_Copy_RunsOnTheMicrowordCpu_ThroughTheMachineSharedMpm`): each reads a data file that the old test project copied beside its tests. The move tool copies code files only. Question 38.
+- **33 of the 101 copied test files of this project are not in the build.** Each is named in the project file; what each misses is in plan 7.12. 12 of them are the ND-100 instruction tests and wait only for question 19.
+- **No test yet for the ND-100 CPU's instructions** (the plan's first test set) for that reason. The card tests were run ahead of the plan's order, as a measurement.
+
+Found and fixed at the cause this round: three Ethernet card tests failed because the card's own 68000 ran about ten times slower than in the old code (plan 7.8, hand edit 052; question 37 for what is still open about it).
 
 ## 3. What was not started
 
-- **The rest of the hand edits.** Forty-seven are made (plan 7.8, one row each); the
-  compiler's count went from 581 to 40. Each was made from a written edit file, checked (no
-  comment lost) and committed on its own. None of them is proven by a test yet, because the
-  package has to compile as a whole before any test runs.
-- So also: the ND-100 instruction tests, the card tests and the boot tests. None has run here.
-- The two test projects for the copied tests (the test files are copied; no project file yet).
-- The second half of step 6a (checking that each nearest command here does what the old one
-  did) and steps 5 to 8 of the plan.
+- The card test project (64 files, old 703 / 0 / 4): project file written, not built.
+- Fitting the 21 test files that miss something other than question 19 (plan 7.12).
+- Tests for the ND-100 side of the rebuilt parts that no copied test covers: scheduler rates, the run loop, break points by address space and level, the ND-500 machine's run method.
+- ND-500 instruction tests, the microcode CPU tests (later work by the order of the job).
+- The second half of step 6a and steps 5 to 8 of the plan.
 
 ---
 
@@ -350,7 +348,7 @@ but they are test code.
 3. **Ronny reviews the set-up change per test file.** Claude shows the changed lines of each
    file before committing. Cost: 18 files to look at.
 
-Nothing is blocked by this yet: the paging part and the cards can be built first.
+**This now blocks the plan's first test set (2026-12-27).** The memory class was built the way of choice 1 (it holds a standard bus). What is not done is the rule for the tests: 12 ND-100 instruction test files are held back by this one set-up line alone (19 places in 16 files), and four tests in `ZZRtcPoll` fail on a second form of the same thing (`((ISystemBus)m.mem)`, the memory object taken as a bus; with choice 1 a second rule turns it into `m.mem.Bus`). Claude has not applied either rule, because they change test files.
 
 ### Question 20 - break points on a virtual address, and on a change of interrupt level
 
@@ -866,6 +864,50 @@ the method that sets break points on memory (`HandleSetDataBreakpoints`). The ol
 
 **Recommendation.** 1, and 3 at once until 1 is done. Nothing was changed here yet: today the
 fields are ignored without a word, as before the move.
+
+### Question 37 - the clock of the Ethernet card's own 68000
+
+**What it is about.** The Ethernet II card has its own 68000 processor that runs the card's firmware. In the old code this processor ran one whole instruction each time the ND-100 side clocked the card: the old 68000 emulator had a clock count on one instruction only (NOP: 4 clocks) and none on any other. A real 68000 needs 4 to over 100 clocks per instruction, and this repository's 68000 counts them. The card's tests are written against the old behaviour: they give the firmware 2 million clock calls to start, and with real counts its memory size loop alone needs about 2.9 million.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Buses\RetroCore.Buses.NDBus\src\EthernetII\Cpu68K.cs`, method `ExecuteOneClockCycle` (line 75 and on). Old: `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Motorola\CPU\MC68K\Cpu68K.cs` lines 757 to 767 and `Instructionset.cs` line 342 (the one count).
+
+**What Claude did.** Put the old counts back (hand edit 052), because the job says nothing is improved on the way and each test set must reach its old numbers. The card tests are at 197 of 197 again.
+
+**Choices.**
+
+1. **Leave it as the old code had it until the move is done, then give the card's 68000 its real clock as its own job (Claude's recommendation).** That job needs: the crystal and divider from the card's schematic, the card registered in the scheduler at that rate, and the clock budgets in the card tests changed (how many tests is not counted). Cost now: none. Cost of leaving it: the firmware runs faster against the ND-100 than on the real card (how much is not measured, because the rate the ND-100 side clocks the card at has not been compared with a real clock).
+2. Do it now. Cost: test files are changed (budgets), which the job forbids without Ronny's word, and the schematic has to be read first.
+
+### Question 38 - data files and one package that the copied tests need
+
+**What it is about.** The old test project copied data files beside its tests. The move tool copies code files only, so four tests fail on a missing file, and one test file is not in the build because it needs a measuring package (BenchmarkDotNet) that this repository does not use.
+
+| File (old repository, under `Emulated.Tests`) | Size | Used by |
+|---|---|---|
+| `ND100\console-lines.tsv` - a table of console lines and what kind each is | 14 KB | 1 red test |
+| `ND100\TestData\km-test-loopback-host-frames.pcap` - captured network frames | 42 KB | 1 red test |
+| `ND110\Vectors\*.vec` - 29 files of instruction test vectors | 564 KB | the ND-110 files that are not in the build yet |
+| `ND100\TestData\Nd-210523I01-XX-01D.img` - a floppy image | 1.2 MB | boot tests |
+| the ND-5000 microcode image and its label file (`MICRO-5800-B30.DATA`, `.LABE`) | not measured | 2 red tests |
+
+**Choices.**
+
+1. **The three kinds of small test data (table, captured frames, vectors) are copied into the test folder by the move tool; the floppy image and the microcode image come from the media repository, as Ronny decided for programs, disks and microcode (plan section 9, points 4 and 5); the measuring file stays out of the build and is listed in `src/BUGS.md` (Claude's recommendation).** Cost: about 620 KB of test data in this repository; the two microcode tests and the boot tests stay red until the media files are wired.
+2. Everything from the media repository. Cost: five red tests until that is wired; small text tables live far from the tests that check them.
+3. Everything copied into the test folder. Cost: a floppy image and a microcode image in this repository, against the earlier decision.
+
+### Findings from fitting the ND-500 machine (hand edit 050) - for Ronny to read, each with what Claude suggests
+
+The stand-alone ND-500 machine was fitted to compile (decision 20). It has no test here yet. These are the places where it now behaves differently from the old code, or carries an unchecked number:
+
+1. **Under the ND-500 command shell the machine's terminal lines get no clock.** The shell steps the CPU itself; in the old code an event on every CPU cycle clocked the lines. Suggested: the shell goes through the machine's run method. Not done (it is a change inside a copied file larger than a few lines).
+2. **The start-up text the machine prints while it is being made is lost**, because nothing is attached to its console yet at that moment. Suggested: the console keeps what was printed before somebody attaches.
+3. **The old run method cleared a halt or crash state every time it was entered.** Here a halted machine stays halted until reset, as for every machine in this repository. Loading a program clears it.
+4. **The old wait signal between the machine and its host program is gone** (a monitor call waiting for a key told the host thread to sleep). Here the machine returns from its run method and is called again on the next frame.
+5. **40 000 000 ticks a second with one tick per CPU step is the old code's number.** It has not been checked against a manual. ASSUMPTION, marked as one in the code.
+6. **A cold reset now forgets the loaded program.** The old code had no cold reset for this machine.
+7. The window title at run time is "ND-500"; the description on the class says "ND-500 Emulator". Left as found.
+8. The ND-500 machine uses the operator console class that is named after the ND-100. To be renamed by the tool when the packages are cut.
 
 ### Note for questions 11 and 30 - what the card's join to the 68000 is made of (read 2026-12-27)
 
