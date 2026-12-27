@@ -823,7 +823,14 @@ namespace RetroCore.CPU.ND100
 
                     if (Logger.IsLogEnabled(Logger.LogLevel.CPU))
                     {
-                        string sym = cpu.GetSymbols(regs.currentRegisters.P);
+                        // Symbols are with the CPU's symbol provider in this repository. As before: only a symbol
+                        // that sits exactly on the address, and only a code symbol (a function or a label).
+                        string sym = "";
+                        if ((cpu.SymbolProvider != null) && cpu.SymbolProvider.TryResolveExactAddress(regs.currentRegisters.P, out RetroCore.Debugger.Abstractions.Symbols.SymbolEntry symbolEntry)
+                            && ((symbolEntry.Kind == RetroCore.Debugger.Abstractions.Symbols.SymbolKind.Function) || (symbolEntry.Kind == RetroCore.Debugger.Abstractions.Symbols.SymbolKind.Label)))
+                        {
+                            sym = symbolEntry.Name;
+                        }
                         if (!String.IsNullOrEmpty(sym))
                         {
                             Logger.Log($"COPY P={Numeric.Num2Str(regs.currentRegisters.P)} = {sym}  [PIL={regs.PIL} PVL={regs.PVL}]", Logger.LogLevel.CPU);

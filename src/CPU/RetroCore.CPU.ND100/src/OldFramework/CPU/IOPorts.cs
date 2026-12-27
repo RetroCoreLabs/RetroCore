@@ -50,15 +50,11 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
         public ushort ReadIOPort(ushort port)
         {
             // Check for IO read breakpoints before processing
-            if (_cpu != null)
-            {
-                var hit = _cpu.BreakpointManager.CheckBreakpoints(_cpu, port, BreakpointType.IORead, null);
-                if (hit != null)
-                {
-                    // Breakpoint hit - this should pause execution in the debugger
-                    // The actual pausing logic is handled by the machine/debugger layer
-                }
-            }
+            // (The check asked the old break point manager and did nothing with the answer:)
+            // Breakpoint hit - this should pause execution in the debugger
+            // The actual pausing logic is handled by the machine/debugger layer
+            // (This repository has no such manager. Break points on I/O come from the bus, which
+            // tells the debugger about every I/O access that goes through it.)
 
             IOEventArgs args = new IOEventArgs(port, 0);
             OnIOReadEvent?.Invoke(this, args);
@@ -77,15 +73,11 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
         public bool WriteIOPort(ushort port, ushort data)
         {
             // Check for IO write breakpoints before processing
-            if (_cpu != null)
-            {
-                var hit = _cpu.BreakpointManager.CheckBreakpoints(_cpu, port, BreakpointType.IOWrite, data);
-                if (hit != null)
-                {
-                    // Breakpoint hit - this should pause execution in the debugger
-                    // The actual pausing logic is handled by the machine/debugger layer
-                }
-            }
+            // (The check asked the old break point manager and did nothing with the answer:)
+            // Breakpoint hit - this should pause execution in the debugger
+            // The actual pausing logic is handled by the machine/debugger layer
+            // (This repository has no such manager. Break points on I/O come from the bus, which
+            // tells the debugger about every I/O access that goes through it.)
 
             IOEventArgs args = new IOEventArgs(port, data);
             OnIOWriteEvent?.Invoke(this, args);
