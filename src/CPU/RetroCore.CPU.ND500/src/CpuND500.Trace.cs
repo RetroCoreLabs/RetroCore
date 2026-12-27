@@ -60,18 +60,19 @@ namespace RetroCore.CPU.ND500
             header.Append(" | ");
             // Exact match: "I1[00000000] I2[00000000] I3[00000000] I4[00000000] [pdzscko] B[00000000] L[00000000] R[00000000]"
             header.Append("I1[--------] I2[--------] I3[--------] I4[--------] [FLAGS--] B[--------] L[--------] R[--------]");
-            SetCpuTraceHeader(header.ToString());
+            SetTraceHeader(header.ToString());
         }
 
         /// <summary>
         /// Override trace execution to show registers and track changes
         /// Called before and after each instruction execution
         /// </summary>
-        protected override void TraceExecution(CpuTraceStage traceStage)
+        // In this repository a trace line is made by a tracer object that the CPU base class calls
+        // (CpuND500.Tracer.cs) and only when a tracer is attached and switched on; the base class then
+        // puts the line into the log, the trace file and the trace ring. So this method is called by
+        // that tracer, writes into the text it is handed, and has no "is any trace on" test of its own.
+        private void TraceExecution(CpuTraceStage traceStage, StringBuilder output)
         {
-            if (!IsAnyTraceEnabled)
-                return;
-
             if (traceStage == CpuTraceStage.BeforeExecution)
             {
                 // Save register values before execution
@@ -90,7 +91,7 @@ namespace RetroCore.CPU.ND500
             else if (traceStage == CpuTraceStage.AfterExecution)
             {
                 // Output everything together with register changes
-                OutputTraceWithChanges();
+                OutputTraceWithChanges(output);
             }
         }
 
@@ -161,21 +162,19 @@ namespace RetroCore.CPU.ND500
         /// <summary>
         /// Output captured trace info along with register changes
         /// </summary>
-        private void OutputTraceWithChanges()
+        private void OutputTraceWithChanges(StringBuilder output)
         {
             if (_capturedFirstLine == null) return;
 
             // Output first line
-            if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes))
-                Logger.Log(_capturedFirstLine, Logger.LogLevel.Opcodes);
+            output.Append(_capturedFirstLine);
 
             // Output continuation lines for remaining bytes
             if (_capturedContinuationLines != null)
             {
                 foreach (var contLine in _capturedContinuationLines)
                 {
-                    if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes))
-                        Logger.Log(contLine, Logger.LogLevel.Opcodes);
+                    output.Append('\n').Append(contLine);
                 }
             }
 
@@ -203,28 +202,16 @@ namespace RetroCore.CPU.ND500
 
             if (anyChanged)
             {
-                if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes))
-                    Logger.Log(changes.ToString().TrimEnd(), Logger.LogLevel.Opcodes);
+                output.Append('\n').Append(changes.ToString().TrimEnd());
             }
 
             // Also add to trace buffer or file if enabled
-            if (ShouldCallCpuTrace)
-            {
-                string fullText = _capturedFirstLine;
-                if (anyChanged)
-                {
-                    fullText += "\n" + changes.ToString().TrimEnd();
-                }
-
-                var trace = new ExecutionTrace
-                {
-                    PC = _capturedPC,
-                    OpCodeName = _capturedOpCodeName,
-                    OpCode = _capturedOpCode,
-                    Text = fullText
-                };
-                CpuTrace(trace);
-            }
+            // (The old code built a trace record here - address, instruction name, opcode and the text
+            // of the first line plus the changes line - and put it into the old base class's ring and
+            // file. The CPU base class of this repository does that itself with the text written
+            // above: address and opcode from the trace event, the instruction name from the
+            // disassembler. One difference: the text now also holds the lines with the further
+            // instruction bytes, which before went to the log only.)
 
             // Clear captured info
             _capturedFirstLine = null;

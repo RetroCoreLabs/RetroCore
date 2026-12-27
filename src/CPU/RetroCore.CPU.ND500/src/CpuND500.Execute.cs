@@ -873,7 +873,14 @@ namespace RetroCore.CPU.ND500
             // Execute the instruction
             if (fi.Instruction.Execute != null)
             {
-                TraceExecution(CpuTraceStage.BeforeExecution);
+                // The base class here takes a trace event and hands it to the attached tracer.
+                bool trace = TraceActive;
+                CpuTraceEvent traceEvent = default;
+                if (trace)
+                {
+                    traceEvent = new CpuTraceEvent(instructionAddress, (uint)fi.OpCode, (byte)fi.TotalLength, fi.Instruction.Flags, this);
+                    TraceInstruction(in traceEvent, CpuTraceStage.BeforeExecution);
+                }
                 try
                 {
                     fi.Instruction.Execute.Invoke();
@@ -887,7 +894,7 @@ namespace RetroCore.CPU.ND500
                     regs.PC = instructionAddress;
                     throw;
                 }
-                TraceExecution(CpuTraceStage.AfterExecution);
+                if (trace) TraceInstruction(in traceEvent, CpuTraceStage.AfterExecution);
             }
             else
             {

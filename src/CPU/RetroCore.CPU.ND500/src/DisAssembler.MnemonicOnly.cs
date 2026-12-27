@@ -16,18 +16,19 @@ namespace RetroCore.CPU.ND500
         /// </summary>
         /// <param name="address">Address of the instruction.</param>
         /// <returns>
-        /// The name the fetched instruction carries, without the data type and register in front
-        /// of it that a listing line shows; an empty text when nothing could be fetched.
+        /// The name the instruction table holds for the fetched instruction, "INVALID" when the
+        /// table has none for it - the two values the old ND-500 trace code stored as the
+        /// instruction name of a trace record; an empty text when nothing could be fetched.
         /// </returns>
         public override string GetMnemonicOnly(uint address)
         {
             FetchedInstruction di = _cpu.FetchInstruction(address);
-            if (di == null || di.Mnemonic == null)
+            if (di == null)
             {
                 return string.Empty;
             }
 
-            return di.Mnemonic;
+            return di.Instruction?.OpCodeName ?? "INVALID";
         }
     }
 }
