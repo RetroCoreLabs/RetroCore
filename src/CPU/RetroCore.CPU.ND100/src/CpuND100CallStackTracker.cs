@@ -13,16 +13,16 @@ namespace RetroCore.CPU.ND100
     /// ND-100 specific call stack tracker
     /// Handles link register calling convention (JPL/LINK)
     /// </summary>
-    public class CpuND100CallStackTracker : CallStackTracker
+    public partial class CpuND100CallStackTracker
     {
         private readonly CpuND100 _cpuND100;
 
-        public CpuND100CallStackTracker(CpuND100 cpu) : base(cpu, CallingConvention.LinkRegister)
+        public CpuND100CallStackTracker(CpuND100 cpu)
         {
             _cpuND100 = cpu;
         }
 
-        protected override bool IsCallInstruction(string? instruction, uint currentPC)
+        internal bool IsCallInstruction(string? instruction, uint currentPC)
         {
             if (string.IsNullOrEmpty(instruction)) return false;
 
@@ -31,7 +31,7 @@ namespace RetroCore.CPU.ND100
                    instruction.StartsWith("CALL");    // If any CALL variants exist
         }
 
-        protected override bool IsReturnInstruction(string? instruction, uint currentPC)
+        internal bool IsReturnInstruction(string? instruction, uint currentPC)
         {
             if (string.IsNullOrEmpty(instruction)) return false;
 
@@ -41,7 +41,7 @@ namespace RetroCore.CPU.ND100
                    instruction.StartsWith("RET");     // If any explicit RET exists
         }
 
-        protected override bool IsJumpToLinkRegister(uint currentPC)
+        internal bool IsJumpToLinkRegister(uint currentPC)
         {
             try
             {
@@ -68,7 +68,7 @@ namespace RetroCore.CPU.ND100
             }
         }
 
-        protected override uint GetCallTargetAddress(uint currentPC, string? instruction)
+        internal uint GetCallTargetAddress(uint currentPC, string? instruction)
         {
             try
             {
@@ -86,14 +86,14 @@ namespace RetroCore.CPU.ND100
             }
         }
 
-        protected override uint GetReturnAddress(uint currentPC)
+        internal uint GetReturnAddress(uint currentPC)
         {
             // For ND-100, the return address is stored in the L register
             // which is the PC value after the JPL instruction
             return _cpuND100.regs.currentRegisters.P; // P register contains the next instruction address
         }
 
-        protected override uint? GetStackPointer()
+        internal uint? GetStackPointer()
         {
             // ND-100 can have stack operations but doesn't use hardware stack pointer for calls
             // However, if there's a software stack, it might use a register
@@ -101,7 +101,7 @@ namespace RetroCore.CPU.ND100
             return null;
         }
 
-        protected override uint? GetLinkRegister()
+        internal uint? GetLinkRegister()
         {
             // ND-100 uses the L register as the link register
             return _cpuND100.regs.currentRegisters.L;

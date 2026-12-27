@@ -35,6 +35,8 @@ namespace RetroCore.CPU.ND100
         /// </summary>
         private void JMP()
         {
+            // A jump to the address in the L register is a return: tell the debugger's call stack.
+            if (cpu.CallStack != null) cpu.CallStackRules.ReportReturnIfJumpToLink();
             regs.currentRegisters.P = (ushort)regs.fetched.EffectiveAddress;
             if (Logger.IsLogEnabled(Logger.LogLevel.CPU))
             {
@@ -81,6 +83,9 @@ namespace RetroCore.CPU.ND100
             // verbatim (ND-120-DELILAH-L.LISTING.TXT:15417-15429 vs :15365 for mode 0).
             // Confirmed live against the RASK oracle: mode 5 leaves L at its seeded value while the
             // mode-4 control returns L = P+1.
+            // A JPL that saves the link is a call: tell the debugger's call stack (it steps out with it).
+            if ((cpu.CallStack != null) && (regs.fetched.Adressingmode != AdressingMode.BrelativeIndexedAddressing))
+                cpu.CallStackRules.ReportCall();
             if (regs.fetched.Adressingmode != AdressingMode.BrelativeIndexedAddressing)
                 regs.currentRegisters.L = regs.currentRegisters.P;
             regs.currentRegisters.P = (ushort)regs.fetched.EffectiveAddress;
