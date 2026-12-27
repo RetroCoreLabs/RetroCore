@@ -1322,7 +1322,7 @@ namespace RetroCore.CPU.ND100
         /// </summary>
         public override void ClearHalt()
         {
-            stopMode = StopMode.NONE;
+            ClearStopModeOnCpu?.Invoke();
             runState = STATE.RUN;
         }
 

@@ -610,6 +610,8 @@ namespace RetroCore.CPU.ND100
             this.gdbArchitecture = "nd100";
 
             regs = (Registers)base.CpuRegisters;
+            // The stop mode is on the CPU class here; the registers' ClearHalt reaches it through this.
+            regs.ClearStopModeOnCpu = ClearStopMode;
             cpuType = regs.cpuType;
 
             // The reported microprogram version is CPU-type dependent (ND-120 must report revision "L").
@@ -1704,7 +1706,7 @@ namespace RetroCore.CPU.ND100
 
                 if (regs.runState == Registers.STATE.HALT)
                 {
-                    regs.stopMode = StopMode.CRASHED; //should exit out of CPU loop and end back in debugger
+                    EnterStopMode(StopMode.CRASHED, ""); //should exit out of CPU loop and end back in debugger
                     return;
                 }
 
