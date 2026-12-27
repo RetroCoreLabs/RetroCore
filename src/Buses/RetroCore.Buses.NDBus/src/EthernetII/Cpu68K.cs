@@ -75,7 +75,7 @@ namespace RetroCore.Buses.NDBus
             _core = new MC68KCpu(bus, level);
             // The interrupt acknowledge cycle: the 68000 asks for the vector when it takes the interrupt.
             _core.InterruptVectorRequest = AnswerInterruptVector;
-            regs = new Cpu68KRegisterView(_core);
+            regs = new Cpu68KRegisterView(_core, this);
         }
 
         #region System clock ticker
@@ -140,6 +140,19 @@ namespace RetroCore.Buses.NDBus
         internal void SetHalt(bool halt)
         {
             _halted = halt;
+        }
+
+        /// <summary>
+        /// Takes away every reason the CPU stands still: the halt line, "no code after reset",
+        /// the STOP instruction and the halt after a double fault. Old emulator: the assignment
+        /// <c>regs.stopMode = StopMode.NONE</c>.
+        /// </summary>
+        internal void ClearAllStops()
+        {
+            _halted = false;
+            _stoppedNoCode = false;
+            _core.State.StopFlag = 0;
+            _core.State.HaltedFlag = 0;
         }
 
         /// <summary>
@@ -441,10 +454,12 @@ namespace RetroCore.Buses.NDBus
     public sealed class Cpu68KRegisterView
     {
         private readonly MC68KCpu _core;
+        private readonly Cpu68K _owner;
 
-        internal Cpu68KRegisterView(MC68KCpu core)
+        internal Cpu68KRegisterView(MC68KCpu core, Cpu68K owner)
         {
             _core = core;
+            _owner = owner;
         }
 
         /// <summary>Program counter. Card: 2 uses; tests: 35.</summary>
@@ -475,17 +490,90 @@ namespace RetroCore.Buses.NDBus
         public int FunctionCode => _core.State.FunctionCode;
 
         /// <summary>The status register, as a value that prints the way the old one did. Tests: 3 uses.</summary>
-        public Cpu68KStatusRegisterView StatusRegister => new Cpu68KStatusRegisterView(SRHelpers.GetSR(ref _core.State));
+        public Cpu68KStatusRegisterView StatusRegister => new Cpu68KStatusRegisterView(SRHelpers.GetSR(ref _core.State), _core);
+
+        // The members below came back on 2026-12-27 for two copied test files that run a firmware
+        // routine on the card's 68000 by hand (Nd100EthernetIIOracleDramDumpTests,
+        // Nd100TcpIpFirmwareExecutionTests). Each is the old member; the count is its uses there.
+
+        /// <summary>
+        /// Read ADDRESS register. Register 7 is the stack pointer of the current mode (user or
+        /// supervisor), in the old emulator and in this repository's. Tests: 1 use.
+        /// </summary>
+        /// <param name="reg">ADDRESS Register 0-7</param>
+        public uint ReadA(int reg) => RegisterAccess.ReadA(ref _core.State, reg);
+
+        /// <summary>
+        /// Write ADDRESS register, all 32 bits (the old method's default size; no test passes another).
+        /// Tests: 5 uses.
+        /// </summary>
+        /// <param name="reg">ADDRESS Register 0-7</param>
+        /// <param name="value">32 bit value</param>
+        public void WriteA(int reg, uint value) => RegisterAccess.WriteA(ref _core.State, reg, value);
+
+        /// <summary>Read DATA register 0-7. Tests: 1 use.</summary>
+        public uint ReadD(int reg) => RegisterAccess.ReadD(ref _core.State, reg);
+
+        /// <summary>Write DATA register 0-7, all 32 bits (the old method's default size). Tests: 1 use.</summary>
+        public void WriteD(int reg, uint value) => RegisterAccess.WriteD(ref _core.State, reg, value, OperationSize.Long);
+
+        /// <summary>Address register 5. Tests: 1 use.</summary>
+        public uint A5 { get => ReadA(5); set => WriteA(5, value); }
+
+        /// <summary>Address register 6. Tests: 1 use.</summary>
+        public uint A6 { get => ReadA(6); set => WriteA(6, value); }
+
+        /// <summary>Address register 7 - Stack pointer (USP/SSP/MSP). Tests: 3 uses.</summary>
+        public uint A7 { get => ReadA(7); set => WriteA(7, value); }
+
+        /// <summary>
+        /// The supervisor bit of the status register. Old emulator: the bit alone; the two stack
+        /// pointers are separate registers there and here, so nothing else moves. Tests: 1 use.
+        /// </summary>
+        public bool S
+        {
+            get => _core.State.SupervisorFlag != 0;
+            set => _core.State.SupervisorFlag = value ? 1 : 0;
+        }
+
+        /// <summary>
+        /// The old emulator kept one stop state in its registers. The one use (a test) writes
+        /// <see cref="StopMode.NONE"/> to let the CPU run. Any other value has no user and is
+        /// refused, so that a new use is seen and built instead of doing something half right.
+        /// </summary>
+        public StopMode stopMode
+        {
+            set
+            {
+                if (value != StopMode.NONE)
+                    throw new NotSupportedException("Cpu68K.regs.stopMode: only StopMode.NONE can be written; " + value + " is not built.");
+                _owner.ClearAllStops();
+            }
+        }
     }
 
     /// <summary>The 68000 status register as a value, with the old emulator's text form.</summary>
     public readonly struct Cpu68KStatusRegisterView
     {
         private readonly ushort _statusRegister;
+        private readonly MC68KCpu _core;
 
-        internal Cpu68KStatusRegisterView(ushort statusRegister)
+        internal Cpu68KStatusRegisterView(ushort statusRegister, MC68KCpu core)
         {
             _statusRegister = statusRegister;
+            _core = core;
+        }
+
+        /// <summary>
+        /// Writes the status register of the CPU. Old emulator: the value was cut to the bits a
+        /// 68000 has (mask A71F hex) and stored; the second argument did nothing there (its body
+        /// was a comment). Tests: 1 use.
+        /// </summary>
+        /// <param name="value">The 16 bits.</param>
+        /// <param name="triggerIRQ">Not used (old signature).</param>
+        public void SetSR(ushort value, bool triggerIRQ = true)
+        {
+            SRHelpers.SetSR(ref _core.State, (ushort)(value & 0xA71F));
         }
 
         /// <summary>The 16 bits of the status register.</summary>

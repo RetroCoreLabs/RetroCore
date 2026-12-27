@@ -39,7 +39,7 @@ Old numbers measured 2026-12-27, Debug build, .NET 10, in the old repository.
 | Test set | Old: passed / failed / skipped (total) | Here |
 |---|---|---|
 | Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **642 / 0 / 4 (646)** from the 56 files that compile, measured with the test memory limit raised for that run. Under the normal limit the run is stopped at 354 passed (question 39). 8 files are not in the build (7 wait for question 19) |
-| ND-100 CPU and boot tests (old: `Emulated.Tests/ND100`) | 569 / 0 / 10 (579) | **136 passed, 8 failed** from the files that compile. 27 of the 61 files are not in the build yet: 12 instruction test files wait only for question 19, the others are listed in plan 7.12 |
+| ND-100 CPU and boot tests (old: `Emulated.Tests/ND100`) | 569 / 0 / 10 (579) | **136 passed, 8 failed** from the files that compiled after hand edit 052. Since then three more files compile (sync modem card tests 58 passed, Ethernet firmware tests 3 passed); the whole first test project is now 440 passed / 8 failed / 10 skipped. 24 of the 61 files are not in the build yet: 12 instruction test files wait only for question 19, the others are listed in plan 7.12 |
 | Card tests (old: `Emulated.Tests/NDBusDevices`) | 197 / 0 / 0 (197) | **197 / 0 / 0 - the same** (after hand edit 052; 194 / 3 before it) |
 | Ethernet card ROM test (old: `Emulated.Tests/Ethernet`) | 42 / 0 / 0 (42) for the whole old folder; the one Norsk Data file of it, `LancePROMInitTests.cs`, alone: 4 / 0 / 0 | **4 / 0 / 0 - the same** |
 | Telnet line tests (old: `Emulated.Tests/Telnet`) | without the speed measuring file: 29 / 0 / 0 | **29 / 0 / 0 - the same.** The speed measuring file is not in the build (it needs a package that is not here, question 38) |
@@ -74,11 +74,11 @@ reasoning, not a test run.
 
 ## 2. What is red, and why
 
-The Norsk Data package compiles: 0 errors (643 at first), 3 787 warnings, after fifty-two hand edits. The first test project runs: **374 passed, 8 failed, 10 skipped**. Seen: the build's and the test run's last lines read, the result file read test by test.
+The Norsk Data package compiles: 0 errors (643 at first), 3 787 warnings, after fifty-three hand edits. The first test project runs: **440 passed, 8 failed, 10 skipped** (30 of its 101 files are not in the build). Seen: the build's and the test run's last lines read, the result file read test by test.
 
 - **Four tests in `ZZRtcPoll`** (`RtcSetting_IsListed_AndSwitchesTheLiveClockDevice`, `RtcSetting_DefaultIsWallClock_OutsideTheTestEnvironment`, `RtcSetting_SurvivesACpuConfigRebuild`, `UsersExactSequence_ND_then_cpuconfig_then_bootPoll`): the test takes the ND-100's memory object and uses it as a bus. Under decision 12 it is no longer a bus. Same matter as question 19.
 - **`ConsoleLineClassifierTests.TheShippedTable_LoadsAndStillCarriesTheEveryRunDefects`**, **`Nd100EthernetIIRuntPaddingTests.EveryCapturedHostFrameReachesTheLanceIntactAndPaddedOnlyWhenShort`** and **two tests in `OctobusMicrocodeMachineBringupTests`** (`MsgStart_LoadsContext_AndRunsAMacroProgram_OnTheMicrowordCpu`, `Resiwr_Copy_RunsOnTheMicrowordCpu_ThroughTheMachineSharedMpm`): each reads a data file that the old test project copied beside its tests. The move tool copies code files only. Question 38.
-- **33 of the 101 copied test files of this project are not in the build.** Each is named in the project file; what each misses is in plan 7.12. 12 of them are the ND-100 instruction tests and wait only for question 19.
+- **30 of the 101 copied test files of this project are not in the build.** Each is named in the project file; what each misses is in plan 7.12. 12 of them are the ND-100 instruction tests and wait only for question 19.
 - **The card test project is stopped by the test memory limit** when run whole (4 760 MB used, limit 4 096 MB) while `OctobusCsLoadTests.Vparp_EchoesTheWordAtTheLparpPointer` runs. No test fails: with the limit raised it gives 642 passed, 0 failed, 4 skipped. The ten tests of that class use about 1.4 GB in a burst; the same class in the old repository peaks at 1 371 MB, so it came with the old code. Where the memory goes is not found. Question 39. 8 of this project's 64 files are not in the build (plan 7.12).
 - **No test yet for the ND-100 CPU's instructions** (the plan's first test set) for that reason. The card tests were run ahead of the plan's order, as a measurement.
 
