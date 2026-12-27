@@ -2373,9 +2373,9 @@ namespace RetroCore.Machines.ND100.Tests
             // Test disssasm of IOX opcodes
 
 
-            // Read IO memory 020 to Regs A
-            // (It was port 010. On this repository's bus the clock card that every ND-100 has
-            // answers at 010 to 013, before the test's own device; 020 has no card.)
+            // Read IO memory 010 to Regs A
+            // (Port 020 here, not 010: on this repository's bus the clock card that every ND-100
+            // has answers at 010 to 013, before the test's own device; 020 has no card.)
             TestOpCode(address, (ushort)Numeric.ParseIntValue("164020"), "IOX", "IOX 20");
 
             IOMEM[(ushort)Numeric.ParseIntValue("020")] = test_value;
