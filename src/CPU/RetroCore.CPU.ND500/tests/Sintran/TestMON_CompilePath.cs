@@ -11,7 +11,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using RetroCore.Abstractions.Chips; using RetroCore.SystemBus; using RetroCore.CPU.ND100.OldFramework.Chips;
-using RetroCore.Abstractions.Memory; using RetroCore.SystemBus; using RetroCore.Buses.NDBus.EthernetII.Machine;
+using RetroCore.Abstractions.Memory; using RetroCore.SystemBus;
 using RetroCore.CPU.ND500;
 using RetroCore.CPU.ND500.Sintran;
 using RetroCore.CPU.ND500.Sintran.FileSystem;

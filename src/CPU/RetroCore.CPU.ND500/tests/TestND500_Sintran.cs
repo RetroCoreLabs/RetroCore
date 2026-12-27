@@ -6,7 +6,7 @@
 //
 
 using RetroCore.Abstractions.Chips; using RetroCore.SystemBus; using RetroCore.CPU.ND100.OldFramework.Chips;
-using RetroCore.Abstractions.Memory; using RetroCore.SystemBus; using RetroCore.Buses.NDBus.EthernetII.Machine;
+using RetroCore.Abstractions.Memory; using RetroCore.SystemBus;
 using RetroCore.CPU.ND500;
 #if SINTRAN_EMULATION
 using RetroCore.CPU.ND500.Sintran;

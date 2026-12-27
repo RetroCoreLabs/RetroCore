@@ -26,7 +26,7 @@ using RetroCore.CPU.ND100;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Buses.NDBus;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
-using RetroCore.Machines.ND100.ROMChips;
+
 using RetroCore.Machines.ND100.Utilities.FileLoader;
 using static RetroCore.CPU.ND100.CpuND100;
 
@@ -239,11 +239,6 @@ namespace RetroCore.Machines.ND100
             if (defaultConsole != null)
             {
                 ConnectionManager.RegisterConsoleDevice(defaultConsole);
-            }
-
-            if (Environment == MachineEnvironment.Web)
-            {
-                LoadBPUN(BPUN_FILSYS_INV.filesys_inv_q04);
             }
 
             // Initialize UI interface

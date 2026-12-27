@@ -5,7 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-using RetroCore.Abstractions.Memory; using RetroCore.SystemBus; using RetroCore.Buses.NDBus.EthernetII.Machine;
+using RetroCore.Abstractions.Memory; using RetroCore.SystemBus;
 using NUnit.Framework;
 using Nd500Reg = RetroCore.CPU.ND500.IND500Cpu.ND500Register;
 

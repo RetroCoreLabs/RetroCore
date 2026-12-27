@@ -7,7 +7,7 @@
 
 using System.Threading;
 using RetroCore.Abstractions.Chips; using RetroCore.SystemBus; using RetroCore.CPU.ND100.OldFramework.Chips;
-using RetroCore.Abstractions.Memory; using RetroCore.SystemBus; using RetroCore.Buses.NDBus.EthernetII.Machine;
+using RetroCore.Abstractions.Memory; using RetroCore.SystemBus;
 using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
 using RetroCore.Buses.NDBus;
 using RetroCore.CPU.ND500;

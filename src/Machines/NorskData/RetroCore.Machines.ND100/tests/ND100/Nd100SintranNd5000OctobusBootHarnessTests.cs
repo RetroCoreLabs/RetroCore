@@ -45,7 +45,7 @@ using System.Threading;
 using RetroCore.Abstractions.Chips; using RetroCore.SystemBus; using RetroCore.CPU.ND100.OldFramework.Chips;   // SystemBusAdapter
 using RetroCore.CPU.Base; using RetroCore.CPU.Base.Registers; using RetroCore.Abstractions; using RetroCore.Abstractions.Bus; using RetroCore.Debugger.Abstractions; using RetroCore.Debugger.Symbols; using RetroCore.CPU.ND100.OldFramework.CPU;     // Registers, StopMode
 using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.CPU.ND100.OldFramework.Machine; // MachineEnvironment
-using RetroCore.Abstractions.Memory; using RetroCore.SystemBus; using RetroCore.Buses.NDBus.EthernetII.Machine;  // GenericMachineMemory
+using RetroCore.Abstractions.Memory; using RetroCore.SystemBus;  // GenericMachineMemory
 using RetroCore.CPU.ND500;   // CpuND500
 using RetroCore.CPU.ND500.Servicer; // Nd500MicrocodeServicer (MessageProcessed, MicfuName)
 using RetroCore.Buses.NDBus;   // NDBusOctobus

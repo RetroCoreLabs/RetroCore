@@ -35,7 +35,7 @@
 
 using System;
 using RetroCore.Abstractions.Chips; using RetroCore.SystemBus; using RetroCore.CPU.ND100.OldFramework.Chips;      // SystemBusAdapter
-using RetroCore.Abstractions.Memory; using RetroCore.SystemBus; using RetroCore.Buses.NDBus.EthernetII.Machine;     // GenericMachineMemory
+using RetroCore.Abstractions.Memory; using RetroCore.SystemBus;     // GenericMachineMemory
 using RetroCore.Buses.NDBus;      // NDBusND500IF
 using RetroCore.CPU.ND500;      // CpuND500, Registers
 using RetroCore.CPU.ND500.Servicer; // Nd500CpuProcessBridge, Nd500MicrocodeServicer

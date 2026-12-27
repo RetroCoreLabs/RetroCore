@@ -7,7 +7,7 @@
 
 using RetroCore.CPU.ND500.Assembler;
 using RetroCore.Abstractions.Chips; using RetroCore.SystemBus; using RetroCore.CPU.ND100.OldFramework.Chips;
-using RetroCore.Abstractions.Memory; using RetroCore.SystemBus; using RetroCore.Buses.NDBus.EthernetII.Machine;
+using RetroCore.Abstractions.Memory; using RetroCore.SystemBus;
 using RetroCore.CPU.ND500;
 using NUnit.Framework;
 

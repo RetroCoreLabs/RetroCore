@@ -8,7 +8,7 @@
 using System.Collections.Generic;
 using System.Text;
 using System.Text.Json;
-using RetroCore.Abstractions.Memory; using RetroCore.SystemBus; using RetroCore.Buses.NDBus.EthernetII.Machine;
+using RetroCore.Abstractions.Memory; using RetroCore.SystemBus;
 using NUnit.Framework;
 
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
