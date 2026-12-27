@@ -58,7 +58,7 @@ The six tests that fail in the old repository, by name:
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 474 errors** (643 at first; 581 after the two name rules; 474 after sixteen hand edits). In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
+- **The copied Norsk Data package does not compile: 474 errors** (643 at first; 581 after the two name rules; 474 after eighteen hand edits). In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
@@ -492,3 +492,28 @@ asked first.
    not do.
 3. **Give the shared bus a new word: a memory device that is asked before RAM.** Cleanest to
    read. Cost: a change in the bus every machine uses, with tests of its own.
+
+### Question 27 - how the cards' interrupt bits reach the CPU now that the scheduler calls the cards
+
+**What it is about.** Ronny's point of 2026-12-27: the old ND-100 loop called every card after
+each instruction and got back the OR of all cards' interrupt bits, which it gave to the CPU.
+The scheduler's call returns nothing, so the bits need another way in. The full analysis is in
+the plan, section 7.9, "The cards' interrupt lines into the CPU".
+
+**Where.** `src/Buses/RetroCore.Buses.NDBus/src/NDBusInterruptLines.cs` (new),
+`src/Buses/RetroCore.Buses.NDBus/src/NDBusDeviceBase.cs` (the `InterruptBits` property),
+`src/CPU/RetroCore.CPU.ND100/src/CpuND100.InterruptLines.cs` (new).
+
+**Choices.**
+
+1. **The cards say when a bit changes; one ND-bus object keeps the OR; the CPU takes the lines
+   into its pending-interrupt register at the start of every instruction (built, Claude's
+   recommendation).** Same behaviour as before on the three points that matter: a card holds
+   its line until IDENT, a raised line is seen by the next instruction, and the level check is
+   forced on every instruction. No loop over the cards per instruction. Cost: the card base
+   class's bits property now raises an event; not proven until the card and boot tests run.
+2. **A small scheduled device, registered last, loops over all cards every tick and calls the
+   CPU.** The old loop, moved. Cost: must always be last in the tick (a card plugged in later
+   breaks that unless it is registered again), and it walks all cards on every instruction.
+3. **Something else Ronny has in mind.** Say what, and Claude reworks it; the change is three
+   small files.

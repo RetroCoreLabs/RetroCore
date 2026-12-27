@@ -343,6 +343,7 @@ compiler's count.
 | 014 | the three break point checks on physical memory go out; the bus tells the debugger | `CpuND100.MMS.cs` | 503 |
 | 015 | 006 redone: no hook from the registers to the CPU's stop mode; registers in a typed field without a cast | `CpuND100.cs`, `Registers.cs`, `Registers.OldBaseMembers.cs` | 503 |
 | 017 | the card base class takes the device scheduler's call | `NDBusDeviceBase.cs` | 474 |
+| 018 | the cards' interrupt lines into the CPU without the old per-tick loop | `NDBusDeviceBase.cs`; new `NDBusInterruptLines.cs`, `CpuND100.InterruptLines.cs` | 474 |
 | 016 | symbol names from the symbol provider (3 log lines); the old symbol type list as its own file; two do-nothing break point checks out of the old I/O port object | `Instructions.SequencingInstructions.cs`, `Instructions.RegisterOperations.cs`, `OldFramework/CPU/IOPorts.cs`, new `OldFramework/CPU/SymbolType.cs` | 474 |
 
 Read for the next edits, not yet done:
@@ -373,7 +374,7 @@ every rate has a source written beside it.
 | 1. CPU run method | **done** (edits 011, 012; errors 510) | The old loop waits for the registers' cycle counter to reach zero, but no ND-100 code ever sets it. So each old clock tick ran one instruction and the cards were clocked once per instruction. `ExecuteOne()` returns 1 tick per instruction (0 at a break point or halt). |
 | 2. Paging | **mapping done** (edits 013, 014; errors 503). Open: virtual break points (question 20), memory through the machine's physical bus (with part 4). 006 is redone (edit 015). 002 is NOT redone: the instructions already do their I/O through the bus; the old I/O port object is used only by the operator's communication and by two tests (question 21) | **Went out of `CpuND100.MMS.cs`:** the body of `mapVirtualToPhysical` (223 lines), `checkPageProtection` (100 lines), the body of `IsAddressShadowMemory` (29 lines), three break point checks (7 lines each). **Came in:** `Nd100Mmu.cs` (the same mapping, sealed, `IAddressTranslator`, never throws, with a cold call that changes nothing); in the CPU a short `mapVirtualToPhysical` that calls it, and two methods that set the status register and raise the interrupt with the old lines. Checker: 72 comments of the old file are now in `Nd100Mmu.cs` word for word, none lost. The copy tool's checker learned two things for this: a comment may move to a named companion file (`comment_homes` in the rule table), and comment lists are lined up as a whole. |
 | 3. Cards | **the scheduler's call is in** (edit 017; errors 474). Open: the clock card's host-clock wait (question 24) | Read 2026-12-27: of the 19 `Clock` methods, 11 are the card base class (`NDBusDeviceBase`) and ten cards on it; the base class now takes the device scheduler's call and does one tick of work, the same method the old loop called. The others are not cards: two helpers called by their own card (`IOTimer`, `LanceHostLink`), one chip inside the SCSI card, the unused old bus master class (marked obsolete in the old code), and four that belong to the Ethernet card's own 68000 machine (question 11). The old memory class has one more, an empty method (part 4). The cards count their delays in ticks themselves, so each is registered at the scheduler's own tick rate. The tests call a card's `Clock()` directly 148 times; that method stays. |
-| 4. Machine | not started. Read for it 2026-12-27: | `ND100Machine : MachineWithConfig` (old base), no builder, no scheduler, clock event hooked in two places. **What the old machine did after every instruction, in this order:** the memory's clock (an empty method); the connection manager's clock (polls the TCP lines); every card's clock, each inside a catch that records a card that throws and carries on with the others; then the OR of all cards' interrupt bits (levels 10 to 13) into the CPU's interrupt register, with a forced check for a level change - every tick, also when no bit is set. **How it is built here:** `EnableDeviceScheduler(507 500)`; the run loop feeds one tick per instruction (`ExecuteOne` returns 1); the connection manager, then every card, are registered at that rate in the old order; last in the same tick a small scheduled part of the ND bus that puts the cards' interrupt lines into the CPU, as the old loop did. Where the per-card catch goes is still to be settled when the part is written. **The tick unit and its source:** 507 500 ticks in one emulated second = `NDBusRTC.TicksPer20Ms` (10 150) times 50. The figure is the old code's own calibration (its comment: the value from the old build without host-clock pacing, checked with the clock test program RTC.BPUN), not a number from a manual. **Not in this checkout:** the builder words for clocks and interrupt lines and the one-call board connection that the machine guide describes (`.Clocks`, `.Interrupts`, `ConnectBoard`) - searched 2026-12-27, no such code on `main`. The machine therefore registers its devices with `RegisterDeviceByFrequency`, as the Tiki-100 does. |
+| 4. Machine | not started. Read for it 2026-12-27: | `ND100Machine : MachineWithConfig` (old base), no builder, no scheduler, clock event hooked in two places. **What the old machine did after every instruction, in this order:** the memory's clock (an empty method); the connection manager's clock (polls the TCP lines); every card's clock, each inside a catch that records a card that throws and carries on with the others; then the OR of all cards' interrupt bits (levels 10 to 13) into the CPU's interrupt register, with a forced check for a level change - every tick, also when no bit is set. **How it is built here:** `EnableDeviceScheduler(507 500)`; the run loop feeds one tick per instruction (`ExecuteOne` returns 1); the connection manager, then every card, are registered at that rate in the old order; the cards' interrupt lines reach the CPU through the ND bus's lines object (see "The cards' interrupt lines into the CPU" below), not through a scheduled loop. Where the per-card catch goes is still to be settled when the part is written. **The tick unit and its source:** 507 500 ticks in one emulated second = `NDBusRTC.TicksPer20Ms` (10 150) times 50. The figure is the old code's own calibration (its comment: the value from the old build without host-clock pacing, checked with the clock test program RTC.BPUN), not a number from a manual. **Not in this checkout:** the builder words for clocks and interrupt lines and the one-call board connection that the machine guide describes (`.Clocks`, `.Interrupts`, `ConnectBoard`) - searched 2026-12-27, no such code on `main`. The machine therefore registers its devices with `RegisterDeviceByFrequency`, as the Tiki-100 does. |
 
 **Part 2, paging - what the old code does and how it is moved** (read in full, 2026-12-27:
 `CpuND100.MMS.cs`, 1 281 lines):
@@ -416,6 +417,53 @@ full, 2026-12-27). The old class is the bus, the card cage and the console switc
 | 16-bit I/O (IOX) by a port table | the bus has it (`ReadIOWord`, `WriteIOWord`, `AttachIODevice16`) |
 | Which console terminal the keyboard goes to (F1 to F5), key presses | stays with the board or the machine; it is not bus work |
 | Everything else of the bus interface answered with "not supported" | gone: the standard bus answers |
+
+**The cards' interrupt lines into the CPU** (Ronny's point of 2026-12-27; analysed in the code the
+same day, built as hand edit 018, compiles, **not yet proven by a test**).
+
+*How the old code did it.* After every instruction the machine called each card, ORed the
+cards' interrupt bits (one bit per level, 10 to 13) into one 16-bit value and gave it to the
+CPU. The CPU then did two things, every time, also when the value was 0: it ORed the bits into
+PID (the register of pending interrupts), and it set the flag that makes the next instruction
+start with a check for a level change. Three things follow and must be kept:
+
+1. *A card holds its line.* The bit stays set in the card until the IDENT instruction or the
+   card itself clears it. Because the OR was repeated after every instruction, a level the
+   program had cleared in PID came back one instruction later while the card still asked.
+2. *One instruction of delay.* A line raised while instruction N runs (by a write to the
+   card) or in the cards' tick after it is seen when instruction N+1 starts.
+3. *The check is forced on every instruction* once a machine is around the CPU. The check
+   also looks at the internal interrupts (level 14). A CPU with no machine (the instruction
+   tests) never got that forced check.
+
+*Why the old way cannot stay.* The scheduler now calls the cards, one by one, and its call
+carries no return value; this repository has no shared bag for interrupts on purpose (a chip
+tells the CPU itself). The CPU base class's own interrupt call has one flag per kind of
+interrupt, not four levels with a card behind each, so it does not fit the ND-100.
+
+*What is built.*
+
+| Part | What it does |
+|---|---|
+| Card base class (`NDBusDeviceBase.InterruptBits`) | raises an event when its bits change. Nothing else in the cards changed |
+| `NDBusInterruptLines` (new, in the ND bus package) | holds the plugged-in cards; when a card's bits change it ORs all cards again and hands the 16-bit value to the CPU. `Bits` shows the lines (what the old machine showed as its gathered bits) |
+| CPU (`CpuND100.SetExternalInterruptLines`, new file `CpuND100.InterruptLines.cs`) | keeps the lines as last set. At the start of every instruction (`ExecuteOne`, after the break point check) it calls the old, unchanged `ExternalInterruptUpdate` with them: OR into PID, force the check. Only when lines are connected, so a bare CPU behaves as before |
+
+Points 1 to 3 hold: the OR into PID is repeated before every instruction; the run loop runs
+the scheduler between two instructions, so the lines the CPU takes before N+1 are the cards'
+state after their tick for N; the forced check comes with the connection. There is no loop
+over the cards per instruction any more, only when a bit changes.
+
+*Considered and not chosen:* a small scheduled device, registered last, that loops over all
+cards every tick and calls the CPU (the old loop moved into the scheduler). It works, but it
+depends on being last in the tick - a card plugged in while the machine runs would come after
+it - and it walks every card on every instruction for a value that seldom changes.
+
+*Still to do for this:* the machine creates the lines object and connects every card it plugs
+in (part 4); the search the IDENT instruction does (first card, in plug order, that asks on
+the level) is in the old machine class today and moves next to the lines; tests: a card
+raising and dropping a line, two cards on one level, the one-instruction delay, a cleared PID
+bit coming back, a bare CPU left alone.
 
 **Findings that decide how the memory is built** (read in the code 2026-12-27):
 
