@@ -78,6 +78,32 @@ namespace RetroCore.Machines.Coco.Chips
                 RenderingMode = DisplayRenderingMode.Frame,
                 CrystalHz = 28_636_360, // CoCo 3 NTSC master (2× the 14.31818 MHz CoCo 1/2 crystal)
             };
+
+            // In the CoCo 1 and 2 modes the picture is the VDG's, and so is its end.
+            legacyDisplay.PictureDone += () =>
+            {
+                if (_gime.LegacyVideo) EndPicture();
+            };
+        }
+
+        /// <summary>
+        /// The GIME's vertical border starts: in its own video modes a picture is done.
+        /// </summary>
+        /// <remarks>
+        /// The picture is only drawn when a host reads it (<see cref="RendersOnBufferRead"/>), so that
+        /// says nothing about when it ends. A host lets its frames end with the machine's pictures, for
+        /// which it needs this moment.
+        /// </remarks>
+        internal void VerticalBorder()
+        {
+            if (!_gime.LegacyVideo) EndPicture();
+        }
+
+        private void EndPicture()
+        {
+            HasFrame();
+            RecordFrameRendered();
+            VSync();
         }
 
         /// <summary>
@@ -160,9 +186,6 @@ namespace RetroCore.Machines.Coco.Chips
 
             _capabilities.Width = _nativeWidth;
             _capabilities.Height = _nativeHeight;
-            HasFrame();
-            RecordFrameRendered();
-            VSync();
         }
 
         private void RenderGraphics(int width, int height, int bpp, int bytesPerRow)

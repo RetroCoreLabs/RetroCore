@@ -144,6 +144,11 @@ namespace RetroCore.Abstractions.Chips
     }
 
     /// <summary>
+    /// Told when a display chip has finished drawing a picture.
+    /// </summary>
+    public delegate void PictureDoneHandler();
+
+    /// <summary>
     /// Contract implemented by any chip that generates pixel output the host
     /// UI needs to display. Exposed uniformly so the host can discover all
     /// display chips on a machine (useful for machines with multiple displays)
@@ -191,6 +196,21 @@ namespace RetroCore.Abstractions.Chips
         /// <para>Default is <see langword="false"/>, so existing chips are unaffected.</para>
         /// </remarks>
         bool RendersOnBufferRead => false;
+
+        /// <summary>
+        /// Raised by the chip, from its own timing, at the moment it has finished drawing a picture.
+        /// </summary>
+        /// <remarks>
+        /// A host uses it to stop running the machine there, so it shows whole pictures at even times.
+        /// Optional: a chip that has no such moment (it draws when its buffer is read, or only when
+        /// something changed) does not implement it, and the host runs that machine in frames of a
+        /// fixed length. The handler must be short; it runs inside the chip's clock.
+        /// </remarks>
+        event PictureDoneHandler? PictureDone
+        {
+            add { }
+            remove { }
+        }
 
         /// <summary>Performance / diagnostic counters.</summary>
         DisplayStatistics GetDisplayStatistics();

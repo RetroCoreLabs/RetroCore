@@ -111,23 +111,49 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
         /// </summary>
         private readonly State state;
 
-        private int ticks;
-        private int lines;
+        // Times from Motorola's MC6847 data sheet (1984), figures 7, 8 and 13 on pages 7, 8 and 11. They are counted in half
+        // periods of the chip's 3.58 MHz clock, because a line is 227.5 periods.
+        private const int HalfPeriodsPerCpuCycle = 8;       // the SAM makes the CPU clock: VCLK / 4
+        private const int HalfPeriodsPerLine = 455;
+        private const int LineSyncHalfPeriods = 33;         // HS is low for 16.5 periods
+        private const int VisibleLines = 192;
+        private const int FieldSyncLines = 32;              // FS is low: 26 of bottom border, 6 of retrace
+        private const int LinesAfterFieldSync = 13 + 25;    // vertical blanking and top border
+        private const double ClockHz = 3_579_545.0;
+
+        // The lines the European Dragon boards add, see VdgFieldPadding.
+        private const int AddedLines = 25;                  // twice in a field
+        private const int LinesToFirstAdded = 24;           // from the fall of FS
+
+        private readonly VdgFieldPadding _padding;
+        private readonly int _fieldSyncEnd;     // the line at whose start FS rises
+        private readonly int _linesInField;
+        private int _line;                      // 0 is the first visible line
+        private int _halfPeriod;                // the place in the line
+        private int _nextHalfPeriod;            // where something happens next: HS rises, or the line ends
+        private bool _lineSyncLow;
 
         /// <summary>Construct the VDG. The chip itself has no memory-mapped registers — the <paramref name="startAddress"/> / <paramref name="length"/> parameters exist purely so the chip satisfies <see cref="IMemoryDevice"/> for uniform bus attachment; <see cref="Read"/> returns 0 and <see cref="Write"/> is a no-op.</summary>
         /// <param name="startAddress">Dummy base address — use 0 for machines that don't memory-map the VDG.</param>
         /// <param name="length">Dummy region length — use 0 (or 1) for a minimal surface.</param>
         /// <param name="name">Diagnostic name for logging / UI.</param>
-        public MC6847VDG(uint startAddress = 0, uint length = 0, string name = "MC6847 VDG")
+        /// <param name="padding">How the board makes a European field out of the chip's 262 lines.</param>
+        public MC6847VDG(uint startAddress = 0, uint length = 0, string name = "MC6847 VDG", VdgFieldPadding padding = VdgFieldPadding.None)
             : base(startAddress, length, name)
         {
+            _padding = padding;
+            int added = padding == VdgFieldPadding.None ? 0 : AddedLines;
+            _fieldSyncEnd = VisibleLines + FieldSyncLines + added;
+            _linesInField = _fieldSyncEnd + added + LinesAfterFieldSync;
+            _nextHalfPeriod = HalfPeriodsPerLine;
+
             // Dynamic display capabilities that can change based on current display mode
             _capabilities = new DisplayCapabilities
             {
                 Width = 256,
                 Height = 192,
                 ScaleFactor = 2,
-                RefreshRate = 50.0,
+                RefreshRate = ClockHz * 2.0 / (HalfPeriodsPerLine * _linesInField),
                 ColorDepth = 8,
                 DisplayName = "MC6847 VDG",
                 Type = DisplayType.Primary,
@@ -312,59 +338,79 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
 
 
         /// <summary>
-        /// Advance the VDG by <paramref name="cycles"/> CPU-master cycles.  The
-        /// machine's run loop calls this with the number of cycles executed by
-        /// the CPU since the last tick.  The VDG drives its internal scan
-        /// counter from this and raises <see cref="DisplayChipBase.OnHsync"/>
-        /// per scanline and <see cref="DisplayChipBase.OnVsync"/> per frame,
-        /// rendering the full framebuffer at VSYNC time.
+        /// Advances the VDG by <paramref name="cycles"/> CPU cycles, four periods of its own clock each.
+        /// It draws each visible line when the line is done, and sends both edges of its two sync
+        /// signals: <see cref="DisplayChipBase.OnHsync"/> and <see cref="DisplayChipBase.OnVsync"/> with
+        /// <see langword="true"/> when the signal falls (it is active low) and <see langword="false"/> when it rises.
         /// </summary>
         /// <param name="cycles">CPU cycles elapsed since the previous tick — typically the cycle count returned by the CPU's ExecuteOne.</param>
         public void Tick(int cycles)
         {
-            ticks += cycles;
-
-            if (ticks > (1000000 / 50 / 192)) // ~104 master cycles per scanline (192 lines @ 50 Hz)
+            _halfPeriod += cycles * HalfPeriodsPerCpuCycle;
+            while (_halfPeriod >= _nextHalfPeriod)
             {
-                ticks = 0;
-
-                // Top of a new field: latch the SAM display base and reset the
-                // scanline rasteriser BEFORE rendering line 0.
-                if (lines == 0)
+                if (_lineSyncLow)
                 {
-                    state.BeginFrame();
+                    _lineSyncLow = false;
+                    _nextHalfPeriod = HalfPeriodsPerLine;
+                    HSync(false);
                 }
-
-                // Render the active scanline that just completed. Each scanline
-                // re-samples the live VDG mode, so a mid-frame mode change (raster
-                // interrupt) only affects the lines below it.
-                if (lines < 192)
+                else
                 {
-                    state.RenderScanline(lines);
+                    _halfPeriod -= HalfPeriodsPerLine;
+                    EndLine();
                 }
+            }
+        }
 
-                lines++;
+        /// <summary>
+        /// Draws the line that is done, and sends the sync signals at the start of the next.
+        /// </summary>
+        private void EndLine()
+        {
+            // At the top of the picture the SAM's display address is taken over. Each line then looks at
+            // the mode as it is now, so a change in the middle of a picture (by a raster interrupt)
+            // shows only on the lines below it.
+            if (_line == 0) state.BeginFrame();
+            if (_line < VisibleLines) state.RenderScanline(_line);
 
-                // Use event-based pattern (IDisplayChip.OnHsync)
+            bool synced = HasLineSync(_line);
+            _line++;
+            if (_line == _linesInField) _line = 0;
+
+            if (synced)
+            {
+                _lineSyncLow = true;
+                _nextHalfPeriod = LineSyncHalfPeriods;
                 HSync();
             }
 
-            if (lines > 192)
-            {
-                ticks = 0;
-                lines = 0;
+            if (_line == VisibleLines) FinishPicture();
+            else if (_line == _fieldSyncEnd) VSync(false);
+        }
 
-                // Update display statistics — RecordFrameRendered() counts the
-                // page and computes the ACTUAL FPS via a 1-second sliding
-                // window. The nominal 50 Hz PAL rate stays in Capabilities;
-                // _displayStats.CurrentFPS now reflects real emulation speed.
-                HasFrame();
-                _displayStats.VideoMode = "256x192 Graphics/Text";
-                RecordFrameRendered();
+        /// <summary>
+        /// Tells whether HS falls at the end of a line.
+        /// </summary>
+        /// <param name="line">The line, 0 for the first visible one.</param>
+        /// <returns><see langword="false"/> for a line the board added while the chip's clock stood still.</returns>
+        private bool HasLineSync(int line)
+        {
+            if (_padding != VdgFieldPadding.ClockStopped) return true;
+            int first = VisibleLines + LinesToFirstAdded;
+            return !(line >= first && line < first + AddedLines)
+                && !(line >= _fieldSyncEnd && line < _fieldSyncEnd + AddedLines);
+        }
 
-                // Use event-based pattern (IDisplayChip.OnVsync)
-                VSync();
-            }
+        /// <summary>
+        /// The last visible line is drawn: FS falls, and the picture can be shown.
+        /// </summary>
+        private void FinishPicture()
+        {
+            HasFrame();
+            _displayStats.VideoMode = "256x192 Graphics/Text";
+            RecordFrameRendered();
+            VSync();
         }
 
         /// <summary>
@@ -374,8 +420,8 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
         /// master cycle per scheduler tick: the existing <see cref="Tick(int)"/>
         /// body is a per-cycle accumulator, so <c>Clock</c> called once per cycle is
         /// exactly equivalent to the old <c>Tick(cycles)</c> the Run loop used to
-        /// call directly — but now the VDG (the Dragon's 50 Hz field-sync / system
-        /// clock source) is driven by the scheduler like every other timed chip,
+        /// call directly — but now the VDG (the Dragon's field sync and
+        /// so its system clock) is driven by the scheduler like every other timed chip,
         /// instead of being hand-ticked outside it.
         /// </summary>
         /// <param name="tick">Scheduler timing context (nanoseconds + CPU-tick counter); unused — the VDG counts master cycles, one per call.</param>
@@ -387,8 +433,10 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
         /// <inheritdoc/>
         public override void Reset()
         {
-            ticks = 0;
-            lines = 0;
+            _line = 0;
+            _halfPeriod = 0;
+            _nextHalfPeriod = HalfPeriodsPerLine;
+            _lineSyncLow = false;
             state.Reset();
             ResetVideoChip();
         }
