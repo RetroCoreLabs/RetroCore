@@ -2107,9 +2107,16 @@ namespace RetroCore.CPU.ND100
             }
 
 
-            TraceExecution(CpuTraceStage.BeforeExecution);
+            // The base class here takes a trace event and hands it to the attached tracer.
+            bool trace = TraceActive;
+            CpuTraceEvent traceEvent = default;
+            if (trace)
+            {
+                traceEvent = new CpuTraceEvent(fi.StartAddress, fi.OpCode, fi.InstructionSize, fi.instruction.Flags, this);
+                TraceInstruction(in traceEvent, CpuTraceStage.BeforeExecution);
+            }
             fi.instruction.Execute.Invoke();
-            TraceExecution(CpuTraceStage.AfterExecution);
+            if (trace) TraceInstruction(in traceEvent, CpuTraceStage.AfterExecution);
 
         }
 
