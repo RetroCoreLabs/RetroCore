@@ -68,9 +68,10 @@ The six tests that fail in the old repository, by name:
 
 ## 3. What was not started
 
-- **Most of the hand edits.** Five are made (plan 7.8), all in the ND-100 CPU files; the
-  compiler's count went from 581 to 524. Each was made from a written edit file, checked (no
-  comment lost) and committed on its own.
+- **The rest of the hand edits.** Thirty-two are made (plan 7.8, one row each); the
+  compiler's count went from 581 to 208. Each was made from a written edit file, checked (no
+  comment lost) and committed on its own. None of them is proven by a test yet, because the
+  package has to compile as a whole before any test runs.
 - So also: the ND-100 instruction tests, the card tests and the boot tests. None has run here.
 - The two test projects for the copied tests (the test files are copied; no project file yet).
 - The second half of step 6a (checking that each nearest command here does what the old one
