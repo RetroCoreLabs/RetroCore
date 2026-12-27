@@ -67,6 +67,51 @@ namespace RetroCore.Common.Tests
             Assert.That(_limits, Is.EqualTo(0));
         }
 
+        /// <summary>
+        /// Memory that nothing uses any more, such as that of closed machines, is given back first, and
+        /// only what is then still in use counts.
+        /// </summary>
+        [Test]
+        public void MemoryNothingUses_RaisesNothing()
+        {
+            long unused = 3000 * Mb;
+            using MemoryLimitMonitor monitor = new MemoryLimitMonitor(() => _used + unused, () => unused = 0) { IsMachineRunning = () => true };
+            monitor.OnWarning += (_, _) => _warnings++;
+            monitor.OnLimitReached += (used, _) => { _limits++; _lastUsed = used; };
+
+            _used = 2500 * Mb;
+            monitor.Check();
+            Assert.That(_warnings + _limits, Is.Zero, "2500 MB are really in use");
+
+            _used = 4200 * Mb;
+            unused = 1000 * Mb;
+            monitor.Check();
+            Assert.That(_limits, Is.EqualTo(1));
+            Assert.That(_lastUsed, Is.EqualTo(4200 * Mb));
+        }
+
+        /// <summary>
+        /// The real release takes a large array that nothing holds out of the private bytes at once.
+        /// </summary>
+        [Test]
+        public void ReleaseUnused_GivesALargeArrayBackToTheSystem()
+        {
+            ProcessMemory.ReleaseUnused();
+            long before = ProcessMemory.ReadPrivateBytes();
+            FillAndForget(256);
+            Assert.That(ProcessMemory.ReadPrivateBytes() - before, Is.GreaterThan(200 * Mb), "the array was made");
+            ProcessMemory.ReleaseUnused();
+            Assert.That(ProcessMemory.ReadPrivateBytes() - before, Is.LessThan(56 * Mb));
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void FillAndForget(int megabytes)
+        {
+            byte[] block = new byte[megabytes * (int)Mb];
+            Array.Fill(block, (byte)1);
+            GC.KeepAlive(block);
+        }
+
         [Test]
         public void Warning_ComesAgainOnlyAfterUseFellBelow70Percent()
         {

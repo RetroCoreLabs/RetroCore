@@ -46,6 +46,11 @@ namespace RetroCore.Common.Memory
     /// from now. When use falls below <see cref="RearmPercent"/> percent of the limit, everything
     /// starts over: a new warning at <see cref="WarningPercent"/> percent and a pause at the limit.
     ///
+    /// <para><b>Memory nothing uses</b></para>
+    /// A closed machine's memory stays in use until the runtime clears it away, and a machine can have
+    /// 1 GB. So before anything is raised, what nothing holds is given back
+    /// (<see cref="ProcessMemory.ReleaseUnused"/>) and the use is read again.
+    ///
     /// <para><b>Cost</b></para>
     /// One read a second on a thread of its own, with no allocation in <see cref="Check"/>. The
     /// emulation loop is not touched. A thread and not the thread pool, so a test that keeps the
@@ -55,6 +60,7 @@ namespace RetroCore.Common.Memory
     {
         private readonly object _lock = new object();
         private readonly MemoryReading _reading;
+        private readonly MemoryRelease _release;
         private readonly ManualResetEvent _stop = new ManualResetEvent(false);
         private Thread? _thread;
         private long _limitBytes;
@@ -102,8 +108,12 @@ namespace RetroCore.Common.Memory
         /// <param name="reading">
         /// How to read the memory in use; <see cref="ProcessMemory.ReadPrivateBytes"/> when null.
         /// </param>
-        public MemoryLimitMonitor(MemoryReading? reading = null)
+        /// <param name="release">
+        /// How to give back memory nothing uses; <see cref="ProcessMemory.ReleaseUnused"/> when null.
+        /// </param>
+        public MemoryLimitMonitor(MemoryReading? reading = null, MemoryRelease? release = null)
         {
+            _release = release ?? ProcessMemory.ReleaseUnused;
             _reading = reading ?? ProcessMemory.ReadPrivateBytes;
             _limitBytes = DefaultLimitMegabytes * Megabyte;
             _pauseAtBytes = _limitBytes;
@@ -214,6 +224,12 @@ namespace RetroCore.Common.Memory
                 return;
             }
 
+            if (IsAtALevel(used))
+            {
+                _release();
+                used = _reading();
+            }
+
             // Asked outside the lock: the probe belongs to the host.
             bool running = IsMachineRunning?.Invoke() ?? false;
             bool warn = false;
@@ -278,6 +294,17 @@ namespace RetroCore.Common.Memory
                     _state = State.Watching;
                     SetNextPause(used);
                 }
+            }
+        }
+
+        /// <summary>Says whether this use would raise the warning or the limit.</summary>
+        /// <param name="used">The bytes in use.</param>
+        private bool IsAtALevel(long used)
+        {
+            lock (_lock)
+            {
+                return (_state == State.Watching && used >= _pauseAtBytes)
+                    || (!_warned && used >= _limitBytes / 100 * WarningPercent);
             }
         }
 

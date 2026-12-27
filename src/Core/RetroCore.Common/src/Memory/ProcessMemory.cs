@@ -20,6 +20,11 @@ namespace RetroCore.Common.Memory
     public delegate long MemoryReading();
 
     /// <summary>
+    /// Gives memory that nothing uses any more back to the system.
+    /// </summary>
+    public delegate void MemoryRelease();
+
+    /// <summary>
     /// Reads this process's private bytes, the measure the memory limit uses.
     /// </summary>
     /// <remarks>
@@ -41,6 +46,20 @@ namespace RetroCore.Common.Memory
     {
         /// <summary>The pseudo handle Windows gives for "this process".</summary>
         private static readonly IntPtr s_thisProcess = new IntPtr(-1);
+
+        /// <summary>
+        /// Clears away what nothing holds any more and gives that memory back to the system. All of the
+        /// process stands still meanwhile, so call it only when memory is short.
+        /// </summary>
+        /// <remarks>
+        /// The runtime does this by itself, but late: measured 2026-12-27 on Linux, starting and closing eight
+        /// machines one after the other left 3,286 MB in use, of which 34 MB was held by anything. An ordinary
+        /// collection freed the arrays and left the private bytes as they were; the aggressive one gives them back.
+        /// </remarks>
+        public static void ReleaseUnused()
+        {
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        }
 
         /// <summary>
         /// Reads the private bytes of this process.
