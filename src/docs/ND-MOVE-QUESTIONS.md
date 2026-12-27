@@ -58,7 +58,7 @@ The six tests that fail in the old repository, by name:
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 510 errors** (643 at first; 581 after the two name rules; 510 after twelve hand edits). Not one of them is
+- **The copied Norsk Data package does not compile: 503 errors** (643 at first; 581 after the two name rules; 503 after fourteen hand edits). Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
@@ -306,3 +306,34 @@ but they are test code.
    file before committing. Cost: 18 files to look at.
 
 Nothing is blocked by this yet: the paging part and the cards can be built first.
+
+### Question 20 - break points on a virtual address, and on a change of interrupt level
+
+**What it is about.** The old ND-100 CPU asked the old break point manager in four places
+whether a break point sits on the virtual address it is about to read, fetch or write, and in
+one place whether one sits on a change of interrupt level. This repository has no such manager.
+What it has: the paging part can tell the debugger about an access by virtual address (an event
+called `VirtualMemoryAccessed`), but no machine here uses it yet, and it carries ONE BYTE of
+value and is raised BEFORE the address is mapped. The ND-100 reads and writes 16-bit words, and
+before a read the value is not known. There is nothing here for "stop when the interrupt level
+changes".
+
+**Where.** `src/CPU/RetroCore.CPU.ND100/src/CpuND100.MMS.cs`, the four blocks that start with
+`#if ENABLE_BREAKPOINTS` in `ReadVirtualMemory`, `ReadIndirectVirtualMemory`,
+`FetchVirtualMemory` and `WriteVirtualMemory`; and
+`src/CPU/RetroCore.CPU.ND100/src/CpuND100.Interrupt.cs`, lines 179 to 184. These five places do
+not compile today (10 of the 503 errors). The three checks on a PHYSICAL address are already
+gone: the bus does that itself here.
+
+**Choices.**
+
+1. **Raise the event once per word, value = the word's low byte on a write and 0 on a read;
+   level-change break points wait (Claude's recommendation).** The debugger stops at the right
+   access; its message shows only half the value on a write and no value on a read. The level
+   check goes out, with an entry in `src/BUGS.md` that names it as missing. Cost: a thinner stop
+   message; no level break point until somebody builds one for all CPUs.
+2. **Widen the event to carry a 16-bit (or 32-bit) value.** Right for word machines, but it
+   changes a shared part every CPU and the debugger use. Cost: a change outside the ND move,
+   with its own tests.
+3. **Take all five places out and note it in `src/BUGS.md`.** No virtual break points on the
+   ND-100 until later. Cost: a debugger feature the old ND-100 had is missing.

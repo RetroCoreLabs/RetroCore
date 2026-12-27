@@ -1,10 +1,11 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (510 errors; 5 copied files hand-edited so far)
+STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (503 errors; 6 copied files hand-edited so far)
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** section 7.9, part 2: the ND-100 paging as a plug-in part (`IAddressTranslator`), read
-against `CpuND100.MMS.cs` first. Hand edits 002 and 006 are redone on the way.
+**Next:** section 7.9, part 2, the rest: hand edit 002 (I/O through the bus) and 006 (stop-state
+hook) redone; then the ND-100 CPU's other open places (call stack, symbols, test-and-set lock);
+then part 3, the cards on the device scheduler.
 
 Rewritten 2026-12-27. It replaces the plan of 2026-09-09, which was written before this repository
 existed in its present form. Every number here was measured on 2026-12-27 on the old repository
@@ -335,6 +336,8 @@ compiler's count.
 | 009 | trace through the base class here | `CpuND100.cs` | 516 |
 | 010, 011 | clock event put on the CPU, then taken off again (Ronny: no clock-out) | `CpuND100.cs`, `CpuND100.OldBaseMembers.cs` | 510 |
 | 012 | `ExecuteOne()`, the run method of the CPUs here | `CpuND100.cs`, `CpuND100.OldBaseMembers.cs` | 510 |
+| 013 | paging: the mapping moves to the new `Nd100Mmu` (plug-in paging part); the CPU calls it and raises the interrupt | `CpuND100.MMS.cs`, `CpuND100.cs`, new `Nd100Mmu.cs`, new `CpuND100.Paging.cs` | 510 |
+| 014 | the three break point checks on physical memory go out; the bus tells the debugger | `CpuND100.MMS.cs` | 503 |
 
 Read for the next edits, not yet done:
 
@@ -362,7 +365,7 @@ every rate has a source written beside it.
 | Part | State | What was found (read in the code, 2026-12-27) |
 |---|---|---|
 | 1. CPU run method | **done** (edits 011, 012; errors 510) | The old loop waits for the registers' cycle counter to reach zero, but no ND-100 code ever sets it. So each old clock tick ran one instruction and the cards were clocked once per instruction. `ExecuteOne()` returns 1 tick per instruction (0 at a break point or halt). |
-| 2. Paging | not started | Old: inside the CPU (`CpuND100.MMS.cs`), memory as its own bus class (`ND100Memory : MachineMemory, ISystemBus`, forbidden here). Faults are thrown as `CPUException` and caught in the loop; the translator here must return the fault instead. The 13 break point places sit in this code. |
+| 2. Paging | **mapping done** (edits 013, 014; errors 503). Open: virtual break points (question 20), memory through the machine's physical bus (with part 4), 002 and 006 | **Went out of `CpuND100.MMS.cs`:** the body of `mapVirtualToPhysical` (223 lines), `checkPageProtection` (100 lines), the body of `IsAddressShadowMemory` (29 lines), three break point checks (7 lines each). **Came in:** `Nd100Mmu.cs` (the same mapping, sealed, `IAddressTranslator`, never throws, with a cold call that changes nothing); in the CPU a short `mapVirtualToPhysical` that calls it, and two methods that set the status register and raise the interrupt with the old lines. Checker: 72 comments of the old file are now in `Nd100Mmu.cs` word for word, none lost. The copy tool's checker learned two things for this: a comment may move to a named companion file (`comment_homes` in the rule table), and comment lists are lined up as a whole. |
 | 3. Cards | not started | 19 `Clock` methods. `NDBusDeviceBase` already implements this repository's 16-bit I/O interface. The clock card (`NDBusRTC`) counts instruction ticks down to its 20 ms pulse and, outside the tests, waits on the host's wall clock - not allowed here. |
 | 4. Machine | not started | `ND100Machine : MachineWithConfig` (old base), no builder, no scheduler, clock event hooked in two places. |
 
