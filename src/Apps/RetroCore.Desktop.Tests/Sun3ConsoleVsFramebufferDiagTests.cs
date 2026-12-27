@@ -34,7 +34,7 @@ namespace RetroCore.Desktop.Tests
     public class Sun3ConsoleVsFramebufferDiagTests
     {
         /// <summary>Where the framebuffer dump is written for inspection.</summary>
-        private const string DumpPath = @"C:\Users\ronny\AppData\Local\Temp\claude\sun3-fb.ppm";
+        private static string DumpPath => Path.Combine(TestContext.CurrentContext.WorkDirectory, "sun3-fb.ppm");
 
         [Test]
         public void WhereDoesTheSun3WriteItsBootOutput()
