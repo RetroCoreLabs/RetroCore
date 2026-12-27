@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.CPU.Base;
 using RetroCore.CPU.ND100.OldFramework.CPU;
 
 namespace RetroCore.CPU.ND100
@@ -37,5 +38,15 @@ namespace RetroCore.CPU.ND100
         /// call stood in a switched-off block), and neither does this class.
         /// </summary>
         public IOPorts IOPort = new IOPorts();
+
+        /// <summary>
+        /// The CPU's disassembler.
+        /// Old base class: a field of the same name (of the old disassembler interface type). The base
+        /// class here asks each CPU for its disassembler through <see cref="DebuggerDisassembler"/>.
+        /// </summary>
+        public DisassemblerBase? disassembler;
+
+        /// <inheritdoc/>
+        public override DisassemblerBase? DebuggerDisassembler => disassembler;
     }
 }

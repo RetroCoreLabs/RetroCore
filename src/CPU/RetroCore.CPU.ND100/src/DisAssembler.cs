@@ -15,17 +15,17 @@ using static RetroCore.Common.Numeric;
 
 namespace RetroCore.CPU.ND100
 {
-    public class DisAssembler : DisassemblerBase
+    public partial class DisAssembler : DisassemblerBase
     {
         // Cached typed references (zero overhead!)
         private CpuND100 _cpu;
         private Registers regs;
         private Instructions instructions;
 
-        public DisAssembler(CpuContext context, Instructions ins) : base(context)
+        public DisAssembler(CpuND100 cpu, Registers regs, Instructions ins)
         {
-            _cpu = (CpuND100)context.Cpu;
-            this.regs = (Registers)context.Registers;
+            _cpu = cpu;
+            this.regs = regs;
             this.instructions = ins;
         }
 
@@ -33,19 +33,19 @@ namespace RetroCore.CPU.ND100
         // IMPLEMENT ABSTRACT METHODS FROM DisassemblerBase
         // =====================================================
 
-        protected override FetchedInstructionBase? FetchInstruction(uint address)
+        protected FetchedInstructionBase? FetchInstruction(uint address)
         {
             return _cpu.FetchInstruction(address);
         }
 
-        protected override void FormatInstructionBytes(FetchedInstructionBase fetched, uint address, StringBuilder builder)
+        protected void FormatInstructionBytes(FetchedInstructionBase fetched, uint address, StringBuilder builder)
         {
             // ND-100: WORD-addressed architecture - show opcode in octal/hex/decimal based on NumericPresentation
             var nd100Fetched = (FetchedInstruction)fetched;
             builder.Append(Numeric.Num2Str(nd100Fetched.OpCode));
         }
 
-        protected override void FormatInstructionText(FetchedInstructionBase fetched, uint address, StringBuilder builder)
+        protected void FormatInstructionText(FetchedInstructionBase fetched, uint address, StringBuilder builder)
         {
             var nd100Fetched = (FetchedInstruction)fetched;
             string text = DissasmLine(nd100Fetched, address);
@@ -103,7 +103,7 @@ namespace RetroCore.CPU.ND100
             string strRegs = String.Empty; // Register values
 
             // Is there a BreakPoint on this address ?
-            bool isbp = cpu.IsBreakpoint(address, BreakpointType.Execution);
+            bool isbp = _cpu.Debugger != null && _cpu.Debugger.ShouldBreak(address);
             string bp = isbp ? " * " : "";
 
             // Add in prefix

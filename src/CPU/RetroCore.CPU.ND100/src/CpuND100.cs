@@ -641,7 +641,7 @@ namespace RetroCore.CPU.ND100
             //base.AttachCpuRegisters(regs);
 
             instructions = new Instructions(this, regs, Bus);
-            disassembler = new DisAssembler(this.ctx, instructions);
+            disassembler = new DisAssembler(this, regs, instructions);
             sintran = new SintranLayer(this, regs, Bus);  // SINTRAN Emulator layer
 
             // Set default layout to use Octal for debug/dissasm
@@ -670,12 +670,12 @@ namespace RetroCore.CPU.ND100
         protected override int MaxTraceRegisterGroupOrder => 4;
 #endif
 
-        public override Dictionary<uint, string> Disassemble(uint address, uint endAddress)
+        public Dictionary<uint, string> Disassemble(uint address, uint endAddress)
         {
             return disassembler.Disassemble(address, endAddress);
         }
 
-        public override DisassembleInfo? Disassemble(uint address)
+        public DisassembleInfo? Disassemble(uint address)
         {
             DisassembleInfo di = new(address);
 
@@ -685,7 +685,7 @@ namespace RetroCore.CPU.ND100
 
             return di;
         }
-        public override List<string> DumpOpCodes()
+        public List<string> DumpOpCodes()
         {
             return instructions.DumpOpCodes();
         }
