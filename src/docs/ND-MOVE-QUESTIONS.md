@@ -60,11 +60,13 @@ The six tests that fail in the old repository, by name:
 
 | Shared part | What was added | Its tests after the change |
 |---|---|---|
-| SCSI bus package (`src/Buses/RetroCore.Buses.SCSI`) | early end of a data phase; a call to the target on bus reset; the trace switch | 148 passed, 0 failed (SCSI device package: 190 passed, 0 failed) |
-| 68000 CPU (`src/CPU/RetroCore.CPU.MC68K`) | a call that asks the hardware for the interrupt vector when the interrupt is taken | 1 443 passed, 0 failed |
-| Machine base (`src/Core/RetroCore.Machines.Base`) | a machine may replace its bus and CPU; the debug bus list can replace a bus | 469 passed, 0 failed |
-| Debugger session (`src/Debugger/RetroCore.Debugger.Dap.Server`) | follows a machine to its new CPU | 166 passed, 0 failed |
+| SCSI bus package (`src/Buses/RetroCore.Buses.SCSI`) | early end of a data phase; a call to the target on bus reset; the trace switch | 153 passed, 0 failed (after the merge; SCSI device package before it: 190 passed, 0 failed) |
+| 68000 CPU (`src/CPU/RetroCore.CPU.MC68K`) | a call that asks the hardware for the interrupt vector when the interrupt is taken | 1 478 passed, 0 failed (after the merge) |
+| Machine base (`src/Core/RetroCore.Machines.Base`) | a machine may replace its bus and CPU; the debug bus list can replace a bus | 500 passed, 0 failed (after the merge) |
+| Debugger session (`src/Debugger/RetroCore.Debugger.Dap.Server`) | follows a machine to its new CPU; shows views a machine hands in | 172 passed, 0 failed (after the merge) |
 | Bus (`src/Core/RetroCore.SystemBus`), earlier | two small widenings (hand edits 029 and 038) | 153 passed, 0 failed |
+
+**Merge of 2026-12-27.** 49 commits were pushed to GitHub from another machine while this work ran. They are merged: one merge commit on local `main` (which also held two commits never pushed: the microcode rename and the documentation site), and local `main` merged into `nd100-move`. Three files were joined by hand: `src/BUGS.md`, the SCSI package's list of friend assemblies, and the machine base class. Nothing is pushed; local `main` is three commits ahead of GitHub. The ND compiler error count is the same before and after (77).
 
 Not run after these changes: the tests of the machines that use these parts (PC, Sun, Mac,
 Atari, Amiga and the others). The additions do nothing unless a machine calls them, but that is
