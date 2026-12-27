@@ -57,7 +57,7 @@ namespace RetroCore.Machines.ND100.Tests.NDBusDevices
             string baseDir = TestContext.CurrentContext.TestDirectory;
             string[] candidates =
             {
-                Path.Combine(baseDir, "ND100", "TestData", FloppyImageName),
+                Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdFloppies"), FloppyImageName),
                 Path.Combine(baseDir, "TestData", FloppyImageName),
                 @"E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests\ND100\TestData\" + FloppyImageName,
                 @"D:\ND\S\" + FloppyImageName,

@@ -147,7 +147,7 @@ namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
                 Assert.Ignore("SINTRAN pack BIGDISK0-L.IMG not found in any source location - skipping.");
             _img = img!;
 
-            _csPath = Path.Combine(TestContext.CurrentContext.TestDirectory, "MC", "MICRO-5800-B30.DATA");
+            _csPath = RetroCore.Testing.TestDataFiles.Require("Nd5000Microcode", "MICRO-5800-B30.DATA");
             if (!File.Exists(_csPath))
                 Assert.Ignore("MICRO-5800-B30.DATA control store not found next to the test - skipping.");
 

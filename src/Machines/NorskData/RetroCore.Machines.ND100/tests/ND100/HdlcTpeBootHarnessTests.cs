@@ -61,7 +61,7 @@ namespace RetroCore.Machines.ND100.Tests
         [SetUp]
         public void Setup()
         {
-            string img = Path.Combine(TestContext.CurrentContext.TestDirectory, "ND100", "TestData", FloppyImageName);
+            string img = RetroCore.Testing.TestDataFiles.Require("NdFloppies", FloppyImageName);
             Assert.That(File.Exists(img), Is.True, $"TPE floppy image not found: {img}");
 
             Numeric.currentNumericPresentation = Numeric.NumericPresentation.Octal;

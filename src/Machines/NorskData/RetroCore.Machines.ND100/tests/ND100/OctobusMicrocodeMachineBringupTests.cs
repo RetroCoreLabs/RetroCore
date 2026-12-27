@@ -148,7 +148,7 @@ namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
             const int IdleAddress = 0x29B8;       // octal 024670 - microcode IDLE loop entry
 
             // Load the REAL control store into the attached CPU (copied to MC\ by the csproj).
-            _cpu.Cs.LoadImage(Path.Combine(TestContext.CurrentContext.TestDirectory, "MC", "MICRO-5800-B30.DATA"));
+            _cpu.Cs.LoadImage(RetroCore.Testing.TestDataFiles.Require("Nd5000Microcode", "MICRO-5800-B30.DATA"));
 
             var mem = _cpu.Memory!;   // the MpmBackedMicroMemory the attach installed
 
@@ -241,7 +241,7 @@ namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
             const uint Program = 0x6000; // local: the loaded macro program
             const int IdleAddress = 0x29B8;
 
-            _cpu.Cs.LoadImage(Path.Combine(TestContext.CurrentContext.TestDirectory, "MC", "MICRO-5800-B30.DATA"));
+            _cpu.Cs.LoadImage(RetroCore.Testing.TestDataFiles.Require("Nd5000Microcode", "MICRO-5800-B30.DATA"));
             var mem = _cpu.Memory!;
 
             // Mailbox geography (in MPM) + a MSG_START message.

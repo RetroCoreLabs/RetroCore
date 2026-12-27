@@ -62,7 +62,7 @@ namespace RetroCore.Machines.ND100.Tests
             string baseDir = TestContext.CurrentContext.TestDirectory;
             string[] candidates =
             {
-                Path.Combine(baseDir, "ND100", "TestData", FloppyImageName),
+                Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdFloppies"), FloppyImageName),
                 Path.Combine(baseDir, "TestData", FloppyImageName),
             };
             for (int i = 0; i < candidates.Length; i++)
