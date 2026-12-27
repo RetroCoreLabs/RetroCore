@@ -23,13 +23,21 @@ namespace RetroCore.Debugger.Dap.Server.ConsoleIo
     /// The C port nd100x has had console write since its cmd_console_write.
     ///
     /// The escape handling matches the MCP client's documented contract: \r Enter, \n LF,
-    /// \t Tab,  Escape - Escape being the one that actually matters here, since it is
+    /// \t Tab, Escape (a backslash, the letter u and 001B) - Escape being the one that actually matters here, since it is
     /// what wakes a SINTRAN terminal to the "ENTER" prompt.
     /// <para>Here the answer to a machine without a console port is given by the session. The
     /// Escape form is written as a backslash, the letter u and 001B.</para>
     /// </remarks>
     internal static class ConsoleInputDecoder
     {
+#if false
+        // One line of the comment above, word for word as it stood in the ND-100 machine's
+        // debugger file. It holds a real Escape character (byte 1B) where the text above says
+        // "Escape (a backslash, the letter u and 001B)". Such a byte may not stand in an XML
+        // comment, so the line is kept here, outside what the compiler reads.
+        /// \t Tab,  Escape - Escape being the one that actually matters here, since it is
+#endif
+
         /// <summary>Decodes the text of a console write.</summary>
         /// <param name="input">The text as the client sent it; null counts as empty.</param>
         /// <param name="hex">
