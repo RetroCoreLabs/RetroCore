@@ -16,7 +16,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using Emulated.DAP;
+// The two names this file uses for a debugger address and its address space are the shared debugger's:
+using DapMemoryReference = RetroCore.Debugger.Abstractions.DebugMemoryReference;
+using DapAddressSpace = RetroCore.Debugger.Abstractions.DebugAddressSpace;
 using RetroCore.Abstractions.Chips; using RetroCore.SystemBus; using RetroCore.CPU.ND100.OldFramework.Chips;
 using RetroCore.CPU.Base; using RetroCore.CPU.Base.Registers; using RetroCore.Abstractions; using RetroCore.Abstractions.Bus; using RetroCore.Debugger.Abstractions; using RetroCore.Debugger.Symbols; using RetroCore.CPU.ND100.OldFramework.CPU;
 using RetroCore.Chips.Terminal.Terminals;
@@ -1353,7 +1355,7 @@ private void ClockIODevice(int i, in SchedulerTick tick)
         /// <summary>
         /// ND-100 honours phys:/ispace:/dspace: prefixes and the @PIL suffix.
         /// </summary>
-        public override bool SupportsDapAddressSpaces => true;
+        public bool SupportsDapAddressSpaces => true;
 
         /// <summary>
         /// Debug-only access to the ND-100 CPU, for tests and SINTRAN carving harnesses that need
@@ -1496,7 +1498,7 @@ private void ClockIODevice(int i, in SchedulerTick tick)
         /// <param name="byteCount">Bytes requested by the client.</param>
         /// <param name="unreadableBytes">Receives the number of bytes that could not be read.</param>
         /// <returns>Big-endian bytes of the words read.</returns>
-        protected override byte[] DapReadMemorySpace(DapMemoryReference reference, int byteCount, out int unreadableBytes)
+        protected byte[] DapReadMemorySpace(DapMemoryReference reference, int byteCount, out int unreadableBytes)
         {
             if (byteCount < 0) byteCount = 0;
 
@@ -1538,7 +1540,7 @@ private void ClockIODevice(int i, in SchedulerTick tick)
         /// <param name="data">Big-endian bytes to write.</param>
         /// <param name="bytesWritten">Receives the number of bytes actually written.</param>
         /// <returns>True if at least one word was written.</returns>
-        protected override bool DapWriteMemorySpace(DapMemoryReference reference, byte[] data, out int bytesWritten)
+        protected bool DapWriteMemorySpace(DapMemoryReference reference, byte[] data, out int bytesWritten)
         {
             bytesWritten = 0;
             if (data == null || data.Length == 0) return false;
@@ -1586,7 +1588,7 @@ private void ClockIODevice(int i, in SchedulerTick tick)
         /// <param name="reference">Decoded memory reference (space, PIL, word address).</param>
         /// <param name="instructionCount">Number of instructions to decode.</param>
         /// <returns>Word-address-to-text map of decoded instructions.</returns>
-        protected override Dictionary<uint, string> DapDisassembleSpace(DapMemoryReference reference, int instructionCount)
+        protected Dictionary<uint, string> DapDisassembleSpace(DapMemoryReference reference, int instructionCount)
         {
             var result = new Dictionary<uint, string>();
             if (instructionCount <= 0) return result;
@@ -1607,6 +1609,27 @@ private void ClockIODevice(int i, in SchedulerTick tick)
             }
 
             return result;
+        }
+
+        // The shared debugger (IMachineDebugMemory) hands every memory read, write and disassembly to
+        // this machine, with the address space and the program level it was asked for.
+
+        /// <inheritdoc/>
+        public byte[] ReadDebugMemory(DapMemoryReference reference, int byteCount, out int unreadableBytes)
+        {
+            return DapReadMemorySpace(reference, byteCount, out unreadableBytes);
+        }
+
+        /// <inheritdoc/>
+        public bool WriteDebugMemory(DapMemoryReference reference, byte[] data, out int bytesWritten)
+        {
+            return DapWriteMemorySpace(reference, data, out bytesWritten);
+        }
+
+        /// <inheritdoc/>
+        public Dictionary<uint, string> DisassembleDebugMemory(DapMemoryReference reference, int instructionCount)
+        {
+            return DapDisassembleSpace(reference, instructionCount);
         }
 
         #endregion

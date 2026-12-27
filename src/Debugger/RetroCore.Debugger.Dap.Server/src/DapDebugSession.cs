@@ -1892,6 +1892,47 @@ namespace RetroCore.Debugger.Dap.Server
             resp.Message = "Cannot evaluate: " + args.Expression;
         }
 
+        /// <summary>
+        /// Decode a memoryReference and refuse it if this machine cannot honour its address-space
+        /// prefix or @PIL suffix. Centralising this means readMemory / writeMemory / disassemble
+        /// all reject malformed references the same way, and - more importantly - that a
+        /// prefixed / PIL-qualified request against a flat machine fails loudly instead of quietly
+        /// reading the wrong memory.
+        /// </summary>
+        /// <param name="memoryReference">The raw reference string from the request.</param>
+        /// <param name="requestPil">
+        /// The program level given in the request's own <c>pil</c> field, -1 when not given. It
+        /// wins over an <c>@N</c> in the reference text.
+        /// </param>
+        /// <param name="resp">Receives the failure text when decoding fails.</param>
+        /// <param name="reference">Receives the decoded reference.</param>
+        /// <returns>True if the reference decoded and this machine can service it.</returns>
+        private bool TryDecodeMemoryReference(string? memoryReference, sbyte requestPil, DapResponse resp, out DebugMemoryReference reference)
+        {
+            reference = default;
+            reference.Pil = -1;
+            if (!TryParseMemoryReference(memoryReference, out uint address, out Protocol.Enums.DapDataAddressSpace space, out sbyte pil))
+            {
+                resp.Success = false;
+                resp.Message = "Unparseable memoryReference: " + memoryReference + ". Expected [phys:|ispace:|dspace:]ADDRESS[@PIL]";
+                return false;
+            }
+
+            // The two lists of address spaces have the same four values in the same order.
+            reference.Space = (DebugAddressSpace)(int)space;
+            reference.Pil = requestPil != -1 ? requestPil : pil;
+            reference.Address = address;
+
+            if (_machine is not IMachineDebugMemory
+                && (reference.Space != DebugAddressSpace.Virtual || reference.Pil >= 0))
+            {
+                resp.Success = false;
+                resp.Message = "This machine does not support address spaces or PIL-qualified addresses";
+                return false;
+            }
+            return true;
+        }
+
         private void HandleReadMemory(DapRequest req, DapResponse resp)
         {
             Protocol.Requests.ReadMemoryRequest? args = DeserialiseArgs<Protocol.Requests.ReadMemoryRequest>(req.Arguments);
@@ -1902,15 +1943,32 @@ namespace RetroCore.Debugger.Dap.Server
                 resp.Message = "No machine or missing arguments.";
                 return;
             }
-            if (!TryParseInstructionReference(args.MemoryReference, out uint baseAddr))
+            if (!TryDecodeMemoryReference(args.MemoryReference, args.Pil, resp, out DebugMemoryReference reference))
             {
-                resp.Success = false;
-                resp.Message = "Unparseable memoryReference: " + args.MemoryReference;
                 return;
             }
+            uint baseAddr = reference.Address;
             int offset = args.Offset ?? 0;
             uint start = (uint)((long)baseAddr + offset);
             int count = Math.Max(0, args.Count);
+
+            // A machine with address spaces and paging per program level reads its own memory.
+            if (m is IMachineDebugMemory spaceReader)
+            {
+                reference.Address = start;
+                byte[] spaceData = spaceReader.ReadDebugMemory(reference, count, out int unreadable);
+                resp.Success = true;
+                resp.Body = new Protocol.Responses.ReadMemoryResponseBody
+                {
+                    // Echo the reference back in its canonical form (prefix and @PIL kept) so
+                    // the client can feed the address straight back in.
+                    Address = reference.ToString(),
+                    Data = Convert.ToBase64String(spaceData),
+                    UnreadableBytes = unreadable,
+                };
+                return;
+            }
+
             byte[] data = new byte[count];
             for (int i = 0; i < count; i++)
             {
@@ -1937,12 +1995,11 @@ namespace RetroCore.Debugger.Dap.Server
                 resp.Message = "No machine or missing arguments.";
                 return;
             }
-            if (!TryParseInstructionReference(args.MemoryReference, out uint baseAddr))
+            if (!TryDecodeMemoryReference(args.MemoryReference, args.Pil, resp, out DebugMemoryReference reference))
             {
-                resp.Success = false;
-                resp.Message = "Unparseable memoryReference: " + args.MemoryReference;
                 return;
             }
+            uint baseAddr = reference.Address;
             int offset = args.Offset ?? 0;
             uint start = (uint)((long)baseAddr + offset);
             byte[] data;
@@ -1956,7 +2013,16 @@ namespace RetroCore.Debugger.Dap.Server
                 resp.Message = "Invalid base64 payload.";
                 return;
             }
-            for (int i = 0; i < data.Length; i++)
+            int written = data.Length;
+            IMachineDebugMemory? spaceWriter = m as IMachineDebugMemory;
+            if (spaceWriter != null)
+            {
+                // A machine with address spaces and paging per program level writes its own memory.
+                reference.Address = start;
+                spaceWriter.WriteDebugMemory(reference, data, out written);
+            }
+
+            for (int i = 0; spaceWriter == null && i < data.Length; i++)
             {
                 // Cold debugger write: translate through the CPU's active translator so the
                 // byte lands in the physical space (MMU/translator machines), symmetric with
@@ -1967,7 +2033,7 @@ namespace RetroCore.Debugger.Dap.Server
             resp.Body = new Protocol.Responses.WriteMemoryResponseBody
             {
                 Offset = 0,
-                BytesWritten = data.Length,
+                BytesWritten = written,
             };
 
             // Spec (DAP §writeMemory): adapter SHOULD emit a `memory` event so
@@ -1981,7 +2047,7 @@ namespace RetroCore.Debugger.Dap.Server
                 {
                     MemoryReference = args.MemoryReference,
                     Offset = offset,
-                    Count = data.Length,
+                    Count = written,
                 }
             });
         }
@@ -2000,16 +2066,55 @@ namespace RetroCore.Debugger.Dap.Server
         private void HandleDisassemble(DapRequest req, DapResponse resp)
         {
             Protocol.Requests.DisassembleRequest? args = DeserialiseArgs<Protocol.Requests.DisassembleRequest>(req.Arguments);
-            if (args == null || !TryParseInstructionReference(args.MemoryReference, out uint baseAddr))
+            if (args == null)
             {
                 resp.Success = false;
                 resp.Message = "Missing or unparseable memoryReference.";
                 return;
             }
+            if (!TryDecodeMemoryReference(args.MemoryReference, args.Pil, resp, out DebugMemoryReference reference))
+            {
+                resp.Message = "Missing or unparseable memoryReference. " + resp.Message;
+                return;
+            }
+            uint baseAddr = reference.Address;
             int offset = args.Offset ?? 0;
             uint start = (uint)((long)baseAddr + offset);
             int count = Math.Max(0, args.InstructionCount);
             List<Protocol.Types.DisassembledInstruction> list = new List<Protocol.Types.DisassembledInstruction>();
+
+            if (_machine is IMachineDebugMemory spaceDisassembler)
+            {
+                // Machine decodes through the requested page table / PIL. Instructions always live
+                // in I-space, so a bare "virtual" reference resolves to I-space, not to whatever
+                // the machine's status currently says.
+                reference.Address = start;
+                Dictionary<uint, string> disasm;
+                try
+                {
+                    disasm = spaceDisassembler.DisassembleDebugMemory(reference, count);
+                }
+                catch (Exception ex)
+                {
+                    resp.Success = false;
+                    resp.Message = "Disassemble failed: " + ex.Message;
+                    return;
+                }
+
+                // The machine hands the lines over in the order it decoded them.
+                foreach (KeyValuePair<uint, string> line in disasm)
+                {
+                    list.Add(new Protocol.Types.DisassembledInstruction
+                    {
+                        Address = "0x" + line.Key.ToString("X"),
+                        Instruction = line.Value,
+                        InstructionBytes = "" // Could be populated if available
+                    });
+                }
+                resp.Success = true;
+                resp.Body = new Protocol.Responses.DisassembleResponseBody { Instructions = list };
+                return;
+            }
 
             // Prefer the CPU's own disassembler when exposed. Concrete CPUs
             // override DebuggerDisassembler to return their typed instance;

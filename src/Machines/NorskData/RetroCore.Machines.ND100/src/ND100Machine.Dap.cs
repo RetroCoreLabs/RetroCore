@@ -41,7 +41,7 @@ using RetroCore.CPU.ND100;
 
 namespace RetroCore.Machines.ND100
 {
-    public partial class ND100Machine : IMachineDebugViews
+    public partial class ND100Machine : IMachineDebugViews, IMachineDebugMemory
     {
         // The lowest number a machine may use for a view of its own; everything below belongs to
         // the debugger itself.
