@@ -56,6 +56,8 @@ namespace RetroCore.Buses.NDBus
         public Cpu68K(ISystemBus bus, CpuLevel level)
         {
             _core = new MC68KCpu(bus, level);
+            // The interrupt acknowledge cycle: the 68000 asks for the vector when it takes the interrupt.
+            _core.InterruptVectorRequest = AnswerInterruptVector;
             regs = new Cpu68KRegisterView(_core);
         }
 
@@ -311,6 +313,11 @@ namespace RetroCore.Buses.NDBus
         /// </summary>
         private void CheckAndHandleInterrupts()
         {
+            // Nothing stands on the 68000's interrupt lines unless this instruction boundary finds
+            // a request below.
+            _core.PendingInterruptLevel = 0;
+            _core.PendingInterruptVector = 0;
+
             byte pendingInterruptLevel = GetHighestPendingInterruptLevel();
 
             // Check if interrupt controller has been disabled
@@ -326,57 +333,72 @@ namespace RetroCore.Buses.NDBus
                 // do not service the interrupt.
                 if (_halted || _stoppedNoCode || _core.State.HaltedFlag != 0 || _core.StopMode != StopMode.NONE) return;
 
-                // vector number = 24 + interrupt priority level
-                byte vectorNumber = (byte)((byte)TrapVector.SpuriousInterrupt + pendingInterruptLevel);
-
-                // Enter Interrupt Acknowledge cycle
-
-                // Clear the pending interrupt BEFORE the IACK callback.
-                // MC68000 uses level-triggered interrupts: the device's IACK handler
-                // may re-assert the interrupt (e.g., MFP clears one pending then timer
-                // fires again). Clearing first ensures the re-assertion isn't lost.
-                ClearPendingInterrupt(pendingInterruptLevel);
-
-                // Potentially obtain a vector number from the interrupting device
-                InterruptAck iack = new InterruptAck(pendingInterruptLevel);
-                iack.VectorNumber = vectorNumber;
-
-                /// Raise event to allow external logic to handle the interrupt
-                if (OnInterruptAck != null)
-                {
-                    OnInterruptAck(iack);
-                }
-
-                // Interrupt handled ?
-                if (iack.handled)
-                {
-                    switch (iack.interruptAck)
-                    {
-                        case InterruptAck.InterruptAckType.AutoVector:
-                            // use precalculated value
-                            break;
-                        case InterruptAck.InterruptAckType.Spurious:
-                            vectorNumber = (byte)TrapVector.SpuriousInterrupt;
-                            break;
-                        case InterruptAck.InterruptAckType.Vectored:
-                            if ((vectorNumber >= 0x02) && (vectorNumber <= 0xff))
-                            {
-                                vectorNumber = iack.VectorNumber;
-                            }
-                            break;
-                        default:
-                            break;
-                    }
-                }
-
-                Logger.Log($"Handling interrupt level {iack.InterruptLevel}. Vector = {(TrapVector)iack.VectorNumber}", Logger.LogLevel.CPU);
-
-                // (Old emulator: jumped to the interrupt routine here. This repository's 68000 is
-                // handed the level and the vector and enters the interrupt in its next step,
-                // which the caller makes right after this.)
+                // The level goes onto the 68000's interrupt lines. The 68000 takes it in the step
+                // the caller makes right after this, and asks for the vector at that moment
+                // (AnswerInterruptVector below).
                 _core.PendingInterruptLevel = pendingInterruptLevel;
-                _core.PendingInterruptVector = vectorNumber;
             }
+        }
+
+        /// <summary>
+        /// The interrupt acknowledge cycle. Called by the 68000 at the moment it takes the
+        /// interrupt at <paramref name="level"/>; the card is asked who it is, and the answer is
+        /// the vector the 68000 enters through.
+        /// </summary>
+        /// <param name="level">The interrupt level the 68000 is taking.</param>
+        /// <returns>The vector number.</returns>
+        private int AnswerInterruptVector(int level)
+        {
+            byte pendingInterruptLevel = (byte)level;
+
+            // vector number = 24 + interrupt priority level
+            byte vectorNumber = (byte)((byte)TrapVector.SpuriousInterrupt + pendingInterruptLevel);
+
+            // Enter Interrupt Acknowledge cycle
+
+            // Clear the pending interrupt BEFORE the IACK callback.
+            // MC68000 uses level-triggered interrupts: the device's IACK handler
+            // may re-assert the interrupt (e.g., MFP clears one pending then timer
+            // fires again). Clearing first ensures the re-assertion isn't lost.
+            ClearPendingInterrupt(pendingInterruptLevel);
+
+            // Potentially obtain a vector number from the interrupting device
+            InterruptAck iack = new InterruptAck(pendingInterruptLevel);
+            iack.VectorNumber = vectorNumber;
+
+            /// Raise event to allow external logic to handle the interrupt
+            if (OnInterruptAck != null)
+            {
+                OnInterruptAck(iack);
+            }
+
+            // Interrupt handled ?
+            if (iack.handled)
+            {
+                switch (iack.interruptAck)
+                {
+                    case InterruptAck.InterruptAckType.AutoVector:
+                        // use precalculated value
+                        break;
+                    case InterruptAck.InterruptAckType.Spurious:
+                        vectorNumber = (byte)TrapVector.SpuriousInterrupt;
+                        break;
+                    case InterruptAck.InterruptAckType.Vectored:
+                        if ((vectorNumber >= 0x02) && (vectorNumber <= 0xff))
+                        {
+                            vectorNumber = iack.VectorNumber;
+                        }
+                        break;
+                    default:
+                        break;
+                }
+            }
+
+            Logger.Log($"Handling interrupt level {iack.InterruptLevel}. Vector = {(TrapVector)iack.VectorNumber}", Logger.LogLevel.CPU);
+
+            // (Old emulator: jumped to the interrupt routine here. This repository's 68000 enters
+            // the interrupt itself, through the vector returned.)
+            return vectorNumber;
         }
     }
 

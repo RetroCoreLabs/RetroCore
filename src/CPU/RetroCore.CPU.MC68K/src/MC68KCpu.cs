@@ -429,6 +429,33 @@ namespace RetroCore.CPU.MC68K
         public event InterruptAcknowledgedHandler? OnInterruptAcknowledged;
 
         /// <summary>
+        /// Delegate for the interrupt acknowledge cycle: the hardware around the CPU is asked which
+        /// vector the interrupt at <paramref name="level"/> uses, at the moment the CPU takes it.
+        /// </summary>
+        /// <param name="level">The interrupt level the CPU is taking (1-7).</param>
+        /// <returns>
+        /// The vector number to use (for example 24 for a spurious interrupt, 24 + level for an
+        /// autovector, or the number a chip puts on the bus), or 0 to leave the vector as it is:
+        /// <see cref="PendingInterruptVector"/> when that is set, otherwise the autovector.
+        /// </returns>
+        public delegate int InterruptVectorRequestHandler(int level);
+
+        /// <summary>
+        /// Asked once for every interrupt the CPU takes, after the CPU has decided to take it and
+        /// before it enters the interrupt. <see langword="null"/> (the default) means nobody is asked.
+        /// </summary>
+        /// <remarks>
+        /// <para>On the real 68000 the interrupting device names its vector during the interrupt
+        /// acknowledge bus cycle, not when it raises its request. Hardware whose answer can change
+        /// in between (a chip with several sources of its own, where a more urgent source may have
+        /// turned up) sets this instead of writing <see cref="PendingInterruptVector"/> in advance.
+        /// The handler may also lower its own request line here, as the device does on the real bus.
+        /// </para>
+        /// <para>Cost: one null check per interrupt taken, none per instruction.</para>
+        /// </remarks>
+        public InterruptVectorRequestHandler? InterruptVectorRequest { get; set; }
+
+        /// <summary>
         /// Execute a single instruction.
         /// Returns the number of cycles consumed.
         /// </summary>
@@ -460,6 +487,15 @@ namespace RetroCore.CPU.MC68K
                 _state.StopFlag = 0;   // Wake from STOP (no-op if not stopped)
 
                 int vector = PendingInterruptVector > 0 ? PendingInterruptVector : 24 + PendingInterruptLevel;
+
+                // Interrupt acknowledge cycle: hardware that names its vector only now is asked.
+                // An answer of 0 leaves the vector as worked out above.
+                InterruptVectorRequestHandler? vectorRequest = InterruptVectorRequest;
+                if (vectorRequest != null)
+                {
+                    int answered = vectorRequest(PendingInterruptLevel);
+                    if (answered > 0) vector = answered;
+                }
 #if CYCLE_ACCURATE
                 int intCycles = ExceptionHandling.ProcessInterrupt(ref _state, PendingInterruptLevel, vector);
                 _state.Cycles += intCycles;

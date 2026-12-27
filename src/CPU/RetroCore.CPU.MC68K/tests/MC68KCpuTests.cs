@@ -189,6 +189,85 @@ namespace RetroCore.CPU.MC68K.Tests
         }
 
         [Test]
+        public void InterruptVectorRequest_IsAskedOnceWhenTheInterruptIsTaken_AndItsVectorIsUsed()
+        {
+            _bus.WriteLong(0x000000, 0x00010000);     // SSP
+            _bus.WriteLong(0x000004, 0x00001000);     // initial PC
+            _bus.WriteLong(29 * 4, 0x00002000);       // vector 29 = autovector for IPL 5
+            _bus.WriteLong(0x48 * 4, 0x00003000);     // vector 0x48 = the one the device answers with
+            _bus.WriteWord(0x1000, 0x4E71);
+            _bus.WriteWord(0x2000, 0x4E71);
+            _bus.WriteWord(0x3000, 0x4E71);
+
+            MC68KCpu cpu = new MC68KCpu(_bus);
+            cpu.Reset();
+            cpu.State.InterruptMask = 0;
+
+            int asked = 0;
+            int askedLevel = -1;
+            int acknowledgedVector = -1;
+            cpu.InterruptVectorRequest = level =>
+            {
+                asked++;
+                askedLevel = level;
+                return 0x48;
+            };
+            cpu.OnInterruptAcknowledged += (level, vector) => acknowledgedVector = vector;
+
+            cpu.PendingInterruptLevel = 5;
+            cpu.PendingInterruptVector = 0;
+
+            Assert.That(asked, Is.EqualTo(0), "Nobody is asked when the request is raised.");
+
+            cpu.ExecuteOne();
+
+            Assert.That(asked, Is.EqualTo(1), "Asked exactly once, when the interrupt is taken.");
+            Assert.That(askedLevel, Is.EqualTo(5));
+            Assert.That(cpu.State.PC, Is.EqualTo(0x00003000u), "The CPU must enter through the answered vector.");
+            Assert.That(acknowledgedVector, Is.EqualTo(0x48));
+        }
+
+        [Test]
+        public void InterruptVectorRequest_AnswerZero_LeavesTheAutovector()
+        {
+            _bus.WriteLong(0x000000, 0x00010000);
+            _bus.WriteLong(0x000004, 0x00001000);
+            _bus.WriteLong(29 * 4, 0x00002000);       // vector 29 = autovector for IPL 5
+            _bus.WriteWord(0x1000, 0x4E71);
+            _bus.WriteWord(0x2000, 0x4E71);
+
+            MC68KCpu cpu = new MC68KCpu(_bus);
+            cpu.Reset();
+            cpu.State.InterruptMask = 0;
+            cpu.InterruptVectorRequest = level => 0;
+
+            cpu.PendingInterruptLevel = 5;
+            cpu.ExecuteOne();
+
+            Assert.That(cpu.State.PC, Is.EqualTo(0x00002000u));
+        }
+
+        [Test]
+        public void InterruptVectorRequest_IsNotAsked_WhenTheMaskHoldsTheInterruptBack()
+        {
+            _bus.WriteLong(0x000000, 0x00010000);
+            _bus.WriteLong(0x000004, 0x00001000);
+            _bus.WriteWord(0x1000, 0x4E71);
+
+            MC68KCpu cpu = new MC68KCpu(_bus);
+            cpu.Reset();                              // mask is 7 after reset
+
+            int asked = 0;
+            cpu.InterruptVectorRequest = level => { asked++; return 0x48; };
+
+            cpu.PendingInterruptLevel = 5;
+            cpu.ExecuteOne();
+
+            Assert.That(asked, Is.EqualTo(0));
+            Assert.That(cpu.State.PC, Is.EqualTo(0x00001002u), "The NOP ran instead.");
+        }
+
+        [Test]
         public void OnInterruptAcknowledged_DoesNotFire_WhenNoPendingInterrupt()
         {
             _bus.WriteLong(0x000000, 0x00010000);
