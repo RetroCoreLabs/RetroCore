@@ -516,6 +516,7 @@ namespace RetroCore.Machines.Base.Tests
         internal sealed class NullBus : ISystemBus
         {
             public IReadOnlyList<IMemorySpace>? MemorySpaces => null;
+            public RetroCore.Abstractions.Machines.BoardWiring? Wiring { get; set; }
             public byte ReadMemory(uint address) => 0;
             public void WriteMemory(uint address, byte value) { }
             public ushort ReadMemory16(uint address) => 0;

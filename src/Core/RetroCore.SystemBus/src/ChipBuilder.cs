@@ -10,13 +10,10 @@ using RetroCore.Common;
 
 namespace RetroCore.SystemBus
 {
-    /// <summary>Named delegate for the <see cref="ChipBuilder{T}.ConnectTo"/> callback — invoked to wire this chip to another by name.</summary>
-    public delegate void ChipConnectionHandler();
-
     /// <summary>
     /// Fluent chip configuration builder. Returned by
-    /// <see cref="MemoryBuilder.Chip{T}"/> — lets the caller chain frequency
-    /// overrides, inter-chip connections, and nested chip registrations.
+    /// <see cref="MemoryBuilder.Chip{T}"/> — lets the caller chain
+    /// address mirrors and further chips.
     /// </summary>
     public class ChipBuilder<T> where T : IChip
     {
@@ -59,22 +56,6 @@ namespace RetroCore.SystemBus
         public ChipBuilder<T> Mirror(uint mirrorMask)
         {
             _machineBuilder.ApplyMirrorToLast(mirrorMask);
-            return this;
-        }
-
-        /// <summary>Placeholder for per-device relocation (future enhancement). Currently a no-op — chips stay at the addresses declared by the chip itself.</summary>
-        public ChipBuilder<T> At(uint address)
-        {
-            // Intentional no-op: device implementations may be extended later to honour relocation.
-            _ = address;
-            return this;
-        }
-
-        /// <summary>Wire this chip to another by invoking <paramref name="connectionAction"/> after both are registered.</summary>
-        public ChipBuilder<T> ConnectTo<U>(string targetName, ChipConnectionHandler connectionAction) where U : IChip
-        {
-            _ = targetName;
-            connectionAction?.Invoke();
             return this;
         }
 

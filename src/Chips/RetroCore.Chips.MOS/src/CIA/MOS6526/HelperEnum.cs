@@ -28,8 +28,8 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
     /// <summary>
     /// Silicon revision / family selector. The 6526 and the later 8521 (HMOS-II)
     /// differ in a handful of timing edge cases; the 8520 is the Amiga variant.
-    /// Only the register-compatible behaviour is modelled today; the value is kept
-    /// so a machine can record which part it fitted.
+    /// The two 6526 revisions and the 8521 behave the same here; the 8520 has its own
+    /// event counter and timer start (see <see cref="MOS6526"/>).
     /// </summary>
     public enum DeviceType
     {
@@ -42,15 +42,6 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>8520 CIA (Amiga).</summary>
         CIA8520
     }
-
-    /// <summary>
-    /// Raised when the CIA IRQ output line changes state. True = asserted (an
-    /// enabled ICR flag is set), false = released. The host wires this to the CPU
-    /// interrupt input — in the C64, CIA #1 drives IRQ and CIA #2 drives NMI, so
-    /// the machine decides which CPU line each instance connects to.
-    /// </summary>
-    /// <param name="asserted">New state of the IRQ output (logical, not electrical).</param>
-    public delegate void CiaInterruptChanged(bool asserted);
 
     /// <summary>
     /// Raised when the guest writes a parallel port output register (PRA/PRB).

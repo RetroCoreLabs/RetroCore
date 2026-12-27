@@ -6,19 +6,13 @@
 //
 
 using System;
+using System.Runtime.Intrinsics;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
 
 namespace RetroCore.Chips.MOS.Video.VICII
 {
-    /// <summary>
-    /// Raised when the VIC-II IRQ output line changes state. Wire to the CPU IRQ
-    /// input in the owning machine.
-    /// </summary>
-    /// <param name="asserted">New state of the IRQ output (true = asserted).</param>
-    public delegate void VicInterruptOutput(bool asserted);
-
     /// <summary>
     /// The shared cycle-accurate VIC-II engine. Concrete subclasses
     /// (<see cref="MOS6569"/> PAL, <see cref="MOS6567"/> NTSC) supply only a
@@ -34,7 +28,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// The VIC fetches its own video memory through the
     /// <see cref="SetMemoryFetcher"/> callback, not through the bus.
     /// </remarks>
-    public abstract class Vic2Base : DisplayChipBase
+    public abstract class Vic2Base : DisplayChipBase, IInterruptSource
     {
         /// <summary>
         /// Per-register writable-bit masks. Unused bits read back as 1 (pulled
@@ -61,7 +55,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         };
 
         /// <summary>Raised when the IRQ output line changes state.</summary>
-        public event VicInterruptOutput? OnInterruptChanged;
+        public event InterruptLineChanged? OnInterruptChanged;
 
         /// <summary>The per-variant raster timing + geometry descriptor.</summary>
         protected readonly VicTiming Timing;
@@ -86,6 +80,14 @@ namespace RetroCore.Chips.MOS.Video.VICII
 
         // Set by a colour register write. The dots see it from the second dot of the next cycle.
         private bool _coloursChanged;
+
+        // The register of that write.
+        private VReg _colourWritten;
+
+        private bool _isLaterChip;
+
+        // What the later chip shows for the first dot of a colour register that is being written.
+        private const byte LightGrey = 0x0F;
 
         // Dots for which $D01E/$D01F still stay empty after they were read.
         private int _spriteBlindDots, _dataBlindDots;
@@ -118,6 +120,24 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// DMA. The owning machine halts the CPU while this is set.
         /// </summary>
         public bool BaActive { get; private set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether this is the later chip of the C64C (8565 for PAL) and not the
+        /// first one (6569). The two run the same cycles. They differ in when a new mode, a new colour or a
+        /// sprite's colour mode reaches the dots, in the address of the graphics access after a change, and in
+        /// the X position of the light pen.
+        /// </summary>
+        public bool IsLaterChip
+        {
+            get => _isLaterChip;
+            set
+            {
+                _isLaterChip = value;
+                state.gunit.IsLaterChip = value;
+                state.sunit.IsLaterChip = value;
+                state.mem.IsLaterChip = value;
+            }
+        }
 
         /// <summary>
         /// Construct the engine. The chip occupies 64 register bytes from
@@ -156,9 +176,13 @@ namespace RetroCore.Chips.MOS.Video.VICII
 
         /// <summary>Install the machine's video-memory fetch callback.</summary>
         /// <param name="fetcher">Callback reading the VIC's 16 KB bank.</param>
-        public void SetMemoryFetcher(VicMemoryFetch fetcher)
+        /// <param name="secondHalf">
+        /// The same for the reads the chip makes in the CPU's half of a cycle, when the machine shows
+        /// other memory then; <see langword="null"/> when it does not.
+        /// </param>
+        public void SetMemoryFetcher(VicMemoryFetch fetcher, VicMemoryFetch? secondHalf = null)
         {
-            state.mem.SetMemoryFetcher(fetcher);
+            state.mem.SetMemoryFetcher(fetcher, secondHalf);
         }
 
         /// <summary>
@@ -387,6 +411,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
                 case VReg.SP6COL:
                 case VReg.SP7COL:
                     _coloursChanged = true;
+                    _colourWritten = register;
                     break;
 
                 case VReg.LPENX:
@@ -687,7 +712,9 @@ namespace RetroCore.Chips.MOS.Video.VICII
             _previousCtrl1 = r[VReg.SCROLY_ctrl_1];
             if (_lightPenArrived)
             {
-                LatchLightPen((byte)((_cycles.FirstDotX[cycle] / 2) + 2), cycle);
+                // The later chip latches one step of X earlier: the lightpen program of the C64 test collection
+                // read it from a real 6569 and a real 8565. A pen held low over the frame gives both $D1.
+                LatchLightPen((byte)((_cycles.FirstDotX[cycle] / 2) + (_isLaterChip ? 1 : 2)), cycle);
             }
             UpdateIrqOutput();
         }
@@ -779,6 +806,10 @@ namespace RetroCore.Chips.MOS.Video.VICII
 
             bool sprites = displayCheck || pointerSprite >= 0 || dataSprite >= 0 || sunit.ShowsIn(cell);
             Span<uint> dots = stackalloc uint[8];
+            if (_coloursChanged && _isLaterChip)
+            {
+                ShowGreyDot();
+            }
             int first = 0;
             int end = _coloursChanged ? 1 : 8;   // a new colour is seen from the second dot on
             while (first < 8)
@@ -796,9 +827,9 @@ namespace RetroCore.Chips.MOS.Video.VICII
                     HideCollisions(ref _spriteBlindDots, VReg.SPSPCL_mcm, VicConstants.INT_IMMC, latch);
                     HideCollisions(ref _dataBlindDots, VReg.SPFGCL_mcd, VicConstants.INT_IMBC, latch);
                 }
-                for (int dot = first; visible && dot < end; dot++)
+                if (visible)
                 {
-                    picture![target + dot] = (border & (1 << dot)) != 0 ? state.brd.bc_rgba8 : dots[dot] | Opaque;
+                    ShowDots(dots, first, end, border, picture.AsSpan(target, 8));
                 }
                 if (_coloursChanged)
                 {
@@ -810,7 +841,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
             if (!sprites)
             {
                 sunit.SkipCell(r);
-                for (int dot = 0; dot < 8; dot++)
+                for (int dot = 0; dot < 8 && (_spriteBlindDots | _dataBlindDots) != 0; dot++)
                 {
                     HideCollisions(ref _spriteBlindDots, VReg.SPSPCL_mcm, 0, 0);
                     HideCollisions(ref _dataBlindDots, VReg.SPFGCL_mcd, 0, 0);
@@ -820,6 +851,40 @@ namespace RetroCore.Chips.MOS.Video.VICII
             bool open = (events & VicCycleEvents.MatrixAccess) != 0 && !state.brd.vert;
             gunit.Next(open, state.rs.display_state, _graphicsData, (byte)(r[VReg.SCROLX_ctrl_2] & VicConstants.CTRL2_XSCROLL), state.vm);
             sunit.LatchPositions();
+        }
+
+        // The later chip shows light grey in place of a colour for the dot in which its register is written, also
+        // when the colour stays the same (the greydot program of the C64 test collection).
+        private void ShowGreyDot()
+        {
+            VicRegisters r = state.reg;
+            byte colour = r[_colourWritten];
+            r[_colourWritten] = LightGrey;
+            LoadColours();
+            r[_colourWritten] = colour;
+            _coloursChanged = true;     // the colour itself comes with the next dot
+        }
+
+        // Puts dots into the picture, or the border where it covers them (one bit for each dot).
+        private void ShowDots(ReadOnlySpan<uint> dots, int first, int end, int border, Span<uint> picture)
+        {
+            uint borderColour = state.brd.bc_rgba8;
+            if (first == 0 && end == 8 && (border == 0 || border == 0xFF))
+            {
+                if (border != 0)
+                {
+                    picture.Fill(borderColour);
+                }
+                else
+                {
+                    (Vector256.Create(dots) | Vector256.Create(Opaque)).CopyTo(picture);
+                }
+                return;
+            }
+            for (int dot = first; dot < end; dot++)
+            {
+                picture[dot] = (border & (1 << dot)) != 0 ? borderColour : dots[dot] | Opaque;
+            }
         }
 
         // Empties a collision register over the dots after a read, and takes back the interrupt a
