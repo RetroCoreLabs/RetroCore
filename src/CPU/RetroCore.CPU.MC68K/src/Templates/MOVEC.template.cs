@@ -61,7 +61,8 @@
             // Must be in supervisor mode
             if (cpu.SupervisorFlag == 0)
             {
-                throw new Cpu68KTrapException(TrapVector.PrivilegeViolation, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.PrivilegeViolation;
+                return;
             }
 
             // Read extension word: A/D|Register|ControlRegisterCode
@@ -116,7 +117,8 @@
                     case 0x002: // CACR — Cache Control Register (68020/030, different on 68040)
                         if (cpu.Is020Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         if (cpu.Is040Plus != 0)
                         {
@@ -140,7 +142,8 @@
                     case 0x802: // CAAR — Cache Address Register (68020/030 only, removed in 68040+)
                         if (cpu.Is020Plus == 0 || cpu.Is040Plus != 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         cpu.CAAR = value;
                         break;
@@ -148,7 +151,8 @@
                     case 0x808: // PCR — Processor Configuration Register (68060 only)
                         if (cpu.Is060 == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         // Only bits 5 (ESS), 3 (DFP), 1 (EBB) are writable
                         cpu.PCR = value & 0x0000002Au;
@@ -157,7 +161,8 @@
                     case 0x003: // TC — Translation Control (68040+)
                         if (cpu.Is040Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         cpu.TC = value;
                         break;
@@ -165,7 +170,8 @@
                     case 0x004: // ITT0 — Instruction Transparent Translation 0 (68040+)
                         if (cpu.Is040Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         cpu.ITT0 = value;
                         break;
@@ -173,7 +179,8 @@
                     case 0x005: // ITT1 — Instruction Transparent Translation 1 (68040+)
                         if (cpu.Is040Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         cpu.ITT1 = value;
                         break;
@@ -181,7 +188,8 @@
                     case 0x006: // DTT0 — Data Transparent Translation 0 (68040+)
                         if (cpu.Is040Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         cpu.DTT0 = value;
                         break;
@@ -189,7 +197,8 @@
                     case 0x007: // DTT1 — Data Transparent Translation 1 (68040+)
                         if (cpu.Is040Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         cpu.DTT1 = value;
                         break;
@@ -197,7 +206,8 @@
                     case 0x803: // MSP — Master Stack Pointer (68020+)
                         if (cpu.Is020Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         // If M=1 in SR: MSP is the current SP, write to A7
                         // If M=0 in SR: MSP is stored separately
@@ -214,7 +224,8 @@
                     case 0x804: // ISP — Interrupt Stack Pointer (68020+)
                         if (cpu.Is020Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         // If M=0 in SR: ISP is the current SP (SSP), write to A7
                         // If M=1 in SR: ISP is stored separately as SSP
@@ -231,7 +242,8 @@
                     case 0x805: // MMUSR — MMU Status Register (68040+)
                         if (cpu.Is040Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         cpu.MMUSR = value;
                         break;
@@ -239,7 +251,8 @@
                     case 0x806: // URP — User Root Pointer (68040+)
                         if (cpu.Is040Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         cpu.URP = value;
                         break;
@@ -247,14 +260,16 @@
                     case 0x807: // SRP — Supervisor Root Pointer (68040+)
                         if (cpu.Is040Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         cpu.SRP = value;
                         break;
 
                     default:
                         // Unknown control register code — illegal instruction
-                        throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                        cpu.PendingTrap = TrapVector.IllegalInstruction;
+                        return;
                 }
 
 #if CYCLE_ACCURATE
@@ -287,7 +302,8 @@
                     case 0x002: // CACR (68020+)
                         if (cpu.Is020Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         if (cpu.Is040Plus != 0)
                         {
@@ -308,7 +324,8 @@
                     case 0x802: // CAAR (68020/030 only, removed in 68040+)
                         if (cpu.Is020Plus == 0 || cpu.Is040Plus != 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         value = cpu.CAAR;
                         break;
@@ -316,7 +333,8 @@
                     case 0x808: // PCR — Processor Configuration Register (68060 only)
                         if (cpu.Is060 == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         value = cpu.PCR;
                         break;
@@ -324,7 +342,8 @@
                     case 0x003: // TC (68040+)
                         if (cpu.Is040Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         value = cpu.TC;
                         break;
@@ -332,7 +351,8 @@
                     case 0x004: // ITT0 (68040+)
                         if (cpu.Is040Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         value = cpu.ITT0;
                         break;
@@ -340,7 +360,8 @@
                     case 0x005: // ITT1 (68040+)
                         if (cpu.Is040Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         value = cpu.ITT1;
                         break;
@@ -348,7 +369,8 @@
                     case 0x006: // DTT0 (68040+)
                         if (cpu.Is040Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         value = cpu.DTT0;
                         break;
@@ -356,7 +378,8 @@
                     case 0x007: // DTT1 (68040+)
                         if (cpu.Is040Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         value = cpu.DTT1;
                         break;
@@ -364,7 +387,8 @@
                     case 0x805: // MMUSR (68040+)
                         if (cpu.Is040Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         value = cpu.MMUSR;
                         break;
@@ -372,7 +396,8 @@
                     case 0x806: // URP (68040+)
                         if (cpu.Is040Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         value = cpu.URP;
                         break;
@@ -380,7 +405,8 @@
                     case 0x807: // SRP (68040+)
                         if (cpu.Is040Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         value = cpu.SRP;
                         break;
@@ -388,7 +414,8 @@
                     case 0x803: // MSP (68020+)
                         if (cpu.Is020Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         // If M=1: MSP is current SP; If M=0: MSP stored separately
                         value = cpu.MasterFlag != 0
@@ -399,7 +426,8 @@
                     case 0x804: // ISP (68020+)
                         if (cpu.Is020Plus == 0)
                         {
-                            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                            cpu.PendingTrap = TrapVector.IllegalInstruction;
+                            return;
                         }
                         // If M=0: ISP is current SP (SSP); If M=1: ISP stored as SSP
                         value = cpu.MasterFlag != 0
@@ -408,7 +436,8 @@
                         break;
 
                     default:
-                        throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                        cpu.PendingTrap = TrapVector.IllegalInstruction;
+                        return;
                 }
 
                 // Write to general register (always 32-bit long transfer)

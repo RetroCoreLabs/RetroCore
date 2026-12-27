@@ -37,7 +37,8 @@
             // Must be in supervisor mode
             if (cpu.SupervisorFlag == 0)
             {
-                throw new Cpu68KTrapException(TrapVector.PrivilegeViolation, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.PrivilegeViolation;
+                return;
             }
 
             // Pop SR and PC (common to all frame formats)
@@ -102,7 +103,8 @@
 
                     default:
                         // Unknown format — format error exception
-                        throw new Cpu68KTrapException(TrapVector.FormatError, cpu.PC, cpu.PPC);
+                        cpu.PendingTrap = TrapVector.FormatError;
+                        return;
                 }
             }
 

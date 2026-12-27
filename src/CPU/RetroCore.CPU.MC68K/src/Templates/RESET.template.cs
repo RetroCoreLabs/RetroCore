@@ -20,7 +20,8 @@
         {
             if (cpu.SupervisorFlag == 0)
             {
-                throw new Cpu68KTrapException(TrapVector.PrivilegeViolation, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.PrivilegeViolation;
+                return;
             }
 
             // Signal RESET on the bus — set flag for external adapter to handle.

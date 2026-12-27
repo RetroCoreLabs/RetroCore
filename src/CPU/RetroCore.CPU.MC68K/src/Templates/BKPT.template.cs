@@ -24,5 +24,5 @@
         internal static void OpBKPT(ref CpuState cpu, ushort opcode)
         {
             // Always takes illegal instruction exception in emulation
-            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+            cpu.PendingTrap = TrapVector.IllegalInstruction;
         }

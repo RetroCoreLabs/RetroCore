@@ -23,7 +23,8 @@
             // CALLM exists on 68020/030 only — removed in 68040
             if (cpu.Is040Plus != 0)
             {
-                throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.IllegalInstruction;
+                return;
             }
 
             // Fetch the argument count byte (extension word)
@@ -64,7 +65,8 @@
             // RTM exists on 68020/030 only — removed in 68040
             if (cpu.Is040Plus != 0)
             {
-                throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.IllegalInstruction;
+                return;
             }
 
             // Stub: no module return performed (matches Musashi behavior)

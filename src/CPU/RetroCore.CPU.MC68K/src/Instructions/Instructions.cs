@@ -27,14 +27,16 @@ namespace RetroCore.CPU.MC68K
             int group = opcode >> 12;
             if (group == 0x0A)
             {
-                throw new Cpu68KTrapException(TrapVector.LineA, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.LineA;
+                return;
             }
             if (group == 0x0F)
             {
-                throw new Cpu68KTrapException(TrapVector.LineF, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.LineF;
+                return;
             }
 
-            throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+            cpu.PendingTrap = TrapVector.IllegalInstruction;
         }
     }
 }

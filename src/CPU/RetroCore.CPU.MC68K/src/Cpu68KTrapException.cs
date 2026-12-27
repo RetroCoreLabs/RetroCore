@@ -178,8 +178,11 @@ namespace RetroCore.CPU.MC68K
     }
 
     /// <summary>
-    /// Exception thrown for 68K trap conditions (bus error, address error, illegal instruction, etc.).
-    /// Used on rare exception paths only — no performance concern.
+    /// Thrown when an instruction has to stop in the middle of an address calculation or a memory
+    /// access: a bus error, an address error, or an addressing mode the instruction does not have.
+    /// Every other trap (TRAP, CHK, divide by zero, privilege violation, line A and line F) is asked
+    /// for with <see cref="CpuState.PendingTrap"/>: throwing costs the host thousands of
+    /// instructions, and an operating system takes such traps all the time.
     /// </summary>
     public class Cpu68KTrapException : Exception
     {

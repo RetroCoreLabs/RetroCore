@@ -17,7 +17,7 @@
         internal static void Op060UnimplInteger(ref CpuState cpu, ushort opcode)
         {
             cpu.PC = cpu.PPC;
-            throw new Cpu68KTrapException(TrapVector.UnimplementedInteger, cpu.PC, cpu.PPC);
+            cpu.PendingTrap = TrapVector.UnimplementedInteger;
         }
 
         /// <summary>
@@ -28,7 +28,7 @@
         internal static void Op060UnimplFpu(ref CpuState cpu, ushort opcode)
         {
             cpu.PC = cpu.PPC;
-            throw new Cpu68KTrapException(TrapVector.FpuUnimplemented, cpu.PC, cpu.PPC);
+            cpu.PendingTrap = TrapVector.FpuUnimplemented;
         }
 
         // ================================================================
@@ -45,7 +45,8 @@
         {
             if (cpu.SupervisorFlag == 0)
             {
-                throw new Cpu68KTrapException(TrapVector.PrivilegeViolation, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.PrivilegeViolation;
+                return;
             }
 
             cpu.HaltedFlag = 1;
@@ -81,7 +82,8 @@
         {
             if (cpu.SupervisorFlag == 0)
             {
-                throw new Cpu68KTrapException(TrapVector.PrivilegeViolation, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.PrivilegeViolation;
+                return;
             }
 
             // Read and verify the second word (must be 0x01C0)
@@ -89,7 +91,8 @@
             if (secondWord != 0x01C0)
             {
                 cpu.PC = cpu.PPC;
-                throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.IllegalInstruction;
+                return;
             }
 
             // Read the immediate SR value
@@ -116,7 +119,8 @@
         {
             if (cpu.SupervisorFlag == 0)
             {
-                throw new Cpu68KTrapException(TrapVector.PrivilegeViolation, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.PrivilegeViolation;
+                return;
             }
 
             // int aReg = opcode & 7;
@@ -138,7 +142,8 @@
         {
             if (cpu.SupervisorFlag == 0)
             {
-                throw new Cpu68KTrapException(TrapVector.PrivilegeViolation, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.PrivilegeViolation;
+                return;
             }
 
             // int aReg = opcode & 7;

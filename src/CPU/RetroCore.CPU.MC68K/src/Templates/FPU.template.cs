@@ -26,7 +26,8 @@
         {
             if (cpu.Fpu.FpuEnabled == 0)
             {
-                throw new Cpu68KTrapException(TrapVector.LineF, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.LineF;
+                return;
             }
 
             // Update FPIAR with instruction address
@@ -66,7 +67,8 @@
                     FpuMovemToMem(ref cpu, opcode, ext);
                     break;
                 default:
-                    throw new Cpu68KTrapException(TrapVector.LineF, cpu.PC, cpu.PPC);
+                    cpu.PendingTrap = TrapVector.LineF;
+                    return;
             }
         }
 
@@ -85,7 +87,8 @@
         {
             if (cpu.Fpu.FpuEnabled == 0)
             {
-                throw new Cpu68KTrapException(TrapVector.LineF, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.LineF;
+                return;
             }
 
             ushort ext = MemoryAccess.FetchWord(ref cpu);
@@ -127,7 +130,8 @@
 
                 if (condResult)
                 {
-                    throw new Cpu68KTrapException(TrapVector.TrapVInstruction, cpu.PC, cpu.PPC);
+                    cpu.PendingTrap = TrapVector.TrapVInstruction;
+                    return;
                 }
             }
             else
@@ -147,7 +151,8 @@
         {
             if (cpu.Fpu.FpuEnabled == 0)
             {
-                throw new Cpu68KTrapException(TrapVector.LineF, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.LineF;
+                return;
             }
 
             int condition = opcode & 0x3F;
@@ -180,7 +185,8 @@
         {
             if (cpu.SupervisorFlag == 0)
             {
-                throw new Cpu68KTrapException(TrapVector.PrivilegeViolation, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.PrivilegeViolation;
+                return;
             }
 
             AddressingMode eaMode = EADecoder.GetMode(opcode);
@@ -247,7 +253,8 @@
         {
             if (cpu.SupervisorFlag == 0)
             {
-                throw new Cpu68KTrapException(TrapVector.PrivilegeViolation, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.PrivilegeViolation;
+                return;
             }
 
             AddressingMode eaMode = EADecoder.GetMode(opcode);
@@ -347,7 +354,8 @@
                 if (cpu.Is040Plus != 0)
                 {
                     cpu.PC = cpu.PPC;
-                    throw new Cpu68KTrapException(TrapVector.FpuUnimplemented, cpu.PC, cpu.PPC);
+                    cpu.PendingTrap = TrapVector.FpuUnimplemented;
+                    return;
                 }
                 int offset = ext & 0x7F;
                 double constant = FpuState.GetRomConstant(offset);
@@ -368,7 +376,8 @@
                 if (cpu.Is040Plus != 0)
                 {
                     cpu.PC = cpu.PPC;
-                    throw new Cpu68KTrapException(TrapVector.FpuUnimplemented, cpu.PC, cpu.PPC);
+                    cpu.PendingTrap = TrapVector.FpuUnimplemented;
+                    return;
                 }
                 int dstReg = (ext >> 7) & 7;
                 int offset = ext & 0x7F;
@@ -435,7 +444,8 @@
             if (cpu.Is060 != 0 && (uint)fpOpcode < 128 && s_060RemovedFpuOps[fpOpcode])
             {
                 cpu.PC = cpu.PPC;
-                throw new Cpu68KTrapException(TrapVector.FpuUnimplemented, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.FpuUnimplemented;
+                return;
             }
 
             double dst = cpu.Fpu.ReadFP(dstReg);
@@ -617,7 +627,8 @@
                 else if ((fpsr & FpuState.FPSR_DZ) != 0) vec = TrapVector.FpuDivideByZero;
                 else if ((fpsr & FpuState.FPSR_INEX2) != 0) vec = TrapVector.FpuInexact;
 
-                throw new Cpu68KTrapException(vec, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = vec;
+                return;
             }
         }
 

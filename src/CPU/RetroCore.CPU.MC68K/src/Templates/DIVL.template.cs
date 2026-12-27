@@ -48,7 +48,8 @@
             // Division by zero → exception
             if (divisor == 0)
             {
-                throw new Cpu68KTrapException(TrapVector.DivideByZero, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.DivideByZero;
+                return;
             }
 
             // Decode extension word

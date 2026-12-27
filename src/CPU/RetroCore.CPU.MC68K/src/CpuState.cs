@@ -355,6 +355,17 @@ namespace RetroCore.CPU.MC68K
         /// </summary>
         public int FunctionCode;
 
+        /// <summary>
+        /// The trap the running instruction ends in, or 0. A handler that finds a reason to trap sets
+        /// it and returns; the step then enters the exception.
+        /// </summary>
+        /// <remarks>
+        /// A trap is an everyday instruction: TOS 2.06 on the Atari ST takes 9000 a second. Throwing a .NET
+        /// exception for each costs far more than the instruction, so only bus and address errors, which stop
+        /// a handler in the middle of an access, are thrown.
+        /// </remarks>
+        public TrapVector PendingTrap;
+
         // MOVES instruction override: when HasFunctionCodeOverride is set,
         // FunctionCodeOverride value (0-7) takes priority over auto-FC.
         // Set by MOVES before memory access, cleared after.

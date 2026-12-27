@@ -63,7 +63,8 @@
 
             if (isChk2 && outOfBounds)
             {
-                throw new Cpu68KTrapException(TrapVector.ChkInstruction, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.ChkInstruction;
+                return;
             }
 
 #if CYCLE_ACCURATE
@@ -107,7 +108,8 @@
 
             if (isChk2 && outOfBounds)
             {
-                throw new Cpu68KTrapException(TrapVector.ChkInstruction, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.ChkInstruction;
+                return;
             }
 
 #if CYCLE_ACCURATE
@@ -151,7 +153,8 @@
 
             if (isChk2 && outOfBounds)
             {
-                throw new Cpu68KTrapException(TrapVector.ChkInstruction, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.ChkInstruction;
+                return;
             }
 
 #if CYCLE_ACCURATE
