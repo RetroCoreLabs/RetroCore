@@ -59,6 +59,54 @@ namespace RetroCore.SystemBus.Tests
             Assert.That(window.TryRead(0x800, out _), Is.False);
         }
 
+        /// <summary>
+        /// A word or a dword goes straight when all its bytes are on one page of plain memory, low
+        /// byte first, and gives what the bus gives. One that reaches the next page is left to the
+        /// bus, as the next page may be a register or another bank.
+        /// </summary>
+        [Test]
+        public void WordsAndDwords_GoStraightOnlyInsideOnePage_AndMatchTheBus()
+        {
+            SystemBus bus = new SystemBus();
+            PagedDevice device = new PagedDevice();
+            bus.AttachMemoryDevice(device);
+            PagedMemoryWindow window = bus.OpenPagedMemoryWindow(device);
+            for (int i = 0; i < 0x80; i++)
+            {
+                device.Cells[i] = (byte)(i * 7 + 3);
+            }
+
+            for (uint address = 0; address <= 0x801; address++)
+            {
+                bool plain = address <= 0x7FF && ((address & 0x7F) >> 4) != PagedDevice.RegisterPage;
+                uint inPage = address & 0x0F;
+                string where = "address " + address.ToString("X3");
+                Assert.That(window.TryReadWord(address, out ushort word), Is.EqualTo(plain && inPage <= 0x0E), where + ": word");
+                Assert.That(window.TryReadDword(address, out uint dword), Is.EqualTo(plain && inPage <= 0x0C), where + ": dword");
+                Assert.That(word, Is.EqualTo(plain && inPage <= 0x0E ? bus.ReadMemory16(address) : (ushort)0), where + ": word");
+                Assert.That(dword, Is.EqualTo(plain && inPage <= 0x0C ? bus.ReadMemory32(address) : 0u), where + ": dword");
+            }
+
+            Assert.That(window.TryWriteWord(0x011, 0xA55A), Is.True);
+            Assert.That(bus.ReadMemory16(0x011), Is.EqualTo((ushort)0xA55A), "low byte first");
+            Assert.That(window.TryWriteDword(0x020, 0x12345678), Is.True);
+            Assert.That(bus.ReadMemory32(0x020), Is.EqualTo(0x12345678u));
+            byte last = device.Cells[0x01F];
+            Assert.That(window.TryWriteWord(0x01F, 0xFFFF), Is.False, "over the end of a page");
+            Assert.That(window.TryWriteDword(0x01D, 0xFFFFFFFF), Is.False, "over the end of a page");
+            Assert.That(device.Cells[0x01F], Is.EqualTo(last), "a refused write changes nothing");
+            uint readOnly = (uint)PagedDevice.ReadOnlyPage << 4;
+            Assert.That(window.TryWriteWord(readOnly, 0x1111), Is.False, "a page with no write table entry");
+            Assert.That(window.TryWriteDword(readOnly, 0x11111111), Is.False, "a page with no write table entry");
+
+            MemoryAccessedHandler watcher = (uint address, int space, byte value, bool isWrite, string region, MemoryAccessType type) => { };
+            bus.MemoryAccessed += watcher;
+            Assert.That(window.TryReadWord(0, out _) || window.TryReadDword(0, out _) || window.TryWriteWord(0, 0) || window.TryWriteDword(0, 0), Is.False, "someone watches the bus");
+            bus.MemoryAccessed -= watcher;
+            device.IsEnabled = false;
+            Assert.That(window.TryReadWord(0, out _) || window.TryReadDword(0, out _) || window.TryWriteWord(0, 0) || window.TryWriteDword(0, 0), Is.False, "a switched-off device");
+        }
+
         [Test]
         public void Window_ClosesWhileAnyoneWatchesTheBus()
         {
@@ -164,6 +212,107 @@ namespace RetroCore.SystemBus.Tests
             Assert.That(bus.ReadMemory(0x1010), Is.EqualTo((byte)0x77), "the bus drops A12 and up");
             Assert.That(window.TryRead(0x1010, out byte value), Is.True, "so does the window");
             Assert.That(value, Is.EqualTo((byte)0x77));
+        }
+
+        /// <summary>
+        /// The window on the bus's own memory gives what the bus gives, straight only on pages that
+        /// one RAM or ROM range holds whole: not where a device answers, where two ranges meet on a
+        /// page, on a mirrored range, or for a write into ROM.
+        /// </summary>
+        [Test]
+        public void OwnMemory_IsStraightOnWholePagesOfOneRange_AndMatchesTheBus()
+        {
+            SystemBus bus = new SystemBus();
+            byte[] low = Pattern(0x3800, 1);
+            byte[] rom = Pattern(0x2000, 2);
+            bus.InstallFastMemory(0x0000, 0x37FF, low, false, "RAM");
+            bus.InstallFastMemory(0x3800, 0x3FFF, Pattern(0x800, 3), false, "Half a page");
+            bus.InstallFastMemory(0x5000, 0x6FFF, rom, true, "ROM");
+            bus.InstallFastMemory(0x7000, 0x8FFF, Pattern(0x1000, 4), true, "Mirrored ROM");
+            PagedDevice device = new PagedDevice();
+            bus.AttachMirroredMemoryDevice(device, 0x7FF);
+            PagedMemoryWindow window = bus.OpenPagedMemoryWindow(0xBFFF);
+
+            for (uint page = 0; page < 0xE; page++)
+            {
+                bool ram = page < 3;
+                bool plain = ram || page == 5 || page == 6;
+                for (uint offset = 0; offset < 0x1000; offset += 0x3FF)
+                {
+                    uint address = (page << 12) + offset;
+                    string where = "address " + address.ToString("X4");
+                    Assert.That(window.TryRead(address, out byte value), Is.EqualTo(plain), where + ": read");
+                    Assert.That(value, Is.EqualTo(plain ? bus.ReadMemory(address) : (byte)0), where);
+                    Assert.That(window.TryWrite(address, (byte)(value + 1)), Is.EqualTo(ram), where + ": write");
+                    if (ram)
+                    {
+                        Assert.That(bus.ReadMemory(address), Is.EqualTo((byte)(value + 1)), where + ": written");
+                    }
+                }
+            }
+            Assert.That(rom, Is.EqualTo(Pattern(0x2000, 2)), "the ROM is as it was");
+        }
+
+        /// <summary>
+        /// The window on the bus's own memory follows every change of the memory map, and is closed
+        /// while anyone watches the bus.
+        /// </summary>
+        [Test]
+        public void OwnMemory_FollowsTheMap_AndClosesWhileAnyoneWatches()
+        {
+            SystemBus bus = new SystemBus();
+            bus.InstallFastMemory(0x0000, 0x3FFF, new byte[0x4000], false, "RAM");
+            PagedMemoryWindow window = bus.OpenPagedMemoryWindow(0x7FFF);
+
+            // An overlay takes away its own page only.
+            bus.InstallOverlay(0x1800, 0x18FF, Pattern(0x100, 5), readOnly: true, "Overlay", enabled: true);
+            Assert.That(window.TryRead(0x1000, out _), Is.False, "the overlay's page");
+            Assert.That(window.TryWrite(0x1000, 1), Is.False, "the overlay's page");
+            Assert.That(window.TryRead(0x2000, out _), Is.True, "the next page");
+            bus.SetOverlayEnabled("Overlay", false);
+            Assert.That(window.TryRead(0x1800, out _), Is.True, "overlay off");
+
+            // Memory put in, taken out and replaced.
+            Assert.That(window.TryRead(0x4000, out _), Is.False);
+            byte[] more = new byte[0x1000];
+            bus.InstallFastMemory(0x4000, 0x4FFF, more, false, "More");
+            Assert.That(window.TryWrite(0x4001, 0x55), Is.True);
+            Assert.That(more[1], Is.EqualTo((byte)0x55));
+            bus.RemoveFastMemory(0x4000);
+            Assert.That(window.TryRead(0x4001, out _), Is.False, "taken out");
+            bus.InstallFastMemory(0x4000, 0x4FFF, new byte[0x1000], false, "Other");
+            Assert.That(window.TryRead(0x4001, out byte value), Is.True);
+            Assert.That(value, Is.EqualTo((byte)0), "the new memory, not the old");
+
+            MemoryAccessedHandler watcher = (uint address, int space, byte seen, bool isWrite, string region, MemoryAccessType type) => { };
+            bus.MemoryAccessed += watcher;
+            AssertClosed(window, "MemoryAccessed subscriber");
+            bus.MemoryAccessed -= watcher;
+            AssertOpen(window, "no subscriber");
+            using (MemoryStreamer streamer = new MemoryStreamer())
+            {
+                bus.MemoryStreamer = streamer;
+                AssertClosed(window, "streamer");
+                bus.MemoryStreamer = null;
+            }
+            bus.SetMemoryIntercept(new NothingIntercept());
+            AssertClosed(window, "intercept");
+            bus.SetMemoryIntercept(null);
+            AssertOpen(window, "nobody watches");
+
+            bus.SetAddressBusMask(12);
+            Assert.That(window.TryWrite(0x1002, 0x66), Is.True);
+            Assert.That(bus.ReadMemory(0x0002), Is.EqualTo((byte)0x66), "the bus drops A12 and up, so does the window");
+        }
+
+        private static byte[] Pattern(int length, int seed)
+        {
+            byte[] bytes = new byte[length];
+            for (int i = 0; i < length; i++)
+            {
+                bytes[i] = (byte)(i * 7 + (i >> 8) + seed * 31);
+            }
+            return bytes;
         }
 
         private static void AssertOpen(PagedMemoryWindow window, string what)

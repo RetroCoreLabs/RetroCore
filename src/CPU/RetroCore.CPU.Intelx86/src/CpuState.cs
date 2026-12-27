@@ -1344,6 +1344,51 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
+        /// The base of the active segment in real mode on an 80386 or later: what
+        /// <see cref="RealModeBase"/> gives for <see cref="Translation.SegmentRegisterIndex.ActiveSideChannel"/>.
+        /// </summary>
+        /// <remarks>
+        /// The usual case - the register is known, holds the selector of the access and its shadow
+        /// belongs to that selector - is one switch here, against three on the way through the side
+        /// channel. Every data byte goes through this.
+        /// </remarks>
+        /// <param name="s">CPU state.</param>
+        /// <returns>The segment base.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static uint ActiveRealModeBase(ref CpuState8086 s)
+        {
+            switch (s.ActiveSegmentReg)
+            {
+                case Translation.SegmentRegisterIndex.Ds:
+                    if (s.DS == s.ActiveSegment && s.DsShadowSelector == s.ActiveSegment) return s.DsBase;
+                    break;
+                case Translation.SegmentRegisterIndex.Ss:
+                    if (s.SS == s.ActiveSegment && s.SsShadowSelector == s.ActiveSegment) return s.SsBase;
+                    break;
+                case Translation.SegmentRegisterIndex.Es:
+                    if (s.ES == s.ActiveSegment && s.EsShadowSelector == s.ActiveSegment) return s.EsBase;
+                    break;
+                case Translation.SegmentRegisterIndex.Cs:
+                    if (s.CS == s.ActiveSegment && s.CsShadowSelector == s.ActiveSegment) return s.CsBase;
+                    break;
+                case Translation.SegmentRegisterIndex.Fs:
+                    if (s.FS == s.ActiveSegment && s.FsShadowSelector == s.ActiveSegment) return s.FsBase;
+                    break;
+                case Translation.SegmentRegisterIndex.Gs:
+                    if (s.GS == s.ActiveSegment && s.GsShadowSelector == s.ActiveSegment) return s.GsBase;
+                    break;
+            }
+
+            return ActiveRealModeBaseBySelector(ref s);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static uint ActiveRealModeBaseBySelector(ref CpuState8086 s)
+        {
+            return RealModeBase(ref s, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s));
+        }
+
+        /// <summary>
         /// Phase 1b (2026-09-06) — the byte limit of a real-mode segment on
         /// an 80386 or later: the cached limit when the shadow's selector
         /// tag matches (a 4 GB "unreal mode" limit survives the PE clear,

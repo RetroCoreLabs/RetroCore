@@ -6,6 +6,7 @@
 //
 
 using RetroCore.Abstractions;
+using RetroCore.CPU.Intelx86;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.PCAT.Tests
@@ -50,6 +51,40 @@ namespace RetroCore.Machines.PCAT.Tests
             bus.WriteMemory(0x100000, 0x5A);
             Assert.That(bus.ReadMemory(0x100000), Is.EqualTo((byte)0x5A));
             Assert.That(bus.ReadMemory(0x00500), Is.EqualTo((byte)0xA5), "conventional + extended must be distinct cells");
+        }
+
+        /// <summary>
+        /// On a board without a chip set the processor reads and writes the RAM straight, and
+        /// everything else over the bus: the video memory, a write to the BIOS ROM and, with a
+        /// watcher on the bus, every byte. A new RAM size takes effect.
+        /// </summary>
+        /// <param name="extendedKb">The extended RAM to fit before looking.</param>
+        [TestCase(4096)]
+        [TestCase(1024)]
+        [TestCase(0)]
+        public void GenericBoard_ProcessorReachesTheRamStraight(int extendedKb)
+        {
+            PcAt286Machine machine = PcAtTestBios.WithExtendedRam(new PcAt286Machine(), extendedKb);
+            RetroCore.SystemBus.PagedMemoryWindow? window = ((Cpu8086)machine.Cpu).Registers.State.PagedMemory;
+            Assert.That(window, Is.Not.Null);
+
+            for (uint address = 0x234; address < 0x600000; address += 0x1000)
+            {
+                bool ram = address < 0xA0000 || (address >= 0x100000 && address < 0x100000 + (uint)extendedKb * 1024);
+                string where = "address " + address.ToString("X6");
+                Assert.That(window!.TryWrite(address, (byte)(address >> 12)), Is.EqualTo(ram), where + ": write");
+                bool straight = window.TryRead(address, out byte value);
+                if (ram)
+                {
+                    Assert.That(straight, Is.True, where + ": read");
+                    Assert.That(value, Is.EqualTo((byte)(address >> 12)), where);
+                    Assert.That(machine.Bus.ReadMemory(address), Is.EqualTo(value), where + ": the same cell as on the bus");
+                }
+                else if (address < 0xC0000)
+                {
+                    Assert.That(straight, Is.False, where + ": video memory");
+                }
+            }
         }
 
         /// <summary>

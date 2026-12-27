@@ -332,7 +332,8 @@ namespace RetroCore.CPU.Intelx86.Decode
 
         // ── 32-bit addressing-mode decode (80386+ with AddressSize=4) ────
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        // Not copied into the handlers: the 32-bit forms are many, and most handlers see the 16-bit ones.
+        [MethodImpl(MethodImplOptions.NoInlining)]
         private static DecodedModRm Decode32(ref CpuState8086 cpu)
         {
             byte b = MemoryAccess.FetchByte(ref cpu);
