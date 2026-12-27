@@ -7,6 +7,7 @@
 
 using System;
 using RetroCore.Abstractions.Diagnostics;
+using RetroCore.Abstractions.Iec;
 using RetroCore.Abstractions.Memory;
 using RetroCore.Machines.Base;
 
@@ -71,19 +72,53 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
         /// <param name="cycleLimit">
         /// The number of cycles after power-on to give up at.
         /// </param>
+        /// <param name="startDelay">
+        /// The number of cycles to wait at the BASIC prompt first, as a person does before RUN.
+        /// </param>
         /// <returns>
         /// Null when the program was started, otherwise why it could not be.
         /// </returns>
-        public string? Run(byte[]? image, long cycleLimit)
+        public string? Run(byte[]? image, long cycleLimit, long startDelay)
         {
             if (image != null)
             {
                 if (!BootToReady()) return "the machine did not reach READY.";
+                long start = Cycles + startDelay;
+                while (Cycles < start) _machine.Run(Slice);
                 image = FromBasicStart(image);
                 if ((image[0] | (image[1] << 8)) != BasicStart) return "the program does not load at $0801, so RUN cannot start it";
                 if (!((IProgramLoadable)_machine).LoadProgram(image, autoRun: true)) return "the program file was refused";
             }
 
+            while (_exitCode < 0 && Cycles < cycleLimit) _machine.Run(Slice);
+            return null;
+        }
+
+        /// <summary>
+        /// Boots, loads the program from drive 8 over the serial bus as a person would, starts it and
+        /// runs it until it reports or reaches the cycle limit.
+        /// </summary>
+        /// <param name="name">
+        /// The file name to LOAD.
+        /// </param>
+        /// <param name="cycleLimit">
+        /// The number of cycles after power-on to give up at.
+        /// </param>
+        /// <returns>
+        /// Null when the program was started, otherwise why it could not be.
+        /// </returns>
+        public string? LoadAndRun(string name, long cycleLimit)
+        {
+            if (!BootToReady()) return "the machine did not reach READY.";
+            _machine.IecTransportMode = IecTransportMode.BitLevel;
+            Type("LOAD\"" + name + "\",8\r");
+            while (C64TestSupport.CountOnScreen(_machine, ReadyPrompt) < 2)
+            {
+                if (Cycles >= cycleLimit) return "LOAD did not come back to READY.";
+                _machine.Run(Slice);
+            }
+            _machine.Run(Slice);
+            Type("RUN\r");
             while (_exitCode < 0 && Cycles < cycleLimit) _machine.Run(Slice);
             return null;
         }
@@ -113,6 +148,11 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
             rest[1] = 0x08;
             Array.Copy(image, 3, rest, 2, image.Length - 3);
             return rest;
+        }
+
+        private void Type(string text)
+        {
+            for (int i = 0; i < text.Length; i++) ((IMatrixKeyboardMachine)_machine).QueueChar(text[i]);
         }
 
         private bool BootToReady()

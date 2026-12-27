@@ -1,0 +1,3 @@
+# C64 test programs whose result depends on when they are started: program, tab, cycles to wait at
+# the BASIC prompt, tab, reason.
+CIA/tod/hzsync6.prg	3450000	allows 5 misses in 256, and the 50 Hz mains against the 50.12 Hz picture gives more or fewer, depending on where the mains wave is at the start; of twelve starts spread over 8 million cycles six passed, and this is the middle of the good ones around it

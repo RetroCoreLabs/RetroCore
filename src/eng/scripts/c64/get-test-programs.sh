@@ -13,7 +13,7 @@
 # Folder, first one given wins:
 #   1. the argument
 #   2. the C64_TEST_PROGRAMS environment variable (the tests read the same one)
-#   3. <data folder>/Machines/C64/test-programs, the Linux data folder of RetroCorePaths
+#   3. <data folder>/Machines/C64/test-programs, see data-folder.sh
 #
 # The revision is fixed so two runs, and two PCs, test the same programs. Set C64_TEST_REVISION
 # to move to a newer one. A file already there is not fetched again; to change revision, use an
@@ -26,7 +26,7 @@ set -euo pipefail
 
 revision="${C64_TEST_REVISION:-46553}"
 base="https://svn.code.sf.net/p/vice-emu/code/testprogs"
-data="${XDG_DATA_HOME:-$HOME/.local/share}/retrocore"
+. "$(dirname "$0")/data-folder.sh"
 target="${1:-${C64_TEST_PROGRAMS:-$data/Machines/C64/test-programs}}"
 
 mkdir -p "$target/testbench"
@@ -83,6 +83,22 @@ while IFS= read -r folder; do
 done < "$work/folders" > "$work/pictures"
 sed -i 's/%20/ /g; s/%2B/+/g' "$work/pictures"
 fetch < "$work/pictures"
+
+# The EasyFlash test comes without the program part that writes to the flash chips: its image holds only
+# the mark "eapi" at $B800 of bank 0, and "whatever loads this should inject the EAPI" (ef-startup.asm).
+# On a real EasyFlash the program that writes the cartridge does that. The driver is by T. Giesel, zlib
+# licence; 768 bytes behind a load address of 2 bytes. $3860 is where $B800 of bank 0 is in the .crt file.
+eapi_crt="$target/C64/carts/ef-eapi/test-eapi.crt"
+eapi_url="https://raw.githubusercontent.com/luigidifraia/easyflash/e80f01a7cea351e9fe6fcd39536ebf2401ed2f8e/EasySDK/eapi/out/eapi-am29f040-14"
+if [ -s "$eapi_crt" ]; then
+    if curl --fail --silent --show-error --location --retry 4 --max-time 60 "$eapi_url" -o "$work/eapi" \
+        && [ "$(wc -c < "$work/eapi")" = 770 ] && [ "$(dd if="$work/eapi" bs=1 skip=2 count=4 status=none)" = "eapi" ]; then
+        dd if="$work/eapi" of="$eapi_crt" iflag=skip_bytes oflag=seek_bytes skip=2 seek=$((0x3860)) conv=notrunc status=none
+    else
+        echo "error: the EasyFlash driver was not fetched" >&2
+        failed=1
+    fi
+fi
 
 echo "$revision" > "$target/REVISION"
 echo "$(find "$target" -type f | wc -l) files, $(du -sh "$target" | cut -f1), in $target"
