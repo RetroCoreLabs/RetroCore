@@ -7,7 +7,7 @@
 
 using System;
 using System.Collections.Generic;
-using RetroCore.Chips.Amd.LANCE.Am7990;
+using RetroCore.Chips.Amd;
 using RetroCore.Buses.NDBus.Network;
 using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;

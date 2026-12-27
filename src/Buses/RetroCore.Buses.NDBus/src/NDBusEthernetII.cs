@@ -461,7 +461,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using RetroCore.Chips.Amd.LANCE.Am7990;
+using RetroCore.Chips.Amd;
 using RetroCore.Abstractions.Chips; using RetroCore.SystemBus; using RetroCore.CPU.ND100.OldFramework.Chips;
 using RetroCore.Buses.NDBus.Configuration;
 using RetroCore.CPU.Base; using RetroCore.CPU.Base.Registers; using RetroCore.Abstractions; using RetroCore.Abstractions.Bus; using RetroCore.Debugger.Abstractions; using RetroCore.Debugger.Symbols; using RetroCore.CPU.ND100.OldFramework.CPU;
@@ -3010,9 +3010,14 @@ namespace RetroCore.Buses.NDBus
             // correctly (else INIT 0x0001 arrives as 0x0100 and the chip never initializes -
             // ENNS0 firmware LANCE init looped forever, verified 2026-07-07).
             lance.SwapByteLanes = true;
+            // The card's handlers and its host link take a sent frame the way a software network
+            // carries it, without the 4-byte FCS (the copied chip model handed it over so; the
+            // shared chip does when this is off).
+            lance.TransmitEventIncludesFcs = false;
             lance.OnLANCEIRQ += Lance_OnIRQ;
-            lance.OnReadDMA += Lance_OnReadDMA;
-            lance.OnWriteDMA += Lance_OnWriteDMA;
+            // (old: lance.OnReadDMA += Lance_OnReadDMA; lance.OnWriteDMA += Lance_OnWriteDMA; - two
+            // events of the old chip base class. The LANCE never raised them: it reads and writes
+            // memory through DmaIn and DmaOut, set below. The shared chip has no such events.)
 
             // Beautiful frame trace: decode every transmitted Ethernet frame (dst/src MAC +
             // EtherType/length) at Device level. Frames are far rarer than register polls,
@@ -3373,7 +3378,9 @@ namespace RetroCore.Buses.NDBus
         public void Clock(InterruptInfo ii)
         {
             mfp.Tick();
-            lance.Clock(ii);
+            // (old: lance.Clock(ii) - the old chip base class's clock call; the LANCE never used the
+            // interrupt record it was handed. The shared chip's clock call is Tick.)
+            lance.Tick();
             ethIoMem.Clock(ii);  // Timer controller countdown
         }
 

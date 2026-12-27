@@ -222,7 +222,7 @@ namespace RetroCore.Machines.ND100.Tests
                 // The LANCE queues 16 inbound frames and drops the 17th until its Clock drains
                 // them. Nothing clocks the chip in this test, so drain after every frame; with the
                 // receiver off, ReceivePacket discards the frame and touches no descriptor.
-                _card.Lance.Clock(null!);
+                _card.Lance.Tick();
                 Assert.That(_seenCount, Is.EqualTo(1), $"frame {n} ({frame.Length} bytes) did not reach the LANCE exactly once");
                 int expected = Math.Max(frame.Length, NDBusEthernetII.MinEthernetFrameBytes);
                 Assert.That(_seenLength, Is.EqualTo(expected), $"frame {n}: wrong length at the LANCE");

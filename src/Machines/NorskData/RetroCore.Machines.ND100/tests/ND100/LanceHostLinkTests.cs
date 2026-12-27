@@ -29,7 +29,7 @@
 using System;
 using System.Diagnostics;
 using System.Threading;
-using RetroCore.Chips.Amd.LANCE.Am7990;
+using RetroCore.Chips.Amd;
 using RetroCore.Buses.NDBus.Network;
 using NUnit.Framework;
 using RetroIO.Network.Ethernet;
@@ -120,7 +120,7 @@ namespace RetroCore.Machines.ND100.Tests
                 WriteWord(TxRing + 4, (ushort)(0xF000 | ((-frame.Length) & 0x0FFF)));
                 WriteWord(TxRing + 6, 0);
                 WriteCsr(0, 0x0048); // TDMD + INEA
-                Lance.Clock(null!);
+                Lance.Tick();
                 Assert.That(ReadCsr(0) & 0x0200, Is.Not.Zero, "TINT: the LANCE finished the transmit");
                 WriteCsr(0, 0x0240);
             }
@@ -234,12 +234,12 @@ namespace RetroCore.Machines.ND100.Tests
             wire.Join();
             int wireThread = wire.ManagedThreadId;
 
-            s.Lance.Clock(null!);
+            s.Lance.Tick();
             Assert.That(s.TakeReceived(), Is.Null, "nothing may reach the LANCE before the link polls");
             Assert.That(backend.Waiting, Is.EqualTo(1));
 
             s.Link.Poll();
-            s.Lance.Clock(null!);
+            s.Lance.Tick();
 
             Assert.That(s.TakeReceived(), Is.EqualTo(frame), "the frame lands in the receive ring byte for byte");
             Assert.That(backend.DeliveryThreadId, Is.EqualTo(Environment.CurrentManagedThreadId),
@@ -295,7 +295,7 @@ namespace RetroCore.Machines.ND100.Tests
             byte[] frame = FrameTo(CardMac, 42, 0x30);
             backend.Inject(frame, frame.Length);
             s.Link.Poll();
-            s.Lance.Clock(null!);
+            s.Lance.Tick();
 
             byte[]? got = s.TakeReceived();
             Assert.That(got, Is.Not.Null);
@@ -402,7 +402,7 @@ namespace RetroCore.Machines.ND100.Tests
                 Array.Copy(CardMac, 0, ab, 6, 6);
                 a.Transmit(ab);
                 byte[]? atB = null;
-                Assert.That(WaitFor(() => { b.Link.Poll(); b.Lance.Clock(null!); atB = b.TakeReceived(); return atB != null; }, 10000), Is.True,
+                Assert.That(WaitFor(() => { b.Link.Poll(); b.Lance.Tick(); atB = b.TakeReceived(); return atB != null; }, 10000), Is.True,
                     "A's frame reaches B's receive ring");
                 Assert.That(atB, Is.EqualTo(ab));
 
@@ -410,7 +410,7 @@ namespace RetroCore.Machines.ND100.Tests
                 Array.Copy(macB, 0, ba, 6, 6);
                 b.Transmit(ba);
                 byte[]? atA = null;
-                Assert.That(WaitFor(() => { a.Link.Poll(); a.Lance.Clock(null!); atA = a.TakeReceived(); return atA != null; }, 10000), Is.True,
+                Assert.That(WaitFor(() => { a.Link.Poll(); a.Lance.Tick(); atA = a.TakeReceived(); return atA != null; }, 10000), Is.True,
                     "B's frame reaches A's receive ring");
                 Assert.That(atA, Is.EqualTo(ba));
             }

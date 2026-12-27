@@ -6,7 +6,7 @@
 //
 
 using System;
-using RetroCore.Chips.Amd.LANCE.Am7990;
+using RetroCore.Chips.Amd;
 using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
 using RetroCore.CPU.ND100.Sintran; // XmsgFunction, XmsgOptions (reused, not duplicated)
 using RetroCore.Buses.NDBus.Xmsg; // reusable XMSG client + MBOXH transport (dynamic server flow)
@@ -867,6 +867,10 @@ namespace RetroCore.Buses.NDBus
             // chip never initialises, verified 2026-07-07).
             _lance = new Am7990Lance(LANCE_BASE, 8, "LANCE-HLE");
             _lance.SwapByteLanes = true;
+            // The card's handlers and its host link take a sent frame the way a software network
+            // carries it, without the 4-byte FCS (the copied chip model handed it over so; the
+            // shared chip does when this is off).
+            _lance.TransmitEventIncludesFcs = false;
 
             // DMA into the card DRAM (24-bit master; a DMA outside the 512 KB aborts with MERR). The
             // LANCE addresses DRAM 0-based (68K offsets); DeviceRam is 0-based via ReadZ/WriteZ.
@@ -2149,7 +2153,9 @@ namespace RetroCore.Buses.NDBus
 
             // Clock the LANCE (drains its RX queue -> descriptor rings, polls TX on demand), then walk
             // our RX ring for freshly delivered frames and reclaim completed TX descriptors.
-            _lance.Clock(_lanceIrqInfo);
+            // (old: _lance.Clock(_lanceIrqInfo) - the old chip base class's clock call; the LANCE never
+            // used the interrupt record. The shared chip's clock call is Tick.)
+            _lance.Tick();
             PollReceiveRing();
         }
 

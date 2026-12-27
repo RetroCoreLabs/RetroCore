@@ -6,7 +6,7 @@
 //
 
 using System;
-using RetroCore.Chips.Amd.LANCE.Am7990;
+using RetroCore.Chips.Amd;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.ND100.Tests.Ethernet
@@ -246,7 +246,7 @@ namespace RetroCore.Machines.ND100.Tests.Ethernet
             bool tint = false;
             for (int i = 0; i < 10000; i++)
             {
-                _lance.Clock(new RetroCore.Abstractions.Chips.InterruptInfo());
+                _lance.Tick();
                 ushort csr0 = ReadRDP();
                 if ((csr0 & 0x0200) != 0) { tint = true; break; } // TINT
             }

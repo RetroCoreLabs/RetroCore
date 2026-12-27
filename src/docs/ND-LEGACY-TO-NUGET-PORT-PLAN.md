@@ -1,5 +1,5 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 47 copied files hand-edited); two test projects run: 745 passed / 0 failed / 10 skipped, and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
+STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 48 copied files hand-edited); two test projects run: 752 passed / 1 failed / 10 skipped (the one red test is new and named in `src/BUGS.md`: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
 
 # Norsk Data code: move from the old repository into this one
 
@@ -392,6 +392,7 @@ compiler's count.
 | 066 | new test file `Machines/NorskData/RetroCore.Machines.ND100/tests/Rebuilt/ND100MachineLateCardTests.cs` | Four tests: a card plugged in after the machine was made gets its clock and its interrupt lines; plugging one in gives the other cards no second clock. Three were red before edit 067. |
 | 067 | `Machines/NorskData/RetroCore.Machines.ND100/src/ND100Machine.cs` (`RefreshDeviceCache`) and own file `ND100Machine.Scheduling.cs` | FAULT of the rebuilt timing, found by the first boot test: the cards' scheduler clocks and interrupt line connections were given out once, in the constructor, so the floppy, terminals and disks a set-up adds stood still and the TPE floppy never booted. Every card added later now gets both. |
 | 068 | `Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100ConsoleParityTests.cs` | Decision 26: the test looked into the old machine's own text screen. It listens on the machine's console port and checks the same two things there: A and the Norwegian letter for `[` are shown, the parity byte never is. 2 of 2 pass. |
+| 069 | `Buses/RetroCore.Buses.NDBus/src/NDBusEthernetII.cs`, `EthernetII/NDBusEthernetIIHle.cs`, `Network/LanceHostLink.cs`; the ND project file (reference to `RetroCore.Chips.Amd`) | Decision 43: the Ethernet II card, its high-level twin and the host link use the shared LANCE chip. Three kinds of line change: the byte order switch is followed by the new option "sent frame without FCS"; the old clock call `Clock(ii)` is `Tick()`; two subscriptions to DMA events of the old chip base class, which the LANCE never raised, are gone (kept as a comment). The copied chip folder `Chips/Am7990` (2 files) is no longer copied; two tool rules turn the tests' `Lance.Clock(null!)` into `Lance.Tick()`. |
 | 018 | the cards' interrupt lines into the CPU without the old per-tick loop | `NDBusDeviceBase.cs`; new `NDBusInterruptLines.cs`, `CpuND100.InterruptLines.cs` | 474 |
 | 016 | symbol names from the symbol provider (3 log lines); the old symbol type list as its own file; two do-nothing break point checks out of the old I/O port object | `Instructions.SequencingInstructions.cs`, `Instructions.RegisterOperations.cs`, `OldFramework/CPU/IOPorts.cs`, new `OldFramework/CPU/SymbolType.cs` | 474 |
 
@@ -593,17 +594,76 @@ against this repository's debugger session
 
 Order: 1, 2, 3, 4. Each shared addition gets tests in the shared package and is shown to fail first.
 
+### 7.11a What the old debugger could do that the shared debugger cannot yet (decision 35)
+
+Read 2026-12-27, function by function: the old machine debugger file
+(`Emulated.HW/Common/Machine/MachineBaseDAP.cs`, 2334 lines), the old break point code
+(`Emulated.HW/Common/CPU/BreakpointManager.cs`, `AdvancedBreakpoint.cs`, `BreakpointConditions.cs`),
+the old server (`Emulated.DAP`), against the shared debugger session
+(`Debugger/RetroCore.Debugger.Dap.Server/src/DapDebugSession.cs`). The read was done by a helper;
+Claude checked four of its findings in the code (launch and attach here do nothing more than
+answer; the old "is this a call" always says no; the old memory checks are compiled in). **Every
+other row is checked in the code again before it is built.** The parts of 7.11 (views, console,
+memory by address space and level, memory and level break points) were found to be there.
+
+Worked in the old debugger, missing here:
+
+| # | Old function | Here today |
+|---|---|---|
+| A1 | Launch with a program file: a known file type is attached as a device and booted, any other file is loaded into memory at address 0 and the program counter set there | launch loads nothing |
+| A2 | Launch with "stop at entry" from the client: machine paused, "stopped at entry" sent | the client's wish is not read; only a setting of the host program gives it |
+| A3 | Attach pauses the machine unless the client says not to, and remembers whether it was paused before | attach never pauses (question 44) |
+| A4 | Disconnect: removes the break points the client set, starts the machine again only if the debugger paused it and the client did not ask to end it, safe to call twice | always starts the machine, removes nothing |
+| A5 | The same tidy-up when the connection drops without a disconnect | not found (one line read) |
+| A6 | Terminate: stops, leaves the CPU paused, sends "terminated" | answers yes and does nothing |
+| A7 | Restart: reset, then paused, break points kept | reset, not paused, instruction break points dropped |
+| A8 | One break point switched off and on by its number; a hit counter and last-hit time per break point | a list only |
+| A9 | The "Memory" view (it showed the memory size) | gone |
+| A10 | Evaluate `[address]`: the content of memory | register name and number only |
+| A11 | A number without `0x` was read as hexadecimal; address prefixes in any letter case | decimal; exact case (question 42) |
+| A12 | The command spellings `$console/enable`, `$console/read`, `$console/write`, `$symbols/list`, `stepOver` | only the plain names |
+| A13 | The last 100 requests and answers with the time each took | only in the client package |
+| A14 | Activity log, last 500 lines | none |
+| A15 | Server counts: connections, bytes in and out | none |
+
+In the old debugger's interface but never worked there, and missing here (built properly here,
+not copied):
+
+| # | Old function | Why it did nothing in the old code |
+|---|---|---|
+| B1 | Step over a call (CPU part done, see below) | "is this a call" always answered no |
+| B2 | Step out | the return address was always 0 |
+| B3 | Condition on an instruction break point | the condition readers returned nothing; the run loop stopped before looking |
+| B4 | Hit count on an instruction break point | never copied into the break point |
+| B5 | Log message instead of a stop (`{PC}`, `{ADDRESS}`, `{VALUE}`) | reachable only from source line break points |
+| B6 | Break point on an I/O port read or write | the hit was thrown away |
+| B7 | Condition and hit count on a memory break point | kept as text, never tested |
+| B8 | Stop when a memory value changes | a name in a list only |
+| B9 | Break point on a source line | the address was made up (`0x1000 + line`); needs a line-to-address list (question 43) |
+
+Seen on the way, to fix with the rows above: a physical memory break point's stop message shows a
+byte address and one byte, not the 16-bit word (decision 35 asks for the whole word); a stop on a
+change of interrupt level is reported to the client as "pause".
+
+B1 is done for the ND-100 (2026-12-28): the CPU says when the next instruction is a JPL that
+saves the link (`CpuND100.StepOver.cs`), 8 tests, 7 green and 1 red on the fault named in
+`src/BUGS.md`. Not yet shown: a whole step over through the debugger session on the machine.
+
+Order: A3, A4, A6, A7 (session life) - B2 (stepping, with the ND-100 CPU saying which
+instruction is a call) - B3, B4, B7, B8 and the whole word in the stop message - B5, B6 - A1, A2 -
+A8 to A15. Each part gets tests in the shared debugger's test project, shown to fail first.
+
 ### 7.12 The copied tests: what runs, what is left (measured 2026-12-27)
 
 **How the tests were fitted (decision 21).** By rules in the move tool's rule table, per test folder: the tests take the bus from the ND-100 memory object (`mem.Bus`) and tell the CPU which object knows the memory layout, the same way the machine does; the ND-500 CPU's small local bus is made with the bus builder; the stop state and its reason text are read from the CPU; six import lines of old namespaces are emptied. Five hand edits where a rule would have hit other files too (061, 062, 063, 065) or the cause was in the code (064). What a test checks was not changed, with one exception that is written in the file: the I/O instruction test's port number (061).
 
-**Test data (decisions 28 and 31).** No test data lies in the code repository. The tests read it from the test data folder with the shared helper `TestDataFiles` (rules in the move tool): the ND-5000 microcode image (`TestData/Nd5000Microcode`), the TPE test floppy (`TestData/NdFloppies`), the console line table and the captured network frames (`TestData/Nd100`), the 29 ND-110 vector files (`TestData/Nd110Vectors`). The files are in the media repository with a README each and lines in its `install-map.json`. The move tool's `data_files` list holds one file, the ND-500 assembler's own instruction table. The checker's last line: `copied files: 1472; tool-only and byte for byte by rule: 1425; hand-edited and checked: 47; data files byte for byte: 1; errors: 0`.
+**Test data (decisions 28 and 31).** No test data lies in the code repository. The tests read it from the test data folder with the shared helper `TestDataFiles` (rules in the move tool): the ND-5000 microcode image (`TestData/Nd5000Microcode`), the TPE test floppy (`TestData/NdFloppies`), the console line table and the captured network frames (`TestData/Nd100`), the 29 ND-110 vector files (`TestData/Nd110Vectors`). The files are in the media repository with a README each and lines in its `install-map.json`. The move tool's `data_files` list holds one file, the ND-500 assembler's own instruction table. The checker's last line: `copied files: 1470; tool-only and byte for byte by rule: 1422; hand-edited and checked: 48; data files byte for byte: 1; errors: 0`.
 
 **The ND-500 assembler** (`CPU/RetroCore.CPU.ND500.Assembler/src`) uses nothing but the .NET library, so it has a project file of its own (not published as a package) and both test projects refer to it. 0 errors, 86 warnings.
 
 | Test project | Here: passed / failed / skipped | Old |
 |---|---|---|
-| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 91 compile) | **745 / 0 / 10 (755)**, 35 of them new tests for rebuilt parts | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
+| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 91 compile) | **752 / 1 / 10 (763)**, 43 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
 | Second: `Buses/RetroCore.Buses.NDBus/tests/RetroCore.Buses.NDBus.Tests.csproj` (old card test project; 64 files, 63 compile) | **682 / 0 / 4 (686)**, 2 of them new tests | 703 / 0 / 4 (707) |
 
 **Red tests in a normal run: none.** The two tests that were red for the missing ND-5000 microcode image pass since the tests take that image, and the TPE test floppy, from the test data folder (decision 28).
@@ -927,13 +987,16 @@ before the rest, if they build without the 27 files that do. Not tried.
 35. **ALL functionality of the old ND-100 debugger is implemented** (question 20; Ronny:
     "implement ALL functionality that is in the old nd-100 debugger"; with decision 13). That
     includes a stop on a virtual address with the whole word shown, and a stop on a change of
-    interrupt level. NOT DONE YET: a list of what the old ND-100 debugger could do against
-    what the shared debugger does, then the missing parts with tests.
+    interrupt level. The list of what is missing is section 7.11a. NOT DONE YET: building
+    the rows of that list, with tests.
 36. **The operator monitor's I/O stays on the old port object for now** (question 21).
 37. **The test-and-set lock and the store-and-give-back call stay in the shared RAM class**
     (question 22).
 38. **The clock card keeps both ways of timing** (question 24; Ronny: "both stays"): counting
     emulated time and following the PC's stopwatch, as in the old card.
+    Checked 2026-12-27: the card file is copied by the tool with no hand edit, the machine's
+    switch between the two ways (`ApplyRtcPacing`) is the old code, and the card's tests for
+    both ways are in the card test project that passes.
 39. **A card's own memory stays as built** (question 26): the ND-100 memory object keeps its
     list of card windows and the bus asks it before RAM.
 40. **The cards' interrupt lines into the CPU stay as built** (question 27).
@@ -942,11 +1005,22 @@ before the rest, if they build without the 27 files that do. Not tried.
 42. **The ND-500 keeps its own trace lines** (question 31).
 43. **One LANCE Ethernet chip model with all functionality** (question 34; Ronny: "do the
     right thing: one chip with all functionality - use defaults that work for the sun
-    machines"). The shared chip (`Chips/RetroCore.Chips.Amd/src/Am7990Lance.cs`) gets what
-    the ND card needs (byte order switch, report of received frames, and whatever else a
-    read of both models shows), with defaults that leave the Sun machines as they are; the
-    Ethernet II card moves to it; the copied model goes when the card's tests and the Sun
-    tests are green. NOT DONE YET.
+    machines"). Done. The shared chip (`Chips/RetroCore.Chips.Amd/src/Am7990Lance.cs`) got
+    what only the copied model had: the byte order switch for a big-endian host, the receive
+    event, the station address report, four receive counters, the line report when a reset
+    drops the interrupt line, the transmit demand bit cleared by the poll also on a stopped
+    chip (Am79C90 data sheet, CSR0 bit 03), and an option for the form of a sent frame (with
+    the FCS, the default and what the Sun machines get today; without it for the ND card).
+    Ten new tests in `Chips/RetroCore.Chips.Amd/tests/Am7990LanceHostWiringTests.cs`; eight
+    fail with the functions switched off, the other two hold the defaults. What the shared
+    chip already did better stays for the ND card too: an init block at address 0 is read
+    (the copied model refused it), a looped-back frame's byte count is not 4 too high, the
+    FCS bytes are stored in the receive buffer, and the transmit ring is polled every
+    16 000 clock calls without a demand. The card clocks the chip once per card clock call
+    as before; its real 10 MHz clock comes with the card's own clock job (decision 44).
+    The copied model (`Buses/RetroCore.Buses.NDBus/src/Chips/Am7990`, 2 files) is gone.
+    Found on the way, in `src/BUGS.md`: the Sun machines hand a sent frame to the network
+    with its FCS, against the network contract ("no FCS").
 44. **The Ethernet II card's own 68000 gets its real clock as a job after the move**
     (question 37).
 45. **The branch `nd100-move` comes into main when Ronny says** (question 4).

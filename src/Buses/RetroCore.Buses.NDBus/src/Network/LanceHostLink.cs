@@ -8,7 +8,7 @@
 using System;
 using System.Collections.Generic;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
-using RetroCore.Chips.Amd.LANCE.Am7990;
+using RetroCore.Chips.Amd;
 using RetroCore.Machines.Base.Network;
 using RetroIO.Network.Ethernet;
 using RetroIO.Network.Nat;
@@ -99,6 +99,8 @@ namespace RetroCore.Buses.NDBus.Network
         {
             _name = string.IsNullOrEmpty(name) ? "le" : name;
             _lance = lance ?? throw new ArgumentNullException(nameof(lance));
+            // A network backend carries frames without the FCS, so the chip hands them over so.
+            _lance.TransmitEventIncludesFcs = false;
             _lance.OnPacketTransmit += OnLanceTransmit;
             _lance.OnPhysicalAddressChanged += OnLanceAddressChanged;
             _manager.Register(this);

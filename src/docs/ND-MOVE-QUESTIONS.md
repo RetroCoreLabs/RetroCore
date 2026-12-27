@@ -39,7 +39,7 @@ Old numbers measured 2026-12-27, Debug build, .NET 10, in the old repository.
 | Test set | Old: passed / failed / skipped (total) | Here |
 |---|---|---|
 | Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **682 / 0 / 4 (686)**, 2 of them new tests. 63 of the 64 files compile; the one left tested the old debugger's address reader, and its checks are now in the shared debugger's test project (21 tests there, all pass) |
-| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **745 / 0 / 10 (755) - nothing red**, 35 of them new tests for rebuilt parts. 91 of the 101 files compile |
+| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **752 / 1 / 10 (763)**, 43 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
 | Card tests (old: `Emulated.Tests/NDBusDevices`) | 197 / 0 / 0 (197) | **197 / 0 / 0 - the same** (after hand edit 052; 194 / 3 before it) |
 | Ethernet card ROM test (old: `Emulated.Tests/Ethernet`) | 42 / 0 / 0 (42) for the whole old folder; the one Norsk Data file of it, `LancePROMInitTests.cs`, alone: 4 / 0 / 0 | **4 / 0 / 0 - the same** |
 | Telnet line tests (old: `Emulated.Tests/Telnet`) | without the speed measuring file: 29 / 0 / 0 | **29 / 0 / 0 - the same.** The speed measuring file is not in the build (it needs a package that is not here, question 38) |
@@ -164,7 +164,7 @@ folders as new files, because `main` does not have them. Nothing is pushed.
 |---|---|---|
 | The one ND package | `src/Machines/NorskData/RetroCore.Machines.ND100/src` holds the project file; the code lies in its final folders (`src/CPU/RetroCore.CPU.ND100/src`, `src/CPU/RetroCore.CPU.ND500/src`, `src/Buses/RetroCore.Buses.NDBus/src`, `src/Machines/NorskData/RetroCore.Machines.ND500/src`) | plan 7.2 |
 | Old TCP line, Telnet, serial, I/O, card settings, network server | `src/Buses/RetroCore.Buses.NDBus/src/Telnet`, `/Serial`, `/IO`, `/Configuration`, `/Network` | the cards are what use them |
-| The three old chips (COM2601, NCR5386, LANCE) | `src/Buses/RetroCore.Buses.NDBus/src/Chips/...` | used only by the cards |
+| The two old chips (COM2601, NCR5386) | `src/Buses/RetroCore.Buses.NDBus/src/Chips/...` | used only by the cards. The LANCE Ethernet chip is the shared one (`src/Chips/RetroCore.Chips.Amd`, plan decision 43) |
 | The Tandberg tape drive and its tape file reader | `src/Buses/RetroCore.Buses.NDBus/src/SCSI` | used only by the ND SCSI card |
 | Five small library files (ring buffer, date helper, floating point, parity, parsing) | `src/CPU/RetroCore.CPU.ND100/src/Lib` | this repository's common library has only the logger and the number helpers |
 | Small types of the old framework that have no twin here (15 files: the line contracts, the TCP line manager, the console break line, chip description attributes, the I/O port object, code-analysis contracts, bit helpers) | `src/CPU/RetroCore.CPU.ND100/src/OldFramework` | the ND code names them; they are not Norsk Data code |
@@ -845,7 +845,7 @@ used, so they get the parity bit SINTRAN wants.
 
 ### Question 34 - two models of the LANCE Ethernet chip and of its neighbours on the card
 
-**ANSWERED 2026-12-27: one chip model with all functionality, defaults that work for the Sun machines. Plan decision 43.**
+**ANSWERED 2026-12-27: one chip model with all functionality, defaults that work for the Sun machines. Plan decision 43. DONE: the card runs on the shared chip, the copied model is gone.**
 
 **What it is about.** The Ethernet II card uses three chips: its own 68000, a timer chip
 (68901) and the LANCE Ethernet chip (Am7990). This repository already has all three. For the
@@ -1034,3 +1034,81 @@ eight things of the old 68000 emulator; this repository's has other ways for mos
 | switches the priority part on and off | a call | goes with the priority part |
 
 Claude builds these in the card, up to the interrupt acknowledge, and lists each in the plan.
+
+### Question 42 - a number without `0x` in the debugger: sixteen-based as before, or ten-based
+
+**What it is about.** In the old ND-100 debugger an address typed without `0x` in front (for a
+break point, a memory read, an expression) was read as a sixteen-based (hexadecimal) number, and
+the address-space words in front (`phys:`, `ispace:`, `dspace:`) could be written in capital or
+small letters. The shared debugger here reads a bare number as ten-based (decimal) and wants the
+words in small letters, exactly as the C debugger library used by nd100x and nd500x does.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Debugger\RetroCore.Debugger.Dap.Server\src\DapDebugSession.cs`,
+lines 2781 to 2835 (the two number readers and the prefix reader). Old:
+`E:\Dev\Repos\Ronny\RetroCore\Emulated.DAP\DapMemoryReference.cs`.
+
+**Choices.**
+
+1. **Keep the shared debugger as it is: ten-based, small letters (Claude's recommendation).** All
+   machines here and the two C emulators then read an address the same way. Cost: a script
+   written for the old ND-100 debugger that sends `1000` meaning 0x1000 gets another address;
+   it must send `0x1000`.
+2. **Read a bare number as sixteen-based, for every machine.** Old ND-100 scripts work unchanged.
+   Cost: the shared debugger then differs from the C debugger library, and clients written for
+   the other machines here get other addresses.
+3. **Accept capital letters in the address-space words, keep ten-based numbers.** Small and
+   harmless; it only makes the reader more forgiving.
+
+Until answered: unchanged (choice 1).
+
+### Question 43 - break points on a source line
+
+**What it is about.** The old debugger accepted a break point on "file and line", but it had no
+list that says which line is which address: it made the address up as 0x1000 plus the line
+number, so it never worked. The shared debugger answers such a request with an empty list. To
+make it real, a list from source line to address is needed, and that comes from an assembler or
+compiler listing (for example the ND-100 assembler's listing file, or a symbol file).
+
+**Where.** Old: `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\CPU\BreakpointManager.cs`, lines 651
+to 714 and 929 to 935. Here: `E:\Dev\RCL\RetroCore\src\Debugger\RetroCore.Debugger.Dap.Server\src\DapDebugSession.cs`,
+line 1182.
+
+**Choices.**
+
+1. **Leave it out of this job; its own job when there is a line-to-address list to read
+   (Claude's recommendation).** Nothing that worked is lost. Cost: decision 35 ("all
+   functionality") then has this one open row, named in the plan (7.11a, B9).
+2. **Build it now, reading the listing file of the ND-100 assembler.** Cost: Claude does not
+   know yet which listing formats exist and which tools write them; that must be found first.
+
+Until answered: left out (choice 1), every other row of 7.11a is built.
+
+### Question 44 - what the debugger does to a running machine when a client joins or leaves
+
+**What it is about.** The old ND-100 debugger served one client. When the client joined
+("attach") the machine was paused unless the client said not to. When the client left
+("disconnect") its break points were removed, and the machine was started again only if it was
+the debugger that had paused it. After a restart the machine stood paused with its break points
+kept. The shared debugger here serves several clients on the same machine at once, and it was
+built to behave like the C debugger library of nd100x: joining never pauses, leaving always
+starts the machine and removes nothing, a restart does not pause and drops the instruction
+break points.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Debugger\RetroCore.Debugger.Dap.Server\src\DapDebugSession.cs`:
+attach at line 810, disconnect at line 997, restart at line 1031, terminate at line 650.
+
+**Choices.**
+
+1. **The client decides, and without a wish the shared debugger behaves as today (Claude's
+   recommendation).** Claude builds what the old one had as things the client can ask for:
+   "pause when I join", "end the machine or leave it running when I go", and a real "terminate"
+   (stop and stay paused). Break points are removed when the LAST client leaves; a pause made
+   by a person in the program is left alone. Cost: an old ND-100 script that counted on being
+   paused at joining must now ask for it.
+2. **The old way for every machine: joining pauses unless told not to.** Old ND-100 scripts
+   work unchanged. Cost: a second client joining a running Sun or C64 stops it for everybody,
+   and tools written for this repository's debugger change behaviour.
+3. **The old way for the ND-100 only.** Cost: the same debugger behaves in two ways depending
+   on the machine, which is what the later rework of the ND special parts is meant to remove.
+
+Until answered: Claude builds choice 1, which changes nothing that works today.

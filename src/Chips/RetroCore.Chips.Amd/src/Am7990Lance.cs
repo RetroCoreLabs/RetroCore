@@ -241,6 +241,37 @@ namespace RetroCore.Chips.Amd
         private int _rxQueueTail;  // Next read position (emulator thread)
         private int _rxQueueCount; // Number of queued packets
 
+        /// <summary>
+        /// Swap the byte lanes of the 16-bit RDP/RAP register ports.
+        /// Default false: even address = low byte, odd = high byte (little-endian assembly).
+        /// Set true when a BIG-ENDIAN host CPU (e.g. the ND Ethernet-II card's MC68000)
+        /// drives the LANCE: the 68000 MOVE.W writes the high byte to the even address, so
+        /// without swapping every register word arrives byte-swapped (INIT 0x0001 -> 0x0100,
+        /// STOP 0x0004 -> 0x0400) and the chip never initializes. Verified 2026-07-07 from
+        /// the ENNS0 firmware LANCE init loop. Sun/SPARC callers keep the default.
+        /// </summary>
+        public bool SwapByteLanes { get; set; } = false;
+
+        /// <summary>
+        /// Whether <see cref="OnPacketTransmit"/> hands over the frame with the 4-byte FCS the
+        /// chip appended. Default true: the frame as it goes on the wire, which is what the
+        /// Sun machines' wiring takes today. Set false and the event carries the frame without
+        /// the appended FCS, the form software Ethernet backends carry (pcap, tap, UDP, TCP,
+        /// the in-process bridge); the ND Ethernet II card sets it so.
+        /// </summary>
+        /// <remarks>
+        /// The FCS is a physical-layer artifact: real hardware puts it on the wire and the
+        /// receiving LANCE counts it in MCNT, but software Ethernet backends universally carry
+        /// FCS-LESS frames, and <see cref="EnqueueReceivedPacket"/> appends an FCS to every frame
+        /// a backend delivers. If the backend were ALSO handed the sender's FCS, the receiver
+        /// would count it twice (MCNT is 4 too high). That breaks the ND ENCOS firmware's 802.3
+        /// length-consistency check (RCVCOMPLETE gate2 @0x5D18: received-data-length must equal
+        /// the 802.3 length field), so every unicast COSMOS frame is silently discarded and
+        /// connect-to fails with "Remote system not available". Internal loopback keeps the
+        /// full frame (with FCS) either way.
+        /// </remarks>
+        public bool TransmitEventIncludesFcs { get; set; } = true;
+
         // Interrupt handling
         private bool _irqAsserted; // Track interrupt line state for edge detection
 
@@ -278,6 +309,53 @@ namespace RetroCore.Chips.Amd
         /// Fired when the chip transmits an Ethernet frame (external send).
         /// </summary>
         public event PacketTransmitDelegate? OnPacketTransmit;
+
+        // Packet receive event (raw inbound frame, before LANCE address filtering) - for
+        // debug/decoding hooks. Additive and optional: consumers that do not subscribe are
+        // unaffected. Fired when a frame is enqueued from the network backend.
+
+        /// <summary>
+        /// Invoked with the frame a network backend hands to <see cref="EnqueueReceivedPacket"/>,
+        /// as the backend delivered it (no FCS), before the address filter.
+        /// </summary>
+        /// <param name="data">The frame bytes.</param>
+        /// <param name="length">Number of valid bytes in <paramref name="data"/>.</param>
+        public delegate void PacketReceiveDelegate(byte[] data, int length);
+
+        /// <summary>
+        /// Fired when a frame is queued for reception (see <see cref="PacketReceiveDelegate"/>).
+        /// </summary>
+        public event PacketReceiveDelegate? OnPacketReceive;
+
+        /// <summary>
+        /// Called when the station address changes: the guest's init block loaded a different
+        /// PADR, or a reset cleared it. Both arguments are fresh 6-byte copies; all zeros means
+        /// "no address". Raised on the thread that runs the LANCE (the emulation thread).
+        /// </summary>
+        /// <param name="oldAddress">The address the card had before.</param>
+        /// <param name="newAddress">The address it has now.</param>
+        public delegate void PhysicalAddressChangedDelegate(byte[] oldAddress, byte[] newAddress);
+
+        /// <summary>
+        /// Raised when the station address changes (see <see cref="PhysicalAddressChangedDelegate"/>).
+        /// Additive and optional: a network bridge uses it to tell its backend which unicast
+        /// frames belong to this card before the card has sent anything.
+        /// </summary>
+        public event PhysicalAddressChangedDelegate? OnPhysicalAddressChanged;
+
+        /// <summary>
+        /// Returns a copy of the 6-byte station (MAC) address the guest programmed into the
+        /// LANCE via the init block PADR. All zero until the guest initializes the chip. Used
+        /// by a network bridge to drop the card's own transmitted frames echoed back by a
+        /// promiscuous capture (a LANCE in normal mode does not receive its own transmissions).
+        /// </summary>
+        /// <returns>A new 6-byte array holding the station address.</returns>
+        public byte[] GetPhysicalAddress()
+        {
+            byte[] copy = new byte[6];
+            Array.Copy(physicalAddress, copy, 6);
+            return copy;
+        }
 
         /// <summary>
         /// DMA read callback supplied by the host machine. Returns the 16-bit
@@ -406,12 +484,29 @@ namespace RetroCore.Chips.Amd
             transmitterEnabled = false;
             _txPollPending = false;
             _txPollCountdown = TxPollIntervalTicks;
+
+            // Drop the interrupt line as part of the reset, and TELL the wrapper.
+            //
+            // This used to be a bare "_irqAsserted = false", which left the two sides of the
+            // line disagreeing: the chip believed it was clear while whoever drives the CPU
+            // had last been told it was asserted, and nothing ever corrected that. A STOP
+            // write or a LANRESET strobe while an interrupt was up therefore stranded the
+            // CPU level asserted for good. NDBusEthernetII's own comment claims "LANRESET
+            // releases the line, at which point the Am7990 core fires OnLANCEIRQ" - it did
+            // not, and this makes that true.
+            bool wasAsserted = _irqAsserted;
             _irqAsserted = false;
+            if (wasAsserted)
+            {
+                OnLANCEIRQ?.Invoke();
+            }
 
             // Reset mode and addressing
             mode = 0;
             logicalAddressFilter = 0;
+            byte[] beforeReset = GetPhysicalAddress();
             Array.Clear(physicalAddress, 0, 6);
+            RaiseIfAddressChanged(beforeReset);
 
             // Reset ring buffers
             rxRingBase = 0;
@@ -557,8 +652,11 @@ namespace RetroCore.Chips.Amd
                     break;
             }
 
-            // LANCE uses 16-bit registers, return appropriate byte
-            if ((address & 1) == 0)
+            // LANCE uses 16-bit registers, return appropriate byte.
+            // SwapByteLanes flips which address parity carries the high/low byte
+            // (big-endian host, e.g. the 68000-driven ND Ethernet-II card).
+            bool evenIsLow = ((address & 1) == 0) != SwapByteLanes;
+            if (evenIsLow)
                 return (byte)(value & 0xFF);        // Low byte
             else
                 return (byte)((value >> 8) & 0xFF); // High byte
@@ -610,14 +708,21 @@ namespace RetroCore.Chips.Amd
                 switch (reg)
                 {
                     case LANCERegisters.RegisterDataPort: // RDP
-                        writeValue = rdpLatchValid ? (ushort)(rdpLatchLo | (value << 8)) : (ushort)(value << 8);
+                        // Even byte latched first; odd byte triggers. When SwapByteLanes,
+                        // the latched even byte is the HIGH byte and this odd byte is the LOW
+                        // byte (big-endian 68000 host); otherwise the reverse (little-endian).
+                        writeValue = SwapByteLanes
+                            ? (ushort)((rdpLatchValid ? rdpLatchLo << 8 : 0) | value)
+                            : (ushort)(rdpLatchValid ? (rdpLatchLo | (value << 8)) : (value << 8));
                         rdpLatchValid = false;
                         WriteCSR(rap, writeValue);
                         Logger.Log($"LANCE RDP Write CSR{rap} = 0x{writeValue:X4}", Logger.LogLevel.Device);
                         break;
 
                     case LANCERegisters.RegisterAddressPort: // RAP
-                        writeValue = rapLatchValid ? (ushort)(rapLatchLo | (value << 8)) : (ushort)(value << 8);
+                        writeValue = SwapByteLanes
+                            ? (ushort)((rapLatchValid ? rapLatchLo << 8 : 0) | value)
+                            : (ushort)(rapLatchValid ? (rapLatchLo | (value << 8)) : (value << 8));
                         rapLatchValid = false;
                         rap = (ushort)(writeValue & 0x3); // Only 2 bits used (CSR 0-3)
                         Logger.Log($"LANCE RAP Write = 0x{rap:X4}", Logger.LogLevel.Device);
@@ -809,12 +914,14 @@ namespace RetroCore.Chips.Amd
             mode = (ModeFlags)initBlock[0];
 
             // Words 1-3: Physical address (6 bytes, little-endian)
+            byte[] beforeInit = GetPhysicalAddress();
             physicalAddress[0] = (byte)(initBlock[1] & 0xFF);
             physicalAddress[1] = (byte)(initBlock[1] >> 8);
             physicalAddress[2] = (byte)(initBlock[2] & 0xFF);
             physicalAddress[3] = (byte)(initBlock[2] >> 8);
             physicalAddress[4] = (byte)(initBlock[3] & 0xFF);
             physicalAddress[5] = (byte)(initBlock[3] >> 8);
+            RaiseIfAddressChanged(beforeInit);
 
             // Words 4-7: Logical address filter (64-bit multicast filter)
             logicalAddressFilter = ((ulong)initBlock[7] << 48) |
@@ -845,6 +952,24 @@ namespace RetroCore.Chips.Amd
             Logger.Log($"LANCE CSR3=0x{csr[3]:X4} BSWP={(csr[3] & 0x04) != 0} LADRF=0x{logicalAddressFilter:X16}", Logger.LogLevel.Device);
 
             CheckInterrupts();
+        }
+
+        /// <summary>Raises <see cref="OnPhysicalAddressChanged"/> when PADR differs from <paramref name="before"/>.</summary>
+        private void RaiseIfAddressChanged(byte[] before)
+        {
+            PhysicalAddressChangedDelegate? handler = OnPhysicalAddressChanged;
+            if (handler == null)
+            {
+                return;
+            }
+            for (int i = 0; i < 6; i++)
+            {
+                if (before[i] != physicalAddress[i])
+                {
+                    handler(before, GetPhysicalAddress());
+                    return;
+                }
+            }
         }
 
         private void ExecuteStart()
@@ -911,14 +1036,23 @@ namespace RetroCore.Chips.Amd
         /// </summary>
         public void TransmitPoll()
         {
+            // Clear transmit demand UNCONDITIONALLY: per the Am7990 datasheet TDMD is
+            // "cleared by internal logic" once the poll runs - the demand is consumed even
+            // when the transmitter is off (TXON=0, e.g. chip still stopped), in which case
+            // there is simply nothing to do. Clearing only inside the TXON branch (the old
+            // code) left TDMD stuck at 1 on a stopped chip, failing the self-clear the
+            // datasheet promises (Test_LANCE_TDMD_TransmitDemand).
+            //
+            // Am79C90 data sheet (AMD, publication 17881), CSR0 bit 03: "TDMD is WRITE WITH
+            // ONE ONLY and is cleared by the microcode after it is used. ... It is also
+            // cleared by RESET or by setting the STOP bit."
+            csr[0] &= unchecked((ushort)~(ushort)CSR0Flags.TDMD);
+
             // Check transmitter enabled
             if ((csr[0] & (ushort)CSR0Flags.TXON) != 0)
             {
                 if (DmaIn == null || DmaOut == null)
                     return;
-
-                // Clear transmit demand
-                csr[0] &= unchecked((ushort)~(ushort)CSR0Flags.TDMD);
 
                 // Read transmit descriptor TMD1
                 uint ringAddr = (txRingBase + ((uint)txRingPos << 3)) & 0xFFFFF8;
@@ -1038,6 +1172,10 @@ namespace RetroCore.Chips.Amd
             if (length > 1518)
                 csr[0] |= (ushort)(CSR0Flags.ERR | CSR0Flags.BABL);
 
+            // The frame length before the 4-byte FCS is appended below: what the transmit event
+            // carries when TransmitEventIncludesFcs is off (see that property for why).
+            int wireLength = length;
+
             // Append FCS if needed
             if (appendFcs && length > 0)
             {
@@ -1071,13 +1209,14 @@ namespace RetroCore.Chips.Amd
             }
             else
             {
-                // Log packet header before sending
-                if (length >= 14)
+                // Log packet header before sending (sentLength = the length the transmit event carries)
+                int sentLength = TransmitEventIncludesFcs ? length : wireLength;
+                if (sentLength >= 14)
                 {
-                    Logger.Log($"LANCE TX packet: {length} bytes dst={packetBuffer[0]:X2}:{packetBuffer[1]:X2}:{packetBuffer[2]:X2}:{packetBuffer[3]:X2}:{packetBuffer[4]:X2}:{packetBuffer[5]:X2} src={packetBuffer[6]:X2}:{packetBuffer[7]:X2}:{packetBuffer[8]:X2}:{packetBuffer[9]:X2}:{packetBuffer[10]:X2}:{packetBuffer[11]:X2} type=0x{packetBuffer[12]:X2}{packetBuffer[13]:X2}", Logger.LogLevel.Device);
+                    Logger.Log($"LANCE TX packet: {sentLength} bytes dst={packetBuffer[0]:X2}:{packetBuffer[1]:X2}:{packetBuffer[2]:X2}:{packetBuffer[3]:X2}:{packetBuffer[4]:X2}:{packetBuffer[5]:X2} src={packetBuffer[6]:X2}:{packetBuffer[7]:X2}:{packetBuffer[8]:X2}:{packetBuffer[9]:X2}:{packetBuffer[10]:X2}:{packetBuffer[11]:X2} type=0x{packetBuffer[12]:X2}{packetBuffer[13]:X2}", Logger.LogLevel.Device);
                 }
                 // Send packet via callback
-                OnPacketTransmit?.Invoke(packetBuffer, length);
+                OnPacketTransmit?.Invoke(packetBuffer, sentLength);
             }
 
             TransmitComplete(length);
@@ -1150,6 +1289,7 @@ namespace RetroCore.Chips.Amd
             if ((csr[0] & (ushort)CSR0Flags.RXON) == 0)
             {
                 Logger.Log($"LANCE RX: dropped {length} bytes (RXON=0)", Logger.LogLevel.Device);
+                RxDroppedRxOff++;
                 return -1;
             }
 
@@ -1163,7 +1303,14 @@ namespace RetroCore.Chips.Amd
                     return 0;
 
                 if (!AddressFilter(buffer))
+                {
+                    // Frame was for a different station (dst MAC != our MAC, not broadcast/multicast
+                    // we listen to). Counted so `net stat` can distinguish "arrived but filtered"
+                    // from "arrived and accepted" - the key question when RX shows > 0 but nothing
+                    // reaches the guest. Not logged (too noisy on a live promiscuous capture).
+                    RxFiltered++;
                     return -1; // Filtered — don't log (too noisy on live network)
+                }
             }
 
             // Only log packets that pass the filter (these are the interesting ones)
@@ -1183,6 +1330,7 @@ namespace RetroCore.Chips.Amd
             {
                 Logger.Log($"LANCE RX: MISS — no buffer (OWN=0)", Logger.LogLevel.Device);
                 csr[0] |= (ushort)(CSR0Flags.ERR | CSR0Flags.MISS);
+                RxMissed++; // passed the filter but the guest gave the LANCE no RX buffer
                 return -2;
             }
 
@@ -1242,8 +1390,24 @@ namespace RetroCore.Chips.Amd
             if (offset == length)
                 rxMd[1] |= (ushort)RMD1Flags.ENP;
 
+            RxAccepted++; // passed the filter AND was DMA'd into a host buffer
             return offset;
         }
+
+        // ── RX disposition counters (diagnostics for `net stat`) ──
+        // Together they explain what happens to inbound frames once they reach the LANCE:
+        //   RxAccepted    - passed the address filter and were DMA'd into a host buffer
+        //   RxFiltered    - dst MAC was not ours / not a listened broadcast-multicast (dropped)
+        //   RxMissed      - passed the filter but the guest had given the LANCE no RX buffer (OWN=0)
+        //   RxDroppedRxOff- arrived while the receiver was off (RXON=0)
+        /// <summary>Frames accepted (filter passed + DMA'd into a host buffer) since power-on.</summary>
+        public long RxAccepted { get; private set; }
+        /// <summary>Frames dropped by the address filter (not addressed to this station) since power-on.</summary>
+        public long RxFiltered { get; private set; }
+        /// <summary>Frames dropped for lack of a host RX buffer (descriptor OWN=0) since power-on.</summary>
+        public long RxMissed { get; private set; }
+        /// <summary>Frames arriving while the receiver was disabled (RXON=0) since power-on.</summary>
+        public long RxDroppedRxOff { get; private set; }
 
         /// <summary>
         /// Complete receive operation - update descriptor and generate interrupt.
@@ -1555,6 +1719,8 @@ namespace RetroCore.Chips.Amd
                 _rxQueueHead = (_rxQueueHead + 1) & (_rxQueue.Length - 1);
                 _rxQueueCount++;
             }
+            // Debug/decode hook: raw inbound frame (fired outside the lock).
+            OnPacketReceive?.Invoke(data, length);
         }
 
         internal void ClearInterrupt()

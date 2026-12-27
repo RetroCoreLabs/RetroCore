@@ -62,6 +62,8 @@
     <ProjectReference Include="..\..\..\..\Devices\RetroCore.Devices.SCSI\src\RetroCore.Devices.SCSI.csproj" />
     <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Terminal\src\RetroCore.Chips.Terminal.csproj" />
     <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Motorola\src\RetroCore.Chips.Motorola.csproj" />
+    <!-- The LANCE Ethernet chip of the Ethernet II card (plan decision 43: one chip model for all machines). -->
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Amd\src\RetroCore.Chips.Amd.csproj" />
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.MC68K\src\RetroCore.CPU.MC68K.csproj" />
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.ND500.Common\src\RetroCore.CPU.ND500.Common.csproj" />
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.Microcode.ND5000UC\src\RetroCore.CPU.Microcode.ND5000UC.csproj" />
