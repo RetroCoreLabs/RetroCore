@@ -1,10 +1,10 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (290 errors; 25 copied files hand-edited so far)
+STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (279 errors; 26 copied files hand-edited so far)
 
 # Norsk Data code: move from the old repository into this one
 
 **Next:** the package must compile before any test can run, and it is one package: the Ethernet II card and
-its own small machine (86 errors, questions 11 and 30), then the rest of the ND-500 files to compile only (80 errors), then the
+its own small machine (86 errors, questions 11 and 30), then the rest of the ND-500 files to compile only (69 errors), then the
 CPU's physical memory read and write without the catch. Then the first test project. Edits 020 to 023 are in;
 the ND-100 machine's change of CPU type and memory size waits for question 29, its console lines for the console piece. Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
 the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
@@ -351,6 +351,7 @@ compiler's count.
 | 022 | ND-100 machine, third step. The old run method with six arguments (44 test calls), `StopCpu` (3), `RunTicks` (2) and the user break (1 place), in the machine's own file `ND100Machine.OldRun.cs`, built on the CPU's one-instruction call, the scheduler and the CPU's stop mode. Not carried over, because the thing does not exist here: the old debugger's break point flags, the screen refresh flag, the local keyboard poll, the wait-for-I/O resume (no ND-100 code turned it on), the stop flag of the old command console. Not proven by any test yet | 370 to 367 |
 | 023 | ND-100 machine, fourth step. The machine and media-folder description lines under this repository's attribute names; two word rules in the rule table do the same in the two tool-only machine files. The picture scale (2 by 2) moved from two lines in the constructor into the description. A program file by name is read from the machine's declared program folder (the old media service did the same look-up). | 367 to 348 |
 | 024 | ND-500 files, to compile only. The stop mode is on the CPU class here, not in the register set: 55 places in 13 files. Reads go to the CPU. The 25 writes go through one new method on the ND-500 CPU (`SetStopMode`, own file `CpuND500.StopModeOnCpu.cs`), which keeps the reason text as the old field writes did. The nested run saved and restored the stop mode as part of the registers; it now keeps it beside them. The Octobus station knows the CPU through an interface only and parks it when it is a CPU of this repository's base class. | 348 to 290 |
+| 025 | ND-500 files, to compile only. "What the CPU is blocked on" (4 places) and the count of executed instructions (1 place) are read and written on the CPU class. The fetched-instruction reference is held by the ND-500 registers class itself (own file `Registers.OldBaseMembers.cs`, as for the ND-100). Found on the way: in the old code nothing ever added to the ND-500's instruction count, so the SINTRAN time call that divides it (MON 11) always gave 0 there; written into the questions file as a finding, not changed. | 290 to 279 |
 | 018 | the cards' interrupt lines into the CPU without the old per-tick loop | `NDBusDeviceBase.cs`; new `NDBusInterruptLines.cs`, `CpuND100.InterruptLines.cs` | 474 |
 | 016 | symbol names from the symbol provider (3 log lines); the old symbol type list as its own file; two do-nothing break point checks out of the old I/O port object | `Instructions.SequencingInstructions.cs`, `Instructions.RegisterOperations.cs`, `OldFramework/CPU/IOPorts.cs`, new `OldFramework/CPU/SymbolType.cs` | 474 |
 
