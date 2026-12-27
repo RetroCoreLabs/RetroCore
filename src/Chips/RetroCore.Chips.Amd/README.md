@@ -10,6 +10,7 @@ AMD silicon used in 1980s–90s workstations.
 |---------------|---------------------------|------------------------------------------------|
 | Am7990 LANCE  | `src/Am7990Lance.cs`      | Ethernet on Sun-3 / Sun-4c / Sun-4m, DECstations, early Macs |
 | Am9513 STC    | `src/Am9513STC.cs`        | System Timing Controller — programmable counter/timer used in various early systems |
+| Am29F040B     | `src/Am29F040.cs`         | 512 KB flash memory — the EasyFlash cartridge of the C64 |
 
 The Am7990 is the boot-relevant chip for the Sun port — the `SunLance`
 wrapper in [`Chips.Sun`](https://retrocorelabs.github.io/RetroCore.Chips.Sun/) drives
