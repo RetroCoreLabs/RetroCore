@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The ND-500 assembler the Norsk Data tests write their test programs with. Copied from the
+    old repository's project Emulated.Assembler.ND500 by the move tool
+    (docs/ND-LEGACY-TO-NUGET-PORT-PLAN.md); it uses nothing but the .NET library, so unlike the
+    rest of the Norsk Data code it can be a project of its own from the start.
+  -->
+  <PropertyGroup>
+    <RootNamespace>RetroCore.CPU.ND500.Assembler</RootNamespace>
+    <Description>Assembler for the Norsk Data ND-500 instruction set, used by the ND-500 and ND bus card tests to write test programs.</Description>
+
+    <!-- A helper for tests: not published as a package. -->
+    <IsPackable>false</IsPackable>
+
+    <!-- The settings the old project compiled this code with (implicit `using` lines on,
+         nullable on), and its warnings stay warnings: the code is copied unchanged. -->
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The instruction table. The assembler reads it from beside its binary (OpcodeTable.cs),
+         as in the old project. -->
+    <None Include="instructions.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+</Project>

@@ -1461,7 +1461,7 @@ namespace RetroCore.Machines.ND100.Tests
                 Assert.That(machine.cpu.CpuRegisters.PC, Is.EqualTo(0), "PC should be set to boot address");
 
                 // HALT should be cleared (boot clears it in startup mode)
-                Assert.That(machine.cpu.CpuRegisters.stopMode & StopMode.HALT, Is.EqualTo(StopMode.NONE),
+                Assert.That(machine.cpu.StopMode & StopMode.HALT, Is.EqualTo(StopMode.NONE),
                     "HALT flag should be cleared after startup boot");
             }
             finally

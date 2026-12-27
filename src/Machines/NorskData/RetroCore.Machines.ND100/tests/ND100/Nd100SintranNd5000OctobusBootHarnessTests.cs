@@ -341,7 +341,7 @@ namespace RetroCore.Machines.ND100.Tests
                     // stopMode; the microword CpuND5000UC has no CpuRegisters - its live position is Regs.P
                     // plus the microcode Mpc. Reading _att-only printed "PC=0" on the microword round.
                     string cpuState = _att?.Cpu != null
-                        ? $"ND-500 macro PC=0x{(uint)_att.Cpu.CpuRegisters.PC:X8} stopMode={_att.Cpu.CpuRegisters.stopMode}"
+                        ? $"ND-500 macro PC=0x{(uint)_att.Cpu.CpuRegisters.PC:X8} stopMode={_att.Cpu.StopMode}"
                         : _hwAtt?.Cpu != null
                             ? $"ND-5000 microword P=0x{_hwAtt.Cpu.Regs.P:X8} mpc=0o{System.Convert.ToString(_hwAtt.Cpu.State.Mpc, 8)}"
                             : "ND-5000 (no CPU attached)";

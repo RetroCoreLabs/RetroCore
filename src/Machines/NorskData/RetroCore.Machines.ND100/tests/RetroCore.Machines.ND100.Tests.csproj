@@ -20,6 +20,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Machines.ND100.csproj" />
+    <!-- The ND-500 assembler the tests write their ND-500 test programs with. -->
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.ND500.Assembler\src\RetroCore.CPU.ND500.Assembler.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Test data the copied tests read at run time, copied beside the test binary under the
@@ -56,7 +58,6 @@
     <Compile Remove="ND100\Nd100TcpConsoleBreakTests.cs" />
     <Compile Remove="ND100\Nd110InstructionVerifyHarnessTests.cs" />
     <Compile Remove="ND100\Nd100ConsoleParityTests.cs" />
-    <Compile Remove="ND100\OctobusMachineBringupTests.cs" />
     <Compile Remove="ND110\MicrocodeGenerator\OpcodeMicrocodeGenerator.cs" />
     <Compile Remove="ND110\ND110_CompareOpcodes.cs" />
     <Compile Remove="ND110\ND110_CompareProgOpcodes.cs" />

@@ -20,6 +20,8 @@
   <ItemGroup>
     <!-- The card code is compiled by the one Norsk Data project while the move runs (plan 7.2). -->
     <ProjectReference Include="..\..\..\Machines\NorskData\RetroCore.Machines.ND100\src\RetroCore.Machines.ND100.csproj" />
+    <!-- The ND-500 assembler the tests write their ND-500 test programs with. -->
+    <ProjectReference Include="..\..\..\CPU\RetroCore.CPU.ND500.Assembler\src\RetroCore.CPU.ND500.Assembler.csproj" />
   </ItemGroup>
   <!--
     NOT IN THE BUILD YET: test files the compiler does not take as copied (list made by the
@@ -33,9 +35,6 @@
          also use the ND-500 assembler, which is copied and not fitted yet. -->
     <!-- Tests the old debugger's own address parser (old namespace Emulated.DAP), which was
          not copied: the shared debugger here has its own. -->
-    <Compile Remove="ControllerOctobus\OctobusPhase3ThreadedTests.cs" />
-    <Compile Remove="ControllerOctobus\OctobusPhase3RestartTests.cs" />
-    <Compile Remove="ControllerOctobus\OctobusPhase3ExecBringupTests.cs" />
     <Compile Remove="Dap\TestDapMemoryReference.cs" />
   </ItemGroup>
 </Project>

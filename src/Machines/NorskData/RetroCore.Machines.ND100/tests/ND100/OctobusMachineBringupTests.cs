@@ -171,7 +171,7 @@ namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
             Assert.That(_octobus.ND5000Station!.StationNumber, Is.EqualTo(EXPECTED_STATION));
 
             // ...the run thread is parked on the microcode IDLE state (WAIT)...
-            Assert.That((_att.Cpu.CpuRegisters.stopMode & RetroCore.CPU.Base.StopMode.WAIT), Is.Not.EqualTo(RetroCore.CPU.Base.StopMode.NONE),
+            Assert.That((_att.Cpu.StopMode & RetroCore.CPU.Base.StopMode.WAIT), Is.Not.EqualTo(RetroCore.CPU.Base.StopMode.NONE),
                 "ND-5000 CPU starts parked on WAIT (IDLE) until a kick/3START");
 
             // ...and the shared 5MPM backing store is present and owned by the card.
