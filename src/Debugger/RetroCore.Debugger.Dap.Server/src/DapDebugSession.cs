@@ -1598,6 +1598,31 @@ namespace RetroCore.Debugger.Dap.Server
                 });
             }
 
+            // A machine with views of its own (the ND-100's interrupt levels, terminals, HDLC
+            // lines) hands them in here; they follow the views every machine has.
+            if (_machine is IMachineDebugViews machineViews)
+            {
+                List<MachineDebugView> own = new List<MachineDebugView>();
+                machineViews.AddDebugViews(own);
+                for (int i = 0; i < own.Count; i++)
+                {
+                    MachineDebugView view = own[i];
+                    // A number below the machine range would be answered as one of the debugger's
+                    // own views, so such a view is left out and named in the log.
+                    if (view.VariablesReference < MachineDebugViewReferences.Base)
+                    {
+                        RetroCore.Common.Logger.Log($"[DAP] machine view '{view.Name}' uses reference {view.VariablesReference}, below {MachineDebugViewReferences.Base}: left out", RetroCore.Common.Logger.LogLevel.Error);
+                        continue;
+                    }
+                    scopes.Add(new Protocol.Types.Scope
+                    {
+                        Name = view.Name,
+                        VariablesReference = view.VariablesReference,
+                        Expensive = view.Expensive,
+                    });
+                }
+            }
+
             resp.Success = true;
             resp.Body = new Protocol.Responses.ScopesResponseBody { Scopes = scopes };
         }
@@ -1625,6 +1650,28 @@ namespace RetroCore.Debugger.Dap.Server
                 else if (reference == VariablesRefMemorySpaces)
                 {
                     EmitMemorySpaceVariables(vars, _machine);
+                }
+                else if (reference >= MachineDebugViewReferences.Base)
+                {
+                    // The machine's own views and the lines below them.
+                    if (_machine is IMachineDebugViews machineViews)
+                    {
+                        List<MachineDebugVariable> own = new List<MachineDebugVariable>();
+                        if (machineViews.TryGetDebugVariables(reference, own))
+                        {
+                            for (int i = 0; i < own.Count; i++)
+                            {
+                                MachineDebugVariable v = own[i];
+                                vars.Add(new Protocol.Types.Variable
+                                {
+                                    Name = v.Name,
+                                    Value = v.Value,
+                                    Type = v.Type,
+                                    VariablesReference = v.VariablesReference,
+                                });
+                            }
+                        }
+                    }
                 }
                 else if (reference >= VariablesRefSpaceDevicesBase)
                 {
