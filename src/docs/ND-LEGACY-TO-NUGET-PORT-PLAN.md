@@ -1,9 +1,9 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 46 copied files hand-edited); two test projects run: 741 passed / 2 failed / 10 skipped, and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 12 copied test files of these two projects are not in the build yet
+STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 47 copied files hand-edited); two test projects run: 745 passed / 0 failed / 10 skipped, and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** the other ND-100 boot tests that run only on request and need a disk image are run and compared (section 7.12). The test files still out of the build (section 7.12). The two red tests wait for the ND-5000 microcode file (step 5a). Fetch from GitHub again before the next change to a shared file.
+**Next:** ND-100 part: the two test files that wait for the start-up script runner (step 6a, second half). Then the ND-500 tests and the microcode CPU tests (later work by the order of the job), and the rest of step 5a (the ND-500 microcode and swapper files into the media repository). Fetch from GitHub again before the next change to a shared file.
 its own small machine (the card itself compiles now, untested; 24 errors left in the stand-alone test machine of the card, question 35), then the rest of the ND-500 files to compile only (24 errors, all in the stand-alone ND-500 machine class and its shell). Then the first test project. Edits 020 to 045 are in;
 the ND-100 machine's change of CPU type and memory size waits for question 29. Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
 the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
@@ -391,6 +391,7 @@ compiler's count.
 | 065 | `Buses/RetroCore.Buses.NDBus/tests/ControllerOctobus/OctobusMailboxO1Tests.cs` (decision 21) | Two tests make their ND-500 CPU's small local bus with the bus builder, as the machine does; one line sets the stop state with the CPU's `SetStopMode`. |
 | 066 | new test file `Machines/NorskData/RetroCore.Machines.ND100/tests/Rebuilt/ND100MachineLateCardTests.cs` | Four tests: a card plugged in after the machine was made gets its clock and its interrupt lines; plugging one in gives the other cards no second clock. Three were red before edit 067. |
 | 067 | `Machines/NorskData/RetroCore.Machines.ND100/src/ND100Machine.cs` (`RefreshDeviceCache`) and own file `ND100Machine.Scheduling.cs` | FAULT of the rebuilt timing, found by the first boot test: the cards' scheduler clocks and interrupt line connections were given out once, in the constructor, so the floppy, terminals and disks a set-up adds stood still and the TPE floppy never booted. Every card added later now gets both. |
+| 068 | `Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100ConsoleParityTests.cs` | Decision 26: the test looked into the old machine's own text screen. It listens on the machine's console port and checks the same two things there: A and the Norwegian letter for `[` are shown, the parity byte never is. 2 of 2 pass. |
 | 018 | the cards' interrupt lines into the CPU without the old per-tick loop | `NDBusDeviceBase.cs`; new `NDBusInterruptLines.cs`, `CpuND100.InterruptLines.cs` | 474 |
 | 016 | symbol names from the symbol provider (3 log lines); the old symbol type list as its own file; two do-nothing break point checks out of the old I/O port object | `Instructions.SequencingInstructions.cs`, `Instructions.RegisterOperations.cs`, `OldFramework/CPU/IOPorts.cs`, new `OldFramework/CPU/SymbolType.cs` | 474 |
 
@@ -602,25 +603,24 @@ Order: 1, 2, 3, 4. Each shared addition gets tests in the shared package and is 
 
 | Test project | Here: passed / failed / skipped | Old |
 |---|---|---|
-| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 90 compile) | **741 / 2 / 10 (753)**, 35 of them new tests for rebuilt parts | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
+| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 91 compile) | **745 / 0 / 10 (755)**, 35 of them new tests for rebuilt parts | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
 | Second: `Buses/RetroCore.Buses.NDBus/tests/RetroCore.Buses.NDBus.Tests.csproj` (old card test project; 64 files, 63 compile) | **682 / 0 / 4 (686)**, 2 of them new tests | 703 / 0 / 4 (707) |
 
-**The 2 red tests** (also in `src/BUGS.md`): `OctobusMicrocodeMachineBringupTests.MsgStart_LoadsContext_AndRunsAMacroProgram_OnTheMicrowordCpu` and `.Resiwr_Copy_RunsOnTheMicrowordCpu_ThroughTheMachineSharedMpm`. Both stop on a missing file: the ND-5000 microcode image `MC/MICRO-5800-B30.DATA` beside the test binary. That file comes from the media repository (step 5a, decision 22); it is not in the media repository yet (looked 2026-12-27).
+**Red tests in a normal run: none.** The two tests that were red for the missing ND-5000 microcode image pass since the tests take that image, and the TPE test floppy, from the test data folder (decision 28).
 
-**Boot tests.** Boot tests that run only on request, run here by name on 2026-12-27: the ND-110 instruction check harness (boots the TPE test floppy, runs the INSTRUCTION program as ND-110CX and ND-120CX) 3 passed of 3; SINTRAN III booted from the BIGDISK0-L disk image as ND-100CX, ND-110CX and ND-120CX (`Nd110CxSintranBootHarnessTests`, from a scratch copy of the image; the copy was byte for byte the same afterwards) 3 passed of 3; the paging and memory diagnostic harness 8 passed of 8 (paging control registers, physical address generation, memory parity test, each on both CPU types where it has two). `HdlcTpeBootHarnessTests.HdlcMegalink_RunDma_MaintenanceLoop_NoErrors` is RED: it looks for the floppy image `Nd-210523I01-XX-01D.img` beside the test binary only, and that image comes from the media repository (decision 22, step 5a). Measured with the image put beside the test binary for one run and taken away again: it passes (1 of 1, 10 minutes), so the HDLC card's maintenance loop works on the moved machine and the red is the missing file only. The old repository, same tests in one run: 12 passed, 1 skipped (instruction check 3, paging and memory 8, HDLC 1; the SINTRAN floppy test skipped there too). SINTRAN with XMSG on the Ethernet II card (`Nd100SintranEthernetIIBootHarnessTests`), run by name from the image copy: `Boot_Login_StartXmsg_MustNotHalt` and `Boot_Login_BatchBatch_StartXmsg_MustNotHalt` pass; `Boot_Login_ModeTcpBoot_MustNotHalt` fails with SINTRAN's own answer `NO SUCH FILE NAME` to `mode tcp-boot:mode` - and the old repository, run with the same image copy, fails this test with the same answer, so it is the disk image that lacks the command file, not a fault of the move. `Nd100SintranFloppyBootHarnessTests` skips itself: its floppy image is not found.
+**Boot tests that run only on request**, all run here by name on 2026-12-27, the same sets run in the old repository the same day. The same here and there: the ND-110 instruction check from the TPE floppy as ND-110CX and ND-120CX, 3 of 3; paging and memory diagnostics, 8 of 8; the HDLC card's maintenance loop, 1 of 1; three more that boot the floppy to its prompt and list its programs. SINTRAN III from the BIGDISK0-L disk image as ND-100CX, ND-110CX and ND-120CX, 3 of 3 here (run from a scratch copy; not run in the old repository). SINTRAN with XMSG on the Ethernet II card: 2 pass; `Boot_Login_ModeTcpBoot_MustNotHalt` fails here and in the old repository with SINTRAN's answer `NO SUCH FILE NAME` - the command file is not on the disk image. **Seven fail here and fail the same way in the old repository** (in `src/BUGS.md`): `OctobusTpeBootHarnessTests`: `Diagnose_ListHardwareConfig_HowStationNumberIsRead`, `Diagnose_OctobusTest4_CaptureDeviceTrace`, `OctobusAllTests_NoErrors_Station10AnswersEveryProtocol`, `OctobusTest4_CheckConfiguration_Station10_GetsAnswer` (the floppy's `OCTOBUS` program does not load within 30 seconds); `EthernetIITpeBootHarnessTests`: `Diagnose_Test6_CaptureRealCommandSequence`, `RunAllTests_WithTrace` (the floppy's `PIOC-ETHER` program does not load within 30 seconds); `SyncModemTpeBootHarnessTests.SyncModem_MaintenanceMode_AllFourTestsPass` (the floppy's program reports an unexpected internal interrupt at IDENT PL12 and `wrong ident code`). The SINTRAN floppy boot test skips itself here and there: its floppy image is not found.
 
-**The 12 files not in the build, by what they miss** (the compiler's messages, read 2026-12-27):
+**The 11 files not in the build, by what they miss** (the compiler's messages, read 2026-12-27):
 
 | File | Misses | Way forward |
 |---|---|---|
 | `ND100/ND100_DeviceManagerTests.cs` (7 places) | seven tests of the old debugger's start-up script handling (`CommandParser`, `Menu`, `machine.Directories`). The card-name list rule of decision 24 is in the rule table | the seven tests wait for the start-up script runner here (step 6a, second half) |
 | `ND100/Nd100SintranNd500BootHarnessTests.cs` (46), `ND100/Nd100SintranNd5000OctobusBootHarnessTests.cs` (13) | write-watch members and an instance number on the old RAM class; the old plain memory class; stop state, instruction count, last fault address as members of the register set; CPU trace file range and trace header; `cpu.SystemBus` | these are ND-500 boot harnesses (SINTRAN with the ND-500 monitor): with the ND-500 work, later. Then: read each against this repository's bus (it has a memory write watch of its own) and plan 7.7 |
 | `ND100/Nd100TcpConsoleBreakTests.cs` (4) | the old debugger's command shell and its console break session | with the device manager file |
-| `ND100/Nd100ConsoleParityTests.cs` | old terminal screen members, the console window call | question 33 (decision 24) |
-| `ND110/MicrocodeGenerator/OpcodeMicrocodeGenerator.cs`, `ND110/ND110_CompareOpcodes.cs`, `ND110/ND110_CompareProgOpcodes.cs`, `ND110/ND110_FloatingPoint32.cs`, `ND110/ND110_GroupVectorTests.cs` | the old ND-110 test helper and its client for the remote ND-110 check (old folder `Emulated.Debugger`, not copied) | question 8 |
+| `ND110/MicrocodeGenerator/OpcodeMicrocodeGenerator.cs`, `ND110/ND110_CompareOpcodes.cs`, `ND110/ND110_CompareProgOpcodes.cs`, `ND110/ND110_FloatingPoint32.cs`, `ND110/ND110_GroupVectorTests.cs` | the old ND-110 test helper and its client for the remote ND-110 check (old folder `Emulated.Debugger`, not copied) | stays out (decision 25); named in `src/BUGS.md` |
 | `ND100/Nd100FlomonAutostartTests.cs` | the ND file system package of RetroIO | stays out (decision 24); named in `src/BUGS.md` |
 | `Telnet/TelnetPerformanceTests.cs` | the measuring package BenchmarkDotNet | stays out (decision 22); named in `src/BUGS.md` |
-| second project: `Dap/TestDapMemoryReference.cs` | tests the old debugger's own address parser, which was not copied | question 41 |
+| second project: `Dap/TestDapMemoryReference.cs` | tests the old debugger's own address parser, which was not copied | stays out (decision 27): its checks are in the shared debugger's test project; named in `src/BUGS.md` |
 
 ### 7.7 The joins of the ND-100 CPU class, member by member (read 2026-12-27, nothing edited)
 
@@ -888,6 +888,21 @@ before the rest, if they build without the 27 files that do. Not tried.
     test file waits for the answer about the operator console (question 33).
 
 ---
+25. **The remote ND-110 check stays out** (question 8, Ronny 2026-12-27): its five test files
+    stay copied and out of the build, named in `src/BUGS.md`. The ND-110 is checked by the
+    instruction program on the TPE floppy.
+26. **The operator console sends letters as UTF-8, as built** (question 33): the machine takes
+    off the parity bit and turns the national codes into letters before the console port. The
+    console parity test file is in the build (hand edit 068).
+27. **The shared debugger's way of reading a typed address stays** (question 41): a number
+    without `0x` is decimal, space names are taken as written. The old checks that agree are in
+    the shared debugger's test project (`Debugger/RetroCore.Debugger.Dap.Server/tests/Handlers/MemoryReferenceTextTests.cs`,
+    21 tests); the old test file stays out of the build and is named in `src/BUGS.md`.
+28. **Media files first**: the ND-5000 microcode image and the TPE test floppy are in the media
+    repository (`NorskData/test-data/nd5000-microcode`, `NorskData/software/nd-test-floppies`,
+    two lines in its `install-map.json`); the tests take them from the test data folder
+    (`TestData/Nd5000Microcode`, `TestData/NdFloppies`) through the shared test data helper,
+    by four rules in the move tool.
 
 ## 10. Not known yet
 

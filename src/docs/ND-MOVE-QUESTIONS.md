@@ -38,17 +38,18 @@ Old numbers measured 2026-12-27, Debug build, .NET 10, in the old repository.
 
 | Test set | Old: passed / failed / skipped (total) | Here |
 |---|---|---|
-| Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **682 / 0 / 4 (686)**, 2 of them new tests. 63 of the 64 files compile; the one left tests the old debugger's address reader (question 41) |
-| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **741 / 2 / 10 (753)**, 35 of them new tests for rebuilt parts. 90 of the 101 files compile. The 2 red tests miss the ND-5000 microcode file (section 2) |
+| Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **682 / 0 / 4 (686)**, 2 of them new tests. 63 of the 64 files compile; the one left tested the old debugger's address reader, and its checks are now in the shared debugger's test project (21 tests there, all pass) |
+| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **745 / 0 / 10 (755) - nothing red**, 35 of them new tests for rebuilt parts. 91 of the 101 files compile |
 | Card tests (old: `Emulated.Tests/NDBusDevices`) | 197 / 0 / 0 (197) | **197 / 0 / 0 - the same** (after hand edit 052; 194 / 3 before it) |
 | Ethernet card ROM test (old: `Emulated.Tests/Ethernet`) | 42 / 0 / 0 (42) for the whole old folder; the one Norsk Data file of it, `LancePROMInitTests.cs`, alone: 4 / 0 / 0 | **4 / 0 / 0 - the same** |
 | Telnet line tests (old: `Emulated.Tests/Telnet`) | without the speed measuring file: 29 / 0 / 0 | **29 / 0 / 0 - the same.** The speed measuring file is not in the build (it needs a package that is not here, question 38) |
-| ND-110 instruction check against a second program (old: `Emulated.Tests/ND110`) | NOT MEASURED - see question 8 | 8 / 0 from the one file that compiles; 5 files not in the build (question 8) |
+| ND-110 instruction check against a second program (old: `Emulated.Tests/ND110`) | not measured: it needs that second program running | 8 / 0 from the one file that compiles; 5 files stay out of the build (Ronny, 2026-12-27) |
 | Boot tests that run only on request: the TPE test floppy with the INSTRUCTION program as ND-110CX and ND-120CX (`Nd110InstructionVerifyHarnessTests`) | 3 / 0 | **3 / 0 - the moved ND-100 boots the floppy and passes the instruction check on both CPU types** |
 | Boot tests that run only on request: SINTRAN III from the BIGDISK0-L disk image as ND-100CX, ND-110CX and ND-120CX (`Nd110CxSintranBootHarnessTests`) | not run in the old repository tonight | **3 / 0 - SINTRAN III boots on the moved ND-100 on all three CPU types** (run from a scratch copy of the image; `D:\BIGDISK0-L.IMG` was not touched) |
 | Boot tests that run only on request: paging and memory diagnostics from the TPE floppy (`Nd100PagingTpeBootHarnessTests`) | 8 / 0 | **8 / 0 - the same** |
-| Boot test that runs only on request: the HDLC card's maintenance loop from the TPE floppy (`HdlcTpeBootHarnessTests`) | 1 / 0 | red as it stands (floppy image not beside the tests, section 2); **1 / 0 when the image is put there for the run** |
+| Boot test that runs only on request: the HDLC card's maintenance loop from the TPE floppy (`HdlcTpeBootHarnessTests`) | 1 / 0 | **1 / 0 - the same** |
 | Boot tests that run only on request: SINTRAN III with XMSG on the Ethernet II card, three tests of `Nd100SintranEthernetIIBootHarnessTests` | `Boot_Login_ModeTcpBoot_MustNotHalt` fails the same way in the old repository with the same image (the other two not run there tonight) | 2 passed; `Boot_Login_ModeTcpBoot_MustNotHalt` fails: SINTRAN answers `NO SUCH FILE NAME` to `mode tcp-boot:mode` - the command file is not on `D:\BIGDISK0-L.IMG` as it is today. **The same as the old repository** |
+| Boot tests that run only on request: the Octobus, Ethernet II and sync modem test programs from the TPE floppy (`OctobusTpeBootHarnessTests`, `EthernetIITpeBootHarnessTests`, `SyncModemTpeBootHarnessTests`; 10 tests) | 3 passed, 7 failed | **3 passed, 7 failed - the same seven, with the same messages** (section 2) |
 | ND-500 instruction tests (old: `Emulated.Tests.ND500`) | 2 576 / 0 / 16 (2 592) | later (not tonight's job) |
 | ND-500 microcode CPU tests | 457 / 5 / 0 (462) - five tests fail in the old repository too | later |
 | ND-5000 microcode CPU tests | 2 210 / 1 / 4 (2 215) - one test fails in the old repository too | later |
@@ -79,24 +80,29 @@ reasoning, not a test run.
 
 ## 2. What is red, and why
 
-The Norsk Data package compiles: 0 errors. Both test projects were run whole on 2026-12-27 and every result line read.
+The Norsk Data package compiles: 0 errors. **A normal run of both test projects is green** (run whole on 2026-12-27, every result line read).
 
-- **Two tests in `OctobusMicrocodeMachineBringupTests`** (`MsgStart_LoadsContext_AndRunsAMacroProgram_OnTheMicrowordCpu`, `Resiwr_Copy_RunsOnTheMicrowordCpu_ThroughTheMachineSharedMpm`): both stop on a missing file, the ND-5000 microcode image, which the old project copied beside its tests. By decision 22 it comes from the media repository; it is not there yet (looked in `E:\Dev\RCL\retrocore-media` on 2026-12-27). Plan step 5a.
-- **`HdlcTpeBootHarnessTests.HdlcMegalink_RunDma_MaintenanceLoop_NoErrors`** (runs only on request): looks for the TPE floppy image beside the test binary only. Same source, same step.
-- **12 of the first project's 101 copied test files and 1 of the card project's 64 are not in the build.** Each is named in its project file and in `src/BUGS.md`; what each misses is in plan 7.12. Five wait for question 8, one for question 33, one for question 41, two are out by decision, two are ND-500 boot harnesses (later work), two test the old debugger's start-up script handling (plan step 6a).
+Red only among the tests that run on request, and **red the same way in the old repository** (run there the same day). So these are not faults of the move; their cause is not found. All eight are named in `src/BUGS.md`:
 
-Found and fixed at the cause this round:
+- **Octobus test program from the TPE floppy, 4 tests** and **Ethernet II test program, 2 tests**: the program on the floppy does not load within 30 seconds.
+- **Sync modem test program, 1 test**: the floppy's program reports an unexpected internal interrupt at the instruction that asks which card interrupts on level 12, then `wrong ident code`.
+- **SINTRAN with a TCP/IP start file, 1 test**: SINTRAN answers `NO SUCH FILE NAME` - the command file `TCP-BOOT:MODE` is not on `D:\BIGDISK0-L.IMG` as it is today.
+
+**Not in the build:** 11 of the first project's 101 copied test files and 1 of the card project's 64. Each is named in its project file and in `src/BUGS.md`; what each misses is in plan 7.12. Eight are out by Ronny's decisions (the five of the remote ND-110 check, the autostart file, the Telnet speed file, the old address reader's file), two are ND-500 boot harnesses (later work), two wait for the start-up script runner (plan step 6a).
+
+Found and fixed at the cause on the way:
 
 - **A card plugged in after the machine was made got no time and no interrupt line** (the floppy, terminals and disks of every set-up). A fault of the rebuilt timing, found by the first boot test: the TPE floppy never reached its prompt. Hand edits 066 and 067, four new tests.
 - **The shared bus said "Unmapped" for every address in fast RAM or ROM** when asked what is there, and the builder had no way to give RAM the machine's memory type. Fixed in the shared bus package with four new tests (hand edit 064).
-- Earlier: three Ethernet card tests failed because the card's own 68000 ran about ten times slower than in the old code (hand edit 052; question 37).
+- Three Ethernet card tests failed because the card's own 68000 ran about ten times slower than in the old code (hand edit 052; question 37).
+
+Media: the ND-5000 microcode image and the TPE test floppy are in `E:\Dev\RCL\retrocore-media` (local commit there, not pushed) and on this PC in `E:\Dev\RCL\RetroCore-TestData\Nd5000Microcode` and `E:\Dev\RCL\RetroCore-TestData\NdFloppies`, copied there by hand: the installer was not run, because a trial run showed it would also copy 35 other files that are not yet on this PC.
 
 ## 3. What was not started
 
-- The SINTRAN boot tests with XMSG, COSMOS and TCP/IP on the Ethernet II card: three were run (table above); the others (two machines linked, a live network, a hub program) need things outside the test. The SINTRAN floppy boot test skips itself: its floppy image is not found.
 - The seven start-up script tests of the device manager file and the console break tests: they need this repository's start-up script runner (plan step 6a, second half).
 - ND-500 instruction tests, the two ND-500 boot harness files, the microcode CPU tests (later work by the order of the job).
-- Putting the microcode files and the TPE floppy image into the media repository (plan step 5a).
+- The ND-500 microcode and swapper files into the media repository (rest of plan step 5a).
 - Steps 5 to 8 of the plan.
 
 ---
@@ -188,6 +194,8 @@ this repository's document check refuses.
 2. Leave the documents in the old repository for good.
 
 ### Question 8 - the ND-110 instruction check cannot run unattended
+
+**ANSWERED 2026-12-27: the five files stay out of the build.** Plan section 9, decision 25.
 
 The old test set `Emulated.Tests/ND110` compares the emulator with a second program, the "ND110
 remote debugger", over a connection. With that program not running, the test run sat idle (5
@@ -774,6 +782,8 @@ listing reads as before. The debugger of this repository does not see these name
 
 ### Question 33 - what the ND-100's operator console sends to the host (built; yes or no wanted)
 
+**ANSWERED 2026-12-27: keep it as built (letters as UTF-8).** Plan section 9, decision 26.
+
 **What it is about.** In the old program the machine owned a text screen of its own and wrote
 the operator console's characters onto it. Before a character reached that screen the machine
 took off the parity bit and changed the seven-bit national positions into the real letter
@@ -934,6 +944,8 @@ Found by putting each file into the build and reading the compiler's messages (2
 2. Bring the old terminal window members back on the machine for this test. Cost: old window code in the new machine, against decision 12.
 
 ### Question 41 - how the debugger reads an address a client types, where the old ND debugger and the shared debugger differ
+
+**ANSWERED 2026-12-27: choice 1, the shared debugger stays as it is.** Plan section 9, decision 27. Done.
 
 **What it is about.** A debugger client names a memory address as text: an optional space name, the number, an optional `@` and a program level, for example `phys:0x40` or `dspace:0xBA60@3`. The old repository had its own reader for this text with a test file of 23 checks; that reader was not copied, because the shared debugger here has its own. The shared debugger's reader has no tests of its own, and the three readers do not agree. Read in the code on 2026-12-27:
 
