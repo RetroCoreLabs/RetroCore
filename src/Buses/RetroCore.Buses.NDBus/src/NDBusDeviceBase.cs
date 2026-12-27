@@ -195,7 +195,23 @@ namespace RetroCore.Buses.NDBus
         /// <summary>
         /// Bitmask of current interrupts from this device. Level 10-13 is valid bits
         /// </summary>
-        public ushort InterruptBits { get; set; }
+        public ushort InterruptBits
+        {
+            get => _interruptBits;
+            set
+            {
+                if (_interruptBits == value) return;
+                _interruptBits = value;
+                InterruptBitsChanged?.Invoke(this);
+            }
+        }
+        private ushort _interruptBits;
+
+        /// <summary>
+        /// Raised when <see cref="InterruptBits"/> changes. The ND bus's interrupt lines
+        /// (<see cref="NDBusInterruptLines"/>) listen to it; a card that is on no bus has no listener.
+        /// </summary>
+        public event NDBusInterruptBitsChanged? InterruptBitsChanged;
 
         #region IChip Implementation
 

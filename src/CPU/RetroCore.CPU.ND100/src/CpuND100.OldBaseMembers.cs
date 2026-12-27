@@ -89,6 +89,9 @@ namespace RetroCore.CPU.ND100
         {
             if (CheckBreakpointAndHaltIfHit()) return 0;
 
+            // The ND bus's interrupt lines, as the cards left them after the last instruction.
+            TakeExternalInterruptLines();
+
             long before = TotalCycles;
             bool instructionState = (regs.runState != Registers.STATE.OPCOM) && (regs.runState != Registers.STATE.STOP);
             ExecuteOneClockCycleImpl(false);
