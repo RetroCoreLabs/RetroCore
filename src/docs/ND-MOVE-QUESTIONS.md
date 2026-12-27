@@ -58,7 +58,7 @@ The six tests that fail in the old repository, by name:
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 254 errors** (643 at first; 581 after the two name rules; 254 after twenty-seven hand edits). Of the 254, 44 are in ND-500 files, which are fitted to compile only, not to their tests; 86 are in the Ethernet II card and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
+- **The copied Norsk Data package does not compile: 248 errors** (643 at first; 581 after the two name rules; 248 after twenty-eight hand edits). Of the 248, 38 are in ND-500 files, which are fitted to compile only, not to their tests; 86 are in the Ethernet II card and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
@@ -640,3 +640,35 @@ class. The ND-500 instruction loop is now fitted (hand edit 027) and still does 
 executed instructions, so the call still returns 0 here: nothing is changed on the way. Making
 it count is one line (the loop would report an executed instruction instead of a clock cycle);
 it then gives a rising time, which is what the code was written to do. That is Ronny's to say.
+
+### Question 31 - the ND-500 trace lines (built; yes or no wanted)
+
+**What it is about.** The old ND-500 CPU wrote its own trace: for every instruction one line
+with address, bytes, instruction and the registers I1 to I4, flags, B, L and R, further lines
+for the rest of a long instruction's bytes, and a line with the registers the instruction
+changed. It wrote these to the log itself and put a shortened text into the old trace ring
+(the list of the last instructions that the debugger shows). In this repository a CPU hands
+out a "tracer" object; the base class calls it before and after each instruction and stores
+the one text it writes in the log, the trace file and the ring. The standard tracer here
+writes one line with the registers a CPU has marked for tracing; the ND CPUs mark none.
+
+**Where.** `src/CPU/RetroCore.CPU.ND500/src/CpuND500.Trace.cs` (the old code, kept) and
+`src/CPU/RetroCore.CPU.ND500/src/CpuND500.Tracer.cs` (new, 60 lines).
+
+**What Claude built (hand edit 028).** A tracer for the ND-500 that calls the old trace code,
+so the lines look as before. Two things differ from the old repository:
+
+- the text in the ring and the trace file now also holds the lines with the further
+  instruction bytes (before: log only);
+- a trace is made only when a tracer is attached and switched on (the debugger does that).
+  Before, switching the log to the instruction level was enough. The ND-100 is the same since
+  hand edit 009.
+
+**Choices.**
+
+1. **Keep it as built (Claude's recommendation).** The ND-500 trace reads as people and
+   scripts know it.
+2. **Use the standard tracer.** The ND-500 registers get marked for tracing and the old trace
+   code (about 250 lines in `CpuND500.Trace.cs`) goes out. One line per instruction, same look
+   as every other CPU here, no "what changed" line. Claude does not take those lines out
+   without Ronny saying so.
