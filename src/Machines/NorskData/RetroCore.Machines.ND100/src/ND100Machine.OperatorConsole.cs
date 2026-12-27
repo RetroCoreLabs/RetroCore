@@ -14,7 +14,7 @@ namespace RetroCore.Machines.ND100
     // machine hands out a port and the host attaches a screen or a line to it. The two methods
     // at the end carry the names of the old machine base class, which wrote to a screen of its
     // own; the machine's code calls them as before (2 and 1 places).
-    public partial class ND100Machine : IConsoleHost
+    public partial class ND100Machine : IConsoleHost, INdOperatorKeyboard
     {
         private Nd100OperatorConsole? _operatorConsole;
         private IMachineConsole[]? _consolePorts;

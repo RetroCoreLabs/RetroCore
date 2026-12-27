@@ -31,31 +31,55 @@ namespace RetroCore.Machines.ND500
         ScreenHeight = 480)]
     [MediaDirectory(MachineMediaType.Programs, "Programs", "Program files (.dom, .seg, .bin)")]
     [MediaDirectory(MachineMediaType.SaveStates, "SaveStates", "Save state files")]
-    public class ND500Machine : MachineWithConfig
+    public partial class ND500Machine : MachineBase
     {
         CpuND500 cpu500;
         InterruptInfo ii = new InterruptInfo();
-        MachineMemory mem;
+        // (old: MachineMemory mem - the old plain memory class. The 16 MB of RAM is on the
+        // machine's bus now, made in BuildBus below.)
         bool _domLoaded = false;
 
 #if SINTRAN_EMULATION
         BlockingConsoleIO? _sintranConsole;
 #endif
 
-        public ND500Machine(MachineEnvironment env, string configID = "", TerminalType termType = TerminalType.TDV2200)
-            : base(env, configID, termType)
+        // The machine base class of this repository is given the finished bus and CPU, so both are
+        // made before its constructor runs: this constructor hands on the bus, the next one the
+        // CPU, and the third is the old constructor's body. (The old constructor also took a
+        // terminal type, TDV 2200 unless told otherwise, for the screen the old base class owned.
+        // The machine has no screen of its own here: the host puts one on the console port.)
+        public ND500Machine(MachineEnvironment env, string configID = "")
+            : this(env, BuildBus())
+        {
+        }
+
+        private static RetroCore.SystemBus.SystemBus BuildBus()
         {
             // Create memory system (16MB RAM - ND-500 typical configuration)
             // 16MB = 0x1000000 bytes = 8192 pages of 2KB each
-            mem = new GenericMachineMemory(0x1000000);
+            // (old: mem = new GenericMachineMemory(0x1000000), one RAM of that size, and)
 
             // Create SystemBus adapter
-            systemBus = new SystemBusAdapter(mem);
+            // (around it. The bus builder makes the same here: one bus with 16 MB of RAM on it.)
+            return new RetroCore.SystemBus.MachineBuilder().Memory().Ram(0, 0x1000000 - 1, "RAM").Build();
+        }
 
+        private ND500Machine(MachineEnvironment env, RetroCore.SystemBus.SystemBus bus)
             // Initialize CPU with system bus (pass null for regs, CPU creates its own)
-            cpu500 = new CpuND500(null, systemBus);
-            base.cpu = cpu500;
-            cpu500.OnClockOut += Cpu_OnClockOut;
+            : this(env, bus, new CpuND500(null, bus))
+        {
+        }
+
+        private ND500Machine(MachineEnvironment env, RetroCore.SystemBus.SystemBus bus, CpuND500 ndCpu)
+            : base(bus, ndCpu)
+        {
+            Environment = env;
+            cpu500 = ndCpu;
+
+            // (old: cpu500.OnClockOut += Cpu_OnClockOut - the CPU raised an event after every
+            // clock cycle and the machine clocked its lines from it. The device scheduler does
+            // that here.)
+            RegisterScheduledDevices();
 
             // Set CPU clock speed to actual ND-500 frequency (40MHz)
             // This enables CpuBase throttling for accurate timing and debugger compatibility
@@ -65,14 +89,17 @@ namespace RetroCore.Machines.ND500
             // Set cycles per frame for terminal-based machine
             // Without this, EmulationService calculates ClockSpeed/50 = 800,000 cycles
             // which holds the lock too long for debugger operations
-            cycles_pr_frame = 10000;
+            // (old: cycles_pr_frame = 10000 - a field of the old base class for the host's batch
+            // size. This repository's machine base has none: the host sizes its own batches.)
 
             // Start in HALT state until a DOM file is loaded
             cpu500.SetStopMode(cpu500.StopMode | StopMode.HALT);
 
 #if SINTRAN_EMULATION
             // Enable I/O wait signal for efficient blocking I/O
-            EnableIOWaitSignal();
+            // (old: EnableIOWaitSignal() - a signal of the old base class that the old host
+            // programs slept on between two Run calls. Nothing in this repository waits on it:
+            // the host calls Run once per picture, after it has delivered the typed keys.)
 
             // Set up SINTRAN console I/O with blocking support
             _sintranConsole = new BlockingConsoleIO();
@@ -96,7 +123,8 @@ namespace RetroCore.Machines.ND500
 #endif
 
             // Initialize UI parameters
-            base.WindowTitle = "ND-500";
+            // (old: base.WindowTitle = "ND-500". This repository's machine base has no such field;
+            // the host takes the title from the [Machine] attribute above.)
 
             Logger.Log("[ND500] Machine initialized (halted - load DOM file to start)", Logger.LogLevel.Machine);
 
@@ -125,6 +153,10 @@ namespace RetroCore.Machines.ND500
             // Clear HALT state to allow execution
             cpu500.SetStopMode(cpu500.StopMode & ~StopMode.HALT);
 
+            // A run that met the halted CPU marked the machine halted, and the host does not run
+            // a halted machine again. A program is loaded now, so the machine may run.
+            if (RunState == MachineRunState.Halted) EnterStopped();
+
             AddTerminalText($"DOM loaded. Starting execution at PC=0x{cpu500.CpuRegisters.PC:X8}\r\n\r\n");
 
             Logger.Log($"[ND500] DOM file loaded: {domFilePath}, starting at PC=0x{cpu500.CpuRegisters.PC:X8}", Logger.LogLevel.Machine);
@@ -141,17 +173,17 @@ namespace RetroCore.Machines.ND500
 
         #region CPU Clock and I/O
 
-        private void Cpu_OnClockOut(bool state)
-        {
-            ClockIO();
-        }
+        // (old: Cpu_OnClockOut(bool state), the handler of the CPU's per-cycle event, called
+        // ClockIO. The device scheduler calls ClockIO here, once per CPU step as before; see
+        // RegisterScheduledDevices.)
 
         private void ClockIO()
         {
             ii.Clear();
 
             // Clock all devices/memory
-            mem.Clock(ii);
+            // (old: mem.Clock(ii). The old plain memory class had an empty Clock: its own
+            // comment said to add calls there if I/O devices were put on the memory map.)
 
             // Clock ConnectionManager for TCP server polling, exactly as ND100Machine does.
             // Without this the generic "tcp start <port>" / "device add ... --port=" commands bind
@@ -271,7 +303,9 @@ namespace RetroCore.Machines.ND500
         public override void Reset()
         {
             cpu?.Reset();
-            mem?.Reset();
+            // (old: mem?.Reset(), which reset the one RAM. The RAM is on the bus here; a RAM's
+            // reset keeps its content, in the old code and in this repository.)
+            Bus.Reset();
 
             // If no DOM loaded, stay halted
             if (!_domLoaded)
@@ -289,19 +323,19 @@ namespace RetroCore.Machines.ND500
         /// Check if SINTRAN emulation has pending I/O waiting to complete.
         /// Used by MachineBase.Run() to handle I/O wait states generically.
         /// </summary>
-        public override bool HasPendingIO => cpu500?.SintranEmulation?.HasPendingIO ?? false;
+        public bool HasPendingIO => cpu500?.SintranEmulation?.HasPendingIO ?? false;
 
         /// <summary>
         /// Check if the pending SINTRAN I/O operation is ready to resume.
         /// Called by MachineBase.Run() when WAIT flag is set and HasPendingIO is true.
         /// </summary>
-        public override bool IsIOReady() => cpu500?.SintranEmulation?.IsIOReady() ?? false;
+        public bool IsIOReady() => cpu500?.SintranEmulation?.IsIOReady() ?? false;
 
         /// <summary>
         /// Resume the pending SINTRAN I/O operation.
         /// Called by MachineBase.Run() when IsIOReady() returns true.
         /// </summary>
-        public override void ResumeIO()
+        public void ResumeIO()
         {
             var sintran = cpu500?.SintranEmulation;
             var regs = cpu500?.Registers;
@@ -309,7 +343,7 @@ namespace RetroCore.Machines.ND500
             if (sintran == null || regs == null) return;
 
             // Clear the I/O ready signal before resuming (reset for next wait cycle)
-            ClearIOReady();
+            // (old: ClearIOReady(). There is no such signal here; see the constructor.)
 
             // Get return address BEFORE calling ResumeIO() - it may clear the pending state
             uint returnAddress = sintran.GetPendingReturnAddress();
@@ -351,7 +385,7 @@ namespace RetroCore.Machines.ND500
         /// Override to route keyboard input to SINTRAN console.
         /// This is called from EmulationService.ProcessKeyChar for Console keyboard type machines.
         /// </summary>
-        public override void AddKeyboardChar(char key)
+        public void AddKeyboardChar(char key)
         {
             // DEBUG: Trace keyboard input
             Logger.Log($"[ND500] AddKeyboardChar: '{key}' (0x{(int)key:X2}), _sintranConsole={(_sintranConsole != null ? "OK" : "NULL")}", Logger.LogLevel.Debug);
@@ -360,7 +394,7 @@ namespace RetroCore.Machines.ND500
             _sintranConsole?.SendInput(key);
 
             // Signal that I/O is ready (wakes up WaitForIO)
-            SetIOReady();
+            // (old: SetIOReady(). There is no such signal here; see the constructor.)
         }
 
         /// <summary>
@@ -369,19 +403,19 @@ namespace RetroCore.Machines.ND500
         /// SDLKeyDown → TerminalKeyPressed → SerialDataOutput → here
         /// This is the primary input path for graphics mode.
         /// </summary>
-        public override void SerialDataOutput(char out_char)
+        public void SerialDataOutput(char out_char)
         {
             // Send keyboard input to SINTRAN console
             _sintranConsole?.SendInput(out_char);
 
             // Signal that I/O is ready (wakes up WaitForIO)
-            SetIOReady();
+            // (old: SetIOReady(). There is no such signal here; see the constructor.)
         }
 
         /// <summary>
         /// Override to handle console key presses.
         /// </summary>
-        public override void ConsoleKeyPressed(ConsoleKeyInfo k)
+        public void ConsoleKeyPressed(ConsoleKeyInfo k)
         {
             // Send to SINTRAN console
             _sintranConsole?.SendInput(k.KeyChar);

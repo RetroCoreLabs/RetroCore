@@ -339,7 +339,9 @@ namespace RetroCore.Machines.ND500.Shell
                     continue;
                 }
 
-                _cpu.ExecuteOneClockCycle(false);
+                // (old: _cpu.ExecuteOneClockCycle(false), the old base class's per-cycle call.
+                // ExecuteOne is the same step under this repository's name.)
+                _cpu.ExecuteOne();
             }
 
             if ((_cpu.StopMode & StopMode.CRASHED) != 0)

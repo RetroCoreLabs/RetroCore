@@ -13,6 +13,18 @@ using RetroCore.Machines.Base.Console;
 namespace RetroCore.Machines.ND100
 {
     /// <summary>
+    /// What a machine gives the operator console port so typed characters reach it: the
+    /// keyboard side of the screen the old machine base class owned. The ND-100 machine and
+    /// the stand-alone ND-500 machine both have it.
+    /// </summary>
+    public interface INdOperatorKeyboard
+    {
+        /// <summary>Takes one character typed at the operator's terminal.</summary>
+        /// <param name="out_char">The character as the host sent it.</param>
+        void SerialDataOutput(char out_char);
+    }
+
+    /// <summary>
     /// The ND-100's operator console as a console port of this repository: the place a host
     /// window, a terminal program or a network line attaches to.
     /// </summary>
@@ -35,7 +47,7 @@ namespace RetroCore.Machines.ND100
     /// </remarks>
     public sealed class Nd100OperatorConsole : IMachineConsole, IConsoleInputActivity, IQueuedInputConsole
     {
-        private readonly ND100Machine _machine;
+        private readonly INdOperatorKeyboard _machine;
 
         // Host -> machine hand-off. Written by whoever calls TryWriteByte (any thread), read only
         // by DeliverQueuedInput on the machine thread. Its output side is unused.
@@ -43,7 +55,7 @@ namespace RetroCore.Machines.ND100
 
         /// <summary>Creates the operator console port of one ND-100 machine.</summary>
         /// <param name="machine">The machine the port belongs to.</param>
-        public Nd100OperatorConsole(ND100Machine machine)
+        public Nd100OperatorConsole(INdOperatorKeyboard machine)
         {
             _machine = machine ?? throw new ArgumentNullException(nameof(machine));
             _inbound = new MachineConsole("console", ConsoleKind.Serial, null, MachineConsole.DefaultBufferSize, Encoding.UTF8);
