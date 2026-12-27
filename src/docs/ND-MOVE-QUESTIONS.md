@@ -58,7 +58,7 @@ The six tests that fail in the old repository, by name:
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 503 errors** (643 at first; 581 after the two name rules; 503 after fourteen hand edits). Not one of them is
+- **The copied Norsk Data package does not compile: 474 errors** (643 at first; 581 after the two name rules; 474 after sixteen hand edits). In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
@@ -337,3 +337,75 @@ gone: the bus does that itself here.
    with its own tests.
 3. **Take all five places out and note it in `src/BUGS.md`.** No virtual break points on the
    ND-100 until later. Cost: a debugger feature the old ND-100 had is missing.
+
+### Question 21 - the old I/O port object on the ND-100 CPU
+
+**What it is about.** The old CPU has an object for I/O ports that raises events ("somebody
+reads port N", "somebody writes port N"). Read in the code on 2026-12-27:
+
+- The I/O instructions themselves (IOX, IOXT) do NOT use it. They already go through the bus,
+  the way this repository does I/O.
+- The operator's communication (the built-in monitor: its boot loaders for disc and floppy, its
+  port examine command, and its console when no console handler is set) DOES use it.
+- Nothing in the machine or the cards listens to those events. Only two tests do
+  (`ND100CX_Tests.cs` and `ND100_PIC_IRQ.cs`), to play the part of a device.
+
+So in the copied code, I/O from the operator's communication reaches no card. Claude has not
+checked whether the old machine had a listener in a file that was not copied.
+
+**Where.** `src/CPU/RetroCore.CPU.ND100/src/OldFramework/CPU/IOPorts.cs` (the object);
+`src/CPU/RetroCore.CPU.ND100/src/OpCom.cs`, lines 1439 to 1511, 1744 to 1750, 2065 to 2072 and
+2480 to 2512 (the users).
+
+**Choices.**
+
+1. **Leave it as it is tonight (Claude's recommendation, and what is done).** The object stays,
+   the two tests can hook it, nothing changes in behaviour. Ronny says later whether the
+   operator's communication should do its I/O through the bus.
+2. **The operator's communication does its I/O through the bus.** Its boot loaders would then
+   reach the real cards. That is a change in behaviour that no old test covers, and the two
+   tests that hook the object would need a device on the bus instead (test code changes).
+
+### Question 22 - the lock for "test and set" on shared memory
+
+**What it is about.** The ND-100 instructions TSET and TSETP, the ND-500 CPU's test-and-set and
+the ND-5000 stations all take ONE lock for the whole process, so that a read-then-write of a
+lock cell cannot be cut in two by another thread (measured 12 October 2026 with four ND-5000
+CPUs, per the comment in the code). In the old repository that lock was a member of the common
+RAM class. The RAM class of this repository does not have it.
+
+**Where.** `src/CPU/RetroCore.CPU.ND100/src/Instructions.ByteInstruction.cs` line 763 and
+`Instructions.ND110Specific.cs` line 1175 (ND-100); `src/Buses/RetroCore.Buses.NDBus/src/MpmWindow.cs`
+line 232; `src/CPU/RetroCore.CPU.ND500/src/CpuND500.Memory.cs` lines 659 and 662.
+
+**Choices.**
+
+1. **A small lock class owned by the Norsk Data code (Claude's recommendation).** One static
+   lock object in the ND package; the copy tool's rule table points the five places at it. The
+   shared RAM class is not touched. Cost: the lock no longer "belongs to the memory", as the
+   old comment says it should; it belongs to the ND code.
+2. **Add the lock to this repository's RAM class.** Same shape as before. Cost: a thread lock
+   in a core class that every machine uses, for the sake of one machine family.
+
+### Question 23 - the ND-100 call stack helper that nothing uses
+
+**What it is about.** `CpuND100CallStackTracker` is a class that works out "this instruction
+is a call" (JPL) and "this is a return" (a jump to the address in the L register) for the
+debugger's call stack. It is built on an old base class that does not exist here, and nothing
+in the copied code makes one. In this repository a CPU tells the debugger about calls and
+returns from inside the instruction ("call from here to there, return address this").
+
+**Where.** `src/CPU/RetroCore.CPU.ND100/src/CpuND100CallStackTracker.cs` (110 lines, 10 of the
+errors). The instructions are in `Instructions.SequencingInstructions.cs` (JMP, JPL).
+
+**Choices.**
+
+1. **Move its two rules into the JPL and JMP instructions and take the file out (Claude's
+   recommendation).** JPL reports a call; a JMP whose target equals the L register reports a
+   return. The file's comments go with the rules. Cost: a 110-line file is removed (that is why
+   Claude asks first); two short additions in the instruction code.
+2. **Take the file out and add nothing.** No call stack for the ND-100 in the debugger until
+   later. Cost: a missing debugger feature, noted in `src/BUGS.md`.
+3. **Keep the file and give it a base class.** That base would be a copy of the old tracker,
+   a second way of doing call stacks beside the one this repository has. Cost: two ways for
+   one job.
