@@ -412,7 +412,8 @@ namespace RetroCore.Machines.Sun4c.Tests
 
         [TestCase("ss1", true)]
         [TestCase("ss1+", true)]
-        [TestCase("ss2", false)]
+        [TestCase("ss2", true)]
+        [TestCase("ipx", true)]
         [TestCase("ipc", false)]
         public void Lance_IsFittedOnlyWhereADocumentOrPromShowsIt(string configId, bool fitted)
         {

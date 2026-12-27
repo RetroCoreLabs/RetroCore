@@ -8,11 +8,13 @@
 namespace RetroCore.CPU.SPARC;
 
 /// <summary>
-/// The floating-point unit of the TI TMS390S10 microSPARC (the Meiko FPU), selected by
-/// <see cref="SparcFpuModel.MicroSparc"/>, and of the microSPARC-II, selected by
-/// <see cref="SparcFpuModel.MicroSparc2"/>.
+/// The floating-point units with IEEE exceptions and a deferred trap: the one of the TI TMS390S10
+/// microSPARC (the Meiko FPU), <see cref="SparcFpuModel.MicroSparc"/>, the microSPARC-II's,
+/// <see cref="SparcFpuModel.MicroSparc2"/>, and the Cypress CY7C602,
+/// <see cref="SparcFpuModel.Cy7C602"/>.
 /// </summary>
 /// <remarks>
+/// What is said here without a name holds for the microSPARC; the last part is the CY7C602.
 /// <para><b>Sources</b></para>
 ///  - microSPARC Reference Guide (TMS390S10, revision 02, 15 December 1992; Part Two of the
 ///    SPARCclassic Engine OEM Technical Manual), section 3.0: what the FPU implements, the
@@ -42,8 +44,19 @@ namespace RetroCore.CPU.SPARC;
 ///  - A double operand or destination with an odd register number uses the even register
 ///    below it, as the original path does; the guide does not say whether the FPU raises
 ///    invalid_fp_register. The PROM's "FPU Misaligned Reg Pair Test" passes with this.
+/// <para><b>The CY7C602</b></para>
+/// Cypress SPARC RISC User's Guide, February 1990, chapter 3. The three states are the same
+/// (3.3.3), and a register pair with an odd number is the even one below it (3.3.1.1). Its queue
+/// holds two FPops; this model ends each FPop before the next starts, so one is all it ever holds.
+///  - ASSUMPTION: a compare with a quiet NaN is unfinished. Page 3-22 says so of "any FPop
+///    encountering a NaN"; the same page repeats the IEEE rule that such a compare is invalid.
+///  - ASSUMPTION: the NaN of an invalid operation is the one the Version 8 manual recommends
+///    (N.4), all ones with sign 0. The guide says only "a quiet NaN".
+///  - ASSUMPTION: STDFQ with an empty queue is a sequence_error (V8 manual, N.2).
+///  - The guide contradicts itself on ftt: page 3-14 says software writes and clears it, Table 3-5
+///    that LDFSR does not load it. The table is followed, as the V8 manual says the same.
 /// </remarks>
-internal static class MicroSparcFpu
+internal static class SparcFpu
 {
     /// <summary>
     /// ME_NaN in single precision (Figure 3.1).
@@ -56,15 +69,18 @@ internal static class MicroSparcFpu
     public const ulong MeNaNDouble = 0x7FFF_E000_0000_0000UL;
 
     /// <summary>
-    /// The FSR version number of this FPU, FSR bits 19:17 (Table 3.0).
-    /// </summary>
-    public const uint FsrVersion = 4;
-
-    /// <summary>
-    /// The FSR bits an LDFSR writes: RD, TEM, fcc, aexc and cexc (Table 3.0, "writeable by
-    /// LDFSR"); NS, ver, ftt, qne and the reserved bits keep their value.
+    /// The FSR bits an LDFSR writes on the microSPARC: RD, TEM, fcc, aexc and cexc (Table 3.0,
+    /// "writeable by LDFSR"); NS, ver, ftt, qne and the reserved bits keep their value.
     /// </summary>
     public const uint LdfsrMask = 0xCF80_0FFFu;
+
+    // The CY7C602 also loads RP, bits 29:28, and NS, bit 22 (its guide, Table 3-5).
+    private const uint Cy7C602LdfsrMask = 0xFFC0_0FFFu;
+
+    // FSR bits 19:17: microSPARC guide Table 3.0, microSPARC-II manual Table 6; CY7C602 page 3-14.
+    private const uint MicroSparcVersion = 4;
+    private const uint Cy7C602Version = 3;
+    private const uint FsrNonStandard = 1u << 22;
 
     /// <summary>
     /// fp_execute: the normal state.
@@ -87,11 +103,12 @@ internal static class MicroSparcFpu
     private const uint FsrFttMask = 7u << FsrFttShift;
     private const uint FsrVerMask = 7u << 17;
     private const int FttIeee754 = 1;
+    private const int FttUnfinished = 2;
     private const int FttUnimplemented = 3;
     private const int FttSequenceError = 4;
 
     /// <summary>
-    /// Puts the FPU in its power-on state: fp_execute, queue empty, FSR version 4.
+    /// Puts the FPU in its power-on state: fp_execute, queue empty, its own FSR version.
     /// </summary>
     /// <param name="cpu">
     /// The CPU state.
@@ -101,7 +118,25 @@ internal static class MicroSparcFpu
         cpu.FpState = StateExecute;
         cpu.FqAddress = 0;
         cpu.FqInstruction = 0;
-        cpu.FSR = (cpu.FSR & ~(FsrQne | FsrVerMask)) | (FsrVersion << 17);
+        // CY7C602 page 3-24: RESET "sets the writable fields" of the FSR to zero.
+        cpu.FSR = IsCy7C602(ref cpu)
+            ? Cy7C602Version << 17
+            : (cpu.FSR & ~(FsrQne | FsrVerMask)) | (MicroSparcVersion << 17);
+    }
+
+    /// <summary>
+    /// LDFSR: loads the fields of the FSR that the FPU lets software write.
+    /// </summary>
+    /// <param name="cpu">
+    /// The CPU state.
+    /// </param>
+    /// <param name="value">
+    /// The word from memory.
+    /// </param>
+    public static void LoadFsr(ref CpuState cpu, uint value)
+    {
+        uint mask = IsCy7C602(ref cpu) ? Cy7C602LdfsrMask : LdfsrMask;
+        cpu.FSR = (cpu.FSR & ~mask) | (value & mask);
     }
 
     /// <summary>
@@ -219,8 +254,14 @@ internal static class MicroSparcFpu
         int rs2 = FieldExtract.RS2(instr);
         int rd = FieldExtract.RD(instr);
         int rdir = (int)(cpu.FSR >> 30);
-        bool ufTrap = (cpu.FSR & (1u << 25)) != 0;
+        // The CY7C602 must see every denormalized result, exact ones too.
+        bool ufTrap = (cpu.FSR & (1u << 25)) != 0 || IsCy7C602(ref cpu);
         int flags = 0;
+        if (IsCy7C602(ref cpu) && !Cy7C602TakesOperands(ref cpu, opf, rs1, rs2))
+        {
+            EnterPending(ref cpu, instr, FttUnfinished);
+            return;
+        }
 
         switch (opf)
         {
@@ -244,19 +285,19 @@ internal static class MicroSparcFpu
 
             case 0x29: // FSQRTs
             {
-                ulong b = RegisterAccess.ReadFReg(ref cpu, rs2);
+                ulong b = OperandSingle(ref cpu, rs2);
                 ulong r;
                 FloatClass cb = Ieee754.Classify(b, Ieee754.Single, out _, out _, out _);
                 if (cb == FloatClass.QuietNaN || cb == FloatClass.SignalingNaN)
                 {
-                    r = NaNResult(b, Ieee754.Single, ref flags);
+                    r = NaNResult(ref cpu, b, Ieee754.Single, ref flags);
                 }
                 else
                 {
                     r = Ieee754.SquareRoot(b, Ieee754.Single, rdir, ref flags, out bool invalid);
                     if (invalid)
                     {
-                        r = NaNResult(b, Ieee754.Single, ref flags);
+                        r = NaNResult(ref cpu, b, Ieee754.Single, ref flags);
                     }
                 }
                 CompleteSingle(ref cpu, instr, rd, (uint)r, flags);
@@ -265,19 +306,19 @@ internal static class MicroSparcFpu
 
             case 0x2A: // FSQRTd
             {
-                ulong b = RegisterAccess.ReadFRegDouble(ref cpu, rs2 & 0x1E);
+                ulong b = OperandDouble(ref cpu, rs2 & 0x1E);
                 ulong r;
                 FloatClass cb = Ieee754.Classify(b, Ieee754.Double, out _, out _, out _);
                 if (cb == FloatClass.QuietNaN || cb == FloatClass.SignalingNaN)
                 {
-                    r = NaNResult(b, Ieee754.Double, ref flags);
+                    r = NaNResult(ref cpu, b, Ieee754.Double, ref flags);
                 }
                 else
                 {
                     r = Ieee754.SquareRoot(b, Ieee754.Double, rdir, ref flags, out bool invalid);
                     if (invalid)
                     {
-                        r = NaNResult(b, Ieee754.Double, ref flags);
+                        r = NaNResult(ref cpu, b, Ieee754.Double, ref flags);
                     }
                 }
                 CompleteDouble(ref cpu, instr, rd, r, flags);
@@ -289,9 +330,9 @@ internal static class MicroSparcFpu
             case 0x49: // FMULs
             case 0x4D: // FDIVs
             {
-                ulong a = RegisterAccess.ReadFReg(ref cpu, rs1);
-                ulong b = RegisterAccess.ReadFReg(ref cpu, rs2);
-                ulong r = Binary(opf, a, b, Ieee754.Single, rdir, ufTrap, ref flags);
+                ulong a = OperandSingle(ref cpu, rs1);
+                ulong b = OperandSingle(ref cpu, rs2);
+                ulong r = Binary(ref cpu, opf, a, b, Ieee754.Single, rdir, ufTrap, ref flags);
                 CompleteSingle(ref cpu, instr, rd, (uint)r, flags);
                 return;
             }
@@ -301,9 +342,9 @@ internal static class MicroSparcFpu
             case 0x4A: // FMULd
             case 0x4E: // FDIVd
             {
-                ulong a = RegisterAccess.ReadFRegDouble(ref cpu, rs1 & 0x1E);
-                ulong b = RegisterAccess.ReadFRegDouble(ref cpu, rs2 & 0x1E);
-                ulong r = Binary(opf, a, b, Ieee754.Double, rdir, ufTrap, ref flags);
+                ulong a = OperandDouble(ref cpu, rs1 & 0x1E);
+                ulong b = OperandDouble(ref cpu, rs2 & 0x1E);
+                ulong r = Binary(ref cpu, opf, a, b, Ieee754.Double, rdir, ufTrap, ref flags);
                 CompleteDouble(ref cpu, instr, rd, r, flags);
                 return;
             }
@@ -326,23 +367,35 @@ internal static class MicroSparcFpu
 
             case 0xD1: // FsTOi
             {
-                ulong b = RegisterAccess.ReadFReg(ref cpu, rs2);
+                ulong b = OperandSingle(ref cpu, rs2);
                 uint r = ToInt(b, Ieee754.Single, ref flags);
+                if (IsCy7C602(ref cpu) && (flags & Ieee754.FlagInvalid) != 0)
+                {
+                    // Page 3-22: a conversion to integer that overflows is unfinished.
+                    EnterPending(ref cpu, instr, FttUnfinished);
+                    return;
+                }
                 CompleteSingle(ref cpu, instr, rd, r, flags);
                 return;
             }
 
             case 0xD2: // FdTOi
             {
-                ulong b = RegisterAccess.ReadFRegDouble(ref cpu, rs2 & 0x1E);
+                ulong b = OperandDouble(ref cpu, rs2 & 0x1E);
                 uint r = ToInt(b, Ieee754.Double, ref flags);
+                if (IsCy7C602(ref cpu) && (flags & Ieee754.FlagInvalid) != 0)
+                {
+                    // Page 3-22: a conversion to integer that overflows is unfinished.
+                    EnterPending(ref cpu, instr, FttUnfinished);
+                    return;
+                }
                 CompleteSingle(ref cpu, instr, rd, r, flags);
                 return;
             }
 
             case 0xC9: // FsTOd
             {
-                ulong b = RegisterAccess.ReadFReg(ref cpu, rs2);
+                ulong b = OperandSingle(ref cpu, rs2);
                 FloatClass cb = Ieee754.Classify(b, Ieee754.Single, out _, out _, out _);
                 ulong r;
                 if (cb == FloatClass.QuietNaN)
@@ -366,7 +419,7 @@ internal static class MicroSparcFpu
 
             case 0xC6: // FdTOs
             {
-                ulong b = RegisterAccess.ReadFRegDouble(ref cpu, rs2 & 0x1E);
+                ulong b = OperandDouble(ref cpu, rs2 & 0x1E);
                 FloatClass cb = Ieee754.Classify(b, Ieee754.Double, out _, out _, out _);
                 ulong r;
                 if (cb == FloatClass.QuietNaN || cb == FloatClass.SignalingNaN)
@@ -438,8 +491,14 @@ internal static class MicroSparcFpu
                 return;
         }
 
-        ulong a = precision == Ieee754.Single ? RegisterAccess.ReadFReg(ref cpu, rs1) : RegisterAccess.ReadFRegDouble(ref cpu, rs1 & 0x1E);
-        ulong b = precision == Ieee754.Single ? RegisterAccess.ReadFReg(ref cpu, rs2) : RegisterAccess.ReadFRegDouble(ref cpu, rs2 & 0x1E);
+        if (IsCy7C602(ref cpu) && !Cy7C602TakesOperands(ref cpu, opf, rs1, rs2))
+        {
+            EnterPending(ref cpu, instr, FttUnfinished);
+            return;
+        }
+
+        ulong a = precision == Ieee754.Single ? OperandSingle(ref cpu, rs1) : OperandDouble(ref cpu, rs1 & 0x1E);
+        ulong b = precision == Ieee754.Single ? OperandSingle(ref cpu, rs2) : OperandDouble(ref cpu, rs2 & 0x1E);
         FloatClass ca = Ieee754.Classify(a, precision, out _, out _, out _);
         FloatClass cb = Ieee754.Classify(b, precision, out _, out _, out _);
         int flags = 0;
@@ -468,7 +527,7 @@ internal static class MicroSparcFpu
     }
 
     // The arithmetic FPops with two operands, NaN rules of Figure 3.1 first.
-    private static ulong Binary(int opf, ulong a, ulong b, int precision, int rdir, bool ufTrap, ref int flags)
+    private static ulong Binary(ref CpuState cpu, int opf, ulong a, ulong b, int precision, int rdir, bool ufTrap, ref int flags)
     {
         FloatClass ca = Ieee754.Classify(a, precision, out _, out _, out _);
         FloatClass cb = Ieee754.Classify(b, precision, out _, out _, out _);
@@ -497,8 +556,8 @@ internal static class MicroSparcFpu
         }
         if (invalid)
         {
-            // ASSUMPTION: ME_NaN (see the class remarks).
-            return precision == Ieee754.Single ? MeNaNSingle : MeNaNDouble;
+            // ASSUMPTION for each FPU (see the class remarks).
+            return OwnNaN(ref cpu, precision);
         }
         return r;
     }
@@ -507,7 +566,7 @@ internal static class MicroSparcFpu
     // NaN comes back with its sign cleared, a signaling one gives ME_NaN and invalid. For an
     // invalid operation on a number (the root of a negative number) it is ME_NaN too
     // (ASSUMPTION, see the class remarks); the caller has already raised invalid then.
-    private static ulong NaNResult(ulong b, int precision, ref int flags)
+    private static ulong NaNResult(ref CpuState cpu, ulong b, int precision, ref int flags)
     {
         FloatClass cb = Ieee754.Classify(b, precision, out _, out _, out _);
         if (cb == FloatClass.QuietNaN)
@@ -518,7 +577,7 @@ internal static class MicroSparcFpu
         {
             flags |= Ieee754.FlagInvalid;
         }
-        return precision == Ieee754.Single ? MeNaNSingle : MeNaNDouble;
+        return OwnNaN(ref cpu, precision);
     }
 
     // FsTOi / FdTOi. Figure 3.2: +QNaN gives ME_NaN, -QNaN -imax, +SNaN +imax, -SNaN -imax.
@@ -539,17 +598,111 @@ internal static class MicroSparcFpu
         return Ieee754.ToInt32(b, precision, ref flags);
     }
 
+    private static bool IsCy7C602(ref CpuState cpu) => cpu.FpuModel == (int)SparcFpuModel.Cy7C602;
+
+    // The quiet NaN an FPU makes itself.
+    private static ulong OwnNaN(ref CpuState cpu, int precision)
+    {
+        if (IsCy7C602(ref cpu))
+        {
+            return precision == Ieee754.Single ? 0x7FFF_FFFFUL : 0x7FFF_FFFF_FFFF_FFFFUL;
+        }
+        return precision == Ieee754.Single ? MeNaNSingle : MeNaNDouble;
+    }
+
+    // Whether the CY7C602 can work on the operands of an FPop: a NaN or a denormalized number
+    // leaves it unfinished (page 3-22), except in a move, which looks at no value (page 3-16), and
+    // except a denormalized number in non-standard mode, which is read as zero. An integer operand
+    // is always taken, and an FPop the chip does not have is refused elsewhere.
+    private static bool Cy7C602TakesOperands(ref CpuState cpu, int opf, int rs1, int rs2)
+    {
+        switch (opf)
+        {
+            case 0x41: case 0x45: case 0x49: case 0x4D: // FADDs FSUBs FMULs FDIVs
+            case 0x51: case 0x55:                       // FCMPs FCMPEs
+                return IsNumber(OperandSingle(ref cpu, rs1), Ieee754.Single)
+                    && IsNumber(OperandSingle(ref cpu, rs2), Ieee754.Single);
+            case 0x42: case 0x46: case 0x4A: case 0x4E: // FADDd FSUBd FMULd FDIVd
+            case 0x52: case 0x56:                       // FCMPd FCMPEd
+                return IsNumber(OperandDouble(ref cpu, rs1 & 0x1E), Ieee754.Double)
+                    && IsNumber(OperandDouble(ref cpu, rs2 & 0x1E), Ieee754.Double);
+            case 0x29: case 0xC9: case 0xD1:            // FSQRTs FsTOd FsTOi
+                return IsNumber(OperandSingle(ref cpu, rs2), Ieee754.Single);
+            case 0x2A: case 0xC6: case 0xD2:            // FSQRTd FdTOs FdTOi
+                return IsNumber(OperandDouble(ref cpu, rs2 & 0x1E), Ieee754.Double);
+            default:
+                return true;
+        }
+    }
+
+    // Zero, a normalized number or infinity.
+    private static bool IsNumber(ulong bits, int precision)
+    {
+        FloatClass kind = Ieee754.Classify(bits, precision, out _, out _, out _);
+        return kind != FloatClass.QuietNaN && kind != FloatClass.SignalingNaN && !IsDenormal(bits, precision);
+    }
+
+    private static bool IsDenormal(ulong bits, int precision)
+    {
+        ulong magnitude = bits & ~Ieee754.SignMask(precision);
+        int fractionBits = precision == Ieee754.Single ? 23 : 52;
+        return magnitude != 0 && (magnitude >> fractionBits) == 0;
+    }
+
+    private static uint OperandSingle(ref CpuState cpu, int register)
+    {
+        uint bits = RegisterAccess.ReadFReg(ref cpu, register);
+        return ReadsDenormalsAsZero(ref cpu) && IsDenormal(bits, Ieee754.Single) ? bits & 0x8000_0000u : bits;
+    }
+
+    private static ulong OperandDouble(ref CpuState cpu, int register)
+    {
+        ulong bits = RegisterAccess.ReadFRegDouble(ref cpu, register);
+        return ReadsDenormalsAsZero(ref cpu) && IsDenormal(bits, Ieee754.Double) ? bits & (1UL << 63) : bits;
+    }
+
+    private static bool ReadsDenormalsAsZero(ref CpuState cpu)
+        => IsCy7C602(ref cpu) && (cpu.FSR & FsrNonStandard) != 0;
+
+    // A result too small for a normalized number on the CY7C602: zero in non-standard mode
+    // (page 3-14; ASSUMPTION: with the sign of the result, and inexact, which is "a loss of
+    // accuracy", page 3-22), otherwise unfinished. Returns true when the FPop ends in a trap.
+    private static bool Cy7C602CannotFinish(ref CpuState cpu, uint instr, ulong signBit, ref ulong result, ref int flags)
+    {
+        if (!IsCy7C602(ref cpu) || (flags & Ieee754.FlagUnderflow) == 0)
+        {
+            return false;
+        }
+        if ((cpu.FSR & FsrNonStandard) == 0)
+        {
+            EnterPending(ref cpu, instr, FttUnfinished);
+            return true;
+        }
+        result &= signBit;
+        flags = (flags & ~Ieee754.FlagUnderflow) | Ieee754.FlagInexact;
+        return false;
+    }
+
     private static void CompleteSingle(ref CpuState cpu, uint instr, int rd, uint result, int flags)
     {
+        ulong value = result;
+        if (Cy7C602CannotFinish(ref cpu, instr, 0x8000_0000UL, ref value, ref flags))
+        {
+            return;
+        }
         if (TrapIfEnabled(ref cpu, instr, flags))
         {
             return;
         }
-        RegisterAccess.WriteFReg(ref cpu, rd, result);
+        RegisterAccess.WriteFReg(ref cpu, rd, (uint)value);
     }
 
     private static void CompleteDouble(ref CpuState cpu, uint instr, int rd, ulong result, int flags)
     {
+        if (Cy7C602CannotFinish(ref cpu, instr, 1UL << 63, ref result, ref flags))
+        {
+            return;
+        }
         if (TrapIfEnabled(ref cpu, instr, flags))
         {
             return;

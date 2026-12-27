@@ -8,6 +8,7 @@
 using System;
 using System.IO;
 using System.Text;
+using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Paths;
 using RetroCore.Chips.Sun;
 using NUnit.Framework;
@@ -39,6 +40,9 @@ namespace RetroCore.Machines.Sun4c.Tests
         // Instructions run after typing at the ok prompt; the keyboard queue paces the keys, and
         // the PROM then draws the banner.
         private const int TypedInstructions = 100_000_000;
+
+        // Instructions a key is held: some tenths of a second, as a finger does.
+        private const int KeyInstructions = 5_000_000;
 
         // How long a boot runs, by the RAM the PROM tests. The 16 MB SS1 reaches its boot attempt
         // inside 300 million instructions. A 32 MB model spends about 650 million on the memory test
@@ -240,19 +244,40 @@ namespace RetroCore.Machines.Sun4c.Tests
             FrameProof.AssertShowsSomething(m.Display, "sun4c-ipx-openboot29-onboard-gx", BannerShare,
                 screenshot: "ipx-openboot29-onboard-gx");
 
+            // Its self-tests passed, so the PROM is starting from the network, where nobody answers.
+            // L1-A (F11 and A) stops that, and "n" leaves the short ">" prompt for the "ok" prompt.
+            m.KeyDown(HostKey.F11);
+            for (int i = 0; i < KeyInstructions; i++) m.Step();
+            m.KeyDown(HostKey.A);
+            for (int i = 0; i < KeyInstructions; i++) m.Step();
+            m.KeyUp(HostKey.A);
+            m.KeyUp(HostKey.F11);
+            for (int i = 0; i < TypedInstructions; i++) m.Step();
+            Type(m, "n\r");
+
             // The console takes typed input: "banner" and Return on the Sun keyboard, through the
             // same TextInput the host uses, makes the PROM draw its banner again under the first.
             SunCgSix gx = (SunCgSix)m.OnboardDisplayChip!;
             int before = CountLit(gx);
-            const string Typed = "banner\r";
-            for (int i = 0; i < Typed.Length; i++) m.TextInput(Typed[i]);
-            for (int i = 0; i < TypedInstructions; i++) m.Step();
+            Type(m, "banner\r");
             int after = CountLit(gx);
             TestContext.Out.WriteLine($"typed \"banner\": lit frame buffer bytes {before:N0} -> {after:N0}");
-            Assert.That(after - before, Is.GreaterThanOrEqualTo(BannerAgainBytes),
-                $"typing \"banner\" drew {after - before} new bytes; the console did not answer");
             FrameProof.AssertShowsSomething(m.Display, "sun4c-ipx-openboot29-onboard-gx-typed-banner", BannerShare,
                 screenshot: "ipx-openboot29-onboard-gx-typed-banner");
+            Assert.That(after - before, Is.GreaterThanOrEqualTo(BannerAgainBytes),
+                $"typing \"banner\" drew {after - before} new bytes; the console did not answer");
+        }
+
+        // Types a text on the Sun keyboard and runs on until the PROM has answered it. One key at a
+        // time: a whole word at once is more bytes than the serial chip's receive queue holds.
+        private static void Type(Sun4cMachine m, string text)
+        {
+            for (int i = 0; i < text.Length; i++)
+            {
+                m.TextInput(text[i]);
+                for (int k = 0; k < KeyInstructions; k++) m.Step();
+            }
+            for (int i = 0; i < TypedInstructions; i++) m.Step();
         }
 
         // Boots a model from reset, from the real PROMs in the folder the host loads them from (the

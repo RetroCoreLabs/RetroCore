@@ -19,12 +19,9 @@ pixels different from the background, so a black or blank screen fails and is ne
 The tests boot the real PROMs from the media folder (see [PROM images](#prom-images)) and run
 by name.
 
-State on 2026-10-30: only the SS1 picture is from the current code. The SS2 POST now passes
-the level 14 interrupt, parity, clock and cache tests and stops at a cache data compare
-(`Nuget/BUGS.md`, "Sun-4c SS2 POST: Incorrect Cache Data Compare"); the IPX was not rerun.
-Those tests are red, so their three pictures below were kept from earlier runs on 2026-10-29
-and are not updated. The IPX on-board GX picture is from a run that
-failed its check (POST FAILED, too few lit pixels), so do not take it as a working screen.
+State on 2026-12-27: all these pictures are from the current code. The SS2 and IPX pass their
+power-on self-tests and start from the network, where nothing answers. Stop-A (F11 and A) leads to
+the `ok` prompt; the last picture is `banner` typed there. No operating system boots yet.
 
 | SPARCstation IPX, on its own GX (slot 1 empty) | SPARCstation 1, TurboGX+ in slot 1 |
 |---|---|
@@ -33,6 +30,10 @@ failed its check (POST FAILED, too few lit pixels), so do not take it as a worki
 | SPARCstation 2, TurboGX+ in slot 1 | SPARCstation IPX, TurboGX+ in slot 1 |
 |---|---|
 | ![SS2 OpenBoot 2.9 on the TurboGX+](screenshots/ss2-openboot29-turbogxplus.png) | ![IPX OpenBoot 2.9 on the TurboGX+](screenshots/ipx-openboot29-turbogxplus.png) |
+
+| SPARCstation IPX, `banner` typed at the `ok` prompt |
+|---|
+| ![IPX at the ok prompt](screenshots/ipx-openboot29-onboard-gx-typed-banner.png) |
 
 A single [`Sun4cMachine`](src/Sun4cMachine.cs) class covers all seven
 within-family variants via a constructor `configId`. Default = SS2 (the

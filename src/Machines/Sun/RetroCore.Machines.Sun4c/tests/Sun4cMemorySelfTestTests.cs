@@ -42,7 +42,8 @@ namespace RetroCore.Machines.Sun4c.Tests
         // 32 MB, tested one megabyte per call.
         private const int MegabytesTested = 32;
 
-        // The first longword the POST reported, watched so the report shows who wrote it.
+        // The first longword the POST reported, watched so the report shows who wrote it. Watched
+        // with a peek: a real read in the middle of the POST's parity tests would take part in them.
         private const uint WatchedPa = 0x0100_0000;
         private const int ChangesKept = 40;
 
@@ -62,7 +63,7 @@ namespace RetroCore.Machines.Sun4c.Tests
 
             SystemBus.SystemBus bus = (SystemBus.SystemBus)m.Bus;
             StringBuilder log = new StringBuilder();
-            uint last = bus.ReadPhysical32(WatchedPa, (int)Sun4cMemorySpace.OBMEM);
+            uint last = bus.PeekPhysical32(WatchedPa, (int)Sun4cMemorySpace.OBMEM);
             log.AppendLine($"PA 0x{WatchedPa:X8} starts 0x{last:X8}");
             int changes = 0;
             int calls = 0;
@@ -84,7 +85,7 @@ namespace RetroCore.Machines.Sun4c.Tests
                     log.AppendLine($"#{executed:N0}  mats call {calls} returns {result}");
                 }
                 m.Step();
-                uint now = bus.ReadPhysical32(WatchedPa, (int)Sun4cMemorySpace.OBMEM);
+                uint now = bus.PeekPhysical32(WatchedPa, (int)Sun4cMemorySpace.OBMEM);
                 if (now != last)
                 {
                     if (changes < ChangesKept) log.AppendLine($"#{executed:N0}  PA 0x{WatchedPa:X8}: 0x{last:X8} -> 0x{now:X8} by PC 0x{pc:X8}");
