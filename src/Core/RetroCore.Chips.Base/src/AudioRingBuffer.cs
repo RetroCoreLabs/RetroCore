@@ -137,6 +137,28 @@ namespace RetroCore.Chips.Base
             return toRead;
         }
 
+        /// <summary>
+        /// Puts the mean of this buffer and what is already in <paramref name="destination"/> there, for
+        /// the same newest samples <see cref="PeekRecent"/> gives. Shows both sides of a stereo chip in
+        /// one picture.
+        /// </summary>
+        /// <param name="destination">
+        /// The samples of the other side, oldest first.
+        /// </param>
+        /// <param name="count">
+        /// How many samples of the other side there are.
+        /// </param>
+        public void AverageRecent(float[] destination, int count)
+        {
+            int toRead = Math.Min(count, Available);
+            int peekPos = (_writePos - toRead + _capacity) % _capacity;
+            for (int i = count - toRead; i < count; i++)
+            {
+                destination[i] = (destination[i] + _buffer[peekPos]) * 0.5f;
+                peekPos = (peekPos + 1) % _capacity;
+            }
+        }
+
         /// <summary>Drop all pending samples.</summary>
         public void Clear() { _readPos = _writePos = 0; }
 
