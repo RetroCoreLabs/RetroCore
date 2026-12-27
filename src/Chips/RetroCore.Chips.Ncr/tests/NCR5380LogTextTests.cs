@@ -65,7 +65,10 @@ namespace RetroCore.Chips.Ncr.Tests
             Burst(chip);
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-            Assert.That(allocated, Is.EqualTo(0L));
+            // Is.Zero, not Is.EqualTo(0L): the expected 0L of Is.EqualTo is put in an object of
+            // 24 bytes, and that object was counted in the stretch measured above (measured
+            // 2026-12-27: 24 bytes with nothing at all between the two readings, 0 with Is.Zero).
+            Assert.That(allocated, Is.Zero);
         }
 
         [Test]
@@ -80,7 +83,10 @@ namespace RetroCore.Chips.Ncr.Tests
             Burst(chip);
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-            Assert.That(allocated, Is.EqualTo(0L));
+            // Is.Zero, not Is.EqualTo(0L): the expected 0L of Is.EqualTo is put in an object of
+            // 24 bytes, and that object was counted in the stretch measured above (measured
+            // 2026-12-27: 24 bytes with nothing at all between the two readings, 0 with Is.Zero).
+            Assert.That(allocated, Is.Zero);
         }
 
         [Test]
