@@ -1322,7 +1322,8 @@ namespace RetroCore.CPU.ND100
         /// </summary>
         public override void ClearHalt()
         {
-            ClearStopModeOnCpu?.Invoke();
+            // The stop mode is on the CPU class in this repository (CpuBase.ClearStopMode), not in
+            // the registers. What is cleared here is the run state, which the registers hold.
             runState = STATE.RUN;
         }
 

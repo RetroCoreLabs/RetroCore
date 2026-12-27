@@ -583,7 +583,8 @@ namespace RetroCore.CPU.ND100
         public CpuND100(ISystemBus systemBus, CpuType cputype = CpuType.ND100CX, MMSType mms = MMSType.MMS2, FPPType fpp = FPPType.FPP48) : base(systemBus)
         {
             // The base class here takes only the bus; the old one also took the registers.
-            CpuRegisters = new Registers(cputype, mms, fpp);
+            regs = new Registers(cputype, mms, fpp);
+            CpuRegisters = regs;
 
 
             systemBus.SetEndian(Endian.BigEndian); // The ND100 uses Big Endian for WORD Read/Write
@@ -609,9 +610,6 @@ namespace RetroCore.CPU.ND100
 
             this.gdbArchitecture = "nd100";
 
-            regs = (Registers)base.CpuRegisters;
-            // The stop mode is on the CPU class here; the registers' ClearHalt reaches it through this.
-            regs.ClearStopModeOnCpu = ClearStopMode;
             mmu = new Nd100Mmu(this, regs);
             cpuType = regs.cpuType;
 

@@ -25,12 +25,5 @@ namespace RetroCore.CPU.ND100
         /// Pointer to the currently decoded opcode, Updated when Program Counter moves to next instruction
         /// </summary>
         public FetchedInstructionBase? fetchedInstructionRef;
-
-        /// <summary>
-        /// Clears the stop mode on the CPU that owns these registers. The old registers base class held
-        /// the stop mode itself; in this repository it is on the CPU class, which sets this in its
-        /// constructor. A registers object made without a CPU has no stop mode to clear.
-        /// </summary>
-        internal System.Action? ClearStopModeOnCpu;
     }
 }
