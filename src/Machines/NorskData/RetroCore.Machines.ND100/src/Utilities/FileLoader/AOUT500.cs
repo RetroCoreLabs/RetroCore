@@ -481,7 +481,7 @@ namespace RetroCore.Machines.ND100.Utilities.FileLoader
         /// Call this after successfully loading an a.out file
         /// </summary>
         /// <param name="cpu">CPU instance to register symbols with</param>
-        public void RegisterSymbolsWithCpu(CpuBase cpu)
+        public void RegisterSymbolsWithCpu(RetroCore.CPU.ND500.CpuND500 cpu)
         {
             if (cpu == null)
             {
