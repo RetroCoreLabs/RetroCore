@@ -130,8 +130,8 @@ namespace RetroCore.Devices.IEC
         }
 
         /// <summary>
-        /// Detach the device at <paramref name="deviceNumber"/>, letting the machine
-        /// restore its default occupant.
+        /// Detach the device at <paramref name="deviceNumber"/>: the machine takes it off
+        /// the bus and the number is empty afterwards.
         /// </summary>
         /// <param name="deviceNumber">The device number to detach.</param>
         /// <returns><c>true</c> when a device was present and detached.</returns>

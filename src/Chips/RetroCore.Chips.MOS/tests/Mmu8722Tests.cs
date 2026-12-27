@@ -367,5 +367,74 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(hit, Is.True);
             Assert.That(physical, Is.EqualTo(0x20A0u), "$01A0 → physical $20A0");
         }
+
+        // ── Video / DMA RAM block ($D506 bits 6-7) ──
+
+        /// <summary>
+        /// The block the VIC and DMA devices see follows $D506 bits 6-7 and is not the
+        /// processor's block from $FF00 bits 6-7 ("Mapping the Commodore 128" p.418-419).
+        /// </summary>
+        [Test]
+        public void VideoRamBlock_FollowsRamConfigBits6And7_NotTheProcessorBlock()
+        {
+            MOS8722 mmu = new MOS8722();
+            mmu.Reset();
+            Assert.That(mmu.VideoRamBlock(), Is.EqualTo(0), "after reset the VIC sees block 0");
+
+            // Processor to block 1: the VIC must stay in block 0.
+            mmu.Write(0xFF00, 0x7F);
+            Assert.That(mmu.ActiveRamBank(), Is.EqualTo(1));
+            Assert.That(mmu.VideoRamBlock(), Is.EqualTo(0), "the processor's block does not move the VIC");
+
+            // The value GEOS 128 writes (start128.s: LoadB mmu+6, %01000000): VIC to block 1.
+            mmu.Write(0xD506, 0x40);
+            Assert.That(mmu.VideoRamBlock(), Is.EqualTo(1));
+            Assert.That(mmu.MapVideoRamAddress(0xD000), Is.EqualTo(0x1D000u));
+
+            // Processor back to block 0: the VIC stays in block 1.
+            mmu.Write(0xFF00, 0x3F);
+            Assert.That(mmu.ActiveRamBank(), Is.EqualTo(0));
+            Assert.That(mmu.VideoRamBlock(), Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// With two blocks fitted (128 KB) bit 7 of $D506 chooses nothing; with four it does.
+        /// (Programmer's Reference Guide p.469: "At the present time, bit 7 is ignored.")
+        /// </summary>
+        [Test]
+        public void VideoRamBlock_IsMaskedToTheInstalledBlocks()
+        {
+            MOS8722 mmu = new MOS8722();
+            mmu.Reset();
+
+            mmu.Write(0xD506, 0x80);
+            Assert.That(mmu.VideoRamBlock(), Is.EqualTo(0), "two blocks: bit 7 is ignored");
+            mmu.Write(0xD506, 0xC0);
+            Assert.That(mmu.VideoRamBlock(), Is.EqualTo(1), "two blocks: only bit 6 counts");
+
+            mmu.SetMemBanks(4);
+            Assert.That(mmu.VideoRamBlock(), Is.EqualTo(3), "four blocks: bits 6-7 both count");
+            Assert.That(mmu.MapVideoRamAddress(0x1234), Is.EqualTo(0x31234u));
+        }
+
+        /// <summary>
+        /// The common RAM areas (bits 0-3 of $D506) are for the processor only: the VIC sees its
+        /// whole block ("Mapping the Commodore 128" p.415).
+        /// </summary>
+        [Test]
+        public void VideoRamAddress_IgnoresCommonRam()
+        {
+            MOS8722 mmu = new MOS8722();
+            mmu.Reset();
+
+            // VIC block 1, processor block 1, 16 KB common RAM at the bottom and at the top.
+            mmu.Write(0xD506, 0x4F);
+            mmu.Write(0xFF00, 0x7F);
+
+            Assert.That(mmu.MapRamAddress(0x0400), Is.EqualTo(0x0400u), "the processor sees common RAM (block 0)");
+            Assert.That(mmu.MapVideoRamAddress(0x0400), Is.EqualTo(0x10400u), "the VIC sees block 1");
+            Assert.That(mmu.MapRamAddress(0xF000), Is.EqualTo(0xF000u));
+            Assert.That(mmu.MapVideoRamAddress(0xF000), Is.EqualTo(0x1F000u));
+        }
     }
 }

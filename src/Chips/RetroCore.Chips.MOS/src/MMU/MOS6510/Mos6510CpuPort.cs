@@ -29,6 +29,9 @@ using RetroCore.Chips.Base;
  *     Bit #5: Datasette motor control: 0 = on, 1 = off. Reads 0 when set to input.
  *     Bits #6-#7: unused. When set to input they "float": a written 1 decays back
  *                 to 0 after roughly 350 ms (see the falloff note below).
+ *                 On the 8502 of the Commodore 128 bit 6 IS connected: it is the
+ *                 CAPS LOCK key line (on national machines the ASCII/DIN key). A
+ *                 machine wires it with SetBit6Input; see that method for the source.
  *     0 after a reset; the KERNAL sets $37 (%00110111).
  *
  * Ref:
@@ -71,8 +74,12 @@ namespace RetroCore.Chips.MOS.MMU.MOS6510
 
         // External input pins.
         bool _cassetteButtonPressed;   // drives bit 4 low when true
-        bool _pin6Connected;           // false: bit 6 floats (C64)
-        bool _pin6High;                // level of a connected bit 6
+
+        // Bit 6 wired to an outside line (the C128's CAPS LOCK key): when _bit6IsWired
+        // is true an input-configured bit 6 reads _bit6LineHigh, not the fading charge.
+        // Board wiring and a key position, so Reset() leaves both alone.
+        bool _bit6IsWired;
+        bool _bit6LineHigh;
 
         // Unused-bit (6/7) capacitor falloff state, advanced by Tick().
         ulong _cycle;
@@ -169,14 +176,24 @@ namespace RetroCore.Chips.MOS.MMU.MOS6510
         }
 
         /// <summary>
-        /// Connects bit 6 to a line on the board, so that it no longer floats. The C64 leaves the pin
-        /// open; the C128 has the CAPS LOCK (ASCII/DIN) key on it, 0 = key down.
+        /// Connects bit 6 to an outside line and sets the level on it. From the first call on,
+        /// bit 6 configured as an input reads this level; without a call it stays the
+        /// unconnected 6510 bit whose charge fades to 0.
         /// </summary>
-        /// <param name="high">Level of the line.</param>
-        public void SetPin6(bool high)
+        /// <remarks>
+        /// For the 8502 in the Commodore 128, where bit 6 is the CAPS LOCK key (the ASCII/DIN
+        /// key of the national machines). "Mapping the Commodore 128" (Cowper, 1986), location
+        /// $01: "Bit 6: The line for this bit is connected to the CAPS LOCK key on the keyboard.
+        /// The line should be configured as an input to read the state of this key. The bit
+        /// will return a %1 while the key is in the up position (CAPS LOCK off), and a %0 when
+        /// the key is down (CAPS LOCK on)." Left unconnected the bit read 0 here, so the C128
+        /// KERNAL saw the key held down all the time (BUGS.md, "C128 typed ; and :").
+        /// </remarks>
+        /// <param name="high">Level on the line: true = 1 (C128: key up), false = 0 (key down).</param>
+        public void SetBit6Input(bool high)
         {
-            _pin6Connected = true;
-            _pin6High = high;
+            _bit6IsWired = true;
+            _bit6LineHigh = high;
         }
 
         /// <inheritdoc/>
@@ -284,10 +301,13 @@ namespace RetroCore.Chips.MOS.MMU.MOS6510
                 if (_bit7Charged && _cycle >= _bit7FallOffAt) _bit7Charged = false;
             }
             bool b3 = _bit3Charged && (peek ? _cycle < _bit3FallOffAt : true);
-            bool b6 = _bit6Charged && (peek ? _cycle < _bit6FallOffAt : true);
+            // A wired bit 6 reads its line (SetBit6Input); an unconnected one its fading charge.
+            bool b6 = _bit6IsWired
+                ? _bit6LineHigh
+                : _bit6Charged && (peek ? _cycle < _bit6FallOffAt : true);
             bool b7 = _bit7Charged && (peek ? _cycle < _bit7FallOffAt : true);
             if (!b3) pin &= 0xF7;   // clear bit 3
-            if (_pin6Connected ? !_pin6High : !b6) pin &= 0xBF;   // clear bit 6
+            if (!b6) pin &= 0xBF;   // clear bit 6
             if (!b7) pin &= 0x7F;   // clear bit 7
 
             return pin;
