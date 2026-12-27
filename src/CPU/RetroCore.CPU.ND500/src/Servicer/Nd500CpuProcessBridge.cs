@@ -195,7 +195,7 @@ namespace RetroCore.CPU.ND500.Servicer
             // touched it. `before` further down is read after the save and shows WAIT for every
             // genuine instruction fault too, so it cannot say whether the CPU was already parked
             // when the fault was raised. This can.
-            StopMode atEntry = cpu.regs.stopMode;
+            StopMode atEntry = cpu.StopMode;
             // Build the hardware-order MMS status word for the trap record
             // (CARVE-ANSWER-TRAP-RECORD-OFFSETS-AND-MMS-BITS-2026-08-11):
             // STATE bits 31-29 = 100 read / 101 write (read-vs-write is NOT a
@@ -272,7 +272,7 @@ namespace RetroCore.CPU.ND500.Servicer
                 cpu.regs.PC = cpu.Registers.P1;
             }
 
-            StopMode before = cpu.regs.stopMode;
+            StopMode before = cpu.StopMode;
             // SNAPSHOT THE FAULT RECORD BEFORE THE ANSWER. AnswerTrapStop writes the trap
             // record through WriteVirtualMemory, and that write TRANSLATES - so it can raise
             // (or, on the inspection path, merely record) a page fault of its own and
@@ -296,7 +296,7 @@ namespace RetroCore.CPU.ND500.Servicer
                     // WHICH fault does this record describe? Identical reason text on two
                     // traps cannot say, and LastPageFault is never cleared between them.
                     + $"faultSeq={cpu.MmuFaultSeqForDiagnostics} "
-                    + $"stopMode before={before} after={cpu.regs.stopMode} took={took}"
+                    + $"stopMode before={before} after={cpu.StopMode} took={took}"
                     // WHO RAISED A FAULT ON A PARKED CPU. A trap that arrives with WAIT already set
                     // was not raised by the run loop starting an instruction - it came from a path
                     // that kept translating after the park (the tail of the parking instruction, a
@@ -374,7 +374,7 @@ namespace RetroCore.CPU.ND500.Servicer
             // cleared by RecheckPageinWaits once the swapper's late batch populates the PTE, so a
             // later resume proceeds. No-op unless the coupling env var is set and this exact process
             // is registered waiting (PageinGateHoldsResume returns false otherwise).
-            if (micfu == (ushort)N5MicroFunction.TrapContinue && (cpu.regs.stopMode & StopMode.WAIT) != 0
+            if (micfu == (ushort)N5MicroFunction.TrapContinue && (cpu.StopMode & StopMode.WAIT) != 0
                 && PageinGateHoldsResume(servicer.ReadMessageX5Cpu(msgByteAddress)))
             {
                 return true;   // answered; the process stays parked until its PTE is present
@@ -406,7 +406,7 @@ namespace RetroCore.CPU.ND500.Servicer
             // Same shape as the message-routing bug fixed in 3162853bf: acting on a message
             // that belongs to another process. When the ids differ we fall through to the
             // normal path below, which performs the real context switch.
-            if (micfu == (ushort)N5MicroFunction.TrapContinue && (cpu.regs.stopMode & StopMode.WAIT) != 0
+            if (micfu == (ushort)N5MicroFunction.TrapContinue && (cpu.StopMode & StopMode.WAIT) != 0
                 // UNKNOWN IS NOT "DIFFERENT". _loadedX5Cpu stays -1 on paths that never
                 // recorded an identity (the Samson start is one), and blocking those broke
                 // SamsonTrapContinue_OnParkedProcess_ResumesInPlace_NoStaleReload - it got
@@ -445,7 +445,7 @@ namespace RetroCore.CPU.ND500.Servicer
                 // CpuND500.TakePendingTrapAtActivation.
                 cpu.ArmActivationTrapCheck();
                 NoteExecuting();
-                cpu.regs.stopMode &= ~StopMode.WAIT;
+                cpu.SetStopMode(cpu.StopMode & ~StopMode.WAIT);
                 if (cpu.RunThreadActive)
                     cpu.WakeRunThread();
                 return true;
@@ -939,7 +939,7 @@ namespace RetroCore.CPU.ND500.Servicer
         /// </summary>
         private bool DeferIfCpuBusyWithAnotherProcess(uint msgByteAddress)
         {
-            if (!cpu.RunThreadActive || cpu.regs.stopMode != StopMode.NONE || _loadedX5Cpu < 0)
+            if (!cpu.RunThreadActive || cpu.StopMode != StopMode.NONE || _loadedX5Cpu < 0)
                 return false;
             if (servicer.ReadMessageX5Cpu(msgByteAddress) == _loadedX5Cpu)
                 return false;
@@ -1004,7 +1004,7 @@ namespace RetroCore.CPU.ND500.Servicer
         {
             // Only with the CPU's own run thread: without one nothing executes between two
             // messages and the walk is the only thing that happens (the single-thread tests).
-            if (!cpu.RunThreadActive || cpu.regs.stopMode != StopMode.NONE || _loadedX5Cpu < 0)
+            if (!cpu.RunThreadActive || cpu.StopMode != StopMode.NONE || _loadedX5Cpu < 0)
                 return false;
             _walkAgainAtPark = true;
             return true;
@@ -1014,7 +1014,7 @@ namespace RetroCore.CPU.ND500.Servicer
         public void OnPreemptKick()
         {
             // Frame-delivery thread: ask only. A CPU that is parked has nothing to take off.
-            if (cpu.regs.stopMode == StopMode.NONE && _loadedX5Cpu >= 0)
+            if (cpu.StopMode == StopMode.NONE && _loadedX5Cpu >= 0)
             {
                 cpu.PreemptRequested = true;
                 cpu.WakeRunThread();
@@ -1024,14 +1024,14 @@ namespace RetroCore.CPU.ND500.Servicer
         /// <summary>The CPU's own thread, between two instructions.</summary>
         private void PreemptLoadedProcess()
         {
-            if (cpu.regs.stopMode != StopMode.NONE || _loadedX5Cpu < 0)
+            if (cpu.StopMode != StopMode.NONE || _loadedX5Cpu < 0)
                 return;   // it stopped by itself in the meantime
 
             int process = _loadedX5Cpu;
             SaveLoadedProcessContextOnStop("kick 1 preempt");        // CNTXTSAVE
             if (process + 1 < _preemptedByProcess.Length)
                 _preemptedByProcess[process + 1] = true;
-            cpu.regs.stopMode |= StopMode.WAIT;
+            cpu.SetStopMode(cpu.StopMode | StopMode.WAIT);
             servicer.WriteCurrentProcess(-1);
 
             uint msg = servicer.GetProcessMessageAddress((ushort)process);
@@ -1055,7 +1055,7 @@ namespace RetroCore.CPU.ND500.Servicer
             ushort process = servicer.ReadMessageX5Cpu(msgByteAddress);
             if (process + 1 >= _preemptedByProcess.Length || !_preemptedByProcess[process + 1])
                 return false;
-            if ((cpu.regs.stopMode & StopMode.WAIT) == 0)
+            if ((cpu.StopMode & StopMode.WAIT) == 0)
                 return false;   // the CPU is executing another process: this message waits
             if (!SwitchToProcessIfNeeded(process))
                 return false;
@@ -1068,7 +1068,7 @@ namespace RetroCore.CPU.ND500.Servicer
             RetroCore.Common.Logger.Dbg("[ND-5000] " + resumeLine);
             cpu.ArmActivationTrapCheck();
             NoteExecuting();
-            cpu.regs.stopMode &= ~StopMode.WAIT;
+            cpu.SetStopMode(cpu.StopMode & ~StopMode.WAIT);
             if (cpu.RunThreadActive)
                 cpu.WakeRunThread();
             return true;
@@ -1108,7 +1108,7 @@ namespace RetroCore.CPU.ND500.Servicer
             // Same shape as the message-routing bug fixed in 3162853bf: acting on a message
             // that belongs to another process. When the ids differ we fall through to the
             // normal path below, which performs the real context switch.
-            if (micfu == (ushort)N5MicroFunction.TrapContinue && (cpu.regs.stopMode & StopMode.WAIT) != 0
+            if (micfu == (ushort)N5MicroFunction.TrapContinue && (cpu.StopMode & StopMode.WAIT) != 0
                 // UNKNOWN IS NOT "DIFFERENT". _loadedX5Cpu stays -1 on paths that never
                 // recorded an identity (the Samson start is one), and blocking those broke
                 // SamsonTrapContinue_OnParkedProcess_ResumesInPlace_NoStaleReload - it got
@@ -1147,7 +1147,7 @@ namespace RetroCore.CPU.ND500.Servicer
                 // CpuND500.TakePendingTrapAtActivation.
                 cpu.ArmActivationTrapCheck();
                 NoteExecuting();
-                cpu.regs.stopMode &= ~StopMode.WAIT;
+                cpu.SetStopMode(cpu.StopMode & ~StopMode.WAIT);
                 if (cpu.RunThreadActive)
                     cpu.WakeRunThread();
                 return true;
@@ -1932,7 +1932,7 @@ namespace RetroCore.CPU.ND500.Servicer
         {
             if (_loadedX5Cpu < 0 || (_loadedX5Cpu == processNumber && OwnsProcess(processNumber)))
                 return true;
-            if ((cpu.regs.stopMode & StopMode.WAIT) == 0)
+            if ((cpu.StopMode & StopMode.WAIT) == 0)
             {
                 // The CPU thread is executing the other process; its registers cannot be swapped
                 // from this thread. Say so loudly - the copy that follows uses the wrong mapping.
@@ -1951,9 +1951,9 @@ namespace RetroCore.CPU.ND500.Servicer
             // then "MSG-RESCUE MON 144B: ActiveProcessMessageAddress was 0" 2256 instructions
             // later, and SINTRAN's "Fatal internal system error". It needs a second process
             // to happen, because with one user the loaded process is the named one.
-            StopMode parkedAs = cpu.regs.stopMode;
+            StopMode parkedAs = cpu.StopMode;
             bool loaded = SwitchToProcessIfNeeded(processNumber);
-            cpu.regs.stopMode = parkedAs;
+            cpu.SetStopMode(parkedAs);
             return loaded;
         }
 
@@ -1977,7 +1977,7 @@ namespace RetroCore.CPU.ND500.Servicer
             // Only a WAIT-parked process can be restarted; a crashed/halted CPU
             // must not silently "resume" - decline so the servicer answers the
             // placeholder way and SINTRAN sees a normal (if inert) answer.
-            if ((cpu.regs.stopMode & StopMode.WAIT) == 0)
+            if ((cpu.StopMode & StopMode.WAIT) == 0)
                 return false;
 
             // 011473B: bring the NAMED process's context in before resuming it.
@@ -2062,7 +2062,7 @@ namespace RetroCore.CPU.ND500.Servicer
             // taken before its next instruction. See CpuND500.TakePendingTrapAtActivation.
             cpu.ArmActivationTrapCheck();
             NoteExecuting();
-            cpu.regs.stopMode &= ~StopMode.WAIT; // un-park
+            cpu.SetStopMode(cpu.StopMode & ~StopMode.WAIT); // un-park
             if (cpu.RunThreadActive)
                 cpu.WakeRunThread();
 
@@ -2942,7 +2942,7 @@ namespace RetroCore.CPU.ND500.Servicer
                 return true;
 
             // Same parked-only rule as the plain restart.
-            if ((cpu.regs.stopMode & StopMode.WAIT) == 0)
+            if ((cpu.StopMode & StopMode.WAIT) == 0)
                 return false;
 
             // 011473B: bring the NAMED process's context in before touching anything - the same
@@ -3026,7 +3026,7 @@ namespace RetroCore.CPU.ND500.Servicer
             // taken before its next instruction. See CpuND500.TakePendingTrapAtActivation.
             cpu.ArmActivationTrapCheck();
             NoteExecuting();
-            cpu.regs.stopMode &= ~StopMode.WAIT;
+            cpu.SetStopMode(cpu.StopMode & ~StopMode.WAIT);
             if (cpu.RunThreadActive)
                 cpu.WakeRunThread();
 

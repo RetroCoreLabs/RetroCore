@@ -68,7 +68,7 @@ namespace RetroCore.Machines.ND500
             cycles_pr_frame = 10000;
 
             // Start in HALT state until a DOM file is loaded
-            cpu500.CpuRegisters.stopMode |= StopMode.HALT;
+            cpu500.SetStopMode(cpu500.StopMode | StopMode.HALT);
 
 #if SINTRAN_EMULATION
             // Enable I/O wait signal for efficient blocking I/O
@@ -123,7 +123,7 @@ namespace RetroCore.Machines.ND500
             _domLoaded = true;
 
             // Clear HALT state to allow execution
-            cpu500.CpuRegisters.stopMode &= ~StopMode.HALT;
+            cpu500.SetStopMode(cpu500.StopMode & ~StopMode.HALT);
 
             AddTerminalText($"DOM loaded. Starting execution at PC=0x{cpu500.CpuRegisters.PC:X8}\r\n\r\n");
 
@@ -276,7 +276,7 @@ namespace RetroCore.Machines.ND500
             // If no DOM loaded, stay halted
             if (!_domLoaded)
             {
-                cpu500.CpuRegisters.stopMode |= StopMode.HALT;
+                cpu500.SetStopMode(cpu500.StopMode | StopMode.HALT);
             }
 
             Logger.Log("[ND500] Machine reset", Logger.LogLevel.Machine);
@@ -327,14 +327,14 @@ namespace RetroCore.Machines.ND500
                 if (result.Halt)
                 {
                     // Stop the CPU with HALT flag and log reason
-                    regs.stopMode |= StopMode.HALT;
+                    cpu500.SetStopMode(cpu500.StopMode | StopMode.HALT);
                     Logger.Log($"[ND500] {result.HaltReason ?? "SINTRAN exit"} at PC=0x{regs.PC:X8}", Logger.LogLevel.Machine);
                 }
             }
             else
             {
                 // Still pending (yielded again) - set WAIT again
-                regs.stopMode |= StopMode.WAIT;
+                cpu500.SetStopMode(cpu500.StopMode | StopMode.WAIT);
                 Logger.Dbg("[ND500] I/O still pending after resume", Logger.LogLevel.Machine);
             }
         }

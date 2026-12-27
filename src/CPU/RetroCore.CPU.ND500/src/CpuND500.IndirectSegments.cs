@@ -202,7 +202,7 @@ namespace RetroCore.CPU.ND500
                     // park, so a fast 3MONCO restart could arrive, hit the
                     // bridge's "not WAIT-parked" guard, get declined into a
                     // placeholder answer, and hang the process forever.
-                    regs.stopMode |= StopMode.WAIT;
+                    SetStopMode(StopMode | StopMode.WAIT);
 
                     if (MonitorCallSink.OnMonitorCall(realMonNumber, PendingCallArgCount, PendingCallArgAddresses, PendingCallReturnAddress))
                     {
@@ -216,7 +216,7 @@ namespace RetroCore.CPU.ND500
                         return PendingCallReturnAddress;
                     }
 
-                    regs.stopMode &= ~StopMode.WAIT; // not taken - undo the park
+                    SetStopMode(StopMode & ~StopMode.WAIT); // not taken - undo the park
 
                     // Sink attached but call NOT taken (no active process
                     // message / bridge shutting down). The emulated layer stays
@@ -255,7 +255,7 @@ namespace RetroCore.CPU.ND500
 
                         // Set WAIT state so Run() exits and ND500Machine.Run() can handle resume
                         // This allows proper architectural separation - machine layer handles I/O wait
-                        regs.stopMode |= StopMode.WAIT;
+                        SetStopMode(StopMode | StopMode.WAIT);
                         Logger.Dbg($"MON {monNumber} pending I/O - set WAIT, return to 0x{PendingCallReturnAddress:X8}", Logger.LogLevel.Machine);
 
                         // Return the return address (where to resume after I/O completes)

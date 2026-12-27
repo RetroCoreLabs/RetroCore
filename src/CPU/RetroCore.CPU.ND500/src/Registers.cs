@@ -1327,7 +1327,8 @@ namespace RetroCore.CPU.ND500
             DitConfigured = source.DitConfigured;
             PSTP = source.PSTP;
 
-            stopMode = source.stopMode;
+            // The stop mode is on the CPU class in this repository, not in the registers. The nested
+            // run keeps it beside the register set (NestedRunState.StopMode) and puts it back there.
 
             ST.WriteBits(source.ST.ReadBits());
         }

@@ -59,6 +59,9 @@ namespace RetroCore.CPU.ND500
             /// <summary>Size of the captured memory image, in bytes.</summary>
             internal uint MemorySize;
 
+            /// <summary>The caller's stop mode. It was part of the register set in the old code; here it is on the CPU class, so it is kept beside the registers.</summary>
+            internal RetroCore.CPU.Base.StopMode StopMode;
+
             /// <summary>The caller's CPU registers.</summary>
             /// <remarks>
             /// A shallow copy is right here: every field that matters is a value type. The
@@ -104,6 +107,7 @@ namespace RetroCore.CPU.ND500
             // fetched-instruction reference is irrelevant because the CPU re-fetches from the
             // restored PC.
             state.Registers = (Registers)regs.MemberwiseCloneForNestedRun();
+            state.StopMode = StopMode;
 
             // Guest physical memory.
             state.MemorySize = totalPhysicalMemorySize;
@@ -159,6 +163,7 @@ namespace RetroCore.CPU.ND500
             if (state.Registers != null)
             {
                 regs.RestoreFromNestedRun(state.Registers);
+                SetStopMode(state.StopMode);
             }
 
             Logger.Log($"ND-500: nested-run state restored ({state.MemorySize / 1024}KB RAM)", Logger.LogLevel.Debug);

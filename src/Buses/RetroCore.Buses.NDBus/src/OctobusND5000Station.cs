@@ -2738,8 +2738,10 @@ namespace RetroCore.Buses.NDBus
             // CpuND500 always exposes it, but lightweight test doubles (which have no
             // run thread and therefore cannot run away) may not - they need no re-park.
             var regs = _cpu.CpuRegisters;
-            if (regs != null)
-                regs.stopMode = RetroCore.CPU.Base.StopMode.WAIT;
+            // The stop mode is on the CPU class in this repository. Every real ND-500 CPU is a
+            // CpuBase; a test double that is not one gets no park, as one without registers got none.
+            if (regs != null && _cpu is RetroCore.CPU.Base.CpuBase cpuBase)
+                cpuBase.EnterStopMode(RetroCore.CPU.Base.StopMode.WAIT, cpuBase.LastStopReason);
         }
 
         private void HandleEmergency(byte code)

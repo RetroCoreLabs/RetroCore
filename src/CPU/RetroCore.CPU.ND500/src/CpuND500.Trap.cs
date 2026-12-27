@@ -1045,7 +1045,7 @@ namespace RetroCore.CPU.ND500
                     // PARK BEFORE THE SINK ANSWERS (bus R2-2, same reasoning as
                     // the MON hook): the answer + interrupt precede the park
                     // otherwise, and a fast 3TRACO could race the WAIT bit.
-                    regs.stopMode |= StopMode.WAIT;
+                    SetStopMode(StopMode | StopMode.WAIT);
                     // The sink writes the trap stop record into the process's activation
                     // message (AnswerTrapStop -> WriteVirtualMemory). That write TRANSLATES,
                     // so if the message page is itself write-protected for the running process
@@ -1080,14 +1080,14 @@ namespace RetroCore.CPU.ND500
                         // so something cleared it. Log the mode right after the sink took the
                         // trap: still WAIT here means the clear happens later (a start/restart
                         // path re-arming the CPU), NONE here means the sink call itself did it.
-                        Logger.Log($"[ND-500] trap sink took: stopMode={regs.stopMode} P=0x{regs.P:X8}", Logger.LogLevel.CPU);
+                        Logger.Log($"[ND-500] trap sink took: stopMode={StopMode} P=0x{regs.P:X8}", Logger.LogLevel.CPU);
                         // P1 goes in the line too: this is the path a live SINTRAN trap takes, so
                         // it is the line an engineer reads when the machine stops. See the P/P1
                         // note in the halt path below.
                         Logger.Log($"[ND-500] Trap {trap} (TRAPN {Convert.ToString(GetTrapNumber(trap), 8)}B) P=0x{trapAddress:X8} P1=0x{regs.P1:X8} -> ND-100 via mailbox; CPU parks awaiting 3TRACO", Logger.LogLevel.CPU);
                         return;
                     }
-                    regs.stopMode &= ~StopMode.WAIT; // not taken - undo, keep the legacy throw
+                    SetStopMode(StopMode & ~StopMode.WAIT); // not taken - undo, keep the legacy throw
                 }
 
                 // Halt: no handler installed, a nested (double) fault, or dispatch disabled.
@@ -1293,10 +1293,10 @@ namespace RetroCore.CPU.ND500
             // run, not to whichever instruction ran before the park.
             _currentInstructionAddress = regs.PC;
 
-            StopMode stopModeBefore = regs.stopMode;
+            StopMode stopModeBefore = StopMode;
             CheckPendingTraps(regs.PC);
 
-            return InstructionAborted || regs.stopMode != stopModeBefore;
+            return InstructionAborted || StopMode != stopModeBefore;
         }
 
         /// <summary>

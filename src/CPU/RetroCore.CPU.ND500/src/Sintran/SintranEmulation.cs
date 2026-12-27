@@ -543,7 +543,7 @@ namespace RetroCore.CPU.ND500.Sintran
                         }
 
                         // Still no input - check for debugger pause
-                        if ((_regs.stopMode & StopMode.PAUSED) != 0)
+                        if ((_cpu.StopMode & StopMode.PAUSED) != 0)
                         {
                             break;
                         }

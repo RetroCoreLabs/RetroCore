@@ -260,7 +260,7 @@ namespace RetroCore.Machines.ND500.Shell
             var regs = _cpu.CpuRegisters;
 
             // Clear any leftover halt so a previously stopped CPU can run again.
-            regs.stopMode &= ~StopMode.HALT;
+            _cpu.SetStopMode(_cpu.StopMode & ~StopMode.HALT);
 
             // Sample the PC on the way to the ceiling. ONE reading at the trip says where the
             // program happened to be, which is not the same as where it is STUCK - a spread of
@@ -283,7 +283,7 @@ namespace RetroCore.Machines.ND500.Shell
             }
 
             long steps = 0;
-            while ((regs.stopMode & (StopMode.HALT | StopMode.CRASHED)) == 0)
+            while ((_cpu.StopMode & (StopMode.HALT | StopMode.CRASHED)) == 0)
             {
                 if (pcSamples != null && sampleNext < PcSampleCount && steps % sampleEvery == 0)
                 {
@@ -317,7 +317,7 @@ namespace RetroCore.Machines.ND500.Shell
                     // runaway program when it is the exact opposite.
                     WriteLine("PROGRAM STOPPED - step limit reached (" + steps.ToString() +
                         " steps) @PC:0x" + regs.PC.ToString("X8") + " pendingIO=" + io +
-                        " stopMode=" + regs.stopMode.ToString());
+                        " stopMode=" + _cpu.StopMode.ToString());
 
                     if (pcSamples != null)
                     {
@@ -342,7 +342,7 @@ namespace RetroCore.Machines.ND500.Shell
                 _cpu.ExecuteOneClockCycle(false);
             }
 
-            if ((regs.stopMode & StopMode.CRASHED) != 0)
+            if ((_cpu.StopMode & StopMode.CRASHED) != 0)
             {
                 WriteLine("PROGRAM STOPPED - " + (_cpu.LastDoubleFault ?? "CPU crashed"));
                 return false;

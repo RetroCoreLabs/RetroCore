@@ -228,7 +228,7 @@ namespace RetroCore.CPU.ND500.Sintran
                             {
                                 // Check if debugger requested pause - exit MON call early
                                 // This is critical for debugger pause to work while waiting for input
-                                if ((_regs.stopMode & StopMode.PAUSED) != 0)
+                                if ((_cpu.StopMode & StopMode.PAUSED) != 0)
                                 {
                                     // Return what we have (nothing) - program will retry
                                     break;

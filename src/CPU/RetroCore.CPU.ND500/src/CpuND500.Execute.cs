@@ -61,9 +61,11 @@ namespace RetroCore.CPU.ND500
 
         private void StopCpuWithReason(StopMode mode, string reason, uint faultingPC)
         {
-            CpuRegisters.stopMode |= mode;
-            CpuRegisters.LastStopReason = reason;
-            CpuRegisters.LastFaultingPC = faultingPC;
+            // Stop mode, reason and faulting address are on the CPU class in this repository.
+            // EnterStopMode leaves the faulting address alone when it is 0; the old line wrote
+            // it always, so it is written here too.
+            EnterStopMode(StopMode | mode, reason, faultingPC);
+            LastFaultingPC = faultingPC;
 
             // Log at CPU level so it's captured in logs
             string modeStr = mode.ToString();

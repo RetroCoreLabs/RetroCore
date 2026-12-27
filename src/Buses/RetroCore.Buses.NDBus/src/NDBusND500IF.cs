@@ -1418,8 +1418,8 @@ namespace RetroCore.Buses.NDBus
 
             if (startRunThread)
             {
-                if (cpu.regs.stopMode == RetroCore.CPU.Base.StopMode.NONE)
-                    cpu.regs.stopMode = RetroCore.CPU.Base.StopMode.WAIT;
+                if (cpu.StopMode == RetroCore.CPU.Base.StopMode.NONE)
+                    cpu.SetStopMode(RetroCore.CPU.Base.StopMode.WAIT);
                 // Thread name keyed by the IOX base = unique per thumbwheel/interface
                 cpu.StartRunThread($"ND500-CPU-{NDBusAddressBase:X}");
             }

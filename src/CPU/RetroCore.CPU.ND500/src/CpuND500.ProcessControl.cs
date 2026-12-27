@@ -59,7 +59,7 @@ namespace RetroCore.CPU.ND500
             // the ND500 3022 and the octobus/ND-5000 generations idle correctly.
             // A taken 3START clears WAIT and wakes the thread (normal activation
             // is unaffected).
-            regs.stopMode = StopMode.WAIT;
+            SetStopMode(StopMode.WAIT);
             PendingRegisterImage = null;
             PendingRegisterImageFirst = 0;
             Logger.Log("[ND-500] CPU reset (register file cleared, re-parked to microcode IDLE / StopMode.WAIT)", Logger.LogLevel.CPU);
@@ -129,7 +129,7 @@ namespace RetroCore.CPU.ND500
             // Same landing state as Reset() (StopMode.WAIT = the microcode IDLE park); a taken 3START
             // later clears WAIT and runs the swapper. See Reset() for why WAIT (not NONE) is correct.
             regs.Clear();
-            regs.stopMode = StopMode.WAIT;
+            SetStopMode(StopMode.WAIT);
             PendingRegisterImage = null;
             PendingRegisterImageFirst = 0;
             SamsonInitApplied = true;
@@ -209,7 +209,7 @@ namespace RetroCore.CPU.ND500
             else
                 Logger.Log($"[ND-500] StartProcess: 21B image firstReg={firstRegister} count={regCount} - P not in image, kept pending", Logger.LogLevel.CPU);
 
-            regs.stopMode = StopMode.NONE; // armed
+            SetStopMode(StopMode.NONE); // armed
             return true;
         }
 
@@ -819,7 +819,7 @@ namespace RetroCore.CPU.ND500
 
             Logger.Log($"[ND-500] StartProcess (SAMSON): context block @0x{ctxByteAddress:X6} loaded - P=0x{p:X8} PS={regs.PS} CED={regs.CED} CAD={regs.CAD} THA=0x{regs.THA:X8} (translation ON)", Logger.LogLevel.CPU);
 
-            regs.stopMode = StopMode.NONE; // armed - EXECUTE resumes at loaded P
+            SetStopMode(StopMode.NONE); // armed - EXECUTE resumes at loaded P
             return true;
         }
 
@@ -995,7 +995,7 @@ namespace RetroCore.CPU.ND500
         public int RunUntilStop(int maxSteps)
         {
             int steps = 0;
-            while (steps < maxSteps && regs.stopMode == StopMode.NONE)
+            while (steps < maxSteps && StopMode == StopMode.NONE)
             {
                 try
                 {
@@ -1119,8 +1119,8 @@ namespace RetroCore.CPU.ND500
         /// </summary>
         public void ParkOnIdle()
         {
-            if (regs.stopMode == StopMode.NONE)
-                regs.stopMode = StopMode.WAIT;
+            if (StopMode == StopMode.NONE)
+                SetStopMode(StopMode.WAIT);
         }
 
         /// <summary>
@@ -1156,13 +1156,13 @@ namespace RetroCore.CPU.ND500
         {
             while (!_runThreadStopRequested)
             {
-                if (regs.stopMode != StopMode.NONE)
+                if (StopMode != StopMode.NONE)
                 {
                     // Parked: near-zero host CPU until a doorbell. The park hook lets
                     // the host drain doorbell rings ON THIS THREAD (the servicer
                     // is single-threaded by contract).
                     OnRunThreadPark?.Invoke();
-                    if (regs.stopMode != StopMode.NONE && !_runThreadStopRequested)
+                    if (StopMode != StopMode.NONE && !_runThreadStopRequested)
                     {
                         OnRunThreadStillParked?.Invoke();
                         _wake.WaitOne(ParkPollIntervalMs);
