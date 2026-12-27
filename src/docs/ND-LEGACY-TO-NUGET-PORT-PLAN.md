@@ -1,12 +1,12 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (445 errors; 11 copied files hand-edited so far)
+STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (403 errors; 12 copied files hand-edited so far)
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** section 7.9, part 4, second piece: the ND-100 machine class on this repository's machine
-base - scheduler on, every card registered, the interrupt lines object, the run loop of the
-machine guide, the CPU's physical memory read and write without the catch. The memory class
-is done (edit 019). Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
+**Next:** section 7.9, part 4, second piece, second step: the rest of the ND-100 machine class - the old run
+method the tests call (`Run(address, ticks, ...)`), stop, the methods that were overrides of the old base,
+the hardware device list, the console lines, then the change of CPU type and memory size (question 29),
+then the CPU's physical memory read and write without the catch. The machine's first step is in (edit 020). Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
 the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
 ways built for card memory (26) and interrupt lines (27), which unused old-framework
 code goes out (28), and how a CPU type or memory size change is done (29). Rule from Ronny, 2026-12-27: no old-framework type is copied unless the
@@ -346,6 +346,7 @@ compiler's count.
 | 015 | 006 redone: no hook from the registers to the CPU's stop mode; registers in a typed field without a cast | `CpuND100.cs`, `Registers.cs`, `Registers.OldBaseMembers.cs` | 503 |
 | 017 | the card base class takes the device scheduler's call | `NDBusDeviceBase.cs` | 474 |
 | 019 | the memory class is no longer a bus: it builds the standard bus with the builder, is the bus's intercept for cards with memory, and answers the CPU's two questions about physical memory. Out: the old base class, about 60 lines that only passed the old bus interface on, the class's own I/O port table. In: the builder chain, the two intercept methods, the unmapped-access handler, the word read and write and three byte-order helpers the old base class gave. Both access methods and the card-window search are untouched. Two old lists copied word for word because ND code and tests name them: `MachineEnvironment`, `MemoryType` | `ND100Memory.cs`, `CpuND100.MMS.cs`; new `INd100PhysicalMemory.cs`, `OldFramework/Machine/MachineEnvironment.cs`, `OldFramework/Machine/MemoryType.cs` | 445 |
+| 020 | the ND-100 machine class sits on this repository's machine base. In: bus and CPU made before the base constructor (three constructor steps), the scheduler started at 507 500 ticks a second, one scheduled clock for the connection manager and one per card in the old order, the interrupt lines object connected to every card, the run loop of the machine guide (`Run(int)`), power-on reset that zeroes the scheduler, and six members under their old names because the copied tests call them (`systemBus`, `cpu`, `Environment`, `ConnectionManager`, `WindowTitle`, `LastAttachError`). Out: the old base class name; the per-tick method `Cpu_OnClockOut` (14 lines, its three comments moved to `ND100Machine.Scheduling.cs`); the loop header of the card loop and its three lines that gathered interrupt bits; the field that held the gathered bits; the line that set the old keyboard kind; the line that set the old frame batch size. Kept: the per-card fault catch with all its comments, now for one card per call. Not proven by any test yet | 445 to 403 |
 | 018 | the cards' interrupt lines into the CPU without the old per-tick loop | `NDBusDeviceBase.cs`; new `NDBusInterruptLines.cs`, `CpuND100.InterruptLines.cs` | 474 |
 | 016 | symbol names from the symbol provider (3 log lines); the old symbol type list as its own file; two do-nothing break point checks out of the old I/O port object | `Instructions.SequencingInstructions.cs`, `Instructions.RegisterOperations.cs`, `OldFramework/CPU/IOPorts.cs`, new `OldFramework/CPU/SymbolType.cs` | 474 |
 
