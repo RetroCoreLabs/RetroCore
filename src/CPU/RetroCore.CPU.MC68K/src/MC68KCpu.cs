@@ -589,29 +589,13 @@ namespace RetroCore.CPU.MC68K
             ushort opcode = MemoryAccess.FetchWord(ref _state);
             _state.IR = opcode;
 
-            // Canonical tracer fast-gate: one field read + one AND + one
-            // predictable-not-taken branch when tracing is off. When attached,
-            // a CpuTraceEvent is constructed on the stack (no heap allocation)
-            // and the bound ICpuTracer is invoked before+after dispatch so it
-            // can snapshot pre-state and emit a single line on the After call.
-            bool trace = TraceActive;
-            CpuTraceEvent evt = default;
-            if (trace)
-            {
-                // Instruction size in fetch units — 2-byte minimum for 68K;
-                // extension-word handlers fetch more inside dispatch. Tracers
-                // that need the real length read PPC..PC after dispatch.
-                evt = new CpuTraceEvent(preFetchPc, opcode, 2, InstructionFlags.None, this);
-                TraceInstruction(in evt, CpuTraceStage.BeforeExecution);
-            }
+            // One field read and one branch that is never taken while tracing is off.
+            if (TraceActive)
+                DispatchTraced(preFetchPc, opcode);
+            else
+                _dispatchTable[opcode](ref _state, opcode);
 
-            // Dispatch
-            _dispatchTable[opcode](ref _state, opcode);
-
-            if (trace)
-            {
-                TraceInstruction(in evt, CpuTraceStage.AfterExecution);
-            }
+            if (_state.PendingTrap != 0) return EnterTrap(_state.PendingTrap);
 
             // Handle trace exceptions after instruction
             // T1: trace every instruction
@@ -652,6 +636,60 @@ namespace RetroCore.CPU.MC68K
         }
 
         /// <summary>
+        /// Runs one fetched instruction with the attached tracer called before and after it.
+        /// </summary>
+        /// <remarks>
+        /// A method of its own, so that <see cref="ExecuteOne"/> has no room for the trace record to
+        /// clear on every instruction.
+        /// </remarks>
+        /// <param name="pc">Address of the instruction.</param>
+        /// <param name="opcode">Its first word.</param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void DispatchTraced(uint pc, ushort opcode)
+        {
+            // Instruction size: 2 bytes at least. The handlers fetch the extension words, so a tracer
+            // that needs the real length reads PPC..PC after the instruction.
+            CpuTraceEvent evt = new CpuTraceEvent(pc, opcode, 2, InstructionFlags.None, this);
+            TraceInstruction(in evt, CpuTraceStage.BeforeExecution);
+            _dispatchTable[opcode](ref _state, opcode);
+            if (_state.PendingTrap == 0) TraceInstruction(in evt, CpuTraceStage.AfterExecution);
+        }
+
+        /// <summary>
+        /// Ends a step whose instruction trapped: enters the exception with the clocks of the entry.
+        /// </summary>
+        /// <param name="vector">The trap.</param>
+        /// <returns>
+        /// The clocks of the step.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private int EnterTrap(TrapVector vector)
+        {
+            _state.PendingTrap = 0;
+            _state.HasFunctionCodeOverride = 0;
+#if CYCLE_ACCURATE
+            _state.Cycles = 0;
+#endif
+            FireExceptionHook((byte)vector, _state.PPC, 0, true);
+
+            try
+            {
+                ExceptionHandling.ProcessException(ref _state, vector);
+            }
+            catch (Exception)
+            {
+                // Double fault: the stack or the vector table could not be used.
+                _state.HaltedFlag = 1;
+                _state.StopFlag = 1;
+            }
+
+#if CYCLE_ACCURATE
+            _state.Cycles += 50;
+#endif
+            return EndWithoutInstruction();
+        }
+
+        /// <summary>
         /// Execute a single instruction with exception handling.
         /// Traps bus/address errors instead of throwing.
         /// Returns the number of cycles consumed.
@@ -677,6 +715,11 @@ namespace RetroCore.CPU.MC68K
             }
             catch (Cpu68KTrapException trap)
             {
+                if (trap.Vector != TrapVector.BusError && trap.Vector != TrapVector.AddressError)
+                {
+                    return EnterTrap(trap.Vector);
+                }
+
                 _state.HasFunctionCodeOverride = 0;
 #if CYCLE_ACCURATE
                 _state.Cycles = 0;
@@ -685,17 +728,10 @@ namespace RetroCore.CPU.MC68K
 
                 try
                 {
-                    if (trap.Vector == TrapVector.BusError || trap.Vector == TrapVector.AddressError)
-                    {
-                        RollbackRegisters(sD0, sD1, sD2, sD3, sD4, sD5, sD6, sD7,
-                            sA0, sA1, sA2, sA3, sA4, sA5, sA6, sUSP, sSSP, sMSP);
-                        ExceptionHandling.ProcessBusAddressError(
-                            ref _state, trap.Vector, trap.AccessAddress, trap.IsRead, _state.IR);
-                    }
-                    else
-                    {
-                        ExceptionHandling.ProcessException(ref _state, trap.Vector);
-                    }
+                    RollbackRegisters(sD0, sD1, sD2, sD3, sD4, sD5, sD6, sD7,
+                        sA0, sA1, sA2, sA3, sA4, sA5, sA6, sUSP, sSSP, sMSP);
+                    ExceptionHandling.ProcessBusAddressError(
+                        ref _state, trap.Vector, trap.AccessAddress, trap.IsRead, _state.IR);
                 }
                 catch (Exception)
                 {
