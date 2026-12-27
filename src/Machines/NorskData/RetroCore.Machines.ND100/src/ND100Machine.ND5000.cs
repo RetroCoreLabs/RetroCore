@@ -221,7 +221,9 @@ namespace RetroCore.Machines.ND100
             //    own CPU with a larger bus.
             if (cpu == null)
             {
-                var localBus = new SystemBusAdapter(new GenericMachineMemory(64 * 1024));
+                // (old: a bus adapter around the old plain memory class with 64 KB of RAM. Here the
+                // bus builder makes the same: one bus with 64 KB of RAM and nothing else on it.)
+                var localBus = new RetroCore.SystemBus.MachineBuilder().Memory().Ram(0, 64 * 1024 - 1, "RAM").Build();
                 cpu = new CpuND500(new Registers(), localBus);
             }
 
