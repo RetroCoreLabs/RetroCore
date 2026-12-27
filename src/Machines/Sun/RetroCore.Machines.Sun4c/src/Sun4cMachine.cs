@@ -26,6 +26,7 @@ using RetroCore.Chips.Sun.Ethernet;
 using RetroCore.Chips.Sun.SCSI;
 using RetroCore.Chips.Zilog.SCC.Z8530;
 using RetroCore.Common;
+using RetroCore.CPU.Base;
 using RetroCore.CPU.SPARC;
 using RetroCore.Devices.SCSI;
 using RetroCore.Machines.Base;
@@ -250,6 +251,12 @@ namespace RetroCore.Machines.Sun4c
         private const int AsiFlushSegment = 0x0C;
         private const int AsiFlushPage = 0x0D;
         private const int AsiFlushContext = 0x0E;
+        // The SPARCstation 2 and IPX cache chip's flushes of 4 KB at once; no function on the
+        // others (Programmer's Model, ASI table).
+        private const int AsiHardwareFlushSegment = 0x05;
+        private const int AsiHardwareFlushPage = 0x06;
+        private const int AsiHardwareFlushContext = 0x07;
+        private const int AsiHardwareFlushAny = 0x0F;
 
         private readonly Sun4cMachineConfig _config;
         private readonly SPARCCpu _cpu;
@@ -524,12 +531,13 @@ namespace RetroCore.Machines.Sun4c
 
             _systemEnable = new Sun4cSystemEnable();
             _mmu = new Sun4cMMU(contexts: config.ContextCount, pmegs: config.PmegCount, promSize: config.PromSize);
+            _bus.RegisterChip(_mmu, _mmu.Name);
             _mmu.ErrorRegisters.AsyncDataRegistersPresent = config.HasAsyncErrorDataRegisters;
-            // The cache tag's context field is as wide as the board's context number (Sun4cCacheArrays).
             // A model whose line size is not known gets the SPARCstation 1 shape, which is never
             // used: turning its cache on or touching its tags or data throws (ThrowIfCacheUnknown).
             _cacheGeometryKnown = config.CacheLineBytes != 0;
-            _cache = new Sun4cCacheArrays(config.ContextCount, _cacheGeometryKnown ? config.CacheLineBytes : 16);
+            _cache = new Sun4cCacheArrays(
+                config.CacheTagContexts, _cacheGeometryKnown ? config.CacheLineBytes : 16, config.CacheRules);
             // The S4's four error registers decode A3:2; the SS2 and IPX cache chip adds two more
             // above them, so A4 decodes too (Sun4cMachineConfig.HasAsyncErrorDataRegisters).
             _errorRegisterOffsetMask = config.HasAsyncErrorDataRegisters ? 0x1Fu : 0xFu;
@@ -1238,29 +1246,7 @@ namespace RetroCore.Machines.Sun4c
         /// </summary>
         public override long Run(int maxInstructions)
         {
-            EnterRunning();
-            long executed = 0;
-            try
-            {
-                DeviceScheduler? scheduler = DeviceScheduler;
-                while (executed < maxInstructions && !StopRequested)
-                {
-                    int batch = Math.Min(1024, maxInstructions - (int)executed);
-                    for (int i = 0; i < batch; i++)
-                    {
-                        // Emulated time moves by the instruction's cycles (CpuTiming), plus
-                        // the wait states of its EPROM byte cycles.
-                        int cycles = _cpu.ExecuteOne() + TakeEpromWaitClocks();
-                        scheduler?.ProcessTicks(cycles);
-                    }
-                    executed += batch;
-                }
-            }
-            finally
-            {
-                EnterStopped();
-            }
-            return executed;
+            return RunScheduled(new BoardStep(this), maxInstructions);
         }
 
         /// <summary>
@@ -1270,8 +1256,15 @@ namespace RetroCore.Machines.Sun4c
         /// </summary>
         public void Step()
         {
-            int cycles = _cpu.ExecuteOne() + TakeEpromWaitClocks();
-            DeviceScheduler?.ProcessTicks(cycles);
+            // Emulated time moves by the instruction's cycles (CpuTiming), plus the wait states of
+            // its EPROM byte cycles.
+            int cycles = _cpu.ExecuteOne();
+            if (_cpu.StopMode != StopMode.NONE)
+            {
+                // Stopped in front of an instruction by the debugger: nothing ran, time stands still.
+                return;
+            }
+            DeviceScheduler?.ProcessTicks(cycles + TakeEpromWaitClocks());
         }
 
         /// <summary>
@@ -1871,8 +1864,8 @@ namespace RetroCore.Machines.Sun4c
         /// with the cache enabled applied to the line.
         /// </summary>
         /// <remarks>
-        /// The MMU checks every write (S4-Cache, "Cache Write Hits"). A write hit (W set in the tag,
-        /// not a store double) updates the cached bytes; a write miss invalidates the line
+        /// The MMU checks every write (S4-Cache, "Cache Write Hits"). A write hit (W set in the tag)
+        /// updates the cached bytes; a write miss invalidates the line
         /// (Programmer's Model 7.4). What a write that faults in the MMU does to the line is not
         /// stated, so with the cache enabled its line becomes unknown.
         /// </remarks>
@@ -1904,7 +1897,8 @@ namespace RetroCore.Machines.Sun4c
             if (_cache.Enabled)
             {
                 bool supervisor = asi == AsiSupervisorInstruction || asi == AsiSupervisorData;
-                _cache.WriteThrough(virtualAddress, supervisor, _mmu.Context, sizeBytes, value, IsStoreDouble(_cpu.State.IR));
+                _cache.WriteThrough(virtualAddress, supervisor, _mmu.Context, sizeBytes, value, IsStoreDouble(_cpu.State.IR),
+                    cacheable: (_mmu.LastPte & (uint)Sun4cPteBits.NonCacheable) == 0);
             }
             switch (sizeBytes)
             {
@@ -2088,6 +2082,21 @@ namespace RetroCore.Machines.Sun4c
             }
         }
 
+        private bool TryHardwareFlush(uint address, int asi, int sizeBytes)
+        {
+            Sun4cCacheFlushKind kind;
+            switch (asi)
+            {
+                case AsiHardwareFlushSegment: kind = Sun4cCacheFlushKind.Segment; break;
+                case AsiHardwareFlushPage: kind = Sun4cCacheFlushKind.Page; break;
+                case AsiHardwareFlushContext: kind = Sun4cCacheFlushKind.Context; break;
+                case AsiHardwareFlushAny: kind = Sun4cCacheFlushKind.Any; break;
+                default: return false;
+            }
+            _cache.FlushPageOfLines(kind, address, sizeBytes, _mmu.Context);
+            return true;
+        }
+
         private void AsiWrite(uint address, int asi, int sizeBytes, uint value)
         {
             switch (asi)
@@ -2119,6 +2128,10 @@ namespace RetroCore.Machines.Sun4c
                     if ((uint)(asi - AsiUserInstruction) <= 3u)
                     {
                         DeviceSpaceWrite(address, asi, sizeBytes, value);
+                        return;
+                    }
+                    if (_config.CacheRules == Sun4cCacheRules.SparcStation2 && TryHardwareFlush(address, asi, sizeBytes))
+                    {
                         return;
                     }
                     UndefinedAsiAccess(address, asi, isRead: false);
@@ -2492,6 +2505,7 @@ namespace RetroCore.Machines.Sun4c
             // it to bus.SetEndian. No machine-level override needed.
             SPARCCpu cpu = new SPARCCpu(bus, config.IsSparcV8 ? CpuLevel.CY7C601 : CpuLevel.MB86900);
             cpu.Timing = config.CpuTiming;
+            cpu.Fpu = config.Fpu;
             return new Sun4cBootBundle(bus, cpu, ramData, promData, eprom, esp, displayChip, onboardGx, sccConsole, sccKeyboard,
                                        nvram, intReg, auxio, counterTimer, parity, fdc, audio, lance,
                                        promLoaded: promImage != null && promImage.Length > 0);
@@ -2665,6 +2679,16 @@ namespace RetroCore.Machines.Sun4c
                 if (_machine._displayChip != null) ((ISchedulableDevice)_machine._displayChip).Clock(tick);
                 if (_machine._onboardDisplay != null) ((ISchedulableDevice)_machine._onboardDisplay).Clock(tick);
             }
+        }
+
+        // One turn of the shared run loop (MachineBase.RunScheduled).
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly Sun4cMachine _machine;
+
+            public BoardStep(Sun4cMachine machine) => _machine = machine;
+
+            public void Execute() => _machine.Step();
         }
     }
 }

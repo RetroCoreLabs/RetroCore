@@ -125,7 +125,7 @@ namespace RetroCore.Chips.Sun
     /// <see cref="Probe"/> / <see cref="Flush(uint)"/>, <see cref="ReadRegister"/> /
     /// <see cref="WriteRegister"/> and <see cref="ReadDiagnostic"/> / <see cref="WriteDiagnostic"/>.
     /// </remarks>
-    public sealed class MicroSparc2Mmu : IAddressTranslator
+    public sealed partial class MicroSparc2Mmu : IAddressTranslator
     {
         private readonly TlbEntry[] _tlb = new TlbEntry[TlbEntries];
 

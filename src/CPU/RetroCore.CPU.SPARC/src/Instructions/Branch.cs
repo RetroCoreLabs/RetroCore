@@ -97,7 +97,7 @@ internal static partial class Instructions
 
         // A microSPARC FPU with a deferred trap pending takes it here: FBfcc counts as a
         // floating-point instruction (microSPARC Reference Guide 3.0.3).
-        if (cpu.FpuModel != (int)SparcFpuModel.HostFloat && !MicroSparcFpu.BeginStoreOrBranch(ref cpu))
+        if (cpu.FpuModel != (int)SparcFpuModel.HostFloat && !SparcFpu.BeginStoreOrBranch(ref cpu))
         {
             return;
         }
@@ -146,11 +146,16 @@ internal static partial class Instructions
         }
 
         // Save return address to rd
-        RegisterAccess.WriteReg(ref cpu, FieldExtract.RD(instr), cpu.PC);
+        uint callerPc = cpu.PC;
+        RegisterAccess.WriteReg(ref cpu, FieldExtract.RD(instr), callerPc);
 
         // Branch to target
         cpu.PC = cpu.NPC;
         cpu.NPC = target;
+
+        // Which jumps are calls and returns: SPARC Architecture Manual Version 8, Table A-1.
+        if (SPARCCpu.IsCall(instr)) cpu.Owner?.ReportCall(callerPc, target);
+        else if (SPARCCpu.IsReturn(instr)) cpu.Owner?.CallStack?.OnReturn(target);
 
 #if CYCLE_ACCURATE
         cpu.Cycles += 2;
@@ -236,6 +241,9 @@ internal static partial class Instructions
         // Jump to target
         cpu.PC = cpu.NPC;
         cpu.NPC = target;
+
+        // RETT stands in the delay slot of the handler's JMPL, so what runs next is where that jumps.
+        cpu.Owner?.CallStack?.OnReturn(cpu.PC);
 
 #if CYCLE_ACCURATE
         cpu.Cycles += 2;

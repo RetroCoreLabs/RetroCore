@@ -6,6 +6,7 @@
 //
 
 using System;
+using RetroCore.Abstractions.Memory;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Cpu;
 using RetroCore.Abstractions.Input;
@@ -22,6 +23,7 @@ using RetroCore.Chips.Sun.Ethernet;
 using RetroCore.Chips.Sun.SCSI;
 using RetroCore.Chips.Sun.Sun4mBus;
 using RetroCore.Chips.Zilog.SCC.Z8530;
+using RetroCore.CPU.Base;
 using RetroCore.CPU.SPARC;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Console;
@@ -997,6 +999,7 @@ namespace RetroCore.Machines.Sun4m
 
             // SRMMU page-table reader + writer; plug into the CPU's Translator slot.
             _srmmu.PhysicalReadUInt32 = pa => bundle.Bus.ReadMemory32(pa);
+            _srmmu.PhysicalPeekUInt32 = pa => bundle.Bus.ReadMemory32(pa, ReadFlags.Debugger);
             _srmmu.PhysicalWriteUInt32 = (pa, value) => bundle.Bus.WriteMemory32(pa, value);
             // PT-region snoop: every bus write that lands in a page our
             // SRMMU walker has read PT entries from invalidates the TLB.
@@ -1007,6 +1010,9 @@ namespace RetroCore.Machines.Sun4m
             // pass the boot-correctness test.
             bundle.Bus.MemoryAccessed += _srmmu.OnBusWrite;
             _cpu.State.Translator = _superSparcMmu != null ? _superSparcMmu : _srmmu;
+            // The CPU's own MMU, on the chip list for the debugger.
+            if (_superSparcMmu != null) bundle.Bus.RegisterChip(_superSparcMmu, _superSparcMmu.Name);
+            else bundle.Bus.RegisterChip(_srmmu, _srmmu.Name);
             _cpu.State.PhysicalBus = bundle.Bus;
 
             if (_superSparcMmu != null)
@@ -2322,32 +2328,9 @@ namespace RetroCore.Machines.Sun4m
         /// </summary>
         public override long Run(int maxInstructions)
         {
-            EnterRunning();
-            long executed = 0;
-            try
-            {
-                DeviceScheduler? scheduler = DeviceScheduler;
-                while (executed < maxInstructions && !StopRequested)
-                {
-                    int batch = Math.Min(1024, maxInstructions - (int)executed);
-                    for (int i = 0; i < batch; i++)
-                    {
-                        _cpu.ExecuteOne();
-                        if (_softwareResetPending)
-                        {
-                            DoSuperSparcSoftwareReset();
-                        }
-                        scheduler?.ProcessTick();
-                    }
-                    executed += batch;
-                    // Saves the MK48T08 a while after the PROM changed it (SS10 / SS20 only).
-                    ServiceNonVolatileMemory(batch);
-                }
-            }
-            finally
-            {
-                EnterStopped();
-            }
+            long executed = RunScheduled(new BoardStep(this), maxInstructions);
+            // Saves the MK48T08 a while after the PROM changed it (SS10 / SS20 only).
+            ServiceNonVolatileMemory(executed);
             return executed;
         }
 
@@ -2361,11 +2344,26 @@ namespace RetroCore.Machines.Sun4m
         public void Step()
         {
             _cpu.ExecuteOne();
+            if (_cpu.StopMode != StopMode.NONE)
+            {
+                // Stopped in front of an instruction by the debugger: nothing ran, time stands still.
+                return;
+            }
             if (_softwareResetPending)
             {
                 DoSuperSparcSoftwareReset();
             }
             DeviceScheduler?.ProcessTick();
+        }
+
+        // One turn of the shared run loop (MachineBase.RunScheduled).
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly Sun4mMachine _machine;
+
+            public BoardStep(Sun4mMachine machine) => _machine = machine;
+
+            public void Execute() => _machine.Step();
         }
     }
 }

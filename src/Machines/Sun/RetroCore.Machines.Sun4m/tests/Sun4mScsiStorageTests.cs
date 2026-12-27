@@ -88,12 +88,9 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void Mount_File_AtUnit0_OpensSunOsImage_AndReportsCorrectSize()
         {
-            // The bundled 2 GB SunOS 4.1.4 boot image. Skipped when the file
-            // is absent on disk (cloning the repo without LFS / OneDrive copy).
-            string mediaDir = System.IO.Path.Combine(
-                System.AppContext.BaseDirectory,
-                "..", "..", "..", "..", "media", "HardDisks");
-            string imgPath = System.IO.Path.Combine(mediaDir, "HD0_SunOS-4-1-4.img");
+            // A 2 GB SunOS 4.1.4 disk image, not kept in the repository. Skipped when the file is
+            // not installed. Mounted read-only, so the kept file itself is opened.
+            string imgPath = Path.Combine(Sun4mDiskImages.Folder(), "HD0_SunOS-4-1-4.img");
             if (!File.Exists(imgPath))
             {
                 Assert.Ignore($"SunOS image not present at {imgPath} -- skipped");

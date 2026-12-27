@@ -28,8 +28,10 @@ internal static partial class Instructions
         RegisterAccess.WriteReg(ref cpu, 15, cpu.PC); // o7 = r15
 
         // Branch: set PC = nPC, nPC = target (delay slot will execute first)
+        uint callerPc = cpu.PC;
         cpu.PC = cpu.NPC;
         cpu.NPC = target;
+        cpu.Owner?.ReportCall(callerPc, target);
 
 #if CYCLE_ACCURATE
         cpu.Cycles += 1;

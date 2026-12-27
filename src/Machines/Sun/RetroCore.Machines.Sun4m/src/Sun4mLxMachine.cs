@@ -23,6 +23,7 @@ using RetroCore.Chips.Sun.SCSI;
 using RetroCore.Chips.Sun.Sun4mBus;
 using RetroCore.Chips.Zilog.SCC.Z8530;
 using RetroCore.Common;
+using RetroCore.CPU.Base;
 using RetroCore.CPU.SPARC;
 using RetroCore.Devices.SCSI;
 using RetroCore.Machines.Base;
@@ -438,6 +439,7 @@ namespace RetroCore.Machines.Sun4m
 
             // ── MMU and IOMMU table reads go to the flat (physical) bus ──
             _mmu.PhysicalReadUInt32 = ReadPhysicalWord;
+            _mmu.PhysicalPeekUInt32 = PeekPhysicalWord;
             _mmu.PhysicalWriteUInt32 = WritePhysicalWord;
             _mmu.ClockRead = ReadCpuClock;
             _iommu.PhysicalReadUInt32 = ReadPhysicalWord;
@@ -757,34 +759,7 @@ namespace RetroCore.Machines.Sun4m
         /// </returns>
         public override long Run(int maxInstructions)
         {
-            EnterRunning();
-            long executed = 0;
-            try
-            {
-                DeviceScheduler? scheduler = DeviceScheduler;
-                SPARCCpu cpu = _cpu;
-                while (executed < maxInstructions && !StopRequested)
-                {
-                    int batch = Math.Min(1024, maxInstructions - (int)executed);
-                    for (int i = 0; i < batch; i++)
-                    {
-                        // Emulated time moves by the instruction's cycles (MicroSparcTiming),
-                        // plus its waits: PROM byte cycles, counter/timer reads, memory reads.
-                        int cycles = cpu.ExecuteOne() + TakeWaitClocks();
-                        if (_softwareResetPending)
-                        {
-                            DoSoftwareReset();
-                        }
-                        scheduler?.ProcessTicks(cycles);
-                    }
-                    executed += batch;
-                }
-            }
-            finally
-            {
-                EnterStopped();
-            }
-            return executed;
+            return RunScheduled(new BoardStep(this), maxInstructions);
         }
 
         /// <summary>
@@ -793,7 +768,15 @@ namespace RetroCore.Machines.Sun4m
         /// </summary>
         public void Step()
         {
-            int cycles = _cpu.ExecuteOne() + TakeWaitClocks();
+            // Emulated time moves by the instruction's cycles (MicroSparcTiming), plus its waits:
+            // PROM byte cycles, counter/timer reads, memory reads.
+            int cycles = _cpu.ExecuteOne();
+            if (_cpu.StopMode != StopMode.NONE)
+            {
+                // Stopped in front of an instruction by the debugger: nothing ran, time stands still.
+                return;
+            }
+            cycles += TakeWaitClocks();
             if (_softwareResetPending)
             {
                 DoSoftwareReset();
@@ -954,6 +937,7 @@ namespace RetroCore.Machines.Sun4m
 
             SystemBus.SystemBus bus = mb.Build();
             dma2.RegisterForDiscovery(bus);
+            bus.RegisterChip(mmu, mmu.Name);
             SPARCCpu cpu = new SPARCCpu(bus, CpuLevel.CY7C601);
 
             return new LxParts(bus, cpu, mmu, iommu, slavio, dma2, sbus, gxCard, dbriCard, dramBanks, dataBus, caches, memory, promData, eprom);
@@ -1834,6 +1818,16 @@ namespace RetroCore.Machines.Sun4m
                 PromData = promData;
                 Eprom = eprom;
             }
+        }
+
+        // One turn of the shared run loop (MachineBase.RunScheduled).
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly Sun4mLxMachine _machine;
+
+            public BoardStep(Sun4mLxMachine machine) => _machine = machine;
+
+            public void Execute() => _machine.Step();
         }
     }
 }

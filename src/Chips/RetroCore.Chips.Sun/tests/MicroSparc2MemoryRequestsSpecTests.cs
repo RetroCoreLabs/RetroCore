@@ -132,6 +132,59 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.Throws<NotSupportedException>(() => _requests.LastRequest(forAddress: false));
         }
 
+        /// <summary>
+        /// The SPARCstation 4 PROM's read of the MFAR at 0xFFD2E668 (measured): the walk for the
+        /// page of the fetch, then the fill of the line at 0xFFD2E660.
+        /// </summary>
+        [Test]
+        public void AnInstructionFill_RightAfterItsOwnTableWalk_IsLast()
+        {
+            _requests.CpuSupervisor = () => true;
+            _requests.TableWalk(0x01FF_F000u);
+            _requests.TableWalk(0x01FE_EFFCu);
+            _requests.TableWalk(0x01FE_EBD0u);
+            _requests.TableWalk(0x01FE_E9B8u);
+            _requests.InstructionFill(0x01FC_1660u, AsiSupervisorInstruction, CacheablePte);
+            _instruction += 2;
+
+            Sun4mIommu.MemoryRequest r = _requests.LastRequest(forAddress: true);
+
+            Assert.That(r.Type, Is.EqualTo(Sun4mIommu.MemoryRequestType.Read256));
+            Assert.That(r.PhysicalAddress, Is.EqualTo(0x01FC_1660u));
+        }
+
+        [Test]
+        public void AnInstructionFill_AfterADataAccessWalk_Throws_WithOrWithoutItsOwnWalk()
+        {
+            _requests.CpuSupervisor = () => true;
+            _requests.TableWalk(0x0000_4008u);
+            _instruction += 1;
+            _requests.InstructionFill(0x0000_3000u, AsiSupervisorInstruction, CacheablePte);
+            Assert.Throws<NotSupportedException>(() => _requests.LastRequest(forAddress: false), "the walk of the instruction before");
+
+            _requests.Reset();
+            _requests.TableWalk(0x0000_4008u);
+            _instruction += 1;
+            _requests.TableWalk(0x0000_4010u);
+            _requests.InstructionFill(0x0000_3000u, AsiSupervisorInstruction, CacheablePte);
+            Assert.Throws<NotSupportedException>(() => _requests.LastRequest(forAddress: false), "behind the fetch's own walk");
+        }
+
+        [Test]
+        public void TheMfar_OfALineFill_IsKnownOnlyAtTheStartOfTheLine()
+        {
+            _requests.InstructionFill(0x0000_3020u, AsiSupervisorInstruction, CacheablePte);
+            Assert.That(_requests.LastRequest(forAddress: true).PhysicalAddress, Is.EqualTo(0x0000_3020u), "32-byte line");
+            _requests.InstructionFill(0x0000_3030u, AsiSupervisorInstruction, CacheablePte);
+            Assert.Throws<NotSupportedException>(() => _requests.LastRequest(forAddress: true));
+
+            _instruction += 3;
+            _requests.DataFill(0x0000_3030u, AsiSupervisorData, CacheablePte);
+            Assert.That(_requests.LastRequest(forAddress: true).PhysicalAddress, Is.EqualTo(0x0000_3030u), "16-byte line");
+            _requests.DataFill(0x0000_3038u, AsiSupervisorData, CacheablePte);
+            Assert.Throws<NotSupportedException>(() => _requests.LastRequest(forAddress: true));
+        }
+
         [Test]
         public void AnInstructionFill_WellAfterADataFill_IsLast()
         {

@@ -21,6 +21,7 @@ using RetroCore.Chips.Sun.SCSI;
 using RetroCore.Chips.Sun.Sun4mBus;
 using RetroCore.Chips.Zilog.SCC.Z8530;
 using RetroCore.Common;
+using RetroCore.CPU.Base;
 using RetroCore.CPU.SPARC;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Console;
@@ -414,6 +415,7 @@ namespace RetroCore.Machines.Sun4m
             _mmu.TableWalkReadMade = _memoryRequests.TableWalk;
             _controlSpace.LastMemoryRequest = LastMemoryRequest;
             _controlSpace.MemoryFaultWritten = OnMemoryFaultWritten;
+            _controlSpace.RecentRequests = _memoryRequests;
             _controlSpace.MaskId = DefaultMaskId;
             _cpu.State.MemoryPath = this;
             _cpu.State.FlushHandler = _cachePath.FlushInstruction;
@@ -713,7 +715,13 @@ namespace RetroCore.Machines.Sun4m
         {
             // Emulated time moves by the instruction's clocks plus its SBus waits: the boot PROM
             // byte cycles and the counter/timer reads.
-            int cycles = _cpu.ExecuteOne() + TakeSbusWaitClocks();
+            int cycles = _cpu.ExecuteOne();
+            if (_cpu.StopMode != StopMode.NONE)
+            {
+                // Stopped in front of an instruction by the debugger: nothing ran, time stands still.
+                return;
+            }
+            cycles += TakeSbusWaitClocks();
             if (_softwareResetPending)
             {
                 ResetSystem();
@@ -733,21 +741,12 @@ namespace RetroCore.Machines.Sun4m
         /// </returns>
         public override long Run(int maxInstructions)
         {
-            EnterRunning();
-            long executed = 0;
-            try
-            {
-                while (executed < maxInstructions && !StopRequested && _cpu.State.HaltedFlag == 0)
-                {
-                    Step();
-                    executed++;
-                }
-            }
-            finally
+            if (_cpu.State.HaltedFlag != 0)
             {
                 EnterStopped();
+                return 0;
             }
-            return executed;
+            return RunScheduled(new BoardStep(this), maxInstructions);
         }
 
         // ── Private methods ──────────────────────────────────────────────
@@ -1784,6 +1783,21 @@ namespace RetroCore.Machines.Sun4m
                 }
                 throw new NotSupportedException(
                     $"SPARCstation 5: a memory store at PC 0x{Cpu.State.PC:X8} by instruction word 0x{instruction:X8}, which is not a store this model can size.");
+            }
+        }
+
+        // One turn of the shared run loop (MachineBase.RunScheduled).
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly Sun4mSs5Machine _machine;
+
+            public BoardStep(Sun4mSs5Machine machine) => _machine = machine;
+
+            public void Execute()
+            {
+                _machine.Step();
+                // A CPU in error mode runs nothing more until it is reset.
+                if (_machine._cpu.State.HaltedFlag != 0) _machine.StopRequested = true;
             }
         }
     }

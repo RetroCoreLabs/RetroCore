@@ -1541,7 +1541,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         /// logs in to a shell.
         /// </summary>
         /// <remarks>
-        /// The disk is media/HardDisks/LX_SunOS-4-1-4_configured.img (local only, gitignored): SunOS
+        /// The disk is LX_SunOS-4-1-4_configured.img (see <see cref="Sun4mDiskImages"/>): SunOS
         /// 4.1.4 installed from the Solaris 1.1.2 CD onto a blank disk, then configured through the
         /// install program's screens (hostname lxsun, time zone GMT, no network, no root password,
         /// no user account; measured 2026-11-01). The test boots a copy, because a boot writes to
@@ -1554,10 +1554,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Explicit("Boots SunOS 4.1.4 on the LX to a root shell; about 3 minutes")]
         public void LxSunOs_BootsToLoginAndRootShell()
         {
-            string source = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "media", "HardDisks", "LX_SunOS-4-1-4_configured.img");
-            Assert.That(File.Exists(source), Is.True, $"configured SunOS disk not present at {source}");
-            string disk = Path.Combine(Path.GetTempPath(), "lx-sunos-boot-" + Guid.NewGuid().ToString("N") + ".img");
-            File.Copy(source, disk);
+            string disk = Sun4mDiskImages.CopyOf(Sun4mDiskImages.Require(Sun4mDiskImages.LxConfigured));
             Sun4mLxMachine? machine = null;
             try
             {
@@ -1609,29 +1606,22 @@ namespace RetroCore.Machines.Sun4m.Tests
         }
 
         /// <summary>
-        /// Root logs in on the configured SunOS 4.1.4 disk, runs sync and halt, and the halted
-        /// disk is kept as media/HardDisks/LX_SunOS-4-1-4_clean.img; a boot of that disk then needs
-        /// no repair.
+        /// Root logs in on the configured SunOS 4.1.4 disk, runs sync and halt; a boot of the
+        /// halted disk then needs no repair.
         /// </summary>
         /// <remarks>
         /// The configured disk was saved while SunOS was running, so every boot of it runs fsck,
         /// which repairs the root filesystem ("FREE BLK COUNT(S) WRONG IN SUPERBLK") and reboots
         /// once (measured 2026-11-01). Halting cleanly marks the filesystems clean, as an owner
-        /// shutting down a real machine would. The test never overwrites a file: it fails when the
-        /// clean disk is already there. It boots twice, about 45 minutes.
+        /// shutting down a real machine would. The test works on copies and keeps none of them: the
+        /// disk it once made is LX_SunOS-4-1-4_clean.img, beside the configured one. It boots twice.
         /// </remarks>
         [Test]
-        [Explicit("Boots SunOS 4.1.4 twice on the LX to save and check a cleanly halted disk; about 45 minutes")]
+        [Explicit("Boots SunOS 4.1.4 twice on the LX, to halt it cleanly and to check the halted disk; many minutes")]
         public void LxSunOs_HaltsCleanly_AndTheSavedDiskBootsWithoutRepair()
         {
-            string disks = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "media", "HardDisks");
-            string source = Path.Combine(disks, "LX_SunOS-4-1-4_configured.img");
-            string target = Path.Combine(disks, "LX_SunOS-4-1-4_clean.img");
-            Assert.That(File.Exists(source), Is.True, $"configured SunOS disk not present at {source}");
-            Assert.That(File.Exists(target), Is.False, $"a clean disk is already at {target}; it is not overwritten");
-            string disk = Path.Combine(Path.GetTempPath(), "lx-sunos-halt-" + Guid.NewGuid().ToString("N") + ".img");
-            File.Copy(source, disk);
-            string check = Path.Combine(Path.GetTempPath(), "lx-sunos-check-" + Guid.NewGuid().ToString("N") + ".img");
+            string disk = Sun4mDiskImages.CopyOf(Sun4mDiskImages.Require(Sun4mDiskImages.LxConfigured));
+            string? check = null;
             try
             {
                 Sun4mLxMachine machine = new Sun4mLxMachine(LoadLxProm());
@@ -1650,8 +1640,7 @@ namespace RetroCore.Machines.Sun4m.Tests
                     "the PROM's ok did not come back after halt; ttya:" + System.Environment.NewLine + ttya);
                 TestContext.Out.WriteLine("[lx] after halt:" + System.Environment.NewLine + ttya.ToString().Substring(haltAt));
                 machine.Unmount("scsi0", 3);
-                File.Copy(disk, target);
-                File.Copy(target, check);
+                check = Sun4mDiskImages.CopyOf(disk);
 
                 // A boot of the saved disk: fsck finds the filesystems clean, so it neither repairs
                 // nor reboots before the login prompt.
@@ -1669,12 +1658,15 @@ namespace RetroCore.Machines.Sun4m.Tests
             finally
             {
                 File.Delete(disk);
-                File.Delete(check);
+                if (check != null)
+                {
+                    File.Delete(check);
+                }
             }
         }
 
-        // OpenBoot's "disk" alias on these machines is SCSI target 3. The SunOS 4.1.4 image is local
-        // only (media/HardDisks, gitignored).
+        // OpenBoot's "disk" alias on these machines is SCSI target 3. The SunOS 4.1.4 image is in the
+        // Sun-4m's HardDisks folder (Sun4mDiskImages).
         [Explicit("Runs the real LX PROM to ok, types 'boot disk' and prints ttya; many minutes long")]
         [TestCase(100_000_000L)]
         [TestCase(400_000_000L)]
@@ -1683,9 +1675,9 @@ namespace RetroCore.Machines.Sun4m.Tests
         [TestCase(10_000_000_000L)]
         public void LxProm_BootDisk_PrintsTtya(long instructionsAfterBoot)
         {
-            // A run from another output folder names the image with the test parameter "sunosImage".
+            // Another image is named with the test parameter "sunosImage".
             string imgPath = TestContext.Parameters.Get("sunosImage",
-                Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "media", "HardDisks", "HD0_SunOS-4-1-4.img"));
+                Path.Combine(Sun4mDiskImages.Folder(), "HD0_SunOS-4-1-4.img"));
             if (!File.Exists(imgPath))
             {
                 Assert.Fail($"SunOS image not present at {imgPath}");

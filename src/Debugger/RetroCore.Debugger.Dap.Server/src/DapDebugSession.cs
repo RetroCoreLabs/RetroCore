@@ -12,6 +12,7 @@ using System.Text.Json;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Cpu;
 using RetroCore.Abstractions.Memory;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.Base.Registers;
@@ -1572,6 +1573,17 @@ namespace RetroCore.Debugger.Dap.Server
                 });
             }
 
+            // The MMU's registers and mappings: what the mmu.status and mmu.map commands show.
+            if (_machine != null && MmuInspection.HasAny(DebugCpu, _machine.Bus))
+            {
+                scopes.Add(new Protocol.Types.Scope
+                {
+                    Name = "MMU",
+                    VariablesReference = VariablesRefMmu,
+                    Expensive = false,
+                });
+            }
+
             resp.Success = true;
             resp.Body = new Protocol.Responses.ScopesResponseBody { Scopes = scopes };
         }
@@ -1580,6 +1592,11 @@ namespace RetroCore.Debugger.Dap.Server
 
         /// <summary>Top-level "Memory Spaces" scope — expands to one entry per <see cref="IMemorySpace"/>.</summary>
         private const int VariablesRefMemorySpaces = 2;
+
+        /// <summary>
+        /// Top-level "MMU" scope: the status lines and mappings of every <see cref="IMmuInspectable"/> of the machine.
+        /// </summary>
+        private const int VariablesRefMmu = 3;
 
         /// <summary>Per-space device-list refs occupy <see cref="VariablesRefSpaceDevicesBase"/> + space-index. Reserves up to 64 spaces, which is more than any current MMU machine declares.</summary>
         private const int VariablesRefSpaceDevicesBase = 1024;
@@ -1599,6 +1616,10 @@ namespace RetroCore.Debugger.Dap.Server
                 else if (reference == VariablesRefMemorySpaces)
                 {
                     EmitMemorySpaceVariables(vars, _machine);
+                }
+                else if (reference == VariablesRefMmu)
+                {
+                    EmitMmuVariables(vars, _machine);
                 }
                 else if (reference >= VariablesRefSpaceDevicesBase)
                 {
@@ -1653,6 +1674,38 @@ namespace RetroCore.Debugger.Dap.Server
                 });
             }
         }
+
+        /// <summary>
+        /// Adds the MMU's status lines, then one variable per mapping: the logical range as its name.
+        /// </summary>
+        /// <param name="vars">
+        /// The list to fill.
+        /// </param>
+        /// <param name="machine">
+        /// The attached machine.
+        /// </param>
+        private void EmitMmuVariables(List<Protocol.Types.Variable> vars, MachineBase machine)
+        {
+            List<IMmuInspectable> mmus = MmuInspection.FindAll(DebugCpu, machine.Bus);
+            for (int m = 0; m < mmus.Count; m++)
+            {
+                MmuSnapshot mmu = new MmuSnapshot(mmus[m]);
+                vars.Add(MmuVariable(mmu.Name, mmu.Enabled ? "enabled" : "disabled"));
+                for (int i = 0; i < mmu.Status.Count; i++)
+                {
+                    vars.Add(MmuVariable(mmu.Status[i].Name, mmu.Status[i].Value));
+                }
+                for (int i = 0; i < mmu.Mappings.Count; i++)
+                {
+                    MmuMappingEntry e = mmu.Mappings[i];
+                    vars.Add(MmuVariable(mmu.FormatAddress(e.LogicalStart) + "-" + mmu.FormatAddress(e.LogicalEnd),
+                        mmu.FormatAddress(e.PhysicalStart) + " " + e.Kind + ", " + e.Detail));
+                }
+            }
+        }
+
+        private static Protocol.Types.Variable MmuVariable(string name, string value)
+            => new Protocol.Types.Variable { Name = name, Value = value, Type = "MMU", VariablesReference = 0 };
 
         /// <summary>Emit one Variable per device in <paramref name="spaceIdx"/>, formatted as <c>name = 0xSTART-0xEND</c>.</summary>
         private static void EmitSpaceDeviceVariables(List<Protocol.Types.Variable> vars, MachineBase machine, int spaceIdx)

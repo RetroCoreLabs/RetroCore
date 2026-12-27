@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### The SPARCstation 4 PROM reaches ok, and the SPARC machines can be debugged
+
+- `ss4.bin` reaches ok after 223.8 M instructions, through "Level 15 Interrupt": its write to the
+  TCX card, which is not built, times out. Before, it never left its level 15 handler, because the
+  89C105 kept level 15 up after a write of the IC bit; and it stopped at a read of the MFAR that is
+  now settled (the fetch's own table walk comes before the fetch).
+- A breakpoint stops the LX, SS4, SS5, SS10, SS20 and Classic, and their chips stand still with the
+  CPU. Step over and step out work on SPARC code.
+- SS4 and SS5: `mmu.status`, `mmu.map`, `mmu.translate` and the debugger's "MMU" group show the
+  TLB, the fault registers and the last requests to memory, and change none of them.
+- The LX, SS10, SS20 and Classic have the same: the LX shows its TLB, the others the pages that the
+  tables of the current context map.
+- LX: reading memory in the debugger changed how long the next instruction took, because the
+  debugger's table walk counted as the last request to memory. It no longer does.
+- Step out of a trap handler stops where the handler returns to.
+- The text for the SS10 and SS20 said their picture comes from a TCX. Their PROMs name the cgfourteen,
+  which is not built.
+
 ### Tests: the No Fault measurement runs on the SS5 board model
 
 - `SS5_SunPromToOk_NeverSetsNoFault` built the general `Sun4mMachine`, on which `ss5.bin` halts

@@ -258,6 +258,12 @@ public struct CpuState
     /// </summary>
     public ISystemBus Bus;
 
+    /// <summary>
+    /// The CPU this state belongs to, so that the static call and return handlers reach its
+    /// <see cref="RetroCore.CPU.Base.CpuBase.CallStack"/>. Set once by the constructor.
+    /// </summary>
+    public SPARCCpu? Owner;
+
     // ── MMU plug-in (Option E architecture) ──────────────────────────
     // Translator: optional address-translation plug-in. When non-null,
     // MemoryAccess routes every load / store / instruction-fetch through
