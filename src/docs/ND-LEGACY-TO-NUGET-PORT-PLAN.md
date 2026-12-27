@@ -597,7 +597,7 @@ Order: 1, 2, 3, 4. Each shared addition gets tests in the shared package and is 
 
 **How the tests were fitted (decision 21).** By rules in the move tool's rule table, per test folder: the tests take the bus from the ND-100 memory object (`mem.Bus`) and tell the CPU which object knows the memory layout, the same way the machine does; the ND-500 CPU's small local bus is made with the bus builder; the stop state and its reason text are read from the CPU; six import lines of old namespaces are emptied. Five hand edits where a rule would have hit other files too (061, 062, 063, 065) or the cause was in the code (064). What a test checks was not changed, with one exception that is written in the file: the I/O instruction test's port number (061).
 
-**Test data (decision 22).** The move tool has a `data_files` list: files copied byte for byte and checked byte for byte. On it: the console line table, the captured network frames, the 29 ND-110 vector files, and the ND-500 assembler's instruction table. The checker's last line: `copied files: 1472; tool-only and byte for byte by rule: 1426; hand-edited and checked: 46; data files byte for byte: 32; errors: 0`.
+**Test data (decisions 28 and 31).** No test data lies in the code repository. The tests read it from the test data folder with the shared helper `TestDataFiles` (rules in the move tool): the ND-5000 microcode image (`TestData/Nd5000Microcode`), the TPE test floppy (`TestData/NdFloppies`), the console line table and the captured network frames (`TestData/Nd100`), the 29 ND-110 vector files (`TestData/Nd110Vectors`). The files are in the media repository with a README each and lines in its `install-map.json`. The move tool's `data_files` list holds one file, the ND-500 assembler's own instruction table. The checker's last line: `copied files: 1472; tool-only and byte for byte by rule: 1425; hand-edited and checked: 47; data files byte for byte: 1; errors: 0`.
 
 **The ND-500 assembler** (`CPU/RetroCore.CPU.ND500.Assembler/src`) uses nothing but the .NET library, so it has a project file of its own (not published as a package) and both test projects refer to it. 0 errors, 86 warnings.
 
@@ -907,13 +907,14 @@ before the rest, if they build without the 27 files that do. Not tried.
     and the automatic imports stay off for the ND package until the ND-500 and microcode tests
     are at their old numbers.
 30. **The five known faults of the old line code get one row each in `src/BUGS.md` and are
-    fixed later** (question 9), each with a test. NOT DONE YET: the rows.
+    fixed later** (question 9), each with a test. The five rows are in `src/BUGS.md`.
 31. **No test data in the code repository** (question 7 and Ronny's words, 2026-12-27: "in the
     data folders like we do for test code for 68000 and x86 and make the unit test point to
     this folder"). This replaces the first half of decision 22: the 31 small files the move
     tool copied beside the tests (console line table, captured network frames, 29 ND-110
     vector files) go to the media repository and the test data folder, and the tests read
-    them there. NOT DONE YET.
+    them there. Done: `TestData/Nd100` and `TestData/Nd110Vectors`; the first test project
+    gives 745 / 0 / 10 after it.
 32. **The ND documents of the old repository: not now** (Ronny: "in the end we have to look at
     it and validate" - here, stay, to NDInsight or something else).
 33. **Where the non-ND code lies stays as it is for now** (question 5), and the ND package
