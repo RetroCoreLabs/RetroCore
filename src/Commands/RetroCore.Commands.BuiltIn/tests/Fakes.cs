@@ -228,9 +228,18 @@ namespace RetroCore.Commands.BuiltIn.Tests
         public ICommandOutputSink Output => Sink;
         public IDictionary<string, object?> State { get; } = new Dictionary<string, object?>();
         public IServiceProvider Services { get; } = new NullServices();
-        public bool IsOnMachineThread => true;
+        /// <summary>Whether the caller is the machine's thread. False: a console or window thread.</summary>
+        public bool CallerIsMachineThread { get; set; } = true;
+        public bool IsOnMachineThread => CallerIsMachineThread;
         public event ContextChanged? HostChanged;
-        public void InvokeOnMachineThread(MachineThreadAction action) { action(); _ = HostChanged; }
+        public void InvokeOnMachineThread(MachineThreadAction action)
+        {
+            bool before = CallerIsMachineThread;
+            CallerIsMachineThread = true;
+            try { action(); }
+            finally { CallerIsMachineThread = before; }
+            _ = HostChanged;
+        }
         private sealed class NullServices : IServiceProvider { public object? GetService(Type serviceType) => null; }
     }
 
@@ -332,6 +341,10 @@ namespace RetroCore.Commands.BuiltIn.Tests
     {
         public readonly List<string> LoaderCalls = new List<string>();
         public readonly List<string> Loaded = new List<string>();
+
+        /// <summary>When set: the context that knows whether a load runs on the machine's thread.</summary>
+        public RecordingContext? Context;
+        public bool LoadedBesideTheMachine;
         public readonly List<char> QueuedChars = new List<char>();
 
         public FakeLoaderMachine() : this(new RetroCore.SystemBus.SystemBus())
@@ -345,6 +358,7 @@ namespace RetroCore.Commands.BuiltIn.Tests
         public override bool TryLoadFile(string path)
         {
             LoaderCalls.Add(path);
+            LoadedBesideTheMachine |= Context != null && !Context.IsOnMachineThread;
             if (path.EndsWith(".bad", StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException("The file is for RV64, the machine is Rv32.");

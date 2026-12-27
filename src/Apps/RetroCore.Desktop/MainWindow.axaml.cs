@@ -3079,7 +3079,7 @@ namespace RetroCore.Desktop
             _iecDevicesWindow?.Close();
 
             // The window degrades gracefully when the machine has no IEC bus.
-            IecDevicesWindow window = new IecDevicesWindow(machine);
+            IecDevicesWindow window = new IecDevicesWindow(machine, _host.Engine.Invoke);
             // Disk mounts done here persist through the same path as the Storage window.
             window.MediaChanged += RecordDiskMount;
             window.Closed += OnIecDevicesClosed;

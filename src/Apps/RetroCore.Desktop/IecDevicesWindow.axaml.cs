@@ -44,6 +44,9 @@ namespace RetroCore.Desktop
         private readonly IIecTransportMachine? _transport;
         private readonly IStorageChangeNotifier? _notifier;
 
+        // The engine's Invoke: every change to the machine goes through it (MachineChange).
+        private readonly System.Action<System.Action>? _invoke;
+
         // Named controls from the XAML (resolved after the loader runs).
         private ComboBox _transportBox = null!;
         private TextBlock _transportFixed = null!;
@@ -84,9 +87,11 @@ namespace RetroCore.Desktop
 
         /// <summary>Builds the IEC devices window for the given machine.</summary>
         /// <param name="machine">The attached machine (expected to implement <see cref="IIecBusMachine"/>), or <c>null</c>.</param>
-        public IecDevicesWindow(object? machine)
+        /// <param name="invoke">The engine's Invoke, which makes a change on the machine's thread; <c>null</c> when no engine runs the machine.</param>
+        public IecDevicesWindow(object? machine, System.Action<System.Action>? invoke = null)
             : this()
         {
+            _invoke = invoke;
             _iec = machine as IIecBusMachine;
             _mountable = machine as IStorageMountable;
             _transport = machine as IIecTransportMachine;
@@ -152,7 +157,11 @@ namespace RetroCore.Desktop
                 return;
             }
             IecTransportMode mode = _transportBox.SelectedIndex == 1 ? IecTransportMode.BitLevel : IecTransportMode.FastKernalTrap;
-            _transport.IecTransportMode = mode;
+            MachineChange.Run(_invoke, () =>
+            {
+                _transport.IecTransportMode = mode;
+                return true;
+            });
             ShowStatus(mode == IecTransportMode.BitLevel
                 ? "IEC transport set to bit-level (authentic — slower, cycle-accurate)."
                 : "IEC transport set to fast (KERNAL LOAD trap).");
@@ -277,7 +286,7 @@ namespace RetroCore.Desktop
             bool attached;
             try
             {
-                attached = _iec.AttachIecDevice(dev, item.Kind.KindId);
+                attached = MachineChange.Run(_invoke, () => _iec.AttachIecDevice(dev, item.Kind.KindId));
             }
             catch (System.IO.FileNotFoundException ex)
             {
@@ -329,7 +338,7 @@ namespace RetroCore.Desktop
             {
                 return;
             }
-            if (_iec.DetachIecDevice(row.DeviceNumber))
+            if (MachineChange.Run(_invoke, () => _iec.DetachIecDevice(row.DeviceNumber)))
             {
                 ShowStatus("Detached device " + row.DeviceNumber + ".");
                 BuildRows();
@@ -373,17 +382,7 @@ namespace RetroCore.Desktop
                 {
                     return;
                 }
-                if (_mountable.MountFile(row.SlotId, row.Unit, folderPath, false))
-                {
-                    MediaChanged?.Invoke(row.SlotId, row.Unit, folderPath, false);
-                    ShowStatus("Mounted folder " + System.IO.Path.GetFileName(folderPath.TrimEnd(System.IO.Path.DirectorySeparatorChar))
-                        + " into device " + row.DeviceNumber + ".");
-                }
-                else
-                {
-                    ShowError("Device " + row.DeviceNumber + " did not take the folder " + folderPath + ".");
-                }
-                BuildRows();
+                MountInto(row.SlotId, row.Unit, row.DeviceNumber, folderPath, isFolder: true);
                 return;
             }
 
@@ -403,14 +402,32 @@ namespace RetroCore.Desktop
             {
                 return;
             }
-            if (_mountable.MountFile(row.SlotId, row.Unit, imagePath, false))
+            MountInto(row.SlotId, row.Unit, row.DeviceNumber, imagePath, isFolder: false);
+        }
+
+        /// <summary>
+        /// Puts a chosen disk image or host folder into a drive and tells the user how it went.
+        /// </summary>
+        /// <param name="slotId">The drive's storage slot.</param>
+        /// <param name="unit">The unit within the slot.</param>
+        /// <param name="deviceNumber">The drive's address on the bus, for the message.</param>
+        /// <param name="path">The image file or the folder.</param>
+        /// <param name="isFolder">Whether <paramref name="path"/> is a folder.</param>
+        public void MountInto(string slotId, int unit, int deviceNumber, string path, bool isFolder)
+        {
+            if (_mountable == null)
             {
-                MediaChanged?.Invoke(row.SlotId, row.Unit, imagePath, false);
-                ShowStatus("Mounted " + System.IO.Path.GetFileName(imagePath) + " into device " + row.DeviceNumber + ".");
+                return;
+            }
+            if (MachineChange.Run(_invoke, () => _mountable.MountFile(slotId, unit, path, false)))
+            {
+                MediaChanged?.Invoke(slotId, unit, path, false);
+                ShowStatus("Mounted " + (isFolder ? "folder " : string.Empty)
+                    + System.IO.Path.GetFileName(path.TrimEnd(System.IO.Path.DirectorySeparatorChar)) + " into device " + deviceNumber + ".");
             }
             else
             {
-                ShowError("Device " + row.DeviceNumber + " did not take the disk image " + imagePath + ".");
+                ShowError("Device " + deviceNumber + " did not take the " + (isFolder ? "folder " : "disk image ") + path + ".");
             }
             BuildRows();
         }
@@ -420,7 +437,7 @@ namespace RetroCore.Desktop
             IecRow? row = RowOf(sender);
             if (_mountable != null && row?.SlotId != null)
             {
-                if (_mountable.Unmount(row.SlotId, row.Unit))
+                if (MachineChange.Run(_invoke, () => _mountable.Unmount(row.SlotId, row.Unit)))
                 {
                     MediaChanged?.Invoke(row.SlotId, row.Unit, null, false);
                     ShowStatus("Ejected device " + row.DeviceNumber + ".");

@@ -1918,7 +1918,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="type">Device type for a slot whose units take a device of a chosen type (a SCSI target: disk, tape, cdrom); empty to let the machine pick from the file.</param>
         /// <param name="model">Drive model for a device type that comes in several (a SCSI disk: Sun3Disk, Micropolis1375, ...); empty for the type's default.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.mount", Description = "Mount a file into a storage slot on the attached machine (floppy / hdd / cart / tape / ROM).")]
+        [Command("machine.mount", Description = "Mount a file into a storage slot on the attached machine (floppy / hdd / cart / tape / ROM).", RequiresMachineThread = true)]
         public void Mount(
             [Arg(Name = "slot", Description = "Slot id — see machine.slots.")] string slot,
             [Arg(Name = "path", Description = "Path to the media file.")] string path,
@@ -2042,9 +2042,14 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// typed: a file the machine does not load is an error. Typing a text file is
         /// <c>kb.load</c>.
         /// </summary>
+        /// <remarks>
+        /// On the machine's thread, as are <c>machine.mount</c> and <c>machine.unmount</c>: the loader
+        /// changes memory, registers and, for a Spectrum tape, the scheduler's list of devices. Beside the
+        /// running machine that stopped it with an error.
+        /// </remarks>
         /// <param name="path">Absolute or working-directory-relative path to the file.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.load", Description = "Load a file with the attached machine's own loader: a program, snapshot, tape or disk, by file type. Nothing is typed; to type a text file use kb.load.")]
+        [Command("machine.load", Description = "Load a file with the attached machine's own loader: a program, snapshot, tape or disk, by file type. Nothing is typed; to type a text file use kb.load.", RequiresMachineThread = true)]
         public void Load(
             [Arg(Name = "path", Description = "Path to the file to load.")] string path,
             ICommandContext ctx)
@@ -2201,7 +2206,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="slot">Slot id (see <c>machine.slots</c>).</param>
         /// <param name="unit">Unit number within the slot (default 0).</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.unmount", Description = "Unmount a storage slot on the attached machine.")]
+        [Command("machine.unmount", Description = "Unmount a storage slot on the attached machine.", RequiresMachineThread = true)]
         public void Unmount(
             [Arg(Name = "slot", Description = "Slot id — see machine.slots.")] string slot,
             [Opt(Name = "unit", Description = "Unit number within the slot (default 0).")] string unit,
