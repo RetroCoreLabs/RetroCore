@@ -116,15 +116,17 @@ namespace RetroCore.Hosting.Machines.Input
         }
 
         /// <summary>
-        /// Whether a machine is one whose mouse is captured: it takes a mouse, and it does not
-        /// place its pointer at the host position (an absolute pointer that is on keeps the free
-        /// host pointer).
+        /// Whether a machine is one whose mouse is captured: it takes a mouse, the mouse is
+        /// plugged in (a machine whose mouse can be unplugged by a setting says so through
+        /// <see cref="IPluggablePointerMachine"/>), and it does not place its pointer at the host
+        /// position (an absolute pointer that is on keeps the free host pointer).
         /// </summary>
         /// <param name="machine">The attached machine, or null.</param>
         /// <returns>True when capture applies.</returns>
         public static bool AppliesTo(object? machine)
         {
             if (machine is not IPointerInputMachine) return false;
+            if (machine is IPluggablePointerMachine pluggable && !pluggable.PointerPluggedIn) return false;
             return !(machine is IAbsolutePointerMachine absolute
                      && absolute.AbsolutePointerSupported
                      && absolute.AbsolutePointerEnabled);

@@ -55,6 +55,23 @@ namespace RetroCore.Hosting.Machines.Tests
         }
 
         /// <summary>
+        /// A machine whose mouse is unplugged by a setting (a C64 with the mouse option at none)
+        /// keeps the free host pointer; plugging the mouse in while the machine runs captures on
+        /// the next move.
+        /// </summary>
+        [Test]
+        public void MouseUnplugged_KeepsTheFreePointer_UntilItIsPluggedIn()
+        {
+            PointerCapture capture = new PointerCapture { HostLock = new FakeLock() };
+            PluggableMouse machine = new PluggableMouse { PointerPluggedIn = false };
+            Assert.That(PointerCapture.AppliesTo(machine), Is.False);
+            Assert.That(capture.PointerInPicture(machine), Is.False, "no mouse plugged in");
+
+            machine.PointerPluggedIn = true;
+            Assert.That(capture.PointerInPicture(machine), Is.True, "plugged in: captured");
+        }
+
+        /// <summary>
         /// Ctrl+Alt+End releases; the pointer still in the picture does not capture again until it
         /// has left and come back.
         /// </summary>
@@ -139,6 +156,14 @@ namespace RetroCore.Hosting.Machines.Tests
         /// <summary>A machine with a relative mouse only (a PC with a serial mouse).</summary>
         private sealed class RelativeMouse : IPointerInputMachine
         {
+            public void MovePointer(int deltaX, int deltaY, bool button1, bool button2) { }
+        }
+
+        /// <summary>A machine whose mouse a setting can unplug (a C64 or C128).</summary>
+        private sealed class PluggableMouse : IPluggablePointerMachine
+        {
+            public bool PointerPluggedIn { get; set; }
+
             public void MovePointer(int deltaX, int deltaY, bool button1, bool button2) { }
         }
 
