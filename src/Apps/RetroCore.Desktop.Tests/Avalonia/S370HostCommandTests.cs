@@ -30,6 +30,9 @@ namespace RetroCore.Desktop.Tests.Avalonia
         /// <summary>Where the guest's answer buffer is.</summary>
         private const int AnswerArea = 0x500;
 
+        /// <summary>Its size: the most a LOAD ADDRESS can put in a register from its displacement alone.</summary>
+        private const int AnswerRoom = 0xFFF;
+
         // Keep the machine assembly loaded so the catalogue scan finds s370-generic.
         private static readonly Type _pin = typeof(System370Machine);
 
@@ -84,7 +87,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
 
         /// <summary>
         /// Under the machine lock, put a program at 0x200 that runs DIAGNOSE 8 with
-        /// <paramref name="command"/> (answer wanted in 255 bytes at 0x500) and point the running CPU
+        /// <paramref name="command"/> (answer wanted in <see cref="AnswerRoom"/> bytes at 0x500) and point the running CPU
         /// at it; wait until the emulation thread has run it; read the answer.
         /// </summary>
         /// <param name="window">The window.</param>
@@ -98,7 +101,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 0x41, 0x20, 0x04, 0x00,     // LA 2,X'400'   command line
                 0x41, 0x30, 0x05, 0x00,     // LA 3,X'500'   answer buffer (R1+1)
                 0x58, 0x60, 0x03, 0xF0,     // L  6,X'3F0'   flags 40 + command length
-                0x41, 0x70, 0x00, 0xFF,     // LA 7,255      answer room (R3+1)
+                0x41, 0x70, AnswerRoom >> 8, AnswerRoom & 0xFF,     // LA 7,4095  answer room (R3+1)
                 0x83, 0x26, 0x00, 0x08,     // DIAGNOSE R1=2,R3=6, code 8
                 0x47, 0xF0, 0x02, 0x14,     // BC 15,X'214'  stay here
             };
@@ -111,7 +114,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 s[0x3F2] = 0;
                 s[0x3F3] = (byte)command.Length;
                 for (int k = 0; k < command.Length; k++) s[0x400 + k] = S370HostTcpIp.AsciiToEbcdic((byte)command[k]);
-                for (int k = 0; k < 256; k++) s[AnswerArea + k] = 0;
+                for (int k = 0; k < AnswerRoom; k++) s[AnswerArea + k] = 0;
                 m.S370.Registers.SetGeneral(7, 0);
                 m.S370.Registers.PC = 0x200;
 
@@ -121,6 +124,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
             });
 
             string answer = string.Empty;
+            int conditionCode = -1;
             bool done = PumpUntil(() =>
             {
                 bool there = false;
@@ -128,6 +132,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 {
                     // Past the DIAGNOSE once the loop is reached and R7 now holds the answer length.
                     if (m.S370.Registers.PC != 0x214 || m.S370.Registers.GetGeneral(7) == 0) return;
+                    conditionCode = m.S370.Registers.ConditionCode;
                     uint length = m.S370.Registers.GetGeneral(7);
                     StringBuilder text = new StringBuilder();
                     for (int k = 0; k < (int)length; k++) text.Append((char)S370HostTcpIp.EbcdicToAscii(m.MainStorage[AnswerArea + k]));
@@ -137,6 +142,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 return there;
             }, 10000);
             Assert.That(done, Is.True, "the emulation thread ran the program past DIAGNOSE 8 (" + command + "); PSW " + m.S370.Registers.Psw.ToString("X16") + ", CPU " + m.S370.StopMode + ", machine " + m.RunState);
+            Assert.That(conditionCode, Is.Zero, "the answer did not fit in the buffer; R7 is then the bytes left out, not the length");
             return answer;
         }
     }
