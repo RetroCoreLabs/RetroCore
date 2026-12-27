@@ -1,10 +1,10 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (151 errors; 37 copied files hand-edited so far)
+STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (130 errors; 37 copied files hand-edited so far)
 
 # Norsk Data code: move from the old repository into this one
 
 **Next:** the package must compile before any test can run, and it is one package: the Ethernet II card and
-its own small machine (48 errors: 24 in the card, all of them its join to the 68000 - next, up to the interrupt acknowledge, which waits for question 30; 24 in the stand-alone test machine of the card, question 35), then the rest of the ND-500 files to compile only (24 errors, all in the stand-alone ND-500 machine class and its shell). Then the first test project. Edits 020 to 039 are in;
+its own small machine (the card itself compiles now, untested; 24 errors left in the stand-alone test machine of the card, question 35), then the rest of the ND-500 files to compile only (24 errors, all in the stand-alone ND-500 machine class and its shell). Then the first test project. Edits 020 to 041 are in;
 the ND-100 machine's change of CPU type and memory size waits for question 29. Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
 the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
 ways built for card memory (26) and interrupt lines (27), which unused old-framework
@@ -362,6 +362,7 @@ compiler's count.
 | 034, 035 | ND-100 CPU, paging. The physical memory read and write ask whether memory is there before they touch the bus (`IsPhysicalMemoryThere` in the own file `CpuND100.Paging.cs`: the card crate answers when the machine has plugged one in, a plain bus answers for itself, any other bus counts as present). **Went out:** the `try` around each access and its `catch (Exception)` that took any exception as missing memory (8 lines in two places). An exception from a card now comes out instead of becoming a memory-out-of-range interrupt. **Cost:** one more look-up in the card crate on every physical access; not measured. No test yet. | 203 (unchanged) |
 | 036, 037 | Ethernet II card. The old chip base class with direct memory access (763 lines) is written new with only what its two users call (own file `Memory/IOMemoryBase.cs`, on this repository's memory base class): the address window, the clock call the card gives, the two DMA events the card hooks, and the read without side effects as this repository's `PeekByte`. **Not taken, no callers:** the methods that raised the DMA events, file attach, interrupt acknowledge, the debug view built from attributes. The LANCE model no longer names the old debug-view interface (nothing calls it). The card calls this repository's timer chip (68901) by its names (`Tick`, `ReadByte`, `WriteByte`). **Went out:** the one call to the old chip's `SetTimerClock`, whose body was empty in the old code. No test yet. | 203 to 169 |
 | 038, 039 | Ethernet II card. Its own memory map (`NDEthernetMemory`, in `NDBusEthernetII.cs`) no longer derives from the old machine memory base class: the card's 68000 gets a bus from the machine builder and the memory map is that bus's intercept, answering every address (own file `NDEthernetMemory.Bus.cs`; same way as the ND-100's memory class, question 26). The decode itself is untouched. **Changed in the copied file (21 lines):** the class line, `override` off seven methods, the bank look-up returns this repository's memory device type, and the RAM / chip calls behind it use that type's names. **Went out:** the two lines that wrapped the memory map in the old bus adapter. **Shared file changed:** `src/Core/RetroCore.SystemBus/src/Memory/MemoryBase.cs`, one word - the address filter can be called by subclasses (the card's two RAM classes do); the bus tests stay 153 / 0 / 0. No ND test yet. | 169 to 151 |
+| 040, 041 | Ethernet II card. Its 68000 is this repository's, held by a new class with the old name (`EthernetII/Cpu68K.cs`, own file) that carries the board logic the old emulator had inside it: the clock count-down, the halt line, the priority part for interrupt levels 1 to 7, the interrupt acknowledge and the reset - taken word for word from the old emulator, see 7.10 - plus the register names the card and its tests use and the old acknowledge class. **In the copied card file: one line** (the 68000 type given to the constructor). The acknowledge is the third choice of question 30. No test yet; the three known differences are in 7.10. | 151 to 130 |
 | 018 | the cards' interrupt lines into the CPU without the old per-tick loop | `NDBusDeviceBase.cs`; new `NDBusInterruptLines.cs`, `CpuND100.InterruptLines.cs` | 474 |
 | 016 | symbol names from the symbol provider (3 log lines); the old symbol type list as its own file; two do-nothing break point checks out of the old I/O port object | `Instructions.SequencingInstructions.cs`, `Instructions.RegisterOperations.cs`, `OldFramework/CPU/IOPorts.cs`, new `OldFramework/CPU/SymbolType.cs` | 474 |
 
@@ -527,7 +528,7 @@ Open points found while reading; each goes to the questions file when its part i
 - **Test set-up.** The tests build the old memory class and the old bus wrapper themselves
   (18 files, 100 files). Question 19 in the questions file.
 
-### 7.10 The Ethernet II card's own 68000: how it is joined (read 2026-12-27, not built yet)
+### 7.10 The Ethernet II card's own 68000: how it is joined (read 2026-12-27; built as hand edit 040, no test yet)
 
 Read in the old 68000 emulator (old repository, `Emulated.HW/Motorola/CPU/MC68K`, files
 `Cpu68K.cs`, `Cpu68K.Interrupts.cs`, `Cpu68K.Fetch.cs`) and in this repository's

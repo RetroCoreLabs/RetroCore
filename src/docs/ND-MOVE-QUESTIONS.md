@@ -58,7 +58,7 @@ The six tests that fail in the old repository, by name:
 
 ## 2. What is red, and why
 
-- **The copied Norsk Data package does not compile: 151 errors** (643 at first; 581 after the two name rules; 151 after thirty-nine hand edits). Of the 151, 24 are in ND-500 files, which are fitted to compile only, not to their tests; 48 are in the Ethernet II card and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
+- **The copied Norsk Data package does not compile: 130 errors** (643 at first; 581 after the two name rules; 130 after forty-one hand edits). Of the 130, 24 are in ND-500 files, which are fitted to compile only, not to their tests; 24 are in the stand-alone test machine of the Ethernet II card (question 35; the card itself compiles now) and its own small machine (question 11); 37 are the old debugger link of the ND-100 machine. In the ND-100 CPU's own folder 23 are left, and every one waits for an answer to question 20, 22 or 23. Not one of them is
   a mistake in the copy. Every one is a place where the old code uses something of the old
   framework (the old CPU base class, the old machine base class, the old memory-map class ...)
   that this repository does not have, or has in another shape. The plan called these "the joins"
@@ -68,8 +68,8 @@ The six tests that fail in the old repository, by name:
 
 ## 3. What was not started
 
-- **The rest of the hand edits.** Thirty-nine are made (plan 7.8, one row each); the
-  compiler's count went from 581 to 151. Each was made from a written edit file, checked (no
+- **The rest of the hand edits.** Forty-one are made (plan 7.8, one row each); the
+  compiler's count went from 581 to 130. Each was made from a written edit file, checked (no
   comment lost) and committed on its own. None of them is proven by a test yet, because the
   package has to compile as a whole before any test runs.
 - So also: the ND-100 instruction tests, the card tests and the boot tests. None has run here.
@@ -663,11 +663,10 @@ interrupt acknowledge it does not.
    it?" - the same moment as in the old code - and hands level and vector to the 68000, which
    takes the interrupt in that same step. The seven methods stay as they are, "nobody" still
    works, and nothing in the shared 68000 changes. Cost: none found; the priority logic that
-   the old 68000 emulator had inside it now lives with the card (plan 7.10). Claude builds
-   this one next and marks it "built, yes or no wanted".
+   the old 68000 emulator had inside it now lives with the card (plan 7.10). **Built as hand
+   edit 040; yes or no wanted.** It compiles; no test has run.
 
-Claude builds neither before Ronny answers; the rest of the card (its memory, its chips) does
-not depend on the answer.
+Choices 1 and 2 are not built.
 
 ### Finding (no decision needed) - the ND-500 time call always gave 0 in the old code
 
