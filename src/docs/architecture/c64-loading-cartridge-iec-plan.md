@@ -171,16 +171,16 @@ are routed by load address into an 8 KB ROML buffer (`$8000`) and an 8 KB ROMH b
 16K / `$E000` Ultimax); a single 16 KB `$8000` chip is split across both. `C64Machine`
 implements **`ICartridgeMachine`** (the existing capability — no new abstraction): three toggleable
 overlays (`CART_ROML`, `CART_ROMH_A000`, `CART_ROMH_E000`) installed once in the ctor over the
-two cart buffers; `ApplyBanking` now also resolves `$8000` and enables exactly the overlays the
+two cart buffers; `C64MemoryMap.Apply` now also resolves `$8000` and enables exactly the overlays the
 **existing `C64Pla`** selects for the current GAME/EXROM lines. Insert sets `_game`/`_exrom`,
 fills the buffers, and `ColdReset()`s so the KERNAL runs its CBM80 cold-start probe (read-only
 overlays survive `ClearVolatileMemory`, so the cart stays plugged in). `[CartridgeSupport]` +
 `CartridgeFileExtensions=".crt"` make the generic `DropClassifier`/`DropRouter` route `.crt` →
 insert + cold reset, and the Cartridges media dir shows it. **Bank-switched mappers** (Ocean type 5 + MagicDesk type 19): `C64CrtImage` retains every CHIP
 packet's bank (per-bank 8 KB ROML/ROMH); `C64IoBlock` gained a named-delegate expansion hook
-(`OnExpansionWrite`/`OnExpansionRead`) for `$DE00-$DFFF`; `C64Machine.CartridgeIoWrite` decodes the
+(`OnExpansionWrite`/`OnExpansionRead`) for `$DE00-$DFFF`; `C64Cartridge.WriteIo` decodes the
 `$DE00` bank register (Ocean: bits 0-5 → 8K bank; MagicDesk: bits 0-6 → bank, bit 7 → hide the cart
-= EXROM high), swaps the bank's bytes into the ROML/ROMH buffers and re-runs `ApplyBanking`. Bank 0
+= EXROM high), swaps the bank's bytes into the ROML/ROMH buffers and re-runs `C64MemoryMap.Apply`. Bank 0
 maps on insert; the hook is only wired for the banked types (Normal/Ultimax need no register).
 Tests: 9 in `C64CartridgeTests` (8K/16K/bad-sig parser; insert → ROML `$8000`, ROMH `$A000`,
 Ultimax `$E000`, eject; multi-bank parse; Ocean `$DE00` bank-select; MagicDesk bank + bit-7 disable)
@@ -226,8 +226,8 @@ exists and is reused, so adding one is "decode the register + map a bank":
 - `C64CrtImage` retains every CHIP bank (`RomLowBank(n)`/`RomHighBank(n)`/`BankCount`).
 - `C64IoBlock.OnExpansionWrite` / `OnExpansionRead` route the whole `$DE00-$DFFF` window (I/O1 +
   I/O2) to the machine.
-- `C64Machine.CartridgeIoWrite` swaps the bank into the ROML/ROMH overlay buffers + re-runs
-  `ApplyBanking` (and can drive `_exrom`/`_game` for disable/Ultimax-style modes).
+- `C64Cartridge.WriteIo` swaps the bank into the ROML/ROMH overlay buffers + re-runs
+  `C64MemoryMap.Apply` (and can drive `Exrom`/`Game` for disable/Ultimax-style modes).
 
 **Do NOT hardcode the decode from memory — align each with the VICE `vice/src/c64/cart/<type>.c`
 and MAME `c64_*` cartridge sources (reference-only, clean-room: read the behaviour, cite it in the
@@ -250,7 +250,7 @@ coding):
   half is read. Verify vs `cart/zaxxon.c`.
 
 Plan when resumed: pick a type → read the VICE+MAME source for its exact register decode → extend
-`CartridgeIoWrite` (and `OnExpansionRead` for read-selected types) with a `case` per `_cartType` →
+`C64Cartridge.WriteIo` (and `C64Cartridge.ReadIo` for read-selected types) with a `case` per `_type` →
 add a synthetic-`.crt` unit test per type (multi-bank parse + each register transition), mirroring
 the existing Ocean/MagicDesk tests. EasyFlash also needs the `$DF00` RAM + `$DE02` control wired
 through the I/O2 hook.
