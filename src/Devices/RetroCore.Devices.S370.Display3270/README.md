@@ -258,6 +258,8 @@ The shared server hands out printers: a client with terminal type `IBM-3287-1` (
 
 ## Note on the RetroIO package
 
-The local feed holds RetroIO.Protocols.Tn3270 0.1.0-local.20261123131728, older than the RetroIO
-source (no partitions, no read states). The device keeps the local read states itself, so it
-does not depend on them.
+The device keeps the local read states of the 3274 itself. The RetroIO screen model has read
+states of its own since 2026-11-24, those of an SNA display (GA23-0059-4 page 3-18): after Enter
+it refuses a Read Partition Query until the host has written something, with an error and no
+reply. A TN3270 client built on that model does the same, and the device then waits for a query
+reply that never comes. See BUGS.md, "IBM 3270 local display: a query after Enter gets no reply".
