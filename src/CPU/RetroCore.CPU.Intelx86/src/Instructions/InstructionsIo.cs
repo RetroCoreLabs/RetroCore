@@ -541,9 +541,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         {
             uint v = IOAccess.ReadPort32(ref cpu, cpu.DX);
             Translation.SegmentRegisterIndex.Use(ref cpu, Translation.SegmentRegisterIndex.Es);
-            MemoryAccess.WriteWord(ref cpu, cpu.DI, (ushort)v);
-            Translation.SegmentRegisterIndex.Use(ref cpu, Translation.SegmentRegisterIndex.Es);
-            MemoryAccess.WriteWord(ref cpu, (ushort)(cpu.DI + 2), (ushort)(v >> 16));
+            MemoryAccess.WriteDword(ref cpu, cpu.DI, v);   // one access: past FFFFh it faults, two words would wrap
             cpu.DI = (ushort)(cpu.DI + delta);
         }
 
@@ -556,10 +554,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         private static void OutsDwordOnce(ref CpuState8086 cpu, byte srcSeg, int delta)
         {
             Translation.SegmentRegisterIndex.Use(ref cpu, srcSeg);
-            ushort lo = MemoryAccess.ReadWord(ref cpu, cpu.SI);
-            Translation.SegmentRegisterIndex.Use(ref cpu, srcSeg);
-            ushort hi = MemoryAccess.ReadWord(ref cpu, (ushort)(cpu.SI + 2));
-            IOAccess.WritePort32(ref cpu, cpu.DX, (uint)(lo | (hi << 16)));
+            IOAccess.WritePort32(ref cpu, cpu.DX, MemoryAccess.ReadDword(ref cpu, cpu.SI));
             cpu.SI = (ushort)(cpu.SI + delta);
         }
     }

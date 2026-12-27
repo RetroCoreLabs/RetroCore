@@ -66,8 +66,35 @@ namespace RetroCore.CPU.Intelx86.Instructions
         internal static void BranchRelative(ref CpuState8086 cpu, int rel)
         {
             uint target = (uint)((int)cpu.EIP + rel);
-            cpu.EIP = cpu.OperandSize == 4 ? target : (target & CpuState8086.EipMask16);
+            if (cpu.OperandSize == 4) GuardRealModeTarget(ref cpu, target);
+            else target &= CpuState8086.EipMask16;
+            cpu.EIP = target;
             MemoryAccess.DropFetchBlock(ref cpu);
+        }
+
+        /// <summary>
+        /// Raises interrupt 13 when a jump, call or return with a 32-bit target goes past the end of the
+        /// code segment in real or virtual-8086 mode. The instruction is abandoned.
+        /// </summary>
+        /// <remarks>
+        /// Measured on an 80386EX (SingleStepTests/80386, 66 C2, 66 C3, 66 CA, 66 CB, 66 CF). Protected mode has
+        /// its own checks against the descriptor. A code segment that kept a larger limit from
+        /// protected mode has the wide EIP mask and is let through.
+        /// </remarks>
+        /// <param name="cpu">CPU state.</param>
+        /// <param name="target">The new EIP.</param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void GuardRealModeTarget(ref CpuState8086 cpu, uint target)
+        {
+            if ((target & ~(CpuState8086.EipMask16 | cpu.EipMaskHigh)) != 0 && (!cpu.Pmode || cpu.Vm))
+            {
+                ThrowTargetPastSegment();
+            }
+        }
+
+        private static void ThrowTargetPastSegment()
+        {
+            throw new Cpu8086FaultException(VectorGeneralProtection, errorCode: 0, hasErrorCode: true);
         }
 
         // ── 0xE9 / 0xEB — JMP near / JMP short ──────────────────────────
@@ -156,6 +183,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
             // 32-bit form loads the full EIP; 16-bit form loads a 16-bit IP
             // (upper EIP bits cleared so a later 32-bit read sees 0).
+            GuardRealModeTarget(ref cpu, off);
             cpu.EIP = cpu.OperandSize == 4 ? off : (off & 0xFFFFu);
             MemoryAccess.DropFetchBlock(ref cpu);
             // Phase C-4: route CS through SegmentLoader so the CsBase /
@@ -238,6 +266,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             {
                 return;
             }
+            GuardRealModeTarget(ref cpu, off);
             // 32-bit form pushes CS and the return EIP as dwords; 16-bit form
             // pushes CS and IP as words.
             if (op32)
@@ -273,7 +302,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         {
             if (cpu.OperandSize == 4)
             {
-                cpu.EIP = PopDword(ref cpu);
+                uint target = PopDword(ref cpu);
+                GuardRealModeTarget(ref cpu, target);
+                cpu.EIP = target;
                 MemoryAccess.DropFetchBlock(ref cpu);
                 return;
             }
@@ -301,7 +332,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
             ushort adj = MemoryAccess.FetchWord(ref cpu);
             if (cpu.OperandSize == 4)
             {
-                cpu.EIP = PopDword(ref cpu);
+                uint target = PopDword(ref cpu);
+                GuardRealModeTarget(ref cpu, target);
+                cpu.EIP = target;
                 MemoryAccess.DropFetchBlock(ref cpu);
             }
             else
@@ -636,6 +669,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         {
             if (!cpu.Pmode || cpu.Vm)
             {
+                GuardRealModeTarget(ref cpu, offset);
                 return;
             }
             ushort csError = (ushort)(cs & 0xFFFC);
@@ -1519,6 +1553,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                         if (cpu.OperandSize == 4)
                         {
                             uint target32 = Operand.ReadRm32(ref cpu, in m);
+                            GuardRealModeTarget(ref cpu, target32);
                             PushDword(ref cpu, cpu.EIP);
                             cpu.EIP = target32;
                             MemoryAccess.DropFetchBlock(ref cpu);
@@ -1567,6 +1602,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                         {
                             break;
                         }
+                        GuardRealModeTarget(ref cpu, newIp);
                         // 32-bit form pushes CS and the return EIP as dwords; 16-bit form
                         // pushes CS and IP as words (same rule as 0x9A).
                         if (callOp32)
@@ -1590,7 +1626,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
                         // target is r/m32 → full EIP (Intel SDM Vol 2A "JMP").
                         if (cpu.OperandSize == 4)
                         {
-                            cpu.EIP = Operand.ReadRm32(ref cpu, in m);
+                            uint target32 = Operand.ReadRm32(ref cpu, in m);
+                            GuardRealModeTarget(ref cpu, target32);
+                            cpu.EIP = target32;
                             MemoryAccess.DropFetchBlock(ref cpu);
                             break;
                         }
@@ -1633,6 +1671,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                         {
                             break;
                         }
+                        GuardRealModeTarget(ref cpu, newIp);
                         Translation.SegmentLoader.Load(ref cpu, 1, jmpSel);
                         cpu.EIP = jmpOp32 ? newIp : (newIp & 0xFFFFu);
                         MemoryAccess.DropFetchBlock(ref cpu);

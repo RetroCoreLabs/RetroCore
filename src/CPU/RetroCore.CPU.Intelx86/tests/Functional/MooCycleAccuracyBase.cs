@@ -174,10 +174,17 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
 
         // ── Execute one test, return our cycle count ────────────────────
 
+        /// <summary>
+        /// The one processor every case runs on. <see cref="Cpu8086.Reset"/> before each case gives it the
+        /// state of a new one; making a new one reads all its instruction tables again (4 ms measured
+        /// 2026-12-27), which is hours for the whole data set.
+        /// </summary>
+        private Cpu8086? _cpu;
+
         private int ExecuteForCycles(MooFlatBus bus, MooTest test)
         {
             bus.ResetDirty();
-            Cpu8086 cpu = new Cpu8086(bus, Level);
+            Cpu8086 cpu = _cpu ??= new Cpu8086(bus, Level);
             cpu.Reset();
 
             MooRegisterSet ir = test.Initial.Registers;

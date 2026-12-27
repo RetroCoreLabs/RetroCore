@@ -644,13 +644,14 @@ namespace RetroCore.CPU.Intelx86.Instructions
             int quotient = dividend / divisor;
             int remainder = dividend % divisor;
             // Signed-quotient range for 8-bit IDIV: -128..127.
-            if (quotient > 127 || quotient < -128)
+            if ((quotient > 127 || quotient < -128) && !SignedDivideSlips(ref cpu, dividend, divisor, 128, ref quotient, ref remainder))
             {
                 // Legacy IDIV.cs:99-104.
                 ClearIdivFlags(ref cpu);
                 RaiseDivideError(ref cpu);
                 return;
             }
+            if (cpu.RepPrefix != 0) quotient = RepeatedQuotient(in cpu, quotient);
             cpu.AX = (ushort)(((remainder & 0xFF) << 8) | (quotient & 0xFF));
             // Successful divide: flags untouched per legacy IDIV.cs (undefined).
         }
@@ -672,14 +673,70 @@ namespace RetroCore.CPU.Intelx86.Instructions
             int divisor = (short)src;
             int quotient = dividend / divisor;
             int remainder = dividend % divisor;
-            if (quotient > 32767 || quotient < -32768)
+            if ((quotient > 32767 || quotient < -32768) && !SignedDivideSlips(ref cpu, dividend, divisor, 32768, ref quotient, ref remainder))
             {
                 ClearIdivFlags(ref cpu);
                 RaiseDivideError(ref cpu);
                 return;
             }
+            if (cpu.RepPrefix != 0) quotient = RepeatedQuotient(in cpu, quotient);
             cpu.AX = (ushort)quotient;
             cpu.DX = (ushort)remainder;
+        }
+
+        /// <summary>
+        /// The quotient of an IDIV with a repeat prefix: its sign is turned on the 8086 and 8088, whose
+        /// microcode keeps the sign of the result in the flag the prefix sets.
+        /// </summary>
+        /// <remarks>
+        /// Measured on an 8088 (SingleStepTests/8088, files F6.7 and F7.7, 324 cases). The 80186 is not
+        /// measured and left as it was; the 80286 and 80386 data show no such effect.
+        /// </remarks>
+        /// <param name="cpu">CPU state.</param>
+        /// <param name="quotient">The quotient of the plain instruction.</param>
+        /// <returns>
+        /// The quotient the chip gives.
+        /// </returns>
+        private static int RepeatedQuotient(in CpuState8086 cpu, int quotient)
+        {
+            return cpu.Level < (byte)CpuLevel.Intel80186 ? -quotient : quotient;
+        }
+
+        /// <summary>
+        /// True when an IDIV whose quotient does not fit gets through the check of the chip all the same;
+        /// the quotient is then the most negative number.
+        /// </summary>
+        /// <remarks>
+        /// The 80286 and 80386 test the sign of the finished quotient, and a first step that already
+        /// overflows can end in exactly 80h. It happens when the signs differ and |dividend| lies in
+        /// the one stretch below. The rule comes from the study in SingleStepTests/80286
+        /// (286_DIVISION.md); it gives the measured result in all cases of files F6.7 and F7.7 for the
+        /// 80286 and the 80386. The 80486 is not measured, so there the manual holds: a quotient that
+        /// does not fit is interrupt 0.
+        /// </remarks>
+        /// <param name="cpu">CPU state.</param>
+        /// <param name="dividend">The dividend.</param>
+        /// <param name="divisor">The divisor, not 0.</param>
+        /// <param name="limit">128 for a byte, 32768 for a word.</param>
+        /// <param name="quotient">Receives the quotient the chip gives.</param>
+        /// <param name="remainder">Receives the remainder the chip gives.</param>
+        /// <returns>
+        /// True when the chip gives a result, false when it raises the divide error.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool SignedDivideSlips(ref CpuState8086 cpu, long dividend, long divisor, long limit, ref int quotient, ref int remainder)
+        {
+            bool negative = dividend < 0;
+            long size = System.Math.Abs(divisor);
+            long rest = System.Math.Abs(dividend) - (limit * limit + limit * size);
+            bool measured = cpu.Level == (byte)CpuLevel.Intel80286 || cpu.Level == (byte)CpuLevel.Intel80386;
+            if (!measured || negative == (divisor < 0) || rest < (negative ? 1 : 0) || rest >= size)
+            {
+                return false;
+            }
+            quotient = (int)-limit;
+            remainder = (int)(negative ? -rest : rest);
+            return true;
         }
 
         /// <summary>

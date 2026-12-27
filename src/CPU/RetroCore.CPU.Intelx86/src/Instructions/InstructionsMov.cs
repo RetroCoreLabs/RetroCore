@@ -140,8 +140,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <c>0x8C</c> — MOV r/m16, sreg. The ModR/M <c>reg</c> field selects
         /// the source segment register (0=ES, 1=CS, 2=SS, 3=DS); the
         /// destination is a 16-bit r/m operand. Flags unaffected. The reg
-        /// field's bit 2 is ignored on real 8086 silicon — only the low two
-        /// bits select; we mask via <see cref="Operand.ReadSeg"/>.
+        /// field's bit 2 is ignored before the 80286: only the low two bits select (measured on an 8088,
+        /// SingleStepTests/8088, file 8C; the 80186 is taken to do the same, not measured).
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
@@ -168,6 +168,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
                     RaiseInvalidOpcode(ref cpu);
                     return;
                 }
+            }
+            else
+            {
+                sreg &= 3;
             }
             ushort src = Operand.ReadSeg(in cpu, sreg);
             // MOV r32, Sreg (80386+ operand-size-32, register destination only):
@@ -212,9 +216,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             //  - reg 6 / 7: not segment registers — always #UD on 80286+.
             //  - reg 4 (FS) / 5 (GS): exist only on the 80386+; on the 80286
             //    they are #UD, on the 80386+ they are the valid FS/GS loads.
-            // On the 8086/8088/80186 (no #UD) the reg field is masked (bit 2
-            // ignored) by the existing WriteSeg path — that legacy behaviour is
-            // preserved because MovToCsRaisesUd is false for those parts.
+            // The 8086/8088/80186 have no #UD here and look at the low two bits only.
             if (cpu.MovToCsRaisesUd)
             {
                 bool illegal = sreg == 1 || sreg == 6 || sreg == 7
@@ -225,12 +227,15 @@ namespace RetroCore.CPU.Intelx86.Instructions
                     return;
                 }
             }
+            else
+            {
+                sreg &= 3;
+            }
             ushort src = Operand.ReadRm16(ref cpu, in m);
             Operand.WriteSeg(ref cpu, sreg, src);
             // MOV SS holds off interrupts until the next instruction has run (i486 PRM
-            // 1992, 486prm.txt lines 10087-10091). sreg 6 is SS on the 8086 (bit 2
-            // ignored) and #UD from the 80286 on, so the low two bits decide.
-            if ((sreg & 3) == 2)
+            // 1992, 486prm.txt lines 10087-10091).
+            if (sreg == 2)
             {
                 cpu.InterruptInhibit = true;
             }

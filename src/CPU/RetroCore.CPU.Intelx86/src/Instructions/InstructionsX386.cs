@@ -523,12 +523,29 @@ namespace RetroCore.CPU.Intelx86.Instructions
             ShrdCore(ref cpu, in m, count: (byte)(cpu.CX & 0xFF));
         }
 
+        /// <summary>
+        /// Reads the operand of an SHLD or SHRD with count 0 and does nothing with it: the chip reads it
+        /// before it looks at the count, so an operand that ends past its segment still faults
+        /// (measured, SingleStepTests/80386, files 0FA4 to 0FAD).
+        /// </summary>
+        /// <param name="cpu">CPU state.</param>
+        /// <param name="m">The operand.</param>
+        private static void TouchOperand(ref CpuState8086 cpu, in DecodedModRm m)
+        {
+            if (cpu.OperandSize == 4) _ = Operand.ReadRm32(ref cpu, in m);
+            else _ = Operand.ReadRm16(ref cpu, in m);
+        }
+
         /// <summary>SHLD core: count masked to 5 bits per Intel spec; count==0 is a no-op. CF=last bit shifted out; SF/ZF/PF from result; OF/AF undefined.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void ShldCore(ref CpuState8086 cpu, in DecodedModRm m, byte count)
         {
             int n = count & 0x1F;
-            if (n == 0) return;
+            if (n == 0)
+            {
+                TouchOperand(ref cpu, in m);
+                return;
+            }
             // Bit width: 16 by default, 32 under 0x66. SHLD r/m, r — the
             // source provides the bits shifted IN from the right.
             if (cpu.OperandSize == 4)
@@ -551,15 +568,12 @@ namespace RetroCore.CPU.Intelx86.Instructions
             ushort src = Operand.ReadReg16(in cpu, m.Reg);
             if (n > 16)
             {
-                // Intel manual leaves SHLD with count > operand-size
-                // undefined for 16-bit operands; legacy / Bochs / MartyPC
-                // all return 0 in this case. We mirror.
-                cpu.CF = false;
-                Operand.WriteRm16(ref cpu, in m, 0);
-                cpu.SF = false;
-                cpu.ZF = true;
-                cpu.PF = FlagCompute.ParityLut[0];
-                return;
+                // Intel leaves a count above 16 undefined for 16-bit operands. The 80386 shifts
+                // the source in twice, so the result is the source turned left by n - 16
+                // (measured, SingleStepTests/80386, files 0FA4 and 0FA5). The 80486 is taken to
+                // do the same, not measured.
+                dest = src;
+                n -= 16;
             }
             // Combine dest:src into a 32-bit shift register and slide left.
             uint combined = ((uint)dest << 16) | src;
@@ -1077,7 +1091,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
         private static void ShrdCore(ref CpuState8086 cpu, in DecodedModRm m, byte count)
         {
             int n = count & 0x1F;
-            if (n == 0) return;
+            if (n == 0)
+            {
+                TouchOperand(ref cpu, in m);
+                return;
+            }
             if (cpu.OperandSize == 4)
             {
                 uint dst32 = Operand.ReadRm32(ref cpu, in m);
@@ -1099,12 +1117,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
             ushort src = Operand.ReadReg16(in cpu, m.Reg);
             if (n > 16)
             {
-                cpu.CF = false;
-                Operand.WriteRm16(ref cpu, in m, 0);
-                cpu.SF = false;
-                cpu.ZF = true;
-                cpu.PF = FlagCompute.ParityLut[0];
-                return;
+                // The source comes in twice, as in ShldCore (files 0FAC and 0FAD).
+                dest = src;
+                n -= 16;
             }
             // src:dest as the 32-bit shift register; slide right.
             uint combined = ((uint)src << 16) | dest;

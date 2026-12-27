@@ -16,15 +16,8 @@
 //                  move to this repository they sat in the old repository's
 //                  Emulated.Tests/I8088/SingleStepTests folder.)
 //
-// The harness is marked [Explicit] for two reasons:
-//   1. The scaffolded Cpu8086 in this drop has the ExecuteOne pipeline wired
-//      but no opcode handlers beyond NOP, so the executed-instruction
-//      validation cannot pass yet. Running this fixture today produces
-//      ~all-fail; once the per-opcode handlers land in subsequent commits
-//      the pass rate climbs.
-//   2. Even fully-implemented, the suite is 3.24 M tests per full run — far
-//      too long for the standard CI loop. Operators kick it on demand for
-//      regression-pass validation.
+// The harness is marked [Explicit] because of its size: 3.24 million tests,
+// about 75 seconds, and data that has to be put in place by hand.
 //
 // Pass-rate methodology: each test asserts (in order) bytes loaded, single
 // ExecuteOne retired, every register field matches "final", and every
@@ -44,14 +37,14 @@ using RetroCore.Abstractions.Diagnostics;
 using RetroCore.Abstractions.Memory;
 using NUnit.Framework;
 using RetroCore.Testing;
+using RetroCore.CPU.Intelx86.Tests.Functional.Moo;
 
 namespace RetroCore.CPU.Intelx86.Tests.Functional
 {
     /// <summary>
     /// SingleStepTests/8088 v2 conformance harness — runs the official
     /// 10000-test-per-opcode JSON suite against this package's Cpu8086.
-    /// Marked <c>[Explicit]</c>; operators invoke it on demand once the
-    /// per-opcode handlers are wired.
+    /// Marked <c>[Explicit]</c>: it runs only when asked for by name.
     /// </summary>
     [TestFixture]
     [Category("Functional")]
@@ -349,6 +342,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
         ///   <item><description><c>SSTEST_OPCODE_FILTER</c> — regex; only run files whose name (e.g. "90", "FE.0") matches.</description></item>
         ///   <item><description><c>SSTEST_REPORT_FILE</c> — absolute path; if set, the per-group + first-failure report is appended here in addition to TestContext.</description></item>
         ///   <item><description><c>SSTEST_FIRST_FAIL_DETAIL</c> — "1" to emit the first-failure detail per group.</description></item>
+        ///   <item><description><c>SSTEST_FAIL_SAMPLES</c> — int; the report gets a line for each of the first N failing cases of a group.</description></item>
         /// </list>
         /// </summary>
         [Test]
@@ -370,6 +364,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
 
             string? reportFile = Environment.GetEnvironmentVariable("SSTEST_REPORT_FILE");
             bool firstFailDetail = Environment.GetEnvironmentVariable("SSTEST_FIRST_FAIL_DETAIL") == "1";
+            int.TryParse(Environment.GetEnvironmentVariable("SSTEST_FAIL_SAMPLES"), out int failSamples);
 
             // Install legacy parity ignore-rules + thresholds (mirror of
             // Emulated.Tests/I8088/TestAllOpcodes.cs:CreateTester).
@@ -423,6 +418,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
                     else
                     {
                         fail++;
+                        if (fail <= failSamples) report.AppendLine($"    SAMPLE {opcodeGroup} #{seen} '{tc.name}' {reason}");
                         if (firstFail.Length == 0) firstFail = $"#{seen} '{tc.name}' bytes=[{string.Join(",", tc.bytes)}] reason={reason}";
                     }
                 }
@@ -462,11 +458,24 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
             // intended for incremental pass-rate tracking).
         }
 
-        private static bool RunSingleCase(TestCaseDoc tc, ushort flagMask, out string failReason)
+        /// <summary>
+        /// The 1 MB of memory every case runs in; an address past the end wraps to 0, as on the 8088.
+        /// </summary>
+        private readonly MooFlatBus _bus = new MooFlatBus(1024 * 1024);
+
+        /// <summary>
+        /// The one processor every case runs on. <see cref="Cpu8086.Reset"/> before each case gives it the
+        /// state of a new one; making a new one reads all its instruction tables again (4 ms measured
+        /// 2026-12-27), which is hours for the whole data set.
+        /// </summary>
+        private Cpu8086? _cpu;
+
+        private bool RunSingleCase(TestCaseDoc tc, ushort flagMask, out string failReason)
         {
             failReason = string.Empty;
-            var bus = new HarnessFlatBus(1024 * 1024);
-            var cpu = new Cpu8086(bus);
+            MooFlatBus bus = _bus;
+            bus.ResetDirty();
+            Cpu8086 cpu = _cpu ??= new Cpu8086(bus);
             cpu.Reset();
 
             // Apply initial register state. All initial.* fields are
@@ -495,7 +504,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
                 foreach (var cell in tc.initial.ram)
                 {
                     if (cell.Count < 2) continue;
-                    bus.Memory[(uint)cell[0] % bus.Memory.Length] = (byte)cell[1];
+                    bus.LoadCell((uint)cell[0], (byte)cell[1]);
                 }
             }
 
@@ -568,116 +577,6 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
             }
 
             return true;
-        }
-
-        /// <summary>
-        /// Specialised harness bus — flat 1 MB, public Memory accessor, no
-        /// I/O port simulation. Keeps the harness file self-contained so
-        /// the regular TestBus (which signals on IN/OUT) doesn't perturb
-        /// the conformance suite.
-        /// </summary>
-        private sealed class HarnessFlatBus : ISystemBus
-        {
-            public IReadOnlyList<IMemorySpace>? MemorySpaces => null;
-            public byte[] Memory;
-            private Endian _endian = Endian.LittleEndian;
-
-            public HarnessFlatBus(int size) { Memory = new byte[size]; }
-
-            public byte ReadMemory(uint address) => Memory[address % Memory.Length];
-            public void WriteMemory(uint address, byte value) => Memory[address % Memory.Length] = value;
-            // NB: 8086 silicon wraps physical addresses at the 1 MB boundary —
-            // a word read of [SS:SP] when SS:SP == 0xFFFFF reads byte 0xFFFFF
-            // (low) and byte 0x00000 (high). Each per-byte index is masked
-            // independently so the second byte wraps to offset 0 instead of
-            // throwing IndexOutOfRangeException. Found via SST C1 case #7342
-            // (RETN with SS:SP == 0xFFFFF) — 1 of the 78 unresolved failures
-            // on the pre-fix baseline.
-            public ushort ReadMemory16(uint address)
-            {
-                int len = Memory.Length;
-                int a = (int)(address % (uint)len);
-                int b = (int)((address + 1) % (uint)len);
-                return (ushort)(Memory[a] | (Memory[b] << 8));
-            }
-            public void WriteMemory16(uint address, ushort value)
-            {
-                int len = Memory.Length;
-                int a = (int)(address % (uint)len);
-                int b = (int)((address + 1) % (uint)len);
-                Memory[a] = (byte)value;
-                Memory[b] = (byte)(value >> 8);
-            }
-            public uint ReadMemory32(uint address)
-            {
-                int len = Memory.Length;
-                int a = (int)(address % (uint)len);
-                int b = (int)((address + 1) % (uint)len);
-                int c = (int)((address + 2) % (uint)len);
-                int d = (int)((address + 3) % (uint)len);
-                return Memory[a] | ((uint)Memory[b] << 8) |
-                       ((uint)Memory[c] << 16) | ((uint)Memory[d] << 24);
-            }
-            public void WriteMemory32(uint address, uint value)
-            {
-                int len = Memory.Length;
-                int a = (int)(address % (uint)len);
-                int b = (int)((address + 1) % (uint)len);
-                int c = (int)((address + 2) % (uint)len);
-                int d = (int)((address + 3) % (uint)len);
-                Memory[a] = (byte)value;
-                Memory[b] = (byte)(value >> 8);
-                Memory[c] = (byte)(value >> 16);
-                Memory[d] = (byte)(value >> 24);
-            }
-            public byte ReadMemory(uint address, MemoryAccessType accessType) => ReadMemory(address);
-            public void WriteMemory(uint address, byte value, MemoryAccessType accessType) => WriteMemory(address, value);
-            public ushort ReadMemory16(uint address, MemoryAccessType accessType) => ReadMemory16(address);
-            public void WriteMemory16(uint address, ushort value, MemoryAccessType accessType) => WriteMemory16(address, value);
-            public uint ReadMemory32(uint address, MemoryAccessType accessType) => ReadMemory32(address);
-            public void WriteMemory32(uint address, uint value, MemoryAccessType accessType) => WriteMemory32(address, value);
-            public byte ReadMemory(uint address, ReadFlags flags) => ReadMemory(address);
-            public ushort ReadMemory16(uint address, ReadFlags flags) => ReadMemory16(address);
-            public uint ReadMemory32(uint address, ReadFlags flags) => ReadMemory32(address);
-            public byte ReadIO(ushort port) => 0xFF;
-            public void WriteIO(ushort port, byte value) { }
-            public ushort ReadIO16(ushort port) => 0xFFFF;
-            public void WriteIO16(ushort port, ushort value) { }
-            public bool ReadIOWord(uint port, out ushort value) { value = 0; return false; }
-            public bool WriteIOWord(uint port, ushort value) => false;
-            public void AttachIODevice16(IIODevice16 device, string? deviceType = null) { }
-            public IIODevice16? FindIODeviceByType(string deviceType) => null;
-            public IReadOnlyList<IIODevice16> GetIODevices16() => Array.Empty<IIODevice16>();
-            public string GetDeviceName(uint address) => "Harness";
-            public string GetIODeviceName(ushort port) => "";
-            public bool IsROM(uint address) => false;
-            public bool IsMemoryMapped => true;
-            public ushort GetMemoryType(uint address) => 0;
-            public void AttachMemoryDevice(IMemoryDevice device) { }
-            public void AttachIODevice(IIODevice device) { }
-            public void DetachDevice(string deviceName) { }
-            public void EnableIOPortLogging(bool enabled = true) { }
-#pragma warning disable CS0067
-            public event IOPortLogHandler? IOPortAccessed;
-            public event MemoryAccessedHandler? MemoryAccessed;
-            public event IOAccessedHandler? IOAccessed;
-            public event CartridgeChangedHandler? CartridgeInserted;
-            public event CartridgeChangedHandler? CartridgeRemoved;
-#pragma warning restore CS0067
-            public void AttachGraphicChip(IChip chip, double frequency, string name, bool frequencyExplicitlySet) { }
-            public void InsertCartridge(ICartridge cartridge) { }
-            public void RemoveCartridge() { }
-            public ICartridge? CurrentCartridge => null;
-            public void SetMemoryBank(string bankName, int bankNumber) { }
-            public IMemoryView CreateMemoryView(string name, uint start, uint end) => null!;
-            public void Reset() => Array.Clear(Memory, 0, Memory.Length);
-            public void SetAddressBusMask(int addressBits) { }
-            public IMemoryStreamer? MemoryStreamer { get; set; }
-            public IReadOnlyList<ScheduledChipInfo> GetScheduledChips() => Array.Empty<ScheduledChipInfo>();
-            public void SetEndian(Endian endian) { _endian = endian; }
-            public Endian GetEndian() => _endian;
-            public void WriteMemory32W(uint pa, ushort value, bool isByte = false) => WriteMemory16(pa, value);
-            public ushort ReadMemory32W(uint pa, bool isByte = false) => ReadMemory16(pa);
         }
     }
 }

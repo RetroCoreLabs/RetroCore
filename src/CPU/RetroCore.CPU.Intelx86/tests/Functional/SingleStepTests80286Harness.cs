@@ -50,6 +50,13 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
 
         private MooFlatBus? _bus;
 
+        /// <summary>
+        /// The one processor every case runs on. <see cref="Cpu8086.Reset"/> before each case gives it the
+        /// state of a new one; making a new one reads all its instruction tables again (4 ms measured
+        /// 2026-12-27), which is hours for the whole data set.
+        /// </summary>
+        private Cpu8086? _cpu;
+
         /// <inheritdoc/>
         protected override bool RunCase(MooFile file, MooTest test, out bool ipMatched, out string reason)
         {
@@ -59,7 +66,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
             // cells the previous test touched (millions of tests, no 16 MB clear).
             MooFlatBus bus = _bus ??= new MooFlatBus();
             bus.ResetDirty();
-            Cpu8086 cpu = new Cpu8086(bus, CpuLevel.Intel80286);
+            Cpu8086 cpu = _cpu ??= new Cpu8086(bus, CpuLevel.Intel80286);
             cpu.Reset();
 
             MooRegisterSet ir = test.Initial.Registers;
