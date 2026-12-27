@@ -15,6 +15,12 @@ namespace RetroCore.Debugger.Dap.Server.ConsoleIo
     /// are overwritten.
     /// </summary>
     /// <remarks>
+    /// <para>From the ND-100 machine's debugger file, where this was first written:</para>
+    /// Route ND-100 console output into the DAP console ring buffer.
+    /// The ConnectionManager already raises OnActiveConsoleOutput for every character the
+    /// active console emits - the boot harness uses exactly this event. It was simply never
+    /// connected to the DAP side, so "console read" returned empty forever.
+    /// <para>Here the session listens to the machine's console port instead.</para>
     /// The console's bytes arrive on the machine's thread and are read on the thread that answers
     /// debugger requests, so both sides take a lock.
     /// </remarks>

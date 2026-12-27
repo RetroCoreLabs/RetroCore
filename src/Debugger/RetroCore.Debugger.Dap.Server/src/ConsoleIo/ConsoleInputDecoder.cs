@@ -15,13 +15,18 @@ namespace RetroCore.Debugger.Dap.Server.ConsoleIo
     /// console.
     /// </summary>
     /// <remarks>
-    /// Without console input a headless session could READ the console but never TYPE at it -
-    /// which makes unattended driving of an operating system (login, set-avail, the ND-500
-    /// monitor) impossible.
+    /// <para>From the ND-100 machine's debugger file, where this was first written:</para>
+    /// Send keyboard input to the ND-100 console over DAP.
+    /// Without this the base class answers "Console input not supported on this machine",
+    /// so a headless session could READ the console but never TYPE at it - which makes
+    /// unattended driving of SINTRAN (login, set-avail, the ND-500 monitor) impossible.
+    /// The C port nd100x has had console write since its cmd_console_write.
     ///
     /// The escape handling matches the MCP client's documented contract: \r Enter, \n LF,
-    /// \t Tab, \u001B Escape - Escape being the one that actually matters on a Norsk Data
-    /// machine, since it is what wakes a SINTRAN terminal to the "ENTER" prompt.
+    /// \t Tab,  Escape - Escape being the one that actually matters here, since it is
+    /// what wakes a SINTRAN terminal to the "ENTER" prompt.
+    /// <para>Here the answer to a machine without a console port is given by the session. The
+    /// Escape form is written as a backslash, the letter u and 001B.</para>
     /// </remarks>
     internal static class ConsoleInputDecoder
     {
@@ -57,7 +62,8 @@ namespace RetroCore.Debugger.Dap.Server.ConsoleIo
             }
 
             // Backslash escapes, per the client contract: \r Enter, \n LF, \t Tab,
-            // \u001B Escape, \\ a literal backslash.
+            //  Escape, \\ a literal backslash.
+            // (The Escape form is a backslash, the letter u and 001B.)
             for (int i = 0; i < input.Length; i++)
             {
                 char c = input[i];

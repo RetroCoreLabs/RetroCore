@@ -32,14 +32,21 @@
 // ============================================================================
 
 using System.Collections.Generic;
-using Emulated.DAP;
+using RetroCore.Debugger.Abstractions;
+// The two names this file uses for a view and for a line in a view are the shared debugger's:
+using Scope = RetroCore.Debugger.Abstractions.MachineDebugView;
+using Variable = RetroCore.Debugger.Abstractions.MachineDebugVariable;
 using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.CPU.ND100.OldFramework.Machine;
 using RetroCore.CPU.ND100;
 
 namespace RetroCore.Machines.ND100
 {
-    public partial class ND100Machine
+    public partial class ND100Machine : IMachineDebugViews
     {
+        // The lowest number a machine may use for a view of its own; everything below belongs to
+        // the debugger itself.
+        private const int DAP_MACHINE_SCOPE_BASE = MachineDebugViewReferences.Base;
+
         // Variable references for the ND-100 scopes. All at or above
         // DAP_MACHINE_SCOPE_BASE so they cannot collide with the generic
         // Registers (1000) / Memory (2000/2001) references.
@@ -62,113 +69,16 @@ namespace RetroCore.Machines.ND100
         private const int DAP_ND100_PIL_BASE = DAP_MACHINE_SCOPE_BASE + 100;   // 10100
         private const int DAP_ND100_PIL_END = DAP_ND100_PIL_BASE + 15;         // 10115
 
-        // Kept so the handler can be detached again; subscribing twice would double every
-        // captured character.
-        private CharacterOutputHandler _dapConsoleHandler;
-
-        /// <summary>
-        /// Route ND-100 console output into the DAP console ring buffer.
-        /// </summary>
-        /// <remarks>
-        /// The ConnectionManager already raises OnActiveConsoleOutput for every character the
-        /// active console emits - the boot harness uses exactly this event. It was simply never
-        /// connected to the DAP side, so "console read" returned empty forever.
-        /// </remarks>
-        protected override void DapHookConsoleOutput(bool enable)
-        {
-            if (ConnectionManager == null) return;
-
-            if (enable)
-            {
-                if (_dapConsoleHandler != null) return;   // already hooked
-                _dapConsoleHandler = (deviceId, ch) => OnConsoleCapturedChar((byte)ch);
-                ConnectionManager.OnActiveConsoleOutput += _dapConsoleHandler;
-            }
-            else if (_dapConsoleHandler != null)
-            {
-                ConnectionManager.OnActiveConsoleOutput -= _dapConsoleHandler;
-                _dapConsoleHandler = null;
-            }
-        }
-
-        /// <summary>
-        /// Send keyboard input to the ND-100 console over DAP.
-        /// </summary>
-        /// <remarks>
-        /// Without this the base class answers "Console input not supported on this machine",
-        /// so a headless session could READ the console but never TYPE at it - which makes
-        /// unattended driving of SINTRAN (login, set-avail, the ND-500 monitor) impossible.
-        /// The C port nd100x has had console write since its cmd_console_write.
-        ///
-        /// The escape handling matches the MCP client's documented contract: \r Enter, \n LF,
-        /// \t Tab,  Escape - Escape being the one that actually matters here, since it is
-        /// what wakes a SINTRAN terminal to the "ENTER" prompt.
-        /// </remarks>
-        protected override DapResponse WriteConsoleInput(string input)
-        {
-            if (input == null) input = string.Empty;
-
-            int sent = 0;
-
-            // "hex:1B0D" - raw bytes. This is how a client sends control characters that do not
-            // survive JSON transport intact, and ESC (0x1B) is the important one: it is what
-            // wakes a SINTRAN terminal to the "ENTER" prompt. DECODING IS THE SERVER'S JOB -
-            // sending the literal text "hex:1B" to the terminal (which is what this did before)
-            // types six harmless characters and looks exactly like a dead console.
-            if (input.StartsWith("hex:", System.StringComparison.OrdinalIgnoreCase))
-            {
-                string hex = input.Substring(4);
-                for (int i = 0; i + 1 < hex.Length; i += 2)
-                {
-                    if (byte.TryParse(hex.Substring(i, 2),
-                        System.Globalization.NumberStyles.HexNumber, null, out byte b))
-                    {
-                        SerialDataOutput((char)b);
-                        sent++;
-                    }
-                }
-            }
-            else
-            {
-                // Backslash escapes, per the client contract: \r Enter, \n LF, \t Tab,
-                //  Escape, \\ a literal backslash.
-                for (int i = 0; i < input.Length; i++)
-                {
-                    char c = input[i];
-                    if (c == '\\' && i + 1 < input.Length)
-                    {
-                        char n = input[i + 1];
-                        if (n == 'r') { SerialDataOutput('\r'); i++; sent++; continue; }
-                        if (n == 'n') { SerialDataOutput('\n'); i++; sent++; continue; }
-                        if (n == 't') { SerialDataOutput('\t'); i++; sent++; continue; }
-                        if (n == '\\') { SerialDataOutput('\\'); i++; sent++; continue; }
-                        if ((n == 'u' || n == 'U') && i + 5 < input.Length
-                            && ushort.TryParse(input.Substring(i + 2, 4),
-                                System.Globalization.NumberStyles.HexNumber, null, out ushort u))
-                        {
-                            SerialDataOutput((char)u);
-                            i += 5;
-                            sent++;
-                            continue;
-                        }
-                    }
-                    SerialDataOutput(c);
-                    sent++;
-                }
-            }
-
-            return new DapResponse
-            {
-                Success = true,
-                Command = "consoleWrite",
-                Body = new { sent }
-            };
-        }
+        // Console over the debugger: reading what the console prints and typing at it are done
+        // by the shared debugger session for every machine, through the machine's console port
+        // (see ND100Machine.OperatorConsole.cs). The two methods that did it here, and their
+        // comments, are in the debugger server package: ConsoleIo/ConsoleCapture.cs and
+        // ConsoleIo/ConsoleInputDecoder.cs.
 
         /// <summary>
         /// Publish the ND-100 specific scopes alongside the generic ones.
         /// </summary>
-        protected override void DapAddMachineScopes(List<Scope> scopes)
+        public void AddDebugViews(List<Scope> scopes)
         {
             scopes.Add(new Scope
             {
@@ -199,7 +109,7 @@ namespace RetroCore.Machines.ND100
         /// <summary>
         /// Resolve an ND-100 scope reference into variables.
         /// </summary>
-        protected override bool DapTryGetMachineVariables(int variablesReference, List<Variable> variables)
+        public bool TryGetDebugVariables(int variablesReference, List<Variable> variables)
         {
             // Terminal UART state does not need the CPU register file, so answer it before
             // the CpuND100 guard below.
