@@ -24,10 +24,12 @@ namespace RetroCore.CPU.ND100
         public Nd100Mmu Translator => mmu;
 
         /// <summary>
-        /// The concrete bus the machine has built, set by the machine once at construction. The
-        /// paging part asks it whether memory is present at a physical address. Null when the CPU
-        /// was given a plain bus: memory is then taken as present everywhere.
+        /// The ND-100's physical memory as the card crate knows it, set by the machine once at
+        /// construction. The paging part asks it whether memory is present at a physical address,
+        /// and the error-correction check asks it what kind of memory is there. Null when the CPU
+        /// was given a plain bus with no crate around it: memory is then taken as present
+        /// everywhere, and the bus is asked for the kind of memory.
         /// </summary>
-        public RetroCore.SystemBus.SystemBus? PhysicalBus { get; set; }
+        public INd100PhysicalMemory? PhysicalMemory { get; set; }
     }
 }

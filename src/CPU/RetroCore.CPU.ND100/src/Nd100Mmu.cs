@@ -431,12 +431,14 @@ namespace RetroCore.CPU.ND100
                 // no read, no exception, no trace pollution. Underlying memory is byte addressed and
                 // ND memory is 16 bits wide, hence the <<1.
                 //
-                // In this repository the question is asked of the concrete bus the machine plugs
-                // into the CPU (CpuND100.PhysicalBus). A CPU without one (a test that gives it a
-                // plain bus) takes memory as present, which is what the old bus interface answered
-                // when a bus had no mapping table.
-                RetroCore.SystemBus.SystemBus? physicalBus = _cpu.PhysicalBus;
-                if (physicalBus != null && !physicalBus.IsAddressMapped((uint)(physicalAddress << 1)))
+                // In this repository the question is asked of the ND-100's card crate, which the
+                // machine plugs into the CPU (CpuND100.PhysicalMemory): a card that carries memory
+                // of its own is asked before main memory, and the bus's own test does not know
+                // that. A CPU without one (a test that gives it a plain bus) takes memory as
+                // present, which is what the old bus interface answered when a bus had no mapping
+                // table.
+                INd100PhysicalMemory? physicalMemory = _cpu.PhysicalMemory;
+                if (physicalMemory != null && !physicalMemory.IsAddressMapped((uint)(physicalAddress << 1)))
                     outOfRange = true;
             }
 

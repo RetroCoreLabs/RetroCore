@@ -66,11 +66,18 @@ using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 */
 namespace RetroCore.Machines.ND100
 {
-    public class ND100Memory : MachineMemory, ISystemBus
+    public class ND100Memory : IMemoryIntercept, INd100PhysicalMemory
     {
 
         // IO port mapper for 16-bit word-oriented devices (replaces SystemBusAdapter and NDBusMaster)
-        private readonly IOPortMapper16 _ioPortMapper16 = new IOPortMapper16();
+        // (In this repository the standard bus holds that table: Bus.AttachIODevice16.)
+
+        /// <summary>
+        /// The ND-100's bus: main memory and the 16-bit I/O ports (IOX) of the cards. The CPU and
+        /// the cards' DMA use it. Built in the constructor with the machine builder; this class is
+        /// the memory side of the ND-100's card crate and is not a bus itself.
+        /// </summary>
+        public RetroCore.SystemBus.SystemBus Bus { get; }
 
         RAM _ram;
         int activeTerminal = 0;
@@ -143,7 +150,7 @@ namespace RetroCore.Machines.ND100
         NDBusOctobus _octobus; // octobus/MPM-5 card (3096/3109) - its DeviceRAM is the ND-5000 5MPM window
 
         // Memory streaming for debugger visualization
-        private MemoryStreamer _memoryStreamer;
+        // (The standard bus holds the streamer now; see the MemoryStreamer property.)
 
         // Device scheduler integration
         private readonly List<ScheduledChipInfo> _scheduledChipInfo = new List<ScheduledChipInfo>();
@@ -153,6 +160,20 @@ namespace RetroCore.Machines.ND100
         {
             _ram = new RAM(0, memsize, "RAM");
             _ram.MemoryType = 0x08; // KMECCR - Local RAM
+
+            // The ND-100's memory map. Main memory starts at address 0 and is one block. A card
+            // that carries memory of its own (Ethernet II, ND-500 interface, octobus) lies over it
+            // and is reached through the bus's intercept, which is this class: see
+            // TryReadMemory and RegisterIODevice. The cards' I/O ports are attached as each card
+            // is plugged in (RegisterIODevice).
+            Bus = new MachineBuilder()
+                .Memory()
+                    .Ram(0, memsize - 1, _ram.RawData, "RAM")   // main memory, byte addresses
+                .Build();
+
+            // No memory at an address: the old memory class threw, and the CPU turns that into
+            // its memory-out-of-range interrupt. The bus calls this where nothing is mapped.
+            Bus.SetUnmappedAccessHandler(OnUnmappedAccess);
 
             // Default devices always present on the ND10
             if (cpuType == CpuND100.CpuType.ND10)
@@ -196,10 +217,10 @@ namespace RetroCore.Machines.ND100
             device.DeviceType = deviceType;
 
             // Register with IOPortMapper16 for IO port dispatch
-            _ioPortMapper16.InstallDevice(device, device.Name, deviceType);
+            Bus.AttachIODevice16(device, deviceType);
 
             // Set DMABus for direct memory access — device DMA goes through this ISystemBus
-            device.DMABus = this;
+            device.DMABus = Bus;
 
             // Track devices with memory-mapped RAM for FindMemoryBank()
             if (device is NDBusEthernetII eth)
@@ -253,6 +274,15 @@ namespace RetroCore.Machines.ND100
                         "unreachable from the ND-100.");
                 _octobus = octo;
             }
+
+            // A card that carries memory of its own must be asked before main memory (the old
+            // FindMemoryBank order; the Ethernet set-ups put the card's window inside main
+            // memory). The bus asks its intercept first, so from the first such card on this
+            // class is the intercept. A machine without such a card keeps the bus's direct path.
+            if (_ethernetList.Count > 0 || _ethernetHleList.Count > 0 || _nd500 != null || _octobus != null)
+            {
+                Bus.SetMemoryIntercept(this);
+            }
         }
 
         /// <summary>
@@ -284,16 +314,16 @@ namespace RetroCore.Machines.ND100
         /// Network I/O is now handled by ConnectionManager.Clock() in ND100Machine.
         /// </summary>
         /// <param name="ii"></param>
-        public override void Clock(InterruptInfo ii)
+        public void Clock(InterruptInfo ii)
         {
         }
 
-        public override void Reset()
+        public void Reset()
         {
             _ram.Reset();
 
             // Reset all IO devices (MasterClear)
-            var devices = _ioPortMapper16.GetDevices();
+            var devices = Bus.GetIODevices16();
             for (int i = 0; i < devices.Count; i++)
             {
                 var device = devices[i] as NDBusDeviceBase;
@@ -301,7 +331,7 @@ namespace RetroCore.Machines.ND100
             }
         }
 
-        public override string GetMemoryName(uint address)
+        public string GetMemoryName(uint address)
         {
             MemoryBase? mem = FindMemoryBank(address);
             if (mem != null)
@@ -317,7 +347,7 @@ namespace RetroCore.Machines.ND100
         /// </summary>
         /// <param name="address">Physical byte address</param>
         /// <returns>Memory type code (e.g., 0x08 = KMECCR for local RAM), 0 = unknown</returns>
-        public override ushort GetMemoryTypeCode(uint address)
+        public ushort GetMemoryTypeCode(uint address)
         {
             MemoryBase? mem = FindMemoryBank(address);
             if (mem != null)
@@ -444,14 +474,14 @@ namespace RetroCore.Machines.ND100
             }
         }
 
-        public override bool IsROM(uint address)
+        public bool IsROM(uint address)
         {
             MemoryBase? mem = FindMemoryBank(address);
             if (mem is ROM) return true;
             return false;
         }
 
-        public override MemoryBase LoadRom(MemoryType type, byte[] bytes)
+        public MemoryBase LoadRom(MemoryType type, byte[] bytes)
         {
             switch (type)
             {
@@ -472,12 +502,12 @@ namespace RetroCore.Machines.ND100
             return null;
         }
 
-        public override byte ReadMemory(uint address)
+        public byte ReadMemory(uint address)
         {
             return (byte)ReadMemory32W(address, true);
         }
 
-        public override ushort ReadMemory32W(uint address, bool isByte = false)
+        public ushort ReadMemory32W(uint address, bool isByte = false)
         {
             var mem = FindMemoryBank(address);
 
@@ -527,7 +557,7 @@ namespace RetroCore.Machines.ND100
                     LogND100Access(address + 1, hi, isWrite: false);
                 }
 
-                ushort value = base.ConvertToEndianWord(lo, hi);
+                ushort value = ConvertToEndianWord(lo, hi);
 
                 // FUNCTIONAL (ungated): CS-load read-back interception (halfword path). See the
                 // byte-path note above; the station overrides the whole 16-bit microword/addend.
@@ -551,12 +581,12 @@ namespace RetroCore.Machines.ND100
             }
         }
 
-        public override void WriteMemory(uint address, byte value)
+        public void WriteMemory(uint address, byte value)
         {
             WriteMemory32W(address, value, true);
         }
 
-        public override void WriteMemory32W(uint address, ushort word, bool isByte = false)
+        public void WriteMemory32W(uint address, ushort word, bool isByte = false)
         {
             var mem = FindMemoryBank(address);
 
@@ -648,8 +678,8 @@ namespace RetroCore.Machines.ND100
             }
             else
             {
-                byte lo = base.GetEndianLO(word);
-                byte hi = base.GetEndianHI(word);
+                byte lo = GetEndianLO(word);
+                byte hi = GetEndianHI(word);
                 if (shouldLogEthernet)
                 {
                     LogND100Access(address, lo, isWrite: true);
@@ -673,156 +703,201 @@ namespace RetroCore.Machines.ND100
         // ============================================================================
         // ISystemBus Implementation — Memory Operations
         // ============================================================================
+        // (This class was the bus in the old repository. Here the bus is the standard one, held
+        // in the Bus property, and it does the 16- and 32-bit accesses, the access-type and
+        // read-flag forms and the memory streamer itself. What is left below is what the bus
+        // needs from this class, and the word accesses the old base class gave it.)
 
         // ReadMemory(uint) and WriteMemory(uint, byte) already implemented above via MachineMemory override
 
-        ushort ISystemBus.ReadMemory16(uint address)
+        /// <summary>
+        /// The bus's intercept, read side: answers for an address inside a card's own memory,
+        /// through the same byte read the old memory class did (<see cref="ReadMemory32W"/>), so
+        /// everything that is done on an access to the octobus and Ethernet windows still is.
+        /// </summary>
+        /// <param name="address">Byte address.</param>
+        /// <param name="value">The byte read, when a card's memory is there.</param>
+        /// <returns>False for main memory and for an address with nothing behind it: the bus goes on by itself.</returns>
+        public bool TryReadMemory(uint address, out byte value)
         {
-            ushort value = ReadMemoryW(address);
-            _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Read);
-            return value;
+            MemoryBase? mem = FindMemoryBank(address);
+            if (mem == null || mem == _ram)
+            {
+                value = 0;
+                return false;
+            }
+            value = (byte)ReadMemory32W(address, true);
+            return true;
         }
 
-        void ISystemBus.WriteMemory16(uint address, ushort value)
+        /// <summary>
+        /// The bus's intercept, write side; see <see cref="TryReadMemory"/>.
+        /// </summary>
+        /// <param name="address">Byte address.</param>
+        /// <param name="value">The byte to write.</param>
+        /// <returns>True when a card's memory took the write.</returns>
+        public bool TryWriteMemory(uint address, byte value)
         {
-            _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Write);
-            WriteMemoryW(address, value);
+            MemoryBase? mem = FindMemoryBank(address);
+            if (mem == null || mem == _ram)
+            {
+                return false;
+            }
+            WriteMemory32W(address, value, true);
+            return true;
         }
 
-        uint ISystemBus.ReadMemory32(uint address)
+        // The bus found nothing at an address. Same log lines and the same exception as the
+        // old memory class gave for a read and a write of unmapped memory.
+        private void OnUnmappedAccess(uint physicalAddress, int space, bool isRead)
         {
-            uint value = ReadMemoryL(address);
-            _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Read);
-            return value;
+            if (isRead)
+            {
+                Logger.Log($"Unmapped memory, trying to READ address 0x{physicalAddress >> 1:X8}", Logger.LogLevel.Device);
+            }
+            else
+            {
+                Logger.Log($"Unmapped memory, trying to WRITE address 0x{physicalAddress:X8}", Logger.LogLevel.Device);
+            }
+            throw new Exception("Unmapped memory");
         }
 
-        void ISystemBus.WriteMemory32(uint address, uint value)
+        /// <summary>
+        /// Read 16 bit value from memory: two byte reads, as the old base class did it
+        /// (MachineMemory.ReadMemoryW).
+        /// </summary>
+        /// <param name="address">Memory address</param>
+        /// <returns>16 bit word</returns>
+        public ushort ReadMemoryW(uint address)
         {
-            _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Write);
-            WriteMemoryL(address, value);
+            byte lo = ReadMemory(address);
+            byte hi = ReadMemory(address + 1);
+
+            return ConvertToEndianWord(lo, hi);
+        }
+
+        /// <summary>
+        /// Write 16 bit value to memory: two byte writes, as the old base class did it
+        /// (MachineMemory.WriteMemoryW).
+        /// </summary>
+        /// <param name="address">Memory address</param>
+        /// <param name="word">16 bit word</param>
+        public void WriteMemoryW(uint address, ushort word)
+        {
+            WriteMemory(address, GetEndianLO(word));
+            WriteMemory(address + 1, GetEndianHI(word));
+        }
+
+        // The three helpers below stood in the old base class (MachineMemory). The byte order is
+        // the bus's, which the ND-100 CPU sets to big endian when it is built.
+        private ushort ConvertToEndianWord(byte lo, byte hi)
+        {
+            ushort word;
+
+            if (Bus.GetEndian() == Endian.LittleEndian)
+            {
+                word = (ushort)((hi << 8) | lo);
+            }
+            else
+            {
+                word = (ushort)((lo << 8) | hi);
+            }
+            return word;
+        }
+
+        private byte GetEndianLO(ushort word)
+        {
+            if (Bus.GetEndian() == Endian.LittleEndian)
+                return (byte)(word & 0xFF);
+            else
+                return (byte)(word >> 8);
+        }
+
+        private byte GetEndianHI(ushort word)
+        {
+            if (Bus.GetEndian() == Endian.LittleEndian)
+                return (byte)(word >> 8);
+            else
+                return (byte)(word & 0xFF);
         }
 
         // Enhanced memory operations with access type flags
-        byte ISystemBus.ReadMemory(uint address, MemoryAccessType accessType) => ReadMemory(address);
-        void ISystemBus.WriteMemory(uint address, byte value, MemoryAccessType accessType) => WriteMemory(address, value);
-        ushort ISystemBus.ReadMemory16(uint address, MemoryAccessType accessType) => ((ISystemBus)this).ReadMemory16(address);
-        void ISystemBus.WriteMemory16(uint address, ushort value, MemoryAccessType accessType) => ((ISystemBus)this).WriteMemory16(address, value);
-        uint ISystemBus.ReadMemory32(uint address, MemoryAccessType accessType) => ((ISystemBus)this).ReadMemory32(address);
-        void ISystemBus.WriteMemory32(uint address, uint value, MemoryAccessType accessType) => ((ISystemBus)this).WriteMemory32(address, value);
-
         // Legacy ReadFlags support
-        byte ISystemBus.ReadMemory(uint address, ReadFlags flags) => ReadMemory(address);
-        ushort ISystemBus.ReadMemory16(uint address, ReadFlags flags) => ((ISystemBus)this).ReadMemory16(address);
-        uint ISystemBus.ReadMemory32(uint address, ReadFlags flags) => ((ISystemBus)this).ReadMemory32(address);
+        // (Both are the standard bus's own now.)
 
         // ============================================================================
         // ISystemBus Implementation — 8-bit IO (not used by ND-100)
         // ============================================================================
-
-        byte ISystemBus.ReadIO(ushort port) => throw new NotSupportedException("ND-100 uses 16-bit word IO (IOX), not 8-bit IO");
-        void ISystemBus.WriteIO(ushort port, byte value) => throw new NotSupportedException("ND-100 uses 16-bit word IO (IOX), not 8-bit IO");
-        ushort ISystemBus.ReadIO16(ushort port) => throw new NotSupportedException("ND-100 uses 16-bit word IO (IOX), not 8-bit IO");
-        void ISystemBus.WriteIO16(ushort port, ushort value) => throw new NotSupportedException("ND-100 uses 16-bit word IO (IOX), not 8-bit IO");
+        // (The standard bus has 8-bit I/O; no ND-100 code calls it.)
 
         // ============================================================================
         // ISystemBus Implementation — 16-bit Word IO (ND-100 IOX)
         // ============================================================================
 
+        // (The five methods below pass on to the standard bus, which holds the port table.)
         public bool ReadIOWord(uint port, out ushort value)
         {
-            value = 0xFFFF;
-            var device = _ioPortMapper16.FindDevice(port);
-            if (device == null)
-                return false;
-
-            value = device.ReadPort16(port);
-            _memoryStreamer?.RecordMemoryAccess(port, value, MemoryAccessType.IORead);
-            return true;
+            return Bus.ReadIOWord(port, out value);
         }
 
         public bool WriteIOWord(uint port, ushort value)
         {
-            var device = _ioPortMapper16.FindDevice(port);
-            if (device == null)
-                return false;
-
-            _memoryStreamer?.RecordMemoryAccess(port, value, MemoryAccessType.IOWrite);
-            device.WritePort16(port, value);
-            return true;
+            return Bus.WriteIOWord(port, value);
         }
 
         public void AttachIODevice16(IIODevice16 device, string? deviceType = null)
         {
-            _ioPortMapper16.InstallDevice(device, device.Name, deviceType);
+            Bus.AttachIODevice16(device, deviceType);
         }
 
         public IIODevice16? FindIODeviceByType(string deviceType)
         {
-            return _ioPortMapper16.FindDeviceByType(deviceType);
+            return Bus.FindIODeviceByType(deviceType);
         }
 
         public IReadOnlyList<IIODevice16> GetIODevices16()
         {
-            return _ioPortMapper16.GetDevices();
+            return Bus.GetIODevices16();
         }
 
         // ============================================================================
         // ISystemBus Implementation — Metadata and Debugging
         // ============================================================================
 
-        string ISystemBus.GetDeviceName(uint address) => GetMemoryName(address);
-        string ISystemBus.GetIODeviceName(ushort port) => "IOPort";
-        bool ISystemBus.IsMemoryMapped => true;
-        ushort ISystemBus.GetMemoryType(uint address) => GetMemoryTypeCode(address);
+        // (GetMemoryName and GetMemoryTypeCode above answer these for the ND-100: a card's memory
+        // first, then main memory. The CPU asks through INd100PhysicalMemory.)
 
         // ============================================================================
         // ISystemBus Implementation — Device Management (not applicable)
         // ============================================================================
-
-        void ISystemBus.AttachMemoryDevice(IMemoryDevice device) => throw new NotSupportedException("Use RegisterIODevice for ND-100 devices");
-        void ISystemBus.AttachIODevice(IIODevice device) => throw new NotSupportedException("Use RegisterIODevice for ND-100 devices");
-        void ISystemBus.DetachDevice(string deviceName) => throw new NotSupportedException("Device removal not supported");
+        // (Cards are plugged in with RegisterIODevice.)
 
         // ============================================================================
         // ISystemBus Implementation — Events
         // ============================================================================
-
-        public event EventHandler<MemoryAccessEventArgs>? MemoryAccessed;
-        public event EventHandler<IOAccessEventArgs>? IOAccessed;
-        public event EventHandler<EventArgs>? CartridgeInserted;
-        public event EventHandler<EventArgs>? CartridgeRemoved;
+        // (The standard bus raises its own events for memory and I/O accesses.)
 
         // ============================================================================
         // ISystemBus Implementation — IO Port Logging
         // ============================================================================
-
-        void ISystemBus.EnableIOPortLogging(bool enabled) { /* no-op */ }
-
-        event Action<uint, byte, bool>? ISystemBus.IOPortAccessed
-        {
-            add { }
-            remove { }
-        }
+        // (The standard bus's own. Switching the logging on or off did nothing here:)
+        /* no-op */
 
         // ============================================================================
         // ISystemBus Implementation — Memory Streaming
         // ============================================================================
 
-        public MemoryStreamer? MemoryStreamer
+        public RetroCore.Abstractions.Diagnostics.IMemoryStreamer? MemoryStreamer
         {
-            get => _memoryStreamer;
-            set => _memoryStreamer = value;
+            get => Bus.MemoryStreamer;
+            set => Bus.MemoryStreamer = value;
         }
 
         // ============================================================================
         // ISystemBus Implementation — Advanced Features (not applicable)
         // ============================================================================
 
-        void ISystemBus.InsertCartridge(ICartridge cartridge) => throw new NotSupportedException("Cartridge not supported on ND-100");
-        void ISystemBus.RemoveCartridge() => throw new NotSupportedException("Cartridge not supported on ND-100");
-        ICartridge? ISystemBus.CurrentCartridge => null;
-        void ISystemBus.SetMemoryBank(string bankName, int bankNumber) => throw new NotSupportedException("Banking not applicable to ND-100");
-        IMemoryView ISystemBus.CreateMemoryView(string name, uint start, uint end) => throw new NotSupportedException("Memory views not supported");
+        // (Cartridges, memory banks and memory views: not on an ND-100; the standard bus answers.)
 
         // ============================================================================
         // ISystemBus Implementation — System Control

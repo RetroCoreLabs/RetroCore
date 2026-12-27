@@ -386,7 +386,8 @@ namespace RetroCore.CPU.ND100
             // MPM5 and mis-maps its shared-memory window. Commit b1b08a83e established the
             // word-address form specifically to make that ND-500 detection correct; a
             // speculative <<1 (84a5634c1) regressed it. DO NOT re-add the shift here.
-            MemoryType mt = (MemoryType)Bus.GetMemoryType(physicalAddress);
+            // (Asked of the card crate when the machine has plugged one in, else of the bus.)
+            MemoryType mt = (MemoryType)(PhysicalMemory != null ? PhysicalMemory.GetMemoryTypeCode(physicalAddress) : Bus.GetMemoryType(physicalAddress));
             if (mt != MemoryType.LocalRAM)
                 return;
 
