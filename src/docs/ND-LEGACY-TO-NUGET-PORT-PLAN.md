@@ -1,322 +1,479 @@
-OWNER: this repo's LLM (Ronny decides the open points at the bottom)
-STATUS: open — plan only, nothing copied yet
+OWNER: this repo's LLM (Ronny decides section 9)
+STATUS: open - code copied on the branch `nd100-move`; it does not compile yet (581 errors in 56 of 1 474 files)
 
-# ND-100 / ND-500 / NDBus: legacy `Emulated.*` -> NuGet port plan
+# Norsk Data code: move from the old repository into this one
 
-**Next:** BLOCKED behind `RETROCORE-REBRAND-AND-LAYOUT-PLAN.md` (Ronny, 2026-09-09: "before we copy ANY code into the Nuget folders we need to plan the complete rebranding"). Decided 2026-09-09: the rebrand lands in a NEW repo (the empty `RetroCore` folder in the RetroCoreLabs workspace folder) with layout L2b. So this port copies FROM the legacy repo (this repository) INTO the new one. The wave-A manifest is `Migration\tools\retrocore\nd-port\manifest.json` in the RetroCoreLabs workspace folder (already on the new names and paths: `src\CPU\RetroCore.CPU.ND100`, `src\Buses\RetroCore.Buses.NDBus`, `src\Machines\NorskData\RetroCore.Machines.ND100`, `src\Chips\RetroCore.Chips.{Smc,Ncr,Amd}`). `port.py` is written next to it once the rebrand dry run is clean. Then: dry run into the scratch folder, read `port-report.md`, step 0 baseline. Every `RetroCoreLabs.*` name in the tables below reads as its `RetroCore.*` twin after the rebrand.
+**Next:** Ronny answers questions 1 and 17 of `ND-MOVE-QUESTIONS.md` (the old framework services
+with no twin here; where the memory and level break points go). Then the hand edits of the ND-100
+CPU files, by the table in section 7.7.
 
-**Decided 2026-09-09 (Ronny):** COPY, not move. ND-100 first. `Buses.NDBus` is the home for the cards.
-The source tree is being worked on right now (ND-5000 octobus), so the job is split in two waves:
+Rewritten 2026-12-27. It replaces the plan of 2026-09-09, which was written before this repository
+existed in its present form. Every number here was measured on 2026-12-27 on the old repository
+(Azure DevOps `RetroCore`, branch `master`, commit `9dc734270`) and on this repository at
+`8a62a66`. Counts are of files git tracks. The old test numbers (section 2) and the compiler's
+list (section 7.6) were measured in the night run of 2026-12-27; the state and the open questions
+of that run are in `ND-MOVE-QUESTIONS.md` beside this file.
 
-- **Wave A — now:** ND-100 CPU, the bus cards that do NOT talk to the ND-500/ND-5000, the ND-100 machine without its ND-500/ND-5000 attach partials. Nothing in wave A touches a dirty file.
-- **Wave B — later, when the octobus work lands:** the 500/5000 interfaces (`NDBusND500IF`, `NDBusOctobus`, `OctobusND5000Station*`, `AccpOctobusStation`, `Nd5000*`, `MpmBackedMicroMemory`, `MpmWindow`, `ND500ControlII`, `ND500InterfaceLink`, `Bdio*`, `Nucleus*`, `OctobusFabric`, `OctobusMultibyteCollector`, `OctobusScsiDiocStation`), the machine partials `ND100Machine.ND500.cs` / `.ND5000.cs` / `.ScsiDioc.cs`, the `ND500\Servicer\`, and everything ND-500.
-
-Measured: the ND-100 CPU folder has ZERO code references to ND-500/5000 types (only a comment path and MON-table strings in `SintranLayer.cs`). `ND100Machine.cs` has ~10 lines (config keys, `Nd500Cpu`/`Nd5000Cpus` accessors) and `ND100Memory.cs` 2 — both are hand-seam files anyway. Wave A is cleanly separable.
-
-Wave-A tests: 82 of the 121 legacy ND-100 test files have no ND-500/5000 reference; the 39 that do (all of `Emulated.Tests.ND100\ControllerOctobus\`, the ND-500/ND-5000 boot harnesses, the octobus bring-up fixtures) wait for wave B.
-
-Written 2026-09-09. Every number below was measured on the tree that day
-(`git log -1` = `5096cd98c`, branch `ethernet-ii-controller-fixes`). Nothing here is from memory.
-
-The rule for this job, in Ronny's words: **as mechanical as possible, no LLM port of the code.**
-A script moves the files and fixes the namespaces. Hands touch ONLY the seams where the old
-framework (`Emulated.HW.Common.*`) and the new one (`RetroCore.*`) differ:
-the CPU shell, the bus, the machine class, the host wiring. Instruction files, controller
-files, MON-call files, ROM arrays: copied byte-for-byte, namespace line and `using` lines
-changed, nothing else.
+This is phase 7 of the workspace move plan (`RETROCORE-MOVE-PLAN.md` in the workspace `Migration`
+folder).
 
 ---
 
-## 1. What is there today (measured)
+## 1. The rules for this job
 
-### 1.1 Legacy source to port
+Ronny, 2026-12-27: leave the old code unchanged; rename and refit the namespaces and base classes;
+change the code as little as possible; do not touch the code or its comments; no AI work file by
+file - use refactor tools.
 
-| Folder | .cs files | lines | What it is |
-|---|---:|---:|---|
-| `Emulated.HW\ND\CPU\ND100\` | 50 | 24 658 | ND-100/110 CPU: instructions (17 files), MMS paging, PIC, registers, disassembler, OpCom (2570), ControlPanel, float math, 14 SINTRAN MON hook files |
-| `Emulated.HW\ND\CPU\ND500\` (top) | 42 | 51 167 | Functional ND-500 CPU: fetch/execute, MMU, traps, loader, domains, `Instructionset.Init.cs` alone 26 635 |
-| `Emulated.HW\ND\CPU\ND500\Servicer\` | 11 | 9 650 | ND-100 side servicer for ND-500 and ND-5000 (`Nd500MicrocodeServicer` 5183) |
-| `Emulated.HW\ND\CPU\ND500\Sintran\` | 242 | 20 169 | SINTRAN MON-call emulation (one file per MON), file system, terminal state |
-| `Emulated.HW\ND\CPU\ND500\Helpers\` + `Instructions\` | 17 + 1 | 2 316 | DOM/SEG file headers, one instruction-table file |
-| `Emulated.HW\ND\CPU\NDBUS\` | 56 | 41 420 | 21 bus controllers (`NDBusDeviceBase` children), HDLC DMA, Ethernet II, Octobus, 3022 ND-500 interface, Xmsg |
-| `Emulated.HW\ND\CPU\SharedMemory\` | 3 | 709 | Mailbox, ND100DMAInterface, NDSharedMemory |
-| `Emulated.Machines\ND\ND100\` | 8 + 11 ROM | 5 195 + 35 xxx | `ND100Machine` (4 partials, 4 291), `ND100Memory` (913), ROMChips byte arrays (PROG_ped 16 439, SintranIIIBootDisk1 9 890, ...) |
-| `Emulated.Machines\ND\ND500\` | 13 | 2 964 | `ND500Machine` + the shell/telnet front (Shell\) |
-| `Emulated.Machines\ND\ETHII\` | 2 | 253 | 68000 test rig for the ENCOS firmware |
-| `Emulated.Machines\ND\NDSCSI\` | 3 | 485 | Z80 rig for the 3201 SCSI controller ROM |
-| `Emulated.Machines\ND\TDV2215\` | 6 | 5 780 | **already ported** -> `Machines.TDV2215` (boots, 89 tests). SKIP. |
+1. **The old repository is only read.** Nothing is written, committed or deleted there.
+2. **A copied file is changed by a tool.** Every change a tool makes comes from a rule in a table
+   (old name -> new name). The table is the plan; the tool only carries it out.
+3. **Comments, blank lines, regions, line endings and byte-order marks stay as they are** - in
+   every file, the hand-edited ones included.
+4. **Hand edits are allowed only in the files on the hand-edit list** (section 7.1). The list is
+   made from the compiler's errors in step 2 and written into this plan BEFORE the first hand
+   edit. Every other copied file stays tool-only. New code that is not a change to an existing
+   line goes into a new file.
+5. **A checker proves rules 2-4 on every run**, in two parts:
+   - for a tool-only file: it compares the file with its original and fails if any line differs
+     in a way the rule table does not explain (the proof the rest of this repository's move used,
+     `check-names-only.py`);
+   - for a file on the hand-edit list: it fails if any comment of the original is missing or
+     changed (every `//`, `///` and `/* */` comment, word for word, in the same order), and it
+     writes every removed or changed code line in full into a report Ronny can read.
+   The promise is kept by the checker, not by anybody's word.
+6. **No test is edited to pass.** A test that cannot build against the new machine class gets a
+   helper in a new file; its asserts stay.
+7. **Nothing is improved on the way.** No speed rework, no clean-up, no renames beyond the table.
+   The 12-step CPU rewrite recipe used for other CPUs in this repository is NOT used here.
+8. Before any of it: the HDLC and TCP line fixes listed in `CPU/RetroCore.CPU.ND100/BUGS.md` come
+   over with their tests.
 
-Non-code that must travel with the code: `ND500\spec\` (67 files), `ND500\docs\`, `ND500\Instructions\*.md` (26), `NDBUS\docs\`, `ND100\Documentation\`. The `.claude\` folders and `.VSCodeCounter\` do not travel.
+---
 
-### 1.2 Legacy tests that are the regression net
+## 2. What is to move
 
-| Project / folder | files | lines | Covers |
-|---|---:|---:|---|
-| `Emulated.Tests\ND100\` | 48 | 40 370 | CPU, boot harnesses (`Nd110CxSintranBootHarnessTests`, `Nd100SintranNd500BootHarnessTests`, `Nd100SintranNd5000OctobusBootHarnessTests`, `Nd100PagingTpeBootHarnessTests`, EthernetII harnesses, TPE) |
-| `Emulated.Tests\ND110\` | 5 | 8 746 | instruction verify harness, microcode generator |
-| `Emulated.Tests\NDBusDevices\` | 13 | 8 033 | controller tests |
-| `Emulated.Tests.ND100\` (own project) | 48 | 16 266 | one folder per controller, HDLC, Octobus, mocks |
-| `Emulated.Tests.ND500\` (own project) | 201 | 94 546 | ND-500 instruction corpus, JSON conformance, generators |
-| `Emulated.Tests\Ethernet\`, `NDFS\` | 7 | 2 092 | |
-| `Emulated.Assembler.ND500\` | 15 | 5 020 | assembler the ND-500 tests need (depends only on `Emulated.Lib`) |
+| Part | Old folder | C# files | Lines |
+|---|---|---:|---:|
+| ND-100 CPU (with 15 SINTRAN call files) | `Emulated.HW/ND/CPU/ND100` | 52 | 25 769 |
+| ND-500 CPU, the one written instruction by instruction | `Emulated.HW/ND/CPU/ND500` | 585 | 119 970 |
+| - of which the ND-100 side helper for ND-500/5000 | `.../ND500/Servicer` | 11 | 12 050 |
+| - of which SINTRAN calls and file system | `.../ND500/Sintran` | 256 | 24 071 |
+| ND-100 bus cards | `Emulated.HW/ND/CPU/NDBUS` | 62 | 47 235 |
+| Shared memory between ND-100 and ND-500 | `Emulated.HW/ND/CPU/SharedMemory` | 3 | 709 |
+| ND-100 machine (10 of the files are Norsk Data programs and a disk as byte tables, about 35 000 lines) | `Emulated.Machines/ND/ND100` | 17 | 40 767 |
+| ND-500 machine and its shell | `Emulated.Machines/ND/ND500` | 13 | 3 181 |
+| **Code, total** | | **732** | **237 631** |
 
-Baseline pass counts are NOT known yet. Step 0 measures them.
+Tests:
 
-### 1.3 What already exists on the NuGet side (do not re-create)
+The last column is the reference for step 4: passed / failed / skipped (total), measured in the
+old repository on 2026-12-27 (Debug build, .NET 10).
+
+| Test set | Old folder | C# files | Lines | Old numbers |
+|---|---|---:|---:|---|
+| ND-100 CPU and boot tests | `Emulated.Tests/ND100` | 61 | 47 995 | 569 / 0 / 10 (579) |
+| ND-110 instruction check | `Emulated.Tests/ND110` | 6 | 9 181 | not measured: needs a second program running to compare against (question 8) |
+| Card tests | `Emulated.Tests/NDBusDevices` | 21 | 9 521 | 197 / 0 / 0 (197) |
+| Ethernet card ROM test | `Emulated.Tests/Ethernet` - only `LancePROMInitTests.cs` is Norsk Data code and is copied; the folder's other files test the general network code | 1 | - | the whole old folder: 42 / 0 / 0 (42) |
+| Telnet line tests | `Emulated.Tests/Telnet` | - | - | 25 / 0 / 0 (25) |
+| Card tests, own project | `Emulated.Tests.ND100` | 64 | 21 929 | 703 / 0 / 4 (707) |
+| ND-500 instruction tests (+ 272 data files) | `Emulated.Tests.ND500` | 241 | 107 238 | 2 576 / 0 / 16 (2 592) |
+| ND-500 assembler the tests need | `Emulated.Assembler.ND500` | 15 | 5 026 | - |
+| ND-5000 microcode CPU tests | old `Nuget/...CPU.ND5000/tests` | 158 | 39 719 | 2 210 / 1 / 4 (2 215) |
+| ND-500 microcode CPU tests | old `Nuget/...CPU.ND500UC/tests` | 103 | 29 365 | 457 / 5 / 0 (462) |
+
+The six tests that fail in the old repository are named in `ND-MOVE-QUESTIONS.md`, section 1.
+The old test projects build with 0 errors. The old solution as a whole does not build on this PC
+(a web workload for .NET 10 is missing); only the five ND test projects were built.
+
+Old helper code outside the ND folders that the ND code imports:
+
+| Helper | Old folder | Files | Lines | In this repository today |
+|---|---|---:|---:|---|
+| Small library | `Emulated.Lib` | 10 | 2 226 | `Logger` and `Numeric` are in `RetroCore.Common`; the other 8 (FPP, Parity, DateHelper, Parsing, CrcCalculation, CircularBuffer, DoubleParser, NatsLogger) are not |
+| TCP line and Telnet classes | `Emulated.HW/Common/Telnet` | 14 | 4 024 | different code (`Transports.Tcp`) |
+| Serial line | `Emulated.HW/Common/Serial` | 2 | 663 | - |
+| I/O device, timer, keyboard | `Emulated.HW/Common/IO` | 4 | 996 | - |
+| Card settings | `Emulated.HW/Common/Configuration` | 2 | 235 | - |
+| Network server, HDLC frame | `Emulated.HW/Common/Network` | 4 | 2 359 | different code (`Network`) |
+| Chips: COM2601/COM5025, NCR5386, LANCE | `Emulated.HW/SMC`, `/NCR`, `/AMD` | 23 | 13 935 | NCR5380 and a different LANCE only |
+| ND file loader and file system | `Emulated.Utilities/ND` | 15 | 6 895 | - |
+| Old debugger link | `Emulated.DAP` | 14 | 4 846 | different code (`Debugger.Dap.Server`) |
+| 68000 CPU the Ethernet card runs its firmware on | `Emulated.HW/Motorola/CPU/MC68KM` | 8 | 1 543 | different code (`CPU.MC68K`) |
+| The Ethernet card's own small computer | `Emulated.Machines/ND/ETHII` | 2 | - | - (found by the copy; copied) |
+| Trace of the memory shared by ND-100 and ND-500 | `Emulated.HW/Memory/MpmAccessTrace.cs` | 1 | - | - (found by the copy; copied) |
+| Tandberg tape drive and its tape file reader | `Emulated.HW/Common/SCSI` (2 files of it) | 2 | - | a general SCSI tape only (found by the copy; copied) |
+| Small types of the old framework with no twin here | `Emulated.HW/Common/CPU`, `/Chips`, `/Machine` (12 files of them), `Emulated.HW/UShortExtensions.cs` | 13 | - | - (found by the compiler; copied into `OldFramework`) |
+
+---
+
+## 3. What is already here
 
 | Package | State |
 |---|---|
-| `CPU.ND100` | folder with `TODO.md` only, 0 code |
-| `Machines.ND100`, `Machines.ND500` | folder with `TODO.md` only, 0 code |
-| `CPU.ND500` | does not exist (PORT-STATUS links to it) |
-| `CPU.ND5000` | 169 files, 52 380 lines, microword CPU, done and live. Its **tests** reference `Emulated.HW.csproj` (28 test files use `Emulated.HW.ND.*`). Its `src` does not (comments only). |
-| `CPU.ND500UC` | 92 files, 41 652 lines, ND-500 microword CPU |
-| `CPU.ND500.Common` | 3 files, `Nd500Mmu`, `IPhysicalMemory` |
-| `Machines.Accp` | 37 files, ACCP 68000 firmware machine; depends on `Chips.NorskData` |
-| `Chips.NorskData` | OBCON only (4 files) |
-| `Machines.TDV2215` | ported, boots |
-| `Abstractions` | already has `IIODevice16` (IOX-style: `ReadPort16/WritePort16/Clock/InterruptBits/IdentCode/Identify`), `ISystemBus.AttachIODevice16`, `IAddressTranslator` with the `TranslateAtContext(..., contextOverride)` verb written for ND-100 PIL, `InterruptInfo`, `DataSize`, `Endian`, `ReadFlags`, `MemoryAccessType` |
-| `SystemBus` | `IOPortMapper16` + `AttachIODevice16` (the ND-100 IOX path exists), `MemoryBuilder.Space(id, name)`, `RAM`, `ROM`, `MemoryBase` |
-| `Machines.Base` | `DeviceControllerBase` with the same callback names the legacy one has (minus `BlockReadIntoCallback`) |
-| `Chips.Amd` | its own `Am7990Lance` (different code from the legacy `Am2990Lance.cs`) |
-| `Chips.Ncr` | NCR5380 only. Legacy ND SCSI controller uses **NCR5386**. |
-| no `Chips.Smc` | legacy HDLC uses **COM5025** (6 files, 3 439 lines) |
-| `Transports.Tcp`, `Transports.Modem`, `Network`, `Network.Pcap` | replacements for legacy `Common.Telnet` / `Common.Network` |
+| `CPU/RetroCore.CPU.Microcode.ND5000UC` (ND-5000 microcode CPU; renamed in step R) | source here, same 28 source files as the old repository. Its 158 test files are copied on the branch, not built yet. |
+| `CPU/RetroCore.CPU.Microcode.ND500UC` (ND-500 microcode CPU; renamed in step R) | source here, same 18 source files. Its 103 test files are copied on the branch, not built yet. |
+| `CPU/RetroCore.CPU.ND500.Common` | here, with its test |
+| `Machines/NorskData/RetroCore.Machines.Accp` (the ND-5000 control processor) | here, with tests |
+| `Chips/RetroCore.Chips.NorskData` | here |
+| TDV 2200, TDV 2215 terminals | here |
+| `CPU.ND100`, `CPU.ND500`, `Buses.NDBus`, `Machines.ND100`, `Machines.ND500` | on the branch `nd100-move`: the copied code, as one package (`Machines/NorskData/RetroCore.Machines.ND100/src/RetroCore.Machines.ND100.csproj`); does not compile yet |
 
-### 1.4 Who uses the legacy ND code today (must not break, or must be repointed)
+So no test in this repository runs either microcode CPU today (BUGS.md has the row).
 
-Outside the ND folders and the ND test projects:
+What the left-behind microcode tests need from the old code:
 
-| Consumer | files | uses |
-|---|---:|---|
-| `Nuget\...CPU.ND5000\tests` | 28 | `CpuND500`, `Nd500MicrocodeServicer`, octobus harness (references `Emulated.HW.csproj`) |
-| `Emulated.UI.Avalon` (legacy UI) | 11 | `CpuND100` (48 refs), `CpuND500` (59), `ND100Machine`, `ND500Machine`, `NDBusND500IF`, `NDBusEthernetII` |
-| `Emulated.Debugger` | 12 | `CpuND100`, DAP, GRPC ND110 |
-| `Emulated.Tests.UI.Avalon` | 10 | |
-| `Nuget\...CPU.ND500UC\tests` | 2 | |
-| `Emulated.HW\Common\Telnet`, `Common\SCSI`, `Memory`, `MOS\CPU\MOS6502`, `Emulated.Machines\Sun\Sun2`, `DebuggerVisualTest` | 1 each | stray references |
+| Test project | Files | Files that import old code | What they import |
+|---|---:|---:|---|
+| ND-500 microcode CPU | 103 | 3 | only `GenericMachineMemory`, an old plain-memory class (9 uses) |
+| ND-5000 microcode CPU | 158 | 24 | the ND-500 CPU (21 files), its ND-100 side helper (7), old memory and bus classes (5) |
 
-Nine stale agent worktrees under `.claude\worktrees\` hold full copies of the ND tree. `scripts\clean-session-leftovers.ps1` prunes them. Run it in step 0 so greps stop lying.
+Both test projects also hold microcode and system files (`MICRO-5800-A30/B30`, `CONT-STORE-10611`,
+`SWAPPER-K01`) and read the ND-500 test vectors from `Emulated.Tests.ND500/TestData`.
 
-### 1.5 Uncommitted work in the source tree right now
-
-```
- M Emulated.HW/ND/CPU/ND500/Servicer/Nd500CpuProcessBridge.cs     (+34)
- M Emulated.HW/ND/CPU/ND500/Servicer/Nd500MicrocodeServicer.cs    (+27 -2)
- M Emulated.Tests/ND100/Nd100SintranNd5000OctobusBootHarnessTests.cs (+26 -2)
-```
-
-83 lines, ND-5000 octobus work. Not this session's. Ronny says whether it is committed as-is,
-or who owns it (decision 2 in section 12). The copy script refuses to run while the source
-folders have uncommitted changes — the copied tree must be traceable to one commit hash.
+To run an ND-5000 or ND-500 microcode CPU as a whole machine, the ND-100 machine, the octobus card,
+the ND-500 interface card and the ND-100 side helper are needed. Those are all in the old code.
 
 ---
 
-## 2. Target package map
+## 4. How well the old code fits the new base classes
 
-Naming: package ids stay `RetroCore.*` because that is what every other
-package in `Nuget\` uses today; the `RetroCore.*` rename is a separate, planned migration
-(NAMING.md) and this job must not mix the two.
+Counted in the text with comments and strings removed. A text count is a guide; the compiler gives
+the real list (step 1).
 
-| New / extended package | Gets | Depends on |
+| Old base class | New twin | Old members the ND code uses that have NO member of the same name in the new class |
 |---|---|---|
-| `Common` (extend) | `FPP.cs`, `FPPType`, `Parity.cs`, `DateHelper.cs`, `Parsing.cs` from `Emulated.Lib` (the ND code uses them 25 + 46 + 4 + 3 times; `Logger`/`Numeric` already exist there) | — |
-| `Chips.Smc` (new) | `Emulated.HW\SMC\COM\COM5025\*` (6 files) verbatim | Chips.Base |
-| `Chips.Ncr` (extend) | `Emulated.HW\NCR\SCSI\NCR5386\*` (5 files) verbatim | Buses.SCSI |
-| `Chips.Amd` (extend) | legacy `Am2990Lance.cs` + `Enums.cs` verbatim, **class renamed** `Am7990LanceNd` because `Chips.Amd.Am7990Lance` already exists and is different code (see 12.4 assumption) | Chips.Base |
-| `CPU.ND100` (fill) | `ND100\*.cs` except OpCom, ControlPanel, `Sintran\` | CPU.Base, Abstractions, Common, SystemBus (translator page walks) |
-| `CPU.ND500` (new) | `ND500\` top level, `Helpers\`, `Instructions\*.cs`, `Servicer\` | CPU.Base, CPU.ND500.Common, CPU.ND5000, CPU.ND500UC (the two adapters), Common |
-| `Buses.NDBus` (new) | `NDBUS\**` (56 files) + `SharedMemory\` (3) | Chips.Smc, Chips.Ncr, Chips.Amd, Buses.SCSI, Devices.SCSI, Machines.Base (`DeviceControllerBase`), Machines.Accp (`AccpOctobusStation`), CPU.ND5000, CPU.ND500 (servicer), Network, Network.Pcap, Transports.Tcp |
-| `Machines.ND100` (fill) | `ND100Machine*.cs`, `ND100Memory.cs` (rewritten as builder code), `ROMChips\*`, `OpCom.cs`, `ControlPanel.cs`, `ND100\Sintran\*` (MON hooks) | CPU.ND100, Buses.NDBus, Machines.Base, SystemBus, Debugger.Abstractions |
-| `Machines.ND500` (fill) | `ND500\Sintran\**` (242 files), `ND500Machine.cs`, `Shell\*` | CPU.ND500, Machines.Base, Transports.Tcp |
-| `Tools\Nd500Assembler` (new, not packed) | `Emulated.Assembler.ND500\*` | Common |
+| `InstructionBase`, `FetchedInstructionBase` | same names | almost none: same member names; the delegate type `VoidDelegate` is `InstructionExecute` now |
+| `RegistersBase` | same name | about 8 (`stopMode`, `Cycles`, `BlockingState`, `fetchedInstructionRef` ...), about 80 uses - several moved from the registers class to the CPU class |
+| `CpuBase`, ND-100 CPU | same name | about 23 members, about 95 uses (`IOPort` 18, `SystemBus` 17, `IsBreakpoint` 10, `disassembler` 7, trace 12, `SetIrqFlag` 4 ...) |
+| `CpuBase`, ND-500 CPU | same name | about 21 members, about 85 uses (`SystemBus` 42, `ctx` 12 ...) |
+| `ISystemBus` | same name | 33 members used have the same name (948 uses); `ReadMemory32`, `WriteMemory` and the rest match |
+| `DeviceControllerBase` (under all 22 cards, through `NDBusDeviceBase`) | same name | 2 (`BlockReadDelegate`, `BlockWriteDelegate`); 10 members match |
+| `MachineBase` + `MachineWithConfig`, ND-100 machine | `MachineBase` | 47 members, about 175 uses (`cpu` 33, `ConnectionManager` 18, `systemBus` 17, `SerialDataOutput` 10, the debugger hooks, the CPU settings ...) |
+| `MachineBase`, ND-500 machine | `MachineBase` | 22 members, about 48 uses |
+| `MachineMemory` (the ND-100 memory class is an old-style bus) | none | this repository builds a bus with `MachineBuilder`; there is no class to inherit |
 
-Why `Buses.NDBus` and not `Chips.NorskData`: `NDBusOctobus` needs `Machines.Accp`, and `Machines.Accp` already depends on `Chips.NorskData`. Putting the cards in `Chips.NorskData` makes a cycle. `Buses.*` is an existing category (ATA, Econet, IEC, SCSI) and the ND bus cards are bus devices, not silicon. (Decision 3.)
+What this says:
 
-Not ported, decision needed (12.4): `ETHII\NDEthernetMachine` (68000 ENCOS rig) and `NDSCSI\ND3201Machine` (Z80 rig). Both are development jigs, both pull legacy CPU classes (`Emulated.HW.Motorola.CPU.MC68K`, `Emulated.HW.Zilog.CPU.Z80`). Recommendation: leave them in legacy for now.
-
----
-
-## 3. What the script does, and what hands do
-
-### 3.1 Mechanical (script, byte-for-byte except the lines named)
-
-For every file in the manifest:
-
-1. copy source -> destination path;
-2. rewrite the `namespace` line from the per-folder map (e.g. `Emulated.HW.ND.CPU.NDBUS.HDLC` -> `RetroCore.Buses.NDBus.HDLC`);
-3. rewrite `using` lines from the map below (unknown `Emulated.*` usings are left in place AND reported, never guessed);
-4. delete `using` lines that are on the junk list (verified unused imports in the legacy files: `Emulated.HW.MOS.CIAv2`, `Emulated.HW.DEC.CPU.PDP11`, `Emulated.HW.IEC`, `Emulated.HW.Intel.PIT` in ND100 instruction files, `NATS.Client.JetStream`, `Microsoft.VisualBasic`, `System.ComponentModel.Design`, `static System.Net.Mime.MediaTypeNames`) — the compiler proves they were unused: if a build breaks on a removed one, the list is wrong, not the file;
-5. leave every comment, every blank line, every `#region`, every line ending as it was.
-
-`using` map (old -> new):
-
-| old | new |
-|---|---|
-| `Emulated.Lib` | `RetroCore.Common` |
-| `Emulated.HW.Common.CPU` | `RetroCore.CPU.Base` + `RetroCore.Abstractions` + `...Abstractions.Cpu` (same type names on the new side: `RegistersBase`, `InstructionBase`, `FetchedInstructionBase`, `DisassemblerBase`, `IrqType`, `StopMode`, `BlockingState`, `BreakPoint`, `BreakpointType`, `ExecutionTrace`, `RegisterAttribute`, `RegisterGroup`) |
-| `Emulated.HW.Common.Chips` | `RetroCore.Abstractions.Chips` (`IChip`, `IIODevice16`, `IMemoryDevice`) + `RetroCore.SystemBus` |
-| `Emulated.HW.Common.Memory` | `RetroCore.Abstractions.Memory` (`Endian`, `DataSize`, `ReadFlags`, `MemoryAccessType`) |
-| `Emulated.HW.Memory` | `RetroCore.SystemBus.Memory` (`RAM`, `ROM`, `MemoryBase`) + `RetroCore.Abstractions.Chips` (`InterruptInfo`) |
-| `Emulated.HW.Common.Machine` | `RetroCore.Machines.Base` + `.Storage` (`DeviceControllerBase`) |
-| `Emulated.HW.Common.SCSI` | `RetroCore.Buses.SCSI` + `Devices.SCSI` (same class names) |
-| `Emulated.HW.SMC.COM.COM5025` | `RetroCore.Chips.Smc` |
-| `Emulated.HW.NCR.SCSI.NCR5386` | `RetroCore.Chips.Ncr` |
-| `Emulated.HW.AMD.LANCE.Am7990` | `RetroCore.Chips.Amd` |
-| `Emulated.HW.Motorola.MFP.MC68901` / `.ACIA.MC6850` | `RetroCore.Chips.Motorola` |
-| `Emulated.HW.Common.Network` | `RetroCore.Network` + `Abstractions.Network` (`IEthernetBackend`) — `NetworkServer`, `HDLCFrame` have no new-side twin: copied into `Buses.NDBus\Network\` verbatim |
-| `Emulated.HW.Common.Telnet` | `RetroCore.Transports.Tcp` / `.Modem` — `ConnectionManager` (30 refs, ND100Machine terminals) has no twin: **hand seam** (section 3.2, machine) |
-| `Emulated.HW.Common.Configuration` | copied verbatim into `Machines.ND100\Configuration\` (`IDeviceConfigurable`, `LegacyEnvFallback`, 235 lines) — then the machine exposes them as `[MachineOption]`s |
-| `Emulated.HW.Common.Display.Terminals` | none — `TerminalType`, `SerialDataOutput` are the legacy terminal renderer: hand seam, replaced by `IConsoleHost` |
-| `Emulated.DAP` | none — hand seam, `AttachDebugger` |
-| `Emulated.HW.ND.CPU.*`, `Emulated.Machines.ND.*` | the new namespaces from the manifest |
-
-Everything the script could not map ends up in `port-report.md`: file, line, the `using` or the type. That report IS the hand-work list; nothing else is hand work.
-
-### 3.2 Hand seams (the only places code changes)
-
-**CPU shell (`CPU.ND100`, later `CPU.ND500`)** — legacy `CpuND100 : Emulated.HW.Common.CPU.CpuBase` with `base(new Registers(...), systemBus)`, `ExecuteOneClockCycleImpl`, `SetIrqFlag`, `OnClockOut`, `Disassemble`, `DumpOpCodes`. New `CpuBase(bus)` has `Reset()`, `AccountInstruction`, `RaiseInterrupt(IrqType)`, `DebuggerDisassembler`, non-virtual `ExecuteOne` on the concrete class. Files touched: `CpuND100.cs` (constructor, run entry, interrupt entry), `Registers.cs` (already `RegistersBase` with `[Register]`; check attribute names), `DisAssembler.cs` (base type same name), `CpuND100.Trace.cs`. The 17 instruction files: untouched.
-
-**MMS -> `IAddressTranslator`** — `CpuND100.MMS.cs` (1 198 lines, PT/APT per PIL) becomes `Nd100Mmu : IAddressTranslator` in `CPU.ND100`, with `TranslateAtContext(va, kind, 0, pil, ...)` as the real body and `Translate` calling it with the current PIL (the `retrocore-cpu-mmu` skill already sketches exactly this). Page walks read `PhysicalBus.ReadPhysical16`. Memory spaces declared `Space((int)Nd100Space.Inst,"INST")` / `Data,"DATA"` so `chip.list` and DAP show them. The paging code itself moves verbatim; what changes is the method signatures it sits behind.
-
-**Bus** — `ND100Memory : MachineMemory, ISystemBus` (Pattern B, 913 lines) is deleted, not ported. Its content becomes `MachineBuilder` calls in the machine: RAM (`.Ram`), the IOX device attach (`bus.AttachIODevice16` for each `NDBusDeviceBase`), MPM window, the endian setting (`ND-100 is big endian`). Whatever routing logic in `ND100Memory` is not expressible by the builder goes into an `IMemoryDevice` chip in `Machines.ND100`, never into a bus subclass.
-
-**Controller base** — `NDBusDeviceBase : DeviceControllerBase, IIODevice16` re-bases on the NuGet `DeviceControllerBase` + NuGet `IIODevice16`. Callback names match (`BlockReadCallback`, `BlockWriteCallback`, `DeviceInfoCallback`, `IsMountedCallback`, `CharacterRead/WriteCallback`); `BlockReadIntoCallback` is missing on the new side — add it to `Machines.Base` (extend the base, do not fork). The 21 controllers: untouched.
-
-**Machine (`Machines.ND100`)** — `ND100Machine : MachineWithConfig` (legacy `MachineBase`, 2 500 lines) -> `MachineBase(bus, cpu)`. Measured usage of legacy base members in `ND100Machine*.cs`: `cpu` 51, `ConnectionManager` 22, `systemBus` 16, `StorageManager` 11, `HasController` 11, `AddController` 10, `SerialDataOutput` 10, `Environment` 8, `ApplyCpuConfig`/`SetCpuConfigValue` 6, `MachineHardwareDevice`/`LastAttachError`/`WindowTitle`/`IdentCode` 4 each, the rest 1–3. Mapping:
- - run loop: `Run(maxInstructions)` + per-instruction `Clock()` over a cached `IIODevice16[]` + one `ExternalInterruptUpdate` (the pattern the machine-integration skill §5.1/5.2 lifted FROM this machine); `ClockSpeed = 0` because the RTC paces real time;
- - terminals: `ConnectionManager`/telnet -> `IConsoleHost` with one `IMachineConsole` per `NDBusTerminal` (`HistoryBufferedConsole` wrapper); TCP/telnet reach via `Transports.Tcp` the same way TDV2215 does it;
- - storage: `AddController`/`AttachDeviceFile` -> `Storage.RegisterSlot` per controller (`floppy0`, `smd0`, `hawk0`, `winch0`, `scsi0`, `tape0`, `ptr`, `ptp`, `lp`);
- - ROMs: `ROMChips\*` embedded arrays stay embedded; `[MachineRom(..., Required = false)]` slots via `RomManager` so a real dump can override (pattern from Tiki100/Dragon);
- - config: `CpuType`/`MMSType`/`FPPType`/memory size/`configID` -> `[MachineOption]` + `IConfigurableMachine.ConfigureFromArgs`. **Every option = CLI flag + ini key + `--help` line, same commit** (project rule);
- - DAP: `ND100Machine.Dap.cs` (438 lines, `Emulated.DAP`) -> `AttachDebugger` override + `Nd100WatchpointManager` (PIL filter) + `ResolveDapSpace`/`SupportsPil` (the `retrocore-debugger-spaces` skill has the code shape);
- - ACCP/ND-5000/ND-500 attach partials (`.ND5000.cs`, `.ND500.cs`, `.ScsiDioc.cs`) move verbatim; they already talk to NuGet `AccpMachine`;
- - `[Machine(Id="nd100", ...)]`, parameterless ctor, `Reset()` last line of the ctor.
-
-**Hosts** — `<ProjectReference>` to `Machines.ND100` (and `Machines.ND500`) in `src\Apps\RetroCore.Cli\RetroCore.Cli.csproj` and `src\Apps\RetroCore.Desktop\RetroCore.Desktop.csproj`. Both hosts discover by reflection; no other registration. The Avalonia host shows a console-only machine through the fallback console renderer (`IConsoleHost`, no `IGraphicsMachine`) — same as ACCP and CP/M today.
-
-**ND-500 functional CPU (`CPU.ND500`)** — same shell seam as ND-100 (`CpuND500 : CpuBase` legacy). Its MMU (`CpuND500.MMU.cs` 2 616) has a NuGet twin already in `CPU.ND500.Common.Nd500Mmu` — the port keeps the legacy one verbatim first (mechanical rule), and a later, separate task reconciles the two. `SimulatedND500`, the two adapters (`CpuND5000Adapter`, `CpuND500UCAdapter`) copy as-is.
-
-### 3.3 Tests
-
-Test files copy with the same script into each package's `tests\` folder, namespace-rewritten, `[TestFixture]` untouched. Legacy tests that construct `ND100Machine(MachineEnvironment, configId)` break at the machine seam; those get a `TestMachine` helper per package (the TDV2215 package has one: `tests\TestMachine.cs`) — the assertions are not changed (rule: a failing test means the code is wrong).
-
-`Emulated.Tests.ND500` (94 546 lines) + `Emulated.Assembler.ND500` move as `CPU.ND500\tests` + `Tools\Nd500Assembler`. The JSON corpus files they read: locate in step 5, copy with the tests.
+- **Instruction files, registers, cards:** nearly a pure rename. That is over 90 % of the lines.
+- **The two CPU classes:** a short list of renamed or moved members.
+- **The two machine classes and the ND-100 memory class:** the real difference. Terminals over TCP,
+  storage, the debugger link and the memory map are done differently here.
 
 ---
 
-## 4. The scripts
+## 5. Findings that change the September plan
 
-All under `src\eng\scripts\nd-port\`. Python 3.11.2 is on the box (verified `python --version`); PowerShell 7.6.5 for the build/test wrappers.
-
-| Script | Does |
-|---|---|
-| `manifest.json` | the whole plan as data: `[{ "src": "Emulated.HW/ND/CPU/NDBUS/HDLC", "dst": "Nuget/RetroCore.Buses.NDBus/src/HDLC", "ns": "RetroCore.Buses.NDBus.HDLC", "include": ["*.cs"], "exclude": [] }, ...]`, plus `using_map`, `junk_usings`, `class_renames` (only `Am7990Lance` -> `Am7990LanceNd`) |
-| `port.py copy [--dry-run] [--only <package>]` | refuses if `git status --porcelain` on any `src` folder is non-empty; copies per manifest; rewrites namespace/using lines; records source commit hash + per-file sha256 of the ORIGINAL into `port-manifest.lock.json`; writes `port-report.md` (files, lines, unmapped usings per file, junk usings removed per file) |
-| `port.py verify` | for every copied file: strip the rewritten lines from both sides and byte-compare the rest -> proves "mechanical". Fails on any other difference. This is the gate that keeps hands honest. |
-| `port.py scan` | greps the destination for leftover `Emulated\.` and `EmulatedMachines\.` and lists them — the hand-seam worklist |
-| `scaffold.py <package>` | copies `src\eng\_template`, renames TEMPLATE, writes the `<ProjectReference>` list from the manifest's `deps`, adds `<AllowUnsafeBlocks>` where the manifest says so |
-| `build-and-count.ps1 <package>` | `dotnet build -nodeReuse:false`, prints error count grouped by error code and file; then `dotnet test -nodeReuse:false` with pass/fail/skip numbers; lists leftover `dotnet.exe`/`testhost.exe`/`MSBuild.exe`/`VBCSCompiler.exe` PIDs it started and kills THOSE by PID |
-
-Test run of the scripts (before any real copy): `port.py copy --dry-run --only CPU.ND100` into the scratch folder, `verify`, `scan`, then `scaffold.py` + `build-and-count.ps1` on the scratch copy. Only when the dry run compiles as far as expected (errors only at the named seams) does the real copy run.
+1. **The old code moved on:** 221 commits and about 21 300 added lines in the ND folders since
+   September. The September file list is out of date (section 2 has today's numbers).
+2. **The ND-500 CPU is 585 files, not the "one instruction file" the plan counted.** 433 of its
+   files import nothing but `Emulated.Lib`.
+3. **The planned packages refer to each other in loops** (seen in the text): the ND-100 CPU calls
+   the ND-500 helper (`CpuND100.cs`), 4 cards import the ND-500 code, 2 ND-500 files import the
+   cards and the shared memory, 11 card files use the ND-100 CPU, and 4 ND-100 CPU files name card
+   classes. In the old repository all of it is ONE project, so it never mattered. As separate
+   packages it does not build without changing code.
+4. **Norsk Data programs stored inside the code** (files opened and read 2026-12-27). The folder
+   `Emulated.Machines/ND/ND100/ROMChips` holds 10 C# files that are byte tables, about 800 000
+   bytes of content together: eight programs in boot format (`BPUN_FILSYS_INV`, `BPUN_FloppyMon`,
+   `BPUN_Paging`, `BPUN_TPE`, `BPUN_four_check`, `BPUN_one-check`, `BPUN_instructions`,
+   `BPUN_macm`), the editor `PROG_ped` (262 656 bytes) and `SintranIIIBootDisk1` (315 392 bytes).
+   What each one is has been taken from its name, not decoded. An eleventh file, `ND100Rom.cs`,
+   holds one zero byte. **Only one table is used by any code:** `BPUN_FILSYS_INV`, loaded at
+   `ND100Machine.cs` line 230, and only when the machine runs in the web build. No C# file in the
+   old repository names the other nine.
+   The two microcode test folders hold `MICRO-5800-A30.DATA` and `MICRO-5800-B30.DATA` (262 144
+   bytes each) with their label files, `CONT-STORE-10611.DATA` (147 456 bytes) and the
+   `SWAPPER-K01` segment files. None of these is in this repository. This repository holds no ROM
+   content, and the ACCP card's ROM was taken out of the code before the first push.
+5. **The HDLC card dropped the COM5025 chip model** (old commit `cf575c0be`); it now needs
+   `HdlcSignals`. The new sync modem card needs COM2601. The September list has neither right.
+6. **The first-wave / second-wave split was there because another session was editing the ND-500
+   files.** The old repository is frozen now, so that reason is gone.
+7. **The September plan put the hand work inside the copied files** (the CPU class, the paging
+   file, the machine class) with nothing to prove that comments and details survived. Rules 4 and
+   5 add that proof.
+8. **Most of the left-behind microcode tests import nothing old** (section 3). They do not have to
+   wait for the rest.
 
 ---
 
-## 5. Order of work, with the gate for each step
+## 6. The tools
 
-Each step ends with: `pwsh src\eng\scripts\sync-port-status.ps1` (check, then `-Sync`), the package `TODO.md` status fence updated, one commit. Next step does not start before the gate is green and read.
-
-| # | Step | Gate (what must be true, measured) |
+| Tool | What it does | State |
 |---|---|---|
-| 0 | Decisions answered. Commit or hand off the 3 dirty files. `scripts\clean-session-leftovers.ps1`. Build legacy solution; run `Emulated.Tests` ND100/ND110/NDBusDevices, `Emulated.Tests.ND100`, `Emulated.Tests.ND500` and WRITE DOWN pass/fail/skip counts in this doc. Those are the oracle. | numbers in section 6 |
-| 1 | Scripts written; dry run on `CPU.ND100`; `verify` passes on the dry run. | `verify` exit 0; `scan` list matches the seam list in 3.2 and nothing else |
-| 2 | `Common` extension (FPP/Parity/DateHelper/Parsing), `Chips.Smc`, `Chips.Ncr` NCR5386, `Chips.Amd` LANCE copy. | each builds 0 warnings; legacy chip tests (NDBusDevices HDLC, SCSI) copied and green |
-| 3 | `CPU.ND100`: copy + CPU shell + `Nd100Mmu`. Tests: `Emulated.Tests\ND100` CPU-only fixtures + `ND110\Nd110InstructionVerifyHarnessTests`. | same pass count as baseline for those fixtures; perf gate `> 1M instr/s` (`PerfHarness.RunAndRecord`, `perf-history.jsonl` committed) |
-| 4 | `Buses.NDBus`: copy + `NDBusDeviceBase` re-base + `BlockReadIntoCallback` added to `Machines.Base`. Tests: `Emulated.Tests.ND100` + `NDBusDevices`. | baseline pass count |
-| 5 | `Machines.ND100`: machine seam, hosts, options (CLI+ini+help), DAP, storage slots, ROM slots. Tests: boot harnesses. | `Nd110CxSintranBootHarnessTests` reaches the SINTRAN `@` prompt on the NuGet machine; `machine.start nd100` in retrocore-cli shows the OPCOM/console; same in the Avalonia host; `chip.list` shows INST/DATA spaces |
-| 6 | `CPU.ND500` + `Tools\Nd500Assembler` + `Emulated.Tests.ND500`. | corpus/JSON conformance tests: baseline pass count |
-| 7 | `Machines.ND500` (Sintran emulation + shell) + the ND-100 side attach (`NDBusND500IF`, octobus, ACCP). Tests: `Nd100SintranNd500BootHarnessTests`, `Nd100SintranNd5000OctobusBootHarnessTests`. | those harnesses green on NuGet machines |
-| 8 | Repoint `CPU.ND5000\tests` and `CPU.ND500UC\tests` from `Emulated.HW.csproj` to the new packages. | their suites at baseline |
-| 9 | Legacy retirement — ONLY if decision 1 says "move": delete `Emulated.HW\ND`, `Emulated.Machines\ND` (minus nothing), repoint `Emulated.UI.Avalon` / `Emulated.Debugger` or accept they lose ND. | separate commit, separate approval |
+| The rule table (`nd-move-map.json` in the workspace `Migration/tools/retrocore` folder) | old folder -> new folder, namespace and `using` rules, whole-name rules, the hand-edit list | written; it is the one place a rule lives |
+| The copy tool (`nd-copy.py`, same folder) | `--dry-run` lists what would be copied and what is left behind, with the reason per file; `--apply` copies and rewrites by the table, keeping bytes, line endings and byte-order marks; never writes into the old repository. Written new for this job, because the old move tool maps project to project and the ND code is one old project split by folder | written; copied 1 474 files |
+| The checker (`nd-copy.py --check`) | tool-only file: must be byte for byte what the table gives, plus the logged member renames. Hand-edited file: every comment of the original must be there word for word and in order; every code line taken out or changed is written into a report | written; clean on all 1 474 files |
+| The compiler tool (`nd-compiler`, same folder; uses the C# compiler inside the installed .NET SDK, nothing downloaded) | `list`: every error of the package, method bodies included (a normal build stops after the first layer). `rename-member`: puts a new member name where the compiler itself says the old name is used as a member of a given base class and no longer resolves; comments and other words with the same spelling are not touched; every replacement goes into a log the checker reads | written |
+| `dotnet format` | not used. It has removed banner comments before. | - |
 
-Steps 2, 3 and 6 are independent of each other and can run in parallel sessions IF each session announces its build (several sessions share this tree; build collisions look like random crashes — `retrocore-csharp` §33).
+What no tool can do: places where the old and new way are not the same thing under another name
+(the run loop, terminals over TCP, the debugger link, the memory map). Those need written code. By
+rule 4 that code goes into new files.
 
 ---
 
-## 6. Baseline numbers (filled in at step 0)
+## 7. How it is done (decided by Ronny, 2026-12-27)
 
-| Suite | pass | fail | skip | wall time | measured |
-|---|---:|---:|---:|---|---|
-| `Emulated.Tests` filter ND100 | | | | | |
-| `Emulated.Tests` filter ND110 | | | | | |
-| `Emulated.Tests` filter NDBusDevices | | | | | |
-| `Emulated.Tests.ND100` | | | | | |
-| `Emulated.Tests.ND500` | | | | | |
-| `CPU.ND5000.Tests` | | | | | |
+### 7.1 Fit to the new base classes: by hand at the joins, under a guard
 
----
+Ronny: "we need to do 3, but i want you to make sure you are not removing comments and other
+details".
 
-## 7. Rules that bind this job (from CLAUDE.md, memory and the skills)
+- A tool copies every file and renames namespaces. That covers all files.
+- Where an old base-class member is the same thing under another name, the compiler's own rename
+  changes it (one rule per member in the rule table). Not by hand.
+- Where the old and new way differ (the two CPU classes, the ND-100 paging, the ND-100 memory
+  class, the two machine classes, the card base class), the code is edited by hand - only in files
+  on the hand-edit list.
+- **The guard on every hand-edited file:**
+  1. the file is on the list in this plan before it is touched;
+  2. no comment is removed or reworded - the checker fails the run if one is (rule 5);
+  3. code that must go is not deleted quietly: the report shows every removed line, and removing
+     more than a few lines in one place is asked of Ronny first, with the lines shown;
+  4. one purpose per commit, so each change can be read on its own;
+  5. the tests of that part are at the old numbers before the next file is opened.
+- The other two ways that were weighed (keep the old member names for good through in-between
+  classes; or fit rule by rule with in-between classes first) were not chosen.
 
-- Copy verbatim. No improvements, no renames, no "while I'm here". Comments stay. (`feedback_port_verbatim_no_improvements`)
-- Never subclass `ISystemBus`; always `MachineBuilder`; MMU is an `IAddressTranslator`, never a bus.
-- Never hand-tick a chip the scheduler owns. The ND-100 per-instruction `Clock()` over `IIODevice16[]` is the documented exception for IOX devices; RTC/timer devices may move to the scheduler later, not now.
-- **Leave ACCP alone** — `Machines.Accp` is not migrated to the scheduler and not touched.
-- `CPU.ND5000` src is not touched. Its tests are repointed in step 8, nothing else.
-- No `<NoWarn>`, no `#pragma warning disable`. `TreatWarningsAsErrors` stays on; missing XML docs on public members are written (the `csharp-xml-comments` rules), not silenced — expect this to be the biggest line-count of hand work in step 4/5 because the legacy public surface is large. Where a member can be `internal`, make it internal instead of documenting it.
-- Every runtime option: CLI flag + ini key + `--help` line, same commit.
-- `-nodeReuse:false` on every build/test. Kill only PIDs the script recorded.
-- Never mark a package "Done" in PORT-STATUS without a boot anchor a test locks in.
-- Never write `RetroCoreLabs` into NEW prose/docs/URLs — but package ids in `Nuget\` are the existing `RetroCore.*` and stay that way until NAMING.md's migration runs.
-- Tests are never edited to pass. A test that cannot be built on the new machine class gets a `TestMachine` helper; its asserts stay.
+**Hand-edit list** (made from the compiler's list of 2026-12-27, section 7.6, before any hand
+edit). These 56 files, and no others, may be edited by hand. The number is the errors the
+compiler shows in the file today. A file leaves the list's "to do" when it compiles; a file not
+on the list that turns out to need an edit is added here first.
 
----
+| Folder | Files | Errors | The files |
+|---|---:|---:|---|
+| `src/CPU/RetroCore.CPU.ND100/src` | 17 | 123 | `CpuND100.Interrupt.cs` (3), `CpuND100.MMS.cs` (21), `CpuND100.PageTableViewer.cs` (5), `CpuND100.cs` (41), `CpuND100CallStackTracker.cs` (10), `DisAssembler.cs` (7), `Instructions.ByteInstruction.cs` (1), `Instructions.ND110Specific.cs` (1), `Instructions.RegisterOperations.cs` (3), `Instructions.SequencingInstructions.cs` (2), `Instructions.SystemControlInstructions.cs` (1), `Instructions.cs` (1), `OldFramework/CPU/AnalysisResult.cs` (2), `OldFramework/CPU/IOPorts.cs` (3), `OpCom.cs` (19), `Registers.cs` (2), `Sintran/SintranLayer.cs` (1) |
+| `src/Buses/RetroCore.Buses.NDBus/src` | 11 | 121 | `Chips/Am7990/Am2990Lance.cs` (11), `EthernetII/EthIIMailboxLoggingRam.cs` (2), `EthernetII/Machine/NDEthernetMachine.cs` (22), `EthernetII/Machine/NDEthernetMemory.cs` (7), `Memory/MpmAccessTrace.cs` (2), `MpmWindow.cs` (1), `NDBusDiscControllerSCSI.cs` (3), `NDBusEthernetII.cs` (60), `NDBusND500IF.cs` (6), `OctobusND5000Station.cs` (1), `SCSI/SCSITapeTandbergTDC3600.cs` (6) |
+| `src/Machines/NorskData/RetroCore.Machines.ND100/src` | 7 | 201 | `ND100Machine.Dap.cs` (41), `ND100Machine.ND500.cs` (3), `ND100Machine.ND5000.cs` (5), `ND100Machine.ScsiDioc.cs` (3), `ND100Machine.cs` (111), `ND100Memory.cs` (23), `Utilities/FileLoader/AOUT500.cs` (15) |
+| `src/CPU/RetroCore.CPU.ND500/src` | 19 | 157 | `CpuND500.Domain.cs` (4), `CpuND500.Execute.cs` (6), `CpuND500.GrowableSegments.cs` (2), `CpuND500.IndirectSegments.cs` (6), `CpuND500.Loader.cs` (28), `CpuND500.MMU.cs` (3), `CpuND500.Memory.cs` (18), `CpuND500.NestedRun.cs` (2), `CpuND500.ProcessControl.cs` (11), `CpuND500.Trace.cs` (8), `CpuND500.Trap.cs` (5), `CpuND500.cs` (14), `DisAssembler.cs` (12), `Instructionset.cs` (2), `Registers.cs` (3), `Servicer/Nd500CpuProcessBridge.cs` (22), `Sintran/MON_11_TIME.cs` (1), `Sintran/MON_503_DVINST.cs` (5), `Sintran/SintranEmulation.cs` (5) |
+| `src/Machines/NorskData/RetroCore.Machines.ND500/src` | 2 | 41 | `ND500Machine.cs` (36), `Shell/Nd500MachineShell.cs` (5) |
 
-## 8. Risks seen while surveying
+Worth knowing: the card base class and nearly all card files compile as copied. In the card
+folder the errors are in the Ethernet card and its own small computer, the LANCE chip, the
+Tandberg tape drive, the SCSI disc card (3), the ND-500 interface card (6), the shared-memory
+window and trace (3) and the octobus station (1). The joins are in the CPU classes, the machine
+classes, the memory class and the Ethernet card.
 
-| Risk | Where | Handling |
+All ND code is one package, so the ND-500 files must compile before any ND-100 test can run
+(question 2).
+
+### 7.2 Packages: one package first, split later
+
+All ND code goes into one package with its final namespaces (`RetroCore.CPU.ND100`,
+`RetroCore.CPU.ND500`, `RetroCore.Buses.NDBus`, `RetroCore.Machines.ND100` ...). It builds the way
+it builds today. Splitting into packages comes after the tests are at the old numbers, one cut at
+a time, each cut showing exactly which lines must change to break a loop. For that time the folder
+is not "one package per folder" as the package standard says.
+
+### 7.3 Order: ND-100 first
+
+1. the ND-100 CPU and its instruction tests;
+2. the cards and their tests;
+3. the ND-100 machine and the boot tests - SINTRAN III at the `@` prompt;
+4. the ND-500 CPU with its 241 test files and the assembler;
+5. the microcode CPU tests (21 of the 24 waiting ND-5000 test files need step 4);
+6. the ND-500 machine and shell, and the ND-500/ND-5000 connection.
+
+All code is copied at once (7.2); this is the order in which the parts are fitted and their test
+sets brought to the old numbers.
+
+### 7.4 Old helper code that has a different twin here
+
+Decided by rule 7 (nothing improved on the way): the old TCP line and Telnet classes, serial line,
+I/O device classes, card settings, network server, the three chips and the ND file loader come
+along unchanged, by the same tool. The HDLC and TCP fixes of 2026-12-23 live in exactly these
+files. Moving the ND code onto this repository's own line and network code is a later job, with
+its own plan row. The old debugger link (`Emulated.DAP`) is the exception - see section 10.
+
+### 7.6 The compiler's list: what does not fit (measured 2026-12-27)
+
+Made by the compiler tool on the copied code, method bodies included: **643 errors in 56 files;
+the other 1 418 copied files compile as the tool wrote them.** Grouped by the part of the old
+framework behind each error:
+
+| Behind the error | Errors | Files | What the copied code asks for | What this repository has |
+|---|---:|---:|---|---|
+| Old CPU base class | 127 | 25 | the bus under the name `SystemBus` (57 places); the I/O port object `IOPort` (16); `IsBreakpoint` (9); the context object handed to the instruction, disassembler and SINTRAN classes; the clock step `ExecuteOneClockCycleImpl`, `ExecuteClockOut`, the idle fast-forward hook; `TraceExecution`; `SetIrqFlag`, `DumpOpCodes`, `Disassemble` as overrides | `Bus` (same thing, other name - a rename); no I/O port object; only "stop at this program address?"; no context object; no clock step in the base (each CPU has its own `ExecuteOne`, the machine drives it); `TraceInstruction` with another argument; `RaiseInterrupt` |
+| Old registers base class | 87 | 17 | `stopMode` (58 places), `Cycles`, `fetchedInstructionRef`, `TotalInstructionsExecuted`, `BlockingState`, `BlockingDescription` on the registers object | the stop mode, the instruction count and the blocking state are on the CPU class and are set through `EnterStopMode` / `EnterBlockingState`; no `Cycles` and no fetched-instruction slot in the base |
+| Old disassembler base and call stack tracker | 59 | 11 | a disassembler base with three steps to fill in; a call stack tracker to inherit from; a symbol list on the CPU with a symbol kind (`SymbolType`, 27 places) | a disassembler base with three other methods; a finished call stack tracker that cannot be inherited; a symbol provider without that kind |
+| Old machine base class | 144 | 10 | `cpu`, `systemBus`, the TCP line manager, the storage manager, `AddController` / `HasController`, the console, machine description attributes, the machine environment | a machine base built around a builder; storage and terminals are done differently |
+| Old debugger link | 59 | 6 | its variable, scope, memory-reference and response types; the flag `hitBreakpoint` | another debugger link with other types (question 10) |
+| Old memory-map base class | 50 | 12 | a class to inherit that owns RAM, ROM and device registers; "memory not there" answers; the test-and-set lock and the exchange call of the old RAM class | no such class; the RAM class here lacks those members (question 1) |
+| Old chip base class with direct memory access | 27 | 6 | a base class for the LANCE chip and the Ethernet card's register block; a bus adapter | another chip base class (question 1) |
+| Old 68000 CPU class | 21 | 2 | its class name and its interrupt-acknowledge call | another 68000 emulator; same things, other shape (question 11) |
+| SCSI base class | 9 | 2 | three members the SCSI base class here does not have (`scsi_end_data_phase`, a trace switch, removing a device from the bus) | to be read against the SCSI package |
+| Other | 60 | 17 | single members, each to be read | - |
+
+The first compile showed 267 errors and stopped there; three rounds of table rules (old small
+types with no twin brought along, imports, two delegate types that only changed place) and two
+one-line additions to this repository's SCSI and terminal packages (so the ND package may see
+their inner members) took the full list from 817 to 643.
+
+After that, two name rules (the trace stage type, by the rule table; the CPU base class's bus
+member `SystemBus` -> `Bus`, 57 places found by the compiler tool): **581 errors**. The hand-edit
+list of 7.1 still names the same 56 files.
+
+### 7.7 The joins of the ND-100 CPU class, member by member (read 2026-12-27, nothing edited)
+
+What the copied ND-100 CPU files ask of the old CPU base class, what the old member did (read in
+the old `CpuBase.cs` and `RegistersBase.cs`), and what this repository has (read in
+`Core/RetroCore.CPU.Base/src/CpuBase.cs`, `Core/RetroCore.Machines.Base/src/MachineBase.cs` and
+`Debugger/RetroCore.Debugger.Abstractions/src`). "Fit" is the edit Claude would make; none is made.
+
+| The copied code uses | What the old one did | What is here | Fit | Waits for |
+|---|---|---|---|---|
+| base constructor `(registers, bus)` | kept both; built the register layout; read endian, address bits and number base from the CPU's description attribute; set up the break point manager and the call stack | base constructor `(bus)`; reads the description attribute and sets the bus endian; the registers are set by the CPU class | call the one-argument base, set the registers on the next line | - |
+| `DataMemoryWidth`, `MemoryAddressBits`, `gdbArchitecture` set in the constructor | `MemoryAddressBits = 25` also set the bus's address mask (the comment in `CpuND100.cs` says why 25 and not 24); the other two were not followed to their readers | `AddressMask` on the CPU; `SetAddressBusMask` on the bus; no member with the other two names | address bits: set the mask on the CPU and on the bus. The other two: find who reads them first | - |
+| the context object given to the instruction, disassembler and SINTRAN classes (`ctx`, `CpuContext`) | one object holding the CPU, its registers and the bus | not here; the CPU classes here hand those three over as they are | the three constructors take the CPU, the registers and the bus | - |
+| `IOPort` (16 places; the IOX instruction and the operator's panel code) | an object on the CPU that raises a read, write and identify event per I/O address; it also asks the break point manager about I/O break points | not here. The class itself was copied (`OldFramework/CPU/IOPorts.cs`) | declare it on the ND-100 CPU class | question 17 for its two break point lines |
+| `ExecuteOneClockCycleImpl`, `base.ExecuteClockOut()`, `OnClockOut`, `OnIdleFastForward` | the old base called the CPU once per clock tick, checked execution break points, held the speed down, and raised a clock event that the cards and the machine hooked | here the machine owns the run loop (`MachineBase.Run`), calls the CPU, and clocks the devices itself; the base class has an execution break point check (`CheckBreakpointAndHaltIfHit`) and a speed hold (`DelayClockSpeedTicks`) | the clock method stays on the ND-100 CPU as an ordinary method; the clock event and the idle hook are declared on the ND-100 CPU class; the ND-100 machine's run loop calls them | question 1 (machine base) |
+| `regs.stopMode` (ND-100: 2 places; ND-500 side: 54) | a plain value on the registers object, set and cleared bit by bit from anywhere | `StopMode` on the CPU, set only through `EnterStopMode(mode, reason)` and `ClearStopMode()`, which also tell the host program | each place calls the CPU's method with the old value plus or minus the bit | - |
+| `regs.Cycles`, `regs.fetchedInstructionRef`, `regs.TotalInstructionsExecuted` | values on the old registers base | the count is on the CPU base (`TotalInstructionsExecuted`, raised by `AccountInstruction`); the registers base here has neither of the other two | declare the two on the ND-100 registers class; count through `AccountInstruction` | - |
+| `TraceExecution(stage)` | built one trace line (address, bytes, text, registers) and sent it to the ring, the file and the log | `TraceInstruction(event, stage)` with a tracer object that builds the line from the registers marked for tracing | call the new one; mark the ND-100 registers for tracing. Whether the line then looks like the old one is not checked | - |
+| `IsBreakpoint(address, kind)` with the kinds virtual read, virtual write, memory read, memory write, level change (9 places) and `Debugger.hitBreakpoint` (8) | asked the old break point manager; set a flag the old run loop read | execution break points on the CPU; memory watch points in the debugger, fed by a bus event and by an event before address translation that no CPU here raises yet. The interface text names the ND-100 as a coming user | question 17 | question 17 |
+| `GetSymbols(address)` and the symbol kind (`SymbolType`, 27 places) | a symbol table on the CPU with a kind per symbol | `SymbolProvider` on the CPU; `AddSymbol(address, name)` without a kind | to be read against `RetroCore.Debugger.Symbols` | question 1 |
+| a call stack tracker to inherit from, with a calling-convention value | a class with steps to fill in per CPU | a closed class `CallStackTracker` and the interface `ICallStackTracker` | to be read: whether the ND-100 tracker can implement the interface with its own steps | question 1 |
+| a disassembler base with three steps to fill in, `Disassemble(address)` giving a `DisassembleInfo`, `DumpOpCodes` on the CPU | the base built the listing lines from the three steps | a base with `Disassemble`, `DisassembleSingleInstruction`, `GetMnemonicOnly`; the CPU hands it out as `DebuggerDisassembler` | the ND-100 disassembler keeps its three methods as ordinary methods and gains `GetMnemonicOnly`; the CPU hands it out | - |
+| `SetIrqFlag` as an override | abstract on the old base; the ND-100 one, on RESET, also resets the registers and goes to the operator's panel state | `RaiseInterrupt(kind)`, which can be overridden, sets the flag on the registers | the ND-100 method becomes the override of `RaiseInterrupt`; its callers named by the compiler | - |
+
+Rows with "-" in the last column do not wait for a big answer, but each still holds a small
+judgement, and none can be tested before the whole package compiles (7.1, last paragraph). One
+example, read in the code: the old "address bits = 25" set two things at once, the CPU's own mask
+and the bus mask. Here the CPU's mask also decides how many digits an address gets in a trace
+line, and the ND-100's program counter is 16 bits wide while its bus addresses are 25. So the two
+masks must be set apart, and which value the CPU's own mask gets is a choice. Claude made none of
+these edits in the night run; they are question 18.
+
+### 7.5 Names: microcode CPU against macrocode CPU (decided by Ronny, 2026-12-27)
+
+There are three ND-500-family CPU emulators. They must never be mixed up.
+
+| What it is | Package and namespace | Class |
 |---|---|---|
-| Public-surface XML docs. The legacy tree compiled without `GenerateDocumentationFile`; the NuGet tree fails the build on every undocumented public member. 220k lines of ND code have thousands. | every package | `scan` will count `public` members without `///`. Reduce accessibility to `internal` where nothing outside the package uses it (measured by `InternalsVisibleTo` to the test project), document the rest. Budget this as real work, not cleanup. |
-| `Am7990Lance` name clash (NuGet has its own, different). | Chips.Amd | copy legacy as `Am7990LanceNd` (script `class_renames`). Reconcile later, separately. |
-| `NDBusEthernetII.cs` uses legacy `Emulated.HW.Motorola.CPU.MC68K` (runs the ENCOS firmware on a legacy 68k). | Buses.NDBus | hand seam: NuGet `CPU.MC68K` `MC68KCpu`. Not mechanical; sized in step 4 from the `scan` output. |
-| `CpuND500.MMU.cs` (legacy) and `CPU.ND500.Common.Nd500Mmu` (NuGet) are two page walkers. The memory `retrocore-cpu-mmu` warns the L1/L2 split bit cost months. | CPU.ND500 | copy legacy verbatim; do not touch either until the corpus is green on the copy. |
-| Stale worktrees make every grep 10x noisier and could be built by mistake. | repo | clean-session script at step 0. |
-| Legacy `ConnectionManager` telnet terminals (30 refs) have no NuGet twin. | Machines.ND100 | `IConsoleHost` + `Transports.Tcp` (TDV2215 already did this for its host line). |
-| `SintranIIIBootDisk1.cs` is a 9 890-line embedded disk image, `PROG_ped.cs` 16 439. Fine for git, but `dotnet format` on the package must be run file-by-file (it has stripped banner comments before — memory `dotnet_format_strips_banner_comments`). | Machines.ND100 | format only touched files, diff before staging. |
-| Another session is mid-work on `Nd500MicrocodeServicer` (dirty file). Copying under it = two truths. | step 0 | script refuses on dirty source; decision 2. |
+| Macrocode CPU: runs instruction by instruction; acts as ND-500 or ND-5000 by setting | `RetroCore.CPU.ND500` | `CpuND500` |
+| ND-5000 microcode CPU: runs the real microcode | `RetroCore.CPU.Microcode.ND5000UC` | `CpuND5000UC` |
+| ND-500 microcode CPU: runs the real control store | `RetroCore.CPU.Microcode.ND500UC` | `CpuND500UC` |
+
+- `UC` stands for microcode. `MC` is not used: it reads as macrocode just as well.
+- The bare name (`ND500`, `CpuND500`) always means the macrocode CPU.
+- Both microcode packages stay in the `CPU` folder; the layer is still `CPU`.
+- The rename was step R, done 2026-12-27 by a rule tool (`rename-microcode-cpu.py`) in one commit:
+  110 file paths and the text of 98 files. The tool's own check on the commit: every path, mode
+  and byte of the new tree is what the rules give from the tree before it, and no old name is
+  left. Build after it: 0 errors, 16 warnings (the same 16 as before). The ND-5000 control
+  processor tests: 164 passed, 0 failed, 0 skipped, before and after.
+- The same rules are in the copy's rule table: the old files that came over name these classes.
+- Not checked: whether any tool or script outside this repository finds these two packages by
+  their old names (question 16 names two places that do).
 
 ---
 
-## 9. Docs that move / are written
+## 8. Order of work, with what must be true after each step
 
-- This plan: `src\docs\ND-LEGACY-TO-NUGET-PORT-PLAN.md` (keeps outstanding work only; finished steps are deleted from section 5 as they land).
-- `src\CPU\RetroCore.CPU.ND100\TODO.md`, `Machines.ND100\TODO.md`, `Machines.ND500\TODO.md` status fences: rewritten from "deferred — briefing not yet written" to the real phase at each step.
-- `src\PORT-STATUS.md`: rows 76/77 via `sync-port-status.ps1`; the ND-500 row's link `CPU.ND500/` becomes real.
-- Legacy `ND500\spec\`, `ND500\docs\`, `NDBUS\docs\`, `ND100\Documentation\` -> `<package>\docs\` (copied by the script, listed in the manifest).
+| # | Step | Must be true |
+|---|---|---|
+| 3 | Name rules by the compiler tool (`rename-member`); then the hand edits of 7.1, file by file, in the order of 7.3. The services with no twin wait for Ronny's answer to question 1. | builds with no warning switched off (question 3); checker clean; the report of removed lines read |
+| 4 | Tests, in the order of 7.3, each set to the old numbers. Every difference fixed at its cause or written into BUGS.md by name. | same pass counts as step 0 |
+| 5 | The microcode CPU test projects into the build. | BUGS.md row removed; both CPUs run tests here |
+| 5a | Microcode and swapper files into `retrocore-media` with a README; the installer program extended to put them in the ND-5000 and ND-500 machine folders. | the installer puts each file where the tests and machines read it; checked on a clean folder |
+| 6 | The machine in both host programs: SINTRAN III to the `@` prompt from a ready-made hard disk file, OPCOM on the console. | a test locks the boot in; `PORT-STATUS.md` says so |
+| 6a | The `.ini` files of the 17 set-up folders are read and their commands listed (section 8.1). Left: check each "nearest command here" really does the same, then build the missing ones. | every command in the old `.ini` files has its twin, by the list in 8.1 |
+| 7 | Package cuts (7.2), one at a time. | after each: build, tests at the old numbers, checker clean |
+| 8 | The new set-up folders (decision 7): boot disks, `retrocore-cli.exe`, an `.ini` loaded automatically. Run every one. | each set-up reaches the same point its old twin reaches |
+
+### 8.1 Step 6a, first half: what the old set-up files use (read 2026-12-27)
+
+Read in full: the `.ini` files of the 17 set-up folders in Ronny's test folder (26 files). Two
+of the 17 have no old-program script: one holds only disc files, one holds the C emulator
+nd100x's own settings file. "Used in" counts folders out of the 17, counted with a search over
+the files. The terminal emulator's own files (`TDV.ini`: `graphics`, `terminal`, `SET HOST`, `SET PORT`, `RUN`)
+start the old terminal program, not an ND machine; they are not in the table.
+
+"What it does" is taken from the command's name and from the comments in the `.ini` files; the
+old program's own code for these commands is not read yet. "Nearest here" is the command of this repository's command set with the nearest name and
+description (read from the `[Command]` lines and the script reader). **It is not checked that
+any of them does the same thing** - that check is the second half of step 6a. "none" means no
+command or script word of that kind was found.
+
+| Old line | What it does in the old program | Used in | Nearest here |
+|---|---|---|---|
+| `ND` / `ND <name>` (`ND-100`, `ND-100-L`, `ND-100-HDLC`, `ND-100-SCSI`, `ND-100-J`, `nd-100-eth`, `ND-500-TEST`) | picks the ND-100 machine, bare or as a named ready-made set-up | 15 | `machine.start <id>` with `--setup="NAME"` |
+| `ND500` + `pseg <file> <file>` | the stand-alone ND-500 with a program and data segment file | 1 (SCSI) | `nd500.domload` / `domload` (not the same file kind; to be read) |
+| `cpu config --cpu=.. --mms=.. --fpp=.. --memory=..` | CPU type (ND100CX, ND120CX), paging type, floating point type, memory size | 10 | none found; `machine.create` and the machine settings are the place to look |
+| `Config sintran K`, `Config sysno 100`, `Config` (commented out: `Config system_type`, `Config legal_users`) | the CPU's identity values that SINTRAN reads | 5 (the HDLC folders) | none found |
+| `device add FX|SMD|HD|SCSI|TERM|HDLC|ETH|ND500|ND5000 <n>` with `--port=`, `--listen=`, `--connect=`, `--serial=COMx`, `--net=tcp:..|udp|listen:..|pcap:..|select:..` | puts a card in the machine: floppy, the two disc kinds, SCSI, terminal lines (on a TCP port), HDLC lines (TCP listen, TCP dial, serial port), Ethernet (TCP, UDP, a real network card), the ND-500 and ND-5000 interface | 10 | none for cards; `net.link`, `net.pcap` for the Ethernet side; `port.mux` / `console.mux` for lines on TCP |
+| `Nd500 attach`, `Nd5000 attach`, with `--microword <file>` and `--accp` | joins the ND-500 or ND-5000 CPU to the ND-100, as the instruction-by-instruction CPU, the microcode CPU, or the microcode CPU with the real control processor | 2 (ND-500, ND-5000) | `nd500.status` exists; no attach found |
+| `tcp start <port>`, `tcp console <port>` | starts a TCP server for terminal lines; puts the console on a port | 10 | `console.mux.*`, `port.mux` |
+| `console log <file>`, `console autologin SYSTEM` | console text to a file; logs in when SINTRAN asks | 2 (HDLC1, ND-500) | `console.auto-reply`; `log.file` (for the program's log, not the console) |
+| `attach BD0|HD0|WD0|FD0|SI0|SMD0 <file>` | puts a disc or floppy file in a drive | 15 | `machine.mount` |
+| `boot BD0|HD0|WD0|FD0|SMD0|SI0` | boots from that drive | 15 | none found by that name; `machine.run` / `machine.load` to be read |
+| `BPUN <file>` | loads a program in ND boot format from a file or a floppy file and starts it | 3 (SINTRAN-K, SINTRAN-M, SCSI) | `machine.load` |
+| `RUN` | starts the machine | 1 (SCSI) | `machine.run` |
+| `DAPSTART <port>` | starts the debugger server on a port | 9 | `dap.start` |
+| `SetLogID <n>` | a number in the log (what it is used for was not read) | 9 | none found (`log.*`) |
+| `show config` | prints the machine's cards and settings | 10 | `machine.info`, `machine.slots`, `machine.controllers` |
+| `DEBUGTRACE <a> <b>` | sets what the log shows (the two numbers were not read) | 3 (SINTRAN-K, SINTRAN-M, SCSI) | `log.level` |
+| `trace on <name>` | CPU trace on | 1 (SCSI) | `trace.on` |
+| `bp <address>` | break point | 1 (SCSI) | `break.set` (also `b`, `bp`) |
+| `loadsym <file>` | loads a SINTRAN symbol list | 1 (SCSI) | none found |
+| `NDConnect`, `SYNC` | joins the machine to a real ND-110 for side-by-side running (taken from the names; not read in the old program) | 1 (SCSI) | none found (question 8) |
+| `load <file> <address>`, `m`, `.`, `d` | old debugger commands: load bytes, show memory, set address, disassemble | 1 (SCSI, the 68000 parts) | `mem.dump`, `cpu.disasm`, `machine.load` |
+| `GOTO`, `GOSUB`, `RETURN`, `<LABEL>:`, `EOF`, `#` comment | script flow | 4 use `GOTO` or `GOSUB` (ND-5000, SCSI, SINTRAN-K, SINTRAN-M) | the script reader has all of these |
+| `MENUSTART title;default;seconds`, `MENUCHOICE key;label;text`, `MENUEND` | a start menu with a default and a time-out | 2 (ND-5000, SCSI) | the script reader has the three words; the argument layout is not compared |
+| `% text` | prints the text | 3 (SINTRAN-L, SINTRAN-M, SCSI) | the script reader prints lines starting with `@`; `%` is not one of its words |
+| `sun2`, `mac plus`, `68k`, `68000`, `ETH_II`, `ND3201`, `RISCV`, `graphics`, `terminal`, `tdv` | other machines and the old window mode, in the big collection file of the SCSI folder | 1 (SCSI) | not ND-100 work |
+
+Paths in the old files are a mix of names beside the `.ini` and full paths on Ronny's PC; the new
+set-up folders of step 8 hold everything beside the `.ini`.
+
+The microcode tests that import nothing old (100 of 103 and 134 of 158 files) could come over
+before the rest, if they build without the 27 files that do. Not tried.
 
 ---
 
-## 10. What "done" means for this job
+## 9. Decisions (all answered by Ronny, 2026-12-27)
 
-`machine.start nd100` in retrocore-cli and in the Avalonia host boots SINTRAN III from the embedded boot disk to the `@` prompt, OPCOM works on the console, the same harness tests that are green on the legacy machine are green on the NuGet machine with the same counts, `PORT-STATUS.md` says so with the test that proves it, and `port.py verify` still passes (every copied file is provably the legacy file plus namespace lines).
+1. Fit method: by hand at the joins, under the guard (7.1).
+2. Packages: one first, split later (7.2).
+3. Order: ND-100 first (7.3).
+3a. Names of the microcode CPUs: `RetroCore.CPU.Microcode.ND5000UC` / `CpuND5000UC` and
+   `RetroCore.CPU.Microcode.ND500UC` / `CpuND500UC`; the macrocode CPU keeps the bare name; the
+   rename is its own step before the copy (7.5).
+4. **The ten byte tables are not copied.** They stay in the old repository. The folder `ROMChips`
+   does not come over; the line that loads `BPUN_FILSYS_INV` in the web build is on the hand-edit
+   list, and what it becomes is shown to Ronny before it is changed (guard point 3).
+5. **Programs and disks come from files, when needed.** Test programs in boot format are in
+   Ronny's ND archive folder `nd/bpun` (49 entries), floppies in `nd/s` (69 entries), both outside
+   any repository. What a test or a set-up needs is copied from there into the private
+   `retrocore-media` repository, so it can be installed automatically. SINTRAN is booted from the
+   ready-made hard disk files (SMD, Winchester and SCSI); those are tested against later.
+6. **The microcode and swapper files go into `retrocore-media` first**, in the right folder with a
+   README. Then the installer program (`tools/RomInstaller`) is extended so it copies them to the
+   right folders for the ND-5000 and ND-500 machines. The tests read them from there.
+7. **How ND machines will be run, and the last check.** ND-100 machines will mostly run in
+   `retrocore-cli` with set-up scripts, one per kind of machine. The model is Ronny's test folder
+   `RC/RonnyTest` (outside any repository): 17 set-up folders (SINTRAN K, L and M, HDLC, TCP, SCSI,
+   ND-500, ND-5000 ...) and their `.ini` files. This repository's scripting must support the same
+   logical commands. At the end a new set of folders is made, each with its boot disks,
+   `retrocore-cli.exe` and an `.ini` file that is loaded automatically, and every one is run to
+   validate the whole move.
 
 ---
 
-## 11. Not in this job
+## 10. Not known yet
 
-- Renaming `RetroCoreLabs.*` to `RetroCore.*` (NAMING.md migration).
-- Moving IOX devices onto the `DeviceScheduler`.
-- Reconciling the two LANCE and the two ND-500 MMU implementations.
-- ND-5000 microword work of any kind.
-- The ENCOS 68000 rig and the 3201 Z80 rig (decision 4).
-
----
-
-## 12. Open decisions (asked in the session, recorded here when answered)
-
-1. **Copy or move?** Copy = legacy keeps compiling (`Emulated.UI.Avalon`, `Emulated.Debugger`, `CPU.ND5000` tests keep working), delete later in its own commit. Move = one big cut, those consumers break the same day. Recommended: copy.
-2. **The 3 dirty files** (`Nd500CpuProcessBridge.cs`, `Nd500MicrocodeServicer.cs`, octobus harness test): commit as-is before the copy, or wait for whoever is editing them?
-3. **Home for the 56 NDBUS files:** new `Buses.NDBus` (recommended, no dependency cycle) or `Chips.NorskData` (cycle with `Machines.Accp`, would need the Octobus/ACCP files split out).
-4. **ND-500 in scope now?** Steps 6–7 (functional ND-500 CPU + 242 MON files + shell + attach) or ND-100 only first (steps 0–5, 8). Recommended: ND-100 first, ND-500 as the very next job with the same scripts.
-
-Assumption stated, not asked: legacy `COM5025`, `NCR5386`, `Am2990Lance` are copied verbatim (renamed only where a name clashes) rather than replaced by the NuGet chips of the same family — mechanical rule wins, alignment is a later job.
+- The old numbers of the ND-110 instruction check (question 8).
+- What the compiler shows once the 643 errors are gone. A file that compiles is not yet a file
+  that behaves the same; the tests say that, and they cannot run before the whole package
+  compiles (question 1, last paragraph).
+- Whether the microcode tests that import nothing old build without the 27 files that do.
+- How the 259 test data files (about 150 MB) are laid out in the outside test-data folder
+  (question 7).
+- How many warnings the copied code gives with this repository's two build settings switched
+  back on (question 3).
+- What the `.ini` files of the old set-up folders contain. Not read yet (step 6a).
+- Which test programs and floppies the tests need from Ronny's archive folders. Known only when
+  the tests build.
