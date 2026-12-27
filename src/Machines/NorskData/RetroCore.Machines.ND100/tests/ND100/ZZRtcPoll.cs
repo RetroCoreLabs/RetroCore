@@ -12,7 +12,7 @@ namespace RetroCore.Machines.ND100.Tests
     {
         private static NDBusRTC FindRtc(ND100Machine m)
         {
-            var devs = ((RetroCore.Abstractions.ISystemBus)m.mem).GetIODevices16();
+            var devs = m.mem.Bus.GetIODevices16();
             for (int i = 0; i < devs.Count; i++) if (devs[i] is NDBusRTC r) return r;
             return null;
         }

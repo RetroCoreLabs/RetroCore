@@ -1,0 +1,125 @@
+# CONSOLE LINE CLASSIFICATION TABLE  —  ND-5000 octobus boot harness
+#
+# Format, tab separated:   <normalized shape>  <NORMAL|BUG:id>  <reason>
+#
+# THE RULE THIS FILE EXISTS TO ENFORCE:
+#   Nothing in a log is noise until someone has written down WHY it is noise.
+#   Everything else is either a bug or an unread line, and an unread line fails the run.
+#
+# A NORMAL verdict MUST carry a real reason. "looks fine" is not a classification, and the
+# loader rejects an empty reason. Do NOT classify a line NORMAL to make the test quiet -
+# that is precisely the failure this whole mechanism was built to stop (2026-09-04: the
+# eight-program DOM queue reported clean while 22 defects sat in the logs, four of them
+# firing in EVERY run).
+#
+# Shapes come from ConsoleLineClassifier.Normalize: 0x.. -> <HEX>, #123 -> #<N>,
+# 1.5 -> <F>, 377B -> <OCT>, 42 -> <N>, runs of whitespace collapsed.
+#
+# Seeded 2026-09-04 from the console text of runs 307/308/311/314/316/317/319/320.
+# Bug ids refer to E:\Dev\Ronny\ND5000UC\BUGS.md. Method: E:\Dev\Ronny\ND5000UC\DETECTION.md
+#
+# ---------------------------------------------------------------------------------------
+# KNOWN BUGS - these fire today and must never again be reported as a clean run
+# ---------------------------------------------------------------------------------------
+ND-<N> timeout: ACCP was terminated; Microprogram has stopped	BUG:B2	Fires ONCE per run, on the opening @nd-500 before any command is typed (the log shows it 3x only because the console block is echoed there; the classifier counts the real terminal buffer). SINTRAN declaring the ACCP dead and the microprogram stopped. Upstream of every other result; read as noise for seven investigation sections.
+> Loading Control Store	BUG:B3	ONCE per run. SINTRAN only prints this when the driver answers ECSLOAD 2032B, i.e. status bit 9 5CLOST says the microprogram clock is stopped. It arrives at place-domain time, after bring-up has already loaded the store - so the machine is being found stopped again.
+INFO * <OCT>:<OCT> * <N>-<N>-<N> <N>:<N>:<N> * BAK01.<OCT>	BUG:B15	SINTRAN file-system INFO on every place-domain. One event, three console lines. DECODED against ND-895230-1A-EN: severity INFORMATION, SSI 0 = SINTRAN III File System, event code 6, raised by background program BAK01. The event text 'Not used' is descriptor-table wording for an UNASSIGNED code slot, so the file system reported an event its own descriptors do not recognise.
+SINTRAN III File System	BUG:B15	Second line of the B15 INFO block.
+Not used	BUG:B15	Third line of the B15 INFO block. This IS the event text for SSI 0 / EC 6, and 'Not used' means the descriptor table has nothing assigned to code 6.
+<N> *** ERROR - ND <N> TRAP NO. <OCT> AT ADDR. <N>	BUG:B11	PLANC reporting a trap against itself, and the line is itself cut off mid-address (AT ADDR. 01000 with no terminator). Two defects in one line: the trap, and the truncation.
+CPU type :	BUG:B1	CPU-STAT's second field printed with a BLANK value. The userguide says it should read e.g. "4 = ND-110 48-bit floating", and seven more fields should follow. This is the truncated-output defect, not a normal line.
+#
+# ---------------------------------------------------------------------------------------
+# NORMAL - SINTRAN boot and identity banner
+# ---------------------------------------------------------------------------------------
+Booting from smd0 unit <N> (BD0)	NORMAL	Emulated disc boot message from the ND-100 loader; expected first line of every run.
+<F>.<N> <N> SEPTEMBER <N>	NORMAL	SINTRAN clock banner printed at boot and again at login. Date comes from the emulated RTC.
+SINTRAN III - VSX/<N> L	NORMAL	SINTRAN version banner. VSX/500 L is the pack we boot.
+--- RETROCORE EMULATED L ---	NORMAL	Our own pack's site banner text, written into the SINTRAN image.
+STANDARD CONFIGURATION: B	NORMAL	SINTRAN configuration banner field.
+GENERATION (WORK MODE NO.): <OCT>	NORMAL	SINTRAN configuration banner field.
+REVISION (PATCH FILE NO.): <OCT>	NORMAL	SINTRAN configuration banner field.
+CPU TYPE: <N>	NORMAL	SINTRAN configuration banner field - the ND-100 host CPU type, not the ND-5000.
+CPU NUMBER: <N>	NORMAL	SINTRAN configuration banner field.
+GENERATED: <F>.<N> <N> DECEMBER <N>	NORMAL	SINTRAN configuration banner field - when the image was generated.
+SINTRAN III RUNNING -	NORMAL	SINTRAN reports it has finished starting. The thing we wait for before logging in.
+PAGES FOR SWAPPING: <OCT>	NORMAL	SINTRAN reporting its swap page count at startup.
+INFO * <OCT>:<OCT> * ERS3WD	NORMAL	Startup INFO from the ERS3WD background program announcing itself; carries no error pair beyond its own identity.
+ERS3WD version B00 has started	NORMAL	Continuation of the ERS3WD startup announcement.
+#
+# ---------------------------------------------------------------------------------------
+# NORMAL - login and prompts
+# ---------------------------------------------------------------------------------------
+ENTER system	NORMAL	SINTRAN login prompt echoing the user name the harness typed.
+PASSWORD:	NORMAL	SINTRAN password prompt; the harness answers with an empty password.
+OK	NORMAL	SINTRAN accepting the login.
+@	NORMAL	The SINTRAN command prompt.
+ND-<N>:	NORMAL	The ND-500/5000 monitor prompt.
+ND-<N>/<N> MONITOR Version J04 <N>. <F> / <N>. <F>	NORMAL	The ND-500/5000 monitor announcing itself on @nd-500. Version banner only.
+#
+# ---------------------------------------------------------------------------------------
+# NORMAL - commands the harness itself typed, echoed back by SINTRAN
+# ---------------------------------------------------------------------------------------
+@set-avail	NORMAL	Echo of the set-avail command the harness typed at the @ prompt.
+set-avail	NORMAL	Second echo of set-avail; SINTRAN echoes the command line as well as the prompt.
+nd-<N>	NORMAL	Echo of the nd-500 command that enters the ND-500/5000 monitor.
+@nd-<N>	NORMAL	Echo of nd-500 including the prompt character.
+@nd led-fortran	NORMAL	Echo of the live start route (RETROCORE_ND5000_AT_COMMAND): SINTRAN's `nd <domain>` typed at the @ prompt, prompt character included.
+define-swap-file	NORMAL	Echo of the define-swap-file command the harness typed.
+File name: swap-file:data	NORMAL	The monitor prompting for the swap file name, with the harness's answer echoed.
+swap-file:data	NORMAL	Echo of the swap file name.
+ND-<N>(<N>) error: Swap file already defined	NORMAL	SINTRAN's answer to the harness's define-swap-file on a pack whose swap-file definition is already in place at that moment (measured 2026-09-26 on a copy of Ronny's live ND5000-TEST-LEDPACK.IMG; place-domain and the program run completed afterwards, so the definition was usable). The harness always types define-swap-file because a stock pack loses the definition on a cold start.
+run	NORMAL	Echo of the run command that starts the placed domain.
+place-domain cpu-stat	NORMAL	Echo of the place-domain command for CPU-STAT.
+place-domain CODE-COVERAGE	NORMAL	Echo of the place-domain command for CODE-COVERAGE.
+place-domain AUTOMAKE-<N>-C00	NORMAL	Echo of the place-domain command for AUTOMAKE-500-C00.
+place-domain CONVERT-DOM-A03	NORMAL	Echo of the place-domain command for CONVERT-DOM-A03.
+place-domain LED-FORTRAN-A01	NORMAL	Echo of the place-domain command for LED-FORTRAN-A01.
+place-domain PLANC-<N>-G00	NORMAL	Echo of the place-domain command for PLANC-500-G00.
+place-domain CAT-CAT5-B06	NORMAL	Echo of the place-domain command for CAT-CAT5-B06.
+place-domain NC-A06	NORMAL	Echo of the place-domain command for NC-A06.
+#
+# ---------------------------------------------------------------------------------------
+# NORMAL - monitor progress messages during place-domain / start-swapper
+# ---------------------------------------------------------------------------------------
+> Loading Swapper	NORMAL	The monitor loading the swapper (MON 60 subfunction 007B LDSWA). Expected part of bring-up; one per bring-up sequence.
+> Allocating memory - <OCT> pages	NORMAL	The monitor reporting the page allocation for the domain being placed.
+#
+# ---------------------------------------------------------------------------------------
+# PROGRAM OUTPUT - real text from the DOM programs
+# ---------------------------------------------------------------------------------------
+CPU number : <N>	NORMAL	CPU-STAT's first output field, correctly printed. The DEFECT is what does not follow it - see B1 on the blank "CPU type :" line.
+- ND-<N> PLANC COMPILER - JUNE <N>, <N> VERSION G	NORMAL	PLANC-500-G00's banner, printed correctly and in full.
+CAT-<N> - Version B06 - <N>-<N>-<N>	NORMAL	CAT-CAT5-B06's banner, printed correctly and in full.
+Cat-<N>:	NORMAL	CAT-CAT5-B06's interactive prompt. Reaching it is correct; what follows it (an hour of nothing) is tracked as B10, which is a behaviour not a line.
+April <N>, <N>	NORMAL	AUTOMAKE-500-C00's date string. Printed correctly as far as it goes; that it is ALL that appears is tracked as B9, a behaviour not a line.
+#
+# Prompt-and-command on one line - harvested from the first classifier run (run321).
+ND-<N>: define-swap-file	NORMAL	The monitor prompt and the echoed define-swap-file command land on one console line; SINTRAN does not break between them.
+ND-<N>: place-domain cpu-stat	NORMAL	Monitor prompt plus the echoed place-domain command on one line.
+ND-<N>: place-domain CODE-COVERAGE	NORMAL	Monitor prompt plus the echoed place-domain command on one line.
+ND-<N>: place-domain AUTOMAKE-<N>-C00	NORMAL	Monitor prompt plus the echoed place-domain command on one line.
+ND-<N>: place-domain CONVERT-DOM-A03	NORMAL	Monitor prompt plus the echoed place-domain command on one line.
+ND-<N>: place-domain LED-FORTRAN-A01	NORMAL	Monitor prompt plus the echoed place-domain command on one line.
+ND-<N>: place-domain PLANC-<N>-G00	NORMAL	Monitor prompt plus the echoed place-domain command on one line.
+ND-<N>: place-domain CAT-CAT5-B06	NORMAL	Monitor prompt plus the echoed place-domain command on one line.
+ND-<N>: place-domain NC-A06	NORMAL	Monitor prompt plus the echoed place-domain command on one line.
+ND-<N>: run	NORMAL	Monitor prompt plus the echoed run command on one line.
+#
+# ---------------------------------------------------------------------------------------
+# NORMAL - LED-FORTRAN-A01 full-screen editor (terminal-type menu + TDV session)
+# Added 2026-09-09: LED reaches its finish line (MON 0B, forwarded). The type menu prints
+# because our MON 16B returns type 1, which DDBTABLES-E11 does not list, so LED asks; the
+# input answers 93 (TDV) and LED runs the full-screen editor to a clean exit.
+# ---------------------------------------------------------------------------------------
+Available terminal types are:	NORMAL	LED-FORTRAN-A01 terminal-type menu header. LED lists the terminal types from DDBTABLES-E11:VTM when the current type (our MON 16B returns 1) is not in the table, before asking What is your terminal type?
+<N>: Teletype ASR <N> <N>: Tandberg TDV <N>	NORMAL	LED-FORTRAN-A01 terminal-type menu entry read from DDBTABLES-E11:VTM, printed when the current terminal type is unrecognized. Normal editor startup output.
+<N>: DEC VT100 (<N> columns) <N>: Tandberg TDV <N>/<N> ND-NOTIS	NORMAL	LED-FORTRAN-A01 terminal-type menu entry read from DDBTABLES-E11:VTM, printed when the current terminal type is unrecognized. Normal editor startup output.
+<N>: Tandberg TDV <N>/<N> ND-NET <N>: Tandberg TDV <N>/<N> V2 ND-NOTIS	NORMAL	LED-FORTRAN-A01 terminal-type menu entry read from DDBTABLES-E11:VTM, printed when the current terminal type is unrecognized. Normal editor startup output.
+<N>: Tandberg TDV <N>/9S ND-NET <N>: Tandberg TDV <N>/9S ND-NOTIS	NORMAL	LED-FORTRAN-A01 terminal-type menu entry read from DDBTABLES-E11:VTM, printed when the current terminal type is unrecognized. Normal editor startup output.
+<N>: Tandberg TDV <N>/9S <N> ND-NET <N>: Tandberg TDV <N>/9S <N> ND-NOTIS	NORMAL	LED-FORTRAN-A01 terminal-type menu entry read from DDBTABLES-E11:VTM, printed when the current terminal type is unrecognized. Normal editor startup output.
+<N>: Nokia ND-Display Terminal <N> <N>: Tandberg TDV <N>/<N> ND-NET	NORMAL	LED-FORTRAN-A01 terminal-type menu entry read from DDBTABLES-E11:VTM, printed when the current terminal type is unrecognized. Normal editor startup output.
+<N>: Tandberg TDV <N>/<N> ND-NOTIS <N>: Wordplex <N>/<N>	NORMAL	LED-FORTRAN-A01 terminal-type menu entry read from DDBTABLES-E11:VTM, printed when the current terminal type is unrecognized. Normal editor startup output.
+<N>: DEC VT220 (Multinational mode) <N>: DEC VT220 (National mode)	NORMAL	LED-FORTRAN-A01 terminal-type menu entry read from DDBTABLES-E11:VTM, printed when the current terminal type is unrecognized. Normal editor startup output.
+<N>: DEC VT100 (<N> columns) <N>: ANSI Standard Terminal	NORMAL	LED-FORTRAN-A01 terminal-type menu entry read from DDBTABLES-E11:VTM, printed when the current terminal type is unrecognized. Normal editor startup output.
+What is your terminal type? <N>Q[<N>;<N>;80l[<N>;62hPL10\PL20\PL30\PL40\[<N>;1H[2J[<N>;1H [<N>;1H [<N>;1H[2K[<N>;1H[<N>;1H Home Command Window May <N>, <N>. [0m[0m[0m[<N>;1H [<N>;1H[<N>;7mMain [0m[<N>;1H[<N>;1HLED:[<N>;5H [<N>;5HEXIT[<N>;1H[2K[<N>;5HE[<N>;6HX[<N>;7HI[<N>;8HT[2J[<N>;1H[2J[<N>;1H[<N>;<N>;<N>;4R[<N>;<N>;80l<Exit LED Editor>	NORMAL	LED-FORTRAN-A01 TDV full-screen editor session: type prompt answered 93 (TDV), screen painted (Home Command Window / Main / LED:), EXIT typed at LED:, clean <Exit LED Editor>. Runs to MON 0B ExitFromProgram, all MON calls forwarded to real SINTRAN.
