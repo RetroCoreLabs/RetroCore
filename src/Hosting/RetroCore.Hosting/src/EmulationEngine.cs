@@ -1914,7 +1914,7 @@ namespace RetroCore.Hosting
             if (request < 1) request = 1;
 
             long before = cpu.TotalCycles;
-            machine.Run(request);
+            RunUntil(machine, request, TickAfter(machine, budget));
             long consumed = cpu.TotalCycles - before;
 
             // No cycle accounting: nothing to learn from, and nothing to correct.
@@ -1932,6 +1932,50 @@ namespace RetroCore.Hosting
             // makes the machine's speed visibly uneven.
             _cyclesPerRunUnit += (observed - _cyclesPerRunUnit) * CycleEstimateSmoothing;
             if (_cyclesPerRunUnit < 1.0) _cyclesPerRunUnit = 1.0;
+        }
+
+        /// <summary>
+        /// Runs the machine for a number of its units, and no further than a moment of its time.
+        /// </summary>
+        /// <param name="machine">The machine to run.</param>
+        /// <param name="units">What <see cref="MachineBase.Run"/> is asked for.</param>
+        /// <param name="endTick">The scheduler tick where the run ends, for a machine that follows
+        /// <see cref="MachineBase.RunEndTick"/>.</param>
+        /// <remarks>
+        /// The units are worked out from what a unit took lately. On the PC/AT a unit is an
+        /// instruction, and one repeated string instruction takes as long as thousands of others, so
+        /// frames in the memory test of its BIOS became up to 1.9 seconds long.
+        /// </remarks>
+        private static void RunUntil(MachineBase machine, int units, long endTick)
+        {
+            machine.RunEndTick = endTick;
+            try
+            {
+                machine.Run(units);
+            }
+            finally
+            {
+                machine.RunEndTick = MachineBase.NoRunEnd;
+            }
+        }
+
+        /// <summary>
+        /// Says which scheduler tick comes a number of CPU cycles from now.
+        /// </summary>
+        /// <param name="machine">The machine.</param>
+        /// <param name="cycles">The cycles.</param>
+        /// <returns>The tick, or <see cref="MachineBase.NoRunEnd"/> when the machine's clocks are unknown.</returns>
+        private long TickAfter(MachineBase machine, int cycles)
+        {
+            Machines.Base.Scheduler.DeviceScheduler? scheduler = machine.DeviceScheduler;
+            double clockHz = MachineClockHz(machine);
+            if (scheduler == null || scheduler.CpuClockSpeed <= 0.0 || clockHz <= 0.0)
+            {
+                return MachineBase.NoRunEnd;
+            }
+
+            // Rounded up: a run always moves, however few cycles are left.
+            return scheduler.CurrentTick + (long)Math.Ceiling(cycles * scheduler.CpuClockSpeed / clockHz);
         }
 
         /// <summary>
@@ -2109,7 +2153,7 @@ namespace RetroCore.Hosting
                 long before = scheduler.CurrentTick;
                 double units = (end - before) / _ticksPerRunUnit;
                 int request = units < 1.0 ? 1 : units > MaxInstructionsPerFrame ? MaxInstructionsPerFrame : (int)units;
-                machine.Run(request);
+                RunUntil(machine, request, end);
 
                 long ran = scheduler.CurrentTick - before;
                 if (ran <= 0)
