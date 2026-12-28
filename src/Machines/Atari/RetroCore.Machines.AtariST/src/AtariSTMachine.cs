@@ -1042,10 +1042,6 @@ namespace RetroCore.Machines.AtariST
             _fdc.SetReady(true);
             _fdcB.SetReady(true);
 
-            // TOS formats a disk with Write Track.
-            _fdc.WriteTrackDecodesFormat = true;
-            _fdcB.WriteTrackDecodesFormat = true;
-
             // The ST's floppy drives are permanently wired, so each drive must be
             // DETECTABLE (and show its desktop icon) even with no disk inserted —
             // EmuTOS's flop_detect_drive() RESTORE must succeed on an empty-but-present

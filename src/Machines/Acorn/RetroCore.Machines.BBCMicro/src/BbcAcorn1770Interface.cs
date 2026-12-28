@@ -109,8 +109,6 @@ namespace RetroCore.Machines.BBCMicro
                 // the BBC NMI handler (no DMA) reads one byte per /DRQ. The machine
                 // advances the FDC by feeding emulated nanoseconds through Clock().
                 _drives[i].TimingMode = FdcTimingMode.Accurate;
-                // The format commands of the DFS and the ADFS write whole tracks.
-                _drives[i].WriteTrackDecodesFormat = true;
             }
             _currentDrive = _drives[0];
             Reset();

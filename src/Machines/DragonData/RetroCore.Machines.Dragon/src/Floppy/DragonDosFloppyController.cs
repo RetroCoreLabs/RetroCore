@@ -161,8 +161,6 @@ namespace RetroCore.Machines.Dragon.Floppy
                 // (command-complete → NMI), so model the real seek/settle latency.
                 // Requires the controller to be ticked by the machine scheduler.
                 _drives[i].TimingMode = FdcTimingMode.Accurate;
-                // DSKINIT writes whole tracks.
-                _drives[i].WriteTrackDecodesFormat = true;
             }
 
             _currentDrive = _drives[0];
