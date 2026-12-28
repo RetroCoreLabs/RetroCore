@@ -115,7 +115,12 @@ namespace RetroCore.CPU.Z80
 
             // Interrupt sampling happens at instruction boundary — any pending
             // NMI or serviceable INT delivers before the next fetch.
-            if (_regs.State.NmiPending || (_regs.State.IntPending && _regs.State.IFF1))
+            // After EI, or after a prefix that another prefix made useless, a maskable interrupt
+            // waits for one instruction more (see IntHeldForOneInstruction).
+            bool intHeld = _regs.State.IntHeldForOneInstruction;
+            _regs.State.IntHeldForOneInstruction = false;
+            if (_regs.State.NmiPending
+                || ((_regs.State.IntPending || _regs.State.IntLineActive) && _regs.State.IFF1 && !intHeld))
             {
                 _regs.State.Cycles = 0;
                 CheckForInterrupt();
@@ -128,6 +133,15 @@ namespace RetroCore.CPU.Z80
 
             // Fetch (pooled Z80FetchedInstruction, zero allocation).
             Z80FetchedInstruction? fetched = FetchInstruction(currentPc);
+            if (fetched != null && fetched.IsLostPrefix)
+            {
+                // Only the first prefix is used up, in its own 4 T-state fetch. The next one starts
+                // the instruction, and no maskable interrupt comes between the two.
+                _regs.State.PC = (ushort)((currentPc + 1) & AddressMask);
+                _regs.State.IntHeldForOneInstruction = true;
+                AccountInstruction(4);
+                return 4;
+            }
             if (fetched == null || fetched.instruction == null)
             {
                 // Null instruction handling depends on whether a prefix was

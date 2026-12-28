@@ -121,6 +121,118 @@ namespace RetroCore.CPU.Z80.Tests
             Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0038));
         }
 
+        // ─── EI: interrupts wait for one more instruction ──────────────────
+        // Zilog, Z80 CPU User Manual, UM008011-0816, p. 18: "any pending interrupt request is not
+        // accepted until after the instruction following EI is executed"; the same in the
+        // description of EI.
+
+        /// <summary>
+        /// An interrupt handler that ends with EI, RET with the request still there goes back
+        /// first: the interrupt comes after the RET, so the stack does not grow.
+        /// </summary>
+        [Test]
+        public void EI_TheInstructionAfterItRunsBeforeTheInterrupt()
+        {
+            cpu.Registers.InterruptMode = InterruptMode.Mode1;
+            cpu.Registers.SP = 0xFF00;
+            bus.Memory[0xFF00] = 0x00;
+            bus.Memory[0xFF01] = 0x40;   // return address $4000
+            bus.Memory[0x1000] = 0xFB;   // EI
+            bus.Memory[0x1001] = 0xC9;   // RET
+            cpu.Registers.PC = 0x1000;
+            cpu.SetINT();
+
+            cpu.ExecuteOne();
+            Assert.That(cpu.Registers.IFF1, Is.True, "EI sets the flip-flop at once");
+            cpu.ExecuteOne();
+            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x4000), "RET ran, not the interrupt");
+            cpu.ExecuteOne();
+
+            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0038), "now the interrupt");
+            Assert.That(cpu.Registers.SP, Is.EqualTo((ushort)0xFF00), "the stack did not grow");
+            Assert.That((bus.Memory[0xFF01] << 8) | bus.Memory[0xFF00], Is.EqualTo(0x4000));
+        }
+
+        /// <summary>
+        /// EI after EI keeps the interrupt waiting. Source: Sean Young, "The Undocumented Z80
+        /// Documented", section 5.5, measured with a long row of EI.
+        /// </summary>
+        [Test]
+        public void EI_InARow_KeepsTheInterruptWaiting()
+        {
+            cpu.Registers.InterruptMode = InterruptMode.Mode1;
+            for (int i = 0; i < 4; i++)
+            {
+                bus.Memory[i] = 0xFB;
+            }
+            cpu.Registers.PC = 0x0000;
+            cpu.SetINT();
+            for (int i = 0; i < 5; i++)
+            {
+                Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)i));
+                cpu.ExecuteOne();
+            }
+            cpu.ExecuteOne();
+            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0038), "after the NOP at $0004");
+        }
+
+        /// <summary>
+        /// A nonmaskable interrupt does not wait for EI: "The CPU always accepts a nonmaskable
+        /// interrupt" (p. 19).
+        /// </summary>
+        [Test]
+        public void EI_DoesNotHoldUpTheNonmaskableInterrupt()
+        {
+            bus.Memory[0x1000] = 0xFB;
+            cpu.Registers.PC = 0x1000;
+            cpu.ExecuteOne();
+            cpu.SetNMI();
+            cpu.ExecuteOne();
+            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0066));
+        }
+
+        // ─── The INT pin is a level, not a latch ───────────────────────────
+        // Same manual, p. 12: "The CPU samples the interrupt signal (INT) with the rising edge of
+        // the final clock at the end of any instruction. The signal is not accepted if the
+        // internal CPU software controlled interrupt enable flip-flop is not set".
+
+        /// <summary>A request that ends while interrupts are off is never seen.</summary>
+        [Test]
+        public void IntLine_ThatGoesHighAgainBeforeInterruptsAreOn_IsNotSeen()
+        {
+            cpu.Registers.InterruptMode = InterruptMode.Mode1;
+            cpu.Registers.PC = 0x1000;   // NOPs
+            cpu.SetIntLine(active: true);
+            cpu.ExecuteOne();
+            cpu.SetIntLine(active: false);
+            cpu.Registers.IFF1 = true;
+            cpu.ExecuteOne();
+            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x1002));
+        }
+
+        /// <summary>
+        /// A request that is still there when the handler turns interrupts on again interrupts
+        /// a second time: accepting it does not end it, the device does.
+        /// </summary>
+        [Test]
+        public void IntLine_StillLowAfterTheHandler_InterruptsAgain()
+        {
+            cpu.Registers.InterruptMode = InterruptMode.Mode1;
+            cpu.Registers.IFF1 = true;
+            cpu.Registers.PC = 0x1000;
+            bus.Memory[0x0038] = 0xFB;   // EI
+            bus.Memory[0x0039] = 0xC9;   // RET
+            cpu.SetIntLine(active: true);
+
+            cpu.ExecuteOne();
+            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0038));
+            cpu.ExecuteOne();
+            cpu.ExecuteOne();
+            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x1000), "back in the program");
+            cpu.ExecuteOne();
+            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0038), "interrupted again");
+        }
+
         // ─── RETN restores IFF1 from IFF2 after NMI return ─────────────────
 
         [Test]

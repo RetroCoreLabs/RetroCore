@@ -42,6 +42,12 @@ namespace RetroCore.CPU.Z80
         public bool IsPrefixFallback;
 
         /// <summary>
+        /// True when this is a DD or FD byte with another prefix (DD, FD or ED) after it: one byte
+        /// that does nothing but take 4 T-states. The next instruction begins at the next byte.
+        /// </summary>
+        public bool IsLostPrefix;
+
+        /// <summary>
         /// Back-cast to the Z80-specific instruction descriptor — saves every
         /// handler from doing the cast on every dispatch.
         /// </summary>
@@ -68,6 +74,7 @@ namespace RetroCore.CPU.Z80
             DisplacementOperand = 0;
             HasPrefix = false;
             IsPrefixFallback = false;
+            IsLostPrefix = false;
         }
     }
 }

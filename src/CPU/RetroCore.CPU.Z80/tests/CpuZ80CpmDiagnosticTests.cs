@@ -38,7 +38,13 @@ namespace RetroCore.CPU.Z80.Tests
         private const byte BdosPrintChar = 0x02;
         private const byte BdosPrintString = 0x09;
         private const byte StringTerminator = (byte)'$';
-        private const long MaxInstructions = 5_000_000_000L;   // zexall is heavy
+        private const int InstructionGroups = 67;
+
+        /// <summary>
+        /// Stops a program that never ends. Each of the two programs runs about 5,764,200,000
+        /// instructions to its own end, so reaching this number means it hangs.
+        /// </summary>
+        private const long MaxInstructions = 7_000_000_000L;
 
         /// <summary>
         /// The folder of the CP/M test programs under <c>TestData</c> in the data folder
@@ -48,30 +54,39 @@ namespace RetroCore.CPU.Z80.Tests
 
         [Test]
         [Category("LongRunning")]
-        [Explicit("zexdoc takes ~minutes to run. Run explicitly.")]
+        [Explicit("zexdoc runs 5.8 billion instructions, about 8 minutes. Run explicitly.")]
         public void Zexdoc_DocumentedInstructions_AllOk()
         {
-            string output = RunDiagnostic("zexdoc.com");
-            Assert.That(output, Does.Not.Contain("ERROR").IgnoreCase,
-                "zexdoc reported a failing sub-test. Output:\n" + output);
-            Assert.That(output, Does.Contain("OK"),
-                "zexdoc produced no OK lines. Output:\n" + output);
+            AssertEveryGroupIsRight("zexdoc.com");
         }
 
         [Test]
         [Category("LongRunning")]
-        [Explicit("zexall takes ~10+ minutes — full Z80 instruction exerciser including undocumented behaviors. Run explicitly.")]
+        [Explicit("zexall runs 5.8 billion instructions, about 8 minutes: all flags, also the undocumented ones. Run explicitly.")]
         public void Zexall_AllInstructionsIncludingUndocumented_AllOk()
         {
-            string output = RunDiagnostic("zexall.com");
-            Assert.That(output, Does.Not.Contain("ERROR").IgnoreCase,
-                "zexall reported a failing sub-test. Output:\n" + output);
-            Assert.That(output, Does.Contain("OK"),
-                "zexall produced no OK lines. Output:\n" + output);
+            AssertEveryGroupIsRight("zexall.com");
         }
 
         // ── Harness ───────────────────────────────────────────────────────────
 
+        /// <summary>
+        /// Run one of the two programs to its own end and check its text: "Tests complete" is
+        /// printed after the last of the 67 instruction groups, and each group ends in OK.
+        /// </summary>
+        private static void AssertEveryGroupIsRight(string comFileName)
+        {
+            string output = RunDiagnostic(comFileName);
+            TestContext.Out.WriteLine(output);
+            Assert.That(output, Does.Not.Contain("ERROR").IgnoreCase, comFileName + " found a wrong group");
+            Assert.That(output, Does.Contain("Tests complete"), comFileName + " ended before its last group");
+            Assert.That(output.Split("  OK").Length - 1, Is.EqualTo(InstructionGroups), comFileName + ": groups with OK");
+        }
+
+        /// <summary>
+        /// Run a CP/M program until it ends itself (warm boot or BDOS call 0) and return what it
+        /// printed. Running out of <see cref="MaxInstructions"/> fails the test.
+        /// </summary>
         private static string RunDiagnostic(string comFileName)
         {
             // The exerciser programs are other people's work and are not kept in the source
@@ -99,12 +114,12 @@ namespace RetroCore.CPU.Z80.Tests
             {
                 ushort pc = (ushort)machine.Z80.Registers.PC;
 
-                if (pc == WarmBoot) break;
+                if (pc == WarmBoot) return output.ToString();
 
                 if (pc == BdosEntry)
                 {
                     byte fn = machine.Z80.Registers.C;
-                    if (fn == BdosExit) break;
+                    if (fn == BdosExit) return output.ToString();
                     if (fn == BdosPrintChar)
                     {
                         output.Append((char)machine.Z80.Registers.E);
@@ -133,7 +148,8 @@ namespace RetroCore.CPU.Z80.Tests
                 executed++;
             }
 
-            return output.ToString();
+            Assert.Fail(comFileName + " did not end within " + MaxInstructions + " instructions. Output:\n" + output);
+            return string.Empty;
         }
     }
 }

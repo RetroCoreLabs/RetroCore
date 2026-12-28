@@ -128,6 +128,19 @@ namespace RetroCore.CPU.Z80
         /// <summary>Maskable interrupt latched — set by <c>SetINT()</c>, cleared by the interrupt-acknowledge cycle (only when IFF1 is true).</summary>
         public bool IntPending;
 
+        /// <summary>
+        /// The INT line as a level: true while a device holds it low, set by
+        /// <c>SetIntLine()</c>. Accepting the interrupt does not end it; only the device does.
+        /// </summary>
+        public bool IntLineActive;
+
+        /// <summary>
+        /// The next instruction runs before a maskable interrupt can be accepted. Set by <c>EI</c>
+        /// (Zilog, Z80 CPU User Manual, UM008011-0816, p. 18) and by a DD or FD prefix that is
+        /// lost because another prefix follows it.
+        /// </summary>
+        public bool IntHeldForOneInstruction;
+
         /// <summary>Byte the external interrupt controller places on the data bus during the IM 0 / IM 2 interrupt-acknowledge cycle. IM 1 ignores it. Typically <c>0xFF</c> (which decodes as RST 38H under IM 0, matching IM 1 behaviour).</summary>
         public byte IntDataBus;
     }

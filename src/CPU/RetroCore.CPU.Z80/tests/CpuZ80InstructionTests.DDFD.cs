@@ -411,6 +411,68 @@ namespace RetroCore.CPU.Z80.Tests
             Assert.That(new CpuZ80Disassembler(cpu, cpu.Registers, bus).DisassembleSingleInstruction(0), Is.EqualTo(expected));
         }
 
+        // ─── One prefix after another ──────────────────────────────────────
+        // Sean Young, "The Undocumented Z80 Documented", section 3.7: a DD or FD only says "use IX
+        // or IY instead of HL"; in a row of them the last one counts, and CB or ED with the byte
+        // after it makes an instruction of its own. Zilog's manual says nothing about it.
+
+        /// <summary>The last of a row of prefixes counts: DD FD 21 is LD IY,nn after 4 lost T-states.</summary>
+        [Test]
+        public void PrefixRow_TheLastOneCounts()
+        {
+            cpu.Registers.HL = 0x1111;
+            cpu.Registers.IX = 0x2222;
+            int lost = LoadAndExecute(0xDD, 0xFD, 0x21, 0x34, 0x12);
+            Assert.That(lost, Is.EqualTo(4));
+            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)1), "only the first prefix is used up");
+            int cycles = cpu.ExecuteOne();
+
+            Assert.That(cpu.Registers.IY, Is.EqualTo((ushort)0x1234));
+            Assert.That(cpu.Registers.IX, Is.EqualTo((ushort)0x2222));
+            Assert.That(cpu.Registers.HL, Is.EqualTo((ushort)0x1111));
+            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)5));
+            Assert.That(cycles, Is.EqualTo(14));
+        }
+
+        /// <summary>A prefix before ED is lost: DD ED 44 is NEG, on A as always.</summary>
+        [TestCase((byte)0xDD)]
+        [TestCase((byte)0xFD)]
+        public void PrefixBeforeED_IsLost(byte prefix)
+        {
+            cpu.Registers.A = 0x01;
+            int lost = LoadAndExecute(prefix, 0xED, 0x44);
+            Assert.That(lost, Is.EqualTo(4));
+            cpu.ExecuteOne();
+            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0xFF));
+            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)3));
+        }
+
+        /// <summary>No interrupt is accepted inside a row of prefixes (same book, section 5.5).</summary>
+        [Test]
+        public void PrefixRow_IsNotInterrupted()
+        {
+            cpu.Registers.IFF1 = true;
+            cpu.Registers.InterruptMode = InterruptMode.Mode1;
+            LoadAndExecute(0xDD, 0xDD, 0x23);   // the first DD; then INC IX
+            cpu.SetINT();
+            cpu.ExecuteOne();
+            Assert.That(cpu.Registers.IX, Is.EqualTo((ushort)1), "INC IX ran");
+            cpu.ExecuteOne();
+            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0038));
+        }
+
+        /// <summary>The disassembler shows the lost prefix as one byte and goes on at the next.</summary>
+        [Test]
+        public void PrefixRow_Disassembly()
+        {
+            bus.Memory[0] = 0xDD;
+            bus.Memory[1] = 0xFD;
+            bus.Memory[2] = 0x23;
+            System.Collections.Generic.Dictionary<uint, string> list = new CpuZ80Disassembler(cpu, cpu.Registers, bus).Disassemble(0, 3);
+            Assert.That(list[0], Is.EqualTo("DB $DD"));
+            Assert.That(list[1], Is.EqualTo("INC IY"));
+        }
+
         // ─── Prefix fallback: DD + unknown opcode runs as root instruction with +4 T-states ─
 
         [Test]
