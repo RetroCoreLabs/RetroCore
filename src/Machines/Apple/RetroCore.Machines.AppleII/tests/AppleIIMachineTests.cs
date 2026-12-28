@@ -337,18 +337,18 @@ namespace RetroCore.Machines.AppleII.Tests
             Assert.That(machine.Bus.GetDeviceName(0xF800), Is.EqualTo("AppleIIMemoryMap"));
         }
 
-        /// <summary>This machine has no device scheduler, so bus traces are timed by its CPU's cycles.</summary>
+        /// <summary>Bus traces are timed by the scheduler, which counts the CPU's cycles.</summary>
         [Test]
-        public void TraceClock_CountsWithTheCpu_WithoutAScheduler()
+        public void TraceClock_CountsTheCpusCycles()
         {
             AppleIIMachine machine = new AppleIIMachine();
-            Assert.That(machine.DeviceScheduler, Is.Null, "precondition");
-            ulong before = machine.DebugBuses.Clock!();
+            ulong clock = machine.DebugBuses.Clock!();
+            long cycles = machine.Cpu.TotalCycles;
 
             machine.Run(1000);
 
-            Assert.That(machine.DebugBuses.Clock(), Is.GreaterThan(before));
-            Assert.That(machine.DebugBuses.Clock(), Is.EqualTo((ulong)machine.Cpu.TotalCycles));
+            Assert.That(machine.Cpu.TotalCycles, Is.GreaterThan(cycles));
+            Assert.That(machine.DebugBuses.Clock() - clock, Is.EqualTo((ulong)(machine.Cpu.TotalCycles - cycles)));
         }
     }
 }

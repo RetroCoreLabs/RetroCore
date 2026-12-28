@@ -5,44 +5,190 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
+
 using NUnit.Framework;
 using RetroCore.Abstractions.Chips;
+using RetroCore.CPU.Base;
+using RetroCore.Debugger.Abstractions;
 using RetroCore.Machines.Base;
 using RetroCore.Testing;
 
 namespace RetroCore.Machines.AppleII.Tests
 {
     /// <summary>
-    /// The Apple II's picture and sound follow the CPU's clock cycles.
+    /// The picture, the speaker and the tape of every Apple II run by the CPU's clock, as on the board.
     /// </summary>
     /// <remarks>
-    /// Both counted instructions, as if each took one cycle. In a second of the machine's time it then
-    /// made about a quarter of the samples and pictures it should. A host that follows the sound device
-    /// ran the machine 3.7 times too fast to get enough of them (measured 2026-12-27).
+    /// <para>The numbers, from Apple's manuals:</para>
+    /// <list type="bullet">
+    /// <item><description>master crystal 14.31818 MHz, a CPU cycle is 14 of its periods (Apple IIe Technical Reference
+    /// Manual, page 162 and table 7-5);</description></item>
+    /// <item><description>a line is 65 cycles and a picture 262 lines (the same, pages 174 and 175);</description></item>
+    /// <item><description>the last cycle of each line is 140 ns longer, two periods of the crystal, in all Apple II
+    /// computers (Apple IIgs Hardware Reference, chapter 2; Apple IIc Technical Reference Manual,
+    /// page 270).</description></item>
+    /// </list>
+    /// <para>A line is then 65 x 14 + 2 = 912 periods, and a second holds 14,318,180 x 65 / 912 = 1,020,484 cycles.</para>
+    /// <para>The tests write their own program, so they need no ROM file.</para>
     /// </remarks>
     [TestFixture]
     public sealed class AppleIITimeTests
     {
-        /// <summary>The CPU's clock in hertz.</summary>
-        private const int ClockHz = 1_022_727;
+        private const double CyclesPerSecond = 14_318_180.0 * 65 / 912;
+        private const int CyclesPerPicture = 65 * 262;
+        private const ushort Program = 0x0300;
 
-        /// <summary>One second of the CPU's cycles gives 60 pictures and 44,100 samples.</summary>
-        [Test]
-        public void OneSecondOfCycles_Gives60PicturesAnd44100Samples()
+        private static readonly AppleIIModel[] Models = Enum.GetValues<AppleIIModel>();
+
+        /// <summary>The scheduler's time and the CPU's cycles are the same.</summary>
+        [TestCaseSource(nameof(Models))]
+        public void OneSchedulerTick_IsOneCpuCycle(AppleIIModel model)
         {
-            TestRoms.Require(typeof(AppleIIMachine));
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = Playing(model);
+            long ticks = machine.DeviceScheduler!.CurrentTick;
+
+            long cycles = RunSeconds(machine, 1);
+
+            Assert.That(machine.DeviceScheduler.CurrentTick - ticks, Is.EqualTo(cycles));
+            Assert.That(machine.CpuClockHz, Is.EqualTo(CyclesPerSecond).Within(0.5));
+        }
+
+        /// <summary>A picture is made each 65 x 262 cycles, 59.92 in a second.</summary>
+        [TestCaseSource(nameof(Models))]
+        public void AMinute_HasThePicturesOfTheVideoCounters(AppleIIModel model)
+        {
+            AppleIIMachine machine = Playing(model);
+            long before = (long)machine.Video.GetDisplayStatistics().FrameCount;
+
+            long cycles = RunSeconds(machine, 60);
+
+            Assert.That((long)machine.Video.GetDisplayStatistics().FrameCount - before,
+                Is.EqualTo((double)cycles / CyclesPerPicture).Within(1.0));
+        }
+
+        /// <summary>
+        /// The speaker gives 44,100 samples a second, and a program that turns the cone over each 508 cycles
+        /// makes a tone of 1,020,484 / 1016 = 1004 Hz.
+        /// </summary>
+        [TestCaseSource(nameof(Models))]
+        public void ToneOfAProgram_HasTheRightPitch(AppleIIModel model)
+        {
+            AppleIIMachine machine = Playing(model);
+            SampleCounter sound = new SampleCounter();
+            machine.Speaker.RegisterWithSoundMixer(sound);
+
+            long cycles = RunSeconds(machine, 10);
+
+            Assert.That(sound.Samples, Is.EqualTo(cycles * 44_100.0 / CyclesPerSecond).Within(1.0), "samples");
+            double hertz = sound.Turns / 2.0 * 44_100 / sound.Samples;
+            Assert.That(hertz, Is.EqualTo(CyclesPerSecond / 1016).Within(0.1), "hertz");
+        }
+
+        /// <summary>The reset button does not stop a tape: time goes on. Nor does switching off and on.</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TapeGoesOnAfterAReset(bool power)
+        {
+            AppleIIMachine machine = Playing(AppleIIModel.AppleIIPlus);
+            RunSeconds(machine, 2);
+            machine.Cassette.MountPayload(new byte[] { 0x00 });
+            Assert.That(machine.Cassette.ReadInput(), Is.Zero);
+
+            if (power) machine.ColdReset();
+            else machine.Reset();
+            WriteProgram(machine);
+            machine.Run(300);    // about 1000 cycles; the tape's first half wave is 665
+
+            Assert.That(machine.Cassette.ReadInput(), Is.EqualTo(0x80));
+        }
+
+        /// <summary>At a breakpoint the machine is paused, and no time goes by.</summary>
+        [Test]
+        public void Breakpoint_PausesTheMachine()
+        {
+            AppleIIMachine machine = Playing(AppleIIModel.AppleIIPlus);
+            machine.Cpu.Debugger = new OneBreakpoint(Program + 3);
+            long ticks = machine.DeviceScheduler!.CurrentTick;
+
+            Assert.That(machine.Run(1000), Is.EqualTo(1));
+
+            Assert.That(machine.RunState, Is.EqualTo(MachineRunState.Paused));
+            Assert.That(machine.DeviceScheduler.CurrentTick - ticks, Is.EqualTo(4), "LDA absolute");
+        }
+
+        /// <summary>The instruction that hits a data breakpoint has run, so its time goes by for the display and sound too.</summary>
+        [Test]
+        public void DataBreakpoint_LosesNoTime() => BreakpointCheck.DataBreakpointLosesNoTime(Playing(AppleIIModel.AppleIIPlus));
+
+        // A machine with a program that turns the speaker over each 508 cycles.
+        private static AppleIIMachine Playing(AppleIIModel model)
+        {
+            AppleIIMachine machine = new AppleIIMachine(model);
             machine.Cpu.TurboMode = true;
-            IAudioStatistics sound = (IAudioStatistics)((IAudioMachine)machine).Mixer;
-            long picturesBefore = (long)machine.Video.GetDisplayStatistics().FrameCount;
-            long samplesBefore = sound.SamplesGenerated + sound.OverrunCount;
+            WriteProgram(machine);
+            return machine;
+        }
 
+        private static void WriteProgram(AppleIIMachine machine)
+        {
+            byte[] code =
+            {
+                0xAD, 0x30, 0xC0,    // LDA $C030   4 cycles
+                0xA2, 100,           // LDX #100    2
+                0xCA,                // DEX         2
+                0xD0, 0xFD,          // BNE         3, the last time 2
+                0x4C, 0x00, 0x03,    // JMP $0300   3
+            };
+            for (int i = 0; i < code.Length; i++) machine.Bus.WriteMemory((uint)(Program + i), code[i]);
+            machine.MOS6502.Registers.State.PC = Program;
+        }
+
+        private static long RunSeconds(AppleIIMachine machine, int seconds)
+        {
             long start = machine.Cpu.TotalCycles;
-            while (machine.Cpu.TotalCycles - start < ClockHz) machine.Run(1000);
+            while (machine.Cpu.TotalCycles - start < seconds * CyclesPerSecond) machine.Run(1000);
+            return machine.Cpu.TotalCycles - start;
+        }
 
-            // A thousand instructions more than the second is at most 7000 cycles: 0.7 %.
-            Assert.That((long)machine.Video.GetDisplayStatistics().FrameCount - picturesBefore, Is.InRange(59, 61), "pictures");
-            Assert.That(sound.SamplesGenerated + sound.OverrunCount - samplesBefore, Is.InRange(44_050, 44_450), "samples");
+        // Counts the samples, and how often the cone turned over.
+        private sealed class SampleCounter : ISoundMixer
+        {
+            private float _last;
+
+            public long Samples { get; private set; }
+
+            public long Turns { get; private set; }
+
+            public int SampleRate => 44_100;
+
+            public void PushSample(ISoundChip chip, float sample)
+            {
+                Samples++;
+                if (sample * _last < 0) Turns++;
+                if (sample != 0) _last = sample;
+            }
+
+            public void Render(float[] outputBuffer, int offset, int frameCount)
+            {
+            }
+        }
+
+        // A debugger with one breakpoint.
+        private sealed class OneBreakpoint : IDebuggerHost
+        {
+            private readonly uint _address;
+
+            public OneBreakpoint(uint address)
+            {
+                _address = address;
+            }
+
+            public bool ShouldBreak(uint pc) => pc == _address;
+
+            public void OnInstructionExecuted(uint pc, InstructionFlags flags)
+            {
+            }
         }
     }
 }

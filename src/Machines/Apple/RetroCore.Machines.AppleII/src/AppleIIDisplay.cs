@@ -9,6 +9,7 @@ using System;
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Scheduling;
 
 namespace RetroCore.Machines.AppleII
 {
@@ -38,7 +39,7 @@ namespace RetroCore.Machines.AppleII
         Manufacturer = "Apple Computer",
         PartNumber = "(discrete TTL)",
         Year = 1977)]
-    public sealed class AppleIIDisplay : IDisplayChip
+    public sealed class AppleIIDisplay : IDisplayChip, ISchedulableDevice
     {
         private const int ScreenWidth = 280;
         private const int ScreenHeight = 192;
@@ -90,7 +91,7 @@ namespace RetroCore.Machines.AppleII
                 Width = ScreenWidth,
                 Height = ScreenHeight,
                 ScaleFactor = 2,
-                RefreshRate = 60.0,
+                RefreshRate = AppleIIClock.PictureHz,
                 ColorDepth = 1,
                 DisplayName = "Apple II Display",
                 Type = DisplayType.Primary,
@@ -105,15 +106,14 @@ namespace RetroCore.Machines.AppleII
                     "280×192 HGR (6 colour)",
                     "80×24 text (//e, mono)",
                 },
-                // Apple II master crystal: 14.31818 MHz NTSC colour-burst × 4.
-                // Drives the 6502 (/14, ≈1.023 MHz) and the video TTL network.
-                CrystalHz = 14_318_180,
+                // Drives the 6502 and the video TTL network.
+                CrystalHz = (long)AppleIIClock.CrystalHz,
             };
 
             _displayStats = new DisplayStatistics
             {
                 FrameCount = 0,
-                CurrentFPS = 60.0,
+                CurrentFPS = AppleIIClock.PictureHz,
                 VideoMode = "40x24 Text",
             };
         }
@@ -252,6 +252,10 @@ namespace RetroCore.Machines.AppleII
             _flashCounter = 0;
             _displayStats.FrameCount = 0;
         }
+
+        /// <summary>Draws one picture. The scheduler calls it at the picture rate.</summary>
+        /// <param name="tick">The scheduler's tick; not used.</param>
+        public void Clock(in SchedulerTick tick) => RenderFrame();
 
         /// <summary>Render one text-mode frame by reading the page-1 or page-2 text memory and composing ARGB pixels into the framebuffer.</summary>
         public void RenderFrame()

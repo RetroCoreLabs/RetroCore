@@ -77,7 +77,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void Eject_KeepsWhatTheGuestRecorded()
         {
-            AppleCassette cassette = new AppleCassette();
+            AppleCassette cassette = new AppleCassette(1_022_727);
             long cycles = 0;
             cassette.SetCpuCycleSource(() => cycles);
             cassette.MountPayload(new byte[] { 0x00 });

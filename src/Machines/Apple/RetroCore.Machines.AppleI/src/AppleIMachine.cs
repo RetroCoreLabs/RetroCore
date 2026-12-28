@@ -38,6 +38,7 @@ namespace RetroCore.Machines.AppleI
     /// silicon's "decode only address bits 0..1" aliasing.</para>
     /// </summary>
     [Machine(
+        CpuClockHz = AppleIClock.CpuHz,
         FolderName = "AppleI",
         WindowTitle = "Apple I Emulator",
         Description = "Apple I (1976) — Steve Wozniak's original 6502 computer with Apple BASIC, Krusader, and WozMon in ROM.",
@@ -68,8 +69,6 @@ namespace RetroCore.Machines.AppleI
         Sizes = new[] { AppleICassetteInterface.ProgramBytes })]
     public sealed class AppleIMachine : MachineBase, IGraphicsMachine, IInputMachine
     {
-        private const int InstructionsPerFrame = 17060;   // ~1 MHz / 60 Hz.
-
         // ROM region — the image covers $E000..$FFFF (8 KB) and
         // contains Integer BASIC ($E000), Krusader ($F000), and WozMon
         // ($FF00) all in one contiguous blob. The reset / IRQ vectors at
@@ -89,10 +88,9 @@ namespace RetroCore.Machines.AppleI
         private readonly AppleCassette _tape;
         private readonly AppleICassetteInterface _cassetteInterface;
 
-        // The tape's clock: a reset sets the CPU's count back to zero, and the tape goes on.
-        private long _cyclesBeforeReset;
+        // The tape's clock: switching off sets the scheduler's time back to zero, and the tape goes on.
+        private long _ticksBeforePowerOn;
 
-        private int _instructionsSinceLastFrame;
         private bool _shiftDown;
 
         /// <summary>Strongly-typed accessor for the 6502 CPU.</summary>
@@ -226,8 +224,10 @@ namespace RetroCore.Machines.AppleI
             // Record the result so the host can tell the user about a missing or wrong ROM file.
             SetRomReport(components.romReport);
 
-            _tape = new AppleCassette();
-            _tape.SetCpuCycleSource(() => _cyclesBeforeReset + _cpu.TotalCycles);
+            ConnectBoard();
+
+            _tape = new AppleCassette(AppleIClock.CpuHz);
+            _tape.SetCpuCycleSource(() => _ticksBeforePowerOn + DeviceScheduler!.CurrentTick);
             _cassetteInterface = new AppleICassetteInterface(_tape);
             for (int i = 0; i < components.romReport.Count; i++)
             {
@@ -321,6 +321,8 @@ namespace RetroCore.Machines.AppleI
                     .Chip(display, "Apple I Display")
                     .Memory()
                         .ROM(RomStart, RomEnd, "AppleI_ROM").LoadArray(systemRom)
+                .Clocks(AppleIClock.CpuHz)                                      // one tick is one CPU cycle
+                    .Chip(display, "Apple I Display", AppleIClock.PictureHz)    // one call draws one picture
                 .Build();
 
             CpuMOS6502 cpu = new CpuMOS6502(bus, CpuLevel6502.NMOS);
@@ -356,12 +358,10 @@ namespace RetroCore.Machines.AppleI
         /// <inheritdoc/>
         public override void Reset()
         {
-            _cyclesBeforeReset += _cpu.TotalCycles;
             _bus.Reset();
             _cpu.Reset();
             _keyboard.Reset();
             _display.Reset();
-            _instructionsSinceLastFrame = 0;
             _shiftDown = false;
 
             // Service the RESET pin explicitly so PC loads from $FFFC/$FFFD
@@ -369,6 +369,14 @@ namespace RetroCore.Machines.AppleI
             _cpu.Instructionset.ServiceReset();
 
             RunState = MachineRunState.Stopped;
+        }
+
+        /// <inheritdoc/>
+        public override void ColdReset()
+        {
+            _ticksBeforePowerOn += DeviceScheduler!.CurrentTick;
+            ResetDeviceScheduler();   // power was off: the board's time starts again
+            base.ColdReset();
         }
 
         /// <inheritdoc/>
@@ -389,20 +397,23 @@ namespace RetroCore.Machines.AppleI
                     int batch = Math.Min(1024, maxInstructions - (int)executed);
                     for (int i = 0; i < batch; i++)
                     {
-                        _cpu.ExecuteOne();
-                        executed++;
-                        _instructionsSinceLastFrame++;
-
-                        if (_instructionsSinceLastFrame >= InstructionsPerFrame)
+                        int cycles = _cpu.ExecuteOne();
+                        // The debugger stops the CPU; a JAM instruction sets the CPU's own state.
+                        StopMode mode = _cpu.StopMode | _cpu.Registers.State.stopMode;
+                        // The display now gets the clocks this instruction took.
+                        // At a breakpoint nothing ran and there are none; a data breakpoint stops after
+                        // an instruction, which has them.
+                        DeviceScheduler!.ProcessTicks(cycles);
+                        if ((mode & StopMode.PAUSED) != 0)
                         {
-                            _instructionsSinceLastFrame = 0;
-                            _display.RenderFrame();
+                            EnterStoppedByCpu(StopMode.PAUSED, _cpu.LastStopReason);
+                            return executed;
                         }
 
-                        StopMode mode = _cpu.Registers.State.stopMode;
-                        if ((mode & (StopMode.STOP | StopMode.HALT | StopMode.CRASHED | StopMode.WAIT)) != 0)
+                        executed++;
+                        if (mode != StopMode.NONE)
                         {
-                            EnterHalted();
+                            EnterStoppedByCpu(mode, _cpu.LastStopReason);
                             return executed;
                         }
                     }

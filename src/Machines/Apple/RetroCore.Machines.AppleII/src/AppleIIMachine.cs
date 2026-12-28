@@ -40,7 +40,7 @@ namespace RetroCore.Machines.AppleII
     /// </list>
     /// </summary>
     [Machine(
-        CpuClockHz = 1_022_727,
+        CpuClockHz = AppleIIClock.CpuHz,
         FolderName = "AppleII",
         WindowTitle = "Apple ][ Emulator",
         Description = "Apple II machine — 6502 CPU, 48 KB main RAM + 48 KB aux RAM (IIe), Language Card, internal ROM, soft switches, memory-mapped keyboard at $C000, text-mode display.",
@@ -88,14 +88,7 @@ namespace RetroCore.Machines.AppleII
         Sizes = new[] { 0x0800, 0x1000 })]
     public class AppleIIMachine : MachineBase, IGraphicsMachine, IInputMachine, IVirtualKeyboardMachine, IAudioMachine, IConfigurableMachine, IScreenTextMachine
     {
-        private const int NominalCpuClockHz = 1022727;             // Apple II NTSC clock.
-        private const int CyclesPerFrame = 17060;           // 1.022727 MHz / 60 Hz ≈ 17060 cycles per frame.
         private const int AudioSampleRate = 44100;
-
-        // ~23 CPU cycles per audio sample (1022727 / 44100). Use a scaled
-        // accumulator instead of a plain counter so the emit rate is exact
-        // over long windows.
-        private const int CpuCyclesPerAudioSampleScaled = (NominalCpuClockHz * 256 + (AudioSampleRate / 2)) / AudioSampleRate;
 
         private readonly AppleIIModelConfig _config;
         private readonly RetroCore.SystemBus.SystemBus _bus;
@@ -110,8 +103,7 @@ namespace RetroCore.Machines.AppleII
         private readonly AppleIISlotManager _slots;
         private readonly SoundMixer _mixer;
 
-        private int _cyclesSinceLastFrame;
-        private int _audioAccumulatorScaled;
+        private long _ticksBeforePowerOn;    // of earlier power-ons, see ReadClock
         private bool _shiftDown;
         private bool _ctrlDown;
 
@@ -266,7 +258,7 @@ namespace RetroCore.Machines.AppleII
                 return false;
             }
             _diskII = TryResolveDiskIISequencerRom(out byte[] sequencerRom)
-                ? new DiskIICard(bootRom, sequencerRom, ReadCpuCycles, NominalCpuClockHz)
+                ? new DiskIICard(bootRom, sequencerRom, ReadClock, (int)System.Math.Round(AppleIIClock.CpuHz))
                 : new DiskIICard(bootRom);
             // Forward the drive motor state to the block manager's drive-active lamp so the host
             // shows a steady "in use" LED while the motor spins (read + write), dark when idle.
@@ -275,8 +267,10 @@ namespace RetroCore.Machines.AppleII
             return true;
         }
 
-        // The CPU's cycle count, for the Disk II sequencer.
-        private long ReadCpuCycles() => _cpu.TotalCycles;
+        // The time in CPU cycles, for the tape, the paddles and the Disk II. It only goes up: the CPU's own
+        // count starts again at a reset and the scheduler's at power-on, and a tape would then stand still
+        // until the count had come back to where it was.
+        private long ReadClock() => _ticksBeforePowerOn + DeviceScheduler!.CurrentTick;
 
         // Declare the Disk II floppy slot (drive 1, slot 6). It takes sector images (.dsk/.do = DOS
         // 3.3 order, .po = ProDOS order) and WOZ bit-stream images (.woz); both are read through the
@@ -662,10 +656,12 @@ namespace RetroCore.Machines.AppleII
             // the speaker instance is owned by the machine.
             _softSwitches.Speaker = _speaker;
 
+            RegisterScheduledDevices();
+
             // Cassette interface ($C020 TAPEOUT / $C060 TAPEIN), timed against
             // real CPU cycles like the paddles.
-            _cassette = new AppleCassette();
-            _cassette.SetCpuCycleSource(() => _cpu.TotalCycles);
+            _cassette = new AppleCassette(AppleIIClock.CpuHz);
+            _cassette.SetCpuCycleSource(ReadClock);
             _softSwitches.Cassette = _cassette;
 
             // Peripheral-slot bus: device I/O ($C090-$C0FF) routes via the soft
@@ -676,17 +672,13 @@ namespace RetroCore.Machines.AppleII
 
             // Game I/O: time the paddle 558 one-shots against real CPU cycles, and
             // route host joystick/gamepad input to the paddles + pushbuttons.
-            _softSwitches.SetCpuCycleSource(() => _cpu.TotalCycles);
+            _softSwitches.SetCpuCycleSource(ReadClock);
             // One game port: a joystick on two paddle inputs (PDL0 across, PDL1 up/down), each 0 to
             // 150K ohms (Apple IIe Technical Reference Manual, page 41), and the three pushbuttons.
             AddControllerPort(AppleIISoftSwitches.GamePort, OnGamePortChanged);
 
-            // Throttle the 6502 to its real 1.022727 MHz NTSC clock.
-            // Ported from Emulated.Machines/Apple/Apple_II/AppleIIMachine.cs
-            // (cpu.ClockSpeed = 1_022_727.0f). CpuBase.DelayClockSpeedTicks
-            // is called once per batch in Run below.
-            CpuClockHz = NominalCpuClockHz;   // the machine-wide declared clock
-            _cpu.ClockSpeed = NominalCpuClockHz;
+            // For a host that does not hold the speed itself: the 6502 waits in Run.
+            _cpu.ClockSpeed = (float)AppleIIClock.CpuHz;
             _speedLimiter = new SpeedLimiter(_cpu);
 
             TryAutoloadRoms();
@@ -700,6 +692,17 @@ namespace RetroCore.Machines.AppleII
             // (the Cli session, the generic runners) expect a ready-to-run
             // machine without remembering Reset(). Matches Dragon32Machine.
             Reset();
+        }
+
+        // Gives every timed chip its clock. One scheduler tick is one CPU cycle.
+        private void RegisterScheduledDevices()
+        {
+            EnableDeviceScheduler(AppleIIClock.CpuHz);
+
+            // One call draws one picture.
+            RegisterDeviceByFrequency(_display, AppleIIClock.PictureHz, "Display");
+            // One call makes one sound sample from the position of the cone.
+            RegisterDeviceByFrequency(_speaker, AudioSampleRate, "Speaker");
         }
 
         // Build the SystemBus with the canonical fluent builder. Output parameters
@@ -1027,7 +1030,6 @@ namespace RetroCore.Machines.AppleII
             _display.Reset();
             _softSwitches.Reset();
             _slots?.Reset();
-            _cyclesSinceLastFrame = 0;
             _shiftDown = false;
 
             // CpuMOS6502.Reset only clears base counters — it does NOT read the reset
@@ -1045,11 +1047,19 @@ namespace RetroCore.Machines.AppleII
             RunState = MachineRunState.Stopped;
         }
 
+        /// <inheritdoc/>
+        public override void ColdReset()
+        {
+            _ticksBeforePowerOn += DeviceScheduler!.CurrentTick;
+            ResetDeviceScheduler();   // power was off: the board's time starts again
+            base.ColdReset();
+        }
+
         /// <summary>
         /// Run up to <paramref name="maxInstructions"/> 6502 instructions. Bails early
         /// when <see cref="MachineBase.Stop"/> is requested or when the CPU enters
         /// <see cref="StopMode.STOP"/> (JAM opcode) / <see cref="StopMode.HALT"/> /
-        /// <see cref="StopMode.CRASHED"/>. WAIT (65C02 WAI) is treated the same way
+        /// <see cref="StopMode.CRASHED"/> / <see cref="StopMode.PAUSED"/> (a breakpoint). WAIT (65C02 WAI) is treated the same way
         /// since this minimal machine has no peripherals to raise an interrupt.
         /// </summary>
         /// <param name="maxInstructions">Upper bound on retired instructions this invocation.</param>
@@ -1072,29 +1082,23 @@ namespace RetroCore.Machines.AppleII
                     for (int i = 0; i < batch; i++)
                     {
                         int cycles = _cpu.ExecuteOne();
-                        executed++;
-                        _cyclesSinceLastFrame += cycles;
-
-                        // Drive the speaker at the mixer's sample rate. The scaled accumulator keeps
-                        // the rate exact over long runs.
-                        _audioAccumulatorScaled += cycles * 256;
-                        while (_audioAccumulatorScaled >= CpuCyclesPerAudioSampleScaled)
-                        {
-                            _audioAccumulatorScaled -= CpuCyclesPerAudioSampleScaled;
-                            _speaker.EmitSample();
-                        }
-
-                        if (_cyclesSinceLastFrame >= CyclesPerFrame)
-                        {
-                            _cyclesSinceLastFrame -= CyclesPerFrame;
-                            _display.RenderFrame();
-                        }
-
+                        // The debugger stops the CPU; a JAM or WAI instruction sets the CPU's own state.
+                        StopMode mode = _cpu.StopMode | _cpu.Registers.State.stopMode;
+                        // The chips now get the clocks this instruction took.
+                        // At a breakpoint nothing ran and there are none; a data breakpoint stops after
+                        // an instruction, which has them.
+                        DeviceScheduler!.ProcessTicks(cycles);
                         _speedLimiter.Add(cycles);
-                        StopMode mode = _cpu.Registers.State.stopMode;
-                        if ((mode & (StopMode.STOP | StopMode.HALT | StopMode.CRASHED | StopMode.WAIT)) != 0)
+                        if ((mode & StopMode.PAUSED) != 0)
                         {
-                            EnterHalted();
+                            EnterStoppedByCpu(StopMode.PAUSED, _cpu.LastStopReason);
+                            return executed;
+                        }
+
+                        executed++;
+                        if (mode != StopMode.NONE)
+                        {
+                            EnterStoppedByCpu(mode, _cpu.LastStopReason);
                             return executed;
                         }
                     }

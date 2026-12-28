@@ -139,10 +139,9 @@ namespace RetroCore.Machines.AppleII
         public const long PaddlePicofarads = 22_000;
 
         /// <summary>
-        /// The CPU clock the timers are counted on, in cycles per second (the machine's declared
-        /// 1.022727 MHz NTSC clock).
+        /// The CPU clock the timers are counted on, in cycles per second (<see cref="AppleIIClock.CpuHz"/>).
         /// </summary>
-        public const long PaddleClockHz = 1_022_727;
+        public const long PaddleClockHz = (long)(AppleIIClock.CpuHz + 0.5);
 
         // The four paddle one-shots, counted in CPU cycles. Built in the constructor.
         private readonly Ne558QuadTimer _paddleTimer;

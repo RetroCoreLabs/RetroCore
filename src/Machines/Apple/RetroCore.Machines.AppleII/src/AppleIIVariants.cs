@@ -23,7 +23,7 @@ namespace RetroCore.Machines.AppleII
     // ─────────────────────────────────────────────────────────────────────────
 
     /// <summary>Apple ][ (1977) — 6502, Integer BASIC + non-autostart Monitor, uppercase-only, no IIe memory management.</summary>
-    [Machine(CpuClockHz = 1_022_727, FolderName = "AppleII", Id = "appleii-original", DisplayName = "Apple ][ (Original)",
+    [Machine(CpuClockHz = AppleIIClock.CpuHz, FolderName = "AppleII", Id = "appleii-original", DisplayName = "Apple ][ (Original)",
         WindowTitle = "Apple ][", Description = "Apple ][ (1977) — 6502, Integer BASIC + Monitor, 40x24 text, uppercase-only keyboard.",
         ScreenWidth = 280, ScreenHeight = 192, XFactor = 2, YFactor = 2,
         Family = "6502", Vendor = "Apple Computer", Tags = new[] { "micro", "6502", "1977" })]
@@ -40,7 +40,7 @@ namespace RetroCore.Machines.AppleII
     }
 
     /// <summary>Apple ][+ (1979) — 6502, Applesoft + Autostart Monitor, uppercase-only.</summary>
-    [Machine(CpuClockHz = 1_022_727, FolderName = "AppleII", Id = "appleiiplus", DisplayName = "Apple ][+",
+    [Machine(CpuClockHz = AppleIIClock.CpuHz, FolderName = "AppleII", Id = "appleiiplus", DisplayName = "Apple ][+",
         WindowTitle = "Apple ][+", Description = "Apple ][+ (1979) — 6502, Applesoft BASIC + Autostart Monitor, 48K + Language Card.",
         ScreenWidth = 280, ScreenHeight = 192, XFactor = 2, YFactor = 2,
         Family = "6502", Vendor = "Apple Computer", Tags = new[] { "micro", "6502", "1979" })]
@@ -57,7 +57,7 @@ namespace RetroCore.Machines.AppleII
     }
 
     /// <summary>Apple ][ J-Plus — Japanese ][+ with a katakana character ROM selected by annunciator 2.</summary>
-    [Machine(CpuClockHz = 1_022_727, FolderName = "AppleII", Id = "appleii-jplus", DisplayName = "Apple ][ J-Plus",
+    [Machine(CpuClockHz = AppleIIClock.CpuHz, FolderName = "AppleII", Id = "appleii-jplus", DisplayName = "Apple ][ J-Plus",
         WindowTitle = "Apple ][ J-Plus", Description = "Apple ][ J-Plus — Japanese ][+ with katakana character set (AN2-selected).",
         ScreenWidth = 280, ScreenHeight = 192, XFactor = 2, YFactor = 2,
         Family = "6502", Vendor = "Apple Computer", Tags = new[] { "micro", "6502", "japan" })]
@@ -74,7 +74,7 @@ namespace RetroCore.Machines.AppleII
     }
 
     /// <summary>Apple //e (1983) — 6502, 16K ROM, 128K, lowercase + alt-charset (no MouseText), full keyboard.</summary>
-    [Machine(CpuClockHz = 1_022_727, FolderName = "AppleII", Id = "appleiie", DisplayName = "Apple //e",
+    [Machine(CpuClockHz = AppleIIClock.CpuHz, FolderName = "AppleII", Id = "appleiie", DisplayName = "Apple //e",
         WindowTitle = "Apple //e", Description = "Apple //e (1983) — 6502, 128K, 80-column firmware, lowercase, full keyboard.",
         ScreenWidth = 280, ScreenHeight = 192, XFactor = 2, YFactor = 2,
         Family = "6502", Vendor = "Apple Computer", Tags = new[] { "micro", "6502", "1983", "diskii" })]
@@ -91,7 +91,7 @@ namespace RetroCore.Machines.AppleII
     }
 
     /// <summary>Enhanced Apple //e (1985) — 65C02, enhanced 16K ROM, lowercase + MouseText, double-hi-res.</summary>
-    [Machine(CpuClockHz = 1_022_727, FolderName = "AppleII", Id = "appleiie-enhanced", DisplayName = "Enhanced Apple //e",
+    [Machine(CpuClockHz = AppleIIClock.CpuHz, FolderName = "AppleII", Id = "appleiie-enhanced", DisplayName = "Enhanced Apple //e",
         WindowTitle = "Enhanced Apple //e", Description = "Enhanced Apple //e (1985) — 65C02, 128K, MouseText, double-hi-res, full keyboard.",
         ScreenWidth = 280, ScreenHeight = 192, XFactor = 2, YFactor = 2,
         Family = "6502", Vendor = "Apple Computer", Tags = new[] { "micro", "65c02", "1985", "diskii" })]
@@ -108,7 +108,7 @@ namespace RetroCore.Machines.AppleII
     }
 
     /// <summary>An Apple II clone (Pravetz, Unitron, …) — generic IIe-class base; supply system + character ROM via the ROMs folder or --rom overrides.</summary>
-    [Machine(CpuClockHz = 1_022_727, FolderName = "AppleII", Id = "appleii-clone", DisplayName = "Apple II Clone",
+    [Machine(CpuClockHz = AppleIIClock.CpuHz, FolderName = "AppleII", Id = "appleii-clone", DisplayName = "Apple II Clone",
         WindowTitle = "Apple II Clone", Description = "Generic Apple II clone — IIe-class base; provide the system + character ROM yourself.",
         ScreenWidth = 280, ScreenHeight = 192, XFactor = 2, YFactor = 2,
         Family = "6502", Vendor = "Clone", Tags = new[] { "micro", "6502", "clone" })]

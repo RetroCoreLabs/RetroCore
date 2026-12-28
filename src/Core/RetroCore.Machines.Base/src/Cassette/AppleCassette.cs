@@ -40,9 +40,8 @@ namespace RetroCore.Machines.Base.Cassette
     /// </summary>
     public sealed class AppleCassette
     {
-        // Half-cycle durations in CPU cycles at the Apple II's 1.0227 MHz clock.
-        // period(µs) = 1e6 / freq;  half(µs) = period/2;  cycles = half * 1.0227.
-        private const int CpuClockHz = 1022727;
+        // Half-cycle durations in CPU cycles at about 1.02 MHz.
+        // period(µs) = 1e6 / freq;  half(µs) = period/2;  cycles = half * 1.02.
         private const int HeaderHalfCycles = 665;   // ~770 Hz leader
         private const int SyncShortHalf = 205;      // ~2500 Hz
         private const int SyncLongHalf = 256;       // ~2000 Hz
@@ -57,6 +56,7 @@ namespace RetroCore.Machines.Base.Cassette
         private bool _inputLevel;                    // current TAPEIN line level
         private bool _playing;
         private Func<long>? _cpuCycles;
+        private readonly int _clockHz;               // of _cpuCycles, for sound files
 
         // ── Output (record) state ─────────────────────────────────────────────
         private bool _outputLevel;
@@ -67,6 +67,14 @@ namespace RetroCore.Machines.Base.Cassette
         private const int WavRate = 44_100;
         private string? _recordPath;
         private int _savedHalfCycles;
+
+        /// <summary>Makes the recorder, with no tape in it.</summary>
+        /// <param name="clockHz">The rate of the clock given to <see cref="SetCpuCycleSource"/>, in hertz.</param>
+        public AppleCassette(double clockHz)
+        {
+            if (!(clockHz >= 1)) throw new ArgumentOutOfRangeException(nameof(clockHz));
+            _clockHz = (int)Math.Round(clockHz);
+        }
 
         /// <summary>True when a tape is in: one to play, or a blank one to record on.</summary>
         public bool IsMounted => _half.Length > 0 || _recordPath != null;
@@ -164,7 +172,7 @@ namespace RetroCore.Machines.Base.Cassette
                 else if (s != level)
                 {
                     long samples = sampleIndex - lastTransitionSample;
-                    int cycles = (int)(samples * CpuClockHz / sampleRate);
+                    int cycles = (int)(samples * _clockHz / sampleRate);
                     if (cycles < 1) cycles = 1;
                     half.Add(cycles);
                     level = s;
@@ -276,7 +284,7 @@ namespace RetroCore.Machines.Base.Cassette
         public void SaveWhenSilent()
         {
             if (_recordPath == null || _recordedHalfCycles.Count == _savedHalfCycles) return;
-            if ((_cpuCycles?.Invoke() ?? 0) - _lastOutputCycle >= CpuClockHz) SaveRecording();
+            if ((_cpuCycles?.Invoke() ?? 0) - _lastOutputCycle >= _clockHz) SaveRecording();
         }
 
         private void StopRecording()
@@ -304,12 +312,12 @@ namespace RetroCore.Machines.Base.Cassette
         private byte[] RecordingToWav()
         {
             const int HeaderBytes = 44;
-            const int Margin = CpuClockHz / 10;
+            int margin = _clockHz / 10;
             const byte Low = 64;
             const byte High = 192;
-            long cycles = 2L * Margin;
+            long cycles = 2L * margin;
             for (int i = 0; i < _recordedHalfCycles.Count; i++) cycles += _recordedHalfCycles[i];
-            int samples = (int)(cycles * WavRate / CpuClockHz);
+            int samples = (int)(cycles * WavRate / _clockHz);
 
             byte[] wav = new byte[HeaderBytes + samples + (samples & 1)];
             "RIFF"u8.CopyTo(wav);
@@ -330,8 +338,8 @@ namespace RetroCore.Machines.Base.Cassette
             bool high = false;
             for (int i = -1; i <= _recordedHalfCycles.Count; i++)
             {
-                end += i < 0 || i == _recordedHalfCycles.Count ? Margin : _recordedHalfCycles[i];
-                int until = (int)(end * WavRate / CpuClockHz);
+                end += i < 0 || i == _recordedHalfCycles.Count ? margin : _recordedHalfCycles[i];
+                int until = (int)(end * WavRate / _clockHz);
                 wav.AsSpan(HeaderBytes + at, until - at).Fill(high ? High : Low);
                 at = until;
                 high = !high;
