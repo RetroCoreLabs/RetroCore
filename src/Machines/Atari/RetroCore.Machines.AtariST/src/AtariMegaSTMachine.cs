@@ -82,11 +82,6 @@ namespace RetroCore.Machines.AtariST
             // the way the parameterless ST constructor does; record it here so
             // RomFamily and a later --rom= switch see the real installed family.
             RecordInstalledRomFamily();
-
-            // Host-facing ctor only: auto-mount the default ACSI hard disk (shared
-            // AtariST HardDisks folder) so drive C: is present out of the box, exactly
-            // as the plain ST's parameterless constructor does.
-            AutoMountDefaultHardDisk();
         }
 
         /// <summary>

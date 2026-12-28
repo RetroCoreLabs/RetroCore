@@ -112,7 +112,7 @@ namespace RetroCore.Machines.AtariST
     [MachineOption(Name = AbsolutePointerOptions.HostCursor, Kind = MachineOptionKind.Bool, Default = "true", RequiresReset = false,
         Description = "Keep the Windows mouse cursor visible over the ST screen. Turn OFF for GEM, which draws its own arrow: the host hides its cursor over the display, and the first click holds the mouse for the machine (Ctrl+Alt+End gives it back).")]
     public class AtariSTMachine : MachineBase, IGraphicsMachine, IInputMachine, IConfigurableMachine, IPointerInputMachine, IAudioMachine, IHostCursorMachine,
-        IPrinterMachine, IPrinterPortMachine
+        IPrinterMachine, IPrinterPortMachine, IDefaultMediaMachine
     {
         /// <summary>Backing field for <see cref="ShowHostCursor"/>; set by the <c>host-cursor</c> option.</summary>
         private bool _showHostCursor = true;
@@ -123,12 +123,8 @@ namespace RetroCore.Machines.AtariST
         /// </remarks>
         public bool ShowHostCursor => _showHostCursor;
 
-        // The clocks of the 68000 that the run loop and the scheduler count, and the PAL picture in them.
+        // The clocks of the 68000 that the scheduler counts.
         private const int Cpu68000ClockHz = 8_000_000;
-        private const int CyclesPerHBL = 512;
-        private const int ScanlinesPerFrame = 313;
-        private const int VDE_Start = 63;
-        private const int VDE_End = 263;
 
         private readonly SystemBus.SystemBus _bus;
         private readonly MC68KCpu _cpu;
@@ -170,10 +166,6 @@ namespace RetroCore.Machines.AtariST
         // constructed + installed only when HasRtc is overridden true (Mega ST
         // onward). See WireRtc / the AtariMegaSTMachine subclass.
         private readonly AtariMegaStRtc? _rtc;
-
-        // HBL / VBL scheduling counters.
-        private int _hblCounter;
-        private int _scanline;
 
         // Pending interrupt sources (each a level signal). The CPU's
         // PendingInterruptLevel is always the HIGHEST asserted source; clearing
@@ -534,12 +526,6 @@ namespace RetroCore.Machines.AtariST
             // image when no EmuTOS image is on disk, and RomFamily must reflect what truly
             // booted so a later `--rom=` switch — and the boot-progress tests — see the real family.
             _romFamily = ResolveOsRomFamily();
-
-            // Host-facing ctor only: auto-mount the default ACSI hard disk so drive C:
-            // is present out of the box (a real ST hard disk is permanently connected).
-            // Test ctors that pass an explicit config never call this, so unit tests are
-            // unaffected.
-            AutoMountDefaultHardDisk();
         }
 
         /// <summary>
@@ -631,11 +617,12 @@ namespace RetroCore.Machines.AtariST
 
             _cpu.ClockSpeed = Cpu68000ClockHz;
 
-            // The scheduler counts clocks of the 68000. The Shifter gets one tick for each picture,
-            // at the same number of clocks as the vertical interrupt that the run loop counts, so
-            // the two stay together.
+            // The scheduler counts clocks of the 68000, and the 68000 itself reports them, bus cycle
+            // by bus cycle, so a register read in the middle of an instruction sees the beam where it
+            // is then.
             EnableDeviceScheduler(Cpu68000ClockHz);
-            RegisterDeviceByFrequency(_shifter, Cpu68000ClockHz / (double)(CyclesPerHBL * ScanlinesPerFrame), "AtariSTShifter (one tick a PAL picture)");
+            RegisterDeviceByFrequency(_shifter, Cpu68000ClockHz, "AtariSTShifter (the beam, 8 MHz)");
+            _cpu.AttachAccessClock(new CpuAccessClock(DeviceScheduler!, new AtariStBusTurns(DeviceScheduler!)));
 
             // Every time-driven chip is scheduler-owned — NOT hand-ticked in
             // Run(). Each is registered at its real silicon clock so the chip's
@@ -971,7 +958,7 @@ namespace RetroCore.Machines.AtariST
             // (space 0) — the video base / DMA address are already physical
             // addresses, so they bypass the translator (correct: hardware DMA /
             // video fetch reads the bus directly, not through the CPU decode).
-            shifter.SetRamRead(addr => bus.ReadPhysical(addr, (int)AtariSTSpace.Physical));
+            shifter.SetRamRead(addr => bus.ReadPhysical16(addr, (int)AtariSTSpace.Physical));
             dma.SetMemoryAccessors(
                 read: addr => bus.ReadPhysical(addr, (int)AtariSTSpace.Physical),
                 write: (addr, v) => bus.WritePhysical(addr, (int)AtariSTSpace.Physical, v));
@@ -1017,6 +1004,25 @@ namespace RetroCore.Machines.AtariST
                 _mfpIrq = asserted;
                 RecomputeInterruptLevel();
             };
+
+            // The beam: an interrupt request at the start of each line and of each picture. Each stays
+            // until the 68000 has taken it.
+            _shifter.OnHsync += active =>
+            {
+                if (!active) return;
+                _hblPending = true;
+                RecomputeInterruptLevel();
+            };
+            _shifter.OnVsync += active =>
+            {
+                if (!active) return;
+                _vblPending = true;
+                RecomputeInterruptLevel();
+            };
+
+            // Display enable is the count input of Timer B. TOS and most programs count the lines of
+            // the picture with it, one at the end of each line's data.
+            _shifter.DisplayEnableChanged += _mfp.TimerInputB;
 
             _cpu.OnInterruptAcknowledged += (level, vector) =>
             {
@@ -1114,6 +1120,10 @@ namespace RetroCore.Machines.AtariST
 
             _fdc.SetReady(true);
             _fdcB.SetReady(true);
+
+            // TOS formats a disk with Write Track.
+            _fdc.WriteTrackDecodesFormat = true;
+            _fdcB.WriteTrackDecodesFormat = true;
 
             // The ST's floppy drives are permanently wired, so each drive must be
             // DETECTABLE (and show its desktop icon) even with no disk inserted —
@@ -1607,30 +1617,46 @@ namespace RetroCore.Machines.AtariST
                     return StorageManager.MountFromData(AcsiControllerId, unit, name, bytes, readOnly);
                 },
                 mountFileHandler: (unit, path, readOnly) =>
-                    DriveFile.Mount(StorageManager, AcsiControllerId, unit, path, readOnly, insert: null, remove: null),
+                {
+                    _diskInUseElsewhere = null;
+                    return DriveFile.Mount(StorageManager, AcsiControllerId, unit, path, readOnly, insert: null, remove: null);
+                },
                 unmountHandler: unit =>
                 {
                     StorageManager.Unmount(AcsiControllerId, unit);
                     return true;
                 },
                 isMountedHandler: unit => StorageManager.IsMounted(AcsiControllerId, unit));
-            Storage.SetMountNote(AcsiControllerId, unit => DriveFile.WriteProtectNote(StorageManager, AcsiControllerId, unit));
+            Storage.SetMountNote(AcsiControllerId, AcsiMountNote);
+        }
+
+        // The default disk's file when another machine or program was writing to it, so it went in
+        // write-protected; null otherwise.
+        private string? _diskInUseElsewhere;
+
+        // Why drive C: is write-protected although the user did not ask for it, or null.
+        private string? AcsiMountNote(int unit)
+        {
+            if (_diskInUseElsewhere != null && StorageManager.GetDeviceInfo(AcsiControllerId, unit)?.FilePath == _diskInUseElsewhere)
+            {
+                return System.IO.Path.GetFileName(_diskInUseElsewhere)
+                    + " is in use by another machine or program, so the disk is write-protected here: nothing can be saved on it.";
+            }
+            return DriveFile.WriteProtectNote(StorageManager, AcsiControllerId, unit);
         }
 
         /// <summary>
-        /// Auto-mount a default ACSI hard-disk image from the machine's <c>HardDisks</c>
-        /// folder so drive C: is present out of the box, the way a real ST's permanently
-        /// connected hard disk is. Prefers the bundled EmuTOS bootloader image
-        /// (<c>sdcard-acsi.img</c>); otherwise mounts the first <c>.img</c> found.
+        /// Mounts the default hard disk, drive C:, from the machine's <c>HardDisks</c> folder, the way a real
+        /// ST's hard disk is always connected: <c>sdcard-acsi.img</c>, or else the first <c>.img</c> by name.
         /// </summary>
         /// <remarks>
-        /// Called ONLY from the host-facing parameterless constructors. The host-side
-        /// AutoMount only recognises convention-named files (<c>HD0.img</c>), so an image
-        /// under any other name (e.g. <c>sdcard-acsi.img</c>) would otherwise never be
-        /// picked up and the desktop would show no C: drive. An explicit later mount
-        /// (a host <c>machine.mount acsi0 …</c>) simply replaces this default.
+        /// It is mounted from its file like every other disk, so what a program saves stays. When another
+        /// machine or program is writing to the file it goes in write-protected and the user is told: a copy
+        /// in memory would take the user's work and lose it.
+        /// The host's own search only knows files named by its rule (<c>HD0.img</c>). A later mount in the
+        /// same slot replaces this disk.
         /// </remarks>
-        protected void AutoMountDefaultHardDisk()
+        public void MountDefaultMedia()
         {
             try
             {
@@ -1638,40 +1664,22 @@ namespace RetroCore.Machines.AtariST
                     RetroCorePaths.GetMachineHome(typeof(AtariSTMachine)), "HardDisks");
                 if (!System.IO.Directory.Exists(hddDir)) return;
 
-                // Preferred default first (the bundled EmuTOS bootloader image), then the
-                // first .img in the folder (sorted for a deterministic pick).
-                string path;
-                string preferred = System.IO.Path.Combine(hddDir, "sdcard-acsi.img");
-                if (System.IO.File.Exists(preferred))
-                {
-                    path = preferred;
-                }
-                else
+                string path = System.IO.Path.Combine(hddDir, "sdcard-acsi.img");
+                if (!System.IO.File.Exists(path))
                 {
                     string[] imgs = System.IO.Directory.GetFiles(hddDir, "*.img");
                     if (imgs.Length == 0) return;
-                    System.Array.Sort(imgs);
+                    System.Array.Sort(imgs, System.StringComparer.Ordinal);
                     path = imgs[0];
                 }
 
-                // Read the image fully and mount it from memory on the ACSI controller
-                // (unit 0) — exactly what the slot's stream mount handler does, but
-                // without holding a FileStream open. File.ReadAllBytes opens with
-                // shared-read and closes immediately, so this never locks the image (the
-                // slot's path mount keeps the stream open, which would otherwise collide
-                // with a later explicit RW mount of the same file). EmuTOS scans the
-                // partition during its boot run and assigns drive C:.
-                byte[] bytes = System.IO.File.ReadAllBytes(path);
-                if (bytes.Length == 0) return;
-                StorageManager.MountFromData(
-                    AcsiControllerId, 0, System.IO.Path.GetFileName(path), bytes, readOnly: false);
+                if (Storage.MountFile(AcsiControllerId, 0, path, readOnly: false) || StorageManager.OpenProblem(path) == null) return;
+                if (Storage.MountFile(AcsiControllerId, 0, path, readOnly: true)) _diskInUseElsewhere = path;
             }
-            catch (System.Exception ex)
+            catch (System.Exception ex) when (ex is System.IO.IOException || ex is System.UnauthorizedAccessException)
             {
-                // A missing / locked / unreadable default image must never crash machine
-                // construction — drive C: simply won't appear until an image is mounted.
-                Logger.Log($"[AtariST] Default hard-disk auto-mount skipped: {ex.Message}",
-                    Logger.LogLevel.Warning);
+                // The machine starts without drive C: when its folder cannot be read.
+                Logger.Log($"[AtariST] The default hard disk is not mounted: {ex.Message}", Logger.LogLevel.Warning);
             }
         }
 
@@ -2048,8 +2056,6 @@ namespace RetroCore.Machines.AtariST
             // high while nobody asks, and the first request has to be a falling edge.
             UpdateAciaInterrupt();
             UpdateDiskInterrupt();
-            _hblCounter = 0;
-            _scanline = 0;
             _mfpIrq = false;
             _vblPending = false;
             _hblPending = false;
@@ -2060,7 +2066,7 @@ namespace RetroCore.Machines.AtariST
             // hook subscription survives Reset, so TOS reads the correct sense
             // line during the next boot without any reset-time poke.
             // Re-zero the device scheduler's per-device tick counters so the
-            // next Run() starts the Shifter's 50 Hz cadence from a clean slate.
+            // next Run() starts all chips from the same moment.
             ResetDeviceScheduler();
             // MC68KCpu.Reset() reads the initial SSP/PC ($0/$4) through the active
             // address translator (MemoryAccess.FetchLong, supervisor program space FC=6),
@@ -2072,94 +2078,23 @@ namespace RetroCore.Machines.AtariST
         }
 
         /// <inheritdoc/>
-        public override long Run(int maxInstructions)
+        public override long Run(int maxInstructions) => RunScheduled(new Step(_cpu), maxInstructions);
+
+        /// <summary>
+        /// One instruction of the 68000. The 68000 moves the scheduler itself (AttachAccessClock).
+        /// </summary>
+        private readonly struct Step : IScheduledCpuStep
         {
-            if (maxInstructions <= 0)
+            private readonly MC68KCpu _cpu;
+
+            public Step(MC68KCpu cpu)
             {
-                RunState = MachineRunState.Stopped;
-                return 0;
+                _cpu = cpu;
             }
 
-            EnterRunning();
-            long executed = 0;
-            try
-            {
-                // Local copy so the inner loop doesn't reload the property per
-                // iteration.
-                DeviceScheduler? scheduler = DeviceScheduler;
-
-                while (executed < maxInstructions && !StopRequested)
-                {
-                    int batch = Math.Min(1024, maxInstructions - (int)executed);
-                    for (int i = 0; i < batch; i++)
-                    {
-                        // ExecuteOneSafe wraps ExecuteOne with try/catch for the
-                        // translator's bus errors (TranslationFault.BusError →
-                        // Cpu68KTrapException) so an unmapped/unassigned access
-                        // produces a proper 68K bus-error exception frame
-                        // (rollback + vector 2) — which TOS catches to size RAM
-                        // and probe optional hardware — instead of escaping the
-                        // Run loop.
-                        int cycles = _cpu.ExecuteOneSafe();
-                        executed++;
-
-                        // The lines of the picture are counted in the same clocks: 512 of the 68000
-                        // for a line, 313 lines for a PAL picture.
-                        _hblCounter += cycles;
-                        if (_hblCounter >= CyclesPerHBL)
-                        {
-                            _hblCounter -= CyclesPerHBL;
-                            _scanline++;
-
-                            // Display-enable (DE) → MFP Timer B event-count input
-                            // (TBI). DE is asserted once per VISIBLE scanline
-                            // (VDE_Start..VDE_End). TOS programs Timer B in
-                            // event-count mode (TBCR=$08) and busy-polls TBDR at
-                            // ROM+0x13EC, expecting it to count down one per
-                            // visible line — without this the poll never
-                            // terminates. One (assert, deassert) pulse generates
-                            // exactly one AER-selected active edge = one count, so
-                            // a 50 Hz PAL field yields ~200 counts. (Phase 4 makes
-                            // the window follow the sync/resolution mode.)
-                            if (_scanline >= VDE_Start && _scanline < VDE_End)
-                            {
-                                _mfp.TimerInputB(true);
-                                _mfp.TimerInputB(false);
-                            }
-
-                            // HBL — auto-vector level 2. Latched as a pending
-                            // source (the priority encoder picks the highest); it
-                            // is masked while the CPU runs at IPL >= 2.
-                            _hblPending = true;
-
-                            if (_scanline >= ScanlinesPerFrame)
-                            {
-                                _scanline = 0;
-                                // VBL — auto-vector level 4.
-                                _vblPending = true;
-                            }
-
-                            // Re-encode the highest pending level for the CPU. A
-                            // pending MFP level 6 (e.g. the Timer C 200 Hz tick or
-                            // the IKBD-response ACIA IRQ) is NOT clobbered by the
-                            // HBL/VBL we just latched.
-                            RecomputeInterruptLevel();
-                        }
-
-                        // The chips' rates are set against the 68000's 8 MHz clock, so they move by
-                        // the clocks this instruction took.
-                        scheduler?.ProcessTicks(cycles);
-                    }
-                }
-            }
-            finally
-            {
-                if (RunState == MachineRunState.Running)
-                {
-                    EnterStopped();
-                }
-            }
-            return executed;
+            // The safe form turns the address decoder's bus errors into the 68000's exception 2, which
+            // TOS uses to find the size of the memory and to look for hardware.
+            public void Execute() => _cpu.ExecuteOneSafe();
         }
     }
 
