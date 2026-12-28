@@ -240,6 +240,43 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
             Assert.That(lines[8], Is.EqualTo("  -> 1 of 9 pulses lost (11.1 %), 4 delivered late (44.4 %), worst 100 ms"));
         }
 
+        /// <summary>
+        /// New with the move (2026-12-28): pulses thrown away after a stall are lost pulses too.
+        /// The last line counts them together with the ones lost while pending, and the
+        /// "dropped after stall" line says why. No old test let the clock stall, so a last line
+        /// that left the dropped pulses out went unseen.
+        /// </summary>
+        [Test]
+        public void RtcStatus_AfterAStall_CountsTheDroppedPulsesAsLost()
+        {
+            ND100Machine nd100 = NewNd100();
+            SetUpScriptRunner parser = new SetUpScriptRunner(nd100);
+            NDBusRTC rtc = FindRtc(nd100);
+            _fakeNowMs = 0;
+            rtc.TimeSourceMs = () => _fakeNowMs;
+            Assert.That(nd100.SetCpuConfigValue("rtc", "ticks"), Is.True);
+            Assert.That(nd100.SetCpuConfigValue("rtc", "wall"), Is.True);
+            rtc.Write(WriteControlWord, RestartControl);
+
+            PulseAfter20Ms(rtc);
+            IdentifyAndRearm(rtc);
+
+            // The clock is not looked at for 1.5 s: far over the limit for catching up.
+            _fakeNowMs += 1500;
+            PollOnce(rtc);
+            IdentifyAndRearm(rtc);
+
+            long dropped = rtc.PulsesDroppedByCatchupLimit;
+            long due = rtc.PulsesDue;
+            Assert.That(dropped, Is.GreaterThan(0), "the stall dropped pulses");
+            Assert.That(rtc.PulsesLostWhilePending, Is.Zero, "nothing was lost the other way");
+
+            string[] lines = Run(parser, "rtc status");
+            Assert.That(lines[6], Does.StartWith("  dropped after stall"));
+            Assert.That(lines[6], Does.EndWith("   <- the clock was not looked at for over 1 s"));
+            Assert.That(lines[8], Does.StartWith("  -> " + dropped + " of " + due + " pulses lost ("), string.Join("\n", lines));
+        }
+
         [Test]
         public void RtcStatus_TickPacing_SaysTheCountersOnlyRunOnTheWallClock()
         {
