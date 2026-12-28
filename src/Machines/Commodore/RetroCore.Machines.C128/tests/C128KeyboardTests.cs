@@ -51,6 +51,176 @@ namespace RetroCore.Machines.C128.Tests
             (HostKey.Escape, 63),    // RUN/STOP
         };
 
+        /// <summary>
+        /// A typed character that needs SHIFT is never seen without it, wherever in the guest's
+        /// keyboard scan it is taken from the queue: CP/M on the C128 decodes a key from the first scan
+        /// that has it, and gave 8 for ( when the key came down half way through a scan.
+        /// </summary>
+        /// <param name="readsBefore">How many of the 11 reads of a scan are done before the character is typed.</param>
+        [Test]
+        public void QueuedShiftedCharacter_IsNeverSeenWithoutShift([Range(0, 10)] int readsBefore)
+        {
+            const int readsPerScan = 11;   // eight columns, then K0, K1 and K2
+            const int shiftColumn = 1, shiftRow = 7;
+            const int keyColumn = 3, keyRow = 3;
+            C128KeyboardMatrix kb = new C128KeyboardMatrix();
+            bool typed = false;
+            int scansWithKey = 0;
+
+            for (int scan = 0; scan < 12; scan++)
+            {
+                bool shiftSeen = false;
+                bool keySeen = false;
+                for (int read = 0; read < readsPerScan; read++)
+                {
+                    if (!typed && read == readsBefore)
+                    {
+                        kb.QueueChar('(');
+                        typed = true;
+                    }
+
+                    kb.SetKeyboardColumn(read < 8 ? (byte)~(1 << read) : (byte)0xFF);
+                    byte rows = kb.ReadKeyboardRow();
+                    shiftSeen |= read == shiftColumn && (rows & (1 << shiftRow)) == 0;
+                    keySeen |= read == keyColumn && (rows & (1 << keyRow)) == 0;
+                }
+
+                if (keySeen)
+                {
+                    scansWithKey++;
+                    Assert.That(shiftSeen, Is.True, $"scan {scan} has the key 8 without SHIFT");
+                }
+            }
+
+            Assert.That(scansWithKey, Is.GreaterThan(0), "the key was seen");
+        }
+
+        /// <summary>
+        /// BASIC's keyboard scan takes the same character with its SHIFT, wherever in the scan it is typed.
+        /// Measured on this machine with the KERNAL 318020-05: one read of all columns; when that shows a
+        /// key, each column twice and eight reads for K0 to K2; then two reads of the last column.
+        /// </summary>
+        /// <param name="readsBefore">How many reads are done before the character is typed.</param>
+        [Test]
+        public void QueuedShiftedCharacter_IsTakenByTheScanOfBasic([Range(0, 5)] int readsBefore)
+        {
+            const byte allColumns = 0x00;
+            const byte shiftColumn = 0xFD, lastColumn = 0x7F;
+            const byte shiftRow = 1 << 7, quoteRow = 1 << 3;   // the quote is SHIFT and 2, in the last column
+            C128KeyboardMatrix kb = new C128KeyboardMatrix();
+            int reads = 0;
+            int taken = 0;
+
+            byte Read(byte mask)
+            {
+                if (reads++ == readsBefore)
+                {
+                    kb.QueueChar('"');
+                }
+
+                kb.SetKeyboardColumn(mask);
+                return (byte)~kb.ReadKeyboardRow();
+            }
+
+            for (int scan = 0; scan < 12; scan++)
+            {
+                if (Read(allColumns) != 0)
+                {
+                    bool shift = false;
+                    for (int column = 0; column < 8; column++)
+                    {
+                        byte mask = (byte)~(1 << column);
+                        byte rows = (byte)(Read(mask) & Read(mask));
+                        shift |= mask == shiftColumn && (rows & shiftRow) != 0;
+                        if (mask == lastColumn && (rows & quoteRow) != 0)
+                        {
+                            Assert.That(shift, Is.True, $"scan {scan} has the key 2 without SHIFT");
+                            taken++;
+                        }
+                    }
+
+                    for (int i = 0; i < 8; i++)
+                    {
+                        Read(0xFF);
+                    }
+                }
+
+                Read(lastColumn);
+                Read(lastColumn);
+            }
+
+            Assert.That(taken, Is.GreaterThan(0), "a scan has the key");
+        }
+
+        /// <summary>
+        /// The keyboard scan of GEOS 128 takes queued signs with their SHIFT, two like signs in a row as two.
+        /// Its scan (GEOS source, <c>_DoKeyboardScan</c>) runs once a frame, looks at the SHIFT keys first, then
+        /// reads each column once, and takes a key only when two scans in a row read the column the same.
+        /// </summary>
+        [Test]
+        public void QueuedShiftedCharacters_AreTakenByTheScanOfGeos()
+        {
+            const long ticksPerFrame = 19_656;
+            const byte noColumn = 0xFF, shiftColumn = 0xFD;
+            const byte leftShiftRow = 1 << 7;
+            C128KeyboardMatrix kb = new C128KeyboardMatrix();
+            long now = 0;
+            kb.MachineTicks = () => now;
+            byte[] lastRead = new byte[8];
+            byte[] taken = new byte[8];
+            string text = string.Empty;
+
+            byte Read(byte mask)
+            {
+                kb.SetKeyboardColumn(mask);
+                return (byte)~kb.ReadKeyboardRow();
+            }
+
+            kb.QueueText("!((?");
+            for (int frame = 0; frame < 60; frame++)
+            {
+                now += ticksPerFrame;
+                Read(noColumn);
+                Read(noColumn);
+                bool shift = (Read(shiftColumn) & leftShiftRow) != 0;
+                Read(0x7F);
+                Read(0x7F);
+                for (int i = 0; i < 7; i++)
+                {
+                    Read(noColumn);
+                }
+
+                for (int column = 7; column >= 0; column--)
+                {
+                    byte rows = Read((byte)~(1 << column));
+                    bool same = rows == lastRead[column];
+                    lastRead[column] = rows;
+                    if (same && rows != taken[column])
+                    {
+                        byte down = (byte)(rows & ~taken[column]);
+                        taken[column] = rows;
+                        if (column == 1)
+                        {
+                            down &= unchecked((byte)~leftShiftRow);
+                        }
+
+                        text += (column, down, shift) switch
+                        {
+                            (7, 1 << 0, true) => "!",
+                            (3, 1 << 3, true) => "(",
+                            (6, 1 << 7, true) => "?",
+                            (_, 0, _) => string.Empty,
+                            _ => $"<column {column} rows {down:X2} shift {shift}>",
+                        };
+                    }
+
+                    Read(noColumn);
+                }
+            }
+
+            Assert.That(text, Is.EqualTo("!((?"));
+        }
+
         // Drive the matrix exactly like the editor's scan: strobe one column low at a
         // time and read the row sense byte. Returns the single decode index whose bit
         // reads low while <paramref name="key"/> is held, or -1 if none.
