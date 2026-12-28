@@ -60,6 +60,7 @@ namespace RetroCore.Chips.Amd.Tests
         const ushort CSR0_INIT = 0x0001;
         const ushort CSR0_STRT = 0x0002;
         const ushort CSR0_STOP = 0x0004;
+        const ushort CSR0_TDMD = 0x0008;
         const ushort CSR0_TXON = 0x0010;
         const ushort CSR0_RXON = 0x0020;
         const ushort CSR0_INEA = 0x0040;
@@ -443,6 +444,100 @@ namespace RetroCore.Chips.Amd.Tests
             Assert.That(_lance.IsInterruptActive, Is.True);
         }
 
+        // ── READY that does not come (17881B page 21, MERR) ───────────────
+
+        // The LANCE's DMA callbacks with nothing at one address.
+        private void NothingAnswersAt(uint missing)
+        {
+            _lance.DmaIn = address =>
+            {
+                if (address == missing)
+                {
+                    _lance.ReadyTimedOut();
+                    return 0xFFFF;
+                }
+                return DmaRead(address);
+            };
+            _lance.DmaOut = (address, value) =>
+            {
+                if (address == missing)
+                {
+                    _lance.ReadyTimedOut();
+                    return;
+                }
+                DmaWrite(address, value);
+            };
+        }
+
+        // An init block at 0x1000 with one-entry rings at 0x2000 (receive) and 0x3000 (transmit),
+        // promiscuous; the buffers are at 0x4000 and 0x5000, 0x600 bytes each.
+        private void StartWithOneBufferEach()
+        {
+            DmaWrite(0x1000, 0x8000);
+            DmaWrite(0x1010, 0x2000);
+            DmaWrite(0x1014, 0x3000);
+            DmaWrite(0x2000, 0x4000);
+            DmaWrite(0x2002, 0x8000);
+            DmaWrite(0x2004, unchecked((ushort)-0x600));
+            SelectCSR(1); WriteRDP(0x1000);
+            SelectCSR(2); WriteRDP(0);
+            SelectCSR(0); WriteRDP(CSR0_INIT);
+            WriteRDP(CSR0_IDON | CSR0_STRT | CSR0_INEA);
+        }
+
+        // The data sheet says what the bit means and that the receiver and the transmitter go off.
+        private void AssertMemoryError(int otherBits)
+        {
+            Assert.That(ReadRDP(), Is.EqualTo((ushort)(CSR0_ERR | CSR0_MERR | CSR0_INTR | CSR0_INEA | otherBits)));
+            Assert.That(_lance.IsInterruptActive, Is.True);
+        }
+
+        [Test]
+        public void ReadyTimedOut_InTheInitBlock_NoIdon()
+        {
+            NothingAnswersAt(0x1008);
+            SelectCSR(1); WriteRDP(0x1000);
+            SelectCSR(2); WriteRDP(0);
+            SelectCSR(0); WriteRDP(CSR0_INIT | CSR0_INEA);
+            AssertMemoryError(CSR0_INIT);
+        }
+
+        [Test]
+        public void ReadyTimedOut_InATransmitBuffer_SendsNothing_AndStopAndInitMendIt()
+        {
+            int sent = 0;
+            _lance.OnPacketTransmit += (packet, length) => sent++;
+            NothingAnswersAt(0x5010);
+            StartWithOneBufferEach();
+            DmaWrite(0x3000, 0x5000);
+            DmaWrite(0x3004, unchecked((ushort)-64));
+            DmaWrite(0x3002, 0x8300);
+            WriteRDP(CSR0_TDMD | CSR0_INEA);
+            AssertMemoryError(CSR0_INIT | CSR0_STRT);
+            Assert.That(sent, Is.EqualTo(0));
+            Assert.That(DmaRead(0x3002), Is.EqualTo((ushort)0x8300), "the descriptor is not given back");
+
+            NothingAnswersAt(0xFFFF_FFFF);
+            WriteRDP(CSR0_STOP);
+            StartWithOneBufferEach();
+            WriteRDP(CSR0_TDMD | CSR0_INEA);
+            Assert.That(sent, Is.EqualTo(1));
+            Assert.That(ReadRDP() & CSR0_MERR, Is.EqualTo(0));
+        }
+
+        [TestCase(0x2002u)]
+        [TestCase(0x4010u)]
+        [TestCase(0x2006u)]
+        public void ReadyTimedOut_WhileReceiving_GivesNoReceiveInterrupt(uint missing)
+        {
+            StartWithOneBufferEach();
+            NothingAnswersAt(missing);
+            byte[] frame = new byte[64];
+            int result = _lance.ReceivePacket(frame, frame.Length);
+            _lance.ReceiveComplete(result);
+            AssertMemoryError(CSR0_INIT | CSR0_STRT);
+        }
+
         // ── EnqueueReceivedPacket ─────────────────────────────────────────
 
         [Test]
@@ -678,7 +773,7 @@ namespace RetroCore.Chips.Amd.Tests
         // A stopped LANCE has nothing to do until the CPU writes to it; one with its receiver on
         // stays on its clock, because a frame the host queues from its own thread cannot wake it.
         [Test]
-        public void Sleeping_StoppedChip_HasNoWork_ReceiverOn_StaysOnItsClock()
+        public void Sleeping_StoppedChip_HasNoWork_ReceiverOnWithoutAHostWake_StaysOnItsClock()
         {
             Assert.That(_lance.ClocksUntilWork(), Is.EqualTo(IWakeableDevice.NoWorkUntilWoken), "stopped after reset");
 
@@ -686,6 +781,34 @@ namespace RetroCore.Chips.Amd.Tests
             _lance.Tick();
 
             Assert.That(_lance.ClocksUntilWork(), Is.EqualTo(0));
+        }
+
+        // The receiver has nothing to do until the host network queues a frame, and queueing one
+        // calls the host wake, with the frame already there to be taken.
+        [Test]
+        public void Sleeping_ReceiverOn_SleepsToTheTransmitPoll_AndAQueuedFrameWakesIt()
+        {
+            byte[] mac = { 0x08, 0x00, 0x20, 0xAA, 0xBB, 0xD0 };
+            BringUpRxTx(mac, 0);
+            _lance.Tick();
+            int wakes = 0;
+            long workAtWake = -1;
+            _lance.AttachHostWake(() =>
+            {
+                wakes++;
+                workAtWake = _lance.ClocksUntilWork();
+            });
+
+            Assert.That(_lance.ClocksUntilWork(), Is.GreaterThan(1000), "asleep to the next transmit poll");
+
+            byte[] frame = new byte[60];
+            for (int i = 0; i < 6; i++) frame[i] = 0xFF;
+            _lance.EnqueueReceivedPacket(frame, frame.Length);
+
+            Assert.That(wakes, Is.EqualTo(1));
+            Assert.That(workAtWake, Is.EqualTo(0), "the frame waits when the wake is called");
+            _lance.Tick();
+            Assert.That(_lance.ClocksUntilWork(), Is.GreaterThan(1000), "taken on the next clock");
         }
 
         // With only the transmitter on, the chip sleeps to its 1.6 ms poll and sends a descriptor

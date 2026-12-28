@@ -283,6 +283,9 @@ namespace RetroCore.Chips.Sun.Ethernet
         /// <inheritdoc/>
         public void AttachWake(DeviceWake wake, double clockHz) => _lance.AttachWake(wake, clockHz);
 
+        /// <inheritdoc/>
+        public void AttachHostWake(DeviceWake hostWake) => _lance.AttachHostWake(hostWake);
+
         /// <summary>
         /// The Am7990's answer; a disabled wrapper answers 0, as it may be enabled again with
         /// nothing to wake it.
