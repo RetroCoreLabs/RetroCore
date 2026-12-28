@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Collections.Generic;
 using System.IO;
 using RetroCore.Abstractions.Input;
 using RetroCore.Machines.Base;
@@ -72,6 +73,78 @@ namespace RetroCore.Machines.C64.Tests
                 }
             }
             return found;
+        }
+
+        /// <summary>
+        /// A system with its own table of the keys, such as GEOS, gets queued text with its capitals: it switches the
+        /// KERNAL ROM off, scans once a frame, and takes a key only when two scans in a row read the same (GEOS
+        /// source, <c>_DoKeyboardScan</c>).
+        /// </summary>
+        [Test]
+        public void QueuedText_ReadOnceAFrameWithoutTheKernalRom_KeepsItsCapitals()
+        {
+            const long frame = 19_656;
+            const ushort program = 0xC000;
+            const uint columns = 0xDC00, rows = 0xDC01;
+            const byte allOff = 0xFF;
+            const int leftShift = 15;
+            // Column * 8 + row of the letters in the text.
+            Dictionary<int, char> letters = new Dictionary<int, char> { { 10, 'a' }, { 28, 'b' }, { 20, 'c' }, { 14, 'e' } };
+            using C64Machine c64 = C64TestSupport.BuildBootMachine();
+            c64.Cpu.TurboMode = true;
+            c64.Run(1_000_000);
+            byte[] ramWithIo = { 0x78, 0xA9, 0x35, 0x85, 0x01, 0x4C, 0x05, 0xC0 };   // SEI; LDA #$35; STA $01; JMP *
+            for (int i = 0; i < ramWithIo.Length; i++)
+            {
+                c64.Poke((uint)(program + i), ramWithIo[i]);
+            }
+
+            c64.Cpu.Registers.State.PC = program;
+            c64.Run(10);
+            string taken = string.Empty;
+            byte[] last = new byte[8], accepted = new byte[8];
+            IMatrixKeyboardMachine keys = c64;
+            const string text = "aBcEEe";
+            for (int i = 0; i < text.Length; i++)
+            {
+                keys.QueueChar(text[i]);
+            }
+
+            for (int scan = 0; scan < 80; scan++)
+            {
+                long end = c64.DeviceScheduler!.CurrentTick + frame;
+                while (c64.DeviceScheduler.CurrentTick < end)
+                {
+                    c64.Run(50);
+                }
+
+                for (int column = 0; column < 8; column++)
+                {
+                    c64.Poke(columns, (byte)~(1 << column));
+                    byte down = (byte)~c64.Peek(rows);
+                    byte before = accepted[column];
+                    if (down == last[column])
+                    {
+                        accepted[column] = down;
+                    }
+
+                    last[column] = down;
+                    for (int row = 0; row < 8; row++)
+                    {
+                        int key = (column * 8) + row;
+                        if (((accepted[column] & ~before) & (1 << row)) != 0 && key != leftShift)
+                        {
+                            bool shift = (accepted[leftShift / 8] & (1 << (leftShift % 8))) != 0;
+                            char letter = letters.GetValueOrDefault(key, '?');
+                            taken += shift ? char.ToUpperInvariant(letter) : letter;
+                        }
+                    }
+                }
+
+                c64.Poke(columns, allOff);
+            }
+
+            Assert.That(taken, Is.EqualTo(text));
         }
 
         /// <summary>

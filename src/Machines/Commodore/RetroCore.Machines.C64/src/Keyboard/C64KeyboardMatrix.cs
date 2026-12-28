@@ -8,6 +8,7 @@
 using System.Collections.Generic;
 using RetroCore.Abstractions.Input;
 using RetroCore.Chips.Base;
+using RetroCore.Chips.MOS.CIA.MOS6526;
 
 namespace RetroCore.Machines.C64.Keyboard
 {
@@ -49,7 +50,7 @@ namespace RetroCore.Machines.C64.Keyboard
     /// <see cref="MatrixKeyboardBase.KeyDown(HostKey)"/> / <c>KeyUp</c>.
     /// </para>
     /// </remarks>
-    public sealed class C64KeyboardMatrix : MatrixKeyboardBase
+    public sealed class C64KeyboardMatrix : CommodoreKeyboardMatrix
     {
         // C64 character ROM (uppercase/graphics charset in the first 2 KB), used to
         // draw the PETSCII graphic symbols on the front of the letter keys. Null
@@ -73,27 +74,9 @@ namespace RetroCore.Machines.C64.Keyboard
         /// Construct the C64 8x8 matrix with the default host-to-matrix mapping.
         /// </summary>
         public C64KeyboardMatrix(byte[]? charGen = null)
-            : base(columns: 8, rows: 8)
         {
             Name = "C64 Keyboard";
             _charGen = charGen;
-
-            // The KERNAL's SCNKEY ($EA87 in the KERNAL ROM) runs once per timer interrupt. It reads all
-            // columns together, and stops there when no key is down. With a key down it then reads each of the
-            // eight columns twice: 17 reads. The clock routine before it reads the RUN/STOP column twice more.
-            // The per-column gate would let a key go inside the read that should find it, so a key is held for
-            // a number of reads instead: 20 is more than one whole pass, and too short for the auto-repeat.
-            OwnColumnObservationsRequired = 0;
-            ScansPerQueuedKey = 20;
-            // The next key waits until SCNKEY has read all columns with every key up. 24 is more than the
-            // rest of a pass; it is only reached by a program that never reads all columns together.
-            KeyUpNeedsAllColumnRead = true;
-            IdleScansBetweenPresses = 24;
-
-            // The electrical matrix scrambles the physical key arrangement (matrix
-            // row PB0 is DEL/3/5/7/9/+/£/1), so render the on-screen keyboard from
-            // each key's physical DisplayRow / DisplayColumn instead.
-            LayoutByDisplayCoordinates = true;
 
             PopulateMatrix();
 
@@ -104,27 +87,8 @@ namespace RetroCore.Machines.C64.Keyboard
             // The C64's default (uppercase/graphics) character set renders A–Z
             // from the unshifted letter cells. Alias lowercase a–z to the same
             // cells so pasting mixed-case text types the same keystrokes — the
-            // glyph is uppercase either way in the power-on character set.
+            // glyph is uppercase either way in the power-on character set. (GEOS: see QueuedCharNeedsShift.)
             AddLowercaseLetterAliases();
-        }
-
-        /// <summary>
-        /// The rows that the pressed keys pull low, without counting as a scan of the keyboard.
-        /// </summary>
-        /// <param name="columnMask">The column lines (0 = selected).</param>
-        /// <returns>One bit per row, 0 = key down.</returns>
-        public byte PeekRows(byte columnMask)
-        {
-            int pressed = 0;
-            for (int column = 0; column < 8; column++)
-            {
-                if ((columnMask & (1 << column)) != 0) continue;
-                for (int row = 0; row < 8; row++)
-                {
-                    if (PeekKey(column, row)) pressed |= 1 << row;
-                }
-            }
-            return (byte)~pressed;
         }
 
         private void PopulateMatrix()

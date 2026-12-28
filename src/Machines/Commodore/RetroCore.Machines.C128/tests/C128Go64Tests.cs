@@ -112,6 +112,31 @@ namespace RetroCore.Machines.C128.Tests
         }
 
         /// <summary>
+        /// In C64 mode the 8502's port tells who scans the keys: the KERNAL with its ROM in the map, or a system
+        /// with its own table of the keys, such as GEOS, from RAM. Typed capitals need SHIFT for the second.
+        /// </summary>
+        /// <param name="port">
+        /// The value of <c>$01</c>.
+        /// </param>
+        /// <param name="byKernal">
+        /// Whether the KERNAL ROM is in the map.
+        /// </param>
+        [TestCase((byte)0x37, true)]
+        [TestCase((byte)0x36, true)]
+        [TestCase((byte)0x35, false)]
+        public void C64Mode_TheProcessorPortTellsWhoScansTheKeys(byte port, bool byKernal)
+        {
+            using C128Machine c128 = C128TestSupport.BuildBootMachine();
+            c128.EnterC64Mode();
+            c128.Poke(0x0000, 0x2F);
+            c128.Poke(0x0001, port);
+
+            c128.Cia1.ReadByte(0xDC01);
+
+            Assert.That(c128.Keyboard.ReadByKernalRom, Is.EqualTo(byKernal));
+        }
+
+        /// <summary>
         /// In C64 mode with all the ROMs off, <c>$FF00-$FF04</c> is plain RAM and a write there
         /// leaves the memory map alone. In native mode the same bytes are the MMU's registers,
         /// and a zero in <c>$FF00</c> puts the C128's own BASIC ROM at <c>$4000</c>.
