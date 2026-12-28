@@ -7,6 +7,7 @@
 
 using System;
 using System.IO;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Printing;
 using RetroCore.Abstractions.Storage;
@@ -410,6 +411,10 @@ namespace RetroCore.Machines.Tiki100
             RegisterDeviceByFrequency(_ctc, CpuClockHz, "Z80-CTC");
             RegisterDeviceByFrequency(_display, CpuClockHz, "TIKI-Display");
             RegisterDeviceByFrequency(_ay, CpuClockHz / 2.0, "AY-3-8912");
+
+            // The floppy chips count in microseconds: a byte is 32 of them.
+            RegisterDeviceByFrequency(_floppy.GetController(0)!, 1_000_000, "FD1797-0");
+            RegisterDeviceByFrequency(_floppy.GetController(1)!, 1_000_000, "FD1797-1");
         }
 
         // ─── Public API ─────────────────────────────────────────────────────
@@ -438,35 +443,29 @@ namespace RetroCore.Machines.Tiki100
         }
 
         /// <inheritdoc/>
-        public override long Run(int maxInstructions)
+        public override long Run(int maxInstructions) => RunScheduled(new BoardStep(this), maxInstructions);
+
+        // One instruction, and the time it took for every chip. At a breakpoint no instruction runs: the CPU gives 0
+        // cycles, so the chips stand still too.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Step()
         {
-            EnterRunning();
-            long executed = 0;
-            while (executed < maxInstructions && !StopRequested)
-            {
-                int batch = maxInstructions - (int)executed;
-                if (batch > 1024) batch = 1024;
-                for (int i = 0; i < batch; i++)
-                {
-                    int cycles = _cpu.ExecuteOne();
-                    // Advance the DeviceScheduler by the cycles this instruction actually
-                    // consumed. ProcessTicks is the batch form of ProcessTick: one scheduler
-                    // tick is one CPU cycle, so the CTC (4 MHz), the display beam (4 MHz) and
-                    // the AY (2 MHz) all step at the rates registered in RegisterScheduledDevices.
-                    //
-                    // This replaces three hand-ticks that used to live here — _ctc.Tick(cycles),
-                    // a per-cycle _display.Tick() loop, and an _ay.Tick() driven off a manual
-                    // divide-by-2 accumulator. Hand-ticking is forbidden (HARD RULE #0 of the
-                    // retrocore-machine-integration skill): it double-drives a registered chip
-                    // or drives an unregistered one at the wrong rate, and both corrupt timing
-                    // silently. The scheduler now owns all three.
-                    DeviceScheduler?.ProcessTicks(cycles);
-                    _speedLimiter.Add(cycles);
-                }
-                executed += batch;
-            }
-            EnterStopped();
-            return executed;
+            int cycles = _cpu.ExecuteOne();
+            // One scheduler tick is one CPU cycle, so the CTC (4 MHz), the display beam (4 MHz) and the AY
+            // (2 MHz) step at the rates registered in RegisterScheduledDevices, and nowhere else.
+            DeviceScheduler?.ProcessTicks(cycles);
+            _speedLimiter.Add(cycles);
+        }
+
+        // One turn of the shared run loop (MachineBase.RunScheduled).
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly Tiki100Machine _machine;
+
+            public BoardStep(Tiki100Machine machine) => _machine = machine;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public void Execute() => _machine.Step();
         }
 
         /// <summary>Mount a hard-disk image as the selected drive (0 or 1) from a caller-owned <see cref="Stream"/>.  The host retains ownership — typically a <see cref="FileStream"/> opened read/write so sector writes persist.  TIKI-100 BIOS treats heads 0-1 as drive 0 and heads 2-3 as drive 1.</summary>

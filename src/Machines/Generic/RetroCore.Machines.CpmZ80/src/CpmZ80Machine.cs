@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Machines.Console;
@@ -203,21 +204,18 @@ namespace RetroCore.Machines.CpmZ80
         }
 
         /// <inheritdoc/>
-        public override long Run(int maxInstructions)
+        public override long Run(int maxInstructions) => RunScheduled(new BoardStep(_cpu), maxInstructions);
+
+        // One turn of the shared run loop (MachineBase.RunScheduled): one instruction. This machine has no
+        // timed chips.
+        private readonly struct BoardStep : IScheduledCpuStep
         {
-            EnterRunning();
-            long executed = 0;
-            while (executed < maxInstructions && !StopRequested)
-            {
-                int batch = Math.Min(1024, maxInstructions - (int)executed);
-                for (int i = 0; i < batch; i++)
-                {
-                    _cpu.ExecuteOne();
-                }
-                executed += batch;
-            }
-            EnterStopped();
-            return executed;
+            private readonly CpuZ80 _cpu;
+
+            public BoardStep(CpuZ80 cpu) => _cpu = cpu;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public void Execute() => _cpu.ExecuteOne();
         }
 
         /// <summary>Feed a byte into the serial-input ring. The monitor / CP/M reads it via port <c>0x02</c>.</summary>

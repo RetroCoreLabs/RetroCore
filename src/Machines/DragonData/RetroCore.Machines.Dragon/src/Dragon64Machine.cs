@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Controllers;
@@ -512,9 +513,6 @@ namespace RetroCore.Machines.Dragon
             ApplyRomMapping();
             _cpu.RaiseInterrupt(IrqType.RESET);
             _cpu.Reset();
-            // Zero the scheduler's emulated-time/tick counters so FDC timing starts
-            // fresh on reset (no-op when the scheduler isn't enabled).
-            ResetDeviceScheduler();
             RunState = MachineRunState.Stopped;
         }
 
@@ -527,6 +525,8 @@ namespace RetroCore.Machines.Dragon
         /// </remarks>
         public override void ColdReset()
         {
+            ResetDeviceScheduler();    // time starts at power-on
+
             // Power the MOOH up first, so its DAT is off and the RAM clear below reaches the computer's own RAM, and
             // the SD card starts again in SD mode.
             _mooh?.PowerOn();
@@ -559,38 +559,38 @@ namespace RetroCore.Machines.Dragon
         }
 
         /// <inheritdoc/>
-        public override long Run(int maxInstructions)
-        {
-            EnterRunning();
-            long executed = 0;
-            while (executed < maxInstructions && !StopRequested)
-            {
-                int batch = maxInstructions - (int)executed;
-                if (batch > 1024) batch = 1024;
-                for (int i = 0; i < batch; i++)
-                {
-                    // Quick load: at the first instruction of CasBitIn the routine's tape reads are made at once and
-                    // the CPU returns to the caller, in place of this one instruction. Not while the NX32 window covers
-                    // the ROM.
-                    if (_quickLoad && _cpu.Registers.State.PC == _quickLoadBitIn && !_nx32.WindowActive
-                        && _quickLoader.TryBitIn())
-                    {
-                        continue;
-                    }
+        public override long Run(int maxInstructions) => RunScheduled(new BoardStep(this), maxInstructions);
 
-                    int cycles = _cpu.ExecuteOne();
-                    // Advance the device scheduler one tick per CPU clock. This now
-                    // drives BOTH the VDG (50 Hz field-sync clock + HSYNC, registered
-                    // at interval 1) AND the DragonDOS WD2797's Accurate /INTRQ
-                    // timing — every timed chip ticks through the one scheduler.
-                    if (DeviceScheduler != null)
-                        for (int c = 0; c < cycles; c++) DeviceScheduler.ProcessTick();
-                    _speedLimiter.Add(cycles);
-                }
-                executed += batch;
+        // One instruction, and the time it took for every chip. At a breakpoint no instruction runs: the CPU gives 0
+        // cycles, so the chips stand still too.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Step()
+        {
+            // Quick load: at the first instruction of CasBitIn the routine's tape reads are made at once and
+            // the CPU returns to the caller, in place of this one instruction. Not while the NX32 window covers
+            // the ROM.
+            if (_quickLoad && _cpu.Registers.State.PC == _quickLoadBitIn && !_nx32.WindowActive
+                && _quickLoader.TryBitIn())
+            {
+                return;
             }
-            EnterStopped();
-            return executed;
+
+            int cycles = _cpu.ExecuteOne();
+            // One scheduler tick is one CPU clock. It drives the VDG (field sync and HSYNC) and the /INTRQ
+            // timing of the DragonDOS WD2797.
+            DeviceScheduler?.ProcessTicks(cycles);
+            _speedLimiter.Add(cycles);
+        }
+
+        // One turn of the shared run loop (MachineBase.RunScheduled).
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly Dragon64Machine _machine;
+
+            public BoardStep(Dragon64Machine machine) => _machine = machine;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public void Execute() => _machine.Step();
         }
 
         // ─── Bus construction ───────────────────────────────────────────────

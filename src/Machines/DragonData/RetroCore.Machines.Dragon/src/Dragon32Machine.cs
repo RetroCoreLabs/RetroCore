@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Controllers;
@@ -538,35 +539,33 @@ namespace RetroCore.Machines.Dragon
         }
 
         /// <inheritdoc/>
-        public override long Run(int maxInstructions)
-        {
-            EnterRunning();
-            long executed = 0;
-            while (executed < maxInstructions && !StopRequested)
-            {
-                int batch = maxInstructions - (int)executed;
-                if (batch > 1024) batch = 1024;
-                for (int i = 0; i < batch; i++)
-                {
-                    // Quick load: at the first instruction of CasBitIn the routine's tape reads are made at once and
-                    // the CPU returns to the caller, in place of this one instruction.
-                    if (_quickLoad && _cpu.Registers.State.PC == _quickLoadBitIn && _quickLoader.TryBitIn())
-                    {
-                        continue;
-                    }
+        public override long Run(int maxInstructions) => RunScheduled(new BoardStep(this), maxInstructions);
 
-                    int cycles = _cpu.ExecuteOne();
-                    // Advance the DeviceScheduler by the cycles this instruction consumed. One
-                    // scheduler tick is one MC6809 cycle, so the VDG — which drives the
-                    // VSYNC/HSYNC lines feeding PIA0 — steps at the CPU rate, as the
-                    // _vdg.Tick(cycles) hand-tick that used to be here did.
-                    DeviceScheduler?.ProcessTicks(cycles);
-                    _speedLimiter.Add(cycles);
-                }
-                executed += batch;
-            }
-            EnterStopped();
-            return executed;
+        // One instruction, and the time it took for every chip. At a breakpoint no instruction runs: the CPU gives 0
+        // cycles, so the chips stand still too.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Step()
+        {
+            // Quick load: at the first instruction of CasBitIn the routine's tape reads are made at once and
+            // the CPU returns to the caller, in place of this one instruction.
+            if (_quickLoad && _cpu.Registers.State.PC == _quickLoadBitIn && _quickLoader.TryBitIn()) return;
+
+            int cycles = _cpu.ExecuteOne();
+            // One scheduler tick is one MC6809 cycle, so the VDG, which drives the VSYNC and HSYNC lines
+            // into PIA0, steps at the CPU rate.
+            DeviceScheduler?.ProcessTicks(cycles);
+            _speedLimiter.Add(cycles);
+        }
+
+        // One turn of the shared run loop (MachineBase.RunScheduled).
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly Dragon32Machine _machine;
+
+            public BoardStep(Dragon32Machine machine) => _machine = machine;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public void Execute() => _machine.Step();
         }
 
         // ─── Bus construction ───────────────────────────────────────────────

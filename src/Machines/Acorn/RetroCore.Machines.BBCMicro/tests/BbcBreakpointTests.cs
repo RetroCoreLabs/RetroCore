@@ -1,0 +1,33 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs -- https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using NUnit.Framework;
+using RetroCore.Testing;
+
+namespace RetroCore.Machines.BBCMicro.Tests
+{
+    /// <summary>A breakpoint stops the machine in front of the instruction, and its chips with it.</summary>
+    [TestFixture]
+    public sealed class BbcBreakpointTests
+    {
+        private const ushort Program = 0x2000;
+
+        // NOP, LDA #$55, NOP, JMP back.
+        private static readonly byte[] Code = { 0xEA, 0xA9, 0x55, 0xEA, 0x4C, 0x00, 0x20 };
+
+        [Test]
+        public void BbcMicro() => Check(new BBCMicroMachine());
+
+        private static void Check(BBCMicroMachine machine)
+        {
+            machine.Run(1);    // the reset, which loads the PC from its vector
+            for (int i = 0; i < Code.Length; i++) machine.Bus.WriteMemory((uint)(Program + i), Code[i]);
+            machine.MOS6502.Registers.PC = Program;
+            BreakpointCheck.StopsStepsAndGoesOn(machine, Program + 3, Program + 4, () => machine.MOS6502.Registers.A);
+        }
+    }
+}

@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Controllers;
 using RetroCore.Abstractions.Input;
@@ -944,100 +945,105 @@ namespace RetroCore.Machines.BBCMicro
         {
             if (maxInstructions <= 0) return 0;
 
-            EnterRunning();
-            long executed = 0;
-            try
-            {
-                while (executed < maxInstructions && !StopRequested)
-                {
-                    // Keep the 6502 IRQ latch in sync with the merged interrupt LEVEL.
-                    // The 6502 CLEARS its IRQ latch when it services the IRQ
-                    // (CheckAndServiceInterrupt), so a source that is still asserting —
-                    // e.g. a held keyboard CA2 that latched while the vsync IRQ was
-                    // already pending — must re-assert the level every instruction, or it
-                    // is lost the moment the first source is serviced. b-em models this as
-                    // a global `interrupt` level re-evaluated on every VIA update and
-                    // polled by the CPU each step; this is the same thing, machine-side.
-                    if (_irqMask != IrqSources.None)
-                        _cpu.RaiseInterrupt(IrqType.IRQ);
-
-                    // B+ / Master shadow-screen paging routes $3000-$7FFF accesses by the
-                    // executing instruction's address (PrePC). Capture it before the
-                    // instruction runs; null on every other variant (no overhead).
-                    if (_bplusMem != null)
-                        _bplusMem.CurrentInstructionAddress = (ushort)_cpu.Registers.PC;
-                    else if (_masterMem != null)
-                        _masterMem.CurrentInstructionAddress = (ushort)_cpu.Registers.PC;
-
-                    int cycles = _cpu.ExecuteOne();
-                    executed++;
-
-                    // The CRTC character clock follows the Video ULA clock-rate bit:
-                    // 2 MHz (every CPU cycle) in the high-frequency 80-column bitmap /
-                    // text modes, 1 MHz (every 2 cycles) in the 40-column modes and
-                    // MODE 7. b-em gates its 6845 counter the same way (ula_ctrl & 0x10).
-                    // The correct rate matters now that rendering is driven per scanline
-                    // off the CRTC: an 80-column field must complete one field per 50 Hz
-                    // frame, not run at half speed. The VIAs / ADC / sound stay at 1 MHz.
-                    // The CRTC character clock follows the Video ULA clock-rate bit: 2 MHz
-                    // (every CPU cycle) in the high-frequency 80-column modes, 1 MHz (every
-                    // 2 cycles) in the 40-column modes and MODE 7. The VIAs / ADC / sound /
-                    // FDC stay at 1 MHz.
-                    // Everything clocked is registered with the DeviceScheduler in
-                    // RegisterScheduledDevices; one scheduler tick is one 2 MHz CPU cycle.
-                    // This single call replaces the CRTC, ADLC, VIA, ADC, PSG and FDC
-                    // hand-ticks that used to be written out here. Hand-ticking a chip from
-                    // the run loop is forbidden — the scheduler owns it.
-                    DeviceScheduler?.ProcessTicks(cycles);
-
-                    // Cassette: while the motor runs, feed the next tape byte into the
-                    // ACIA receiver at the cassette baud rate.
-                    if (_cassette.MotorRunning && _cassette.HasData)
-                    {
-                        _cassetteCycleAccum += cycles;
-                        if (_cassetteCycleAccum >= CpuCyclesPerCassetteByte)
-                        {
-                            _cassetteCycleAccum -= CpuCyclesPerCassetteByte;
-                            if (_cassette.TryReadByte(out byte tapeByte))
-                                _acia.ReceiveData(tapeByte);
-                        }
-                    }
-
-                    // Render one teletext field per 50 Hz frame.
-                    _frameCycleAccum += cycles;
-                    if (_frameCycleAccum >= CpuCyclesPerFrame)
-                    {
-                        _frameCycleAccum -= CpuCyclesPerFrame;
-                        // Render through the composite output: MODE 7 teletext or a
-                        // Video ULA bitmap field, picked from the ULA control register.
-                        _video.RenderFrame();
-
-                        // Drive the keyboard once per frame (b-em key_check cadence):
-                        // advance the queued-key state machine one step so a typed
-                        // character is held "pressed" for a few frames then released,
-                        // and refresh CA2 so the freshly-pressed key raises the
-                        // keyboard interrupt even while the CPU is idle waiting for it.
-                        _keyboard.NotifyScanned();
-                        KeyUpdate();
-
-                        // Service the Econet UDP link once per frame, ON the emulation thread, so any
-                        // frames the file server sends back are injected into the ADLC serialised with
-                        // the CPU. No-op until the econet-* options bring the link up.
-                        _econetLink?.Poll();
-                    }
-                }
-            }
-            finally
-            {
-                if (RunState == MachineRunState.Running)
-                    EnterStopped();
-            }
+            long executed = RunScheduled(new BoardStep(this), maxInstructions);
 
             // Periodically flush the Master CMOS to disk if *CONFIGURE changed it — the
             // framework coalesces a burst of writes into one save and is a no-op on the
             // other variants (no battery-backed memory registered). Stop() also saves.
             ServiceNonVolatileMemory(executed);
             return executed;
+        }
+
+        // One instruction, and the time it took for every chip. At a breakpoint no instruction runs: the CPU gives 0
+        // cycles, so the chips stand still too.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Step()
+        {
+            // Keep the 6502 IRQ latch in sync with the merged interrupt LEVEL.
+            // The 6502 CLEARS its IRQ latch when it services the IRQ
+            // (CheckAndServiceInterrupt), so a source that is still asserting —
+            // e.g. a held keyboard CA2 that latched while the vsync IRQ was
+            // already pending — must re-assert the level every instruction, or it
+            // is lost the moment the first source is serviced. b-em models this as
+            // a global `interrupt` level re-evaluated on every VIA update and
+            // polled by the CPU each step; this is the same thing, machine-side.
+            if (_irqMask != IrqSources.None)
+                _cpu.RaiseInterrupt(IrqType.IRQ);
+
+            // B+ / Master shadow-screen paging routes $3000-$7FFF accesses by the
+            // executing instruction's address (PrePC). Capture it before the
+            // instruction runs; null on every other variant (no overhead).
+            if (_bplusMem != null)
+                _bplusMem.CurrentInstructionAddress = (ushort)_cpu.Registers.PC;
+            else if (_masterMem != null)
+                _masterMem.CurrentInstructionAddress = (ushort)_cpu.Registers.PC;
+
+            int cycles = _cpu.ExecuteOne();
+
+            // The CRTC character clock follows the Video ULA clock-rate bit:
+            // 2 MHz (every CPU cycle) in the high-frequency 80-column bitmap /
+            // text modes, 1 MHz (every 2 cycles) in the 40-column modes and
+            // MODE 7. b-em gates its 6845 counter the same way (ula_ctrl & 0x10).
+            // The correct rate matters now that rendering is driven per scanline
+            // off the CRTC: an 80-column field must complete one field per 50 Hz
+            // frame, not run at half speed. The VIAs / ADC / sound stay at 1 MHz.
+            // The CRTC character clock follows the Video ULA clock-rate bit: 2 MHz
+            // (every CPU cycle) in the high-frequency 80-column modes, 1 MHz (every
+            // 2 cycles) in the 40-column modes and MODE 7. The VIAs / ADC / sound /
+            // FDC stay at 1 MHz.
+            // Everything clocked is registered with the DeviceScheduler in
+            // RegisterScheduledDevices; one scheduler tick is one 2 MHz CPU cycle.
+            // This single call replaces the CRTC, ADLC, VIA, ADC, PSG and FDC
+            // hand-ticks that used to be written out here. Hand-ticking a chip from
+            // the run loop is forbidden — the scheduler owns it.
+            DeviceScheduler?.ProcessTicks(cycles);
+
+            // Cassette: while the motor runs, feed the next tape byte into the
+            // ACIA receiver at the cassette baud rate.
+            if (_cassette.MotorRunning && _cassette.HasData)
+            {
+                _cassetteCycleAccum += cycles;
+                if (_cassetteCycleAccum >= CpuCyclesPerCassetteByte)
+                {
+                    _cassetteCycleAccum -= CpuCyclesPerCassetteByte;
+                    if (_cassette.TryReadByte(out byte tapeByte))
+                        _acia.ReceiveData(tapeByte);
+                }
+            }
+
+            // Render one teletext field per 50 Hz frame.
+            _frameCycleAccum += cycles;
+            if (_frameCycleAccum >= CpuCyclesPerFrame)
+            {
+                _frameCycleAccum -= CpuCyclesPerFrame;
+                // Render through the composite output: MODE 7 teletext or a
+                // Video ULA bitmap field, picked from the ULA control register.
+                _video.RenderFrame();
+
+                // Drive the keyboard once per frame (b-em key_check cadence):
+                // advance the queued-key state machine one step so a typed
+                // character is held "pressed" for a few frames then released,
+                // and refresh CA2 so the freshly-pressed key raises the
+                // keyboard interrupt even while the CPU is idle waiting for it.
+                _keyboard.NotifyScanned();
+                KeyUpdate();
+
+                // Service the Econet UDP link once per frame, ON the emulation thread, so any
+                // frames the file server sends back are injected into the ADLC serialised with
+                // the CPU. No-op until the econet-* options bring the link up.
+                _econetLink?.Poll();
+            }
+        }
+
+        // One turn of the shared run loop (MachineBase.RunScheduled).
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly BBCMicroMachine _machine;
+
+            public BoardStep(BBCMicroMachine machine) => _machine = machine;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public void Execute() => _machine.Step();
         }
 
         /// <summary>

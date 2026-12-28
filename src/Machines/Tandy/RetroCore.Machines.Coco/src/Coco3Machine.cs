@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Controllers;
@@ -513,27 +514,29 @@ namespace RetroCore.Machines.Coco
         }
 
         /// <inheritdoc/>
-        public override long Run(int maxInstructions)
+        public override long Run(int maxInstructions) => RunScheduled(new BoardStep(this), maxInstructions);
+
+        // One instruction, and the time it took for every chip. At a breakpoint no instruction runs: the CPU gives 0
+        // cycles, so the chips stand still too.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Step()
         {
-            EnterRunning();
-            long executed = 0;
-            while (executed < maxInstructions && !StopRequested)
-            {
-                int batch = maxInstructions - (int)executed;
-                if (batch > 1024) batch = 1024;
-                for (int i = 0; i < batch; i++)
-                {
-                    int cycles = Cpu6809.ExecuteOne();
-                    DriveGimeTiming(cycles);   // machine-level frame accounting, not a chip tick
-                    // One scheduler tick is one MC6809 cycle, so the VDG steps at the CPU
-                    // clock — the same rate the _vdg.Tick(cycles) hand-tick here gave it.
-                    DeviceScheduler?.ProcessTicks(cycles);
-                    _speedLimiter.Add(cycles);
-                }
-                executed += batch;
-            }
-            EnterStopped();
-            return executed;
+            int cycles = Cpu6809.ExecuteOne();
+            DriveGimeTiming(cycles);   // machine-level frame accounting, not a chip tick
+            // One scheduler tick is one MC6809 cycle, so the VDG steps at the CPU clock.
+            DeviceScheduler?.ProcessTicks(cycles);
+            _speedLimiter.Add(cycles);
+        }
+
+        // One turn of the shared run loop (MachineBase.RunScheduled).
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly Coco3Machine _machine;
+
+            public BoardStep(Coco3Machine machine) => _machine = machine;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public void Execute() => _machine.Step();
         }
 
         // ─── Bus construction ───────────────────────────────────────────────
