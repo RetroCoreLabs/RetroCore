@@ -268,6 +268,7 @@
     <ProjectReference Include="..\..\Machines\NorskData\RetroCore.Machines.TDV2215\src\RetroCore.Machines.TDV2215.csproj" />
     <ProjectReference Include="..\..\Machines\NorskData\RetroCore.Machines.TDV2200\src\RetroCore.Machines.TDV2200.csproj" />
     <ProjectReference Include="..\..\Machines\NorskData\RetroCore.Machines.Accp\src\RetroCore.Machines.Accp.csproj" />
+    <ProjectReference Include="..\..\Machines\NorskData\RetroCore.Machines.ND100\src\RetroCore.Machines.ND100.csproj" />
     <ProjectReference Include="..\..\Machines\Generic\RetroCore.Machines.CPM80\src\RetroCore.Machines.CPM80.csproj" />
     <ProjectReference Include="..\..\Machines\Generic\RetroCore.Machines.CpmZ80\src\RetroCore.Machines.CpmZ80.csproj" />
     <ProjectReference Include="..\..\Chips\RetroCore.Chips.Terminal\src\RetroCore.Chips.Terminal.csproj" />

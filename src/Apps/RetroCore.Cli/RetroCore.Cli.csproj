@@ -93,6 +93,9 @@
          microprogram selftest suite on the serial console. Headless (no display) —
          use console.show accp-console to see it. machine.start accp -->
     <ProjectReference Include="..\..\Machines\NorskData\RetroCore.Machines.Accp\src\RetroCore.Machines.Accp.csproj" />
+    <!-- ND-100: the operator's console is a serial port, shown in the terminal window. Boots
+         SINTRAN III from a disk image: device.add, device.attach, device.boot. machine.create nd100 -->
+    <ProjectReference Include="..\..\Machines\NorskData\RetroCore.Machines.ND100\src\RetroCore.Machines.ND100.csproj" />
     <ProjectReference Include="..\..\Machines\Atari\RetroCore.Machines.AtariST\src\RetroCore.Machines.AtariST.csproj" />
     <!-- BBC Micro: MOS6502 + HD6845 CRTC + SAA5050 teletext (MODE 7) + 2x MOS6522
          VIA + SN76489 sound. Boots OS 1.20 + BASIC II to the "BBC Computer 32K"

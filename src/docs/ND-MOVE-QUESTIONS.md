@@ -33,6 +33,17 @@ Paths are from the repository root. "Old:" means a path in the old repository (A
 | the old set-up files (step 6a, first half) | the `.ini` files of the 17 set-up folders read; every command listed in the plan, section 8.1, with the nearest command here | counted with a search over the files |
 | the old set-up file commands (step 6a, second half) | built on `nd100-move`, tested through the command dispatcher (the ND-100 is not in the host programs yet): `cpu config`, `config`, `device add`, `tcp start`, `tcp console`, `attach`, `boot`, `show config`, `bpun`, the five `console` words, `DEBUGTRACE`, `SetLogID`, `loadsym`. In the shared commands: `DapStart <port>`, `DapStop`, `DapStat`, `trace on <n>`, `trace <n>`, `Run <address>`, `BP <address> CLEAR`, `DapMonitor`, `trace file <name> [append]`, `CHARSET`, `device types`, `device remove`, `rtc status`, `rtc reset`, and two faults in the script reader's `IF` line (no `THEN`; `<>`). Not built: `Nd500 attach`, `Nd5000 attach`, `ND500`, `pseg` (ND-500 part), `ND <name>` (host programs) | ND-100 project 1129 / 5 / 10; script reader 42 / 0; shared commands 330 / 0; debugger-server commands 26 / 0; debugger server 489 / 0; debugger protocol 349 / 0; debugger client 73 / 0; debugger parity 13 / 0; command-line integration 255 / 0. Each new test shown to fail by deliberate faults |
 
+### The ND-100 in the host programs, and the merge with GitHub (2026-12-28)
+
+| What | Result | Seen how |
+|---|---|---|
+| `retrocore-cli` | the ND-100 is in the machine list. `machine.create nd100`, `device.add`, `device.attach`, `device.boot BD0`: SINTRAN III version L starts, SYSTEM logs in, WHO-IS-ON answers | done in the real program with a scratch copy of `D:\BIGDISK0-L.IMG`; also with one command line and a script, 29 seconds at full speed |
+| Desktop program | the ND-100 is in its machine list. The program with the ND-100 in it was not started by hand | the tests that check every machine: 127 passed, 1 failed (Sun-2/50, not about the ND-100) |
+| Web page | not in it (question 57) | - |
+| ND-500 machine | in the same package, but hidden from the lists: no host can make it before it is fitted | same tests |
+| Merge with the 101 commits from GitHub | committed locally, not pushed. ND-100 tests on the merged code: 1143 / 4 / 10, bus cards 682 / 0 / 4, the same as before it. Two new ND-100 tests after that: 2 / 0 | each run's last line read |
+| All other test projects on the merged code (134) | red tests with a cause in the code or in the test are mended: 68901 memory use, the debugger's refusal text, Atari ST (7) and CoCo (5) disk files still in the drive, the Sun-2 SunOS keyboard test (measured in instructions, not in time), a README check. Still red, each named in `src/BUGS.md`: 62 Commodore drive tests (files not on this PC, question 58), Sun-2/50 (no disk controller), two Sun4m tests (ROM files `QEMU,cgthree.bin` and `classic.bin` missing) | the full run read, then each mended test run again |
+
 ### Test numbers: old repository against this one
 
 Old numbers measured 2026-12-27, Debug build, .NET 10, in the old repository.
@@ -1535,3 +1546,58 @@ the method `BootFromDrive`.
 3. **Type in what an operator would have done:** a small loader program for the SCSI card, put in
    memory and started. True to the hardware. Cost: a loader has to be found in Norsk Data's own
    material first; Claude has not looked for one.
+
+### Question 56 - how fast the ND-100 runs in the host programs
+
+**What it is about.** The host programs hold every machine at its rated speed. For the ND-100 that is
+507,500 instructions a second, the old emulator's own figure for its clock card; it is not from a
+Norsk Data manual. The old program did not hold the ND-100 back at all. Measured in `retrocore-cli`
+with the SINTRAN disk: at the rated speed no text had come after about a minute; at full speed the
+start text is there after 29 seconds. The clock card follows the PC's clock at both speeds.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Machines\NorskData\RetroCore.Machines.ND100\src\ND100Machine.cs`,
+the line `CpuClockHz` above the class. Today: rated speed, and `--full-speed` or `machine.speed full`
+lets it run free.
+
+**Choices.**
+
+1. **Rated speed, and the user asks for full speed (Claude's recommendation; this is how it is
+   built).** The same rule as every other machine. Cost: SINTRAN starts slowly for a user who does
+   not know the switch.
+2. **Full speed from the start for this machine only.** As the old program. Cost: one processor core
+   is always busy, and a new kind of setting is needed, because no machine can ask for this today.
+3. **Find the real speed of the ND-100/CX first and use that.** Closest to the machine. Cost: a search
+   in Norsk Data's manuals, and the cards' delays, which count in the same unit, must be looked at again.
+
+### Question 57 - the ND-100 on the web page
+
+**What it is about.** RetroCore also runs in a web browser, with 16 of the machine packages. The ND-100
+package carries things a browser does not have: reading the PC's network card, serial ports, and
+servers that other programs connect to. Not tried; Claude has only read what the package uses.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Apps\RetroCore.Web\Program.cs`, the list of packages, and
+`E:\Dev\RCL\RetroCore\src\Machines\NorskData\RetroCore.Machines.ND100\src\RetroCore.Machines.ND100.csproj`.
+
+**Choices.**
+
+1. **Leave it out until the package is split (Claude's recommendation).** The plan already splits it
+   later, so the network and serial cards end up on their own. Cost: no ND-100 in the browser until then.
+2. **Try it now as it is.** Cost: a large download for the page, and cards that cannot work there.
+
+### Question 58 - the Commodore drive files on this PC
+
+**What it is about.** 62 tests of the Commodore disk drives stop because four files are not in the
+RetroCore data folder of this PC: the ROMs of the 1541, the 1581 and the CMD hard disk, and the GEOS 128
+disk. All four are in the media repository. Claude has not put them there, because that folder is
+Ronny's own and is copied to OneDrive.
+
+**Where.** From `E:\Dev\RCL\retrocore-media\Commodore\drives` and
+`E:\Dev\RCL\retrocore-media\Commodore\software\geos-128\GEOS128.D64` to
+`C:\Users\ronny\OneDrive\Documents\RetroCore\Drives` and
+`C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\C128\Disks\GEOS128`.
+
+**Choices.**
+
+1. **Claude copies the four files in (Claude's recommendation).** The 62 tests then test the drives
+   here, and the emulator can use the real drives. Cost: four small files more in the OneDrive folder.
+2. **Leave it.** Cost: the 62 tests stay red on this PC and say nothing about the drives.

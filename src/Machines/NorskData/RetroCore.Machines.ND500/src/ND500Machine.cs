@@ -24,7 +24,11 @@ namespace RetroCore.Machines.ND500
     /// <summary>
     /// Norsk Data ND-500 Machine
     /// </summary>
+    // Hidden: the host programs offer every machine of a package they carry, and make it with no
+    // arguments. This machine cannot be made that way, and its fitting to this repository is
+    // still to do (docs/ND-LEGACY-TO-NUGET-PORT-PLAN.md).
     [Machine(
+        Hidden = true,
         FolderName = "ND500",
         WindowTitle = "ND-500 Emulator",
         ScreenWidth = 640,

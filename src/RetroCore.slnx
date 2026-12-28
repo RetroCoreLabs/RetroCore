@@ -20,6 +20,7 @@
     <Project Path="Buses/RetroCore.Buses.IEC/tests/RetroCore.Buses.IEC.Tests.csproj" />
     <Project Path="Buses/RetroCore.Buses.Isa/src/RetroCore.Buses.Isa.csproj" />
     <Project Path="Buses/RetroCore.Buses.Isa/tests/RetroCore.Buses.Isa.Tests.csproj" />
+    <Project Path="Buses/RetroCore.Buses.NDBus/tests/RetroCore.Buses.NDBus.Tests.csproj" />
     <Project Path="Buses/RetroCore.Buses.S370Channel/src/RetroCore.Buses.S370Channel.csproj" />
     <Project Path="Buses/RetroCore.Buses.S370Channel/tests/RetroCore.Buses.S370Channel.Tests.csproj" />
     <Project Path="Buses/RetroCore.Buses.SCSI/src/RetroCore.Buses.SCSI.csproj" />
@@ -293,6 +294,8 @@
   <Folder Name="/Machines/NorskData/">
     <Project Path="Machines/NorskData/RetroCore.Machines.Accp/src/RetroCore.Machines.Accp.csproj" />
     <Project Path="Machines/NorskData/RetroCore.Machines.Accp/tests/RetroCore.Machines.Accp.Tests.csproj" />
+    <Project Path="Machines/NorskData/RetroCore.Machines.ND100/src/RetroCore.Machines.ND100.csproj" />
+    <Project Path="Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj" />
     <Project Path="Machines/NorskData/RetroCore.Machines.TDV2200/src/RetroCore.Machines.TDV2200.csproj" />
     <Project Path="Machines/NorskData/RetroCore.Machines.TDV2200/tests/RetroCore.Machines.TDV2200.Tests.csproj" />
     <Project Path="Machines/NorskData/RetroCore.Machines.TDV2215/src/RetroCore.Machines.TDV2215.csproj" />

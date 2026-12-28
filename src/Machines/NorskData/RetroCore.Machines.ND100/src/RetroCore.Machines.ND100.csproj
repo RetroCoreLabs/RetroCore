@@ -16,6 +16,7 @@
     <PackageId>RetroCore.Machines.ND100</PackageId>
     <RootNamespace>RetroCore.Machines.ND100</RootNamespace>
     <Description>Norsk Data ND-100 minicomputer: CPU, bus cards and machine, with the ND-500 CPU and machine that share its bus.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;nd;norsk-data;nd100;nd500;sintran;retro</PackageTags>
 
     <!-- The settings the old project (Emulated.HW) compiled this code with. The code is copied
@@ -41,6 +42,10 @@
     <Compile Include="..\..\..\..\CPU\RetroCore.CPU.ND500\src\**\*.cs" LinkBase="CPU.ND500" />
     <Compile Include="..\..\..\..\Buses\RetroCore.Buses.NDBus\src\**\*.cs" LinkBase="Buses.NDBus" />
     <Compile Include="..\..\RetroCore.Machines.ND500\src\**\*.cs" LinkBase="Machines.ND500" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
   <!-- The old project let its test projects see internal members. Same here. -->

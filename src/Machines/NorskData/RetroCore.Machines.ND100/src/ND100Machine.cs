@@ -40,6 +40,13 @@ using static RetroCore.CPU.ND100.CpuND100;
 namespace RetroCore.Machines.ND100
 {
     [Machine(
+        Id = "nd100",
+        DisplayName = "ND-100",
+        Description = "Norsk Data ND-100 minicomputer with the cards you put in it. Runs SINTRAN III. The operator's console is a serial port.",
+        Vendor = "Norsk Data",
+        Family = "ND-100",
+        Tags = new[] { "minicomputer", "nd", "norsk-data", "nd100", "sintran", "16-bit" },
+        CpuClockHz = DeviceTicksPerSecond, // the host counts what the CPU counts: instructions
         FolderName = "ND100",
         WindowTitle = "ND-100 Emulator",
         ScreenWidth = 640,
@@ -184,6 +191,14 @@ namespace RetroCore.Machines.ND100
         /// A smaller value makes SINTRAN reject the CPU, so the config setter refuses it.
         /// </summary>
         private const int MinimumSintranMicrocodeVersion = 0x0B;
+
+        /// <summary>
+        /// Makes the ND-100 the way a host program does it: every host makes the machine it finds
+        /// in the list with no arguments. The clock card then follows the host's clock.
+        /// </summary>
+        public ND100Machine() : this(MachineEnvironment.Console)
+        {
+        }
 
         public ND100Machine(MachineEnvironment env, string configID = "")
             : this(env, BuildFirstMemory(env))

@@ -1,0 +1,45 @@
+# RetroCore.Machines.ND100
+
+Norsk Data ND-100 minicomputer: the CPU (ND-100, ND-100/CE, ND-100/CX, ND-110 and ND-120 types), its
+memory management, the ND bus with its cards, and the machine. The package also holds the ND-500 CPU
+and machine, which share the same bus.
+
+The machine starts as an ND-100/CX with 2 MB of memory. It has no screen of its own: the operator's
+console is a serial port, and the host program shows it in a terminal window.
+
+## Start SINTRAN III
+
+In `retrocore-cli`, with a disk image of your own:
+
+```
+machine.create nd100
+device.add FX 0
+device.add SMD 0
+device.attach BD0 sintran.img
+device.boot BD0
+```
+
+`device.types` lists the cards, `device.list` the ones that are in the machine. `device.boot` works
+while the ND-100 is not running, and needs the card and the file to be in place.
+
+| Drive | Card | How it starts |
+|---|---|---|
+| `BD0` | SMD disk | as the LOAD button on the operator's panel |
+| `HD0` | Winchester disk | as the LOAD button on the operator's panel |
+| `BD1` to `BD3`, `HD1` and up, `SI0` and up | the other drives, SCSI disks | the start block is read straight from the image |
+| `FD0` | floppy | the start program is read straight from the image |
+
+## Disk images and programs
+
+No Norsk Data software is in the package. SINTRAN III, the test programs and the floppies are the
+user's own files.
+
+## The date
+
+SINTRAN III without corrections does not take years from 2000 on, so the clock of the operator's
+panel runs 28 years behind. The weekdays are right.
+
+## License
+
+The package code is MIT. See the
+[repository](https://github.com/RetroCoreLabs/RetroCore/blob/main/LICENSE).
