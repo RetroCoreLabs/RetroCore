@@ -5,6 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using NUnit.Framework;
@@ -13,7 +15,7 @@ using RetroCore.CPU.ND100.OldFramework.Machine;
 namespace RetroCore.Machines.ND100.Tests.Rebuilt
 {
     /// <summary>
-    /// The old <c>device list</c> and <c>tcp status</c> on an ND-100.
+    /// The old <c>device list</c>, <c>tcp status</c> and <c>show config</c> on an ND-100.
     /// </summary>
     [TestFixture]
     [NonParallelizable]
@@ -114,6 +116,98 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(_run.Lines[3], Does.StartWith(first.ToString().PadRight(8) + " Lines                0              "));
             Assert.That(_run.Lines[4], Does.StartWith(second.ToString().PadRight(8) + " More                 0              "));
             Assert.That(_run.Lines[5], Is.Empty);
+        }
+
+        [Test]
+        public void ShowConfig_OnANewMachine_HasTheOldParts()
+        {
+            _run.RunText("show config");
+
+            Assert.That(_run.Errors, Is.Empty);
+            string[] keys = _machine.GetCpuConfigKeys();
+            int n = keys.Length;
+            Assert.That(n, Is.GreaterThan(3));
+            Assert.That(_run.Lines.Count, Is.EqualTo(16 + n));
+            Assert.That(_run.Lines[0], Is.Empty);
+            Assert.That(_run.Lines[1], Is.EqualTo("ND100Machine Configuration"));
+            Assert.That(_run.Lines[2], Is.EqualTo(new string('─', 80)));
+            Assert.That(_run.Lines[3], Is.EqualTo("CPU: CpuND100"));
+            for (int i = 0; i < n; i++)
+            {
+                Assert.That(_run.Lines[4 + i], Is.EqualTo("  " + keys[i] + ": " + _machine.GetCpuConfigValue(keys[i])));
+            }
+
+            Assert.That(_run.Lines[4 + n], Is.EqualTo("TCP: not running"));
+            Assert.That(_run.Lines[5 + n], Is.Empty);
+            Assert.That(_run.Lines[6 + n], Is.EqualTo("Devices:"));
+            Assert.That(_run.Lines[7 + n], Is.EqualTo("  [ 0] RTC 1                        addr=00000000010  IRQ=13  ident=00000000001"));
+            Assert.That(_run.Lines[8 + n], Is.EqualTo("  [ 1] CONSOLE TERMINAL -  TERMI... addr=00000000300  IRQ=10  ident=00000000001"));
+            Assert.That(_run.Lines[9 + n], Is.Empty);
+            Assert.That(_run.Lines[10 + n], Is.EqualTo("Mounted Media: (none)"));
+            Assert.That(_run.Lines[11 + n], Is.Empty);
+            Assert.That(_run.Lines[12 + n], Is.EqualTo("Controllers:"));
+            Assert.That(_run.Lines[13 + n], Is.EqualTo("  term0           NDBusTerminal                  0 mounted"));
+            Assert.That(_run.Lines[14 + n], Is.EqualTo(new string('─', 80)));
+            Assert.That(_run.Lines[15 + n], Is.Empty);
+        }
+
+        [Test]
+        public void ShowConfig_EndsWithAnEmptyLine()
+        {
+            _run.RunText("nd100.show-config");
+
+            Assert.That(_run.Lines[_run.Lines.Count - 1], Is.Empty);
+            Assert.That(_run.Lines[_run.Lines.Count - 2], Is.EqualTo(new string('─', 80)));
+        }
+
+        [TestCase(3000, false, "2 KB  R/W")]
+        [TestCase(1023, true, "1023 B  R/O")]
+        [TestCase(3 * 1024 * 1024 + 5, true, "3 MB  R/O")]
+        public void ShowConfig_ListsAMountedFile_WithItsSizeAndWriteState(int size, bool readOnly, string tail)
+        {
+            string image = Path.Combine(Path.GetTempPath(), "nd100-showconfig-" + Guid.NewGuid().ToString("N") + ".img");
+            File.WriteAllBytes(image, new byte[size]);
+            try
+            {
+                _run.RunText("controller add SMD smd9");
+                Assert.That(_run.Errors, Is.Empty);
+                Assert.That(_machine.StorageManager.Mount("smd9", 2, image, readOnly), Is.True);
+                _run.Clear();
+
+                _run.RunText("show config");
+
+                int n = _machine.GetCpuConfigKeys().Length;
+                Assert.That(_run.Errors, Is.Empty);
+                Assert.That(_run.Lines.Count, Is.EqualTo(18 + n));
+                Assert.That(_run.Lines[10 + n], Is.EqualTo("Mounted Media:"));
+                Assert.That(_run.Lines[11 + n], Is.EqualTo("  smd9:2  " + Path.GetFileName(image) + "  " + tail));
+                Assert.That(_run.Lines[12 + n], Is.Empty);
+                Assert.That(_run.Lines[13 + n], Is.EqualTo("Controllers:"));
+                Assert.That(_run.Lines[14 + n], Is.EqualTo("  term0           NDBusTerminal                  0 mounted"));
+                Assert.That(_run.Lines[15 + n], Is.EqualTo("  smd9            NDBusDiscControllerSMD         1 mounted"));
+                Assert.That(_run.Lines[16 + n], Is.EqualTo(new string('─', 80)));
+            }
+            finally
+            {
+                _machine.StorageManager.UnmountAll("smd9");
+                File.Delete(image);
+            }
+        }
+
+        [Test]
+        public void ShowConfig_ShowsEachTcpServer_WithItsLines()
+        {
+            int port = FreePort();
+            _run.RunText("tcp start " + port + " --name=Lines");
+            Assert.That(_run.Errors, Is.Empty);
+            TcpServerInfo server = _machine.ConnectionManager.GetTcpServers()[0];
+            _run.Clear();
+
+            _run.RunText("show config");
+
+            int n = _machine.GetCpuConfigKeys().Length;
+            Assert.That(_run.Lines[4 + n], Is.EqualTo("TCP: port " + port + " (Lines, 0 connections, " + server.AssignedDeviceCount + " devices)"));
+            Assert.That(_run.Lines[5 + n], Is.Empty);
         }
 
         private static string Row(TcpServerInfo s)

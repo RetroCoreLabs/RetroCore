@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.NDBus;
 using RetroCore.Buses.NDBus.Network;
 using RetroCore.Buses.NDBus.Serial;
@@ -600,7 +601,10 @@ namespace RetroCore.Machines.ND100
             }
         }
 
-        /// <summary>Prints the machine's CPU settings, TCP servers, cards and files in drives.</summary>
+        /// <summary>
+        /// Show complete machine configuration overview.
+        /// Command: show config
+        /// </summary>
         /// <param name="ctx">Context.</param>
         [Command("nd100.show-config", Description = "Show the ND-100's CPU settings, TCP servers, cards and the files in its drives.", Aliases = new[] { "show.config" }, RequiresMachineThread = true)]
         public void ShowConfig(ICommandContext ctx)
@@ -608,7 +612,11 @@ namespace RetroCore.Machines.ND100
             ND100Machine? machine = Machine(ctx);
             if (machine == null) return;
 
+            ctx.Output.WriteLine("");
             ctx.Output.WriteLine(machine.GetType().Name + " Configuration");
+            ctx.Output.WriteLine(new string('─', 80));
+
+            // CPU info via generic interface
             ctx.Output.WriteLine("CPU: " + machine.cpu.GetType().Name);
             string[] cpuKeys = machine.GetCpuConfigKeys();
             for (int i = 0; i < cpuKeys.Length; i++)
@@ -616,13 +624,15 @@ namespace RetroCore.Machines.ND100
                 ctx.Output.WriteLine("  " + cpuKeys[i] + ": " + machine.GetCpuConfigValue(cpuKeys[i]));
             }
 
+            // TCP server info via ConnectionManager
             TcpServerInfo[] tcpServers = machine.ConnectionManager.GetTcpServers();
             if (tcpServers.Length > 0)
             {
                 for (int s = 0; s < tcpServers.Length; s++)
                 {
                     ctx.Output.WriteLine("TCP: port " + tcpServers[s].Port.ToString(CultureInfo.InvariantCulture) + " (" + tcpServers[s].Name + ", "
-                        + tcpServers[s].ActiveConnections.ToString(CultureInfo.InvariantCulture) + " connections)");
+                        + tcpServers[s].ActiveConnections.ToString(CultureInfo.InvariantCulture) + " connections, "
+                        + tcpServers[s].AssignedDeviceCount.ToString(CultureInfo.InvariantCulture) + " devices)");
                 }
             }
             else
@@ -630,6 +640,9 @@ namespace RetroCore.Machines.ND100
                 ctx.Output.WriteLine("TCP: not running");
             }
 
+            ctx.Output.WriteLine("");
+
+            // Hardware devices via generic interface
             ND100Machine.MachineHardwareDevice[] devices = machine.GetHardwareDevices();
             if (devices.Length > 0)
             {
@@ -644,17 +657,75 @@ namespace RetroCore.Machines.ND100
                 }
             }
 
+            // Mounted media
+            string[] controllers = machine.StorageManager.GetControllers();
+            int totalMounted = 0;
+
+            for (int i = 0; i < controllers.Length; i++)
+            {
+                totalMounted += machine.StorageManager.GetMountedDevices(controllers[i]).Length;
+            }
+
+            if (totalMounted > 0)
+            {
+                ctx.Output.WriteLine("");
+                ctx.Output.WriteLine("Mounted Media:");
+                for (int i = 0; i < controllers.Length; i++)
+                {
+                    string controllerId = controllers[i];
+                    int[] mountedDevices = machine.StorageManager.GetMountedDevices(controllerId);
+
+                    for (int j = 0; j < mountedDevices.Length; j++)
+                    {
+                        int deviceNum = mountedDevices[j];
+                        DeviceInfo? info = machine.StorageManager.GetDeviceInfo(controllerId, deviceNum);
+                        if (info != null)
+                        {
+                            ctx.Output.WriteLine("  " + controllerId + ":" + deviceNum.ToString(CultureInfo.InvariantCulture) + "  " + Path.GetFileName(info.FilePath)
+                                + "  " + FormatMediaSize(info.Size) + "  " + (info.IsReadOnly ? "R/O" : "R/W"));
+                        }
+                    }
+                }
+            }
+            else
+            {
+                ctx.Output.WriteLine("");
+                ctx.Output.WriteLine("Mounted Media: (none)");
+            }
+
+            // Controllers
             IReadOnlyList<string> controllerIds = machine.GetControllerIds();
             if (controllerIds.Count > 0)
             {
+                ctx.Output.WriteLine("");
                 ctx.Output.WriteLine("Controllers:");
                 for (int i = 0; i < controllerIds.Count; i++)
                 {
                     string cid = controllerIds[i];
                     object? ctrl = machine.GetController(cid);
-                    ctx.Output.WriteLine("  " + cid.PadRight(15) + " " + (ctrl != null ? ctrl.GetType().Name : "(null)"));
+                    string typeName = ctrl != null ? ctrl.GetType().Name : "(null)";
+                    int[] mounted = machine.StorageManager.GetMountedDevices(cid);
+                    ctx.Output.WriteLine("  " + cid.PadRight(15) + " " + typeName.PadRight(30) + " " + mounted.Length.ToString(CultureInfo.InvariantCulture) + " mounted");
                 }
             }
+
+            ctx.Output.WriteLine(new string('─', 80));
+            ctx.Output.WriteLine("");
+        }
+
+        // A file size in the old program's short form: whole B, KB, MB or GB, rounded down.
+        private static string FormatMediaSize(long bytes)
+        {
+            if (bytes < 1024)
+                return bytes.ToString(CultureInfo.InvariantCulture) + " B";
+
+            if (bytes < 1024 * 1024)
+                return (bytes / 1024).ToString(CultureInfo.InvariantCulture) + " KB";
+
+            if (bytes < 1024L * 1024 * 1024)
+                return (bytes / (1024 * 1024)).ToString(CultureInfo.InvariantCulture) + " MB";
+
+            return (bytes / (1024L * 1024 * 1024)).ToString(CultureInfo.InvariantCulture) + " GB";
         }
 
         private static readonly char[] PathSeparators = new[] { '/', '\\' };
