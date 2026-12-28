@@ -117,7 +117,10 @@ namespace RetroCore.Machines.ND100.Tests
 
         private void OnConsoleChar(int deviceId, char c)
         {
-            lock (_consoleLock) _console.Append(c);
+            // The card sends all eight bits of an 8-bit line (since 2026-12-11), and this floppy's
+            // programs put even parity in bit 7. The console is a 7-bit terminal and drops that
+            // bit (ND100Machine.ConsoleOutput); this reads what such a terminal shows.
+            lock (_consoleLock) _console.Append((char)(c & 0x7F));
         }
 
         private string ConsoleText() { lock (_consoleLock) return _console.ToString(); }

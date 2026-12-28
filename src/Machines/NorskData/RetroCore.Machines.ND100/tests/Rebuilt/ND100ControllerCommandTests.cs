@@ -43,7 +43,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void Add_PutsTheControllerInTheMachinesList_AndSaysHowToMount()
         {
-            _run.RunText("controller add FLOPPY floppy9");
+            _run.RunText("device.controller.add FLOPPY floppy9");
 
             Assert.That(_run.Errors, Is.Empty);
             Assert.That(_run.Lines, Is.EqualTo(new[]
@@ -58,7 +58,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void Add_TheControllerCanHoldAnImage()
         {
-            _run.RunText("controller add smd smd9");
+            _run.RunText("device.controller.add smd smd9");
             File.WriteAllBytes(_image, new byte[4096]);
 
             Assert.That(_machine.StorageManager.Mount("smd9", 0, _image, false), Is.True);
@@ -70,11 +70,11 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             int before = _machine.GetControllerIds().Count;
 
-            _run.RunText("controller add floppy");
+            _run.RunText("device.controller.add floppy");
 
             Assert.That(_run.Errors, Is.Empty);
             Assert.That(_run.Lines.Count, Is.EqualTo(12));
-            Assert.That(_run.Lines[0], Is.EqualTo("Usage: controller add <type> <id>"));
+            Assert.That(_run.Lines[0], Is.EqualTo("Usage: device.controller.add <type> <id>"));
             Assert.That(_run.Lines[3], Is.EqualTo("  ND-100/500: scsi, smb, floppy, winchester, papertape, terminal"));
             Assert.That(_run.Lines[11], Is.EqualTo("Note: Controller type must be supported by the current machine"));
             Assert.That(_machine.GetControllerIds().Count, Is.EqualTo(before));
@@ -83,27 +83,27 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void Add_ANameThatIsTaken_IsAnError_AndKeepsTheFirstController()
         {
-            _run.RunText("controller add floppy floppy9");
+            _run.RunText("device.controller.add floppy floppy9");
             object first = _machine.GetController("floppy9")!;
             _run.Clear();
 
-            _run.RunText("controller add smd floppy9");
+            _run.RunText("device.controller.add smd floppy9");
 
             Assert.That(_run.Errors, Is.EqualTo(new[] { "Error: Controller 'floppy9' already exists" }));
-            Assert.That(_run.Lines, Is.EqualTo(new[] { "Use 'controller remove' first, or choose a different ID" }));
+            Assert.That(_run.Lines, Is.EqualTo(new[] { "Use 'device.controller.remove' first, or choose a different ID" }));
             Assert.That(_machine.GetController("floppy9"), Is.SameAs(first));
         }
 
         [Test]
         public void Add_ATypeTheMachineDoesNotHave_IsAnError()
         {
-            _run.RunText("controller add scsi scsi9");
+            _run.RunText("device.controller.add scsi scsi9");
 
             Assert.That(_run.Errors, Is.EqualTo(new[] { "Error: Failed to create controller of type 'scsi'" }));
             Assert.That(_run.Lines, Is.EqualTo(new[]
             {
                 "Controller type may not be supported by ND100Machine",
-                "Use 'controller add' without parameters to see available types",
+                "Use 'device.controller.add' without parameters to see available types",
             }));
             Assert.That(_machine.HasController("scsi9"), Is.False);
         }
@@ -111,10 +111,10 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void Remove_TakesTheControllerOut()
         {
-            _run.RunText("controller add floppy floppy9");
+            _run.RunText("device.controller.add floppy floppy9");
             _run.Clear();
 
-            _run.RunText("controller remove floppy9");
+            _run.RunText("device.controller.remove floppy9");
 
             Assert.That(_run.Errors, Is.Empty);
             Assert.That(_run.Lines, Is.EqualTo(new[] { "Removed controller: floppy9" }));
@@ -124,12 +124,12 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void Remove_WithAnImageMounted_WarnsAndTakesTheImageOut()
         {
-            _run.RunText("controller add floppy floppy9");
+            _run.RunText("device.controller.add floppy floppy9");
             File.WriteAllBytes(_image, new byte[4096]);
             Assert.That(_machine.StorageManager.Mount("floppy9", 0, _image, false), Is.True);
             _run.Clear();
 
-            _run.RunText("controller remove floppy9");
+            _run.RunText("device.controller.remove floppy9");
 
             Assert.That(_run.Lines, Is.EqualTo(new[]
             {
@@ -146,7 +146,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             int before = _machine.GetControllerIds().Count;
 
-            _run.RunText("controller remove nothere");
+            _run.RunText("device.controller.remove nothere");
 
             Assert.That(_run.Errors, Is.EqualTo(new[] { "Error: Controller 'nothere' not found" }));
             Assert.That(_run.Lines, Is.Empty);
@@ -158,9 +158,9 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             int before = _machine.GetControllerIds().Count;
 
-            _run.RunText("controller remove");
+            _run.RunText("device.controller.remove");
 
-            Assert.That(_run.Lines, Is.EqualTo(new[] { "Usage: controller remove <controller>" }));
+            Assert.That(_run.Lines, Is.EqualTo(new[] { "Usage: device.controller.remove <controller>" }));
             Assert.That(_machine.GetControllerIds().Count, Is.EqualTo(before));
         }
     }

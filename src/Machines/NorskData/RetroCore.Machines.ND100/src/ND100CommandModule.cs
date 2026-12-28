@@ -183,7 +183,7 @@ namespace RetroCore.Machines.ND100
         /// the middle of the set-up file) is not here: it is refused with a text that says what
         /// to write instead.
         /// </remarks>
-        [Command("nd100.device-add", Description = "Put a card in the ND-100: device add TERM 8 --port=9000 | HDLC 1 --listen=1360 | HDLC 2 --connect=host:4000 | HDLC 1 --serial=COM10[:baud] | SYNCMODEM 0 --listen=2780 --bitrate=4800 | ETH 0 --net=... | SMD 0 | FX 0 | HD 0 | SCSI 0. TERM also takes --baud= --txfifo= --rxfifo=.", Aliases = new[] { "device.add" }, RequiresMachineThread = true)]
+        [Command("device.add", Description = "Put a card in the ND-100: device.add TERM 8 --port=9000 | HDLC 1 --listen=1360 | HDLC 2 --connect=host:4000 | HDLC 1 --serial=COM10[:baud] | SYNCMODEM 0 --listen=2780 --bitrate=4800 | ETH 0 --net=... | SMD 0 | FX 0 | HD 0 | SCSI 0. TERM also takes --baud= --txfifo= --rxfifo=.", RequiresMachineThread = true)]
         public void DeviceAdd(
             [Arg(Name = "type", Description = "Card type: TERM, HDLC, SYNCMODEM, SMD, HD, FX, SCSI, ETH and the others the machine knows.", Required = true)] string type,
             [Arg(Name = "number", Description = "The card's number (which one of its kind).", Required = true)] string number,
@@ -195,7 +195,7 @@ namespace RetroCore.Machines.ND100
 
             if (string.IsNullOrWhiteSpace(type) || string.IsNullOrWhiteSpace(number))
             {
-                ctx.Output.WriteError("Usage: device add <type> <number> [options]");
+                ctx.Output.WriteError("Usage: device.add <type> <number> [options]");
                 return;
             }
 
@@ -308,7 +308,7 @@ namespace RetroCore.Machines.ND100
                 }
                 else
                 {
-                    ctx.Output.WriteError("device add does not know the option '" + word + "'");
+                    ctx.Output.WriteError("device.add does not know the option '" + word + "'");
                     return;
                 }
             }
@@ -426,7 +426,7 @@ namespace RetroCore.Machines.ND100
         /// <param name="device">The drive, by its ND name.</param>
         /// <param name="file">The file; for a SCSI unit it may start with what the unit is.</param>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.attach", Description = "Put a file in a drive by the drive's ND name: attach HD0 disk.img | FD0 floppy.img | SMD0 pack.img | SI0 tape:backup.tap. The card must be in the machine first (device add).", Aliases = new[] { "attach" }, RequiresMachineThread = true)]
+        [Command("device.attach", Description = "Put a file in a drive by the drive's ND name: device.attach HD0 disk.img | FD0 floppy.img | SMD0 pack.img | SI0 tape:backup.tap. The card must be in the machine first (device.add).", RequiresMachineThread = true)]
         public void Attach(
             [Arg(Name = "device", Description = "Drive name: FD0, HD0, WD0, BD0, SMD0, SI0 and so on.", Required = true)] string device,
             [Arg(Name = "file", Description = "The file. For a SCSI unit a prefix says what the unit is, e.g. tape:backup.tap.", Required = true, Rest = true)] string file,
@@ -437,7 +437,7 @@ namespace RetroCore.Machines.ND100
 
             if (string.IsNullOrWhiteSpace(device) || string.IsNullOrWhiteSpace(file))
             {
-                ctx.Output.WriteError("Usage: attach [device] [fileName]");
+                ctx.Output.WriteError("Usage: device.attach [device] [fileName]");
                 return;
             }
 

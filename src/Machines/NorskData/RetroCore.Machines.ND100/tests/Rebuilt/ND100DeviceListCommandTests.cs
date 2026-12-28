@@ -46,7 +46,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void DeviceList_ListsTheCardsOfANewMachine()
         {
-            _run.RunText("device list");
+            _run.RunText("device.list");
 
             Assert.That(_run.Errors, Is.Empty);
             Assert.That(_run.Lines, Is.EqualTo(new[]
@@ -67,11 +67,11 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void DeviceList_ShowsACardThatWasAdded()
         {
-            _run.RunText("device add PT 0");
+            _run.RunText("device.add PT 0");
             Assert.That(_run.Errors, Is.Empty);
             _run.Clear();
 
-            _run.RunText("nd100.device-list");
+            _run.RunText("device.list");
 
             Assert.That(_run.Lines.Count, Is.EqualTo(11));
             Assert.That(_run.Lines[7], Does.StartWith("2    "));
@@ -169,7 +169,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             File.WriteAllBytes(image, new byte[size]);
             try
             {
-                _run.RunText("controller add SMD smd9");
+                _run.RunText("device.controller.add SMD smd9");
                 Assert.That(_run.Errors, Is.Empty);
                 Assert.That(_machine.StorageManager.Mount("smd9", 2, image, readOnly), Is.True);
                 _run.Clear();

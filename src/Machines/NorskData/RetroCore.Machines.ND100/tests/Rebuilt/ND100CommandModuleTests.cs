@@ -159,7 +159,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(Run("tcp start " + port), Is.True, LastError);
             int cardsBefore = _machine.GetHardwareDevices().Length;
 
-            Assert.That(Run("device add TERM 8 --port=" + port + " --baud=1200 --txfifo=64"), Is.True, LastError);
+            Assert.That(Run("device.add TERM 8 --port=" + port + " --baud=1200 --txfifo=64"), Is.True, LastError);
 
             Assert.That(_machine.GetHardwareDevices().Length, Is.EqualTo(cardsBefore + 1));
             NDBusTerminal? terminal = null;
@@ -181,22 +181,22 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             int cardsBefore = _machine.GetHardwareDevices().Length;
 
-            Assert.That(Run("device add NOSUCHCARD 0"), Is.False);
+            Assert.That(Run("device.add NOSUCHCARD 0"), Is.False);
             Assert.That(LastError, Is.EqualTo("Unknown device type 'NOSUCHCARD'"));
 
-            Assert.That(Run("device add TERM five"), Is.False);
+            Assert.That(Run("device.add TERM five"), Is.False);
             Assert.That(LastError, Does.Contain("Invalid device parameter 'five'"));
 
-            Assert.That(Run("device add TERM 5 --port=70000"), Is.False);
+            Assert.That(Run("device.add TERM 5 --port=70000"), Is.False);
             Assert.That(LastError, Is.EqualTo("Invalid port number '70000'"));
 
-            Assert.That(Run("device add TERM 5 --speed=9600"), Is.False);
+            Assert.That(Run("device.add TERM 5 --speed=9600"), Is.False);
             Assert.That(LastError, Does.Contain("does not know the option '--speed=9600'"));
 
-            Assert.That(Run("device add HDLC 2 --connect=nocolon"), Is.False);
+            Assert.That(Run("device.add HDLC 2 --connect=nocolon"), Is.False);
             Assert.That(LastError, Does.Contain("Invalid connect endpoint 'nocolon'"));
 
-            Assert.That(Run("device add ETH 0 --net=select"), Is.False);
+            Assert.That(Run("device.add ETH 0 --net=select"), Is.False);
             Assert.That(LastError, Does.Contain("--net=select"));
 
             Assert.That(_machine.GetHardwareDevices().Length, Is.EqualTo(cardsBefore));
@@ -251,11 +251,11 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             int expectedStart = reference.LoadBootStrapperFromDevice("FD0");
             Assert.That(expectedStart, Is.GreaterThanOrEqualTo(0));
 
-            Assert.That(Run("device add FX 0"), Is.True, LastError);
+            Assert.That(Run("device.add FX 0"), Is.True, LastError);
             _machine.cpu.EnterStopMode(StopMode.HALT, "halted for the test");
             _machine.cpu.CpuRegisters.PC = 0x7777;
 
-            Assert.That(Run("attach FD0 " + image), Is.True, LastError);
+            Assert.That(Run("device.attach FD0 " + image), Is.True, LastError);
             Assert.That(Run("boot FD0"), Is.True, LastError);
 
             Assert.That(_machine.cpu.CpuRegisters.PC, Is.EqualTo((uint)expectedStart));
@@ -272,10 +272,10 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void Attach_OfAFileThatIsNotThere_SaysWhereItLooked()
         {
-            Assert.That(Run("device add FX 0"), Is.True, LastError);
+            Assert.That(Run("device.add FX 0"), Is.True, LastError);
             string missing = Path.Combine(TestContext.CurrentContext.WorkDirectory, "no-such-floppy.img");
 
-            Assert.That(Run("attach FD0 " + missing), Is.False);
+            Assert.That(Run("device.attach FD0 " + missing), Is.False);
 
             Assert.That(LastError, Is.EqualTo("ATTACH FAILED: file not found: " + missing));
         }
@@ -285,7 +285,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             string image = RetroCore.Testing.TestDataFiles.Require("NdFloppies", FloppyImageName);
 
-            Assert.That(Run("attach XYZ9 " + image), Is.False);
+            Assert.That(Run("device.attach XYZ9 " + image), Is.False);
 
             Assert.That(LastError, Does.StartWith("ATTACH FAILED: '" + image + "' was NOT attached to 'XYZ9'. Reason: "));
             Assert.That(LastError, Does.Contain("no controller matches device 'XYZ9'"));
@@ -294,7 +294,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void Boot_WithNothingInTheDrive_IsAnError_AndLeavesTheCpuAlone()
         {
-            Assert.That(Run("device add FX 0"), Is.True, LastError);
+            Assert.That(Run("device.add FX 0"), Is.True, LastError);
             _machine.cpu.EnterStopMode(StopMode.HALT, "halted for the test");
             _machine.cpu.CpuRegisters.PC = 0x1234;
 
@@ -641,12 +641,12 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             }
         }
 
-        // ---- device types, device remove: the old words beside "device add" ----
+        // ---- device types, device remove: the old words beside "device.add" ----
 
         [Test]
         public void DeviceTypes_ListsEveryCardTypeDeviceAddTakes_AsTheOldCommandDid()
         {
-            Assert.That(Run("device types"), Is.True, LastError);
+            Assert.That(Run("device.types"), Is.True, LastError);
 
             string rule = new string('─', 70);
             Assert.That(_ctx.Sink.Lines[0], Is.EqualTo(""));
@@ -658,9 +658,9 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(_ctx.Sink.Lines[6], Is.EqualTo("FD         Floppy PIO controller (360KB)                          "));
             Assert.That(_ctx.Sink.Lines[20], Is.EqualTo("ND5000     Octobus/MPM interface (PCB 3096/3109)                  "));
             Assert.That(_ctx.Sink.Lines[21], Is.EqualTo(rule));
-            Assert.That(_ctx.Sink.Lines[23], Is.EqualTo("Terminal: device add TERM <n> [--port=PORT] [--baud=BPS] [--txfifo=N] [--rxfifo=N]"));
-            Assert.That(_ctx.Sink.Lines[24], Is.EqualTo("HDLC:    device add HDLC <n> --listen=PORT | --connect=host:port"));
-            Assert.That(_ctx.Sink.Lines[25], Is.EqualTo("Other:   device add <type> <param>"));
+            Assert.That(_ctx.Sink.Lines[23], Is.EqualTo("Terminal: device.add TERM <n> [--port=PORT] [--baud=BPS] [--txfifo=N] [--rxfifo=N]"));
+            Assert.That(_ctx.Sink.Lines[24], Is.EqualTo("HDLC:    device.add HDLC <n> --listen=PORT | --connect=host:port"));
+            Assert.That(_ctx.Sink.Lines[25], Is.EqualTo("Other:   device.add <type> <param>"));
             Assert.That(_ctx.Sink.Lines.Count, Is.EqualTo(27));
 
             // The sixteen types, in the old order.
@@ -676,7 +676,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             RecordingContext noMachine = new RecordingContext(new object());
 
-            Assert.That(_dispatcher.InvokeText("device types", noMachine).Success, Is.True);
+            Assert.That(_dispatcher.InvokeText("device.types", noMachine).Success, Is.True);
 
             Assert.That(noMachine.Sink.Errors, Is.Empty);
             Assert.That(noMachine.Sink.Lines.Count, Is.EqualTo(27));
@@ -685,10 +685,10 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void DeviceRemove_WithANumber_SaysCardsCannotBeTakenOut_AndTakesNoneOut()
         {
-            Assert.That(Run("device add FX 0"), Is.True, LastError);
+            Assert.That(Run("device.add FX 0"), Is.True, LastError);
             int cards = _machine.GetHardwareDevices().Length;
 
-            Assert.That(Run("device remove 0"), Is.False);
+            Assert.That(Run("device.remove 0"), Is.False);
 
             Assert.That(_ctx.Sink.Errors, Is.EqualTo(new[]
             {
@@ -701,12 +701,12 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void DeviceRemove_WithNoNumber_ShowsHowToUseIt()
         {
-            Assert.That(Run("device remove"), Is.False);
+            Assert.That(Run("device.remove"), Is.False);
 
             Assert.That(_ctx.Sink.Errors, Is.EqualTo(new[]
             {
-                "Usage: device remove <index>",
-                "Use 'device list' to see device indices",
+                "Usage: device.remove <index>",
+                "Use 'device.list' to see device indices",
             }));
         }
 
@@ -945,7 +945,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             int port = FreePort();
             Assert.That(Run("tcp start " + port), Is.True, LastError);
-            Assert.That(Run("device add SMD 0"), Is.True, LastError);
+            Assert.That(Run("device.add SMD 0"), Is.True, LastError);
             _ctx.Sink.Lines.Clear();
 
             Assert.That(Run("show config"), Is.True, LastError);
@@ -964,7 +964,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(_machine.GetCpuConfigValue("sintran"), Is.EqualTo("L"));
             Assert.That(Run("nd100.cpu-config --cpu=ND120CX"), Is.True, LastError);
             Assert.That(_machine.GetCpuConfigValue("cpu"), Is.EqualTo("ND120CX"));
-            Assert.That(Run("nd100.device-add FX 0"), Is.True, LastError);
+            Assert.That(Run("device.add FX 0"), Is.True, LastError);
             Assert.That(Run("nd100.show-config"), Is.True, LastError);
         }
 

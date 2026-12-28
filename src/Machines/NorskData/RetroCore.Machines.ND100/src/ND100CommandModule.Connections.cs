@@ -43,7 +43,7 @@ namespace RetroCore.Machines.ND100
             if (connections.Length == 0)
             {
                 ctx.Output.WriteLine("No connections registered");
-                ctx.Output.WriteLine("Use 'device add TERM' to add terminals");
+                ctx.Output.WriteLine("Use 'device.add TERM' to add terminals");
                 ctx.Output.WriteLine("");
                 return;
             }

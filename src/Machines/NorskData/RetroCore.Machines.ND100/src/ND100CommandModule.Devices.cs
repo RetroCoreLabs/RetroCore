@@ -22,7 +22,7 @@ namespace RetroCore.Machines.ND100
         /// </summary>
         /// <param name="ctx">Context.</param>
         /// <remarks>As the old command, this needs no machine.</remarks>
-        [Command("nd100.device-types", Description = "List the card types 'device add' takes for the ND-100.", Aliases = new[] { "device.types" })]
+        [Command("device.types", Description = "List the card types 'device.add' takes for the ND-100.")]
         public void DeviceTypes(ICommandContext ctx)
         {
             ctx.Output.WriteLine("");
@@ -48,9 +48,9 @@ namespace RetroCore.Machines.ND100
             ctx.Output.WriteLine($"{"ND5000",-10} {"Octobus/MPM interface (PCB 3096/3109)",-55}");
             ctx.Output.WriteLine(new string('─', 70));
             ctx.Output.WriteLine("");
-            ctx.Output.WriteLine("Terminal: device add TERM <n> [--port=PORT] [--baud=BPS] [--txfifo=N] [--rxfifo=N]");
-            ctx.Output.WriteLine("HDLC:    device add HDLC <n> --listen=PORT | --connect=host:port");
-            ctx.Output.WriteLine("Other:   device add <type> <param>");
+            ctx.Output.WriteLine("Terminal: device.add TERM <n> [--port=PORT] [--baud=BPS] [--txfifo=N] [--rxfifo=N]");
+            ctx.Output.WriteLine("HDLC:    device.add HDLC <n> --listen=PORT | --connect=host:port");
+            ctx.Output.WriteLine("Other:   device.add <type> <param>");
             ctx.Output.WriteLine("");
         }
 
@@ -59,7 +59,7 @@ namespace RetroCore.Machines.ND100
         /// Command: device list
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.device-list", Description = "List the cards of the ND-100: index, name, address, interrupt level, ident code, type.", Aliases = new[] { "device.list" }, RequiresMachineThread = true)]
+        [Command("device.list", Description = "List the cards of the ND-100: index, name, address, interrupt level, ident code, type.", RequiresMachineThread = true)]
         public void DeviceList(ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);
@@ -140,15 +140,15 @@ namespace RetroCore.Machines.ND100
         /// As in the old program, a card cannot be taken out of a machine that is built: the
         /// command says so as an error and changes nothing.
         /// </remarks>
-        [Command("nd100.device-remove", Description = "Take a card out of the ND-100. Not possible: cards can only be added. The command says so.", Aliases = new[] { "device.remove" })]
+        [Command("device.remove", Description = "Take a card out of the ND-100. Not possible: cards can only be added. The command says so.")]
         public void DeviceRemove(
-            [Arg(Name = "index", Description = "The card's index in the list of 'device list'.", Required = false)] string index,
+            [Arg(Name = "index", Description = "The card's index in the list of 'device.list'.", Required = false)] string index,
             ICommandContext ctx)
         {
             if (string.IsNullOrWhiteSpace(index))
             {
-                ctx.Output.WriteError("Usage: device remove <index>");
-                ctx.Output.WriteError("Use 'device list' to see device indices");
+                ctx.Output.WriteError("Usage: device.remove <index>");
+                ctx.Output.WriteError("Use 'device.list' to see device indices");
                 return;
             }
 

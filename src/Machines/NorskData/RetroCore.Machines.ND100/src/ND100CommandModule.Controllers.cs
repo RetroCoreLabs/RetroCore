@@ -27,7 +27,7 @@ namespace RetroCore.Machines.ND100
         /// controllers, so images can be mounted on it. It does not put a card on the ND-100's
         /// I/O bus; <c>device add</c> does that.
         /// </remarks>
-        [Command("nd100.controller-add", Description = "Add a storage controller to the ND-100's list of controllers: 'controller add TYPE ID'.", Aliases = new[] { "controller.add" }, RequiresMachineThread = true)]
+        [Command("device.controller.add", Description = "Add a storage controller to the ND-100's list of controllers: 'device.controller.add TYPE ID'.", RequiresMachineThread = true)]
         public void ControllerAdd(
             [Arg(Name = "type", Description = "The controller type: smd or floppy.", Required = false)] string? type,
             [Arg(Name = "id", Description = "The name the controller gets.", Required = false)] string? id,
@@ -38,16 +38,16 @@ namespace RetroCore.Machines.ND100
 
             if (string.IsNullOrWhiteSpace(type) || string.IsNullOrWhiteSpace(id))
             {
-                ctx.Output.WriteLine("Usage: controller add <type> <id>");
+                ctx.Output.WriteLine("Usage: device.controller.add <type> <id>");
                 ctx.Output.WriteLine("");
                 ctx.Output.WriteLine("Available controller types depend on machine architecture:");
                 ctx.Output.WriteLine("  ND-100/500: scsi, smb, floppy, winchester, papertape, terminal");
                 ctx.Output.WriteLine("  PDP-11:     rk11, rl11, rh11, tm11, dl11");
                 ctx.Output.WriteLine("");
                 ctx.Output.WriteLine("Examples:");
-                ctx.Output.WriteLine("  controller add scsi scsi1       - Add second SCSI controller");
-                ctx.Output.WriteLine("  controller add smb smb0         - Add SMB (SMD) disk controller");
-                ctx.Output.WriteLine("  controller add floppy floppy1   - Add second floppy controller");
+                ctx.Output.WriteLine("  device.controller.add scsi scsi1       - Add second SCSI controller");
+                ctx.Output.WriteLine("  device.controller.add smb smb0         - Add SMB (SMD) disk controller");
+                ctx.Output.WriteLine("  device.controller.add floppy floppy1   - Add second floppy controller");
                 ctx.Output.WriteLine("");
                 ctx.Output.WriteLine("Note: Controller type must be supported by the current machine");
                 return;
@@ -60,7 +60,7 @@ namespace RetroCore.Machines.ND100
             if (machine.HasController(controllerId))
             {
                 ctx.Output.WriteError($"Error: Controller '{controllerId}' already exists");
-                ctx.Output.WriteLine("Use 'controller remove' first, or choose a different ID");
+                ctx.Output.WriteLine("Use 'device.controller.remove' first, or choose a different ID");
                 return;
             }
 
@@ -71,7 +71,7 @@ namespace RetroCore.Machines.ND100
             {
                 ctx.Output.WriteError($"Error: Failed to create controller of type '{controllerType}'");
                 ctx.Output.WriteLine($"Controller type may not be supported by {machine.GetType().Name}");
-                ctx.Output.WriteLine("Use 'controller add' without parameters to see available types");
+                ctx.Output.WriteLine("Use 'device.controller.add' without parameters to see available types");
                 return;
             }
 
@@ -101,7 +101,7 @@ namespace RetroCore.Machines.ND100
         /// controller. Only a controller put in with <c>controller add</c> can be removed; one
         /// that belongs to a card answers "Failed to remove".
         /// </remarks>
-        [Command("nd100.controller-remove", Description = "Take a storage controller out of the ND-100's list of controllers: 'controller remove ID'. Its images are taken out first.", Aliases = new[] { "controller.remove" }, RequiresMachineThread = true)]
+        [Command("device.controller.remove", Description = "Take a storage controller out of the ND-100's list of controllers: 'device.controller.remove ID'. Its images are taken out first.", RequiresMachineThread = true)]
         public void ControllerRemove(
             [Arg(Name = "id", Description = "The controller's name.", Required = false)] string? id,
             ICommandContext ctx)
@@ -111,7 +111,7 @@ namespace RetroCore.Machines.ND100
 
             if (string.IsNullOrWhiteSpace(id))
             {
-                ctx.Output.WriteLine("Usage: controller remove <controller>");
+                ctx.Output.WriteLine("Usage: device.controller.remove <controller>");
                 return;
             }
 
