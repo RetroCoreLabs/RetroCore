@@ -643,13 +643,13 @@ namespace RetroCore.Debugger.Dap.Server
                     HandleLaunch(request, resp);
                     return;
                 case DapCommands.Attach:
-                    HandleAttach(resp);
+                    HandleAttach(request, resp);
                     return;
                 case DapCommands.ConfigurationDone:
                     resp.Success = true;
                     return;
                 case DapCommands.Disconnect:
-                    HandleDisconnect(resp);
+                    HandleDisconnect(request, resp);
                     return;
                 case DapCommands.Terminate:
                     resp.Success = true;
@@ -808,14 +808,28 @@ namespace RetroCore.Debugger.Dap.Server
                     StartMethod = "launch",
                 }
             });
-            EmitWaitForClientStoppedIfRequested();
+            // A machine held for the first client is reported as stopped at entry; otherwise
+            // the client's own wish to stop at entry is carried out.
+            if (!EmitWaitForClientStoppedIfRequested())
+            {
+                Protocol.Requests.LaunchRequest? args = DeserialiseArgs<Protocol.Requests.LaunchRequest>(req.Arguments);
+                if (args != null && args.StopOnEntry) StopAtEntryForClient();
+            }
         }
 
-        private void HandleAttach(DapResponse resp)
+        private void HandleAttach(DapRequest req, DapResponse resp)
         {
             resp.Success = _machine != null;
-            if (!resp.Success) resp.Message = "No machine attached — call Attach() before requests.";
-            else EmitWaitForClientStoppedIfRequested();
+            if (!resp.Success)
+            {
+                resp.Message = "No machine attached — call Attach() before requests.";
+                return;
+            }
+            if (!EmitWaitForClientStoppedIfRequested())
+            {
+                Protocol.Requests.AttachRequest? args = DeserialiseArgs<Protocol.Requests.AttachRequest>(req.Arguments);
+                if (args != null && (args.Stop == true || args.StopOnEntry == true)) PauseForJoiningClient();
+            }
         }
 
         // Mirror nd100x's launch(stopAtEntry=true) pattern: when the host
@@ -824,9 +838,10 @@ namespace RetroCore.Debugger.Dap.Server
         // request so the IDE knows to inspect CPU state before any
         // instruction executes. Single-shot — flips _waitForClient off so a
         // later client re-attach doesn't re-stop.
-        private void EmitWaitForClientStoppedIfRequested()
+        // Says whether the machine was held for the client and reported as stopped at entry.
+        private bool EmitWaitForClientStoppedIfRequested()
         {
-            if (!_waitForClient) return;
+            if (!_waitForClient) return false;
             _waitForClient = false;
             EmitEvent(new DapEvent
             {
@@ -839,6 +854,7 @@ namespace RetroCore.Debugger.Dap.Server
                     Description = "Stopped at entry — waiting for debugger.",
                 }
             });
+            return true;
         }
 
         private void HandleThreads(DapResponse resp)
@@ -1016,12 +1032,23 @@ namespace RetroCore.Debugger.Dap.Server
             }
         }
 
-        private void HandleDisconnect(DapResponse resp)
+        private void HandleDisconnect(DapRequest req, DapResponse resp)
         {
             MachineBase? m = _machine;
             if (m != null)
             {
-                DebugCpu!.ClearStopMode();
+                // The client may ask for the machine to be left stopped when it goes ("end the
+                // machine" or "leave it suspended": for an emulated machine both mean stopped
+                // and kept). Without that wish the machine runs on, as before.
+                Protocol.Requests.DisconnectRequest? args = DeserialiseArgs<Protocol.Requests.DisconnectRequest>(req.Arguments);
+                if (args != null && (args.TerminateDebuggee == true || args.SuspendDebuggee == true))
+                {
+                    LeaveMachineStoppedForLeavingClient();
+                }
+                else
+                {
+                    DebugCpu!.ClearStopMode();
+                }
             }
             resp.Success = true;
             // nd100x parity: emit thread { reason: exited } and exited
@@ -2983,6 +3010,8 @@ namespace RetroCore.Debugger.Dap.Server
             DapStopReason dapReason = bpId.HasValue
                 ? DapStopReason.Breakpoint
                 : StopReasonMapper.Map(newMode);
+            // A stop a client asked for with "stop at entry" is told as that.
+            if (reason == StopAtEntryReason) dapReason = DapStopReason.Entry;
 
             // Taken once: the next stop starts with no problem to report.
             string conditionProblem = _conditionProblem;

@@ -613,12 +613,10 @@ Worked in the old debugger, missing here:
 | # | Old function | Here today |
 |---|---|---|
 | A1 | Launch with a program file: a known file type is attached as a device and booted, any other file is loaded into memory at address 0 and the program counter set there | launch loads nothing |
-| A2 | Launch with "stop at entry" from the client: machine paused, "stopped at entry" sent | the client's wish is not read; only a setting of the host program gives it |
-| A3 | Attach pauses the machine unless the client says not to, and remembers whether it was paused before | attach never pauses (question 44) |
-| A4 | Disconnect: removes the break points the client set, starts the machine again only if the debugger paused it and the client did not ask to end it, safe to call twice | always starts the machine, removes nothing |
-| A5 | The same tidy-up when the connection drops without a disconnect | not found (one line read) |
-| A6 | Terminate: stops, leaves the CPU paused, sends "terminated" | answers yes and does nothing |
-| A7 | Restart: reset, then paused, break points kept | reset, not paused, instruction break points dropped |
+| A4 | Disconnect: removes the break points the client set, starts the machine again only if the debugger paused it, safe to call twice | starts the machine unless the client asks to have it left stopped (built 2026-12-28); removes nothing. Waits for question 44: the session cannot tell its clients apart, and the break point list is one list for all of them |
+| A5 | The same tidy-up when the connection drops without a disconnect | not built: a connection that closes tells the session nothing. Waits for question 44 |
+| A6 | Terminate: stops, leaves the CPU paused, sends "terminated" | answers yes and does nothing. Waits for question 44 (see the finding about the stop button there) |
+| A7 | Restart: reset, then paused, break points kept | reset, not paused, instruction break points dropped. Waits for question 44 |
 | A8 | One break point switched off and on by its number; a hit counter and last-hit time per break point | a list only |
 | A9 | The "Memory" view (it showed the memory size) | gone |
 | A11 | A number without `0x` was read as hexadecimal; address prefixes in any letter case | decimal; exact case (question 42) |
@@ -653,7 +651,11 @@ word), so the stop message shows it, and a condition on a memory break point can
 `VALUE`, and `ADDRESS` for where. "Stop when the value changes" is the condition
 `VALUE != [ADDRESS]` on a write break point (shown on the ND-100; on a machine whose bus reports
 a write after it happened the two are equal, not checked for any other machine). The machine
-stands after the instruction that wrote, as with the old ND-100 debugger. The condition language is the one of the
+stands after the instruction that wrote, as with the old ND-100 debugger. A client can ask for
+the machine to be paused when it joins (`attach` with `stop` or `stopOnEntry`), to be stopped at
+entry (`launch` with `stopOnEntry`; told as "stopped at entry"), and to be left stopped when it
+goes (`disconnect` with `terminateDebuggee` or `suspendDebuggee`); without the wish nothing
+changes. The condition language is the one of the
 nd100x debugger: registers by name, numbers (`123`, `0777` eight-based, `0xFF`), `[address]` for
 memory (on the ND-100 the 16-bit word), comparisons, `and` / `or` / `not`, arithmetic and bit
 operators. A text that cannot be read, or a register the CPU does not have, is refused when the
@@ -670,8 +672,7 @@ Known limits, not built:
 - A stop at a one-time stop of step over or step out is reported to the client as "breakpoint",
   not as "step".
 
-Order: A3, A4, A6, A7 (session life) - B5, B6 - A1, A2 -
-A8 to A15. Each part gets tests in the shared debugger's test project, shown to fail first.
+Order: B5, B6 - A1 - A8 to A15; A4 to A7 after the answer to question 44. Each part gets tests in the shared debugger's test project, shown to fail first.
 
 ### 7.12 The copied tests: what runs, what is left (measured 2026-12-27)
 

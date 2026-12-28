@@ -1,0 +1,73 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using RetroCore.CPU.Base;
+using RetroCore.Debugger.Dap.Protocol.Enums;
+using RetroCore.Debugger.Dap.Protocol.Events;
+using RetroCore.Debugger.Dap.Protocol.Messages;
+using RetroCore.Debugger.Dap.Protocol.Constants;
+
+namespace RetroCore.Debugger.Dap.Server
+{
+    // What a client can ask the session to do with the machine when it joins and when it goes.
+    // Without a wish from the client nothing here runs: joining never pauses a running machine,
+    // and leaving lets it run on.
+    public sealed partial class DapDebugSession
+    {
+        /// <summary>The stop reason text of a stop a client asked for with "stop at entry".</summary>
+        internal const string StopAtEntryReason = "stopped at entry";
+
+        /// <summary>The stop reason text of a pause a client asked for when it joined.</summary>
+        internal const string PausedOnAttachReason = "paused on attach";
+
+        /// <summary>The stop reason text of a machine left stopped by a client that went.</summary>
+        internal const string StoppedOnDisconnectReason = "stopped on disconnect";
+
+        // The client launched with "stop at entry": the machine is paused and the client is
+        // told it stands at entry. A machine that stands still already is only reported.
+        private void StopAtEntryForClient()
+        {
+            if (DebugCpu!.StopMode != StopMode.NONE)
+            {
+                EmitEvent(new DapEvent
+                {
+                    Event = DapEventNames.Stopped,
+                    Body = new StoppedEventBody
+                    {
+                        Reason = DapStopReason.Entry,
+                        Description = StopAtEntryReason,
+                        ThreadId = 1,
+                        AllThreadsStopped = true,
+                    }
+                });
+                return;
+            }
+
+            // The stop message is sent by the stop handler, which knows this reason text.
+            DebugCpu!.EnterStopMode(StopMode.PAUSED, StopAtEntryReason);
+            PauseRequested?.Invoke();
+        }
+
+        // The client asked to have the machine paused when it joins. A machine that stands
+        // still already is left as it is: the pause is somebody else's.
+        private void PauseForJoiningClient()
+        {
+            if (DebugCpu!.StopMode != StopMode.NONE) return;
+            DebugCpu!.EnterStopMode(StopMode.PAUSED, PausedOnAttachReason);
+            PauseRequested?.Invoke();
+        }
+
+        // The client goes and asked for the machine not to run on. A running machine is
+        // paused; one that stands still already stays as it is.
+        private void LeaveMachineStoppedForLeavingClient()
+        {
+            if (DebugCpu!.StopMode != StopMode.NONE) return;
+            DebugCpu!.EnterStopMode(StopMode.PAUSED, StoppedOnDisconnectReason);
+            PauseRequested?.Invoke();
+        }
+    }
+}

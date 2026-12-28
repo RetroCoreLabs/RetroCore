@@ -1113,3 +1113,32 @@ attach at line 810, disconnect at line 997, restart at line 1031, terminate at l
    on the machine, which is what the later rework of the ND special parts is meant to remove.
 
 Until answered: Claude builds choice 1, which changes nothing that works today.
+
+**Built 2026-12-28 (the parts that only act on a client's wish):** a client can ask to have the
+machine paused when it joins, to have it stopped at entry when it launches, and to have it left
+stopped when it goes. Without the wish, everything is as before. 13 tests, shown to fail.
+
+**Not built, and why it needs Ronny's answer first:**
+
+- **A real "terminate".** The debugger tells clients that it supports "terminate"
+  (`E:\Dev\RCL\RetroCore\src\Debugger\RetroCore.Debugger.Dap.Server\src\DapSessionOptions.cs`,
+  line 34), and today it answers yes and does nothing. A client that is told so may send
+  "terminate" when the person presses its stop button (Claude has NOT checked what Visual Studio
+  Code sends; this is how the protocol describes it). If "terminate" is made real, pressing stop
+  in such a client leaves the machine paused, where today it keeps running. That is a change for
+  every machine, so it is not built on Claude's own word.
+- **Break points removed when the last client goes, and the tidy-up when a connection drops.**
+  The session does not know its clients: a request arrives without saying who sent it, a closed
+  connection tells the session nothing, and the break point list is one list for everybody. So
+  "the last client" cannot be told today. Building it means the connection code tells the
+  session who joins and who goes - a change in the shared connection classes.
+- **Restart: paused after the reset, break points kept.** Today a restart drops the instruction
+  break points and does not pause. The protocol has no field for either wish, so this cannot be
+  done as "only when asked".
+
+For the three, the choices are the same as above: (1) leave as today; (2) the old ND-100 way for
+every machine; (3) the old way for the ND-100 only. Claude's recommendation: build the second
+and third points for every machine (they are tidy-ups nobody is hurt by: break points of clients
+that are all gone stop nothing any more; a restart that keeps break points is what a person
+expects), and make "terminate" real for every machine too, because a stop button that does
+nothing is a fault - but only on Ronny's word.

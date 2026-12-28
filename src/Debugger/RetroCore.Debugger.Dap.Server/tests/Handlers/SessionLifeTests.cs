@@ -1,0 +1,213 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System.Collections.Generic;
+using RetroCore.CPU.Base;
+using RetroCore.Debugger.Dap.Client;
+using RetroCore.Debugger.Dap.Client.Convenience;
+using RetroCore.Debugger.Dap.Client.Transport;
+using RetroCore.Debugger.Dap.Protocol.Constants;
+using RetroCore.Debugger.Dap.Protocol.Enums;
+using RetroCore.Debugger.Dap.Protocol.Events;
+using RetroCore.Debugger.Dap.Server.Tests.Fakes;
+using NUnit.Framework;
+
+namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
+{
+    /// <summary>
+    /// What a client can ask the session to do with the machine when it joins and when it
+    /// goes. Without a wish, joining leaves a running machine running and leaving lets it run on.
+    /// </summary>
+    [TestFixture]
+    public class SessionLifeTests
+    {
+        private MockMachine _machine = null!;
+        private DapDebugSession _session = null!;
+        private InProcessTransport _transport = null!;
+        private DapClient _client = null!;
+        private readonly List<StoppedEventBody> _stops = new List<StoppedEventBody>();
+        private int _pauseRequests;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _stops.Clear();
+            _pauseRequests = 0;
+            _machine = MockMachine.Create();
+            _session = new DapDebugSession();
+            _session.Attach(_machine);
+            _session.PauseRequested += () => _pauseRequests++;
+            _transport = new InProcessTransport(_session);
+            _client = new DapClient(_transport);
+            _client.Stopped += body => { lock (_stops) _stops.Add(body); };
+            _transport.Open();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            _client.Dispose();
+            _transport.Dispose();
+            _session.Dispose();
+        }
+
+        private bool Running => _machine.MockCpu.StopMode == StopMode.NONE;
+
+        private StoppedEventBody OnlyStop()
+        {
+            lock (_stops)
+            {
+                Assert.That(_stops, Has.Count.EqualTo(1));
+                return _stops[0];
+            }
+        }
+
+        private int Stops { get { lock (_stops) return _stops.Count; } }
+
+        // ── joining ──────────────────────────────────────────────
+
+        [Test]
+        public void Attach_WithoutAWish_LeavesARunningMachineRunning()
+        {
+            _client.Attach();
+
+            Assert.That(Running, Is.True);
+            Assert.That(Stops, Is.EqualTo(0));
+            Assert.That(_pauseRequests, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void Attach_WithStop_PausesARunningMachine_AndTellsTheClient()
+        {
+            _client.Attach(stop: true);
+
+            Assert.That(_machine.MockCpu.StopMode, Is.EqualTo(StopMode.PAUSED));
+            Assert.That(_pauseRequests, Is.EqualTo(1), "the host is told to stop feeding the machine");
+            StoppedEventBody stop = OnlyStop();
+            Assert.That(stop.Reason, Is.EqualTo(DapStopReason.Pause));
+            Assert.That(stop.Description, Is.EqualTo("paused on attach"));
+        }
+
+        [Test]
+        public void Attach_WithStopFalse_LeavesARunningMachineRunning()
+        {
+            _client.SendRequest(DapCommands.Attach, new { stop = false });
+
+            Assert.That(Running, Is.True);
+        }
+
+        [Test]
+        public void Attach_WithTheWishUnderTheNameOfLaunch_PausesToo()
+        {
+            _client.SendRequest(DapCommands.Attach, new { stopOnEntry = true });
+
+            Assert.That(_machine.MockCpu.StopMode, Is.EqualTo(StopMode.PAUSED));
+        }
+
+        [Test]
+        public void Attach_WithStop_OnAMachineThatStandsStill_ChangesNothing()
+        {
+            _machine.MockCpu.TriggerStop(StopMode.PAUSED, "paused by a person");
+            int before = Stops;
+
+            _client.Attach(stop: true);
+
+            Assert.That(Stops, Is.EqualTo(before), "no second stop message");
+            Assert.That(_machine.MockCpu.LastStopReason, Is.EqualTo("paused by a person"));
+        }
+
+        [Test]
+        public void Launch_WithoutStopOnEntry_LeavesARunningMachineRunning()
+        {
+            _client.Launch();
+
+            Assert.That(Running, Is.True);
+            Assert.That(Stops, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void Launch_WithStopOnEntry_PausesARunningMachine_AndSaysStoppedAtEntry()
+        {
+            _client.Launch(stopOnEntry: true);
+
+            Assert.That(_machine.MockCpu.StopMode, Is.EqualTo(StopMode.PAUSED));
+            Assert.That(_pauseRequests, Is.EqualTo(1));
+            Assert.That(OnlyStop().Reason, Is.EqualTo(DapStopReason.Entry));
+        }
+
+        [Test]
+        public void Launch_WithStopOnEntry_OnAMachineThatStandsStill_SaysStoppedAtEntryOnce()
+        {
+            _machine.MockCpu.TriggerStop(StopMode.PAUSED, "paused by a person");
+            lock (_stops) _stops.Clear();
+
+            _client.Launch(stopOnEntry: true);
+
+            Assert.That(OnlyStop().Reason, Is.EqualTo(DapStopReason.Entry));
+            Assert.That(_machine.MockCpu.LastStopReason, Is.EqualTo("paused by a person"));
+        }
+
+        [Test]
+        public void Launch_WithStopOnEntry_OnAMachineHeldForTheFirstClient_SaysStoppedAtEntryOnce()
+        {
+            MockMachine held = MockMachine.Create();
+            using DapDebugSession session = new DapDebugSession();
+            session.WaitForClient = true;
+            session.Attach(held);
+            using InProcessTransport transport = new InProcessTransport(session);
+            using DapClient client = new DapClient(transport);
+            transport.Open();
+            int entries = 0;
+            client.Stopped += body => { if (body.Reason == DapStopReason.Entry) entries++; };
+
+            client.Launch(stopOnEntry: true);
+
+            Assert.That(entries, Is.EqualTo(1));
+        }
+
+        // ── leaving ──────────────────────────────────────────────
+
+        [Test]
+        public void Disconnect_WithoutAWish_LetsAPausedMachineRunOn()
+        {
+            _machine.MockCpu.TriggerStop(StopMode.PAUSED, "user pause");
+
+            _client.Disconnect();
+
+            Assert.That(Running, Is.True);
+        }
+
+        [Test]
+        public void Disconnect_AskingToEndTheMachine_LeavesAPausedMachinePaused()
+        {
+            _machine.MockCpu.TriggerStop(StopMode.PAUSED, "user pause");
+
+            _client.Disconnect(terminateDebuggee: true);
+
+            Assert.That(_machine.MockCpu.StopMode, Is.EqualTo(StopMode.PAUSED));
+            Assert.That(_machine.MockCpu.LastStopReason, Is.EqualTo("user pause"));
+        }
+
+        [Test]
+        public void Disconnect_AskingToLeaveItSuspended_PausesARunningMachine()
+        {
+            _client.Disconnect(suspendDebuggee: true);
+
+            Assert.That(_machine.MockCpu.StopMode, Is.EqualTo(StopMode.PAUSED));
+            Assert.That(_machine.MockCpu.LastStopReason, Is.EqualTo("stopped on disconnect"));
+            Assert.That(_pauseRequests, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Disconnect_AskingToEndTheMachine_PausesARunningMachine()
+        {
+            _client.Disconnect(terminateDebuggee: true);
+
+            Assert.That(_machine.MockCpu.StopMode, Is.EqualTo(StopMode.PAUSED));
+        }
+    }
+}

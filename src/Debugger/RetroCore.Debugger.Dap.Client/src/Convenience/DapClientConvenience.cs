@@ -57,7 +57,10 @@ namespace RetroCore.Debugger.Dap.Client.Convenience
         }
 
         /// <summary>Send <c>attach</c>.</summary>
-        public static void Attach(this DapClient c) => c.SendRequest(DapCommands.Attach, new AttachRequest());
+        /// <param name="c">DAP client to send the request through.</param>
+        /// <param name="stop">When <see langword="true"/>, asks for a running machine to be paused as this client joins.</param>
+        public static void Attach(this DapClient c, bool stop = false)
+            => c.SendRequest(DapCommands.Attach, new AttachRequest { Stop = stop ? true : null });
 
         /// <summary>Send <c>configurationDone</c>.</summary>
         public static void ConfigurationDone(this DapClient c)
@@ -67,8 +70,9 @@ namespace RetroCore.Debugger.Dap.Client.Convenience
         /// <param name="c">DAP client to send the request through.</param>
         /// <param name="terminateDebuggee">When <see langword="true"/>, the adapter terminates the debuggee on disconnect.</param>
         /// <param name="restart">When <see langword="true"/>, signals that a restart is about to follow.</param>
-        public static void Disconnect(this DapClient c, bool terminateDebuggee = false, bool restart = false)
-            => c.SendRequest(DapCommands.Disconnect, new DisconnectRequest { TerminateDebuggee = terminateDebuggee, Restart = restart });
+        /// <param name="suspendDebuggee">When <see langword="true"/>, asks for the machine to be left stopped, not running on.</param>
+        public static void Disconnect(this DapClient c, bool terminateDebuggee = false, bool restart = false, bool suspendDebuggee = false)
+            => c.SendRequest(DapCommands.Disconnect, new DisconnectRequest { TerminateDebuggee = terminateDebuggee, Restart = restart, SuspendDebuggee = suspendDebuggee ? true : null });
 
         /// <summary>Send <c>terminate</c>.</summary>
         public static void Terminate(this DapClient c, bool restart = false)

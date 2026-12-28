@@ -25,5 +25,14 @@ namespace RetroCore.Debugger.Dap.Protocol.Requests
         /// <summary>Port of a remote debuggee.</summary>
         [JsonPropertyName("port")]
         public int? Port { get; set; }
+        /// <summary>
+        /// True — pause the machine when this client joins. Not part of the DAP standard; the
+        /// name the old ND-100 debugger read. Left out or false: a running machine keeps running.
+        /// </summary>
+        [JsonPropertyName("stop")]
+        public bool? Stop { get; set; }
+        /// <summary>The same wish as <see cref="Stop"/> under the name <c>launch</c> uses.</summary>
+        [JsonPropertyName("stopOnEntry")]
+        public bool? StopOnEntry { get; set; }
     }
 }
