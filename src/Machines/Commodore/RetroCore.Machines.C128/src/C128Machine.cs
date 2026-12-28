@@ -816,6 +816,10 @@ namespace RetroCore.Machines.C128
                     // while any line the editor is not strobing (and any joystick mask
                     // the CIA already applied) stays as the port would otherwise read.
                     value &= _keyboard.ReadKeyboardRow();
+                    // The KERNAL scans the keys with its own ROM switched in: bits 4 and 5 of the MMU's
+                    // configuration register are 0. In C64 mode that register is pinned and says nothing.
+                    _keyboard.ReadByKernalRom = _mode == C128Mode.C64
+                        || (!_z80Active && (_mmu.ConfigurationRegister() & 0x30) == 0);
                 }
             };
 
@@ -912,7 +916,6 @@ namespace RetroCore.Machines.C128
             // registered so each renders its own frames.
             EnableDeviceScheduler(PalClock);
             _keyboard.MachineTicks = () => DeviceScheduler!.CurrentTick;
-            _keyboard.ReadByZ80 = () => _z80Active;
             RegisterDeviceByFrequency(_vic, CpuClockHz, "VIC-IIe");
             // NOT the CPU clock. The VDC renders a whole frame every MOS8563.TicksPerFrame ticks,
             // so ticking it at ~985 kHz made it render 985 frames a second against the 60 it

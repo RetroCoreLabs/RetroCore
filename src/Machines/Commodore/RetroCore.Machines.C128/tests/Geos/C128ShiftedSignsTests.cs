@@ -14,13 +14,15 @@ namespace RetroCore.Machines.C128.Tests.Geos
     /// <summary>
     /// Every sign that needs SHIFT, typed through the keyboard queue, in the three programs that each read the
     /// keyboard in their own way: BASIC, CP/M and GEOS. One test, so that a change for one of them that
-    /// spoils another is seen.
+    /// spoils another is seen. In GEOS capitals too.
     /// </summary>
     [TestFixture]
     public sealed class C128ShiftedSignsTests
     {
         // The last one twice: two like signs need the key up between them.
         private const string Signs = "!\"#$%&'()[]<>??";
+        // GEOS has small letters without SHIFT and capitals with it, as CP/M has (C128CpmKeyboardTests).
+        private const string GeosText = Signs + "AbCdEfZz";
         private const uint MmuRegisters = 0xFF00;   // $FF00 to $FF04 are never RAM
         private const int NativeScreen = 0x0400;
         private const int NativeScreenSize = 1000;
@@ -81,9 +83,9 @@ namespace RetroCore.Machines.C128.Tests.Geos
             Geos128DeviceTests.OpenDriveB(bench, "applications disk");
             Geos128ApplicationTests.Open(bench, "note pad", Geos128ApplicationTests.IconColumn1, Geos128ApplicationTests.IconRow2, 30);
             Assert.That(IsInMemory(bench.Machine), Is.False, "precondition: the signs are not in memory yet");
-            C128CpmConsole.Type(bench.Machine, Signs);
+            C128CpmConsole.Type(bench.Machine, GeosText);
             C128CpmConsole.Run(bench.Machine, 3);
-            bench.Shot("note-pad-signs", Signs, "the signs in the note pad");
+            bench.Shot("note-pad-signs", GeosText, "the signs in the note pad");
             return IsInMemory(bench.Machine);
         }
 
@@ -104,15 +106,15 @@ namespace RetroCore.Machines.C128.Tests.Geos
 
         private static bool IsInView(C128Machine c128)
         {
-            for (uint start = 2; start < MmuRegisters - Signs.Length; start++)
+            for (uint start = 2; start < MmuRegisters - GeosText.Length; start++)
             {
                 int same = 0;
-                while (same < Signs.Length && c128.Peek(start + (uint)same) == Signs[same])
+                while (same < GeosText.Length && c128.Peek(start + (uint)same) == GeosText[same])
                 {
                     same++;
                 }
 
-                if (same == Signs.Length)
+                if (same == GeosText.Length)
                 {
                     return true;
                 }
