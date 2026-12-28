@@ -105,6 +105,11 @@ namespace RetroCore.Hosting.Machines.Console
                 ctx.Output.WriteError("console.attach failed: " + ex.Message);
                 return;
             }
+            string failure = string.Empty;
+            transport.OnStateChanged += (state, why) =>
+            {
+                if (state == ConsoleTransportState.Failed) failure = why;
+            };
             // The manager owns the device↔transport state and resolves the device by name.
             bool found;
             try
@@ -121,6 +126,13 @@ namespace RetroCore.Hosting.Machines.Console
             if (!found)
             {
                 ctx.Output.WriteError("No console device named '" + portName + "'. Try `console.list`.");
+                return;
+            }
+            if (transport.State == ConsoleTransportState.Failed)
+            {
+                // It cannot work any more, so the port is free for another try.
+                manager.DetachTransport(transport);
+                ctx.Output.WriteError("console.attach failed: " + transport.Name + ": " + failure);
                 return;
             }
             ctx.Output.WriteLine("Attached " + transport.Name + " to " + portName + " (state=" + transport.State + ").");

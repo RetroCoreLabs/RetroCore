@@ -16,7 +16,7 @@ Things that catch people out:
 
 | Old command | Alias of | What the old one did | New command | Differences / note |
 |---|---|---|---|---|
-| `ADDSYM` |  | ADDSYM [addr] [name] - Add user-defined symbol | `symbol.add` | With an ND-100 attached. |
+| `ADDSYM` |  | ADDSYM [addr] [name] - Add user-defined symbol | `symbol.add` | For every machine. |
 | `ANALYZE` |  | ANALYZE [start] [end] - Perform static code analysis | `analysis.run START END` | With an ND-100 attached. |
 | `ANALYZEH` |  | ANALYZEH [start] [end] [max_inst] - Hybrid analysis with controlled execution | `analysis.run START END --execute [--max N]` | With an ND-100 attached. |
 | `AOPTS` |  | AOPTS - Show/set analysis options | `analysis.options` | With an ND-100 attached. |
@@ -294,11 +294,11 @@ Things that catch people out:
 
 | Old command | Alias of | What the old one did | New command | Differences / note |
 |---|---|---|---|---|
-| `ADDSYM` |  | ADDSYM <addr> <symbol> ADDSYM <address> <symbol_name> | `symbol.add` | With an ND-100 attached. |
-| `CLEARSYM` |  | CLEARSYM CLEARSYM Clears all loaded symbol definitions from the symbol table.  This removes all user-level sym | `symbol.clear` | With an ND-100 attached. |
-| `LISTSYM` |  | LISTSYM <addr> / <symbol> LISTSYM [address / symbol] | `symbol.list` | With an ND-100 attached. |
-| `LOADKSYM` |  | LOADKSYM [filename]  LOADKSYM <filename> Loads kernel-level symbol definitions into a separate kernel symbol t | `symbol.load --kernel <file>` | With an ND-100 attached. The addresses are read as hex, as the kernel writes them. |
-| `LOADSYM` |  | LOADSYM [filename]  LOADSYM <filename> | `symbol.load` | With an ND-100 attached. |
+| `ADDSYM` |  | ADDSYM <addr> <symbol> ADDSYM <address> <symbol_name> | `symbol.add` | For every machine. |
+| `CLEARSYM` |  | CLEARSYM CLEARSYM Clears all loaded symbol definitions from the symbol table.  This removes all user-level sym | `symbol.clear` | For every machine. |
+| `LISTSYM` |  | LISTSYM <addr> / <symbol> LISTSYM [address / symbol] | `symbol.list` | For every machine. |
+| `LOADKSYM` |  | LOADKSYM [filename]  LOADKSYM <filename> Loads kernel-level symbol definitions into a separate kernel symbol t | `symbol.load --kernel <file>` | For every machine. The addresses are read as hex, as the kernel writes them. |
+| `LOADSYM` |  | LOADSYM [filename]  LOADSYM <filename> | `symbol.load` | For every machine. |
 
 ## System
 

@@ -15,7 +15,9 @@
 //          or that prints an error, fails the test.
 //
 // LONG-RUNNING, so [Explicit]. Run with:
-//   dotnet test --filter "FullyQualifiedName~ND100TpeValidationTests"
+//   dotnet test --filter "FullyQualifiedName~ND100TpeValidationTests&Name!~Memory_"
+//
+// Memory_EveryPartEnds is run only when it is asked for by name: it takes more than 30 minutes.
 //
 // The floppy image is test data outside this repository (folder NdFloppies of the test
 // data folder). Without it the tests are Ignored.

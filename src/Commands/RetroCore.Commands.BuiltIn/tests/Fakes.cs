@@ -223,7 +223,7 @@ namespace RetroCore.Commands.BuiltIn.Tests
     /// <summary>Context that records output from command handlers.</summary>
     internal sealed class RecordingContext : ICommandContext
     {
-        public object? Host => null;
+        public object? Host { get; set; }
         public RecordingSink Sink { get; } = new RecordingSink();
         public ICommandOutputSink Output => Sink;
         public IDictionary<string, object?> State { get; } = new Dictionary<string, object?>();

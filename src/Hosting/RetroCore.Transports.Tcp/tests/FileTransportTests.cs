@@ -72,11 +72,20 @@ namespace RetroCore.Transports.Tcp.Tests
             string missing = Path.Combine(Path.GetTempPath(), "filetransport-missing-" + Guid.NewGuid().ToString("N") + ".bin");
             FileTransport t = new FileTransport(missing, write: false);
 
+            string reason = string.Empty;
+            bool wasOpen = false;
+            t.OnStateChanged += (state, why) =>
+            {
+                if (state == ConsoleTransportState.Failed) reason = why;
+                if (state == ConsoleTransportState.Open) wasOpen = true;
+            };
             t.Attach(dev);
-            bool failed = SpinUntil(() => t.State == ConsoleTransportState.Failed, 2000);
+            bool failed = t.State == ConsoleTransportState.Failed;
             t.Detach();
 
             Assert.That(failed, Is.True, "a missing source file must transition the transport to Failed");
+            Assert.That(wasOpen, Is.False, "it is never said to be open");
+            Assert.That(reason, Does.Contain(missing), "the reason names the file");
         }
 
         private static bool SpinUntil(Func<bool> condition, int timeoutMs)

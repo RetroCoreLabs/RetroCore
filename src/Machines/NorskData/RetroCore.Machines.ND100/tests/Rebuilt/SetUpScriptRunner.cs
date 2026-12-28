@@ -10,7 +10,13 @@ using System.Collections.Generic;
 using RetroCore.Commands.Abstractions;
 using RetroCore.Commands.Dispatch;
 using RetroCore.Commands.Registry;
+using RetroCore.Debugger.Dap.Server;
+using RetroCore.Hosting;
 using RetroCore.Hosting.Abstractions;
+using RetroCore.Hosting.Machines.Bootstrap;
+using RetroCore.Hosting.Machines.Config;
+using RetroCore.Hosting.Machines.Console;
+using RetroCore.Hosting.Machines.Engine;
 using RetroCore.Commands.Scripting.Interpreter;
 using RetroCore.Machines.ND100;
 
@@ -37,6 +43,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             CommandRegistry registry = new CommandRegistry();
             registry.AddModule(new ND100CommandModule());
+            registry.AddModule(new RetroCore.Commands.BuiltIn.Modules.SymbolCommandModule());
             registry.AddModule(new RetroCore.Commands.BuiltIn.Modules.MachineCommandModule(new OneMachineSession(machine), new NoCatalogue()));
             if (debugger != null) registry.AddModule(new RetroCore.Commands.BuiltIn.Modules.DebugCommandModule(debugger));
             CommandDispatcher dispatcher = new CommandDispatcher(registry);
@@ -44,6 +51,31 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             registry.BindContext(_context);
             _prompter = new Prompter();
             Host = new ScriptHost(dispatcher, _prompter);
+        }
+
+        /// <summary>
+        /// Builds the command stack as a host program does when it is started with these options.
+        /// No machine is made yet.
+        /// </summary>
+        /// <param name="options">The start options, as on the command line.</param>
+        /// <returns>The command stack; its session makes and takes away machines.</returns>
+        public static CliBootstrapResult ProgramStartedWith(params string[] options)
+        {
+            DapDebugSession debugger = new DapDebugSession();
+            EngineHost host = new EngineHost(
+                new EmulationEngine(debugger),
+                new EngineHostOptions
+                {
+                    OutputSink = new Sink(),
+                    Prompter = new Prompter(),
+                    ConsoleLogFile = StartOptions.Parse(options).ConsoleLog,
+                },
+                debugger,
+                new ConsoleAutoAttach(),
+                null);
+
+            // The engine is not started, so it has no threads to end.
+            return host.Boot;
         }
 
         /// <summary>Empties the lines and the errors the commands wrote.</summary>

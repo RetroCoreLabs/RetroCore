@@ -532,6 +532,7 @@ RetroCore.Hosting.Machines.Engine.EngineHost engineHost = new RetroCore.Hosting.
         OutputSink = sink,
         Prompter = prompter,
         DisplaySurface = displaySurface,
+        ConsoleLogFile = startOptions.ConsoleLog,
         ExitRequested = () => exitRequested = true,
         // Host-scoped state for ctor-injected command modules: InputCommandModule (inputMode),
         // KeyboardCommandModule (clipboardSource), BackgroundCommandModule (bgVisibility),

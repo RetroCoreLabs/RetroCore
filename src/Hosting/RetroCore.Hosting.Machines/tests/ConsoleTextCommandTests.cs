@@ -11,7 +11,11 @@ using System.IO;
 using System.Text;
 using NUnit.Framework;
 using RetroCore.Commands.Abstractions;
+using RetroCore.Debugger.Dap.Server;
 using RetroCore.Hosting.Machines.Bootstrap;
+using RetroCore.Hosting.Machines.Config;
+using RetroCore.Hosting.Machines.Console;
+using RetroCore.Hosting.Machines.Engine;
 
 namespace RetroCore.Hosting.Machines.Tests
 {
@@ -156,6 +160,40 @@ namespace RetroCore.Hosting.Machines.Tests
             Assert.That(lines[3], Does.Match(stamp + "---- console log stopped ----$"));
         }
 
+        /// <summary>
+        /// <c>--console-log</c>: the log is on when the machine is made, for each machine in turn,
+        /// and what the first one printed is still there after the second.
+        /// </summary>
+        [Test]
+        public void StartOption_LogsEveryMachineFromItsStart()
+        {
+            string file = Path.Combine(_folder, "from the start.txt");
+            using DapDebugSession debugger = new DapDebugSession();
+            using EngineHost host = new EngineHost(
+                new EmulationEngine(debugger),
+                new EngineHostOptions
+                {
+                    OutputSink = _sink,
+                    Prompter = new Prompter(),
+                    ConsoleLogFile = StartOptions.Parse(new[] { "--console-log", file }).ConsoleLog,
+                },
+                debugger,
+                new ConsoleAutoAttach(),
+                null);
+            CliBootstrapResult cli = host.Boot;
+            for (int i = 1; i <= 2; i++)
+            {
+                cli.Session.Attach(cli.Catalogue.FindById(ConsoleAutoReplyCommandTests.AutoReplyTestMachine.MachineId)!);
+                ConsoleAutoReplyCommandTests.AutoReplyTestMachine machine = (ConsoleAutoReplyCommandTests.AutoReplyTestMachine)cli.Session.Current!;
+                machine.Con0.EmitBytesToHost(Encoding.ASCII.GetBytes("boot " + i + "\r\n"));
+                cli.Session.Detach();
+            }
+
+            Assert.That(_sink.Errors, Is.Empty);
+            string text = File.ReadAllText(file);
+            Assert.That(text, Does.Match("(?s)started: con0.*boot 1.*stopped.*started: con0.*boot 2.*stopped"));
+        }
+
         /// <summary>Taking the machine away closes the file.</summary>
         [Test]
         public void Log_EndsWithTheMachine()
@@ -187,7 +225,7 @@ namespace RetroCore.Hosting.Machines.Tests
 
         private void Invoke(string line, ICommandContext ctx) => _cli.Dispatcher.InvokeText(line, ctx);
 
-        private sealed class Sink : ICommandOutputSink
+        internal sealed class Sink : ICommandOutputSink
         {
             public readonly List<string> Lines = new List<string>();
             public readonly List<string> Errors = new List<string>();
@@ -208,7 +246,7 @@ namespace RetroCore.Hosting.Machines.Tests
             public void WriteProgress(IProgressModel progress) { }
         }
 
-        private sealed class Prompter : ICommandPrompter
+        internal sealed class Prompter : ICommandPrompter
         {
             public object? Prompt(IParameterDescriptor parameter, ICommandContext ctx) => null;
             public int? Choose(string title, IReadOnlyList<string> options, int defaultIndex, TimeSpan? timeout) => defaultIndex;

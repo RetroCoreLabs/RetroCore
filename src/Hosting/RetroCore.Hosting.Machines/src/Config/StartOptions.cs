@@ -242,6 +242,13 @@ namespace RetroCore.Hosting.Machines.Config
             },
             new OptionSpec
             {
+                Name = "--console-log", Kind = OptionKind.Text, ValueHint = "<path>",
+                ValueWhat = "the path of the file for the console's text",
+                Help = "Copy what the machine's main console prints to this file, each line with the PC's time, from the moment the machine is made. Text is added at the end of a file that exists.",
+                IniLine = "console.log <path>",
+            },
+            new OptionSpec
+            {
                 Name = "--nats-server", Kind = OptionKind.Text, ValueHint = "<url>",
                 ValueWhat = "a NATS server address such as nats://localhost:4222",
                 Help = "The NATS server for the 'nats' destination (default nats://localhost:4222; saved: key nats-server).",
@@ -416,6 +423,12 @@ namespace RetroCore.Hosting.Machines.Config
         public string? LogFile
         {
             get { return Result.Value("--log-file"); }
+        }
+
+        /// <summary>Gets the file for the main console's text (<c>--console-log</c>), or null.</summary>
+        public string? ConsoleLog
+        {
+            get { return Result.Value("--console-log"); }
         }
 
         /// <summary>Gets the NATS server (<c>--nats-server</c>), or null.</summary>

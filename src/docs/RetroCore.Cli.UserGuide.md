@@ -679,7 +679,7 @@ landed or something broke — check `dotnet test` output.
 The desktop app (`retrocore`) and `retrocore-cli` read their start options with one shared class,
 `Config/StartOptions` in `RetroCore.Hosting.Machines`: `--machine`, `--setup`, `--machine-args`, `--script`,
 `--speed`, `--full-speed`, `--memory-limit`, `--dap[=port]`, `--dap-cpu`, `--mcp[=port]`, `--font`,
-`--force-diagnostic`, `--mac-model=`, `--mac-monitor=`, `--demozoo-key`, `--log-to`, `--log-file`,
+`--force-diagnostic`, `--mac-model=`, `--mac-monitor=`, `--demozoo-key`, `--log-to`, `--log-file`, `--console-log`,
 `--nats-server`, `--nats-subject` and `--help`. `--help` prints the same list in both, each with its own
 notes (`StartOptions.HelpText`). A start option with a wrong or missing value stops either program with
 a message naming the option and what it takes; the desktop app shows it in a message box and on the

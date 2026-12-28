@@ -65,6 +65,9 @@ namespace RetroCore.Hosting.Machines.Engine
         /// <summary>Where the host's own messages go: the program's output.</summary>
         private readonly RetroCore.Commands.Abstractions.ICommandOutputSink _sink;
 
+        /// <summary>The console.log line run for each machine that is attached, or null without --console-log.</summary>
+        private readonly string? _consoleLogLine;
+
         /// <summary>The command stack built for this host.</summary>
         private readonly CliBootstrapResult _boot;
 
@@ -143,6 +146,11 @@ namespace RetroCore.Hosting.Machines.Engine
             _consoleAttach = consoleAttach;
             _sink = options.OutputSink;
             _startSettings = startSettings;
+            if (!string.IsNullOrWhiteSpace(options.ConsoleLogFile))
+            {
+                _consoleLogLine = "console.log \"" + options.ConsoleLogFile.Trim().Trim('"') + "\"";
+            }
+
             _engine = engine;
             _runControl = new EngineRunControl(_engine);
             _engine.TextInputModeSource = options.TextInputModeSource;
@@ -353,6 +361,15 @@ namespace RetroCore.Hosting.Machines.Engine
 
             // AttachMachine also registers the machine's character devices and activity lights.
             _engine.AttachMachine(machineBase);
+
+            // --console-log <file>: the main console's text goes to the file from here, before the
+            // first instruction, so the first line of a boot is in it. The same command a person
+            // would type; what it answers, also when the file cannot be opened, is shown. It must
+            // come after AttachMachine: only then can the console be watched.
+            if (_consoleLogLine != null)
+            {
+                _boot.Dispatcher.InvokeText(_consoleLogLine, _boot.Context);
+            }
 
             // A machine with console ports but no picture (CP/M, ND-100, a Sun on ttya) gets a
             // terminal renderer on its primary console; the machine names that console itself

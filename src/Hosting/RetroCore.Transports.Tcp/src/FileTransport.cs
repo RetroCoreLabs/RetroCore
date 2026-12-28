@@ -38,6 +38,7 @@ namespace RetroCore.Transports.Tcp
         private IMachineConsole? _console;
         private ConsoleTransportState _state;
         private Thread? _readerThread;
+        private byte[] _data = Array.Empty<byte>();
         private FileStream? _writeStream;
         private volatile bool _shutdown;
 
@@ -85,6 +86,9 @@ namespace RetroCore.Transports.Tcp
                 }
                 else
                 {
+                    // Read here, not in the thread: a file that is missing or cannot be read then
+                    // fails the attach itself, and the state is never Open for it.
+                    _data = File.ReadAllBytes(_path);
                     _readerThread = new Thread(ReaderLoop) { IsBackground = true, Name = "FileTransport.Reader" };
                     _readerThread.Start();
                 }
@@ -123,16 +127,7 @@ namespace RetroCore.Transports.Tcp
 
         private void ReaderLoop()
         {
-            byte[] data;
-            try
-            {
-                data = File.ReadAllBytes(_path);
-            }
-            catch (Exception ex)
-            {
-                TransitionTo(ConsoleTransportState.Failed, ex.Message);
-                return;
-            }
+            byte[] data = _data;
 
             // Stream the file in, honouring the device's back-pressure: when the RX ring is
             // full, the consumer (e.g. a tape codec) hasn't drained yet — wait and retry.

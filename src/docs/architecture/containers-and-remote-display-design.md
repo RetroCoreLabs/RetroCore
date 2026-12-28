@@ -58,7 +58,7 @@ machine, port menu) and `isa-plugin-cards-design.md` (serial ports reported by t
 | It does NOT use the shared `EmulationEngine`. | no hit for `EmulationEngine` in `Program.cs` |
 | The command line the user types is drawn inside the SDL window (F12). There is no stdin prompt. The program's own messages go to that window, not to stdout; only a few start-up lines and the logger (`--log-to console`) reach stdout. | `src/Apps/RetroCore.Cli/Program.cs:312`, `:756` |
 | On SDL's quit event the loop ends and battery-backed memory (NVRAM, PRAM, CMOS) is saved. | `src/Apps/RetroCore.Cli/Program.cs:994`, `:1634` |
-| Flags: `--machine`, `--machine-args`, `--script`, `--speed`, `--full-speed`, `--memory-limit`, `--log-to`, `--log-file`, `--nats-server`, `--nats-subject`, `--dap[=PORT]`, `--dap-cpu`, `--mcp[=PORT]`, `--font`, three Mac IIci flags, `--help`. There is **no ini file** for `retrocore-cli`, and no flag for the media root. | `src/Apps/RetroCore.Cli/Program.cs:1655-1680` (`WriteUsage`) |
+| Flags: `--machine`, `--machine-args`, `--script`, `--speed`, `--full-speed`, `--memory-limit`, `--log-to`, `--log-file`, `--console-log`, `--nats-server`, `--nats-subject`, `--dap[=PORT]`, `--dap-cpu`, `--mcp[=PORT]`, `--font`, three Mac IIci flags, `--help`. There is **no ini file** for `retrocore-cli`, and no flag for the media root. | `src/Apps/RetroCore.Cli/Program.cs:1655-1680` (`WriteUsage`) |
 | The MCP port can also come from the environment variable `RETROCORE_MCP_PORT`. | `src/Apps/RetroCore.Cli/Program.cs:71` |
 
 ### Servers and the addresses they listen on

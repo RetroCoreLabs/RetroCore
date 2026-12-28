@@ -5,6 +5,9 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.Commands.Abstractions;
+using RetroCore.Commands.Dispatch;
+using RetroCore.Commands.Registry;
 using RetroCore.Commands.Scripting.Interpreter;
 using NUnit.Framework;
 
@@ -248,6 +251,31 @@ EOF
             host.ExecuteText(script, ctx);
             Assert.That(module.Calls, Is.EquivalentTo(new[] { "after-failure" }));
             Assert.That(ctx.Sink.Errors, Has.Some.Contains("deliberate failure"));
+        }
+
+        /// <summary>A command of a machine that is not there is reported, and the script goes on.</summary>
+        [Test]
+        public void ACommandThatCannotRunNow_IsReported()
+        {
+            RecordingTestModule module = new RecordingTestModule();
+            CommandRegistry registry = new CommandRegistry();
+            registry.AddModule(module);
+            registry.AddModule(new OneMachineModule());
+            RecordingContext ctx = new RecordingContext();
+            registry.BindContext(ctx);
+            ScriptHost host = new ScriptHost(new CommandDispatcher(registry), new ScriptedPrompter());
+
+            host.ExecuteText("card.add SMD\nrecord after\nEOF\n", ctx);
+
+            Assert.That(ctx.Sink.Errors, Has.Some.StartsWith("card.add:"));
+            Assert.That(module.Calls, Is.EquivalentTo(new[] { "after" }));
+        }
+
+        [CommandModule(Name = "one-machine", Description = "Commands of one machine", RequireContextType = typeof(ScriptHostTests))]
+        private sealed class OneMachineModule
+        {
+            [Command("card.add", Description = "Adds a card")]
+            public void Add([Arg(Name = "type")] string type, ICommandContext ctx) => ctx.Output.WriteLine(type);
         }
 
         [Test]

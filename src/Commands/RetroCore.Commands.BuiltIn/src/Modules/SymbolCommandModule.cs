@@ -8,20 +8,27 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using RetroCore.Commands.Abstractions;
 using RetroCore.Common;
 using RetroCore.CPU.Base;
 using RetroCore.Debugger.Abstractions.Symbols;
 using RetroCore.Debugger.Symbols;
+using RetroCore.Debugger.Symbols.Readers.Nm;
+using RetroCore.Machines.Base;
 
-namespace RetroCore.Machines.ND100
+namespace RetroCore.Commands.BuiltIn.Modules
 {
-    /// <content>
-    /// The symbol words of the old ND-100 debugger besides <c>LoadSym</c>: <c>AddSym</c>,
-    /// <c>ClearSym</c> and <c>ListSym</c>. They work on the CPU's symbol table, the one the
-    /// disassembler and the debugger read names from.
-    /// </content>
-    public sealed partial class ND100CommandModule
+    /// <summary>
+    /// <c>symbol.*</c> commands: names for addresses in the CPU's symbol table, the one the
+    /// disassembler and the debugger read names from. They work on every machine.
+    /// </summary>
+    /// <remarks>
+    /// They come from the old ND-100 debugger, where they were <c>AddSym</c>, <c>ClearSym</c>,
+    /// <c>ListSym</c>, <c>LoadSym</c> and <c>LoadKSym</c>.
+    /// </remarks>
+    [CommandModule(Name = "symbol", Description = "Symbols - give addresses names, read them from a file, list and forget them.")]
+    public sealed class SymbolCommandModule
     {
         /// <summary>
         /// The old <c>ADDSYM</c>: gives an address a name.
@@ -44,7 +51,7 @@ namespace RetroCore.Machines.ND100
             [Opt(Name = "kind", Description = "What the symbol is: function, variable or label (label when not given).")] string? kind,
             ICommandContext ctx)
         {
-            ND100Machine? machine = Machine(ctx);
+            MachineBase? machine = Machine(ctx);
             if (machine == null) return;
 
             string addressText = (address ?? string.Empty).Trim();
@@ -72,7 +79,7 @@ namespace RetroCore.Machines.ND100
                 return;
             }
 
-            CpuBase cpu = machine.cpu;
+            CpuBase cpu = machine.Cpu;
             if (cpu.SymbolProvider == null)
             {
                 cpu.SymbolProvider = new MutableSymbolProvider("symbol.add");
@@ -101,10 +108,10 @@ namespace RetroCore.Machines.ND100
         [Command("symbol.clear", Description = "Forget all symbols of the CPU.", RequiresMachineThread = true)]
         public void ClearSymbols(ICommandContext ctx)
         {
-            ND100Machine? machine = Machine(ctx);
+            MachineBase? machine = Machine(ctx);
             if (machine == null) return;
 
-            ISymbolProvider? provider = machine.cpu.SymbolProvider;
+            ISymbolProvider? provider = machine.Cpu.SymbolProvider;
             if (provider == null) return;
 
             if (provider is IMutableSymbolProvider mutable)
@@ -127,10 +134,10 @@ namespace RetroCore.Machines.ND100
             [Arg(Name = "filter", Description = "An address, or a part of a name. Nothing lists all.", Required = false)] string? filter,
             ICommandContext ctx)
         {
-            ND100Machine? machine = Machine(ctx);
+            MachineBase? machine = Machine(ctx);
             if (machine == null) return;
 
-            ISymbolProvider? provider = machine.cpu.SymbolProvider;
+            ISymbolProvider? provider = machine.Cpu.SymbolProvider;
             IReadOnlyList<SymbolEntry> all = provider == null ? Array.Empty<SymbolEntry>() : provider.EnumerateSymbols();
 
             if (all.Count == 0)
@@ -253,6 +260,168 @@ namespace RetroCore.Machines.ND100
             }
 
             ctx.Output.WriteLine("");
+        }
+
+        /// <summary>
+        /// Reads a symbol list into the CPU's symbols: one <c>NAME=address</c> a line, or with
+        /// <c>--kernel</c> one <c>address letter name</c> a line, the list a Linux kernel gives
+        /// in <c>/proc/kallsyms</c> and the program <c>nm</c> prints.
+        /// </summary>
+        /// <param name="file">The file.</param>
+        /// <param name="kernel">The file is a kernel list (the old <c>LOADKSYM</c>).</param>
+        /// <param name="ctx">Context.</param>
+        /// <remarks>
+        /// A line without "=" is passed over. A line whose address cannot be read, or is 0, is
+        /// not added, and the number of such lines is told. The address is read in the number
+        /// base the machine shows numbers in (octal on the ND-100).
+        /// <para>In a kernel list the address is always eight hex digits, whatever the machine
+        /// shows numbers in; the old command read it in the machine's number base, which on the
+        /// ND-100 is octal and reads such a list wrong. As in the old command only names seen
+        /// from the whole program are added (big letters: T and A code, D and B data), not the
+        /// ones local to one file (small letters). The number of lines left out is told.</para>
+        /// </remarks>
+        [Command("symbol.load", Description = "Read a symbol list, one NAME=address a line, into the CPU's symbols. With --kernel: a Linux kernel list or nm output, one 'address letter name' a line.", RequiresMachineThread = true)]
+        public void LoadSymbols(
+            [Arg(Name = "file", Description = "The symbol list file.", Rest = true)] string? file,
+            [Opt(Name = "kernel", Description = "The file is a Linux kernel list (/proc/kallsyms) or the output of nm: hex address, letter, name.")] bool kernel,
+            ICommandContext ctx)
+        {
+            MachineBase? machine = Machine(ctx);
+            if (machine == null) return;
+
+            string fileName = Unquote(file);
+            if (fileName.Length == 0)
+            {
+                ctx.Output.WriteError("Usage: symbol.load <filename>");
+                return;
+            }
+
+            if (!File.Exists(fileName))
+            {
+                ctx.Output.WriteError("File " + fileName + " doesnt exist!");
+                return;
+            }
+
+            CpuBase cpu = machine.Cpu;
+            if (cpu.SymbolProvider == null)
+            {
+                cpu.SymbolProvider = new MutableSymbolProvider("symbol.load");
+            }
+            else if (cpu.SymbolProvider is not IMutableSymbolProvider)
+            {
+                ctx.Output.WriteError("symbol.load: the CPU's symbols come from " + cpu.SymbolProvider.Name + ", which takes no added symbols");
+                return;
+            }
+
+            string[] lines;
+            try
+            {
+                lines = File.ReadAllLines(fileName);
+            }
+            catch (IOException ex)
+            {
+                ctx.Output.WriteError("symbol.load: cannot read " + fileName + ": " + ex.Message);
+                return;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                ctx.Output.WriteError("symbol.load: cannot read " + fileName + ": " + ex.Message);
+                return;
+            }
+
+            if (kernel)
+            {
+                LoadKernelSymbols(cpu, fileName, lines, ctx);
+                return;
+            }
+
+            ctx.Output.WriteLine("Loading symbols from file: '" + fileName + "'");
+            int added = 0;
+            int notRead = 0;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                int equals = line.IndexOf('=', StringComparison.Ordinal);
+                if (equals < 0) continue;
+
+                // As the old command: the name is what stands before the first "=", the
+                // address what stands between the first and the second.
+                string symbol = line.Substring(0, equals).Trim();
+                string rest = line.Substring(equals + 1);
+                int second = rest.IndexOf('=', StringComparison.Ordinal);
+                string addressText = second < 0 ? rest : rest.Substring(0, second);
+                if (Numeric.TryParseUInt32(addressText, out uint address) && (int)address > 0)
+                {
+                    cpu.AddSymbol(address, symbol);
+                    added++;
+                }
+                else
+                {
+                    notRead++;
+                }
+            }
+
+            ctx.Output.WriteLine("Added " + added.ToString(CultureInfo.InvariantCulture) + " symbols");
+            if (notRead > 0)
+            {
+                ctx.Output.WriteError("symbol.load: " + notRead.ToString(CultureInfo.InvariantCulture) + " lines not added: their address could not be read, or is 0");
+            }
+        }
+
+        /// <summary>The kernel list part of <c>symbol.load</c>, read by the shared reader of <c>nm</c> lists.</summary>
+        /// <param name="cpu">The CPU, with symbols that take new ones.</param>
+        /// <param name="fileName">The file's name, for the messages.</param>
+        /// <param name="lines">The lines of the file.</param>
+        /// <param name="ctx">Context.</param>
+        private static void LoadKernelSymbols(CpuBase cpu, string fileName, string[] lines, ICommandContext ctx)
+        {
+            ctx.Output.WriteLine("Loading kernel symbols from file: '" + fileName + "'");
+
+            int listLines = 0;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Length > 0 && lines[i][0] != '#') listLines++;
+            }
+
+            IReadOnlyList<SymbolEntry> read = NmSymbolReader
+                .LoadFromString(string.Join('\n', lines), Path.GetFileNameWithoutExtension(fileName), fileName)
+                .EnumerateSymbols();
+            int added = 0;
+            for (int i = 0; i < read.Count; i++)
+            {
+                SymbolEntry entry = read[i];
+                if (entry.Binding != SymbolBinding.Global) continue;
+                cpu.AddSymbol(entry.Address, entry.Name, entry.Kind);
+                added++;
+            }
+
+            ctx.Output.WriteLine("Added " + added.ToString(CultureInfo.InvariantCulture) + " symbols");
+            if (read.Count > added)
+            {
+                ctx.Output.WriteLine((read.Count - added).ToString(CultureInfo.InvariantCulture) + " names local to one file left out");
+            }
+            if (listLines > read.Count)
+            {
+                ctx.Output.WriteError("symbol.load: " + (listLines - read.Count).ToString(CultureInfo.InvariantCulture) + " lines not added: not 'address letter name' with an address of eight hex digits, or a name with no address");
+            }
+        }
+
+        private static string Unquote(string? text)
+        {
+            string s = (text ?? string.Empty).Trim();
+            if (s.Length >= 2 && s[0] == '"' && s[s.Length - 1] == '"')
+            {
+                s = s.Substring(1, s.Length - 2);
+            }
+
+            return s;
+        }
+
+        private static MachineBase? Machine(ICommandContext ctx)
+        {
+            MachineBase? machine = ctx.Host as MachineBase;
+            if (machine == null) ctx.Output.WriteError("No machine attached. Use 'machine.start <id>' first.");
+            return machine;
         }
     }
 }

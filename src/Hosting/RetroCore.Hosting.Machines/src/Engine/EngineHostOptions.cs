@@ -44,6 +44,14 @@ namespace RetroCore.Hosting.Machines.Engine
         public IDisplaySurface? DisplaySurface { get; init; }
 
         /// <summary>
+        /// Gets the file each machine's main console is copied to from the moment it is made, or null.
+        /// </summary>
+        /// <value>
+        /// The value of <c>--console-log</c>.
+        /// </value>
+        public string? ConsoleLogFile { get; init; }
+
+        /// <summary>
         /// Gets the bridge from the emulator log to the program's output, or null.
         /// </summary>
         /// <value>

@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\..\Media\RetroCore.Media.DiskFiles\src\RetroCore.Media.DiskFiles.csproj" />
     <ProjectReference Include="..\..\..\Hosting\RetroCore.Logging.Nats\src\RetroCore.Logging.Nats.csproj" />
     <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Dap.Protocol\src\RetroCore.Debugger.Dap.Protocol.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Symbols\src\RetroCore.Debugger.Symbols.csproj" />
     <!-- Machines.Base provides IInputMachine / IMatrixKeyboardMachine /
          MachineBase / PasteQueue / MachineInputHelper for the kb.*
          keyboard-injection commands. Heavier dep than the rest of this

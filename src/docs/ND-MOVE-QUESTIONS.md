@@ -56,6 +56,10 @@ Paths are from the repository root. "Old:" means a path in the old repository (A
 | ND disks in the shared disk commands | `disk.dir` and `disk.get` read SINTRAN disks (they cannot change them) | 10 new tests, one with the TPE floppy |
 | Disk commands and the virus scanner | a disk file that was just written is tried again for up to 2 seconds before the command says it is in use; without that a test failed now and then | 1 new test |
 | ND-500 machine | in the same package, but hidden from the lists: no host can make it before it is fitted | same tests |
+| Start from the floppy as the real card does (LOAD) | the floppy card hands the start-up program to the CPU byte by byte, in the steps and times of the program in the card's ROM (the ROM itself is not run); before, it was copied into memory. SINTRAN, INSTRUCTION, PAGING and the Ethernet program start that way | TPE floppy: SINTRAN 3 of 3 CPU types, PAGING 11 of 11, INSTRUCTION passed |
+| Numbers that must be octal | card addresses, monitor call numbers and the operator console no longer change with the number base the program is set to | 30 new tests, shown to fail with the old code |
+| `--console-log <file>` | a start option of both programs: the machine's console goes to a file from its first line | in the real `retrocore-cli`: the whole SINTRAN start is in the file |
+| Two silent failures | a set-up line that cannot run (a card command with no ND-100) is now reported; `console.attach` with a file that is not there is an error, it said "Open" before | 3 new or changed tests |
 | Merge with the 101 commits from GitHub | committed locally, not pushed. ND-100 tests on the merged code: 1143 / 4 / 10, bus cards 682 / 0 / 4, the same as before it. Two new ND-100 tests after that: 2 / 0 | each run's last line read |
 | All other test projects on the merged code (134) | red tests with a cause in the code or in the test are mended: 68901 memory use, the debugger's refusal text, Atari ST (7) and CoCo (5) disk files still in the drive, the Sun-2 SunOS keyboard test (measured in instructions, not in time), a README check. Still red, each named in `src/BUGS.md`: 62 Commodore drive tests (files not on this PC, question 58), Sun-2/50 (no disk controller), two Sun4m tests (ROM files `QEMU,cgthree.bin` and `classic.bin` missing) | the full run read, then each mended test run again |
 
@@ -65,8 +69,8 @@ Old numbers measured 2026-12-27, Debug build, .NET 10, in the old repository.
 
 | Test set | Old: passed / failed / skipped (total) | Here |
 |---|---|---|
-| Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **682 / 0 / 4 (686)**, 2 of them new tests. 63 of the 64 files compile; the one left tested the old debugger's address reader, and its checks are now in the shared debugger's test project (21 tests there, all pass) |
-| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **1229 / 1 / 10 (1240)** (1143 / 4 / 10 at the merge) (854 / 1 / 10 before the 95 tests of the device manager file came into the build), 145 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
+| Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **707 / 0 / 4 (711)**, 27 of them new tests. 63 of the 64 files compile; the one left tested the old debugger's address reader, and its checks are now in the shared debugger's test project (21 tests there, all pass) |
+| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **1245 / 0 / 10 (1255)** (1143 / 4 / 10 at the merge) (854 / 1 / 10 before the 95 tests of the device manager file came into the build), 145 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
 | Card tests (old: `Emulated.Tests/NDBusDevices`) | 197 / 0 / 0 (197) | **197 / 0 / 0 - the same** (after hand edit 052; 194 / 3 before it) |
 | Ethernet card ROM test (old: `Emulated.Tests/Ethernet`) | 42 / 0 / 0 (42) for the whole old folder; the one Norsk Data file of it, `LancePROMInitTests.cs`, alone: 4 / 0 / 0 | **4 / 0 / 0 - the same** |
 | Telnet line tests (old: `Emulated.Tests/Telnet`) | without the speed measuring file: 29 / 0 / 0 | **29 / 0 / 0 - the same.** The speed measuring file is not in the build (it needs a package that is not here, question 38) |
@@ -108,7 +112,7 @@ reasoning, not a test run.
 
 ## 2. What is red, and why
 
-The Norsk Data package compiles: 0 errors. **A normal run of the card test project is green; the first test project has four red tests.** (00) An old test brought over on 2026-12-28, `ConsoleLogCommandTests.StartupConsoleLog_OpensWhenTheMachineIsCreated`: the old program had a start flag `--console-log FILE` that opened the console log when the machine was made. The command `console log` is built and its other three old tests pass; the start flag belongs to the host programs, which do not hold the ND-100 yet (decision 34). Named in `src/BUGS.md`. (0) Two old tests brought over on 2026-12-28, `RtcStatusCommandTests.TimeAtThePrompt_AfterStep_IsNotCountedAsOwedPulses` and `...AfterABreakOutOfCont...`: with the ND-100 clock on the wall clock, 1.3 s of the machine standing still was counted as 64 dropped clock pulses. The old debugger stopped the clock's stopwatch each time the CPU came back to its prompt; nothing does that here. A real gap, not fixed yet, named in `src/BUGS.md`. (1) `ND100_DeviceManagerTests.StartupScript_CommandParser_StartupMode_Default_False`, an old test: it read the default of the old "start-up mode" switch (off = `boot` typed by hand also runs the machine). That switch is not built here, so the test has nothing to read; it is red until question 48, point 2, is answered. The other 94 tests of that file pass; six of the seven set-up script tests now run on this repository's script reader and the ND-100's own commands. (2) New on 2026-12-28: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`. It found that the copied debugger memory read gives the RAM under the top of the address space, where the CPU (with paging off) sees the page tables. Named in `src/BUGS.md`, not fixed: whether reading a page table entry has a side effect was not read yet.
+The Norsk Data package compiles: 0 errors. **A normal run of both test projects is green (2026-12-29): ND-100 1245 / 0 / 10, cards 707 / 0 / 4.** Of the tests that run only on request, two of the TPE floppy are red: CONFIGURATION (one error, on the HDLC card, question 65) and the Ethernet program (its tests 12, 22 and 26). Its MEMORY program is not run unless Ronny asks: five of six parts end without an error, the sixth had not ended after 30 minutes. Each is named in `src/BUGS.md`.
 
 Red only among the tests that run on request, and **red the same way in the old repository** (run there the same day). So these are not faults of the move; their cause is not found. All eight are named in `src/BUGS.md`:
 
@@ -1797,3 +1801,25 @@ from line 245.
    loading, the real one. Cost: the six tests are rewritten, and the one about address 0 gets the real address.
 2. **Leave both.** Nothing to do. Cost: code that nothing but tests uses, and it does something the real card
    does not do.
+
+### Question 67 - shall the network commands every machine has also work on the ND-100's Ethernet card?
+
+**What it is about.** On every other machine a person types `net.nat`, `net.pcap`, `net.status` or
+`net.off` while it runs, to put the machine on a network, look at it, or take it off. On the ND-100 these
+commands answer, but they do not reach the Ethernet card: `net.status` shows no card, and `net.nat` connects
+nothing. The ND-100 can only get its network when the card is put in (`device.add ETH 0 --net=nat`). The
+reason: each ND Ethernet card has a network connection of its own, so two cards can be on two networks. All
+other machines have one connection for the whole machine.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Buses\RetroCore.Buses.NDBus\src\Network\LanceHostLink.cs`, line 50
+(the card's own connection). The commands:
+`E:\Dev\RCL\RetroCore\src\Commands\RetroCore.Commands.BuiltIn\src\Modules\NetworkCommandModule.cs`, line 364.
+
+**Choices.**
+
+1. **Keep a connection for each card, and let the network commands name the card (Claude's recommendation).**
+   With one card, `net.nat` just works. With two, `net.nat --card=1` picks one. Nothing that works today is
+   lost. Cost: the shared network commands get one more option, which other machines ignore.
+2. **One connection for the whole ND-100, as the other machines have.** The least code. Cost: two Ethernet
+   cards in one ND-100 are then always on the same network; `--net=` on each card can no longer differ.
+3. **Leave it.** Nothing to do. Cost: the network can only be chosen when the card is put in.

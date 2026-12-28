@@ -310,6 +310,7 @@ namespace RetroCore.Desktop.Hosting
                     Prompter = new NullPrompter(),
                     DisplaySurface = _surface,
                     LogBridge = _logBridge,
+                    ConsoleLogFile = Program.StartupLog.Options.ConsoleLog,
                     TextInputModeSource = IsTextInputMode,
                     // This app's own services for the command modules: input mode, the clipboard
                     // cache (kb.paste), console transports, the DAP-CPU coordinator, display

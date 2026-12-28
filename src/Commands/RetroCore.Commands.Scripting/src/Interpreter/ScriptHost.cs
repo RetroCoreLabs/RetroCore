@@ -298,10 +298,12 @@ namespace RetroCore.Commands.Scripting.Interpreter
                     {
                         string expanded = VariableExpander.Expand(line.Raw, _variables);
                         ICommandResult result = _dispatcher.InvokeText(expanded, ctx);
-                        if (!result.Success && result.Kind != CommandResultKind.Inactive)
+                        if (!result.Success)
                         {
                             // Report, but continue — historical scripts rely on non-fatal errors
                             // so later directives can react (for example via IF on an exit flag).
+                            // A command that cannot run now (an ND-100 command with no ND-100) is
+                            // reported too: a set-up file must not lose lines without a word.
                             if (!string.IsNullOrEmpty(result.ErrorMessage))
                             {
                                 ctx.Output.WriteError(result.ErrorMessage!);

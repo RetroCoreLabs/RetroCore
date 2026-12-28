@@ -47,6 +47,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             _machine = new ND100Machine(MachineEnvironment.Test);
             CommandRegistry registry = new CommandRegistry();
             registry.AddModule(new ND100CommandModule());
+            registry.AddModule(new RetroCore.Commands.BuiltIn.Modules.SymbolCommandModule());
             _dispatcher = new CommandDispatcher(registry);
             _ctx = new RecordingContext(_machine);
             registry.BindContext(_ctx);

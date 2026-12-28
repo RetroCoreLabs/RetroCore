@@ -144,15 +144,15 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
             // (old: CommandParser parser = new CommandParser(); parser.SetStartupConsoleLog(_file);
             // ND100Machine nd100 = NewNd100(parser); - the path of the --console-log start flag was
             // given to the old command reader, which opened the log when "nd" made the machine.
-            // The start flag belongs to the host program, and the host programs here have no such
-            // flag yet. There is nothing to hand the path to, so the test stops here by name;
-            // src/BUGS.md has the row.)
-            Assert.Fail("the host programs have no --console-log start flag yet: nothing opens the console log when the machine is made (src/BUGS.md)");
-            ND100Machine nd100 = NewNd100();
-            SetUpScriptRunner parser = new SetUpScriptRunner(nd100);
+            // The start flag belongs to the host program, so here the command stack of the host
+            // programs is started with the flag, and it makes the machine.)
+            RetroCore.Hosting.Machines.Bootstrap.CliBootstrapResult program = SetUpScriptRunner.ProgramStartedWith("--console-log", _file);
+            program.Session.Attach(program.Catalogue.FindById("nd100"));
+            ND100Machine nd100 = (ND100Machine)program.Session.Current;
 
             PrintOnConsole(nd100, "FROM THE FLAG\r\n");
-            parser.RunText("nd100.console-log off");
+            program.Dispatcher.InvokeText("console.log off", program.Context);
+            program.Session.Detach();
 
             string all = string.Join("\n", ReadLines(_file));
             Assert.That(all, Does.Contain("] FROM THE FLAG"));
