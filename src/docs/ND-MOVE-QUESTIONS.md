@@ -115,7 +115,7 @@ Media: the ND-5000 microcode image and the TPE test floppy are in `E:\Dev\RCL\re
 
 **Open: none.** Questions 42 to 53 were answered by Ronny on 2026-12-28; the answers are decisions 47 to 58 in section 9 of the plan (`E:\Dev\RCL\RetroCore\src\docs\ND-LEGACY-TO-NUGET-PORT-PLAN.md`). In short: 42 three ways to write a number and switchable output; 43 source line break points come with the program loaders; 44 follow Microsoft's debug protocol standard; 45 one shared set of program loaders for all machines (ND BPUN, PROG, a.out with debug info, DOM for the ND-500, S-record and Intel HEX), researched first; 46 refuse, as built; 47 a break point keeps its count and off switch; 48 the network card menu is built, the boot command is analysed and asked again; 49 a word too many is an error and old scripts are brought up to date; 50 the SINTRAN name with a colon and no dot; 51 symbols get a kind and several names per address; 52 the commands are looked at one by one after the move, the GNU debugger server goes; 53 real READ and WRITE stops are wanted, with no slowing of the CPU when none is set.
 
-**Open: question 54** (how `boot` should work and how the machine knows what it boots from; asked for by Ronny in decision 53). It is the last one in this file.
+**Open: none.** Question 54 (how `boot` should work) was answered on 2026-12-28: plan section 9, decisions 59 to 61.
 
 Answered by Ronny on 2026-12-27 and moved into the plan (section 9, decisions 8 to 11): the old
 helper parts with no twin are written new; the memory, level and I/O break points go this
@@ -1509,5 +1509,7 @@ again".
 3. **As choice 2, and typed by hand it starts the machine at once, as the old command.** Cost:
    the command behaves in two ways depending on where it was typed.
 
-Until answered: as built (the set-up-file half, no remembering). The red test
+**Answered 2026-12-28: choice 1**, and boot starts the machine, in the new command structure (plan, decisions 59 and 60).
+
+Until that is built: as it is (the set-up-file half, no remembering). The red test
 `StartupScript_CommandParser_StartupMode_Default_False` waits for this answer.
