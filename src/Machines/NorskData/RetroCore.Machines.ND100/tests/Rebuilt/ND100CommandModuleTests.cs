@@ -362,6 +362,200 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(_machine.cpu.CpuRegisters.PC, Is.EqualTo(0x1234u));
         }
 
+        // ── console ─────────────────────────────────────────────────────────
+
+        // The operator console is terminal 1: its card answers at I/O addresses 300 to 307
+        // (octal); a write to 305 prints a character, a read of 300 takes a typed key.
+        private void ConsolePrints(string text)
+        {
+            for (int i = 0; i < text.Length; i++)
+            {
+                Assert.That(_machine.mem.WriteIOWord((uint)Convert.ToInt32("305", 8), text[i]), Is.True);
+            }
+        }
+
+        private string TakeTypedKeys(int count)
+        {
+            NDBusTerminal console = _machine.mem.DefaultConsoleTerminal;
+            char[] keys = new char[count];
+            for (int i = 0; i < count; i++)
+            {
+                // A key reaches the card's data register at the speed of the line, so the
+                // machine's clock is run until the card says a character is ready (bit 3 of its
+                // receiver status).
+                int ticks = 0;
+                while ((console.DiagReceiverStatus & 0x08) == 0)
+                {
+                    Assert.That(ticks, Is.LessThan(50_000_000), "key " + i + " never got to the card's data register");
+                    _machine.DeviceScheduler!.ProcessTicks(1000);
+                    ticks += 1000;
+                }
+
+                Assert.That(_machine.mem.ReadIOWord((uint)Convert.ToInt32("300", 8), out ushort key), Is.True);
+                keys[i] = (char)key;
+            }
+
+            return new string(keys);
+        }
+
+        [Test]
+        public void ConsoleSend_TypesTheTextAtTheConsole_WithItsBackslashForms_AndEvenParity()
+        {
+            NDBusTerminal console = _machine.mem.DefaultConsoleTerminal;
+            long before = console.DiagKeysQueuedTotal;
+            // The line is set as SINTRAN sets it: 8 data bits (bits 11 and 12 of the receiver
+            // control word at 303 are 0), device active (bit 2). At 7 bits the card would cut
+            // the parity bit off again.
+            Assert.That(_machine.mem.WriteIOWord((uint)Convert.ToInt32("303", 8), 0x0004), Is.True);
+            Assert.That(console.DiagCharacterLength, Is.EqualTo(8));
+
+            Assert.That(Run(@"console send \eSY\r\r"), Is.True, LastError);
+
+            Assert.That(console.DiagKeysQueuedTotal - before, Is.EqualTo(5));
+            // ESC (0x1B), S (0x53) and Y (0x59) have an even number of 1-bits and come as they
+            // are; CR (0x0D) has three, so it comes with bit 7 set: 0x8D.
+            Assert.That(TakeTypedKeys(5), Is.EqualTo("\x1BSY\x8D\x8D"));
+            Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console send: 5 character(s) typed at the console."));
+        }
+
+        [Test]
+        public void ConsoleSend_TakesOneLayerOfQuotesOff_AndRefusesNothing()
+        {
+            NDBusTerminal console = _machine.mem.DefaultConsoleTerminal;
+            long before = console.DiagKeysQueuedTotal;
+
+            Assert.That(Run("console send \"A B\""), Is.True, LastError);
+            Assert.That(console.DiagKeysQueuedTotal - before, Is.EqualTo(3));
+
+            Assert.That(Run("console send"), Is.False);
+            Assert.That(LastError, Is.EqualTo("console send: nothing to send."));
+        }
+
+        [Test]
+        public void ConsoleTail_ShowsWhatTheConsolePrinted_SinceTheFirstConsoleCommand()
+        {
+            Assert.That(Run("console tail"), Is.True, LastError);
+            Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console tail: nothing recorded yet (recording starts at the first console command)."));
+
+            ConsolePrints("TPE>HELLO");
+
+            Assert.That(Run("console tail"), Is.True, LastError);
+            Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("TPE>HELLO"));
+            Assert.That(Run("console tail 5"), Is.True, LastError);
+            Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("HELLO"));
+        }
+
+        [Test]
+        public void ConsoleWait_SeesATextTheConsolePrinted_AndSaysWhatWasThereWhenTheTimeIsUp()
+        {
+            _ctx.OnMachineThread = false;
+            Assert.That(Run("console tail"), Is.True, LastError);
+            ConsolePrints("SINTRAN III RUNNING\r\n");
+
+            Assert.That(Run("console wait sintran iii running 30000"), Is.True, LastError);
+            Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console wait: saw sintran iii running"));
+
+            Assert.That(Run("console wait \"ENTER\" 30"), Is.False);
+            Assert.That(LastError, Is.EqualTo("console wait: TIMED OUT after 30 ms waiting for ENTER"));
+            Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console tail: SINTRAN III RUNNING<CR>\n"));
+
+            Assert.That(Run("console wait"), Is.False);
+            Assert.That(LastError, Is.EqualTo("console wait: no text to wait for."));
+        }
+
+        [Test]
+        public void ConsoleWait_OnTheMachinesOwnThread_IsRefused()
+        {
+            Assert.That(Run("console wait TPE> 30"), Is.False);
+
+            Assert.That(LastError, Is.EqualTo("console wait cannot wait here: the machine stands still until this command is done."));
+        }
+
+        [Test]
+        public void ConsoleLog_CopiesWhatTheConsolePrintsToAFile_UntilItIsSwitchedOff()
+        {
+            string file = Path.Combine(TestContext.CurrentContext.WorkDirectory, "nd100-console-cmd-" + Guid.NewGuid().ToString("N") + ".log");
+            try
+            {
+                Assert.That(Run("console log"), Is.True, LastError);
+                Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console log: off. Use 'console log FILE' to start."));
+                Assert.That(Run("console log off"), Is.True, LastError);
+                Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console log: was not on."));
+
+                Assert.That(Run("console log " + file), Is.True, LastError);
+                Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console log: writing console output to " + file));
+                Assert.That(Run("console log"), Is.True, LastError);
+                Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console log: writing to " + file));
+
+                ConsolePrints("TPE>\r\n");
+                Assert.That(Run("console log OFF"), Is.True, LastError);
+                Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console log: closed " + file));
+                ConsolePrints("NOT IN THE FILE\r\n");
+
+                string[] lines = File.ReadAllLines(file);
+                Assert.That(lines.Length, Is.EqualTo(3));
+                Assert.That(lines[0], Does.Match(@"^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}\] ---- console log started ----$"));
+                Assert.That(lines[1], Does.Match(@"^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}\] TPE>$"));
+                Assert.That(lines[2], Does.EndWith("] ---- console log stopped ----"));
+            }
+            finally
+            {
+                ND100CommandModule.ConsoleRecorderOf(_machine).StopLog();
+                File.Delete(file);
+            }
+        }
+
+        [Test]
+        public void ConsoleLog_ToAPlaceThatIsNotThere_IsAnError()
+        {
+            string file = Path.Combine(TestContext.CurrentContext.WorkDirectory, "no-such-folder-" + Guid.NewGuid().ToString("N"), "console.log");
+
+            Assert.That(Run("console log " + file), Is.False);
+
+            Assert.That(LastError, Does.StartWith("console log: cannot open " + file + ": "));
+            Assert.That(ND100CommandModule.ConsoleRecorderOf(_machine).LogPath, Is.Null);
+        }
+
+        // The login waits in real time as the old one did: three seconds after SINTRAN says it
+        // runs, two after SET-AVAILABLE. Two logins, one after the other (two at once would
+        // type from two threads into one console), so this test takes ten seconds.
+        [Test]
+        public void ConsoleAutoLogin_LogsInAsSystem_OrAsTheUserNamed_AndTypesAtTheConsole()
+        {
+            const string Sent = "console autologin: SET-AVAILABLE sent - telnet terminals should now accept logins.";
+            NDBusTerminal console = _machine.mem.DefaultConsoleTerminal;
+            Assert.That(Run("console tail"), Is.True, LastError);
+            ConsolePrints("SINTRAN III RUNNING\r\nENTER \r\n@");
+            long before = console.DiagKeysQueuedTotal;
+
+            Assert.That(Run("console autologin"), Is.True, LastError);
+            Assert.That(_ctx.Sink.Contains("console autologin: armed for user SYSTEM; will log in and run SET-AVAILABLE once SINTRAN is up."), Is.True);
+            Assert.That(_ctx.Sink.WaitFor(Sent, 1, 120_000), Is.True);
+            // ESC, the user name with two returns, SET-AVAILABLE with one: 1 + 8 + 14 keys.
+            Assert.That(console.DiagKeysQueuedTotal - before, Is.EqualTo(23));
+
+            Assert.That(Run("console autologin OPERATOR"), Is.True, LastError);
+            Assert.That(_ctx.Sink.Contains("console autologin: armed for user OPERATOR; will log in and run SET-AVAILABLE once SINTRAN is up."), Is.True);
+            Assert.That(_ctx.Sink.WaitFor(Sent, 2, 120_000), Is.True);
+            // 1 + 10 + 14 keys more.
+            Assert.That(console.DiagKeysQueuedTotal - before, Is.EqualTo(23 + 25));
+        }
+
+        [Test]
+        public void Console_AlsoAnswersToItsOwnNames_AndListsItsCommands()
+        {
+            Assert.That(Run("console"), Is.True, LastError);
+            Assert.That(_ctx.Sink.Contains("console wait TEXT [ms] - wait for TEXT to appear (default 60000 ms)"), Is.True);
+
+            NDBusTerminal console = _machine.mem.DefaultConsoleTerminal;
+            long before = console.DiagKeysQueuedTotal;
+            Assert.That(Run("nd100.console-send AB"), Is.True, LastError);
+            Assert.That(console.DiagKeysQueuedTotal - before, Is.EqualTo(2));
+            Assert.That(Run("nd100.console-tail"), Is.True, LastError);
+            Assert.That(Run("nd100.console-log"), Is.True, LastError);
+            Assert.That(Run("nd100.console"), Is.True, LastError);
+        }
+
         // ── show config, and the two spellings ──────────────────────────────
 
         [Test]
@@ -409,7 +603,10 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
             public IServiceProvider Services { get; } = new NullServices();
 
-            public bool IsOnMachineThread => true;
+            // False only in the tests of a command that waits while the machine runs.
+            public bool OnMachineThread { get; set; } = true;
+
+            public bool IsOnMachineThread => OnMachineThread;
 
             public void InvokeOnMachineThread(MachineThreadAction action)
             {
@@ -426,15 +623,68 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         /// <summary>Keeps the lines and errors the commands write.</summary>
         private sealed class RecordingSink : ICommandOutputSink
         {
+            // The console login writes its lines from a thread of its own, so the lists are
+            // locked.
+            private readonly object _lock = new object();
+
             public List<string> Lines { get; } = new List<string>();
 
             public List<string> Errors { get; } = new List<string>();
 
-            public void WriteText(string text) => Lines.Add(text);
+            public bool Contains(string line)
+            {
+                lock (_lock)
+                {
+                    return Lines.Contains(line);
+                }
+            }
 
-            public void WriteLine(string line) => Lines.Add(line);
+            // Waits until a line was written a number of times, or the time is up.
+            public bool WaitFor(string line, int times, int timeoutMs)
+            {
+                long deadline = Environment.TickCount64 + timeoutMs;
+                lock (_lock)
+                {
+                    while (true)
+                    {
+                        int seen = 0;
+                        for (int i = 0; i < Lines.Count; i++)
+                        {
+                            if (Lines[i] == line) seen++;
+                        }
 
-            public void WriteError(string message) => Errors.Add(message);
+                        if (seen >= times) return true;
+                        long left = deadline - Environment.TickCount64;
+                        if (left <= 0) return false;
+                        System.Threading.Monitor.Wait(_lock, (int)left);
+                    }
+                }
+            }
+
+            public void WriteText(string text)
+            {
+                lock (_lock)
+                {
+                    Lines.Add(text);
+                }
+            }
+
+            public void WriteLine(string line)
+            {
+                lock (_lock)
+                {
+                    Lines.Add(line);
+                    System.Threading.Monitor.PulseAll(_lock);
+                }
+            }
+
+            public void WriteError(string message)
+            {
+                lock (_lock)
+                {
+                    Errors.Add(message);
+                }
+            }
 
             public void WriteTable(ITableModel table)
             {

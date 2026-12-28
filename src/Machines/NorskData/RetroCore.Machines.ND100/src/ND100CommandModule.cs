@@ -42,7 +42,7 @@ namespace RetroCore.Machines.ND100
         Name = "nd100",
         Description = "Norsk Data ND-100 set-up: CPU type and memory, cards, TCP lines, drives and boot (active only when an ND-100 is attached).",
         RequireContextType = typeof(ND100Machine))]
-    public sealed class ND100CommandModule
+    public sealed partial class ND100CommandModule
     {
         /// <summary>Shows the CPU settings, or sets some and builds the CPU again with them.</summary>
         /// <param name="settings">Words of the form <c>--name=value</c>; none to show the settings.</param>

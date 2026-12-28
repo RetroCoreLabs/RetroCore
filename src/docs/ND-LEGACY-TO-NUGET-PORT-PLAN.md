@@ -1,5 +1,5 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 48 copied files hand-edited); two test projects run: 818 passed / 1 failed / 10 skipped (the one red test is new and named in `src/BUGS.md`: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
+STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 48 copied files hand-edited); two test projects run: 838 passed / 1 failed / 10 skipped (the one red test is new and named in `src/BUGS.md`: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
 
 # Norsk Data code: move from the old repository into this one
 
@@ -749,7 +749,7 @@ Order: A16 after the answer to question 47; A4 to A7 after the answer to questio
 
 | Test project | Here: passed / failed / skipped | Old |
 |---|---|---|
-| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 91 compile) | **818 / 1 / 10 (829)**, 109 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
+| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 91 compile) | **838 / 1 / 10 (849)**, 129 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
 | Second: `Buses/RetroCore.Buses.NDBus/tests/RetroCore.Buses.NDBus.Tests.csproj` (old card test project; 64 files, 63 compile) | **682 / 0 / 4 (686)**, 2 of them new tests | 703 / 0 / 4 (707) |
 
 **Red tests in a normal run: none.** The two tests that were red for the missing ND-5000 microcode image pass since the tests take that image, and the TPE test floppy, from the test data folder (decision 28).
@@ -890,18 +890,18 @@ command or script word of that kind was found.
 | `device add FX|SMD|HD|SCSI|TERM|HDLC|ETH|ND500|ND5000 <n>` with `--port=`, `--listen=`, `--connect=`, `--serial=COMx`, `--net=tcp:..|udp|listen:..|pcap:..|select:..` | puts a card in the machine: floppy, the two disc kinds, SCSI, terminal lines (on a TCP port), HDLC lines (TCP listen, TCP dial, serial port), Ethernet (TCP, UDP, a real network card), the ND-500 and ND-5000 interface | 10 | **built 2026-12-28:** `device add` runs as it stands (own name `nd100.device-add`), all options but `--net=select`, which is refused (question 48). Not checked yet: `ND500` and `ND5000` as card types |
 | `Nd500 attach`, `Nd5000 attach`, with `--microword <file>` and `--accp` | joins the ND-500 or ND-5000 CPU to the ND-100, as the instruction-by-instruction CPU, the microcode CPU, or the microcode CPU with the real control processor | 2 (ND-500, ND-5000) | `nd500.status` exists; no attach found |
 | `tcp start <port>`, `tcp console <port>` | starts a TCP server for terminal lines; puts the console on a port | 10 | **built 2026-12-28:** `tcp start` and `tcp console` run as they stand (own names `nd100.tcp-start`, `nd100.tcp-console`) |
-| `console log <file>`, `console autologin SYSTEM` | console text to a file; logs in when SINTRAN asks | 2 (HDLC1, ND-500) | `console.auto-reply`; `log.file` (for the program's log, not the console) |
+| `console log <file>`, `console autologin SYSTEM` | console text to a file; logs in when SINTRAN asks | 2 (HDLC1, ND-500) | **built 2026-12-28:** `console log`, `console autologin`, and the three other old console words `console send`, `console wait`, `console tail`, run as they stand (own names `nd100.console-log` and so on). `console wait` is refused on the machine's own thread. The login is tested against a console that answers as SINTRAN does, not against a booted SINTRAN |
 | `attach BD0|HD0|WD0|FD0|SI0|SMD0 <file>` | puts a disc or floppy file in a drive | 15 | **built 2026-12-28:** `attach` runs as it stands (own name `nd100.attach`). Tested with the floppy; the other drive names go through the same method of the machine and are not tested one by one |
 | `boot BD0|HD0|WD0|FD0|SMD0|SI0` | boots from that drive | 15 | **built 2026-12-28:** `boot` runs as it stands (own name `nd100.boot`): loads the boot strap, sets the start address, takes the halt off; the machine is started by `machine.run` (question 48) |
 | `BPUN <file>` | loads a program in ND boot format from a file or a floppy file and starts it | 3 (SINTRAN-K, SINTRAN-M, SCSI) | **built 2026-12-28:** `bpun` runs as it stands (own name `nd100.bpun`): the binary part into memory, the program counter to the start address of the text part, a wrong checksum told. The form that takes the program out of a floppy file is not read yet |
 | `RUN` | starts the machine | 1 (SCSI) | `machine.run` |
 | `DAPSTART <port>` | starts the debugger server on a port | 9 | `dap.start` |
-| `SetLogID <n>` | a number in the log (what it is used for was not read) | 9 | none found (`log.*`) |
+| `SetLogID <n>` | a number in the log (what it is used for was not read) | 9 | read 2026-12-28: puts the text, in capitals, in front of every log line as `[ID:n]`. The shared logger here has the same call (`Logger.SetLogID`). Command not built yet |
 | `show config` | prints the machine's cards and settings | 10 | **built 2026-12-28:** `show config` runs as it stands (own name `nd100.show-config`): CPU settings, TCP servers, cards, controllers. The list of files in the drives is not in it yet |
-| `DEBUGTRACE <a> <b>` | sets what the log shows (the two numbers were not read) | 3 (SINTRAN-K, SINTRAN-M, SCSI) | `log.level` |
+| `DEBUGTRACE <a> <b>` | sets what the log shows (the two numbers were not read) | 3 (SINTRAN-K, SINTRAN-M, SCSI) | read 2026-12-28: first number is the log level (0 to 9, same order here), second is where the log goes. The old program counted 1 console, 2 trace, 3 event, 4 file, 5 NATS; the logger here uses 1, 2, 4, 8, 16 for the same five, so the command must translate. With no second number the log goes to trace. `DEBUGTRACE 2 5` is the line in nearly all set-up files. Command not built yet |
 | `trace on <name>` | CPU trace on | 1 (SCSI) | `trace.on` |
 | `bp <address>` | break point | 1 (SCSI) | `break.set` (also `b`, `bp`) |
-| `loadsym <file>` | loads a SINTRAN symbol list | 1 (SCSI) | none found |
+| `loadsym <file>` | loads a SINTRAN symbol list | 1 (SCSI) | read 2026-12-28: reads lines `NAME=address` and gives each to the CPU's symbol list. The CPU base here has `AddSymbol`, which needs a changeable symbol list installed first. Command not built yet |
 | `NDConnect`, `SYNC` | joins the machine to a real ND-110 for side-by-side running (taken from the names; not read in the old program) | 1 (SCSI) | none found (question 8) |
 | `load <file> <address>`, `m`, `.`, `d` | old debugger commands: load bytes, show memory, set address, disassemble | 1 (SCSI, the 68000 parts) | `mem.dump`, `cpu.disasm`, `machine.load` |
 | `GOTO`, `GOSUB`, `RETURN`, `<LABEL>:`, `EOF`, `#` comment | script flow | 4 use `GOTO` or `GOSUB` (ND-5000, SCSI, SINTRAN-K, SINTRAN-M) | the script reader has all of these |
@@ -915,9 +915,9 @@ command or script word of that kind was found.
 command set (`ND100CommandModule` in the machine's project, found by the hosts in the machine's
 assembly the way the S/370 machine's commands are): each calls the same method of the machine as
 the old command and also answers to the old words, so a line of an old set-up file runs as it
-stands; `bpun` came the same day. 18 tests, each shown to fail (38 deliberate faults, all caught). The BPUN test reads the clock test program `RTCLOCK-TEST.BPUN` from the test data folder (`TestData/NdBpun`; in the media repository under `NorskData/software/nd-bpun-programs` with a line in `install-map.json`; copied to the test data folder by hand as that line says, the installer program was not run). The ND-100 is not in the
+stands; `bpun` and the five `console` words came the same day. 49 tests (27 on the commands, 11 on the console recorder and the console login, the rest as before), each shown to fail: 79 deliberate faults, 78 caught; the one not caught changes nothing that can be seen (it takes the console listener off and puts it straight back). The BPUN test reads the clock test program `RTCLOCK-TEST.BPUN` from the test data folder (`TestData/NdBpun`; in the media repository under `NorskData/software/nd-bpun-programs` with a line in `install-map.json`; copied to the test data folder by hand as that line says, the installer program was not run). The ND-100 is not in the
 host programs yet (decision 34), so the commands are tested through the command dispatcher, not
-in a running host. Still to read and build: `console log`, `console autologin`, `SetLogID` (sets a text in the log lines),
+in a running host. Still to build: `SetLogID` (sets a text in the log lines),
 `DEBUGTRACE` (log level and log destination as numbers), `loadsym`, `Nd500 attach` /
 `Nd5000 attach`, `ND` / `ND <name>`, `ND500` + `pseg`; and to compare with their twins here:
 `DAPSTART`, `RUN`, `bp`, `trace on`, the script words and the menu words.
