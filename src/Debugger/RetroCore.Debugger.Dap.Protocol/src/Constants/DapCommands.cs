@@ -200,6 +200,29 @@ namespace RetroCore.Debugger.Dap.Protocol.Constants
         /// <summary>Fetch every currently-installed data breakpoint / watchpoint (RetroCore-custom).</summary>
         public const string ListDataBreakpoints = "listDataBreakpoints";
 
+        // ── The old spellings ─────────────────────────────────────────────
+        // The debugger server these machines had before took five requests under a second
+        // name each. Clients written for it still send those, so the server takes both and
+        // answers under the name that was sent.
+
+        /// <summary>The old spelling of <see cref="ConsoleEnable"/>.</summary>
+        public const string ConsoleEnableOld = "$console/enable";
+
+        /// <summary>The old spelling of <see cref="ConsoleRead"/>.</summary>
+        public const string ConsoleReadOld = "$console/read";
+
+        /// <summary>The old spelling of <see cref="ConsoleWrite"/>.</summary>
+        public const string ConsoleWriteOld = "$console/write";
+
+        /// <summary>The old spelling of <see cref="SymbolList"/>.</summary>
+        public const string SymbolListOld = "$symbols/list";
+
+        /// <summary>The old spelling of <see cref="Next"/> (step over).</summary>
+        public const string StepOverOld = "stepOver";
+
+        /// <summary>Switch one break point off or on by its number, without taking it out of the list (RetroCore-custom).</summary>
+        public const string SetBreakpointEnabled = "setBreakpointEnabled";
+
         /// <summary>Enable or disable CPU execution tracing, optionally allocating a ring buffer (RetroCore-custom).</summary>
         public const string SetCpuTracing = "setCpuTracing";
 

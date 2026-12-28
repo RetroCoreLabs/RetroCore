@@ -1,5 +1,5 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 48 copied files hand-edited); two test projects run: 797 passed / 1 failed / 10 skipped (the one red test is new and named in `src/BUGS.md`: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
+STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 48 copied files hand-edited); two test projects run: 800 passed / 1 failed / 10 skipped (the one red test is new and named in `src/BUGS.md`: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
 
 # Norsk Data code: move from the old repository into this one
 
@@ -618,10 +618,7 @@ Worked in the old debugger, missing here:
 | A5 | The same tidy-up when the connection drops without a disconnect | not built: a connection that closes tells the session nothing. Waits for question 44 |
 | A6 | Terminate: stops, leaves the CPU paused, sends "terminated" | answers yes and does nothing. Waits for question 44 (see the finding about the stop button there) |
 | A7 | Restart: reset, then paused, break points kept | reset, not paused, instruction break points dropped. Waits for question 44 |
-| A8 | One break point switched off and on by its number; a hit counter and last-hit time per break point | a list only |
-| A9 | The "Memory" view (it showed the memory size) | gone |
 | A11 | A number without `0x` was read as hexadecimal; address prefixes in any letter case | decimal; exact case (question 42) |
-| A12 | The command spellings `$console/enable`, `$console/read`, `$console/write`, `$symbols/list`, `stepOver` | only the plain names |
 | A13 | The last 100 requests and answers with the time each took | only in the client package |
 | A14 | Activity log, last 500 lines | none |
 | A15 | Server counts: connections, bytes in and out | none |
@@ -686,6 +683,29 @@ program counter to 0, the one old path that worked on it (own file
 `ND100Machine.ProgramLoad.cs`); it names no file ending, so the host does not take a dropped
 file for an ND-100 program.
 
+One break point off and on, count and last time (A8), built 2026-12-28: the request
+`setBreakpointEnabled` (`kind` "instruction" or "data", `breakpointId`, `enabled`) switches one
+break point off or on; switched off it stays in its list, is not counted and never stops. The
+two lists (`listInstructionBreakpoints`, `listDataBreakpoints`) show for each break point
+`enabled`, `hitCount` (the times the machine came to it while it was on, whether it stopped or
+not - as the old code counted) and `lastHitTime` (UTC). Break points on instructions and on data
+are numbered apart, which is why the request names the list. Shown as a whole run on the ND-100
+(a break point in a loop: 4 arrivals to the stop, none while off, 5 more after). Limits: a break
+point on a register or on a change of level is kept by the CPU or the machine and cannot be
+switched off, only taken out of the list (the request says so); count and on/off start again
+when a client sets its list anew, because that makes new break points - the old code did the
+same; there is no command for it in the command line yet (the old one had it in its window only).
+
+The "Memory" view (A9), built 2026-12-28 for every machine: one line, "Memory" = "Size: N bytes",
+where N is the highest address with memory on the bus plus one (the old rule). Read in the old
+code: the old ND-100 never set its size, so its view always said 65536 bytes whatever memory the
+machine had. Measured here on the ND-100: "Size: 2097152 bytes" (the 2 MB it starts with). Memory
+inside a named memory space (machines with an MMU) is not counted; "Memory Spaces" shows that.
+
+The old request spellings (A12), built 2026-12-28: `$console/enable`, `$console/read`,
+`$console/write`, `$symbols/list` and `stepOver` do the same as `consoleEnable`, `consoleRead`,
+`consoleWrite`, `symbolList` and `next`, and the answer carries the name that was sent.
+
 Known limits, not built:
 
 - The call stack is one list for all 16 interrupt levels, so a call on one level and a return on
@@ -695,7 +715,7 @@ Known limits, not built:
 - A stop at a one-time stop of step over or step out is reported to the client as "breakpoint",
   not as "step".
 
-Order: A8 to A15; A4 to A7 after the answer to question 44; the rest of A1 after question 45. Each part gets tests in the shared debugger's test project, shown to fail first.
+Order: A13 to A15; A4 to A7 after the answer to question 44; the rest of A1 after question 45. Each part gets tests in the shared debugger's test project, shown to fail first.
 
 ### 7.12 The copied tests: what runs, what is left (measured 2026-12-27)
 
@@ -707,7 +727,7 @@ Order: A8 to A15; A4 to A7 after the answer to question 44; the rest of A1 after
 
 | Test project | Here: passed / failed / skipped | Old |
 |---|---|---|
-| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 91 compile) | **797 / 1 / 10 (808)**, 88 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
+| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 91 compile) | **800 / 1 / 10 (811)**, 91 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
 | Second: `Buses/RetroCore.Buses.NDBus/tests/RetroCore.Buses.NDBus.Tests.csproj` (old card test project; 64 files, 63 compile) | **682 / 0 / 4 (686)**, 2 of them new tests | 703 / 0 / 4 (707) |
 
 **Red tests in a normal run: none.** The two tests that were red for the missing ND-5000 microcode image pass since the tests take that image, and the TPE test floppy, from the test data folder (decision 28).

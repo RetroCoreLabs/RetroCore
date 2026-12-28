@@ -65,6 +65,16 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
         }
 
         [Test]
+        public void SymbolList_UnderItsOldName_AnswersTheSame()
+        {
+            var resp = _client.SendRequest("$symbols/list", new Protocol.Requests.SymbolListRequest());
+
+            Assert.That(resp.Success, Is.True, resp.Message);
+            Assert.That(resp.Command, Is.EqualTo("$symbols/list"));
+            Assert.That(DapClient.DeserializeBody<SymbolListResponseBody>(resp).Symbols, Is.Empty);
+        }
+
+        [Test]
         public void SymbolList_EmptyInBaseImpl()
         {
             SymbolListResponseBody body = _client.SymbolList();

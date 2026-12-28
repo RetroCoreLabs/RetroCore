@@ -510,6 +510,64 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(_regs.currentRegisters.P, Is.EqualTo(Start));
         }
 
+        private RetroCore.Debugger.Dap.Protocol.Types.Breakpoint InstructionBreakPointLine(int id)
+        {
+            RetroCore.Debugger.Dap.Protocol.Messages.DapResponse resp = _client.SendRequest(
+                RetroCore.Debugger.Dap.Protocol.Constants.DapCommands.ListInstructionBreakpoints, new { });
+            ListInstructionBreakpointsResponseBody list = DapClient.DeserializeBody<ListInstructionBreakpointsResponseBody>(resp);
+            for (int i = 0; i < list.Breakpoints.Count; i++)
+            {
+                if (list.Breakpoints[i].Id == id) return list.Breakpoints[i];
+            }
+            Assert.Fail("no break point with number " + id);
+            return null!;
+        }
+
+        [Test]
+        public void TheMemoryView_ShowsTheSizeOfTheMachinesMemory()
+        {
+            ScopesResponseBody scopes = _client.Scopes(frameId: 0);
+            int reference = 0;
+            for (int i = 0; i < scopes.Scopes.Count; i++)
+            {
+                if (scopes.Scopes[i].Name == "Memory") reference = scopes.Scopes[i].VariablesReference;
+            }
+            Assert.That(reference, Is.GreaterThan(0), "no Memory view");
+
+            VariablesResponseBody vars = _client.Variables(reference);
+
+            Assert.That(vars.Variables.Count, Is.EqualTo(1));
+            // The machine starts with 2 MB of memory (2 * 1024 * 1024 bytes).
+            Assert.That(vars.Variables[0].Name, Is.EqualTo("Memory"));
+            Assert.That(vars.Variables[0].Value, Is.EqualTo("Size: 2097152 bytes"));
+        }
+
+        [Test]
+        public void ABreakPoint_CountsEachTimeTheLoopComesToIt_AndCanBeSwitchedOffAndOn()
+        {
+            int id = SetBreakPoint(LoopHead, "A == 3").Id!.Value;
+
+            // The loop comes to its head with A = 0, 1, 2 and 3: four times, the fourth stops.
+            Assert.That(RunUntilStopped(1000), Is.True);
+            Assert.That(_regs.currentRegisters.A, Is.EqualTo(3));
+            Assert.That(InstructionBreakPointLine(id).HitCount, Is.EqualTo(4));
+
+            // Switched off: 40 rounds of the loop (5 instructions each) without a stop or a count.
+            Assert.That(_client.SetBreakpointEnabled(id, enabled: false).Success, Is.True);
+            _cpu.ClearStopMode();
+            Assert.That(RunUntilStopped(200), Is.False);
+            Assert.That(_regs.currentRegisters.P, Is.EqualTo(LoopHead));
+            Assert.That(InstructionBreakPointLine(id).HitCount, Is.EqualTo(4));
+            Assert.That(InstructionBreakPointLine(id).Enabled, Is.False);
+
+            // Switched on again: five more rounds are five more times at the head (A is past 3,
+            // so none of them stops).
+            Assert.That(_client.SetBreakpointEnabled(id, enabled: true).Success, Is.True);
+            Assert.That(RunUntilStopped(25), Is.False);
+            Assert.That(InstructionBreakPointLine(id).HitCount, Is.EqualTo(9));
+            Assert.That(InstructionBreakPointLine(id).LastHitTime, Is.Not.Null);
+        }
+
         [Test]
         public void AConditionOnTheValue_OnABreakPointOnAnInstruction_IsRefused()
         {
@@ -561,6 +619,23 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(_regs.currentRegisters.P, Is.EqualTo(CallAddress));
 
             _client.Next(threadId: 1);
+            Assert.That(RunUntilStopped(1000), Is.True);
+
+            Assert.That(_regs.currentRegisters.P, Is.EqualTo(AfterCall));
+            Assert.That(_regs.currentRegisters.A, Is.EqualTo(1), "still the first round");
+        }
+
+        [Test]
+        public void StepOver_UnderItsOldName_RunsTheSubroutineToo()
+        {
+            SetBreakPoint(CallAddress);
+            Assert.That(RunUntilStopped(1000), Is.True);
+
+            RetroCore.Debugger.Dap.Protocol.Messages.DapResponse answer = _client.SendRequest(
+                RetroCore.Debugger.Dap.Protocol.Constants.DapCommands.StepOverOld,
+                new RetroCore.Debugger.Dap.Protocol.Requests.NextRequest { ThreadId = 1 });
+            Assert.That(answer.Success, Is.True, answer.Message);
+            Assert.That(answer.Command, Is.EqualTo("stepOver"), "the answer carries the name that was sent");
             Assert.That(RunUntilStopped(1000), Is.True);
 
             Assert.That(_regs.currentRegisters.P, Is.EqualTo(AfterCall));

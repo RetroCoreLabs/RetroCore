@@ -117,6 +117,27 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             Assert.That(_machine.Port.Typed.Count, Is.EqualTo(3));
         }
 
+        // ── the old spellings: $console/enable, $console/read, $console/write ──
+
+        [Test]
+        public void TheOldSpellings_DoTheSameAsTheNewOnes_AndAnswerUnderTheNameSent()
+        {
+            DapResponse enable = _client.SendRequest("$console/enable", new ConsoleEnableRequest { Terminal = 192, Enable = true });
+            Assert.That(enable.Success, Is.True, enable.Message);
+            Assert.That(enable.Command, Is.EqualTo("$console/enable"));
+
+            _machine.Port.Print("ENTER ");
+            DapResponse read = _client.SendRequest<object>("$console/read", null);
+            Assert.That(read.Success, Is.True, read.Message);
+            Assert.That(read.Command, Is.EqualTo("$console/read"));
+            Assert.That(DapClient.DeserializeBody<ConsoleReadResponseBody>(read).Output, Is.EqualTo("ENTER "));
+
+            DapResponse write = _client.SendRequest("$console/write", new ConsoleWriteRequest { Terminal = 192, Input = "AB" });
+            Assert.That(write.Success, Is.True, write.Message);
+            Assert.That(write.Command, Is.EqualTo("$console/write"));
+            Assert.That(_machine.Port.Typed, Is.EqualTo(new byte[] { (byte)'A', (byte)'B' }));
+        }
+
         // ── consoleEnable / consoleRead ──────────────────────────────
 
         [Test]

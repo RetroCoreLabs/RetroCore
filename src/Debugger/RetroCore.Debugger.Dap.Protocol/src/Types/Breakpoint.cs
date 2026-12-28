@@ -57,5 +57,28 @@ namespace RetroCore.Debugger.Dap.Protocol.Types
         /// <summary>Signed byte offset from <see cref="InstructionReference"/>.</summary>
         [JsonPropertyName("offset")]
         public int? Offset { get; set; }
+
+        /// <summary>
+        /// RetroCore-custom, in the answers of <c>listInstructionBreakpoints</c> and
+        /// <c>listDataBreakpoints</c>: false when the break point is switched off
+        /// (<c>setBreakpointEnabled</c>). Left out by other answers.
+        /// </summary>
+        [JsonPropertyName("enabled")]
+        public bool? Enabled { get; set; }
+
+        /// <summary>
+        /// RetroCore-custom, in the two list answers: how many times the machine came to the
+        /// break point while it was switched on, whether it stopped there or not.
+        /// </summary>
+        [JsonPropertyName("hitCount")]
+        public long? HitCount { get; set; }
+
+        /// <summary>
+        /// RetroCore-custom, in the two list answers: when the machine last came to the break
+        /// point, as UTC time in the round-trip form (<c>2026-12-28T01:02:03.0000000Z</c>).
+        /// Left out while it has not been there.
+        /// </summary>
+        [JsonPropertyName("lastHitTime")]
+        public string? LastHitTime { get; set; }
     }
 }

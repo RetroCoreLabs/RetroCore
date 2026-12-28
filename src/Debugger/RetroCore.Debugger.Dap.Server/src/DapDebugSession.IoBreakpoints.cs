@@ -108,6 +108,8 @@ namespace RetroCore.Debugger.Dap.Server
                     InstructionReference = IoDataIdPrefix + "0x" + entry.Port.ToString("X"),
                     Message = (entry.OnRead && entry.OnWrite ? "Read+Write" : entry.OnRead ? "Read" : "Write") + " I/O port",
                 });
+                _watchpointUses.TryGetValue(kv.Key, out DapBreakpointUse? use);
+                FillBreakpointUse(list[list.Count - 1], use);
             }
         }
 
@@ -175,6 +177,8 @@ namespace RetroCore.Debugger.Dap.Server
                 IoBreakpointEntry entry = kv.Value;
                 if (entry.Port != port) continue;
                 if (isWrite ? !entry.OnWrite : !entry.OnRead) continue;
+                // Switched off: not counted, not asked. Otherwise the arrival is counted.
+                if (!NoteDataBreakpointReached(kv.Key)) continue;
 
                 // A break point with a condition, a hit count or a log message is asked; the others stop.
                 if (_watchpointChecks.Count != 0 && _watchpointChecks.TryGetValue(kv.Key, out DapBreakpointCheck? check))

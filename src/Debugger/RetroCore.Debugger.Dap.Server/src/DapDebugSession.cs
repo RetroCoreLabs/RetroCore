@@ -670,6 +670,7 @@ namespace RetroCore.Debugger.Dap.Server
                     HandleStepOut(request, resp);
                     return;
                 case DapCommands.Next:
+                case DapCommands.StepOverOld:
                 case DapCommands.StepIn:
                 case DapCommands.StepBack:
                 case DapCommands.ReverseContinue:
@@ -754,19 +755,26 @@ namespace RetroCore.Debugger.Dap.Server
                     HandleExceptionInfo(resp);
                     return;
                 case DapCommands.SymbolList:
+                case DapCommands.SymbolListOld:
                     HandleSymbolList(resp);
                     return;
                 case DapCommands.ConsoleEnable:
+                case DapCommands.ConsoleEnableOld:
                     HandleConsoleEnable(request, resp);
                     return;
                 case DapCommands.ConsoleRead:
+                case DapCommands.ConsoleReadOld:
                     HandleConsoleRead(resp);
                     return;
                 case DapCommands.ConsoleWrite:
+                case DapCommands.ConsoleWriteOld:
                     HandleConsoleWrite(request, resp);
                     return;
                 case DapCommands.ListInstructionBreakpoints:
                     HandleListInstructionBreakpoints(resp);
+                    return;
+                case DapCommands.SetBreakpointEnabled:
+                    HandleSetBreakpointEnabled(request, resp);
                     return;
                 case DapCommands.ListDataBreakpoints:
                     HandleListDataBreakpoints(resp);
@@ -1213,7 +1221,8 @@ namespace RetroCore.Debugger.Dap.Server
             // stopped event. It looks at the address only, so a subroutine that calls itself
             // through this same call stops at the innermost return. A CPU that does not say what
             // its calls are steps one instruction, like step in.
-            if (cmd == DapCommands.Next && DebugCpu!.TryGetStepOverTarget(out uint afterCall))
+            // "stepOver" is the old spelling of "next".
+            if ((cmd == DapCommands.Next || cmd == DapCommands.StepOverOld) && DebugCpu!.TryGetStepOverTarget(out uint afterCall))
             {
                 _breakpoints.AddOneShot(afterCall);
                 DebugCpu!.ClearStopMode();
@@ -1762,6 +1771,18 @@ namespace RetroCore.Debugger.Dap.Server
                 });
             }
 
+            // The "Memory" view: one line with the size of the memory on the bus. Left out for
+            // a machine whose memory is all in named spaces - "Memory Spaces" shows that.
+            if (_machine != null && TryGetBusMemorySize(_machine.Bus, out _))
+            {
+                scopes.Add(new Protocol.Types.Scope
+                {
+                    Name = "Memory",
+                    VariablesReference = VariablesRefMemory,
+                    Expensive = true,
+                });
+            }
+
             // A machine with views of its own (the ND-100's interrupt levels, terminals, HDLC
             // lines) hands them in here; they follow the views every machine has.
             if (_machine is IMachineDebugViews machineViews)
@@ -1799,6 +1820,9 @@ namespace RetroCore.Debugger.Dap.Server
         /// <summary>Per-space device-list refs occupy <see cref="VariablesRefSpaceDevicesBase"/> + space-index. Reserves up to 64 spaces, which is more than any current MMU machine declares.</summary>
         private const int VariablesRefSpaceDevicesBase = 1024;
 
+        /// <summary>The "Memory" view: one line with the size of the memory on the bus.</summary>
+        private const int VariablesRefMemory = 3;
+
         private void HandleVariables(DapRequest req, DapResponse resp)
         {
             Protocol.Requests.VariablesRequest? args = DeserialiseArgs<Protocol.Requests.VariablesRequest>(req.Arguments);
@@ -1814,6 +1838,10 @@ namespace RetroCore.Debugger.Dap.Server
                 else if (reference == VariablesRefMemorySpaces)
                 {
                     EmitMemorySpaceVariables(vars, _machine);
+                }
+                else if (reference == VariablesRefMemory)
+                {
+                    EmitMemorySizeVariable(vars, _machine);
                 }
                 else if (reference >= MachineDebugViewReferences.Base)
                 {
@@ -2573,6 +2601,13 @@ namespace RetroCore.Debugger.Dap.Server
                     InstructionReference = "0x" + entry.Address.ToString("X"),
                     Offset = 0,
                 });
+                // On or off, count and last time - for a client's break point, not for the
+                // one-time stop of a step.
+                if (!entry.IsOneShot)
+                {
+                    _breakpoints.TryGetUse(entry.Address, out DapBreakpointUse? use);
+                    FillBreakpointUse(list[list.Count - 1], use);
+                }
             }
             resp.Success = true;
             resp.Body = new Protocol.Responses.ListInstructionBreakpointsResponseBody { Breakpoints = list };
@@ -2601,6 +2636,8 @@ namespace RetroCore.Debugger.Dap.Server
                     InstructionReference = range,
                     Message = access + " " + space,
                 });
+                _watchpointUses.TryGetValue(kv.Key, out DapBreakpointUse? use);
+                FillBreakpointUse(list[list.Count - 1], use);
             }
             // Armed CPU register watches live outside the memory-watchpoint table — append them.
             AppendArmedRegisterWatches(list);
@@ -3092,6 +3129,17 @@ namespace RetroCore.Debugger.Dap.Server
             {
                 return false;
             }
+            // A client's break point is counted each time the machine comes to it. One that is
+            // switched off is not counted and does not stop; a step that waits here still does.
+            if (_breakpoints.IsUserBreakpoint(pc))
+            {
+                DapBreakpointUse use = _breakpoints.UseAt(pc);
+                if (!use.Enabled)
+                {
+                    return _breakpoints.HasOneShot(pc);
+                }
+                use.NoteReached(DebugCpu!.TotalInstructionsExecuted);
+            }
             // Most break points stop every time. One with a condition or a hit count is asked.
             if (!_breakpoints.TryGetCheck(pc, out DapBreakpointCheck? check))
             {
@@ -3284,6 +3332,8 @@ namespace RetroCore.Debugger.Dap.Server
                     }
                     if (level != w.Pil) continue;
                 }
+                // Switched off: not counted, not asked. Otherwise the arrival is counted.
+                if (!NoteDataBreakpointReached(kv.Key)) continue;
                 // A break point with a condition or a hit count is asked; the others stop.
                 if (_watchpointChecks.Count != 0 && _watchpointChecks.TryGetValue(kv.Key, out DapBreakpointCheck? check))
                 {
@@ -3357,6 +3407,7 @@ namespace RetroCore.Debugger.Dap.Server
             // A break point on an I/O port has its number from the same counter.
             if (_ioBreakpoints.Remove(watchpointId)) removed = true;
             _watchpointChecks.Remove(watchpointId);
+            _watchpointUses.Remove(watchpointId);
             RefreshBusWatch();
             return removed;
         }
@@ -3368,6 +3419,7 @@ namespace RetroCore.Debugger.Dap.Server
             _watchpointChecks.Clear();
             // The checks of the I/O break points are in the same list, so those go too.
             _ioBreakpoints.Clear();
+            _watchpointUses.Clear();
             RefreshBusWatch();
         }
 

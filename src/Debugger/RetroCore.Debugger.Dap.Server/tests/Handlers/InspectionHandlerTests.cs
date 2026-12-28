@@ -186,6 +186,70 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             Assert.That(deviceVars.Variables[0].Value, Does.Contain("0xFE0000"));
         }
 
+        // ── the "Memory" view ───────────────────────────────────────────────
+        private static RetroCore.Abstractions.MemoryRegionInfo Region(string name, uint start, uint end, string? space = null)
+        {
+            return new RetroCore.Abstractions.MemoryRegionInfo(name, start, end, RetroCore.Abstractions.MemoryRegionKind.Ram,
+                isReadOnly: false, isEnabled: true, backingBytes: (long)end - start + 1, spaceName: space);
+        }
+
+        private int MemoryViewReference()
+        {
+            ScopesResponseBody scopes = _client.Scopes(frameId: 0);
+            for (int i = 0; i < scopes.Scopes.Count; i++)
+            {
+                if (scopes.Scopes[i].Name == "Memory") return scopes.Scopes[i].VariablesReference;
+            }
+            return 0;
+        }
+
+        [Test]
+        public void TheMemoryView_ShowsTheSize_UpToTheHighestAddressWithMemory()
+        {
+            // 32 KB of RAM at the bottom and 8 KB of ROM at the top of 64 KB, a hole between.
+            _machine.Bus.MemoryRegionsStub.Add(Region("ROM", 0xE000, 0xFFFF));
+            _machine.Bus.MemoryRegionsStub.Add(Region("RAM", 0x0000, 0x7FFF));
+
+            int reference = MemoryViewReference();
+            Assert.That(reference, Is.GreaterThan(0), "no Memory view");
+            VariablesResponseBody vars = _client.Variables(reference);
+
+            Assert.That(vars.Variables.Count, Is.EqualTo(1));
+            Assert.That(vars.Variables[0].Name, Is.EqualTo("Memory"));
+            Assert.That(vars.Variables[0].Value, Is.EqualTo("Size: 65536 bytes"));
+            Assert.That(vars.Variables[0].Type, Is.EqualTo("memory"));
+            Assert.That(vars.Variables[0].VariablesReference, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void TheMemoryView_CountsARegionThatEndsAtTheLastAddressOf32Bits()
+        {
+            _machine.Bus.MemoryRegionsStub.Add(Region("ROM", 0xFFFF0000, 0xFFFFFFFF));
+
+            VariablesResponseBody vars = _client.Variables(MemoryViewReference());
+
+            Assert.That(vars.Variables[0].Value, Is.EqualTo("Size: 4294967296 bytes"));
+        }
+
+        [Test]
+        public void TheMemoryView_DoesNotCountMemoryInsideANamedSpace()
+        {
+            _machine.Bus.MemoryRegionsStub.Add(Region("RAM", 0x0000, 0x0FFF));
+            _machine.Bus.MemoryRegionsStub.Add(Region("Card", 0xFE0000, 0xFE0007, space: "OBIO"));
+
+            VariablesResponseBody vars = _client.Variables(MemoryViewReference());
+
+            Assert.That(vars.Variables[0].Value, Is.EqualTo("Size: 4096 bytes"));
+        }
+
+        [Test]
+        public void ThereIsNoMemoryView_WhenTheBusItselfHoldsNoMemory()
+        {
+            _machine.Bus.MemoryRegionsStub.Add(Region("Card", 0xFE0000, 0xFE0007, space: "OBIO"));
+
+            Assert.That(MemoryViewReference(), Is.EqualTo(0));
+        }
+
         private sealed class FakeMemorySpace : RetroCore.Abstractions.IMemorySpace
         {
             private readonly RetroCore.Abstractions.Chips.IMemoryDevice[] _devices;

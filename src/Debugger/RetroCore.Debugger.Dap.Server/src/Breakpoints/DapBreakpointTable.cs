@@ -32,6 +32,8 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         /// next arrival there stops whatever the user's condition says, once.
         /// </summary>
         private readonly HashSet<uint> _oneShotOver = new HashSet<uint>();
+        // On or off, count and last time, per address. Made the first time it is needed.
+        private readonly Dictionary<uint, DapBreakpointUse> _uses = new Dictionary<uint, DapBreakpointUse>();
         private int _nextId = 1;
 
         /// <summary>True when at least one breakpoint is installed.</summary>
@@ -60,6 +62,48 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         public bool TryGetCheck(uint pc, out DapBreakpointCheck? check) => _checks.TryGetValue(pc, out check);
 
         /// <summary>
+        /// Says whether a client's break point lies at the address (not only the one-time stop
+        /// of a step over or step out).
+        /// </summary>
+        /// <param name="address">The address.</param>
+        /// <returns>True for a client's break point.</returns>
+        public bool IsUserBreakpoint(uint address)
+        {
+            return _byAddress.TryGetValue(address, out BreakpointEntry e) && !e.IsOneShot;
+        }
+
+        /// <summary>
+        /// On or off, count and last time of the break point at an address. Made when it is
+        /// first asked for.
+        /// </summary>
+        /// <param name="address">The address of a client's break point.</param>
+        /// <returns>The record for that break point.</returns>
+        public DapBreakpointUse UseAt(uint address)
+        {
+            if (!_uses.TryGetValue(address, out DapBreakpointUse? use))
+            {
+                use = new DapBreakpointUse();
+                _uses[address] = use;
+            }
+            return use;
+        }
+
+        /// <summary>The same as <see cref="UseAt"/>, without making one.</summary>
+        /// <param name="address">The address.</param>
+        /// <param name="use">The record, when there is one.</param>
+        /// <returns>False while the break point has not been reached or switched.</returns>
+        public bool TryGetUse(uint address, out DapBreakpointUse? use) => _uses.TryGetValue(address, out use);
+
+        /// <summary>Finds the address of a client's break point by its number.</summary>
+        /// <param name="id">The break point's number.</param>
+        /// <param name="address">Its address.</param>
+        /// <returns>False when there is no client's break point with that number.</returns>
+        public bool TryGetAddress(int id, out uint address)
+        {
+            return _byId.TryGetValue(id, out address) && IsUserBreakpoint(address);
+        }
+
+        /// <summary>
         /// Install a breakpoint at <paramref name="address"/>. Returns the
         /// assigned id (stable for the lifetime of the session, used in
         /// <c>stopped.hitBreakpointIds</c>).
@@ -78,6 +122,8 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
                 // A step that waits here keeps its one-time stop.
                 if (existing.IsOneShot) _oneShotOver.Add(address);
             }
+            // A new break point is switched on and has not been reached.
+            _uses.Remove(address);
             int id = _nextId++;
             BreakpointEntry entry = new BreakpointEntry(id, address, condition, hitCondition, isOneShot: false);
             _byAddress[address] = entry;
@@ -177,6 +223,7 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
             _byId.Remove(id);
             _byAddress.Remove(address);
             _checks.Remove(address);
+            _uses.Remove(address);
             // A one-time stop that lay on top of it stays, now alone.
             if (_oneShotOver.Remove(address)) AddOneShot(address);
             return true;
@@ -188,6 +235,7 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
             _byAddress.Clear();
             _byId.Clear();
             _checks.Clear();
+            _uses.Clear();
             _oneShotOver.Clear();
         }
 

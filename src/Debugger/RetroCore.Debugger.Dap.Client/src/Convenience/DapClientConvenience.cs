@@ -261,6 +261,20 @@ namespace RetroCore.Debugger.Dap.Client.Convenience
             return DapClient.DeserializeBody<SymbolListResponseBody>(r);
         }
 
+        /// <summary>Switch one break point off or on by its number (RetroCore-custom <c>setBreakpointEnabled</c>).</summary>
+        /// <param name="c">The client.</param>
+        /// <param name="breakpointId">The break point's number, as its list shows it.</param>
+        /// <param name="enabled">True to switch it on, false to switch it off.</param>
+        /// <param name="data">True when the number is from the list of data break points, false for the list of instruction break points.</param>
+        /// <returns>The server's answer; not successful when there is no break point with that number.</returns>
+        public static DapResponse SetBreakpointEnabled(this DapClient c, int breakpointId, bool enabled, bool data = false)
+            => c.SendRequest(DapCommands.SetBreakpointEnabled, new SetBreakpointEnabledRequest
+            {
+                Kind = data ? SetBreakpointEnabledRequest.DataKind : SetBreakpointEnabledRequest.InstructionKind,
+                BreakpointId = breakpointId,
+                Enabled = enabled,
+            });
+
         /// <summary>Send <c>consoleEnable</c> (libdap custom).</summary>
         public static void ConsoleEnable(this DapClient c, int terminal, bool enable)
             => c.SendRequest(DapCommands.ConsoleEnable, new ConsoleEnableRequest { Terminal = terminal, Enable = enable });

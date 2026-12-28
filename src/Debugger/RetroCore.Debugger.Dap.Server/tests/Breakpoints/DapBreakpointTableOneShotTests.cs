@@ -138,5 +138,43 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Breakpoints
             Assert.That(table.HasAny, Is.False);
             Assert.That(table.HasOneShot(0x100), Is.False);
         }
+
+        [Test]
+        public void ABreakPointSetAgainAtTheSameAddress_IsANewOne_OnAndNotReached()
+        {
+            DapBreakpointTable table = new DapBreakpointTable();
+            table.Add(0x100);
+            table.UseAt(0x100).NoteReached(1);
+            table.UseAt(0x100).Enabled = false;
+
+            table.Add(0x100);
+
+            Assert.That(table.TryGetUse(0x100, out _), Is.False, "no record yet: on, and zero times");
+        }
+
+        [Test]
+        public void ARemovedBreakPoint_TakesItsRecordAlong()
+        {
+            DapBreakpointTable table = new DapBreakpointTable();
+            int id = table.Add(0x100);
+            table.UseAt(0x100).NoteReached(1);
+
+            table.Remove(id);
+
+            Assert.That(table.TryGetUse(0x100, out _), Is.False);
+        }
+
+        [Test]
+        public void TheNumberOfAOneTimeStop_IsNotAClientsBreakPoint()
+        {
+            DapBreakpointTable table = new DapBreakpointTable();
+            int user = table.Add(0x100);
+            int oneShot = table.AddOneShot(0x300);
+
+            Assert.That(table.TryGetAddress(user, out uint address), Is.True);
+            Assert.That(address, Is.EqualTo(0x100));
+            Assert.That(table.TryGetAddress(oneShot, out _), Is.False);
+            Assert.That(table.IsUserBreakpoint(0x300), Is.False);
+        }
     }
 }

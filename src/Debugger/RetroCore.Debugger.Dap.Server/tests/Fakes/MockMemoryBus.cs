@@ -31,6 +31,12 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Fakes
         /// <inheritdoc/>
         IReadOnlyList<RetroCore.Abstractions.IMemorySpace>? ISystemBus.MemorySpaces => MemorySpacesStub;
 
+        /// <summary>The memory regions the bus tells about. Empty unless a test fills it.</summary>
+        public List<RetroCore.Abstractions.MemoryRegionInfo> MemoryRegionsStub { get; } = new List<RetroCore.Abstractions.MemoryRegionInfo>();
+
+        /// <inheritdoc/>
+        public IReadOnlyList<RetroCore.Abstractions.MemoryRegionInfo> GetMemoryRegions() => MemoryRegionsStub;
+
         /// <summary>Write a contiguous block starting at <paramref name="address"/> — used by test setup.</summary>
         public void Load(uint address, byte[] bytes)
         {
