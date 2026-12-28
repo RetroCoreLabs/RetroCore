@@ -73,7 +73,7 @@ public class SPARCPerfTests
 
         ReportOutcome("TightLoopNOP", outcome, perfFolder);
 
-        Assert.That(outcome.Result.InstructionsPerSecond, Is.GreaterThan(AbsoluteFloor),
+        Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(AbsoluteFloor),
             "SPARC CPU must sustain > 1,000,000 instructions per second on commodity hardware.");
     }
 

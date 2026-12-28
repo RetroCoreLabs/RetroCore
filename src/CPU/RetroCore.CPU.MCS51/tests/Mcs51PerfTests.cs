@@ -55,7 +55,7 @@ namespace RetroCore.CPU.MCS51.Tests
             TestContext.Out.WriteLine($"[MCS-51 perf] outcome = {outcome.Outcome}  (baseline: {medianText})");
 
             Assert.That(S.PC, Is.LessThan(0x000A), "the loop stayed in the loop");
-            Assert.That(outcome.Result.InstructionsPerSecond, Is.GreaterThan(AbsoluteFloor),
+            Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(AbsoluteFloor),
                 "MCS-51 core must sustain at least 1M instr/sec.");
         }
 

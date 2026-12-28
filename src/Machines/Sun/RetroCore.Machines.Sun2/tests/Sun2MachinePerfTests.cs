@@ -87,7 +87,7 @@ namespace RetroCore.Machines.Sun2.Tests
 
             ReportOutcome("TightLoopNOP", outcome, perfFolder);
 
-            Assert.That(outcome.Result.InstructionsPerSecond, Is.GreaterThan(AbsoluteFloor),
+            Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(AbsoluteFloor),
                 "Sun-2/120 machine must sustain > 1,000,000 MC68010 instructions per second "
                 + "on commodity hardware. A regression here usually means a virtual dispatch "
                 + "snuck into the hot path (ExecuteOne, FetchInstruction, or a dispatch handler).");

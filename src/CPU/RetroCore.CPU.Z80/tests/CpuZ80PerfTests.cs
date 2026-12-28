@@ -46,7 +46,7 @@ namespace RetroCore.CPU.Z80.Tests
 
             ReportOutcome("TightLoopNOP", outcome, perfFolder);
 
-            Assert.That(outcome.Result.InstructionsPerSecond, Is.GreaterThan(AbsoluteFloor),
+            Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(AbsoluteFloor),
                 "Z80 CPU must sustain at least 1M instr/sec — machine-agnostic floor.");
         }
 
@@ -84,7 +84,7 @@ namespace RetroCore.CPU.Z80.Tests
 
             ReportOutcome("MixedInstructionLoop", outcome, perfFolder);
 
-            Assert.That(outcome.Result.InstructionsPerSecond, Is.GreaterThan(AbsoluteFloor),
+            Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(AbsoluteFloor),
                 "Z80 CPU must sustain at least 1M instr/sec even on a realistic instruction mix.");
         }
 

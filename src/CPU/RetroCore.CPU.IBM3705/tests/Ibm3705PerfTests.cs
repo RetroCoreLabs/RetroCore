@@ -48,7 +48,7 @@ namespace RetroCore.CPU.IBM3705.Tests
                 executeOne: () => f.Cpu.ExecuteOne(),
                 instructionCount: Instructions);
             TestContext.Out.WriteLine(name + ": " + outcome.Result.InstructionsPerSecond.ToString("N0") + " instructions/second, " + outcome.Outcome);
-            Assert.That(outcome.Result.InstructionsPerSecond, Is.GreaterThan(Floor));
+            Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(Floor));
             Assert.That(f.State.Requests7E, Is.Zero);
         }
     }

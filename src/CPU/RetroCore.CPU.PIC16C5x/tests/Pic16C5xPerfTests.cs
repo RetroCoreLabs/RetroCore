@@ -45,7 +45,7 @@ namespace RetroCore.CPU.PIC16C5x.Tests
 
             ReportOutcome("TightLoopNOP", outcome, perfFolder);
 
-            Assert.That(outcome.Result.InstructionsPerSecond, Is.GreaterThan(AbsoluteFloor),
+            Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(AbsoluteFloor),
                 "PIC16C5x core must sustain at least 1M instr/sec — machine-agnostic floor.");
         }
 

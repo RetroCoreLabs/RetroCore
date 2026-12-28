@@ -119,7 +119,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             // Hard floor — anything below this means the boot path is
             // catastrophically slow and the user can't be expected to
             // wait through it.
-            Assert.That(outcome.Result.InstructionsPerSecond, Is.GreaterThan(1_000_000.0),
+            Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(1_000_000.0),
                 "Sun-4m boot must sustain > 1 M instr/sec. Below this the demo is unusable.");
 
             // Soft regression flag — report-only via TestContext, doesn't fail.

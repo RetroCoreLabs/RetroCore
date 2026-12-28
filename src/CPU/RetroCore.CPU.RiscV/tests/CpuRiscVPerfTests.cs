@@ -46,7 +46,7 @@ public class CpuRiscVPerfTests
 
         TestContext.Out.WriteLine($"RV32I perf: {outcome.Result.InstructionsPerSecond:N0} instr/sec ({outcome.Result.NanosecondsPerInstruction:F2} ns/instr)");
 
-        Assert.That(outcome.Result.InstructionsPerSecond, Is.GreaterThan(AbsoluteFloor),
+        Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(AbsoluteFloor),
             "RV32I CPU must sustain > 1M instr/sec on commodity hardware.");
     }
 
@@ -96,7 +96,7 @@ public class CpuRiscVPerfTests
 
         TestContext.Out.WriteLine($"RV32I mix perf: {outcome.Result.InstructionsPerSecond:N0} instr/sec ({outcome.Result.NanosecondsPerInstruction:F2} ns/instr)");
 
-        Assert.That(outcome.Result.InstructionsPerSecond, Is.GreaterThan(AbsoluteFloor),
+        Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(AbsoluteFloor),
             "RV32I CPU must sustain > 1M instr/sec on commodity hardware.");
     }
 }

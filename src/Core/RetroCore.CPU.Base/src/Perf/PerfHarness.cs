@@ -24,6 +24,12 @@ namespace RetroCore.CPU.Base.Perf
         /// <summary>Default warm-up iterations run before the measured window starts.</summary>
         public const int DefaultWarmupIterations = 10_000;
 
+        // The windows a measurement is made of; odd, so that there is a middle one.
+        private const int WindowCount = 5;
+
+        // Longest wall clock time a window is made longer for, in milliseconds.
+        private const double LongestWindowMs = 1000.0;
+
         /// <summary>
         /// Run <paramref name="instructionCount"/> iterations of <paramref name="executeOne"/>
         /// after a warm-up pass, record the result via <see cref="PerfRecorder"/>, and
@@ -45,28 +51,8 @@ namespace RetroCore.CPU.Base.Perf
             string gitCommit = "")
         {
             if (executeOne == null) throw new ArgumentNullException(nameof(executeOne));
-            if (instructionCount <= 0) throw new ArgumentOutOfRangeException(nameof(instructionCount));
-
-            // Warm-up — prime the JIT and any first-call paths so the measured window
-            // measures steady-state throughput, not JIT compilation.
-            for (int i = 0; i < warmupIterations; i++) executeOne();
-
-            // Measured window.
-            Stopwatch sw = Stopwatch.StartNew();
-            for (int i = 0; i < instructionCount; i++) executeOne();
-            sw.Stop();
-
-            PerfResult result = PerfRecorder.BuildResult(
-                cpuPackage,
-                cpuLevel,
-                benchmarkName,
-                instructionCount,
-                sw.Elapsed,
-                gitCommit);
-
-            PerfRecorder.Record(result, perfFolder, tolerance, out PerfOutcome outcome, out double machineLocalMedian);
-
-            return new PerfRunOutcome(result, outcome, machineLocalMedian);
+            return RunAndRecord(cpuPackage, cpuLevel, benchmarkName, perfFolder, new ActionRunner(executeOne),
+                instructionCount, warmupIterations, tolerance, gitCommit);
         }
 
         /// <summary>
@@ -95,22 +81,77 @@ namespace RetroCore.CPU.Base.Perf
             // measures steady-state throughput, not JIT compilation.
             for (int i = 0; i < warmupIterations; i++) runner.Step();
 
-            // Measured window. Direct call through the struct generic — no delegate.
-            Stopwatch sw = Stopwatch.StartNew();
-            for (int i = 0; i < instructionCount; i++) runner.Step();
-            sw.Stop();
+            // The count is shared out over the windows, so the history's wall clock figure is over the
+            // same number of instructions as before.
+            Span<double> speeds = stackalloc double[WindowCount];
+            long wallTicks = 0;
+            for (int w = 0; w < WindowCount; w++)
+            {
+                int steps = (int)(((long)instructionCount * (w + 1) / WindowCount) - ((long)instructionCount * w / WindowCount));
+                speeds[w] = MeasureWindow(ref runner, steps, ref wallTicks);
+            }
+            speeds.Sort();
 
             PerfResult result = PerfRecorder.BuildResult(
                 cpuPackage,
                 cpuLevel,
                 benchmarkName,
                 instructionCount,
-                sw.Elapsed,
+                Stopwatch.GetElapsedTime(0, wallTicks),
                 gitCommit);
 
             PerfRecorder.Record(result, perfFolder, tolerance, out PerfOutcome outcome, out double machineLocalMedian);
 
-            return new PerfRunOutcome(result, outcome, machineLocalMedian);
+            return new PerfRunOutcome(result, outcome, machineLocalMedian, speeds[WindowCount / 2]);
+        }
+
+        /// <summary>
+        /// Runs one window and gives its speed by the processor time of the thread, or by the wall clock
+        /// where that time cannot be read.
+        /// </summary>
+        /// <param name="runner">What to run.</param>
+        /// <param name="steps">How many steps the window has.</param>
+        /// <param name="wallTicks">The window's <see cref="Stopwatch"/> ticks are added here.</param>
+        /// <returns>Steps per second.</returns>
+        private static double MeasureWindow<TRunner>(ref TRunner runner, int steps, ref long wallTicks)
+            where TRunner : struct, IPerfRunner
+        {
+            if (steps == 0) return 0.0;
+
+            bool hasThreadTime = ThreadTime.TryRead(out long threadStart);
+            long wallStart = Stopwatch.GetTimestamp();
+            for (int i = 0; i < steps; i++) runner.Step();
+            long wall = Stopwatch.GetTimestamp() - wallStart;
+            wallTicks += wall;
+            double wallSpeed = steps * (double)Stopwatch.Frequency / Math.Max(wall, 1);
+
+            if (!hasThreadTime || !ThreadTime.TryRead(out long threadEnd)) return wallSpeed;
+
+            // Where the thread's time moves in coarse steps the same work is done again until the window is
+            // long enough. A step that mostly sleeps never gets there, hence the limit on the wall clock.
+            long done = steps;
+            while (threadEnd - threadStart < ThreadTime.ShortestWindow
+                && Stopwatch.GetElapsedTime(wallStart).TotalMilliseconds < LongestWindowMs)
+            {
+                for (int i = 0; i < steps; i++) runner.Step();
+                done += steps;
+                ThreadTime.TryRead(out threadEnd);
+            }
+            long used = threadEnd - threadStart;
+            return used > 0 ? done * 1e9 / used : wallSpeed;
+        }
+
+        // Runs a delegate as a step.
+        private readonly struct ActionRunner : IPerfRunner
+        {
+            private readonly Action _step;
+
+            public ActionRunner(Action step)
+            {
+                _step = step;
+            }
+
+            public void Step() => _step();
         }
     }
 
@@ -130,5 +171,11 @@ namespace RetroCore.CPU.Base.Perf
     /// the machine-local history comparison outcome, and the median that was used for the
     /// comparison (0 when <see cref="PerfOutcome.InsufficientHistory"/>).
     /// </summary>
-    public readonly record struct PerfRunOutcome(PerfResult Result, PerfOutcome Outcome, double MachineLocalMedian);
+    /// <param name="Result">The whole run by the wall clock, as it stands in the history.</param>
+    /// <param name="Outcome">How <paramref name="Result"/> compares with the history.</param>
+    /// <param name="MachineLocalMedian">The history's median, by the wall clock.</param>
+    /// <param name="MiddlePerSecond">Steps per second of the middle one of five windows, by the processor time of
+    /// the thread. This is the figure to compare with a floor: other programs on the computer hardly change it.
+    /// Where that time cannot be read it is by the wall clock.</param>
+    public readonly record struct PerfRunOutcome(PerfResult Result, PerfOutcome Outcome, double MachineLocalMedian, double MiddlePerSecond);
 }
