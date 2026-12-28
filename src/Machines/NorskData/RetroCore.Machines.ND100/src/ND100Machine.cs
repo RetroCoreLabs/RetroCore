@@ -186,7 +186,7 @@ namespace RetroCore.Machines.ND100
         private const int MinimumSintranMicrocodeVersion = 0x0B;
 
         public ND100Machine(MachineEnvironment env, string configID = "")
-            : this(env, new ND100Memory(StartMemSize, StartCpuType, env))
+            : this(env, BuildFirstMemory(env))
         {
         }
 
