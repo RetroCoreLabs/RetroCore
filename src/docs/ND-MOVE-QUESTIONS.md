@@ -113,17 +113,9 @@ Media: the ND-5000 microcode image and the TPE test floppy are in `E:\Dev\RCL\re
 
 ## 4. Questions
 
-**Open, waiting for Ronny (2026-12-28):** question 42 (a number without `0x` in the debugger:
-sixteen-based or ten-based), question 43 (break points on a source line), question 44 (what the
-debugger does to a running machine when a client joins or leaves), question 45 (which file types
-the ND-100 knows when a client launches with a program file), question 46 (a launch that names
-a program file on a machine that cannot load one), question 47 (whether a break point keeps
-its count and its off switch when the list of break points is sent again), question 48 (three
-places where the new ND-100 set-up commands do not do what the old ones did), question 49 (what
-a command should do with words it does not take), question 50 (the file name with a dot that
-the old `dump` writes in its last line), question 51 (symbols: several names at one address, and
-the mark "code" or "data"), question 52 (nine old commands that are not about the ND-100: now,
-later, or not), question 53 (stops on a CPU register: what "read" and "write" should mean). They are the last twelve in this file. Each says what Claude built until it is answered.
+**Open: none.** Questions 42 to 53 were answered by Ronny on 2026-12-28; the answers are decisions 47 to 58 in section 9 of the plan (`E:\Dev\RCL\RetroCore\src\docs\ND-LEGACY-TO-NUGET-PORT-PLAN.md`). In short: 42 three ways to write a number and switchable output; 43 source line break points come with the program loaders; 44 follow Microsoft's debug protocol standard; 45 one shared set of program loaders for all machines (ND BPUN, PROG, a.out with debug info, DOM for the ND-500, S-record and Intel HEX), researched first; 46 refuse, as built; 47 a break point keeps its count and off switch; 48 the network card menu is built, the boot command is analysed and asked again; 49 a word too many is an error and old scripts are brought up to date; 50 the SINTRAN name with a colon and no dot; 51 symbols get a kind and several names per address; 52 the commands are looked at one by one after the move, the GNU debugger server goes; 53 real READ and WRITE stops are wanted, with no slowing of the CPU when none is set.
+
+**To be asked again:** how `boot` should work (decision 53) - after Claude's analysis.
 
 Answered by Ronny on 2026-12-27 and moved into the plan (section 9, decisions 8 to 11): the old
 helper parts with no twin are written new; the memory, level and I/O break points go this

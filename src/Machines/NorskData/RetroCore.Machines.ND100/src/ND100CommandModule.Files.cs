@@ -191,7 +191,9 @@ namespace RetroCore.Machines.ND100
             string ext = Path.GetExtension(fname);
 
             string ndname = name;
-            if (!string.IsNullOrEmpty(ext)) ndname += ":" + ext;
+            // A SINTRAN file name is NAME:TYPE. The ending of the PC file name comes with its dot
+            // (".BIN"); the dot is not part of the SINTRAN name, so it is left out (decision 55).
+            if (!string.IsNullOrEmpty(ext)) ndname += ":" + ext.Substring(1);
 
             text.Append("@DUMP \"" + ndname + "\" 0 1");
 

@@ -223,7 +223,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
                 "177777",
                 ".",
                 string.Empty,
-                "@DUMP \"FIVE:.BIN\" 0 1",
+                "@DUMP \"FIVE:BIN\" 0 1",
                 "Dumped 2 words",
             }));
         }
@@ -238,7 +238,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             _run.RunText("dump " + file + " " + text);
 
             Assert.That(_run.Errors, Is.Empty);
-            Assert.That(File.ReadAllText(text), Is.EqualTo("MEMORY 0 5\r\nLOOK MEMORY 0/1\r\n177777\r\n.\r\n\r\n@DUMP \"FIVE:.BIN\" 0 1"));
+            Assert.That(File.ReadAllText(text), Is.EqualTo("MEMORY 0 5\r\nLOOK MEMORY 0/1\r\n177777\r\n.\r\n\r\n@DUMP \"FIVE:BIN\" 0 1"));
             Assert.That(_run.Lines, Is.EqualTo(new[] { "Opening stream write " + text, "Dumped 2 words" }));
         }
 

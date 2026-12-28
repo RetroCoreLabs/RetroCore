@@ -3,7 +3,7 @@ STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package co
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** The old command table (section 8.2): the list of commands that do part of the job (68 rows left of 70), row by row, each checked against the code first. (The list for any machine with no command here is done but for 10 rows that wait: nine for question 52, one for question 51.) Own piece of work: stop the clock card's stopwatch where the machine really stops (`src/BUGS.md`, two red tests). The rest of the ND-100 part waits for answers (questions 42 to 53) and for the host programs. Then: the ND-500 tests and the microcode CPU tests, and the rest of step 5a. Fetch from GitHub again before the next change to a shared file.
+**Next:** FIRST (Ronny, 2026-12-28: "sintran tests should boot the TPE test floppy and run CONFIG, INSTRUCTION, MEM and PAGING to validate the machine"): run the boot tests that start the TPE test floppy and its four programs CONFIG, INSTRUCTION, MEM and PAGING, by name, and write down what each one shows; a program with no test gets one. Then the SINTRAN floppy boot test (`FLOPPY-SINTRAN.img` is now in the test data folder). THEN: The old command table (section 8.2): the list of commands that do part of the job (68 rows left of 70), row by row, each checked against the code first. (The list for any machine with no command here is done but for 10 rows: `GDB` goes and eight are looked at after the move by decision 57; `LOADKSYM` follows decision 56.) Own piece of work: stop the clock card's stopwatch where the machine really stops (`src/BUGS.md`, two red tests). Questions 42 to 53 are answered (decisions 47 to 58, 2026-12-28); the work they open, small ones first: `dump` name without the dot (55), break point keeps count and switch, then the off/on commands (52), symbol kind and several names, then `LOADKSYM` (56), the network card menu and the analysis of `boot` (53), a word too many is an error (54), numbers in three radixes (47), the debugger by Microsoft's standard (49); own jobs after the move: the shared program loaders with source line break points (50, 48), real register READ and WRITE stops (58), the look at the eight commands not about the ND-100 (57). The host programs come with decision 34. Then: the ND-500 tests and the microcode CPU tests, and the rest of step 5a. Fetch from GitHub again before the next change to a shared file.
 its own small machine (the card itself compiles now, untested; 24 errors left in the stand-alone test machine of the card, question 35), then the rest of the ND-500 files to compile only (24 errors, all in the stand-alone ND-500 machine class and its shell). Then the first test project. Edits 020 to 045 are in;
 the ND-100 machine's change of CPU type and memory size waits for question 29. Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
 the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
@@ -1258,6 +1258,64 @@ Decision 35 also answers question 36: a condition and a hit count on a break poi
 are part of what the old ND-100 debugger had, so they are built in the shared debugger.
 Not asked, left as they are: the emptied import lines (question 6), CodeQL not used
 (question 14), ND-500 program names in the debugger (question 32, with the ND-500 work).
+
+47. **A bare number in the debugger: three ways of writing it, and the output can be switched**
+   (question 42, 2026-12-28). Ronny: "0x indicates HEX, no indication is maybe decimal and maybe
+   0 in front is octal but only if its "octal machines" like ND and DEC PDP - octal can also be a
+   number with B in the end like 1234B and decimal can be forced with D124 - we must support all
+   3 radix, and we must be able to switch radix for output". To build, for every machine: `0x`
+   = sixteen-based; a `B` at the end = eight-based; a `D` in front = ten-based; a leading `0` =
+   eight-based on machines that count in eights (ND, PDP) only; and a setting for how numbers
+   are shown. What a number with no mark is on an ND ("maybe decimal") is checked against
+   nd100x's debugger before it is built; if the two disagree, Ronny is asked.
+48. **Break points on a source line come with the program loaders** (question 43): the list
+   from line to address is read from the debug info in the program file. See decision 50.
+49. **What the debugger does when a client joins, leaves, restarts or terminates follows the
+   Debug Adapter Protocol standard from Microsoft** (question 44). Claude reads the standard
+   text for attach, disconnect (its "terminate the program" and "leave it stopped" wishes),
+   restart and terminate, writes what it says beside what the code does, and builds the
+   difference for every machine.
+50. **Program files: one shared set of loaders for all machines** (question 45). Ronny: "all
+   file types must be known and can be reused for DAP debugger attaching and want to load binary
+   files with or without debug info. learn from nd100x in wsl ~/repos/nd100x - and add support
+   for ND BPUN, PROG and raw binary a.out with debug info. for 500/5000 we must support DOM
+   files. And for other machines we should support binary and standard 80's HEX values in a file
+   ... motorola hex ? or intel hex ? the loaders can be a part of the debugger but maybe with
+   metadata that shows what cpu/machines support this format ... research and make sure this is
+   cross machine working". Own job: research first (nd100x's loaders and debug info; the a.out
+   kinds of ND-100, Sun-3 and Sun-4; what RISC-V uses; Motorola S-record and Intel HEX), a
+   written design with the formats per machine, then the build. The S-record reader copied for
+   `LOADS` is the first piece.
+51. **A launch that names a program file on a machine that cannot load one is refused, as
+   built** (question 46).
+52. **A break point that is in the new list at the same address with the same condition keeps
+   its count and its off switch** (question 47). The prompt commands that switch one break point
+   off and on (row A16) are built after it.
+53. **Set-up commands** (question 48): the network card menu (`--net=select`) IS built. The
+   boot command is analysed and asked again: a set-up file must say which device to boot from,
+   and the machine must know it too. Unknown setting name: not answered, stays an error until
+   the boot question is asked. **Main rule from Ronny: everything the old ND machine supported
+   is supported, except what is "stupid or old or debug shit".**
+54. **A word a command does not take is an error; old scripts and tests are brought up to
+   today's command layout** (question 49). Ronny: "logically we need all functionality, but if
+   old scripts use "old scripy layout" the teste needs to be modernized. so "BP 1000 CLEAR" i
+   assume is having a new syntax so that is an error". Claude's reading: the shared command
+   reader refuses a word too many, for every machine; Claude runs every test set first and
+   lists each line that starts to fail. The five old lines that were made to work on
+   2026-12-28 are looked at again against this answer.
+55. **`dump` writes the SINTRAN name with a colon and no dot** (question 50): `FIVE.BIN` on the
+   PC is `FIVE:BIN` in SINTRAN. Ronny: "we dont have : in names on windows, linux or mac file
+   sysems - thay are always with . - inside sintran filesystems : is allowed".
+56. **The shared symbol table gets a kind per symbol AND several names at one address**
+   (question 51). `LOADKSYM` is built after it.
+57. **The old commands that are not about the ND-100 are looked at one by one after the move,
+   to keep or not** (question 52): `scsi config`, `scsi presets`, `GRAPHICS`, `HISTORY`,
+   `LABELS`, `A`, `ASM`, `ASM!`. **`GDB` goes**: "Like GNU debugger, that can go, we use DAP
+   for debugging".
+58. **Real READ and WRITE stops on a register are wanted** (question 53), with the condition
+   that the CPU's normal run is not slowed when no debugger is joined or no such stop is set.
+   Own job after the move, with a speed measurement before and after. Until then: as built
+   (READ refused, WRITE = the value changed).
 
 ## 10. Not known yet
 
