@@ -11,6 +11,7 @@ using RetroCore.CPU.Base;
 using RetroCore.Debugger.Dap.Client;
 using RetroCore.Debugger.Dap.Client.Transport;
 using RetroCore.Debugger.Dap.Protocol.Constants;
+using RetroCore.Debugger.Dap.Protocol.Messages;
 using RetroCore.Debugger.Dap.Protocol.Requests;
 using RetroCore.Debugger.Dap.Protocol.Responses;
 using RetroCore.Debugger.Dap.Server.Tests.Fakes;
@@ -151,6 +152,180 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             Assert.That(disable.Success, Is.True);
             Assert.That(_machine.MockCpu.Tracer, Is.Null,
                 "Disabling tracing must clear the tracer so the execute-loop hot path stays free.");
+        }
+
+        // ── setCpuTraceFile: the file the CPU writes its trace lines to ──
+
+        [Test]
+        public void SetCpuTraceFile_WithAPath_OpensTheFile_AndTraceLinesGoIntoIt()
+        {
+            string path = NewTraceFilePath();
+            try
+            {
+                _machine.MockCpu.SetDisassembler(new StubDisassembler());
+                _machine.MockCpu.Tracer = new LineTracer();
+                _client.SendRequest(DapCommands.SetCpuTracing, new SetCpuTracingRequest { Enabled = true });
+
+                var open = _client.SendRequest(DapCommands.SetCpuTraceFile, new SetCpuTraceFileRequest { Path = path });
+
+                Assert.That(open.Success, Is.True, open.Message);
+                SetCpuTraceFileResponseBody body = DapClient.DeserializeBody<SetCpuTraceFileResponseBody>(open);
+                Assert.That(body.Enabled, Is.True);
+                Assert.That(body.Path, Is.EqualTo(path));
+                Assert.That(_machine.MockCpu.TraceFileEnabled, Is.True);
+
+                _machine.MockCpu.PulseTrace(0x1000, 0x3E);
+                _machine.MockCpu.PulseTrace(0x1002, 0xC9);
+                var close = _client.SendRequest(DapCommands.SetCpuTraceFile, new SetCpuTraceFileRequest { Close = true });
+
+                Assert.That(close.Success, Is.True, close.Message);
+                string text = ReadWhenFree(path);
+                Assert.That(text, Does.Contain("PC=1000").And.Contain("PC=1002"));
+            }
+            finally { System.IO.File.Delete(path); }
+        }
+
+        [Test]
+        public void SetCpuTraceFile_Close_ClosesTheFile_AndSaysNoneIsOpen()
+        {
+            string path = NewTraceFilePath();
+            try
+            {
+                _client.SendRequest(DapCommands.SetCpuTraceFile, new SetCpuTraceFileRequest { Path = path });
+
+                var close = _client.SendRequest(DapCommands.SetCpuTraceFile, new SetCpuTraceFileRequest { Close = true });
+
+                SetCpuTraceFileResponseBody body = DapClient.DeserializeBody<SetCpuTraceFileResponseBody>(close);
+                Assert.That(body.Enabled, Is.False);
+                Assert.That(body.Path, Is.Null);
+                Assert.That(_machine.MockCpu.TraceFileEnabled, Is.False);
+            }
+            finally { System.IO.File.Delete(path); }
+        }
+
+        [Test]
+        public void SetCpuTraceFile_WithNeitherPathNorClose_OnlyTellsHowThingsStand()
+        {
+            string path = NewTraceFilePath();
+            try
+            {
+                var before = _client.SendRequest(DapCommands.SetCpuTraceFile, new SetCpuTraceFileRequest());
+                Assert.That(DapClient.DeserializeBody<SetCpuTraceFileResponseBody>(before).Enabled, Is.False);
+
+                _client.SendRequest(DapCommands.SetCpuTraceFile, new SetCpuTraceFileRequest { Path = path });
+                var after = _client.SendRequest(DapCommands.SetCpuTraceFile, new SetCpuTraceFileRequest());
+
+                SetCpuTraceFileResponseBody body = DapClient.DeserializeBody<SetCpuTraceFileResponseBody>(after);
+                Assert.That(body.Enabled, Is.True);
+                Assert.That(body.Path, Is.EqualTo(path));
+                Assert.That(_machine.MockCpu.TraceFileEnabled, Is.True, "asking must not close the file");
+            }
+            finally
+            {
+                _machine.MockCpu.DisableTraceFile();
+                System.IO.File.Delete(path);
+            }
+        }
+
+        [TestCase(true, "kept\r\n")]
+        [TestCase(false, "")]
+        public void SetCpuTraceFile_Append_KeepsWhatTheFileHeld_AndWithoutItTheFileIsEmptiedFirst(bool append, string expectedStart)
+        {
+            string path = NewTraceFilePath();
+            try
+            {
+                System.IO.File.WriteAllText(path, "kept\r\n");
+
+                var open = _client.SendRequest(DapCommands.SetCpuTraceFile, new SetCpuTraceFileRequest { Path = path, Append = append });
+                Assert.That(open.Success, Is.True, open.Message);
+                _client.SendRequest(DapCommands.SetCpuTraceFile, new SetCpuTraceFileRequest { Close = true });
+
+                Assert.That(ReadWhenFree(path), Is.EqualTo(expectedStart));
+            }
+            finally { System.IO.File.Delete(path); }
+        }
+
+        [Test]
+        public void SetCpuTraceFile_WithAPathThatCannotBeOpened_Fails_NamesThePath_AndOpensNothing()
+        {
+            // A folder cannot be opened as a file.
+            string folder = System.IO.Path.GetTempPath();
+
+            var open = _client.SendRequest(DapCommands.SetCpuTraceFile, new SetCpuTraceFileRequest { Path = folder });
+
+            Assert.That(open.Success, Is.False);
+            Assert.That(open.Message, Does.StartWith("setCpuTraceFile: cannot open '" + folder + "': "));
+            Assert.That(_machine.MockCpu.TraceFileEnabled, Is.False);
+        }
+
+        [Test]
+        public void SetCpuTraceFile_WithBothAPathAndClose_Fails_AndChangesNothing()
+        {
+            string path = NewTraceFilePath();
+            try
+            {
+                var both = _client.SendRequest(DapCommands.SetCpuTraceFile, new SetCpuTraceFileRequest { Path = path, Close = true });
+
+                Assert.That(both.Success, Is.False);
+                Assert.That(both.Message, Is.EqualTo("setCpuTraceFile: give a path or close, not both"));
+                Assert.That(_machine.MockCpu.TraceFileEnabled, Is.False);
+                Assert.That(System.IO.File.Exists(path), Is.False);
+            }
+            finally { System.IO.File.Delete(path); }
+        }
+
+        [Test]
+        public void SetCpuTraceFile_LeavesTheTraceFilterAlone()
+        {
+            string path = NewTraceFilePath();
+            try
+            {
+                _machine.MockCpu.TracePcFilter = 0x4000;
+
+                _client.SendRequest(DapCommands.SetCpuTraceFile, new SetCpuTraceFileRequest { Path = path });
+                _client.SendRequest(DapCommands.SetCpuTraceFile, new SetCpuTraceFileRequest { Close = true });
+
+                Assert.That(_machine.MockCpu.TracePcFilter, Is.EqualTo(0x4000u));
+            }
+            finally { System.IO.File.Delete(path); }
+        }
+
+        [Test]
+        public void SetCpuTraceFile_WithNoMachine_Fails()
+        {
+            using DapDebugSession bare = new DapDebugSession();
+
+            DapResponse resp = bare.SendRequest(new DapRequest { Command = DapCommands.SetCpuTraceFile, Arguments = new SetCpuTraceFileRequest() });
+
+            Assert.That(resp.Success, Is.False);
+            Assert.That(resp.Message, Is.EqualTo("No machine attached."));
+        }
+
+        /// <summary>A file name of this test's own in the temporary folder; the file is not made.</summary>
+        private static string NewTraceFilePath()
+        {
+            return System.IO.Path.Combine(System.IO.Path.GetTempPath(), "rc-tracefile-" + System.Guid.NewGuid().ToString("N") + ".txt");
+        }
+
+        /// <summary>
+        /// Reads a file that was closed a moment ago. A virus scanner may hold a new file for a
+        /// short while, so a sharing or lock violation is tried again for up to two seconds;
+        /// any other error, and the last one, goes on unchanged.
+        /// </summary>
+        private static string ReadWhenFree(string path)
+        {
+            System.Diagnostics.Stopwatch waited = System.Diagnostics.Stopwatch.StartNew();
+            while (true)
+            {
+                try
+                {
+                    return System.IO.File.ReadAllText(path);
+                }
+                catch (System.IO.IOException ex) when (((ex.HResult & 0xFFFF) == 32 || (ex.HResult & 0xFFFF) == 33) && waited.ElapsedMilliseconds < 2000)
+                {
+                    System.Threading.Thread.Sleep(20);
+                }
+            }
         }
 
         // ── Test doubles ────────────────────────────────────────────────────

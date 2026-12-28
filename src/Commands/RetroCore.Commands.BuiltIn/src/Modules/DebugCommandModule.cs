@@ -553,6 +553,64 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 ctx.Output.WriteLine("Trace filter cleared (tracing all instructions).");
         }
 
+        /// <summary>
+        /// Open or close the file the CPU writes every trace line to, or tell whether one is open
+        /// (DAP <c>setCpuTraceFile</c>, RetroCore extension). The older debugger's
+        /// <c>trace file &lt;name&gt; [append]</c>, <c>trace file off</c> and <c>trace file</c>.
+        /// </summary>
+        [Command("trace.file", Description = "Write every CPU trace line to a file: 'trace.file <name> [append]'. 'trace.file off' closes it; no word tells whether one is open. Lines are written while tracing is on (trace.on).", RequiresMachineThread = true)]
+        public void TraceFile(
+            [Arg(Name = "name", Description = "File to write to, or 'off' to close the open one. Omit to ask how things stand.", Required = false)] string name,
+            [Arg(Name = "mode", Description = "'append' adds to the end of the file; without it the file is emptied first.", Required = false)] string mode,
+            ICommandContext ctx)
+        {
+            SetCpuTraceFileRequest req = new SetCpuTraceFileRequest();
+            bool closing = false;
+            bool append = false;
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                if (name.Equals("OFF", StringComparison.OrdinalIgnoreCase))
+                {
+                    closing = true;
+                    req.Close = true;
+                }
+                else
+                {
+                    // trace file <filename> [append] - default is overwrite
+                    if (!string.IsNullOrWhiteSpace(mode))
+                    {
+                        if (!mode.Equals("APPEND", StringComparison.OrdinalIgnoreCase))
+                        {
+                            ctx.Output.WriteError("trace.file: the word after the file name can only be 'append', not '" + mode + "'");
+                            return;
+                        }
+                        append = true;
+                        req.Append = true;
+                    }
+                    req.Path = name;
+                }
+            }
+
+            if (!SendOk<SetCpuTraceFileResponseBody>(ctx, DapCommands.SetCpuTraceFile, req, "setCpuTraceFile", out SetCpuTraceFileResponseBody? body)) return;
+
+            if (closing)
+            {
+                ctx.Output.WriteLine("Disabled trace file output");
+            }
+            else if (req.Path != null)
+            {
+                ctx.Output.WriteLine("Enabled trace file output to: " + req.Path + (append ? " (append)" : ""));
+            }
+            else if (body?.Enabled == true)
+            {
+                ctx.Output.WriteLine("Trace file: enabled (" + (body.Path ?? "") + ")");
+            }
+            else
+            {
+                ctx.Output.WriteLine("Trace file: disabled");
+            }
+        }
+
         /// <summary>Turn CPU execution tracing off (DAP <c>setCpuTracing</c> with enabled=false).</summary>
         [Command("trace.off", Description = "Disable CPU execution tracing.", RequiresMachineThread = true)]
         public void TraceOff(ICommandContext ctx)

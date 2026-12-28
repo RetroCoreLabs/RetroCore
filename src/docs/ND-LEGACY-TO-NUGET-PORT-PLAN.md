@@ -3,7 +3,7 @@ STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package co
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** ND-100 part: the old `DapMonitor` command and `trace file` (end of section 8.1), then the two test files that wait for the start-up script runner (step 6a, second half). Then the ND-500 tests and the microcode CPU tests (later work by the order of the job), and the rest of step 5a (the ND-500 microcode and swapper files into the media repository). Fetch from GitHub again before the next change to a shared file.
+**Next:** ND-100 part: the two test files that wait for the start-up script runner (step 6a, second half: seven tests of the device manager file and the console break tests). Then the ND-500 tests and the microcode CPU tests (later work by the order of the job), and the rest of step 5a (the ND-500 microcode and swapper files into the media repository). Fetch from GitHub again before the next change to a shared file.
 its own small machine (the card itself compiles now, untested; 24 errors left in the stand-alone test machine of the card, question 35), then the rest of the ND-500 files to compile only (24 errors, all in the stand-alone ND-500 machine class and its shell). Then the first test project. Edits 020 to 045 are in;
 the ND-100 machine's change of CPU type and memory size waits for question 29. Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
 the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
@@ -920,10 +920,13 @@ host programs yet (decision 34), so the commands are tested through the command 
 in a running host. Still to build: `Nd500 attach` /
 `Nd5000 attach` and `ND500` + `pseg` (with the ND-500 part), `ND` / `ND <name>` (with the host
 programs). The words with a twin here (`DAPSTART`, `RUN`, `bp`, `trace on`, the script words, the
-menu words) are compared, see their rows; found on the way and not built yet: the old `DapMonitor`
-(shows the debugger server's traffic line by line as it happens; the list behind it is built, the
-command is not) and `trace file <name>` (writes the CPU trace to a file). Question 49 asks what a
-command should do with words it does not take.
+menu words) are compared, see their rows. Found on the way and built the same day: the old
+`DapMonitor` as `dap.monitor [on|off]` (each request, answer and event of the debugger server as it
+happens, and the first register group when the CPU stops; old name `dapmonitor`), and the old
+`trace file <name> [append]` / `trace file off` as `trace.file` over a new debugger request
+`setCpuTraceFile` (a request of its own, because the trace request clears the address filter
+whenever the filter is left out). Question 49 asks what a command should do with words it does
+not take.
 
 Paths in the old files are a mix of names beside the `.ini` and full paths on Ronny's PC; the new
 set-up folders of step 8 hold everything beside the `.ini`.

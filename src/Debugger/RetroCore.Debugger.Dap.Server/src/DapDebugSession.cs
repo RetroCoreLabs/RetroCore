@@ -804,6 +804,9 @@ namespace RetroCore.Debugger.Dap.Server
                 case DapCommands.GetCpuTraceRing:
                     HandleGetCpuTraceRing(request, resp);
                     return;
+                case DapCommands.SetCpuTraceFile:
+                    HandleSetCpuTraceFile(request, resp);
+                    return;
                 case DapCommands.Cancel:
                     resp.Success = true;
                     return;
@@ -2762,6 +2765,62 @@ namespace RetroCore.Debugger.Dap.Server
                 RingCapacity = DebugCpu!.TraceRingBufferCapacity,
                 TotalInstructionsExecuted = (ulong)DebugCpu!.TotalInstructionsExecuted,
                 Entries = entries,
+            };
+        }
+
+        /// <summary>
+        /// Handle <c>setCpuTraceFile</c> (RetroCore-custom): open or close the file the CPU
+        /// writes every trace line to, or only tell whether one is open. This is the older
+        /// debugger's <c>trace file &lt;name&gt; [append]</c> / <c>trace file off</c>.
+        /// </summary>
+        private void HandleSetCpuTraceFile(DapRequest req, DapResponse resp)
+        {
+            MachineBase? m = _machine;
+            if (m == null)
+            {
+                resp.Success = false;
+                resp.Message = "No machine attached.";
+                return;
+            }
+            Protocol.Requests.SetCpuTraceFileRequest? args = DeserialiseArgs<Protocol.Requests.SetCpuTraceFileRequest>(req.Arguments);
+            bool close = args?.Close == true;
+            string? path = args?.Path;
+            bool open = !string.IsNullOrEmpty(path);
+
+            if (open && close)
+            {
+                resp.Success = false;
+                resp.Message = "setCpuTraceFile: give a path or close, not both";
+                return;
+            }
+
+            if (close)
+            {
+                DebugCpu!.DisableTraceFile();
+            }
+            else if (open)
+            {
+                try
+                {
+                    DebugCpu!.EnableTraceFile(path!, args!.Append == true);
+                }
+                catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException
+                    || ex is ArgumentException || ex is NotSupportedException || ex is System.Security.SecurityException)
+                {
+                    // The file could not be opened: the client is told why, with the path.
+                    // EnableTraceFile closes an open file before it opens the new one, so
+                    // none is open now.
+                    resp.Success = false;
+                    resp.Message = "setCpuTraceFile: cannot open '" + path + "': " + ex.Message;
+                    return;
+                }
+            }
+
+            resp.Success = true;
+            resp.Body = new Protocol.Responses.SetCpuTraceFileResponseBody
+            {
+                Enabled = DebugCpu!.TraceFileEnabled,
+                Path = DebugCpu!.TraceFilePath,
             };
         }
 

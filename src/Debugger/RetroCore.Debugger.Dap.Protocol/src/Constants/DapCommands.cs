@@ -206,6 +206,9 @@ namespace RetroCore.Debugger.Dap.Protocol.Constants
         /// <summary>Fetch the server's counts: its TCP port, its client connections and what went each way (RetroCore-custom).</summary>
         public const string GetServerStatistics = "getServerStatistics";
 
+        /// <summary>Open or close the file the CPU writes its trace lines to, or ask whether one is open (RetroCore-custom).</summary>
+        public const string SetCpuTraceFile = "setCpuTraceFile";
+
         // ── The old spellings ─────────────────────────────────────────────
         // The debugger server these machines had before took five requests under a second
         // name each. Clients written for it still send those, so the server takes both and

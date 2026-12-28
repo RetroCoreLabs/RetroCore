@@ -92,6 +92,7 @@ quiescent before the read happens.
 |----------------------------------|----------------------|-----------------------------------------------------------|
 | `trace.on [N] [--ring=N]`        | `setCpuTracing`      | Enable trace + allocate ring buffer (default 1024 entries). The size may be a plain word: `trace on d100`. |
 | `trace.off`                      | `setCpuTracing`      | Disable trace.                                            |
+| `trace.file [name\|off] [append]` | `setCpuTraceFile`    | Write every trace line to a file while tracing is on. `append` adds to the end; without it the file is emptied first. `trace.file off` closes it; no word tells whether one is open. |
 | `trace [N] [--count=N]`          | `getCpuTraceRing`    | Dump the most-recent N (default: all retained) trace lines. The number may be a plain word: `trace d20`. |
 
 ### DAP transport (in `dap.*` module)
@@ -101,6 +102,9 @@ quiescent before the read happens.
 | `dap.start [N] [--port=N]`           | Start a TCP listener (default port `4711`). The port may be a plain word, and `dapstart` is the same command: `DapStart 5566`. |
 | `dap.stop`                           | Tear down every transport. Also `dapstop`.                |
 | `dap.status`                         | Show attach state + listener port.                        |
+| `dap.monitor [on\|off]`              | Show the server's traffic line by line as it happens, and the first register group when the CPU stops. No word switches over. Also `dapmonitor`. |
+| `dap.history [--count=N] [--filter=TEXT]` | List the server's last requests, answers and events. Also `daplist`. |
+| `dap.stats`                          | Show the TCP port, the client connections with their counts, and the last 20 messages. Also `dapstat`. |
 
 ### Host-local commands (do NOT touch DAP)
 

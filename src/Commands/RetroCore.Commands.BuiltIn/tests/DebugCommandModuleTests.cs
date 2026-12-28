@@ -763,6 +763,89 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(ctx.Sink.Errors, Is.EqualTo(new[] { "Cannot parse the trace ring size: many" }));
         }
 
+        // "trace file <name> [append]" / "trace file off" / "trace file" of the older debugger:
+        // the file the CPU writes every trace line to.
+        [TestCase("trace file out.txt", "out.txt", false, "Enabled trace file output to: out.txt")]
+        [TestCase("trace.file out.txt", "out.txt", false, "Enabled trace file output to: out.txt")]
+        [TestCase("trace file out.txt append", "out.txt", true, "Enabled trace file output to: out.txt (append)")]
+        [TestCase("TRACE FILE out.txt APPEND", "out.txt", true, "Enabled trace file output to: out.txt (append)")]
+        [TestCase("trace file \"my trace.txt\"", "my trace.txt", false, "Enabled trace file output to: my trace.txt")]
+        public void TraceFile_WithAName_AsksForThatFile(string line, string expectedPath, bool expectedAppend, string expectedText)
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.SetCpuTraceFile] = r => new DapResponse
+            {
+                Success = true,
+                Body = new SetCpuTraceFileResponseBody { Enabled = true, Path = ((SetCpuTraceFileRequest)r.Arguments!).Path }
+            };
+
+            d.InvokeText(line, ctx);
+
+            Assert.That(sink.CountFor(DapCommands.SetCpuTraceFile), Is.EqualTo(1));
+            SetCpuTraceFileRequest args = (SetCpuTraceFileRequest)sink.FirstFor(DapCommands.SetCpuTraceFile)!.Arguments!;
+            Assert.That(args.Path, Is.EqualTo(expectedPath));
+            Assert.That(args.Append == true, Is.EqualTo(expectedAppend));
+            Assert.That(args.Close == true, Is.False);
+            Assert.That(ctx.Sink.Lines, Is.EqualTo(new[] { expectedText }));
+        }
+
+        [TestCase("trace file off")]
+        [TestCase("trace file OFF")]
+        public void TraceFile_Off_AsksToCloseTheFile(string line)
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.SetCpuTraceFile] = _ => new DapResponse { Success = true, Body = new SetCpuTraceFileResponseBody() };
+
+            d.InvokeText(line, ctx);
+
+            SetCpuTraceFileRequest args = (SetCpuTraceFileRequest)sink.FirstFor(DapCommands.SetCpuTraceFile)!.Arguments!;
+            Assert.That(args.Close, Is.True);
+            Assert.That(args.Path, Is.Null);
+            Assert.That(ctx.Sink.Lines, Is.EqualTo(new[] { "Disabled trace file output" }));
+        }
+
+        [TestCase(true, "run.trc", "Trace file: enabled (run.trc)")]
+        [TestCase(false, null, "Trace file: disabled")]
+        public void TraceFile_WithNoWord_OnlyTellsHowThingsStand(bool enabled, string? path, string expected)
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.SetCpuTraceFile] = _ => new DapResponse
+            {
+                Success = true,
+                Body = new SetCpuTraceFileResponseBody { Enabled = enabled, Path = path }
+            };
+
+            d.InvokeText("trace file", ctx);
+
+            SetCpuTraceFileRequest args = (SetCpuTraceFileRequest)sink.FirstFor(DapCommands.SetCpuTraceFile)!.Arguments!;
+            Assert.That(args.Path, Is.Null);
+            Assert.That(args.Close == true, Is.False);
+            Assert.That(ctx.Sink.Lines, Is.EqualTo(new[] { expected }));
+        }
+
+        [Test]
+        public void TraceFile_WithAWordAfterTheNameThatIsNotAppend_IsAnError_AndSendsNothing()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+
+            d.InvokeText("trace file out.txt sideways", ctx);
+
+            Assert.That(sink.CountFor(DapCommands.SetCpuTraceFile), Is.EqualTo(0));
+            Assert.That(ctx.Sink.Errors, Is.EqualTo(new[] { "trace.file: the word after the file name can only be 'append', not 'sideways'" }));
+        }
+
+        [Test]
+        public void TraceFile_WhenTheFileCannotBeOpened_ShowsTheServersReason_AndDoesNotSayEnabled()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.SetCpuTraceFile] = _ => new DapResponse { Success = false, Message = "setCpuTraceFile: cannot open 'x:\\no\\out.txt': no such folder" };
+
+            d.InvokeText("trace file x:\\no\\out.txt", ctx);
+
+            Assert.That(string.Join("\n", ctx.Sink.Errors), Does.Contain("no such folder"));
+            Assert.That(ctx.Sink.Lines, Is.Empty);
+        }
+
         // "trace 20" of the older debugger lists the last 20 instructions.
         [TestCase("trace d20", 20)]
         [TestCase("trace 0x10", 16)]
