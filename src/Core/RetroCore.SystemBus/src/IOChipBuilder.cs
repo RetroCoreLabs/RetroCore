@@ -172,6 +172,7 @@ namespace RetroCore.SystemBus
         public uint EndPort => _device.EndAddress;
         public bool IsMappedPort(uint port) => _device.IsMappedAddress(port);
         public byte ReadPort(uint port) => _device.ReadByte(port);
+        public byte PeekPort(uint port) => _device.PeekByte(port);
         public void WritePort(uint port, byte value) => _device.WriteByte(port, value);
     }
 }

@@ -167,6 +167,19 @@ namespace RetroCore.Machines.AppleII
             Array.Clear(_lcAuxShared);
         }
 
+        /// <summary>
+        /// Reads a byte for a debugger. Only a card's ROM page and $CFFF change anything when they are
+        /// read: they pass the expansion ROM window from card to card.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <returns>
+        /// The byte <see cref="ReadByte"/> would return.
+        /// </returns>
+        public byte PeekByte(uint address)
+            => address >= 0xC100 && address <= 0xCFFF ? ReadCxRom(address, peek: true) : ReadByte(address);
+
         /// <inheritdoc/>
         public byte ReadByte(uint address)
         {
@@ -183,7 +196,7 @@ namespace RetroCore.Machines.AppleII
 
             if (address <= 0xCFFF)
             {
-                return ReadCxRom(address);
+                return ReadCxRom(address, peek: false);
             }
 
             return ReadLanguageCardRead(address);
@@ -248,7 +261,7 @@ namespace RetroCore.Machines.AppleII
 
         // ── CxROM routing ($C100..$CFFF) ─────────────────────────────────────
 
-        private byte ReadCxRom(uint address)
+        private byte ReadCxRom(uint address, bool peek)
         {
             bool serveInternal;
 
@@ -272,7 +285,7 @@ namespace RetroCore.Machines.AppleII
             // slot bus is wired; otherwise fall back to the flat ROM buffer.
             if (SlotManager != null && address >= 0xC100)
             {
-                return SlotManager.ReadRom(address);
+                return peek ? SlotManager.PeekRom(address) : SlotManager.ReadRom(address);
             }
             return _slotRom[address - 0xC000];
         }

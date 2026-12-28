@@ -509,6 +509,50 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         public bool IsEmptyBank(uint physicalAddress) => _banks[(physicalAddress >> BankShift) & (BankCount - 1)] == null;
 
         /// <summary>
+        /// Reads an instruction byte for a debugger, from the cache when it holds the line.
+        /// </summary>
+        /// <param name="physicalAddress">
+        /// The physical address.
+        /// </param>
+        /// <returns>
+        /// The byte a cached fetch would return.
+        /// </returns>
+        public byte PeekInstruction(uint physicalAddress)
+        {
+            if (!_caches.InstructionHit(physicalAddress)) return PeekMemory(physicalAddress);
+            return (byte)(_caches.ReadInstructionWord(physicalAddress) >> (int)(24 - 8 * (physicalAddress & 3)));
+        }
+
+        /// <summary>
+        /// Reads a data byte for a debugger, from the cache when it holds the line.
+        /// </summary>
+        /// <param name="physicalAddress">
+        /// The physical address.
+        /// </param>
+        /// <returns>
+        /// The byte a cached load would return.
+        /// </returns>
+        public byte PeekData(uint physicalAddress)
+            => _caches.DataHit(physicalAddress) ? _caches.ReadDataByte(physicalAddress) : PeekMemory(physicalAddress);
+
+        /// <summary>
+        /// Reads a byte of memory for a debugger, past the caches: no line is filled, the data bus is
+        /// not driven, no parity is checked and the processor is charged no clocks.
+        /// </summary>
+        /// <param name="physicalAddress">
+        /// The physical address, below <see cref="MemorySpaceEnd"/>.
+        /// </param>
+        /// <returns>
+        /// The byte. In an empty bank it is what the data bus holds, or 0xFF when that is not known.
+        /// </returns>
+        public byte PeekMemory(uint physicalAddress)
+        {
+            byte[]? bank = _banks[(physicalAddress >> BankShift) & (BankCount - 1)];
+            if (bank != null) return bank[(physicalAddress & BankOffsetMask) & (uint)(bank.Length - 1)];
+            return _dataBus.TryReadHeld(physicalAddress, out byte held) ? held : (byte)0xFF;
+        }
+
+        /// <summary>
         /// An uncached IU read: an 8-byte read of the doubleword (Table 7.1, d.rd.8b).
         /// </summary>
         private byte ReadUncached(uint physicalAddress)

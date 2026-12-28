@@ -82,6 +82,21 @@ namespace RetroCore.Machines.MacIIci
                 _fired = true;
                 OnFirstRead?.Invoke();
             }
+            return PeekByte(address);
+        }
+
+        /// <summary>
+        /// Reads a byte for a debugger. A look is not the processor's first read of the ROM, so the
+        /// ROM stays at address 0 and the trigger stays armed.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <returns>
+        /// The ROM byte.
+        /// </returns>
+        public byte PeekByte(uint address)
+        {
             uint offset = address - _start;
             // ROM is 512 KB but the 0x40000000-0x4FFFFFFF window is 256 MB —
             // mask off the upper bits to mirror the ROM image across the window.

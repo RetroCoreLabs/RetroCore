@@ -536,6 +536,12 @@ namespace RetroCore.Chips.Amd
         public byte Read(uint address)
         {
             _wake?.Invoke();
+            return ReadImpl(address);
+        }
+
+        // RDP and RAP change nothing when they are read: the CSR0 flags are cleared by writing 1.
+        private byte ReadImpl(uint address)
+        {
             int regAddress = (int)(address - _startAddress);
 
             // Handle address mirroring (EF01XX = EF00XX)
@@ -1791,6 +1797,18 @@ namespace RetroCore.Chips.Amd
         /// Bus-facing read; forwards to <see cref="Read(uint)"/>.
         /// </summary>
         public byte ReadByte(uint address) => Read(address);
+
+        /// <summary>
+        /// Reads a byte for a debugger. A look does not wake the sleeping chip, so it shows the registers
+        /// as the last clock left them.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <returns>
+        /// The byte <see cref="ReadByte"/> would return.
+        /// </returns>
+        public byte PeekByte(uint address) => ReadImpl(address);
 
         /// <summary>
         /// Bus-facing write; forwards to <see cref="Write(uint, byte)"/>.

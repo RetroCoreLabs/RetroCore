@@ -225,6 +225,13 @@ namespace RetroCore.Machines.Tiki100.Keyboard
             return ScanColumn((byte)col);
         }
 
+        /// <summary>
+        /// Gives the byte the next <see cref="ReadKeyboard"/> gives, for the debugger: the scan stays at
+        /// its column and typed text does not move on.
+        /// </summary>
+        /// <returns>The column's rows; a pressed key is 0.</returns>
+        public byte PeekKeyboard() => _scanColumn >= ColumnCount ? NoKeysPressed : ScanColumn((byte)_scanColumn);
+
         /// <inheritdoc/>
         public override void Reset()
         {

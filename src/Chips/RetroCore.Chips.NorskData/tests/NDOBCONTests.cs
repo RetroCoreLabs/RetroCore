@@ -307,5 +307,27 @@ namespace RetroCore.Chips.NorskData.Tests
             obcon.Clock(new SchedulerTick(0, 0, 1));
             Assert.That(obcon.ReceiveAvailable, Is.True);
         }
+
+        /// <summary>
+        /// A look at the receive register shows the frame at the head and leaves it there, also in the
+        /// middle of the two-byte read of the program.
+        /// </summary>
+        [Test]
+        public void Receive_ALookTakesNoFrame()
+        {
+            NDOBCON obcon = new NDOBCON { AutoReplyEnabled = false };
+            IMemoryDevice rx = obcon.CreateReceivePort(RxAddress);
+            obcon.QueueReceiveFrame(0x1234);
+            obcon.QueueReceiveFrame(0x5678);
+
+            Assert.That(rx.PeekByte(RxAddress), Is.EqualTo(0x12));
+            Assert.That(rx.PeekByte(RxAddress + 1), Is.EqualTo(0x34));
+
+            byte high = rx.ReadByte(RxAddress);
+            Assert.That(rx.PeekByte(RxAddress + 1), Is.EqualTo(0x34), "the low half the program reads next");
+            byte low = rx.ReadByte(RxAddress + 1);
+            Assert.That((high << 8) | low, Is.EqualTo(0x1234));
+            Assert.That(ReadFrame(rx, RxAddress), Is.EqualTo(0x5678));
+        }
     }
 }

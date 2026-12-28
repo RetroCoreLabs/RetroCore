@@ -500,6 +500,19 @@ namespace RetroCore.Chips.NorskData.OBCON
             public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
 
             public abstract byte ReadByte(uint address);
+
+            /// <summary>
+            /// Reads a byte for a debugger. The transmit and status ports change nothing when they are
+            /// read; the receive port has its own.
+            /// </summary>
+            /// <param name="address">
+            /// The bus address.
+            /// </param>
+            /// <returns>
+            /// The byte a read would return.
+            /// </returns>
+            public virtual byte PeekByte(uint address) => ReadByte(address);
+
             public abstract void WriteByte(uint address, byte value);
 
             /// <summary>Offset of <paramref name="address"/> from this port's base.</summary>
@@ -559,6 +572,22 @@ namespace RetroCore.Chips.NorskData.OBCON
 
                 // Low byte read on its own — pop a frame rather than return stale data.
                 return (byte)(Chip.DequeueReceiveFrame(peek: false) & 0xFF);
+            }
+
+            /// <summary>
+            /// Reads a byte for a debugger: the frame stays in the FIFO, and the half the program has
+            /// still to read stays latched.
+            /// </summary>
+            /// <param name="address">
+            /// The bus address.
+            /// </param>
+            /// <returns>
+            /// The byte a read would return.
+            /// </returns>
+            public override byte PeekByte(uint address)
+            {
+                if (Offset(address) == 0) return (byte)(Chip.DequeueReceiveFrame(peek: true) >> 8);
+                return (byte)(_haveLatched ? _latched : Chip.DequeueReceiveFrame(peek: true));
             }
 
             public override void WriteByte(uint address, byte value) { /* read-only register */ }

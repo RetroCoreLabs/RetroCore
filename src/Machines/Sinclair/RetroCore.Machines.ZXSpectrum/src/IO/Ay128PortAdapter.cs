@@ -62,7 +62,7 @@ namespace RetroCore.Machines.ZXSpectrum.IO
         }
 
         /// <inheritdoc/>
-        public byte PeekPort(uint port) => ((port & 0xC002) == SelectMask) ? _ay.Read(1) : (byte)0xFF;
+        public byte PeekPort(uint port) => ((port & 0xC002) == SelectMask) ? _ay.Peek(1) : (byte)0xFF;
 
         /// <inheritdoc/>
         public void WritePort(uint port, byte value)

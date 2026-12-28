@@ -174,6 +174,21 @@ namespace RetroCore.Chips.GeneralInstruments
         }
 
         /// <summary>
+        /// Gives what <see cref="Read"/> gives without asking the part on port A or B, as asking could
+        /// change that part: the register behind the port shows then (as in <see cref="PeekIndirectRegister"/>).
+        /// </summary>
+        /// <param name="address">Offset relative to <see cref="StartPort"/>.</param>
+        /// <returns>The byte.</returns>
+        public byte Peek(uint address)
+        {
+            AY38910Register selected = (AY38910Register)_state.Addr;
+            bool asks = address == 0x01 && OnPortRead != null
+                && ((selected == AY38910Register.IoPortA && (_state.Regs.Enable & (1 << 6)) != 0)
+                    || (selected == AY38910Register.IoPortB && (_state.Regs.Enable & (1 << 7)) != 0));
+            return asks ? _state.Regs.ReadReg(_state.Addr) : Read(address);
+        }
+
+        /// <summary>
         /// Read one of the 16 logical registers side-effect free (Cli
         /// <c>chip.ireg</c> / <see cref="IIndirectRegisterFile"/>). Single
         /// channel, so <paramref name="channel"/> must be 0. Returns the stored
@@ -230,6 +245,9 @@ namespace RetroCore.Chips.GeneralInstruments
 
         /// <inheritdoc/>
         public byte ReadPort(uint port) => Read(port - _startPort);
+
+        /// <inheritdoc/>
+        public byte PeekPort(uint port) => Peek(port - _startPort);
 
         /// <inheritdoc/>
         public void WritePort(uint port, byte value) => Write(port - _startPort, value);

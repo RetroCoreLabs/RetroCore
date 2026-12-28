@@ -83,6 +83,25 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             Assert.That(adapter.ReadPort(0xFFFD), Is.EqualTo(0x3F), "selected register reads back");
         }
 
+        /// <summary>
+        /// A look by the debugger at the selected register does not ask the part on the sound chip's port A.
+        /// </summary>
+        [Test]
+        public void AyAdapter_PeekDoesNotAskThePartOnThePort()
+        {
+            AY38910 ay = new AY38910(0xFFFD, "AY", 1_750_000f, 44100, 0.5f, AY38910ChipType.AY38912);
+            Ay128PortAdapter adapter = new Ay128PortAdapter(ay);
+            int asked = 0;
+            ay.OnPortRead = port => { asked++; return 0x77; };
+            adapter.WritePort(0xFFFD, 0x07);
+            adapter.WritePort(0xBFFD, 0x7F);
+            adapter.WritePort(0xFFFD, 0x0E);
+            adapter.PeekPort(0xFFFD);
+            Assert.That(asked, Is.Zero);
+            adapter.ReadPort(0xFFFD);
+            Assert.That(asked, Is.EqualTo(1), "a read does ask it");
+        }
+
         // The AY-3-8912 runs at half the CPU's 3.5469 MHz; a tone is that clock / (16 x period), AY-3-8910 data
         // manual, "Tone Generator Control".
         [Test]

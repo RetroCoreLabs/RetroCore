@@ -735,5 +735,52 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(buf, Is.Not.Null);
             Assert.That(buf![0], Is.EqualTo(0xFF804020u));
         }
+
+        // ── The debugger's memory window ─────────────────────────────
+
+        /// <summary>
+        /// A look at the RAMDAC's palette port shows the next colour byte and does not step the
+        /// address counter on.
+        /// </summary>
+        [Test]
+        public void ALookAtThePalette_DoesNotStepIt()
+        {
+            SunCgSix chip = Make();
+            chip.WriteByte(REG_BASE + 0, 5);
+            chip.WriteByte(REG_BASE + 4, 0x11);
+            chip.WriteByte(REG_BASE + 4, 0x22);
+            chip.WriteByte(REG_BASE + 4, 0x33);
+            chip.WriteByte(REG_BASE + 0, 5);
+            RetroCore.Abstractions.Chips.IMemoryDevice window = chip;
+
+            Assert.That(window.PeekByte(REG_BASE + 4), Is.EqualTo(0x11));
+            Assert.That(window.PeekByte(REG_BASE + 4), Is.EqualTo(0x11));
+            Assert.That(chip.ReadByte(REG_BASE + 4), Is.EqualTo(0x11));
+            Assert.That(chip.ReadByte(REG_BASE + 4), Is.EqualTo(0x22));
+        }
+
+        /// <summary>
+        /// A read of DRAWSTATUS draws (FBC manual 7.1). A look at the whole FBC page draws nothing,
+        /// stops on no register that is not modelled, and leaves the rectangle for the program's read.
+        /// </summary>
+        [Test]
+        public void ALookAtTheFbcPage_DrawsNothing()
+        {
+            SunCgSix chip = MakeFbc();
+            Write32(chip, FBC_IRECTABSY, 10);
+            Write32(chip, FBC_IRECTABSX, 20);
+            Write32(chip, FBC_IRECTABSY, 11);
+            Write32(chip, FBC_IRECTABSX, 21);
+            RetroCore.Abstractions.Chips.IMemoryDevice window = chip;
+
+            for (uint offset = 0; offset < 0x1000; offset++)
+            {
+                window.PeekByte(REG_BASE + FBC_BASE + offset);
+            }
+
+            Assert.That(Pixel(chip, 20, 10), Is.Zero, "a look draws nothing");
+            Read32(chip, FBC_DRAWSTATUS);
+            Assert.That(Pixel(chip, 20, 10), Is.EqualTo(0xFF), "the program's read draws the rectangle");
+        }
     }
 }

@@ -152,6 +152,10 @@ namespace RetroCore.Machines.CpmZ80
             }
         }
 
+        /// <summary>Gives the byte the next <see cref="ReadNextByte"/> gives, for the debugger; none is taken.</summary>
+        /// <returns>The byte, or 0 at the end of the sector.</returns>
+        public byte PeekNextByte() => DataPointer < SectorSize ? Data[DataPointer] : (byte)0x00;
+
         /// <summary>Advance-by-one-byte read used by the CPU's <c>IN</c> from port 0x08. DRQ drops when the whole sector has been transferred.</summary>
         public byte ReadNextByte()
         {

@@ -143,5 +143,48 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
             Assert.That(reg, Is.EqualTo(2));
             Assert.That(val, Is.EqualTo(0x03));
         }
+
+        /// <summary>
+        /// A look at the I/O window asks the chip behind it for its look, and memory shows the same
+        /// byte to a look and to a read.
+        /// </summary>
+        [Test]
+        public void ALookAtTheIoWindow_ReadsNoChip()
+        {
+            CommodoreLcdMmu mmu = BuildMmu();
+            CountingChip via0 = new CountingChip();
+            CountingChip via1 = new CountingChip();
+            CountingChip acia = new CountingChip();
+            mmu.AttachIo(via0, via1, acia);
+            RetroCore.Abstractions.Chips.IMemoryDevice window = mmu;
+
+            Assert.That(window.PeekByte(0xF800), Is.EqualTo(0x40));
+            Assert.That(window.PeekByte(0xF880), Is.EqualTo(0x40));
+            Assert.That(window.PeekByte(0xF980), Is.EqualTo(0x40));
+            Assert.That(via0.Reads + via1.Reads + acia.Reads, Is.Zero, "a look reads no chip");
+            Assert.That(window.PeekByte(0x8000), Is.EqualTo(0xA2), "the KERNAL ROM");
+            Assert.That(window.ReadByte(0xF800), Is.EqualTo(0x80));
+        }
+
+        /// <summary>
+        /// A chip that counts its reads and tells a look from a read by the value.
+        /// </summary>
+        private sealed class CountingChip : RetroCore.Abstractions.Chips.IMemoryDevice
+        {
+            public int Reads;
+
+            public string Name => "counting chip";
+            public string ChipType => "counting chip";
+            public bool IsEnabled { get; set; } = true;
+            public uint StartAddress => 0;
+            public uint EndAddress => 0xFFFF;
+            public uint Size => 0x10000;
+            public ushort MemoryType { get; set; }
+            public bool IsMappedAddress(uint address) => true;
+            public byte ReadByte(uint address) { Reads++; return 0x80; }
+            public byte PeekByte(uint address) => 0x40;
+            public void WriteByte(uint address, byte value) { }
+            public void Reset() { }
+        }
     }
 }

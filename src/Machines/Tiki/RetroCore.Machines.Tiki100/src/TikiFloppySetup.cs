@@ -145,6 +145,18 @@ namespace RetroCore.Machines.Tiki100
             return currentFloppy.Read((byte)Registers.DataRegister);
         }
 
+        /// <summary>
+        /// Gives a register of the selected drive's controller for the debugger: nothing is cleared and
+        /// no byte is taken.
+        /// </summary>
+        /// <param name="register">Register 0-3: status, track, sector, data.</param>
+        /// <returns>The byte; 0 with no drive selected, as the reads give.</returns>
+        public byte PeekRegister(uint register)
+        {
+            WD17XXFDC? fdc = currentFloppy;
+            return fdc is null ? (byte)0x00 : fdc.PeekPort(fdc.StartPort + register);
+        }
+
         #endregion Read from the selected floppy drive registers
 
 

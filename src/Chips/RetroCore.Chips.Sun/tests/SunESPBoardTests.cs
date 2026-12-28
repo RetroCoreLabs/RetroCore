@@ -538,5 +538,26 @@ namespace RetroCore.Chips.Sun.Tests
             public DeviceInfo? DeviceInfo(string controllerId, int deviceNum) =>
                 new DeviceInfo { FilePath = ":memory:", Size = _data.Length, IsReadOnly = false };
         }
+
+        /// <summary>
+        /// A look at the interrupt register leaves the interrupt up (NCR 53C90: a read of the Interrupt
+        /// Status register clears it), and a look at the DMA registers shows what a read shows.
+        /// </summary>
+        [Test]
+        public void ALookAtTheRegisters_LeavesTheInterruptUp()
+        {
+            _board.WriteByte(BoardBase + 3 * 4, 0x03);    // command register: Reset SCSI Bus
+            ClockBoard();
+            Assert.That(_board.Esp.PeekByte(_board.Esp.StartAddress + 5), Is.Not.Zero, "the chip has an interrupt");
+            RetroCore.Abstractions.Chips.IMemoryDevice window = _board;
+
+            byte seen = window.PeekByte(BoardBase + 5 * 4);
+            Assert.That(seen, Is.Not.Zero, "a look shows the interrupt register");
+            Assert.That(window.PeekByte(BoardBase + 5 * 4), Is.EqualTo(seen), "and leaves it");
+            Assert.That(window.PeekByte(BoardBase + 5 * 4 + 1), Is.EqualTo(0xFF), "the lanes the chip does not drive");
+            Assert.That(_board.DmaRegisters.PeekByte(DmaBase), Is.EqualTo(_board.DmaRegisters.ReadByte(DmaBase)));
+            Assert.That(window.ReadByte(BoardBase + 5 * 4), Is.EqualTo(seen), "the program reads the same");
+            Assert.That(window.PeekByte(BoardBase + 5 * 4), Is.Not.EqualTo(seen), "and its read clears it");
+        }
     }
 }

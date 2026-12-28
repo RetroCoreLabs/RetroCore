@@ -418,7 +418,8 @@ namespace RetroCore.Machines.CpmZ80
                 endPort: 0x03,
                 readHandler: ReadSerialPort,
                 writeHandler: WriteSerialPort,
-                name: "Serial");
+                name: "Serial",
+                peekHandler: PeekSerialPort);
             _bus.AttachIODevice(serial);
 
             LambdaIOHandler disk = new LambdaIOHandler(
@@ -426,7 +427,8 @@ namespace RetroCore.Machines.CpmZ80
                 endPort: 0x0F,
                 readHandler: ReadDiskPort,
                 writeHandler: WriteDiskPort,
-                name: "Disk");
+                name: "Disk",
+                peekHandler: PeekDiskPort);
             _bus.AttachIODevice(disk);
         }
 
@@ -514,6 +516,14 @@ namespace RetroCore.Machines.CpmZ80
             }
         }
 
+        // The data port gives the next typed byte but leaves it there, and never waits for one.
+        private byte PeekSerialPort(uint port)
+        {
+            if ((port & 0xFF) != 0x02) return ReadSerialPort(port);
+            if (_currentSerialKey != 0) return _currentSerialKey;
+            return _consolePort.TryPeekInput(out byte next) ? next : (byte)0;
+        }
+
         private void WriteSerialPort(uint port, byte value)
         {
             switch (port & 0xFF)
@@ -535,16 +545,33 @@ namespace RetroCore.Machines.CpmZ80
                     return _disk.ReadNextByte();
                 case 0x0F:
                 {
-                    byte status = 0;
-                    if (_disk.DriveBusy) status |= 0x80;
-                    if (_disk.DriveReady) status |= 0x40;
-                    if (_disk.DriveDRQ) status |= 0x08;
+                    byte status = DiskStatus();
                     _disk.IntrQ = false;
                     return status;
                 }
                 default:
                     return 0xFF;
             }
+        }
+
+        // As ReadDiskPort, but no byte leaves the sector and the interrupt stays.
+        private byte PeekDiskPort(uint port)
+        {
+            switch (port & 0xFF)
+            {
+                case 0x08: return _disk.PeekNextByte();
+                case 0x0F: return DiskStatus();
+                default: return 0xFF;
+            }
+        }
+
+        private byte DiskStatus()
+        {
+            byte status = 0;
+            if (_disk.DriveBusy) status |= 0x80;
+            if (_disk.DriveReady) status |= 0x40;
+            if (_disk.DriveDRQ) status |= 0x08;
+            return status;
         }
 
         private void WriteDiskPort(uint port, byte value)

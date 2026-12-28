@@ -62,9 +62,9 @@ namespace RetroCore.Machines.Tiki100
         CpuClockHz = 4_000_000,
         WindowTitle = "TIKI 100 Emulator",
         Description = "TIKI-100 — Norwegian Z80 CP/M machine (1984) on the new NuGet stack.",
-        ScreenWidth = 512,
+        ScreenWidth = 1024,
         ScreenHeight = 256,
-        XFactor = 2,
+        XFactor = 1,
         YFactor = 2,
         Id = "tiki100",
         DisplayName = "TIKI-100",
@@ -968,13 +968,13 @@ namespace RetroCore.Machines.Tiki100
 
         private void InstallPeripherals()
         {
-            _bus.AttachIODevice(new LambdaIOHandler(0x00, 0x03, ReadKeyboardPort, WriteKeyboardPort, "Keyboard"));
+            _bus.AttachIODevice(new LambdaIOHandler(0x00, 0x03, ReadKeyboardPort, WriteKeyboardPort, "Keyboard", _ => _keyboard.PeekKeyboard()));
             _bus.AttachIODevice(_sio);
             // Parallel (0x08-0x0B) — Z80 PIO Centronics printer port. HLE capture:
             // Port A latches data, Port B bit 0 strobes it to the captured printer.
             _bus.AttachIODevice(new LambdaIOHandler(0x08, 0x0B, _centronics.Read, _centronics.Write, "Parallel/Centronics"));
             _bus.AttachIODevice(new LambdaIOHandler(0x0C, 0x0F, ReadVideoPort, WriteVideoPort, "VideoMode"));
-            _bus.AttachIODevice(new LambdaIOHandler(0x10, 0x13, ReadFloppyPort, WriteFloppyPort, "FloppyDisk"));
+            _bus.AttachIODevice(new LambdaIOHandler(0x10, 0x13, ReadFloppyPort, WriteFloppyPort, "FloppyDisk", port => _floppy.PeekRegister(port & 0x03)));
             _bus.AttachIODevice(new LambdaIOHandler(0x14, 0x17, ReadSoundPort, WriteSoundPort, "SoundPalette"));
 
             // CTC and AY are already IIODevice — attach them directly.
@@ -985,7 +985,7 @@ namespace RetroCore.Machines.Tiki100
             // so AY is accessed via the lambda rather than direct bus dispatch.
 
             _bus.AttachIODevice(new LambdaIOHandler(0x1C, 0x1F, ReadSystemPort, WriteSystemPort, "SystemControl"));
-            _bus.AttachIODevice(new LambdaIOHandler(0x20, 0x23, ReadHdcDataPort, WriteHdcDataPort, "TikiData-HDC"));
+            _bus.AttachIODevice(new LambdaIOHandler(0x20, 0x23, ReadHdcDataPort, WriteHdcDataPort, "TikiData-HDC", PeekHdcDataPort));
             _bus.AttachIODevice(new LambdaIOHandler(0x24, 0x27, ReadHardDiskPort, WriteHardDiskPort, "Winchester"));
             // 8088 Expansion (0x7C-0x7F) — stub. Returns 0x00 on reads.
             _bus.AttachIODevice(new LambdaIOHandler(0x7C, 0x7F, _ => 0x00, (_, __) => { }, "Expansion8088-stub"));
@@ -1113,6 +1113,10 @@ namespace RetroCore.Machines.Tiki100
             }
             return 0x00;
         }
+
+        // Port 0 takes a byte out of the sector when it is read; the others change nothing.
+        private byte PeekHdcDataPort(uint port)
+            => (port & 0x03) == 0x00 && SelectedDriveMounted() ? _hdc.PeekPort(_hdc.StartPort) : ReadHdcDataPort(port);
 
         private void WriteHdcDataPort(uint port, byte value)
         {

@@ -94,6 +94,17 @@ namespace RetroCore.Chips.Sun.Sun4mBus
             return 0; // selector port is write-only; reads return 0
         }
 
+        /// <summary>
+        /// Reads a byte for a debugger; the data port keeps its place in the field.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <returns>
+        /// The byte <see cref="ReadByte"/> would return.
+        /// </returns>
+        public byte PeekByte(uint address) => address - _baseAddress == DataAddr ? _fwCfg.PeekDataByte() : (byte)0;
+
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {

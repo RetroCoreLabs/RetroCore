@@ -208,6 +208,17 @@ namespace RetroCore.Chips.Zilog
         public byte ReadPort(uint port) => Read(port);
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// A data read samples the pins and moves the RDY line. A peek does neither: it shows the input
+        /// the chip took last, as asking the part on the pins could change that part.
+        /// </remarks>
+        public byte PeekPort(uint port)
+        {
+            DecodeAddress(port, out int portIndex, out bool isControl);
+            return isControl ? ControlRead() : _ports[portIndex].DataPeek();
+        }
+
+        /// <inheritdoc/>
         public void WritePort(uint port, byte value) => Write(port, value);
 
         // ── Internals exposed to nested PioPort ─────────────────────────────
@@ -547,6 +558,17 @@ namespace RetroCore.Chips.Zilog
                         break;
                 }
                 return data;
+            }
+
+            // The byte DataRead gives, from the input latched last; nothing changes.
+            public byte DataPeek()
+            {
+                switch (_mode)
+                {
+                    case PioMode.Output: return _output;
+                    case PioMode.BitControl: return (byte)((_input & _ior) | (_output & (_ior ^ 0xFF)));
+                    default: return _input;
+                }
             }
 
             public void DataWrite(byte data)

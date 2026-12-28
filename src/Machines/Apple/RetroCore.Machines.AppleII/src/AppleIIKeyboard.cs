@@ -115,6 +115,22 @@ namespace RetroCore.Machines.AppleII
         }
 
         /// <summary>
+        /// Reads a byte for a debugger: the strobe of the waiting key stays set.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <returns>
+        /// The byte <see cref="ReadByte"/> would return.
+        /// </returns>
+        public byte PeekByte(uint address)
+        {
+            uint offset = address & 0x00FF;
+            if (offset == 0x00) return _keyboardRegister;
+            return offset >= 0x10 && offset <= 0x1F && _anyKeyDown ? (byte)0x80 : (byte)0x00;
+        }
+
+        /// <summary>
         /// Bus-facing read. <paramref name="address"/> is the full 16-bit address
         /// the CPU issued. Only the low byte matters (<c>$00</c> for data read,
         /// <c>$10..$1F</c> for strobe clear + IIe+ any-key-down).

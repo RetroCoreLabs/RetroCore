@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.Abstractions.Chips;
 using System.IO;
 using RetroCore.Abstractions.Input;
 using NUnit.Framework;
@@ -119,6 +120,67 @@ namespace RetroCore.Machines.Tiki100.Tests
             // Flip it back — ROM visible again.
             m.Bus.WriteIO(0x1C, 0x00);
             Assert.That(m.Bus.ReadMemory(0x0000), Is.EqualTo((byte)0xF3));
+        }
+
+        /// <summary>
+        /// A look by the debugger at the keyboard port does not move the keyboard to its next column.
+        /// </summary>
+        [Test]
+        public void PeekAtTheKeyboardPort_DoesNotMoveTheScan()
+        {
+            Tiki100Machine m = new Tiki100Machine();
+            m.Reset();
+            m.Keyboard.KeyDown(HostKey.A);
+            IIODevice keyboard = PortDevice(m, 0x00);
+            m.Bus.ReadIO(0x00);     // column 0
+            byte peeked = keyboard.PeekPort(0x00);
+            Assert.That(keyboard.PeekPort(0x00), Is.EqualTo(peeked));
+            Assert.That(m.Bus.ReadIO(0x00), Is.EqualTo(peeked), "the read gives column 1, the one that was peeked");
+            Assert.That(peeked & (1 << 3), Is.Zero, "A is down in column 1");
+        }
+
+        /// <summary>
+        /// A look by the debugger at the hard disk's data port does not take a byte out of the sector.
+        /// </summary>
+        [Test]
+        public void PeekAtTheHardDiskDataPort_TakesNoByte()
+        {
+            Tiki100Machine m = new Tiki100Machine();
+            m.Reset();
+            Assert.That(m.StorageManager.MountFromData("hdd0", 0, "hd0.dsk", new byte[16 * 1024 * 1024], readOnly: false), Is.True);
+            IIODevice data = PortDevice(m, 0x20);
+            m.Bus.ReadIO(0x20);
+            // After a reset the sector buffer holds 0, 1, 2 and so on (WD1010HDC.Reset).
+            Assert.That(data.PeekPort(0x20), Is.EqualTo((byte)1));
+            Assert.That(data.PeekPort(0x20), Is.EqualTo((byte)1));
+            Assert.That(m.Bus.ReadIO(0x20), Is.EqualTo((byte)1));
+        }
+
+        /// <summary>
+        /// A look by the debugger at the floppy controller gives its registers.
+        /// </summary>
+        [Test]
+        public void PeekAtTheFloppyPorts_GivesTheRegisters()
+        {
+            Tiki100Machine m = new Tiki100Machine();
+            m.Reset();
+            m.Bus.WriteIO(0x1C, 0x01);      // drive 0
+            m.Bus.WriteIO(0x11, 0x12);
+            m.Bus.WriteIO(0x12, 0x34);
+            IIODevice floppy = PortDevice(m, 0x10);
+            Assert.That(floppy.PeekPort(0x11), Is.EqualTo(m.Bus.ReadIO(0x11)));
+            Assert.That(floppy.PeekPort(0x12), Is.EqualTo(m.Bus.ReadIO(0x12)));
+            Assert.That(floppy.PeekPort(0x10), Is.EqualTo(m.Bus.ReadIO(0x10)));
+        }
+
+        private static IIODevice PortDevice(Tiki100Machine machine, uint port)
+        {
+            System.Collections.Generic.IReadOnlyList<IIODevice> devices = ((RetroCore.SystemBus.SystemBus)machine.Bus).GetIODevices();
+            for (int i = 0; i < devices.Count; i++)
+            {
+                if (devices[i].IsMappedPort(port)) return devices[i];
+            }
+            throw new AssertionException("nothing on port " + port);
         }
     }
 }
