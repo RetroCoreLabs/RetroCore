@@ -12,6 +12,8 @@ using System.Text.RegularExpressions;
 using RetroCore.Buses.NDBus;
 using RetroCore.Machines.ND100;
 using NUnit.Framework;
+using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Machines.ND100.Tests.Rebuilt;
 
 namespace RetroCore.Machines.ND100.Tests.Debugger
 {
@@ -47,11 +49,13 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
                 File.Delete(_file);
         }
 
-        private static ND100Machine NewNd100(CommandParser parser)
+        // (old: NewNd100(CommandParser parser) typed "nd" at the old command reader and took the
+        // machine it made. Here the test makes the machine, and the commands of that machine
+        // are run through the script reader (SetUpScriptRunner), which stands where the old
+        // command reader stood.)
+        private static ND100Machine NewNd100()
         {
-            parser.ParseCommand("nd");
-            Assert.That(parser.machine, Is.InstanceOf<ND100Machine>(), "'nd' must create the ND-100 machine");
-            return (ND100Machine)parser.machine;
+            return new ND100Machine(MachineEnvironment.Test);
         }
 
         /// <summary>
@@ -93,13 +97,13 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
         [Test]
         public void ConsoleLog_WritesEachLineWithHostTimeStamp()
         {
-            CommandParser parser = new CommandParser();
-            ND100Machine nd100 = NewNd100(parser);
+            ND100Machine nd100 = NewNd100();
+            SetUpScriptRunner parser = new SetUpScriptRunner(nd100);
 
-            parser.ParseCommand("console log " + _file);
+            parser.RunText("console log " + _file);
             PrintOnConsole(nd100, "1998-09-27 18:28:34 047301B: TCPP0-TCP      Invalid argument\r\n");
             PrintOnConsole(nd100, "         Information: 047303B:  Operation not supported on socket\r\n");
-            parser.ParseCommand("console log off");
+            parser.RunText("console log off");
 
             string[] lines = ReadLines(_file);
             Assert.That(lines.Length, Is.EqualTo(4), "start marker, two console lines, stop marker");
@@ -117,12 +121,12 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
         [Test]
         public void ConsoleLogOff_StopsWriting()
         {
-            CommandParser parser = new CommandParser();
-            ND100Machine nd100 = NewNd100(parser);
+            ND100Machine nd100 = NewNd100();
+            SetUpScriptRunner parser = new SetUpScriptRunner(nd100);
 
-            parser.ParseCommand("console log " + _file);
+            parser.RunText("console log " + _file);
             PrintOnConsole(nd100, "BEFORE\r\n");
-            parser.ParseCommand("console log off");
+            parser.RunText("console log off");
             PrintOnConsole(nd100, "AFTER\r\n");
 
             string all = string.Join("\n", ReadLines(_file));
@@ -137,12 +141,18 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
         [Test]
         public void StartupConsoleLog_OpensWhenTheMachineIsCreated()
         {
-            CommandParser parser = new CommandParser();
-            parser.SetStartupConsoleLog(_file);
-            ND100Machine nd100 = NewNd100(parser);
+            // (old: CommandParser parser = new CommandParser(); parser.SetStartupConsoleLog(_file);
+            // ND100Machine nd100 = NewNd100(parser); - the path of the --console-log start flag was
+            // given to the old command reader, which opened the log when "nd" made the machine.
+            // The start flag belongs to the host program, and the host programs here have no such
+            // flag yet. There is nothing to hand the path to, so the test stops here by name;
+            // src/BUGS.md has the row.)
+            Assert.Fail("the host programs have no --console-log start flag yet: nothing opens the console log when the machine is made (src/BUGS.md)");
+            ND100Machine nd100 = NewNd100();
+            SetUpScriptRunner parser = new SetUpScriptRunner(nd100);
 
             PrintOnConsole(nd100, "FROM THE FLAG\r\n");
-            parser.ParseCommand("console log off");
+            parser.RunText("console log off");
 
             string all = string.Join("\n", ReadLines(_file));
             Assert.That(all, Does.Contain("] FROM THE FLAG"));
@@ -152,16 +162,18 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
         [Test]
         public void ConsoleLog_FollowsANewMachine()
         {
-            CommandParser parser = new CommandParser();
-            NewNd100(parser);
+            // (old: one command reader, and a second "nd" made the second machine in it. Here each
+            // machine has its commands run through its own reader.)
+            SetUpScriptRunner first = new SetUpScriptRunner(NewNd100());
             // Hook the FIRST machine's console. The old code kept a bool "hooked" and never
             // re-hooked, so everything after this went to the first machine and the log was empty.
-            parser.ParseCommand("console tail");
-            ND100Machine second = NewNd100(parser);
+            first.RunText("console tail");
+            ND100Machine second = NewNd100();
+            SetUpScriptRunner parser = new SetUpScriptRunner(second);
 
-            parser.ParseCommand("console log " + _file);
+            parser.RunText("console log " + _file);
             PrintOnConsole(second, "SECOND MACHINE\r\n");
-            parser.ParseCommand("console log off");
+            parser.RunText("console log off");
 
             string all = string.Join("\n", ReadLines(_file));
             Assert.That(all, Does.Contain("] SECOND MACHINE"));
