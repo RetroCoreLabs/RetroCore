@@ -12,6 +12,7 @@ using System.Threading;
 using RetroCore.Debugger.Dap.Protocol.Framing;
 using RetroCore.Debugger.Dap.Protocol.Messages;
 using RetroCore.Debugger.Dap.Protocol.Transport;
+using RetroCore.Debugger.Dap.Server.Monitoring;
 
 namespace RetroCore.Debugger.Dap.Server.Transport
 {
@@ -30,22 +31,48 @@ namespace RetroCore.Debugger.Dap.Server.Transport
         private readonly object _sendLock = new object();
         private volatile bool _running;
         private bool _disposed;
+        private int _readingStarted;
 
         /// <summary>Fires exactly once when the connection closes.</summary>
         public event DapTransportClosedHandler? Closed;
 
+        /// <summary>Who the client is, when it came, and what has gone each way.</summary>
+        public DapClientConnectionInfo Info { get; }
+
         /// <summary>Start the read pump against an accepted TCP client.</summary>
         public TcpServerConnection(TcpClient tcp, DapServerRequestHandler onRequest)
+            : this(tcp, onRequest, startReading: true)
+        {
+        }
+
+        /// <summary>
+        /// Wraps an accepted TCP client. With <paramref name="startReading"/> false nothing is
+        /// read until <see cref="StartReading"/>, so the owner can hook <see cref="Closed"/> and
+        /// tell others about the client before its first request is handled.
+        /// </summary>
+        /// <param name="tcp">The accepted client.</param>
+        /// <param name="onRequest">Called for each request that comes in.</param>
+        /// <param name="startReading">True to start reading at once.</param>
+        internal TcpServerConnection(TcpClient tcp, DapServerRequestHandler onRequest, bool startReading)
         {
             _tcp = tcp ?? throw new ArgumentNullException(nameof(tcp));
             _stream = tcp.GetStream();
             _onRequest = onRequest ?? throw new ArgumentNullException(nameof(onRequest));
+            System.Net.IPEndPoint? remote = tcp.Client.RemoteEndPoint as System.Net.IPEndPoint;
+            Info = new DapClientConnectionInfo(remote?.Address.ToString() ?? string.Empty, remote?.Port ?? 0);
             _running = true;
             _readPump = new Thread(ReadPumpLoop)
             {
                 IsBackground = true,
                 Name = "DapTcpServerConnection.ReadPump"
             };
+            if (startReading) StartReading();
+        }
+
+        /// <summary>Starts reading requests, when the constructor was told not to. Only the first call counts.</summary>
+        internal void StartReading()
+        {
+            if (System.Threading.Interlocked.Exchange(ref _readingStarted, 1) != 0) return;
             _readPump.Start();
         }
 
@@ -60,6 +87,10 @@ namespace RetroCore.Debugger.Dap.Server.Transport
                 {
                     ContentLengthWriter.Write(_stream, body);
                     _stream.Flush();
+                    // Counted when it has gone out, by what it is.
+                    if (message is DapResponse) Info.NoteResponseSent(body.Length);
+                    else if (message is DapEvent) Info.NoteEventSent(body.Length);
+                    else Info.NoteOtherSent(body.Length);
                 }
                 catch
                 {
@@ -88,6 +119,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
                 {
                     byte[] body = ContentLengthReader.Read(_stream);
                     DapMessage msg = DapMessageParser.Parse(body);
+                    Info.NoteReceived(body.Length, msg is DapRequest);
                     if (msg is DapRequest req)
                     {
                         _onRequest(req, this);

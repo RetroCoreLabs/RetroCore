@@ -28,6 +28,9 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Fakes
         /// <summary>The "start it" wish that came with each load.</summary>
         public List<bool> AutoRuns { get; } = new List<bool>();
 
+        /// <summary>Loading a program keeps the processor busy for at least this long. 0 = not at all.</summary>
+        public int HoldMilliseconds { get; set; }
+
         private MockProgramMachine(MockMemoryBus bus, MockCpu cpu) : base(bus, cpu)
         {
             MockCpu = cpu;
@@ -50,6 +53,12 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Fakes
         /// <inheritdoc/>
         public bool LoadProgramFile(string path, bool autoRun)
         {
+            // Keeps the request busy for a known time, for tests of "how long did it take".
+            if (HoldMilliseconds > 0)
+            {
+                System.Diagnostics.Stopwatch held = System.Diagnostics.Stopwatch.StartNew();
+                while (held.ElapsedMilliseconds < HoldMilliseconds) System.Threading.Thread.SpinWait(100);
+            }
             Paths.Add(path);
             AutoRuns.Add(autoRun);
             return Accepts;

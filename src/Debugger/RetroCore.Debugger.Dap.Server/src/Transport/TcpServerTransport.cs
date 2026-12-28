@@ -12,6 +12,7 @@ using System.Net.Sockets;
 using System.Threading;
 using RetroCore.Debugger.Dap.Protocol.Messages;
 using RetroCore.Debugger.Dap.Protocol.Transport;
+using RetroCore.Debugger.Dap.Server.Monitoring;
 
 namespace RetroCore.Debugger.Dap.Server.Transport
 {
@@ -35,6 +36,12 @@ namespace RetroCore.Debugger.Dap.Server.Transport
 
         /// <inheritdoc/>
         public bool IsRunning => _running;
+
+        /// <summary>Raised when a client has connected, on the thread that took the connection.</summary>
+        public event DapClientConnectedHandler? ClientConnected;
+
+        /// <summary>Raised once when a client has gone, whether it left or the server closed.</summary>
+        public event DapClientDisconnectedHandler? ClientDisconnected;
 
         /// <summary>Port the listener bound to. Zero means "not yet started"; set after <see cref="Start"/>.</summary>
         public int ActualPort { get; private set; }
@@ -85,6 +92,16 @@ namespace RetroCore.Debugger.Dap.Server.Transport
             for (int i = 0; i < snapshot.Length; i++)
             {
                 snapshot[i].Dispose();
+                NoteGone(snapshot[i], "server stopped");
+            }
+        }
+
+        // Tells that a client has gone - once for each connection, whichever way it ended.
+        private void NoteGone(TcpServerConnection conn, string reason)
+        {
+            if (conn.Info.NoteDisconnected())
+            {
+                ClientDisconnected?.Invoke(conn.Info, reason);
             }
         }
 
@@ -110,13 +127,17 @@ namespace RetroCore.Debugger.Dap.Server.Transport
                 while (_running && _listener != null)
                 {
                     TcpClient accepted = _listener.AcceptTcpClient();
-                    TcpServerConnection conn = new TcpServerConnection(accepted, onRequest);
+                    // Not reading yet: first the close hook and the word to the listeners, so
+                    // nobody hears of a request before the client that sent it.
+                    TcpServerConnection conn = new TcpServerConnection(accepted, onRequest, startReading: false);
                     TcpServerConnection pinned = conn;
-                    pinned.Closed += reason => RemoveConnection(pinned);
+                    pinned.Closed += reason => RemoveConnection(pinned, reason);
                     lock (_connectionsLock)
                     {
                         _connections.Add(conn);
                     }
+                    ClientConnected?.Invoke(conn.Info);
+                    conn.StartReading();
                 }
             }
             catch (SocketException) { /* listener stopped */ }
@@ -130,13 +151,14 @@ namespace RetroCore.Debugger.Dap.Server.Transport
             catch (InvalidOperationException) when (!_running) { /* listener stopped before the accept */ }
         }
 
-        private void RemoveConnection(TcpServerConnection conn)
+        private void RemoveConnection(TcpServerConnection conn, string reason)
         {
             lock (_connectionsLock)
             {
                 _connections.Remove(conn);
             }
             conn.Dispose();
+            NoteGone(conn, reason);
         }
 
         /// <inheritdoc/>

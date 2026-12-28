@@ -619,9 +619,8 @@ Worked in the old debugger, missing here:
 | A6 | Terminate: stops, leaves the CPU paused, sends "terminated" | answers yes and does nothing. Waits for question 44 (see the finding about the stop button there) |
 | A7 | Restart: reset, then paused, break points kept | reset, not paused, instruction break points dropped. Waits for question 44 |
 | A11 | A number without `0x` was read as hexadecimal; address prefixes in any letter case | decimal; exact case (question 42) |
-| A13 | The last 100 requests and answers with the time each took | only in the client package |
-| A14 | Activity log, last 500 lines | none |
-| A15 | Server counts: connections, bytes in and out | none |
+| A16 | Command-line commands for what A8 and A13 to A15 built: switch a break point off and on by number; list the last requests (the old `DapList [count] [filter]`); show the server counts. The command module here talks to the debugger through requests only, so each needs a request of its own | the values can only be read by a host program from the session object |
+| A17 | The old server also kept the size in bytes of each of the last 20 messages | the activity log has the messages, without their size |
 
 In the old debugger's interface but never worked there, and missing here (built properly here,
 not copied):
@@ -706,6 +705,18 @@ The old request spellings (A12), built 2026-12-28: `$console/enable`, `$console/
 `$console/write`, `$symbols/list` and `stepOver` do the same as `consoleEnable`, `consoleRead`,
 `consoleWrite`, `symbolList` and `next`, and the answer carries the name that was sent.
 
+History, activity log and server counts (A13 to A15), built 2026-12-28 in the shared debugger's
+server, read from the session object: `History` (the last 100 requests, answers and events; each
+answer with the time its request took; sums and mean answer time), `ActivityLog` (the last 500
+lines of the same plus "client.connected" / "client.disconnected", with a notice for each new
+line and the old one-row text form), `Statistics` (the TCP port and when it was opened; for each
+client connection its address, port, time of coming and going, requests, answers, events and
+bytes each way). Requests are noted whichever way they come in; connections and bytes are counted
+for TCP only, as in the old server. Bytes are those of the message bodies, as the old server
+counted. The TCP server now tells when a client comes and goes - the hook that A4 to A7 need.
+Fault found on the way and fixed: the TCP server hooked a connection's "closed" notice after its
+reading had started, so a client that left at once could stay in the server's list.
+
 Known limits, not built:
 
 - The call stack is one list for all 16 interrupt levels, so a call on one level and a return on
@@ -715,7 +726,7 @@ Known limits, not built:
 - A stop at a one-time stop of step over or step out is reported to the client as "breakpoint",
   not as "step".
 
-Order: A13 to A15; A4 to A7 after the answer to question 44; the rest of A1 after question 45. Each part gets tests in the shared debugger's test project, shown to fail first.
+Order: A16, A17; A4 to A7 after the answer to question 44; the rest of A1 after question 45. Each part gets tests in the shared debugger's test project, shown to fail first.
 
 ### 7.12 The copied tests: what runs, what is left (measured 2026-12-27)
 

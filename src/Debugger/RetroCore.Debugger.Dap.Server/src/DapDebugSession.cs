@@ -415,11 +415,14 @@ namespace RetroCore.Debugger.Dap.Server
             if (_tcpTransport != null) return;
             System.Net.IPAddress address = bindAddress ?? System.Net.IPAddress.Loopback;
             TcpServerTransport tcp = new TcpServerTransport(address, port);
+            tcp.ClientConnected += OnTcpClientConnected;
+            tcp.ClientDisconnected += OnTcpClientDisconnected;
             tcp.Start((req, writer) =>
             {
                 DapResponse resp = SendRequest(req);
                 writer.Write(resp);
             });
+            Statistics.Initialize(tcp.ActualPort);
             lock (_transportsLock) { _transports.Add(tcp); }
             _tcpTransport = tcp;
         }
@@ -530,6 +533,10 @@ namespace RetroCore.Debugger.Dap.Server
                 Success = false,
             };
 
+            // Every request and its answer go into the history and the activity log, with the
+            // time the request took (the host's clock - it is the person at the debugger who waits).
+            NoteRequestIn(request);
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
                 Dispatch(request, resp);
@@ -540,6 +547,7 @@ namespace RetroCore.Debugger.Dap.Server
                 resp.Message = ex.Message;
                 resp.Body = null;
             }
+            NoteAnswerOut(resp, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             return resp;
         }
 
@@ -547,6 +555,7 @@ namespace RetroCore.Debugger.Dap.Server
         public void EmitEvent(DapEvent evt)
         {
             evt.Seq = System.Threading.Interlocked.Increment(ref _nextSeq);
+            NoteEventOut(evt);
             EventEmitted?.Invoke(evt);
             IDapServerTransport[] snapshot;
             lock (_transportsLock) { snapshot = _transports.ToArray(); }
