@@ -1,5 +1,5 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 54 copied files hand-edited); two test projects run: 1123 passed / 5 failed / 10 skipped (all five red tests are named in `src/BUGS.md`: an old test of a start flag the host programs do not have yet; two old tests that show nobody stops the clock card's stopwatch while the machine stands still; an old test of a switch that is not built here, waiting for question 48; and a new one: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
+STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 54 copied files hand-edited); two test projects run: 1129 passed / 5 failed / 10 skipped (all five red tests are named in `src/BUGS.md`: an old test of a start flag the host programs do not have yet; two old tests that show nobody stops the clock card's stopwatch while the machine stands still; an old test of a switch that is not built here, waiting for question 48; and a new one: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
 
 # Norsk Data code: move from the old repository into this one
 
@@ -755,7 +755,7 @@ Order: A16 after the answer to question 47; A4 to A7 after the answer to questio
 
 | Test project | Here: passed / failed / skipped | Old |
 |---|---|---|
-| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 92 compile) | **1123 / 5 / 10 (1138)**; the second red test is `ND100_DeviceManagerTests.StartupScript_CommandParser_StartupMode_Default_False`, an old test of a switch that is not built here (question 48, point 2; named in `src/BUGS.md`). Before the device manager file came into the build: 854 / 1 / 10 (865), 145 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
+| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 92 compile) | **1129 / 5 / 10 (1144)**; the second red test is `ND100_DeviceManagerTests.StartupScript_CommandParser_StartupMode_Default_False`, an old test of a switch that is not built here (question 48, point 2; named in `src/BUGS.md`). Before the device manager file came into the build: 854 / 1 / 10 (865), 145 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
 | Second: `Buses/RetroCore.Buses.NDBus/tests/RetroCore.Buses.NDBus.Tests.csproj` (old card test project; 64 files, 63 compile) | **682 / 0 / 4 (686)**, 2 of them new tests | 703 / 0 / 4 (707) |
 
 **Red tests in a normal run: none.** The two tests that were red for the missing ND-5000 microcode image pass since the tests take that image, and the TPE test floppy, from the test data folder (decision 28).
@@ -986,7 +986,7 @@ Built and out of this list: `CHARSET`, `device types`, `device remove`, `rtc sta
 | `scsi config` | Shows or sets key=value settings of a SCSI unit. NOT ABOUT THE ND-100: waits for question 52. Checked in the old code: only Sun and Macintosh controllers take these settings, no ND card does, so on an ND-100 the old command always answered "is not a SCSI host adapter". | `DebugCommands.cs:893` |
 | `scsi presets` | Lists the named drive models. NOT ABOUT THE ND-100: waits for question 52; the list of drive models is in this repository (`SCSIDevicePresets`), no command shows it. | `DebugCommands.cs:907` |
 
-**Commands with a command here that does part of the job (68 left of 70), the helper's reading.** Built since and out of the list (2026-12-28): `device list` and `tcp status` as commands of their own with the old lines (`nd100.device-list`, `nd100.tcp-status`, in `ND100CommandModule.Devices.cs`); 4 tests in `tests/Rebuilt/ND100DeviceListCommandTests.cs`, 7 faults put in on purpose all caught.
+**Commands with a command here that does part of the job (68 left of 70), the helper's reading.** Built since and out of the list (2026-12-28): `device list` and `tcp status` as commands of their own with the old lines (`nd100.device-list`, `nd100.tcp-status`, in `ND100CommandModule.Devices.cs`); 4 tests in `tests/Rebuilt/ND100DeviceListCommandTests.cs`, 7 faults put in on purpose all caught. `show config` now prints the old output whole (ruler lines, the lines count of each TCP server, the mounted files with size and write state, the count of mounted files per controller); 6 tests more in the same file, 10 faults all caught.
 
 | Old command | Command here | What is missing or different |
 |---|---|---|
@@ -1045,7 +1045,7 @@ Built and out of this list: `CHARSET`, `device types`, `device remove`, `rtc sta
 | `scsi preset` | `machine.mount` | Only when mounting: --model on machine.mount; no change of a unit already there. |
 | `scsi remove` | `machine.unmount` | Takes the image out; whether the unit itself goes away: NOT CHECKED. |
 | `SetLogID` | `nd100.log-id` | Works only when an ND-100 is the running machine; the old command worked on any machine. |
-| `show config` | `nd100.show-config` | Works only when an ND-100 is the running machine; the old command worked on any machine. No mounted media part (machine.slots shows that). |
+| `show config` | `nd100.show-config` | Works only when an ND-100 is the running machine; the old command worked on any machine. The output is the old one whole (2026-12-28). |
 | `SHOWMENU` | `SHOWMENU (script word)` | Only inside a script run with script.run; not a command at the prompt. Listing the menus with no name: NOT CHECKED. |
 | `STATUS` | `cpu.info` | Shows name, type, clock, running or halted with stop mode, and PC; no stop reason text and no instruction count. |
 | `Step` | `cpu.step` | One instruction per call; no count. |
