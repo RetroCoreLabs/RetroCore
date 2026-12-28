@@ -193,6 +193,7 @@ namespace RetroCore.CPU.MC68K
         private static byte TranslatedRead8(ref CpuState cpu, uint addr)
         {
             uint pa = Translate(ref cpu, addr, AccessKind.Read, out int space);
+            if (cpu.AccessClock != null) ReportAccess(ref cpu, pa, false);
             return cpu.PhysicalBus!.ReadPhysical(pa, space);
         }
 
@@ -205,6 +206,7 @@ namespace RetroCore.CPU.MC68K
         private static ushort TranslatedRead16(ref CpuState cpu, uint addr, AccessKind kind)
         {
             uint pa = Translate(ref cpu, addr, kind, out int space);
+            if (cpu.AccessClock != null) ReportAccess(ref cpu, pa, false);
             return cpu.PhysicalBus!.ReadPhysical16(pa, space);
         }
 
@@ -263,6 +265,7 @@ namespace RetroCore.CPU.MC68K
         private static void TranslatedWrite8(ref CpuState cpu, uint addr, byte value)
         {
             uint pa = Translate(ref cpu, addr, AccessKind.Write, out int space);
+            if (cpu.AccessClock != null) ReportAccess(ref cpu, pa, true);
             cpu.PhysicalBus!.WritePhysical(pa, space, value);
         }
 
@@ -274,6 +277,7 @@ namespace RetroCore.CPU.MC68K
         private static void TranslatedWrite16(ref CpuState cpu, uint addr, ushort value)
         {
             uint pa = Translate(ref cpu, addr, AccessKind.Write, out int space);
+            if (cpu.AccessClock != null) ReportAccess(ref cpu, pa, true);
             cpu.PhysicalBus!.WritePhysical16(pa, space, value);
         }
 
@@ -333,11 +337,40 @@ namespace RetroCore.CPU.MC68K
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void ReportAccess(ref CpuState cpu, uint addr, bool isWrite)
         {
+            bool first = cpu.BusCycleClocks == 0;
             int clocks = cpu.BusCycleClocks + ClocksBeforeData - cpu.ReportedClocks;
             cpu.ReportedClocks += clocks;
             cpu.BusCycleClocks += ClocksPerBusCycle;
+            if (first) cpu.BusCycleClocks += cpu.OverlapClocks;
             cpu.WaitClocks += cpu.AccessClock!.BeforeAccess(clocks, addr, isWrite);
         }
+
+        /// <summary>
+        /// Counts clocks in which the CPU works without the bus before its next access.
+        /// </summary>
+        /// <param name="cpu">
+        /// The CPU's state.
+        /// </param>
+        /// <param name="clocks">
+        /// The number of clocks. They are part of the instruction's own count, not added to it.
+        /// </param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static void WorkWithoutBus(ref CpuState cpu, int clocks)
+        {
+            cpu.BusCycleClocks += clocks;
+        }
+
+        /// <summary>
+        /// Reports the fetch of a branch's target word that the instruction itself does.
+        /// </summary>
+        /// <remarks>
+        /// A branch ends with the first two words of its target fetched. The handlers do not read the
+        /// first of them, as the next instruction does; only its time is reported here.
+        /// </remarks>
+        /// <param name="cpu">
+        /// The CPU's state after the branch.
+        /// </param>
+        internal static void ReportTargetFetch(ref CpuState cpu) => ReportAccess(ref cpu, cpu.PC & cpu.AddressMask, false);
 
         /// <summary>
         /// Reads a long as the two word bus cycles of a 16-bit data bus, high word first.

@@ -48,6 +48,7 @@
             {
                 // Counter not expired: branch (flow change for T0 trace)
                 cpu.FlowChangeFlag = 1;
+                MemoryAccess.WorkWithoutBus(ref cpu, 2);
                 short disp16 = (short)MemoryAccess.FetchWord(ref cpu);
                 // Displacement is relative to the extension word address (PC - 2)
                 cpu.PC = (uint)((int)cpu.PC - 2 + disp16);
@@ -58,6 +59,7 @@
             else
             {
                 // Counter expired: skip displacement, fall through
+                cpu.InstructionDetail = 1;
                 cpu.PC += 2;
 #if CYCLE_ACCURATE
                 cpu.Cycles += 14;

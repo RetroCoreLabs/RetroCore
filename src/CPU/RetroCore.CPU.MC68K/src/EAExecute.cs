@@ -46,6 +46,9 @@ namespace RetroCore.CPU.MC68K
 
                 case AddressingMode.PreDecrement: // -(An)
                 {
+                    // The two clocks this mode takes more than (An). A read has to wait for the
+                    // address; a write to -(An) has the time already.
+                    MemoryAccess.WorkWithoutBus(ref cpu, 2);
                     uint addr = EADecoder.CalcEA(ref cpu, mode, reg, size);
                     return MemoryAccess.ReadSized(ref cpu, addr, size);
                 }
@@ -154,6 +157,7 @@ namespace RetroCore.CPU.MC68K
                 return RegisterAccess.ReadD(ref cpu, reg) & MemoryAccess.SizeMask(size);
             }
 
+            if (mode == AddressingMode.PreDecrement) MemoryAccess.WorkWithoutBus(ref cpu, 2);
             address = EADecoder.CalcEA(ref cpu, mode, reg, size);
             return MemoryAccess.ReadSized(ref cpu, address, size);
         }

@@ -7,7 +7,9 @@
 
 using System.Collections.Generic;
 using NUnit.Framework;
+using RetroCore.Abstractions.Cpu;
 using RetroCore.Abstractions.Scheduling;
+using RetroCore.SystemBus;
 using RetroCore.Machines.Base.Scheduler;
 
 namespace RetroCore.CPU.MC68K.Tests
@@ -96,6 +98,82 @@ namespace RetroCore.CPU.MC68K.Tests
             Assert.That(_arbiter.Granted, Has.Count.EqualTo(3));
             Assert.That(_arbiter.Granted[1], Is.EqualTo((6L, 0x3000u, true)));
             Assert.That(_arbiter.Granted[2], Is.EqualTo((10L, 0x3002u, true)));
+        }
+
+        [Test]
+        public void WithATranslator_ReportsThePhysicalAddressOfEachBusCycle()
+        {
+            SystemBus.SystemBus physical = new MachineBuilder()
+                .WithCpuType(CpuArchitecture.MC68000)
+                .Memory()
+                    .Space(0, "RAM")
+                    .Ram(0, 0x7FFF, "RAM")
+                .Build();
+            physical.WritePhysical16(Program, 0, 0x2080);   // MOVE.L D0,(A0) : 12 clocks
+            _cpu.State.PhysicalBus = physical;
+            _cpu.State.Translator = new TwoPageTranslator();
+            _cpu.AttachAccessClock(new CpuAccessClock(_scheduler, _arbiter));
+            _cpu.State.A0 = 0x37FE;   // the second word is on the other page
+            _cpu.State.D0 = 0x12345678;
+
+            int cycles = _cpu.ExecuteOneSafe();
+
+            Assert.That(cycles, Is.EqualTo(12));
+            Assert.That(_arbiter.Granted, Is.EqualTo(new List<(long, uint, bool)>
+            {
+                (2, 0x1000, false), (6, 0x67FE, true), (10, 0x1000, true),
+            }));
+        }
+
+        // Each entry pushes six bytes and reads the vector, and the chips move on meanwhile.
+        [Test]
+        public void AnInterruptDuringTheEntryOfAnother_IsAcknowledgedOnItsOwn()
+        {
+            _bus.WriteMemory32((24 + 3) * 4, 0x4000);
+            _bus.WriteMemory32((24 + 6) * 4, 0x5000);
+            _cpu.State.InterruptMask = 0;
+            List<int> levels = new List<int>();
+            _cpu.OnInterruptAcknowledged += (level, vector) => levels.Add(level);
+            _scheduler.RegisterDeviceByInterval(new InterruptSource(_cpu, 6), 10, "comes 10 clocks into the entry");
+            _cpu.PendingInterruptLevel = 3;
+
+            _cpu.ExecuteOneSafe();
+            Assert.That(levels, Is.EqualTo(new List<int> { 3 }));
+            Assert.That(_cpu.State.PC, Is.EqualTo(0x4000u));
+
+            _cpu.ExecuteOneSafe();
+            Assert.That(levels, Is.EqualTo(new List<int> { 3, 6 }));
+            Assert.That(_cpu.State.PC, Is.EqualTo(0x5000u));
+        }
+
+        // The 68000 has the next word ready before an instruction ends ("prefetch", MC68000 User's
+        // Manual), so the clocks a register instruction works on after that run on past the fetch, and
+        // those at the start of a branch follow them without a gap.
+        [Test]
+        public void ClocksWithoutTheBus_AtTheEndAndTheStart_RunTogether()
+        {
+            Load(0xB7CA, 0x66FC, 0x4E71, 0x4E71);   // CMPA.L A2,A3 : 6 clocks ; BNE.S *-2 : 10 clocks
+            _cpu.State.A2 = 1;
+
+            long returned = _cpu.ExecuteOneSafe();
+            Assert.That(returned, Is.EqualTo(4), "two clocks are left over");
+            returned += _cpu.ExecuteOneSafe();
+            Assert.That(returned, Is.EqualTo(16));
+            Assert.That(_scheduler.CurrentTick, Is.EqualTo(16));
+            Assert.That(_arbiter.Granted, Is.EqualTo(new List<(long, uint, bool)>
+            {
+                (2, 0x1000, false), (6, 0x1002, false), (14, 0x1000, false),
+            }), "the branch fetches the first word of its target in its own clocks");
+        }
+
+        [TestCase(0x3020, 10)]   // MOVE.W -(A0),D0
+        [TestCase(0x3030, 14)]   // MOVE.W 0(A0,D0.W),D0
+        public void AnAddressThatIsWorkedOut_ComesBeforeTheRead(int instruction, int clocks)
+        {
+            Load((ushort)instruction, 0x0000);
+            _cpu.State.A0 = 0x3000;
+            Assert.That(_cpu.ExecuteOneSafe(), Is.EqualTo(clocks));
+            Assert.That(_arbiter.Granted[_arbiter.Granted.Count - 1].Tick, Is.EqualTo(clocks - 2));
         }
 
         [Test]

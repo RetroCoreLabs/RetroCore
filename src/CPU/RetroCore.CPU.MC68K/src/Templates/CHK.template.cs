@@ -40,9 +40,6 @@
             }
 
             cpu.NFlag = (src < 0) ? 0x80 : 0;
-#if CYCLE_ACCURATE
-            cpu.Cycles += 10;
-#endif
             cpu.PendingTrap = TrapVector.ChkInstruction;
         }
 

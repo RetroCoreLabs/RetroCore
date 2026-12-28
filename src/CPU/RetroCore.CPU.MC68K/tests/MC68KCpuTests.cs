@@ -78,17 +78,21 @@ namespace RetroCore.CPU.MC68K.Tests
         /// <see langword="true"/> when the stacked address is that of the instruction, otherwise it is that of the next one.
         /// </param>
         /// <param name="user">Run it in user mode.</param>
-        [TestCase(0x4E40, 0x4E71, 32, false, true, TestName = "Trap_TRAP0")]
-        [TestCase(0x4E4D, 0x4E71, 45, false, false, TestName = "Trap_TRAP13")]
-        [TestCase(0x4E76, 0x4E71, 7, false, false, TestName = "Trap_TRAPV")]
-        [TestCase(0x4AFC, 0x4E71, 4, true, false, TestName = "Trap_ILLEGAL")]
-        [TestCase(0xA123, 0x4E71, 10, true, false, TestName = "Trap_LineA")]
-        [TestCase(0xF123, 0x4E71, 11, true, false, TestName = "Trap_LineF")]
-        [TestCase(0x80C1, 0x4E71, 5, false, false, TestName = "Trap_DIVU_ByZero")]
-        [TestCase(0x81C1, 0x4E71, 5, false, false, TestName = "Trap_DIVS_ByZero")]
-        [TestCase(0x4181, 0x4E71, 6, false, false, TestName = "Trap_CHK")]
-        [TestCase(0x4E73, 0x4E71, 8, true, true, TestName = "Trap_RTE_UserMode")]
-        public void ExecuteOne_EntersATrap_WithoutADotNetException(int opcode, int next, int vector, bool stacksItself, bool user)
+        /// <param name="clocks">
+        /// Table 8-14, "Exception Processing Execution Times", M68000 User's Manual, ninth edition.
+        /// </param>
+        [TestCase(0x80FC, 0x0000, 5, false, false, 42, TestName = "Trap_DIVU_ByZero_WithItsOperand")]
+        [TestCase(0x4E40, 0x4E71, 32, false, true, 34, TestName = "Trap_TRAP0")]
+        [TestCase(0x4E4D, 0x4E71, 45, false, false, 34, TestName = "Trap_TRAP13")]
+        [TestCase(0x4E76, 0x4E71, 7, false, false, 34, TestName = "Trap_TRAPV")]
+        [TestCase(0x4AFC, 0x4E71, 4, true, false, 34, TestName = "Trap_ILLEGAL")]
+        [TestCase(0xA123, 0x4E71, 10, true, false, 34, TestName = "Trap_LineA")]
+        [TestCase(0xF123, 0x4E71, 11, true, false, 34, TestName = "Trap_LineF")]
+        [TestCase(0x80C1, 0x4E71, 5, false, false, 38, TestName = "Trap_DIVU_ByZero")]
+        [TestCase(0x81C1, 0x4E71, 5, false, false, 38, TestName = "Trap_DIVS_ByZero")]
+        [TestCase(0x4181, 0x4E71, 6, false, false, 40, TestName = "Trap_CHK")]
+        [TestCase(0x4E73, 0x4E71, 8, true, true, 34, TestName = "Trap_RTE_UserMode")]
+        public void ExecuteOne_EntersATrap_WithoutADotNetException(int opcode, int next, int vector, bool stacksItself, bool user, int clocks)
         {
             for (uint v = 2; v < 48; v++) _bus.WriteLong(v * 4, 0x2000 + v * 16);
             _bus.WriteLong(0x000000, 0x00008000); // SSP
@@ -118,8 +122,8 @@ namespace RetroCore.CPU.MC68K.Tests
             Assert.That(hooked, Is.EqualTo(vector));
             Assert.That(cpu.State.PC, Is.EqualTo(0x2000u + (uint)vector * 16));
             Assert.That(cpu.State.SupervisorFlag, Is.Not.Zero);
-            Assert.That(_bus.ReadMemory32(0x8000 - 4), Is.EqualTo(stacksItself ? 0x1000u : 0x1002u), "stacked address");
-            Assert.That(cycles, Is.EqualTo(50));
+            Assert.That(_bus.ReadMemory32(0x8000 - 4), Is.EqualTo(stacksItself ? 0x1000u : opcode == 0x80FC ? 0x1004u : 0x1002u), "stacked address");
+            if (MC68KCpu.CountsCycles) Assert.That(cycles, Is.EqualTo(clocks));
             Assert.That(cpu.TotalInstructionsExecuted, Is.Zero, "a trap is no finished instruction");
         }
 

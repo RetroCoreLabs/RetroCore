@@ -401,6 +401,21 @@ namespace RetroCore.CPU.MC68K
         /// </summary>
         public int FlowChangeFlag;
 
+        /// <summary>
+        /// What the clocks of a 68020 or later depend on besides the first word, left by the instructions of
+        /// that kind: the second word (MOVEC, MOVES, CHK2, DIVL, the memory management unit), the number of
+        /// registers (MOVEM), the frame's format (RTE), or a number other than 0 for the longer case (CAS that
+        /// does not match, a bit field in five bytes, a shift by more than the operand's size, a DBcc that has
+        /// counted down). Only read by a core that counts those clocks (<see cref="Mc68030Clocks"/>).
+        /// </summary>
+        public uint InstructionDetail;
+
+        /// <summary>
+        /// The extension words of the indexed addresses of this instruction on a 68020 or later, the last in
+        /// the low half: a full-format one has clocks of its own (<see cref="Mc68030Clocks"/>).
+        /// </summary>
+        public uint IndexWords;
+
         // Instruction register (current opcode being executed)
         /// <summary>
         /// Instruction register — the opcode word currently being executed.
@@ -442,6 +457,12 @@ namespace RetroCore.CPU.MC68K
         /// Clocks of this instruction already given to <see cref="AccessClock"/>, without waits.
         /// </summary>
         public int ReportedClocks;
+
+        /// <summary>
+        /// Clocks without the bus at the end of the last instruction that are not reported yet: the
+        /// 68000 fetches the next word before them.
+        /// </summary>
+        public int OverlapClocks;
 
         /// <summary>
         /// Clocks this instruction has waited for the bus.
