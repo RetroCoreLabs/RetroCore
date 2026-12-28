@@ -37,8 +37,18 @@ namespace RetroCore.Machines.Sun2.Tests
     [TestFixture]
     public class Sun2SunosKeyboardTests
     {
-        /// <summary>Instructions in one millisecond of machine time: the scheduler counts one 10 MHz clock per instruction.</summary>
-        private const long InstructionsPerMs = 10_000;
+        /// <summary>Scheduler ticks in one millisecond of machine time: one tick is one clock of the 10 MHz CPU.</summary>
+        private const long TicksPerMs = 10_000;
+
+        /// <summary>Runs the machine for an amount of its own time, not a number of instructions.</summary>
+        /// <param name="machine">The machine.</param>
+        /// <param name="milliseconds">Machine time.</param>
+        /// <param name="executed">Counts the instructions, for the log.</param>
+        private static void RunMachineTime(Sun2Machine machine, long milliseconds, ref long executed)
+        {
+            long until = machine.DeviceScheduler!.CurrentTick + milliseconds * TicksPerMs;
+            while (machine.DeviceScheduler.CurrentTick < until) executed += machine.Run(100);
+        }
 
         /// <summary>Find the SunOS 4.0.3 disk image, or return null.</summary>
         private static string? FindSunos4Image()
@@ -223,8 +233,7 @@ namespace RetroCore.Machines.Sun2.Tests
                 executed += machine.Run(10_000_000);
                 level5 = 0;
                 level7 = 0;
-                long mark = executed;
-                while (executed - mark < 10_000_000) executed += machine.Run(10_000);
+                RunMachineTime(machine, 1000, ref executed);
                 int clockPerSecond = level5;
                 int nmiPerSecond = level7;
 
@@ -234,20 +243,25 @@ namespace RetroCore.Machines.Sun2.Tests
                 {
                     log.AppendLine($"{executed,12} host text '{text[i]}'");
                     HostInputDispatch.Apply(HostInputEvent.Text(text[i]), machine, machine, null);
-                    long until = executed + 150 * InstructionsPerMs;
-                    while (executed < until) executed += machine.Run(1000);
+                    RunMachineTime(machine, 150, ref executed);
                 }
 
                 int outputBeforeEnter = userOutput.Length;
                 enterPhase = true;
                 log.AppendLine($"{executed,12} host key-down Enter");
                 HostInputDispatch.Apply(HostInputEvent.KeyDown(HostKey.Enter), machine, machine, null);
-                long up = executed + 100 * InstructionsPerMs;
-                while (executed < up) executed += machine.Run(1000);
+                RunMachineTime(machine, 100, ref executed);
                 log.AppendLine($"{executed,12} host key-up Enter");
                 HostInputDispatch.Apply(HostInputEvent.KeyUp(HostKey.Enter), machine, machine, null);
-                long end = executed + 5000 * InstructionsPerMs;
-                while (executed < end) executed += machine.Run(1000);
+
+                // Login and the shell's start take the 10 MHz machine more than five seconds of its
+                // own time. Five seconds more after the prompt: a repeated Enter would prompt again.
+                for (int second = 0; second < 60 && CountOf(userOutput.ToString(outputBeforeEnter, userOutput.Length - outputBeforeEnter), "# ") == 0; second++)
+                {
+                    RunMachineTime(machine, 1000, ref executed);
+                }
+                log.AppendLine($"{executed,12} five more seconds");
+                RunMachineTime(machine, 5000, ref executed);
 
                 string afterEnter = userOutput.ToString(outputBeforeEnter, userOutput.Length - outputBeforeEnter);
                 TestContext.Out.WriteLine($"clock {clockPerSecond}/s, NMI {nmiPerSecond}/s");
