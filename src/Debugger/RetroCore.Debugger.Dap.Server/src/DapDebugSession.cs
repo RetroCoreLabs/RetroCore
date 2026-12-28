@@ -1440,6 +1440,13 @@ namespace RetroCore.Debugger.Dap.Server
                         continue;
                     }
 
+                    // Break point on an I/O port (io:PORT): kept by the session, apart from memory.
+                    if (bp.DataId != null && bp.DataId.StartsWith(IoDataIdPrefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        result.Add(AddIoBreakpoint(bp));
+                        continue;
+                    }
+
                     // libdap-aligned parse: pulls (addr, space, pil) from the dataId
                     // string. Structured fields on the DataBreakpoint then take
                     // priority when present (non-default).
@@ -2558,6 +2565,7 @@ namespace RetroCore.Debugger.Dap.Server
         private void HandleListDataBreakpoints(DapResponse resp)
         {
             List<Protocol.Types.Breakpoint> list = new List<Protocol.Types.Breakpoint>();
+            AddIoBreakpointsToList(list);
             foreach (KeyValuePair<int, WatchpointEntry> kv in _watchpoints)
             {
                 WatchpointEntry wp = kv.Value;
@@ -3330,6 +3338,8 @@ namespace RetroCore.Debugger.Dap.Server
         bool IWatchpointManager.Remove(int watchpointId)
         {
             bool removed = _watchpoints.Remove(watchpointId);
+            // A break point on an I/O port has its number from the same counter.
+            if (_ioBreakpoints.Remove(watchpointId)) removed = true;
             _watchpointChecks.Remove(watchpointId);
             RefreshBusWatch();
             return removed;
@@ -3340,6 +3350,8 @@ namespace RetroCore.Debugger.Dap.Server
         {
             _watchpoints.Clear();
             _watchpointChecks.Clear();
+            // The checks of the I/O break points are in the same list, so those go too.
+            _ioBreakpoints.Clear();
             RefreshBusWatch();
         }
 
@@ -3359,13 +3371,15 @@ namespace RetroCore.Debugger.Dap.Server
         // watches the machine's bus, as MachineBase.AttachDebugger did; a secondary one its CPU's own.
         private void RefreshBusWatch()
         {
+            // The same for the I/O side of the bus.
+            RefreshIoWatch();
             ISystemBus? target = null;
             if (_machine != null && _debugCpu != null && HasPhysicalWatchpoint())
             {
                 target = _secondaryCpu ? _debugCpu.Bus : _machine.Bus;
             }
             if (ReferenceEquals(target, _watchedBus)) return;
-            StopWatchingBus();
+            StopWatchingBusMemory();
             if (target == null) return;
             MemoryAccessedHandler handler = ((IWatchpointManager)this).OnPhysicalMemoryAccessed;
             target.MemoryAccessed += handler;
@@ -3373,8 +3387,15 @@ namespace RetroCore.Debugger.Dap.Server
             _busHandler = handler;
         }
 
-        // Removes the bus subscription, if there is one.
+        // Removes the bus subscriptions, for memory and for I/O, if there are any.
         private void StopWatchingBus()
+        {
+            StopWatchingBusMemory();
+            StopWatchingIo();
+        }
+
+        // Removes the bus subscription for memory, if there is one.
+        private void StopWatchingBusMemory()
         {
             if (_watchedBus != null && _busHandler != null)
             {

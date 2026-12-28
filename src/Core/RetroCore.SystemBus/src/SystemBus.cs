@@ -36,7 +36,7 @@ namespace RetroCore.SystemBus
     ///   <item><description>Wire any custom port-level behaviour as an <see cref="IIODevice"/> — a <see cref="LambdaIOHandler"/> is usually the right pick.</description></item>
     /// </list>
     /// </summary>
-    public class SystemBus : ISystemBus, IBusTraceProvider
+    public class SystemBus : ISystemBus, IBusTraceProvider, IWordIoAccessSource
     {
         // TIER 0 — memory overlays (runtime-toggleable regions, checked before fast path)
         private MemoryOverlay[] _overlays;
@@ -953,6 +953,7 @@ namespace RetroCore.SystemBus
             if (device == null) return false;
             value = device.ReadPort16(port);
             _memoryStreamer?.RecordMemoryAccess(port, value, MemoryAccessType.IORead);
+            IOWordAccessed?.Invoke(port, value, false);
             return true;
         }
 
@@ -963,6 +964,8 @@ namespace RetroCore.SystemBus
             IIODevice16? device = _ioPortMapper16.FindDevice(port);
             if (device == null) return false;
             _memoryStreamer?.RecordMemoryAccess(port, value, MemoryAccessType.IOWrite);
+            // Reported just before the device takes it, as in WriteIO.
+            IOWordAccessed?.Invoke(port, value, true);
             device.WritePort16(port, value);
             return true;
         }
@@ -1306,6 +1309,9 @@ namespace RetroCore.SystemBus
 
         /// <inheritdoc/>
         public event IOAccessedHandler? IOAccessed;
+
+        /// <inheritdoc/>
+        public event IOWordAccessedHandler? IOWordAccessed;
 
         /// <inheritdoc/>
         public event CartridgeChangedHandler? CartridgeInserted;

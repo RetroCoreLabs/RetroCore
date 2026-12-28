@@ -105,10 +105,25 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Fakes
         /// <inheritdoc/>
         public uint ReadMemory32(uint address, ReadFlags flags) => ReadMemory32(address);
 
+        /// <summary>What a read of any I/O port gives (for tests of break points on I/O ports).</summary>
+        public byte IoReadValue { get; set; }
+
+        /// <summary>True while anything listens to <see cref="IOAccessed"/> (for test assertions).</summary>
+        public bool HasIoListeners => IOAccessed != null;
+
         /// <inheritdoc/>
-        public byte ReadIO(ushort port) => 0;
+        public byte ReadIO(ushort port)
+        {
+            // Told after the read, with the value, as the real bus does.
+            IOAccessed?.Invoke(port, IoReadValue, false, "MockMemoryBus");
+            return IoReadValue;
+        }
+
         /// <inheritdoc/>
-        public void WriteIO(ushort port, byte value) { }
+        public void WriteIO(ushort port, byte value)
+        {
+            IOAccessed?.Invoke(port, value, true, "MockMemoryBus");
+        }
         /// <inheritdoc/>
         public ushort ReadIO16(ushort port) => 0;
         /// <inheritdoc/>

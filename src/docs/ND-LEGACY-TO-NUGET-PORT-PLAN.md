@@ -1,5 +1,5 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 48 copied files hand-edited); two test projects run: 790 passed / 1 failed / 10 skipped (the one red test is new and named in `src/BUGS.md`: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
+STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 48 copied files hand-edited); two test projects run: 795 passed / 1 failed / 10 skipped (the one red test is new and named in `src/BUGS.md`: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
 
 # Norsk Data code: move from the old repository into this one
 
@@ -395,6 +395,7 @@ compiler's count.
 | 069 | `Buses/RetroCore.Buses.NDBus/src/NDBusEthernetII.cs`, `EthernetII/NDBusEthernetIIHle.cs`, `Network/LanceHostLink.cs`; the ND project file (reference to `RetroCore.Chips.Amd`) | Decision 43: the Ethernet II card, its high-level twin and the host link use the shared LANCE chip. Three kinds of line change: the byte order switch is followed by the new option "sent frame without FCS"; the old clock call `Clock(ii)` is `Tick()`; two subscriptions to DMA events of the old chip base class, which the LANCE never raised, are gone (kept as a comment). The copied chip folder `Chips/Am7990` (2 files) is no longer copied; two tool rules turn the tests' `Lance.Clock(null!)` into `Lance.Tick()`. |
 | 070 | Decision 35, step out on the ND-100. A register operation of the add and copy family that puts the L register into P (EXIT = COPY SL DP, the usual return from a subroutine) reports the return to the debugger's call stack, as JMP does for a jump to L (4 lines added in `doROP`). Before, the call stack never lost a frame on EXIT. The report method is in the own file `CpuND100CallStackTracker.Report.cs`. Tests: `tests/Rebuilt/ND100CallStackReportTests.cs` (4, new file); the EXIT test fails with the report switched off | `Instructions.RegisterOperations.cs` | 0 |
 | 071 | Decision 35, the whole word in the stop message. The write by virtual address asks its break point question with the value and the write mode (`IsWriteBreakpoint`, in the own file `CpuND100.DataBreakpoints.cs`) instead of without (1 call changed in `WriteVirtualMemory`). For a write of half a word the other half is read the way the debugger reads memory and the two are put together as the write itself does it. Tests in `tests/Rebuilt/ND100DebuggerSessionTests.cs`; they fail with the halves swapped and with the word not passed on | `CpuND100.MMS.cs` | 0 |
+| 072 | A fault of the move, found 2026-12-28: the cards read their I/O port numbers from octal text with the number base the program shows numbers in at that moment, and the terminal card reads its table once, the first time one is made. The old machine set the base to octal in the first line of its constructor and built its memory after it; here the memory is made in the constructor chain, before that line, so in a program that had not built an ND-100 before and showed numbers in hex the console stood on port 0x300 instead of 300 octal for the rest of the run. The first memory is now made by `BuildFirstMemory` (own file `ND100Machine.FirstMemory.cs`), which sets octal first (1 call changed). Test `tests/Rebuilt/ND100MachineCardAddressTests.cs`: failed when run alone before the change; in the whole test run another test has built a machine first, so there it passes either way | `ND100Machine.cs` | 0 |
 | 018 | the cards' interrupt lines into the CPU without the old per-tick loop | `NDBusDeviceBase.cs`; new `NDBusInterruptLines.cs`, `CpuND100.InterruptLines.cs` | 474 |
 | 016 | symbol names from the symbol provider (3 log lines); the old symbol type list as its own file; two do-nothing break point checks out of the old I/O port object | `Instructions.SequencingInstructions.cs`, `Instructions.RegisterOperations.cs`, `OldFramework/CPU/IOPorts.cs`, new `OldFramework/CPU/SymbolType.cs` | 474 |
 
@@ -630,7 +631,6 @@ not copied):
 
 | # | Old function | Why it did nothing in the old code |
 |---|---|---|
-| B6 | Break point on an I/O port read or write | the hit was thrown away |
 | B9 | Break point on a source line | the address was made up (`0x1000 + line`); needs a line-to-address list (question 43) |
 
 Seen on the way, to fix with the rows above: a physical memory break point's stop message shows a
@@ -665,6 +665,17 @@ break point is set; a condition that cannot be worked out when reached (memory w
 behind it, division by zero) stops the machine and says why. Hit count: `5` or `>=5` from the
 fifth time on, `==5`, `>5`, `<5`, `<=5`, `%5` every fifth.
 
+Break point on an I/O port (B6), built 2026-12-28: a data break point whose id is `io:` and the
+port number (`io:0xC5`, `io:197`), on a read, a write or both, with condition, hit count and log
+message as the others (`ADDRESS` is the port, `VALUE` what is written or was read). The session
+listens to the bus's I/O side only while it holds such a break point. The ND-100's IOX and IOXT
+use the shared bus's 16-bit word ports, which told nobody; the bus now reports each word access
+that reaches a card (`IWordIoAccessSource.IOWordAccessed`: a read after it with the word, a write
+just before the card takes it). Shown on the ND-100: an IOX that writes the console's output port
+stops the machine after that instruction with "I/O port 0xC5: write 0x0041". Not covered: I/O the
+operator monitor does through the old port object (decision 36) is not seen by the debugger, and
+an access to a port no card answers is not reported.
+
 Known limits, not built:
 
 - The call stack is one list for all 16 interrupt levels, so a call on one level and a return on
@@ -674,7 +685,7 @@ Known limits, not built:
 - A stop at a one-time stop of step over or step out is reported to the client as "breakpoint",
   not as "step".
 
-Order: B6 - A1 - A8 to A15; A4 to A7 after the answer to question 44. Each part gets tests in the shared debugger's test project, shown to fail first.
+Order: A1 - A8 to A15; A4 to A7 after the answer to question 44. Each part gets tests in the shared debugger's test project, shown to fail first.
 
 ### 7.12 The copied tests: what runs, what is left (measured 2026-12-27)
 
@@ -686,7 +697,7 @@ Order: B6 - A1 - A8 to A15; A4 to A7 after the answer to question 44. Each part 
 
 | Test project | Here: passed / failed / skipped | Old |
 |---|---|---|
-| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 91 compile) | **790 / 1 / 10 (801)**, 81 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
+| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 91 compile) | **795 / 1 / 10 (806)**, 86 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
 | Second: `Buses/RetroCore.Buses.NDBus/tests/RetroCore.Buses.NDBus.Tests.csproj` (old card test project; 64 files, 63 compile) | **682 / 0 / 4 (686)**, 2 of them new tests | 703 / 0 / 4 (707) |
 
 **Red tests in a normal run: none.** The two tests that were red for the missing ND-5000 microcode image pass since the tests take that image, and the TPE test floppy, from the test data folder (decision 28).

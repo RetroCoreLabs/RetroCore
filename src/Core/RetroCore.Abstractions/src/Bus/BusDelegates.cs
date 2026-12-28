@@ -33,6 +33,30 @@ namespace RetroCore.Abstractions.Bus
     public delegate void IOAccessedHandler(ushort port, byte value, bool isWrite, string deviceName);
 
     /// <summary>
+    /// Raised when the bus performs an I/O access of one 16-bit word on a word-addressed port
+    /// (the ND-100's IOX instruction). The byte-wide <see cref="IOAccessedHandler"/> cannot
+    /// carry such an access: the port number is wider and the value is a whole word.
+    /// </summary>
+    /// <param name="port">IO port number</param>
+    /// <param name="value">The word read or written</param>
+    /// <param name="isWrite">True for a write, false for a read</param>
+    public delegate void IOWordAccessedHandler(uint port, ushort value, bool isWrite);
+
+    /// <summary>
+    /// A bus that tells about its 16-bit word I/O accesses (used for debugging and breakpoint
+    /// integration). Kept apart from the bus interface so that a bus without word I/O needs
+    /// nothing for it.
+    /// </summary>
+    public interface IWordIoAccessSource
+    {
+        /// <summary>
+        /// Raised for each word I/O access that reaches a device: a read after it, with the
+        /// word read; a write just before the device takes it.
+        /// </summary>
+        event IOWordAccessedHandler? IOWordAccessed;
+    }
+
+    /// <summary>
     /// Raised for diagnostic IO port logging when <c>EnableIOPortLogging</c> is set.
     /// Replaces the former <c>Action{uint, byte, bool}</c> signature with a named delegate
     /// so reviewers can find callers by type rather than by lambda shape.

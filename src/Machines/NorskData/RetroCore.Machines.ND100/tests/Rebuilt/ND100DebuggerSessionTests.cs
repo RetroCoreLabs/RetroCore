@@ -50,6 +50,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         private DapDebugSession _session = null!;
         private InProcessTransport _transport = null!;
         private DapClient _client = null!;
+        private long _instructionsAtStart;
         private readonly System.Collections.Generic.List<RetroCore.Debugger.Dap.Protocol.Events.StoppedEventBody> _stops = new System.Collections.Generic.List<RetroCore.Debugger.Dap.Protocol.Events.StoppedEventBody>();
 
         [SetUp]
@@ -72,6 +73,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             _session.Attach(_machine);
             _transport = new InProcessTransport(_session);
             _client = new DapClient(_transport);
+            _instructionsAtStart = _cpu.TotalInstructionsExecuted;
             _stops.Clear();
             _client.Stopped += body => { lock (_stops) _stops.Add(body); };
             _transport.Open();
@@ -387,6 +389,79 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
                     "round 0x3 at 0x602, level 0x0\n",
                 }));
             }
+        }
+
+        /// <summary>
+        /// A program that writes the letter A to the console terminal's output data port
+        /// (305 octal = 0xC5), again and again:
+        /// <code>
+        /// 0680  SAA 101      A := 0x41              octal 170501
+        /// 0681  IOX 305      write A to port 305    octal 164305
+        /// 0682  JMP *-1      back to 0681           octal 124377
+        /// </code>
+        /// </summary>
+        private void PutTheProgramThatWritesToAPortAndGoThere()
+        {
+            Put(0x0680, 0xF141);
+            Put(0x0681, 0xE8C5);
+            Put(0x0682, 0xA8FF);
+            _regs.currentRegisters.P = 0x0680;
+        }
+
+        private Breakpoint WatchThePort(RetroCore.Debugger.Dap.Protocol.Enums.DapDataAccessType access, string? hitCondition = null)
+        {
+            SetBreakpointsResponseBody body = _client.SetDataBreakpoints(new DataBreakpoint
+            {
+                DataId = "io:0xC5",
+                AccessType = access,
+                HitCondition = hitCondition,
+            });
+            Assert.That(body.Breakpoints, Has.Count.EqualTo(1));
+            return body.Breakpoints[0];
+        }
+
+        [Test]
+        public void TheProgramThatWritesToAPort_RunsWithoutAStop_WhenNothingIsWatched()
+        {
+            PutTheProgramThatWritesToAPortAndGoThere();
+
+            Assert.That(RunUntilStopped(1 + 2 * 4), Is.False);
+
+            Assert.That(_regs.currentRegisters.P, Is.EqualTo(0x0681), "four rounds of the loop were run");
+        }
+
+        [Test]
+        public void ABreakPointOnAnIoPort_StopsOnTheIoxThatWritesIt_WithTheWordWritten()
+        {
+            PutTheProgramThatWritesToAPortAndGoThere();
+            Breakpoint answer = WatchThePort(RetroCore.Debugger.Dap.Protocol.Enums.DapDataAccessType.Write);
+            Assert.That(answer.Verified, Is.True, answer.Message);
+
+            Assert.That(RunUntilStopped(100), Is.True);
+
+            Assert.That(LastStopDescription(), Is.EqualTo("I/O port 0xC5: write 0x0041"));
+            Assert.That(_regs.currentRegisters.P, Is.EqualTo(0x0682), "the IOX was run to its end");
+        }
+
+        [Test]
+        public void ABreakPointOnAnIoPort_WithAHitCount_StopsOnThatWrite()
+        {
+            PutTheProgramThatWritesToAPortAndGoThere();
+            WatchThePort(RetroCore.Debugger.Dap.Protocol.Enums.DapDataAccessType.Write, "==3");
+
+            Assert.That(RunUntilStopped(100), Is.True);
+
+            // SAA, then IOX and JMP twice, then the third IOX.
+            Assert.That(_cpu.TotalInstructionsExecuted - _instructionsAtStart, Is.EqualTo(1 + 2 * 2 + 1));
+        }
+
+        [Test]
+        public void AReadBreakPointOnAnIoPort_DoesNotStopOnAWrite()
+        {
+            PutTheProgramThatWritesToAPortAndGoThere();
+            WatchThePort(RetroCore.Debugger.Dap.Protocol.Enums.DapDataAccessType.Read);
+
+            Assert.That(RunUntilStopped(100), Is.False);
         }
 
         [Test]
