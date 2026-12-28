@@ -31,6 +31,7 @@ Paths are from the repository root. "Old:" means a path in the old repository (A
 | the checker can fail | in a trial, one comment was reworded and one code line taken out of a copied file: the checker stopped with `errors: 1`, named the comment and listed the line. The trial was put back; checker clean again | checker output read |
 | the ND-100 CPU's joins, member by member | read in the old and the new base class and written into the plan, section 7.7 | - |
 | the old set-up files (step 6a, first half) | the `.ini` files of the 17 set-up folders read; every command listed in the plan, section 8.1, with the nearest command here | counted with a search over the files |
+| the old set-up file commands (step 6a, second half) | built on `nd100-move`, tested through the command dispatcher (the ND-100 is not in the host programs yet): `cpu config`, `config`, `device add`, `tcp start`, `tcp console`, `attach`, `boot`, `show config`, `bpun`, the five `console` words, `DEBUGTRACE`, `SetLogID`, `loadsym`. In the shared commands: `DapStart <port>`, `DapStop`, `DapStat`, `trace on <n>`, `trace <n>`, `Run <address>`, `BP <address> CLEAR`, and two faults in the script reader's `IF` line (no `THEN`; `<>`). Not built: `Nd500 attach`, `Nd5000 attach`, `ND500`, `pseg` (ND-500 part), `ND <name>` (host programs), `DapMonitor`, `trace file` | ND-100 project 854 / 1 / 10; script reader 42 / 0; shared commands 319 / 0; debugger-server commands 14 / 0; command-line integration 255 / 0. Each new test shown to fail by deliberate faults |
 
 ### Test numbers: old repository against this one
 
@@ -117,8 +118,8 @@ debugger does to a running machine when a client joins or leaves), question 45 (
 the ND-100 knows when a client launches with a program file), question 46 (a launch that names
 a program file on a machine that cannot load one), question 47 (whether a break point keeps
 its count and its off switch when the list of break points is sent again), question 48 (three
-places where the new ND-100 set-up commands do not do what the old ones did). They are the last
-seven in this file. Each says what Claude built until it is answered.
+places where the new ND-100 set-up commands do not do what the old ones did), question 49 (what
+a command should do with words it does not take). They are the last eight in this file. Each says what Claude built until it is answered.
 
 Answered by Ronny on 2026-12-27 and moved into the plan (section 9, decisions 8 to 11): the old
 helper parts with no twin are written new; the memory, level and I/O break points go this
@@ -1282,3 +1283,37 @@ before:
    whether it was typed or read from a file, and the two cases behave differently again.
 
 Until answered: choice 1 stands as built.
+
+### Question 49 - what a command should do with words it does not take
+
+**What it is about.** Every command here is given its words in order. Words beyond what the
+command takes are thrown away, and nothing is said. Claude found it because five lines of the
+older debugger did the wrong thing here without any message:
+
+| Line | Meant | Did here |
+|---|---|---|
+| `DapStart 5566` | open the debugger server on port 5566 | unknown command; `dap start 5566` opened port 4711 |
+| `trace on d100` | keep the last 100 instructions | kept 1024 |
+| `trace 20` | list the last 20 | listed all |
+| `Run 1000` | start at address 1000 | went on from where the CPU stood |
+| `BP 1000 CLEAR` | take the break point away | SET a break point |
+
+These five are built now and tested. The rule behind them is unchanged: any other command
+still drops a word it does not take, so a misspelt or misplaced word is not noticed.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Commands\RetroCore.Commands\src\Binding\CommandBinder.cs`,
+method `Bind`, the loop headed "Positional arguments" (about line 75). It is shared by every
+machine and every host program.
+
+**Choices.**
+
+1. **Make it an error (Claude's recommendation):** "this command takes N words; 'x' is one too
+   many", and the command does not run. Cost: a set-up file or a habit that passes a stray word
+   today stops at that line, for every machine, not only the ND-100. Claude would run every
+   test set first and list each line that starts to fail; each one is a word that is being
+   dropped today.
+2. **A warning line, and the command runs as today.** Cost: in a long set-up file the warning
+   scrolls past, and the wrong thing still happens.
+3. **Leave it.** Cost: the next line of this kind is again found only by reading code.
+
+Until answered: left as it is. Nothing else in the move depends on the answer.

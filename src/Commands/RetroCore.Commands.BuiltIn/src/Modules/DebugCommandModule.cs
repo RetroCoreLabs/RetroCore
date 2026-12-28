@@ -77,8 +77,18 @@ namespace RetroCore.Commands.BuiltIn.Modules
 
         /// <summary>Resume execution (DAP <c>continue</c>).</summary>
         [Command("cpu.continue", Description = "Resume CPU execution (DAP continue).", Aliases = new[] { "c", "g", "run", "cont" }, RequiresMachineThread = true)]
-        public void CpuContinue(ICommandContext ctx)
+        public void CpuContinue(
+            [Arg(Name = "addr", Description = "Address to start at, the way the older debugger took it: 'run 1000'. Omit to go on from where the CPU stands.", Required = false)] string addr,
+            ICommandContext ctx)
         {
+            // "Run <address>" of the older debugger: the program counter is moved there first
+            // (DAP goto, whose target id is the address), then the CPU goes on. If it cannot be
+            // moved, the CPU is left standing.
+            if (!string.IsNullOrWhiteSpace(addr))
+            {
+                if (!TryParseAddr(addr, out uint start) || start > int.MaxValue) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
+                if (!SendOk(ctx, DapCommands.Goto, new GotoRequest { ThreadId = MainThreadId, TargetId = (int)start }, "goto")) return;
+            }
             if (!SendOk(ctx, DapCommands.Continue, new ContinueRequest { ThreadId = MainThreadId }, "continue")) return;
             ctx.Output.WriteLine("Continuing.");
         }
@@ -310,9 +320,16 @@ namespace RetroCore.Commands.BuiltIn.Modules
         [Command("break.set", Description = "Set an instruction breakpoint. Re-sends the full list to DAP (replace-semantics).", Aliases = new[] { "b", "bp" }, RequiresMachineThread = true)]
         public void BreakSet(
             [Arg(Name = "addr", Description = "Break address — any Numeric-parseable form.")] string addr,
+            [Arg(Name = "word", Description = "CLEAR takes the break point at that address away, the way the older debugger's 'BP <address> CLEAR' did.", Required = false)] string word,
             ICommandContext ctx)
         {
             if (!TryParseAddr(addr, out uint a)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
+            // "BP <address> CLEAR" of the older debugger: take the break point away.
+            if (string.Equals(word, "CLEAR", StringComparison.OrdinalIgnoreCase))
+            {
+                BreakClear(addr, ctx);
+                return;
+            }
             List<InstructionBreakpoint> current = ListInstructionBreakpointsOrEmpty();
             for (int i = 0; i < current.Count; i++)
             {
@@ -325,6 +342,12 @@ namespace RetroCore.Commands.BuiltIn.Modules
             current.Add(MakeInstructionBreakpoint(a));
             if (!SendOk(ctx, DapCommands.SetInstructionBreakpoints, new SetInstructionBreakpointsRequest { Breakpoints = current }, "setInstructionBreakpoints")) return;
             ctx.Output.WriteLine("Breakpoint set at " + Numeric.Num2Str(a, 4, false));
+            // The older debugger took a second word that is not CLEAR as a description. The
+            // debugger server keeps none, and a word must not vanish without a word.
+            if (!string.IsNullOrWhiteSpace(word))
+            {
+                ctx.Output.WriteLine("The description '" + word + "' is not kept: the debugger server has no place for it.");
+            }
         }
 
         /// <summary>Clear one or all instruction breakpoints (DAP <c>setInstructionBreakpoints</c> with filtered list).</summary>
@@ -480,11 +503,24 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <summary>Turn CPU execution tracing on; optionally resize the ring buffer and set a single-PC filter (DAP <c>setCpuTracing</c>, RetroCore extension).</summary>
         [Command("trace.on", Description = "Enable CPU execution tracing. --ring N to (re-)allocate the ring buffer (default 1024). --pc ADDR to trace only that PC; omit --pc to clear the filter.", RequiresMachineThread = true)]
         public void TraceOn(
+            [Arg(Name = "size", Description = "Ring-buffer capacity as a plain word, the way older set-up files write it: 'trace on d100' (Numeric-parseable). --ring wins when both are given.", Required = false)] string size,
             [Opt(Name = "ring", Description = "Ring-buffer capacity to allocate. 0 disables the ring.")] string ring,
             [Opt(Name = "pc", Description = "Trace only the instruction fetched at this PC (Numeric-parseable). Omit to clear the filter.")] string pc,
             ICommandContext ctx)
         {
             int cap = TryParseIntOr(ring, 1024);
+            // "trace on d100" of the older set-up files: the size as a plain word. It is read the
+            // way an address is (d = ten-based, 0x = sixteen-based, else the machine's own number
+            // base), as the older debugger read it.
+            if (string.IsNullOrWhiteSpace(ring) && !string.IsNullOrWhiteSpace(size))
+            {
+                if (!TryParseAddr(size, out uint sizeValue) || sizeValue > int.MaxValue)
+                {
+                    ctx.Output.WriteError("Cannot parse the trace ring size: " + size);
+                    return;
+                }
+                cap = (int)sizeValue;
+            }
             SetCpuTracingRequest req = new SetCpuTracingRequest { Enabled = true, RingCapacity = cap };
             if (!string.IsNullOrWhiteSpace(pc))
             {
@@ -528,10 +564,22 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <summary>Dump the CPU trace ring (DAP <c>getCpuTraceRing</c>, RetroCore extension).</summary>
         [Command("trace", Description = "Dump the CPU trace ring buffer.  --count N to limit.", RequiresMachineThread = true)]
         public void Trace(
+            [Arg(Name = "lines", Description = "Max entries to show as a plain word, the way the older debugger took it: 'trace d20' (Numeric-parseable). --count wins when both are given.", Required = false)] string lines,
             [Opt(Name = "count", Description = "Max entries to show (default: all).")] string count,
             ICommandContext ctx)
         {
             int n = TryParseIntOr(count, 0);
+            // "trace 20" of the older debugger: the number of lines as a plain word, read the way
+            // an address is.
+            if (string.IsNullOrWhiteSpace(count) && !string.IsNullOrWhiteSpace(lines))
+            {
+                if (!TryParseAddr(lines, out uint linesValue) || linesValue > int.MaxValue)
+                {
+                    ctx.Output.WriteError("Cannot parse the number of trace lines: " + lines);
+                    return;
+                }
+                n = (int)linesValue;
+            }
             if (!SendOk<GetCpuTraceRingResponseBody>(ctx, DapCommands.GetCpuTraceRing, new GetCpuTraceRingRequest { MaxEntries = n }, "getCpuTraceRing", out GetCpuTraceRingResponseBody? body)) return;
             if (body == null || body.Entries == null || body.Entries.Count == 0)
             {
@@ -587,7 +635,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         }
 
         /// <summary>Show the debugger server's TCP port, its clients and what went each way (DAP <c>getServerStatistics</c>, RetroCore extension).</summary>
-        [Command("dap.stats", Description = "Show the debugger server's TCP port, its client connections with bytes and message counts, and the last 20 messages with their size.")]
+        [Command("dap.stats", Description = "Show the debugger server's TCP port, its client connections with bytes and message counts, and the last 20 messages with their size.", Aliases = new[] { "dapstat" })]
         public void DapStats(ICommandContext ctx)
         {
             if (!SendOk<GetServerStatisticsResponseBody>(ctx, DapCommands.GetServerStatistics, new GetServerStatisticsRequest(), "getServerStatistics", out GetServerStatisticsResponseBody? body)) return;

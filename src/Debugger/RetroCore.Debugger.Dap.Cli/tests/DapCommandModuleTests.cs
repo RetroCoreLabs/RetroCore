@@ -51,12 +51,14 @@ namespace RetroCore.Debugger.Dap.Cli.Tests
             m.Dispose();
         }
 
-        [Test]
-        public void Stop_Without_Start_Reports_Not_Running()
+        // "DapStop" is the older debugger's name for the same command.
+        [TestCase("dap.stop")]
+        [TestCase("DapStop")]
+        public void Stop_Without_Start_Reports_Not_Running(string line)
         {
             (CommandDispatcher d, RecordingContext ctx, _, DapCommandModule m) = Setup();
 
-            d.InvokeText("dap.stop", ctx);
+            d.InvokeText(line, ctx);
 
             string joined = string.Join('\n', ctx.Sink.Lines);
             Assert.That(joined, Does.Contain("not running"));
@@ -88,6 +90,54 @@ namespace RetroCore.Debugger.Dap.Cli.Tests
             {
                 m.Dispose();
             }
+        }
+
+        // The older set-up files start the debugger server with one word and the port as a plain
+        // word: "DapStart 5566". Here that was an unknown command, and "dap start 5566" dropped
+        // the number and opened the usual port.
+        [TestCase("DapStart {0}")]
+        [TestCase("DAPSTART {0}")]
+        [TestCase("dap start {0}")]
+        [TestCase("dap.start {0}")]
+        public void Start_TakesThePortAsAPlainWord_AndTheOldOneWordName(string form)
+        {
+            (CommandDispatcher d, RecordingContext ctx, _, DapCommandModule m) = Setup();
+            int port = FreeTcpPort();
+
+            try
+            {
+                d.InvokeText(string.Format(System.Globalization.CultureInfo.InvariantCulture, form, port), ctx);
+
+                Assert.That(m.Session.TcpPort, Is.EqualTo(port), string.Join('\n', ctx.Sink.Lines) + string.Join('\n', ctx.Sink.Errors));
+            }
+            finally { m.Dispose(); }
+        }
+
+        [TestCase("dapstart abc", "dap.start: the port is a number from 0 to 65535, not 'abc'")]
+        [TestCase("dapstart 70000", "dap.start: the port is a number from 0 to 65535, not '70000'")]
+        [TestCase("dapstart -1", "dap.start: the port is a number from 0 to 65535, not '-1'")]
+        public void Start_WithAPortThatIsNoPort_IsAnError_AndOpensNothing(string line, string expected)
+        {
+            (CommandDispatcher d, RecordingContext ctx, _, DapCommandModule m) = Setup();
+
+            try
+            {
+                d.InvokeText(line, ctx);
+
+                Assert.That(m.Session.TcpPort, Is.EqualTo(0));
+                Assert.That(ctx.Sink.Errors, Is.EqualTo(new[] { expected }));
+            }
+            finally { m.Dispose(); }
+        }
+
+        /// <summary>A TCP port nobody listens on right now: asked from the system, then let go.</summary>
+        private static int FreeTcpPort()
+        {
+            System.Net.Sockets.TcpListener probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            probe.Start();
+            int port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+            return port;
         }
 
         [Test]

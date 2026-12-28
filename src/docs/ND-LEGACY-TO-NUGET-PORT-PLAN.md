@@ -3,7 +3,7 @@ STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package co
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** ND-100 part: the rest of the set-up file commands (end of section 8.1), then the two test files that wait for the start-up script runner (step 6a, second half). Then the ND-500 tests and the microcode CPU tests (later work by the order of the job), and the rest of step 5a (the ND-500 microcode and swapper files into the media repository). Fetch from GitHub again before the next change to a shared file.
+**Next:** ND-100 part: the old `DapMonitor` command and `trace file` (end of section 8.1), then the two test files that wait for the start-up script runner (step 6a, second half). Then the ND-500 tests and the microcode CPU tests (later work by the order of the job), and the rest of step 5a (the ND-500 microcode and swapper files into the media repository). Fetch from GitHub again before the next change to a shared file.
 its own small machine (the card itself compiles now, untested; 24 errors left in the stand-alone test machine of the card, question 35), then the rest of the ND-500 files to compile only (24 errors, all in the stand-alone ND-500 machine class and its shell). Then the first test project. Edits 020 to 045 are in;
 the ND-100 machine's change of CPU type and memory size waits for question 29. Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
 the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
@@ -894,13 +894,13 @@ command or script word of that kind was found.
 | `attach BD0|HD0|WD0|FD0|SI0|SMD0 <file>` | puts a disc or floppy file in a drive | 15 | **built 2026-12-28:** `attach` runs as it stands (own name `nd100.attach`). Tested with the floppy; the other drive names go through the same method of the machine and are not tested one by one |
 | `boot BD0|HD0|WD0|FD0|SMD0|SI0` | boots from that drive | 15 | **built 2026-12-28:** `boot` runs as it stands (own name `nd100.boot`): loads the boot strap, sets the start address, takes the halt off; the machine is started by `machine.run` (question 48) |
 | `BPUN <file>` | loads a program in ND boot format from a file or a floppy file and starts it | 3 (SINTRAN-K, SINTRAN-M, SCSI) | **built 2026-12-28:** `bpun` runs as it stands (own name `nd100.bpun`): the binary part into memory, the program counter to the start address of the text part, a wrong checksum told. The form that takes the program out of a floppy file is not read yet |
-| `RUN` | starts the machine | 1 (SCSI) | `machine.run` |
-| `DAPSTART <port>` | starts the debugger server on a port | 9 | `dap.start` |
+| `RUN` | starts the machine | 1 (SCSI) | `run` (one of the names of `cpu.continue`; `machine.run` is the host's own). Compared 2026-12-28: all 86 lines in the set-up files are the bare word, which works. The old `Run <address>` (start at an address) dropped its address here; built: the program counter is moved there first, then the CPU goes on |
+| `DAPSTART <port>` | starts the debugger server on a port | 9 | `dap.start`. Compared 2026-12-28: the one-word name was unknown here and the port as a plain word was dropped (the usual port 4711 opened instead). Built: `dapstart` is the same command and takes the port as a plain word; `dapstop` and `dapstat` answer too |
 | `SetLogID <n>` | a number in the log (what it is used for was not read) | 9 | **built 2026-12-28:** `SetLogID` runs as it stands (own name `nd100.log-id`): the text, in capitals, stands in front of every log line as `[ID:n]` |
 | `show config` | prints the machine's cards and settings | 10 | **built 2026-12-28:** `show config` runs as it stands (own name `nd100.show-config`): CPU settings, TCP servers, cards, controllers. The list of files in the drives is not in it yet |
 | `DEBUGTRACE <a> <b>` | sets what the log shows (the two numbers were not read) | 3 (SINTRAN-K, SINTRAN-M, SCSI) | **built 2026-12-28:** `DEBUGTRACE` runs as it stands (own name `nd100.debug-trace`). First number: log level 0 to 9. Second: where the log goes, by the old numbers (0 nowhere, 1 console, 2 trace, 3 event, 4 file, 5 NATS), translated to this logger's own; left out, trace. A number outside its list is an error (the old program took any number) |
-| `trace on <name>` | CPU trace on | 1 (SCSI) | `trace.on` |
-| `bp <address>` | break point | 1 (SCSI) | `break.set` (also `b`, `bp`) |
+| `trace on <name>` | CPU trace on | 1 (SCSI) | `trace.on`. Read 2026-12-28: the word after `on` is the size of the trace ring (`d100` = 100 instructions), not a name. It was dropped here (ring of 1024). Built: the size as a plain word; also `trace <n>` for the last n lines. All three lines in the set-up files stand after an `EOF`, so they never ran |
+| `bp <address>` | break point | 1 (SCSI) | `break.set` (also `b`, `bp`). Compared 2026-12-28: the address is read by the same number reader as before. The old `BP <address> CLEAR` SET a break point here (the word was dropped); built: it takes the break point away. A second word that is not CLEAR was a description; the debugger server keeps none, and the command says so |
 | `loadsym <file>` | loads a SINTRAN symbol list | 1 (SCSI) | **built 2026-12-28:** `loadsym` runs as it stands (own name `nd100.load-symbols`): lines `NAME=address` into the CPU's symbol list, which the shared debugger reads. Lines whose address cannot be read, or is 0, are counted and told (the old command counted them as added) |
 | `NDConnect`, `SYNC` | joins the machine to a real ND-110 for side-by-side running (taken from the names; not read in the old program) | 1 (SCSI) | none found (question 8) |
 | `load <file> <address>`, `m`, `.`, `d` | old debugger commands: load bytes, show memory, set address, disassemble | 1 (SCSI, the 68000 parts) | `mem.dump`, `cpu.disasm`, `machine.load` |
@@ -919,8 +919,11 @@ stands; `bpun`, the five `console` words, `DEBUGTRACE`, `SetLogID` and `loadsym`
 host programs yet (decision 34), so the commands are tested through the command dispatcher, not
 in a running host. Still to build: `Nd500 attach` /
 `Nd5000 attach` and `ND500` + `pseg` (with the ND-500 part), `ND` / `ND <name>` (with the host
-programs); and to compare with their twins here:
-`DAPSTART`, `RUN`, `bp`, `trace on`, the script words and the menu words.
+programs). The words with a twin here (`DAPSTART`, `RUN`, `bp`, `trace on`, the script words, the
+menu words) are compared, see their rows; found on the way and not built yet: the old `DapMonitor`
+(shows the debugger server's traffic line by line as it happens; the list behind it is built, the
+command is not) and `trace file <name>` (writes the CPU trace to a file). Question 49 asks what a
+command should do with words it does not take.
 
 Paths in the old files are a mix of names beside the `.ini` and full paths on Ronny's PC; the new
 set-up folders of step 8 hold everything beside the `.ini`.

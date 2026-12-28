@@ -31,7 +31,7 @@ quiescent before the read happens.
 
 | Command          | Aliases                  | DAP request    | What it does                                              |
 |------------------|--------------------------|----------------|-----------------------------------------------------------|
-| `cpu.continue`   | `c`, `g`, `run`, `cont`  | `continue`     | Resume execution.                                          |
+| `cpu.continue [addr]` | `c`, `g`, `run`, `cont` | `goto`, `continue` | Resume execution. With an address, the program counter is moved there first: `run 0x1000`. |
 | `cpu.pause`      | `p`                      | `pause`        | Stop the CPU at the next instruction boundary.            |
 | `cpu.step`       | `s`, `stepi`, `si`       | `stepIn`       | Step one instruction, descending into calls.              |
 | `cpu.next`       | `n`                      | `next`         | Step over — execute one instruction without descending.   |
@@ -66,7 +66,7 @@ quiescent before the read happens.
 
 | Command                       | Aliases       | DAP request                       | What it does                                              |
 |-------------------------------|---------------|-----------------------------------|-----------------------------------------------------------|
-| `break.set <addr>`            | `b`, `bp`     | `setInstructionBreakpoints`       | Add an instruction breakpoint.                            |
+| `break.set <addr> [CLEAR]`    | `b`, `bp`     | `setInstructionBreakpoints`       | Add an instruction breakpoint. With the word `CLEAR` it takes the one at that address away. |
 | `break.clear [--addr=X]`      | `bc`          | `setInstructionBreakpoints`       | Remove one (`--addr`) or all breakpoints.                |
 | `break.list`                  | `bl`          | `listInstructionBreakpoints`      | List currently-installed breakpoints (authoritative).    |
 
@@ -90,16 +90,16 @@ quiescent before the read happens.
 
 | Command                          | DAP request          | What it does                                              |
 |----------------------------------|----------------------|-----------------------------------------------------------|
-| `trace.on [--ring=N]`            | `setCpuTracing`      | Enable trace + allocate ring buffer (default 1024 entries).|
+| `trace.on [N] [--ring=N]`        | `setCpuTracing`      | Enable trace + allocate ring buffer (default 1024 entries). The size may be a plain word: `trace on d100`. |
 | `trace.off`                      | `setCpuTracing`      | Disable trace.                                            |
-| `trace [--count=N]`              | `getCpuTraceRing`    | Dump the most-recent N (default: all retained) trace lines. |
+| `trace [N] [--count=N]`          | `getCpuTraceRing`    | Dump the most-recent N (default: all retained) trace lines. The number may be a plain word: `trace d20`. |
 
 ### DAP transport (in `dap.*` module)
 
 | Command                              | What it does                                              |
 |--------------------------------------|-----------------------------------------------------------|
-| `dap.start [--port=N]`               | Start a TCP listener (default port `4711`).               |
-| `dap.stop`                           | Tear down every transport.                                |
+| `dap.start [N] [--port=N]`           | Start a TCP listener (default port `4711`). The port may be a plain word, and `dapstart` is the same command: `DapStart 5566`. |
+| `dap.stop`                           | Tear down every transport. Also `dapstop`.                |
 | `dap.status`                         | Show attach state + listener port.                        |
 
 ### Host-local commands (do NOT touch DAP)

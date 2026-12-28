@@ -57,6 +57,60 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(sink.CountFor(DapCommands.Continue), Is.EqualTo(1));
         }
 
+        // "Run <address>" of the older debugger starts at that address. The address used to be
+        // dropped, and the machine went on from where it stood.
+        [TestCase("run 0x1000")]
+        [TestCase("RUN 0x1000")]
+        [TestCase("cpu.continue 0x1000")]
+        [TestCase("g 0x1000")]
+        public void Continue_WithAnAddress_MovesTheProgramCounterThere_ThenContinues(string line)
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+
+            d.InvokeText(line, ctx);
+
+            Assert.That(sink.Requests, Has.Count.EqualTo(2));
+            Assert.That(sink.Requests[0].Command, Is.EqualTo(DapCommands.Goto));
+            GotoRequest go = (GotoRequest)sink.Requests[0].Arguments!;
+            Assert.That(go.TargetId, Is.EqualTo(0x1000));
+            Assert.That(go.ThreadId, Is.EqualTo(1));
+            Assert.That(sink.Requests[1].Command, Is.EqualTo(DapCommands.Continue));
+        }
+
+        [Test]
+        public void Continue_WithoutAnAddress_SendsNoGoto()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+
+            d.InvokeText("run", ctx);
+
+            Assert.That(sink.CountFor(DapCommands.Goto), Is.EqualTo(0));
+            Assert.That(sink.CountFor(DapCommands.Continue), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Continue_WithAnAddressThatIsNoNumber_IsAnError_AndSendsNothing()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+
+            d.InvokeText("run somewhere", ctx);
+
+            Assert.That(sink.Requests, Is.Empty);
+            Assert.That(ctx.Sink.Errors, Is.EqualTo(new[] { "Cannot parse address: somewhere" }));
+        }
+
+        [Test]
+        public void Continue_WhenTheProgramCounterCannotBeMoved_DoesNotContinue()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.Goto] = _ => new DapResponse { Success = false, Message = "no such address" };
+
+            d.InvokeText("run 0x1000", ctx);
+
+            Assert.That(sink.CountFor(DapCommands.Continue), Is.EqualTo(0));
+            Assert.That(string.Join("\n", ctx.Sink.Errors), Does.Contain("no such address"));
+        }
+
         [Test]
         public void Pause_SendsPauseRequest()
         {
@@ -378,6 +432,57 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(args.Breakpoints![0].InstructionReference, Is.EqualTo("0xB000"));
         }
 
+        // "BP <address> CLEAR" of the older debugger takes the break point away. The word CLEAR
+        // used to be dropped, and the line SET a break point.
+        [TestCase("bp 0xA000 CLEAR")]
+        [TestCase("bp 0xA000 clear")]
+        [TestCase("break.set 0xA000 Clear")]
+        public void BreakSet_WithTheWordClear_RemovesThatBreakPoint(string line)
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.ListInstructionBreakpoints] = _ => new DapResponse
+            {
+                Success = true,
+                Body = new ListInstructionBreakpointsResponseBody
+                {
+                    Breakpoints = new List<Breakpoint>
+                    {
+                        new Breakpoint { Id = 1, InstructionReference = "0xA000", Verified = true },
+                        new Breakpoint { Id = 2, InstructionReference = "0xB000", Verified = true },
+                    }
+                }
+            };
+            sink.Handlers[DapCommands.SetInstructionBreakpoints] = _ => new DapResponse { Success = true };
+
+            d.InvokeText(line, ctx);
+
+            Assert.That(sink.CountFor(DapCommands.SetInstructionBreakpoints), Is.EqualTo(1));
+            SetInstructionBreakpointsRequest args = (SetInstructionBreakpointsRequest)sink.FirstFor(DapCommands.SetInstructionBreakpoints)!.Arguments!;
+            Assert.That(args.Breakpoints, Has.Count.EqualTo(1));
+            Assert.That(args.Breakpoints![0].InstructionReference, Is.EqualTo("0xB000"));
+        }
+
+        // The older debugger took a second word that is not CLEAR as a description of the break
+        // point. The debugger server keeps no description, so the command says so.
+        [Test]
+        public void BreakSet_WithADescription_SetsTheBreakPoint_AndSaysTheDescriptionIsNotKept()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.ListInstructionBreakpoints] = _ => new DapResponse
+            {
+                Success = true,
+                Body = new ListInstructionBreakpointsResponseBody()
+            };
+            sink.Handlers[DapCommands.SetInstructionBreakpoints] = _ => new DapResponse { Success = true };
+
+            d.InvokeText("bp 0xA000 startup", ctx);
+
+            SetInstructionBreakpointsRequest args = (SetInstructionBreakpointsRequest)sink.FirstFor(DapCommands.SetInstructionBreakpoints)!.Arguments!;
+            Assert.That(args.Breakpoints, Has.Count.EqualTo(1));
+            Assert.That(args.Breakpoints![0].InstructionReference, Is.EqualTo("0xA000"));
+            Assert.That(ctx.Sink.Lines, Does.Contain("The description 'startup' is not kept: the debugger server has no place for it."));
+        }
+
         [Test]
         public void BreakClear_WithoutAddr_SendsEmptyList()
         {
@@ -589,13 +694,15 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(ctx.Sink.Tables[1].Cell(0, 5), Is.EqualTo("ERROR"));
         }
 
-        [Test]
-        public void DapStats_WithoutATcpPort_SaysSo()
+        // "DapStat" is the older debugger's name for the same list.
+        [TestCase("dap.stats")]
+        [TestCase("DapStat")]
+        public void DapStats_WithoutATcpPort_SaysSo(string line)
         {
             (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
             sink.Handlers[DapCommands.GetServerStatistics] = _ => new DapResponse { Success = true, Body = new GetServerStatisticsResponseBody() };
 
-            d.InvokeText("dap.stats", ctx);
+            d.InvokeText(line, ctx);
 
             Assert.That(ctx.Sink.Lines, Is.EqualTo(new[] { "The debugger server has no TCP port open." }));
         }
@@ -617,6 +724,75 @@ namespace RetroCore.Commands.BuiltIn.Tests
             SetCpuTracingRequest args = (SetCpuTracingRequest)req!.Arguments!;
             Assert.That(args.Enabled, Is.True);
             Assert.That(args.RingCapacity, Is.EqualTo(1024));
+        }
+
+        // The older set-up files write the size of the trace ring as a plain word: "trace on d100"
+        // (d = a ten-based number). A word the command did not take used to be dropped, so the
+        // ring came out as 1024.
+        [TestCase("trace on d100", 100)]
+        [TestCase("trace on 0x20", 32)]
+        [TestCase("trace.on d50", 50)]
+        [TestCase("trace on", 1024)]
+        [TestCase("trace on d100 --ring=64", 64)]
+        public void TraceOn_TakesTheRingSizeAsAPlainWord(string line, int expectedRing)
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.SetCpuTracing] = _ => new DapResponse
+            {
+                Success = true,
+                Body = new SetCpuTracingResponseBody { Enabled = true, RingEnabled = true, RingCapacity = expectedRing }
+            };
+
+            d.InvokeText(line, ctx);
+
+            DapRequest? req = sink.FirstFor(DapCommands.SetCpuTracing);
+            Assert.That(req, Is.Not.Null);
+            SetCpuTracingRequest args = (SetCpuTracingRequest)req!.Arguments!;
+            Assert.That(args.Enabled, Is.True);
+            Assert.That(args.RingCapacity, Is.EqualTo(expectedRing));
+        }
+
+        [Test]
+        public void TraceOn_WithARingSizeThatIsNoNumber_IsAnError_AndSendsNothing()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+
+            d.InvokeText("trace on many", ctx);
+
+            Assert.That(sink.CountFor(DapCommands.SetCpuTracing), Is.EqualTo(0));
+            Assert.That(ctx.Sink.Errors, Is.EqualTo(new[] { "Cannot parse the trace ring size: many" }));
+        }
+
+        // "trace 20" of the older debugger lists the last 20 instructions.
+        [TestCase("trace d20", 20)]
+        [TestCase("trace 0x10", 16)]
+        [TestCase("trace", 0)]
+        [TestCase("trace d20 --count=5", 5)]
+        public void Trace_TakesTheNumberOfLinesAsAPlainWord(string line, int expectedCount)
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.GetCpuTraceRing] = _ => new DapResponse
+            {
+                Success = true,
+                Body = new GetCpuTraceRingResponseBody { RingCapacity = 16, Entries = new List<TraceRingEntry>() }
+            };
+
+            d.InvokeText(line, ctx);
+
+            DapRequest? req = sink.FirstFor(DapCommands.GetCpuTraceRing);
+            Assert.That(req, Is.Not.Null);
+            Assert.That(((GetCpuTraceRingRequest)req!.Arguments!).MaxEntries, Is.EqualTo(expectedCount));
+        }
+
+        [Test]
+        public void Trace_WithANumberOfLinesThatIsNoNumber_IsAnError_AndSendsNothing()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+
+            d.InvokeText("trace many", ctx);
+
+            Assert.That(sink.CountFor(DapCommands.GetCpuTraceRing), Is.EqualTo(0));
+            Assert.That(ctx.Sink.Errors, Is.EqualTo(new[] { "Cannot parse the number of trace lines: many" }));
         }
 
         [Test]

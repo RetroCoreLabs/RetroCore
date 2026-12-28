@@ -87,12 +87,27 @@ namespace RetroCore.Debugger.Dap.Cli
 
         /// <summary>Start the DAP TCP listener.</summary>
         /// <param name="port">TCP port. <c>0</c> lets the OS assign one — read <c>dap.status</c> afterwards to see which.</param>
+        /// <param name="portWord">The port as a plain word, the way older set-up files write it (<c>DapStart 5566</c>). Wins over <paramref name="port"/> when given.</param>
         /// <param name="ctx">Context.</param>
-        [Command("dap.start", Description = "Bind a TCP listener for DAP clients.")]
+        [Command("dap.start", Description = "Bind a TCP listener for DAP clients. The port may be given as a plain word: 'dap.start 5566'.", Aliases = new[] { "dapstart" })]
         public void Start(
+            [Arg(Name = "port-number", Description = "TCP port as a plain word. 0 = OS-assigned.", Required = false)] string portWord,
             [Opt(Name = "port", Description = "TCP port. 0 = OS-assigned.", DefaultValue = DefaultPort)] int port,
             ICommandContext ctx)
         {
+            // "DapStart 5566" of the older set-up files: the port as a plain word. Without this
+            // the word was dropped and the usual port opened.
+            if (!string.IsNullOrWhiteSpace(portWord))
+            {
+                if (!int.TryParse(portWord, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int wordPort)
+                    || wordPort < 0 || wordPort > 65535)
+                {
+                    ctx.Output.WriteError("dap.start: the port is a number from 0 to 65535, not '" + portWord + "'");
+                    return;
+                }
+                port = wordPort;
+            }
+
             if (_dap.TcpPort > 0)
             {
                 ctx.Output.WriteLine("DAP TCP listener already bound to port " +
@@ -116,7 +131,7 @@ namespace RetroCore.Debugger.Dap.Cli
 
         /// <summary>Stop every DAP transport the session owns.</summary>
         /// <param name="ctx">Context.</param>
-        [Command("dap.stop", Description = "Tear down every DAP transport.")]
+        [Command("dap.stop", Description = "Tear down every DAP transport.", Aliases = new[] { "dapstop" })]
         public void Stop(ICommandContext ctx)
         {
             if (_dap.TcpPort == 0)
