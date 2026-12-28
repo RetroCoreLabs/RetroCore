@@ -16,9 +16,13 @@ using RetroCore.Buses.NDBus;
 using RetroCore.Commands.Abstractions;
 using RetroCore.Commands.Dispatch;
 using RetroCore.Commands.Registry;
+using RetroCore.Common;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.ND100;
 using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Debugger.Abstractions.Symbols;
+using RetroCore.Debugger.Symbols;
+using RetroCore.Debugger.Symbols.Internal;
 using RetroCore.Machines.ND100;
 
 namespace RetroCore.Machines.ND100.Tests.Rebuilt
@@ -554,6 +558,233 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(Run("nd100.console-tail"), Is.True, LastError);
             Assert.That(Run("nd100.console-log"), Is.True, LastError);
             Assert.That(Run("nd100.console"), Is.True, LastError);
+        }
+
+        // ── DebugTrace, SetLogID, LoadSym ───────────────────────────────────
+
+        // The numbers after DEBUGTRACE as the old program counted them: 0 nowhere, 1 console,
+        // 2 trace, 3 event, 4 file, 5 NATS. "DEBUGTRACE 2 5" is the line of the old set-up files.
+        [TestCase("DEBUGTRACE 2 5", Logger.LogLevel.Device, Logger.LogDestination.Nats)]
+        [TestCase("debugtrace 2 4", Logger.LogLevel.Device, Logger.LogDestination.File)]
+        [TestCase("debugtrace 0 3", Logger.LogLevel.Opcodes, Logger.LogDestination.Event)]
+        [TestCase("debugtrace 1 2", Logger.LogLevel.CPU, Logger.LogDestination.Trace)]
+        [TestCase("DebugTrace 2 1", Logger.LogLevel.Device, Logger.LogDestination.Console)]
+        [TestCase("debugtrace 7 0", Logger.LogLevel.Warning, Logger.LogDestination.Disabled)]
+        [TestCase("debugtrace 3", Logger.LogLevel.Machine, Logger.LogDestination.Trace)]
+        [TestCase("nd100.debug-trace 6 5", Logger.LogLevel.Information, Logger.LogDestination.Nats)]
+        public void DebugTrace_SetsTheLogLevel_AndWhereTheLogGoes_ByTheOldNumbers(string line, Logger.LogLevel level, Logger.LogDestination destination)
+        {
+            Logger.LogLevel levelBefore = Logger.GetLogLevel();
+            Logger.LogDestination destinationBefore = Logger.GetDestination();
+            try
+            {
+                Logger.SetLogLevel(Logger.LogLevel.Fatal);
+                Logger.SetDestination(Logger.LogDestination.Console | Logger.LogDestination.Event);
+
+                Assert.That(Run(line), Is.True, LastError);
+
+                Assert.That(Logger.GetLogLevel(), Is.EqualTo(level));
+                Assert.That(Logger.GetDestination(), Is.EqualTo(destination));
+                Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("Enabled TRACE logging. Level = " + level + " Destination = " + destination));
+            }
+            finally
+            {
+                Logger.SetLogLevel(levelBefore);
+                Logger.SetDestination(destinationBefore);
+            }
+        }
+
+        [Test]
+        public void DebugTrace_WithNoNumbers_SendsTheLogToTrace_AndLeavesTheLevel()
+        {
+            Logger.LogLevel levelBefore = Logger.GetLogLevel();
+            Logger.LogDestination destinationBefore = Logger.GetDestination();
+            try
+            {
+                Logger.SetLogLevel(Logger.LogLevel.Error);
+                Logger.SetDestination(Logger.LogDestination.Console);
+
+                Assert.That(Run("debugtrace"), Is.True, LastError);
+
+                Assert.That(Logger.GetLogLevel(), Is.EqualTo(Logger.LogLevel.Error));
+                Assert.That(Logger.GetDestination(), Is.EqualTo(Logger.LogDestination.Trace));
+            }
+            finally
+            {
+                Logger.SetLogLevel(levelBefore);
+                Logger.SetDestination(destinationBefore);
+            }
+        }
+
+        [TestCase("debugtrace 12 5", "DebugTrace: the log level is a number from 0 to 9, not '12'")]
+        [TestCase("debugtrace x 5", "DebugTrace: the log level is a number from 0 to 9, not 'x'")]
+        [TestCase("debugtrace 2 6", "DebugTrace: where the log goes is a number from 0 to 5 (0 nowhere, 1 console, 2 trace, 3 event, 4 file, 5 NATS), not '6'")]
+        public void DebugTrace_WithANumberOutsideItsList_IsAnError_AndChangesNothing(string line, string error)
+        {
+            Logger.LogLevel levelBefore = Logger.GetLogLevel();
+            Logger.LogDestination destinationBefore = Logger.GetDestination();
+            try
+            {
+                Logger.SetLogLevel(Logger.LogLevel.Error);
+                Logger.SetDestination(Logger.LogDestination.Console);
+
+                Assert.That(Run(line), Is.False);
+
+                Assert.That(LastError, Is.EqualTo(error));
+                Assert.That(Logger.GetLogLevel(), Is.EqualTo(Logger.LogLevel.Error));
+                Assert.That(Logger.GetDestination(), Is.EqualTo(Logger.LogDestination.Console));
+            }
+            finally
+            {
+                Logger.SetLogLevel(levelBefore);
+                Logger.SetDestination(destinationBefore);
+            }
+        }
+
+        [Test]
+        public void SetLogId_PutsTheTextInCapitalsInFrontOfEveryLogLine()
+        {
+            Logger.LogLevel levelBefore = Logger.GetLogLevel();
+            Logger.LogDestination destinationBefore = Logger.GetDestination();
+            LineKeeper keeper = new LineKeeper();
+            System.Diagnostics.Trace.Listeners.Add(keeper);
+            try
+            {
+                Logger.SetLogLevel(Logger.LogLevel.Information);
+                Logger.SetDestination(Logger.LogDestination.Trace);
+
+                Assert.That(Run("SetLogID d103"), Is.True, LastError);
+                Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("Set log ID to D103"));
+                Logger.Log("nd100 log id test line", Logger.LogLevel.Error);
+
+                string? logged = keeper.LineWith("nd100 log id test line");
+                Assert.That(logged, Is.Not.Null);
+                Assert.That(logged, Does.StartWith("[ID:D103] ["));
+
+                Assert.That(Run("setlogid"), Is.False);
+                Assert.That(LastError, Is.EqualTo("SetLogID <ID> - set log ID to identify this log"));
+            }
+            finally
+            {
+                System.Diagnostics.Trace.Listeners.Remove(keeper);
+                Logger.SetLogID(string.Empty);
+                Logger.SetLogLevel(levelBefore);
+                Logger.SetDestination(destinationBefore);
+            }
+        }
+
+        [Test]
+        public void LoadSym_ReadsNameAndAddressLines_IntoTheCpusSymbols()
+        {
+            Numeric.NumericPresentation before = Numeric.currentNumericPresentation;
+            string file = Path.Combine(TestContext.CurrentContext.WorkDirectory, "nd100-symbols-" + Guid.NewGuid().ToString("N") + ".txt");
+            // Five lines: two good ones (the second with spaces and a second "="), one without
+            // "=", one whose address is not a number, one whose address is 0.
+            File.WriteAllLines(file, new[] { "START=1000", " SECOND = 2000 = junk", "no equals sign here", "BAD=xyz", "ZERO=0" });
+            try
+            {
+                Numeric.currentNumericPresentation = Numeric.NumericPresentation.Octal;
+                Assert.That(_machine.cpu.SymbolProvider, Is.Null);
+
+                Assert.That(Run("loadsym " + file), Is.False, "two lines could not be added, and that is told as an error");
+
+                Assert.That(LastError, Is.EqualTo("LOADSYM: 2 lines not added: their address could not be read, or is 0"));
+                Assert.That(_ctx.Sink.Lines, Does.Contain("Loading symbols from file: '" + file + "'"));
+                Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("Added 2 symbols"));
+                ISymbolProvider symbols = _machine.cpu.SymbolProvider!;
+                Assert.That(symbols.EnumerateSymbols().Count, Is.EqualTo(2));
+                Assert.That(symbols.TryResolveExactAddress((uint)Convert.ToInt32("1000", 8), out SymbolEntry start), Is.True);
+                Assert.That(start.Name, Is.EqualTo("START"));
+                Assert.That(symbols.TryResolveExactAddress((uint)Convert.ToInt32("2000", 8), out SymbolEntry second), Is.True);
+                Assert.That(second.Name, Is.EqualTo("SECOND"));
+
+                // A second list is added to the first.
+                File.WriteAllLines(file, new[] { "THIRD=3000" });
+                Assert.That(Run("LOADSYM \"" + file + "\""), Is.True, LastError);
+                Assert.That(symbols.EnumerateSymbols().Count, Is.EqualTo(3));
+                Assert.That(_machine.cpu.SymbolProvider, Is.SameAs(symbols));
+            }
+            finally
+            {
+                Numeric.currentNumericPresentation = before;
+                File.Delete(file);
+            }
+        }
+
+        [Test]
+        public void LoadSym_OfAFileThatIsNotThere_OrWithNoFile_IsAnError()
+        {
+            string missing = Path.Combine(TestContext.CurrentContext.WorkDirectory, "no-such-symbols.txt");
+
+            Assert.That(Run("loadsym " + missing), Is.False);
+            Assert.That(LastError, Is.EqualTo("File " + missing + " doesnt exist!"));
+            Assert.That(_machine.cpu.SymbolProvider, Is.Null);
+
+            Assert.That(Run("loadsym"), Is.False);
+            Assert.That(LastError, Is.EqualTo("Usage: LOADSYM <filename>"));
+        }
+
+        [Test]
+        public void LoadSym_WhenTheCpusSymbolsCannotBeAddedTo_IsAnError()
+        {
+            string file = Path.Combine(TestContext.CurrentContext.WorkDirectory, "nd100-symbols-" + Guid.NewGuid().ToString("N") + ".txt");
+            File.WriteAllLines(file, new[] { "START=1000" });
+            FixedSymbols fixedSymbols = new FixedSymbols();
+            _machine.cpu.SymbolProvider = fixedSymbols;
+            try
+            {
+                Assert.That(Run("loadsym " + file), Is.False);
+
+                Assert.That(LastError, Is.EqualTo("LOADSYM: the CPU's symbols come from Fixed list, which takes no added symbols"));
+                Assert.That(_machine.cpu.SymbolProvider, Is.SameAs(fixedSymbols));
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
+        // A symbol list that takes no added symbols.
+        private sealed class FixedSymbols : FrozenTableSymbolProviderBase
+        {
+            public FixedSymbols()
+                : base(FrozenSymbolTable.Empty, Array.Empty<SymbolModule>(), Array.Empty<SourceFileEntry>())
+            {
+            }
+
+            public override string Name => "Fixed list";
+        }
+
+        // Keeps the lines written to the trace output.
+        private sealed class LineKeeper : System.Diagnostics.TraceListener
+        {
+            private readonly object _lock = new object();
+            private readonly List<string> _lines = new List<string>();
+
+            public string? LineWith(string part)
+            {
+                lock (_lock)
+                {
+                    for (int i = 0; i < _lines.Count; i++)
+                    {
+                        if (_lines[i].Contains(part, StringComparison.Ordinal)) return _lines[i];
+                    }
+
+                    return null;
+                }
+            }
+
+            public override void Write(string? message)
+            {
+            }
+
+            public override void WriteLine(string? message)
+            {
+                lock (_lock)
+                {
+                    _lines.Add(message ?? string.Empty);
+                }
+            }
         }
 
         // ── show config, and the two spellings ──────────────────────────────
