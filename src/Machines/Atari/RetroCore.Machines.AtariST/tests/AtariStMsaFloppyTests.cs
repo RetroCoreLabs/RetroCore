@@ -29,6 +29,7 @@ namespace RetroCore.Machines.AtariST.Tests
         private const int TrackBytes = SectorsPerTrack * 512;
 
         private string _folder = string.Empty;
+        private AtariSTMachine? _machine;
 
         [SetUp]
         public void SetUp()
@@ -37,15 +38,33 @@ namespace RetroCore.Machines.AtariST.Tests
             Directory.CreateDirectory(_folder);
         }
 
+        /// <summary>The disks come out first: Windows does not delete a file that is still in a drive.</summary>
         [TearDown]
-        public void TearDown() => Directory.Delete(_folder, recursive: true);
+        public void TearDown()
+        {
+            if (_machine != null)
+            {
+                _machine.Unmount("floppy0", 0);
+                _machine.Unmount("floppy0", 1);
+                _machine = null;
+            }
+            Directory.Delete(_folder, recursive: true);
+        }
+
+        /// <summary>Makes the machine of this test and remembers it for <see cref="TearDown"/>.</summary>
+        private AtariSTMachine NewMachine()
+        {
+            AtariSTMachine machine = new AtariSTMachine();
+            _machine = machine;
+            return machine;
+        }
 
         [TestCase(0, "floppy0")]
         [TestCase(1, "floppy1")]
         public void MsaDisk_IsUnpackedIntoTheDrive(int unit, string driveController)
         {
             string path = Save("game.msa", MsaFile());
-            AtariSTMachine machine = new AtariSTMachine();
+            AtariSTMachine machine = NewMachine();
 
             Assert.That(machine.MediaProblem("floppy0", unit, path), Is.Null);
             Assert.That(machine.MountFile("floppy0", unit, path, readOnly: false), Is.True);
@@ -64,7 +83,7 @@ namespace RetroCore.Machines.AtariST.Tests
             byte[] file = MsaFile();
             string good = Save("good.msa", file);
             string bad = Save("bad.msa", file.AsSpan(0, file.Length - 3).ToArray());
-            AtariSTMachine machine = new AtariSTMachine();
+            AtariSTMachine machine = NewMachine();
             Assert.That(machine.MountFile("floppy0", 0, good, readOnly: false), Is.True);
 
             Assert.That(machine.MountFile("floppy0", 0, bad, readOnly: false), Is.False);
@@ -78,7 +97,7 @@ namespace RetroCore.Machines.AtariST.Tests
         {
             byte[] part = MsaFile();
             part[7] = 1; // the first track
-            AtariSTMachine machine = new AtariSTMachine();
+            AtariSTMachine machine = NewMachine();
             string partPath = Save("part.msa", part);
             string otherPath = Save("other.msa", new byte[5000]);
 
@@ -93,7 +112,7 @@ namespace RetroCore.Machines.AtariST.Tests
         public void ImageOfNoKnownSize_LeavesTheDriveEmpty_AndSaysSo()
         {
             string path = Save("odd.st", new byte[5000]);
-            AtariSTMachine machine = new AtariSTMachine();
+            AtariSTMachine machine = NewMachine();
 
             Assert.That(machine.MountFile("floppy0", 0, path, readOnly: false), Is.False);
 
@@ -113,7 +132,7 @@ namespace RetroCore.Machines.AtariST.Tests
             const int sector = 3;
             byte[] sectors = Sectors();
             string path = Save(name, name.EndsWith(".msa") ? MsaFile() : sectors);
-            AtariSTMachine machine = new AtariSTMachine();
+            AtariSTMachine machine = NewMachine();
             Assert.That(machine.MountFile("floppy0", 0, path, readOnly: false), Is.True);
 
             for (int i = 0; i < 512; i++)
@@ -171,7 +190,7 @@ namespace RetroCore.Machines.AtariST.Tests
             // Two in tracks that were packed, one across the end of a track.
             long[] places = { 40 * TrackBytes + 512, (Tracks * Sides - 1) * TrackBytes, 3 * TrackBytes - 256 };
 
-            AtariSTMachine machine = new AtariSTMachine();
+            AtariSTMachine machine = NewMachine();
             Assert.That(machine.MountFile("floppy0", 0, path, readOnly: false), Is.True);
             for (int i = 0; i < places.Length; i++)
             {
@@ -192,7 +211,7 @@ namespace RetroCore.Machines.AtariST.Tests
         {
             byte[] file = name.EndsWith(".msa") ? MsaFile() : Sectors();
             string path = Save(name, file);
-            AtariSTMachine machine = new AtariSTMachine();
+            AtariSTMachine machine = NewMachine();
 
             Assert.That(machine.MountFile("floppy0", 0, path, readOnly: true), Is.True);
             Assert.That(machine.StorageManager.GetDeviceInfo("floppy0", 0)!.IsReadOnly, Is.True, "mounted read-only");
@@ -218,7 +237,7 @@ namespace RetroCore.Machines.AtariST.Tests
         public void OneDiskInBothDrives_IsRefusedWithAReason(string name)
         {
             string path = Save(name, name.EndsWith(".msa") ? MsaFile() : Sectors());
-            AtariSTMachine machine = new AtariSTMachine();
+            AtariSTMachine machine = NewMachine();
             Assert.That(machine.MountFile("floppy0", 0, path, readOnly: false), Is.True);
 
             Assert.That(machine.MountFile("floppy0", 1, path, readOnly: false), Is.False);

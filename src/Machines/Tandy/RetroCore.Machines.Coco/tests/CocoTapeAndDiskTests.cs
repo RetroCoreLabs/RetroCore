@@ -25,6 +25,9 @@ namespace RetroCore.Machines.Coco.Tests
         // 35 tracks of 18 sectors of 256 bytes.
         private const int DiskBytes = 35 * 18 * 256;
 
+        // Every machine a test made, so TearDown can take the disk out.
+        private readonly System.Collections.Generic.List<CocoMachineBase> _machines = new System.Collections.Generic.List<CocoMachineBase>();
+
         private string _folder = string.Empty;
 
         [SetUp]
@@ -34,8 +37,14 @@ namespace RetroCore.Machines.Coco.Tests
             Directory.CreateDirectory(_folder);
         }
 
+        /// <summary>The disks come out first: Windows does not delete a file that is still in a drive.</summary>
         [TearDown]
-        public void TearDown() => Directory.Delete(_folder, recursive: true);
+        public void TearDown()
+        {
+            for (int i = 0; i < _machines.Count; i++) _machines[i].Unmount("disk", 0);
+            _machines.Clear();
+            Directory.Delete(_folder, recursive: true);
+        }
 
         /// <summary>
         /// CSAVE writes a tape file, and CLOAD on a fresh machine gets the same program back.
@@ -212,12 +221,13 @@ namespace RetroCore.Machines.Coco.Tests
         }
 
         // The ROM files are Tandy's, so the tests need the user's: a missing one fails with the standard text.
-        private static CocoMachineBase Create(Type model)
+        private CocoMachineBase Create(Type model)
         {
             RetroCore.Testing.TestRoms.Require(model);
             RetroCore.Testing.TestRoms.Bytes(model, "disk");
             CocoMachineBase machine = (CocoMachineBase)Activator.CreateInstance(model)!;
             machine.Cpu6809.TurboMode = true;
+            _machines.Add(machine);
             return machine;
         }
 
