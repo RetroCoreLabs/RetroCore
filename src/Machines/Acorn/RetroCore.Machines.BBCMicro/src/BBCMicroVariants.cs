@@ -40,11 +40,36 @@ namespace RetroCore.Machines.BBCMicro
         FolderName = "BBCMicro",
         WindowTitle = "BBC Micro Model A Emulator",
         Description = "Acorn BBC Micro Model A (1981). MOS6502 @ 2 MHz, 16 KB RAM, MODE 7 teletext, 16 sideways ROM slots. The cut-down sibling of the Model B.",
-        Family = "MOS6502",
+        Family = "6502",
         Vendor = "Acorn Computers",
         ScreenWidth = 640, ScreenHeight = 500,
         XFactor = 1, YFactor = 1,
         Tags = new[] { "acorn", "bbc", "mos6502", "8-bit", "british", "mode7", "model-a" })]
+    // The same ROMs as the Model B; [MachineRom] is Inherited=false.
+    [MachineRom("os", Required = true,
+        Description = "BBC Micro OS ROM (16 KB) — OS 1.20.",
+        Files = new[] { "os12.rom", "OS12.ROM", "os-1.20.rom", "bbc_os.rom", "OS120.ROM" },
+        Sizes = new[] { 0x4000 })]
+    [MachineRom("basic", Required = true,
+        Description = "BBC BASIC ROM (16 KB) — BASIC II. Loaded into the highest-priority language slot.",
+        Files = new[] { "basic2.rom", "BASIC2.ROM", "basic.rom", "Basic2.rom" },
+        Sizes = new[] { 0x4000 })]
+    [MachineRom("dfs", Required = false,
+        Description = "Acorn 1770 DFS ROM (16 KB) — DFS 2.x for the WD1770 disc interface.",
+        Files = new[] { "dfs.rom", "DFS.ROM", "dfs226.rom", "DNFS.ROM" },
+        Sizes = new[] { 0x4000 })]
+    [MachineRom("adfs", Required = false,
+        Description = "Acorn ADFS ROM (16 KB) — Advanced Disc Filing System.",
+        Files = new[] { "adfs.rom", "ADFS.ROM" },
+        Sizes = new[] { 0x4000 })]
+    [MachineRom("anfs", Required = false,
+        Description = "Acorn ANFS ROM (16 KB) — Advanced Network Filing System. NOTE: ANFS 4.x is a Master-128-era ROM and de-registers itself on a Model B; use the 'nfs' slot (DNFS) for Model B Econet.",
+        Files = new[] { "anfs421.rom", "ANFS421.ROM", "anfs.rom", "ANFS.ROM" },
+        Sizes = new[] { 0x4000 })]
+    [MachineRom("nfs", Required = false,
+        Description = "Acorn DNFS / NFS ROM (16 KB) — the Model B Econet client (DFS + NET, *NET / *I AM). DNFS is what BeebEm loads for the Model B.",
+        Files = new[] { "dnfs.rom", "DNFS.rom", "DNFS_8271_reference.rom", "nfs.rom", "NFS.ROM" },
+        Sizes = new[] { 0x4000 })]
     public sealed class BbcModelAMachine : BBCMicroMachine
     {
         /// <summary>Constructs a Model A BBC Micro.</summary>
@@ -69,7 +94,7 @@ namespace RetroCore.Machines.BBCMicro
         FolderName = "BBCMicro",
         WindowTitle = "BBC Micro Model B+ 64K Emulator",
         Description = "Acorn BBC Micro Model B+ 64K (1985) — Model B plus 12 KB of shadow screen RAM and 12 KB of private RAM, paged by the $FE34 shadow control and ROMSEL bit 7. Runs the B+ MOS.",
-        Family = "MOS6502",
+        Family = "6502",
         Vendor = "Acorn Computers",
         ScreenWidth = 640, ScreenHeight = 500,
         XFactor = 1, YFactor = 1,
@@ -112,7 +137,7 @@ namespace RetroCore.Machines.BBCMicro
         FolderName = "BBCMicro",
         WindowTitle = "BBC Micro Model B+ 128K Emulator",
         Description = "Acorn BBC Micro Model B+ 128K (1985) — the B+ 64K plus four writable 16 KB sideways-RAM banks (sockets 0, 1, 12, 13), selectable via ROMSEL and loadable with *SRLOAD. Runs the B+ MOS.",
-        Family = "MOS6502",
+        Family = "6502",
         Vendor = "Acorn Computers",
         ScreenWidth = 640, ScreenHeight = 500,
         XFactor = 1, YFactor = 1,
@@ -159,7 +184,7 @@ namespace RetroCore.Machines.BBCMicro
         FolderName = "BBCMicro",
         WindowTitle = "BBC Master 128 Emulator",
         Description = "Acorn BBC Master 128 (1986) — 65C02 @ 2 MHz, 128 KB, MOS 3.20, ACCCON shadow + Hazel paging, integral ADFS + View/Edit/Terminal ROMs, battery-backed CMOS RAM + RTC. Boots MOS 3.20 + BASIC IV to the 'Acorn MOS' banner.",
-        Family = "MOS6502",
+        Family = "6502",
         Vendor = "Acorn Computers",
         ScreenWidth = 640, ScreenHeight = 500,
         XFactor = 1, YFactor = 1,

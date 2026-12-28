@@ -249,10 +249,17 @@ namespace RetroCore.Machines.MacClassic
         Id = "macclassic",
         DisplayName = "Macintosh Plus",
         Family = "MC68K",
-        Vendor = "Apple",
+        Vendor = "Apple Computer",
         Tags = new[] { "apple", "macintosh", "macplus", "mc68000", "compact-mac" })]
     [MediaDirectory(MachineMediaType.Disks, "Disks", "Floppy disk images (.dsk, .img, .dc42, .2mg)")]
     [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", "Hard disk images (.img, .hfv)")]
+    // The slot is what the ROM settings and the missing-ROM notice show. The machine finds its ROM
+    // by size and checksum under any name (TryLoadRomFromDirectory); only a file the user picked
+    // goes before that search.
+    [MachineRom("rom", Required = true,
+        Description = "Macintosh Plus ROM, 128 KB (checksum 4D1F8172). Found by its contents under any name; pick a file here to force one.",
+        Files = new[] { "4D1F8172 - MacPlus v3 PV-patched.ROM", "4D1F8172 - MacPlus v3.ROM", "MacPlus.ROM", "macplus.rom", "4D1F8172.ROM", "4d1f8172.rom" },
+        Sizes = new[] { 131072 })]
     // NOTE: unsealed so the per-variant subclasses in MacClassicVariants.cs can extend it.
     // IDeferredRomMachine: like the Mac IIci this machine ships no embedded ROM ("ROM must be
     // provided externally — call LoadRom"), so the shared attach path has to supply one. Without
@@ -2326,6 +2333,18 @@ namespace RetroCore.Machines.MacClassic
 
             // The size the CONFIGURED model takes, not the Plus size for everything.
             int wanted = ExpectedRomSize;
+
+            // A file the user picked goes before the search. One of another model's size is
+            // refused, and the ROM report then names it.
+            IReadOnlyList<RomSlotResult> slots = RomManager.Resolve(GetType(), null, romsRoot);
+            for (int i = 0; i < slots.Count; i++)
+            {
+                if (slots[i].State != RomSlotState.Overridden) continue;
+                if (slots[i].Data.Length == wanted) return LoadRom(slots[i].Data);
+                Logger.Log($"[MacClassic] {slots[i].ResolvedPath} is {slots[i].Data.Length / 1024} KB; the {_model} takes a {wanted / 1024} KB ROM.",
+                    Logger.LogLevel.Error);
+                return false;
+            }
 
             string[] dirs =
             {

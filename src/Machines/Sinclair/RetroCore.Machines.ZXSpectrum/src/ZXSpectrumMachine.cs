@@ -472,7 +472,7 @@ namespace RetroCore.Machines.ZXSpectrum
             // ROM is embedded. RomManager verifies filename + size + MD5. A missing
             // slot yields a zero-filled 16 KB image (the machine constructs but boots
             // black) and the report surfaces the gap to the host.
-            IReadOnlyList<RomSlotResult> report = RomManager.Resolve(typeof(ZXSpectrumMachine));
+            IReadOnlyList<RomSlotResult> report = RomManager.Resolve(RomMachineType(cfg.Variant));
             byte[] rom48 = FindRom(report, "system48") ?? new byte[0x4000];
 
             if (cfg.IsAtLeast128K)
@@ -496,6 +496,18 @@ namespace RetroCore.Machines.ZXSpectrum
 
             Ula ula = new Ula(UlaVariant.Ula48K);
             return new Components(BuildBus48K(ula, rom48), ula, null, null, report);
+        }
+
+        // The class whose [MachineRom] slots a variant uses: a file picked for one model in the ROM
+        // settings is stored under that model.
+        private static Type RomMachineType(ZXSpectrumVariant variant)
+        {
+            switch (variant)
+            {
+                case ZXSpectrumVariant.SpectrumPlus: return typeof(ZXSpectrumPlusMachine);
+                case ZXSpectrumVariant.Spectrum128: return typeof(ZXSpectrum128Machine);
+                default: return typeof(ZXSpectrumMachine);
+            }
         }
 
         // ── 48K / Spectrum+ bus ─────────────────────────────────────────────
@@ -543,7 +555,7 @@ namespace RetroCore.Machines.ZXSpectrum
 
             // ROM overlays toggled by $7FFD bit 4. ROM 0 = the 128K editor/menu
             // ROM, ROM 1 = the 48-BASIC ROM. Both are resolved from disk by the
-            // caller and fall back to the embedded 48K image when their file is
+            // caller and fall back to the 48K image when their file is
             // absent (in which case the 128K boots the 48K fallback rather than
             // the 128 menu). Initial state (bit 4 = 0) selects ROM 0.
             bus.InstallOverlay(0x0000, 0x3FFF, rom1, readOnly: true, "ROM1", enabled: false);

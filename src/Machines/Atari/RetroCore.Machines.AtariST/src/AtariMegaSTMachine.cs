@@ -7,6 +7,7 @@
 
 using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Machines;
+using RetroCore.Machines.Base;
 
 namespace RetroCore.Machines.AtariST
 {
@@ -76,12 +77,8 @@ namespace RetroCore.Machines.AtariST
         /// <c>machine.start megast</c> boots a ready-to-run image with the BLiTTER
         /// fitted.
         /// </summary>
-        public AtariMegaSTMachine() : base("MEGA2", ResolveDefaultOsRom())
+        public AtariMegaSTMachine() : base("MEGA2", RomManager.Resolve(typeof(AtariMegaSTMachine)))
         {
-            // The base two-argument constructor path does not infer the ROM family
-            // the way the parameterless ST constructor does; record it here so
-            // RomFamily and a later --rom= switch see the real installed family.
-            RecordInstalledRomFamily();
         }
 
         /// <summary>
