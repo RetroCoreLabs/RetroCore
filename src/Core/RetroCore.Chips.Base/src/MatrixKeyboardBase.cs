@@ -141,6 +141,10 @@ namespace RetroCore.Chips.Base
         private MatrixKey? _activeShiftCell;   // shift cell pressed alongside _activeQueued — released together.
         private MatrixKey? _activeCtrlCell;    // ditto for Ctrl.
         private int _holdRemainingScans;
+        // Reads still to go with only Shift/Ctrl down before _activeQueued itself is pressed.
+        private int _modifierLeadRemaining;
+        // When the queue last pressed or let go of a key, on the machine's clock.
+        private long _queueChangeTicks;
         // Forced idle scans after each release before the next queued cell
         // is pressed. Simulates the key-up debounce window a real keyboard
         // provides — without it, a fast queue can press a new cell within
@@ -471,6 +475,36 @@ namespace RetroCore.Chips.Base
         /// column released before the next press).
         /// </summary>
         public int IdleScansBetweenPresses { get; set; } = 0;
+
+        /// <summary>
+        /// The machine's clock, for <see cref="QueuedKeyTicks"/>. Null (the default): the queue counts reads only.
+        /// </summary>
+        public Func<long>? MachineTicks { get; set; }
+
+        /// <summary>
+        /// The least time, in ticks of <see cref="MachineTicks"/>, that a queued key is down, and that it is up
+        /// before the next one, on top of the counted reads. A read of all columns with every key up still ends
+        /// the wait for the next key when <see cref="KeyUpNeedsAllColumnRead"/> is set.
+        /// </summary>
+        /// <remarks>
+        /// For a guest that takes a key only when two passes, a frame apart, read it the same: a number of reads
+        /// that is enough there is far too long for one that spreads its reads over the frame.
+        /// </remarks>
+        public long QueuedKeyTicks { get; set; }
+
+        /// <summary>
+        /// The most keyboard reads Shift or Ctrl is down before the queued key that needs it, the way a
+        /// person types. With <see cref="KeyUpNeedsAllColumnRead"/>, a read of all columns together ends the wait.
+        /// 0 presses them together.
+        /// </summary>
+        /// <remarks>
+        /// For a guest that reads the columns one after the other and takes a key from the first pass that
+        /// has it. When both go down half way through a pass, after the modifier's column and before the
+        /// key's, that pass has the key without its modifier. With at least one whole pass of reads here,
+        /// every pass that finds the key has found the modifier before it. A guest that starts each pass
+        /// with a read of all columns gets the key there, so that it is down for the whole pass.
+        /// </remarks>
+        public int ModifierLeadScans { get; set; } = 0;
 
         /// <summary>
         /// When <see langword="true"/>, the key-up idle window always counts the
@@ -875,17 +909,17 @@ namespace RetroCore.Chips.Base
         {
             if (_keysByCtrlChar.TryGetValue(c, out MatrixKey? ctrlCell))
             {
-                _queue.Enqueue(new QueuedAction(ctrlCell, needShift: false, needCtrl: true));
+                _queue.Enqueue(new QueuedAction(c, ctrlCell, needShift: false, needCtrl: true));
                 return;
             }
             if (_keysByChar.TryGetValue(c, out MatrixKey? unshiftedCell))
             {
-                _queue.Enqueue(new QueuedAction(unshiftedCell, needShift: false, needCtrl: false));
+                _queue.Enqueue(new QueuedAction(c, unshiftedCell, needShift: false, needCtrl: false));
                 return;
             }
             if (_keysByShiftedChar.TryGetValue(c, out MatrixKey? shiftedCell))
             {
-                _queue.Enqueue(new QueuedAction(shiftedCell, needShift: true, needCtrl: false));
+                _queue.Enqueue(new QueuedAction(c, shiftedCell, needShift: true, needCtrl: false));
             }
         }
 
@@ -916,6 +950,7 @@ namespace RetroCore.Chips.Base
             }
             _queue.Clear();
             _holdRemainingScans = 0;
+            _modifierLeadRemaining = 0;
             _idleScansRemaining = 0;
             _idleObserveColumn = -1;
             for (int i = 0; i < _columnScansSincePress.Length; i++) _columnScansSincePress[i] = 0;
@@ -1067,7 +1102,16 @@ namespace RetroCore.Chips.Base
 
         private void TickQueue()
         {
-            if (_activeQueued is MatrixKey active)
+            if (_activeQueued is MatrixKey waiting && _modifierLeadRemaining > 0)
+            {
+                // A read of all columns starts a new pass, and that pass finds the modifier.
+                _modifierLeadRemaining = IsAllColumnRead ? 0 : _modifierLeadRemaining - 1;
+                if (_modifierLeadRemaining == 0)
+                {
+                    PressQueuedCell(waiting);
+                }
+            }
+            else if (_activeQueued is MatrixKey active)
             {
                 _holdRemainingScans--;
 
@@ -1082,12 +1126,13 @@ namespace RetroCore.Chips.Base
                 //      patterns) — without this the queue would stall.
                 bool observedEnough = OwnColumnObservationsRequired > 0
                     && _columnScansSincePress[active.Column] >= OwnColumnObservationsRequired;
-                bool shouldRelease = observedEnough || _holdRemainingScans <= 0;
+                bool shouldRelease = (observedEnough || _holdRemainingScans <= 0) && QueuedKeyTimeIsOver();
 
                 if (shouldRelease)
                 {
                     _pressedKeys[active.Column * _rows + active.Row] = 0;
                     _activeQueued = null;
+                    MarkQueueChange();
                     if (_activeShiftCell is MatrixKey shift)
                     {
                         _pressedKeys[shift.Column * _rows + shift.Row] = 0;
@@ -1148,16 +1193,11 @@ namespace RetroCore.Chips.Base
                     _idleScansRemaining--;
                 }
             }
-            else if (_queue.Count > 0)
+            else if (_queue.Count > 0 && (IsAllColumnRead || QueuedKeyTimeIsOver()))
             {
                 QueuedAction next = _queue.Dequeue();
                 _activeQueued = next.Cell;
-                _holdRemainingScans = ScansPerQueuedKey;
-                // Reset observation counter for the pressed cell's column so
-                // only scans AFTER the press count toward release.
-                _columnScansSincePress[next.Cell.Column] = 0;
-                _pressedKeys[next.Cell.Column * _rows + next.Cell.Row] = 1;
-                if (next.NeedShift && _shiftCell is MatrixKey shiftCell)
+                if ((next.NeedShift || QueuedCharNeedsShift(next.Character)) && _shiftCell is MatrixKey shiftCell)
                 {
                     _pressedKeys[shiftCell.Column * _rows + shiftCell.Row] = 1;
                     _activeShiftCell = shiftCell;
@@ -1167,10 +1207,51 @@ namespace RetroCore.Chips.Base
                     _pressedKeys[ctrlCell.Column * _rows + ctrlCell.Row] = 1;
                     _activeCtrlCell = ctrlCell;
                 }
+
+                bool hasModifier = _activeShiftCell != null || _activeCtrlCell != null;
+                _modifierLeadRemaining = hasModifier && !IsAllColumnRead ? ModifierLeadScans : 0;
+                if (_modifierLeadRemaining == 0)
+                {
+                    PressQueuedCell(next.Cell);
+                }
             }
         }
 
-        private byte PressedInColumn(byte col)
+        // Only for a guest known to read this way: a machine that counts its columns itself never sets the
+        // mask, and it stays 0.
+        private bool IsAllColumnRead => KeyUpNeedsAllColumnRead && _columnMask == 0;
+
+        /// <summary>
+        /// Whether a queued character whose key gives it without SHIFT needs SHIFT all the same, for the system
+        /// that reads the keyboard now. Asked when the key goes down.
+        /// </summary>
+        /// <param name="c">The queued character.</param>
+        protected virtual bool QueuedCharNeedsShift(char c) => false;
+
+        private bool QueuedKeyTimeIsOver()
+            => MachineTicks == null || MachineTicks() - _queueChangeTicks >= QueuedKeyTicks;
+
+        private void MarkQueueChange()
+        {
+            if (MachineTicks != null)
+            {
+                _queueChangeTicks = MachineTicks();
+            }
+        }
+
+        private void PressQueuedCell(MatrixKey cell)
+        {
+            MarkQueueChange();
+            _holdRemainingScans = ScansPerQueuedKey;
+            // Reset observation counter for the pressed cell's column so
+            // only scans AFTER the press count toward release.
+            _columnScansSincePress[cell.Column] = 0;
+            _pressedKeys[cell.Column * _rows + cell.Row] = 1;
+        }
+
+        /// <summary>The keys that are down in one column: bit N set means the key in row N is pressed.</summary>
+        /// <param name="col">The column.</param>
+        protected byte PressedInColumn(byte col)
         {
             byte result = 0;
             int baseIdx = col * _rows;
@@ -1193,12 +1274,14 @@ namespace RetroCore.Chips.Base
 
         private readonly struct QueuedAction
         {
+            public readonly char Character;
             public readonly MatrixKey Cell;
             public readonly bool NeedShift;
             public readonly bool NeedCtrl;
 
-            public QueuedAction(MatrixKey cell, bool needShift, bool needCtrl)
+            public QueuedAction(char character, MatrixKey cell, bool needShift, bool needCtrl)
             {
+                Character = character;
                 Cell = cell;
                 NeedShift = needShift;
                 NeedCtrl = needCtrl;

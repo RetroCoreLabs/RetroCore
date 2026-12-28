@@ -63,6 +63,40 @@ namespace RetroCore.Chips.Base.Tests
             Assert.That(kb.IsPressed(HostKey.LeftCtrl), Is.False);
         }
 
+        /// <summary>
+        /// The letter cell of a machine where the system decides what a key without SHIFT is: capitals in
+        /// the C128's BASIC, small letters in its CP/M.
+        /// </summary>
+        private sealed class TwoSystemsKeyboard : MatrixKeyboardBase
+        {
+            public bool SmallLettersWithoutShift;
+
+            public TwoSystemsKeyboard() : base(columns: 4, rows: 2)
+            {
+                AddKey(new MatrixKey(0, 0, HostKey.A, 'A', '\0', "A", 0, 0, 10));
+                AddKey(new MatrixKey(3, 1, HostKey.LeftShift, '\0', '\0', "Shift", 0, 0, 10));
+                SetShiftKey(HostKey.LeftShift);
+                AddLowercaseLetterAliases();
+                ScansPerQueuedKey = 1;
+            }
+
+            protected override bool QueuedCharNeedsShift(char c) => SmallLettersWithoutShift && c == 'A';
+        }
+
+        [TestCase('A', false, false)]
+        [TestCase('a', false, false)]
+        [TestCase('A', true, true)]
+        [TestCase('a', true, false)]
+        public void QueuedCapital_HasShift_OnlyWhereTheSystemNeedsIt(char typed, bool smallWithoutShift, bool shift)
+        {
+            TwoSystemsKeyboard kb = new TwoSystemsKeyboard();
+            kb.QueueChar(typed);
+            kb.SmallLettersWithoutShift = smallWithoutShift; // the system that counts is the one that reads the key
+            kb.NotifyScanned();
+            Assert.That(kb.IsPressed(HostKey.A), Is.True);
+            Assert.That(kb.IsPressed(HostKey.LeftShift), Is.EqualTo(shift));
+        }
+
         [Test]
         public void QueueChar_SameKeyTwice_InsertsObservableReleaseGap()
         {

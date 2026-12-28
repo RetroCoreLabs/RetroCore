@@ -6,6 +6,7 @@
 //
 
 using System.IO;
+using System.Text;
 using NUnit.Framework;
 using RetroCore.Testing;
 
@@ -89,6 +90,57 @@ namespace RetroCore.Machines.CpmZ80.Tests
             {
                 Assert.That(image[track1FirstDst], Is.EqualTo(_cpmSystem[track1FirstSrc]), "First byte of track 1 segment.");
             }
+        }
+
+        /// <summary>
+        /// The disk that --install-cpm makes starts CP/M from the monitor, has an empty directory, and takes a
+        /// file that is there again after a second start.
+        /// </summary>
+        [Test]
+        public void InstalledDisk_StartsCpm_AndKeepsAFile()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "cpmz80-boot-" + System.Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                string disk = Path.Combine(folder, "Disk0.dsk");
+                File.WriteAllBytes(disk, new byte[CpmBootDisk.DiskSize]);
+
+                string first = Session(disk, "cpm\r", "dir\r", "save 1 x.com\r", "dir\r");
+                string second = Session(disk, "cpm\r", "dir\r");
+
+                Assert.That(first, Does.Contain("A>dir\r\r\nNo file"), "the prompt and an empty directory");
+                Assert.That(first, Does.Contain("A: X        COM"), "the saved file");
+                Assert.That(second, Does.Contain("A: X        COM"), "the saved file after a new start");
+            }
+            finally
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+
+        // A new machine with the disk in drive 0: types each line, and gives everything the console showed.
+        private static string Session(string disk, params string[] lines)
+        {
+            const int instructionsAfterEachLine = 400_000;
+            CpmZ80Machine machine = new CpmZ80Machine();
+            StringBuilder shown = new StringBuilder();
+            machine.PrimaryConsole.OnByteOutput += value => shown.Append((char)value);
+            machine.ConfigureFromArgs(new[] { "--install-cpm", "--disk", "0=" + disk });
+            machine.Reset();
+            machine.Run(instructionsAfterEachLine);
+            for (int line = 0; line < lines.Length; line++)
+            {
+                for (int i = 0; i < lines[line].Length; i++)
+                {
+                    machine.PrimaryConsole.TryWriteByte((byte)lines[line][i]);
+                }
+
+                machine.Run(instructionsAfterEachLine);
+            }
+
+            Assert.That(machine.StorageManager.Unmount("disk0", 0), Is.True, "the disk is taken out, so its file is closed");
+            return shown.ToString();
         }
 
         [Test]
