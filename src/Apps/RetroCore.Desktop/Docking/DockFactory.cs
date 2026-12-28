@@ -346,11 +346,14 @@ namespace RetroCore.Desktop.Docking
         /// <param name="tabs">
         /// The new tabs, in terminal order; empty to just take the old ones out.
         /// </param>
+        /// <param name="terminalInFront">
+        /// True to open on the first terminal: the machine cannot draw on its screen.
+        /// </param>
         /// <remarks>
-        /// The display stays the tab in front, so the machine keeps the keyboard until the user
-        /// picks a terminal. The old tabs are taken out wherever the user left them.
+        /// Otherwise the display stays the tab in front, so the machine keeps the keyboard until
+        /// the user picks a terminal. The old tabs are taken out wherever the user left them.
         /// </remarks>
-        public void SetTerminalTabs(IReadOnlyList<TerminalTabViewModel> tabs)
+        public void SetTerminalTabs(IReadOnlyList<TerminalTabViewModel> tabs, bool terminalInFront = false)
         {
             ClearTerminalTabs();
             if (_displayDock == null)
@@ -366,7 +369,7 @@ namespace RetroCore.Desktop.Docking
 
             if (tabs.Count > 0)
             {
-                SetActiveDockable(_display);
+                SetActiveDockable(terminalInFront ? tabs[0] : _display);
             }
         }
 

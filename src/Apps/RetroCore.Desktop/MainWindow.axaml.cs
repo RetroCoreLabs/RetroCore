@@ -4424,7 +4424,12 @@ namespace RetroCore.Desktop
         /// </remarks>
         private void RefreshTerminalTabs()
         {
-            _vm.Docking.SetTerminalTabs(RetroCore.Desktop.ViewModels.TerminalTabViewModel.ForHost(_host));
+            // A graphics card without its ROM draws nothing: open on the text instead of a black screen.
+            // Without the boot ROM there is no text either, and the notice on the display says so.
+            MachineBase? machine = _host.Engine.CurrentMachine;
+            string? missingScreenRom = machine == null || machine.HasMissingRequiredRoms ? null : machine.MissingScreenRom;
+            _vm.Docking.SetTerminalTabs(RetroCore.Desktop.ViewModels.TerminalTabViewModel.ForHost(_host), missingScreenRom != null);
+            _host.Terminals.SayOnce(missingScreenRom);
         }
 
         /// <summary>

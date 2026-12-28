@@ -41,7 +41,9 @@ namespace RetroCore.Machines.Sun4m.Tests
             using Sun4mMediaFolder media = MadeUpMedia(SunSbusFramebuffer.TurboGxPlusPromSize);
             Sun4mSs5Machine machine = new Sun4mSs5Machine();
 
+            Assert.That(machine.MissingScreenRom, Does.Contain(CardProm), "nothing is loaded yet");
             Assert.That(machine.TryLoadRomFromDirectory(media.Path), Is.True);
+            Assert.That(machine.MissingScreenRom, Is.Null);
 
             Assert.That(Bus(machine).ReadPhysical32(Slot, 0), Is.EqualTo(0xFD03_CB96u));
         }

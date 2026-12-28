@@ -60,6 +60,7 @@ namespace RetroCore.Machines.Sun4m
         private const uint CardVramBytes = 0x0010_0000u;
 
         private const string CardPromSlot = "turbogx-prom";
+        private const string NoCardProm = "The TurboGX+ card has no ROM: sunw,501-2253.bin is not in the ROMs folder.";
 
         private readonly Sun4mGxCard _card;
 
@@ -86,6 +87,11 @@ namespace RetroCore.Machines.Sun4m
         /// The screen: the TurboGX+ card.
         /// </summary>
         public IDisplayChip Display => _card.Gx;
+
+        /// <summary>
+        /// The missing FCode PROM of the TurboGX+ card, without which the boot PROM uses ttya.
+        /// </summary>
+        public override string? MissingScreenRom => _card.NeedsProm ? NoCardProm : null;
 
         /// <inheritdoc/>
         private protected override void LoadCardProms(IReadOnlyList<RomSlotResult> report)

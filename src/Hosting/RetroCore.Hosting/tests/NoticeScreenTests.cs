@@ -57,6 +57,21 @@ namespace RetroCore.Hosting.Tests
             public override long Run(int maxInstructions) => 0L;
         }
 
+        /// <summary>Machine that runs, with a graphics card that can lack its ROM.</summary>
+        private sealed class CardRomMachine : MachineBase
+        {
+            public string? Missing = "The card has no ROM: card.bin is missing.";
+
+            public CardRomMachine() : base(new NullBus(), new StubCpu(new NullBus()))
+            {
+            }
+
+            public override string? MissingScreenRom => Missing;
+
+            public override void Reset() { }
+            public override long Run(int maxInstructions) => 0L;
+        }
+
         /// <summary>Minimal display chip standing in for a machine framebuffer.</summary>
         private sealed class FakeDisplay : IDisplayChip
         {
@@ -197,6 +212,52 @@ namespace RetroCore.Hosting.Tests
 
             Assert.That(engine.HasNotice, Is.False,
                 "An unsatisfied OPTIONAL slot must not raise the cannot-boot notice.");
+        }
+
+        [Test]
+        public void ACardWithoutItsRom_IsNamedOnTheScreen_UntilACardThatHasItIsFitted()
+        {
+            EmulationEngine engine = new EmulationEngine();
+            CardRomMachine machine = new CardRomMachine();
+            engine.AttachMachine(machine);
+            Assert.That(engine.NoticeText, Does.Contain("card.bin"));
+
+            machine.Missing = null;
+            engine.FollowMissingScreenRom();
+            Assert.That(engine.HasNotice, Is.False);
+
+            machine.Missing = "The other card has no ROM: other.bin is missing.";
+            engine.FollowMissingScreenRom();
+            Assert.That(engine.NoticeText, Does.Contain("other.bin"));
+        }
+
+        [Test]
+        public void TheCardNotice_StaysAwayOnceTheUserDismissedIt()
+        {
+            EmulationEngine engine = new EmulationEngine();
+            engine.AttachMachine(new CardRomMachine());
+
+            engine.ClearNotice();
+            engine.FollowMissingScreenRom();
+
+            Assert.That(engine.HasNotice, Is.False);
+        }
+
+        [Test]
+        public void TheCardNotice_DoesNotReplaceAnotherNotice_NorTakeItAway()
+        {
+            EmulationEngine engine = new EmulationEngine();
+            CardRomMachine machine = new CardRomMachine { Missing = null };
+            engine.AttachMachine(machine);
+            engine.ShowNotice("Machine stopped", new[] { "a fault" });
+
+            machine.Missing = "The card has no ROM: card.bin is missing.";
+            engine.FollowMissingScreenRom();
+            Assert.That(engine.NoticeText, Does.Contain("a fault"));
+
+            machine.Missing = null;
+            engine.FollowMissingScreenRom();
+            Assert.That(engine.NoticeText, Does.Contain("a fault"));
         }
 
         [Test]
