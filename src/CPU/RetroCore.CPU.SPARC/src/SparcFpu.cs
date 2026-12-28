@@ -10,11 +10,12 @@ namespace RetroCore.CPU.SPARC;
 /// <summary>
 /// The floating-point units with IEEE exceptions and a deferred trap: the one of the TI TMS390S10
 /// microSPARC (the Meiko FPU), <see cref="SparcFpuModel.MicroSparc"/>, the microSPARC-II's,
-/// <see cref="SparcFpuModel.MicroSparc2"/>, and the Cypress CY7C602,
-/// <see cref="SparcFpuModel.Cy7C602"/>.
+/// <see cref="SparcFpuModel.MicroSparc2"/>, the Cypress CY7C602,
+/// <see cref="SparcFpuModel.Cy7C602"/>, and the SuperSPARC's, <see cref="SparcFpuModel.SuperSparc"/>.
 /// </summary>
 /// <remarks>
-/// What is said here without a name holds for the microSPARC; the last part is the CY7C602.
+/// What is said here without a name holds for the microSPARC; the last parts are the CY7C602 and
+/// the SuperSPARC.
 /// <para><b>Sources</b></para>
 ///  - microSPARC Reference Guide (TMS390S10, revision 02, 15 December 1992; Part Two of the
 ///    SPARCclassic Engine OEM Technical Manual), section 3.0: what the FPU implements, the
@@ -55,6 +56,14 @@ namespace RetroCore.CPU.SPARC;
 ///  - ASSUMPTION: STDFQ with an empty queue is a sequence_error (V8 manual, N.2).
 ///  - The guide contradicts itself on ftt: page 3-14 says software writes and clears it, Table 3-5
 ///    that LDFSR does not load it. The table is followed, as the V8 manual says the same.
+/// <para><b>The SuperSPARC</b></para>
+/// Viking User Documentation (Sun 800-4510-02, revision 2.00), section 4.6. Its queue holds four
+/// FPops; as this model ends each before the next starts, one is all it ever holds.
+///  - ASSUMPTION: the NaN values of Table 4-4 are the result for a quiet NaN operand too ("when
+///    Viking produces a NaN result, it is stored in one of the following fixed formats").
+///  - ASSUMPTION: the number STDFQ stores outside exception mode is the last FPop's; the
+///    manual says "store information the last completed floating point operation".
+///  - ASSUMPTION: an FPop refused with sequence_error does not execute, as above.
 /// </remarks>
 internal static class SparcFpu
 {
@@ -79,6 +88,14 @@ internal static class SparcFpu
 
     // FSR bits 19:17: microSPARC guide Table 3.0, microSPARC-II manual Table 6; CY7C602 page 3-14.
     private const uint MicroSparcVersion = 4;
+    private const uint SuperSparcVersion = 0; // Viking 4.6.1, page 66
+
+    // The SuperSPARC also loads NS (4.6.5: "can be read or written, but has no effect").
+    private const uint SuperSparcLdfsrMask = LdfsrMask | FsrNonStandard;
+
+    // Viking Table 4-4, page 66.
+    private const uint SuperSparcNaNSingle = 0x7FC0_0000u;
+    private const ulong SuperSparcNaNDouble = 0x7FF8_0000_0000_0000UL;
     private const uint Cy7C602Version = 3;
     private const uint FsrNonStandard = 1u << 22;
 
@@ -121,7 +138,7 @@ internal static class SparcFpu
         // CY7C602 page 3-24: RESET "sets the writable fields" of the FSR to zero.
         cpu.FSR = IsCy7C602(ref cpu)
             ? Cy7C602Version << 17
-            : (cpu.FSR & ~(FsrQne | FsrVerMask)) | (MicroSparcVersion << 17);
+            : (cpu.FSR & ~(FsrQne | FsrVerMask)) | ((IsSuperSparc(ref cpu) ? SuperSparcVersion : MicroSparcVersion) << 17);
     }
 
     /// <summary>
@@ -135,7 +152,7 @@ internal static class SparcFpu
     /// </param>
     public static void LoadFsr(ref CpuState cpu, uint value)
     {
-        uint mask = IsCy7C602(ref cpu) ? Cy7C602LdfsrMask : LdfsrMask;
+        uint mask = IsCy7C602(ref cpu) ? Cy7C602LdfsrMask : IsSuperSparc(ref cpu) ? SuperSparcLdfsrMask : LdfsrMask;
         cpu.FSR = (cpu.FSR & ~mask) | (value & mask);
     }
 
@@ -154,6 +171,13 @@ internal static class SparcFpu
         if (cpu.FpState == StatePending)
         {
             TakeDeferredTrap(ref cpu);
+            return false;
+        }
+        if (cpu.FpState == StateException && IsSuperSparc(ref cpu))
+        {
+            // Viking 4.6.4: "reported to the instruction causing the sequence error".
+            SetFtt(ref cpu, FttSequenceError);
+            ExceptionHandling.Trap32(ref cpu, ExceptionHandling.TT_FP_EXCEPTION);
             return false;
         }
         if (cpu.FpState == StateException)
@@ -209,7 +233,7 @@ internal static class SparcFpu
             TakeDeferredTrap(ref cpu);
             return;
         }
-        if (cpu.FpState == StateExecute)
+        if (cpu.FpState == StateExecute && !IsSuperSparc(ref cpu))
         {
             // 3.0.3: an immediate (not deferred) trap with ftt = sequence_error; the FPU
             // stays in fp_execute.
@@ -253,6 +277,7 @@ internal static class SparcFpu
         int rs1 = FieldExtract.RS1(instr);
         int rs2 = FieldExtract.RS2(instr);
         int rd = FieldExtract.RD(instr);
+        NoteLastFPop(ref cpu, instr);
         int rdir = (int)(cpu.FSR >> 30);
         // The CY7C602 must see every denormalized result, exact ones too.
         bool ufTrap = (cpu.FSR & (1u << 25)) != 0 || IsCy7C602(ref cpu);
@@ -368,7 +393,7 @@ internal static class SparcFpu
             case 0xD1: // FsTOi
             {
                 ulong b = OperandSingle(ref cpu, rs2);
-                uint r = ToInt(b, Ieee754.Single, ref flags);
+                uint r = ToInt(ref cpu, b, Ieee754.Single, ref flags);
                 if (IsCy7C602(ref cpu) && (flags & Ieee754.FlagInvalid) != 0)
                 {
                     // Page 3-22: a conversion to integer that overflows is unfinished.
@@ -382,7 +407,7 @@ internal static class SparcFpu
             case 0xD2: // FdTOi
             {
                 ulong b = OperandDouble(ref cpu, rs2 & 0x1E);
-                uint r = ToInt(b, Ieee754.Double, ref flags);
+                uint r = ToInt(ref cpu, b, Ieee754.Double, ref flags);
                 if (IsCy7C602(ref cpu) && (flags & Ieee754.FlagInvalid) != 0)
                 {
                     // Page 3-22: a conversion to integer that overflows is unfinished.
@@ -398,7 +423,7 @@ internal static class SparcFpu
                 ulong b = OperandSingle(ref cpu, rs2);
                 FloatClass cb = Ieee754.Classify(b, Ieee754.Single, out _, out _, out _);
                 ulong r;
-                if (cb == FloatClass.QuietNaN)
+                if (cb == FloatClass.QuietNaN && !IsSuperSparc(ref cpu))
                 {
                     // (QNaN2): the operand's fraction bits on top, the extra low bits and the
                     // sign zeroed (Figure 3.2).
@@ -407,7 +432,11 @@ internal static class SparcFpu
                 else if (cb == FloatClass.SignalingNaN)
                 {
                     flags |= Ieee754.FlagInvalid;
-                    r = MeNaNDouble;
+                    r = OwnNaN(ref cpu, Ieee754.Double);
+                }
+                else if (cb == FloatClass.QuietNaN)
+                {
+                    r = OwnNaN(ref cpu, Ieee754.Double);
                 }
                 else
                 {
@@ -430,13 +459,20 @@ internal static class SparcFpu
                     {
                         flags |= Ieee754.FlagInvalid;
                     }
-                    r = MeNaNSingle;
+                    r = OwnNaN(ref cpu, Ieee754.Single);
                 }
                 else
                 {
                     r = Ieee754.Convert(b, Ieee754.Double, Ieee754.Single, rdir, ufTrap, ref flags);
                 }
                 CompleteSingle(ref cpu, instr, rd, (uint)r, flags);
+                return;
+            }
+
+            case 0x69 when IsSuperSparc(ref cpu): // FsMULd
+            {
+                ulong r = SingleTimesSingleToDouble(ref cpu, OperandSingle(ref cpu, rs1), OperandSingle(ref cpu, rs2), rdir, ref flags);
+                CompleteDouble(ref cpu, instr, rd, r, flags);
                 return;
             }
 
@@ -477,6 +513,7 @@ internal static class SparcFpu
         int opf = FieldExtract.OPF(instr);
         int rs1 = FieldExtract.RS1(instr);
         int rs2 = FieldExtract.RS2(instr);
+        NoteLastFPop(ref cpu, instr);
         int precision;
         bool signalOnQuiet;
         switch (opf)
@@ -534,7 +571,11 @@ internal static class SparcFpu
         if (ca == FloatClass.SignalingNaN || cb == FloatClass.SignalingNaN)
         {
             flags |= Ieee754.FlagInvalid;
-            return precision == Ieee754.Single ? MeNaNSingle : MeNaNDouble;
+            return OwnNaN(ref cpu, precision);
+        }
+        if (IsSuperSparc(ref cpu) && (ca == FloatClass.QuietNaN || cb == FloatClass.QuietNaN))
+        {
+            return OwnNaN(ref cpu, precision);
         }
         if (ca == FloatClass.QuietNaN)
         {
@@ -562,6 +603,26 @@ internal static class SparcFpu
         return r;
     }
 
+    // FsMULd: the product of two singles always fits a double exactly, so only a NaN or infinity
+    // times zero is special.
+    private static ulong SingleTimesSingleToDouble(ref CpuState cpu, uint a, uint b, int rdir, ref int flags)
+    {
+        FloatClass ca = Ieee754.Classify(a, Ieee754.Single, out _, out _, out _);
+        FloatClass cb = Ieee754.Classify(b, Ieee754.Single, out _, out _, out _);
+        if (ca == FloatClass.SignalingNaN || cb == FloatClass.SignalingNaN)
+        {
+            flags |= Ieee754.FlagInvalid;
+            return OwnNaN(ref cpu, Ieee754.Double);
+        }
+        if (ca == FloatClass.QuietNaN || cb == FloatClass.QuietNaN)
+        {
+            return OwnNaN(ref cpu, Ieee754.Double);
+        }
+        ulong da = Ieee754.Convert(a, Ieee754.Single, Ieee754.Double, rdir, false, ref flags);
+        ulong db = Ieee754.Convert(b, Ieee754.Single, Ieee754.Double, rdir, false, ref flags);
+        return Binary(ref cpu, 0x4A, da, db, Ieee754.Double, rdir, false, ref flags);
+    }
+
     // The result of a single-operand FPop with a NaN operand (Figure 3.1, row "none"): a quiet
     // NaN comes back with its sign cleared, a signaling one gives ME_NaN and invalid. For an
     // invalid operation on a number (the root of a negative number) it is ME_NaN too
@@ -569,7 +630,7 @@ internal static class SparcFpu
     private static ulong NaNResult(ref CpuState cpu, ulong b, int precision, ref int flags)
     {
         FloatClass cb = Ieee754.Classify(b, precision, out _, out _, out _);
-        if (cb == FloatClass.QuietNaN)
+        if (cb == FloatClass.QuietNaN && !IsSuperSparc(ref cpu))
         {
             return b & ~Ieee754.SignMask(precision);
         }
@@ -582,9 +643,15 @@ internal static class SparcFpu
 
     // FsTOi / FdTOi. Figure 3.2: +QNaN gives ME_NaN, -QNaN -imax, +SNaN +imax, -SNaN -imax.
     // Every NaN is invalid (V8 Appendix N.7).
-    private static uint ToInt(ulong b, int precision, ref int flags)
+    // The SuperSPARC gives 0 for each (Viking 4.6.2.1).
+    private static uint ToInt(ref CpuState cpu, ulong b, int precision, ref int flags)
     {
         FloatClass cb = Ieee754.Classify(b, precision, out int sign, out _, out _);
+        if (IsSuperSparc(ref cpu) && (cb == FloatClass.QuietNaN || cb == FloatClass.SignalingNaN))
+        {
+            flags |= Ieee754.FlagInvalid;
+            return 0;
+        }
         if (cb == FloatClass.QuietNaN)
         {
             flags |= Ieee754.FlagInvalid;
@@ -600,9 +667,25 @@ internal static class SparcFpu
 
     private static bool IsCy7C602(ref CpuState cpu) => cpu.FpuModel == (int)SparcFpuModel.Cy7C602;
 
+    private static bool IsSuperSparc(ref CpuState cpu) => cpu.FpuModel == (int)SparcFpuModel.SuperSparc;
+
+    // The front of the SuperSPARC's queue as STDFQ stores it outside exception mode (4.6.3).
+    private static void NoteLastFPop(ref CpuState cpu, uint instr)
+    {
+        if (IsSuperSparc(ref cpu))
+        {
+            cpu.FqAddress = cpu.PC;
+            cpu.FqInstruction = instr;
+        }
+    }
+
     // The quiet NaN an FPU makes itself.
     private static ulong OwnNaN(ref CpuState cpu, int precision)
     {
+        if (IsSuperSparc(ref cpu))
+        {
+            return precision == Ieee754.Single ? SuperSparcNaNSingle : SuperSparcNaNDouble;
+        }
         if (IsCy7C602(ref cpu))
         {
             return precision == Ieee754.Single ? 0x7FFF_FFFFUL : 0x7FFF_FFFF_FFFF_FFFFUL;
@@ -716,6 +799,12 @@ internal static class SparcFpu
     // aexc |= texc, ftt = 0, and the caller writes the result. Returns true when it trapped.
     private static bool TrapIfEnabled(ref CpuState cpu, uint instr, int flags)
     {
+        if (IsSuperSparc(ref cpu) && (flags & Ieee754.FlagNormalAfterRounding) != 0)
+        {
+            // Viking 4.6.2.3: "detects underflow after the rounding operation".
+            flags &= ~Ieee754.FlagUnderflow;
+        }
+        flags &= 0x1F;
         int tem = (int)(cpu.FSR >> 23) & 0x1F;
         int enabled = flags & tem;
         if (enabled != 0)

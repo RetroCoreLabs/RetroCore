@@ -67,4 +67,17 @@ public enum SparcFpuModel
     /// underflow; the NS bit turns denormalized numbers into zero (page 3-14); FSR version 3.
     /// </remarks>
     Cy7C602 = 3,
+
+    /// <summary>
+    /// The FPU of the SuperSPARC (TMS390Z50), as section 4.6 (pages 65 to 68) of the Viking User
+    /// Documentation (Sun 800-4510-02) describes it.
+    /// </summary>
+    /// <remarks>
+    /// The same deferred trap as <see cref="MicroSparc"/>. Different: every NaN result is one fixed
+    /// value (Table 4-4) and a NaN converted to an integer gives 0 (4.6.2.1); underflow is looked
+    /// for after rounding (4.6.2.3); FsMULd is built (4.6.6); a sequence_error traps at the
+    /// instruction that causes it (4.6.4); STDFQ outside exception mode stores the last completed
+    /// FPop without a trap (4.6.3); LDFSR loads NS, which has no effect (4.6.5); FSR version 0.
+    /// </remarks>
+    SuperSparc = 4,
 }
