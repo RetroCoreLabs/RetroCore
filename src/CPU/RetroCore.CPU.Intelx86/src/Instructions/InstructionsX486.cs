@@ -6,7 +6,6 @@
 //
 
 using System.Runtime.CompilerServices;
-using RetroCore.Common;
 using RetroCore.CPU.Intelx86.CycleTiming;
 using RetroCore.CPU.Intelx86.Decode;
 
@@ -214,64 +213,12 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // (see DispatchTable.OpTwoByteEscape). Low 3 bits encode the
             // 32-bit register index.
             int regIndex = cpu.CurrentOpcode & 0x07;
-            uint v = ReadReg32(in cpu, regIndex);
+            uint v = Operand.ReadReg32(in cpu, regIndex);
             uint swapped = ((v & 0x000000FFu) << 24)
                          | ((v & 0x0000FF00u) << 8)
                          | ((v & 0x00FF0000u) >> 8)
                          | ((v & 0xFF000000u) >> 24);
-            WriteReg32(ref cpu, regIndex, swapped);
-        }
-
-        // ── Internal helpers — 32-bit register read / write by index ─────
-        //
-        // Intel canonical register order for the low 3 bits of an opcode
-        // (matches the 16-bit Operand.ReadReg16 / WriteReg16 order):
-        //   0=A, 1=C, 2=D, 3=B, 4=SP, 5=BP, 6=SI, 7=DI.
-        // The CpuState8086 struct uses Explicit-layout aliasing so writing
-        // EAX clobbers AX (low 16) and the upper 16 bits in a single store.
-
-        /// <summary>Read a 32-bit GPR by Intel canonical index. Internal — only BSWAP currently uses this.</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static uint ReadReg32(in CpuState8086 cpu, int index)
-        {
-            switch (index)
-            {
-                case 0: return cpu.EAX;
-                case 1: return cpu.ECX;
-                case 2: return cpu.EDX;
-                case 3: return cpu.EBX;
-                case 4: return cpu.ESP;
-                case 5: return cpu.EBP;
-                case 6: return cpu.ESI;
-                case 7: return cpu.EDI;
-                default:
-                    Logger.Log(
-                        $"[8086] ReadReg32 invalid index {index} at CS:{cpu.CS:X4} IP:{(cpu.IP - 1) & 0xFFFF:X4}",
-                        Logger.LogLevel.CPU);
-                    return 0;
-            }
-        }
-
-        /// <summary>Write a 32-bit GPR by Intel canonical index. Internal — only BSWAP currently uses this.</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static void WriteReg32(ref CpuState8086 cpu, int index, uint value)
-        {
-            switch (index)
-            {
-                case 0: cpu.EAX = value; break;
-                case 1: cpu.ECX = value; break;
-                case 2: cpu.EDX = value; break;
-                case 3: cpu.EBX = value; break;
-                case 4: cpu.ESP = value; break;
-                case 5: cpu.EBP = value; break;
-                case 6: cpu.ESI = value; break;
-                case 7: cpu.EDI = value; break;
-                default:
-                    Logger.Log(
-                        $"[8086] WriteReg32 invalid index {index} at CS:{cpu.CS:X4} IP:{(cpu.IP - 1) & 0xFFFF:X4}",
-                        Logger.LogLevel.CPU);
-                    break;
-            }
+            Operand.WriteReg32(ref cpu, regIndex, swapped);
         }
 
         // ── 0x0F 0xB0 / 0xB1 — CMPXCHG (80486+) ─────────────────────────
