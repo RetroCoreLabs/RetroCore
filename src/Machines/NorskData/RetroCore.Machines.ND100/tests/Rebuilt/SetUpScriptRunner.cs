@@ -32,10 +32,13 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
         /// <summary>Makes a runner for one machine.</summary>
         /// <param name="machine">The machine the commands of the script work on.</param>
-        public SetUpScriptRunner(ND100Machine machine)
+        /// <param name="debugger">The debugger session of the machine: with one, the debug commands every machine has are there too, as in the program.</param>
+        public SetUpScriptRunner(ND100Machine machine, RetroCore.Debugger.Dap.Protocol.Transport.IDapRequestSink? debugger = null)
         {
             CommandRegistry registry = new CommandRegistry();
             registry.AddModule(new ND100CommandModule());
+            registry.AddModule(new RetroCore.Commands.BuiltIn.Modules.MachineCommandModule(new OneMachineSession(machine), new NoCatalogue()));
+            if (debugger != null) registry.AddModule(new RetroCore.Commands.BuiltIn.Modules.DebugCommandModule(debugger));
             CommandDispatcher dispatcher = new CommandDispatcher(registry);
             _context = new Context(machine);
             registry.BindContext(_context);
@@ -48,6 +51,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             Lines.Clear();
             Errors.Clear();
+            Tables.Clear();
         }
 
         /// <summary>The script reader; its menus and variables can be read after a run.</summary>
@@ -71,6 +75,9 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
         /// <summary>The error lines the commands and the script reader wrote.</summary>
         public List<string> Errors => _context.Sink.Errors;
+
+        /// <summary>The tables the commands wrote.</summary>
+        public List<ITableModel> Tables => _context.Sink.Tables;
 
         /// <summary>Whether a command has told the host to run the machine. Nothing here runs it.</summary>
         public bool HostToldToRun => _context.Hosting.IsAutoRunning;
@@ -126,6 +133,47 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             public bool Confirm(string question, bool defaultAnswer) => defaultAnswer;
         }
 
+        /// <summary>A session that has the one machine attached, as the program has after <c>machine.create</c>.</summary>
+        private sealed class OneMachineSession : IMachineSession
+        {
+            public OneMachineSession(object machine) => Current = machine;
+
+            public event MachineAttached? OnAttached;
+
+            public event MachineDetached? OnDetached;
+
+            public object? Current { get; }
+
+            public MachineCatalogueEntry? CurrentEntry { get; } = new MachineCatalogueEntry { Id = "nd100", DisplayName = "ND-100", FilesPresent = true };
+
+            public bool IsAttached => true;
+
+            public void Attach(MachineCatalogueEntry entry) => throw new NotSupportedException("the test attaches its machine itself");
+
+            public void Detach() => throw new NotSupportedException("the test keeps its machine attached");
+
+            public void Switch(MachineCatalogueEntry entry)
+            {
+                _ = OnAttached;
+                _ = OnDetached;
+                throw new NotSupportedException("the test keeps its machine attached");
+            }
+        }
+
+        /// <summary>A machine list with nothing in it: the test makes its own machine.</summary>
+        private sealed class NoCatalogue : IMachineCatalogue
+        {
+            public event CatalogueChanged? OnChanged;
+
+            public IReadOnlyList<MachineCatalogueEntry> Entries { get; } = new List<MachineCatalogueEntry>();
+
+            public void Rescan() => _ = OnChanged;
+
+            public MachineCatalogueEntry? FindById(string id) => null;
+
+            public MachineCatalogueEntry? FindByDisplayName(string name) => null;
+        }
+
         /// <summary>The context the commands run in: the machine, and a place for their lines.</summary>
         private sealed class Context : ICommandContext
         {
@@ -176,9 +224,9 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
             public void WriteError(string message) => Errors.Add(message);
 
-            public void WriteTable(ITableModel table)
-            {
-            }
+            public List<ITableModel> Tables { get; } = new List<ITableModel>();
+
+            public void WriteTable(ITableModel table) => Tables.Add(table);
 
             public void WriteTree(ITreeModel tree)
             {

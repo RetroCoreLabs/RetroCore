@@ -396,6 +396,9 @@ namespace RetroCore.Machines.ND100
                     AddController(controllerId, device);
                 }
             }
+
+            // The drives of these cards, for machine.slots and machine.mount (ND100Machine.Drives.cs).
+            RefreshDriveSlots();
         }
 
         /// <summary>

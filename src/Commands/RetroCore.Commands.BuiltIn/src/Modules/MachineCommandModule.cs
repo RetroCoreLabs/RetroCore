@@ -843,7 +843,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
 
-            TableModel table = new TableModel("Slot", "Controller", "Unit", "Category", "State", "File", "Size", "Extensions");
+            TableModel table = new TableModel("Slot", "Controller", "Unit", "Category", "State", "File", "Size", "Extensions", "Drive");
             for (int i = 0; i < slots.Count; i++)
             {
                 StorageSlotDescriptor slot = slots[i];
@@ -881,7 +881,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
                         state,
                         file,
                         size,
-                        exts);
+                        exts,
+                        // The drive's own name when the machine gives it one ("BD0", "Device 8").
+                        slot.UnitLabels == null ? "" : slot.LabelForUnit(u));
                 }
             }
             ctx.Output.WriteTable(table);

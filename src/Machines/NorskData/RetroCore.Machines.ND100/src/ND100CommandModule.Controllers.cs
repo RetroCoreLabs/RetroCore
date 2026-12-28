@@ -80,6 +80,7 @@ namespace RetroCore.Machines.ND100
 
             if (success)
             {
+                machine.RefreshDriveSlots();
                 ctx.Output.WriteLine($"Added controller: {controllerId} (type: {controllerType})");
                 ctx.Output.WriteLine($"Use 'mount {controllerId} <device> <file>' to mount devices");
             }
@@ -138,6 +139,7 @@ namespace RetroCore.Machines.ND100
             {
                 // Unmount all devices for this controller
                 machine.StorageManager.UnmountAll(controllerId);
+                machine.RefreshDriveSlots();
                 ctx.Output.WriteLine($"Removed controller: {controllerId}");
             }
             else
