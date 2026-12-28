@@ -3,7 +3,7 @@ STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package co
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** The old command table (section 8.2): build the nine ND-100 commands that have no command here (`rtc status`, `rtc reset`, `device types`, `device remove`, `PROG`, `DIR`, `DUMP`, `ETH_II`, `ND3201`), then check and work through the two lists for any machine. The rest of the ND-100 part waits for answers (questions 42 to 49) and for the host programs. Then: the ND-500 tests and the microcode CPU tests, and the rest of step 5a. Fetch from GitHub again before the next change to a shared file.
+**Next:** The old command table (section 8.2): build the seven ND-100 commands that still have no command here (`rtc status`, `rtc reset`, `PROG`, `DIR`, `DUMP`, `ETH_II`, `ND3201`), then check and work through the two lists for any machine. The rest of the ND-100 part waits for answers (questions 42 to 49) and for the host programs. Then: the ND-500 tests and the microcode CPU tests, and the rest of step 5a. Fetch from GitHub again before the next change to a shared file.
 its own small machine (the card itself compiles now, untested; 24 errors left in the stand-alone test machine of the card, question 35), then the rest of the ND-500 files to compile only (24 errors, all in the stand-alone ND-500 machine class and its shell). Then the first test project. Edits 020 to 045 are in;
 the ND-100 machine's change of CPU type and memory size waits for question 29. Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
 the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
@@ -948,8 +948,6 @@ Section 8.1 only compared the words the old set-up files use. Decision 35 asks f
 
 | Old command | What it does | Old place |
 |---|---|---|
-| `device remove` (checked) | Prints that removing a card is not made yet; does nothing. | `DebugCommands.cs:978`, `DeviceRemove` |
-| `device types` (checked) | Prints the list of ND-100 card types that device add takes. | `DebugCommands.cs:971`, `DeviceTypes` |
 | `DIR` (checked) | Lists the files in an ND file system image, or copies one file out (to a fixed folder in the old code). | `DebugCommands.cs:382`, `LoadDIR` |
 | `DUMP` (checked) | Turns a binary file into the octal text SINTRAN LOOK-AT MEMORY takes, plus a DUMP line. | `DebugCommands.cs:383`, `DumpOct` |
 | `PROG` (checked) | ND-100: loads a SINTRAN PROG file into memory and sets the PC. | `DebugCommands.cs:376`, `LoadProg` |
@@ -958,7 +956,7 @@ Section 8.1 only compared the words the old set-up files use. Decision 35 asks f
 | `ETH_II` | Starts the ND Ethernet II card (68000) as a machine of its own. | `DebugCommands.cs:1324`, `Initialize68000_ND_ETHII` |
 | `ND3201` | Starts the ND 3201 SCSI controller card (Z80) as a machine of its own. | `DebugCommands.cs:1340`, `InitializeZ80_ND3201` |
 
-`CHARSET` was the tenth; it is built (section 8.1).
+Built and out of this list: `CHARSET`, `device types`, `device remove` (own names `nd100.charset`, `nd100.device-types`, `nd100.device-remove`; the old words run as they stand, with the old lines).
 
 **The remote ND-110 check - stays out (decision 25):** `NDConnect`, `RR`, `WRM`, `S!`, `S#`, `SYNC`.
 

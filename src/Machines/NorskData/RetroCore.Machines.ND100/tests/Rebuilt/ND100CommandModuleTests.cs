@@ -641,6 +641,75 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             }
         }
 
+        // ---- device types, device remove: the old words beside "device add" ----
+
+        [Test]
+        public void DeviceTypes_ListsEveryCardTypeDeviceAddTakes_AsTheOldCommandDid()
+        {
+            Assert.That(Run("device types"), Is.True, LastError);
+
+            string rule = new string('─', 70);
+            Assert.That(_ctx.Sink.Lines[0], Is.EqualTo(""));
+            Assert.That(_ctx.Sink.Lines[1], Is.EqualTo("Available Device Types for ND-100:"));
+            Assert.That(_ctx.Sink.Lines[2], Is.EqualTo(rule));
+            Assert.That(_ctx.Sink.Lines[3], Is.EqualTo("Type       Description                                            "));
+            Assert.That(_ctx.Sink.Lines[4], Is.EqualTo(rule));
+            Assert.That(_ctx.Sink.Lines[5], Is.EqualTo("TERM       Terminal (--port=PORT for TCP, --baud=, --txfifo=, --rxfifo=)"));
+            Assert.That(_ctx.Sink.Lines[6], Is.EqualTo("FD         Floppy PIO controller (360KB)                          "));
+            Assert.That(_ctx.Sink.Lines[20], Is.EqualTo("ND5000     Octobus/MPM interface (PCB 3096/3109)                  "));
+            Assert.That(_ctx.Sink.Lines[21], Is.EqualTo(rule));
+            Assert.That(_ctx.Sink.Lines[23], Is.EqualTo("Terminal: device add TERM <n> [--port=PORT] [--baud=BPS] [--txfifo=N] [--rxfifo=N]"));
+            Assert.That(_ctx.Sink.Lines[24], Is.EqualTo("HDLC:    device add HDLC <n> --listen=PORT | --connect=host:port"));
+            Assert.That(_ctx.Sink.Lines[25], Is.EqualTo("Other:   device add <type> <param>"));
+            Assert.That(_ctx.Sink.Lines.Count, Is.EqualTo(27));
+
+            // The sixteen types, in the old order.
+            string[] types = { "TERM", "FD", "FX", "ECC", "SMD", "SMD-15", "HD", "HAWK", "SCSI", "PT", "PTW", "SYNCMODEM", "ETH", "HDLC", "ND500", "ND5000" };
+            for (int i = 0; i < types.Length; i++)
+            {
+                Assert.That(_ctx.Sink.Lines[5 + i], Does.StartWith(types[i].PadRight(11)), "line " + i);
+            }
+        }
+
+        [Test]
+        public void DeviceTypes_NeedsNoMachine()
+        {
+            RecordingContext noMachine = new RecordingContext(new object());
+
+            Assert.That(_dispatcher.InvokeText("device types", noMachine).Success, Is.True);
+
+            Assert.That(noMachine.Sink.Errors, Is.Empty);
+            Assert.That(noMachine.Sink.Lines.Count, Is.EqualTo(27));
+        }
+
+        [Test]
+        public void DeviceRemove_WithANumber_SaysCardsCannotBeTakenOut_AndTakesNoneOut()
+        {
+            Assert.That(Run("device add FX 0"), Is.True, LastError);
+            int cards = _machine.GetHardwareDevices().Length;
+
+            Assert.That(Run("device remove 0"), Is.False);
+
+            Assert.That(_ctx.Sink.Errors, Is.EqualTo(new[]
+            {
+                "Device removal is not yet implemented",
+                "Devices can only be added, not removed at runtime",
+            }));
+            Assert.That(_machine.GetHardwareDevices().Length, Is.EqualTo(cards));
+        }
+
+        [Test]
+        public void DeviceRemove_WithNoNumber_ShowsHowToUseIt()
+        {
+            Assert.That(Run("device remove"), Is.False);
+
+            Assert.That(_ctx.Sink.Errors, Is.EqualTo(new[]
+            {
+                "Usage: device remove <index>",
+                "Use 'device list' to see device indices",
+            }));
+        }
+
         // ---- charset: the national letters of the local console ----
         // The old CHARSET command. Norwegian is NS 4551: the positions of [ \ ] { | } carry
         // the letters Æ Ø Å æ ø å.
