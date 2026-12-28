@@ -5,6 +5,9 @@
     <OsTestReportMachine>AtariST</OsTestReportMachine>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\..\..\Chips\RetroCore.Chips.Atari\tests\Shifter\ShifterPicture.cs" Link="Helpers\ShifterPicture.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Machines.AtariST.csproj" />
     <ProjectReference Include="..\..\..\..\Media\RetroCore.Media.Catalogue\src\RetroCore.Media.Catalogue.csproj" />
   </ItemGroup>

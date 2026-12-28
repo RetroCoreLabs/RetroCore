@@ -27,6 +27,10 @@ namespace RetroCore.Machines.AtariST.Tests
         // One PAL picture: 313 lines of 512 clocks of the 68000 (Atari ST, 50 Hz).
         private const double PalPictureHz = CpuClockHz / (313 * 512);
 
+        // And one of the monochrome monitor: "approximately 500 lines" of 28 microseconds (Alien,
+        // "Overscan Techniques", ST Magazine 51, 1991). The chip has 501 lines, which is an assumption.
+        private const double MonochromePictureHz = CpuClockHz / (501 * 224);
+
         // The channel of Timer C on the MC68901, and its rate as the operating system sets it:
         // 2.4576 MHz / 64 / 192.
         private const int TimerCChannel = 5;
@@ -47,10 +51,11 @@ namespace RetroCore.Machines.AtariST.Tests
             Assert.That(machine.DeviceScheduler.CpuClockSpeed, Is.EqualTo(CpuClockHz));
         }
 
-        [Test]
-        public void VerticalInterruptAndPicture_ComeAtThePalRate()
+        [TestCase(AtariSTMonitor.Color, PalPictureHz)]
+        [TestCase(AtariSTMonitor.Monochrome, MonochromePictureHz)]
+        public void VerticalInterruptAndPicture_ComeAtTheRateOfTheMonitor(AtariSTMonitor monitor, double rate)
         {
-            AtariSTMachine machine = BuildAndSettle();
+            AtariSTMachine machine = BuildAndSettle(monitor);
             int vertical = 0;
             machine.Cpu68000.OnInterruptAcknowledged += (level, vector) => { if (level == 4) vertical++; };
             int pictures = 0;
@@ -58,7 +63,7 @@ namespace RetroCore.Machines.AtariST.Tests
 
             RunSeconds(machine, 4.0);
 
-            Assert.That(vertical, Is.EqualTo(4 * PalPictureHz).Within(1.0), "vertical interrupts in 4 seconds");
+            Assert.That(vertical, Is.EqualTo(4 * rate).Within(1.0), "vertical interrupts in 4 seconds");
             Assert.That(pictures, Is.EqualTo(vertical).Within(1), "one picture for each vertical interrupt");
         }
 
@@ -78,13 +83,15 @@ namespace RetroCore.Machines.AtariST.Tests
         }
 
         // The machine three seconds after power-on: the free operating system has set up its timers.
-        private static AtariSTMachine BuildAndSettle()
+        private static AtariSTMachine BuildAndSettle(AtariSTMonitor monitor = AtariSTMonitor.Monochrome)
         {
             AtariSTMachine machine = new AtariSTMachine();
             if (machine.RomFamily != AtariSTRom.EmuTos)
             {
                 Assert.Ignore("the EmuTOS image is not in the ROMs folder");
             }
+            machine.Monitor = monitor;
+            machine.Reset();
             RunSeconds(machine, 3.0);
             return machine;
         }

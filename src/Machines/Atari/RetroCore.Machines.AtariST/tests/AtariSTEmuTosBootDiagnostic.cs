@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using RetroCore.Chips.Atari.Shifter;
+using RetroCore.Chips.Atari.Tests.Shifter;
 using RetroCore.CPU.MC68K;
 using NUnit.Framework;
 
@@ -255,7 +256,7 @@ namespace RetroCore.Machines.AtariST.Tests
                 int width = res == 0 ? 320 : 640;
                 int height = res == 2 ? 400 : 200;
 
-                double pct = NonIndex0Percent(shifter, shifter.VideoBaseAddress, res, width, height);
+                double pct = NonIndex0Percent(machine, shifter.VideoBaseAddress, res);
                 TestContext.Out.WriteLine(
                     $"+{checkpoint * 20}M instr: PC=0x{machine.Cpu68000.State.PC:X6} res={res} " +
                     $"base=0x{shifter.VideoBaseAddress:X6} non-index0={pct:F1}%");
@@ -731,7 +732,7 @@ namespace RetroCore.Machines.AtariST.Tests
                 TestContext.Out.WriteLine($"  palette[{i,2}] = ST 0x{palette[i]:X3}  ARGB 0x{argb:X8}");
             }
 
-            double pct = NonIndex0Percent(shifter, videoBase, res, width, height);
+            double pct = NonIndex0Percent(machine, videoBase, res);
             TestContext.Out.WriteLine(
                 $"  screen-RAM non-index-0 bitplane pixels = {pct:F1}%");
             TestContext.Out.WriteLine(
@@ -749,22 +750,19 @@ namespace RetroCore.Machines.AtariST.Tests
         /// output pixels equals the number of non-zero bitplane pixels actually
         /// present in screen RAM, and return that as a percentage of the frame.
         /// </summary>
-        /// <param name="shifter">The Shifter whose RAM-read path renders the live screen.</param>
+        /// <param name="machine">The machine whose memory holds the picture.</param>
         /// <param name="videoBase">The Shifter video base address to render from.</param>
         /// <param name="res">The Shifter resolution code (0 = low, 1 = medium, 2 = high).</param>
-        /// <param name="width">Frame width in pixels.</param>
-        /// <param name="height">Frame height in pixels.</param>
         /// <returns>Percentage of frame pixels whose bitplane index is non-zero.</returns>
         private static double NonIndex0Percent(
-            AtariSTShifter shifter, uint videoBase, byte res, int width, int height)
+            AtariSTMachine machine, uint videoBase, byte res)
         {
             ushort[] probePalette = new ushort[16];
             probePalette[0] = 0x000;                 // index 0 → black
             for (int i = 1; i < 16; i++)
                 probePalette[i] = 0x777;             // index 1..15 → grey
 
-            uint[] output = new uint[width * height];
-            shifter.RenderFrame(videoBase, res, probePalette, output, width, height);
+            uint[] output = ShifterPicture.Draw(AtariStMemory.VideoReader(machine), videoBase, res, probePalette);
 
             const uint Black = 0xFF000000u;
             int nonZero = 0;

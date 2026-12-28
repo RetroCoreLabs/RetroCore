@@ -8,6 +8,7 @@
 using RetroCore.Abstractions.Diagnostics;
 using RetroCore.Abstractions.Memory;
 using RetroCore.Chips.Atari.Shifter;
+using RetroCore.Chips.Atari.Tests.Shifter;
 using RetroCore.CPU.MC68K;
 using NUnit.Framework;
 
@@ -25,8 +26,8 @@ namespace RetroCore.Machines.AtariST.Tests
     ///        GEM never drew there, e.g. wrong base or draw skipped), or
     ///  - (b) the screen RAM HAS content but the palette makes it render white
     ///        (a palette / render-path bug)?
-    /// We answer it by re-rendering the live screen RAM through the Shifter's own
-    /// <see cref="AtariSTShifter.RenderFrame"/> with a synthetic palette
+    /// We answer it by drawing the live screen RAM with a second Shifter
+    /// (<see cref="ShifterPicture.Draw"/>) and a synthetic palette
     /// (index 0 = black, all other indices = white): the count of white output
     /// pixels equals the number of non-zero bitplane pixels actually present in
     /// screen RAM. Zero white → blank; many white → content present.
@@ -54,7 +55,7 @@ namespace RetroCore.Machines.AtariST.Tests
         /// Decisive write-vs-render probe. Reads RAW screen RAM directly through
         /// the CPU's translator-aware <c>ReadByteForDebugger</c> (bypassing the
         /// Shifter renderer entirely) and prints it next to what
-        /// <see cref="AtariSTShifter.RenderFrame"/> reports for the same frame.
+        /// <see cref="ShifterPicture.Draw"/> gives for the same frame.
         /// </summary>
         /// <remarks>
         /// This separates the two hypotheses the render-only probe cannot:
@@ -158,8 +159,7 @@ namespace RetroCore.Machines.AtariST.Tests
             probePalette[0] = 0x000;
             for (int i = 1; i < 16; i++) probePalette[i] = 0x777;
 
-            uint[] output = new uint[width * height];
-            shifter.RenderFrame(videoBase, res, probePalette, output, width, height);
+            uint[] output = ShifterPicture.Draw(AtariStMemory.VideoReader(machine), videoBase, res, probePalette);
 
             const uint Black = 0xFF000000u;
             int renderNonBlack = 0;
@@ -515,8 +515,7 @@ namespace RetroCore.Machines.AtariST.Tests
                 probePalette[0] = 0x000;
                 for (int i = 1; i < 16; i++) probePalette[i] = 0x777;
 
-                uint[] output = new uint[width * height];
-                shifter.RenderFrame(shifter.VideoBaseAddress, res, probePalette, output, width, height);
+                uint[] output = ShifterPicture.Draw(AtariStMemory.VideoReader(machine), shifter.VideoBaseAddress, res, probePalette);
 
                 const uint Black = 0xFF000000u;
                 int nonZero = 0;
@@ -571,12 +570,11 @@ namespace RetroCore.Machines.AtariST.Tests
             for (int i = 1; i < 16; i++)
                 probePalette[i] = 0x777;             // index 1..15 → white
 
-            uint[] output = new uint[width * height];
-            shifter.RenderFrame(videoBase, res, probePalette, output, width, height);
+            uint[] output = ShifterPicture.Draw(AtariStMemory.VideoReader(machine), videoBase, res, probePalette);
 
             const uint Black = 0xFF000000u;
             int nonZeroPixels = 0;
-            int distinctRealColours = CountDistinctNonBlackInLiveRender(shifter, videoBase, res, palette, width, height);
+            int distinctRealColours = CountDistinctNonBlackInLiveRender(machine, videoBase, res, palette);
             for (int p = 0; p < output.Length; p++)
             {
                 if (output[p] != Black)
@@ -597,10 +595,9 @@ namespace RetroCore.Machines.AtariST.Tests
         // non-black ARGB values appear — a quick read on whether the frame is a
         // single flat colour (uniform) or actually varied desktop content.
         private static int CountDistinctNonBlackInLiveRender(
-            AtariSTShifter shifter, uint videoBase, byte res, ushort[] palette, int width, int height)
+            AtariSTMachine machine, uint videoBase, byte res, ushort[] palette)
         {
-            uint[] output = new uint[width * height];
-            shifter.RenderFrame(videoBase, res, palette, output, width, height);
+            uint[] output = ShifterPicture.Draw(AtariStMemory.VideoReader(machine), videoBase, res, palette);
 
             // Up to 16 distinct values possible; track them in a small fixed array.
             uint[] seen = new uint[16];

@@ -33,7 +33,7 @@ namespace RetroCore.Chips.Atari.Tests.Shifter
             _ram = new byte[1024 * 1024];   // 1 MB stub RAM
             _layoutChanges = 0;
             _shifter = new AtariSTShifter(
-                ramRead: addr => _ram[addr],
+                ramRead: ReadWord,
                 onLayout: (w, h, x, y) =>
                 {
                     _layoutChanges++;
@@ -44,6 +44,8 @@ namespace RetroCore.Chips.Atari.Tests.Shifter
                 name: "TestShifter");
             _shifter.Reset();
         }
+
+        private ushort ReadWord(uint address) => (ushort)((_ram[address] << 8) | _ram[address + 1]);
 
         // ── IMemoryDevice bounds ────────────────────────────────────────────
 
@@ -89,6 +91,7 @@ namespace RetroCore.Chips.Atari.Tests.Shifter
         public void Capabilities_LowRes_Is320x200_Scale2x2()
         {
             _shifter.WriteByte(0xFF8260, 0); // low
+            ShifterPicture.Finish(_shifter);
             _shifter.GetDisplayBuffer();
             Assert.That(_shifter.Capabilities.Width, Is.EqualTo(320));
             Assert.That(_shifter.Capabilities.Height, Is.EqualTo(200));
@@ -100,6 +103,7 @@ namespace RetroCore.Chips.Atari.Tests.Shifter
         public void Capabilities_MedRes_Is640x200_Scale1x2()
         {
             _shifter.WriteByte(0xFF8260, 1); // medium
+            ShifterPicture.Finish(_shifter);
             _shifter.GetDisplayBuffer();
             Assert.That(_shifter.Capabilities.Width, Is.EqualTo(640));
             Assert.That(_shifter.Capabilities.Height, Is.EqualTo(200));
@@ -111,6 +115,7 @@ namespace RetroCore.Chips.Atari.Tests.Shifter
         public void Capabilities_HighRes_Is640x400_Scale1x1()
         {
             _shifter.WriteByte(0xFF8260, 2); // high
+            ShifterPicture.Finish(_shifter);
             _shifter.GetDisplayBuffer();
             Assert.That(_shifter.Capabilities.Width, Is.EqualTo(640));
             Assert.That(_shifter.Capabilities.Height, Is.EqualTo(400));
@@ -125,6 +130,7 @@ namespace RetroCore.Chips.Atari.Tests.Shifter
         public void Capabilities_LogicalDisplayIsConstant640x400(byte mode)
         {
             _shifter.WriteByte(0xFF8260, mode);
+            ShifterPicture.Finish(_shifter);
             _shifter.GetDisplayBuffer();
             int logicalW = _shifter.Capabilities.Width * _shifter.Capabilities.XFactor;
             int logicalH = _shifter.Capabilities.Height * _shifter.Capabilities.YFactor;
@@ -177,6 +183,7 @@ namespace RetroCore.Chips.Atari.Tests.Shifter
         public void GetDisplayBuffer_LowRes_Is320x200()
         {
             _shifter.WriteByte(0xFF8260, 0);
+            ShifterPicture.Finish(_shifter);
             uint[]? fb = _shifter.GetDisplayBuffer();
             Assert.That(fb, Is.Not.Null);
             Assert.That(fb!.Length, Is.EqualTo(320 * 200));
@@ -189,6 +196,7 @@ namespace RetroCore.Chips.Atari.Tests.Shifter
         public void GetDisplayBuffer_MedRes_Is640x200()
         {
             _shifter.WriteByte(0xFF8260, 1);
+            ShifterPicture.Finish(_shifter);
             uint[]? fb = _shifter.GetDisplayBuffer();
             Assert.That(fb!.Length, Is.EqualTo(640 * 200));
             Assert.That(_shifter.Capabilities.Width, Is.EqualTo(640));
@@ -200,6 +208,7 @@ namespace RetroCore.Chips.Atari.Tests.Shifter
         public void GetDisplayBuffer_HighRes_Is640x400Mono()
         {
             _shifter.WriteByte(0xFF8260, 2);
+            ShifterPicture.Finish(_shifter);
             uint[]? fb = _shifter.GetDisplayBuffer();
             Assert.That(fb!.Length, Is.EqualTo(640 * 400));
             Assert.That(_shifter.Capabilities.Width, Is.EqualTo(640));
@@ -213,15 +222,18 @@ namespace RetroCore.Chips.Atari.Tests.Shifter
         public void LayoutChanged_FiresOnlyOnRealTransition()
         {
             // First render at low res — fires once.
+            ShifterPicture.Finish(_shifter);
             _shifter.GetDisplayBuffer();
             int afterFirst = _layoutChanges;
 
             // Same mode again — must NOT fire.
+            ShifterPicture.Finish(_shifter);
             _shifter.GetDisplayBuffer();
             Assert.That(_layoutChanges, Is.EqualTo(afterFirst));
 
             // Switch to high res — fires once more.
             _shifter.WriteByte(0xFF8260, 2);
+            ShifterPicture.Finish(_shifter);
             _shifter.GetDisplayBuffer();
             Assert.That(_layoutChanges, Is.EqualTo(afterFirst + 1));
             Assert.That(_lastLayout.W, Is.EqualTo(640));
@@ -238,6 +250,7 @@ namespace RetroCore.Chips.Atari.Tests.Shifter
                 _ram[i] = (byte)(i % 2 == 0 ? 0xFF : 0x00);
 
             _shifter.WriteByte(0xFF8260, 2);
+            ShifterPicture.Finish(_shifter);
             uint[]? fb = _shifter.GetDisplayBuffer();
             Assert.That(fb, Is.Not.Null);
 
@@ -253,7 +266,7 @@ namespace RetroCore.Chips.Atari.Tests.Shifter
 
         // ── Render content — bitplane interleave + palette (regression) ─────
         //
-        // These drive the public RenderFrame directly with explicit palettes so
+        // These draw a whole picture with explicit palettes so
         // every colour index and the exact pixel layout is locked. A regression in
         // the plane interleave, the per-group RAM stride, MSB-first pixel order, or
         // the palette mapping fails here precisely (not as a fuzzy "screen looks
@@ -286,8 +299,7 @@ namespace RetroCore.Chips.Atari.Tests.Shifter
             PokeWord(0, 0xA000);   // plane0
             PokeWord(2, 0x6000);   // plane1
 
-            uint[] outp = new uint[640 * 200];
-            _shifter.RenderFrame(0, 1, pal, outp, 640, 200);
+            uint[] outp = ShifterPicture.Draw(ReadWord, 0, 1, pal);
 
             Assert.That(outp[0], Is.EqualTo(AtariSTShifter.PaletteToArgb(pal[1])), "px0 = plane0 only → index 1");
             Assert.That(outp[1], Is.EqualTo(AtariSTShifter.PaletteToArgb(pal[2])), "px1 = plane1 only → index 2");
@@ -303,8 +315,7 @@ namespace RetroCore.Chips.Atari.Tests.Shifter
             // while group 0 (bytes 0-3) stays background.
             PokeWord(4, 0x8000);
 
-            uint[] outp = new uint[640 * 200];
-            _shifter.RenderFrame(0, 1, pal, outp, 640, 200);
+            uint[] outp = ShifterPicture.Draw(ReadWord, 0, 1, pal);
 
             Assert.That(outp[0], Is.EqualTo(AtariSTShifter.PaletteToArgb(pal[0])), "group 0 untouched");
             Assert.That(outp[16], Is.EqualTo(AtariSTShifter.PaletteToArgb(pal[1])), "group 1 starts 4 bytes on, pixel 16");
@@ -320,8 +331,7 @@ namespace RetroCore.Chips.Atari.Tests.Shifter
             PokeWord(4, 0xC000);   // plane2: bits 15,14
             PokeWord(6, 0x8000);   // plane3: bit 15
 
-            uint[] outp = new uint[320 * 200];
-            _shifter.RenderFrame(0, 0, pal, outp, 320, 200);
+            uint[] outp = ShifterPicture.Draw(ReadWord, 0, 0, pal);
 
             Assert.That(outp[0], Is.EqualTo(AtariSTShifter.PaletteToArgb(pal[15])), "px0 = all planes → index 15");
             Assert.That(outp[1], Is.EqualTo(AtariSTShifter.PaletteToArgb(pal[5])), "px1 = planes 0+2 → index 5");
@@ -334,8 +344,7 @@ namespace RetroCore.Chips.Atari.Tests.Shifter
             ushort[] pal = DistinctPalette();
             PokeWord(8, 0x8000);   // group 1 (bytes 8-15), plane0 bit15 → pixel 16 = index 1
 
-            uint[] outp = new uint[320 * 200];
-            _shifter.RenderFrame(0, 0, pal, outp, 320, 200);
+            uint[] outp = ShifterPicture.Draw(ReadWord, 0, 0, pal);
 
             Assert.That(outp[0], Is.EqualTo(AtariSTShifter.PaletteToArgb(pal[0])), "group 0 untouched");
             Assert.That(outp[16], Is.EqualTo(AtariSTShifter.PaletteToArgb(pal[1])), "group 1 starts 8 bytes on");
@@ -344,14 +353,19 @@ namespace RetroCore.Chips.Atari.Tests.Shifter
         [Test]
         public void HighRes_Render_BitMsbFirst_BlackForSetBit()
         {
-            ushort[] pal = DistinctPalette();   // ignored in high res
+            ushort[] pal = DistinctPalette();
+            pal[0] = 0x777;                     // bit 0 set, as TOS has it: the picture is inverted
             PokeWord(0, 0x8000);                // only bit 15 (leftmost pixel)
 
-            uint[] outp = new uint[640 * 400];
-            _shifter.RenderFrame(0, 2, pal, outp, 640, 400);
+            uint[] outp = ShifterPicture.Draw(ReadWord, 0, 2, pal);
 
             Assert.That(outp[0], Is.EqualTo(0xFF000000u), "set bit → black (MSB = leftmost pixel)");
             Assert.That(outp[1], Is.EqualTo(0xFFFFFFFFu), "clear bit → white");
+
+            pal[0] = 0x000;                     // "Inverted/_Normal Monochrome": normal
+            outp = ShifterPicture.Draw(ReadWord, 0, 2, pal);
+            Assert.That(outp[0], Is.EqualTo(0xFFFFFFFFu), "set bit → white");
+            Assert.That(outp[1], Is.EqualTo(0xFF000000u), "clear bit → black");
         }
 
         [Test]
@@ -360,10 +374,8 @@ namespace RetroCore.Chips.Atari.Tests.Shifter
             ushort[] pal = DistinctPalette();
             PokeWord(0, 0x8000);   // plane0 bit15
 
-            uint[] low = new uint[320 * 200];
-            uint[] bad = new uint[320 * 200];
-            _shifter.RenderFrame(0, 0, pal, low, 320, 200);
-            Assert.That(() => _shifter.RenderFrame(0, 3, pal, bad, 320, 200), Throws.Nothing);
+            uint[] low = ShifterPicture.Draw(ReadWord, 0, 0, pal);
+            uint[] bad = ShifterPicture.Draw(ReadWord, 0, 3, pal);
 
             // The stray value 3 renders identically to low res (no crash, no stale UI).
             Assert.That(bad[0], Is.EqualTo(low[0]));
@@ -382,6 +394,7 @@ namespace RetroCore.Chips.Atari.Tests.Shifter
             PokeWord(0, 0xFFFF);                 // plane0 all set
             PokeWord(2, 0x0000);                 // plane1 clear → pixels 0-15 = index 1
 
+            ShifterPicture.Finish(_shifter);
             uint[]? fb = _shifter.GetDisplayBuffer();
             Assert.That(fb, Is.Not.Null);
 
@@ -407,10 +420,8 @@ namespace RetroCore.Chips.Atari.Tests.Shifter
             PokeWord(4, 0x0000);
             PokeWord(6, 0x0000);
 
-            uint[] lowOut = new uint[320 * 200];
-            uint[] medOut = new uint[640 * 200];
-            _shifter.RenderFrame(0, 0, pal, lowOut, 320, 200);
-            _shifter.RenderFrame(0, 1, pal, medOut, 640, 200);
+            uint[] lowOut = ShifterPicture.Draw(ReadWord, 0, 0, pal);
+            uint[] medOut = ShifterPicture.Draw(ReadWord, 0, 1, pal);
 
             // Low: px0 sees plane0=1 only → index 1.
             Assert.That(lowOut[0], Is.EqualTo(AtariSTShifter.PaletteToArgb(pal[1])));

@@ -11,13 +11,13 @@ using RetroCore.Chips.Base;
 namespace RetroCore.Chips.Atari.Shifter
 {
     /// <summary>
-    /// Reads one byte from system RAM at the given address — supplied by the
+    /// Reads one word (big-endian) from system RAM at the given even address — supplied by the
     /// host machine so the Shifter can fetch video data without holding a bus
     /// reference.
     /// </summary>
     /// <param name="address">24-bit physical address.</param>
-    /// <returns>Byte at that address.</returns>
-    public delegate byte AtariSTShifterRamRead(uint address);
+    /// <returns>Word at that address.</returns>
+    public delegate ushort AtariSTShifterRamRead(uint address);
 
     /// <summary>
     /// Notified when the Shifter's effective video layout changes (resolution
@@ -36,8 +36,10 @@ namespace RetroCore.Chips.Atari.Shifter
     /// </summary>
     /// <remarks>
     /// Memory-mapped at $FF8200-$FF826F covering all video registers:
-    /// - $FF8201 (W) — video base high byte (bits 16..23 of 24-bit base)
-    /// - $FF8203 (W) — video base mid byte (bits 8..15)
+    /// - $FF8201 (R/W) — video base high byte (bits 16..23 of 24-bit base)
+    /// - $FF8203 (R/W) — video base mid byte (bits 8..15)
+    /// - $FF8205, $FF8207, $FF8209 (R) — video address counter: the word being fetched now
+    /// - $FF820A (R/W) — sync mode (bit 1: 50 Hz, else 60 Hz; bit 0: external sync, kept but without effect)
     /// - $FF8240-$FF825F — 16-entry palette (each entry = 2 bytes, 12-bit GRB)
     /// - $FF8260 (W) — Shifter resolution (0 = low / 1 = med / 2 = high)
     ///
@@ -49,7 +51,7 @@ namespace RetroCore.Chips.Atari.Shifter
     /// Video data lives in main RAM starting at the configured 24-bit base
     /// address. The Shifter never holds an ISystemBus reference itself —
     /// instead the host machine supplies a <see cref="AtariSTShifterRamRead"/>
-    /// callback which the chip invokes during framebuffer rendering.
+    /// callback which the chip invokes for each word at the moment it is fetched.
     ///
     /// Layout changes (resolution switches) raise the
     /// <see cref="AtariSTShifterLayoutChanged"/> callback so the host's window
@@ -61,7 +63,7 @@ namespace RetroCore.Chips.Atari.Shifter
         Manufacturer = "Atari Corp",
         PartNumber = "C025914",
         Year = 1985)]
-    public class AtariSTShifter : DisplayChipBase, IDisplayChip
+    public partial class AtariSTShifter : DisplayChipBase, IDisplayChip
     {
         // 3-bit ST palette value (0..7) expanded to 8-bit, matching the legacy
         // AtariSTVideo PaletteExpand table — preserves exact ARGB output.
@@ -89,7 +91,7 @@ namespace RetroCore.Chips.Atari.Shifter
         /// <summary>
         /// Construct the Shifter at the standard Atari ST register window.
         /// </summary>
-        /// <param name="ramRead">Callback the chip uses to fetch video bytes from main RAM during framebuffer rendering. Optional — when omitted, defaults to an open-bus (<c>0xFF</c>) stub and the host calls <see cref="SetRamRead"/> after the bus is built.</param>
+        /// <param name="ramRead">Callback the chip uses to fetch video bytes from main RAM during framebuffer rendering. Optional — when omitted, defaults to an open-bus (<c>0xFFFF</c>) stub and the host calls <see cref="SetRamRead"/> after the bus is built.</param>
         /// <param name="onLayout">Optional callback fired when the resolution switch changes the native framebuffer size.</param>
         /// <param name="startAddress">Base of the register window (default <c>0xFF8200</c>).</param>
         /// <param name="length">Window length (default <c>0x70</c>, covering $FF8200-$FF826F).</param>
@@ -133,6 +135,7 @@ namespace RetroCore.Chips.Atari.Shifter
             {
                 VideoMode = _capabilities.VideoMode
             };
+            ResetRaster();
         }
 
         /// <summary>Currently-selected Shifter resolution (0 = low, 1 = medium, 2 = high).</summary>
@@ -159,24 +162,25 @@ namespace RetroCore.Chips.Atari.Shifter
 
         /// <summary>
         /// Default video-fetch stub used until the host supplies a real
-        /// <see cref="AtariSTShifterRamRead"/>. Returns <c>0xFF</c> (open bus) for
-        /// every address — the screen renders as whatever 0xFF decodes to rather
+        /// <see cref="AtariSTShifterRamRead"/>. Returns <c>0xFFFF</c> (open bus) for
+        /// every address — the screen renders as whatever that decodes to rather
         /// than throwing when no accessor is wired yet.
         /// </summary>
         /// <param name="address">Ignored.</param>
-        /// <returns>Always <c>0xFF</c>.</returns>
-        private static byte OpenBusRead(uint address) => 0xFF;
+        /// <returns>Always <c>0xFFFF</c>.</returns>
+        private static ushort OpenBusRead(uint address) => 0xFFFF;
 
         /// <inheritdoc/>
         public override byte Read(uint address)
         {
-            // Video base bytes — readback returns whatever the host last wrote
-            // (real ST returns the live counter at $FF8205-$FF820B; we approximate
-            // with the configured base address).
             switch (address)
             {
-                case 0xFF8201: return (byte)((_videoBaseAddress >> 16) & 0xFF);
-                case 0xFF8203: return (byte)((_videoBaseAddress >> 8) & 0xFF);
+                case 0xFF8201: return (byte)(_videoBaseAddress >> 16);
+                case 0xFF8203: return (byte)(_videoBaseAddress >> 8);
+                case 0xFF8205: return (byte)(CurrentAddress() >> 16);
+                case 0xFF8207: return (byte)(CurrentAddress() >> 8);
+                case 0xFF8209: return (byte)CurrentAddress();
+                case 0xFF820A: return _syncMode;
                 case 0xFF8260: return (byte)(_resolution & 0x03);
             }
 
@@ -192,9 +196,19 @@ namespace RetroCore.Chips.Atari.Shifter
             return 0xFF;
         }
 
+        // The counter as it stands at this clock of the machine.
+        private uint CurrentAddress()
+        {
+            _wake?.Invoke();
+            return _addressCounter;
+        }
+
         /// <inheritdoc/>
         public override void Write(uint address, byte value)
         {
+            // What the line shows up to now it shows with the old values.
+            _wake?.Invoke();
+            DrawTo(_lineClock);
             switch (address)
             {
                 case 0xFF8201:
@@ -202,6 +216,9 @@ namespace RetroCore.Chips.Atari.Shifter
                     return;
                 case 0xFF8203:
                     _videoBaseAddress = (_videoBaseAddress & 0xFF00FFu) | ((uint)value << 8);
+                    return;
+                case 0xFF820A:
+                    _syncMode = (byte)(value & 0x03);
                     return;
                 case 0xFF8260:
                     _resolution = (byte)(value & 0x03);
@@ -222,6 +239,7 @@ namespace RetroCore.Chips.Atari.Shifter
                 {
                     _palette[index] = (ushort)((entry & 0xFF00) | value);
                 }
+                _colours[index] = PaletteToArgb(_palette[index]);
             }
         }
 
@@ -233,38 +251,11 @@ namespace RetroCore.Chips.Atari.Shifter
             _videoBaseAddress = 0;
             for (int i = 0; i < _palette.Length; i++) _palette[i] = 0;
             _lastWidth = _lastHeight = _lastXFactor = _lastYFactor = 0;
+            ResetRaster();
         }
 
-        /// <summary>
-        /// Per-field frame heartbeat, driven by the machine's device scheduler at
-        /// the nominal field rate (50 Hz PAL by default). One <see cref="Tick"/>
-        /// is one emulated vertical blank. It does NOT touch a single pixel —
-        /// pixel decode is lazy in <see cref="GetDisplayBuffer"/>, which the host
-        /// pulls on its own redraw cadence (Path C / Layer 7 rule). All this does
-        /// is signal "a field elapsed": latch the new-frame flag, pulse VSync, and
-        /// bump the elapsed-field counter for <c>display.status</c>.
-        /// </summary>
-        public override void Tick()
-        {
-            // Latch a new frame for any host loop that polls HasNewFrame.
-            HasFrame(true);
-
-            // Pulse the vertical-sync signal (rising then falling edge) so
-            // subscribers (machine VBL wiring, host VSync hooks) see one event
-            // per field. The Atari ST VBL interrupt itself is generated cycle-
-            // accurately by the machine's Run loop (raster timing); this is the
-            // chip-level frame heartbeat only.
-            VSync(true);
-            VSync(false);
-
-            // Bump the elapsed-field counter (FrameCount / FPS for display.status).
-            // This advances at the 50 Hz field rate, NOT the host pull rate, and
-            // touches no framebuffer memory — it is pure bookkeeping.
-            RecordFrameRendered();
-        }
-
-        /// <inheritdoc/>
-        public override uint[]? GetDisplayBuffer()
+        // The size and the mode name of the picture that has just been finished.
+        private void PublishLayout(byte resolution)
         {
             int width;
             int height;
@@ -272,7 +263,7 @@ namespace RetroCore.Chips.Atari.Shifter
             int yf;
             string modeLabel;
 
-            switch (_resolution)
+            switch (resolution)
             {
                 case 0:
                     width = 320; height = 200; xf = 2; yf = 2;
@@ -313,63 +304,8 @@ namespace RetroCore.Chips.Atari.Shifter
             _capabilities.XFactor = xf;
             _capabilities.YFactor = yf;
             _capabilities.VideoMode = modeLabel;
-            _capabilities.ColorDepth = _resolution == 2 ? 1 : (_resolution == 1 ? 4 : 16);
+            _capabilities.ColorDepth = resolution == 2 ? 1 : (resolution == 1 ? 4 : 16);
             _displayStats.VideoMode = modeLabel;
-
-            int pixelCount = width * height;
-            if (Framebuffer == null || Framebuffer.Length != pixelCount)
-                Framebuffer = new uint[pixelCount];
-
-            RenderFrame(_videoBaseAddress, _resolution, _palette, Framebuffer, width, height);
-
-            // NOTE: do NOT call RecordFrameRendered() here. GetDisplayBuffer is
-            // pulled by the HOST every display refresh (~60 fps, vsync), which is
-            // NOT a new emulated frame. The FPS counter is advanced once per
-            // emulated 50 Hz field in Tick() — so the measured FPS reflects the
-            // guest's real-time field rate (≈50 when keeping up), not the host's
-            // window-refresh rate. Counting both double-reported ~110 fps.
-            HasFrame(true);
-            return Framebuffer;
-        }
-
-        // ── Renderer (ported from legacy AtariSTVideo) ─────────────────────
-
-        /// <summary>
-        /// Render a complete frame from Atari ST video RAM into the output
-        /// buffer. Pure function — owns no state, takes everything by parameter
-        /// so it's also reusable from tests.
-        /// </summary>
-        /// <param name="videoBase">Start address of video RAM (from the chip's video base register).</param>
-        /// <param name="resolution">Shifter resolution mode (0 = low, 1 = med, 2 = high).</param>
-        /// <param name="palette">16 ST palette entries (12-bit GRB).</param>
-        /// <param name="output">Output ARGB pixel buffer.</param>
-        /// <param name="outputWidth">Width of output buffer.</param>
-        /// <param name="outputHeight">Height of output buffer.</param>
-        public void RenderFrame(uint videoBase, byte resolution, ushort[] palette, uint[] output, int outputWidth, int outputHeight)
-        {
-            if (output == null || palette == null) return;
-
-            // Pre-convert palette to ARGB.
-            uint[] argbPalette = new uint[16];
-            for (int i = 0; i < 16; i++)
-                argbPalette[i] = PaletteToArgb(palette[i]);
-
-            switch (resolution)
-            {
-                case 0:
-                    RenderLowRes(videoBase, argbPalette, output, outputWidth, outputHeight);
-                    break;
-                case 1:
-                    RenderMedRes(videoBase, argbPalette, output, outputWidth, outputHeight);
-                    break;
-                case 2:
-                    RenderHighRes(videoBase, output, outputWidth, outputHeight);
-                    break;
-                default:
-                    // Shifter only uses 0–2; stray $FF8260 value — treat as low res so UI is not left stale.
-                    RenderLowRes(videoBase, argbPalette, output, outputWidth, outputHeight);
-                    break;
-            }
         }
 
         /// <summary>
@@ -382,112 +318,6 @@ namespace RetroCore.Chips.Atari.Shifter
             int g = (stColor >> 4) & 0x07;
             int b = stColor & 0x07;
             return 0xFF000000u | ((uint)PaletteExpand[r] << 16) | ((uint)PaletteExpand[g] << 8) | PaletteExpand[b];
-        }
-
-        /// <summary>
-        /// Low resolution: 320x200, 4 bitplanes, 16 colors.
-        /// Each 16-pixel group = 4 words (8 bytes). Planes interleaved: plane0, plane1, plane2, plane3.
-        /// </summary>
-        private void RenderLowRes(uint videoBase, uint[] palette, uint[] output, int outW, int outH)
-        {
-            uint ramOffset = videoBase;
-            int maxH = outH < 200 ? outH : 200;
-
-            for (int y = 0; y < maxH; y++)
-            {
-                int linePixIdx = y * outW;
-
-                for (int xGroup = 0; xGroup < 20; xGroup++) // 320/16 = 20 groups
-                {
-                    // Read 4 bitplane words (big endian)
-                    ushort plane0 = (ushort)((_ramRead(ramOffset) << 8) | _ramRead(ramOffset + 1));
-                    ushort plane1 = (ushort)((_ramRead(ramOffset + 2) << 8) | _ramRead(ramOffset + 3));
-                    ushort plane2 = (ushort)((_ramRead(ramOffset + 4) << 8) | _ramRead(ramOffset + 5));
-                    ushort plane3 = (ushort)((_ramRead(ramOffset + 6) << 8) | _ramRead(ramOffset + 7));
-                    ramOffset += 8;
-
-                    int px = linePixIdx + xGroup * 16;
-
-                    for (int bit = 15; bit >= 0; bit--)
-                    {
-                        int colorIdx = ((plane0 >> bit) & 1)
-                                     | (((plane1 >> bit) & 1) << 1)
-                                     | (((plane2 >> bit) & 1) << 2)
-                                     | (((plane3 >> bit) & 1) << 3);
-
-                        if (px < output.Length)
-                            output[px] = palette[colorIdx];
-                        px++;
-                    }
-                }
-            }
-        }
-
-        /// <summary>
-        /// Medium resolution: 640x200, 2 bitplanes, 4 colors.
-        /// Each 16-pixel group = 2 words (4 bytes). Planes interleaved: plane0, plane1.
-        /// </summary>
-        private void RenderMedRes(uint videoBase, uint[] palette, uint[] output, int outW, int outH)
-        {
-            uint ramOffset = videoBase;
-            int maxH = outH < 200 ? outH : 200;
-
-            for (int y = 0; y < maxH; y++)
-            {
-                int linePixIdx = y * outW;
-
-                for (int xGroup = 0; xGroup < 40; xGroup++) // 640/16 = 40 groups
-                {
-                    ushort plane0 = (ushort)((_ramRead(ramOffset) << 8) | _ramRead(ramOffset + 1));
-                    ushort plane1 = (ushort)((_ramRead(ramOffset + 2) << 8) | _ramRead(ramOffset + 3));
-                    ramOffset += 4;
-
-                    int px = linePixIdx + xGroup * 16;
-
-                    for (int bit = 15; bit >= 0; bit--)
-                    {
-                        int colorIdx = ((plane0 >> bit) & 1)
-                                     | (((plane1 >> bit) & 1) << 1);
-
-                        if (px < output.Length)
-                            output[px] = palette[colorIdx];
-                        px++;
-                    }
-                }
-            }
-        }
-
-        /// <summary>
-        /// High resolution: 640x400, 1 bitplane, monochrome.
-        /// Bit=1 means foreground (black), bit=0 means background (white).
-        /// </summary>
-        private void RenderHighRes(uint videoBase, uint[] output, int outW, int outH)
-        {
-            const uint Black = 0xFF000000;
-            const uint White = 0xFFFFFFFF;
-
-            uint ramOffset = videoBase;
-            int maxH = outH < 400 ? outH : 400;
-
-            for (int y = 0; y < maxH; y++)
-            {
-                int linePixIdx = y * outW;
-
-                for (int xGroup = 0; xGroup < 40; xGroup++) // 640/16 = 40 groups
-                {
-                    ushort word = (ushort)((_ramRead(ramOffset) << 8) | _ramRead(ramOffset + 1));
-                    ramOffset += 2;
-
-                    int px = linePixIdx + xGroup * 16;
-
-                    for (int bit = 15; bit >= 0; bit--)
-                    {
-                        if (px < output.Length)
-                            output[px] = ((word >> bit) & 1) != 0 ? Black : White;
-                        px++;
-                    }
-                }
-            }
         }
     }
 }
