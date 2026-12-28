@@ -55,12 +55,13 @@ namespace RetroCore.Buses.ATA
     /// are routed only to the selected device — the one whose id matches the DEV
     /// bit (bit 4) of the Device/Head register.
     /// </remarks>
-    public sealed class AtaBus : ISchedulableDevice, IBusTraceProvider
+    public sealed class AtaBus : IWakeableDevice, IBusTraceProvider
     {
         private readonly AtaBusDevice?[] _devices = new AtaBusDevice[2];
         private AtaBusActivitySource? _trace;   // the channel's one trace; built on first ask, joins OnBusActivity only while used
         private byte _driveHead;
         private bool _interrupt;
+        private DeviceWake? _wake;
 
         /// <summary>
         /// The rate a machine clocks the channel at (<see cref="Clock"/>): 100 000 Hz, one
@@ -134,6 +135,7 @@ namespace RetroCore.Buses.ATA
         /// <param name="deviceId">Slot: 0 (master) or 1 (slave).</param>
         public void AttachDevice(AtaBusDevice device, int deviceId)
         {
+            _wake?.Invoke();
             _devices[deviceId & 1] = device;
         }
 
@@ -146,6 +148,7 @@ namespace RetroCore.Buses.ATA
         /// <param name="deviceId">Slot: 0 (master) or 1 (slave).</param>
         public void DetachDevice(int deviceId)
         {
+            _wake?.Invoke();
             _devices[deviceId & 1] = null;
         }
 
@@ -160,6 +163,7 @@ namespace RetroCore.Buses.ATA
         /// <summary>Reset the channel and every attached device, and release the interrupt line.</summary>
         public void Reset()
         {
+            _wake?.Invoke();
             _driveHead = 0;
             _deviceControl = 0;
             _devices[0]?.Reset();
@@ -274,6 +278,7 @@ namespace RetroCore.Buses.ATA
         /// <param name="value">The byte written to the Device Control register.</param>
         public void WriteDeviceControl(byte value)
         {
+            _wake?.Invoke();
             RaiseActivity(AtaRegister.DeviceControl, value, isWrite: true);
             bool srstBefore = (_deviceControl & 0x04) != 0;
             bool srstNow = (value & 0x04) != 0;
@@ -317,6 +322,7 @@ namespace RetroCore.Buses.ATA
         /// <param name="value">The byte to store.</param>
         public void WriteRegister(AtaRegister register, byte value)
         {
+            _wake?.Invoke();
             if (register == AtaRegister.DriveHead)
                 _driveHead = value;
 
@@ -358,6 +364,7 @@ namespace RetroCore.Buses.ATA
         /// <param name="value">The data word from the host.</param>
         public void WriteData(ushort value)
         {
+            _wake?.Invoke();
             SelectedDevice?.WriteDataWord(value);
             UpdateInterrupt();
             RaiseActivity(AtaRegister.Data, value, isWrite: true);
@@ -378,6 +385,26 @@ namespace RetroCore.Buses.ATA
             _devices[0]?.ClockCommand(clocks);
             _devices[1]?.ClockCommand(clocks);
             UpdateInterrupt();
+        }
+
+        /// <inheritdoc/>
+        public void AttachWake(DeviceWake wake, double clockHz) => _wake = wake;
+
+        /// <summary>
+        /// The channel only counts while a drive is busy with a command, and has nothing to do while none
+        /// is. A command starts with a write to the channel, and every write wakes it first, so the busy
+        /// time counts from the clock of that write.
+        /// </summary>
+        /// <returns>
+        /// The clocks before the one that ends a command, or <see cref="IWakeableDevice.NoWorkUntilWoken"/>.
+        /// </returns>
+        public long ClocksUntilWork()
+        {
+            int first = _devices[0]?.BusyClocksLeft ?? 0;
+            int second = _devices[1]?.BusyClocksLeft ?? 0;
+            if (first == 0 && second == 0) return IWakeableDevice.NoWorkUntilWoken;
+            if (first == 0) return second - 1;
+            return (second == 0 ? first : Math.Min(first, second)) - 1;
         }
 
         // ── Interrupt aggregation ────────────────────────────────────────────

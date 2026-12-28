@@ -29,6 +29,8 @@ namespace RetroCore.Chips.Base
     /// </summary>
     public abstract class ChipBase : IChip, ISchedulableDevice
     {
+        private bool _isEnabled = true;
+
         /// <summary>
         /// Human-readable instance identifier (e.g., "VICII#1"). Derived chips set this
         /// in their constructor; consumers get a stable label for diagnostics and UI.
@@ -46,7 +48,21 @@ namespace RetroCore.Chips.Base
         /// Whether the chip currently participates in the emulation. Setting this
         /// to false should make the chip quiescent without discarding state.
         /// </summary>
-        public bool IsEnabled { get; set; } = true;
+        public bool IsEnabled
+        {
+            get => _isEnabled;
+            set
+            {
+                if (value == _isEnabled) return;
+                _isEnabled = value;
+                EnabledChanged?.Invoke();
+            }
+        }
+
+        /// <summary>
+        /// Raised after <see cref="IsEnabled"/> has changed.
+        /// </summary>
+        public event ChipEnabledChangedHandler? EnabledChanged;
 
         /// <summary>
         /// Reset the chip to its power-on state. Derived chips must implement this.

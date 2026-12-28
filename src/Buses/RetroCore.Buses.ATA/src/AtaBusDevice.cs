@@ -73,6 +73,12 @@ namespace RetroCore.Buses.ATA
         public abstract void BeginSoftReset();
 
         /// <summary>
+        /// Gets the channel clocks until the command the drive is busy with is carried out; 0 when it is
+        /// busy with none.
+        /// </summary>
+        internal abstract int BusyClocksLeft { get; }
+
+        /// <summary>
         /// Let <paramref name="clocks"/> channel clocks (<see cref="AtaBus.ClockHz"/>) pass.
         /// </summary>
         /// <param name="clocks">

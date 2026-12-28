@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Chips.Creative
@@ -19,7 +20,7 @@ namespace RetroCore.Chips.Creative
     /// 5-12 on nets DAC7-DAC0). Its current is turned into a voltage, passes an anti-alias filter,
     /// and a transistor switched by P2.0 (MUTE_EN, high to mute) shorts it to ground
     /// (SnarkBarker.pdf, "MUTE CIRCUIT"; Sb202Spec.md, "MUTE_EN").</para>
-    /// <para><b>This model.</b> The card calls <see cref="Advance"/> once every 8051 machine cycle
+    /// <para><b>This model.</b> The card calls <see cref="Advance"/> for every 8051 machine cycle
     /// (1 microsecond) with the levels on P1 and P2.0. The DAC is taken as linear: code 80h is
     /// silence and each step is 1/128 of full scale either way, so the sample is (code - 128) / 128.
     /// That puts the AC coupling of the analog stages at its settled value; the current-to-voltage
@@ -41,7 +42,7 @@ namespace RetroCore.Chips.Creative
         // ── Constants ──
 
         /// <summary>
-        /// How often <see cref="Advance"/> is called: once an 8051 machine cycle, 12 MHz / 12.
+        /// The machine cycles <see cref="Advance"/> counts in a second: 12 MHz / 12.
         /// </summary>
         public const int UpdateHz = 1_000_000;
 
@@ -74,7 +75,23 @@ namespace RetroCore.Chips.Creative
         // ── Public methods ──
 
         /// <summary>
-        /// One machine cycle of the 8051: the DAC holds <paramref name="code"/> for 1 microsecond.
+        /// Gets how many machine cycles from now the next sample goes to the mixer; a large number while
+        /// no sample goes there.
+        /// </summary>
+        public int CyclesToSample
+        {
+            get
+            {
+                if (!Pushes) return UpdateHz;
+                return (int)((UpdateHz - _resampleAccumulator + _mixerSampleRate - 1) / _mixerSampleRate);
+            }
+        }
+
+        // Whether samples go to a mixer.
+        private bool Pushes => SoundState.Mixer != null && _mixerSampleRate > 0 && SoundState.Enabled && !SoundState.Muted;
+
+        /// <summary>
+        /// Machine cycles of the 8051, 1 microsecond each, in which the DAC holds <paramref name="code"/>.
         /// </summary>
         /// <param name="code">
         /// The levels on P1.
@@ -82,33 +99,30 @@ namespace RetroCore.Chips.Creative
         /// <param name="muted">
         /// True while P2.0 (MUTE_EN) is high.
         /// </param>
-        public void Advance(byte code, bool muted)
+        /// <param name="cycles">
+        /// The machine cycles, 1 or more.
+        /// </param>
+        public void Advance(byte code, bool muted, int cycles)
         {
             LastCode = code;
             Muted = muted;
-            ISoundMixer? mixer = SoundState.Mixer;
-            if (mixer == null || _mixerSampleRate <= 0 || !SoundState.Enabled || SoundState.Muted)
+            if (!Pushes)
             {
                 return;
             }
-            _resampleSum += muted ? 0 : code - 128;
-            _resampleCount++;
-            _resampleAccumulator += _mixerSampleRate;
-            if (_resampleAccumulator < UpdateHz)
+            while (cycles > 0)
             {
-                return;
+                int part = Math.Min(cycles, CyclesToSample);
+                cycles -= part;
+                _resampleSum += muted ? 0 : (long)(code - 128) * part;
+                _resampleCount += part;
+                _resampleAccumulator += (long)_mixerSampleRate * part;
+                if (_resampleAccumulator >= UpdateHz)
+                {
+                    _resampleAccumulator -= UpdateHz;
+                    PushSample();
+                }
             }
-            _resampleAccumulator -= UpdateHz;
-            float sample = (float)_resampleSum / _resampleCount / 128f;
-            _resampleSum = 0;
-            _resampleCount = 0;
-            SamplesPushed++;
-            float size = sample < 0 ? -sample : sample;
-            if (size > PeakPushed)
-            {
-                PeakPushed = size;
-            }
-            mixer.PushSample(this, sample);
         }
 
         /// <inheritdoc/>
@@ -147,6 +161,21 @@ namespace RetroCore.Chips.Creative
         {
             SoundState.RegisterWithSoundMixer(mixer);
             SetSampleRate(mixer.SampleRate);
+        }
+
+        // The average of the levels since the last sample goes to the mixer.
+        private void PushSample()
+        {
+            float sample = (float)_resampleSum / _resampleCount / 128f;
+            _resampleSum = 0;
+            _resampleCount = 0;
+            SamplesPushed++;
+            float size = sample < 0 ? -sample : sample;
+            if (size > PeakPushed)
+            {
+                PeakPushed = size;
+            }
+            SoundState.Mixer!.PushSample(this, sample);
         }
     }
 }

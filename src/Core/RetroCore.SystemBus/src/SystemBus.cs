@@ -399,7 +399,7 @@ namespace RetroCore.SystemBus
         /// same as reading through the bus.
         /// </summary>
         /// <remarks>
-        /// The window is open only while the device is the first device in the memory mapper and
+        /// The window is open only while the device is on and the first device in the memory mapper and
         /// nothing in front of it (an intercept, an overlay, a fast range) or watching the bus
         /// (a streamer, a <see cref="MemoryAccessed"/> subscriber, the mapper's logging) would
         /// make a straight access differ from a bus access; see <see cref="PagedMemoryWindow"/>.
@@ -414,6 +414,7 @@ namespace RetroCore.SystemBus
         public PagedMemoryWindow OpenPagedMemoryWindow(IPagedMemoryDevice device)
         {
             if (device == null) throw new ArgumentNullException(nameof(device));
+            device.EnabledChanged += RefreshDirectWindows;
             return AddPagedWindow(new PagedMemoryWindow(device));
         }
 
@@ -1843,7 +1844,7 @@ namespace RetroCore.SystemBus
                 uint last = window.LastAddress;
                 // The device must answer before any other: first in the mapper, which the bus
                 // asks only after its overlays and fast ranges.
-                bool open = !observed && !_memoryMapper.DebuggingEnabled
+                bool open = !observed && window.Device.IsEnabled && !_memoryMapper.DebuggingEnabled
                     && devices.Count > 0 && ReferenceEquals(devices[0], window.Device);
                 for (int i = 0; open && i < _overlayCount; i++)
                 {

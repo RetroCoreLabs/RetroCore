@@ -293,6 +293,9 @@ namespace RetroCore.Buses.ATA
         /// </summary>
         public override bool CommandBusy => _busyClocksLeft != 0;
 
+        /// <inheritdoc/>
+        internal override int BusyClocksLeft => _busyClocksLeft;
+
         /// <summary>
         /// The disc in the drive, or <c>null</c> when the drive is empty.
         /// </summary>

@@ -120,7 +120,7 @@ namespace RetroCore.Chips.Creative
         Required = true,
         Description = "Creative's DSP program, version 2.02 (4 KB), built from the published listing sbv202.asm with src/eng/scripts/build-sb-dsp-rom.ps1",
         ShortName = "DSP program", BuildCommand = "pwsh src/eng/scripts/build-sb-dsp-rom.ps1")]
-    public sealed class SoundBlaster20 : IIsaCard, ISchedulableDevice, IDmaPeripheral, IMidiPort, IAudioInputPort
+    public sealed class SoundBlaster20 : IIsaCard, IWakeableDevice, IDmaPeripheral, IMidiPort, IAudioInputPort
     {
         // ── Fields ──
 
@@ -160,6 +160,12 @@ namespace RetroCore.Chips.Creative
         // Machine cycles left of the instruction the 8051 started (it runs a whole instruction at
         // once, then waits out the rest of its cycles).
         private int _cycleDebt;
+
+        // Machine cycles the card sleeps at most: 0.1 ms.
+        private const int LongestSleep = 100;
+
+        // The scheduler's call that brings the card up to date after a sleep (ClocksUntilWork).
+        private DeviceWake? _wake;
 
         // The P3 pins at the last port change, for the IREQUEST# and DREQUEST edges.
         private byte _p3Pins = 0xFF;
@@ -395,6 +401,7 @@ namespace RetroCore.Chips.Creative
             get => _microphoneLevel;
             set
             {
+                _wake?.Invoke();
                 _microphoneLevel = value;
                 UpdatePort2Inputs();
             }
@@ -572,6 +579,7 @@ namespace RetroCore.Chips.Creative
         /// </remarks>
         public void Reset()
         {
+            _wake?.Invoke();
             PowerOn();
         }
 
@@ -589,6 +597,7 @@ namespace RetroCore.Chips.Creative
         /// </exception>
         public void Clock(in SchedulerTick tick)
         {
+            if (tick.Clocks > 1) PassCycles((int)tick.Clocks - 1);
             if (_resetLatch)
             {
                 // RST is sampled once every machine cycle; the reset is done after two (page 3-26).
@@ -610,9 +619,34 @@ namespace RetroCore.Chips.Creative
                 int used = _dsp.ExecuteOne();
                 _cycleDebt = used > 0 ? used - 1 : 0;
             }
-            _dac.Advance(_dsp.GetPortPins(1), (_dsp.GetPortPins(2) & P2MuteEnable) != 0);
+            HoldDac(1);
             ClockMidiIn();
             ClockAudioInput();
+        }
+
+        /// <inheritdoc/>
+        public void AttachWake(DeviceWake wake, double clockHz) => _wake = wake;
+
+        /// <summary>
+        /// How many of the next machine cycles the 8051 does nothing in, with the DAC holding its level: the
+        /// rest of the instruction it has begun, the loop in which it waits for a pin, or its reset.
+        /// </summary>
+        /// <remarks>
+        /// The answer stops before the cycle that hands the mixer a sample, so every sample goes out at its
+        /// own time. Everything the PC and the DMA controller do that the 8051 can see at its pins, and a
+        /// reset, wakes the card first. A MIDI byte, recorded sound or a mixer that is switched on comes from
+        /// the host, at no exact time: the card stays awake while one of the first two comes in, and finds a
+        /// new one at the end of its sleep, <see cref="LongestSleep"/> cycles later at most.
+        /// </remarks>
+        /// <returns>
+        /// The machine cycles to skip.
+        /// </returns>
+        public long ClocksUntilWork()
+        {
+            if (_midiInFrame != 0 || _midiInQueue.Count != 0 || _audioInput != null) return 0;
+            int waiting = _cycleDebt + _dsp.WaitCycles();
+            if (_resetLatch) waiting = _resetCycles < ResetMachineCycles ? 0 : LongestSleep;
+            return Math.Min(Math.Min(waiting, LongestSleep), _dac.CyclesToSample - 1);
         }
 
         /// <inheritdoc/>
@@ -627,6 +661,7 @@ namespace RetroCore.Chips.Creative
             {
                 return 0xFF;
             }
+            _wake?.Invoke();
             _drqLatch = false;
             SetDavPc(false);
             UpdateDmaRequest();
@@ -645,6 +680,7 @@ namespace RetroCore.Chips.Creative
             {
                 return;
             }
+            _wake?.Invoke();
             _toDsp = value;
             _drqLatch = false;
             SetDavDsp(true);
@@ -697,6 +733,7 @@ namespace RetroCore.Chips.Creative
                 case 0xB:
                     if (!peek)
                     {
+                        _wake?.Invoke();
                         SetDavPc(false);
                     }
                     return _toPc;
@@ -751,6 +788,7 @@ namespace RetroCore.Chips.Creative
                     return;
                 case 0xC:
                 case 0xD:
+                    _wake?.Invoke();
                     _toDsp = value;
                     SetDavDsp(true);
                     return;
@@ -829,6 +867,7 @@ namespace RetroCore.Chips.Creative
             {
                 return;
             }
+            _wake?.Invoke();
             if (high)
             {
                 _resetLatch = true;
@@ -888,6 +927,28 @@ namespace RetroCore.Chips.Creative
             MidiByteSent?.Invoke(data);
         }
 
+        // Machine cycles slept through (ClocksUntilWork).
+        private void PassCycles(int cycles)
+        {
+            HoldDac(cycles);
+            if (_resetLatch) return;
+            _cycleDebt -= cycles;
+            if (_cycleDebt < 0)
+            {
+                // Past the instruction the 8051 had begun: whole turns of its waiting loop, the last of
+                // them perhaps only begun.
+                int waited = -_cycleDebt;
+                _cycleDebt = waited & 1;
+                _dsp.Wait(waited + _cycleDebt);
+            }
+        }
+
+        // The DAC holds the level on P1, or is muted by P2.0, for a number of machine cycles.
+        private void HoldDac(int cycles)
+        {
+            _dac.Advance(_dsp.GetPortPins(1), (_dsp.GetPortPins(2) & P2MuteEnable) != 0, cycles);
+        }
+
         // One machine cycle of the MIDI IN line: the bits of the waiting bytes onto RXD, each
         // held for 32 machine cycles; the line idles high.
         private void ClockMidiIn()
@@ -937,7 +998,8 @@ namespace RetroCore.Chips.Creative
             _audioInputPhase -= MachineCyclesPerSecond;
             if (source.TryRead(out float sample))
             {
-                MicrophoneLevel = sample;
+                _microphoneLevel = sample;
+                UpdatePort2Inputs();
             }
         }
 

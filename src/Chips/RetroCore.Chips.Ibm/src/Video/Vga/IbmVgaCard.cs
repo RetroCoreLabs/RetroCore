@@ -416,9 +416,10 @@ namespace RetroCore.Chips.Ibm.Video.Vga
         /// </summary>
         /// <remarks>
         /// A call after a sleep stands for the clocks slept through as well
-        /// (<see cref="SchedulerTick.Clocks"/>); each one is run through <see cref="Tick"/>, the
-        /// same routine an ordinary clock runs, so the counter steps exactly as it does when the
-        /// card is called on every clock.
+        /// (<see cref="SchedulerTick.Clocks"/>). Those only count (<see cref="ClocksUntilWork"/>), so
+        /// the counter goes on by their number at once; the last clock is run through
+        /// <see cref="Tick"/>, the same routine an ordinary clock runs. A call for more clocks than
+        /// that, as a test may make, runs each through it.
         /// </remarks>
         /// <param name="tick">
         /// The scheduler's tick; only its clock count is used.
@@ -426,6 +427,11 @@ namespace RetroCore.Chips.Ibm.Video.Vga
         public override void Clock(in SchedulerTick tick)
         {
             long clocks = tick.Clocks;
+            if (clocks > 1 && clocks - 1 <= ClocksUntilWork())
+            {
+                _frameTick += (int)(clocks - 1);
+                clocks = 1;
+            }
             for (long i = 0; i < clocks; i++)
             {
                 Tick();

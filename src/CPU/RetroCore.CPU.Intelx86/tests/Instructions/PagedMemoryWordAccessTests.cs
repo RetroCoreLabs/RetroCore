@@ -138,6 +138,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             public readonly byte[] Cells = new byte[PageCount << 12];
             public readonly SystemBus.SystemBus Bus = new SystemBus.SystemBus();
             public int BusAccesses;
+            private bool _isEnabled = true;
 
             public Board()
             {
@@ -154,7 +155,16 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
 
             public string Name => "Board";
             public string ChipType => "Board";
-            public bool IsEnabled { get; set; } = true;
+            public event ChipEnabledChangedHandler? EnabledChanged;
+            public bool IsEnabled
+            {
+                get => _isEnabled;
+                set
+                {
+                    _isEnabled = value;
+                    EnabledChanged?.Invoke();
+                }
+            }
             public uint StartAddress => 0;
             public uint EndAddress => (uint)Cells.Length - 1;
             public uint Size => (uint)Cells.Length;
