@@ -901,7 +901,7 @@ Aliases: `m`, `dm`
 
 Arguments:
 
- - `addr` (optional) — Start address — any Numeric-parseable form.
+ - `addr` (optional) — Start address — any Numeric-parseable form; 'phys:' in front reads past the address translation.
 
 Options:
 
@@ -913,7 +913,7 @@ Read raw bytes from memory (DAP readMemory). Output is the raw base64 wire paylo
 
 Arguments:
 
- - `addr` (optional) — Start address — any Numeric-parseable form.
+ - `addr` (optional) — Start address — any Numeric-parseable form; 'phys:' in front reads past the address translation.
 
 Options:
 

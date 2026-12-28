@@ -435,7 +435,7 @@ namespace RetroCore.CPU.Intelx86.Translation
         /// <summary>
         /// Turn a LINEAR address into a physical one for the debugger, with no effect on the
         /// machine: no accessed or dirty bit is set, the TLB is neither read nor filled, CR2
-        /// is not written and no fault is raised.
+        /// is not written, no fault is raised, and nothing that watches the bus sees the look.
         /// </summary>
         /// <remarks>
         /// The same tables as <see cref="WalkPageTables"/>: CR3 gives the page directory,
@@ -457,7 +457,7 @@ namespace RetroCore.CPU.Intelx86.Translation
                 physicalAddr = linear & ~s.A20ClearMask;
                 return true;
             }
-            uint pde = ReadDword(ref s, (s.CR3 & 0xFFFFF000u) + (((linear >> 22) & 0x3FFu) << 2));
+            uint pde = PeekDword(ref s, (s.CR3 & 0xFFFFF000u) + (((linear >> 22) & 0x3FFu) << 2));
             if ((pde & 0x1u) == 0)
             {
                 physicalAddr = 0;
@@ -468,7 +468,7 @@ namespace RetroCore.CPU.Intelx86.Translation
                 physicalAddr = ((pde & 0xFFC00000u) | (linear & 0x3FFFFFu)) & ~s.A20ClearMask;
                 return true;
             }
-            uint pte = ReadDword(ref s, (pde & 0xFFFFF000u) + (((linear >> 12) & 0x3FFu) << 2));
+            uint pte = PeekDword(ref s, (pde & 0xFFFFF000u) + (((linear >> 12) & 0x3FFu) << 2));
             if ((pte & 0x1u) == 0)
             {
                 physicalAddr = 0;
@@ -491,7 +491,7 @@ namespace RetroCore.CPU.Intelx86.Translation
                 return 0xFF;
             }
             ref CpuState8086 s = ref _cpu.Registers.State;
-            return MemoryAccess.ReadBus(ref s, physical);
+            return MemoryAccess.PeekBus(ref s, physical);
         }
 
         // ── Page-table walk (Phase C-5b, 2026-05-18) ────────────────────
@@ -813,6 +813,15 @@ namespace RetroCore.CPU.Intelx86.Translation
             byte b2 = MemoryAccess.ReadBus(ref s, physAddr + 2);
             byte b3 = MemoryAccess.ReadBus(ref s, physAddr + 3);
             return (uint)(b0 | (b1 << 8) | (b2 << 16) | (b3 << 24));
+        }
+
+        // ReadDword for the debugger: a page table is looked at, not read.
+        private static uint PeekDword(ref CpuState8086 s, uint physAddr)
+        {
+            physAddr &= ~s.A20ClearMask;
+            uint value = 0;
+            for (uint i = 0; i < 4; i++) value |= (uint)MemoryAccess.PeekBus(ref s, physAddr + i) << (int)(8 * i);
+            return value;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -117,6 +117,24 @@ namespace RetroCore.CPU.Base
         public virtual byte ReadByteForDebugger(uint address) => Bus.ReadMemory(address, ReadFlags.Debugger);
 
         /// <summary>
+        /// Reads a byte for the debugger at a PHYSICAL address, past the address translation that
+        /// <see cref="ReadByteForDebugger"/> goes through (DAP <c>readMemory</c> with <c>phys:</c>).
+        /// </summary>
+        /// <remarks>
+        /// The same rules as <see cref="ReadByteForDebugger"/>: it changes nothing and never throws. A
+        /// processor that has not said how its physical memory is read answers false, so the debugger can
+        /// refuse the request instead of showing a wrong byte.
+        /// </remarks>
+        /// <param name="address">The physical address.</param>
+        /// <param name="value">The byte there; 0xFF where nothing answers.</param>
+        /// <returns>True when this processor can show physical memory.</returns>
+        public virtual bool TryReadPhysicalByteForDebugger(uint address, out byte value)
+        {
+            value = 0xFF;
+            return false;
+        }
+
+        /// <summary>
         /// Cold-path debugger write — the write counterpart of
         /// <see cref="ReadByteForDebugger"/>. Stores <paramref name="value"/> at the given
         /// LOGICAL address for debugger edit surfaces (DAP <c>writeMemory</c>); NEVER called

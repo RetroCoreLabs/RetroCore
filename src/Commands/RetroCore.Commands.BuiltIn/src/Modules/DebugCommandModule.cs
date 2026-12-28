@@ -217,13 +217,13 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <summary>Read raw memory (DAP <c>readMemory</c>) — returns base64 and decoded length.</summary>
         [Command("mem.read", Description = "Read raw bytes from memory (DAP readMemory). Output is the raw base64 wire payload plus length.", RequiresMachineThread = true)]
         public void MemRead(
-            [Arg(Name = "addr", Description = "Start address — any Numeric-parseable form.")] string addr,
+            [Arg(Name = "addr", Description = "Start address — any Numeric-parseable form; 'phys:' in front reads past the address translation.")] string addr,
             [Opt(Name = "count", Description = "Byte count (default 64).")] string count,
             ICommandContext ctx)
         {
-            if (!TryParseAddr(addr, out uint start)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
+            if (!TryParseReadAddr(addr, out uint start, out bool physical)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
             int n = ClampCount(TryParseIntOr(count, 64), min: 1, max: 65536);
-            if (!SendOk<ReadMemoryResponseBody>(ctx, DapCommands.ReadMemory, MakeReadMemory(start, n), "readMemory", out ReadMemoryResponseBody? body)) return;
+            if (!SendOk<ReadMemoryResponseBody>(ctx, DapCommands.ReadMemory, MakeReadMemory(start, n, physical), "readMemory", out ReadMemoryResponseBody? body)) return;
             if (body == null) { ctx.Output.WriteLine("(no data)"); return; }
             byte[] data = DecodeBase64(body.Data);
             ctx.Output.WriteLine("address=" + (body.Address ?? "") + "  bytes=" + data.Length + "  base64=" + (body.Data ?? ""));
@@ -251,13 +251,13 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <summary>Dump memory as hex + ASCII (DAP <c>readMemory</c> + client-side formatter).</summary>
         [Command("mem.dump", Description = "Dump bytes of memory — hex + ASCII side-by-side.", Aliases = new[] { "m", "dm" }, RequiresMachineThread = true)]
         public void MemDump(
-            [Arg(Name = "addr", Description = "Start address — any Numeric-parseable form.")] string addr,
+            [Arg(Name = "addr", Description = "Start address — any Numeric-parseable form; 'phys:' in front reads past the address translation.")] string addr,
             [Opt(Name = "count", Description = "Byte count (default 64).")] string count,
             ICommandContext ctx)
         {
-            if (!TryParseAddr(addr, out uint start)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
+            if (!TryParseReadAddr(addr, out uint start, out bool physical)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
             int n = ClampCount(TryParseIntOr(count, 64), min: 1, max: 4096);
-            if (!SendOk<ReadMemoryResponseBody>(ctx, DapCommands.ReadMemory, MakeReadMemory(start, n), "readMemory", out ReadMemoryResponseBody? body)) return;
+            if (!SendOk<ReadMemoryResponseBody>(ctx, DapCommands.ReadMemory, MakeReadMemory(start, n, physical), "readMemory", out ReadMemoryResponseBody? body)) return;
             byte[] data = DecodeBase64(body?.Data);
             RenderHexDump(ctx, start, data);
         }
@@ -631,9 +631,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
             Context = DapEvaluationContext.Repl,
         };
 
-        private static ReadMemoryRequest MakeReadMemory(uint start, int count) => new ReadMemoryRequest
+        private static ReadMemoryRequest MakeReadMemory(uint start, int count, bool physical) => new ReadMemoryRequest
         {
-            MemoryReference = FormatAddr(start),
+            MemoryReference = (physical ? PhysicalPrefix : "") + FormatAddr(start),
             Count = count,
         };
 
@@ -785,6 +785,25 @@ namespace RetroCore.Commands.BuiltIn.Modules
 
         /// <summary>Parse an address or numeric literal via the shared <see cref="Numeric"/> parser.</summary>
         private static bool TryParseAddr(string s, out uint value) => Numeric.TryParseUInt32(s, out value);
+
+        /// <summary>
+        /// What stands in front of a physical address in a DAP memory reference (see
+        /// <see cref="ReadMemoryRequest.MemoryReference"/>), and in <c>mem.read</c> and <c>mem.dump</c>.
+        /// </summary>
+        private const string PhysicalPrefix = "phys:";
+
+        /// <summary>
+        /// Parses the address of a memory look: as the program sees it, or physical with <c>phys:</c> in front.
+        /// </summary>
+        /// <param name="s">The text typed.</param>
+        /// <param name="value">The address.</param>
+        /// <param name="physical">True when it is a physical address.</param>
+        /// <returns>True when the text is an address.</returns>
+        private static bool TryParseReadAddr(string s, out uint value, out bool physical)
+        {
+            physical = s.StartsWith(PhysicalPrefix, StringComparison.OrdinalIgnoreCase);
+            return TryParseAddr(physical ? s.Substring(PhysicalPrefix.Length) : s, out value);
+        }
 
         /// <summary>Canonical wire-format for a DAP address reference.</summary>
         private static string FormatAddr(uint addr) => "0x" + addr.ToString("X", System.Globalization.CultureInfo.InvariantCulture);

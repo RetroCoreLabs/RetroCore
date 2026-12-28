@@ -1864,10 +1864,19 @@ namespace RetroCore.Debugger.Dap.Server
                 resp.Message = "No machine or missing arguments.";
                 return;
             }
-            if (!TryParseInstructionReference(args.MemoryReference, out uint baseAddr))
+            if (!TryParseMemoryReference(args.MemoryReference, out uint baseAddr, out Protocol.Enums.DapDataAddressSpace space, out sbyte pil)
+                || pil >= 0
+                || (space != Protocol.Enums.DapDataAddressSpace.Virtual && space != Protocol.Enums.DapDataAddressSpace.Physical))
             {
                 resp.Success = false;
                 resp.Message = "Unparseable memoryReference: " + args.MemoryReference;
+                return;
+            }
+            bool physical = space == Protocol.Enums.DapDataAddressSpace.Physical;
+            if (physical && !DebugCpu!.TryReadPhysicalByteForDebugger(0, out _))
+            {
+                resp.Success = false;
+                resp.Message = "This processor's debugger cannot show physical memory (phys:).";
                 return;
             }
             int offset = args.Offset ?? 0;
@@ -1876,6 +1885,11 @@ namespace RetroCore.Debugger.Dap.Server
             byte[] data = new byte[count];
             for (int i = 0; i < count; i++)
             {
+                if (physical)
+                {
+                    DebugCpu!.TryReadPhysicalByteForDebugger(start + (uint)i, out data[i]);
+                    continue;
+                }
                 // Cold debugger read: honours the CPU's active address translator so
                 // memory living in a physical space (MMU/translator machines) is visible
                 // instead of reading 0xFF off the empty flat bus.
