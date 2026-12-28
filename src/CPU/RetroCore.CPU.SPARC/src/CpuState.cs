@@ -6,6 +6,7 @@
 //
 
 using RetroCore.Abstractions;
+using RetroCore.Abstractions.Cpu;
 
 namespace RetroCore.CPU.SPARC;
 
@@ -296,6 +297,12 @@ public struct CpuState
     /// </summary>
     public ISparcMemoryPath? MemoryPath;
 
+    /// <summary>
+    /// The block of the last fetch, while <see cref="MemoryPath"/> would only give it again; null
+    /// when the machine has none. For a v7 or v8 CPU only: the core takes the mode from PSR.S.
+    /// </summary>
+    public InstructionWindow? FetchWindow;
+
     // ── Active ASI (Address Space Identifier) ──────────────────────
     // Set before every bus access, read by the machine memory handler.
     // This is the SPARC equivalent of the 68K FunctionCode side-channel:
@@ -454,6 +461,11 @@ public struct CpuState
     /// <see cref="SpcFlags"/> bit: a trap is pending.
     /// </summary>
     public const int SPC_TRAP = 2;
+
+    /// <summary>
+    /// A data_store_error (tt 0x2B) waits to be taken.
+    /// </summary>
+    public const int SPC_DATA_STORE_ERROR = 4;
 
     // ── PSR field masks (v7/v8) ──────────────────────────────────────
     /// <summary>

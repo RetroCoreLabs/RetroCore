@@ -8,6 +8,7 @@
 using System;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;
+using RetroCore.Common;
 
 namespace RetroCore.Chips.Sun
 {
@@ -153,8 +154,9 @@ namespace RetroCore.Chips.Sun
     ///  - reserved bits in REG0 and REG1, which "should be programmed to 0" (page 17): a
     ///    non-zero write throws, except in a REG0 write with R set, which the reset
     ///    clears whatever it was (page 19).
-    ///  - the sanity timer and the TE, NT and CHI interfaces. The MRR, MLE, LBG and MBE bits of
-    ///    REG1 are never set, because no SBus error is modelled.
+    ///  - the sanity timer and the TE, NT and CHI interfaces. The MLE, LBG and MBE bits of
+    ///    REG1 are never set: every transfer here is a single word, and only its error acknowledge
+    ///    is modelled (page 57: one retry, then MRR and D are set).
     ///  - the time a slave access waits after a reset (about 64 to 100 clocks, pages 19, 53).
     ///  - a byte or half-word write is found by the order of the byte writes: a write must
     ///    come as bytes 0, 1, 2, 3 of one word. Anything else throws, but a single byte write
@@ -350,6 +352,11 @@ namespace RetroCore.Chips.Sun
         /// REG1 bit 0, IR: an interrupt has occurred. Read only and cleared by a read.
         /// </summary>
         public const uint Reg1IR = 1u << 0;
+
+        /// <summary>
+        /// REG1 bit 4, MRR: multiple error acknowledges on the SBus. Read only and cleared by a read.
+        /// </summary>
+        public const uint Reg1MRR = 1u << 4;
 
         // The bits of REG0 and REG1 the host may write; the rest are reserved.
         private const uint Reg0Writable = Reg0P | Reg0G | Reg0S | Reg0E | Reg0X | Reg0T | Reg0N | Reg0C
@@ -1078,11 +1085,12 @@ namespace RetroCore.Chips.Sun
             }
         }
 
-        // Runs commands from REG8 until a WAIT clears P (pages 20, 22 to 24).
+        // Runs commands from REG8 until a WAIT clears P (pages 20, 22 to 24) or an SBus error sets
+        // D. With D set the DBRI does nothing of its own accord: it stalls (page 18).
         private void RunCommands()
         {
             int executed = 0;
-            while ((_reg0 & Reg0P) != 0)
+            while ((_reg0 & (Reg0P | Reg0D)) == Reg0P)
             {
                 if (executed++ >= MaxCommandsPerRun)
                 {
@@ -1090,7 +1098,10 @@ namespace RetroCore.Chips.Sun
                         $"{Name}: {MaxCommandsPerRun} commands ran from the queue without a WAIT, last at {_reg8:X8}; the chip would run on, this model will not.");
                 }
                 uint pointer = _reg8;
-                uint command = ReadMasterWord(pointer, "command");
+                if (!TryReadMasterWord(pointer, "command", out uint command))
+                {
+                    return;
+                }
                 uint opcode = command >> 28;
                 uint value = command & 0xFFFFu;
                 uint operand1 = 0;
@@ -1118,17 +1129,26 @@ namespace RetroCore.Chips.Sun
                         _reg8 = pointer + 4;
                         break;
                     case OpJmp:
-                        operand1 = ReadMasterWord(pointer + 4, "JMP pointer");
+                        if (!TryReadMasterWord(pointer + 4, "JMP pointer", out operand1))
+                        {
+                            return;
+                        }
                         _reg8 = operand1;
                         break;
                     case OpIiq:
-                        operand1 = ReadMasterWord(pointer + 4, "IIQ pointer");
+                        if (!TryReadMasterWord(pointer + 4, "IIQ pointer", out operand1))
+                        {
+                            return;
+                        }
                         _reg9 = operand1;
                         _interruptIndex = 1;
                         _reg8 = pointer + 8;
                         break;
                     case OpSdp:
-                        operand1 = ReadMasterWord(pointer + 4, "SDP descriptor pointer");
+                        if (!TryReadMasterWord(pointer + 4, "SDP descriptor pointer", out operand1))
+                        {
+                            return;
+                        }
                         SetupDataPipe(command, operand1, pointer);
                         _reg8 = pointer + 8;
                         break;
@@ -1143,14 +1163,20 @@ namespace RetroCore.Chips.Sun
                         _reg8 = pointer + 4;
                         break;
                     case OpDts:
-                        operand1 = ReadMasterWord(pointer + 4, "DTS input time-slot descriptor");
-                        operand2 = ReadMasterWord(pointer + 8, "DTS output time-slot descriptor");
+                        if (!TryReadMasterWord(pointer + 4, "DTS input time-slot descriptor", out operand1)
+                            || !TryReadMasterWord(pointer + 8, "DTS output time-slot descriptor", out operand2))
+                        {
+                            return;
+                        }
                         DefineTimeSlot(command, operand1, operand2, pointer);
                         _reg8 = pointer + 12;
                         break;
                     case OpSsp:
                         // Page 30: bit 4 clear means a long pipe was named, and the command is ignored.
-                        uint data = ReadMasterWord(pointer + 4, "SSP data");
+                        if (!TryReadMasterWord(pointer + 4, "SSP data", out uint data))
+                        {
+                            return;
+                        }
                         operand1 = data;
                         if ((command & 0x10u) != 0)
                         {
@@ -1261,14 +1287,28 @@ namespace RetroCore.Chips.Sun
             }
         }
 
-        private uint ReadMasterWord(uint address, string what)
+        // "If an Error Ack is received, DBRI retries the transaction once, and only once" (page 57).
+        private bool TryReadMasterWord(uint address, string what, out uint value)
         {
-            if (DvmaReadWord == null || !DvmaReadWord(address, out uint value))
+            SunDbriDvmaReadWord read = DvmaReadWord
+                ?? throw new InvalidOperationException($"{Name}: no SBus read path (DvmaReadWord) is connected.");
+            if (read(address, out value) || read(address, out value))
             {
-                throw new NotSupportedException(
-                    $"{Name}: the {what} read at DVMA {address:X8} got no answer; the SBus error the DBRI would report (MRR, page 19) is not modelled.");
+                return true;
             }
-            return value;
+            StopOnSbusError(address, what);
+            return false;
+        }
+
+        // The error acknowledge came again on the retry: "the DBRI terminates the transaction, sets
+        // the MRR bit, generates an interrupt" and "sets the D bit in REG0, which disables the master
+        // mode activity" until a reset or until the host clears D (page 57).
+        private void StopOnSbusError(uint address, string what)
+        {
+            Logger.Log($"{Name}: the {what} at DVMA {address:X8} got an SBus error twice; MRR and D are set.", Logger.LogLevel.Warning);
+            _reg0 |= Reg0D;
+            _reg1 |= Reg1MRR;
+            SetInterruptLine(true);
         }
 
         // Writes one interrupt word into the queue and raises INTR* (pages 38, 39).
@@ -1279,10 +1319,20 @@ namespace RetroCore.Chips.Sun
                 // A NULL queue pointer disables interrupts (page 24).
                 return;
             }
+            if ((_reg0 & Reg0D) != 0)
+            {
+                // Master mode is off, so the word cannot be written (page 18). ASSUMPTION: it is
+                // lost, as in the "overrun" the page names; it does not say more.
+                return;
+            }
             if (_interruptIndex >= InterruptSegmentWords)
             {
                 // Full: read the pointer to the next segment and go on at its word 1 (page 39).
-                _reg9 = ReadMasterWord(_reg9, "interrupt queue next-segment pointer");
+                if (!TryReadMasterWord(_reg9, "interrupt queue next-segment pointer", out uint next))
+                {
+                    return;
+                }
+                _reg9 = next;
                 _interruptIndex = 1;
                 if (_reg9 == 0)
                 {
@@ -1290,10 +1340,13 @@ namespace RetroCore.Chips.Sun
                 }
             }
             uint word = (2u << 30) | ((channel & 0x3Fu) << 24) | ((code & 0xFu) << 20) | (field & 0xFFFFFu);
-            if (DvmaWriteWord == null || !DvmaWriteWord(_reg9 + (_interruptIndex * 4), word))
+            SunDbriDvmaWriteWord write = DvmaWriteWord
+                ?? throw new InvalidOperationException($"{Name}: no SBus write path (DvmaWriteWord) is connected.");
+            uint address = _reg9 + (_interruptIndex * 4);
+            if (!write(address, word) && !write(address, word))
             {
-                throw new NotSupportedException(
-                    $"{Name}: the interrupt word write at DVMA {_reg9 + (_interruptIndex * 4):X8} got no answer; the SBus error the DBRI would report is not modelled.");
+                StopOnSbusError(address, "interrupt word write");
+                return;
             }
             _interruptIndex++;
             _reg1 |= Reg1IR;

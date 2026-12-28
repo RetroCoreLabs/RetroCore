@@ -463,13 +463,15 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.Throws<NotSupportedException>(() => WriteWord(rig.Dbri, RegBase + 0x20, Cmd));
         }
 
-        // A command that cannot be read is an SBus error, which is not modelled.
+        // Page 57: a command that cannot be read is an SBus error; MRR and D are set.
         [Test]
-        public void ACommandReadThatGetsNoAnswer_FailsLoudly()
+        public void ACommandReadThatGetsNoAnswer_SetsMrr()
         {
             QueueRig rig = new QueueRig();
 
-            Assert.Throws<NotSupportedException>(() => WriteWord(rig.Dbri, RegBase + 0x20, 0x1234_0000u));
+            WriteWord(rig.Dbri, RegBase + 0x20, 0x1234_0000u);
+
+            Assert.That(ReadWord(rig.Dbri, RegBase + 0x04), Is.EqualTo(1u << 4));
         }
 
         // Page 19: a reset clears the command queue run state and releases INTR*.
@@ -708,13 +710,78 @@ namespace RetroCore.Chips.Sun.Tests
 
             public uint Word(uint address) => _memory.TryGetValue(address, out uint v) ? v : 0u;
 
-            private bool ReadMemory(uint address, out uint value) => _memory.TryGetValue(address, out value);
+            // An address where no memory answers; 0 for none.
+            public uint MissingAddress { get; set; }
+
+            public int MissingReads { get; private set; }
+
+            public int MissingWrites { get; private set; }
+
+            private bool ReadMemory(uint address, out uint value)
+            {
+                if (address == MissingAddress)
+                {
+                    MissingReads++;
+                    value = 0;
+                    return false;
+                }
+                return _memory.TryGetValue(address, out value);
+            }
 
             private bool WriteMemory(uint address, uint value)
             {
+                if (address == MissingAddress)
+                {
+                    MissingWrites++;
+                    return false;
+                }
                 _memory[address] = value;
                 return true;
             }
+        }
+
+        // Page 57: an error acknowledge on a single word is retried once; if it comes again MRR is set,
+        // an interrupt comes, and D (REG0 bit 2) turns the master mode off until the host clears it.
+        [TestCase(Cmd, 0)]
+        [TestCase(Cmd + 4, 1)]
+        public void ACommandNothingAnswers_SetsMrrAndD_AndTheHostStartsItAgain(uint missing, int commandsRun)
+        {
+            QueueRig rig = new QueueRig();
+            rig.Put(Cmd, Rex(false, 0), Wait(false, 0));
+            rig.MissingAddress = missing;
+            int run = 0;
+            rig.Dbri.OnCommand += (pointer, command, operand1, operand2) => run++;
+
+            WriteWord(rig.Dbri, RegBase + 0x20, Cmd);
+
+            Assert.That(rig.MissingReads, Is.EqualTo(2), "once, and one retry");
+            Assert.That(run, Is.EqualTo(commandsRun));
+            Assert.That(rig.Line, Is.True, "INTR*");
+            uint reg0 = ReadWord(rig.Dbri, RegBase);
+            Assert.That(reg0 & ((1u << 2) | (1u << 15)), Is.EqualTo((1u << 2) | (1u << 15)), "D and P");
+            Assert.That(ReadWord(rig.Dbri, RegBase + 0x04), Is.EqualTo(1u << 4), "REG1: MRR");
+            Assert.That(rig.Line, Is.False);
+
+            rig.MissingAddress = 0;
+            WriteWord(rig.Dbri, RegBase + 0x20, Cmd);
+            Assert.That(run, Is.EqualTo(commandsRun), "with D set the DBRI does nothing");
+            WriteWord(rig.Dbri, RegBase, reg0 & ~(1u << 2));
+            Assert.That(run, Is.EqualTo(commandsRun + 2));
+        }
+
+        // The same for the interrupt word the DBRI writes.
+        [Test]
+        public void AnInterruptQueueNothingAnswers_SetsMrrAndD()
+        {
+            QueueRig rig = new QueueRig();
+            rig.Put(Cmd, Iiq(false), Q, Rex(true, 0x55), Wait(false, 0));
+            rig.MissingAddress = Q + 4;
+
+            WriteWord(rig.Dbri, RegBase + 0x20, Cmd);
+
+            Assert.That(rig.MissingWrites, Is.EqualTo(2));
+            Assert.That(ReadWord(rig.Dbri, RegBase) & (1u << 2), Is.Not.EqualTo(0u), "D");
+            Assert.That(ReadWord(rig.Dbri, RegBase + 0x04), Is.EqualTo(1u << 4), "MRR and not IR: no word is in the queue");
         }
 
         // Page 53: an access to an empty location is an error acknowledge. Chip address 0x50

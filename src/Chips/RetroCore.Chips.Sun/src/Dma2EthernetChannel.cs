@@ -67,8 +67,8 @@ namespace RetroCore.Chips.Sun
     ///  - a width rule for E_BASE_ADDR: Table 3-1 lists it as an 8-bit register, while page 3-11
     ///    refuses "a byte or half-word access to an on-chip register", and the LX PROM writes it
     ///    with a word store. Which widths the chip takes there is not settled, so it has no rule.
-    ///  - what the LANCE does when DMA2 withholds e_rdy after a memory error: the ENET calls
-    ///    throw instead (the same rule as the other Sun machines' LANCE DVMA paths).
+    ///  - the time the LANCE waits when DMA2 withholds e_rdy after a memory error ("the DMA2
+    ///    forces the ENET to time out", page 3-15): <see cref="ReadyWithheld"/> is called at once.
     ///  - E_BURST_SIZE 10 and 11 (reserved): a transfer with either throws.
     ///  - bytes +0xD to +0xF of the E_BASE_ADDR word, which the manual does not describe: a
     ///    word store writes 0 to them and that is taken; a non-zero write or a read throws.
@@ -306,6 +306,19 @@ namespace RetroCore.Chips.Sun
         }
 
         /// <summary>
+        /// DMA2 does not answer the LANCE's word because of a memory error.
+        /// </summary>
+        public delegate void ReadyWithheldHandler();
+
+        /// <summary>
+        /// Called from inside <see cref="EnetRead16"/> or <see cref="EnetWrite16"/> when e_rdy is withheld, so that the LANCE times out (page 3-15, "Memory Errors").
+        /// </summary>
+        /// <remarks>
+        /// Without it those calls throw.
+        /// </remarks>
+        public ReadyWithheldHandler? ReadyWithheld { get; set; }
+
+        /// <summary>
         /// The SBus read the E-cache uses to fill a line.
         /// </summary>
         public DvmaByteReader? DvmaRead { get; set; }
@@ -539,13 +552,17 @@ namespace RetroCore.Chips.Sun
         /// The half-word; the byte at the lower address is the high byte (SBus big-endian).
         /// </returns>
         /// <exception cref="InvalidOperationException">
-        /// No hold is open, E_ERR_PEND is set, or the line fill failed: DMA2 withholds e_rdy
-        /// and what the LANCE does then is not modelled.
+        /// No hold is open; or E_ERR_PEND is set or the line fill failed, so DMA2 withholds e_rdy,
+        /// and <see cref="ReadyWithheld"/> is not connected.
         /// </exception>
         public ushort EnetRead16(uint enetAddress)
         {
             RequireHold();
-            RequireNoError("read");
+            if ((_csr & E_ERR_PEND) != 0)
+            {
+                WithholdReady("read", enetAddress);
+                return 0;
+            }
             enetAddress &= EnetAddressMask;
             int lineBytes = LineBytes();
             uint lineMask = (uint)lineBytes - 1;
@@ -570,7 +587,8 @@ namespace RetroCore.Chips.Sun
                 line = Lru;
                 if (!FillLine(line, lineAddress, offset, lineBytes))
                 {
-                    throw EnetTimedOut("read", enetAddress);
+                    WithholdReady("read", enetAddress);
+                    return 0;
                 }
             }
             ushort value = (ushort)((_data[line * MaxLineBytes + offset] << 8) | _data[line * MaxLineBytes + offset + 1]);
@@ -602,13 +620,17 @@ namespace RetroCore.Chips.Sun
         /// The half-word; the high byte goes to the lower address.
         /// </param>
         /// <exception cref="InvalidOperationException">
-        /// No hold is open, or E_ERR_PEND is set: DMA2 withholds e_rdy and what the LANCE does
-        /// then is not modelled.
+        /// No hold is open; or E_ERR_PEND is set, so DMA2 withholds e_rdy, and
+        /// <see cref="ReadyWithheld"/> is not connected.
         /// </exception>
         public void EnetWrite16(uint enetAddress, ushort value)
         {
             RequireHold();
-            RequireNoError("write");
+            if ((_csr & E_ERR_PEND) != 0)
+            {
+                WithholdReady("write", enetAddress);
+                return;
+            }
             enetAddress &= EnetAddressMask;
             int lineBytes = LineBytes();
             uint lineMask = (uint)lineBytes - 1;
@@ -807,19 +829,14 @@ namespace RetroCore.Chips.Sun
             }
         }
 
-        private void RequireNoError(string what)
+        // "When E_ERR_PEND is set, the DMA2 forces the ENET to time out by withholding e_rdy"
+        // (page 3-15).
+        private void WithholdReady(string what, uint enetAddress)
         {
-            if ((_csr & E_ERR_PEND) != 0)
-            {
-                throw new InvalidOperationException(
-                    $"DMA2 ENET: LANCE DMA {what} while E_ERR_PEND is set; DMA2 withholds e_rdy and what the LANCE does then is not modelled");
-            }
-        }
-
-        private InvalidOperationException EnetTimedOut(string what, uint enetAddress)
-        {
-            return new InvalidOperationException(
-                $"DMA2 ENET: LANCE DMA {what} at DVMA 0x{Dvma(enetAddress):X8} failed (E_ERR_PEND set); DMA2 withholds e_rdy and what the LANCE does then is not modelled");
+            ReadyWithheldHandler withheld = ReadyWithheld
+                ?? throw new InvalidOperationException(
+                    $"DMA2 ENET: LANCE DMA {what} at DVMA 0x{Dvma(enetAddress):X8} with E_ERR_PEND set, and no LANCE is connected to time out (ReadyWithheld)");
+            withheld();
         }
 
         private static NotSupportedException BaseAddressLane(uint offset)
