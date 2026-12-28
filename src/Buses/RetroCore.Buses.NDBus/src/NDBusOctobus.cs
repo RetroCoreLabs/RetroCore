@@ -2123,26 +2123,26 @@ namespace RetroCore.Buses.NDBus
             {
                 case 0:
                     base.NDBusAddressBase = Numeric.ParseIntValue("100400");
-                    base.IdentCode = (ushort)Numeric.ParseIntValue("40");
-                    IdentCode2 = (ushort)Numeric.ParseIntValue("41");
+                    base.IdentCode = (ushort)Numeric.ParseIntValue("o40");
+                    IdentCode2 = (ushort)Numeric.ParseIntValue("o41");
                     break;
 
                 case 1:
                     base.NDBusAddressBase = Numeric.ParseIntValue("100410");
-                    base.IdentCode = (ushort)Numeric.ParseIntValue("42");
-                    IdentCode2 = (ushort)Numeric.ParseIntValue("43");
+                    base.IdentCode = (ushort)Numeric.ParseIntValue("o42");
+                    IdentCode2 = (ushort)Numeric.ParseIntValue("o43");
                     break;
 
                 case 2:
                     base.NDBusAddressBase = Numeric.ParseIntValue("100420");
-                    base.IdentCode = (ushort)Numeric.ParseIntValue("44");
-                    IdentCode2 = (ushort)Numeric.ParseIntValue("45");
+                    base.IdentCode = (ushort)Numeric.ParseIntValue("o44");
+                    IdentCode2 = (ushort)Numeric.ParseIntValue("o45");
                     break;
 
                 case 3:
                     base.NDBusAddressBase = Numeric.ParseIntValue("100430");
-                    base.IdentCode = (ushort)Numeric.ParseIntValue("46");
-                    IdentCode2 = (ushort)Numeric.ParseIntValue("47");
+                    base.IdentCode = (ushort)Numeric.ParseIntValue("o46");
+                    IdentCode2 = (ushort)Numeric.ParseIntValue("o47");
                     break;
 
                 default:

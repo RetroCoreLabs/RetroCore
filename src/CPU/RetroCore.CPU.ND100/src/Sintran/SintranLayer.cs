@@ -470,7 +470,7 @@ namespace RetroCore.CPU.ND100.Sintran
         {
 
 
-            int num = Numeric.ParseIntValue(octNum);
+            int num = Numeric.ParseIntValue("o" + octNum);
             if (num < 0)
                 throw new Exception($"Unable to parse octal number {octNum}");
 

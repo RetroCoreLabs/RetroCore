@@ -1087,7 +1087,7 @@ namespace RetroCore.CPU.ND100
                 string regStr = letterBuffer.Substring(1);
                 if (regStr.Length > 0)
                 {
-                    registerID = Numeric.ParseIntValue(regStr);
+                    registerID = Numeric.ParseIntValue("o" + regStr); // the console counts in octal, whatever the program is set to
                 }
                 else if (hasOctalInput)
                 {
@@ -2337,7 +2337,7 @@ namespace RetroCore.CPU.ND100
             string regPart = letterBuffer.Substring(rIndex + 1);
             if (regPart.Length == 0) return false;
 
-            registerID = Numeric.ParseIntValue(regPart);
+            registerID = Numeric.ParseIntValue("o" + regPart); // octal; a name such as D is not a number
             if (registerID < 0)
             {
                 // Try named register mapping
@@ -2602,10 +2602,11 @@ namespace RetroCore.CPU.ND100
         private void PrintOctal(uint value)
         {
             // 6-digit octal, zero-padded (matches microcode PROCT output)
-            string s = Numeric.Num2Str(value, 6, false);
-            for (int i = 0; i < s.Length; i++)
+            // Digit by digit, as PROCT does it: the console counts in octal, whatever number base
+            // the program is set to.
+            for (int shift = 15; shift >= 0; shift -= 3)
             {
-                SendCharToConsole(s[i]);
+                SendCharToConsole((char)('0' + ((value >> shift) & 7)));
             }
         }
 

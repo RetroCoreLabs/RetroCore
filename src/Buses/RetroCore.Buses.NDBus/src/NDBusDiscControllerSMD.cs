@@ -938,7 +938,7 @@ namespace RetroCore.Buses.NDBus
                     base.NDBusAddressLength = 8;
 
                     base.InterruptLevel = 11; // Disk
-                    base.IdentCode = (ushort)Numeric.ParseIntValue("20"); ;
+                    base.IdentCode = (ushort)Numeric.ParseIntValue("o20"); ;
                     break;
 
                 // Controllers #3 and #4 at IOX 540 and 550 - where these addresses come from:
@@ -957,19 +957,19 @@ namespace RetroCore.Buses.NDBus
                 //   sec 6.4.1). Whether a real 3043/3044 card can be set to 540/550 is not known.
                 case 2:
                     //TH1 (J9) = 4
-                    base.NDBusAddressBase = Numeric.ParseIntValue("540"); // 540-547 // ECC/SMD #3
+                    base.NDBusAddressBase = Numeric.ParseIntValue("o540"); // 540-547 // ECC/SMD #3
                     base.NDBusAddressLength = 8;
 
                     base.InterruptLevel = 11; // Disk
-                    base.IdentCode = (ushort)Numeric.ParseIntValue("2"); // Ident for #3 is "2"
+                    base.IdentCode = (ushort)Numeric.ParseIntValue("o2"); // Ident for #3 is "2"
                     break;
                 case 3:
                     //TH1 (J9) = 5
-                    base.NDBusAddressBase = Numeric.ParseIntValue("550"); // 550-557 // ECC/SMD #4
+                    base.NDBusAddressBase = Numeric.ParseIntValue("o550"); // 550-557 // ECC/SMD #4
                     base.NDBusAddressLength = 8;
 
                     base.InterruptLevel = 11; // Disk
-                    base.IdentCode = (ushort)Numeric.ParseIntValue("6"); ; // Ident for #4 is "6" (BDISTABLE BIGD4, thumbwheel setting 5)
+                    base.IdentCode = (ushort)Numeric.ParseIntValue("o6"); ; // Ident for #4 is "6" (BDISTABLE BIGD4, thumbwheel setting 5)
                     break;
 
 

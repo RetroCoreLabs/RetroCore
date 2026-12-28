@@ -400,13 +400,13 @@ namespace RetroCore.Buses.NDBus
                 case 0:
                     base.NDBusAddressBase = Numeric.ParseIntValue("01560"); // Floppy from o1560-1567
                     base.NDBusAddressLength = 8;
-                    base.IdentCode = (ushort)Numeric.ParseIntValue("21");
+                    base.IdentCode = (ushort)Numeric.ParseIntValue("o21");
                     base.InterruptLevel = 11;
                     break;
                 case 1:
                     base.NDBusAddressBase = Numeric.ParseIntValue("01570"); // Floppy from o1570-1577
                     base.NDBusAddressLength = 8;
-                    base.IdentCode = (ushort)Numeric.ParseIntValue("22");
+                    base.IdentCode = (ushort)Numeric.ParseIntValue("o22");
                     base.InterruptLevel = 11;
                     break;
 

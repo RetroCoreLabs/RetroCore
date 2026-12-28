@@ -233,20 +233,20 @@ namespace RetroCore.Buses.NDBus
             switch (thumbwheel)
             {
                 case 0:
-                    base.NDBusAddressBase = Numeric.ParseIntValue("500");
+                    base.NDBusAddressBase = Numeric.ParseIntValue("o500");
                     base.NDBusAddressLength = 8;
 
                     base.InterruptLevel = 11; // Output channel interrupt = 11 (disk)
-                    base.IdentCode = (ushort)Numeric.ParseIntValue("1"); // First disk system ident is 1
+                    base.IdentCode = (ushort)Numeric.ParseIntValue("o1"); // First disk system ident is 1
                                                                          // Logical Device number 1224 (oct)
 
                     break;
                 case 1:
-                    base.NDBusAddressBase = Numeric.ParseIntValue("510");
+                    base.NDBusAddressBase = Numeric.ParseIntValue("o510");
                     base.NDBusAddressLength = 8;
 
                     base.InterruptLevel = 11; // Output channel interrupt = 11 (disk)
-                    base.IdentCode = (ushort)Numeric.ParseIntValue("5"); // Second disk system ident is 5
+                    base.IdentCode = (ushort)Numeric.ParseIntValue("o5"); // Second disk system ident is 5
                                                                          // Logical Device number 1231 (oct)
                     break;
 

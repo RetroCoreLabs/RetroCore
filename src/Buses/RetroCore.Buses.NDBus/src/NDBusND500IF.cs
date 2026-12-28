@@ -908,26 +908,26 @@ namespace RetroCore.Buses.NDBus
             switch (thumbwheel)
             {
                 case 0:
-                    base.NDBusAddressBase = Numeric.ParseIntValue("60"); // 60-77
-                    base.IdentCode = (ushort)Numeric.ParseIntValue("16");
+                    base.NDBusAddressBase = Numeric.ParseIntValue("o60"); // 60-77
+                    base.IdentCode = (ushort)Numeric.ParseIntValue("o16");
                     break;
 
                 case 1:
 
-                    base.NDBusAddressBase = Numeric.ParseIntValue("1060"); // 1060-1077
-                    base.IdentCode = (ushort)Numeric.ParseIntValue("116");
+                    base.NDBusAddressBase = Numeric.ParseIntValue("o1060"); // 1060-1077
+                    base.IdentCode = (ushort)Numeric.ParseIntValue("o116");
                     break;
                 case 2:
-                    base.NDBusAddressBase = Numeric.ParseIntValue("660"); // 660-677
-                    base.IdentCode = (ushort)Numeric.ParseIntValue("36");
+                    base.NDBusAddressBase = Numeric.ParseIntValue("o660"); // 660-677
+                    base.IdentCode = (ushort)Numeric.ParseIntValue("o36");
                     break;
                 case 3:
-                    base.NDBusAddressBase = Numeric.ParseIntValue("760"); // 760-777
-                    base.IdentCode = (ushort)Numeric.ParseIntValue("114");
+                    base.NDBusAddressBase = Numeric.ParseIntValue("o760"); // 760-777
+                    base.IdentCode = (ushort)Numeric.ParseIntValue("o114");
                     break;
                 case 4:
-                    base.NDBusAddressBase = Numeric.ParseIntValue("560"); // 560-577
-                    base.IdentCode = (ushort)Numeric.ParseIntValue("76");
+                    base.NDBusAddressBase = Numeric.ParseIntValue("o560"); // 560-577
+                    base.IdentCode = (ushort)Numeric.ParseIntValue("o76");
                     break;
 
             }

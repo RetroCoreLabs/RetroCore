@@ -382,9 +382,9 @@ namespace RetroCore.Buses.NDBus
 
             public DeviceDefinition(string addressBase, string logicalDevice, string identCode, string deviceName)
             {
-                AddressBase = (ushort)Numeric.ParseIntValue(addressBase);
-                IdentCode = (ushort)Numeric.ParseIntValue(identCode);
-                LogicalDevice = (ushort)Numeric.ParseIntValue(logicalDevice);
+                AddressBase = (ushort)Numeric.ParseIntValue("o" + addressBase);
+                IdentCode = (ushort)Numeric.ParseIntValue("o" + identCode);
+                LogicalDevice = (ushort)Numeric.ParseIntValue("o" + logicalDevice);
                 DeviceName = deviceName;
             }
         }

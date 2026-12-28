@@ -63,7 +63,7 @@ namespace RetroCore.Buses.NDBus
                     base.NDBusAddressLength = 8;
 
                     base.InterruptLevel = 11;
-                    base.IdentCode = (ushort)Numeric.ParseIntValue("8");
+                    base.IdentCode = (ushort)Numeric.ParseIntValue("o3"); // ND-06.015.02, magtape system 1
                     break;
                 case 1:
 
@@ -71,7 +71,7 @@ namespace RetroCore.Buses.NDBus
                     base.NDBusAddressLength = 8;
 
                     base.InterruptLevel = 11;
-                    base.IdentCode = (ushort)Numeric.ParseIntValue("8");
+                    base.IdentCode = (ushort)Numeric.ParseIntValue("o7"); // ND-06.015.02, magtape system 2
                     break;
 
                 default:
