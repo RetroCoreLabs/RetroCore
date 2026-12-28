@@ -42,6 +42,13 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Host = new ScriptHost(dispatcher, _prompter);
         }
 
+        /// <summary>Empties the lines and the errors the commands wrote.</summary>
+        public void Clear()
+        {
+            Lines.Clear();
+            Errors.Clear();
+        }
+
         /// <summary>The script reader; its menus and variables can be read after a run.</summary>
         public ScriptHost Host { get; }
 

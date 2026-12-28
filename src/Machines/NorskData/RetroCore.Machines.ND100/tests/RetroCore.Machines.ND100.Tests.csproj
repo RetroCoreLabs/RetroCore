@@ -49,6 +49,12 @@
     <Compile Remove="ND100\Nd100SintranNd5000OctobusBootHarnessTests.cs" />
     <Compile Remove="ND100\Nd100SintranNd500BootHarnessTests.cs" />
     <Compile Remove="ND100\Nd100TcpConsoleBreakTests.cs" />
+    <!-- Tests of old debugger commands (plan section 8.2): each comes into the build with the
+         command it tests. -->
+    <Compile Remove="Debugger\CommandTableBuildsTests.cs" />
+    <Compile Remove="Debugger\ConsoleLogCommandTests.cs" />
+    <Compile Remove="Debugger\DebugTraceFileCloseTests.cs" />
+    <Compile Remove="Debugger\Nd5000AttachMicrowordCommandTests.cs" />
     <!-- Waits for an answer (docs/ND-MOVE-QUESTIONS.md, question 33). -->
     <!-- The remote ND-110 check: needs the old ND-110 test helper and its client
          (docs/ND-MOVE-QUESTIONS.md, question 8). -->
