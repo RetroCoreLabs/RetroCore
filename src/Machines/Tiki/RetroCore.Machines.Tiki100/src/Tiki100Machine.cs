@@ -349,10 +349,10 @@ namespace RetroCore.Machines.Tiki100
             // Attach I/O port handlers
             InstallPeripherals();
 
-            // Interrupt wiring — CTC raises the IM2 vector onto the CPU.  The
-            // Z80CTC.OnInterruptRaised event itself is the observation hook
-            // for tests / debuggers (subscribe from outside to count IRQs).
-            _ctc.OnInterruptRaised += vec => _cpu.SetINT(vec);
+            // The CTC is the first chip in the interrupt chain, and the only one here that interrupts.
+            _ctc.OnInterruptLineChanged += active => _cpu.SetIntLine(active);
+            _cpu.InterruptAcknowledge = _ctc.AcknowledgeInterrupt;
+            _cpu.OnReturnFromInterrupt += _ctc.ReturnFromInterrupt;
 
             // Throttle the Z80 to its native 4 MHz clock. CpuBase's
             // DelayClockSpeedTicks (ported from legacy Emulated.HW) does

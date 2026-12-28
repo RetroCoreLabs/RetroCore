@@ -52,6 +52,58 @@ namespace RetroCore.Machines.Tiki100.Tests
             Assert.That(m.Z80.Registers.PC, Is.EqualTo((uint)0x0000));
         }
 
+        /// <summary>
+        /// Two timer channels that reach zero together are both served, channel 0 first. The routine lets
+        /// interrupts in at once, and channel 3 still waits for RETI.
+        /// </summary>
+        [Test]
+        public void TwoTimerChannels_AreBothServed_OneAfterTheOther()
+        {
+            Tiki100Machine m = new Tiki100Machine();
+            m.Reset();
+            const uint program = 0x4000, routines = 0x5000, vectors = 0x6000, log = 0x7000;
+            byte[] main =
+            {
+                0xF3, 0x31, 0x00, 0x7F, 0x21, 0x00, 0x70,       // DI; LD SP,7F00; LD HL,7000
+                0x3E, 0x60, 0xED, 0x47, 0xED, 0x5E,             // LD A,60; LD I,A; IM 2
+                0x3E, 0x20, 0xD3, 0x18,                         // vector 20 (channel 0)
+                0x3E, 0xA5, 0xD3, 0x18, 0x3E, 0x04, 0xD3, 0x18, // channel 0: timer / 256, interrupt, constant 4
+                0x3E, 0xA5, 0xD3, 0x1B, 0x3E, 0x04, 0xD3, 0x1B, // channel 3: the same
+                0xFB, 0x18, 0xFE,                               // EI; JR $
+            };
+            // LD (HL),mark; INC L; EI; 8 NOPs; LD (HL),mark+1; INC L; RETI
+            byte[] routine = { 0x36, 0x00, 0x2C, 0xFB, 0, 0, 0, 0, 0, 0, 0, 0, 0x36, 0x01, 0x2C, 0xED, 0x4D };
+            for (uint i = 0; i < main.Length; i++)
+            {
+                m.Bus.WriteMemory(program + i, main[i]);
+            }
+
+            for (uint channel = 0; channel < 4; channel++)
+            {
+                uint at = routines + (channel * 0x20);
+                for (uint i = 0; i < routine.Length; i++)
+                {
+                    m.Bus.WriteMemory(at + i, routine[i]);
+                }
+
+                m.Bus.WriteMemory(at + 1, (byte)(channel << 4));
+                m.Bus.WriteMemory(at + 13, (byte)((channel << 4) + 1));
+                m.Bus.WriteMemory(vectors + 0x20 + (channel * 2), (byte)at);
+                m.Bus.WriteMemory(vectors + 0x21 + (channel * 2), (byte)(at >> 8));
+            }
+
+            m.Z80.Registers.PC = (ushort)program;
+            m.Run(600);
+
+            byte[] served = new byte[4];
+            for (uint i = 0; i < served.Length; i++)
+            {
+                served[i] = m.Bus.ReadMemory(log + i);
+            }
+
+            Assert.That(served, Is.EqualTo(new byte[] { 0x00, 0x01, 0x30, 0x31 }));
+        }
+
         [Test]
         public void KeyboardPortRead_ReturnsMatrixData()
         {
