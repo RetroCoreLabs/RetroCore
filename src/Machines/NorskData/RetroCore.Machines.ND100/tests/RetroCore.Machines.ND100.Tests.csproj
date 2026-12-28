@@ -53,7 +53,6 @@
          command it tests. -->
     <Compile Remove="Debugger\CommandTableBuildsTests.cs" />
     <Compile Remove="Debugger\ConsoleLogCommandTests.cs" />
-    <Compile Remove="Debugger\DebugTraceFileCloseTests.cs" />
     <Compile Remove="Debugger\Nd5000AttachMicrowordCommandTests.cs" />
     <!-- Waits for an answer (docs/ND-MOVE-QUESTIONS.md, question 33). -->
     <!-- The remote ND-110 check: needs the old ND-110 test helper and its client

@@ -114,6 +114,58 @@ namespace RetroCore.Common.Tests
         }
 
         /// <summary>
+        /// A file the logger no longer writes to is let go: it can be opened by somebody who
+        /// shares it with nobody. The next line logged to the file comes after the first.
+        /// </summary>
+        /// <param name="how">
+        /// Which call takes the File destination off.
+        /// </param>
+        [TestCase("set")]
+        [TestCase("disable")]
+        [TestCase("enable logger")]
+        public void Taking_the_file_destination_off_lets_go_of_the_file(string how)
+        {
+            Logger.SetLogFile(_good);
+            Logger.SetLogLevel(Logger.LogLevel.Information);
+            Logger.SetDestination(Logger.LogDestination.File | Logger.LogDestination.Trace);
+            Logger.Log("first", Logger.LogLevel.Warning);
+
+            if (how == "set") Logger.SetDestination(Logger.LogDestination.Trace);
+            else if (how == "disable") Logger.DisableDestination(Logger.LogDestination.File);
+            else Logger.EnableLogger(Logger.LogLevel.Information, Logger.LogDestination.Trace);
+
+            // Opening with no sharing fails while the logger still holds the file.
+            using (FileStream alone = new FileStream(_good, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                Assert.That(alone.Length, Is.GreaterThan(0));
+            }
+
+            Logger.EnableDestination(Logger.LogDestination.File);
+            Logger.Log("second", Logger.LogLevel.Warning);
+            Logger.SetDestination(Logger.LogDestination.Disabled);
+
+            string text = File.ReadAllText(_good);
+            Assert.That(text.IndexOf("first", StringComparison.Ordinal), Is.GreaterThanOrEqualTo(0));
+            Assert.That(text.IndexOf("second", StringComparison.Ordinal), Is.GreaterThan(text.IndexOf("first", StringComparison.Ordinal)));
+        }
+
+        /// <summary>
+        /// Taking another destination off leaves the file open and written to.
+        /// </summary>
+        [Test]
+        public void Taking_another_destination_off_keeps_the_file()
+        {
+            Logger.SetLogFile(_good);
+            Logger.SetLogLevel(Logger.LogLevel.Information);
+            Logger.SetDestination(Logger.LogDestination.File | Logger.LogDestination.Trace);
+            Logger.Log("first", Logger.LogLevel.Warning);
+
+            Logger.DisableDestination(Logger.LogDestination.Trace);
+
+            Assert.Throws<IOException>(() => new FileStream(_good, FileMode.Open, FileAccess.Read, FileShare.None).Dispose());
+        }
+
+        /// <summary>
         /// Makes a path that cannot be opened.
         /// </summary>
         /// <param name="kind">

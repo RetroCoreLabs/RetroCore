@@ -199,7 +199,9 @@ namespace RetroCore.Common
 
         /// <summary>
         /// Set the output destinations for source code (<see cref="Log"/>) messages, replacing
-        /// the ones that were on.
+        /// the ones that were on. When the File destination goes off, the log file is closed, so
+        /// it can be opened, copied or deleted; the next line logged to the file opens it again
+        /// for appending.
         /// </summary>
         /// <param name="dst">
         /// One destination, or several combined with <c>|</c>.
@@ -207,6 +209,7 @@ namespace RetroCore.Common
         public static void SetDestination(LogDestination dst)
         {
             Destination = dst;
+            CloseLogFileWhenFileIsOff();
         }
 
         /// <summary>Get the current source-code log output destinations.</summary>
@@ -235,6 +238,7 @@ namespace RetroCore.Common
         public static void DisableDestination(LogDestination dst)
         {
             Destination &= ~dst;
+            CloseLogFileWhenFileIsOff();
         }
 
         /// <summary>
@@ -457,6 +461,7 @@ namespace RetroCore.Common
         {
             Level = lvl;
             Destination = dst;
+            CloseLogFileWhenFileIsOff();
         }
 
         /// <summary>Convenience: set debugger level + debugger destinations in one call.</summary>
@@ -571,6 +576,19 @@ namespace RetroCore.Common
         {
             string path = RetroCore.Abstractions.Paths.RetroCorePaths.GetLogsRoot();
             return Path.Combine(path, "file-trace.txt");
+        }
+
+        /// <summary>
+        /// Close the log file when the File destination is off. A file the logger no longer
+        /// writes to must not stay held: the user opens, copies or deletes it then.
+        /// </summary>
+        private static void CloseLogFileWhenFileIsOff()
+        {
+            if ((Destination & LogDestination.File) != 0) return;
+            lock (s_fileGate)
+            {
+                CloseLogFileLocked();
+            }
         }
 
         /// <summary>

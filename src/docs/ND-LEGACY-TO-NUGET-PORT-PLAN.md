@@ -963,8 +963,8 @@ Built and out of this list: `CHARSET`, `device types`, `device remove`, `rtc sta
 |---|---|---|---|
 | `RtcStatusCommandTests.cs` | 361 | in the build since 2026-12-28 (hand edits 075, 076): 7 of 9 pass (one test is new with the move). The two that check that time at a stop is not counted as owed pulses are red and show a real gap, named in `src/BUGS.md` | done; the gap is its own piece of work |
 | `ConsoleLogCommandTests.cs` | 170 | not read yet | the command it tests |
-| `DebugTraceFileCloseTests.cs` | 88 | not read yet | `trace.file` (built) - to be read against its tests |
-| `CommandTableBuildsTests.cs` | 78 | not read yet | to be read |
+| `DebugTraceFileCloseTests.cs` | 88 | in the build since 2026-12-28, as copied, 2 of 2 pass. It tests the shared logger, not a command: when the log is moved away from its file, the file is closed. The logger here did not do that; it does now (three calls that switch the file destination off), with four tests of its own in `RetroCore.Common/tests/LoggerFileTests.cs` | done |
+| `CommandTableBuildsTests.cs` | 78 | read: two tests of the old command table - it builds without two commands of one name, and the ND-500 machine command and the ND-500 attach command are two commands. The second names ND-500 commands | with the ND-500 part |
 | `Nd5000AttachMicrowordCommandTests.cs` | 92 | not read yet | `Nd5000` attach, with the ND-500 part |
 
 **The remote ND-110 check - stays out (decision 25):** `NDConnect`, `RR`, `WRM`, `S!`, `S#`, `SYNC`.
