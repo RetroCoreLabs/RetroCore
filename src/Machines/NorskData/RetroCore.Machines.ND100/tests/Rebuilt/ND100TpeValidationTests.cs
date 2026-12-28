@@ -231,9 +231,15 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             string text = ConsoleText().Substring(at);
             Assert.That(text, Does.Not.Contain("ABORTED"));
 
-            int[] numbers = { 1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 20, 21, 22, 23, 24, 25, 26, 27, 28 };
+            // Test 12 is not in the list: on the real ND-110 it ends with "Timer exceed seriously the
+            // expected count limits" and the rate 12562359 Hz. The card's clock is 12.5 MHz (12CLK,
+            // drawing ND-324534 print G, sheet 1); 1 percent either way is allowed here.
+            System.Text.RegularExpressions.Match rate = System.Text.RegularExpressions.Regex.Match(text, @"Calculated freq: (\d+) Hz");
+            int[] numbers = { 1, 2, 3, 4, 5, 6, 7, 8, 11, 20, 21, 22, 23, 24, 25, 26, 27, 28 };
             Assert.Multiple(() =>
             {
+                Assert.That(rate.Success, Is.True, "Ethernet test 12 prints the measured rate");
+                Assert.That(rate.Success ? int.Parse(rate.Groups[1].Value) : 0, Is.InRange(12_375_000, 12_625_000), "Ethernet test 12, the rate in Hz");
                 for (int i = 0; i < numbers.Length; i++)
                 {
                     Assert.That(text, Does.Match(@"\n\s+" + numbers[i] + @"\. .+ - End of test -"),

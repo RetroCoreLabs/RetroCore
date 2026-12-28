@@ -935,6 +935,8 @@ namespace RetroCore.Buses.NDBus
                 Logger.Log("Memory Parity Error Interrupt Acknowledged", Logger.LogLevel.Device);
             }
 
+            memoryMap.ClearMemoryError();
+
             // Clear level 5 interrupt
             CpuSetIrq(5, false);
         }
@@ -1544,6 +1546,7 @@ namespace RetroCore.Buses.NDBus
             startOpcom = false;
             powerLow = false;
             disableCheckBit = false;
+            memoryMap?.SetCheckBitOff(false);
             scipPending = false; // Master Clear drops the latched SCIP interrupt
             _firstBusErrorOccurred = false; // Reset memory probe flag
 
@@ -1790,6 +1793,7 @@ namespace RetroCore.Buses.NDBus
                     halt = (value & 1 << 5) != 0;
                     powerLow = (value & 1 << 6) != 0;
                     disableCheckBit = (value & 1 << 8) != 0;
+                    memoryMap.SetCheckBitOff(disableCheckBit);
 
                     // M7 (schematic, EthII netlist S3 E1-2): the SCIP doorbell latch is the
                     // RFT flip-flop (ALS74 @1B). RFT is cleared ONLY by IDENT-answer or the
@@ -2200,10 +2204,70 @@ namespace RetroCore.Buses.NDBus
             /// </summary>
             internal bool Suppress68KLogging;
 
+            // The parity DRAMs (16G and 16H, ND-324534 print G, sheet 4) hold one bit for each byte.
+            // Here a byte is marked when its stored bit does not fit its data; the bit itself follows
+            // from the two (see StoredParity).
+            private readonly bool[] _wrongParity;
+            private int _wrongParityCount;
+
+            /// <summary>
+            /// The parity DRAMs are not written (CWRP0 held high): set by the ND-100's control word
+            /// bit 8 (CWDIS0) or by the 68000's PARITYDIS register (EF0022).
+            /// </summary>
+            internal bool ParityWriteOff;
+
+            /// <summary>The LANCE is on the bus, not the ND-100.</summary>
+            internal bool LanceCycle;
+
+            /// <summary>Called when a byte with wrong parity is read (net RPERR1).</summary>
+            /// <param name="localAddress">Address in the card's memory.</param>
+            /// <param name="master">Who reads.</param>
+            internal delegate void ParityErrorHandler(uint localAddress, BusMaster master);
+
+            /// <summary>Raised when a byte with wrong parity is read.</summary>
+            internal event ParityErrorHandler? ParityError;
+
+            /// <summary>True when the stored parity bit of the byte does not fit its data.</summary>
+            internal bool HasWrongParity(uint localAddress) => _wrongParity[localAddress];
+
+            /// <summary>
+            /// The bit in the parity DRAM. It is written from the F280's "even" output with the
+            /// ninth input pulled high, so data and bit together have an even number of ones.
+            /// </summary>
+            internal bool StoredParity(uint localAddress) =>
+                IsOdd(RawData[localAddress]) != _wrongParity[localAddress];
+
+            /// <summary>The two F280 parity trees (15G and 15H): looks at a byte that is being read.</summary>
+            internal void CheckParity(uint localAddress, BusMaster master)
+            {
+                if (_wrongParityCount != 0 && _wrongParity[localAddress])
+                    ParityError?.Invoke(localAddress, master);
+            }
+
+            private void WriteParity(uint localAddress, byte oldValue, byte newValue)
+            {
+                bool wrong = false;
+                if (ParityWriteOff)
+                {
+                    // The stored bit stays, and is now compared with the new data.
+                    bool stored = IsOdd(oldValue) != _wrongParity[localAddress];
+                    wrong = stored != IsOdd(newValue);
+                }
+
+                if (wrong == _wrongParity[localAddress])
+                    return;
+
+                _wrongParity[localAddress] = wrong;
+                _wrongParityCount += wrong ? 1 : -1;
+            }
+
+            private static bool IsOdd(byte value) => (System.Numerics.BitOperations.PopCount(value) & 1) != 0;
+
             public InstrumentedRAM(uint startAddress, uint length, string name, Dictionary<uint, string> mailboxNames)
                 : base(startAddress, length, name)
             {
                 _mailboxNames = mailboxNames;
+                _wrongParity = new bool[length];
             }
 
             /// <summary>
@@ -2266,7 +2330,10 @@ namespace RetroCore.Buses.NDBus
                     }
                 }
 
+                uint cell = FilterAddress(address);
+                byte before = RawData[cell];
                 base.Write(address, value);
+                WriteParity(cell, before, value);
 
                 // After the write lands: if this completed a write to the MBOXH head double, dump it.
                 if ((int)Logger.LogLevel.Device >= (int)Logger.GetLogLevel())
@@ -2280,14 +2347,17 @@ namespace RetroCore.Buses.NDBus
             /// <summary>Reads a big-endian 32-bit value at a local card-DRAM byte offset.</summary>
             private uint ReadBE32(uint local)
             {
-                return ((uint)ReadZ(local) << 24) | ((uint)ReadZ(local + 1) << 16)
-                     | ((uint)ReadZ(local + 2) << 8) | ReadZ(local + 3);
+                // (from the array: writing the log is not a bus cycle, and must not find a parity error)
+                byte[] data = RawData;
+                return ((uint)data[local] << 24) | ((uint)data[local + 1] << 16)
+                     | ((uint)data[local + 2] << 8) | data[local + 3];
             }
 
             /// <summary>Reads a big-endian 16-bit value at a local card-DRAM byte offset.</summary>
             private ushort ReadBE16(uint local)
             {
-                return (ushort)(((uint)ReadZ(local) << 8) | ReadZ(local + 1));
+                byte[] data = RawData;
+                return (ushort)(((uint)data[local] << 8) | data[local + 1]);
             }
 
             /// <summary>Logs `words` 16-bit big-endian words at a local card-DRAM byte offset as a
@@ -2363,6 +2433,8 @@ namespace RetroCore.Buses.NDBus
             public override byte Read(uint address)
             {
                 byte value = base.Read(address);
+                if (!Suppress68KLogging)
+                    CheckParity(FilterAddress(address), LanceCycle ? BusMaster.Lance : BusMaster.Nd100);
 
                 // Log ND-100 side reads from mailbox/control block addresses
                 if (!Suppress68KLogging)
@@ -2379,6 +2451,19 @@ namespace RetroCore.Buses.NDBus
             }
         }
 
+
+        /// <summary>Who has the card's memory bus.</summary>
+        internal enum BusMaster
+        {
+            /// <summary>The ND-100 (NGACK).</summary>
+            Nd100,
+
+            /// <summary>The LANCE (BGACK).</summary>
+            Lance,
+
+            /// <summary>The card's 68000.</summary>
+            M68000
+        }
 
         /// <summary>
         /// ND-12.055.1 says (pages 44-45):
@@ -2978,11 +3063,13 @@ namespace RetroCore.Buses.NDBus
         {
             ram = shared_ram;
             _instrumentedRam = shared_ram as NDBusEthernetII.InstrumentedRAM;
+            if (_instrumentedRam != null)
+                _instrumentedRam.ParityError += OnParityError;
             _ramStart = ramStart;
 
             // Grouped, production-decoded mailbox tracer. Reads DRAM directly via ram.ReadZ
             // (raw byte access, so it never re-enters LogBlockAccess) and logs at Device level.
-            _mailboxTracer = new EthMailboxTracer(off => ram.ReadZ(off), msg => Logger.Log(msg, Logger.LogLevel.Device));
+            _mailboxTracer = new EthMailboxTracer(off => off < ram.Length ? ram.RawData[off] : (byte)0xFF, msg => Logger.Log(msg, Logger.LogLevel.Device));
 
             // 68000 is big-endian — WriteMemoryW/ReadMemoryW must use big-endian byte order
             BuildBus(Endian.BigEndian);
@@ -3062,7 +3149,9 @@ namespace RetroCore.Buses.NDBus
             {
                 addr &= 0xFFFFFF;
                 if (addr + 1 >= ram.Length) { Trace?.M68k("DMA_R", $"a={addr:x} v=0 ok=0"); lance.SimulateMemoryError(); return 0; }
+                if (_instrumentedRam != null) _instrumentedRam.LanceCycle = true;
                 ushort dmaValue = (ushort)((ram.ReadZ(addr) << 8) | ram.ReadZ(addr + 1));
+                if (_instrumentedRam != null) _instrumentedRam.LanceCycle = false;
                 Trace?.M68k("DMA_R", $"a={addr:x} v={dmaValue:x} ok=1");
                 return dmaValue;
             };
@@ -3457,6 +3546,7 @@ namespace RetroCore.Buses.NDBus
         {
             mfp?.Reset();           // CRITICAL: Reset MFP to clear timer/interrupt state
             lance?.Reset();         // Reset LANCE
+            ClearModeBits();        // MODCR is cleared by RESET
             ethIoMem?.Reset();      // Reset I/O memory (includes timer controller)
 
             // Reset interrupt controller test sequence flags
@@ -3493,6 +3583,7 @@ namespace RetroCore.Buses.NDBus
             mfp.GPIO_6 = true;  // /NCINT
             mfp.GPIO_7 = true;  // /WRIV
             lance.Reset();
+            ClearModeBits();
         }
 
         // The protect table: a 1024 x 1 bit memory (93425A, 11D), one bit for each 512 bytes of
@@ -3532,6 +3623,86 @@ namespace RetroCore.Buses.NDBus
             MemoryUnavailable = true;
             OnBusError?.Invoke(address, isRead);
             return true;
+        }
+
+        // MODCR (PAL 455-02, 13F): four single bits, chosen by A01 and A02, set and cleared with D00.
+        private const int ParityDisable = 1; // EF0022
+        private readonly bool[] _modeBits = new bool[4];
+
+        // Net CWDIS0: the ND-100's control word bit 8.
+        private bool _checkBitOff;
+
+        // Net MERR1: flip-flop 18F (sheet 4). It holds itself until the level 5 acknowledge.
+        private bool _memoryError;
+
+        /// <summary>
+        /// Called when the ND-100 reads a byte with wrong parity while PARITYDIS is off: gate 16A
+        /// (sheet 2) then pulls BERROR0 and PARERR0 on the ND-100 bus.
+        /// </summary>
+        /// <param name="localAddress">Address in the card's memory.</param>
+        internal delegate void BusParityErrorHandler(uint localAddress);
+
+        /// <summary>Raised when the card signals a parity error on the ND-100 bus.</summary>
+        internal event BusParityErrorHandler? BusParityError;
+
+        /// <summary>The ND-100's control word bit 8, "disable check bit": parity bits are not written.</summary>
+        internal void SetCheckBitOff(bool off)
+        {
+            _checkBitOff = off;
+            UpdateParityWrite();
+        }
+
+        /// <summary>The 68000's level 5 acknowledge clears the memory error (CLRMERR0).</summary>
+        internal void ClearMemoryError() => _memoryError = false;
+
+        // Gate 4E: the parity bits are written only when both are off.
+        private void UpdateParityWrite()
+        {
+            if (_instrumentedRam != null)
+                _instrumentedRam.ParityWriteOff = _checkBitOff || _modeBits[ParityDisable];
+        }
+
+        private void ClearModeBits()
+        {
+            System.Array.Clear(_modeBits);
+            UpdateParityWrite();
+        }
+
+        /// <summary>
+        /// A byte with wrong parity was read (RPERR1). Sets the memory error, which interrupts the
+        /// 68000 on level 5 and clocks the address and the status into EAREN and MERRSTAT.
+        /// </summary>
+        /// <remarks>
+        /// ND-324534 print G, sheet 4: flip-flop 18F, latches 25E, 23D (EAREN), 22E and 26C
+        /// (MERRSTAT). The latches are clocked by the rising edge of MERR1, so a second error
+        /// before the acknowledge does not change them.
+        /// </remarks>
+        private void OnParityError(uint localAddress, NDBusEthernetII.BusMaster master)
+        {
+            if (master == NDBusEthernetII.BusMaster.Nd100 && !_modeBits[ParityDisable])
+                BusParityError?.Invoke(localAddress);
+
+            if (_memoryError)
+                return;
+
+            _memoryError = true;
+            _lastErrorAddress = localAddress;
+
+            uint high = localAddress & ~1u;
+            uint low = high + 1;
+            int status = 1 << 14;                                            // PARITY1, pulled high by R56
+            if (_instrumentedRam!.StoredParity(low)) status |= 1 << 0;       // LOPAR1
+            if (_instrumentedRam.StoredParity(high)) status |= 1 << 1;       // HIPAR1
+            if (_instrumentedRam.HasWrongParity(low)) status |= 1 << 2;      // PERRL1
+            if (_instrumentedRam.HasWrongParity(high)) status |= 1 << 3;     // PERRH1
+            if (master == NDBusEthernetII.BusMaster.M68000) status |= 1 << 6; // BGACK0, high when not taken
+            if (master != NDBusEthernetII.BusMaster.Nd100) status |= 1 << 7;  // NGACK0, high when not taken
+            if ((localAddress & (1 << 17)) != 0) status |= 1 << 8;
+            if ((localAddress & (1 << 18)) != 0) status |= 1 << 9;
+            if (!_modeBits[ParityDisable]) status |= 1 << 10;                // PARITYDIS0
+            _lastErrorStatus = (ushort)status;
+
+            InterruptControllerSetInterrupt(5, true);
         }
 
         /// <summary>
@@ -3720,6 +3891,9 @@ namespace RetroCore.Buses.NDBus
         {
             if (StoppedByProtection(address, isRead: true))
                 return 0xFF;
+            // MODCR, on data line 0. (Its mirror at EF0120 is left to the timer code of ETH_IOMem.)
+            if ((address & 0xFF_FFE1) == 0xEF_0021)
+                return _modeBits[(address >> 1) & 3] ? (byte)1 : (byte)0;
             byte v = ReadMemoryUntraced(address);
             Trace?.M68k("R8", $"a={address:x} v={v:x} fc={TraceFunctionCode():x}");
             return v;
@@ -3740,6 +3914,12 @@ namespace RetroCore.Buses.NDBus
             // "Protection off", EF0010 to EF001F and its mirror at EF0110.
             if ((address & 0xFF_FEF0) == 0xEF_0010)
                 _protectionOff = (value & 1) != 0;
+            // MODCR, EF0020 to EF003F and its mirror at EF0120, on data line 0.
+            if ((address & 0xFF_FEE1) == 0xEF_0021)
+            {
+                _modeBits[(address >> 1) & 3] = (value & 1) != 0;
+                UpdateParityWrite();
+            }
             WriteMemoryUntraced(address, value);
         }
 
@@ -3775,6 +3955,7 @@ namespace RetroCore.Buses.NDBus
                         if (_instrumentedRam != null) _instrumentedRam.Suppress68KLogging = true;
                         byte val = ramBank.ReadZ(ramAddress);
                         if (_instrumentedRam != null) _instrumentedRam.Suppress68KLogging = false;
+                        _instrumentedRam?.CheckParity(ramAddress, NDBusEthernetII.BusMaster.M68000);
                         // Log communication/control block access
                         LogBlockAccess(ramAddress, val, isWrite: false, fromNd100);
                         return val;
@@ -3858,7 +4039,7 @@ namespace RetroCore.Buses.NDBus
                             && (int)Logger.LogLevel.Device >= (int)Logger.GetLogLevel())
                         {
                             uint wa = ramAddress & ~1u;
-                            ushort w = (ushort)((ram.ReadZ(wa) << 8) | ram.ReadZ(wa + 1));
+                            ushort w = (ushort)((ram.RawData[wa] << 8) | ram.RawData[wa + 1]);
                             if (!fromNd100)
                             {
                                 // 68000 (firmware) posting PRKEY - the "server ready" signal.
@@ -3916,7 +4097,9 @@ namespace RetroCore.Buses.NDBus
         /// <param name="isRead">True if read access, false if write</param>
         private void CaptureErrorInfo(uint address, bool isRead)
         {
-            _lastErrorAddress = address;
+            // 2026-12-28: a bus error does not reach the two registers. Their latches are clocked by
+            // the parity error only (net MERR1, ND-324534 print G, sheet 4), see OnParityError.
+            // What stands below is written to the log only.
 
             // Build MERRSTAT status word per ND-12.055.1 page 39
             // Bit 10: write to parity (0 = enabled)
@@ -3931,8 +4114,7 @@ namespace RetroCore.Buses.NDBus
             if ((address & (1 << 17)) != 0) status |= (1 << 8);   // MERRSTAT bit 8 = address bit A17
             if ((address & (1 << 18)) != 0) status |= (1 << 9);   // MERRSTAT bit 9 = address bit A18
 
-            _lastErrorStatus = status;
-            Logger.Log($"Error captured: addr=0x{address:X6}, EAREN=0x{GetEAREN():X4}, MERRSTAT=0x{_lastErrorStatus:X4}", Logger.LogLevel.Device);
+            Logger.Log($"Error captured: addr=0x{address:X6}, status=0x{status:X4}", Logger.LogLevel.Device);
         }
 
         /// <summary>
@@ -4466,8 +4648,11 @@ namespace RetroCore.Buses.NDBus
             {
                 if (!isWrite)
                 {
-                    byte r = ((originalAddress & 1) == 0) ? (byte)(timerCounter1 >> 8) : (byte)(timerCounter1 & 0xFF);
-                    Logger.Log($"STC COUNTER READ 0x{originalAddress:X6} = 0x{r:X2} (counter=0x{timerCounter1:X4})", Logger.LogLevel.Device);
+                    // 2026-12-28: this card has no such counter. EF0140 is the mirror of MERRSTAT at
+                    // EF0040 (address line A08 is not decoded, ND-324534 print G), and the level 5
+                    // routine of PIOC-ETHER-B01 that reads it is its parity error routine.
+                    ushort merrstat = GetMERRSTATValue?.Invoke() ?? 0;
+                    byte r = ((originalAddress & 1) == 0) ? (byte)(merrstat >> 8) : (byte)(merrstat & 0xFF);
                     return r;
                 }
                 return 0;
@@ -4480,8 +4665,9 @@ namespace RetroCore.Buses.NDBus
             {
                 if (!isWrite)
                 {
-                    int shift = (int)(3 - (originalAddress & 3)) * 8;
-                    byte r = (byte)(timerTick32 >> shift);
+                    // 2026-12-28: the mirror of EAREN at EF0060, see EF0140 above.
+                    ushort earen = GetEARENValue?.Invoke() ?? 0;
+                    byte r = ((originalAddress & 1) == 0) ? (byte)(earen >> 8) : (byte)(earen & 0xFF);
                     return r;
                 }
                 return 0;
