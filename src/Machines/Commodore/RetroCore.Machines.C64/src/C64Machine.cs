@@ -133,6 +133,11 @@ namespace RetroCore.Machines.C64
         // The disk drives are devices 8-11 on the serial bus. Unit 0 is device 8.
         private const int FirstDriveDevice = 8;
         private const int DriveCount = 4;
+
+        // A new machine has one drive, on device 8; 9 to 11 are empty until the user attaches a device there,
+        // as on the C128. Every drive on the bus answers ATN by pulling DATA low. A fast loader that uses ATN
+        // as its clock (the demo Edge of Disgrace) then waits for ever for DATA to go high.
+        private const int DrivesAtStart = 1;
         private const string DriveSlotId = "drive";
 
         // The mouse setting's default: no mouse. GEOS 64 reads its mouse in control port 1 (GEOS source
@@ -232,7 +237,7 @@ namespace RetroCore.Machines.C64
             _bay = new IecDriveBay(
                 board.SerialBus, FirstDriveDevice, DriveCount, DriveSlotId,
                 "Commodore disk drives (devices 8-11)", new[] { ".d64", ".d71", ".d81" },
-                () => IecDeviceFactory.Catalogue, OnIecChanged, () => PrintersChanged?.Invoke(), realRomHooks);
+                () => IecDeviceFactory.Catalogue, OnIecChanged, () => PrintersChanged?.Invoke(), realRomHooks, DrivesAtStart);
             _realRomDrives.UseBay(_bay);
             Storage.RegisterSlots(_bay);
             _kernalTraps = new C64KernalTraps(board, _bay, _realRomDrives, FirstDriveDevice);

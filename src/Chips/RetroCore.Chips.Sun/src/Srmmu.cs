@@ -127,7 +127,7 @@ namespace RetroCore.Chips.Sun
     /// shows the per-translation cost matters.
     /// </para>
     /// </remarks>
-    public sealed class Srmmu : IAddressTranslator
+    public sealed partial class Srmmu : IAddressTranslator
     {
         // ── Page-walk constants (V8 Appendix H.3) ───────────────────────
         private const uint EntryTypeMask = 0x3u;
@@ -165,6 +165,7 @@ namespace RetroCore.Chips.Sun
         private const int FtProtection = 2;
         private const int FtPrivilege = 3;
         private const int FtTranslation = 4;
+        private const int FtAccessBus = 5;
 
         // Which class of fault the FSR currently holds (H.5 overwrite rules).
         private const int FaultClassNone = 0;
@@ -226,6 +227,12 @@ namespace RetroCore.Chips.Sun
 
         /// <summary>Physical-memory reader callback. Set by the host machine after construction.</summary>
         public Func<uint, uint>? PhysicalReadUInt32;
+
+        /// <summary>
+        /// Reads physical memory for a translation that must change nothing: the debugger's.
+        /// Without it such a walk uses <see cref="PhysicalReadUInt32"/>.
+        /// </summary>
+        public Func<uint, uint>? PhysicalPeekUInt32;
 
         /// <summary>Physical-memory writer callback for accessed/modified bit updates. Set by the host machine.</summary>
         public Action<uint, uint>? PhysicalWriteUInt32;
@@ -782,6 +789,9 @@ namespace RetroCore.Chips.Sun
             return tableBase + (index << 2);
         }
 
+        private uint PeekTableEntry(uint physicalAddress)
+            => PhysicalPeekUInt32 != null ? PhysicalPeekUInt32(physicalAddress) : PhysicalReadUInt32!(physicalAddress);
+
         private bool Walk(
             uint virtualAddr, AccessKind kind, int sideChannel, int context, bool live,
             out uint physicalAddr, out int space, out TranslationFault fault, out int acc, out uint leafPte)
@@ -823,8 +833,8 @@ namespace RetroCore.Chips.Sun
 
             for (int level = 0; level <= 3; level++)
             {
-                if (TlbEnabled) _ptPages.Add(entryPa & ~0xFFFu);     // PT-region snoop
-                uint entry = PhysicalReadUInt32(entryPa);
+                if (live && TlbEnabled) _ptPages.Add(entryPa & ~0xFFFu);     // PT-region snoop
+                uint entry = live ? PhysicalReadUInt32(entryPa) : PeekTableEntry(entryPa);
 
                 switch ((int)(entry & EntryTypeMask))
                 {
@@ -941,6 +951,54 @@ namespace RetroCore.Chips.Sun
         }
 
         /// <summary>
+        /// Records an external bus error on a translated read, with the overwrite rules of the SuperSPARC.
+        /// </summary>
+        /// <param name="va">
+        /// The virtual address of the access.
+        /// </param>
+        /// <param name="kind">
+        /// <see cref="AccessKind.Read"/> or <see cref="AccessKind.InstructionFetch"/>.
+        /// </param>
+        /// <param name="asi">
+        /// The ASI of the access.
+        /// </param>
+        /// <param name="errorBits">
+        /// The FSR bits that name the bus answer.
+        /// </param>
+        /// <remarks>
+        /// Sun 800-4510-02: FT 5 is "access bus error" (page 104). Table 4-10 (page 102): OW is set
+        /// when the pending error is of the same class, unchanged when it is a translation error,
+        /// cleared when a data access error replaces an instruction access error. The order of
+        /// Table 4-11 keeps a fetch error from replacing a pending data or translation error. The
+        /// address of a fetch is never put in the FAR, and FAV is then clear (pages 104, 105).
+        /// </remarks>
+        internal void RecordBusError(uint va, AccessKind kind, int asi, uint errorBits)
+        {
+            bool isFetch = kind == AccessKind.InstructionFetch;
+            if (isFetch && _faultClass == FaultClassData)
+            {
+                return;
+            }
+            int faultClass = isFetch ? FaultClassInstruction : FaultClassData;
+            uint overwrite = 0;
+            if (_faultClass == faultClass)
+            {
+                bool pendingBusError = ((FaultStatus >> FsrFaultTypeShift) & 7) == FtAccessBus;
+                overwrite = pendingBusError ? FsrOverwrite : FaultStatus & FsrOverwrite;
+            }
+            FaultStatus = ((uint)AccessType(kind, asi) << FsrAccessTypeShift)
+                        | ((uint)FtAccessBus << FsrFaultTypeShift)
+                        | errorBits
+                        | (isFetch ? 0u : FsrFaultAddressValid)
+                        | overwrite;
+            if (!isFetch)
+            {
+                FaultAddress = va;
+            }
+            _faultClass = faultClass;
+        }
+
+        /// <summary>
         /// Latches a fault into the FSR and FAR, following the overwrite rules of V8 Appendix H.5.
         /// </summary>
         /// <remarks>
@@ -959,7 +1017,10 @@ namespace RetroCore.Chips.Sun
                 return;
             }
 
-            uint overwrite = _faultClass == faultClass ? FsrOverwrite : 0u;
+            // A pending bus error (only the SuperSPARC records one here) is not of the same class
+            // as a translation error: OW is then clear (Sun 800-4510-02, Table 4-10, page 102).
+            bool pendingBusError = ((FaultStatus >> FsrFaultTypeShift) & 7) == FtAccessBus;
+            uint overwrite = _faultClass == faultClass && !pendingBusError ? FsrOverwrite : 0u;
             FaultStatus = ((uint)level << FsrLevelShift)
                         | ((uint)accessType << FsrAccessTypeShift)
                         | ((uint)ft << FsrFaultTypeShift)

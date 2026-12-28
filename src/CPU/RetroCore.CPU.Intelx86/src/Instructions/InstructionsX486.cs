@@ -428,7 +428,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
 
         // ── 0x0F 0x08 / 0x09 — INVD / WBINVD (80486+ cache management) ─
 
-        /// <summary><c>0x0F 0x08</c> — INVD (80486+). Invalidate internal caches without writeback. No operands, no flags. We have no cache to model — log + no-op.</summary>
+        /// <summary><c>0x0F 0x08</c> — INVD (80486+). Empties the internal cache. No operands, no flags.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80486, Reg = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 29231; App E 486prm.txt line 35792 (page E-11, PDF p.823)")]
@@ -436,18 +436,16 @@ namespace RetroCore.CPU.Intelx86.Instructions
         {
             // Privileged (i486 PRM 1992, 486prm.txt lines 21338-21348): #GP(0) at CPL above 0
             // and in virtual-8086 mode. Until 2026-11-09 it ran at any privilege
-            // (V86TrapRestartTests). Otherwise nothing to do: the 486's internal cache is
-            // write-through, so emptying it loses no data, and no cache is modelled.
+            // (V86TrapRestartTests). The 486's internal cache is write-through, so emptying it
+            // loses no data; the next accesses go to memory and take longer.
             if (RaiseGpIfCplNonZero(ref cpu))
             {
                 return;
             }
-            Logger.Log(
-                $"[8086] INVD (stub) at CS:{cpu.CS:X4} IP:{cpu.IP:X4}",
-                Logger.LogLevel.CPU);
+            cpu.MemoryClock?.FlushCache();
         }
 
-        /// <summary><c>0x0F 0x09</c> — WBINVD (80486+). Write back then invalidate internal caches. No operands, no flags. We have no cache — log + no-op.</summary>
+        /// <summary><c>0x0F 0x09</c> — WBINVD (80486+). Writes back and empties the internal cache, which on the 486 is write-through and has nothing to write back. No operands, no flags.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80486, Reg = 5, Source = "i486 PRM (1992), ch26 486prm.txt line 34048; App E 486prm.txt line 35792 (page E-11, PDF p.823)")]
@@ -455,15 +453,13 @@ namespace RetroCore.CPU.Intelx86.Instructions
         {
             // Privileged (i486 PRM 1992, 486prm.txt lines 21338-21348): #GP(0) at CPL above 0
             // and in virtual-8086 mode. Until 2026-11-09 it ran at any privilege
-            // (V86TrapRestartTests). Otherwise nothing to do: the 486's internal cache is
-            // write-through, so emptying it loses no data, and no cache is modelled.
+            // (V86TrapRestartTests). The 486's internal cache is write-through, so emptying it
+            // loses no data; the next accesses go to memory and take longer.
             if (RaiseGpIfCplNonZero(ref cpu))
             {
                 return;
             }
-            Logger.Log(
-                $"[8086] WBINVD (stub) at CS:{cpu.CS:X4} IP:{cpu.IP:X4}",
-                Logger.LogLevel.CPU);
+            cpu.MemoryClock?.FlushCache();
         }
     }
 }

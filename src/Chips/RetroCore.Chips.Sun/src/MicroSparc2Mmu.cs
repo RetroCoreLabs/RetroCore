@@ -125,7 +125,7 @@ namespace RetroCore.Chips.Sun
     /// <see cref="Probe"/> / <see cref="Flush(uint)"/>, <see cref="ReadRegister"/> /
     /// <see cref="WriteRegister"/> and <see cref="ReadDiagnostic"/> / <see cref="WriteDiagnostic"/>.
     /// </remarks>
-    public sealed class MicroSparc2Mmu : IAddressTranslator
+    public sealed partial class MicroSparc2Mmu : IAddressTranslator
     {
         private readonly TlbEntry[] _tlb = new TlbEntry[TlbEntries];
 
@@ -226,6 +226,7 @@ namespace RetroCore.Chips.Sun
         private const uint PcrParityControl = 1u << 17;    // PC, Table 21: 1 = odd parity
         private const uint PcrAlternateCacheability = 1u << 15; // AC
         private const uint PcrBootMode = 1u << 14;         // BM
+        private const uint PcrBranchFolding = 1u << 21;    // BF
         private const uint PcrInstructionCache = 1u << 9;  // IE
         private const uint PcrDataCache = 1u << 8;         // DE
         private const uint PcrStoreAllocate = 1u << 7;     // SA, Table 22
@@ -398,6 +399,11 @@ namespace RetroCore.Chips.Sun
         /// True when BM (PCR bit 14) is set.
         /// </summary>
         public bool BootMode => (ProcessorControl & PcrBootMode) != 0;
+
+        /// <summary>
+        /// Whether the integer unit may fold branches into their delay slots (BF, PCR bit 21).
+        /// </summary>
+        public bool BranchFolding => (ProcessorControl & PcrBranchFolding) != 0;
 
         /// <summary>
         /// True when NF (PCR bit 1) is set.

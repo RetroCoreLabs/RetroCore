@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Common;
 
@@ -157,6 +158,14 @@ namespace RetroCore.Machines.Base.Scheduler
         // True from the moment the due groups have been moved on until the end of the pass.
         private bool _groupsFiring;
         private long _groupsFiringTick;
+
+        // The soonest due tick of everything outside the first group, which has the fastest clock. While
+        // it lies ahead a pass is that group alone and no queue is looked at. 0 = not known: a wake
+        // or a change of the queues; the end of the next full pass works it out again.
+        private long _othersDue;
+
+        // The tick of a pass that FireFirstGroup hands over: a device may have set the scheduler's time back since.
+        private SchedulerTick _handedOver;
 
         // The devices of the pass that runs now that are not in its first group, in list order, and the index of the one being
         // clocked (-1 while the pass is being put together).
@@ -331,6 +340,7 @@ namespace RetroCore.Machines.Base.Scheduler
                 else PushHeap(scheduledDevice);
             }
             _regroup = true;
+            _othersDue = 0;
             _nextDueTick = 0;   // force a rescan on the next ProcessTick
 
             Logger.Log($"[DEVICE SCHEDULER] Registered {name} with {tickInterval:F4} tick interval " +
@@ -426,7 +436,8 @@ namespace RetroCore.Machines.Base.Scheduler
                 return;
             }
 
-            FireDueDevices();
+            if (_currentCpuTick < _othersDue) FireFirstGroup();
+            else FireDueDevices(null, 0);
 
             // Periodic resync to bound drift
             _ticksSinceResync++;
@@ -450,38 +461,44 @@ namespace RetroCore.Machines.Base.Scheduler
         // A device woken while the loop runs (WakeEntry) lowers _nextDueTick itself, so the
         // field starts at "nothing due" and the soonest of the queues is folded in at the end
         // rather than written over a wake.
-        private void FireDueDevices()
+        //
+        // members is null for a whole pass. FireFirstGroup hands over the rest of its pass here: the group's
+        // devices, of which those before member have been clocked.
+        //
+        // On a C64 or a BBC Micro this runs on every tick, so the small methods it uses once are built into it.
+        private void FireDueDevices(TickScheduledDevice[]? members, int member)
         {
-            if (_queuesStale || _regroup) RebuildQueues();
+            if (members == null && (_queuesStale || _regroup)) RebuildQueues();
 
-            long now = _currentCpuTick;
-            SchedulerTick tick = new SchedulerTick(NanosecondsNow(), now);
-            _nextDueTick = long.MaxValue;
-
-            // Put the pass together: the next-tick list when its tick has come, then the heap's due.
-            _passIndex = -1;
-            _passCount = 0;
-            if (_nextListCount > 0 && _nextListTick <= now)
+            SchedulerTick tick = members == null ? new SchedulerTick(NanosecondsNow(), _currentCpuTick) : _handedOver;
+            long now = tick.CpuTick;
+            if (members == null)
             {
-                for (int i = 0; i < _nextListCount; i++)
+                _nextDueTick = long.MaxValue;
+
+                // Put the pass together: the next-tick list when its tick has come, then the heap's due.
+                _passIndex = -1;
+                _passCount = 0;
+                if (_nextListCount > 0 && _nextListTick <= now)
                 {
-                    TickScheduledDevice entry = _nextList[i]!;
-                    entry.Queue = TickScheduledDevice.InPass;
-                    _pass[_passCount++] = entry;
-                    _nextList[i] = null;
+                    for (int i = 0; i < _nextListCount; i++)
+                    {
+                        TickScheduledDevice entry = _nextList[i]!;
+                        entry.Queue = TickScheduledDevice.InPass;
+                        _pass[_passCount++] = entry;
+                        _nextList[i] = null;
+                    }
+                    _nextListCount = 0;
                 }
-                _nextListCount = 0;
+                while (_heapCount > 0 && _heap[0]!.NextTick <= now)
+                {
+                    InsertInPass(PopHeap());
+                }
+                members = TakeDueGroups(now);
             }
-            while (_heapCount > 0 && _heap[0]!.NextTick <= now)
-            {
-                InsertInPass(PopHeap());
-            }
-            TickScheduledDevice[] members = TakeDueGroups(now);
-
             bool completed = false;
             try
             {
-                int member = 0;
                 while (true)
                 {
                     // The next device in list order: of the group, or of the pass list. A wake may put
@@ -567,25 +584,92 @@ namespace RetroCore.Machines.Base.Scheduler
             }
             finally
             {
-                if (!completed) DissolveGroups();
-                _groupsFiring = false;
-                _passPosition = -1;
-                _passIndex = -1;
-                if (!completed)
-                {
-                    // A device threw: the rest of this pass is in no queue. Build them again from
-                    // the list and look at every device on the next tick.
-                    for (int i = 0; i < _passCount; i++) _pass[i] = null;
-                    _queuesStale = true;
-                    _nextDueTick = 0;
-                }
-                _passCount = 0;
+                EndPass(completed);
             }
 
             // A registration or removal from inside the pass: build the queues again now.
             if (_queuesStale) RebuildQueues();
-            long soonest = SoonestInQueues();
+            long soonest = SoonestOutsideFirstGroup();
+            if (_groups.Length > 0)
+            {
+                _othersDue = soonest;
+                if (_groups[0].NextTick < soonest) soonest = _groups[0].NextTick;
+            }
             if (soonest < _nextDueTick) _nextDueTick = soonest;
+        }
+
+        // A pass of the first group alone. What a device does to the scheduler from inside its call (a
+        // wake, a removal, a new clock speed) hands the rest of the pass to FireDueDevices. Called
+        // when _othersDue lies ahead.
+        private void FireFirstGroup()
+        {
+            long now = _currentCpuTick;
+            if (_queuesStale || _regroup || _groups[0].NextTick > now)
+            {
+                FireDueDevices(null, 0);
+                return;
+            }
+
+            SchedulerTick tick = new SchedulerTick(NanosecondsNow(), now);
+            _nextDueTick = long.MaxValue;
+            ClockGroup group = _groups[0];
+            group.BeginPass(now);
+            _groupsFiring = true;
+            _groupsFiringTick = now;
+            TickScheduledDevice[] members = group.Members;
+            int member = 0;
+            bool completed = false;
+            try
+            {
+                while (member < members.Length)
+                {
+                    TickScheduledDevice device = members[member++];
+                    _passPosition = device.Position;
+                    DebugDeviceExecutionCount++;
+                    device.ClockCall(in tick);
+                    if (_othersDue != 0 && !_queuesStale) continue;
+
+                    if (device.Group == null)
+                    {
+                        device.Advance(now);
+                        PlaceAfterPass(device);
+                    }
+                    break;
+                }
+                completed = true;
+            }
+            finally
+            {
+                if (!completed) EndPass(false);
+            }
+
+            if (_othersDue == 0 || _queuesStale)
+            {
+                _handedOver = tick;
+                FireDueDevices(members, member);
+                return;
+            }
+            EndPass(true);
+            _nextDueTick = Math.Min(_othersDue, group.NextTick);
+        }
+
+        // No pass is running any more; not completed: a device threw.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void EndPass(bool completed)
+        {
+            if (!completed) DissolveGroups();
+            _groupsFiring = false;
+            _passPosition = -1;
+            _passIndex = -1;
+            if (!completed)
+            {
+                // The rest of this pass is in no queue. Build them again from the list and look at
+                // every device on the next tick.
+                for (int i = 0; i < _passCount; i++) _pass[i] = null;
+                _queuesStale = true;
+                _nextDueTick = 0;
+            }
+            _passCount = 0;
         }
 
         /// <summary>
@@ -627,6 +711,7 @@ namespace RetroCore.Machines.Base.Scheduler
         // the pass in its place (WakeEntry left this tick's clock to the pass).
         private void Requeue(TickScheduledDevice entry)
         {
+            _othersDue = 0;
             switch (entry.Queue)
             {
                 case TickScheduledDevice.InHeap:
@@ -658,6 +743,7 @@ namespace RetroCore.Machines.Base.Scheduler
         // After its turn in a pass: into the next-tick list when it is due on the list's tick, or sooner
         // (the list then starts again with this device), else into the heap. The pass goes in list order;
         // a list kept from an earlier pass may already hold a device that comes later in that order.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void PlaceAfterPass(TickScheduledDevice entry)
         {
             long next = entry.NextTick;
@@ -696,6 +782,7 @@ namespace RetroCore.Machines.Base.Scheduler
 
         // The groups due now, moved on to their next time. The first one is given back to be walked
         // through; the members of another (rare: two clocks that meet) go in the pass list.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private TickScheduledDevice[] TakeDueGroups(long now)
         {
             TickScheduledDevice[]? first = null;
@@ -720,6 +807,7 @@ namespace RetroCore.Machines.Base.Scheduler
         // due time or interval of single devices; the groups are made again with the queues.
         private void DissolveGroups()
         {
+            _othersDue = 0;
             if (_groups.Length == 0) return;
             // Said first: the caller may be cut short by a device that throws, and the members are in no
             // queue until the next pass has made the groups again.
@@ -781,12 +869,13 @@ namespace RetroCore.Machines.Base.Scheduler
             }
         }
 
-        // The soonest next tick of the devices in the queues.
-        private long SoonestInQueues()
+        // The soonest next tick of the devices in the queues and in every group but the first.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private long SoonestOutsideFirstGroup()
         {
             long soonest = _heapCount > 0 ? _heap[0]!.NextTick : long.MaxValue;
             if (_nextListCount > 0 && _nextListTick < soonest) soonest = _nextListTick;
-            for (int i = 0; i < _groups.Length; i++)
+            for (int i = 1; i < _groups.Length; i++)
             {
                 if (_groups[i].NextTick < soonest) soonest = _groups[i].NextTick;
             }
@@ -943,22 +1032,46 @@ namespace RetroCore.Machines.Base.Scheduler
         /// at the correct ratio to the CPU clock regardless of how many cycles an instruction
         /// takes.
         /// </summary>
+        /// <remarks>
+        /// Most instructions end before the next device is due. Then only the tick count moves, and that
+        /// much is built into the caller; the rest is <see cref="FireUpTo"/>. With no devices, or when the
+        /// queues must be looked at again, <see cref="NextDueTick"/> says what it always said: never due, or
+        /// due at tick 0.
+        /// </remarks>
         /// <param name="cpuCycles">CPU clock cycles consumed by the instruction (must be &gt;= 1; &lt;= 0 is ignored).</param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void ProcessTicks(int cpuCycles)
         {
             if (cpuCycles <= 0) return;
             DebugProcessTickCallCount += cpuCycles;
-
-            // Zero-overhead when nothing is registered — still advance the logical clock.
-            if (_scheduledDevices == null || _scheduledDevices.Count == 0)
+            long target = _currentCpuTick + cpuCycles;
+            if (target < _nextDueTick && System.Threading.Volatile.Read(ref _hostWakesQueued) == 0)
             {
-                _currentCpuTick += cpuCycles;
+                _currentCpuTick = target;
                 return;
             }
+            FireUpTo(target);
+        }
 
-            if (System.Threading.Volatile.Read(ref _hostWakesQueued) != 0) TakeHostWakes();
-            long target = _currentCpuTick + cpuCycles;
-            while (_currentCpuTick < target)
+        // The part of ProcessTicks for when a device is due before the target or on it, or a host thread
+        // has woken one. On an Amiga that is nearly every call, so it asks nothing twice: that no
+        // device is registered can only be found while _nextDueTick is 0 (the last one was taken off, or the
+        // counts were reset) or with a host wake left over from a device taken off.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void FireUpTo(long target)
+        {
+            if (_nextDueTick == 0 || System.Threading.Volatile.Read(ref _hostWakesQueued) != 0)
+            {
+                // Nothing registered: still advance the logical clock.
+                if (_scheduledDevices == null || _scheduledDevices.Count == 0)
+                {
+                    _currentCpuTick = target;
+                    return;
+                }
+                if (System.Threading.Volatile.Read(ref _hostWakesQueued) != 0) TakeHostWakes();
+            }
+
+            do
             {
                 if (_nextDueTick <= target)
                 {
@@ -966,7 +1079,9 @@ namespace RetroCore.Machines.Base.Scheduler
                     // is recomputed exactly from the tick count, so there is no drift.
                     if (_nextDueTick > _currentCpuTick)
                         _currentCpuTick = _nextDueTick;
-                    FireDueDevices();   // advances _nextDueTick past _currentCpuTick
+                    // Both advance _nextDueTick past _currentCpuTick.
+                    if (_currentCpuTick < _othersDue) FireFirstGroup();
+                    else FireDueDevices(null, 0);
                 }
                 else
                 {
@@ -975,6 +1090,7 @@ namespace RetroCore.Machines.Base.Scheduler
                     _currentCpuTick = target;
                 }
             }
+            while (_currentCpuTick < target);
         }
 
         /// <summary>

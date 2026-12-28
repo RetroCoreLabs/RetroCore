@@ -43,6 +43,18 @@ namespace RetroCore.Machines.AppleII
         /// <returns>The byte the card drives onto the bus.</returns>
         byte ReadIo(byte reg);
 
+        /// <summary>
+        /// Reads one of the card's 16 device-I/O registers for a debugger. On this bus a read works a
+        /// switch as often as it reads a value, so every card says itself what a look shows.
+        /// </summary>
+        /// <param name="reg">
+        /// Register index 0..15.
+        /// </param>
+        /// <returns>
+        /// The byte a read would return, with nothing on the card changed.
+        /// </returns>
+        byte PeekIo(byte reg);
+
         /// <summary>Write one of the card's 16 device-I/O registers (<c>$C0n0 + reg</c>).</summary>
         /// <param name="reg">Register index 0..15.</param>
         /// <param name="value">The byte written by the CPU.</param>

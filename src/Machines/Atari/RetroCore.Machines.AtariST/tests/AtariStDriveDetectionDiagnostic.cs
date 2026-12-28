@@ -167,7 +167,7 @@ namespace RetroCore.Machines.AtariST.Tests
             string hdd = Path.Combine(
                 RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
                 "Machines", "AtariST", "HardDisks", "sdcard-acsi.img");
-            bool mounted = File.Exists(hdd) && machine.MountFile("acsi0", 0, hdd, readOnly: false);
+            bool mounted = File.Exists(hdd) && AtariStDiskCopy.Mount(machine, "acsi0", hdd);
             TestContext.Out.WriteLine($"ACSI image mounted: {mounted} ({hdd})");
 
             for (int c = 0; c < BootChunks; c++) machine.Run(BootChunk);

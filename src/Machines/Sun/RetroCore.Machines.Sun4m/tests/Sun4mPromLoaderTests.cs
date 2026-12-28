@@ -28,7 +28,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             image[2] = 0xBA;
             image[3] = 0xBE;
 
-            Sun4mMachine machine = new Sun4mMachine("ss5", image);
+            Sun4mMachine machine = new Sun4mMachine("openbios", image);
 
             byte b0 = machine.Bus.ReadMemory(0xFFD0_0000u);
             byte b1 = machine.Bus.ReadMemory(0xFFD0_0001u);
@@ -45,7 +45,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         public void Construct_WithShortImage_TailStaysAtPlaceholder()
         {
             byte[] image = new byte[4] { 0x11, 0x22, 0x33, 0x44 };
-            Sun4mMachine machine = new Sun4mMachine("ss5", image);
+            Sun4mMachine machine = new Sun4mMachine("openbios", image);
 
             byte tailByte = machine.Bus.ReadMemory(0xFFD0_0100u);
             Assert.That(tailByte, Is.EqualTo((byte)0xFF),
@@ -55,7 +55,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void TryLoadPromImage_DirectoryMissing_ReturnsFalse()
         {
-            Sun4mMachineConfig cfg = Sun4mMachineConfig.ForVariant(Sun4mMachineVariant.SS5);
+            Sun4mMachineConfig cfg = Sun4mMachineConfig.ForVariant(Sun4mMachineVariant.OpenBios);
             bool ok = Sun4mMachine.TryLoadPromImage(
                 romsRoot: @"C:\definitely\not\a\real\path\at\all",
                 config: cfg,
@@ -74,7 +74,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             Directory.CreateDirectory(Path.Combine(tempDir, "ROMs"));
             try
             {
-                Sun4mMachine machine = Sun4mMachine.FromRomDirectory("ss5", tempDir, out string loadedPath);
+                Sun4mMachine machine = Sun4mMachine.FromRomDirectory("openbios", tempDir, out string loadedPath);
 
                 Assert.That(loadedPath, Is.Empty,
                     "Empty ROMs dir => no path loaded");
@@ -96,13 +96,12 @@ namespace RetroCore.Machines.Sun4m.Tests
 
             byte[] fakePromBytes = new byte[64];
             for (int i = 0; i < fakePromBytes.Length; i++) fakePromBytes[i] = (byte)(0xA0 + i);
-            // Use the first PROM filename SS5 looks for.
-            string promFile = Path.Combine(romsSubdir, "ss5.bin");
+            string promFile = Path.Combine(romsSubdir, "openbios-sparc32");
             File.WriteAllBytes(promFile, fakePromBytes);
 
             try
             {
-                Sun4mMachine machine = Sun4mMachine.FromRomDirectory("ss5", tempDir, out string loadedPath);
+                Sun4mMachine machine = Sun4mMachine.FromRomDirectory("openbios", tempDir, out string loadedPath);
 
                 Assert.That(loadedPath, Is.EqualTo(promFile),
                     "FromRomDirectory must return the resolved path");

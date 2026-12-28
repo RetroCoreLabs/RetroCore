@@ -285,8 +285,10 @@ namespace RetroCore.Chips.WesternDigital.Tests
 
             fdc.Write(3, 0x5A);     // ISR services the request: write one byte
 
-            Assert.That(irq.LastLevel(InterruptType.DataRequest), Is.False,
+            Assert.That(irq.SawRelease(InterruptType.DataRequest), Is.True,
                 "/DRQ must drop once the CPU writes the requested byte to the Data Register.");
+            Assert.That(irq.LastLevel(InterruptType.DataRequest), Is.True,
+                "Without timing the chip is ready for the next byte at once and asks for it.");
         }
 
         // ------------------------------------------------------------------

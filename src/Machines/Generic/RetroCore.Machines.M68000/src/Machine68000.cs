@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Input;
@@ -391,42 +392,42 @@ namespace RetroCore.Machines.M68000
                 return 0;
             }
 
-            EnterRunning();
-            long executed = 0;
-            try
-            {
-                while (executed < maxInstructions && !StopRequested)
-                {
-                    int batch = Math.Min(1024, maxInstructions - (int)executed);
-                    for (int i = 0; i < batch; i++)
-                    {
-                        // Drain any pending host input from the console port's
-                        // RX ring into the UART's RX queue before fetching the
-                        // next instruction. Tiny BASIC polls $22 (RX status)
-                        // then reads $23 (RX data); we keep the queue topped up
-                        // here so polls see the byte right away.
-                        while (_consolePort.TryDequeueInput(out byte b))
-                        {
-                            _serial.PushKey(b);
-                        }
+            return RunScheduled(new BoardStep(this), maxInstructions);
+        }
 
-                        _cpu.ExecuteOne();
-                        executed++;
-                    }
+        private const int InstructionsPerYield = 1024;
+        private int _sinceYield;
 
-                    // Yield once per batch so interactive guests waiting on
-                    // input don't peg the host CPU between input arrivals.
-                    System.Threading.Thread.Sleep(0);
-                }
-            }
-            finally
+        // One instruction. This machine has no timed chips.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Step()
+        {
+            // Drain any pending host input from the console port's RX ring into the UART's RX queue
+            // before fetching the next instruction. Tiny BASIC polls $22 (RX status) then reads $23
+            // (RX data); the queue is kept topped up here so polls see the byte right away.
+            while (_consolePort.TryDequeueInput(out byte b))
             {
-                if (RunState == MachineRunState.Running)
-                {
-                    EnterStopped();
-                }
+                _serial.PushKey(b);
             }
-            return executed;
+
+            _cpu.ExecuteOne();
+
+            // Yield once per batch so interactive guests waiting on input don't peg the host CPU
+            // between input arrivals.
+            if (++_sinceYield < InstructionsPerYield) return;
+            _sinceYield = 0;
+            System.Threading.Thread.Sleep(0);
+        }
+
+        // One turn of the shared run loop (MachineBase.RunScheduled).
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly Machine68000 _machine;
+
+            public BoardStep(Machine68000 machine) => _machine = machine;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public void Execute() => _machine.Step();
         }
     }
 }

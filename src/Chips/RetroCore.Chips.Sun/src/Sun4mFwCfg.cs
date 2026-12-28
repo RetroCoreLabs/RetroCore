@@ -150,6 +150,15 @@ namespace RetroCore.Chips.Sun
             return b;
         }
 
+        /// <summary>
+        /// Reads the byte the next <see cref="ReadDataByte"/> returns and leaves the cursor on it: a
+        /// debugger looking at the data port must not eat a byte of the field.
+        /// </summary>
+        /// <returns>
+        /// The byte, or 0 past the end of the field.
+        /// </returns>
+        public byte PeekDataByte() => SelectorByte(_selector, _cursor);
+
         // ── Selector → byte stream ──────────────────────────────────────
 
         private byte SelectorByte(ushort selector, int cursor)

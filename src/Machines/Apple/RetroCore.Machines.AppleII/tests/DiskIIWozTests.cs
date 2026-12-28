@@ -362,6 +362,7 @@ namespace RetroCore.Machines.AppleII.Tests
             RealSequencerRom();
 
             AppleIIPlusMachine machine = new AppleIIPlusMachine();
+            machine.Cpu.TurboMode = true;
             bool mounted = machine.LoadWoz(DiskToWoz(File.ReadAllBytes(path)));
             Assert.That(mounted, Is.True, "the WOZ disk mounts (needs 341-0027 and 341-0028 in the ROMs folder)");
 
@@ -372,7 +373,7 @@ namespace RetroCore.Machines.AppleII.Tests
             {
                 for (int i = 0; i < Batch; i++)
                 {
-                    machine.MOS6502.ExecuteOne();
+                    machine.Run(1);
                 }
                 screen = ReadTextPage1(machine);
                 if (screen.Contains("DOS VERSION 3.3") && screen.Contains("]"))
@@ -410,6 +411,7 @@ namespace RetroCore.Machines.AppleII.Tests
             RealSequencerRom();
 
             AppleIIPlusMachine machine = new AppleIIPlusMachine();
+            machine.Cpu.TurboMode = true;
             Assert.That(machine.LoadWoz(File.ReadAllBytes(path!)), Is.True, "the WOZ disk mounts");
             DiskIICard card = (DiskIICard)machine.Slots.CardInSlot(6)!;
 
@@ -422,7 +424,7 @@ namespace RetroCore.Machines.AppleII.Tests
             {
                 for (int i = 0; i < Batch; i++)
                 {
-                    machine.MOS6502.ExecuteOne();
+                    machine.Run(1);
                     if (card.HalfTrack > highestHalfTrack)
                     {
                         highestHalfTrack = card.HalfTrack;

@@ -91,7 +91,7 @@ namespace RetroCore.Chips.Sun
         Manufacturer = "Sun Microsystems",
         PartNumber = "microSPARC-II",
         Year = 1994)]
-    public sealed class MicroSparc2ControlSpace : MmioRegisterAdapter
+    public sealed partial class MicroSparc2ControlSpace : MmioRegisterAdapter
     {
         private readonly MicroSparc2Mmu _mmu;
 
@@ -424,14 +424,7 @@ namespace RetroCore.Chips.Sun
                     // throws (the breakpoint logic is not modelled), so they are still zero.
                     return (uint)_maskId << 24;
                 case OffMfsr:
-                {
-                    Sun4mIommu.MemoryRequest last = LastRequestOrThrow(offset, forAddress: false);
-                    return (last.Supervisor ? MfsrSupervisor : 0u)
-                         | (last.FromCpu ? MfsrCpu : 0u)
-                         | (last.BootMode ? MfsrBootMode : 0u)
-                         | (last.Cacheable ? MfsrCacheable : 0u)
-                         | ((uint)last.Type << MfsrTypeShift);
-                }
+                    return MfsrValue(LastRequestOrThrow(offset, forAddress: false));
                 case OffMfar:
                     return LastRequestOrThrow(offset, forAddress: true).PhysicalAddress & MfarMask;
                 case OffAfsr:
@@ -494,6 +487,16 @@ namespace RetroCore.Chips.Sun
         public static bool IsTable38MaskId(byte maskId)
         {
             return maskId == 0x00 || maskId == 0x11 || maskId == 0x20 || maskId == 0x24 || maskId == 0x30;
+        }
+
+        // The MFSR for a request (Figure 5.22, page 97).
+        private static uint MfsrValue(Sun4mIommu.MemoryRequest last)
+        {
+            return (last.Supervisor ? MfsrSupervisor : 0u)
+                 | (last.FromCpu ? MfsrCpu : 0u)
+                 | (last.BootMode ? MfsrBootMode : 0u)
+                 | (last.Cacheable ? MfsrCacheable : 0u)
+                 | ((uint)last.Type << MfsrTypeShift);
         }
 
         private Sun4mIommu.MemoryRequest LastRequestOrThrow(uint offset, bool forAddress)

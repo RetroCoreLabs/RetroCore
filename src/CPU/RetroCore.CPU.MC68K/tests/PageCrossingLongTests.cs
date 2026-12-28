@@ -35,51 +35,6 @@ namespace RetroCore.CPU.MC68K.Tests
         /// <summary>Physical page the logical page 0x3800-0x3FFF maps to (below the first one).</summary>
         private const uint HighPagePhysical = 0x1000;
 
-        /// <summary>
-        /// Maps logical 0x3000-0x37FF to physical 0x6000 and logical 0x3800-0x3FFF to physical
-        /// 0x1000; everything else is mapped one to one. Counts the translations it does.
-        /// </summary>
-        private sealed class TwoPageTranslator : IAddressTranslator
-        {
-            public int Translations;
-
-            public bool Translate(uint virtualAddr, AccessKind kind, int sideChannel,
-                out uint physicalAddr, out int space, out TranslationFault fault)
-            {
-                Translations++;
-                space = 0;
-                fault = TranslationFault.None;
-                uint page = virtualAddr & ~(PageSize - 1);
-                uint offset = virtualAddr & (PageSize - 1);
-                if (page == 0x3000) physicalAddr = LowPagePhysical + offset;
-                else if (page == 0x3800) physicalAddr = HighPagePhysical + offset;
-                else physicalAddr = virtualAddr;
-                return true;
-            }
-
-            public bool TranslateAtContext(uint virtualAddr, AccessKind kind, int sideChannel, int contextOverride,
-                out uint physicalAddr, out int space, out TranslationFault fault)
-                => Translate(virtualAddr, kind, sideChannel, out physicalAddr, out space, out fault);
-
-            public bool TestAddress(uint virtualAddr, AccessKind kind, int sideChannel,
-                out uint physicalAddr, out int space, out TranslationFault fault)
-                => Translate(virtualAddr, kind, sideChannel, out physicalAddr, out space, out fault);
-
-            public void Flush(FlushScope scope, int context, uint virtualAddr)
-            {
-            }
-
-            public void Reset()
-            {
-            }
-
-            public event MemoryAccessedHandler? VirtualMemoryAccessed
-            {
-                add { }
-                remove { }
-            }
-        }
-
         private byte[] _ram = null!;
         private TwoPageTranslator _translator = null!;
 

@@ -9,6 +9,7 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using RetroCore.Chips.Atari.Shifter;
+using RetroCore.Chips.Atari.Tests.Shifter;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.AtariST.Tests
@@ -102,7 +103,7 @@ namespace RetroCore.Machines.AtariST.Tests
         /// Reproduce the EXACT live `start-atarist.bat` / `machine.start atarist`
         /// path: parameterless ctor (default monitor strap), floppy + ACSI mounted,
         /// then render through the HOST display path <see cref="AtariSTShifter.GetDisplayBuffer"/>
-        /// (NOT RenderFrame) so what we capture is what the SDL2 host actually
+        /// (not a second chip) so what we capture is what the SDL2 host actually
         /// blits. Prints the live monitor strap + Shifter resolution + the host
         /// xf/yf scale factors so we can see whether the boot is mono(2)/low(0) and
         /// whether the host doubles horizontally.
@@ -123,7 +124,7 @@ namespace RetroCore.Machines.AtariST.Tests
                 RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
                 "Machines", "AtariST", "HardDisks", "sdcard-acsi.img");
             if (System.IO.File.Exists(acsi))
-                TestContext.Out.WriteLine($"[live] acsi0 {(machine.MountFile("acsi0", 0, acsi, false) ? "mounted" : "FAILED")}");
+                TestContext.Out.WriteLine($"[live] acsi0 {(AtariStDiskCopy.Mount(machine, "acsi0", acsi) ? "mounted" : "FAILED")}");
 
             for (int c = 0; c < BootChunks; c++)
                 machine.Run(BootChunk);
@@ -197,7 +198,7 @@ namespace RetroCore.Machines.AtariST.Tests
                 // Reset first so the monitor strap is sampled, then mount before the run.
                 machine.Monitor = monitor;
                 machine.Reset();
-                bool ok = machine.MountFile("acsi0", 0, acsi, readOnly: false);
+                bool ok = AtariStDiskCopy.Mount(machine, "acsi0", acsi);
                 TestContext.Out.WriteLine($"[screenshot] acsi0 {(ok ? "mounted" : "FAILED")}: {acsi}");
                 RunAndShoot(machine, monitor, label);
                 return;
@@ -263,8 +264,7 @@ namespace RetroCore.Machines.AtariST.Tests
 
             // Render through the Shifter with the LIVE palette so the colours are
             // exactly what the emulator produced this boot.
-            uint[] argb = new uint[width * height];
-            shifter.RenderFrame(shifter.VideoBaseAddress, res, shifter.Palette, argb, width, height);
+            uint[] argb = ShifterPicture.Draw(AtariStMemory.VideoReader(machine), shifter.VideoBaseAddress, res, shifter.Palette);
 
             string dir = Path.Combine(FindDocsDir(), "screenshots");
             Directory.CreateDirectory(dir);

@@ -7,6 +7,7 @@
 
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Zilog.SIO;
+using RetroCore.Testing;
 using NUnit.Framework;
 
 namespace RetroCore.Chips.Zilog.Tests
@@ -48,6 +49,39 @@ namespace RetroCore.Chips.Zilog.Tests
             sio.Write(3, 0x01);
             sio.Write(3, 0x04);
             Assert.That(((IIndirectRegisterFile)sio).PeekIndirectRegister(1, 2), Is.EqualTo((byte)0x46));
+        }
+
+        /// <summary>
+        /// A SIO at port 4, where the Tiki-100 has it, answers on its four ports. The port methods took
+        /// the start off and the register methods took it off again, so every access missed.
+        /// </summary>
+        [Test]
+        public void Ports_AtAStartOtherThanZero_ReachTheRegisters()
+        {
+            IIODevice ports = new Z80SIO2(0x04, "sio-test");
+            ports.WritePort(7, 0x02);    // channel B control: point at WR2
+            ports.WritePort(7, 0x40);    // the vector
+            ports.WritePort(7, 0x02);    // point at RR2
+            Assert.That(ports.ReadPort(7), Is.EqualTo(0x40));
+        }
+
+        /// <summary>
+        /// A look at the ports takes no received byte out of the FIFO and leaves the register
+        /// pointer in WR0 alone. A read does both.
+        /// </summary>
+        [Test]
+        public void PeekPort_LeavesTheReceivedByteAndTheRegisterPointer()
+        {
+            Z80SIO2 sio = NewChip();
+            sio.Write(3, 0x02);          // channel B: point at WR2
+            sio.Write(3, 0x40);          // the vector
+            sio.Write(3, 0x02);          // point at RR2
+            IIODevice ports = sio;
+
+            Assert.That(ports.PeekPort(3), Is.EqualTo(0x40), "a look shows the register the pointer selects");
+            Assert.That(ports.PeekPort(3), Is.EqualTo(0x40), "and the pointer still selects it");
+            Assert.That(sio.Read(3), Is.EqualTo(0x40), "the program reads the same register");
+            Assert.That(sio.Read(3), Is.Not.EqualTo(0x40), "the program's read put the pointer back to RR0");
         }
 
         [Test]
@@ -105,6 +139,44 @@ namespace RetroCore.Chips.Zilog.Tests
             byte rr1 = sio.Read(1);
             Assert.That(rr1 & 0x20, Is.EqualTo(0x20), "receive overrun error in RR1 (read " + rr1.ToString("X2") + ")");
             Assert.That(sio.Read(0), Is.EqualTo(0x45), "the last byte to arrive took the third place");
+        }
+
+        /// <summary>
+        /// A program that waits for a key reads the status register without a pause, so with the log off
+        /// an access must not cost a text for the log.
+        /// </summary>
+        [Test]
+        public void RegisterAccess_LogOff_BuildsNoText()
+        {
+            Z80SIO2 sio = NewChip();
+            Assert.That(LogTextCheck.BytesWithLogOff(() => UseRegisters(sio)), Is.Zero);
+        }
+
+        /// <summary>With the log on, every access is still written, in the same words.</summary>
+        [Test]
+        public void RegisterAccess_LogOn_WritesTheAccess()
+        {
+            Z80SIO2 sio = NewChip();
+            string[] expected =
+            {
+                "sio-test: Write V:02  => A:0003 Register:Channel_B_Command",
+                "Z80SIO Channel B Null command",
+                "sio-test: Write V:40  => A:0003 Register:Channel_B_Command",
+                "Z80SIO Channel B Reg REG_WR2_INT_VECTOR <- 0x40",
+                "Z80SIO Channel B",
+                " - Interrupt Vector 0x40",
+                "Z80SIO chb Read Status: 0x7C",
+                "sio-test: Read V:7C <= A:0003 Register:Channel_B_Command",
+            };
+            Assert.That(LogTextCheck.LinesWithLogOn(() => UseRegisters(sio)), Is.EqualTo(expected));
+        }
+
+        // Sets the vector of channel B and reads one register back.
+        private static void UseRegisters(Z80SIO2 sio)
+        {
+            sio.Write(3, 0x02);
+            sio.Write(3, 0x40);
+            sio.Read(3);
         }
     }
 }

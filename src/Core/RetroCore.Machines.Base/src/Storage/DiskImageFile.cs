@@ -9,6 +9,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
+using RetroCore.Abstractions.Storage;
+
 namespace RetroCore.Machines.Base.Storage
 {
     /// <summary>
@@ -71,7 +73,7 @@ namespace RetroCore.Machines.Base.Storage
             {
                 stream = new FileStream(path, FileMode.Open, access, share);
             }
-            catch (IOException ex) when (IsSharingViolation(ex))
+            catch (IOException ex) when (HeldFile.IsHeldByAnother(ex))
             {
                 throw new DiskImageInUseException(readOnly
                     ? path + " cannot be opened: another program has it open in a way that blocks reading."
@@ -97,14 +99,6 @@ namespace RetroCore.Machines.Base.Storage
         public static string SecondWriterMessage(string path)
         {
             return path + " is already open for writing (by another emulator or program, or by an earlier mount here that was not closed). Two writers would damage the disk image; close the other one first, or mount it read-only.";
-        }
-
-        // True for a sharing or lock violation: on Windows ERROR_SHARING_VIOLATION (32) and
-        // ERROR_LOCK_VIOLATION (33), carried in the low 16 bits of the HResult.
-        private static bool IsSharingViolation(IOException ex)
-        {
-            int code = ex.HResult & 0xFFFF;
-            return code == 32 || code == 33;
         }
 
         // Linux: this program's list first (the record lock would let a second mount here through), then the

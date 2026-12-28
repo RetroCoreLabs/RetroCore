@@ -1369,7 +1369,7 @@ namespace RetroCore.Machines.C128.Tests.Geos
         // for the report) and drops it on the drive B icon. A click selects the icon, a second
         // click picks it up, a click on the other drive's icon drops it (as tried 2026-12-26;
         // the manual's wording was not checked).
-        private static void CopyAFileFromDriveAToDriveB(Geos128Bench bench, string copied)
+        internal static void CopyAFileFromDriveAToDriveB(Geos128Bench bench, string copied)
         {
             Assert.That(bench.MovePointerTo(584, 36), Is.True, "the pointer did not reach the drive A icon");
             bench.MouseClick();
@@ -1487,7 +1487,7 @@ namespace RetroCore.Machines.C128.Tests.Geos
         }
 
         // Deletes a folder of disk copies a bench was told to keep.
-        private static void DeleteFolder(string folder)
+        internal static void DeleteFolder(string folder)
         {
             try
             {

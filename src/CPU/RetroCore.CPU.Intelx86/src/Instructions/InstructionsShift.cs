@@ -518,7 +518,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
             else
             {
-                cpu.CF = false;
+                cpu.CF = CarryOfWholeTurns(in cpu, count) && (original & 0x01) != 0;
             }
             // RCA 2026-05-17: SHL AF = bit 3 of original for count==1 only
             // (real-silicon behaviour per AMD D8088 trace -- Intel spec marks
@@ -558,6 +558,24 @@ namespace RetroCore.CPU.Intelx86.Instructions
 
         // ── SHR ─────────────────────────────────────────────────────────
 
+        /// <summary>
+        /// True when a byte shifted more than 8 places leaves the carry of an 8-place shift: 16 and 24
+        /// places on the 80386 and later.
+        /// </summary>
+        /// <remarks>
+        /// Measured on an 80386EX (SingleStepTests/80386, files C0 and D2); on the 8088 and the 80286 the
+        /// carry is 0. The 80486 is taken to do as the 80386, not measured.
+        /// </remarks>
+        /// <param name="cpu">CPU state.</param>
+        /// <param name="count">The count, more than 8.</param>
+        /// <returns>
+        /// True when the carry is that of 8 places.
+        /// </returns>
+        private static bool CarryOfWholeTurns(in CpuState8086 cpu, uint count)
+        {
+            return (count & 7) == 0 && cpu.Level >= (byte)CpuLevel.Intel80386;
+        }
+
         /// <summary>Shift-right logical 8-bit. CF = last bit out of LSB; OF (count=1) = MSB of original.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static byte Shr8(ref CpuState8086 cpu, byte value, uint count)
@@ -571,7 +589,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
             else
             {
-                cpu.CF = false;
+                cpu.CF = CarryOfWholeTurns(in cpu, count) && (original & 0x80) != 0;
             }
             // RCA 2026-05-17: SHL/SHR/SAR clear AF per 8088 silicon trace
             // (Intel spec says undefined; SingleStepTests/8088 always shows

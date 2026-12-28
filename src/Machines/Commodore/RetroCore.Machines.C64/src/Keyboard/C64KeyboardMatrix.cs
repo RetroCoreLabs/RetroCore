@@ -78,21 +78,17 @@ namespace RetroCore.Machines.C64.Keyboard
             Name = "C64 Keyboard";
             _charGen = charGen;
 
-            // The KERNAL's SCNKEY scans all 8 columns in one rapid IRQ burst
-            // (8+ CIA1 Port B reads back-to-back), then idles ~1/60 s. The
-            // per-column observation gate is the WRONG model here: it releases a
-            // queued key inside the very NotifyScanned that satisfies it — before
-            // that same read returns the row — so the KERNAL can miss the key on
-            // the exact scan it would have registered it. Instead hold each queued
-            // key by raw scan count across ~2 whole SCNKEY frames (≈9 reads/frame),
-            // guaranteeing the KERNAL reads its column while pressed. Held only ~2
-            // frames so the ~0.5 s auto-repeat never trips.
+            // The KERNAL's SCNKEY ($EA87 in the KERNAL ROM) runs once per timer interrupt. It reads all
+            // columns together, and stops there when no key is down. With a key down it then reads each of the
+            // eight columns twice: 17 reads. The clock routine before it reads the RUN/STOP column twice more.
+            // The per-column gate would let a key go inside the read that should find it, so a key is held for
+            // a number of reads instead: 20 is more than one whole pass, and too short for the auto-repeat.
             OwnColumnObservationsRequired = 0;
             ScansPerQueuedKey = 20;
-            // Release gap of ~1.3 frames so back-to-back identical cells (the "LL"
-            // in "HELLO", "OO" in "BOOT") give the KERNAL a full all-keys-up scan
-            // between the two presses.
-            IdleScansBetweenPresses = 12;
+            // The next key waits until SCNKEY has read all columns with every key up. 24 is more than the
+            // rest of a pass; it is only reached by a program that never reads all columns together.
+            KeyUpNeedsAllColumnRead = true;
+            IdleScansBetweenPresses = 24;
 
             // The electrical matrix scrambles the physical key arrangement (matrix
             // row PB0 is DEL/3/5/7/9/+/£/1), so render the on-screen keyboard from

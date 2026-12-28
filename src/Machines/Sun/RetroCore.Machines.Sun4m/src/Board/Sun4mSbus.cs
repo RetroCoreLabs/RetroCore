@@ -49,6 +49,14 @@ namespace RetroCore.Machines.Sun4m
     public delegate long SbusEmulatedTime();
 
     /// <summary>
+    /// Plugs a model's on-board cards, before the bus is built.
+    /// </summary>
+    /// <param name="sbus">
+    /// The SBus.
+    /// </param>
+    internal delegate void PlugSbusCards(Sun4mSbus sbus);
+
+    /// <summary>
     /// The SBus of a Sun-4m desktop: its slots and its seven interrupt levels.
     /// </summary>
     /// <remarks>
@@ -194,15 +202,15 @@ namespace RetroCore.Machines.Sun4m
         /// Gives the cards their DVMA path and the machine's emulated time.
         /// </summary>
         /// <param name="read">
-        /// A DVMA word read through the IOMMU.
+        /// A DVMA word read through the IOMMU, or null when no card on this board is a bus master.
         /// </param>
         /// <param name="write">
-        /// A DVMA word write through the IOMMU.
+        /// A DVMA word write through the IOMMU, or null when no card on this board is a bus master.
         /// </param>
         /// <param name="time">
         /// The machine's emulated time.
         /// </param>
-        public void Connect(SbusDvmaWordRead read, SbusDvmaWordWrite write, SbusEmulatedTime time)
+        public void Connect(SbusDvmaWordRead? read, SbusDvmaWordWrite? write, SbusEmulatedTime time)
         {
             _dvmaRead = read;
             _dvmaWrite = write;

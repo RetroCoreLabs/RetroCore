@@ -154,10 +154,19 @@ namespace RetroCore.Machines.C128.Keyboard
             // standard matrix identically.)
             OwnColumnObservationsRequired = 0;
             ScansPerQueuedKey = 20;
-            // Release gap of ~1.3 frames so back-to-back identical cells (the "LL"
-            // in "HELLO", "OO" in "BOOT") give the editor a full all-keys-up scan
-            // between the two presses.
-            IdleScansBetweenPresses = 12;
+            // The next key waits until the editor has read all columns with every key up; 24 reads is the
+            // longest wait. Without it the second of two like keys was lost (see KeyUpNeedsAllColumnRead).
+            KeyUpNeedsAllColumnRead = true;
+            IdleScansBetweenPresses = 24;
+            // SHIFT and CTRL first. CP/M 3.0 never reads all columns together: its pass is one read for each
+            // of the eight columns and K0-K2, and it took a key from the first pass that had it, 8 for (.
+            // Longer than the longest pass, which is BASIC's with a key down: 27 reads. (11 and 27 measured
+            // on this machine with CP/M of 28 May 1987 and the KERNAL 318020-05.)
+            ModifierLeadScans = 28;
+            // Down for three PAL frames and up for three (19656 clocks of the machine a frame).
+            // GEOS scans once a frame and takes a key only when two scans in a row read its column the same
+            // (GEOS source, _DoKeyboardScan). Works when the machine gives MachineTicks.
+            QueuedKeyTicks = 3 * 19_656;
 
             // The electrical matrix scrambles the physical key arrangement (matrix
             // row PB0 is DEL/3/5/7/9/+/£/1), so render the on-screen keyboard from
@@ -174,9 +183,22 @@ namespace RetroCore.Machines.C128.Keyboard
             // The default (uppercase/graphics) character set renders A–Z from the
             // unshifted letter cells. Alias lowercase a–z to the same cells so pasting
             // mixed-case text types the same keystrokes — the glyph is uppercase either
-            // way in the power-on character set.
+            // way in the power-on character set. (CP/M and GEOS: see QueuedCharNeedsShift.)
             AddLowercaseLetterAliases();
         }
+
+        /// <summary>
+        /// Whether the last scan of the keys was done by the KERNAL in ROM, as in BASIC. False when a system with
+        /// a table of the keys of its own did it: CP/M on the Z80, GEOS from RAM. The machine sets it at each scan.
+        /// </summary>
+        public bool ReadByKernalRom { get; set; } = true;
+
+        /// <summary>
+        /// The tables of CP/M and GEOS have the small letters without SHIFT and the capitals with it; BASIC's
+        /// screen has its capitals without.
+        /// </summary>
+        protected override bool QueuedCharNeedsShift(char c, bool shiftedOnKey)
+            => shiftedOnKey || (c >= 'A' && c <= 'Z' && !ReadByKernalRom);
 
         private void PopulateMatrix()
         {

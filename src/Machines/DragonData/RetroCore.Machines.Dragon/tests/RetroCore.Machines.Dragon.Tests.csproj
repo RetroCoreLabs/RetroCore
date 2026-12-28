@@ -13,4 +13,8 @@
     <!-- An engine clock that only moves when the engine waits. -->
     <Compile Include="..\..\..\..\eng\test-helpers\SimulatedClock.cs" Link="Helpers\SimulatedClock.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The check that a breakpoint stops the machine and its chips. -->
+    <Compile Include="..\..\..\..\eng\test-helpers\BreakpointCheck.cs" Link="Helpers\BreakpointCheck.cs" />
+  </ItemGroup>
 </Project>

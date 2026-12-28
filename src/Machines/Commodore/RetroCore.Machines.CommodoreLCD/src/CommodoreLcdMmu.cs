@@ -199,6 +199,22 @@ namespace RetroCore.Machines.CommodoreLCD
             return _rom[0x1FA00 + (addr - 0xFA00)];
         }
 
+        /// <summary>
+        /// Reads a byte for a debugger. Memory and ROM change nothing when they are read; the two
+        /// VIAs and the ACIA are asked for their own peek, so a look clears no interrupt flag.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <returns>
+        /// The byte <see cref="ReadByte"/> would return.
+        /// </returns>
+        public byte PeekByte(uint address)
+        {
+            uint addr = address & 0xFFFF;
+            return addr > 0xF7FF && addr <= 0xF9FF ? PeekIo(addr) : ReadByte(address);
+        }
+
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
@@ -303,6 +319,15 @@ namespace RetroCore.Machines.CommodoreLCD
                 return;
             }
             // ROM region is read-only — writes are dropped.
+        }
+
+        // The same decode for a debugger: each chip is asked for its peek.
+        private byte PeekIo(uint addr)
+        {
+            if (addr <= 0xF87F) return _via0 != null ? _via0.PeekByte(addr) : (byte)0xFF;
+            if (addr <= 0xF8FF) return _via1 != null ? _via1.PeekByte(addr) : (byte)0xFF;
+            if (addr <= 0xF97F) return 0xFF;
+            return _acia != null ? _acia.PeekByte(addr) : (byte)0xFF;
         }
 
         // $F800-$F9FF I/O decode. Forwards to the attached chip; $FF when none is attached yet.

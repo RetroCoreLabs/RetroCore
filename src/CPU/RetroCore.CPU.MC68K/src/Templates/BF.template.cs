@@ -105,6 +105,7 @@
             // If field spans into 5th byte, read it
             if (adjustedOffset + width > 32)
             {
+                cpu.InstructionDetail = 1;
                 byte extra = MemoryAccess.ReadByte(ref cpu, adjustedEa + 4);
                 field |= (uint)extra >> (8 - adjustedOffset);
             }
@@ -142,6 +143,7 @@
             // Handle 5th byte if needed
             if (adjOffset + width > 32)
             {
+                cpu.InstructionDetail = 1;
                 int extraBits = adjOffset + width - 32;
                 byte existing = MemoryAccess.ReadByte(ref cpu, adjEa + 4);
                 uint extraMask = (uint)(0xFF << (8 - extraBits)) & 0xFF;

@@ -79,15 +79,9 @@ namespace RetroCore.CPU.Intelx86.Translation
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static ushort SelectorOf(ref CpuState8086 s, byte index)
         {
-            switch (index)
-            {
-                case Es: return s.ES;
-                case Cs: return s.CS;
-                case Ss: return s.SS;
-                case Ds: return s.DS;
-                case Fs: return s.FS;
-                default: return s.GS;
-            }
+            // The six lie side by side in CpuState8086 as CS, DS, ES, SS, FS, GS. Four bits hold the place of
+            // each number, that of ES lowest, so that no jump depends on the register.
+            return Unsafe.Add(ref s.CS, (nint)((0x55541302u >> (index * 4)) & 7));
         }
 
         /// <summary>
@@ -147,6 +141,21 @@ namespace RetroCore.CPU.Intelx86.Translation
                 return None;
             }
             return index;
+        }
+
+        /// <summary>
+        /// The segment register the current access goes through: the one named by the last
+        /// <see cref="Use(ref CpuState8086, byte)"/>, or, when only a selector was set, the first register
+        /// that holds it. The register <see cref="FromSideChannel"/> finds for
+        /// <see cref="ActiveSideChannel"/>, without the way through the side channel.
+        /// </summary>
+        /// <param name="s">CPU state.</param>
+        /// <returns>The register, or <see cref="None"/>.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static byte ActiveRegister(ref CpuState8086 s)
+        {
+            byte index = Active(ref s);
+            return index != None ? index : FromSideChannel(ref s, s.ActiveSegment);
         }
 
         /// <summary>

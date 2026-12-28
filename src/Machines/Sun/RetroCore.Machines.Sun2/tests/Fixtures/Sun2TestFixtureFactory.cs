@@ -142,8 +142,7 @@ namespace RetroCore.Machines.Sun2.Tests.Fixtures
         /// </summary>
         /// <param name="configId">Sun-2 configId (see <see cref="Sun2Machine(string,byte[],MM58167BClockSource)"/>).</param>
         /// <param name="clock">
-        /// Where the MM58167B takes its time; <see cref="MM58167BClockSource.Host"/> for the host's
-        /// wall clock, as the app uses.
+        /// Where the MM58167B takes its time.
         /// </param>
         /// <returns>Constructed <see cref="Sun2Machine"/>.</returns>
         public static Sun2Machine Create(string configId, MM58167BClockSource clock)
@@ -154,17 +153,11 @@ namespace RetroCore.Machines.Sun2.Tests.Fixtures
         }
 
         /// <summary>
-        /// The time-of-day clock every test machine gets: noon on 1 June 1989, moving one second
-        /// per million machine clocks.
+        /// The time-of-day clock every test machine gets: noon on 1 June 1989, moving with the
+        /// machine's own time.
         /// </summary>
-        /// <remarks>
-        /// The Sun-2 clocks the MM58167B once per CPU instruction. One million per second is a
-        /// round number chosen for the tests, not a measured 68010 instruction rate; what matters
-        /// is that the SunOS tod0 probe (two reads about 3000 instructions apart) sees the
-        /// millisecond counter move, and 3000 clocks is 3 ms at this rate.
-        /// </remarks>
         public static readonly MM58167BClockSource TestClock =
-            MM58167BClockSource.Machine(new DateTime(1989, 6, 1, 12, 0, 0), 1_000_000);
+            MM58167BClockSource.Machine(new DateTime(1989, 6, 1, 12, 0, 0), MM58167B.CrystalHz);
 
         /// <summary>
         /// Construct a default Sun-2/120 via <see cref="Create"/> -- the

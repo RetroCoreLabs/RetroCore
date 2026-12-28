@@ -83,6 +83,18 @@ namespace RetroCore.Media.Catalogue
         private bool _ratingsLooked;
 
         /// <summary>
+        /// Counts how often <see cref="_ratings"/> was replaced or dropped, so a thread that was
+        /// reading the file meanwhile knows its answer is old.
+        /// </summary>
+        private int _ratingsVersion;
+
+        /// <summary>
+        /// Held while the three ratings fields are read or written, never while the file is read:
+        /// a search, the background typing, the ratings import and the screen each have a thread.
+        /// </summary>
+        private readonly object _ratingsLock = new object();
+
+        /// <summary>
         /// Held while a ratings database is fetched, for the whole process: two pickers opened at
         /// once must not both pull the same 109 MB file into the same side file.
         /// </summary>
@@ -215,17 +227,38 @@ namespace RetroCore.Media.Catalogue
         {
             get
             {
-                if (!_ratingsLooked)
+                while (true)
                 {
-                    _ratingsLooked = true;
-                    _ratings = LoadRatings();
+                    int version;
+                    lock (_ratingsLock)
+                    {
+                        if (_ratingsLooked)
+                        {
+                            return _ratings;
+                        }
+                        version = _ratingsVersion;
+                    }
+
+                    // Two threads may both read the file; neither is told "none" while the other reads.
+                    MediaRatingIndex? loaded = LoadRatings();
+                    lock (_ratingsLock)
+                    {
+                        if (version == _ratingsVersion && !_ratingsLooked)
+                        {
+                            _ratings = loaded;
+                            _ratingsLooked = true;
+                        }
+                    }
                 }
-                return _ratings;
             }
             set
             {
-                _ratingsLooked = true;
-                _ratings = value;
+                lock (_ratingsLock)
+                {
+                    _ratingsVersion++;
+                    _ratingsLooked = true;
+                    _ratings = value;
+                }
             }
         }
 
@@ -583,8 +616,12 @@ namespace RetroCore.Media.Catalogue
         /// </summary>
         public void ReloadRatings()
         {
-            _ratings = null;
-            _ratingsLooked = false;
+            lock (_ratingsLock)
+            {
+                _ratingsVersion++;
+                _ratings = null;
+                _ratingsLooked = false;
+            }
         }
 
         /// <summary>

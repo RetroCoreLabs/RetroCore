@@ -24,7 +24,10 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
     [TestFixture]
     public class IKBDJoystickModeTests
     {
-        // One scan of the mouse and the joysticks (10 ms at 500 kHz), plus room to send a record.
+        // Time for a record of three bytes to go over the line.
+        private const int Packet = 3 * IKBDController.TicksPerByte + 1;
+
+        // One scan of the mouse and the joysticks (10 ms at 500 kHz).
         private const int Scan = 5_000;
 
         private IKBDController _ikbd = null!;
@@ -48,7 +51,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             // assigned to the mouse": the fire button gives a mouse record with the right button
             // (bit 0 of %111110xx), not a joystick record.
             _ikbd.SetJoystick(1, 0x80);
-            Run(Scan + 10);
+            Run(Scan + Packet);
 
             Assert.That(_sent, Is.EqualTo(new byte[] { 0xF9, 0x00, 0x00 }));
         }
@@ -57,7 +60,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
         public void AfterReset_Joystick1Directions_AreReportedWithoutTheButton()
         {
             _ikbd.SetJoystick(1, 0x84);   // left and fire
-            Run(Scan + 10);
+            Run(Scan + 2 * Packet);
 
             // The direction is a joystick 1 event; the fire button went to the mouse.
             Assert.That(_sent, Does.Contain((byte)0xFF));
@@ -84,7 +87,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             Assert.That(_ikbd.Port0IsMouse, Is.False);
 
             _ikbd.SetJoystick(0, 0x81);   // up and fire
-            Run(Scan + 10);
+            Run(Scan + Packet);
 
             Assert.That(_sent, Is.EqualTo(new byte[] { 0xFE, 0x81 }));
         }
@@ -100,7 +103,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
 
             _ikbd.SetJoystick(0, 0x01);
             _ikbd.AccumulateMouse(3, 0, false, false);
-            Run(Scan + 10);
+            Run(Scan + Packet);
 
             Assert.That(_sent, Is.EqualTo(new byte[] { 0xF8, 0x03, 0x00 }), "mouse record only, no 0xFE record");
         }
@@ -112,7 +115,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             // button is logically assigned to Joystick1".
             _ikbd.ReceiveFromHost(0x12);
             _ikbd.SetJoystick(1, 0x80);
-            Run(Scan + 10);
+            Run(Scan + Packet);
 
             Assert.That(_sent, Is.EqualTo(new byte[] { 0xFF, 0x80 }));
         }
@@ -123,7 +126,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             // Port 0 pin 6 is the left mouse button and joystick 0's fire button (one wire).
             _ikbd.ReceiveFromHost(0x14);
             _ikbd.AccumulateMouse(20, 20, leftBtn: true, rightBtn: false);
-            Run(Scan + 10);
+            Run(Scan + Packet);
 
             Assert.That(_sent, Is.EqualTo(new byte[] { 0xFE, 0x80 }));
         }
@@ -135,7 +138,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
         {
             _ikbd.ReceiveFromHost(0x1A);
             _ikbd.ReceiveFromHost(0x16);
-            Run(Scan + 10);
+            Run(Scan + Packet);
 
             Assert.That(_sent, Is.Empty);
         }
@@ -148,7 +151,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             _ikbd.ReceiveFromHost(0x15);
             _ikbd.SetJoystick(1, 0x02);
             _ikbd.ReceiveFromHost(0x16);
-            Run(10);
+            Run(Packet);
 
             Assert.That(_sent, Is.EqualTo(new byte[] { 0xFD, 0x00, 0x02 }));
         }
@@ -159,7 +162,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             _ikbd.SetJoystick(1, 0x08);
             _ikbd.Reset();
             _ikbd.ReceiveFromHost(0x16);
-            Run(10);
+            Run(Packet);
 
             Assert.That(_sent, Is.EqualTo(new byte[] { 0xFD, 0x00, 0x08 }));
         }
@@ -179,7 +182,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             Run(9_990);
             Assert.That(_sent, Is.Empty, "no sample before the interval");
 
-            Run(20);
+            Run(Packet);
             Assert.That(_sent, Is.EqualTo(new byte[] { 0x02, 0x18 }));
 
             Run(10_000);
@@ -194,7 +197,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             _ikbd.ReceiveFromHost(0x17);
             _ikbd.ReceiveFromHost(0x64);
             _ikbd.SendKeyDown(0x1E);
-            Run(10);
+            Run(Packet);
 
             Assert.That(_sent, Is.Empty);
         }
@@ -205,7 +208,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             _ikbd.ReceiveFromHost(0x17);
             _ikbd.ReceiveFromHost(0x64);
             _ikbd.ReceiveFromHost(0x94);
-            Run(10);
+            Run(Packet);
 
             Assert.That(_sent, Is.Empty, "STATUS INQUIRY commands are not valid in JOYSTICK MONITORING mode");
         }
@@ -227,7 +230,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             _ikbd.SetJoystick(1, 0x80);
             Run(4 * 80);
             _ikbd.SetJoystick(1, 0x00);
-            Run(4 * 80 + 2);
+            Run(4 * 80 + IKBDController.TicksPerByte + 1);
 
             Assert.That(_sent, Is.EqualTo(new byte[] { 0xF0 }));
         }
@@ -240,7 +243,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             // RX=RY=0 switch the breakpoint off, so only VX/VY count: 2 tenths = 100 000 ticks.
             SendKeycodeMode(0, 0, 0, 0, 2, 2);
             _ikbd.SetJoystick(0, 0x04);   // left
-            Run(Scan + 10);
+            Run(Scan + Packet);
             Assert.That(_sent, Is.EqualTo(new byte[] { 0x4B, 0xCB }), "make and break of the left arrow on closure");
 
             Run(100_000);
@@ -253,7 +256,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             // RY=10 tenths: up to then pairs every TY=5 tenths, after it every VY=1 tenth.
             SendKeycodeMode(0, 10, 0, 5, 0, 1);
             _ikbd.SetJoystick(0, 0x01);   // up
-            Run(Scan + 10);
+            Run(Scan + Packet);
             Assert.That(_sent, Has.Count.EqualTo(2), "pair on closure");
 
             Run(250_000);   // 5 tenths
@@ -270,10 +273,10 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
         {
             SendKeycodeMode(0, 0, 0, 0, 1, 1);
             _ikbd.SetJoystick(0, 0x80);
-            Run(Scan + 10);
+            Run(Scan + Packet);
             _ikbd.SetJoystick(0, 0x00);
             _ikbd.SetJoystick(1, 0x80);
-            Run(Scan + 10);
+            Run(Scan + Packet);
 
             Assert.That(_sent, Is.EqualTo(new byte[] { 0x74, 0xF4, 0x75 }));
         }
@@ -285,7 +288,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
         {
             _ikbd.ReceiveFromHost(0x15);
             _ikbd.ReceiveFromHost(0x94);
-            Run(10);
+            Run(8 * IKBDController.TicksPerByte + 1);
 
             Assert.That(_sent, Is.EqualTo(new byte[] { 0xF6, 0x15, 0, 0, 0, 0, 0, 0 }));
         }
@@ -295,7 +298,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
         {
             SendKeycodeMode(1, 2, 3, 4, 5, 6);
             _ikbd.ReceiveFromHost(0x99);
-            Run(10);
+            Run(8 * IKBDController.TicksPerByte + 1);
 
             Assert.That(_sent, Is.EqualTo(new byte[] { 0xF6, 0x19, 1, 2, 3, 4, 5, 6 }));
         }
@@ -306,7 +309,7 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             _ikbd.ReceiveFromHost(0x9A);
             _ikbd.ReceiveFromHost(0x1A);
             _ikbd.ReceiveFromHost(0x9A);
-            Run(20);
+            Run(16 * IKBDController.TicksPerByte + 1);
 
             Assert.That(_sent, Is.EqualTo(new byte[] { 0xF6, 0x00, 0, 0, 0, 0, 0, 0, 0xF6, 0x1A, 0, 0, 0, 0, 0, 0 }));
         }
@@ -318,14 +321,14 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
         {
             _ikbd.SendMousePacket(1, 2, false, false);
             _ikbd.SendKeyDown(0x1E);
-            _ikbd.Tick();                     // first byte of the mouse record is out
+            _ikbd.Tick();                     // the first byte of the mouse record is on the line
             _ikbd.ReceiveFromHost(0x13);      // pause in the middle of the record
-            Run(50);
+            Run(Packet);
 
             Assert.That(_sent, Is.EqualTo(new byte[] { 0xF8, 0x01, 0x02 }), "the record is finished, the key waits");
 
             _ikbd.ReceiveFromHost(0x00);      // any command resumes (a NOP here)
-            Run(10);
+            Run(Packet);
             Assert.That(_sent, Is.EqualTo(new byte[] { 0xF8, 0x01, 0x02, 0x1E }));
         }
 
@@ -335,11 +338,11 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             _ikbd.ReceiveFromHost(0x14);
             _ikbd.ReceiveFromHost(0x13);
             _ikbd.SetJoystick(1, 0x08);
-            Run(Scan + 10);
+            Run(Scan + Packet);
             Assert.That(_sent, Is.Empty);
 
             _ikbd.ReceiveFromHost(0x11);
-            Run(10);
+            Run(Packet);
             Assert.That(_sent, Is.EqualTo(new byte[] { 0xFF, 0x08 }));
         }
 

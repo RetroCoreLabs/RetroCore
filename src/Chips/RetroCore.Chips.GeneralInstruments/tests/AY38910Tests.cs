@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;
 using NUnit.Framework;
 
@@ -132,6 +133,29 @@ namespace RetroCore.Chips.GeneralInstruments.Tests
             ay.Reset();
             ay.WritePort(0x14, 0x00);
             Assert.That(ay.ReadPort(0x15), Is.EqualTo((byte)0x00), "Reset clears all register contents.");
+        }
+
+        /// <summary>
+        /// A look by the debugger shows what a read gives, without asking the part on port A or B.
+        /// </summary>
+        [Test]
+        public void PeekPort_DoesNotAskThePartOnThePort()
+        {
+            AY38910 ay = new AY38910(0x14, "AY", 4_000_000);
+            IIODevice device = ay;
+            ay.WritePort(0x14, 0x07);
+            ay.WritePort(0x15, 0x40);
+            Assert.That(device.PeekPort(0x14), Is.EqualTo((byte)0x07), "the selected register");
+            Assert.That(device.PeekPort(0x15), Is.EqualTo((byte)0x40), "its value");
+
+            ay.WritePort(0x14, 0x0E);
+            Assert.That(device.PeekPort(0x15), Is.EqualTo(ay.ReadPort(0x15)), "port A with nothing on it");
+
+            int asked = 0;
+            ay.OnPortRead = port => { asked++; return 0x77; };
+            ay.WritePort(0x15, 0x5A);
+            Assert.That(device.PeekPort(0x15), Is.EqualTo((byte)0x5A), "the register behind port A");
+            Assert.That(asked, Is.Zero, "a peek does not ask the part on the port");
         }
     }
 }

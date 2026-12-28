@@ -5,10 +5,9 @@
 Sun-4c family workstation emulator — SPARCstation 1 / 1+ / 2 / IPC / IPX /
 ELC / SLC on the canonical NuGet `SystemBus` + `MachineBuilder` stack.
 
-State (2026-10-29): the SPARCstation 1, 2 and IPX OpenBoot 2.9 PROMs boot to their banner and
-the `ok` prompt on a cgsix (GX), on the TurboGX+ card in slot 1 or, on the IPX, on its own GX.
-No operating system boots yet. The cgthree the other models have by default does not draw yet
-(`Nuget/BUGS.md`, "Sun cgthree layout and resolution"). What is left is in [`TODO.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun4c/TODO.md).
+State (2026-12-28): the SPARCstation 1, 1+ and 2 draw their banner on their cgthree card, the IPC
+on the bwtwo and the IPX on the GX they have on the board. The SPARCstation 1, 2 and IPX also draw
+on a TurboGX+ in slot 1. No operating system boots yet. What is left is in [`TODO.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun4c/TODO.md).
 
 ## Boot screens
 
@@ -19,12 +18,9 @@ pixels different from the background, so a black or blank screen fails and is ne
 The tests boot the real PROMs from the media folder (see [PROM images](#prom-images)) and run
 by name.
 
-State on 2026-10-30: only the SS1 picture is from the current code. The SS2 POST now passes
-the level 14 interrupt, parity, clock and cache tests and stops at a cache data compare
-(`Nuget/BUGS.md`, "Sun-4c SS2 POST: Incorrect Cache Data Compare"); the IPX was not rerun.
-Those tests are red, so their three pictures below were kept from earlier runs on 2026-10-29
-and are not updated. The IPX on-board GX picture is from a run that
-failed its check (POST FAILED, too few lit pixels), so do not take it as a working screen.
+State on 2026-12-27: all these pictures are from the current code. The SS2 and IPX pass their
+power-on self-tests and start from the network, where nothing answers. Stop-A (F11 and A) leads to
+the `ok` prompt; the last picture is `banner` typed there. No operating system boots yet.
 
 | SPARCstation IPX, on its own GX (slot 1 empty) | SPARCstation 1, TurboGX+ in slot 1 |
 |---|---|
@@ -33,6 +29,14 @@ failed its check (POST FAILED, too few lit pixels), so do not take it as a worki
 | SPARCstation 2, TurboGX+ in slot 1 | SPARCstation IPX, TurboGX+ in slot 1 |
 |---|---|
 | ![SS2 OpenBoot 2.9 on the TurboGX+](screenshots/ss2-openboot29-turbogxplus.png) | ![IPX OpenBoot 2.9 on the TurboGX+](screenshots/ipx-openboot29-turbogxplus.png) |
+
+| SPARCstation IPX, `banner` typed at the `ok` prompt |
+|---|
+| ![IPX at the ok prompt](screenshots/ipx-openboot29-onboard-gx-typed-banner.png) |
+
+| SPARCstation 2 on its cgthree | SPARCstation IPC on its bwtwo |
+|---|---|
+| ![SS2 on the cgthree](screenshots/ss2-cgthree.png) | ![IPC on the bwtwo](screenshots/ipc-onboard-bwtwo.png) |
 
 A single [`Sun4cMachine`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun4c/src/Sun4cMachine.cs) class covers all seven
 within-family variants via a constructor `configId`. Default = SS2 (the
@@ -45,14 +49,15 @@ variant the legacy emulator reaches `post_main_init` on).
 | `ss1`   | MB86900 v7    | 20 MHz | 16 MB | 0x51 | cgthree | SPARCstation 1 (4/60) |
 | `ss1+`  | MB86900 v7    | 25 MHz | 16 MB | 0x53 | cgthree | SPARCstation 1+ (4/65) |
 | `ss2`   | CY7C601 v8    | 40 MHz | 32 MB | 0x55 | cgthree | **SPARCstation 2 (4/75) — default** |
-| `ipc`   | MB86900 v7    | 25 MHz | 16 MB | 0x52 | cgthree | SPARCstation IPC (4/40) |
+| `ipc`   | MB86900 v7    | 25 MHz | 16 MB | 0x52 | bwtwo, on the board at slot 3 | SPARCstation IPC (4/40); slot 1 empty |
 | `ipx`   | microSPARC v8 | 40 MHz | 32 MB | 0x57 | cgsix, on the board at slot 3 | SPARCstation IPX (4/50); slot 1 empty |
 | `elc`   | microSPARC v8 | 33 MHz | 16 MB | 0x56 | cgthree | SPARCstation ELC (4/25), diskless |
 | `slc`   | MB86900 v7    | 20 MHz | 16 MB | 0x54 | bwtwo   | SPARCstation SLC (4/20), diskless, mono |
 
 The IDPROM values are `Sun4cMachineConfig.IdpromMachineType`, which `Sun4cMachineConfigTests`
 checks. The `display` option (`--display=cgsix|cgthree|bwtwo`) fits a card in slot 1; the IPX
-keeps its own GX whatever is fitted, and the PROM writes its console on the slot 1 card.
+keeps its own GX whatever is fitted, and the PROM writes its console on the slot 1 card. The IPC
+keeps its bwtwo.
 
 Sun-4m (SS5 / SS4 / SS10 / SS20 / LX / Classic) is **permanently out of
 scope** for this package — the underlying SRMMU / IOMMU / SLAVIO / TCX
@@ -78,7 +83,7 @@ sources state none.
 | `ipc.bin` | SPARCstation IPC | 131,072 | `d73a2d2b27bc7254c4eb74794c8a8909` | `277936d32d168b74816ae80639a02a1b635b0700` |
 | `ipx-29.rom` | SPARCstation IPX | 262,144 | `4671385b96e3e9b4bc1bae7b6ac07939` | `7d8832fea8e299b89e6ec7137fcde497673c14f8` |
 | `sunw,501-2253.bin` | the TurboGX+ card's FCode PROM, loaded with `--display=cgsix` | 32,768 | `6b43b40d94ea67ef39c2ef5b6ce6e5a7` | `721fc378d4b952b5cbb271e16bd67bc02439efdc` |
-| `sunw,501-1415.bin` | the cgthree card's FCode PROM; no code loads it today | 2,048 | `40ed1f26309a4584a19903f2120cdc44` | `9bef98b2784b6e70167337bb27cd07952b348b5a` |
+| `sunw,501-1415.bin` | the cgthree card's FCode PROM | 2,048 | `40ed1f26309a4584a19903f2120cdc44` | `9bef98b2784b6e70167337bb27cd07952b348b5a` |
 
 - The ID PROM is not a file: the MK48T02 NVRAM code builds it.
 

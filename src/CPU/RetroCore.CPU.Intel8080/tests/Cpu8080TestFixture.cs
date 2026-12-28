@@ -49,7 +49,7 @@ namespace RetroCore.CPU.Intel8080.Tests
         /// Load <paramref name="program"/> into memory at <c>0x0000</c> and execute
         /// exactly one instruction. Returns the cycle count the CPU reported for
         /// that instruction — tests assert against this against the 8080 cycle
-        /// table (pastraiser.com/cpu/i8080/i8080_opcodes.html).
+        /// table (Intel, MCS-80/85 Family User's Manual, January 1983, page 5-19).
         /// </summary>
         protected int LoadAndExecute(params byte[] program)
         {

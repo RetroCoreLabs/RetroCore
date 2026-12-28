@@ -212,7 +212,7 @@ namespace RetroCore.Machines.CpmZ80.Tests
                 }
 
                 byte[] disk = CpmBootDisk.BuildDisk0();
-                Assert.That(disk, Is.EqualTo(CpmBootDisk.BuildDisk0(files[4], files[3])));
+                Assert.That(disk, Is.EqualTo(CpmBootDisk.BuildDisk0(files[4], files[3], files[1])));
                 Assert.That(disk[0], Is.EqualTo(files[4][0]), "the loader's first byte is the disk's first byte");
                 Assert.That(disk[CpmBootDisk.SectorOffset(0, 2)], Is.EqualTo(files[3][0]), "the system starts at track 0 sector 2");
             }
@@ -248,34 +248,45 @@ namespace RetroCore.Machines.CpmZ80.Tests
         }
 
         /// <summary>
-        /// The disk layout itself, with made-up bytes: the loader's first 128 bytes in sector 0,
-        /// the system 128 bytes per sector on track 0 sectors 2 to 26 and then track 1 from
-        /// sector 1, and nothing anywhere else.
+        /// The disk layout itself, with made-up bytes: the whole loader in sector 0; the system with the
+        /// BIOS from 0xFA00 on, 128 bytes per sector on track 0 sectors 2 to 26 and then track 1 sectors
+        /// 1 to 25; 128 bytes of 0xE5 in every sector from track 2 on; and nothing anywhere else.
         /// </summary>
         [Test]
-        public void BuildDisk0_lays_the_given_loader_and_system_out()
+        public void BuildDisk0_lays_the_given_loader_system_and_bios_out()
         {
             byte[] loader = MadeUp(136, 5);
             byte[] system = MadeUp(5683, 9);
 
-            byte[] disk = CpmBootDisk.BuildDisk0(loader, system);
+            byte[] bios = MadeUp(1138, 11);
+
+            byte[] disk = CpmBootDisk.BuildDisk0(loader, system, bios);
+
+            byte[] memory = new byte[50 * 128];
+            Array.Copy(system, memory, 0xFA00 - 0xE400);
+            Array.Copy(bios, 0, memory, 0xFA00 - 0xE400, memory.Length - (0xFA00 - 0xE400));
 
             byte[] expected = new byte[CpmBootDisk.DiskSize];
-            Array.Copy(loader, 0, expected, 0, 128);
+            Array.Copy(loader, 0, expected, 0, 136);
             int source = 0;
             for (int sector = 2; sector <= 26; sector++)
             {
-                int count = Math.Min(128, system.Length - source);
-                Array.Copy(system, source, expected, CpmBootDisk.SectorOffset(0, sector), count);
-                source += count;
+                Array.Copy(memory, source, expected, CpmBootDisk.SectorOffset(0, sector), 128);
+                source += 128;
             }
-            for (int sector = 1; sector <= 25 && source < system.Length; sector++)
+            for (int sector = 1; sector <= 25; sector++)
             {
-                int count = Math.Min(128, system.Length - source);
-                Array.Copy(system, source, expected, CpmBootDisk.SectorOffset(1, sector), count);
-                source += count;
+                Array.Copy(memory, source, expected, CpmBootDisk.SectorOffset(1, sector), 128);
+                source += 128;
             }
-            Assert.That(source, Is.EqualTo(system.Length), "the whole made-up system fits in the 50 sectors");
+            for (int track = 2; track < 78; track++)
+            {
+                for (int sector = 0; sector < 27; sector++)
+                {
+                    Array.Fill(expected, (byte)0xE5, CpmBootDisk.SectorOffset(track, sector), 128);
+                }
+            }
+
             Assert.That(disk, Is.EqualTo(expected));
         }
 

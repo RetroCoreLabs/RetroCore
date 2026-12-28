@@ -147,8 +147,12 @@ namespace RetroCore.Chips.Sun
             uint mask = 1u << irq;
             if (asserted)
             {
+                bool wasUp = (MasterPending & mask) != 0;
                 MasterPending |= mask;
-                if (s_intbitToLevel[irq] == 15)
+                // Level 15 is held from the moment the line goes up until IC clears it or the line
+                // drops. That a line staying up does not set it again after IC is inferred: the
+                // SPARCstation 4 PROM's level 15 handler could not finish otherwise.
+                if (s_intbitToLevel[irq] == 15 && !wasUp)
                 {
                     Cpu0Pending |= 1u << 15;
                 }
@@ -275,7 +279,8 @@ namespace RetroCore.Chips.Sun
                 if (((masterEffective >> j) & 1u) != 0)
                 {
                     byte level = s_intbitToLevel[j];
-                    if (level != 0) levels |= 1u << level;
+                    // Level 15 comes from its held bit below: IC clears it while the line is up.
+                    if (level != 0 && level != 15) levels |= 1u << level;
                 }
             }
 

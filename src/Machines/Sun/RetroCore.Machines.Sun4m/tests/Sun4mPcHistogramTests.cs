@@ -71,15 +71,14 @@ namespace RetroCore.Machines.Sun4m.Tests
             (uint addr, string name)[] symbols = ParseSyms(symsPath);
             TestContext.Out.WriteLine($"[histogram] loaded {symbols.Length} symbols from {symsPath}");
 
-            // OpenBIOS by NAME: the symbol file and the hot PCs are OpenBIOS's, and with the real
-            // Sun PROM (ss5.bin) in the ROMs folder FromRomDirectory would load that instead.
+            // The symbol file and the hot PCs are OpenBIOS's.
             string loadedPath = Path.Combine(romsRoot, "ROMs", "openbios-sparc32");
             if (!File.Exists(loadedPath))
             {
                 Assert.Inconclusive($"OpenBIOS PROM not at {loadedPath}.");
                 return;
             }
-            Sun4mMachine machine = new Sun4mMachine("ss5", File.ReadAllBytes(loadedPath));
+            Sun4mMachine machine = new Sun4mMachine("openbios", File.ReadAllBytes(loadedPath));
 
             machine.Reset();
             // Sun4mMachine.Reset() now seeds PC/NPC/TBR/ET — no extra setup
@@ -145,15 +144,14 @@ namespace RetroCore.Machines.Sun4m.Tests
                 return;
             }
 
-            // OpenBIOS by NAME: the symbol file and the hot PCs are OpenBIOS's, and with the real
-            // Sun PROM (ss5.bin) in the ROMs folder FromRomDirectory would load that instead.
+            // The symbol file and the hot PCs are OpenBIOS's.
             string loadedPath = Path.Combine(romsRoot, "ROMs", "openbios-sparc32");
             if (!File.Exists(loadedPath))
             {
                 Assert.Inconclusive($"OpenBIOS PROM not at {loadedPath}.");
                 return;
             }
-            Sun4mMachine machine = new Sun4mMachine("ss5", File.ReadAllBytes(loadedPath));
+            Sun4mMachine machine = new Sun4mMachine("openbios", File.ReadAllBytes(loadedPath));
 
             machine.Reset();
             // Sun4mMachine.Reset() now seeds PC/NPC/TBR/ET — no extra setup

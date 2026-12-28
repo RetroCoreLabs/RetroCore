@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.Abstractions.Chips;
 using NUnit.Framework;
 
 namespace RetroCore.Chips.Zilog.Tests
@@ -169,6 +170,41 @@ namespace RetroCore.Chips.Zilog.Tests
             // After reset, port A is input mode; data write just latches, no output event.
             pio.Write(0x00, 0xAA);
             Assert.That(outputCalls, Is.EqualTo(before));
+        }
+
+        /// <summary>
+        /// A look by the debugger shows the data and control registers in every mode, and does not
+        /// move the RDY line or ask the part on the pins.
+        /// </summary>
+        /// <param name="modeWord">The control word that sets the mode of port A.</param>
+        [TestCase(0x0F)]    // output
+        [TestCase(0x4F)]    // input
+        [TestCase(0x8F)]    // both ways
+        [TestCase(0xCF)]    // bit by bit
+        public void PeekPort_GivesTheRegister_AndChangesNothing(byte modeWord)
+        {
+            Z80PIO pio = new Z80PIO(0x00, "PIO0");
+            pio.Write(0x03, 0x0F);              // port B: output, so its RDY line is up
+            pio.Write(0x02, modeWord);
+            if (modeWord == 0xCF) pio.Write(0x02, 0xF0);   // bits 4-7 are inputs
+            pio.Write(0x00, 0x3C);
+            pio.SetPortAInput(0x96);
+            int events = 0;
+            pio.OnReady += (port, ready) => events++;
+            pio.OnPortOutput += (port, pins) => events++;
+            pio.OnInterrupt += (reserved, level) => events++;
+            IIODevice device = pio;
+
+            byte data = device.PeekPort(0x00);
+            byte control = device.PeekPort(0x02);
+            Assert.That(events, Is.Zero, "a peek moves no line");
+            Assert.That(data, Is.EqualTo(device.ReadPort(0x00)), "data");
+            Assert.That(control, Is.EqualTo(device.ReadPort(0x02)), "control");
+
+            pio.ReadPortAPins = () => { events++; return 0x11; };
+            events = 0;
+            device.PeekPort(0x00);
+            Assert.That(events, Is.Zero, "a peek does not ask the part on the pins");
         }
     }
 }

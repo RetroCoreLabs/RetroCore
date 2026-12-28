@@ -6,6 +6,7 @@
 //
 
 using NUnit.Framework;
+using RetroCore.Chips.Sun;
 
 namespace RetroCore.Machines.Sun4m.Tests
 {
@@ -19,9 +20,21 @@ namespace RetroCore.Machines.Sun4m.Tests
     public class Sun4mBusInstallTests
     {
         [Test]
+        public void Screen_IsTheSizeOpenBiosDraws_AndIsOnAfterAReset()
+        {
+            Sun4mMachine machine = new Sun4mMachine("openbios");
+            machine.Reset();
+
+            SunCgThree card = (SunCgThree)machine.Display;
+            Assert.That(card.VideoEnabled, Is.True, "the card driver of OpenBIOS does not turn the picture on");
+            Assert.That(card.Capabilities.Width, Is.EqualTo(machine.FwCfg.GraphicWidth));
+            Assert.That(card.Capabilities.Height, Is.EqualTo(machine.FwCfg.GraphicHeight));
+        }
+
+        [Test]
         public void IommuControlReg_WriteThenRead_RoundTripsThroughBus()
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine("openbios");
 
             // IOMMU control register at PA 0x10000000 + 0 (CTRL).
             machine.Bus.WriteMemory32(0x10000000u, 0x0000_0001u);
@@ -36,7 +49,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void SlavioIntCtlMaster_DisableClear_DropsMasterDisable()
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine("openbios");
 
             // Reset puts the chip in MASTER_DISABLE; bus-write to the
             // master-clear register (offset 8 = idx 2) should clear it.
@@ -49,7 +62,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void SlavioTimerCpu0_BusWriteLimit_StartsCountdown()
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine("openbios");
             machine.Bus.WriteMemory32(0x71E10008u, 0x80000000u);     // enable master IRQs
 
             // Set CPU0 timer LIMIT via bus.
@@ -66,7 +79,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void SlavioMiscCfg_BusWrite_LandsOnChip()
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine("openbios");
 
             machine.Bus.WriteMemory(0x71C00000u, 0x08);      // CFG.PWRINTEN
 
@@ -79,7 +92,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void SlavioMiscSysCtrl_BusReadAndWrite_FollowsClearOnRead()
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine("openbios");
 
             // Write SYS_RESET (bit 0) via bus — latches SYS_RESETSTAT.
             machine.Bus.WriteMemory32(0x70000000u, 0x00000001u);
@@ -96,7 +109,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void EndToEnd_TimerThroughBus_DrivesSparcIpl14()
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine("openbios");
 
             // 1. Drop MASTER_DISABLE via bus.
             machine.Bus.WriteMemory32(0x71E10008u, 0x80000000u);

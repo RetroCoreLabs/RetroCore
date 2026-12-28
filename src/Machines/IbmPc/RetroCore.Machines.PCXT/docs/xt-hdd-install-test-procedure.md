@@ -47,11 +47,10 @@ $fs = [IO.File]::Create($hd); $fs.SetLength(10MB); $fs.Close()   # 10 MB = exact
 `machine.reset` is the emulator's **Ctrl-Alt-Del**: it re-runs POST + the boot
 selector, and **mounted disks survive** the reset.
 
-> PERSISTENCE: the hard-disk image is held **in memory for the session**. Everything
-> below (partition, format, system files) lives in RAM and survives `machine.reset`,
-> but is **lost when you stop/detach the machine**. Do the whole procedure in one
-> session. (Saving the modified image back to the file across sessions is a separate,
-> not-yet-implemented feature.)
+> PERSISTENCE: what DOS writes to the hard disk or a floppy goes into the image file at once, so
+> everything below (partition, format, system files) is still there after `machine.stop`. Use a copy
+> of an image that must stay as it is. With `--storage=ram` the disks are held in memory and the
+> files are not changed.
 
 ---
 

@@ -4,6 +4,20 @@ All notable changes to `RetroCore.Machines.Sun3`.
 
 ## [Unreleased]
 
+### Fixed
+- **Keys typed faster than the machine reads them are no longer lost** (2026-12-27). The keyboard waits
+  for room in the serial chip and sends its bytes in order. Before, the bytes after the first 17 were
+  lost: "banner" and Return typed in one go lost the Return.
+- **The chips run at their own clocks** (2026-12-27). The scheduler got one tick for each instruction
+  but was set up for CPU clocks, so every chip ran several times slow: the clock chip counted 10
+  hundredths in a second and not 100, the mouse sent 2 packets and not 24, the picture came 6 times and
+  not 66. Now it gets the clocks each instruction took, and the serial chips (4.9152 MHz), the LANCE
+  (10 MHz) and the SCSI card (1.5 MB/s) have their own rates.
+- The 3/50 runs at 15 MHz (was 16.67) and the 3/160 at 16.67 MHz (was 25), as the Sun Field Engineer
+  Handbook of December 1990 gives them (Volume I, pages CPU-29, CPU-37 and CPU-39).
+- The 3/260 ran as a 16.67 MHz machine in the program's window; it is 25 MHz.
+- A breakpoint stops the chips with the CPU, and a power-on starts the machine's time at zero again.
+
 ### Changed
 - **Hard-disk images live in `Media/HardDisks`** (2026-11-03), no longer in `Media/Disks`: every machine
   keeps hard disks and floppies in folders of their own, and a mount from the wrong one is refused.

@@ -684,18 +684,31 @@ namespace RetroCore.Chips.Atari.DMA
             }
             else
             {
-                // Write from RAM to disk
-                if (_fifoCount == 0)
+                // Write from RAM to disk, as the read above: a byte for each request of the FDC until it
+                // asks no more. The requests it makes while a byte is written do not come through
+                // HandleDRQ, so they are looked for here.
+                const byte StatusDrq = 0x02;
+                long maxBytes = (long)_sectorCount * SectorSizeBytes;
+                long sent = 0;
+                while (sent < maxBytes
+                       && (_fdc.PeekPort((byte)Registers.StatusCommandRegister) & StatusDrq) != 0)
                 {
-                    FillFifoFromRam();
-                }
-
-                if (_fifoCount > 0)
-                {
-                    _fifoCount--;
-                    byte data = _fifo[_fifoCount]; // LIFO-ish, but order preserved by fill
+                    byte data = 0;
+                    try
+                    {
+                        data = _ramRead!(_dmaAddress); // HandleDRQ does nothing without it
+                    }
+                    catch
+                    {
+                        _dmaError = true;
+                    }
+                    _dmaAddress++;
+                    sent++;
                     _fdc.WritePort((byte)Registers.DataRegister, data);
                 }
+
+                _sectorCount = (ushort)(_sectorCount - sent / SectorSizeBytes);
+                _sectorCountZero = _sectorCount == 0;
             }
         }
 
@@ -735,27 +748,6 @@ namespace RetroCore.Chips.Atari.DMA
                 }
             }
             _fifoCount = 0;
-        }
-
-        private void FillFifoFromRam()
-        {
-            _fifoCount = 16;
-            for (int i = 0; i < 16; i++)
-            {
-                if (_ramRead != null)
-                {
-                    try
-                    {
-                        _fifo[i] = _ramRead(_dmaAddress);
-                        _dmaAddress++;
-                    }
-                    catch
-                    {
-                        _fifo[i] = 0;
-                        _dmaError = true;
-                    }
-                }
-            }
         }
     }
 }

@@ -344,7 +344,7 @@ internal static partial class Instructions
             ExceptionHandling.PrivilegedInstruction(ref cpu);
             return;
         }
-        // A microSPARC FPU has a 1-entry queue (microSPARC Reference Guide 3.0.3).
+        // An FPU with a deferred trap holds the FPop that caused it in its queue.
         if (cpu.FpuModel != (int)SparcFpuModel.HostFloat)
         {
             if (cpu.Version < 9 && (cpu.PSR & CpuState.PSR_EF) == 0)
@@ -352,7 +352,7 @@ internal static partial class Instructions
                 ExceptionHandling.FPDisabled(ref cpu);
                 return;
             }
-            MicroSparcFpu.StoreQueue(ref cpu, ComputeEA(ref cpu, instr));
+            SparcFpu.StoreQueue(ref cpu, ComputeEA(ref cpu, instr));
             return;
         }
         // No pending FP operations in software emulation

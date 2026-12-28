@@ -538,7 +538,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 && (readOnly.Equals("true", StringComparison.OrdinalIgnoreCase) || readOnly == "1" || readOnly.Equals("yes", StringComparison.OrdinalIgnoreCase));
             try
             {
-                bool ok = service.Mount(machine, localPath, chosen, ro, null, out string mountedPath);
+                // Only the change to the machine runs on its thread. The command itself does not: the
+                // machine would stand still while the file is downloaded.
+                bool ok = service.Mount(machine, localPath, chosen, ro, action => ctx.InvokeOnMachineThread(() => action()), out string mountedPath);
                 if (ok)
                 {
                     ctx.Output.WriteLine("Mounted " + Path.GetFileName(mountedPath) + " at " + chosen.ToDisplayString() + (ro ? " (read-only)." : "."));

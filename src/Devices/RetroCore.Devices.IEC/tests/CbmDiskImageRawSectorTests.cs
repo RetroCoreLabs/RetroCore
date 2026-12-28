@@ -8,6 +8,7 @@
 using System;
 using System.IO;
 using NUnit.Framework;
+using RetroCore.Devices.IEC.Lle;
 
 namespace RetroCore.Devices.IEC.Tests
 {
@@ -94,6 +95,29 @@ namespace RetroCore.Devices.IEC.Tests
             image.ReadRawSector(40, 16, sector);
             Assert.That(sector[255], Is.EqualTo((byte)255), "track 40 sector 16 is the last 256 bytes of the file");
             Assert.Throws<ArgumentOutOfRangeException>(() => image.ReadRawSector(40, 17, sector));
+        }
+
+        /// <summary>
+        /// 42 tracks: 768 sectors of tracks 1-40 plus two tracks of 17, with or without the byte for each
+        /// sector's error. The disk for the drive with its own ROM has the tracks too.
+        /// </summary>
+        /// <param name="errorBytes">Bytes after the sectors.</param>
+        [TestCase(0)]
+        [TestCase(802)]
+        public void FortyTwoTrackImage_IsReadToItsLastSector(int errorBytes)
+        {
+            byte[] d64 = new byte[802 * 256 + errorBytes];
+            for (int i = 0; i < 256; i++)
+            {
+                d64[801 * 256 + i] = (byte)i;
+            }
+            CbmDiskImage image = new CbmDiskImage(d64);
+            Assert.That(image.TrackCount, Is.EqualTo(42));
+
+            byte[] sector = new byte[256];
+            image.ReadRawSector(42, 16, sector);
+            Assert.That(sector[255], Is.EqualTo((byte)255));
+            Assert.That(GcrDisk.FromCbmImage(image).TrackCount, Is.EqualTo(42));
         }
     }
 }

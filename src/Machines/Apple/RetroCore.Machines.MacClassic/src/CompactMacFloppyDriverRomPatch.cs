@@ -38,7 +38,7 @@ namespace RetroCore.Machines.MacClassic
     /// flags <c>$4F00</c>, then the Open/Prime/Control/Status/Close offsets, then the name
     /// <c>.Sony</c>. Its Prime routine is the furthest entry at <c>+$33A</c>, so the stock driver
     /// body is at least that long; nothing else in the ROM points into it (checked by scanning the
-    /// stock image for long words in that range). The replacement is 210 bytes and stays well
+    /// stock image for long words in that range). The replacement is 284 bytes and stays well
     /// inside the first <c>$33A</c>.
     /// </para>
     /// <para>
@@ -54,8 +54,12 @@ namespace RetroCore.Machines.MacClassic
     /// accRun control (csCode 65) on every SystemTask pass.</description></item>
     /// <item><description><b>Open:</b> allocates the driver's variable block (<c>$310</c> bytes,
     /// cleared, pointer stored in the <c>SonyVars</c> low-memory global at <c>$134</c> as the stock
-    /// driver does), then for each of the two drive connectors allocates a 32-byte drive status
-    /// record, calls the host with function 0 (D3 = connector 0 or 1, A2 = the record) and, when
+    /// driver does) and puts one timer task that never runs into the Time Manager queue
+    /// (<c>_InsTime</c>, Inside Macintosh IV-300). The stock drivers of the Plus and the SE do so
+    /// too (measured), and System 6.0.7 counts on it: when it puts its own Time Manager in, it
+    /// disposes of the first task in the queue. It also puts a task into the vertical retrace queue
+    /// (<c>_VInstall</c>; Inside Macintosh II-212 says the Disk Driver has one), see below. Then for
+    /// each of the two drive connectors it allocates a 32-byte drive status record, calls the host with function 0 (D3 = connector 0 or 1, A2 = the record) and, when
     /// the host answers with a drive number in D0, calls <c>_AddDrive</c> with that drive number
     /// and the <c>.Sony</c> refnum (-5). A connector the host declines is freed again.</description></item>
     /// <item><description><b>Prime / Status:</b> host function 1 / 3, then the common return.</description></item>
@@ -63,6 +67,9 @@ namespace RetroCore.Machines.MacClassic
     /// function 4 ("which drive got a disk?") and posts a disk-inserted event (<c>_PostEvent</c>,
     /// A0 = 7, D0 = drive number) for each one, until the host answers 0. KillIO (csCode 1) returns
     /// straight to the caller.</description></item>
+    /// <item><description><b>The retrace task:</b> twice a second, the same question and the same
+    /// event as for accRun. accRun alone is not enough: the System's "Please insert the disk" box
+    /// does not call SystemTask, so a disk put in there was never seen.</description></item>
     /// <item><description><b>Close:</b> returns <c>closErr</c> — the ROM disk driver cannot be closed.</description></item>
     /// </list>
     /// <para>
@@ -136,7 +143,7 @@ namespace RetroCore.Machines.MacClassic
             0x26, 0x7A, 0x00, 0xAC,             // movea.l PVADDR(pc),a3
             0x20, 0x3C, 0x00, 0x00, 0x03, 0x10, // move.l #$310,d0          driver variable block, stock size
             0xA7, 0x1E,                         // _NewPtr ,SYS,CLEAR
-            0x21, 0xC8, 0x01, 0x34,             // move.l a0,SonyVars($134).w
+            0x61, 0x00, 0x00, 0xA4,             // bsr.w keepAndTasks       SonyVars and the two tasks
             0x76, 0x00,                         // moveq #0,d3              connector index
             // next:
             0x70, 0x20,                         // moveq #32,d0             drive status record
@@ -216,6 +223,38 @@ namespace RetroCore.Machines.MacClassic
 
             // ── PVADDR ($CE) ──
             0x00, 0xC0, 0x00, 0x69,
+
+            // ── keepAndTasks ($D2), part of Open ──
+            0x21, 0xC8, 0x01, 0x34,             // move.l a0,SonyVars($134).w
+            0x70, 0x0E,                         // moveq #14,d0             a TMTask whose tmCount is read as a long word
+            0xA7, 0x1E,                         // _NewPtr ,SYS,CLEAR
+            0x4A, 0x40,                         // tst.w d0
+            0x66, 0x20,                         // bne.s noTask             out of memory
+            0xA0, 0x58,                         // _InsTime
+            0x70, 0x0E,                         // moveq #14,d0             a VBLTask
+            0xA7, 0x1E,                         // _NewPtr ,SYS,CLEAR
+            0x4A, 0x40,                         // tst.w d0
+            0x66, 0x16,                         // bne.s noTask             out of memory
+            0x31, 0x7C, 0x00, 0x01, 0x00, 0x04, // move.w #1,qType(a0)      vType
+            0x43, 0xFA, 0x00, 0x10,             // lea diskTask(pc),a1
+            0x21, 0x49, 0x00, 0x06,             // move.l a1,vblAddr(a0)
+            0x31, 0x7C, 0x00, 0x1E, 0x00, 0x0A, // move.w #30,vblCount(a0)  half a second
+            0xA0, 0x33,                         // _VInstall
+            // noTask:
+            0x4E, 0x75,                         // rts
+
+            // ── diskTask ($100): the vertical retrace interrupt calls it, A0 = its VBLTask ──
+            0x31, 0x7C, 0x00, 0x1E, 0x00, 0x0A, // move.w #30,vblCount(a0)  call it again
+            0x24, 0x7A, 0xFF, 0xC6,             // movea.l PVADDR(pc),a2
+            // nextDisk:
+            0x14, 0xBC, 0x00, 0x04,             // move.b #4,(a2)           host POLL → D0 = drive with a new disk, 0 = none
+            0x4A, 0x40,                         // tst.w d0
+            0x67, 0x08,                         // beq.s noDisk
+            0x30, 0x7C, 0x00, 0x07,             // movea.w #7,a0            diskEvt
+            0xA0, 0x2F,                         // _PostEvent               message = drive number
+            0x60, 0xF0,                         // bra.s nextDisk
+            // noDisk:
+            0x4E, 0x75,                         // rts
         };
 
         #endregion Constants

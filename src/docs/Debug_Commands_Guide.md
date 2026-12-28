@@ -56,6 +56,10 @@ quiescent before the read happens.
 | `mem.write <addr> <hex>`                 | —             | `writeMemory`  | Write raw bytes. `<hex>` is `0AFF01` or `0A,FF,01`.       |
 | `mem.dump <addr> [--count=N]`            | `m`, `dm`     | `readMemory`   | Hex + ASCII side-by-side. Best for human reading.         |
 
+The address is the one the program uses: on a processor with address translation it goes through the
+page tables, and a page that is not there shows `FF`. `phys:` in front of the address (`mem.dump phys:0x5000`)
+reads physical memory instead. Only the x86 processors can do that today; the others refuse it.
+
 ### Disassembly
 
 | Command                                          | Aliases             | DAP request    | What it does                                              |

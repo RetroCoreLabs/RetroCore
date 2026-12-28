@@ -113,7 +113,7 @@ namespace RetroCore.Machines.PCXT.Tests
             if (!biosResolved)
                 Assert.Ignore("No BIOS ROM resolved — floppy boot diagnostic skipped.");
 
-            Assert.That(machine.LoadFloppyDisk(0, img!), Is.True, "failed to mount the DOS floppy in drive A:");
+            Assert.That(machine.MountFloppy(0, File.ReadAllBytes(img), PcDosFloppy.FileName), Is.True, "failed to mount the DOS floppy in drive A:");
 
             machine.Reset();
             // Up to 80M instructions (about 17 s at 4.77 MHz). Since 2026-11-08 the floppy
@@ -151,7 +151,7 @@ namespace RetroCore.Machines.PCXT.Tests
             if (!biosResolved)
                 Assert.Ignore("No BIOS ROM resolved — keyboard diagnostic skipped.");
 
-            machine.LoadFloppyDisk(0, img!);
+            machine.MountFloppy(0, File.ReadAllBytes(img), PcDosFloppy.FileName);
             machine.Reset();
 
             // Boot to the DOS "Enter new date" prompt.
@@ -194,7 +194,7 @@ namespace RetroCore.Machines.PCXT.Tests
             if (!biosResolved)
                 Assert.Ignore("No BIOS ROM resolved — DIR diagnostic skipped.");
 
-            machine.LoadFloppyDisk(0, img!);
+            machine.MountFloppy(0, File.ReadAllBytes(img), PcDosFloppy.FileName);
             machine.Reset();
 
             // Boot DOS and accept the date/time defaults to reach A>.
@@ -237,7 +237,7 @@ namespace RetroCore.Machines.PCXT.Tests
             if (!biosResolved)
                 Assert.Ignore("No BIOS ROM resolved — TextInput echo diagnostic skipped.");
 
-            machine.LoadFloppyDisk(0, img!);
+            machine.MountFloppy(0, File.ReadAllBytes(img), PcDosFloppy.FileName);
             machine.Reset();
 
             // Boot to A> (accept date + time defaults).
@@ -292,7 +292,7 @@ namespace RetroCore.Machines.PCXT.Tests
             if (!biosResolved)
                 Assert.Ignore("No BIOS ROM resolved — Nordic-key diagnostic skipped.");
 
-            machine.LoadFloppyDisk(0, img!);
+            machine.MountFloppy(0, File.ReadAllBytes(img), PcDosFloppy.FileName);
             machine.Reset();
 
             RunFor(machine, 40_000_000);

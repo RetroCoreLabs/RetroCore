@@ -11,6 +11,7 @@
 // test here is fresh.
 
 using System;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.SCSI;
 using RetroCore.Chips.Sun.SCSI;
@@ -521,6 +522,60 @@ namespace RetroCore.Chips.Sun.Tests
 
             board.RemoveSCSIDevice(0);
             Assert.That(board.GetSCSIDevice(0), Is.Null);
+        }
+
+        /// <summary>
+        /// The card asleep: one batched clock call for the steps it said it could skip gives the
+        /// same bus lines on the same step as single steps.
+        /// </summary>
+        [Test]
+        [Category("Integration")]
+        public void Sleeping_BatchedSteps_SelectTheDiskOnTheSameStep_AsSingleSteps()
+        {
+            SCSIConfigurableHDDRegistration.Register();
+            Sun2SCSIBoard single = SelectDiskZero();
+            Sun2SCSIBoard batched = SelectDiskZero();
+
+            long singleAt = -1;
+            for (long step = 1; step <= 5000 && singleAt < 0; step++)
+            {
+                single.Tick();
+                if (((SCSIControl)single.Bus.ControlRead() & SCSIControl.S_BSY) != 0) singleAt = step;
+            }
+
+            long batchedAt = -1;
+            long now = 0;
+            while (now < 5000 && batchedAt < 0)
+            {
+                long skip = batched.ClocksUntilWork();
+                Assert.That(skip, Is.Not.EqualTo(IWakeableDevice.NoWorkUntilWoken), "the card fell asleep before the disk answered");
+                now += skip + 1;
+                batched.Clock(new SchedulerTick(0, now, skip + 1));
+                if (((SCSIControl)batched.Bus.ControlRead() & SCSIControl.S_BSY) != 0) batchedAt = now;
+            }
+
+            Assert.That(singleAt, Is.GreaterThan(0), "the disk answers its selection");
+            Assert.That(batchedAt, Is.EqualTo(singleAt));
+        }
+
+        [Test]
+        public void NothingToDo_TheCardSleeps()
+        {
+            Sun2SCSIBoard board = new Sun2SCSIBoard(Base, Window, "sc", Sun2SCSIBoard.Sun2SCSIBoardType.Multibus);
+            for (int i = 0; i < 100; i++) board.Tick();
+
+            Assert.That(board.ClocksUntilWork(), Is.EqualTo(IWakeableDevice.NoWorkUntilWoken));
+        }
+
+        // A card with a disk at ID 0 and SEL raised with that disk's ID on the data lines.
+        private static Sun2SCSIBoard SelectDiskZero()
+        {
+            Sun2SCSIBoard board = new Sun2SCSIBoard(Base, Window, "sc", Sun2SCSIBoard.Sun2SCSIBoardType.Multibus);
+            new InMemoryBackend(64 * 1024).WireTo(board);
+            board.CreateSCSIDevice(0, SCSIDevicePresets.Sun3Disk);
+            board.WriteByte(Base + OFF_DATA_HI, 1 | (1 << 7));
+            board.WriteByte(Base + OFF_INTERFACE_CONTROL_LO, ICR_SEL);
+            return board;
         }
 
         // ─────────────────────────────────────────────────────────────────

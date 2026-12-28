@@ -103,11 +103,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // and assert the latch raises once, near a frame boundary (not immediately — that
             // guards a stuck-on latch).
             //
-            // The base is READ FROM THE MACHINE rather than written as 25 MHz here. The CPU core
-            // reports one tick per instruction, not a cycle count, so the machine hands the
-            // scheduler the rate it actually delivers ticks at rather than its 25 MHz cycle clock
-            // (see MacIIciMachine.AverageCyclesPerInstruction). Hard-coding the cycle clock made
-            // this test fail the moment that was corrected, while the RBV was behaving perfectly.
+            // The base is READ FROM THE MACHINE rather than written as 25 MHz here.
             int ticksPerFrame = (int)(machine.DeviceScheduler!.CpuClockSpeed / 60.15);
             bool raised = false;
             int ticksToRaise = 0;

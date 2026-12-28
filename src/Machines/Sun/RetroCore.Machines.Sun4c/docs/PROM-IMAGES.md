@@ -49,7 +49,7 @@ card PROM is looked for in the same `Machines/Sun4c/ROMs` folder as the boot PRO
 |---|---|---|---|---|---|
 | `sunw,501-2253.bin` | TurboGX+ (cgsix family), Sun 501-2253, FCode "TurboGX 2.0" | a file `sun-tgx+.bin` (from where: the private store's Sun-4c PROM sources page; no licence stated there); the same SHA1 is the one MAME lists for `sunw,501-2253.bin` in its `sbus_turbogxp` set | `721FC378D4B952B5CBB271E16BD67BC02439EFDC` | 32 KB | in the media folder since 2026-10-29; used by the cgsix |
 | `sunw,501-2325.bin` | TurboGX (cgsix family), Sun 501-2325 | not found as a single file; MAME lists it in its `sbus_turbogx` set, and The Machine Emulator's Ultra 1 set-up page names it | `E4A51D78E199CD57F2FCB9D45B25DFAE2BD537E4` | 32 KB | not on disk |
-| `sunw,501-1415.bin` | cgthree, Sun 501-1415, FCode `@(#)cg3.fth 1.2 89/02/24` | MAME's `cgthree` ROM set (file `sunw,501-1415.bin` inside; from where: the private store's Sun-4c PROM sources page) | `9BEF98B2784B6E70167337BB27CD07952B348B5A` (checked on the downloaded file) | 2 KB | in the media folder since 2026-10-29; not used yet (Nuget/BUGS.md "Sun cgthree layout and resolution") |
+| `sunw,501-1415.bin` | cgthree, Sun 501-1415, FCode `@(#)cg3.fth 1.2 89/02/24` | MAME's `cgthree` ROM set (file `sunw,501-1415.bin` inside; from where: the private store's Sun-4c PROM sources page) | `9BEF98B2784B6E70167337BB27CD07952B348B5A` (checked on the downloaded file) | 2 KB | in the media folder since 2026-10-29; used by the cgthree since 2026-12-28 |
 | bwtwo 525-1081-01 / 525-1124-01 | bwtwo | MAME's `sbus_bwtwo` set lists both as BIOS choices | (not noted) | | not on disk |
 
 The checksums of the files that are not on disk come from MAME's ROM listings, read as a
@@ -63,6 +63,8 @@ What each boot PROM does with the TurboGX+ PROM (2026-10-29, `Sun4cDisplayCardTe
 - SS1, SS2, IPX (OpenBoot 2.9): "Probing /sbus@1,f8000000 at 1,0 cgsix", then the FCode draws the
   probe lines, the Sun logo and the banner on the card. The pictures are in
   [`../screenshots/`](https://github.com/RetroCoreLabs/RetroCore/tree/main/src/Machines/Sun/RetroCore.Machines.Sun4c/screenshots), written by the boot tests when the frame passes.
+- IPC (ROM Rev. 1.6) with slot 1 empty: the boot PROM carries the driver of the bwtwo on its board
+  ("SUNW,bwtwo", "SUNW,501-1561", at 0x1C5C in the file) and draws the banner there.
 - IPX with slot 1 empty: the GX on the board at slot 3 has no card PROM. The IPX boot PROM carries
   its driver (`@(#)cg6.fth 3.4 91/01/08`), probes "at 3,0 cgsix" and draws the banner there.
 
@@ -73,6 +75,11 @@ drives its on-board GX at the same offsets in slot 3 (THC at 0xFE301000).
 The cgthree card's FCode (`s4video-map`, decoded from the bytes at 0xC0 to 0xE3) maps a
 0x20-byte DAC and control window at 0x400000 and the frame buffer at 0x800000, and says
 1152x900 (`hres` 0x480, `vres` 0x384).
+
+With this PROM the SS1, SS1+ and SS2 draw their banner on the cgthree (2026-12-28).
+
+The bwtwo driver in `ipc.bin` maps the same 0x20-byte window at 0x400000 and the frame buffer at
+0x800000. It reads the monitor sense at register 0x11 and writes registers 0x10 and 0x14 to 0x1F.
 
 ## What's missing
 

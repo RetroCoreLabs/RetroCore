@@ -41,6 +41,7 @@ namespace RetroCore.Machines.AppleII.Tests
             }
 
             public byte ReadIo(byte reg) => (byte)(0xA0 | reg);
+            public byte PeekIo(byte reg) => ReadIo(reg);
             public void WriteIo(byte reg, byte value) { LastWriteReg = reg; LastWriteValue = value; }
             public void Reset() => ResetCount++;
         }

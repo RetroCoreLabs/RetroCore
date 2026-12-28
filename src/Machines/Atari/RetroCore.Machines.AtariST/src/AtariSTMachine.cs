@@ -37,6 +37,7 @@ using RetroCore.CPU.Base;
 using RetroCore.CPU.MC68K;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Scheduler;
+using RetroCore.Machines.Base.Storage;
 using RetroCore.SystemBus;
 
 namespace RetroCore.Machines.AtariST
@@ -111,7 +112,7 @@ namespace RetroCore.Machines.AtariST
     [MachineOption(Name = AbsolutePointerOptions.HostCursor, Kind = MachineOptionKind.Bool, Default = "true", RequiresReset = false,
         Description = "Keep the Windows mouse cursor visible over the ST screen. Turn OFF for GEM, which draws its own arrow: the host hides its cursor over the display, and the first click holds the mouse for the machine (Ctrl+Alt+End gives it back).")]
     public class AtariSTMachine : MachineBase, IGraphicsMachine, IInputMachine, IConfigurableMachine, IPointerInputMachine, IAudioMachine, IHostCursorMachine,
-        IPrinterMachine, IPrinterPortMachine
+        IPrinterMachine, IPrinterPortMachine, IDefaultMediaMachine
     {
         /// <summary>Backing field for <see cref="ShowHostCursor"/>; set by the <c>host-cursor</c> option.</summary>
         private bool _showHostCursor = true;
@@ -122,11 +123,8 @@ namespace RetroCore.Machines.AtariST
         /// </remarks>
         public bool ShowHostCursor => _showHostCursor;
 
-        // PAL timing — used by the Run-loop hook for HBL/VBL interrupt scheduling.
-        private const int CyclesPerHBL = 512;
-        private const int ScanlinesPerFrame = 313;
-        private const int VDE_Start = 63;
-        private const int VDE_End = 263;
+        // The clocks of the 68000 that the scheduler counts.
+        private const int Cpu68000ClockHz = 8_000_000;
 
         private readonly SystemBus.SystemBus _bus;
         private readonly MC68KCpu _cpu;
@@ -168,10 +166,6 @@ namespace RetroCore.Machines.AtariST
         // constructed + installed only when HasRtc is overridden true (Mega ST
         // onward). See WireRtc / the AtariMegaSTMachine subclass.
         private readonly AtariMegaStRtc? _rtc;
-
-        // HBL / VBL scheduling counters.
-        private int _hblCounter;
-        private int _scanline;
 
         // Pending interrupt sources (each a level signal). The CPU's
         // PendingInterruptLevel is always the HIGHEST asserted source; clearing
@@ -524,20 +518,29 @@ namespace RetroCore.Machines.AtariST
         /// original Atari TOS image instead. Use the <c>configId</c> overload to
         /// pick another RAM size.
         /// </remarks>
-        public AtariSTMachine() : this("1040", ResolveOsRomOverrideAware())
+        public AtariSTMachine() : this("1040", RomManager.Resolve(typeof(AtariSTMachine)))
         {
-            // Record the family the parameterless (catalogue) ctor ACTUALLY installed
-            // (not merely the EmuTOS preference): the resolver honours a roms.override.json
-            // pick (set via the host ROM Manager) and otherwise falls back to an original TOS
-            // image when no EmuTOS image is on disk, and RomFamily must reflect what truly
-            // booted so a later `--rom=` switch — and the boot-progress tests — see the real family.
-            _romFamily = ResolveOsRomFamily();
+        }
 
-            // Host-facing ctor only: auto-mount the default ACSI hard disk so drive C:
-            // is present out of the box (a real ST hard disk is permanently connected).
-            // Test ctors that pass an explicit config never call this, so unit tests are
-            // unaffected.
-            AutoMountDefaultHardDisk();
+        /// <summary>
+        /// Constructs a machine of the catalogue with the OS ROM its own slot found, and keeps the
+        /// outcome of the search: a missing ROM shows the host's missing-ROM notice, and the ROM
+        /// settings show the file in use.
+        /// </summary>
+        /// <param name="configId">
+        /// The RAM configuration.
+        /// </param>
+        /// <param name="romReport">
+        /// The machine class's ROM slots, resolved. The file list of the <c>os</c> slot names the
+        /// EmuTOS images first, then the original TOS; a file the user picked comes before both.
+        /// </param>
+        protected AtariSTMachine(string configId, IReadOnlyList<RomSlotResult> romReport)
+            : this(configId, OsSlotIn(romReport)?.Data)
+        {
+            SetRomReport(romReport);
+
+            // The family that was really installed, so a later --rom= switch knows what it leaves.
+            _romFamily = RomFamilyOf(OsSlotIn(romReport)?.ResolvedPath);
         }
 
         /// <summary>
@@ -545,7 +548,7 @@ namespace RetroCore.Machines.AtariST
         /// installed (the historical behaviour the wiring tests rely on).
         /// </summary>
         /// <param name="configId">"520" (512 KB), "1040" (1 MB), "MEGA2" (2 MB), or "MEGA4" (4 MB). Falls back to 1 MB on unknown values.</param>
-        public AtariSTMachine(string configId) : this(configId, null)
+        public AtariSTMachine(string configId) : this(configId, (byte[]?)null)
         {
         }
 
@@ -627,21 +630,14 @@ namespace RetroCore.Machines.AtariST
             _soundMixer = new SoundMixer(sampleRate: 44100, bufferSize: 512);
             _soundMixer.AddChip(_psg);
 
-            _cpu.ClockSpeed = 8_000_000f;
+            _cpu.ClockSpeed = Cpu68000ClockHz;
 
-            // Device scheduler at the 8 MHz CPU clock. The Shifter is registered
-            // at the 50 Hz PAL field rate so its Tick() latches one new-frame /
-            // VSync per emulated field — the canonical display bring-up pattern
-            // (Sun3Machine.cs:642, bwtwo @ 66 Hz). Registering at the CPU clock
-            // would fire the VSync handler ~160 000x too often and explode
-            // FrameCount; registering at 0 Hz never ticks (black screen).
-            // Phase 4 makes this rate follow the $FF820A sync / $FF8260
-            // resolution mode (50 / 60 / mono 71 Hz).
-            EnableDeviceScheduler(8_000_000);
-
-            // Shifter frame heartbeat at the 50 Hz PAL field rate (Phase 4 makes
-            // the rate follow $FF820A sync / $FF8260 resolution: 50/60/71 Hz).
-            RegisterDeviceByFrequency(_shifter, 50.0, "AtariSTShifter (framebuffer, 50 Hz PAL field rate)");
+            // The scheduler counts clocks of the 68000, and the 68000 itself reports them, bus cycle
+            // by bus cycle, so a register read in the middle of an instruction sees the beam where it
+            // is then.
+            EnableDeviceScheduler(Cpu68000ClockHz);
+            RegisterDeviceByFrequency(_shifter, Cpu68000ClockHz, "AtariSTShifter (the beam, 8 MHz)");
+            _cpu.AttachAccessClock(new CpuAccessClock(DeviceScheduler!, new AtariStBusTurns(DeviceScheduler!)));
 
             // Every time-driven chip is scheduler-owned — NOT hand-ticked in
             // Run(). Each is registered at its real silicon clock so the chip's
@@ -657,15 +653,16 @@ namespace RetroCore.Machines.AtariST
             //           by this clock — that wiring is Phase 3/4, and is the
             //           current boot's actual blocker.)
             //   PSG   — 2 MHz audio clock.
-            //   ACIAs — 500 kHz E-clock (the /16 or /64 baud divider lands the
-            //           7812.5 baud keyboard / 31250 baud MIDI line rates).
+            //   ACIAs — 500 kHz on the transmit clock input (the /16 or /64 divider the
+            //           program sets lands the 7812.5 baud keyboard / 31250 baud MIDI line
+            //           rates). They sleep while nothing is sent.
             //   FDC   — its 8 MHz controller clock drives the motor/index timing.
             //   IKBD  — HD6301 output-queue heartbeat; cpuHz is fine (its own
             //           queue counter decides emit timing).
             // Sun3 is the precedent for "register at the silicon clock, internal
             // divider decides events".
             RegisterDeviceByFrequency(_mfp, 2_457_600.0, "MC68901 MFP (Y1 2.4576 MHz timer clock)");
-            // IKBD scheduled at 500 kHz (one tick per ~16 CPU instructions), NOT the
+            // IKBD scheduled at 500 kHz (one tick per 16 CPU clocks), NOT the
             // CPU clock. The HD6301's work — scan the mouse/joystick ~100x/s, drain
             // its serial output queue, run the power-on reset delay — needs nowhere
             // near per-instruction resolution. Its internal cadence constants
@@ -683,6 +680,8 @@ namespace RetroCore.Machines.AtariST
             RegisterDeviceByFrequency(_fdc, 250_000.0, "WD1772 FDC A: (motor/index timing, 4 µs granularity)");
             RegisterDeviceByFrequency(_fdcB, 250_000.0, "WD1772 FDC B: (motor/index timing, 4 µs granularity)");
             RegisterDeviceByFrequency(_psg, 2_000_000.0, "YM2149 PSG (2 MHz audio clock)");
+            _kbdAcia.ClockedTransmit = true;
+            _midiAcia.ClockedTransmit = true;
             RegisterDeviceByFrequency(_kbdAcia, 500_000.0, "Keyboard MC6850 ACIA (500 kHz E-clock)");
             RegisterDeviceByFrequency(_midiAcia, 500_000.0, "MIDI MC6850 ACIA (500 kHz E-clock)");
 
@@ -704,139 +703,42 @@ namespace RetroCore.Machines.AtariST
         }
 
         /// <summary>
-        /// Resolve the default OS ROM image (host-override aware), for use by a
-        /// subclass constructor that selects a different RAM configuration (e.g. the
-        /// Mega ST). Mirrors what the parameterless <see cref="AtariSTMachine()"/>
-        /// constructor installs, so a subclass boots the same ready-to-run ROM.
+        /// The family an OS ROM image belongs to, by its file name.
         /// </summary>
-        /// <returns>OS ROM bytes, or <see cref="Array.Empty{T}"/> when nothing is found.</returns>
-        protected static byte[] ResolveDefaultOsRom() => ResolveOsRomOverrideAware();
-
-        /// <summary>
-        /// Record the OS ROM family actually installed (host-override aware), so the
-        /// <see cref="RomFamily"/> property and a later <c>--rom=</c> switch see the
-        /// real family. Called by a subclass constructor after it forwards a resolved
-        /// ROM to the base — the base's two-argument constructor path does not infer
-        /// the family the way the parameterless one does.
-        /// </summary>
-        protected void RecordInstalledRomFamily() => _romFamily = ResolveOsRomFamily();
-
-        /// <summary>
-        /// Resolve the OS ROM honouring a host-set override (<c>roms.override.json</c>) via
-        /// <see cref="RomManager"/>, falling back to the legacy family-preference auto-resolver so
-        /// the default boot is unchanged when no override exists.
-        /// </summary>
-        /// <returns>OS ROM bytes, or <see cref="Array.Empty{T}"/> when nothing is found.</returns>
-        private static byte[] ResolveOsRomOverrideAware()
+        /// <param name="path">
+        /// The file, or null when no ROM was found.
+        /// </param>
+        /// <returns>
+        /// Original TOS for a name with "tos" in it that is not an EmuTOS name (emutos*, etos*);
+        /// otherwise EmuTOS, the default.
+        /// </returns>
+        private static AtariSTRom RomFamilyOf(string? path)
         {
-            RomSlotResult? os = ResolveOsSlot();
-            if (os != null && os.Data != null && os.Data.Length > 0)
-            {
-                return os.Data;
-            }
-
-            // No override / nothing via RomManager — keep the original EmuTOS-preferred resolve.
-            return AutoResolveDefaultRom(AtariSTRom.EmuTos);
+            string name = Path.GetFileName(path ?? string.Empty).ToLowerInvariant();
+            bool original = name.Contains("tos") && !name.Contains("emutos") && !name.StartsWith("etos");
+            return original ? AtariSTRom.Tos : AtariSTRom.EmuTos;
         }
 
         /// <summary>
-        /// Determine the ROM family actually installed by <see cref="ResolveOsRomOverrideAware"/>:
-        /// inferred from an override/resolved file name, else the legacy default-family probe.
+        /// Finds the <c>os</c> slot in a ROM report.
         /// </summary>
-        /// <returns>The installed ROM family.</returns>
-        private static AtariSTRom ResolveOsRomFamily()
+        /// <param name="report">
+        /// The report.
+        /// </param>
+        /// <returns>
+        /// The slot's result, or null when the report has none.
+        /// </returns>
+        private static RomSlotResult? OsSlotIn(IReadOnlyList<RomSlotResult> report)
         {
-            RomSlotResult? os = ResolveOsSlot();
-            if (os != null && os.Data != null && os.Data.Length > 0 && !string.IsNullOrEmpty(os.ResolvedPath))
+            for (int i = 0; i < report.Count; i++)
             {
-                string name = System.IO.Path.GetFileName(os.ResolvedPath!).ToLowerInvariant();
-                // EmuTOS images are named emutos*/etos*; original Atari TOS is tos*.
-                if (name.Contains("emutos") || name.StartsWith("etos"))
+                if (string.Equals(report[i].Slot, "os", StringComparison.OrdinalIgnoreCase))
                 {
-                    return AtariSTRom.EmuTos;
-                }
-
-                if (name.Contains("tos"))
-                {
-                    return AtariSTRom.Tos;
-                }
-            }
-
-            return ResolveDefaultRomFamily();
-        }
-
-        /// <summary>
-        /// Resolve the declared <c>os</c> ROM slot via <see cref="RomManager"/> (override-aware), or
-        /// <c>null</c> when the slot is unresolved.
-        /// </summary>
-        /// <returns>The <c>os</c> slot result, or <c>null</c>.</returns>
-        private static RomSlotResult? ResolveOsSlot()
-        {
-            System.Collections.Generic.IReadOnlyList<RomSlotResult> results = RomManager.Resolve(typeof(AtariSTMachine));
-            for (int i = 0; i < results.Count; i++)
-            {
-                if (string.Equals(results[i].Slot, "os", StringComparison.OrdinalIgnoreCase))
-                {
-                    return results[i];
+                    return report[i];
                 }
             }
 
             return null;
-        }
-
-        /// <summary>
-        /// Resolve the OS ROM image for the requested family, falling back to the
-        /// other family so the machine still boots when only one is on disk.
-        /// </summary>
-        /// <remarks>
-        /// The machine home root comes from the shared
-        /// <see cref="RetroCorePaths.GetMachineHome(Type)"/> (derives
-        /// <c>%MyDocuments%\RetroCore\Machines\AtariST</c> from this class's
-        /// <see cref="MachineAttribute.FolderName"/>, OneDrive- and
-        /// cross-platform-aware); <see cref="MachineBase.TryLoadFirmwareByFilename"/>
-        /// then walks this class's <see cref="MediaDirectoryAttribute"/> firmware
-        /// dirs (the <c>ROMs</c> subfolder) for the candidate filenames.
-        /// The <paramref name="preference"/> family's filenames are tried first;
-        /// if none exist, the other family's filenames are tried as a fallback so
-        /// <c>machine.start atarist</c> still boots whatever ROM the user has.
-        /// Returns an empty array when nothing is found, so the machine still
-        /// constructs ROM-less. Same shape as the Sun-3 / Sun-4m auto-resolve.
-        /// </remarks>
-        /// <param name="preference">The preferred ROM family to resolve first.</param>
-        /// <returns>OS ROM bytes, or <see cref="Array.Empty{T}"/> when no candidate file exists.</returns>
-        private static byte[] AutoResolveDefaultRom(AtariSTRom preference)
-        {
-            // Try the preferred family first, then the OTHER family as a fallback so
-            // the catalogue boot always lands on whatever ROM the user has on disk.
-            // (This fallback is ONLY for the default boot — an explicit `--rom=`
-            // switch uses the strict resolver below, which never substitutes the
-            // other family.)
-            byte[] image = AutoResolveRom(preference);
-            if (image.Length > 0) return image;
-
-            AtariSTRom other = preference == AtariSTRom.EmuTos ? AtariSTRom.Tos : AtariSTRom.EmuTos;
-            return AutoResolveRom(other);
-        }
-
-        /// <summary>
-        /// Report which OS ROM family the default (EmuTOS-preferred) auto-resolve
-        /// actually finds on disk, mirroring <see cref="AutoResolveDefaultRom(AtariSTRom)"/>'s
-        /// preference order so <see cref="RomFamily"/> is honest after the
-        /// parameterless constructor.
-        /// </summary>
-        /// <remarks>
-        /// EmuTOS is checked first (the default + bundled family); an original TOS
-        /// image is the fallback. Returns <see cref="AtariSTRom.EmuTos"/> when
-        /// nothing is on disk (the machine boots ROM-less; the nominal default
-        /// family is still EmuTOS). This re-reads the candidate files — a one-time
-        /// construction cost, never on a hot path.
-        /// </remarks>
-        /// <returns>The family whose image the default boot installed.</returns>
-        private static AtariSTRom ResolveDefaultRomFamily()
-        {
-            if (AutoResolveRom(AtariSTRom.EmuTos).Length > 0) return AtariSTRom.EmuTos;
-            if (AutoResolveRom(AtariSTRom.Tos).Length > 0) return AtariSTRom.Tos;
-            return AtariSTRom.EmuTos;
         }
 
         /// <summary>
@@ -853,7 +755,7 @@ namespace RetroCore.Machines.AtariST
         private static byte[] AutoResolveRom(AtariSTRom family)
         {
             // EmuTOS candidate filenames. `emutos.img` is the name this repo ships
-            // the bundled GPL build under; `etos256*.img` are the upstream SourceForge
+            // the bundled GPL build under; `etos256*.img` are the SourceForge
             // release names for the 256 KB English builds (US / UK) that match the
             // $E00000 TOS-2.x layout.
             //
@@ -977,7 +879,7 @@ namespace RetroCore.Machines.AtariST
             // (space 0) — the video base / DMA address are already physical
             // addresses, so they bypass the translator (correct: hardware DMA /
             // video fetch reads the bus directly, not through the CPU decode).
-            shifter.SetRamRead(addr => bus.ReadPhysical(addr, (int)AtariSTSpace.Physical));
+            shifter.SetRamRead(addr => bus.ReadPhysical16(addr, (int)AtariSTSpace.Physical));
             dma.SetMemoryAccessors(
                 read: addr => bus.ReadPhysical(addr, (int)AtariSTSpace.Physical),
                 write: (addr, v) => bus.WritePhysical(addr, (int)AtariSTSpace.Physical, v));
@@ -1023,6 +925,25 @@ namespace RetroCore.Machines.AtariST
                 _mfpIrq = asserted;
                 RecomputeInterruptLevel();
             };
+
+            // The beam: an interrupt request at the start of each line and of each picture. Each stays
+            // until the 68000 has taken it.
+            _shifter.OnHsync += active =>
+            {
+                if (!active) return;
+                _hblPending = true;
+                RecomputeInterruptLevel();
+            };
+            _shifter.OnVsync += active =>
+            {
+                if (!active) return;
+                _vblPending = true;
+                RecomputeInterruptLevel();
+            };
+
+            // Display enable is the count input of Timer B. TOS and most programs count the lines of
+            // the picture with it, one at the end of each line's data.
+            _shifter.DisplayEnableChanged += _mfp.TimerInputB;
 
             _cpu.OnInterruptAcknowledged += (level, vector) =>
             {
@@ -1120,6 +1041,10 @@ namespace RetroCore.Machines.AtariST
 
             _fdc.SetReady(true);
             _fdcB.SetReady(true);
+
+            // TOS formats a disk with Write Track.
+            _fdc.WriteTrackDecodesFormat = true;
+            _fdcB.WriteTrackDecodesFormat = true;
 
             // The ST's floppy drives are permanently wired, so each drive must be
             // DETECTABLE (and show its desktop icon) even with no disk inserted —
@@ -1354,7 +1279,7 @@ namespace RetroCore.Machines.AtariST
 
             // One "floppy0" slot exposing two units (A: = unit 0, B: = unit 1). The host
             // (retrocore-cli mount / AutoMount of the declared Disks MediaDirectory) mounts
-            // a .st/.img image on either unit; the mount routes to the matching drive's
+            // a .st/.img/.msa image on either unit; the mount routes to the matching drive's
             // WD1772, which re-reads the geometry from its StorageManager-backed unit.
             // Both drives are permanently present (see WireFdcDma), so EmuTOS shows both
             // A: and B: desktop icons; an empty drive fails on access rather than vanishing.
@@ -1374,25 +1299,107 @@ namespace RetroCore.Machines.AtariST
                     if (StxDiskImage.LooksLikeStx(bytes))
                         return MountStxDisk(unit, bytes, readOnly);
 
+                    if (IsMsaName(name))
+                    {
+                        byte[]? sectors = MsaStorageHandle.Unpack(bytes, out _, out string? problem);
+                        if (sectors == null)
+                        {
+                            Logger.Log($"[AtariST] {name} refused on drive {unit}: {problem}", Logger.LogLevel.Warning);
+                            return false;
+                        }
+                        bytes = sectors;
+                    }
+
                     // Standard sector-image disk: drop any STX disk first, then mount via
                     // the WD path (StorageManager-backed block reads).
                     _stx[unit]?.EjectDisk();
                     string ctrl = FloppyDriveControllerId(unit);
                     if (!StorageManager.MountFromData(ctrl, 0, name, bytes, readOnly))
                         return false;
-                    return (unit == 0 ? _fdc : _fdcB).InsertMountedFloppy(readOnly);
+                    return InsertMountedDisk(unit, readOnly);
                 },
+                mountFileHandler: MountFloppyFile,
                 unmountHandler: unit =>
                 {
                     if (unit != 0 && unit != 1) return false;
-                    _stx[unit]?.EjectDisk();
-                    (unit == 0 ? _fdc : _fdcB).RemoveFloppy();
-                    StorageManager.Unmount(FloppyDriveControllerId(unit), 0);
+                    EjectFloppy(unit);
                     return true;
                 },
                 isMountedHandler: unit =>
                     (unit == 0 || unit == 1)
-                    && ((_stx[unit]?.HasDisk ?? false) || StorageManager.IsMounted(FloppyDriveControllerId(unit), 0)));
+                    && ((_stx[unit]?.HasDisk ?? false) || StorageManager.IsMounted(FloppyDriveControllerId(unit), 0)),
+                mediaProblemHandler: FindFloppyProblem);
+            Storage.SetMountNote(FloppyControllerId, unit => DriveFile.WriteProtectNote(StorageManager, FloppyDriveControllerId(unit), 0));
+        }
+
+        // A floppy from a file: what the guest writes goes to the file at once (the storage manager's
+        // file handle does it, as for the hard disks of other machines). The stream handler of the slot,
+        // for a host without files, keeps it in memory.
+        private bool MountFloppyFile(int unit, string path, bool readOnly)
+        {
+            if (unit != 0 && unit != 1) return false;
+
+            try
+            {
+                using FileStream file = DiskImageFile.Open(path, readOnly: true);
+                byte[] start = new byte[16];
+                file.ReadAtLeast(start, start.Length, throwOnEndOfStream: false);
+                if (StxDiskImage.LooksLikeStx(start))
+                {
+                    file.Position = 0;
+                    return MountStxDisk(unit, ReadAllBytes(file), readOnly);
+                }
+            }
+            catch (IOException ex)
+            {
+                Logger.Log($"[AtariST] {path} cannot be read: {ex.Message}", Logger.LogLevel.Warning);
+                return false;
+            }
+
+            WD17XXFDC drive = unit == 0 ? _fdc : _fdcB;
+            if (!DriveFile.Mount(StorageManager, FloppyDriveControllerId(unit), 0, path, readOnly,
+                drive.InsertMountedFloppy, drive.RemoveFloppy, IsMsaName(path) ? MsaStorageHandle.Open : null))
+            {
+                return false;
+            }
+            _stx[unit]?.EjectDisk();
+            return true;
+        }
+
+        // Puts what the storage manager holds for the drive into it.
+        private bool InsertMountedDisk(int unit, bool readOnly)
+        {
+            WD17XXFDC drive = unit == 0 ? _fdc : _fdcB;
+            return DriveFile.Insert(StorageManager, FloppyDriveControllerId(unit), 0, readOnly, drive.InsertMountedFloppy, drive.RemoveFloppy);
+        }
+
+        private void EjectFloppy(int unit)
+        {
+            _stx[unit]?.EjectDisk();
+            DriveFile.Eject(StorageManager, FloppyDriveControllerId(unit), 0, (unit == 0 ? _fdc : _fdcB).RemoveFloppy);
+        }
+
+        private static bool IsMsaName(string name) => name.EndsWith(".msa", System.StringComparison.OrdinalIgnoreCase);
+
+        // Why the drive cannot take a file, in words for the user, or null. Only .msa files are looked
+        // into; hosts ask this before they offer a file, and after a refused mount.
+        private static string? FindFloppyProblem(int unit, string path)
+        {
+            if (!IsMsaName(path)) return null;
+            try
+            {
+                using FileStream file = DiskImageFile.Open(path, readOnly: true);
+                MsaStorageHandle.Unpack(ReadAllBytes(file), out _, out string? problem);
+                return problem;
+            }
+            catch (IOException ex)
+            {
+                return ex.Message;
+            }
+            catch (System.UnauthorizedAccessException ex)
+            {
+                return ex.Message;
+            }
         }
 
         /// <summary>
@@ -1530,28 +1537,47 @@ namespace RetroCore.Machines.AtariST
                     if (bytes.Length == 0) return false;
                     return StorageManager.MountFromData(AcsiControllerId, unit, name, bytes, readOnly);
                 },
+                mountFileHandler: (unit, path, readOnly) =>
+                {
+                    _diskInUseElsewhere = null;
+                    return DriveFile.Mount(StorageManager, AcsiControllerId, unit, path, readOnly, insert: null, remove: null);
+                },
                 unmountHandler: unit =>
                 {
                     StorageManager.Unmount(AcsiControllerId, unit);
                     return true;
                 },
                 isMountedHandler: unit => StorageManager.IsMounted(AcsiControllerId, unit));
+            Storage.SetMountNote(AcsiControllerId, AcsiMountNote);
+        }
+
+        // The default disk's file when another machine or program was writing to it, so it went in
+        // write-protected; null otherwise.
+        private string? _diskInUseElsewhere;
+
+        // Why drive C: is write-protected although the user did not ask for it, or null.
+        private string? AcsiMountNote(int unit)
+        {
+            if (_diskInUseElsewhere != null && StorageManager.GetDeviceInfo(AcsiControllerId, unit)?.FilePath == _diskInUseElsewhere)
+            {
+                return System.IO.Path.GetFileName(_diskInUseElsewhere)
+                    + " is in use by another machine or program, so the disk is write-protected here: nothing can be saved on it.";
+            }
+            return DriveFile.WriteProtectNote(StorageManager, AcsiControllerId, unit);
         }
 
         /// <summary>
-        /// Auto-mount a default ACSI hard-disk image from the machine's <c>HardDisks</c>
-        /// folder so drive C: is present out of the box, the way a real ST's permanently
-        /// connected hard disk is. Prefers the bundled EmuTOS bootloader image
-        /// (<c>sdcard-acsi.img</c>); otherwise mounts the first <c>.img</c> found.
+        /// Mounts the default hard disk, drive C:, from the machine's <c>HardDisks</c> folder, the way a real
+        /// ST's hard disk is always connected: <c>sdcard-acsi.img</c>, or else the first <c>.img</c> by name.
         /// </summary>
         /// <remarks>
-        /// Called ONLY from the host-facing parameterless constructors. The host-side
-        /// AutoMount only recognises convention-named files (<c>HD0.img</c>), so an image
-        /// under any other name (e.g. <c>sdcard-acsi.img</c>) would otherwise never be
-        /// picked up and the desktop would show no C: drive. An explicit later mount
-        /// (a host <c>machine.mount acsi0 …</c>) simply replaces this default.
+        /// It is mounted from its file like every other disk, so what a program saves stays. When another
+        /// machine or program is writing to the file it goes in write-protected and the user is told: a copy
+        /// in memory would take the user's work and lose it.
+        /// The host's own search only knows files named by its rule (<c>HD0.img</c>). A later mount in the
+        /// same slot replaces this disk.
         /// </remarks>
-        protected void AutoMountDefaultHardDisk()
+        public void MountDefaultMedia()
         {
             try
             {
@@ -1559,40 +1585,22 @@ namespace RetroCore.Machines.AtariST
                     RetroCorePaths.GetMachineHome(typeof(AtariSTMachine)), "HardDisks");
                 if (!System.IO.Directory.Exists(hddDir)) return;
 
-                // Preferred default first (the bundled EmuTOS bootloader image), then the
-                // first .img in the folder (sorted for a deterministic pick).
-                string path;
-                string preferred = System.IO.Path.Combine(hddDir, "sdcard-acsi.img");
-                if (System.IO.File.Exists(preferred))
-                {
-                    path = preferred;
-                }
-                else
+                string path = System.IO.Path.Combine(hddDir, "sdcard-acsi.img");
+                if (!System.IO.File.Exists(path))
                 {
                     string[] imgs = System.IO.Directory.GetFiles(hddDir, "*.img");
                     if (imgs.Length == 0) return;
-                    System.Array.Sort(imgs);
+                    System.Array.Sort(imgs, System.StringComparer.Ordinal);
                     path = imgs[0];
                 }
 
-                // Read the image fully and mount it from memory on the ACSI controller
-                // (unit 0) — exactly what the slot's stream mount handler does, but
-                // without holding a FileStream open. File.ReadAllBytes opens with
-                // shared-read and closes immediately, so this never locks the image (the
-                // slot's path mount keeps the stream open, which would otherwise collide
-                // with a later explicit RW mount of the same file). EmuTOS scans the
-                // partition during its boot run and assigns drive C:.
-                byte[] bytes = System.IO.File.ReadAllBytes(path);
-                if (bytes.Length == 0) return;
-                StorageManager.MountFromData(
-                    AcsiControllerId, 0, System.IO.Path.GetFileName(path), bytes, readOnly: false);
+                if (Storage.MountFile(AcsiControllerId, 0, path, readOnly: false) || StorageManager.OpenProblem(path) == null) return;
+                if (Storage.MountFile(AcsiControllerId, 0, path, readOnly: true)) _diskInUseElsewhere = path;
             }
-            catch (System.Exception ex)
+            catch (System.Exception ex) when (ex is System.IO.IOException || ex is System.UnauthorizedAccessException)
             {
-                // A missing / locked / unreadable default image must never crash machine
-                // construction — drive C: simply won't appear until an image is mounted.
-                Logger.Log($"[AtariST] Default hard-disk auto-mount skipped: {ex.Message}",
-                    Logger.LogLevel.Warning);
+                // The machine starts without drive C: when its folder cannot be read.
+                Logger.Log($"[AtariST] The default hard disk is not mounted: {ex.Message}", Logger.LogLevel.Warning);
             }
         }
 
@@ -1965,8 +1973,10 @@ namespace RetroCore.Machines.AtariST
             _ikbd.PowerOn();
             _blitter?.Reset();
             _rtc?.Reset();
-            _hblCounter = 0;
-            _scanline = 0;
+            // The MFP's reset forgot what is on its input pins. The interrupt lines are still there,
+            // high while nobody asks, and the first request has to be a falling edge.
+            UpdateAciaInterrupt();
+            UpdateDiskInterrupt();
             _mfpIrq = false;
             _vblPending = false;
             _hblPending = false;
@@ -1977,7 +1987,7 @@ namespace RetroCore.Machines.AtariST
             // hook subscription survives Reset, so TOS reads the correct sense
             // line during the next boot without any reset-time poke.
             // Re-zero the device scheduler's per-device tick counters so the
-            // next Run() starts the Shifter's 50 Hz cadence from a clean slate.
+            // next Run() starts all chips from the same moment.
             ResetDeviceScheduler();
             // MC68KCpu.Reset() reads the initial SSP/PC ($0/$4) through the active
             // address translator (MemoryAccess.FetchLong, supervisor program space FC=6),
@@ -1989,120 +1999,23 @@ namespace RetroCore.Machines.AtariST
         }
 
         /// <inheritdoc/>
-        public override long Run(int maxInstructions)
+        public override long Run(int maxInstructions) => RunScheduled(new Step(_cpu), maxInstructions);
+
+        /// <summary>
+        /// One instruction of the 68000. The 68000 moves the scheduler itself (AttachAccessClock).
+        /// </summary>
+        private readonly struct Step : IScheduledCpuStep
         {
-            if (maxInstructions <= 0)
+            private readonly MC68KCpu _cpu;
+
+            public Step(MC68KCpu cpu)
             {
-                RunState = MachineRunState.Stopped;
-                return 0;
+                _cpu = cpu;
             }
 
-            EnterRunning();
-            long executed = 0;
-            try
-            {
-                // Local copy so the inner loop doesn't reload the property per
-                // iteration; ProcessTick has its own early-out when no device
-                // is due. Drives the scheduler-registered Shifter at 50 Hz.
-                DeviceScheduler? scheduler = DeviceScheduler;
-
-                while (executed < maxInstructions && !StopRequested)
-                {
-                    int batch = Math.Min(1024, maxInstructions - (int)executed);
-                    for (int i = 0; i < batch; i++)
-                    {
-                        // ExecuteOneSafe wraps ExecuteOne with try/catch for the
-                        // translator's bus errors (TranslationFault.BusError →
-                        // Cpu68KTrapException) so an unmapped/unassigned access
-                        // produces a proper 68K bus-error exception frame
-                        // (rollback + vector 2) — which TOS catches to size RAM
-                        // and probe optional hardware — instead of escaping the
-                        // Run loop.
-                        int cycles = _cpu.ExecuteOneSafe();
-                        executed++;
-
-                        // Drive HBL/VBL scheduling from the CPU cycle count.
-                        // Raster timing is cycle-derived in the Run loop (the
-                        // skill-sanctioned exception — it needs cycle resolution).
-                        _hblCounter += cycles;
-                        if (_hblCounter >= CyclesPerHBL)
-                        {
-                            _hblCounter -= CyclesPerHBL;
-                            _scanline++;
-
-                            // Display-enable (DE) → MFP Timer B event-count input
-                            // (TBI). DE is asserted once per VISIBLE scanline
-                            // (VDE_Start..VDE_End). TOS programs Timer B in
-                            // event-count mode (TBCR=$08) and busy-polls TBDR at
-                            // ROM+0x13EC, expecting it to count down one per
-                            // visible line — without this the poll never
-                            // terminates. One (assert, deassert) pulse generates
-                            // exactly one AER-selected active edge = one count, so
-                            // a 50 Hz PAL field yields ~200 counts. (Phase 4 makes
-                            // the window follow the sync/resolution mode.)
-                            if (_scanline >= VDE_Start && _scanline < VDE_End)
-                            {
-                                _mfp.TimerInputB(true);
-                                _mfp.TimerInputB(false);
-                            }
-
-                            // HBL — auto-vector level 2. Latched as a pending
-                            // source (the priority encoder picks the highest); it
-                            // is masked while the CPU runs at IPL >= 2.
-                            _hblPending = true;
-
-                            if (_scanline >= ScanlinesPerFrame)
-                            {
-                                _scanline = 0;
-                                // VBL — auto-vector level 4.
-                                _vblPending = true;
-                            }
-
-                            // Re-encode the highest pending level for the CPU. A
-                            // pending MFP level 6 (e.g. the Timer C 200 Hz tick or
-                            // the IKBD-response ACIA IRQ) is NOT clobbered by the
-                            // HBL/VBL we just latched.
-                            RecomputeInterruptLevel();
-                        }
-
-                        // ONE TICK PER INSTRUCTION, DELIBERATELY — do not "fix" this to
-                        // ProcessTicks(cycles). It looks wrong: the scheduler owns ALL chip
-                        // ticking here and every device is registered by a REAL frequency — the
-                        // MFP at 2.4576 MHz, the ACIAs and IKBD at 500 kHz, the PSG at 2 MHz,
-                        // the Shifter at the 50 Hz PAL field rate — which
-                        // RegisterDeviceByFrequency turns into an interval in CPU CYCLES.
-                        //
-                        // But the host sizes each frame as CpuClockSpeed / TargetFps
-                        // INSTRUCTIONS (EmulationEngine — 133 333 of them at 8 MHz and 60 fps),
-                        // which is only the right number if one instruction is one cycle. Both
-                        // halves have to use the same unit. Pacing the wheel by cycles under an
-                        // instruction-sized budget floods it by the average cycles-per-
-                        // instruction, which on a 68000 is about eight: the 50 Hz field rate
-                        // would arrive at 400 Hz.
-                        //
-                        // Measured on the PC/XT, which has the same shape and a CPU that
-                        // really does return cycle counts: cycle-pacing made its PIT fire 19.48
-                        // times too often per frame. Tried, measured, reverted there too.
-                        //
-                        // Worth knowing while reading this: on THIS machine the question is
-                        // currently moot, because the MC68K package builds with FastMode=true
-                        // and ExecuteOneSafe returns 1 for every instruction whatever the cycle
-                        // tables say (200 000 instructions advanced this wheel by exactly
-                        // 200 000 ticks). The real fix for both is to size the host's slice in
-                        // CYCLES rather than instructions — that touches the shared host and so
-                        // every machine. See src/docs/BUGFIX-LOOP-PLAN.md.
-                        scheduler?.ProcessTick();
-                    }
-                }
-            }
-            finally
-            {
-                if (RunState == MachineRunState.Running)
-                {
-                    EnterStopped();
-                }
-            }
-            return executed;
+            // The safe form turns the address decoder's bus errors into the 68000's exception 2, which
+            // TOS uses to find the size of the memory and to look for hardware.
+            public void Execute() => _cpu.ExecuteOneSafe();
         }
     }
 

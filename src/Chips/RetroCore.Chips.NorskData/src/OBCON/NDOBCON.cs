@@ -29,6 +29,7 @@
 using System;
 using System.ComponentModel;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
 
 namespace RetroCore.Chips.NorskData.OBCON
@@ -119,14 +120,20 @@ namespace RetroCore.Chips.NorskData.OBCON
     /// queue the receive-available bit stays clear, exactly as on a quiet bus.
     /// </para>
     /// </remarks>
-    [Chip(0,
+    [Chip(NDOBCON.FrameHz,
         Name = "NDOBCON",
         Description = "OCTObus adapter gate array — 16-bit frame in/out, receive FIFO, acknowledge/retry logic",
         Manufacturer = "Norsk Data",
         PartNumber = "OBCON",
         Year = 1985)]
-    public sealed class NDOBCON : ChipBase
+    public sealed class NDOBCON : ChipBase, IWakeableDevice
     {
+        /// <summary>
+        /// Frames a second on the octobus: 8 microseconds a frame at its full speed of 1 Mbit/s
+        /// (ND-05.020.01, appendix 2). One tick of this chip is one frame time.
+        /// </summary>
+        public const int FrameHz = 125_000;
+
         /// <summary>Depth of the receive FIFO, in frames.</summary>
         public const int ReceiveFifoDepth = 16;
 
@@ -151,12 +158,13 @@ namespace RetroCore.Chips.NorskData.OBCON
         private readonly ushort[] _pendingFrames = new ushort[PendingReplyDepth];
         private readonly int[] _pendingTicks = new int[PendingReplyDepth];
         private int _pendingCount;
+        private DeviceWake? _wake;
 
         private int _autoReplyDelayTicks = DefaultAutoReplyDelayTicks;
         private bool _autoReplyEnabled = true;
 
         /// <summary>
-        /// Default number of ticks between a transmitted frame and its auto-reply.
+        /// Default number of ticks (frame times) between a transmitted frame and its auto-reply.
         /// </summary>
         /// <remarks>
         /// Small on purpose. The value only has to be long enough that the guest sees
@@ -293,8 +301,8 @@ namespace RetroCore.Chips.NorskData.OBCON
         /// replies that have come due into the receive FIFO.
         /// </summary>
         /// <remarks>
-        /// Call this from the machine's run loop. Without it, auto-replies are
-        /// scheduled but never land, and the guest waits forever.
+        /// The scheduler does it through <see cref="Clock"/>, one tick for each frame time. Without it,
+        /// auto-replies are scheduled but never land, and the guest waits forever.
         /// </remarks>
         /// <param name="ticks">Number of ticks elapsed. Values below 1 are ignored.</param>
         public void Tick(int ticks)
@@ -319,6 +327,27 @@ namespace RetroCore.Chips.NorskData.OBCON
                 write++;
             }
             _pendingCount = write;
+        }
+
+        /// <summary>Takes the frame times that went by. See <see cref="Tick(int)"/>.</summary>
+        /// <param name="tick">The call of the scheduler; its clocks are frame times.</param>
+        public override void Clock(in SchedulerTick tick) => Tick((int)Math.Min(tick.Clocks, int.MaxValue));
+
+        /// <inheritdoc/>
+        public void AttachWake(DeviceWake wake, double clockHz) => _wake = wake;
+
+        /// <summary>How many frame times go by before the next reply comes.</summary>
+        /// <returns>The frame times to skip, or <see cref="IWakeableDevice.NoWorkUntilWoken"/> with no reply under way.</returns>
+        public long ClocksUntilWork()
+        {
+            if (_pendingCount == 0) return IWakeableDevice.NoWorkUntilWoken;
+
+            int first = _pendingTicks[0];
+            for (int i = 1; i < _pendingCount; i++)
+            {
+                if (_pendingTicks[i] < first) first = _pendingTicks[i];
+            }
+            return Math.Max(0, first - 1);
         }
 
         /// <summary>
@@ -392,6 +421,7 @@ namespace RetroCore.Chips.NorskData.OBCON
         /// <summary>Accepts a transmitted frame: count it, record it, hand it on, drop it.</summary>
         internal void TransmitFrame(ushort frame)
         {
+            _wake?.Invoke();
             _txCount++;
             _txHistory[_txHistoryIndex] = frame;
             _txHistoryIndex++;
@@ -470,6 +500,19 @@ namespace RetroCore.Chips.NorskData.OBCON
             public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
 
             public abstract byte ReadByte(uint address);
+
+            /// <summary>
+            /// Reads a byte for a debugger. The transmit and status ports change nothing when they are
+            /// read; the receive port has its own.
+            /// </summary>
+            /// <param name="address">
+            /// The bus address.
+            /// </param>
+            /// <returns>
+            /// The byte a read would return.
+            /// </returns>
+            public virtual byte PeekByte(uint address) => ReadByte(address);
+
             public abstract void WriteByte(uint address, byte value);
 
             /// <summary>Offset of <paramref name="address"/> from this port's base.</summary>
@@ -529,6 +572,22 @@ namespace RetroCore.Chips.NorskData.OBCON
 
                 // Low byte read on its own — pop a frame rather than return stale data.
                 return (byte)(Chip.DequeueReceiveFrame(peek: false) & 0xFF);
+            }
+
+            /// <summary>
+            /// Reads a byte for a debugger: the frame stays in the FIFO, and the half the program has
+            /// still to read stays latched.
+            /// </summary>
+            /// <param name="address">
+            /// The bus address.
+            /// </param>
+            /// <returns>
+            /// The byte a read would return.
+            /// </returns>
+            public override byte PeekByte(uint address)
+            {
+                if (Offset(address) == 0) return (byte)(Chip.DequeueReceiveFrame(peek: true) >> 8);
+                return (byte)(_haveLatched ? _latched : Chip.DequeueReceiveFrame(peek: true));
             }
 
             public override void WriteByte(uint address, byte value) { /* read-only register */ }

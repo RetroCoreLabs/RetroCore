@@ -39,6 +39,7 @@ public partial class SPARCCpu : CpuBase
 {
     private readonly SPARCRegisters _regs;
     private readonly CpuLevel _level;
+    private BranchFoldingRead? _branchFolding;
 
     /// <summary>
     /// CPU-agnostic disassembler used by the debugger UI, listing generator, and
@@ -73,6 +74,34 @@ public partial class SPARCCpu : CpuBase
         {
             _regs.State.TimingModel = (int)value;
             _regs.State.LoadUseReg = 0;
+            _regs.State.MicroSparc2 = value == SparcTimingModel.MicroSparc2
+                ? new MicroSparc2Timing { BranchFolding = _branchFolding }
+                : null;
+        }
+    }
+
+    /// <summary>
+    /// Reads whether the processor may fold integer branches into their delay slots.
+    /// </summary>
+    /// <returns>
+    /// True while folding is allowed.
+    /// </returns>
+    public delegate bool BranchFoldingRead();
+
+    /// <summary>
+    /// The branch folding bit of the microSPARC-II: bit 21 (BF) of the processor control register,
+    /// which is in the MMU. Only <see cref="SparcTimingModel.MicroSparc2"/> reads it; null is off.
+    /// </summary>
+    public BranchFoldingRead? BranchFolding
+    {
+        get => _branchFolding;
+        set
+        {
+            _branchFolding = value;
+            if (_regs.State.MicroSparc2 != null)
+            {
+                _regs.State.MicroSparc2.BranchFolding = value;
+            }
         }
     }
 
@@ -81,8 +110,7 @@ public partial class SPARCCpu : CpuBase
     /// </summary>
     /// <remarks>
     /// Default <see cref="SparcFpuModel.HostFloat"/>. Setting it puts the FPU in its power-on
-    /// state: for <see cref="SparcFpuModel.MicroSparc"/> and <see cref="SparcFpuModel.MicroSparc2"/>,
-    /// fp_execute with the queue empty and FSR version 4.
+    /// state: fp_execute with the queue empty, and its own version number in the FSR.
     /// </remarks>
     public SparcFpuModel Fpu
     {
@@ -92,7 +120,7 @@ public partial class SPARCCpu : CpuBase
             _regs.State.FpuModel = (int)value;
             if (value != SparcFpuModel.HostFloat)
             {
-                MicroSparcFpu.Reset(ref _regs.State);
+                SparcFpu.Reset(ref _regs.State);
             }
         }
     }
@@ -113,6 +141,7 @@ public partial class SPARCCpu : CpuBase
         CpuRegisters = _regs;
         _regs.State = default;
         _regs.State.Bus = bus;
+        _regs.State.Owner = this;
         _regs.State.Level = level;
 
         // Set version and window count
@@ -205,13 +234,14 @@ public partial class SPARCCpu : CpuBase
         _regs.State.SpcFlags = 0;
         _regs.State.Annulled = 0;
         _regs.State.LoadUseReg = 0;   // the timing model itself survives a reset
+        _regs.State.MicroSparc2?.Clear();
         _regs.State.ActiveASI = 0x0B; // Default: supervisor data
 
         // ASSUMPTION: a reset returns a microSPARC FPU to fp_execute with its queue empty;
         // neither the V8 manual nor the microSPARC guide says what a reset does to the FPU.
         if (_regs.State.FpuModel != (int)SparcFpuModel.HostFloat)
         {
-            MicroSparcFpu.Reset(ref _regs.State);
+            SparcFpu.Reset(ref _regs.State);
         }
     }
 
@@ -294,6 +324,101 @@ public partial class SPARCCpu : CpuBase
         cpu.Bus.WriteMemory(address, value);
     }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The calls are CALL and JMPL with the return address in %o7.
+    /// </remarks>
+    public override bool TryGetStepOverTarget(out uint address)
+    {
+        uint pc = _regs.State.PC;
+        bool isCall = _regs.State.Annulled == 0 && IsCall(ReadWordForDebugger(pc));
+        address = isCall ? ReturnAddress(pc) : 0;
+        return isCall;
+    }
+
+    /// <summary>
+    /// Whether an instruction is a subroutine call: CALL, or JMPL with rd = %o7, which is the
+    /// synthetic "call address" (SPARC Architecture Manual Version 8, Table A-1).
+    /// </summary>
+    /// <param name="instruction">
+    /// The instruction word.
+    /// </param>
+    /// <returns>
+    /// True for a call.
+    /// </returns>
+    internal static bool IsCall(uint instruction)
+        => (instruction >> 30) == 1 || (instruction & 0xFFF8_0000u) == 0x9FC0_0000u;
+
+    /// <summary>
+    /// Whether an instruction returns from a subroutine: JMPL %o7+n,%g0 (retl) or JMPL %i7+n,%g0
+    /// (ret), Table A-1 of the Version 8 manual.
+    /// </summary>
+    /// <param name="instruction">
+    /// The instruction word.
+    /// </param>
+    /// <returns>
+    /// True for a return. n is not looked at: it is 8, or 12 behind a call that returns a structure.
+    /// </returns>
+    internal static bool IsReturn(uint instruction)
+        => (instruction & 0xFFFB_E000u) == 0x81C3_E000u;
+
+    /// <summary>
+    /// Tells the debugger's call tracker, when there is one, about a call.
+    /// </summary>
+    /// <param name="callerPc">
+    /// The address of the call.
+    /// </param>
+    /// <param name="target">
+    /// The address of the subroutine.
+    /// </param>
+    internal void ReportCall(uint callerPc, uint target)
+    {
+        RetroCore.Debugger.Abstractions.ICallStackTracker? tracker = CallStack;
+        if (tracker != null) tracker.OnCall(callerPc, target, ReturnAddress(callerPc));
+    }
+
+    /// <summary>
+    /// Tells the debugger's call tracker, when there is one, that a trap handler starts.
+    /// </summary>
+    /// <remarks>
+    /// The handler returns with JMPL and RETT either to the saved PC in its %l1, to have the
+    /// instruction run again, or to the saved nPC in its %l2, to go on behind it (Version 8 manual,
+    /// section B.26, "Return from Trap Instruction"). Which one is the handler's choice. A software
+    /// trap (Ticc, trap types 0x80 up) would trap again, so it goes on behind; interrupts, window
+    /// traps and page faults run the instruction again. A handler that carries out an instruction
+    /// the processor lacks goes on behind it too, and a step out of that one does not stop.
+    /// </remarks>
+    /// <param name="trappedPc">
+    /// The address of the instruction the trap was taken at.
+    /// </param>
+    /// <param name="handler">
+    /// The handler's first address.
+    /// </param>
+    /// <param name="trapType">
+    /// The trap type, bits 11-4 of the TBR.
+    /// </param>
+    internal void ReportTrap(uint trappedPc, uint handler, byte trapType)
+    {
+        RetroCore.Debugger.Abstractions.ICallStackTracker? tracker = CallStack;
+        if (tracker == null) return;
+        const int SavedPc = 17;    // %l1
+        const int SavedNpc = 18;   // %l2
+        tracker.OnCall(trappedPc, handler, RegisterAccess.ReadReg(ref State, trapType >= 0x80 ? SavedNpc : SavedPc));
+    }
+
+    // The address after the call's delay slot, or after the UNIMP behind it: a call that expects a
+    // structure back has one there, and the subroutine returns to the instruction after it
+    // (Version 8 manual, section D.3, page 196). UNIMP is op 0 with op2 0.
+    private uint ReturnAddress(uint callerPc)
+    {
+        uint afterDelaySlot = callerPc + 8;
+        return (ReadWordForDebugger(afterDelaySlot) & 0xC1C0_0000u) == 0 ? afterDelaySlot + 4 : afterDelaySlot;
+    }
+
+    private uint ReadWordForDebugger(uint address)
+        => ((uint)ReadByteForDebugger(address) << 24) | ((uint)ReadByteForDebugger(address + 1) << 16)
+            | ((uint)ReadByteForDebugger(address + 2) << 8) | ReadByteForDebugger(address + 3);
+
     /// <summary>
     /// Adds clocks the processor stood still waiting for memory after an instruction, so that
     /// the cycle count is the time that has passed on the machine.
@@ -320,6 +445,11 @@ public partial class SPARCCpu : CpuBase
     {
         if (_regs.State.HaltedFlag != 0)
             return 1;
+
+        // An annulled delay slot is not executed, so a breakpoint on it does not stop there.
+        // Returns 0 at a stop: nothing ran and no time passed.
+        if (_regs.State.Annulled == 0 && CheckBreakpointAndHaltIfHit())
+            return 0;
 
 #if CYCLE_ACCURATE
         _regs.State.Cycles = 0;
@@ -450,7 +580,7 @@ public partial class SPARCCpu : CpuBase
 #if CYCLE_ACCURATE
         int cycles = _regs.State.Cycles;
 #else
-        int cycles = RetireCycles(ref _regs.State, instr);
+        int cycles = RetireCycles(ref _regs.State, instr, currentPC);
 #endif
         _regs.State.TotalCycles += cycles;
         AccountInstruction(cycles);
@@ -466,15 +596,19 @@ public partial class SPARCCpu : CpuBase
     /// <param name="instr">
     /// The instruction word.
     /// </param>
+    /// <param name="pc">
+    /// The instruction's address.
+    /// </param>
     /// <returns>
     /// Processor clocks.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int RetireCycles(ref CpuState state, uint instr)
+    private static int RetireCycles(ref CpuState state, uint instr, uint pc)
     {
         if (state.TimingModel == (int)SparcTimingModel.L64801) return L64801Timing.Cost(ref state, instr);
         if (state.TimingModel == (int)SparcTimingModel.CY7C601) return Cy7C601Timing.Cost(ref state, instr);
         if (state.TimingModel == (int)SparcTimingModel.MicroSparc) return MicroSparcTiming.Cost(ref state, instr);
+        if (state.TimingModel == (int)SparcTimingModel.MicroSparc2) return state.MicroSparc2!.Cost(ref state, instr, pc);
         return 1;
     }
 
@@ -493,6 +627,7 @@ public partial class SPARCCpu : CpuBase
         if (model == (int)SparcTimingModel.L64801) return L64801Timing.TrapEntryCycles;
         if (model == (int)SparcTimingModel.CY7C601) return Cy7C601Timing.TrapEntryCycles;
         if (model == (int)SparcTimingModel.MicroSparc) return MicroSparcTiming.TrapEntryCycles;
+        if (model == (int)SparcTimingModel.MicroSparc2) return MicroSparc2Timing.TrapEntryCycles;
         return 1;
     }
 

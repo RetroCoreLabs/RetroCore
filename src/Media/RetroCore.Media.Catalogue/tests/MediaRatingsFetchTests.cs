@@ -152,6 +152,68 @@ namespace RetroCore.Media.Catalogue.Tests
             Assert.That(transport.FetchedUrls.Count, Is.EqualTo(1));
         }
 
+        /// <summary>
+        /// The picker's search, its background typing and its screen read the ratings on their own
+        /// threads. One that asks while another is still reading the file gets the ratings, not none.
+        /// </summary>
+        [Test]
+        public void RatingsAskedForWhileAnotherThreadReadsTheFile_AreNotMissing()
+        {
+            MediaCatalogueRegistry registry = Registry(Transport());
+            MediaCatalogueService service = Service(registry, true);
+            Assert.That(service.EnsureRatings(false, Start, null), Is.EqualTo(MediaRatingsFetchResult.Imported));
+
+            // The line "title(s) read" is written by the reading thread before it hands the ratings on.
+            bool asked = false;
+            MediaRatingIndex? seenByTheOther = null;
+            registry.Activity.OnActivityAdded += entry =>
+            {
+                if (asked || !entry.Message.Contains("title(s) read", StringComparison.Ordinal))
+                {
+                    return;
+                }
+                asked = true;
+                System.Threading.Thread other = new System.Threading.Thread(() => seenByTheOther = service.Ratings) { IsBackground = true };
+                other.Start();
+                other.Join();
+            };
+
+            MediaRatingIndex? seenByTheReader = service.Ratings;
+
+            Assert.That(asked, Is.True, "the file was read");
+            Assert.That(seenByTheReader, Is.Not.Null);
+            Assert.That(seenByTheOther, Is.Not.Null, "the second thread was told there are no ratings");
+        }
+
+        /// <summary>
+        /// A thread that found no ratings file, and is overtaken by the import before it could say
+        /// so, does not leave "no ratings" behind.
+        /// </summary>
+        [Test]
+        public void ImportThatEndsWhileAnotherThreadLooksForTheFile_IsNotForgotten()
+        {
+            MediaCatalogueRegistry registry = Registry(Transport());
+            MediaCatalogueService service = Service(registry, true);
+            bool imported = false;
+            registry.Activity.OnActivityAdded += entry =>
+            {
+                if (imported || !entry.Message.StartsWith("No ratings file yet", StringComparison.Ordinal))
+                {
+                    return;
+                }
+                imported = true;
+                System.Threading.Thread other = new System.Threading.Thread(() => service.EnsureRatings(false, Start, null)) { IsBackground = true };
+                other.Start();
+                other.Join();
+            };
+
+            MediaRatingIndex? seen = service.Ratings;
+
+            Assert.That(imported, Is.True);
+            Assert.That(seen, Is.Not.Null, "the import had ended before the answer was given");
+            Assert.That(service.Ratings, Is.Not.Null);
+        }
+
         [Test]
         public void RegistryWithoutATransport_IsOff()
         {

@@ -8,7 +8,7 @@
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
-using RetroCore.Machines.Dragon.Cassette;
+using RetroCore.Machines.Base.Cassette;
 
 namespace RetroCore.Machines.Dragon.Sound
 {
@@ -133,7 +133,7 @@ namespace RetroCore.Machines.Dragon.Sound
         private int _muxSource;
 
         // The tape on multiplexer source 1 and its signal, 0..1. No recorder connected: 0.
-        private DragonCassette? _cassette;
+        private CasTape? _cassette;
         private float _cassetteLevel;
 
         // The sound line level the current state gives, 0..1 of MaxVolts.
@@ -211,7 +211,7 @@ namespace RetroCore.Machines.Dragon.Sound
         /// <param name="cassette">
         /// The machine's cassette recorder, on the same CPU clock.
         /// </param>
-        public void ConnectCassette(DragonCassette cassette)
+        public void ConnectCassette(CasTape cassette)
         {
             _cassette = cassette;
             _cassetteLevel = cassette.Level;

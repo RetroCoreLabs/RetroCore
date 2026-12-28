@@ -320,5 +320,113 @@ namespace RetroCore.CPU.Z80.Tests
             LoadAndExecute(0x27); // DAA → 0x42
             Assert.That(cpu.Registers.A, Is.EqualTo((byte)0x42));
         }
+
+        /// <summary>
+        /// Every value of A with every state of C, H and N, against the three tables of
+        /// "The Undocumented Z80 Documented" (Sean Young), section 4.7: the amount and the new C
+        /// depend on C, H and the two digits only, not on N. N only chooses between adding and
+        /// subtracting. S, Z, bit 5, bit 3 and the parity follow the result; N stays.
+        /// </summary>
+        [Test]
+        public void DAA_EveryInput_FollowsTheTables()
+        {
+            int wrong = 0;
+            string first = "";
+            for (int value = 0; value < 256; value++)
+            {
+                for (int state = 0; state < 8; state++)
+                {
+                    bool carry = (state & 1) != 0;
+                    bool half = (state & 2) != 0;
+                    bool subtract = (state & 4) != 0;
+                    Z80Flags before = (carry ? Z80Flags.C : 0) | (half ? Z80Flags.H : 0) | (subtract ? Z80Flags.N : 0);
+                    cpu.Registers.A = (byte)value;
+                    cpu.Registers.F = before;
+                    LoadAndExecute(0x27);
+
+                    int amount = DaaAmountFromTable(value >> 4, value & 0x0F, carry, half);
+                    byte result = (byte)(subtract ? value - amount : value + amount);
+                    Z80Flags flags = DaaFlagsFromTables(result, value >> 4, value & 0x0F, carry, half, subtract);
+                    if (cpu.Registers.A != result || cpu.Registers.F != flags)
+                    {
+                        if (wrong++ == 0)
+                        {
+                            first = $"A={value:X2} F=({before}): expected {result:X2} ({flags}), found {cpu.Registers.A:X2} ({cpu.Registers.F})";
+                        }
+                    }
+                }
+            }
+
+            Assert.That(wrong, Is.Zero, $"{wrong} of 2048 inputs are wrong. The first: {first}");
+        }
+
+        /// <summary>
+        /// CP sets the flags as SUB does, but bit 5 and bit 3 of F come from the operand, not from the
+        /// result, which is thrown away ("The Undocumented Z80 Documented", section 8, the note on CP).
+        /// </summary>
+        [Test]
+        public void CP_EveryOperand_TakesBits5And3FromTheOperand([Values] bool immediate)
+        {
+            const Z80Flags copied = Z80Flags.U | Z80Flags.X;
+            for (int a = 0; a < 256; a++)
+            {
+                for (int operand = 0; operand < 256; operand++)
+                {
+                    cpu.Registers.A = (byte)a;
+                    cpu.Registers.B = (byte)operand;
+                    LoadAndExecute(0x90); // SUB B
+                    Z80Flags subtracted = cpu.Registers.F;
+
+                    cpu.Registers.A = (byte)a;
+                    if (immediate) LoadAndExecute(0xFE, (byte)operand); // CP n
+                    else LoadAndExecute(0xB8); // CP B
+                    Z80Flags expected = (subtracted & ~copied) | ((Z80Flags)operand & copied);
+                    if (cpu.Registers.F != expected || cpu.Registers.A != a)
+                    {
+                        Assert.Fail($"A={a:X2} operand={operand:X2}: expected ({expected}) with A kept, found ({cpu.Registers.F}), A={cpu.Registers.A:X2}");
+                    }
+                }
+            }
+        }
+
+        /// <summary>The table "diff" of section 4.7, row by row.</summary>
+        private static int DaaAmountFromTable(int high, int low, bool carry, bool half)
+        {
+            bool lowIsDecimal = low <= 9;
+            if (carry)
+            {
+                return lowIsDecimal && !half ? 0x60 : 0x66;
+            }
+
+            if (lowIsDecimal)
+            {
+                if (high <= 9)
+                {
+                    return half ? 0x06 : 0x00;
+                }
+
+                return half ? 0x66 : 0x60;
+            }
+
+            return high <= 8 ? 0x06 : 0x66;
+        }
+
+        /// <summary>The tables of the new C and the new H of section 4.7, and the flags that follow the result.</summary>
+        private static Z80Flags DaaFlagsFromTables(byte result, int high, int low, bool carry, bool half, bool subtract)
+        {
+            Z80Flags flags = (Z80Flags)result & (Z80Flags.S | Z80Flags.U | Z80Flags.X);
+            int ones = 0;
+            for (int bit = 0; bit < 8; bit++)
+            {
+                ones += (result >> bit) & 1;
+            }
+
+            if (result == 0) flags |= Z80Flags.Z;
+            if ((ones & 1) == 0) flags |= Z80Flags.P;
+            if (subtract) flags |= Z80Flags.N;
+            if (carry || high >= (low <= 9 ? 10 : 9)) flags |= Z80Flags.C;
+            if (subtract ? half && low <= 5 : low >= 10) flags |= Z80Flags.H;
+            return flags;
+        }
     }
 }

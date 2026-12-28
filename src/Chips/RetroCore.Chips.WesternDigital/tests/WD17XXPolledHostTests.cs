@@ -6,6 +6,7 @@
 //
 
 using RetroCore.Chips.WesternDigital.Floppy.FD179X;
+using RetroCore.Testing;
 using NUnit.Framework;
 using FdcChipType = RetroCore.Chips.WesternDigital.Floppy.FD179X.ChipType;
 
@@ -148,6 +149,40 @@ namespace RetroCore.Chips.WesternDigital.Tests
             Assert.That(h.PeekStatus() & 0x10, Is.EqualTo(0), "no seek error");
         }
 
+        /// <summary>
+        /// Without timing, Write Sector also shows BUSY and asks for each byte of the sector, and ends with
+        /// /INTRQ after the last.
+        /// </summary>
+        /// <remarks>
+        /// The system of the Tiki-100 (TIKO 2.08r, at 0xF6AE) looks for DRQ before each byte it writes and for
+        /// an error, but not for BUSY; with one request for the whole sector it waited for ever.
+        /// </remarks>
+        [Test]
+        public void WriteSector_WithoutTiming_AsksForEveryByteAndEndsWithIntrq()
+        {
+            byte[] disk = new byte[DiskBytes];
+            WD17XXFDC fdc = NewFdc(disk);
+            fdc.TimingMode = FdcTimingMode.Instant;
+            FloppyTestHarness.IrqRecorder irq = new FloppyTestHarness.IrqRecorder(fdc);
+
+            fdc.Write(2, 2);
+            fdc.Write(0, CmdWriteSector);
+            for (int i = 0; i < SectorSize; i++)
+            {
+                Assert.That(fdc.Read(0) & (StatusBusy | StatusDrq), Is.EqualTo(StatusBusy | StatusDrq), $"before byte {i}");
+                Assert.That(irq.SawAssert(InterruptType.Interrupt), Is.False, $"/INTRQ before byte {i}");
+                fdc.Write(3, (byte)(i * 7));
+            }
+
+            Assert.That(irq.SawAssert(InterruptType.Interrupt), Is.True, "/INTRQ after the last byte");
+            Assert.That(irq.LastLevel(InterruptType.DataRequest), Is.False, "/DRQ after the last byte");
+            Assert.That(fdc.Read(0), Is.EqualTo(0), "status after the last byte");
+            for (int i = 0; i < SectorSize; i++)
+            {
+                Assert.That(disk[OffsetOf(0, 0, 2) + i], Is.EqualTo((byte)(i * 7)), $"byte {i} in the image");
+            }
+        }
+
         [Test]
         public void WriteSector_WriteProtected_ShowsBusyThenWriteProtect()
         {
@@ -227,6 +262,89 @@ namespace RetroCore.Chips.WesternDigital.Tests
             }
         }
 
+        /// <summary>
+        /// A program that only wants to know whether a sector can be read (the format program of the
+        /// Tiki-100) takes none of its bytes and waits for BUSY to go. "If the Computer has not read the
+        /// previous contents of the DR before a new character is transferred that character is lost and
+        /// the Lost Data Status bit is set. This sequence continues until the complete data field has been
+        /// inputted" (FD179X data sheet, Read Sector, page 12).
+        /// </summary>
+        [Test]
+        public void ReadSector_NoByteTaken_EndsWithLostData()
+        {
+            WD17XXFDC fdc = NewFdc(new byte[DiskBytes]);
+            fdc.LosesBytesNotTaken = true;
+            FloppyTimingHarness h = new FloppyTimingHarness(fdc);
+            SeekTo(h, 5);
+            h.Fdc.Write(2, 1);
+            h.ClearEdges();
+            long startNs = h.NowNs;
+            h.Fdc.Write(0, 0x88);
+
+            Assert.That(WaitNotBusy(h, 1000), Is.True, "the command ends by itself");
+            Assert.That(h.PeekStatus() & 0xFD, Is.EqualTo(0x04), "LOST DATA and no error");
+            Assert.That(h.SawAssert(InterruptType.Interrupt), Is.True, "/INTRQ at the end");
+            long tookUs = (h.NowNs - startNs) / FloppyTiming.Microsecond;
+            Assert.That(tookUs, Is.InRange(512 * 32, 562 * 32), "the bytes go by at the speed of the disk");
+        }
+
+        /// <summary>
+        /// Tandy's DSKINI sends Read Address to see whether a disk turns in the drive, takes none of the six
+        /// bytes and waits for BUSY to go. The chip looks once for each byte whether the last one was taken,
+        /// and ends by itself (FD179X data sheet, pages 15 and 16, the flow of Read Address).
+        /// </summary>
+        [Test]
+        public void ReadAddress_NoByteTaken_EndsWithLostData()
+        {
+            WD17XXFDC fdc = NewFdc(new byte[DiskBytes]);
+            fdc.LosesBytesNotTaken = true;
+            FloppyTimingHarness h = new FloppyTimingHarness(fdc);
+            SeekTo(h, 5);
+            h.ClearEdges();
+            h.Fdc.Write(0, 0xC0);
+
+            Assert.That(WaitNotBusy(h, 1000), Is.True, "the command ends by itself");
+            Assert.That(h.PeekStatus() & 0xFD, Is.EqualTo(0x04), "LOST DATA and no error");
+            Assert.That(h.SawAssert(InterruptType.Interrupt), Is.True, "/INTRQ at the end");
+
+            byte[] id = new byte[6];
+            Assert.That(ReadAddress(h, id), Is.EqualTo(6), "a program that takes them gets all six");
+            Assert.That(id[0], Is.EqualTo(5));
+            Assert.That(h.PeekStatus(), Is.Zero);
+        }
+
+        /// <summary>A program that takes each byte in time gets all of them, and no LOST DATA.</summary>
+        [Test]
+        public void ReadSector_BytesTakenInTime_LosesNone()
+        {
+            byte[] disk = new byte[DiskBytes];
+            for (int i = 0; i < SectorSize; i++) disk[OffsetOf(5, 0, 1) + i] = (byte)(i * 3 + (i >> 8));
+            WD17XXFDC fdc = NewFdc(disk);
+            fdc.LosesBytesNotTaken = true;
+            FloppyTimingHarness h = new FloppyTimingHarness(fdc);
+            SeekTo(h, 5);
+            h.Fdc.Write(2, 1);
+            h.Fdc.Write(0, 0x88);
+
+            int got = 0;
+            byte status;
+            while (((status = h.Fdc.Read(0)) & StatusBusy) != 0)
+            {
+                if ((status & StatusDrq) != 0)
+                {
+                    h.AdvanceUs(24); // a slow program, but inside the 32 us
+                    Assert.That(h.Fdc.Read(3), Is.EqualTo(disk[OffsetOf(5, 0, 1) + got]), $"byte {got}");
+                    got++;
+                }
+                else
+                {
+                    h.AdvanceUs(4);
+                }
+            }
+            Assert.That(got, Is.EqualTo(SectorSize));
+            Assert.That(status, Is.Zero);
+        }
+
         [Test]
         public void WriteTrack_DecodedFormat_StoresTheTenSectorsOnTheSelectedSide()
         {
@@ -262,6 +380,57 @@ namespace RetroCore.Chips.WesternDigital.Tests
             }
             Assert.That(disk[OffsetOf(5, 0, 10) + SectorSize - 1], Is.EqualTo(0xAA), "side 0 of the track is untouched");
             Assert.That(disk[OffsetOf(6, 0, 1)], Is.EqualTo(0xAA), "the next track is untouched");
+        }
+
+        /// <summary>
+        /// In single density a mark is one byte, FEh or FBh, with no F5h before it, and a turn of the disk holds
+        /// half as many bytes (FD179X data sheet, page 14, "Control bytes for initialization", and page 17, the
+        /// single density track). The disk of the BBC's DFS is written so.
+        /// </summary>
+        [Test]
+        public void WriteTrack_DecodedFormat_SingleDensity_StoresTheSectors()
+        {
+            const int sectorSize = 256;
+            const int sectors = 10;
+            byte[] disk = new byte[80 * sectors * sectorSize];
+            Array.Fill(disk, (byte)0xAA);
+            WD17XXFDC fdc = new WD17XXFDC(chip: FdcChipType.WD1770) { TimingMode = FdcTimingMode.Accurate, WriteTrackDecodesFormat = true };
+            fdc.Reset();
+            FloppyTestHarness.WireInMemory(fdc, disk, "dfs.ssd", false);
+            fdc.SetReady(true);
+            fdc.SetDoubleDensity(false);
+            FloppyTimingHarness h = new FloppyTimingHarness(fdc);
+            SeekTo(h, 5);
+
+            List<byte> track = new List<byte>();
+            Repeat(track, 0xFF, 16);
+            for (byte sector = 0; sector < sectors; sector++)
+            {
+                Repeat(track, 0x00, 6);
+                track.AddRange(new byte[] { 0xFE, 5, 0, sector, 1, 0xF7 });
+                Repeat(track, 0xFF, 11);
+                Repeat(track, 0x00, 6);
+                track.Add(0xFB);
+                Repeat(track, 0xE5, sectorSize);
+                track.Add(0xF7);
+                Repeat(track, 0xFF, 10);
+            }
+            Repeat(track, 0xFF, 1000);
+            long startNs = h.NowNs;
+            FeedTrack(h, track.ToArray());
+
+            Assert.That((h.NowNs - startNs) / FloppyTiming.Millisecond, Is.InRange(195, 215), "one turn of the disk");
+            Assert.That(fdc.LastFormatSectorsStored, Is.EqualTo(sectors));
+            Assert.That(fdc.LastFormatSectorsDropped, Is.Zero);
+            int trackAt = 5 * sectors * sectorSize;
+            Assert.That(disk.AsSpan(trackAt, sectors * sectorSize).IndexOfAnyExcept((byte)0xE5), Is.EqualTo(-1));
+            Assert.That(disk[trackAt - 1], Is.EqualTo(0xAA), "the track before is untouched");
+            Assert.That(disk[trackAt + sectors * sectorSize], Is.EqualTo(0xAA), "the track after is untouched");
+        }
+
+        private static void Repeat(List<byte> bytes, byte value, int count)
+        {
+            for (int i = 0; i < count; i++) bytes.Add(value);
         }
 
         [Test]
@@ -314,6 +483,39 @@ namespace RetroCore.Chips.WesternDigital.Tests
             Assert.That(h.PeekStatus() & StatusBusy, Is.EqualTo(StatusBusy), "BUSY right after the command");
             Assert.That(WaitNotBusy(h, 100), Is.True);
             Assert.That(h.PeekStatus() & StatusWriteProtect, Is.EqualTo(StatusWriteProtect));
+        }
+
+        /// <summary>
+        /// A host that polls reads the status register many thousand times a second, so with the log off
+        /// an access must not cost a text for the log.
+        /// </summary>
+        [Test]
+        public void RegisterAccess_LogOff_BuildsNoText()
+        {
+            WD17XXFDC fdc = NewFdc(null);
+            Assert.That(LogTextCheck.BytesWithLogOff(() => UseRegisters(fdc)), Is.Zero);
+        }
+
+        /// <summary>With the log on, every access is still written, in the same words.</summary>
+        [Test]
+        public void RegisterAccess_LogOn_WritesTheAccess()
+        {
+            WD17XXFDC fdc = NewFdc(null);
+            string[] expected =
+            {
+                "WD1772: Write TrackRegister 12",
+                "WD1772: Read TrackRegister = 12",
+                "WD1772: Read StatusCommandRegister = 20",
+            };
+            Assert.That(LogTextCheck.LinesWithLogOn(() => UseRegisters(fdc)), Is.EqualTo(expected));
+        }
+
+        // One write and one read of the track register, and a look at the status register.
+        private static void UseRegisters(WD17XXFDC fdc)
+        {
+            fdc.Write(1, 0x12);
+            fdc.Read(1);
+            fdc.Read(0);
         }
     }
 }

@@ -68,8 +68,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
         {
             if (!_running) return;
             _running = false;
-            // Stdin close is not always supported on every host; best-effort.
-            try { _input.Close(); } catch { /* swallow */ }
+            StreamCloser.CloseWithoutWaiting(_input);
         }
 
         /// <inheritdoc/>

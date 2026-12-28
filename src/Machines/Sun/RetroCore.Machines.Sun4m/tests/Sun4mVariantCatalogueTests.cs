@@ -22,10 +22,9 @@ namespace RetroCore.Machines.Sun4m.Tests
         /// </summary>
         private static readonly object[] s_catalogue =
         {
-            new object[] { typeof(Sun4mMachine), "ss5", "sun4m" },
+            new object[] { typeof(Sun4mMachine), "openbios", "sun4m" },
             new object[] { typeof(Sun4mSS10Machine), "ss10", "sun4m-ss10" },
             new object[] { typeof(Sun4mSS20Machine), "ss20", "sun4m-ss20" },
-            new object[] { typeof(Sun4mClassicMachine), "classic", "sun4m-classic" },
         };
 
         [TestCaseSource(nameof(s_catalogue))]
@@ -44,10 +43,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             // The PROM list the catalogue shows is the one the model probes.
             MachineRomAttribute? rom = (MachineRomAttribute?)Attribute.GetCustomAttribute(type, typeof(MachineRomAttribute), inherit: false);
             Assert.That(rom, Is.Not.Null, $"{type.Name} has no [MachineRom] of its own");
-            if (type != typeof(Sun4mMachine))
-            {
-                Assert.That(rom!.Files, Is.EqualTo(built.Config.PromFileNames));
-            }
+            Assert.That(rom!.Files, Is.EqualTo(built.Config.PromFileNames));
         }
     }
 }

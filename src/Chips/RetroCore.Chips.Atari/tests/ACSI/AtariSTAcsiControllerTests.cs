@@ -25,6 +25,7 @@ namespace RetroCore.Chips.Atari.Tests.ACSI
         private AtariSTAcsiController _acsi = null!;
         private byte[] _disk = null!;
         private bool _mounted;
+        private bool _writeProtected;
 
         [SetUp]
         public void SetUp()
@@ -35,6 +36,7 @@ namespace RetroCore.Chips.Atari.Tests.ACSI
             for (int lba = 0; lba < _disk.Length / Sector; lba++)
                 _disk[lba * Sector] = (byte)lba;
             _mounted = true;
+            _writeProtected = false;
 
             _acsi = new AtariSTAcsiController("TEST-ACSI");
             _acsi.WireStorageCallbacks(
@@ -47,7 +49,7 @@ namespace RetroCore.Chips.Atari.Tests.ACSI
                 },
                 writeBlock: (id, dev, pos, data) => Array.Copy(data, 0, _disk, pos, data.Length),
                 isMounted: (id, dev) => _mounted && dev == 0,
-                deviceInfo: (id, dev) => new DeviceInfo { Size = _disk.Length, IsReadOnly = false });
+                deviceInfo: (id, dev) => new DeviceInfo { Size = _disk.Length, IsReadOnly = _writeProtected });
         }
 
         [Test]
@@ -65,6 +67,25 @@ namespace RetroCore.Chips.Atari.Tests.ACSI
         {
             byte status = _acsi.Execute(new byte[] { 0x00, 0, 0, 0, 0, 0 }, 6);
             Assert.That(status, Is.EqualTo(AtariSTAcsiController.StatusGood));
+        }
+
+        /// <summary>
+        /// A write to a write-protected disk ends with sense key 7, data protect, and code 27h, write
+        /// protected (SCSI-2), and changes nothing.
+        /// </summary>
+        [Test]
+        public void Write6_OnAWriteProtectedDisk_IsRefused()
+        {
+            _writeProtected = true;
+            byte[] before = (byte[])_disk.Clone();
+            _acsi.LoadHostWriteData(new byte[Sector]);
+
+            Assert.That(_acsi.Execute(new byte[] { 0x0A, 0x00, 0x00, 0x05, 0x01, 0x00 }, 6), Is.EqualTo(AtariSTAcsiController.StatusCheckCondition));
+            Assert.That(_disk, Is.EqualTo(before));
+
+            Assert.That(_acsi.Execute(new byte[] { 0x03, 0x00, 0x00, 0x00, 0x10, 0x00 }, 6), Is.EqualTo(AtariSTAcsiController.StatusGood));
+            Assert.That(_acsi.ResponseData[2] & 0x0F, Is.EqualTo(0x07));
+            Assert.That(_acsi.ResponseData[12], Is.EqualTo(0x27));
         }
 
         [Test]

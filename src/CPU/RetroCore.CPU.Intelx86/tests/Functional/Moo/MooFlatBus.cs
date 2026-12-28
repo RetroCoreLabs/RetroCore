@@ -4,10 +4,10 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
-// Shared flat-memory bus for the MOO conformance harnesses.
+// Flat-memory bus shared by the 80286, 80386 and 8088 conformance harnesses.
 //
-// Mirrors the self-contained HarnessFlatBus used by the SingleStepTests/8088
-// fixture, but sized for the 80286 / 80386 real-mode corpora. The 80286 has a
+// The 8088 harness makes it 1 MB, so an address past the end wraps to 0 as on
+// the chip. The default size is for the 80286 and 80386. The 80286 has a
 // 24-bit address bus and does NOT wrap real-mode physical addresses at the
 // 1 MB boundary the way the 8088 does — so the default backing store is 16 MB
 // (0x1000000). A real-mode CS:IP maxes out at 0xFFFF0 + 0xFFFF = 0x10FFEF,
@@ -26,8 +26,8 @@ using RetroCore.Abstractions.Memory;
 namespace RetroCore.CPU.Intelx86.Tests.Functional.Moo
 {
     /// <summary>
-    /// Flat, I/O-inert <see cref="ISystemBus"/> used by the MOO conformance
-    /// harnesses. Exposes a public <see cref="Memory"/> array so the harness
+    /// Flat, I/O-inert <see cref="ISystemBus"/> used by the 80286, 80386 and
+    /// 8088 conformance harnesses. Exposes a public <see cref="Memory"/> array so the harness
     /// can load a test's initial RAM and read back the final RAM directly.
     /// IN / OUT return idle values and never signal, keeping the conformance
     /// run free of port-device side effects.

@@ -120,15 +120,19 @@ namespace RetroCore.Machines.AtariST.Tests
             // It only terminates when unpopulated DRAM FLOATS (open bus) instead
             // of bus-erroring — the reference-correct behaviour the translator now
             // models. After sizing, TOS continues into its deeper init in the
-            // ROM+0x1xxx region. Assert the boot reaches there.
+            // ROM+0x1xxx region, within the first second. Its later work is spread over the
+            // whole ROM, so the place is looked for on the way and not at one moment.
             AtariSTMachine machine = BuildWithRomOrIgnore();
-            machine.Run(10_000_000);
-            uint pc = machine.Cpu68000.State.PC & 0xFFFFFF;
+            long end = (long)machine.DeviceScheduler!.CpuClockSpeed;
+            bool deeper = false;
+            while (!deeper && machine.DeviceScheduler.CurrentTick < end)
+            {
+                machine.Run(200);
+                deeper = (machine.Cpu68000.State.PC & 0xFFFFFF) >= 0xE01000u;
+            }
 
-            Assert.That(pc, Is.GreaterThanOrEqualTo(0xE01000u),
-                $"boot should run past the ROM+0x00xx RAM-sizing code into deeper TOS init; PC=0x{pc:X6}");
-            Assert.That(pc, Is.Not.InRange(0xE000F4u, 0xE00102u),
-                "boot must not be stuck in the memory-sizing write/readback loop");
+            Assert.That(deeper, Is.True,
+                $"boot should run past the ROM+0x00xx RAM-sizing code into deeper TOS init within a second; PC=0x{machine.Cpu68000.State.PC:X6}");
         }
 
         [Test]

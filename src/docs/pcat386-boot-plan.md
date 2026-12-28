@@ -204,7 +204,7 @@ Steps:
     page-table and cache-related flags. Checked against the i486 PRM 2026-11-10: BSWAP,
     XADD, CMPXCHG, INVD, WBINVD, INVLPG, the CR0 reset value and ET, alignment checking
     (with SGDT/SIDT, fixed). Open: CR0.WP on read-only supervisor pages (two Intel documents
-    differ, BUGS.md). Left: the CD/NW and PCD/PWT bits (no cache is modelled; BUGS.md) and
+    differ, BUGS.md). Left: the CD/NW and PCD/PWT bits (CD and NW work on the 486 since 2026-12-28, PCD does not; BUGS.md) and
     NE (needs the x87 unit, 486DX phase).
  3. For the 486DX phase (x87): extended-precision TestFloat vectors for the x87 arithmetic.
 

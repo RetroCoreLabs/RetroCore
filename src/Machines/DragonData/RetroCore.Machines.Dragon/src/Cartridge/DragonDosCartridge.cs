@@ -13,6 +13,7 @@ using RetroCore.Abstractions.Text;
 using RetroCore.Common;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Expansion;
+using RetroCore.Machines.Base.Storage;
 using RetroCore.Machines.Dragon.Floppy;
 
 namespace RetroCore.Machines.Dragon.Cartridge
@@ -198,6 +199,8 @@ namespace RetroCore.Machines.Dragon.Cartridge
             // for v1 non-hot-swap machines (Dragon carts require reset to
             // swap, per CartridgeSupport.RequiresReset = true).
             _host.Bus.SetOverlayEnabled("CartROM", false);
+            // The disks come out with the cartridge: a file left open could not be used elsewhere.
+            for (byte drive = 0; drive < DragonDosFloppyController.MaxDrives; drive++) UnmountDisk(drive);
             // The drives stay registered on the machine for the bus lifetime
             // (v1 non-hot-swap, RequiresReset = true), mirroring the FDC which
             // also remains attached — no symmetric controller-removal needed.
@@ -234,13 +237,34 @@ namespace RetroCore.Machines.Dragon.Cartridge
             if (fdc == null) return false;
             // Mount the image into the backing store, then let the FDC read its
             // geometry + sectors via the wired block callbacks.
-            if (!_host.StorageManager.MountFromData(DriveControllerId(drive), 0, imageName, imageBytes, writeProtected))
-                return false;
-            return fdc.InsertMountedFloppy(writeProtected);
+            string id = DriveControllerId(drive);
+            return _host.StorageManager.MountFromData(id, 0, imageName, imageBytes, writeProtected)
+                && DriveFile.Insert(_host.StorageManager, id, 0, writeProtected, fdc.InsertMountedFloppy, fdc.RemoveFloppy);
+        }
+
+        /// <summary>
+        /// Inserts a floppy image file; each sector the guest writes goes into the file at once.
+        /// </summary>
+        /// <param name="drive">
+        /// Drive number 0..3.
+        /// </param>
+        /// <param name="path">
+        /// The file (.dsk / .vdk / .jvc).
+        /// </param>
+        /// <param name="writeProtected">
+        /// Whether the disk is write-protected; it also is when the file is marked read-only.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when the disk is in.
+        /// </returns>
+        public bool MountDiskFile(byte drive, string path, bool writeProtected)
+        {
+            if (_host?.StorageManager == null || _fdc.GetDrive(drive) is not Chips.WesternDigital.Floppy.FD179X.WD17XXFDC fdc) return false;
+            return DriveFile.Mount(_host.StorageManager, DriveControllerId(drive), 0, path, writeProtected, fdc.InsertMountedFloppy, fdc.RemoveFloppy);
         }
 
         /// <summary>Controller id for DragonDOS drive <paramref name="drive"/> (e.g. <c>dragondos-floppy0</c>).</summary>
-        private static string DriveControllerId(byte drive)
+        internal static string DriveControllerId(byte drive)
             => FloppySlotId + drive.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         /// <summary>
@@ -256,7 +280,7 @@ namespace RetroCore.Machines.Dragon.Cartridge
         {
             Chips.WesternDigital.Floppy.FD179X.WD17XXFDC? fdc = _fdc.GetDrive(drive);
             if (fdc == null) return false;
-            _host?.StorageManager?.Unmount(DriveControllerId(drive), 0);
+            if (_host?.StorageManager != null) DriveFile.Eject(_host.StorageManager, DriveControllerId(drive), 0, fdc.RemoveFloppy);
             fdc.Reset();
             return true;
         }

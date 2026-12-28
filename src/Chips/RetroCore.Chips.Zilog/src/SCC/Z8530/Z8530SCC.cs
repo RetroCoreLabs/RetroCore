@@ -105,6 +105,11 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
     public delegate void Z8530ByteTransmitted(byte data);
 
     /// <summary>
+    /// Raised when a channel's receive queue has room again.
+    /// </summary>
+    public delegate void Z8530ReceiveRoom();
+
+    /// <summary>
     /// Z8530 Serial Communications Controller (SCC) — dual-channel async/SDLC UART.
     /// </summary>
     /// <remarks>
@@ -162,6 +167,15 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
         /// Raised when channel B transmits a byte on its TxD pin.
         /// </summary>
         public event Z8530ByteTransmitted? OnChannelBTransmit;
+
+        /// <summary>
+        /// Raised when channel A's receive queue has room again: the machine has read a byte from it,
+        /// or has reset the channel.
+        /// </summary>
+        /// <remarks>
+        /// For a device whose byte <see cref="TryQueueReceiveData"/> refused, to send it now.
+        /// </remarks>
+        public event Z8530ReceiveRoom? OnChannelAReceiveRoom;
 
         /// <summary>
         /// Optional register-access trace event. Fired from <see cref="ReadByte"/>
@@ -507,6 +521,37 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
         }
 
         /// <summary>
+        /// The receive line of a channel goes into a break, or comes out of it: what the BREAK key of a terminal does.
+        /// </summary>
+        /// <param name="channelA">
+        /// <c>true</c> for channel A; <c>false</c> for channel B.
+        /// </param>
+        /// <param name="active">
+        /// <c>true</c> when the break begins, <c>false</c> when the line is back at 1.
+        /// </param>
+        /// <remarks>
+        /// The caller holds the line for as long as the terminal would. RR0 bit 7 shows the break,
+        /// each change raises an External/Status interrupt when enabled, and the end leaves one
+        /// null character in the receive FIFO (Zilog SCC Technical Manual, September 1986, pages
+        /// 4-6 and 5-1).
+        /// </remarks>
+        public void SetReceiveBreak(bool channelA, bool active)
+        {
+            _wake?.Invoke();
+            ChannelSelector cs = channelA ? ChannelSelector.ChannelA : ChannelSelector.ChannelB;
+            Channel channel = channelA ? regs.ChannelA : regs.ChannelB;
+            if (!channel.SetBreak(active))
+            {
+                return;
+            }
+            CheckIrq();
+            if (!active)
+            {
+                RaiseRxInterruptIfEnabled(cs);
+            }
+        }
+
+        /// <summary>
         /// Re-arms a channel's baud-rate generator after a WR12/WR13/WR14/WR15 write or a reset.
         /// </summary>
         /// <remarks>
@@ -682,6 +727,10 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
                             regs.InterruptPending &= ~RR3Flags.ChannelB_Rx;
                         CheckIrq();
                     }
+                    if (cs == ChannelSelector.ChannelA)
+                    {
+                        OnChannelAReceiveRoom?.Invoke();
+                    }
                 }
 #if DEBUG_DETAIL
 				Logger.Log($"[{address:X8}] Data read [{cs}] 0x{value:X2}", Logger.LogLevel.Device);
@@ -782,6 +831,10 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
                         break;
                     case ReadRegister.RR8_RECEIVE_DATA:
                         value = peek ? activeChannel.PeekDataFromFIFO() : activeChannel.ReadDataFromFIFO();
+                        if (!peek && cs == ChannelSelector.ChannelA)
+                        {
+                            OnChannelAReceiveRoom?.Invoke();
+                        }
 #if DEBUG_DETAIL
 						Logger.Log($"[{address:X8}] Data read RR8 [{cs}] 0x{value:X2}  = '{(char)value}'", Logger.LogLevel.Device);
 #endif
@@ -1073,6 +1126,7 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
                                     regs.InterruptPending &= ~RR3Flags.ChannelB_Ext;
                                 activeChannel.DcdChanged = false;
                                 activeChannel.CtsChanged = false;
+                                activeChannel.BreakChanged = false;
                                 // Open the External/Status latches. An enabled CTS or DCD that
                                 // changed an odd number of times while they were closed closes
                                 // them again at once and sets its changed flag, so CheckIrq below
@@ -1331,11 +1385,13 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
                     regs.ChannelA.Reset();
                     regs.InterruptPending &= ~(RR3Flags.ChannelA_Rx | RR3Flags.ChannelA_Tx | RR3Flags.ChannelA_Ext);
                     CheckIrq();
+                    OnChannelAReceiveRoom?.Invoke();
                     break;
 
                 case WR9Flags.FUNC_FORCE_HARDWARE_RESET:
                     regs.Clear();
                     CheckIrq();
+                    OnChannelAReceiveRoom?.Invoke();
                     break;
 
                 default:
@@ -1405,6 +1461,19 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
                 }
             }
             #endregion Check for CTS Interrupt
+
+            // Both changes of a break raise the External/Status interrupt (page 4-6, RR0 bit 7 page 7-18).
+            // The enable in WR15 was checked when the change closed the latches (Channel.SetBreak).
+            if (regs.ChannelA.BreakChanged && regs.ChannelA.WriteRegister1.HasFlag(WR1Flags.ExtIntEnable))
+            {
+                regs.InterruptPending |= RR3Flags.ChannelA_Ext;
+                regs.ChannelA.BreakChanged = false;
+            }
+            if (regs.ChannelB.BreakChanged && regs.ChannelB.WriteRegister1.HasFlag(WR1Flags.ExtIntEnable))
+            {
+                regs.InterruptPending |= RR3Flags.ChannelB_Ext;
+                regs.ChannelB.BreakChanged = false;
+            }
 
             if (((regs.InterruptPending != RR3Flags.NONE)) && (regs.MasterInterruptControl.HasFlag(WR9Flags.MIE)))
             {

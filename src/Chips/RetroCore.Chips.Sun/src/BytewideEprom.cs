@@ -52,8 +52,12 @@ namespace RetroCore.Chips.Sun
         /// <param name="data">
         /// The EPROM contents. The array is used as it is, so a PROM loaded into it later is seen.
         /// </param>
-        public BytewideEprom(uint start, byte[] data)
+        /// <param name="name">
+        /// Name shown by the chip browser.
+        /// </param>
+        public BytewideEprom(uint start, byte[] data, string name = "Boot PROM")
         {
+            Name = name;
             _data = data;
             _start = start;
             _end = start + (uint)data.Length - 1;
@@ -62,7 +66,7 @@ namespace RetroCore.Chips.Sun
         /// <summary>
         /// Name shown by the chip browser.
         /// </summary>
-        public string Name => "Boot PROM";
+        public string Name { get; }
 
         /// <summary>
         /// Chip type shown by the chip browser.

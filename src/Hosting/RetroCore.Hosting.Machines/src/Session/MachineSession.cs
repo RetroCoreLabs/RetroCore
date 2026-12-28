@@ -91,6 +91,7 @@ namespace RetroCore.Hosting.Machines.Session
                 _currentEntry = entry;
             }
 
+            (attached as IDefaultMediaMachine)?.MountDefaultMedia();
             MachineAttached? handler = OnAttached;
             if (handler != null) handler(attached, attachedEntry);
         }
@@ -132,9 +133,10 @@ namespace RetroCore.Hosting.Machines.Session
                 Logger.Log("[MachineSession] " + machine.GetType().Name
                     + " deferred ROM load threw: " + ex.GetType().Name + ": " + ex.Message,
                     Logger.LogLevel.Error);
-                return;
+                loaded = false;
             }
 
+            (machine as MachineBase)?.ReportDeferredRom(home, loaded);
             if (!loaded)
             {
                 Logger.Log("[MachineSession] " + machine.GetType().Name
@@ -201,6 +203,7 @@ namespace RetroCore.Hosting.Machines.Session
             // Before the new machine is attached: its disks go in when it is, and a rebuilt machine
             // of the same board takes the same image files.
             ReleaseMedia(detached);
+            (attached as IDefaultMediaMachine)?.MountDefaultMedia();
 
             MachineAttached? attachHandler = OnAttached;
             if (attachHandler != null) attachHandler(attached, attachedEntry);

@@ -18,27 +18,14 @@ namespace RetroCore.CPU.SPARC.Tests;
 /// existed (measured 2026-11-01).
 /// </remarks>
 [TestFixture]
-public class MicroSparcFpuTests
+public class MicroSparcFpuTests : FpuTestBase
 {
-    private const uint Tbr = 0x0001_0000;
-    private const uint FsrNvm = 1u << 27;
-    private const uint FsrOfm = 1u << 26;
-    private const uint FsrUfm = 1u << 25;
-    private const uint FsrQne = 1u << 13;
-
-    private TestBus _bus = null!;
-    private SPARCCpu _cpu = null!;
-
-    [SetUp]
-    public void SetUp()
+    /// <summary>
+    /// Creates the tests of the microSPARC FPU.
+    /// </summary>
+    public MicroSparcFpuTests()
+        : base(SparcFpuModel.MicroSparc)
     {
-        _bus = new TestBus(0x100000);
-        _cpu = new SPARCCpu(_bus, CpuLevel.CY7C601);
-        _cpu.Fpu = SparcFpuModel.MicroSparc;
-        _cpu.State.PC = 0x1000;
-        _cpu.State.NPC = 0x1004;
-        _cpu.State.TBR = Tbr;
-        _cpu.State.PSR |= CpuState.PSR_ET | CpuState.PSR_EF | CpuState.PSR_S;
     }
 
     // ── The deferred trap and its queue (guide 3.0.3) ──
@@ -124,7 +111,7 @@ public class MicroSparcFpuTests
         Execute(Store(0x24, 3, 21, 0));          // stf %f3, [%l5] with %l5 = 0x2002
 
         Assert.That(_cpu.State.PC, Is.EqualTo(Tbr | (0x07u << 4)), "mem_address_not_aligned");
-        Assert.That(_cpu.State.FpState, Is.EqualTo(MicroSparcFpu.StatePending), "the FP trap still waits");
+        Assert.That(_cpu.State.FpState, Is.EqualTo(SparcFpu.StatePending), "the FP trap still waits");
 
         _cpu.State.PSR |= CpuState.PSR_ET;
         RegisterAccess.WriteReg(ref _cpu.State, 1, 0x2000);
@@ -142,7 +129,7 @@ public class MicroSparcFpuTests
         Assert.That(_cpu.State.PC, Is.EqualTo(Tbr | (0x08u << 4)), "immediate fp_exception");
         Assert.That(RegisterAccess.ReadReg(ref _cpu.State, 17), Is.EqualTo(0x1000u), "%l1 = the stdfq");
         Assert.That(Ftt(), Is.EqualTo(4), "ftt = sequence_error");
-        Assert.That(_cpu.State.FpState, Is.EqualTo(MicroSparcFpu.StateExecute), "stays in fp_execute");
+        Assert.That(_cpu.State.FpState, Is.EqualTo(SparcFpu.StateExecute), "stays in fp_execute");
     }
 
     [Test]
@@ -228,7 +215,7 @@ public class MicroSparcFpuTests
         RegisterAccess.WriteReg(ref _cpu.State, 2, 0x3000);
         RunAt(Tbr + 0x84, Load(0x21, 0, 2, 0));  // ldfsr [%g2]
 
-        Assert.That(_cpu.State.FSR, Is.EqualTo(MicroSparcFpu.LdfsrMask | (4u << 17) | (1u << 14)));
+        Assert.That(_cpu.State.FSR, Is.EqualTo(SparcFpu.LdfsrMask | (4u << 17) | (1u << 14)));
     }
 
     // ── Untrapped results ──
@@ -337,7 +324,7 @@ public class MicroSparcFpuTests
 
         WriteD(2, 0xBFF0_0000_0000_0000UL);      // -1.0
         RunAt(0x1004, FPop1(4, 0, 0x2A, 2));
-        Assert.That(ReadD(4), Is.EqualTo(MicroSparcFpu.MeNaNDouble));
+        Assert.That(ReadD(4), Is.EqualTo(SparcFpu.MeNaNDouble));
         Assert.That(_cpu.State.FSR & 0x1F, Is.EqualTo(0x10u));
     }
 
@@ -430,48 +417,6 @@ public class MicroSparcFpuTests
         Assert.That(_cpu.State.PC, Is.EqualTo(Tbr | (0x08u << 4)), "setup: trap taken");
         RegisterAccess.WriteReg(ref _cpu.State, 1, 0x2000);
     }
-
-    private void Execute(uint instruction)
-    {
-        _bus.WriteInstruction(_cpu.State.PC, instruction);
-        _cpu.ExecuteOne();
-    }
-
-    private void RunAt(uint pc, uint instruction)
-    {
-        _cpu.State.PC = pc;
-        _cpu.State.NPC = pc + 4;
-        Execute(instruction);
-    }
-
-    // The FSR version field is read-only on the chip (guide Table 3.0); a test that writes the
-    // FSR directly keeps it, as an LDFSR would.
-    private static uint WithVersion(uint fsr) => fsr | (MicroSparcFpu.FsrVersion << 17);
-
-    private int Ftt() => (int)((_cpu.State.FSR >> 14) & 7);
-
-    private void WriteS(int reg, uint bits) => RegisterAccess.WriteFReg(ref _cpu.State, reg, bits);
-
-    private uint ReadS(int reg) => RegisterAccess.ReadFReg(ref _cpu.State, reg);
-
-    private void WriteD(int reg, ulong bits) => RegisterAccess.WriteFRegDouble(ref _cpu.State, reg, bits);
-
-    private ulong ReadD(int reg) => RegisterAccess.ReadFRegDouble(ref _cpu.State, reg);
-
-    private static uint FPop1(int rd, int rs1, int opf, int rs2)
-        => (uint)((2 << 30) | (rd << 25) | (0x34 << 19) | (rs1 << 14) | ((opf & 0x1FF) << 5) | rs2);
-
-    private static uint FPop2(int rd, int rs1, int opf, int rs2)
-        => (uint)((2 << 30) | (rd << 25) | (0x35 << 19) | (rs1 << 14) | ((opf & 0x1FF) << 5) | rs2);
-
-    private static uint Store(int op3, int rd, int rs1, int simm13)
-        => (uint)((3 << 30) | (rd << 25) | (op3 << 19) | (rs1 << 14) | (1 << 13) | (simm13 & 0x1FFF));
-
-    private static uint Load(int op3, int rd, int rs1, int simm13) => Store(op3, rd, rs1, simm13);
-
-    // FBfcc: op 0, op2 6, cond in bits 28:25, displacement in words.
-    private static uint Fbfcc(int cond, int dispWords)
-        => (uint)((cond << 25) | (6 << 22) | (dispWords & 0x3F_FFFF));
 
     private static uint RandomSingle(Random rng)
     {

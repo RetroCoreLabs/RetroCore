@@ -1066,6 +1066,41 @@ namespace RetroCore.Machines.MacClassic.Tests
         }
 
         /// <summary>
+        /// System 6.0.7 puts its own Time Manager in and disposes of the floppy driver's timer task on the
+        /// way; the small driver on the patched-ROM path must have made one.
+        /// </summary>
+        /// <param name="model">The Macintosh.</param>
+        [TestCase("Plus")]
+        [TestCase("SE")]
+        [Timeout(1_800_000)]
+        public void RealRom_System607_BootsOnThePatchedRomPath(string model)
+        {
+            string floppy = Path.Combine(RetroCorePaths.GetMediaPath("Macintosh", MachineMediaType.Disks), "System 6.0.7 System Tools.img");
+            byte[]? rom = model == "SE" ? FindSeRom() : FindStockRom();
+            if (rom == null || !File.Exists(floppy)) Assert.Ignore("No ROM for the " + model + " or no System 6.0.7 floppy.");
+
+            MacClassicMachine machine = new MacClassicMachine(model, MacFloppyMode.PatchedRom);
+            if (model == "SE" && !machine.TryLoadAdbFirmwareFromDirectory(RetroCorePaths.GetMachineHome("Macintosh"))) Assert.Ignore("No ADB transceiver firmware.");
+            Assert.That(machine.LoadRom(rom!), Is.True);
+            machine.Reset();
+            machine.HostFloppyDriver.LoadFloppyImage(0, ReadAllBytesShared(floppy), readOnly: false);
+            const int AddressError = 3;
+            bool failed = false;
+            machine.Cpu68000.OnException += (vector, pc, address, isRead) => failed |= vector == AddressError;
+
+            bool desktop = false;
+            for (int millions = 0; millions < 200 && !desktop && !failed; millions++)
+            {
+                machine.Run(1_000_000);
+                desktop = IsFinderDesktop(machine.Video.GetDisplayBuffer());
+            }
+            string picture = ArtifactPath("_macclassic_" + model + "_system607.bmp");
+            SaveFramebufferBmp(machine.Video.GetDisplayBuffer(), picture);
+            Assert.That(failed, Is.False, "address error; see " + picture);
+            Assert.That(desktop, Is.True, "no Finder desktop; see " + picture);
+        }
+
+        /// <summary>
         /// Locate a second 800K floppy image, different from <paramref name="first"/>, under Media\\Disks.
         /// </summary>
         private static string? FindAnotherFloppy(string first)
@@ -1714,7 +1749,7 @@ namespace RetroCore.Machines.MacClassic.Tests
             return Path.Combine(dir, fileName);
         }
 
-        private static void SaveFramebufferBmp(uint[]? fb, string path)
+        internal static void SaveFramebufferBmp(uint[]? fb, string path)
         {
             if (fb == null || fb.Length < MacClassicConst.PixelCount) return;
             const int W = MacClassicConst.Width;

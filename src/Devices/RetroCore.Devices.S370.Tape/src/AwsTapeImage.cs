@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Threading;
+using RetroCore.Abstractions.Storage;
 using RetroIO.Storage.Compression;
 
 namespace RetroCore.Devices.S370.Tape
@@ -119,7 +120,7 @@ namespace RetroCore.Devices.S370.Tape
 
         /// <summary>
         /// Open the image file. When the system says another program has the file open in a way that
-        /// shuts this open out (<see cref="IsInUse"/>), the open is tried again every
+        /// shuts this open out (<see cref="HeldFile.IsHeldByAnother"/>), the open is tried again every
         /// <see cref="InUseRetryMilliseconds"/> for up to <see cref="InUseWaitMilliseconds"/>, then
         /// the error is passed on unchanged. A file just written is often held for a moment by the
         /// virus scanner or the search indexer right after it is closed. The same wait as
@@ -137,30 +138,11 @@ namespace RetroCore.Devices.S370.Tape
                 {
                     return new FileStream(path, FileMode.Open, writable ? FileAccess.ReadWrite : FileAccess.Read, writable ? FileShare.Read : FileShare.ReadWrite);
                 }
-                catch (IOException e) when (IsInUse(e) && Environment.TickCount64 < deadline)
+                catch (IOException e) when (HeldFile.IsHeldByAnother(e) && Environment.TickCount64 < deadline)
                 {
                     Thread.Sleep(InUseRetryMilliseconds);
                 }
             }
-        }
-
-        /// <summary>True when the error says another program has the file open.</summary>
-        /// <remarks>
-        /// Windows gives ERROR_SHARING_VIOLATION (32) or ERROR_LOCK_VIOLATION (33). On other systems
-        /// .NET puts an advisory lock on the file and passes on the system's own error for a lock
-        /// that is taken, EWOULDBLOCK: 11 on Linux (measured with .NET 11, 2026-12-27), 35 on macOS
-        /// (its errno.h; not measured). The same numbers mean other things on Windows, so the
-        /// system is asked first. That lock is weaker than the Windows rule: only an open that
-        /// shares nothing (FileShare.None) shuts others out, so a file open elsewhere for reading,
-        /// or for writing with read sharing, is not reported as in use there.
-        /// </remarks>
-        /// <param name="e">The error.</param>
-        /// <returns>True for a file in use.</returns>
-        private static bool IsInUse(IOException e)
-        {
-            int code = e.HResult & 0xFFFF;
-            if (OperatingSystem.IsWindows()) return code == 32 || code == 33;
-            return code == (OperatingSystem.IsMacOS() ? 35 : 11);
         }
 
         /// <summary>

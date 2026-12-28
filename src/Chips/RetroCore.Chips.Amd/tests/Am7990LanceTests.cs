@@ -41,6 +41,7 @@ using System;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.SystemBus;
+using RetroCore.Testing;
 using NUnit.Framework;
 
 namespace RetroCore.Chips.Amd.Tests
@@ -1130,6 +1131,39 @@ namespace RetroCore.Chips.Amd.Tests
             BringUpRxTx(second, 0);
             Assert.That(nic.TryGetStationAddress(mac), Is.True);
             Assert.That(mac.ToArray(), Is.EqualTo(second), "a guest that loads a new PADR is followed");
+        }
+
+        /// <summary>
+        /// A network driver reads CSR0 at every interrupt and in its waiting loops, so with the log off
+        /// a register access must not cost a text for the log.
+        /// </summary>
+        [Test]
+        public void RegisterAccess_LogOff_BuildsNoText()
+        {
+            Assert.That(LogTextCheck.BytesWithLogOff(UseRegisters), Is.Zero);
+        }
+
+        /// <summary>With the log on, every access is still written, in the same words.</summary>
+        [Test]
+        public void RegisterAccess_LogOn_WritesTheAccess()
+        {
+            string[] expected =
+            {
+                "LANCE RAP Write = 0x0001",
+                "LANCE Init Block Address Low = 0x1234",
+                "LANCE RDP Write CSR1 = 0x1234",
+                "LANCE RDP Read CSR1 = 0x1234",
+                "LANCE RDP Read CSR1 = 0x1234",
+            };
+            Assert.That(LogTextCheck.LinesWithLogOn(UseRegisters), Is.EqualTo(expected));
+        }
+
+        // Points at CSR1, writes it and reads it back.
+        private void UseRegisters()
+        {
+            SelectCSR(1);
+            WriteRDP(0x1234);
+            ReadRDP();
         }
     }
 }

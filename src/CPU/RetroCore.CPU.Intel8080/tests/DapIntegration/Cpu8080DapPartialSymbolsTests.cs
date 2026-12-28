@@ -205,6 +205,7 @@ namespace RetroCore.CPU.Intel8080.Tests.DapIntegration
                 machine.Intel8080.ExecuteOne();
                 if (machine.Intel8080.Registers.PC == stopAtPc) break;
             }
+            Assert.That(machine.Intel8080.Registers.PC, Is.EqualTo(stopAtPc), "the program must get to the stop address within 50 instructions");
             return (machine, session, client, tracker);
         }
     }

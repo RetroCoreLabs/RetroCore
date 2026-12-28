@@ -121,14 +121,22 @@ namespace RetroCore.CPU.MCS51
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void SampleInterruptRequests(ref CpuStateMcs51 s)
         {
+            s.PolledRequests = InterruptRequests(in s);
+            s.PolledPriority = s.IP;
+        }
+
+        // The interrupt request flags that IE lets through, as they are now: IE0, TF0, IE1, TF1, RI or TI
+        // in bits 0 to 4.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static byte InterruptRequests(in CpuStateMcs51 s)
+        {
             int tcon = s.TCON;
             int flags = ((tcon >> 1) & 1)            // IE0 (TCON.1) -> bit 0
                 | ((tcon >> 4) & 2)                  // TF0 (TCON.5) -> bit 1
                 | ((tcon >> 1) & 4)                  // IE1 (TCON.3) -> bit 2
                 | ((tcon >> 4) & 8)                  // TF1 (TCON.7) -> bit 3
                 | ((s.SCON & (Mcs51Sfr.SconRI | Mcs51Sfr.SconTI)) != 0 ? 0x10 : 0); // RI or TI -> bit 4
-            s.PolledRequests = (s.IE & Mcs51Sfr.IeEA) != 0 ? (byte)(flags & s.IE & 0x1F) : (byte)0;
-            s.PolledPriority = s.IP;
+            return (s.IE & Mcs51Sfr.IeEA) != 0 ? (byte)(flags & s.IE & 0x1F) : (byte)0;
         }
 
         /// <summary>

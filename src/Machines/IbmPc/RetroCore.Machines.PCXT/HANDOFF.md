@@ -87,9 +87,8 @@ PC speaker + POST port-80h (`Chips.Ibm`), MC6845 CRTC (`Chips.Motorola`), XT-IDE
    files). The working tree builds; a clean checkout of `73ac1b5de` does NOT until that
    hook is committed. **First check `git log`/`git blame` on those files — it may already
    be committed.**
-2. **Floppy writes don't persist** — floppy is still in-memory (`MountFromData`); changes
-   are lost on restart. Give it the same file-backed path the HDD got (`MountFloppyFile`)
-   + a SAVE path. Highest-value remaining real gap.
+2. ~~Floppy writes don't persist~~ - done: `MountFloppyFile` writes each sector into the image file.
+   With `--storage=ram` floppies stay in memory, as the hard disks do.
 3. **rom-mode HDD not fully exercised** — `--hdd-bios=rom` is proven only with the small
    in-repo MIT XT-IDE test ROM; a full DOS install via a real XTIDE Universal BIOS build
    is unverified.

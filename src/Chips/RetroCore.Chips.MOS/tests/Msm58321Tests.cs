@@ -112,6 +112,45 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(first, Is.EqualTo(9));
         }
 
+        /// <summary>
+        /// The chip divides its 32,768 Hz crystal down to seconds, so one second is 32,768 of its
+        /// clocks, however long the host takes over them.
+        /// </summary>
+        [Test]
+        public void OneSecondOfTheCrystal_MovesTheSecondsByOne()
+        {
+            MSM58321 rtc = NewSelectedRtc(new DateTime(2024, 1, 1, 0, 0, 9), out byte[] outNib);
+            Assert.That(ReadRegister(rtc, outNib, RegS1), Is.EqualTo(9));
+
+            for (int i = 0; i < 32_768; i++) rtc.Tick();
+
+            Assert.That(ReadRegister(rtc, outNib, RegS1), Is.EqualTo(0), "seconds units");
+            Assert.That(ReadRegister(rtc, outNib, RegS10), Is.EqualTo(1), "seconds tens");
+        }
+
+        /// <summary>
+        /// The host's clock gives the start time only. A machine reset neither stops the clock nor
+        /// loads the host's time again: the chip runs from its own battery.
+        /// </summary>
+        [Test]
+        public void TheHostsClockMovingOn_ChangesNothing_AlsoNotAfterAReset()
+        {
+            DateTime host = new DateTime(2024, 1, 1, 10, 0, 5);
+            byte[] outNib = { 0x0F };
+            MSM58321 rtc = new MSM58321(() => host, "TEST-RTC");
+            rtc.OnDataOut = nib => outNib[0] = nib;
+            rtc.SetChipSelect2(true);
+            Assert.That(ReadRegister(rtc, outNib, RegS1), Is.EqualTo(5));
+
+            host = new DateTime(2024, 1, 1, 11, 7, 8);
+            rtc.Reset();
+            rtc.SetChipSelect2(true);
+
+            Assert.That(ReadRegister(rtc, outNib, RegS1), Is.EqualTo(5), "seconds units");
+            Assert.That(ReadRegister(rtc, outNib, RegMi1), Is.EqualTo(0), "minutes units");
+            Assert.That(ReadRegister(rtc, outNib, RegH1), Is.EqualTo(0), "hours units");
+        }
+
         [Test]
         public void Reset_ClearsSelectionAndReleasesBus()
         {

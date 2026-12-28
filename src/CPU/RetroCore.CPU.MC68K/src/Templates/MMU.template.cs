@@ -32,10 +32,12 @@
         {
             if (cpu.SupervisorFlag == 0)
             {
-                throw new Cpu68KTrapException(TrapVector.PrivilegeViolation, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.PrivilegeViolation;
+                return;
             }
 
             ushort ext = MemoryAccess.FetchWord(ref cpu);
+            cpu.InstructionDetail = ext;
 
             AddressingMode eaMode = EADecoder.GetMode(opcode);
             int eaReg = EADecoder.GetRegister(opcode);
@@ -98,7 +100,8 @@
         {
             if (cpu.SupervisorFlag == 0)
             {
-                throw new Cpu68KTrapException(TrapVector.PrivilegeViolation, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.PrivilegeViolation;
+                return;
             }
             // Drop every cached translation — the OS issues PFLUSH after editing page
             // descriptors in memory, so the software TLB must re-walk afterwards.
@@ -115,7 +118,8 @@
         {
             if (cpu.SupervisorFlag == 0)
             {
-                throw new Cpu68KTrapException(TrapVector.PrivilegeViolation, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.PrivilegeViolation;
+                return;
             }
 
             int reg = opcode & 7;
@@ -173,6 +177,7 @@
                         uint tc = MemoryAccess.ReadLong(ref cpu, ea);
                         cpu.TC = tc;
                         cpu.MmuEnabled = (tc & 0x80000000) != 0 ? 1 : 0;
+                        if (cpu.MmuEnabled != 0) cpu.InstructionDetail |= Mc68030Clocks.TranslationOn;
                     }
                     break;
                 case 0x12: // SRP — Supervisor Root Pointer (64-bit: limit/DT long then aptr long)

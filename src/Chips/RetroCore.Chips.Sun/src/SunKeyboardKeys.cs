@@ -6,6 +6,8 @@
 //
 
 using System;
+using System.Collections.Generic;
+using RetroCore.Chips.Zilog.SCC.Z8530;
 
 namespace RetroCore.Chips.Sun
 {
@@ -38,16 +40,25 @@ namespace RetroCore.Chips.Sun
     /// the Sun keyboard needs it: it presses Left Shift if no Shift is down, and lifts a held Shift
     /// for a character that is unshifted on the Sun. A Nordic Shift+0 gives "=", which is an
     /// unshifted key on a Sun keyboard.
+    ///
+    /// <para><b>Waiting for room</b></para>
+    /// Every key is two or three bytes, and the serial chip's receive queue holds 17. A host can type
+    /// faster than the machine reads, so a byte the chip has no room for waits here and is sent, in
+    /// order, as the machine reads. Before, such bytes were lost: a missing break code left a key held
+    /// down, and the next press of it did nothing.
     /// </remarks>
     public sealed class SunKeyboardKeys
     {
         /// <summary>
-        /// Sends one byte down the keyboard line, to the machine.
+        /// Offers one byte to the keyboard line.
         /// </summary>
         /// <param name="value">
         /// The byte: a make code, a break code (make OR 0x80), or IDLE.
         /// </param>
-        public delegate void SendByte(byte value);
+        /// <returns>
+        /// <c>false</c> when the line has no room; the byte is offered again later.
+        /// </returns>
+        public delegate bool TrySendByte(byte value);
 
         /// <summary>
         /// The IDLE code a Sun keyboard sends when no key is down.
@@ -57,7 +68,12 @@ namespace RetroCore.Chips.Sun
         /// <summary>
         /// Where the bytes go.
         /// </summary>
-        private readonly SendByte _send;
+        private readonly TrySendByte _trySend;
+
+        /// <summary>
+        /// The bytes the line had no room for, oldest first.
+        /// </summary>
+        private readonly Queue<byte> _waiting = new Queue<byte>();
 
         /// <summary>
         /// Which key codes are down now, indexed by make code.
@@ -72,12 +88,24 @@ namespace RetroCore.Chips.Sun
         /// <summary>
         /// Initializes a new <see cref="SunKeyboardKeys"/>.
         /// </summary>
-        /// <param name="send">
-        /// Where each byte goes, normally the keyboard SCC channel's receive queue.
+        /// <param name="trySend">
+        /// Where each byte goes. Call <see cref="SendWaiting"/> when it has room again.
         /// </param>
-        public SunKeyboardKeys(SendByte send)
+        public SunKeyboardKeys(TrySendByte trySend)
         {
-            _send = send;
+            _trySend = trySend;
+        }
+
+        /// <summary>
+        /// Initializes a new <see cref="SunKeyboardKeys"/> on channel A of a Sun's keyboard serial chip.
+        /// </summary>
+        /// <param name="scc">
+        /// The serial chip.
+        /// </param>
+        public SunKeyboardKeys(Z8530SCC scc)
+        {
+            _trySend = value => scc.TryQueueReceiveData(channelA: true, data: value);
+            scc.OnChannelAReceiveRoom += SendWaiting;
         }
 
         /// <summary>
@@ -105,7 +133,7 @@ namespace RetroCore.Chips.Sun
             if (code == 0 || code >= Idle || _down[code]) return;
             _down[code] = true;
             _downCount++;
-            _send(code);
+            Send(code);
         }
 
         /// <summary>
@@ -120,10 +148,10 @@ namespace RetroCore.Chips.Sun
             if (code == 0 || code >= Idle || !_down[code]) return;
             _down[code] = false;
             _downCount--;
-            _send((byte)(code | SunKeyboardMapper.KEY_UP_BIT));
+            Send((byte)(code | SunKeyboardMapper.KEY_UP_BIT));
             if (_downCount == 0)
             {
-                _send(Idle);
+                Send(Idle);
             }
         }
 
@@ -171,10 +199,34 @@ namespace RetroCore.Chips.Sun
         }
 
         /// <summary>
-        /// Forgets every held key without sending anything, as the keyboard does when it is reset.
+        /// Sends one byte of the keyboard, after those that still wait: a key code or an answer to a command.
+        /// </summary>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        public void Send(byte value)
+        {
+            _waiting.Enqueue(value);
+            SendWaiting();
+        }
+
+        /// <summary>
+        /// Sends the waiting bytes until the line has no more room.
+        /// </summary>
+        public void SendWaiting()
+        {
+            while (_waiting.Count != 0 && _trySend(_waiting.Peek()))
+            {
+                _waiting.Dequeue();
+            }
+        }
+
+        /// <summary>
+        /// Forgets every held key and every byte still waiting, as the keyboard does when it is reset.
         /// </summary>
         public void Clear()
         {
+            _waiting.Clear();
             Array.Clear(_down, 0, _down.Length);
             _downCount = 0;
         }

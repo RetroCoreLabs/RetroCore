@@ -53,7 +53,7 @@ namespace RetroCore.Machines.AppleII.Tests
             sw.SetCpuCycleSource(() => cycles);
             sw.SetPaddleOhms(1, AppleIISoftSwitches.PaddleMaxOhms);
             long end = sw.PaddleTimer.PulseClocks(AppleIISoftSwitches.PaddleMaxOhms);
-            Assert.That(end, Is.EqualTo(3_374), "3300 us x 1.022727 MHz");
+            Assert.That(end, Is.EqualTo(3_367), "3300 us x 1.020484 MHz");
 
             sw.Write(0xC07F, 0);
             cycles = end - 1;

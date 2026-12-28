@@ -24,6 +24,7 @@ using RetroCore.Chips.Nec.Floppy.UPD765;
 using RetroCore.Common;
 using RetroCore.CPU.Intelx86;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Storage;
 using RetroCore.SystemBus;
 using RetroCore.Buses.Isa;
 using RetroCore.Devices.Isa;
@@ -70,8 +71,8 @@ namespace RetroCore.Machines.PCXT
         FolderName = "PCXT",
         WindowTitle = "PC/XT Emulator",
         Description = "IBM PC/XT-class machine — Intel 8086 CPU, 640 KB RAM, 8259 PIC, 8253 PIT, 8255 PPI, 8237A DMA, MDA/CGA video (MC6845), uPD765 floppy, PC speaker, POST port. External BIOS via RomManager.",
-        ScreenWidth = 720,
-        ScreenHeight = 350,
+        ScreenWidth = 640,
+        ScreenHeight = 200,
         XFactor = 1,
         YFactor = 1,
         Id = "pcxt",
@@ -885,12 +886,10 @@ namespace RetroCore.Machines.PCXT
                 mountHandler: (unit, stream, name, readOnly) =>
                     MountFloppy((byte)unit, ReadStreamFully(stream), name, readOnly),
                 mountFileHandler: (unit, path, readOnly) =>
-                {
-                    try { return MountFloppy((byte)unit, System.IO.File.ReadAllBytes(path), System.IO.Path.GetFileName(path), readOnly); }
-                    catch (Exception ex) { Logger.Log($"[PC/XT] floppy mount failed: {ex.Message}", Logger.LogLevel.Warning); return false; }
-                },
-                unmountHandler: unit => { _fdc.EjectDisk(unit); return true; },
+                    MountFloppyFile((byte)unit, path, readOnly),
+                unmountHandler: unit => { EjectFloppyDisk(unit); return true; },
                 isMountedHandler: unit => _fdc.IsDriveReady(unit));
+            Storage.SetMountNote("floppy", unit => DriveFile.WriteProtectNote(StorageManager, FdcControllerId, unit));
 
             // Primary XT-IDE hard disks (master = C:, slave = D:). Mounting an image
             // attaches a drive to the channel and wires its StorageManager backing.
@@ -924,9 +923,8 @@ namespace RetroCore.Machines.PCXT
         }
 
         /// <summary>
-        /// Mount a floppy image into a drive through the block-device manager: the
-        /// bytes are handed to <c>StorageManager</c> and the uPD765 drive is bound to
-        /// that backing store (geometry auto-detected from the image size).
+        /// Puts a floppy image that is in memory into a drive. What the guest writes stays in memory;
+        /// <see cref="MountFloppyFile"/> keeps it in the file.
         /// </summary>
         /// <param name="drive">Drive number 0-3 (0 = A:).</param>
         /// <param name="imageBytes">The raw disk image.</param>
@@ -937,9 +935,35 @@ namespace RetroCore.Machines.PCXT
         {
             if (StorageManager == null || drive > 3 || imageBytes == null || imageBytes.Length == 0)
                 return false;
-            if (!StorageManager.MountFromData(FdcControllerId, drive, imageName, imageBytes, writeProtected))
-                return false;
-            return _fdc.MountStorageBackedDrive(drive, imageBytes.Length, writeProtected);
+            return StorageManager.MountFromData(FdcControllerId, drive, imageName, imageBytes, writeProtected)
+                && InsertMountedFloppy(drive, writeProtected);
+        }
+
+        /// <summary>
+        /// Puts a floppy image file into a drive (0 = A:, 1 = B:, ...). Each sector the guest writes goes
+        /// into the file at once, unless the machine keeps its disks in memory (<c>--storage=ram</c>).
+        /// </summary>
+        /// <param name="drive">Drive number 0-3.</param>
+        /// <param name="path">The image file.</param>
+        /// <param name="writeProtected">Whether the diskette is write-protected; it also is when the file is marked read-only.</param>
+        /// <returns><c>true</c> when the diskette is in.</returns>
+        public bool MountFloppyFile(byte drive, string path, bool writeProtected = false)
+        {
+            if (drive > 3) return false;
+            if (_ephemeralStorage)
+            {
+                try { return MountFloppy(drive, System.IO.File.ReadAllBytes(path), System.IO.Path.GetFileName(path), writeProtected); }
+                catch (System.IO.IOException ex) { Logger.Log($"[PC/XT] floppy mount failed: {ex.Message}", Logger.LogLevel.Warning); return false; }
+            }
+            return DriveFile.Mount(StorageManager, FdcControllerId, drive, path, writeProtected,
+                isProtected => InsertMountedFloppy(drive, isProtected), () => _fdc.EjectDisk(drive));
+        }
+
+        // Puts what the storage manager holds for the drive into it; the controller takes the format from the size.
+        private bool InsertMountedFloppy(byte drive, bool writeProtected)
+        {
+            long imageSize = StorageManager.GetDeviceInfo(FdcControllerId, drive)!.Size;
+            return imageSize > 0 && _fdc.MountStorageBackedDrive(drive, imageSize, writeProtected);
         }
 
         private static byte[] ReadStreamFully(System.IO.Stream stream)
@@ -951,8 +975,8 @@ namespace RetroCore.Machines.PCXT
         }
 
         /// <summary>
-        /// Load a floppy disk image file into the given drive (0 = A:, 1 = B:, ...),
-        /// routed through the block-device manager.
+        /// Puts a floppy disk image file into the given drive (0 = A:, 1 = B:, ...); see
+        /// <see cref="MountFloppyFile"/>.
         /// </summary>
         /// <param name="drive">Drive number 0-3.</param>
         /// <param name="imagePath">Absolute path to the disk image (.img/.ima/.dsk).</param>
@@ -960,13 +984,12 @@ namespace RetroCore.Machines.PCXT
         public bool LoadFloppyDisk(int drive, string imagePath)
         {
             if (drive < 0 || drive > 3) return false;
-            try { return MountFloppy((byte)drive, System.IO.File.ReadAllBytes(imagePath), System.IO.Path.GetFileName(imagePath)); }
-            catch (Exception ex) { Logger.Log($"[PC/XT] LoadFloppyDisk failed: {ex.Message}", Logger.LogLevel.Warning); return false; }
+            return MountFloppyFile((byte)drive, imagePath);
         }
 
         /// <summary>Eject the disk from the given drive (0 = A:, 1 = B:, ...).</summary>
         /// <param name="drive">Drive number 0-3.</param>
-        public void EjectFloppyDisk(int drive) => _fdc.EjectDisk(drive);
+        public void EjectFloppyDisk(int drive) => DriveFile.Eject(StorageManager, FdcControllerId, drive, () => _fdc.EjectDisk(drive));
 
         // ── XT-IDE hard disks ───────────────────────────────────────────────
 
@@ -1942,14 +1965,12 @@ namespace RetroCore.Machines.PCXT
 
         /// <summary>
         /// Reset the machine: reset the CPU (which comes up fetching from the x86
-        /// reset vector 0xFFFF0 = CS:IP F000:FFF0), reset the scheduler tick
-        /// counters, and clear the XT keyboard controller state. RAM and ROM
-        /// contents are preserved.
+        /// reset vector 0xFFFF0 = CS:IP F000:FFF0), and clear the XT keyboard
+        /// controller state. RAM and ROM contents are preserved, and time goes on.
         /// </summary>
         public override void Reset()
         {
             _cpu.Reset();
-            ResetDeviceScheduler();
 
             // Clear XT keyboard controller state.
             _kbClockLow = false;

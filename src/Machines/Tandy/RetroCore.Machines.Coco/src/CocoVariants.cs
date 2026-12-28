@@ -48,6 +48,10 @@ namespace RetroCore.Machines.Coco
         Description = "Extended Color BASIC ROM (8 KB). Optional — only present on Extended CoCos.",
         Files = new[] { "extbas11.rom", "extbas10.rom", "extbasic.rom", "EXTBAS.ROM" },
         Sizes = new[] { 0x2000 })]
+    [MachineRom("disk", Required = false,
+        Description = "Disk Extended Color BASIC ROM (8 KB) of the disk interface. Goes into the cartridge port with the first disk.",
+        Files = new[] { "disk11.rom", "disk10.rom", "fd502.rom" },
+        Sizes = new[] { 0x2000 })]
     // Cartridge ROM at $C000-$FEFF. No file names: a ROM in the shared Coco ROMs folder (disk11.rom is there for the
     // CoCo 3) must not change how this machine boots, so it is loaded only with --rom:cart=FILE or the ROM Manager.
     [MachineRom("cart", Required = false,
@@ -86,6 +90,10 @@ namespace RetroCore.Machines.Coco
     [MachineRom("extbasic", Required = false,
         Description = "Extended Color BASIC ROM (8 KB). Optional — folded into a 16 KB 'basic' image when supplied combined.",
         Files = new[] { "extbas11.rom", "extbas10.rom", "extbasic.rom", "EXTBAS.ROM" },
+        Sizes = new[] { 0x2000 })]
+    [MachineRom("disk", Required = false,
+        Description = "Disk Extended Color BASIC ROM (8 KB) of the disk interface. Goes into the cartridge port with the first disk.",
+        Files = new[] { "disk11.rom", "disk10.rom", "fd502.rom" },
         Sizes = new[] { 0x2000 })]
     // Cartridge ROM at $C000-$FEFF. No file names: a ROM in the shared Coco ROMs folder (disk11.rom is there for the
     // CoCo 3) must not change how this machine boots, so it is loaded only with --rom:cart=FILE or the ROM Manager.

@@ -188,9 +188,10 @@ namespace RetroCore.Media.Catalogue.Tests
                 {
                     // The client went away; the test's own asserts report what it saw.
                 }
-                catch (ObjectDisposedException)
+                catch (InvalidOperationException)
                 {
-                    // Same as a stopped listener.
+                    // Stopped between two connections: "Not listening", or the socket is disposed
+                    // (ObjectDisposedException is one of these). Not caught, it ends the test process.
                 }
             }
 

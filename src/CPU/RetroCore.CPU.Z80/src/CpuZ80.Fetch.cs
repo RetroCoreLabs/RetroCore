@@ -72,7 +72,7 @@ namespace RetroCore.CPU.Z80
                     break;
             }
 
-            if (di.instruction == null)
+            if (di.instruction == null && !di.IsLostPrefix)
             {
                 Logger.Log($"[CPU Z80] Invalid opcode at {address:X4}, first byte = {first:X2}", Logger.LogLevel.Error);
             }
@@ -94,8 +94,8 @@ namespace RetroCore.CPU.Z80
         /// Handle the <c>0xDD</c> or <c>0xFD</c> prefix path. Both follow the
         /// same shape — only the prefix byte value and target table differ.
         /// Sub-case: a DD/FD followed by CB introduces the 4-byte DDCB/FDCB
-        /// sequence; a DD/FD followed by another DD/FD discards the first
-        /// (Z80 only honours the last of a prefix chain).
+        /// sequence; a DD/FD followed by another DD/FD, or by ED, is lost and
+        /// is fetched as one byte of its own (<see cref="Z80FetchedInstruction.IsLostPrefix"/>).
         /// </summary>
         private void FetchDdOrFd(Z80FetchedInstruction di, uint address, bool isDD)
         {
@@ -114,14 +114,16 @@ namespace RetroCore.CPU.Z80
                 return;
             }
 
-            if (op2 == 0xDD || op2 == 0xFD)
+            if (op2 == 0xDD || op2 == 0xFD || op2 == 0xED)
             {
-                // Prefix chain — the leading prefix is discarded. Treat op2 as
-                // the new first byte and recurse one level. This is rare in
-                // hand-written code but legal per the spec.
-                di.OpCode = op2;
-                di.instruction = null; // Will fall into IsPrefixFallback path next call
+                // Sean Young, "The Undocumented Z80 Documented", section 3.7: DD and FD only say
+                // "use IX or IY instead of HL"; in a row of them the last one counts, and ED with
+                // the byte after it is an instruction of its own. This byte therefore does nothing,
+                // and the next fetch begins at op2.
+                di.OpCode = isDD ? (ushort)0xDD : (ushort)0xFD;
+                di.InstructionSize = 1;
                 di.IsPrefixFallback = true;
+                di.IsLostPrefix = true;
                 return;
             }
 

@@ -7,6 +7,7 @@
 
 using System.Diagnostics;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.SCSI;
 using RetroCore.Chips.Base;
@@ -105,7 +106,7 @@ namespace RetroCore.Chips.Sun.SCSI
         PartNumber = "501-1006",
         Year = 1983)]
     [ChipRegisterMap(typeof(Sun2SCSIBoardRegisterMap))]
-    public class Sun2SCSIBoard : ChipBase, IMemoryDevice, ISCSIHostAdapter, IStorageCallbackReceiver
+    public class Sun2SCSIBoard : ChipBase, IMemoryDevice, ISCSIHostAdapter, IStorageCallbackReceiver, IWakeableDevice
     {
         /// <summary>Sun-2 SCSI host adapter variant — selects the DMA address width.</summary>
         public enum Sun2SCSIBoardType
@@ -123,14 +124,28 @@ namespace RetroCore.Chips.Sun.SCSI
             SingleBoard,
         }
 
+        /// <summary>
+        /// How many times a second a machine calls <see cref="Tick"/>: the model moves one byte in
+        /// four calls, and moves 1.5 million bytes a second.
+        /// </summary>
+        /// <remarks>
+        /// The calls are steps of the model, not a clock of the card. ASSUMPTION: no document at
+        /// hand gives this card's own rate, so it gets the asynchronous rate of the SCSI chips of
+        /// its day (NCR 5380 SCSI Interface Chip Design Manual, May 1985, "Maximum Transfer Rate").
+        /// The devices on the bus use the same figure to turn their delays into calls.
+        /// </remarks>
+        public const int StepHz = 4 * 1_500_000;
+
         // ── State ──
+        // The scheduler's wake: brings the sleeping card up to this moment before outside work
+        // (a register access, a reset, a disk added or removed). Null when not scheduled.
+        DeviceWake? _wake;
         readonly SCSIBus _scsiBus;
         readonly Sun2SCSIController _controller;
         readonly Sun2SCSIHostRegisters _regs;
         readonly ScsiTargets _targets;
         readonly Sun2SCSIBoardType _boardType;
         readonly int _maxDevices = 7;     // unit 0-6. 7 = controller
-        readonly int _clockSpeed = 40_000; // 40 kHz tick base (matches legacy default — used by the soft state-machine timer)
         readonly byte _controllerID = 7;  // SUN Controller ID is 7
 
         // Address mapping for IMemoryDevice surface
@@ -215,11 +230,11 @@ namespace RetroCore.Chips.Sun.SCSI
             #region INIT SCSI Controller
 
             _scsiBus = new SCSIBus();
-            _targets = new ScsiTargets(_scsiBus, _maxDevices, _clockSpeed);
+            _targets = new ScsiTargets(_scsiBus, _maxDevices, StepHz);
 
 
             // Initialize the SUN controller and add it to the SCSI bus
-            _controller = new Sun2SCSIController(_scsiBus, _controllerID, _clockSpeed);
+            _controller = new Sun2SCSIController(_scsiBus, _controllerID, StepHz);
             _controller.OnDataRequest += Controller_OnDataRequest;
             _controller.OnInterrupt += Controller_OnInterrupt;
             _controller.OnLastMessage += Controller_OnLastMessage;
@@ -257,6 +272,7 @@ namespace RetroCore.Chips.Sun.SCSI
         /// <inheritdoc/>
         public void RemoveSCSIDevice(int scsiId)
         {
+            _wake?.Invoke();
             _targets.Remove(scsiId);
         }
 
@@ -268,6 +284,7 @@ namespace RetroCore.Chips.Sun.SCSI
         /// <param name="config">Device configuration.</param>
         public void CreateSCSIDevice(int scsiId, SCSIDeviceConfig config)
         {
+            _wake?.Invoke();
             // A device that is there already is replaced.
             _targets.Remove(scsiId);
             _targets.Create(scsiId, config);
@@ -414,7 +431,7 @@ namespace RetroCore.Chips.Sun.SCSI
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
-
+            _wake?.Invoke();
             Sun2SCSIRegister r = (Sun2SCSIRegister)((address - _startAddress) & 0x0F);
 #if DEBUG_DETAIL
             Logger.Log($"Sun2-SCSI: Write to {r} value 0x{value:X2}", Logger.LogLevel.Device);
@@ -518,7 +535,11 @@ namespace RetroCore.Chips.Sun.SCSI
 
 
         /// <inheritdoc/>
-        public byte ReadByte(uint address) => ReadImpl(address, peek: false);
+        public byte ReadByte(uint address)
+        {
+            _wake?.Invoke();
+            return ReadImpl(address, peek: false);
+        }
 
         /// <summary>
         /// Debug-safe read for the chip browser: the same byte <see cref="ReadByte"/> returns,
@@ -813,9 +834,42 @@ namespace RetroCore.Chips.Sun.SCSI
             _scsiBus.Clock();
         }
 
+        /// <summary>
+        /// Runs the SCSI bus for the scheduler tick's whole step count.
+        /// </summary>
+        /// <param name="tick">
+        /// The scheduler tick; its clock count is how many steps have passed.
+        /// </param>
+        public override void Clock(in SchedulerTick tick)
+        {
+            if (!IsEnabled) return;
+            _scsiBus.Run(tick.Clocks);
+        }
+
+        /// <inheritdoc/>
+        public void AttachWake(DeviceWake wake, double clockHz)
+        {
+            _wake = wake;
+        }
+
+        /// <summary>
+        /// The steps before the next one on which a device on the bus does anything.
+        /// </summary>
+        /// <returns>
+        /// The steps to skip, or <see cref="IWakeableDevice.NoWorkUntilWoken"/> when no timer runs.
+        /// A disabled card answers 0: it may be enabled again with nothing to wake it.
+        /// </returns>
+        public long ClocksUntilWork()
+        {
+            if (!IsEnabled) return 0;
+            long idle = _scsiBus.ClocksUntilWork();
+            return idle == long.MaxValue ? IWakeableDevice.NoWorkUntilWoken : idle;
+        }
+
         /// <inheritdoc/>
         public override void Reset()
         {
+            _wake?.Invoke();
             _regs.Clear();
             _controller.DeviceReset();
         }

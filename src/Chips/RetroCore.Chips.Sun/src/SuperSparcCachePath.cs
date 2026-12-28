@@ -113,6 +113,9 @@ namespace RetroCore.Chips.Sun
         private readonly PhysicalReader _read;
         private readonly PhysicalWriter _write;
 
+        // Set by SignalReadTimeout, from inside the physical read in progress.
+        private bool _readTimedOut;
+
         /// <summary>
         /// Reads main memory or a device at a 36-bit physical address.
         /// </summary>
@@ -197,10 +200,11 @@ namespace RetroCore.Chips.Sun
         /// The data, right-aligned; 0 when the access faulted.
         /// </param>
         /// <param name="fault">
-        /// Why the translation failed, or <see cref="TranslationFault.None"/>.
+        /// Why the translation failed, <see cref="TranslationFault.BusError"/> when the bus timed
+        /// out, or <see cref="TranslationFault.None"/>.
         /// </param>
         /// <returns>
-        /// <c>false</c> when the translation faulted.
+        /// <c>false</c> when the translation faulted or the bus timed out.
         /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Read(uint virtualAddr, AccessKind kind, int asi, int sizeBytes, out uint value, out TranslationFault fault)
@@ -212,15 +216,34 @@ namespace RetroCore.Chips.Sun
             }
             if (kind == AccessKind.InstructionFetch)
             {
-                value = cacheable && _mmu.InstructionCacheEnabled
-                    ? Extract(FetchCached(pa, space), pa, sizeBytes)
-                    : _read(pa, space, sizeBytes);
+                if (cacheable && _mmu.InstructionCacheEnabled)
+                {
+                    value = Extract(FetchCached(pa, space), pa, sizeBytes);
+                    return true;
+                }
+                value = _read(pa, space, sizeBytes);
+                return !_readTimedOut || TakeReadTimeout(virtualAddr, kind, asi, out value, out fault);
+            }
+            if (cacheable && _mmu.DataCacheEnabled)
+            {
+                value = Extract(LoadCached(pa, space), pa, sizeBytes);
                 return true;
             }
-            value = cacheable && _mmu.DataCacheEnabled
-                ? Extract(LoadCached(pa, space), pa, sizeBytes)
-                : _read(pa, space, sizeBytes);
-            return true;
+            value = _read(pa, space, sizeBytes);
+            return !_readTimedOut || TakeReadTimeout(virtualAddr, kind, asi, out value, out fault);
+        }
+
+        /// <summary>
+        /// Called by the physical reader, from inside a read, when the MBus answers it with ERROR2 (time-out).
+        /// </summary>
+        /// <remarks>
+        /// The read then records the error in the MFSR and MFAR and reports
+        /// <see cref="TranslationFault.BusError"/>, which the CPU takes as a data access exception
+        /// (trap 0x09) or an instruction access exception (0x01): pages 99 to 105, 117 and 199.
+        /// </remarks>
+        public void SignalReadTimeout()
+        {
+            _readTimedOut = true;
         }
 
         /// <summary>
@@ -284,7 +307,9 @@ namespace RetroCore.Chips.Sun
             {
                 return Extract(LoadCached(physicalAddress, space), physicalAddress, sizeBytes);
             }
-            return _read(physicalAddress, space, sizeBytes);
+            uint value = _read(physicalAddress, space, sizeBytes);
+            ThrowIfReadTimedOut(physicalAddress, space, "a bypass load (ASI 0x20 to 0x2F)");
+            return value;
         }
 
         /// <summary>
@@ -569,6 +594,29 @@ namespace RetroCore.Chips.Sun
                 words[dw * 2] = _read(a, space, 4);
                 words[(dw * 2) + 1] = _read(a + 4, space, 4);
             }
+            ThrowIfReadTimedOut(lineAddr, space, "a cache line fill");
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool TakeReadTimeout(uint virtualAddr, AccessKind kind, int asi, out uint value, out TranslationFault fault)
+        {
+            _readTimedOut = false;
+            _mmu.RecordReadTimeout(virtualAddr, kind, asi);
+            value = 0;
+            fault = TranslationFault.BusError;
+            return false;
+        }
+
+        // A time-out on a read that has no path to the trap yet stops the run.
+        private void ThrowIfReadTimedOut(uint pa, int space, string what)
+        {
+            if (!_readTimedOut)
+            {
+                return;
+            }
+            _readTimedOut = false;
+            throw new NotSupportedException(
+                $"SuperSPARC: a bus time-out in {what} at PA 0x{space:X}_{pa:X8}; the trap for it is not raised here.");
         }
 
         // Big endian: byte 0 of the word is bits 31:24.

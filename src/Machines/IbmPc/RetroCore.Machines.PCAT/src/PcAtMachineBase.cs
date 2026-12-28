@@ -518,11 +518,19 @@ namespace RetroCore.Machines.PCAT
         /// </remarks>
         public int MaxExtendedRamKb
         {
-            get
-            {
-                ulong roomKb = ((ulong)_resetAliasTop + 1 - BiosAliasReserveBytes - ExtendedRamBase) / 1024;
-                return roomKb > 0xFFFF ? 0xFFFF : (int)roomKb;
-            }
+            get => LargestExtendedRamKb(_resetAliasTop);
+        }
+
+        private static int LargestExtendedRamKb(uint resetAliasTop)
+        {
+            ulong roomKb = ((ulong)resetAliasTop + 1 - BiosAliasReserveBytes - ExtendedRamBase) / 1024;
+            return roomKb > 0xFFFF ? 0xFFFF : (int)roomKb;
+        }
+
+        // The last address extended RAM can reach on this board.
+        private static uint HighestRamAddress(uint resetAliasTop)
+        {
+            return ExtendedRamBase + (uint)LargestExtendedRamKb(resetAliasTop) * 1024 - 1;
         }
 
         /// <summary>
@@ -642,6 +650,14 @@ namespace RetroCore.Machines.PCAT
                 // Every port access is an ISA bus cycle timed by index 05h-07h (data sheet p.73,
                 // p.31-32, p.69-71), and the CPU waits for it.
                 _cpu.IoBusTiming = new Cs4031IoBusTiming(_bus, _chipset);
+                // And index 10h times the DRAM, for which the CPU waits when its cache does not help.
+                _cpu.MemoryBusTiming = new Cs4031MemoryBusTiming(_chipset);
+            }
+            else
+            {
+                // The RAM and the ROMs are ranges of the bus; the CPU reads and writes them the
+                // same way, from the bus's own page tables, up to the most RAM the board can take.
+                _cpu.AttachPagedMemoryWindow(_bus.OpenPagedMemoryWindow(HighestRamAddress(resetAliasTop)));
             }
             _masterPic = masterPic;
             _slavePic = slavePic;
@@ -1036,7 +1052,7 @@ namespace RetroCore.Machines.PCAT
         {
             // DMA1 (8-bit): 20-bit physical address = (page << 16) | 16-bit offset.
             _dma1.OnMemoryRead = offset => _bus.ReadMemory(GetDmaPhysicalAddress(_dma1.ActiveChannel, offset, word: false));
-            _dma1.OnMemoryWrite = (offset, data) => _bus.WriteMemory(GetDmaPhysicalAddress(_dma1.ActiveChannel, offset, word: false), data);
+            _dma1.OnMemoryWrite = (offset, data) => WriteDmaMemory(GetDmaPhysicalAddress(_dma1.ActiveChannel, offset, word: false), data);
             // The byte of each transfer goes to or comes from the device on that channel. A
             // channel with no device reads FFh (nothing drives the data bus) and drops writes.
             // Channel 2's device, the floppy controller, is put on by the disk adapter card.
@@ -1067,8 +1083,16 @@ namespace RetroCore.Machines.PCAT
             // PagePortForChannel. Without the +4, DMA2 ch5 (internal 1) wrongly grabbed DMA1's
             // ch1 page latch (0x83). Channel 4 (internal 0) is the cascade and never transfers.
             _dma2.OnMemoryRead = offset => _bus.ReadMemory(GetDmaPhysicalAddress(_dma2.ActiveChannel + 4, offset, word: true));
-            _dma2.OnMemoryWrite = (offset, data) => _bus.WriteMemory(GetDmaPhysicalAddress(_dma2.ActiveChannel + 4, offset, word: true), data);
+            _dma2.OnMemoryWrite = (offset, data) => WriteDmaMemory(GetDmaPhysicalAddress(_dma2.ActiveChannel + 4, offset, word: true), data);
             _dma2.OnHRQ = state => _dma2.SetHLDA(state);
+        }
+
+        // A DMA write goes past the CPU, so the board tells the 486 to drop the line from its cache
+        // (EADS#, CS4031 data sheet p.18: "Used to invalidate the 486 cache on DMA and ISA master cycles").
+        private void WriteDmaMemory(uint address, byte data)
+        {
+            _bus.WriteMemory(address, data);
+            _cpu.InvalidateCacheLine(address);
         }
 
         /// <summary>
@@ -2123,7 +2147,7 @@ namespace RetroCore.Machines.PCAT
         }
 
         // The CMOS 10h floppy type of a diskette image of this many bytes; 0 for any other size.
-        private static int FloppyFormatOf(int bytes)
+        private static int FloppyFormatOf(long bytes)
         {
             switch (bytes)
             {
@@ -2166,11 +2190,8 @@ namespace RetroCore.Machines.PCAT
                 mountHandler: (unit, stream, name, readOnly) =>
                     MountFloppy((byte)unit, ReadStreamFully(stream), name, readOnly),
                 mountFileHandler: (unit, path, readOnly) =>
-                {
-                    try { return MountFloppy((byte)unit, System.IO.File.ReadAllBytes(path), System.IO.Path.GetFileName(path), readOnly); }
-                    catch (Exception ex) { Logger.Log($"[PCAT] Floppy mount failed: {ex.Message}", Logger.LogLevel.Warning); return false; }
-                },
-                unmountHandler: unit => { _fdc.EjectDisk(unit); return true; },
+                    MountFloppyFile((byte)unit, path, readOnly),
+                unmountHandler: unit => { EjectFloppyDisk(unit); return true; },
                 isMountedHandler: unit => _fdc.IsDriveReady(unit));
 
             // Primary IDE hard disks (master = C:, slave = D:). Mounting an image
@@ -2225,7 +2246,7 @@ namespace RetroCore.Machines.PCAT
             // settings that name another drive than the disk in it (asked each time, so a change made in
             // the BIOS setup is seen at once).
             Storage.SetMountNote("hdd", HardDiskMountNote);
-            Storage.SetMountNote("floppy", FloppySettingsNote);
+            Storage.SetMountNote("floppy", FloppyMountNote);
         }
 
         /// <summary>
@@ -2256,9 +2277,8 @@ namespace RetroCore.Machines.PCAT
         private const string FdcControllerId = "pcat-fdc";
 
         /// <summary>
-        /// Mount a floppy image into the given drive (0 = A:, 1 = B:, ...) through the
-        /// machine's block-device manager — the StorageManager owns the image and the
-        /// uPD765 reads/writes its sectors through the block callbacks.
+        /// Puts a floppy image that is in memory into a drive (0 = A:, 1 = B:, ...). What the guest
+        /// writes stays in memory; <see cref="MountFloppyFile"/> keeps it in the file.
         /// </summary>
         /// <param name="drive">Drive number 0-3.</param>
         /// <param name="imageBytes">The raw floppy image (360 KB / 720 KB / 1.2 MB / 1.44 MB).</param>
@@ -2269,13 +2289,34 @@ namespace RetroCore.Machines.PCAT
         {
             if (StorageManager == null || drive > 3 || imageBytes == null || imageBytes.Length == 0)
                 return false;
-            if (!StorageManager.MountFromData(FdcControllerId, drive, imageName, imageBytes, writeProtected))
-                return false;
-            if (!_fdc.MountStorageBackedDrive(drive, imageBytes.Length, writeProtected))
+            return StorageManager.MountFromData(FdcControllerId, drive, imageName, imageBytes, writeProtected)
+                && InsertMountedFloppy(drive, imageName, writeProtected);
+        }
+
+        /// <summary>
+        /// Puts a floppy image file into a drive (0 = A:, 1 = B:, ...). Each sector the guest writes goes
+        /// into the file at once.
+        /// </summary>
+        /// <param name="drive">Drive number 0-3.</param>
+        /// <param name="path">The image file (360 KB / 720 KB / 1.2 MB / 1.44 MB / 2.88 MB).</param>
+        /// <param name="writeProtected">Whether the diskette is write-protected; it also is when the file is marked read-only.</param>
+        /// <returns><c>true</c> when the diskette is in.</returns>
+        public bool MountFloppyFile(byte drive, string path, bool writeProtected = false)
+        {
+            if (drive > 3) return false;
+            return DriveFile.Mount(StorageManager, FdcControllerId, drive, path, writeProtected,
+                isProtected => InsertMountedFloppy(drive, System.IO.Path.GetFileName(path), isProtected), () => _fdc.EjectDisk(drive));
+        }
+
+        // Puts what the storage manager holds for the drive into it.
+        private bool InsertMountedFloppy(byte drive, string imageName, bool writeProtected)
+        {
+            long imageSize = StorageManager.GetDeviceInfo(FdcControllerId, drive)!.Size;
+            if (imageSize == 0 || !_fdc.MountStorageBackedDrive(drive, imageSize, writeProtected))
                 return false;
             if (drive < 2)
             {
-                _floppyFormats[drive] = FloppyFormatOf(imageBytes.Length);
+                _floppyFormats[drive] = FloppyFormatOf(imageSize);
                 _floppyNames[drive] = imageName;
             }
 
@@ -2313,21 +2354,29 @@ namespace RetroCore.Machines.PCAT
         }
 
         /// <summary>
-        /// Load a floppy disk image file into the given drive (0 = A:, 1 = B:, ...) via
-        /// the block-device manager.
+        /// Puts a floppy disk image file into the given drive (0 = A:, 1 = B:, ...); see
+        /// <see cref="MountFloppyFile"/>.
         /// </summary>
         /// <param name="drive">Drive number 0-3.</param>
         /// <param name="imagePath">Absolute path to the disk image (.img/.ima/.dsk).</param>
         /// <returns><c>true</c> when the image was mounted.</returns>
         public bool LoadFloppyDisk(int drive, string imagePath)
         {
-            try { return MountFloppy((byte)drive, System.IO.File.ReadAllBytes(imagePath), System.IO.Path.GetFileName(imagePath), writeProtected: false); }
-            catch (Exception ex) { Logger.Log($"[PCAT] Floppy load failed: {ex.Message}", Logger.LogLevel.Warning); return false; }
+            return MountFloppyFile((byte)drive, imagePath);
         }
 
         /// <summary>Eject the disk from the given drive (0 = A:, 1 = B:, ...).</summary>
         /// <param name="drive">Drive number 0-3.</param>
-        public void EjectFloppyDisk(int drive) => _fdc.EjectDisk(drive);
+        public void EjectFloppyDisk(int drive) => DriveFile.Eject(StorageManager, FdcControllerId, drive, () => _fdc.EjectDisk(drive));
+
+        // What the user has to know about the diskette: that its file cannot be written, and that the
+        // saved BIOS settings name another drive.
+        private string? FloppyMountNote(int unit)
+        {
+            string? settings = FloppySettingsNote(unit);
+            string? file = DriveFile.WriteProtectNote(StorageManager, FdcControllerId, unit);
+            return settings == null || file == null ? settings ?? file : file + " " + settings;
+        }
 
         // ── IDE hard disks ──────────────────────────────────────────────────
 
@@ -3360,15 +3409,12 @@ namespace RetroCore.Machines.PCAT
 
         /// <summary>
         /// Reset the machine: reset the CPU (which comes up fetching from the x86 reset
-        /// vector), reset the scheduler tick counters, and clear the keyboard scan-code
-        /// buffer and the port latches. RAM and ROM contents are preserved.
+        /// vector), and clear the keyboard scan-code buffer and the port latches. RAM and ROM
+        /// contents are preserved, and time goes on.
         /// </summary>
         public override void Reset()
         {
             _cpu.Reset();
-            // The machine's time goes on over the reset (the game port's one-shots are not reset).
-            KeepMachineTimeOverReset();
-            ResetDeviceScheduler();
 
             _port61 = 0x00;
             _refreshToggle = false;
@@ -3408,7 +3454,8 @@ namespace RetroCore.Machines.PCAT
         /// Run up to <paramref name="maxInstructions"/> x86 instructions. Each
         /// instruction advances the device scheduler by its own clock count (HARD RULE #0 — the
         /// scheduler owns the chip Tick), so the chips see elapsed time at the CPU clock.
-        /// Bails early when <see cref="MachineBase.Stop"/> is requested or the CPU halts (HLT) with interrupts disabled.
+        /// Bails early when <see cref="MachineBase.Stop"/> is requested or the CPU halts (HLT) with interrupts disabled,
+        /// and at <see cref="MachineBase.RunEndTick"/>, also between two repetitions of a string instruction.
         /// </summary>
         /// <param name="maxInstructions">Upper bound on retired instructions this invocation.</param>
         /// <returns>The number of instructions actually retired.</returns>
@@ -3422,6 +3469,10 @@ namespace RetroCore.Machines.PCAT
 
             EnterRunning();
             long executed = 0;
+            long endTick = RunEndTick;
+            // Neither is replaced while the machine runs, so the loop keeps them at hand.
+            Cpu8086 cpu = _cpu;
+            RetroCore.Machines.Base.Scheduler.DeviceScheduler scheduler = DeviceScheduler!;
             try
             {
                 while (executed < maxInstructions && !StopRequested)
@@ -3429,6 +3480,15 @@ namespace RetroCore.Machines.PCAT
                     int batch = Math.Min(1024, maxInstructions - (int)executed);
                     for (int i = 0; i < batch; i++)
                     {
+                        // The time the host gave is over. A repeated string instruction ends the run
+                        // between two repetitions, where the processor also takes interrupts (80386
+                        // PRM, REP), and goes on in the next run. In the memory test of a BIOS one
+                        // of them takes longer than a picture: 44 ms on the 286.
+                        if (scheduler.CurrentTick >= endTick)
+                        {
+                            return executed;
+                        }
+
                         // The chips move by CPU cycles (Ronny's decision of 2026-11-09: the PC/AT is
                         // timed like MAME): each instruction costs its clock count for this CPU
                         // (the cycle labels on the x86 handlers), and the scheduler, whose base
@@ -3441,22 +3501,22 @@ namespace RetroCore.Machines.PCAT
                         // cycles per Run unit), so a cycle-paced machine no longer over-runs the
                         // frame; that was the reason this loop used one tick per instruction
                         // before.
-                        int cycles = _cpu.ExecuteOne();
+                        int cycles = cpu.ExecuteOne();
 
                         // A debugger breakpoint (or register watch) stopped the CPU in front
                         // of an instruction: nothing ran, so the devices do not get a tick
                         // and the run ends here, the way the other machines' run loops end
                         // on CpuBase.StopMode. Without this the loop kept ticking the
                         // devices with the CPU standing still at the breakpoint.
-                        if (_cpu.StopMode != RetroCore.CPU.Base.StopMode.NONE)
+                        if (cpu.StopMode != RetroCore.CPU.Base.StopMode.NONE)
                         {
-                            EnterStoppedByCpu(_cpu.StopMode, _cpu.LastStopReason);
+                            EnterStoppedByCpu(cpu.StopMode, cpu.LastStopReason);
                             return executed;
                         }
 
                         // Clocks the two DMA controllers too — they are registered devices,
                         // last in registration order.
-                        DeviceScheduler!.ProcessTicks(cycles);
+                        scheduler.ProcessTicks(cycles);
 
                         // A port 92h reset on its way to the CPU (CS4031 board).
                         if (_pendingPort92ResetClocks >= 0)
@@ -3469,12 +3529,20 @@ namespace RetroCore.Machines.PCAT
                             }
                         }
 
+                        // The CPU goes straight on to its next instruction, as it nearly always does: this
+                        // one is finished, and there is no shutdown and no halt to look after below.
+                        if (cpu.IsBoundaryClear)
+                        {
+                            executed++;
+                            continue;
+                        }
+
                         // Count whole instructions only. A REP string instruction runs one repetition
                         // per ExecuteOne call so the chips move on and an interrupt can come between two
                         // repetitions (80386 PRM, REP); until it is finished the CPU sits on it with
                         // RepContinuing set, and the call that finishes it counts once. Counting every
                         // call made a long string eat the instruction budget (2026-11-20).
-                        if (!_cpu.Registers.State.RepContinuing)
+                        if (!cpu.Registers.State.RepContinuing)
                         {
                             executed++;
                         }
@@ -3486,7 +3554,7 @@ namespace RetroCore.Machines.PCAT
                         // instead of spinning on a core that retires nothing — or
                         // (b) a host forced the flag without the callback (a test):
                         // give that the same board reset.
-                        if (_cpu.Registers.State.Shutdown)
+                        if (cpu.Registers.State.Shutdown)
                         {
                             if (_shutdownResets > MaxShutdownResets)
                             {
@@ -3498,7 +3566,7 @@ namespace RetroCore.Machines.PCAT
                         }
 
                         // CLI; HLT handling.
-                        if (_cpu.Registers.State.Halted && !_cpu.Registers.State.IF)
+                        if (cpu.Registers.State.Halted && !cpu.Registers.State.IF)
                         {
                             // A halted CPU with interrupts off waits for NMI or RESET, in
                             // real and in protected mode alike. The board resets the CPU on

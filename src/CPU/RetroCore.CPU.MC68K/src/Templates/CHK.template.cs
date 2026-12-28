@@ -40,10 +40,7 @@
             }
 
             cpu.NFlag = (src < 0) ? 0x80 : 0;
-#if CYCLE_ACCURATE
-            cpu.Cycles += 10;
-#endif
-            throw new Cpu68KTrapException(TrapVector.ChkInstruction, cpu.PC, cpu.PPC);
+            cpu.PendingTrap = TrapVector.ChkInstruction;
         }
 
         /// <summary>
@@ -82,5 +79,5 @@
 #if CYCLE_ACCURATE
             cpu.Cycles += 8;
 #endif
-            throw new Cpu68KTrapException(TrapVector.ChkInstruction, cpu.PC, cpu.PPC);
+            cpu.PendingTrap = TrapVector.ChkInstruction;
         }

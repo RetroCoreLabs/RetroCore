@@ -4,7 +4,40 @@ All notable changes to `RetroCore.Machines.Sun4c`.
 
 ## [Unreleased]
 
+### Added
+- The IPC has its network chip, the LANCE at slot 0 + 0xC00000 on level 5. Before, its PROM stopped
+  with "Level 15 Interrupt" when it started from the network; now it asks for its address until L1-A.
+- The SS1, SS1+ and SS2 draw their banner on their own cgthree card, with its PROM
+  `sunw,501-1415.bin` in the ROMs folder. The card is built from Sun's data sheet.
+- The IPC has the bwtwo of its board, at SBus slot 3, and draws its banner on it. Before, its PROM
+  stopped with "Data Access Exception" as nothing answered there. Slot 1 now starts empty.
+- `mmu.status`, `mmu.map`, `mmu.translate` and the debugger's "MMU" group show the context, the error
+  registers and the pages the current context maps, on every model. Looking changes nothing.
+
 ### Fixed
+- **The IPC passes the self-tests of its PROM.** It said "The SCSI bus is hung": its reads of the boot PROM
+  cost no time, so the PROM stopped waiting for a missing disk before the SCSI chip had reported it. The
+  bus clock, 25 MHz, is in the device tree of that PROM. The sound chip is fitted at 0xF7201000, where the
+  same tree has it.
+- The IPC and the SLC run at the clocks per instruction of the L64801, like the SS1, not at one clock for
+  every instruction. Which integer unit Sun fitted is not documented; the two candidates have the same
+  table.
+- The vertical sync bit of the cgsix comes and goes with the machine's time, on the IPX and on a card in
+  slot 1. Before, the bit read back as it was
+  written, so a program that waited for the sync waited for ever.
+- **`CpuClockHz` is the clock of the model that was built** (2026-12-27). `new Sun4cMachine("ss1")` said
+  40 MHz, the clock of the SS2.
+- **Keys typed faster than the machine reads them are no longer lost** (2026-12-27). The keyboard waits
+  for room in the serial chip and sends its bytes in order. Before, the bytes after the first 17 were
+  lost: "banner" and Return typed in one go lost the Return.
+- **The SS2 and IPX pass the cache tests of their PROM.** Their cache chip is not the one of the SS1:
+  a store double can hit, a store to a page that is not cacheable leaves the line alone, and ASI 5, 6,
+  7 and 0xF flush 4 KB of lines at once. A tag can be read after its line was dropped.
+- **The SS2 and IPX pass the floating-point tests of their PROM**, and with them all its power-on tests.
+  Their FPU is the Cypress CY7C602 with its exceptions; before, exceptions were not modelled.
+- **The SS2 and IPX have their network chip.** Their PROMs start from it, and stopped with "Level 15
+  Interrupt" because nothing answered at its address.
+- **The IPX has 8 memory contexts**, as its PROM declares and tests, not 16.
 - **The machine ran far too much in one host frame, and too slowly.** Two causes:
   - The clocks the CPU waits on the EPROM went to the scheduler but not into the CPU's cycle count.
     An SS2 instruction from the EPROM with the cache off takes 57 clocks and was counted as 1. A

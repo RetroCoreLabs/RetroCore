@@ -34,6 +34,9 @@ namespace RetroCore.Machines.MacIIci
         readonly string _name;
         ushort _memoryType;
 
+        // NCR 5380, read address 6: Input Data Register, which holds the byte of a DMA receive.
+        const byte InputDataRegister = 6;
+
         public ScsiDrqWindow(MacScsiController controller, uint start, uint end, string name)
         {
             _controller = controller;
@@ -61,6 +64,19 @@ namespace RetroCore.Machines.MacIIci
         // dma_r/dma_w directly (no bus clocking) raced the per-byte REQ/ACK latch and returned all
         // zeros (the IIci boot DDR read came back empty and the SCSI disk was rejected).
         public byte ReadByte(uint address) => _controller.PseudoDmaReadByte();
+
+        /// <summary>
+        /// Reads a byte for a debugger: the byte in the chip's Input Data register, with no wait, no
+        /// clock given to the bus and the DMA request left up.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <returns>
+        /// The byte the chip holds.
+        /// </returns>
+        public byte PeekByte(uint address) => _controller.Ncr.ReadRegister(InputDataRegister, peek: true);
+
         public void WriteByte(uint address, byte value) => _controller.PseudoDmaWriteByte(value);
     }
 }

@@ -57,6 +57,55 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         [Test]
+        public void KeysTypedFasterThanTheMachineReads_AllArrive_InOrder()
+        {
+            // Each key is three bytes: make, break, IDLE. The chip's receive queue holds 17.
+            const string text = "banner sun keyboard";
+            for (int i = 0; i < text.Length; i++)
+            {
+                _keyboard.Keys.Type(SunKeyboardMapper.MapCharToSun(text[i], out bool shift), shift);
+            }
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                byte make = SunKeyboardMapper.MapCharToSun(text[i], out _);
+                Assert.That(_scc.ReadByte(ChannelAData), Is.EqualTo(make), "make code of character " + i);
+                Assert.That(_scc.ReadByte(ChannelAData), Is.EqualTo(make | 0x80), "break code of character " + i);
+                Assert.That(_scc.ReadByte(ChannelAData), Is.EqualTo(0x7F), "IDLE after character " + i);
+            }
+            Assert.That(_scc.DiagChannelA_FifoCount, Is.EqualTo(0), "nothing more is sent");
+        }
+
+        [Test]
+        public void ResetCommand_DropsTheKeysStillWaiting_AndAnswers()
+        {
+            // A reset keyboard has nothing left to send but its answer.
+            for (int i = 0; i < 20; i++) _keyboard.Keys.Type(SunKeyboardMapper.MapCharToSun('a', out _), false);
+            int before = _scc.DiagChannelA_FifoCount;
+
+            _scc.WriteByte(ChannelAData, SunType4Keyboard.CommandReset);
+
+            for (int i = 0; i < before; i++) _scc.ReadByte(ChannelAData);
+            Assert.That(_scc.ReadByte(ChannelAData), Is.EqualTo(0xFF));
+            Assert.That(_scc.ReadByte(ChannelAData), Is.EqualTo(0x04));
+            Assert.That(_scc.ReadByte(ChannelAData), Is.EqualTo(0x7F));
+            Assert.That(_scc.DiagChannelA_FifoCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void ChannelResetWhileKeysWait_TheWaitingKeysStillArrive()
+        {
+            // WR9 = 0x80 resets channel A and empties its receive queue, so no read frees the room.
+            for (int i = 0; i < 7; i++) _keyboard.Keys.Type(SunKeyboardMapper.MapCharToSun('a', out _), false);
+            Assert.That(_scc.DiagChannelA_FifoCount, Is.EqualTo(17));
+
+            _scc.WriteByte(1, 9);
+            _scc.WriteByte(1, 0x80);
+
+            Assert.That(_scc.DiagChannelA_FifoCount, Is.EqualTo(4), "21 bytes sent, 17 were in the chip");
+        }
+
+        [Test]
         public void Layout_AnswersLayoutThenUnitedStates()
         {
             _scc.WriteByte(ChannelAData, SunType4Keyboard.CommandLayout);

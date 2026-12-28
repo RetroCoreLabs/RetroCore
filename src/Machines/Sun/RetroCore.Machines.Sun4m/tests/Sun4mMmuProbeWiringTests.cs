@@ -24,7 +24,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void Asi03Load_ReturnsTheRealPageTableEntry()
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine("openbios");
             RetroCore.Chips.Sun.Srmmu mmu = machine.Mmu;
 
             // VA 0x0000_0000: every index is zero, so each entry is at its table base.

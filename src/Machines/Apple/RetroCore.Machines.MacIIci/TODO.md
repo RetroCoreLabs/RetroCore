@@ -59,7 +59,8 @@ did not, all measured on the ROM (none is in Inside Macintosh, Parker or the SWI
 - The head is latched from SEL (VIA1 PA5) whenever the phase lines address RDDATA (CA2 CA1 CA0 =
   100), not only when the processor samples SENSE at 1000/1001: the IIci ROM never samples those
   registers (`LatchHeadFromAddressLines`). The Plus and SE still boot under that rule.
-- `AverageCyclesPerInstruction` is 4 (a 68030 near 6 MIPS). At 8 the ROM's read loop lost every
+- The ROM's read loop must take each byte within 16 us. With the 68030's own clocks
+  (`MC68KCpu.CountsMc68030Clocks`) it does; at a fixed 8 clocks an instruction it lost every
   second byte of the address field and stepped the head to track 79.
 
 Disks: a IIci needs System 6.0.4 or later. `SystemTools.img` (Finder 5.1) and `SystemToolsPlus.img`

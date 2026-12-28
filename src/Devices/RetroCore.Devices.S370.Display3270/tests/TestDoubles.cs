@@ -104,7 +104,9 @@ namespace RetroCore.Devices.S370.Display3270.Tests
         public FakeStation(Ibm3270Display device, int alternateRows, int alternateColumns)
         {
             _device = device;
-            Terminal = new ScreenModel(24, 80, alternateRows, alternateColumns);
+            // The station is the display itself, on a local 3274: it answers a query also while its
+            // Enter waits for the host (GA23-0061-2 Figure 1-16 part B, page 1-66).
+            Terminal = new ScreenModel(24, 80, alternateRows, alternateColumns) { LocalAttachment = true };
             Terminal.InboundRecord += OnTerminalInbound;
         }
 

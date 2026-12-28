@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed - loading and mounting while the machine runs
+- `machine.load`, `machine.mount`, `machine.unmount` and `media.mount` (2026-12-27) change the machine on its
+  own thread. Typed at the console of the window program they ran beside it, and a Spectrum tape could
+  stop the machine with an error. The download of `media.mount` still does not hold the machine up.
+
 ### Fixed - machine options
 - `machine.start` / `create` / `switch --args` (2026-12-02) also apply `display-scaling`, `screens` and
   `toolbar-panel`; they were ignored there, so an .ini script could not set them.

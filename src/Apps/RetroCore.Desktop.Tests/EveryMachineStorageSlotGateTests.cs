@@ -250,7 +250,13 @@ namespace RetroCore.Desktop.Tests
             }
         }
 
-        private static List<Type> FindMachineTypes()
+        /// <summary>
+        /// Finds the machines of the catalogue in the machine DLLs next to the test.
+        /// </summary>
+        /// <returns>
+        /// Every machine class that is not hidden.
+        /// </returns>
+        internal static List<Type> FindMachineTypes()
         {
             List<Type> found = new List<Type>();
             // Machine packages under both name roots (RetroCore.Machines.* since the PC/XT, 2026-11-19).

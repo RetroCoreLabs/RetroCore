@@ -12,6 +12,8 @@
     <ProjectReference Include="..\src\RetroCore.Machines.PCAT.csproj" />
     <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
     <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Client\src\RetroCore.Debugger.Dap.Client.csproj" />
+    <!-- The engine that runs the machine in the app, for PcAtLongInstructionTests. -->
+    <ProjectReference Include="..\..\..\..\Hosting\RetroCore.Hosting\src\RetroCore.Hosting.csproj" />
     <ProjectReference Include="..\..\..\..\Media\RetroCore.Media.Catalogue\src\RetroCore.Media.Catalogue.csproj" />
     <!-- Files written onto a copy of a hard-disk image before a boot (PcAtHardDiskFilesDosTests). -->
     <ProjectReference Include="..\..\..\..\Media\RetroCore.Media.DiskFiles\src\RetroCore.Media.DiskFiles.csproj" />
@@ -23,6 +25,7 @@
     <!-- The frame check (save the guest frame as a PNG, fail on a blank or one-colour screen)
          is compiled in from the Sun4m tests rather than copied: one copy of the code. -->
     <Compile Include="..\..\..\Sun\RetroCore.Machines.Sun4m\tests\FrameProof.cs" Link="FrameProof.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\SimulatedClock.cs" Link="Helpers\SimulatedClock.cs" />
     <!-- The test network gateway (answers ARP and ICMP echo for 10.0.2.2, written from RFC 826
          and RFC 792) is compiled in from the RISC-V tests the same way: one copy of the code. -->
     <Compile Include="..\..\..\Generic\RetroCore.Machines.RiscV\tests\GatewayResponder.cs" Link="GatewayResponder.cs" />

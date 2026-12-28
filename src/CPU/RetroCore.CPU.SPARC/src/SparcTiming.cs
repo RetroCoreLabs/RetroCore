@@ -42,6 +42,12 @@ public enum SparcTimingModel
     /// microSPARC Reference Guide section 2.0.
     /// </summary>
     MicroSparc = 3,
+
+    /// <summary>
+    /// The microSPARC-II (SPARCstation 4 and 5), from the microSPARC-II User's Manual
+    /// (<see cref="MicroSparc2Timing"/>).
+    /// </summary>
+    MicroSparc2 = 4,
 }
 
 /// <summary>

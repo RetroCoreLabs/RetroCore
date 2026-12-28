@@ -40,14 +40,14 @@ Required / accepted files (resolved by the generic `RomManager`):
 | `bas13.rom` (or `bas12`, `bas11`, `bas10`, `bas14`) | 8 KB | `basic` (required) | CoCo 1 / 2 Color BASIC |
 | `extbas11.rom` (or `extbas10`) | 8 KB | `extbasic` (optional) | Extended Color BASIC |
 | `coco3.rom` | 32 KB | `system` (CoCo 3) | Super Extended Color BASIC + GIME |
-| `disk11.rom` (or `disk10`, `fd502`) | 8 KB | `disk` ($C000 cartridge) | Disk Extended Color BASIC (boots NitrOS-9 floppies) |
+| `disk11.rom` (or `disk10`, `fd502`) | 8 KB | `disk` ($C000 cartridge) | Disk Extended Color BASIC (boots NitrOS-9 floppies). On the CoCo 1 / 2 it goes in with the first disk, so without a disk they start as before |
 | any cartridge ROM, e.g. `hdbdw3bck.rom` | 8 or 16 KB | `cart` (CoCo 1 / 2, `$C000-$FEFF`) | Only when given: `--rom:cart=FILE`. Empty otherwise, so a `disk11.rom` in the folder does not change how the CoCo 1/2 boots. An 8 KB ROM repeats at `$E000`. Extended Color BASIC starts it when it finds `DK` at `$C000` |
 
 Known-good download sources (Color Computer Archive):
 
 - BASIC / OS ROMs (bas*, extbas*, coco3): <https://colorcomputerarchive.com/repo/ROMs/XRoar/CoCo/BASIC_OS/>
 - Disk controller ROMs (disk11, disk10, fd502): <https://colorcomputerarchive.com/repo/ROMs/XRoar/CoCo/DOS/>
-- MAME/MESS ROM sets: <https://colorcomputerarchive.com/repo/ROMs/MAME-MESS/>
+- Complete ROM sets: <https://colorcomputerarchive.com/repo/ROMs/MAME-MESS/>
 
 #### Checksums and sources of each ROM
 
@@ -101,7 +101,8 @@ Western-Digital floppy core and the same DriveWire and 65SPI/SD card designs).
 
 | Transport | Bus address | Backing | Status |
 |-----------|-------------|---------|--------|
-| **WD179x floppy** (Disk Extended Color BASIC) | `$FF40` DSKREG + `$FF48-$FF4B` | `StorageManager` block device per drive (`coco-floppy0..3`), `.dsk` / `.jvc` / `.vdk` | ✅ Implemented — `Floppy/CocoDiskController.cs` (WD179x modelled as FD1793). DSKREG decode, drive mux, /INTRQ→NMI and the HALT-mode read handshake (`update_lines`: `HALT = !DRQ && DSKREG b7`, `NMI = INTRQ && DSKREG b5`) are wired, DSKREG bit 6 drives the side line, and the controller is clocked by the device scheduler (Accurate timing). Mount via `Coco3Machine.MountDisk`. The NitrOS-9 6809 Level 2 boot floppies boot to a working shell (`tests/Coco3NitrOs9BootTests.cs`). |
+| **WD179x floppy** (Disk Extended Color BASIC) | `$FF40` DSKREG + `$FF48-$FF4B` | `StorageManager` block device per drive (`coco-floppy0..3`), `.dsk` / `.jvc` / `.vdk` | ✅ Implemented — `Floppy/CocoDiskController.cs` (WD179x modelled as FD1793). DSKREG decode, drive mux, /INTRQ→NMI and the HALT-mode read handshake (`update_lines`: `HALT = !DRQ && DSKREG b7`, `NMI = INTRQ && DSKREG b5`) are wired, DSKREG bit 6 drives the side line, and the controller is clocked by the device scheduler (Accurate timing). On the CoCo 1, 2 and 3 (`CocoMachineBase.WireDiskInterface`), storage slot `disk`, drives 0-3; what the guest writes goes into the file. On the CoCo 1 / 2 the interface goes into the cartridge port with the first disk; when the machine was already running it has to be switched off and on, because BASIC looks for the disk ROM only then. The NitrOS-9 6809 Level 2 boot floppies boot to a working shell (`tests/Coco3NitrOs9BootTests.cs`). |
+| **Cassette** | PIA1 `$FF20` (DAC out, bit 0 in), CA2 = motor | `.cas` file | ✅ CoCo 1, 2 and 3 — storage slot `tape`; the recorder (`Machines.Base/src/Cassette/CasTape.cs`) is shared with the Dragon. `CLOAD` reads the file, `CSAVE` writes it; a file name that does not exist is a new tape (`tests/CocoTapeAndDiskTests.cs`). |
 | **DriveWire / "becker" port** | `$FF41` status (bit 1 = byte waiting) / `$FF42` data | TCP connection to a DriveWire server (RetroServer, DriveWire 4, ...) | ✅ CoCo 3 (boots NitrOS-9), CoCo 1 and CoCo 2 (Disk BASIC from the server) — `Machines.Base/src/Expansion/BeckerPort.cs`, shared with the Dragon 32 and 64 (`$FF49`/`$FF4A`). Off until `--becker[=HOST:PORT]` (default `127.0.0.1:65504`). With the HDB-DOS DriveWire Becker ROM (`hdbdw3bc3.rom`, built from the Toolshed sources) in the disk slot, `DOS` boots the NitrOS-9 `_becker` disk from the server to a working shell (`tests/Coco3BeckerBootTests.cs`). On the CoCo 1/2, `--becker --rom:cart=hdbdw3bck.rom` (HDB-DOS DriveWire Becker, CoCo 1/2 build: `FLAGS = -DDW -DLevel=1 -DBECKER`) signs on, `DIR` lists the server's disk and `RUN` loads a program from it (`tests/Coco2BeckerDiskBasicTests.cs`). The PIA bit-banger serial line the `_dw` disks use is not being built (owner's decision, 2026-10-31); use the `_becker` disks. |
 | **CF / IDE hard disk** (Glenside cart, NitrOS-9 / HDB-DOS) | `$FF50-$FF58` (Glenside, 8↔16-bit latch) | raw `.img` / `.vhd` via `StorageManager` | ✅ Implemented — reusable **`Buses.ATA`** (channel + task file + `AtaDevice`) + **`Devices.ATA`** (`AtaHardDisk` / `AtaCompactFlash`), mapped by `Cartridge/CocoIdeCartridge.cs`. Mount via `Coco3Machine.MountIdeDisk`. Base address is configurable so a SuperIDE profile can be added. The NitrOS-9 "Ease of Use" IDE image boots through HDB-DOS to a working shell (`tests/Coco3NitrOs9BootTests.cs`). Dragon reuses `Buses.ATA`. |
 | **SD / SPI (65SPI) mass storage** | `$FF6C-$FF6F` (65SPI) | SD image, 512-byte LBA | ⏳ Not modelled. The Dragon NX32 / MOOH cartridges use the **same** 65SPI `$FF6C` controller; the agreed plan (Dragon `README.md` → "shared Spinx 65SPI + SD-card model across Dragon and the CoCo 1/2/3 machines") is to build **one** SD/65SPI model and reuse it here. |
@@ -114,7 +115,7 @@ ATA + DriveWire subsystems:
 Notes for the overlapping (Dragon) work:
 
 - The Dragon already implements **512 KB NX32 RAM banking** (`Machines.Dragon/src/Cartridge/Nx32Expansion.cs`) and snoops the **SAM TY** strobe (`$FFDE`/`$FFDF`) exactly as the CoCo 3 GIME now does — the TY-bit handling is the same concept on both machines.
-- DriveWire, the 65SPI/SD card, and the ATA/IDE task-file core are the three pieces that should live in shared chip/device packages so neither team duplicates them. RetroCore is clean-room MIT; XRoar (`nx32`, `-cart-becker`) and MAME (`coco_dwsock.cpp`, `coco_fdc.cpp`) are hardware references only.
+- DriveWire, the 65SPI/SD card, and the ATA/IDE task-file core are the three pieces that should live in shared chip/device packages so neither team duplicates them.
 
 ### Hardware references (GIME / CoCo 3)
 
@@ -125,8 +126,6 @@ cite these before guessing register behaviour:
 - tlindner CoCo / GIME memory-map reference: <https://tlindner.macmess.org/?page_id=767>
   (one-page PDF: <https://www.macmess.org/downloads/CoCo%20Hardware%20Reference.pdf>) —
   has the full `$FF90` INIT0 / `$FFDE-$FFDF` map-type (TY) / MMU bank / interrupt-vector tables.
-- MAME GIME implementation: `src/mame/trs/gime.cpp` (+ `coco3.cpp`).
-- XRoar (C source) — supports the CoCo 3.
 - CoCo3FPGA (Verilog, Gary Becker): <https://github.com/richard42/CoCo3FPGA>
   (`FFF0.v` = `$FFxx` register decode, `coco3vid.v` = video) — register-level ground truth.
 

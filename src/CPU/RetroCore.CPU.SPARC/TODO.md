@@ -25,8 +25,10 @@ L64801 data sheet, Table 2.2; tests in `SparcTimingTests`), and so has `CY7C601`
 RISC User's Guide, Table 2-17 and chapter 3; tests in `Cy7C601TimingTests`; which register of a
 load double interlocks is not in that guide, rd + 1 is charged as on the L64801). Open:
 
-- MB86900 / MB86901A and the V9 parts have no cycle table, so they stay at one cycle per
-  instruction. Each needs its own data sheet first.
+- The V9 parts have no cycle table, so they stay at one cycle per instruction. Each needs its own
+  data sheet first. The MB86901 has the counts of the L64801 (Product Description 1988, Table 3.2).
+- `MicroSparc2` takes the typical count of Table 7 for every floating-point operation, and does not
+  count the clock for an annulled SAVE or RESTORE behind a folded branch.
 - The cost of a trap entry other than a taken Ticc is not in the L64801 sheet; every trap entry is
   charged the Ticc figure (4). The FPU's own time (FHOLD) is not counted.
 - The compiled-out `CYCLE_ACCURATE` paths count a taken branch as 2 and an untaken one as 1, the

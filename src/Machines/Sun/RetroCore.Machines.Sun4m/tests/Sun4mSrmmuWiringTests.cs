@@ -22,7 +22,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void Construct_PlugsSrmmuIntoCpuTranslator()
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine("openbios");
 
             Assert.That(machine.Mmu, Is.Not.Null,
                 "Sun4mMachine must own an Srmmu instance");
@@ -35,7 +35,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void AsiWrite_To04_LandsOnSrmmuControlRegister()
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine("openbios");
 
             // Mirror the SPARC LDA/STA path: instructions set ActiveASI then
             // call AsiWrite. Offset 0 -> ControlRegister.
@@ -51,7 +51,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void AsiWrite_To04_AtOffset100_LandsOnContextTablePointer()
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine("openbios");
 
             // Offset 0x100 (bit 8 set) -> ContextTablePointer.
             machine.Sparc.State.AsiWrite!(address: 0x0000_0100u, asi: 0x04, sizeBytes: 4, value: 0x00ABCDEFu);
@@ -64,7 +64,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void AsiRead_From04_ReturnsCurrentControlRegisterValue()
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine("openbios");
             machine.Mmu.ControlRegister = 0xDEAD_BEEFu;
 
             uint value = machine.Sparc.State.AsiRead!(address: 0x0000_0000u, asi: 0x04, sizeBytes: 4);
@@ -76,7 +76,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void Reset_ClearsSrmmuControlRegisters()
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine("openbios");
             machine.Mmu.ControlRegister = 0xFFFF_FFFFu;
             machine.Mmu.ContextTablePointer = 0xCAFEBABEu;
             machine.Mmu.ContextNumber = 0xFu;

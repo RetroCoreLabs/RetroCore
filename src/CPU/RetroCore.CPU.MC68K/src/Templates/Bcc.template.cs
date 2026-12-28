@@ -18,6 +18,7 @@
         internal static void OpBRA(ref CpuState cpu, ushort opcode)
         {
             cpu.FlowChangeFlag = 1;
+            MemoryAccess.WorkWithoutBus(ref cpu, 2);
             int disp8 = opcode & 0xFF;
 
             if (disp8 == 0)
@@ -56,6 +57,7 @@
         internal static void OpBSR(ref CpuState cpu, ushort opcode)
         {
             cpu.FlowChangeFlag = 1;
+            MemoryAccess.WorkWithoutBus(ref cpu, 2);
             int disp8 = opcode & 0xFF;
             uint callerPc = cpu.PPC;
 
@@ -114,6 +116,7 @@
             {
                 // Branch taken — flow change for T0 trace
                 cpu.FlowChangeFlag = 1;
+                MemoryAccess.WorkWithoutBus(ref cpu, 2);
                 if (disp8 == 0)
                 {
                     // Bcc.W — 16-bit displacement

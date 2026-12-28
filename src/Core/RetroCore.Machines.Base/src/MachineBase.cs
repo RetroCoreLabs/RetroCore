@@ -1166,6 +1166,23 @@ namespace RetroCore.Machines.Base
         }
 
         /// <summary>
+        /// Gets or sets the scheduler tick at which <see cref="Run"/> ends, also in the middle of an
+        /// instruction that can stand still between two repetitions. <see cref="NoRunEnd"/> for none.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="Run"/> counts instructions. That says little about time on a processor with
+        /// repeated string instructions: on the PC/AT 286 one of them takes up to 44 ms (measured in
+        /// its BIOS memory test), against 17 ms for a whole picture. The host sets this before a run
+        /// and takes it away after it. A machine whose instructions are all short need not look at it.
+        /// </remarks>
+        public long RunEndTick { get; set; } = NoRunEnd;
+
+        /// <summary>
+        /// The value of <see cref="RunEndTick"/> that ends no run.
+        /// </summary>
+        public const long NoRunEnd = long.MaxValue;
+
+        /// <summary>
         /// Run the CPU for up to <paramref name="maxInstructions"/> instructions, or
         /// until something sets <see cref="StopRequested"/> (e.g., <see cref="Stop"/>
         /// called from another thread, or the CPU halts). Returns the number of

@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Controllers;
 using RetroCore.Abstractions.Input;
@@ -247,13 +248,15 @@ namespace RetroCore.Machines.ZXSpectrum
             // ── ULA wiring (named delegates, no EventArgs) ──
             _ula.OnKeyboardScan = rowSelect => _keyboard.ReadRows(rowSelect);
             _ula.OnKeyboardPeek = rowSelect => _keyboard.PeekRows(rowSelect);   // debug-safe (no queue advance)
-            _ula.OnInterruptRaised += () => _cpu.SetINT();        // 50 Hz IM 1
+            // 50 Hz IM 1. The ULA holds the line for a short time only; a program with interrupts off then misses it.
+            _ula.OnInterruptRaised += () => _cpu.SetIntLine(active: true);
+            _ula.OnInterruptEnded += () => _cpu.SetIntLine(active: false);
             _ula.OnBeeperBitsChanged += (ear, mic) => _beeper.SetSound(ear); // bit 4 = speaker
 
             // ── 128K: AY-3-8912 + $7FFD paging. ──
             if (cfg.IsAtLeast128K && _pagedC000 != null && _banks != null)
             {
-                _ay = new AY38910(0xFFFD, "AY-3-8912", cfg.ClockHz / 2.0f, 44100, 0.5f, AY38910ChipType.AY38912);
+                _ay = new AY38910(0xFFFD, "AY-3-8912", cfg.ClockHz, 44100, 0.5f, AY38910ChipType.AY38912);
                 _soundMixer.AddChip(_ay);
                 _ayPorts = new Ay128PortAdapter(_ay);
 
@@ -469,7 +472,7 @@ namespace RetroCore.Machines.ZXSpectrum
             // ROM is embedded. RomManager verifies filename + size + MD5. A missing
             // slot yields a zero-filled 16 KB image (the machine constructs but boots
             // black) and the report surfaces the gap to the host.
-            IReadOnlyList<RomSlotResult> report = RomManager.Resolve(typeof(ZXSpectrumMachine));
+            IReadOnlyList<RomSlotResult> report = RomManager.Resolve(RomMachineType(cfg.Variant));
             byte[] rom48 = FindRom(report, "system48") ?? new byte[0x4000];
 
             if (cfg.IsAtLeast128K)
@@ -493,6 +496,18 @@ namespace RetroCore.Machines.ZXSpectrum
 
             Ula ula = new Ula(UlaVariant.Ula48K);
             return new Components(BuildBus48K(ula, rom48), ula, null, null, report);
+        }
+
+        // The class whose [MachineRom] slots a variant uses: a file picked for one model in the ROM
+        // settings is stored under that model.
+        private static Type RomMachineType(ZXSpectrumVariant variant)
+        {
+            switch (variant)
+            {
+                case ZXSpectrumVariant.SpectrumPlus: return typeof(ZXSpectrumPlusMachine);
+                case ZXSpectrumVariant.Spectrum128: return typeof(ZXSpectrum128Machine);
+                default: return typeof(ZXSpectrumMachine);
+            }
         }
 
         // ── 48K / Spectrum+ bus ─────────────────────────────────────────────
@@ -540,7 +555,7 @@ namespace RetroCore.Machines.ZXSpectrum
 
             // ROM overlays toggled by $7FFD bit 4. ROM 0 = the 128K editor/menu
             // ROM, ROM 1 = the 48-BASIC ROM. Both are resolved from disk by the
-            // caller and fall back to the embedded 48K image when their file is
+            // caller and fall back to the 48K image when their file is
             // absent (in which case the 128K boots the 48K fallback rather than
             // the 128 menu). Initial state (bit 4 = 0) selects ROM 0.
             bus.InstallOverlay(0x0000, 0x3FFF, rom1, readOnly: true, "ROM1", enabled: false);
@@ -963,35 +978,34 @@ namespace RetroCore.Machines.ZXSpectrum
         }
 
         /// <inheritdoc/>
-        public override long Run(int maxInstructions)
+        public override long Run(int maxInstructions) => RunScheduled(new BoardStep(this), maxInstructions);
+
+        // One instruction, and the time it took for every chip. At a breakpoint no instruction runs: the CPU gives 0
+        // cycles, so the chips stand still too.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Step()
         {
-            EnterRunning();
-            long executed = 0;
-            while (executed < maxInstructions && !StopRequested)
-            {
-                int batch = maxInstructions - (int)executed;
-                if (batch > 1024) batch = 1024;
-                for (int i = 0; i < batch; i++)
-                {
-                    int cycles = _cpu.ExecuteOne();
-                    PumpTapeDevice();   // feed the codec any .tap bytes a transport streamed in
-                    // Advance the DeviceScheduler by the T-states this instruction consumed.
-                    // One scheduler tick is one T-state, so the ULA and beeper still step once
-                    // per T-state, the AY once per two, and the tape EAR pump once per T-state
-                    // after them — the same rates and the same order as the hand-ticks that
-                    // used to be written out here. Hand-ticking is forbidden (HARD RULE #0 of
-                    // the retrocore-machine-integration skill).
-                    //
-                    // Per-T-state resolution is REQUIRED for the tape, not a nicety: the ROM
-                    // loader times pulse EDGES in a tight loop, so a coarser per-instruction
-                    // step makes pilot/sync detection unreliable.
-                    DeviceScheduler?.ProcessTicks(cycles);
-                    _speedLimiter.Add(cycles);
-                }
-                executed += batch;
-            }
-            EnterStopped();
-            return executed;
+            int cycles = _cpu.ExecuteOne();
+            PumpTapeDevice();   // feed the codec any .tap bytes a transport streamed in
+
+            // One scheduler tick is one T-state: the ULA and beeper step once per T-state, the AY once per
+            // two, and the tape EAR pump once per T-state after them.
+            //
+            // Per-T-state resolution is REQUIRED for the tape, not a nicety: the ROM loader times pulse
+            // EDGES in a tight loop, so a coarser per-instruction step makes pilot/sync detection unreliable.
+            DeviceScheduler?.ProcessTicks(cycles);
+            _speedLimiter.Add(cycles);
+        }
+
+        // One turn of the shared run loop (MachineBase.RunScheduled).
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly ZXSpectrumMachine _machine;
+
+            public BoardStep(ZXSpectrumMachine machine) => _machine = machine;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public void Execute() => _machine.Step();
         }
 
         // ── Nested types ────────────────────────────────────────────────────

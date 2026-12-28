@@ -45,7 +45,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void Sun4mMachine_Lance_IsOnTheEthernetManager_AndNetOptionsApply()
         {
-            AssertWiredLikeTheSun3(() => new Sun4mMachine("ss5"), (m, args) => ((Sun4mMachine)m).ConfigureFromArgs(args));
+            AssertWiredLikeTheSun3(() => new Sun4mMachine("openbios"), (m, args) => ((Sun4mMachine)m).ConfigureFromArgs(args));
         }
 
         [Test]

@@ -168,15 +168,13 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                 return SetAtariStConfig();
             }
 
-            // .MSA (Magic Shadow Archiver — RLE-compressed) and .DIM/.STX are
-            // other Atari ST image containers. They carry a recognisable header
-            // (MSA = 0x0E0F magic) but need a decompression / container-parse step
-            // before the raw-sector geometry logic applies, so they are not yet
-            // consumed here — flagged for a follow-up format parser.
-            if ((extensionName == ".MSA") || (extensionName == ".DIM") || (extensionName == ".STX"))
+            // An .msa file is packed. The Atari ST machine mounts it unpacked, so the bytes here are the
+            // sectors; a file that still starts with the mark of the form (0E0Fh) was mounted as it is.
+            if (extensionName == ".MSA")
             {
-                Logger.Log($"Floppy: {extensionName} Atari image format not yet supported (only raw .st/.img)", Logger.LogLevel.Warning);
-                return false;
+                if (read is null || fileSize < 2) return false;
+                byte[] start = ReadAt(0, 2);
+                return (start[0] != 0x0E || start[1] != 0x0F) && SetAtariStConfig();
             }
 
             return false;

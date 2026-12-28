@@ -404,31 +404,30 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         /// <summary>
-        /// SRC = 100 (free-running output at T2 rate): per MAME the free-running
-        /// shifter re-arms automatically after each byte (continuous square-wave style
-        /// output). We assert it produces the SR flag a SECOND time after acknowledge,
-        /// proving the auto-restart (unlike the one-shot modes, which stop).
+        /// SRC = 100 (free-running output at T2 rate): the byte goes round and round, and the interrupt flag is
+        /// never set: "in this mode the Shift Register Counter is disabled" (data sheet, "SR Mode 4"). The
+        /// via20 and via21 programs of the C64 test collection read the same flag register from real drives.
         /// </summary>
         [Test]
-        public void Src100_ShiftOutFreeT2_AutoReArms_ProducesSecondByte()
+        public void Src100_ShiftOutFreeT2_GoesOnWithoutAnInterrupt()
         {
             MOS6522VIA via = NewChip();
             via.WriteByte(T2CL, 0x00);         // fastest shift rate
             via.WriteByte(ACR, ACR_SRC_OUT_FREE_T2);
-            via.WriteByte(SR, 0xAA);
+            via.WriteByte(SR, 0x01);
 
-            int guard = 0;
-            while (!SrFlagSet(via) && guard < 4000) { via.Tick(); guard++; }
-            Assert.That(SrFlagSet(via), Is.True, "Free-running T2 shift-out must complete a first byte");
+            int shifts = 0;
+            byte last = via.PeekByte(SR);
+            for (int i = 0; i < 4000; i++)
+            {
+                via.Tick();
+                Assert.That(SrFlagSet(via), Is.False, $"clock {i}");
+                byte now = via.PeekByte(SR);
+                if (now != last) shifts++;
+                last = now;
+            }
 
-            // Acknowledge the flag; the free-running shifter must re-arm on its own.
-            via.WriteByte(IFR, SR_FLAG);
-            Assert.That(SrFlagSet(via), Is.False, "Ack must clear the SR flag");
-
-            guard = 0;
-            while (!SrFlagSet(via) && guard < 4000) { via.Tick(); guard++; }
-            Assert.That(SrFlagSet(via), Is.True,
-                "Free-running T2 shift-out (SRC=100) must auto-restart and produce a second byte");
+            Assert.That(shifts, Is.GreaterThan(16), "more than two bytes went out");
         }
 
         // ─────────────────────────────────────────────────────────────────────

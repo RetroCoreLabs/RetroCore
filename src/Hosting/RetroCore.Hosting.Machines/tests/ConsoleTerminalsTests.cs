@@ -91,6 +91,31 @@ namespace RetroCore.Hosting.Machines.Tests
         }
 
         [Test]
+        public void SayOnce_WritesTheLineInTheFirstTerminal_OnlyOnceForEachAttach()
+        {
+            TwoPortMachine machine = new TwoPortMachine();
+            ConsoleTerminals terminals = new ConsoleTerminals();
+            terminals.SayOnce("nobody listens");
+            for (int attach = 0; attach < 2; attach++)
+            {
+                terminals.Attach(machine, mainDisplayPort: null);
+                List<byte> first = new List<byte>();
+                List<byte> second = new List<byte>();
+                terminals.Display(0).OnByteWritten += b => first.Add(b);
+                terminals.Display(1).OnByteWritten += b => second.Add(b);
+
+                terminals.SayOnce(null);
+                terminals.SayOnce("card.bin is missing");
+                terminals.SayOnce("card.bin is missing");
+
+                string text = System.Text.Encoding.ASCII.GetString(first.ToArray());
+                Assert.That(text.Split("card.bin is missing"), Has.Length.EqualTo(2), text);
+                Assert.That(second, Is.Empty);
+                terminals.Detach();
+            }
+        }
+
+        [Test]
         public void Detach_StopsEveryTerminalListening()
         {
             TwoPortMachine machine = new TwoPortMachine();

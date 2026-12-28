@@ -39,6 +39,7 @@
         {
             // Fetch extension word first
             ushort ext = MemoryAccess.FetchWord(ref cpu);
+            cpu.InstructionDetail = ext;
 
             // Read divisor from EA (32-bit long)
             AddressingMode eaMode = EADecoder.GetMode(opcode);
@@ -48,7 +49,8 @@
             // Division by zero → exception
             if (divisor == 0)
             {
-                throw new Cpu68KTrapException(TrapVector.DivideByZero, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.DivideByZero;
+                return;
             }
 
             // Decode extension word

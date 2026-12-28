@@ -27,7 +27,8 @@
 
             if (src == 0)
             {
-                throw new Cpu68KTrapException(TrapVector.DivideByZero, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.DivideByZero;
+                return;
             }
 
             uint dst = RegisterAccess.ReadD(ref cpu, regNum);
@@ -88,7 +89,8 @@
 
             if (src == 0)
             {
-                throw new Cpu68KTrapException(TrapVector.DivideByZero, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.DivideByZero;
+                return;
             }
 
             uint dstRaw = RegisterAccess.ReadD(ref cpu, regNum);

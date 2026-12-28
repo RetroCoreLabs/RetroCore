@@ -23,11 +23,11 @@ internal static partial class Instructions
             return;
         }
 
-        // A microSPARC FPU does the whole FPop itself: IEEE exceptions, rounding direction,
-        // its own NaN results and the deferred trap (MicroSparcFpu).
+        // An FPU with IEEE exceptions does the whole FPop itself: rounding direction, its own NaN
+        // results and the deferred trap (SparcFpu).
         if (cpu.FpuModel != (int)SparcFpuModel.HostFloat)
         {
-            MicroSparcFpu.FPop1(ref cpu, instr);
+            SparcFpu.FPop1(ref cpu, instr);
             return;
         }
 
@@ -203,7 +203,7 @@ internal static partial class Instructions
 
         if (cpu.FpuModel != (int)SparcFpuModel.HostFloat)
         {
-            MicroSparcFpu.FPop2(ref cpu, instr);
+            SparcFpu.FPop2(ref cpu, instr);
             return;
         }
 
@@ -347,11 +347,11 @@ internal static partial class Instructions
 
         uint ea = ComputeEA(ref cpu, instr);
         if ((ea & 0x3) != 0) { ExceptionHandling.MemAddressNotAligned(ref cpu); return; }
-        // A pending microSPARC FP trap comes after the alignment check and before the memory
+        // A pending FP trap comes after the alignment check and before the memory
         // access: mem_address_not_aligned (priority 10) outranks fp_exception (11), which
         // outranks data_access_exception (13) (V8 Table 7-1). The LX PROM's "FPU SP Trap
         // Priority" self-tests check both sides.
-        if (cpu.FpuModel != (int)SparcFpuModel.HostFloat && !MicroSparcFpu.BeginOperateOrLoad(ref cpu))
+        if (cpu.FpuModel != (int)SparcFpuModel.HostFloat && !SparcFpu.BeginOperateOrLoad(ref cpu))
         {
             return;
         }
@@ -371,11 +371,11 @@ internal static partial class Instructions
 
         uint ea = ComputeEA(ref cpu, instr);
         if ((ea & 0x7) != 0) { ExceptionHandling.MemAddressNotAligned(ref cpu); return; }
-        // A pending microSPARC FP trap comes after the alignment check and before the memory
+        // A pending FP trap comes after the alignment check and before the memory
         // access: mem_address_not_aligned (priority 10) outranks fp_exception (11), which
         // outranks data_access_exception (13) (V8 Table 7-1). The LX PROM's "FPU SP Trap
         // Priority" self-tests check both sides.
-        if (cpu.FpuModel != (int)SparcFpuModel.HostFloat && !MicroSparcFpu.BeginOperateOrLoad(ref cpu))
+        if (cpu.FpuModel != (int)SparcFpuModel.HostFloat && !SparcFpu.BeginOperateOrLoad(ref cpu))
         {
             return;
         }
@@ -399,11 +399,11 @@ internal static partial class Instructions
 
         uint ea = ComputeEA(ref cpu, instr);
         if ((ea & 0x3) != 0) { ExceptionHandling.MemAddressNotAligned(ref cpu); return; }
-        // A pending microSPARC FP trap comes after the alignment check and before the memory
+        // A pending FP trap comes after the alignment check and before the memory
         // access: mem_address_not_aligned (priority 10) outranks fp_exception (11), which
         // outranks data_access_exception (13) (V8 Table 7-1). The LX PROM's "FPU SP Trap
         // Priority" self-tests check both sides.
-        if (cpu.FpuModel != (int)SparcFpuModel.HostFloat && !MicroSparcFpu.BeginOperateOrLoad(ref cpu))
+        if (cpu.FpuModel != (int)SparcFpuModel.HostFloat && !SparcFpu.BeginOperateOrLoad(ref cpu))
         {
             return;
         }
@@ -411,9 +411,7 @@ internal static partial class Instructions
         if (cpu.AccessTrapTaken != 0) return;
         if (cpu.FpuModel != (int)SparcFpuModel.HostFloat)
         {
-            // Only RD, TEM, fcc, aexc and cexc are writable (microSPARC Reference Guide
-            // Table 3.0); ver, ftt, qne and the reserved bits keep their value.
-            cpu.FSR = (cpu.FSR & ~MicroSparcFpu.LdfsrMask) | (fsr & MicroSparcFpu.LdfsrMask);
+            SparcFpu.LoadFsr(ref cpu, fsr);
             return;
         }
         cpu.FSR = fsr;
@@ -430,11 +428,11 @@ internal static partial class Instructions
 
         uint ea = ComputeEA(ref cpu, instr);
         if ((ea & 0x3) != 0) { ExceptionHandling.MemAddressNotAligned(ref cpu); return; }
-        // A pending microSPARC FP trap comes after the alignment check and before the memory
+        // A pending FP trap comes after the alignment check and before the memory
         // access: mem_address_not_aligned (priority 10) outranks fp_exception (11), which
         // outranks data_access_exception (13) (V8 Table 7-1). The LX PROM's "FPU SP Trap
         // Priority" self-tests check both sides.
-        if (cpu.FpuModel != (int)SparcFpuModel.HostFloat && !MicroSparcFpu.BeginStoreOrBranch(ref cpu))
+        if (cpu.FpuModel != (int)SparcFpuModel.HostFloat && !SparcFpu.BeginStoreOrBranch(ref cpu))
         {
             return;
         }
@@ -452,11 +450,11 @@ internal static partial class Instructions
 
         uint ea = ComputeEA(ref cpu, instr);
         if ((ea & 0x7) != 0) { ExceptionHandling.MemAddressNotAligned(ref cpu); return; }
-        // A pending microSPARC FP trap comes after the alignment check and before the memory
+        // A pending FP trap comes after the alignment check and before the memory
         // access: mem_address_not_aligned (priority 10) outranks fp_exception (11), which
         // outranks data_access_exception (13) (V8 Table 7-1). The LX PROM's "FPU SP Trap
         // Priority" self-tests check both sides.
-        if (cpu.FpuModel != (int)SparcFpuModel.HostFloat && !MicroSparcFpu.BeginStoreOrBranch(ref cpu))
+        if (cpu.FpuModel != (int)SparcFpuModel.HostFloat && !SparcFpu.BeginStoreOrBranch(ref cpu))
         {
             return;
         }
@@ -479,11 +477,11 @@ internal static partial class Instructions
 
         uint ea = ComputeEA(ref cpu, instr);
         if ((ea & 0x3) != 0) { ExceptionHandling.MemAddressNotAligned(ref cpu); return; }
-        // A pending microSPARC FP trap comes after the alignment check and before the memory
+        // A pending FP trap comes after the alignment check and before the memory
         // access: mem_address_not_aligned (priority 10) outranks fp_exception (11), which
         // outranks data_access_exception (13) (V8 Table 7-1). The LX PROM's "FPU SP Trap
         // Priority" self-tests check both sides.
-        if (cpu.FpuModel != (int)SparcFpuModel.HostFloat && !MicroSparcFpu.BeginStoreOrBranch(ref cpu))
+        if (cpu.FpuModel != (int)SparcFpuModel.HostFloat && !SparcFpu.BeginStoreOrBranch(ref cpu))
         {
             return;
         }

@@ -235,10 +235,11 @@ namespace RetroCore.Machines.PCAT
     /// <para><b>Timing</b></para>
     /// Registers 05h, 06h and 07h time every CPU I/O access, which is an ISA bus cycle
     /// (<see cref="IsaIoAccessClocks"/>, charged to the CPU by <see cref="Cs4031IoBusTiming"/>);
-    /// 07h also times the port 92h reset (<see cref="Port92ResetDelayCpuClocks"/>). The other
-    /// timing registers (01h, 08h, 0Ah bits 3-0, 10h) are kept and read back but change nothing:
-    /// DRAM wait states, ISA memory cycles and DMA timing are not modelled (BUGS.md, "PC/AT 486
-    /// CS4031 board: ISA memory cycles and DRAM wait states take no time").
+    /// 07h also times the port 92h reset (<see cref="Port92ResetDelayCpuClocks"/>).
+    /// 10h times the CPU's DRAM cycles (<see cref="Cs4031MemoryBusTiming"/>). The other timing
+    /// registers (01h, 08h, 0Ah bits 3-0) are kept and read back but change nothing: ISA memory cycles
+    /// and DMA timing are not modelled (BUGS.md, "PC/AT 486 CS4031 board: ISA memory cycles and
+    /// interrupt acknowledge take no time").
     /// </remarks>
     [Chip(0,
         Name = "CS4031",
@@ -280,6 +281,10 @@ namespace RetroCore.Machines.PCAT
         private readonly byte[] _floatingCells = new byte[1 << PageShift];
         private readonly byte[] _lostWrites = new byte[1 << PageShift];
 
+        // The DRAM page of each 2 KB page, for the clocks of a memory cycle (Cs4031MemoryBusTiming):
+        // see DramPage. Rebuilt with the map.
+        private readonly int[] _dramPages = new int[PageCount];
+
         private byte[] _rom = Array.Empty<byte>();
         private IMemoryDevice? _isaVideo;
         private byte[] _isaRom = Array.Empty<byte>();
@@ -304,6 +309,11 @@ namespace RetroCore.Machines.PCAT
         private const int PageShift = 11;
         private const int PageCount = 1 << (27 - PageShift);
         private const uint PageMask = (1u << PageShift) - 1;
+
+        /// <summary>
+        /// Stands for "not in DRAM" where a DRAM page is asked for.
+        /// </summary>
+        internal const int NoDramPage = -1;
 
         /// <summary>
         /// Raised when index 09h or the keyboard GATEA20 flip-flop changes.
@@ -782,6 +792,68 @@ namespace RetroCore.Machines.PCAT
             WriteRegister(index, value);
         }
 
+        /// <summary>
+        /// The DRAM page a CPU read goes to.
+        /// </summary>
+        /// <param name="address">
+        /// The physical address.
+        /// </param>
+        /// <param name="cacheable">
+        /// The chipset's KEN# signal: false for DRAM that is write protected (a shadow range that is read
+        /// from DRAM and written to the ISA bus) unless index 18h bit 7 is set (p.35).
+        /// </param>
+        /// <returns>
+        /// The page's number, the same for all addresses in it, or <see cref="NoDramPage"/> when the read
+        /// goes to the ISA bus.
+        /// </returns>
+        internal int DramPageOfRead(uint address, out bool cacheable)
+        {
+            int page = (int)((address & 0x07FFFFFFu) >> PageShift);
+            if ((address & 0x80000000u) != 0 || _readCells[page] == null)
+            {
+                cacheable = false;
+                return NoDramPage;
+            }
+            cacheable = _writeCells[page] != null || (_registers[(int)Cs4031Register.VideoShadow] & 0x80) != 0;
+            return _dramPages[page];
+        }
+
+        /// <summary>
+        /// The DRAM page a CPU write goes to.
+        /// </summary>
+        /// <param name="address">
+        /// The physical address.
+        /// </param>
+        /// <returns>
+        /// The page's number, or <see cref="NoDramPage"/> when the write goes to the ISA bus.
+        /// </returns>
+        internal int DramPageOfWrite(uint address)
+        {
+            int page = (int)((address & 0x07FFFFFFu) >> PageShift);
+            return (address & 0x80000000u) != 0 || _writeCells[page] == null ? NoDramPage : _dramPages[page];
+        }
+
+        /// <summary>
+        /// Which half of the CAS lines a DRAM page's bank is on: CAS3-0# for banks 0 and 2, CAS7-4# for banks
+        /// 1 and 3 (p.20).
+        /// </summary>
+        /// <param name="dramPage">
+        /// A page number of <see cref="DramPageOfRead"/>.
+        /// </param>
+        /// <returns>
+        /// 0 or 1.
+        /// </returns>
+        internal static int CasGroupOfPage(int dramPage) => dramPage & 1;
+
+        // The number of the DRAM page of bank b that holds the address: 2 KB on 256K chips, 4 KB on the
+        // others (p.65), with the bank's CAS lines in bit 0.
+        private int DramPage(int b, uint address)
+        {
+            int type = (_registers[b < 2 ? 0x12 : 0x13] >> ((b & 1) * 4)) & 0x07;
+            int pageBits = (Cs4031DramDepth)type == Cs4031DramDepth.Deep256K ? 11 : 12;
+            return (int)((address >> pageBits) << 1) | (b & 1);
+        }
+
         /// <inheritdoc/>
         public bool IsMappedAddress(uint address) => true;
 
@@ -1142,6 +1214,7 @@ namespace RetroCore.Machines.PCAT
                 int writeBase = 0;
                 byte[]? write2 = null;
                 int writeBase2 = 0;
+                int dramPage = NoDramPage;
                 bool readAllowed = ShadowAllows(address, write: false);
                 bool writeAllowed = ShadowAllows(address, write: true);
                 for (int b = 0; b < BankCount && (readAllowed || writeAllowed); b++)
@@ -1150,6 +1223,7 @@ namespace RetroCore.Machines.PCAT
                     {
                         continue;
                     }
+                    dramPage = DramPage(b, address);
                     // A bank that decodes the address but has no chips in it: RAS goes out and
                     // nothing answers. The cycle is still the DRAM controller's, not the ISA
                     // bus's (p.58: the ISA logic ignores a cycle the DRAM decode claims).
@@ -1194,6 +1268,7 @@ namespace RetroCore.Machines.PCAT
                         }
                     }
                 }
+                _dramPages[page] = dramPage;
                 _readCells[page] = read;
                 _readBase[page] = readBase;
                 _readConflict[page] = conflict;

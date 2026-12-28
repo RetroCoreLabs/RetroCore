@@ -316,6 +316,27 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(args.Count, Is.EqualTo(3));
         }
 
+        /// <summary>
+        /// <c>phys:</c> in front of the address goes on to the debugger, for both commands.
+        /// </summary>
+        /// <param name="command">The command.</param>
+        [TestCase("mem.read")]
+        [TestCase("mem.dump")]
+        public void MemLook_PhysicalPrefix_IsPassedOn(string command)
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.ReadMemory] = _ => new DapResponse
+            {
+                Success = true,
+                Body = new ReadMemoryResponseBody { Address = "0x8000", Data = "" }
+            };
+
+            d.InvokeText(command + " phys:0x8000 --count=3", ctx);
+
+            ReadMemoryRequest args = (ReadMemoryRequest)sink.FirstFor(DapCommands.ReadMemory)!.Arguments!;
+            Assert.That(args.MemoryReference, Is.EqualTo("phys:0x8000"));
+        }
+
         [Test]
         public void MemDump_FormatsResponseAsHexAndAscii()
         {

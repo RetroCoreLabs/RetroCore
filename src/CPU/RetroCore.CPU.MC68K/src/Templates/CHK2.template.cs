@@ -26,6 +26,7 @@
         internal static void OpCHK2_Byte(ref CpuState cpu, ushort opcode)
         {
             ushort ext = MemoryAccess.FetchWord(ref cpu);
+            cpu.InstructionDetail = ext;
             int regIdx = (ext >> 12) & 0xF;
             bool isChk2 = (ext & 0x0800) != 0;
 
@@ -63,7 +64,8 @@
 
             if (isChk2 && outOfBounds)
             {
-                throw new Cpu68KTrapException(TrapVector.ChkInstruction, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.ChkInstruction;
+                return;
             }
 
 #if CYCLE_ACCURATE
@@ -76,6 +78,7 @@
         internal static void OpCHK2_Word(ref CpuState cpu, ushort opcode)
         {
             ushort ext = MemoryAccess.FetchWord(ref cpu);
+            cpu.InstructionDetail = ext;
             int regIdx = (ext >> 12) & 0xF;
             bool isChk2 = (ext & 0x0800) != 0;
 
@@ -107,7 +110,8 @@
 
             if (isChk2 && outOfBounds)
             {
-                throw new Cpu68KTrapException(TrapVector.ChkInstruction, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.ChkInstruction;
+                return;
             }
 
 #if CYCLE_ACCURATE
@@ -120,6 +124,7 @@
         internal static void OpCHK2_Long(ref CpuState cpu, ushort opcode)
         {
             ushort ext = MemoryAccess.FetchWord(ref cpu);
+            cpu.InstructionDetail = ext;
             int regIdx = (ext >> 12) & 0xF;
             bool isChk2 = (ext & 0x0800) != 0;
 
@@ -151,7 +156,8 @@
 
             if (isChk2 && outOfBounds)
             {
-                throw new Cpu68KTrapException(TrapVector.ChkInstruction, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.ChkInstruction;
+                return;
             }
 
 #if CYCLE_ACCURATE

@@ -61,16 +61,21 @@ namespace RetroCore.Machines.Sun4m
         /// <param name="displayName">
         /// The machine's name, for the log line.
         /// </param>
+        /// <param name="report">
+        /// What was found for each ROM slot, for the machine's ROM report: the host shows a missing required
+        /// ROM on the screen from it.
+        /// </param>
         /// <returns>
         /// True when a PROM was found and installed.
         /// </returns>
-        public static bool TryLoad(Type machineType, string romsRoot, byte[] promData, string displayName)
+        public static bool TryLoad(Type machineType, string romsRoot, byte[] promData, string displayName, out IReadOnlyList<RomSlotResult> report)
         {
             if (string.IsNullOrWhiteSpace(romsRoot))
             {
+                report = Array.Empty<RomSlotResult>();
                 return false;
             }
-            IReadOnlyList<RomSlotResult> report = RomManager.Resolve(machineType, overrides: null, romsRootOverride: romsRoot);
+            report = RomManager.Resolve(machineType, overrides: null, romsRootOverride: romsRoot);
             for (int i = 0; i < report.Count; i++)
             {
                 RomSlotResult slot = report[i];

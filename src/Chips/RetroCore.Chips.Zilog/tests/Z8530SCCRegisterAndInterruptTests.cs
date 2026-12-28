@@ -87,6 +87,103 @@ namespace RetroCore.Chips.Zilog.Tests
             return chip.ReadByte(controlAddr);
         }
 
+        // Channel A in asynchronous mode (WR4: one stop bit), receiver on (WR3 bit 0), External/Status
+        // interrupts on (WR1 bit 0), the break enable of WR15 as given, master enable (WR9 bit 3).
+        private static Z8530SCC NewChipForBreak(byte wr15)
+        {
+            Z8530SCC chip = NewChip();
+            WriteReg(chip, AddrChAControl, 4, 0x44);
+            WriteReg(chip, AddrChAControl, 3, 0xC1);
+            WriteReg(chip, AddrChAControl, 15, wr15);
+            WriteReg(chip, AddrChAControl, 1, 0x01);
+            WriteReg(chip, AddrChAControl, 9, 0x08);
+            chip.WriteByte(AddrChAControl, 0x10);
+            return chip;
+        }
+
+        private const byte Rr0Break = 0x80;
+        private const byte Rr0RxAvailable = 0x01;
+        private const byte Rr3ChannelAExt = 0x08;
+
+        // SCC Technical Manual, September 1986, pages 4-6, 5-1 and 7-18.
+        [Test]
+        public void ABreak_SetsRr0Bit7WhileItLasts_AndLeavesOneNullCharacter()
+        {
+            Z8530SCC chip = NewChipForBreak(wr15: 0x80);
+
+            chip.SetReceiveBreak(channelA: true, active: true);
+            Assert.That(ReadReg(chip, AddrChAControl, 0) & (Rr0Break | Rr0RxAvailable), Is.EqualTo(Rr0Break));
+            Assert.That(ReadReg(chip, AddrChAControl, 3) & Rr3ChannelAExt, Is.Not.Zero, "the start interrupts");
+            chip.WriteByte(AddrChAControl, 0x10);
+            Assert.That(ReadReg(chip, AddrChAControl, 3) & Rr3ChannelAExt, Is.Zero);
+
+            chip.SetReceiveBreak(channelA: true, active: false);
+            Assert.That(ReadReg(chip, AddrChAControl, 3) & Rr3ChannelAExt, Is.Not.Zero, "the end interrupts");
+            Assert.That(ReadReg(chip, AddrChAControl, 0) & (Rr0Break | Rr0RxAvailable), Is.EqualTo(Rr0RxAvailable));
+            Assert.That(chip.ReadByte(AddrChAData), Is.Zero);
+            Assert.That(ReadReg(chip, AddrChAControl, 0) & Rr0RxAvailable, Is.Zero, "one character only");
+        }
+
+        // Page 4-6: both changes "are guaranteed to cause the latches to close, even if another
+        // External/Status interrupt is pending", so an end that comes before the start was served
+        // is seen after the next Reset External/Status Interrupts.
+        [Test]
+        public void ABreakThatEndsBeforeItIsServed_InterruptsTwice()
+        {
+            Z8530SCC chip = NewChipForBreak(wr15: 0x80);
+
+            chip.SetReceiveBreak(channelA: true, active: true);
+            chip.SetReceiveBreak(channelA: true, active: false);
+
+            Assert.That(ReadReg(chip, AddrChAControl, 0) & Rr0Break, Is.EqualTo(Rr0Break), "the start is held");
+            chip.WriteByte(AddrChAControl, 0x10);
+            Assert.That(ReadReg(chip, AddrChAControl, 3) & Rr3ChannelAExt, Is.Not.Zero, "the end interrupts");
+            Assert.That(ReadReg(chip, AddrChAControl, 0) & Rr0Break, Is.Zero);
+            chip.WriteByte(AddrChAControl, 0x10);
+            Assert.That(ReadReg(chip, AddrChAControl, 3) & Rr3ChannelAExt, Is.Zero);
+        }
+
+        [Test]
+        public void ABreakWithItsEnableOff_ShowsInRr0_ButDoesNotInterrupt()
+        {
+            Z8530SCC chip = NewChipForBreak(wr15: 0x00);
+
+            chip.SetReceiveBreak(channelA: true, active: true);
+            Assert.That(ReadReg(chip, AddrChAControl, 0) & Rr0Break, Is.EqualTo(Rr0Break));
+            Assert.That(ReadReg(chip, AddrChAControl, 3) & Rr3ChannelAExt, Is.Zero);
+        }
+
+        [TestCase((byte)3, (byte)0xC0, TestName = "ABreak_IsNotSeen_WithTheReceiverOff")]
+        [TestCase((byte)4, (byte)0x00, TestName = "ABreak_IsNotSeen_InSynchronousMode")]
+        public void ABreak_IsNotSeen(byte register, byte value)
+        {
+            Z8530SCC chip = NewChipForBreak(wr15: 0x80);
+            WriteReg(chip, AddrChAControl, register, value);
+
+            chip.SetReceiveBreak(channelA: true, active: true);
+            Assert.That(ReadReg(chip, AddrChAControl, 0) & Rr0Break, Is.Zero);
+            Assert.That(ReadReg(chip, AddrChAControl, 3) & Rr3ChannelAExt, Is.Zero);
+            chip.SetReceiveBreak(channelA: true, active: false);
+            Assert.That(ReadReg(chip, AddrChAControl, 0) & (Rr0Break | Rr0RxAvailable), Is.Zero);
+        }
+
+        // A PROM may set the port up again while the BREAK key is still down.
+        [Test]
+        public void ABreakWhoseEndComesWithTheReceiverOff_DoesNotHideTheNextOne()
+        {
+            Z8530SCC chip = NewChipForBreak(wr15: 0x80);
+            chip.SetReceiveBreak(channelA: true, active: true);
+            chip.WriteByte(AddrChAControl, 0x10);
+            WriteReg(chip, AddrChAControl, 3, 0xC0);
+            chip.SetReceiveBreak(channelA: true, active: false);
+            chip.WriteByte(AddrChAControl, 0x10);
+            Assert.That(ReadReg(chip, AddrChAControl, 0) & (Rr0Break | Rr0RxAvailable), Is.Zero);
+
+            WriteReg(chip, AddrChAControl, 3, 0xC1);
+            chip.SetReceiveBreak(channelA: true, active: true);
+            Assert.That(ReadReg(chip, AddrChAControl, 0) & Rr0Break, Is.EqualTo(Rr0Break));
+        }
+
         // ─────────────────────────────────────────────────────────────────────────
         // 1. Register-pointer mechanism
         // ─────────────────────────────────────────────────────────────────────────

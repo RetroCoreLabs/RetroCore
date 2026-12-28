@@ -42,7 +42,8 @@
                 case 3: size = OperationSize.Word; break;
                 default:
                     // Size 00 is not a valid MOVE — let it fall through to ILLEGAL
-                    throw new Cpu68KTrapException(TrapVector.IllegalInstruction, cpu.PC, cpu.PPC);
+                    cpu.PendingTrap = TrapVector.IllegalInstruction;
+                    return;
             }
 
             // Source EA: mode = bits 5-3, register = bits 2-0

@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Fixed
+
+- An interrupt on INTR can be answered with a CALL and its address, as an 8259 does: `Set_INTR_Opcode(opcode, operand)`. A CALL ended in a null reference.
+- After HLT the CPU stands still: `ExecuteOne` lets one clock pass and runs nothing until an interrupt is taken. It ran on with the next instruction.
+- HLT ends only for RESET or an interrupt that is taken. One that was masked or switched off ended it too.
+- Clock states checked against Intel's MCS-80/85 Family User's Manual, January 1983, table 5-1, one test for each opcode. Wrong on the 8085: JMP 7 (is 10), a taken conditional jump 7 (10), CALL 9 (18), a taken conditional call 15 (18), RIM and SIM 7 (4), XCHG 5 (4). Wrong on the 8080: XCHG 5 (4). RSTV on the 8085 took 0 or 6 (is 6 or 12), JNUI and JUI taken 7 (10).
+- The clocks of an interrupt entry are counted. They were lost, so an interrupt took no time at all. `ExecuteOne` returns them together with the first instruction of the handler, `TotalCycles` has them, and the trace shows the handler starting after them. `CheckForInterrupt` returns them.
+
 ### Added
 
 - Package scaffolded from `src\eng\_template`.

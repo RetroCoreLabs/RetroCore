@@ -533,7 +533,9 @@ namespace RetroCore.Desktop
             RunOnWorker("Searching", () => _service.Search(new MediaCatalogueQuery(text, MaxSearchResults), only, ReportProgress, failures),
                 hits =>
                 {
-                    _items = hits;
+                    // The ratings may have come after the search filled its releases in; at most
+                    // MaxSearchResults releases are looked up again.
+                    _items = _service.Enrich(hits);
                     _browseFiles = Array.Empty<MediaCatalogueFile>();
                     ShowItems();
                     SetStatus(hits.Length.ToString("N0", CultureInfo.InvariantCulture) + " release(s) found"
@@ -1127,6 +1129,9 @@ namespace RetroCore.Desktop
         /// </summary>
         private void ApplyTyped(MediaCatalogueItem typed)
         {
+            // The typer took the release from the list before it asked the site. Ratings that came
+            // while the site answered are not in it, and it is about to replace the rated one.
+            typed = _service.Enrich(new[] { typed })[0];
             for (int i = 0; i < _items.Length; i++)
             {
                 if (_items[i].SiteId == typed.SiteId && _items[i].Path == typed.Path)

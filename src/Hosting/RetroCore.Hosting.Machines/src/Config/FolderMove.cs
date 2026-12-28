@@ -9,6 +9,8 @@ using System;
 using System.IO;
 using System.Threading;
 
+using RetroCore.Abstractions.Storage;
+
 namespace RetroCore.Hosting.Machines.Config
 {
     /// <summary>
@@ -73,13 +75,12 @@ namespace RetroCore.Hosting.Machines.Config
 
         // ── Private methods ──
 
-        // Access denied (5: Directory.Move reports a held file inside the folder this way, as an
-        // IOException, measured 2026-12-10 by FolderMoveTests), a sharing violation (32) or a lock
-        // violation (33): another program holds a file.
+        // On Windows also access denied (5): Directory.Move reports a held file inside the folder this
+        // way, as an IOException, measured 2026-12-10 by FolderMoveTests. Linux moves a folder with a
+        // held file in it without an error (measured 2026-12-27), and its 5 is a disk fault.
         private static bool IsHeld(IOException ex)
         {
-            int code = ex.HResult & 0xFFFF;
-            return code == 5 || code == 32 || code == 33;
+            return HeldFile.IsHeldByAnother(ex) || (OperatingSystem.IsWindows() && (ex.HResult & 0xFFFF) == 5);
         }
     }
 }

@@ -7,6 +7,7 @@
 
 using System;
 using System.IO;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Printing;
 using RetroCore.Abstractions.Storage;
@@ -18,6 +19,7 @@ using RetroCore.Chips.Zilog;
 using RetroCore.Chips.Zilog.SIO;
 using RetroCore.CPU.Z80;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Storage;
 using RetroCore.Machines.Tiki100.Keyboard;
 using RetroCore.Machines.Tiki100.Video;
 using RetroCore.SystemBus;
@@ -60,9 +62,9 @@ namespace RetroCore.Machines.Tiki100
         CpuClockHz = 4_000_000,
         WindowTitle = "TIKI 100 Emulator",
         Description = "TIKI-100 — Norwegian Z80 CP/M machine (1984) on the new NuGet stack.",
-        ScreenWidth = 512,
+        ScreenWidth = 1024,
         ScreenHeight = 256,
-        XFactor = 2,
+        XFactor = 1,
         YFactor = 2,
         Id = "tiki100",
         DisplayName = "TIKI-100",
@@ -409,6 +411,10 @@ namespace RetroCore.Machines.Tiki100
             RegisterDeviceByFrequency(_ctc, CpuClockHz, "Z80-CTC");
             RegisterDeviceByFrequency(_display, CpuClockHz, "TIKI-Display");
             RegisterDeviceByFrequency(_ay, CpuClockHz / 2.0, "AY-3-8912");
+
+            // The floppy chips count in microseconds: a byte is 32 of them.
+            RegisterDeviceByFrequency(_floppy.GetController(0)!, 1_000_000, "FD1797-0");
+            RegisterDeviceByFrequency(_floppy.GetController(1)!, 1_000_000, "FD1797-1");
         }
 
         // ─── Public API ─────────────────────────────────────────────────────
@@ -437,35 +443,29 @@ namespace RetroCore.Machines.Tiki100
         }
 
         /// <inheritdoc/>
-        public override long Run(int maxInstructions)
+        public override long Run(int maxInstructions) => RunScheduled(new BoardStep(this), maxInstructions);
+
+        // One instruction, and the time it took for every chip. At a breakpoint no instruction runs: the CPU gives 0
+        // cycles, so the chips stand still too.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Step()
         {
-            EnterRunning();
-            long executed = 0;
-            while (executed < maxInstructions && !StopRequested)
-            {
-                int batch = maxInstructions - (int)executed;
-                if (batch > 1024) batch = 1024;
-                for (int i = 0; i < batch; i++)
-                {
-                    int cycles = _cpu.ExecuteOne();
-                    // Advance the DeviceScheduler by the cycles this instruction actually
-                    // consumed. ProcessTicks is the batch form of ProcessTick: one scheduler
-                    // tick is one CPU cycle, so the CTC (4 MHz), the display beam (4 MHz) and
-                    // the AY (2 MHz) all step at the rates registered in RegisterScheduledDevices.
-                    //
-                    // This replaces three hand-ticks that used to live here — _ctc.Tick(cycles),
-                    // a per-cycle _display.Tick() loop, and an _ay.Tick() driven off a manual
-                    // divide-by-2 accumulator. Hand-ticking is forbidden (HARD RULE #0 of the
-                    // retrocore-machine-integration skill): it double-drives a registered chip
-                    // or drives an unregistered one at the wrong rate, and both corrupt timing
-                    // silently. The scheduler now owns all three.
-                    DeviceScheduler?.ProcessTicks(cycles);
-                    _speedLimiter.Add(cycles);
-                }
-                executed += batch;
-            }
-            EnterStopped();
-            return executed;
+            int cycles = _cpu.ExecuteOne();
+            // One scheduler tick is one CPU cycle, so the CTC (4 MHz), the display beam (4 MHz) and the AY
+            // (2 MHz) step at the rates registered in RegisterScheduledDevices, and nowhere else.
+            DeviceScheduler?.ProcessTicks(cycles);
+            _speedLimiter.Add(cycles);
+        }
+
+        // One turn of the shared run loop (MachineBase.RunScheduled).
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly Tiki100Machine _machine;
+
+            public BoardStep(Tiki100Machine machine) => _machine = machine;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public void Execute() => _machine.Step();
         }
 
         /// <summary>Mount a hard-disk image as the selected drive (0 or 1) from a caller-owned <see cref="Stream"/>.  The host retains ownership — typically a <see cref="FileStream"/> opened read/write so sector writes persist.  TIKI-100 BIOS treats heads 0-1 as drive 0 and heads 2-3 as drive 1.</summary>
@@ -503,11 +503,13 @@ namespace RetroCore.Machines.Tiki100
             // copyToMemory → volatile in-memory (copy-on-write); otherwise a
             // persistent file-backed mount. Both go through the StorageManager
             // backing store; the FDC then reads/writes sectors via callbacks.
-            bool mounted = copyToMemory
-                ? StorageManager.MountFromData(id, 0, fileName, File.ReadAllBytes(fileName), readOnly: writeProtected)
-                : StorageManager.Mount(id, 0, fileName, readOnly: writeProtected);
-            if (!mounted) return false;
-            return _floppy.InsertMounted(drive, writeProtected);
+            if (!copyToMemory)
+            {
+                return DriveFile.Mount(StorageManager, id, 0, fileName, writeProtected,
+                    isProtected => _floppy.InsertMounted(drive, isProtected), () => _floppy.GetController(drive)?.RemoveFloppy());
+            }
+            return StorageManager.MountFromData(id, 0, fileName, File.ReadAllBytes(fileName), readOnly: writeProtected)
+                && _floppy.InsertMounted(drive, writeProtected);
         }
 
         // ─── Storage slots (host UI attach surface) ─────────────────────────
@@ -538,6 +540,7 @@ namespace RetroCore.Machines.Tiki100
                     if (!StorageManager.MountFromData(id, 0, name ?? id, bytes, readOnly)) return false;
                     return _floppy.InsertMounted((byte)unit, readOnly);
                 },
+                mountFileHandler: (unit, path, readOnly) => MountFloppy((byte)unit, path, copyToMemory: false, readOnly),
                 unmountHandler: unit =>
                 {
                     if (unit < 0 || unit > 1) return false;
@@ -545,6 +548,7 @@ namespace RetroCore.Machines.Tiki100
                     string id = "floppy" + unit.ToString(System.Globalization.CultureInfo.InvariantCulture);
                     return StorageManager.Unmount(id, 0);
                 });
+            Storage.SetMountNote("floppy", unit => DriveFile.WriteProtectNote(StorageManager, "floppy" + unit.ToString(System.Globalization.CultureInfo.InvariantCulture), 0));
 
             Storage.RegisterSlot(
                 new StorageSlotDescriptor("hdd", MachineMediaType.HardDisks, 2,
@@ -557,11 +561,14 @@ namespace RetroCore.Machines.Tiki100
                     // Both HDD units live on the one "hdd0" controller (addressed by unit).
                     return StorageManager.MountFromData("hdd0", unit, name ?? ("hd" + unit), bytes, readOnly);
                 },
+                mountFileHandler: (unit, path, readOnly) =>
+                    DriveFile.Mount(StorageManager, "hdd0", unit, path, readOnly, insert: null, remove: null),
                 unmountHandler: unit =>
                 {
                     if (unit < 0 || unit > 1) return false;
                     return StorageManager.Unmount("hdd0", unit);
                 });
+            Storage.SetMountNote("hdd", unit => DriveFile.WriteProtectNote(StorageManager, "hdd0", unit));
         }
 
         /// <summary>
@@ -961,13 +968,13 @@ namespace RetroCore.Machines.Tiki100
 
         private void InstallPeripherals()
         {
-            _bus.AttachIODevice(new LambdaIOHandler(0x00, 0x03, ReadKeyboardPort, WriteKeyboardPort, "Keyboard"));
+            _bus.AttachIODevice(new LambdaIOHandler(0x00, 0x03, ReadKeyboardPort, WriteKeyboardPort, "Keyboard", _ => _keyboard.PeekKeyboard()));
             _bus.AttachIODevice(_sio);
             // Parallel (0x08-0x0B) — Z80 PIO Centronics printer port. HLE capture:
             // Port A latches data, Port B bit 0 strobes it to the captured printer.
             _bus.AttachIODevice(new LambdaIOHandler(0x08, 0x0B, _centronics.Read, _centronics.Write, "Parallel/Centronics"));
             _bus.AttachIODevice(new LambdaIOHandler(0x0C, 0x0F, ReadVideoPort, WriteVideoPort, "VideoMode"));
-            _bus.AttachIODevice(new LambdaIOHandler(0x10, 0x13, ReadFloppyPort, WriteFloppyPort, "FloppyDisk"));
+            _bus.AttachIODevice(new LambdaIOHandler(0x10, 0x13, ReadFloppyPort, WriteFloppyPort, "FloppyDisk", port => _floppy.PeekRegister(port & 0x03)));
             _bus.AttachIODevice(new LambdaIOHandler(0x14, 0x17, ReadSoundPort, WriteSoundPort, "SoundPalette"));
 
             // CTC and AY are already IIODevice — attach them directly.
@@ -978,7 +985,7 @@ namespace RetroCore.Machines.Tiki100
             // so AY is accessed via the lambda rather than direct bus dispatch.
 
             _bus.AttachIODevice(new LambdaIOHandler(0x1C, 0x1F, ReadSystemPort, WriteSystemPort, "SystemControl"));
-            _bus.AttachIODevice(new LambdaIOHandler(0x20, 0x23, ReadHdcDataPort, WriteHdcDataPort, "TikiData-HDC"));
+            _bus.AttachIODevice(new LambdaIOHandler(0x20, 0x23, ReadHdcDataPort, WriteHdcDataPort, "TikiData-HDC", PeekHdcDataPort));
             _bus.AttachIODevice(new LambdaIOHandler(0x24, 0x27, ReadHardDiskPort, WriteHardDiskPort, "Winchester"));
             // 8088 Expansion (0x7C-0x7F) — stub. Returns 0x00 on reads.
             _bus.AttachIODevice(new LambdaIOHandler(0x7C, 0x7F, _ => 0x00, (_, __) => { }, "Expansion8088-stub"));
@@ -1106,6 +1113,10 @@ namespace RetroCore.Machines.Tiki100
             }
             return 0x00;
         }
+
+        // Port 0 takes a byte out of the sector when it is read; the others change nothing.
+        private byte PeekHdcDataPort(uint port)
+            => (port & 0x03) == 0x00 && SelectedDriveMounted() ? _hdc.PeekPort(_hdc.StartPort) : ReadHdcDataPort(port);
 
         private void WriteHdcDataPort(uint port, byte value)
         {

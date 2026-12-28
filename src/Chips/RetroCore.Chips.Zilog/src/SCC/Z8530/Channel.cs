@@ -21,6 +21,14 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
 
         internal bool DcdChanged { get; set; } = false;
         internal bool CtsChanged { get; set; } = false;
+        internal bool BreakChanged { get; set; } = false;
+
+        // True while the receive line is held in a break; whether the receiver saw that break begin;
+        // and how many changes of it wait for the External/Status latches to open. A reset forgets
+        // the break: the rest of it is not seen.
+        private bool _breakLine;
+        private bool _breakSeen;
+        private int _breakChangesWaiting;
 
         // The levels on the CTS and DCD inputs now; RR0 bits 5 and 3 can hold latched levels instead.
         private bool _ctsPin;
@@ -118,6 +126,10 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
             CtsChanged = false;
             RxIntOnNextChar = false;
             ExtLatchesClosed = false;
+            BreakChanged = false;
+            _breakLine = false;
+            _breakSeen = false;
+            _breakChangesWaiting = 0;
             // The CTS and DCD pins are wired outside the chip; a reset does not change them, so
             // _ctsPin and _dcdPin keep their levels and RR0 shows them below.
 
@@ -179,8 +191,11 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
         //  - Reset External/Status Interrupts (WR0 command 2) opens them; an input that changed an
         //    odd number of times since closes them again at once, an even number leaves them open.
         // Modelled for the two pins, CTS (RR0 bit 5) and DCD (RR0 bit 3). Zero Count needs no latch
-        // (its RR0 bit "always reflects the current status", page 4-7). Sync/Hunt and Break/Abort
-        // are not pins this model drives, so they do not close the latches here.
+        // (its RR0 bit "always reflects the current status", page 4-7). Sync/Hunt is not a pin this
+        // model drives, so it does not close the latches here. Break/Abort (RR0 bit 7) is modelled
+        // for asynchronous mode (SetBreak): both its changes are "guaranteed to cause the latches to
+        // close, even if another External/Status interrupt is pending" (page 4-6), so a change that
+        // comes while they are closed waits and closes them again after the next reset command.
 
         /// <summary>True while the External/Status latches are closed.</summary>
         internal bool ExtLatchesClosed { get; private set; }
@@ -193,11 +208,18 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
             bool ctsMoved = InterruptEnable.HasFlag(R15Flags.CTS_IE) && ReadRegister0.HasFlag(RR0Flags.CTS) != _ctsPin;
             bool dcdMoved = InterruptEnable.HasFlag(R15Flags.DCD_IE) && ReadRegister0.HasFlag(RR0Flags.DCD) != _dcdPin;
             ShowPinsInRR0();
-            if (ctsMoved || dcdMoved)
+            bool breakMoved = _breakChangesWaiting > 0;
+            if (breakMoved)
+            {
+                _breakChangesWaiting--;
+                ReadRegister0 ^= RR0Flags.BreakAbort;
+            }
+            if (ctsMoved || dcdMoved || breakMoved)
             {
                 ExtLatchesClosed = true;
                 CtsChanged |= ctsMoved;
                 DcdChanged |= dcdMoved;
+                BreakChanged |= breakMoved;
             }
         }
 
@@ -228,6 +250,63 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
         }
 
         #endregion External/Status latches
+
+        #region Break
+        /// <summary>
+        /// The receive line goes into a break (held at 0) or comes back to 1.
+        /// </summary>
+        /// <param name="active">
+        /// <c>true</c> when the break begins.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when the receiver saw the break: it was enabled and in asynchronous mode when the break began.
+        /// </returns>
+        /// <remarks>
+        /// Zilog Z8030/Z8530 SCC Technical Manual, September 1986, pages 4-6, 5-1 and 7-18: RR0
+        /// bit 7 is set as long as 0s come in and reset when a 1 comes, which leaves one null
+        /// character in the receive FIFO, without a framing error. In synchronous modes other
+        /// than SDLC the bit is always 0; the SDLC abort is not modelled. The null character and
+        /// framing error that start a break take one character time, which is not counted here.
+        /// </remarks>
+        internal bool SetBreak(bool active)
+        {
+            if (_breakLine == active)
+            {
+                return false;
+            }
+            _breakLine = active;
+            bool receiving = WriteRegister3.HasFlag(WR3Flags.RX_ENABLE) && ((int)WriteRegister4 & 0x0C) != 0;
+            if (active)
+            {
+                _breakSeen = receiving;
+            }
+            if (!_breakSeen)
+            {
+                return false;
+            }
+            if (!InterruptEnable.HasFlag(R15Flags.Break_Abort_IE))
+            {
+                ReadRegister0 = active ? ReadRegister0 | RR0Flags.BreakAbort : ReadRegister0 & ~RR0Flags.BreakAbort;
+            }
+            else if (ExtLatchesClosed)
+            {
+                _breakChangesWaiting++;
+            }
+            else
+            {
+                ShowPinsInRR0();
+                ReadRegister0 ^= RR0Flags.BreakAbort;
+                ExtLatchesClosed = true;
+                BreakChanged = true;
+            }
+            if (!active && receiving)
+            {
+                InsertDataInFIFO(0);
+            }
+            return true;
+        }
+
+        #endregion Break
 
         #region DCD pin
         /// <summary>The level on the DCD input now (RR0 bit 3 can hold a latched level instead).</summary>

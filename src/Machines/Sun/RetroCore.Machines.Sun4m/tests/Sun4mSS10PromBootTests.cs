@@ -5,9 +5,6 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-using System;
-using System.IO;
-using System.Text;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.Sun4m.Tests
@@ -17,71 +14,48 @@ namespace RetroCore.Machines.Sun4m.Tests
     /// <c>ok</c> prompt on ttya.
     /// </summary>
     /// <remarks>
-    /// Since 2026-11-17 the SS10 ROM slot takes the file under the name its dump carries, so the
-    /// real PROM is loaded instead of OpenBIOS. Fails with the instruction count, the final PC and
-    /// the ttya text, so what the PROM does is visible (BUGS.md, "Sun-4m SS10 on the real Sun PROM").
+    /// The PROM starts a system by itself: with a new NVRAM it goes to the network, and its request
+    /// for an address has no end when nobody answers. A person at a real machine without a disk or
+    /// a network stops it with L1-A, or, when the console is a terminal on ttya, with a BREAK, and
+    /// gets the PROM's prompt. So the BREAK is needed: without one of the two there is no prompt.
     /// </remarks>
     [TestFixture]
     public class Sun4mSS10PromBootTests
     {
-        private const long InstructionBudget = 500_000_000;
-
         /// <summary>
-        /// Runs <c>ss10_v2.25_rom</c> until the <c>ok</c> prompt on ttya, a halt, or the budget.
+        /// The network start of <c>ss10_v2.25_rom</c> ends in <c>ok</c> after L1-A, and a second one, with the console on ttya, after a BREAK.
         /// </summary>
         [Test]
         public void SunProm_ReachesOkPrompt_OnTheSs10()
         {
-            string promPath = Path.Combine(
-                RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
-                "Machines", "Sun4m", "ROMs", "ss10_v2.25_rom");
-            Assert.That(File.Exists(promPath), Is.True, $"Sun PROM not at {promPath}. This boot needs the real OBP.");
-
-            Sun4mMachine machine = new Sun4mMachine("ss10", File.ReadAllBytes(promPath));
-            StringBuilder ttya = new StringBuilder();
-            machine.SccConsole.OnChannelATransmit += b =>
-            {
-                if ((b >= 0x20 && b < 0x7F) || b == (byte)'\n' || b == (byte)'\r')
-                {
-                    ttya.Append((char)b);
-                }
-            };
-
-            machine.Reset();
-
-            long executed = 0;
-            bool atOk = false;
-            for (long i = 0; i < InstructionBudget; i++)
-            {
-                if (machine.Sparc.State.HaltedFlag != 0)
-                {
-                    break;
-                }
-                machine.Step();
-                executed++;
-                if ((executed & 0xFFFFF) == 0 && EndsWithOkPrompt(ttya))
-                {
-                    atOk = true;
-                    break;
-                }
-            }
-
-            string report = $"ss10 on ss10_v2.25_rom: {executed:N0} instructions, halted={machine.Sparc.State.HaltedFlag != 0}, "
-                + $"final PC 0x{machine.Sparc.State.PC:X8}, ttya ({ttya.Length} chars): {ttya}";
-            TestContext.Out.WriteLine(report);
-
-            Assert.That(atOk, Is.True, "ss10_v2.25_rom did not reach its ok prompt. " + report);
+            Sun4mSuperSparcTerminal person = new Sun4mSuperSparcTerminal("ss10", "ss10_v2.25_rom");
+            person.StartToTheNetwork();
+            person.StopWithL1A();
+            person.StopANetworkStartWithBreak();
         }
 
-        // Same check as Sun4mNoFaultBitUseTests: the text ends in "ok", trailing spaces ignored.
-        private static bool EndsWithOkPrompt(StringBuilder text)
+        /// <summary>
+        /// The NVRAM keeps the settings: after <c>setenv</c> a second start does not set its defaults again, and comes to <c>ok</c> too.
+        /// </summary>
+        /// <remarks>
+        /// The first start finds an empty NVRAM and sets <c>diag-switch?</c> to true, with which every
+        /// later start runs the whole power-on self test. The owner turns it off, as here.
+        /// </remarks>
+        [Test]
+        public void ASecondStartWithSavedSettings_ReachesOkPrompt()
         {
-            int n = text.Length;
-            while (n > 0 && text[n - 1] == ' ')
-            {
-                n--;
-            }
-            return n >= 2 && text[n - 2] == 'o' && text[n - 1] == 'k';
+            Sun4mSuperSparcTerminal person = new Sun4mSuperSparcTerminal("ss10", "ss10_v2.25_rom");
+            person.StartToTheNetwork();
+            Assert.That(person.Text, Does.Contain("Setting NVRAM parameters to default values."));
+            person.StopWithL1A();
+            person.Clear();
+            person.TypeLineOnKeyboard("setenv diag-switch? false");
+            person.ExpectOk("setenv");
+
+            person.StartToTheNetwork();
+            Assert.That(person.Text, Does.Contain("SPARCstation 10 (1 X 390Z50)"));
+            Assert.That(person.Text, Does.Not.Contain("Setting NVRAM parameters"));
+            person.StopWithL1A();
         }
     }
 }

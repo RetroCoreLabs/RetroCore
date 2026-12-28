@@ -5,4 +5,8 @@
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Machines.CpmZ80.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The check that a breakpoint stops the machine and its chips. -->
+    <Compile Include="..\..\..\..\eng\test-helpers\BreakpointCheck.cs" Link="Helpers\BreakpointCheck.cs" />
+  </ItemGroup>
 </Project>

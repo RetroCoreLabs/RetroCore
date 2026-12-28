@@ -54,9 +54,7 @@ namespace RetroCore.Machines.Sun4m.Tests
                 return;
             }
 
-            // OpenBIOS by NAME: with the real Sun PROM (ss5.bin) in the ROMs folder the
-            // parameterless ctor would boot that instead, and this test follows OpenBIOS's path.
-            Sun4mMachine machine = new Sun4mMachine("ss5", File.ReadAllBytes(promPath), File.ReadAllBytes(fcodePath));
+            Sun4mMachine machine = new Sun4mMachine("openbios", File.ReadAllBytes(promPath), File.ReadAllBytes(fcodePath));
             // TLB on: verify the writes-bypass-TLB fix lets graphics boot
             // complete cleanly. With reads via TLB + writes via walker,
             // the Modified bit stays consistent between cached entries
@@ -181,7 +179,7 @@ namespace RetroCore.Machines.Sun4m.Tests
 
             // ── Step 2: video-enable bit ──────────────────────────────
             TestContext.Out.WriteLine($"[display-diag] cgthree.VideoEnabled = {cg3.VideoEnabled}");
-            TestContext.Out.WriteLine($"[display-diag] cgthree.S4Register   = 0x{cg3.S4Register:X8}");
+            TestContext.Out.WriteLine($"[display-diag] cgthree.MasterControl = {cg3.MasterControl}");
 
             // ── Step 2a: fw_cfg vs chip dimensions ────────────────────
             // OpenBIOS reads FW_CFG_SUN4M_WIDTH/HEIGHT to size the display.

@@ -177,7 +177,7 @@ one, add a declared delegate — no `event Action`.)
 ### 5.3 Cassette player
 - BBC cassette uses the **MC6850 ACIA** (already ported) clocked by the **Serial ULA**;
   motor relay + RS-423/cassette select are Serial-ULA / addressable-latch bits.
-- Build `BbcCassette` (mirror `DragonCassette`): parse **UEF** (the BBC tape format —
+- Build `BbcCassette` (mirror `CasTape`): parse **UEF** (the BBC tape format —
   gzipped chunk container; chunk `&0100` implicit data, `&0104` defined tape format,
   `&0110` carrier tone, `&0112` integer gap). Feed decoded bytes/tones to the ACIA
   Rx at the selected baud (1200). Read-only first; record later.

@@ -96,8 +96,8 @@ namespace RetroCore.Devices.IEC.Lle
     /// from the disk answers as the number kept on the disk (12 after CREATE SYS, manual
     /// page 3-7). <see cref="IECDevice.DeviceNumber"/> is only the label the bus list shows.
     ///
-    /// Speed: 2 drive cycles per host cycle (16 MHz crystal divided by 8, not measured; the
-    /// ROM's serial timing loops fit 2 MHz).
+    /// Speed: 2 MHz, the drive's own clock and not the computer's. No schematic or service manual
+    /// of this drive was found, so the number is not proven; the ROM's serial timing loops fit it.
     /// </remarks>
     public sealed class CmdHdDrive : LleDriveBoard, IDisposable, IIecDriveStateSource
     {

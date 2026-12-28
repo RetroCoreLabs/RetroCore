@@ -62,6 +62,13 @@ fixed 4 wait states per 8-bit cycle and 1 per 16-bit cycle (AT Technical Referen
 IDE data port is a 16-bit port; every other port is 8-bit. The 386 and plain 486 boards have no
 document for their bus and charge nothing (`Nuget/BUGS.md`). Tests: `PcAtIoBusTimingTests`.
 
+**Memory timing** (since 2026-12-28): on the 486 CS4031 board the processor waits for the DRAM
+when a read is not in its 8 KB cache or when its four write buffers are full. How long a DRAM
+cycle takes comes from the chipset's register 10h as it stands (CS4031 data sheet p.33, p.59-65),
+so a program that writes that register, or switches the cache off, changes the machine's speed.
+The other boards have no document for their memory and charge nothing. Video memory never makes
+the processor wait yet (`Nuget/BUGS.md`). Tests: `Cs4031MemoryBusTimingTests`, `MemoryClock486Tests`.
+
 ### ROMs / BIOS
 
 The system BIOS and the VGA option ROM are resolved by the generic `RomManager` from
@@ -194,6 +201,9 @@ an option ROM; the NE2000 card's address PROM is made in code. The Sound Blaster
 described in the `RetroCore.Chips.Creative` README.
 
 ### Disks
+
+What a program writes to a floppy goes into the image file at once; use a copy of an image that must
+stay as it is. A file marked read-only is a write-protected diskette.
 
 Floppy images (`.img` / `.ima` / `.dsk`) mount into the 4-drive uPD765 slot. Put them
 in the machine-home disks folder:

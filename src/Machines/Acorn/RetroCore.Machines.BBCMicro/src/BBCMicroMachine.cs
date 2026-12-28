@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Controllers;
 using RetroCore.Abstractions.Input;
@@ -30,6 +31,7 @@ using RetroCore.Chips.WesternDigital.Floppy.FD179X;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.MOS6502;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Storage;
 using BusBuilder = RetroCore.SystemBus;
 
 namespace RetroCore.Machines.BBCMicro
@@ -65,7 +67,7 @@ namespace RetroCore.Machines.BBCMicro
         FolderName = "BBCMicro",
         WindowTitle = "BBC Micro Model B Emulator",
         Description = "Acorn BBC Micro Model B (1981). MOS6502 @ 2 MHz, 32 KB RAM, MODE 7 teletext, 16 sideways ROM slots, system + user VIA.",
-        Family = "MOS6502",
+        Family = "6502",
         Vendor = "Acorn Computers",
         ScreenWidth = 640, ScreenHeight = 500,
         XFactor = 1, YFactor = 1,
@@ -338,7 +340,11 @@ namespace RetroCore.Machines.BBCMicro
                 () => (_addressableLatch[4] ? 2 : 0) | (_addressableLatch[5] ? 1 : 0));
 
             // The Master 128 adds a numeric keypad (matrix columns 10-12).
-            _keyboard = new BbcKeyboardMatrix(masterKeypad: _masterMem != null);
+            _keyboard = new BbcKeyboardMatrix(masterKeypad: _masterMem != null)
+            {
+                // The MOS keeps the byte of OSBYTE 166 + n at $0236 + n; the keyboard status is OSBYTE 202.
+                KeyboardStatus = () => Bus.ReadMemory(0x0236 + 202 - 166),
+            };
 
             WireInterrupts();
             WireVideo();
@@ -943,100 +949,105 @@ namespace RetroCore.Machines.BBCMicro
         {
             if (maxInstructions <= 0) return 0;
 
-            EnterRunning();
-            long executed = 0;
-            try
-            {
-                while (executed < maxInstructions && !StopRequested)
-                {
-                    // Keep the 6502 IRQ latch in sync with the merged interrupt LEVEL.
-                    // The 6502 CLEARS its IRQ latch when it services the IRQ
-                    // (CheckAndServiceInterrupt), so a source that is still asserting —
-                    // e.g. a held keyboard CA2 that latched while the vsync IRQ was
-                    // already pending — must re-assert the level every instruction, or it
-                    // is lost the moment the first source is serviced. b-em models this as
-                    // a global `interrupt` level re-evaluated on every VIA update and
-                    // polled by the CPU each step; this is the same thing, machine-side.
-                    if (_irqMask != IrqSources.None)
-                        _cpu.RaiseInterrupt(IrqType.IRQ);
-
-                    // B+ / Master shadow-screen paging routes $3000-$7FFF accesses by the
-                    // executing instruction's address (PrePC). Capture it before the
-                    // instruction runs; null on every other variant (no overhead).
-                    if (_bplusMem != null)
-                        _bplusMem.CurrentInstructionAddress = (ushort)_cpu.Registers.PC;
-                    else if (_masterMem != null)
-                        _masterMem.CurrentInstructionAddress = (ushort)_cpu.Registers.PC;
-
-                    int cycles = _cpu.ExecuteOne();
-                    executed++;
-
-                    // The CRTC character clock follows the Video ULA clock-rate bit:
-                    // 2 MHz (every CPU cycle) in the high-frequency 80-column bitmap /
-                    // text modes, 1 MHz (every 2 cycles) in the 40-column modes and
-                    // MODE 7. b-em gates its 6845 counter the same way (ula_ctrl & 0x10).
-                    // The correct rate matters now that rendering is driven per scanline
-                    // off the CRTC: an 80-column field must complete one field per 50 Hz
-                    // frame, not run at half speed. The VIAs / ADC / sound stay at 1 MHz.
-                    // The CRTC character clock follows the Video ULA clock-rate bit: 2 MHz
-                    // (every CPU cycle) in the high-frequency 80-column modes, 1 MHz (every
-                    // 2 cycles) in the 40-column modes and MODE 7. The VIAs / ADC / sound /
-                    // FDC stay at 1 MHz.
-                    // Everything clocked is registered with the DeviceScheduler in
-                    // RegisterScheduledDevices; one scheduler tick is one 2 MHz CPU cycle.
-                    // This single call replaces the CRTC, ADLC, VIA, ADC, PSG and FDC
-                    // hand-ticks that used to be written out here. Hand-ticking a chip from
-                    // the run loop is forbidden — the scheduler owns it.
-                    DeviceScheduler?.ProcessTicks(cycles);
-
-                    // Cassette: while the motor runs, feed the next tape byte into the
-                    // ACIA receiver at the cassette baud rate.
-                    if (_cassette.MotorRunning && _cassette.HasData)
-                    {
-                        _cassetteCycleAccum += cycles;
-                        if (_cassetteCycleAccum >= CpuCyclesPerCassetteByte)
-                        {
-                            _cassetteCycleAccum -= CpuCyclesPerCassetteByte;
-                            if (_cassette.TryReadByte(out byte tapeByte))
-                                _acia.ReceiveData(tapeByte);
-                        }
-                    }
-
-                    // Render one teletext field per 50 Hz frame.
-                    _frameCycleAccum += cycles;
-                    if (_frameCycleAccum >= CpuCyclesPerFrame)
-                    {
-                        _frameCycleAccum -= CpuCyclesPerFrame;
-                        // Render through the composite output: MODE 7 teletext or a
-                        // Video ULA bitmap field, picked from the ULA control register.
-                        _video.RenderFrame();
-
-                        // Drive the keyboard once per frame (b-em key_check cadence):
-                        // advance the queued-key state machine one step so a typed
-                        // character is held "pressed" for a few frames then released,
-                        // and refresh CA2 so the freshly-pressed key raises the
-                        // keyboard interrupt even while the CPU is idle waiting for it.
-                        _keyboard.NotifyScanned();
-                        KeyUpdate();
-
-                        // Service the Econet UDP link once per frame, ON the emulation thread, so any
-                        // frames the file server sends back are injected into the ADLC serialised with
-                        // the CPU. No-op until the econet-* options bring the link up.
-                        _econetLink?.Poll();
-                    }
-                }
-            }
-            finally
-            {
-                if (RunState == MachineRunState.Running)
-                    EnterStopped();
-            }
+            long executed = RunScheduled(new BoardStep(this), maxInstructions);
 
             // Periodically flush the Master CMOS to disk if *CONFIGURE changed it — the
             // framework coalesces a burst of writes into one save and is a no-op on the
             // other variants (no battery-backed memory registered). Stop() also saves.
             ServiceNonVolatileMemory(executed);
             return executed;
+        }
+
+        // One instruction, and the time it took for every chip. At a breakpoint no instruction runs: the CPU gives 0
+        // cycles, so the chips stand still too.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Step()
+        {
+            // Keep the 6502 IRQ latch in sync with the merged interrupt LEVEL.
+            // The 6502 CLEARS its IRQ latch when it services the IRQ
+            // (CheckAndServiceInterrupt), so a source that is still asserting —
+            // e.g. a held keyboard CA2 that latched while the vsync IRQ was
+            // already pending — must re-assert the level every instruction, or it
+            // is lost the moment the first source is serviced. b-em models this as
+            // a global `interrupt` level re-evaluated on every VIA update and
+            // polled by the CPU each step; this is the same thing, machine-side.
+            if (_irqMask != IrqSources.None)
+                _cpu.RaiseInterrupt(IrqType.IRQ);
+
+            // B+ / Master shadow-screen paging routes $3000-$7FFF accesses by the
+            // executing instruction's address (PrePC). Capture it before the
+            // instruction runs; null on every other variant (no overhead).
+            if (_bplusMem != null)
+                _bplusMem.CurrentInstructionAddress = (ushort)_cpu.Registers.PC;
+            else if (_masterMem != null)
+                _masterMem.CurrentInstructionAddress = (ushort)_cpu.Registers.PC;
+
+            int cycles = _cpu.ExecuteOne();
+
+            // The CRTC character clock follows the Video ULA clock-rate bit:
+            // 2 MHz (every CPU cycle) in the high-frequency 80-column bitmap /
+            // text modes, 1 MHz (every 2 cycles) in the 40-column modes and
+            // MODE 7. b-em gates its 6845 counter the same way (ula_ctrl & 0x10).
+            // The correct rate matters now that rendering is driven per scanline
+            // off the CRTC: an 80-column field must complete one field per 50 Hz
+            // frame, not run at half speed. The VIAs / ADC / sound stay at 1 MHz.
+            // The CRTC character clock follows the Video ULA clock-rate bit: 2 MHz
+            // (every CPU cycle) in the high-frequency 80-column modes, 1 MHz (every
+            // 2 cycles) in the 40-column modes and MODE 7. The VIAs / ADC / sound /
+            // FDC stay at 1 MHz.
+            // Everything clocked is registered with the DeviceScheduler in
+            // RegisterScheduledDevices; one scheduler tick is one 2 MHz CPU cycle.
+            // This single call replaces the CRTC, ADLC, VIA, ADC, PSG and FDC
+            // hand-ticks that used to be written out here. Hand-ticking a chip from
+            // the run loop is forbidden — the scheduler owns it.
+            DeviceScheduler?.ProcessTicks(cycles);
+
+            // Cassette: while the motor runs, feed the next tape byte into the
+            // ACIA receiver at the cassette baud rate.
+            if (_cassette.MotorRunning && _cassette.HasData)
+            {
+                _cassetteCycleAccum += cycles;
+                if (_cassetteCycleAccum >= CpuCyclesPerCassetteByte)
+                {
+                    _cassetteCycleAccum -= CpuCyclesPerCassetteByte;
+                    if (_cassette.TryReadByte(out byte tapeByte))
+                        _acia.ReceiveData(tapeByte);
+                }
+            }
+
+            // Render one teletext field per 50 Hz frame.
+            _frameCycleAccum += cycles;
+            if (_frameCycleAccum >= CpuCyclesPerFrame)
+            {
+                _frameCycleAccum -= CpuCyclesPerFrame;
+                // Render through the composite output: MODE 7 teletext or a
+                // Video ULA bitmap field, picked from the ULA control register.
+                _video.RenderFrame();
+
+                // Drive the keyboard once per frame (b-em key_check cadence):
+                // advance the queued-key state machine one step so a typed
+                // character is held "pressed" for a few frames then released,
+                // and refresh CA2 so the freshly-pressed key raises the
+                // keyboard interrupt even while the CPU is idle waiting for it.
+                _keyboard.NotifyScanned();
+                KeyUpdate();
+
+                // Service the Econet UDP link once per frame, ON the emulation thread, so any
+                // frames the file server sends back are injected into the ADLC serialised with
+                // the CPU. No-op until the econet-* options bring the link up.
+                _econetLink?.Poll();
+            }
+        }
+
+        // One turn of the shared run loop (MachineBase.RunScheduled).
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly BBCMicroMachine _machine;
+
+            public BoardStep(BBCMicroMachine machine) => _machine = machine;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public void Execute() => _machine.Step();
         }
 
         /// <summary>
@@ -1559,8 +1570,9 @@ namespace RetroCore.Machines.BBCMicro
 
         /// <summary>
         /// Mount a BBC disc image (DFS <c>.ssd</c>/<c>.dsd</c> or ADFS
-        /// <c>.adf</c>/<c>.adl</c>) into a drive. Geometry is inferred from the file
-        /// size + extension by the WD17XX format auto-detect.
+        /// <c>.adf</c>/<c>.adl</c>) that is in memory into a drive. Geometry is inferred from the
+        /// size + extension by the WD17XX format auto-detect. What the guest writes stays in memory;
+        /// a file mounted through the storage slot is written to.
         /// </summary>
         /// <param name="drive">Drive number 0..1.</param>
         /// <param name="name">Image filename (its extension selects the format).</param>
@@ -1573,9 +1585,8 @@ namespace RetroCore.Machines.BBCMicro
             WD17XXFDC? fdc = _floppy.GetDrive(drive);
             if (fdc == null) return false;
             string controllerId = FloppyControllerId(drive);
-            if (!StorageManager.MountFromData(controllerId, 0, name, image, writeProtected))
-                return false;
-            return fdc.InsertMountedFloppy(writeProtected);
+            return StorageManager.MountFromData(controllerId, 0, name, image, writeProtected)
+                && DriveFile.Insert(StorageManager, controllerId, 0, writeProtected, fdc.InsertMountedFloppy, fdc.RemoveFloppy);
         }
 
         /// <summary>Eject the disc from a drive.</summary>
@@ -1585,7 +1596,7 @@ namespace RetroCore.Machines.BBCMicro
         {
             WD17XXFDC? fdc = _floppy.GetDrive(drive);
             if (fdc == null) return false;
-            StorageManager.Unmount(FloppyControllerId(drive), 0);
+            DriveFile.Eject(StorageManager, FloppyControllerId(drive), 0, fdc.RemoveFloppy);
             fdc.Reset();
             return true;
         }
@@ -1597,8 +1608,11 @@ namespace RetroCore.Machines.BBCMicro
                     "BBC floppy drive (DFS / ADFS)", new[] { ".ssd", ".dsd", ".adf", ".adl" }),
                 mountHandler: (unit, stream, name, readOnly) =>
                     MountDisk((byte)unit, name ?? "disk.ssd", ReadAllBytes(stream), readOnly),
+                mountFileHandler: (unit, path, readOnly) => _floppy.GetDrive((byte)unit) is WD17XXFDC drive
+                    && DriveFile.Mount(StorageManager, FloppyControllerId((byte)unit), 0, path, readOnly, drive.InsertMountedFloppy, drive.RemoveFloppy),
                 unmountHandler: unit => UnmountDisk((byte)unit),
                 isMountedHandler: unit => StorageManager.IsMounted(FloppyControllerId((byte)unit), 0));
+            Storage.SetMountNote("disk", unit => DriveFile.WriteProtectNote(StorageManager, FloppyControllerId((byte)unit), 0));
 
             Storage.RegisterSlot(
                 new StorageSlotDescriptor("tape", MachineMediaType.Tapes, 1, "Cassette tape", new[] { ".uef" }),
@@ -1647,9 +1661,9 @@ namespace RetroCore.Machines.BBCMicro
 
             // Resolve ROMs against the ACTUAL variant type, not the base, so each
             // family member loads its own [MachineRom] set ([MachineRom] is
-            // Inherited=false). Model A shares the Model B set (its subclass declares
-            // no own slots), so it maps back to the base type; the B+ / Master
-            // re-declare their own ROM sets on their subclass.
+            // Inherited=false), and a file picked for one model is stored under that
+            // model. Model A declares the same set as Model B; the B+ / Master have
+            // their own.
             Type romType = RomMachineType(variant);
             IReadOnlyList<RomSlotResult> report = RomManager.Resolve(romType, romOverrides);
 
@@ -1840,7 +1854,8 @@ namespace RetroCore.Machines.BBCMicro
                 case BBCMicroMachineVariant.ModelBPlus64: return typeof(BbcModelBPlus64Machine);
                 case BBCMicroMachineVariant.ModelBPlus128: return typeof(BbcModelBPlus128Machine);
                 case BBCMicroMachineVariant.Master128: return typeof(BbcMaster128Machine);
-                default: return typeof(BBCMicroMachine);   // Model A + Model B share the base ROM set
+                case BBCMicroMachineVariant.ModelA: return typeof(BbcModelAMachine);
+                default: return typeof(BBCMicroMachine);
             }
         }
 

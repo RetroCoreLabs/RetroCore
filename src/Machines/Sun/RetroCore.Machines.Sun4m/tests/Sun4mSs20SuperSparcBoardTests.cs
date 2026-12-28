@@ -367,7 +367,69 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.DoesNotThrow(() => bus.ReadPhysical32(reg0, 0xE), "REG0");
         }
 
-        // Nothing is built in SBus slot 1 (no card): the access must stop the run, in every
+        // The counter node of the real machines lists four sets of processor counter registers, also
+        // with one processor fitted. Each is its own: the PROM's power-on test writes 0 to those of
+        // processors 1 to 3.
+        [TestCase("ss10")]
+        [TestCase("ss20")]
+        public void TheCountersOfTheOtherProcessors_AreThere_EachOnItsOwn(string config)
+        {
+            Sun4mMachine machine = new Sun4mMachine(config, new byte[1024 * 1024]);
+            machine.Reset();
+            SystemBus.SystemBus bus = (SystemBus.SystemBus)machine.Bus;
+            for (uint cpu = 0; cpu < 4; cpu++)
+            {
+                bus.WritePhysical32(0xF130_0000u + (cpu * 0x1000u), 0xF, (cpu + 1) * 0x10_0000u);
+            }
+            for (uint cpu = 0; cpu < 4; cpu++)
+            {
+                Assert.That(bus.ReadPhysical32(0xF130_0000u + (cpu * 0x1000u), 0xF), Is.EqualTo((cpu + 1) * 0x10_0000u));
+            }
+
+            // They count machine time: 0x200 for every 500 ns.
+            uint before = bus.ReadPhysical32(0xF130_3004u, 0xF);
+            for (int i = 0; i < 1000; i++) machine.Step();
+            Assert.That(bus.ReadPhysical32(0xF130_3004u, 0xF), Is.GreaterThan(before));
+        }
+
+        // The PROMs look for a card in slots 0 to 3 with a byte load. An empty slot times out on the
+        // SBus (SBus Specification B.0, page 74), and the SuperSPARC takes a data access exception
+        // with MFSR.TO, FT 5, AT 1 and the address in the MFAR (Sun 800-4510-02, pages 99 to 105, 117
+        // and 199).
+        [TestCase("ss10", 0)]
+        [TestCase("ss10", 3)]
+        [TestCase("ss20", 0)]
+        [TestCase("ss20", 2)]
+        public void ALoadFromAnEmptyCardSlot_TakesTheBusTimeoutTrap(string config, int slot)
+        {
+            Sun4mMachine machine = new Sun4mMachine(config, new byte[1024 * 1024]);
+            machine.Reset();
+            SystemBus.SystemBus bus = (SystemBus.SystemBus)machine.Bus;
+
+            // Two 16 MB pages from the level 1 table: VA 0 is RAM, VA 0x01000000 the slot.
+            bus.WritePhysical32(0x1000u, 0, 0x0000_2000u >> 4 | 1u);
+            bus.WritePhysical32(0x2000u, 0, 0x0000_000Eu);
+            bus.WritePhysical32(0x2004u, 0, 0xE000_000Eu | ((uint)slot << 24));
+            // sethi %hi(0x01000000), %g1 and ldub [%g1], %g2, at 0x4000.
+            bus.WritePhysical32(0x4000u, 0, 0x0300_4000u);
+            bus.WritePhysical32(0x4004u, 0, 0xC408_4000u);
+
+            SPARCCpu cpu = machine.Sparc;
+            cpu.State.AsiWrite!(0x100u, 4, 4, 0x1000u >> 4);
+            cpu.State.AsiWrite!(0x000u, 4, 4, 1u);
+            cpu.State.PSR |= CpuState.PSR_S | CpuState.PSR_ET;
+            cpu.State.TBR = 0;
+            cpu.State.PC = 0x4000u;
+            cpu.State.NPC = 0x4004u;
+            machine.Step();
+            machine.Step();
+
+            Assert.That((cpu.State.TBR >> 4) & 0xFFu, Is.EqualTo(0x09u), "data_access_exception");
+            Assert.That(cpu.State.AsiRead!(0x400u, 4, 4), Is.EqualTo(0x0100_0000u), "MFAR");
+            Assert.That(cpu.State.AsiRead!(0x300u, 4, 4), Is.EqualTo(0x836u), "MFSR");
+        }
+
+        // Nothing is built in SBus slot 1 (no card), and this is not a CPU load: the access must stop the run, in every
         // space, not answer 0xFF.
         [Test]
         public void UnbuiltAddress_Throws_InAnySpace()

@@ -55,4 +55,16 @@ public enum SparcFpuModel
     ///    exception, as with the 1-entry queue.
     /// </remarks>
     MicroSparc2 = 2,
+
+    /// <summary>
+    /// The Cypress CY7C602, the FPU that belongs to the CY7C601 processor, as chapter 3 of the
+    /// Cypress SPARC RISC User's Guide (February 1990) describes it.
+    /// </summary>
+    /// <remarks>
+    /// The same three states and deferred trap as <see cref="MicroSparc"/>. Different: an FPop
+    /// with a denormalized or NaN operand or a denormalized result, and a conversion to integer
+    /// that overflows, traps as unfinished for software to do (page 3-22); it never raises
+    /// underflow; the NS bit turns denormalized numbers into zero (page 3-14); FSR version 3.
+    /// </remarks>
+    Cy7C602 = 3,
 }

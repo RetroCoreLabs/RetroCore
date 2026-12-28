@@ -41,6 +41,7 @@ namespace RetroCore.Machines.AppleII.Tests
             if (!File.Exists(DiskPath)) Assert.Ignore($"DOS 3.3 disk image not present at {DiskPath}");
 
             AppleIIPlusMachine machine = new AppleIIPlusMachine();
+            machine.Cpu.TurboMode = true;
 
             // The system (Monitor / Applesoft) ROM is required for the boot to work;
             // skip cleanly when it could not be resolved from the ROMs folder.
@@ -61,7 +62,7 @@ namespace RetroCore.Machines.AppleII.Tests
             string screen = string.Empty;
             for (int done = 0; done < Cap; done += Batch)
             {
-                for (int i = 0; i < Batch; i++) machine.MOS6502.ExecuteOne();
+                machine.Run(Batch);
                 screen = ReadTextPage1(machine);
                 // Stop once the greeting has rendered AND DOS has handed control to
                 // Applesoft (the ] prompt) — the fully-booted idle state. The prompt

@@ -84,6 +84,26 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         }
 
         /// <summary>
+        /// Reads a byte for a debugger: from the cache line that holds it, else from memory. No line is
+        /// filled, the data bus keeps what it holds and the processor is charged no clocks.
+        /// </summary>
+        /// <param name="address">
+        /// The physical address.
+        /// </param>
+        /// <returns>
+        /// The byte a read would return.
+        /// </returns>
+        public byte PeekByte(uint address)
+        {
+            return _access switch
+            {
+                MicroSparcMemoryAccess.InstructionFetchCached => _memory.PeekInstruction(address),
+                MicroSparcMemoryAccess.DataCached => _memory.PeekData(address),
+                _ => _memory.PeekMemory(address),
+            };
+        }
+
+        /// <summary>
         /// Reads a halfword fetch or load as the one access it is.
         /// </summary>
         /// <remarks>

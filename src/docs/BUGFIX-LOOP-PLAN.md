@@ -22,6 +22,9 @@ emulator, so this needs Ronny to look.
 
 ## 2. Host slices are sized in INSTRUCTIONS but device intervals are in CYCLES
 
+Done. The desktop host runs a slice until the scheduler has counted its clocks, and the Atari ST
+paces its chips by the clocks of the 68000 since 2026-12-27. The text below is how it was.
+
 This is the real finding, and it is Ronny's call because the fix touches the shared host and so
 every machine.
 
@@ -50,11 +53,13 @@ makes both the CPU rate and the device rates correct together. It needs the CPU 
 cycle counts, which on 68K means item 3 first.
 
 Guarded in both directions by `Xt8086SchedulerPacingTests.PitTicks_AtItsRatedRate_ForOneHostFrame`
-and `AtariStSchedulerRateDiagTests.SchedulerAdvances_OneFrameOfEmulatedTime_PerHostFrame`. Both
+and `AtariStSchedulerRateDiagTests`. Both
 assert the RATE rather than the pacing, so they stay correct whichever way the muddle is
 eventually resolved.
 
 ## 2b. TWO SHIPPED MACHINES MEASURABLY RUN FAST ON THE DESKTOP
+
+Done with item 2. The text below is how it was.
 
 Found by sweeping every machine rather than the one that was suspected. Both are cycle-paced
 with no cycle throttle of their own, which is the combination that breaks:
@@ -89,6 +94,9 @@ measures against the CPU's own cycle counter, which is true by construction once
 cycle-paced.
 
 ## 2a. The pacing sweep is COMPLETE - exactly two machines are wrong
+
+Out of date since the 68000 core counts clocks (2026-11-03): from then on the Atari ST was wrong,
+and mended 2026-12-27.
 
 Every machine was checked, not just the suspected ones, and the result partitions cleanly. This
 is recorded so nobody repeats the sweep:
@@ -126,6 +134,8 @@ untrustworthy. Not hunted further here - catching it again could take many five-
 that is a poor use of an unattended loop.
 
 ## 3. 68K cycle counting — parked, deliberately
+
+Done for the 68000: the core counts clocks since 2026-11-03. The text below is how it was.
 
 `FastMode=true` in `src/CPU/RetroCore.CPU.MC68K/src/RetroCore.CPU.MC68K.csproj`
 compiles cycle counting out, so `ExecuteOne` returns 1 and **no 68K machine can be cycle-paced**

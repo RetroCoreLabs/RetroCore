@@ -53,7 +53,7 @@ namespace RetroCore.Chips.Sun.Tests
 
             Assert.That(c.ReadTag(TagBase + 0x0100, 4), Is.EqualTo((9u << 22) | (1u << 19)), "context 9 line kept");
             c.Flush(Sun4cCacheFlushKind.Context, 0x0100, 4, context: 9);
-            Assert.Throws<System.InvalidOperationException>(() => c.ReadTag(TagBase + 0x0100, 4), "context 9 line flushed");
+            Assert.That(c.ReadTag(TagBase + 0x0100, 4) & Sun4cCacheArrays.TagValid, Is.Zero, "context 9 line flushed");
         }
 
         [Test]
@@ -235,9 +235,9 @@ namespace RetroCore.Chips.Sun.Tests
             Sun4cCacheArrays c = new Sun4cCacheArrays();
             c.Fill(0x0000_5670, 0, writable: true, true, Line16, 0x0000_5670, 0);
 
-            Assert.That(c.WriteThrough(0x5671, true, 0, 1, 0xAA, storeDouble: false), Is.True);
-            Assert.That(c.WriteThrough(0x5676, true, 0, 2, 0xBBCC, storeDouble: false), Is.True);
-            Assert.That(c.WriteThrough(0x5678, true, 0, 4, 0xDEAD_BEEF, storeDouble: false), Is.True);
+            Assert.That(c.WriteThrough(0x5671, true, 0, 1, 0xAA, storeDouble: false, cacheable: true), Is.True);
+            Assert.That(c.WriteThrough(0x5676, true, 0, 2, 0xBBCC, storeDouble: false, cacheable: true), Is.True);
+            Assert.That(c.WriteThrough(0x5678, true, 0, 4, 0xDEAD_BEEF, storeDouble: false, cacheable: true), Is.True);
 
             Assert.That(c.ReadData(DataBase + 0x5670, 4), Is.EqualTo(0x10AA_1213u));
             Assert.That(c.ReadData(DataBase + 0x5674, 4), Is.EqualTo(0x2021_BBCCu));
@@ -250,9 +250,9 @@ namespace RetroCore.Chips.Sun.Tests
             Sun4cCacheArrays c = new Sun4cCacheArrays();
             c.Fill(0x0000_5670, 0, true, true, Line16, 0x0000_5670, 0);
 
-            Assert.That(c.WriteThrough(0x0001_5670, true, 0, 4, 1, storeDouble: false), Is.False);
+            Assert.That(c.WriteThrough(0x0001_5670, true, 0, 4, 1, storeDouble: false, cacheable: true), Is.False);
             Assert.That(c.TryReadHit(0x5670, true, 0, 4, out _), Is.False, "the line is gone");
-            Assert.Throws<InvalidOperationException>(() => c.ReadTag(TagBase + 0x5670, 4), "only V is known");
+            Assert.That(c.ReadTag(TagBase + 0x5670, 4) & Sun4cCacheArrays.TagValid, Is.Zero, "V reads back clear");
         }
 
         [Test]
@@ -261,8 +261,40 @@ namespace RetroCore.Chips.Sun.Tests
             Sun4cCacheArrays c = new Sun4cCacheArrays();
             c.Fill(0x0000_5670, 0, true, true, Line16, 0x0000_5670, 0);
 
-            Assert.That(c.WriteThrough(0x5670, true, 0, 4, 1, storeDouble: true), Is.False);
+            Assert.That(c.WriteThrough(0x5670, true, 0, 4, 1, storeDouble: true, cacheable: true), Is.False);
             Assert.That(c.TryReadHit(0x5670, true, 0, 4, out _), Is.False);
+        }
+
+        [Test]
+        public void StoreDouble_OnTheSparcStation2_UpdatesBothWords()
+        {
+            // What the SPARCstation 2 PROM's "Cache Doubleword-Alignment Write Hit Test" asks for
+            // (ss2-29.rom at 0xFFE8DB3C): a valid writable line, STD through it with the cache on,
+            // then both words are read back from the data RAM.
+            Sun4cCacheArrays c = new Sun4cCacheArrays(contexts: 16, lineBytes: 32, Sun4cCacheRules.SparcStation2);
+            uint[] line = new uint[8];
+            c.Fill(0x0004_0000, 0, true, true, line, 0x0004_0000, 0);
+
+            Assert.That(c.WriteThrough(0x4_0000, true, 0, 4, 0x0004_0000, storeDouble: true, cacheable: true), Is.True);
+            Assert.That(c.WriteThrough(0x4_0004, true, 0, 4, 0x0004_0004, storeDouble: true, cacheable: true), Is.True);
+
+            Assert.That(c.ReadData(DataBase + 0x0000, 4), Is.EqualTo(0x0004_0000u));
+            Assert.That(c.ReadData(DataBase + 0x0004, 4), Is.EqualTo(0x0004_0004u));
+        }
+
+        // The SPARCstation 2 PROM stores to a page that is not cacheable, at an address whose line
+        // holds another page, and wants that line still valid (ss2-29.rom 0xFFE8E3A4).
+        [TestCase(Sun4cCacheRules.SparcStation1, false)]
+        [TestCase(Sun4cCacheRules.SparcStation2, true)]
+        public void WriteMiss_ToAPageThatIsNotCacheable(Sun4cCacheRules rules, bool lineKept)
+        {
+            Sun4cCacheArrays c = new Sun4cCacheArrays(rules: rules);
+            c.Fill(0x0000_5670, 0, true, true, Line16, 0x0000_5670, 0);
+
+            Assert.That(c.WriteThrough(0x0001_5670, true, 0, 4, 1, storeDouble: false, cacheable: false), Is.False);
+
+            Assert.That(c.TryReadHit(0x5670, true, 0, 4, out uint word), Is.EqualTo(lineKept));
+            if (lineKept) Assert.That(word, Is.EqualTo(Line16[0]), "the data is unchanged");
         }
 
         [Test]
@@ -271,7 +303,7 @@ namespace RetroCore.Chips.Sun.Tests
             Sun4cCacheArrays c = new Sun4cCacheArrays();
             c.Fill(0x0000_5670, 0, writable: false, true, Line16, 0x0000_5670, 0);
 
-            Assert.That(c.WriteThrough(0x5670, true, 0, 4, 1, storeDouble: false), Is.False);
+            Assert.That(c.WriteThrough(0x5670, true, 0, 4, 1, storeDouble: false, cacheable: true), Is.False);
             Assert.That(c.TryReadHit(0x5670, true, 0, 4, out _), Is.False);
         }
 
@@ -298,7 +330,7 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(c.MayHold(0x0010_0680, 0), Is.False, "next physical line");
             Assert.That(c.MayHold(0x0010_0670, 1), Is.False, "other space");
 
-            c.WriteThrough(0x0001_5670, true, 0, 4, 1, false);
+            c.WriteThrough(0x0001_5670, true, 0, 4, 1, false, cacheable: true);
             Assert.That(c.MayHold(0x0010_0670, 0), Is.False, "invalidated by a write miss");
 
             c.WriteTag(TagBase, 4, Sun4cCacheArrays.TagValid);
@@ -320,14 +352,39 @@ namespace RetroCore.Chips.Sun.Tests
         // Tag for VA 0x12345670 in context 3, user page: CID 3, V, tag id = VA29:16 = 0x1234.
         private const uint UserTag = (3u << 22) | (1u << 19) | (0x1234u << 2);
 
+        // As the SPARCstation 2 PROM tests it (ss2-29.rom 0xFFE845B0 on): one store takes the
+        // matching lines of its 4 KB, first and last, and no line of the next 4 KB.
+        [TestCase(Sun4cCacheFlushKind.Context, 0x0000_E000u, false)]
+        [TestCase(Sun4cCacheFlushKind.Page, 0x000C_E000u, false)]
+        [TestCase(Sun4cCacheFlushKind.Segment, 0x000C_E000u, false)]
+        [TestCase(Sun4cCacheFlushKind.Any, 0x0000_E000u, true)]
+        public void HardwareFlush_TakesTheMatchingLinesOf4KB(Sun4cCacheFlushKind kind, uint store, bool otherContextToo)
+        {
+            const uint Tag = Sun4cCacheArrays.TagValid | (0xCu << 2);   // VA 0x000Cxxxx, context 0
+            Sun4cCacheArrays c = new Sun4cCacheArrays(16, 32, Sun4cCacheRules.SparcStation2);
+            c.WriteTag(TagBase + 0xE000, 4, Tag);
+            c.WriteTag(TagBase + 0xE020, 4, Tag | (1u << 22));
+            c.WriteTag(TagBase + 0xEFE0, 4, Tag);
+            c.WriteTag(TagBase + 0xF000, 4, Tag);
+            c.WriteTag(TagBase + 0xDFE0, 4, Tag);
+
+            c.FlushPageOfLines(kind, store, 4, context: 0);
+
+            Assert.That(c.ReadTag(TagBase + 0xE000, 4) & Sun4cCacheArrays.TagValid, Is.Zero, "first line");
+            Assert.That(c.ReadTag(TagBase + 0xEFE0, 4) & Sun4cCacheArrays.TagValid, Is.Zero, "last line");
+            Assert.That((c.ReadTag(TagBase + 0xE020, 4) & Sun4cCacheArrays.TagValid) == 0, Is.EqualTo(otherContextToo), "a line of context 1");
+            Assert.That(c.ReadTag(TagBase + 0xF000, 4), Is.EqualTo(Tag), "the next 4 KB");
+            Assert.That(c.ReadTag(TagBase + 0xDFE0, 4), Is.EqualTo(Tag), "the 4 KB before");
+        }
+
         [Test]
-        public void ContextFlush_MatchingUserLine_BecomesUnknown()
+        public void ContextFlush_MatchingUserLine_BecomesInvalid()
         {
             Sun4cCacheArrays c = new Sun4cCacheArrays();
             c.WriteTag(TagBase + 0x5670, 4, UserTag);
             c.Flush(Sun4cCacheFlushKind.Context, 0x5670, 4, context: 3);
 
-            Assert.Throws<InvalidOperationException>(() => c.ReadTag(TagBase + 0x5670, 4));
+            Assert.That(c.ReadTag(TagBase + 0x5670, 4) & Sun4cCacheArrays.TagValid, Is.Zero);
         }
 
         [Test]
@@ -352,7 +409,7 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(c.ReadTag(TagBase + 0x5670, 4), Is.EqualTo(UserTag), "other page: kept");
 
             c.Flush(Sun4cCacheFlushKind.Page, 0x1234_5670, 4, context: 3);
-            Assert.Throws<InvalidOperationException>(() => c.ReadTag(TagBase + 0x5670, 4));
+            Assert.That(c.ReadTag(TagBase + 0x5670, 4) & Sun4cCacheArrays.TagValid, Is.Zero);
         }
 
         [Test]
@@ -366,7 +423,7 @@ namespace RetroCore.Chips.Sun.Tests
 
             // 0x1237 has the same A29:18 as 0x1234.
             c.Flush(Sun4cCacheFlushKind.Segment, 0x1237_5670, 4, context: 0);
-            Assert.Throws<InvalidOperationException>(() => c.ReadTag(TagBase + 0x5670, 4));
+            Assert.That(c.ReadTag(TagBase + 0x5670, 4) & Sun4cCacheArrays.TagValid, Is.Zero);
         }
 
         [TestCase(1)]

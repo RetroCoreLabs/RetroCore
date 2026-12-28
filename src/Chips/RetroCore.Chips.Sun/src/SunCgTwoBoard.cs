@@ -315,7 +315,21 @@ namespace RetroCore.Chips.Sun
         public ushort MemoryType { get; set; }
 
         /// <inheritdoc/>
-        public byte ReadByte(uint address)
+        public byte ReadByte(uint address) => ReadImpl(address, peek: false);
+
+        /// <summary>
+        /// Reads a byte for a debugger. The status register counts its reads to bring the retrace bit; a
+        /// look is not counted.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <returns>
+        /// The byte the register holds.
+        /// </returns>
+        public byte PeekByte(uint address) => ReadImpl(address, peek: true);
+
+        private byte ReadImpl(uint address, bool peek)
         {
             uint offset = address - _baseAddress;
 
@@ -337,7 +351,7 @@ namespace RetroCore.Chips.Sun
 
             // CSR: 0x309000 - 0x309FFF
             if (offset < PLANEMASK_OFFSET)
-                return ReadCsr(offset);
+                return ReadCsr(offset, peek);
 
             // Plane mask: 0x30A000 - 0x30AFFF
             if (offset < DOUBLEBUF_OFFSET)
@@ -692,10 +706,10 @@ namespace RetroCore.Chips.Sun
         //  CSR register (offset 0x309000)
         // ════════════════════════════════════════════════════════════════
 
-        private byte ReadCsr(uint offset)
+        private byte ReadCsr(uint offset, bool peek)
         {
             // Retrace faking: set RETRACE every 10th read
-            _csrReadCount++;
+            if (!peek) _csrReadCount++;
             ushort csrValue = _csr;
 
             if (_csrReadCount >= 10)

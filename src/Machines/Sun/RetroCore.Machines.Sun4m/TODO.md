@@ -1,6 +1,6 @@
 # Sun-4m machine port — TODO
 
-**Next:** Phase 2: the SS4. The SS5 reaches ok (2026-11-04, `SunProm_ReachesOkPrompt_OnTheSs5Board("ss5")`: the network boot, Stop-A, ok on ttya after 704 M instructions). `ss4.bin` stops at 223.7 M instructions reading the memory fault address register, where the manual does not settle which of two requests made in the same instruction reached memory last (BUGS.md, SS5 machine row). Then the Classic (no PROM on disk).
+**Next:** Phase 2: the SS4. The SS5 reaches ok (2026-11-04, `SunProm_ReachesOkPrompt_OnTheSs5Board("ss5")`: the network boot, Stop-A, ok on ttya after 704 M instructions; on 2026-12-28 also on the screen of a TurboGX+ card, `Sun4mSs5CardTests`). `ss4.bin` reaches ok after 223.8 M instructions through "Level 15 Interrupt" (2026-12-27): its write to the TCX card, which is not built, times out (BUGS.md, SS5 machine row). The full start needs the TCX card (phase 2 item 3). Then the Classic (no PROM on disk).
 
 ## Plan: phases and open items (order decided 2026-10-31; one machine at a time; shared parts: ask the owning session first)
 
@@ -25,8 +25,8 @@ The machines must run as fast as the host allows (Ronny, 2026-11-03). Profile of
 
 1. [ ] **microSPARC-II MMU** - `Chips.Sun` `MicroSparc2Mmu` exists (2026-11-02, from the microSPARC-II User's Manual, Sun, Rev 1.1 July 1994, archive.org item "SPARCDocs"; 18 tests in `MicroSparc2MmuSpecTests`, among them the exact TLB entry `ss5.bin` writes). Wired into `Sun4mSs5Machine` (item 3). Why `ss5.bin` halts after 92 instructions on `Sun4mMachine` (measured with `SunProm_DumpFirstSteps`): it loads TLB entries by hand through ASI 6 (Table 41, page 120), each mapping the PROM page it runs in by its PROM offset (virtual 0xC000 to physical 0x7000C000), then clears BM and sets EN in one store; that needs a chip that resets at PC 0 in boot mode (Table 40, page 116), and `Sun4mMachine` starts at 0xFFD00000 with a plain SRMMU for OpenBIOS. The rules the manual leaves open throw (BUGS.md row "microSPARC-II MMU").
 2. [ ] **microSPARC-II caches and memory controller** (16 KB instruction, 8 KB data; the LX's `MicroSparcCacheArrays` / `MicroSparcMemorySystem` are the microSPARC-I's 4 KB / 2 KB). Built 2026-11-02: `MicroSparc2Caches` (the tag and data arrays, ASIs 0x0C to 0x0F, the line flushes of ASIs 0x10 to 0x14 by Table 55) and `MicroSparc2DramBank` (8 banks of 32 MB, section 8.2; a partly filled bank repeats, an empty bank returns what the data lines last carried, and a word store drives both words of the 64-bit bus, Figure 8.1 and page 128). The reserved tag bits read back as written (Ronny, 2026-11-02). The lookup is built (`MicroSparc2CachePath`, 2026-11-02: chapters 6 and 7, write-through, a store miss fills only for a user store with SA set (Table 22), the fill orders of Tables 44 and 45, the non-cached cases of 6.11 and page 138, FLUSH). Left: whether the context takes part in a hit (it throws), ASI 0x39, parity.
-3. [ ] **SS5 machine** on the real PROM (ss5.bin reaches ok on 2026-11-04 after the network boot and Stop-A; ss4.bin stops, see Next): `Sun4mSs5Machine` (2026-11-02) has the CPU (PSR IMPL 0 / VER 4, page 48; 8 windows), `MicroSparc2Mmu`, `MicroSparc2ControlSpace` (Table 30, built from section 5.7; the fault registers, a non-zero trigger and the VA mask read throw), the 8 DRAM banks, the boot PROM and the 89C105 registers at the LX offsets (the PROM's fourth instruction reads 0x71F00000), the SBus timeout and the 89C105 error acknowledge on CPU reads (`Ncr89C105AddressMap`). It stops with the address on anything not built yet. The PROM passes its 2 to 3 second keyboard wait (about 181.8 million instructions at one clock each), the MID write, the cache tag clear, the memory sizing, the TLB register test, the I/O TLB flush-all and address-flush tests, and its SBus timeout (0x7CC00000) and error acknowledge (0x71400300) tests. Its own file, because another session is changing `Sun4mLxMachine` (SCSI drive models); the 89C105 wiring it repeats from the LX moves into one shared place once that work lands. Built since: the microSPARC-II FPU (`SparcFpuModel.MicroSparc2`), the SBus time of counter/timer reads and of PROM byte cycles, the 82077, the ESP and DMA2 registers, the AFX present register. Left: the AFAR with no fault held, DMA through the IOMMU, LANCE, the TCX, the keyboard replies, memory parity and Table 5 instruction timing (BUGS.md row "Sun-4m SS5 machine"). Then `SunProm_ReachesOkPrompt` (ss4) on `ss4.bin` - the config still names `ss5.bin` for the SS4 - and `SS5_SunPromToOk_NeverSetsNoFault`.
-4. [ ] Classic: same microSPARC-I as the LX; no Classic PROM is on disk yet.
+3. [ ] **SS5 machine** on the real PROM (ss5.bin reaches ok on 2026-11-04 after the network boot and Stop-A; ss4.bin reaches ok early, see Next): `Sun4mSs5Machine` (2026-11-02) has the CPU (PSR IMPL 0 / VER 4, page 48; 8 windows), `MicroSparc2Mmu`, `MicroSparc2ControlSpace` (Table 30, built from section 5.7; the fault registers, a non-zero trigger and the VA mask read throw), the 8 DRAM banks, the boot PROM and the 89C105 registers at the LX offsets (the PROM's fourth instruction reads 0x71F00000), the SBus timeout and the 89C105 error acknowledge on CPU reads (`Ncr89C105AddressMap`). It stops with the address on anything not built yet. The PROM passes its 2 to 3 second keyboard wait (about 181.8 million instructions at one clock each), the MID write, the cache tag clear, the memory sizing, the TLB register test, the I/O TLB flush-all and address-flush tests, and its SBus timeout (0x7CC00000) and error acknowledge (0x71400300) tests. Its own file, because another session is changing `Sun4mLxMachine` (SCSI drive models); the 89C105 wiring it repeats from the LX moves into one shared place once that work lands. Built since: the microSPARC-II FPU (`SparcFpuModel.MicroSparc2`), the SBus time of counter/timer reads and of PROM byte cycles, the 82077, the ESP and DMA2 registers, the AFX present register. Left: the AFAR with no fault held, DMA through the IOMMU, LANCE, the TCX, the keyboard replies, memory parity and Table 5 instruction timing (BUGS.md row "Sun-4m SS5 machine"). Then `SunProm_ReachesOkPrompt` (ss4) on `ss4.bin` - the config still names `ss5.bin` for the SS4 - and `SS5_SunPromToOk_NeverSetsNoFault`.
+4. [ ] Classic: on the LX's board since 2026-12-27 (`Sun4mClassicMachine`). Left: find a dump of its boot PROM (`classic.bin`), then its CG3 in slot 3 and its Am79C30A audio (BUGS.md row).
 5. [ ] Check the SS5 ESP device ID (S4-DMA) against an SS5 document.
 6. [ ] Check the SS4 and Classic IDPROM machine types (BUGS.md row; the SS10 and SS20 are checked, both 0x72).
 7. [ ] SunOS from disk to a login on the SS5.
@@ -34,9 +34,9 @@ The machines must run as fast as the host allows (Ronny, 2026-11-03). Profile of
 ### Phase 3: SPARCstation 20 (SuperSPARC)
 
 1. [ ] Find the MXCC (TMS390Z55) and SPARCstation 10/20 board documents (the Viking TMS390Z50 manual, Sun 800-4510-02, is on disk; no MXCC or MBus-to-SBus bridge document was found on disk, on bitsavers or on the web, 2026-11-17).
-2. [ ] **Where both PROMs stop now** (BUGS.md rows "Sun-4m SS10 / SS20 on the real Sun PROM"): the SS10 reads the empty SBus slot 0 during its probe (the SBus timeout: the bridge's error acknowledge, AFSR, and the SuperSPARC data access error with its fault status registers, none of it built and no Sun document on disk); the SS20 stores 0xFFFFFFFF to the DBRI's REG0 (what the chip does with reserved bits is not in the data sheet); with a valid NVRAM configuration area both store to the processor counter of CPU 1 (obio 0x301000), and only CPU 0's counter is built.
+2. [ ] **SS10 and SS20 on their own PROMs** (BUGS.md rows "Sun-4m SS10 / SS20 on the real Sun PROM"): both reach their banner on ttya, test memory and wait for the network, and come to `ok` with L1-A, or with a BREAK once the console is on ttya; a second start with `diag-switch?` false does the same (2026-12-28). Open: the whole power-on self test, which runs with `diag-switch?` true (the first start sets it) or without a keyboard, needs the SuperSPARC's TLB diagnostic space (ASI 0x06) and what its later tests reach; writes to an empty SBus slot; which MBus error the bridge gives for an SBus time-out (ERROR2 assumed).
 3. [ ] Then, as the PROM reaches them: stores entering the store buffer when MCNTL.SB = 1 (4.12), DVMA to cached lines (Table 4-8; throws today), the rest of SUNW,sx (SS20; only its soft reset is built), the DMA2 and SLAVIO interrupts to the CPU on the SS20 interrupt levels, the memory controller fault address and diagnostic registers, 16 MB and 32 MB SIMMs, a VSIMM.
-4. [ ] PROM to `ok`, then SunOS to a login.
+4. [ ] SunOS to a login (the PROM comes to `ok`, 2026-12-28).
 5. [ ] SS10 / SS20 second CPU, last.
 
 ### Phase 4: Sun-4c (SS1, SS1+, SS2, IPX)
@@ -60,7 +60,7 @@ The machines must run as fast as the host allows (Ronny, 2026-11-03). Profile of
 - **SPARCstation 10 / 20, fifth step (2026-11-17)**: the SuperSPARC cached load, store and fetch path (`SuperSparcCachePath`, Chips.Sun) on the existing tag and data arrays, from Viking manual 4.7, 4.8, Tables 4-6 / 4-7 and chapter 8 (the walker reports the PTE C bit, `Srmmu.TranslateCacheable`); measured with an old/new A-B run that it does not slow the SS5 (OpenBIOS boot, 26.0 / 29.3 / 28.6 M instructions a second before, 31.3 / 28.1 / 29.8 / 27.1 after) or the Sun-4c (which runs none of the changed code; 14.5 to 18.6 M a second in both builds). The NVRAM message "Incorrect configuration checksum" is the PROM's answer to an empty configuration area; a second boot on what it wrote passes, so the SS10 / SS20 MK48T08 now keeps its contents between runs (`IBatteryBackedMemory`, `ss10-mk48t08.bin` / `ss20-mk48t08.bin` in the Sun4m Nvram folder). The SBus of these boards in space 0xE (`Sun4mSbusLayout`) and the on-board DBRI (slot 14 on the SS20, slot 15 at 0x08000000 on the SS10). Both PROMs probe their SBus now; where they stop: BUGS.md.
 - **SunOS 4.1.4 `boot cdrom` on the LX reaches the miniroot menu and a single-user shell** (measured 2026-10-30, `LxProm_BootDisk_PrintsTtya(1500000000L)` with the run settings `bootCommand=boot cdrom` and `menuAnswer=2`). The kernel prints its banner and device probe, mounts the preloaded miniroot (`root on rd0a fstype 4.2`), prints "What would you like to do? 1 - install SunOS mini-root, 2 - exit to single user shell", and answering 2 gives the `# ` prompt on ttya. It takes about 650 M instructions to reach the menu: the kernel waits out long DELAY loops in the floppy driver (about 0.65 s each, 24 loop counts per microsecond). Two defects found and fixed on the way: the parallel port reset values (assumed, see BUGS.md) and the microSPARC MMU ignoring the NF bit (now honoured; what a suppressed load returns is assumed, see BUGS.md). Then answering 1 installed the miniroot onto a blank 2 GB disk (format, label, copy of the CD's miniroot; measured 2026-10-30, about 700 M instructions) and rebooting from that disk (`sd@3,0:b -sw`) gives the miniroot kernel and a `# ` shell on ttya from the installed disk. Defects found and fixed on the way: the NCR53C90 did not re-raise its DMA request after the FIFO gave up a byte (a memory-to-device data phase stopped after 16 bytes), and the CD-ROM's READ CAPACITY reported a one-block disc. Next: run `suninstall` from the miniroot to load the full system from the CD, then boot it to a login.
 - **SunOS on the LX needs a Sun-4m disk** (measured 2026-10-29). `media/Disks/HD0_SunOS-4-1-4.img` is a Sun-4c install: its boot block (sector 1) carries `fiximp.c`, `mmu-npmg`, `npmgrps`, `vac-size` (Sun-4c PMEG MMU and cache), its kernels name the `TI TMS390C602A` FPU and Sun-4c, and the only Sun-4m files on it are `/usr/include/sun4m` headers. On the LX that boot block runs `lduba [FFFFA000] ASI 3` (segment map on a Sun-4c, MMU probe space on a Sun-4m) and the PROM prints "Data Access Exception"; a real LX would fail the same way. The install CD is `media/Disks/Solaris1_1_2.iso` (Solaris 1.1.2 = SunOS 4.1.4, sun4, sun4c and sun4m, from WinWorld, SHA-512 2d6123ef...); the scsi0 slot mounts an .iso as a CD-ROM on target 6 (the PROM's cdrom alias). `boot cdrom` now loads the kernel (item above); after that, install onto a blank disk.
-- The SS5 (`Sun4mMachine`) still builds its ESP board with the S4-DMA device ID (8). The SS5 also has an NCR89C100, but that has not been checked against an SS5 document, so it was not changed.
+- The OpenBIOS board (`Sun4mMachine`) still builds its ESP board with the S4-DMA device ID (8). The SS5 also has an NCR89C100, but that has not been checked against an SS5 document, so it was not changed.
 - A. Memory speed on the LX: with every DRAM access going through `MicroSparcMemoryPort` (four slow-path byte calls per word), `LxProm_DumpSteps(20000000)` runs about 2.2 times slower than before the cache model (about 2.8 to 1.25 million steps a second, measured 2026-10-29). A word-wide device path in `MemorySpace` would remove most of it; that is the shared SystemBus package.
 - The LX display is the onboard GX, a cgsix in SBus slot 3 at PA 0x60000000 (`SunCgSix`, TurboGX+ layout; the LX is an `IGraphicsMachine`). With a fresh NVRAM the PROM draws its banner and ok there (`LxProm_ReachesOkPrompt`, screenshots/lx-power-on.png). lx.bin's driver (`obduplo.fth`, SUNW,501-1672) probes slot 3 + 0x900000, the VSIMM: the LX GX has 1 MB of VRAM and 2 MB with the VSIMM. The VSIMM is fitted in the working tree and waits for the Sun-4c session to commit `SunCgSix`'s `vramBytes` parameter; without it the committed LX has 1 MB.
 - B. The TLB is shared with the IOMMU (4.0.6, 4.0.9): IOPTEs live in the same 32 entries. `Sun4mIommu` walks without a TLB today. The guide documents the IO tag bit (Figure 4.28), the IOPTE in the TLB (Figure 4.8: W bit 2, Level 7, S 0), the full flush at 0x10000014 (all entries, CPU ones too) and the page flush at 0x10000018 (4.0.6.4). It does not say what context an IOPTE tag holds or whether an IO lookup compares it; that decides hits, duplicates and what an ASI 6 tag read shows. The microSPARC-IIep manual (Sun 802-7100) does not help: its TLB holds no IOPTEs. Found 2026-11-02: revision 01 of the guide (TMS390S10 "microSPARC User's Guide", Revision 01 of 25 November 1992, section 4.0.2.2; the archive.org item "SPARCDocs") says of the TLB context tag "This field is not used when referencing IOPTEs", and that IOPTEs and PTPs have the Level field set to use Index 1, 2 and 3; the microSPARC-II User's Manual (Sun, Rev 1.1 July 1994, same item) says the same and adds an optional TRCR mode that keeps IOPTEs in entries 48 to 63 of its 64-entry TLB. Our copy is revision 02 and lacks that sentence. Also read 2026-11-04: the TMS390S10 data sheet (Texas Instruments, Product Preview, version 8/21/92), bound into the SPARCclassic Engine OEM Technical Manual Part Two (Sun 801-3137-10, April 1993) after a copy of revision 02 of the guide. It says the context tag "is not used when referencing I/OPTEs" and that context matching is required "of a PTE", and describes the tag's I/O bit as "if set to zero, indicates that an I/OPTE resides in this entry", the opposite of the guide's wording; Part Three (the I/O chip set) has no TLB text. Still in no document: whether a CPU lookup skips entries with the IO bit set and an IO lookup skips entries without it (an IOPTE has S = 0 and an unused context, so the tag rules alone do not keep a CPU lookup of the same virtual page off it).
@@ -76,7 +76,7 @@ Measured 2026-10-28:
 - Boot speed: 4.05 M instructions/s (`SS5_BootThroughput_FullStack_RecordsHistory`), not 21 MHz as the investigation section below says.
 - **OpenBIOS cannot boot SunOS 4.1.4.** Booting the SS-5 with its own `openbios-sparc32` on `media/Disks/HD0_SunOS-4-1-4.img` loads the boot block (`Loaded 7680 bytes`, entry `0x4000`) and then stops: `Unhandled Exception 0x00000002`, PC `0x00340888`. A SunOS login needs Sun's own OpenBoot PROM.
 - Real Sun PROMs come from two public GitHub repos: `itomato/NeXTSPARC` (`ROMs/SPARC/`) and `andarazoroflove/sparc`; their shared files have identical bytes. The SS5 one is `ss5.bin` (256 KB, OBP rev 2.15). It probes the SBus, the ESP, `sd`, `le` and TCX, then stops at `ok`. Its `disk` alias is SCSI target 3, so a disk on target 0 boots with `boot disk0`. Not yet seen to load SunOS: the run ended with no output after `boot disk0`.
-- The OpenBIOS tests now load `openbios-sparc32` BY NAME, because `PromFileNames` lists `ss5.bin` first.
+- OpenBIOS has an entry of its own ("Sun-4m with OpenBIOS", id `sun4m`) since 2026-12-27; the SPARCstation 5 is `Sun4mSs5Machine` only. It cannot move to that board: its fifth instruction stores to a fw_cfg device through ASI 0x2D, which no Sun has.
 
 Work, in order. Every item is checked against the reference documents before it is built.
 
@@ -97,7 +97,7 @@ Work, in order. Every item is checked against the reference documents before it 
    - This is about the general `Sun4mMachine`. The NF measurement for item 1 runs on `Sun4mSs5Machine`, where the PROM reaches ok.
 5. **NVRAM.** CHRP checksum (`Chips.Sun` S2) and a default `boot-device` (S3). The real OBP keeps its own NVRAM layout, which differs from the OpenBIOS one; check what `Sun4mNvramLayout` writes when the real PROM boots.
 6. **Speed.** Four chips are ticked on every instruction (the SLAVIO timer is not one of them: it runs at 2 MHz and counts emulated nanoseconds). A SunOS boot at 4 M instr/s can take hours.
-7. **Framebuffer interrupt.** The cgthree raises no interrupt event, so its SBus level never reaches `SlavioIntCtl`. Find its SBus level and what raises it before adding one.
+7. **Framebuffer interrupt.** `SunCgThree.OnIRQ` is not connected to `SlavioIntCtl` on the OpenBIOS board. The Sun-4c connects it to level 7 (SBus line 5).
 8. **MMIO register writes read first.** `MmioRegisterAdapter.WriteByte` calls `ReadRegister` to fill the bytes a write keeps, so a write to a register with a read side effect fires that side effect. A write to the SLAVIO timer LIMIT register through the bus therefore also clears L and drops the timer line, which the data sheet does not say a write does.
 
 ### Shared chips (agreed with the Sun-4c session, 2026-10-29)
@@ -114,7 +114,7 @@ Who uses what, from `new X(` in every `Machines.*/src`. A change to a shared par
 - **Sun-4c only:** Sun4cMMU, Sun4cInterruptRegister, Sun4cCounterTimer, Sun4cAuxIO, Sun4cSystemEnable, Sun4cParityRegister, Sun4cBusErrorRegisters.
 - BUGS.md: each session writes its own rows; a defect in a shared chip names every machine it affects.
 
-**SS10 / SS20** use their own 36-bit physical map since 2026-11-17 (see Phase 3); the other `Sun4mMachine` variants keep the SS5 map.
+**SS10 / SS20** use their own 36-bit physical map since 2026-11-17 (see Phase 3); the OpenBIOS board keeps the SS5 map.
 
 ## Before you start (handoff checklist)
 
@@ -161,7 +161,7 @@ package: RetroCore.Machines.Sun4m
 phase: 8 / 8  (OBP prompt — serial AND graphics path both verified)
 boots: ttya reaches 'Welcome to OpenBIOS v1.1 ... 0 >' prompt at 2B instr. Graphics path: cgthree FCode probe succeeds, banner emits to framebuffer instead of ttya, 100+ non-zero VRAM bytes painted.
 tests: 64 in Machines.Sun4m (incl. SS5_OpenBIOSBootsToGraphics) + 34 in Chips.Sun + 4 MK48T08 in Chips.Mostek + 5 ElfReader in Common.
-blocker: none for OpenBIOS. SPARCstation LX on the real Sun PROM (Sun4mLxMachine, catalogue id sun4m-lx, Sun keyboard and mouse): banner and ok on the on-board GX, ok on ttya after setenv; boot cdrom runs the SunOS 4.1.4 kernel to the miniroot menu and a single-user shell on ttya (about 650 M instructions). The miniroot installs onto a blank disk and boots from it to a single-user shell. SunOS 4.1.4 installed from the CD boots from disk to a login and a root shell on ttya (LxSunOs_BootsToLoginAndRootShell, explicit); its audio probe finds the on-board codec (MMCODEC: manufacturer id 0, rev 2) through the DBRI concentration highway and the CS4215 model. A cleanly halted copy of the disk is media/Disks/LX_SunOS-4-1-4_clean.img (LxSunOs_HaltsCleanly_AndTheSavedDiskBootsWithoutRepair, explicit; fsck finds it stable). Next: the extended self-test after a Reset stops at the PROC0 User Timer Test.
+blocker: none for OpenBIOS. SPARCstation LX on the real Sun PROM (Sun4mLxMachine, catalogue id sun4m-lx, Sun keyboard and mouse): banner and ok on the on-board GX, ok on ttya after setenv; boot cdrom runs the SunOS 4.1.4 kernel to the miniroot menu and a single-user shell on ttya (about 650 M instructions). The miniroot installs onto a blank disk and boots from it to a single-user shell. SunOS 4.1.4 installed from the CD boots from disk to a login and a root shell on ttya (LxSunOs_BootsToLoginAndRootShell, explicit); its audio probe finds the on-board codec (MMCODEC: manufacturer id 0, rev 2) through the DBRI concentration highway and the CS4215 model. A cleanly halted copy of the disk is LX_SunOS-4-1-4_clean.img in the data folder, Machines/Sun4m/Media/HardDisks (LxSunOs_HaltsCleanly_AndTheSavedDiskBootsWithoutRepair, explicit; fsck finds it stable). Next: the extended self-test after a Reset stops at the PROC0 User Timer Test.
 ```
 
 ---
@@ -232,7 +232,6 @@ home per item. Sun4m's SunOS boot blocks on these:
 - SS10 / SS20 second CPU.
 - CS4231 audio.
 - i82077 floppy.
-- 1152×900 reachability (see open-investigation section below).
 - 2 fps interactive perf (see open-investigation section below).
 
 ## Chip-decoration audit (per `retrocore-chip-cli-decoration` skill)
@@ -310,39 +309,17 @@ To fix when picking this up:
 Diagnostic: `display.status` shows `Display.FrameCount` — divide by
 elapsed time to get real chip FPS rather than perception.
 
-## Open investigation — cgthree 1152x900 reachability
+## The cgthree under OpenBIOS stays 1024x768
 
-Real Sun cgthree silicon is **1152×900 @ 66 Hz 8-bit indexed**. The
-cgthree FCode accepts both `1024×768` AND `1152×900`, so the native
-resolution IS reachable, we just haven't traced the path. Today we
-force `fw_cfg = 1024×768` because feeding 1152×900 makes OpenBIOS's
-`video_fill_rect` walk past the cgthree FCode's mapped VRAM window
-(0xC0000) into unmapped VAs → data-access exception → halt at PC
-`0xFFD0C5B8` / FAV `0xFFEC4000`. Sub-agent traced
-`openbios/drivers/cgthree.fs:82` showing `/cg3-off-fb` hard-codes
-`0xC0000`; some dynamic-extension path hasn't been
-found yet (cgthree FCode dynamic claim? a separate `map-in-sbus`
-call after FCode finishes?).
+Sun's cgthree is 1152x900. The card driver of OpenBIOS (`openbios/drivers/cgthree.fs`, `/cg3-off-fb`)
+maps 0xC0000 bytes of video memory, which is 1024x768. A larger size in `fw_cfg` makes OpenBIOS draw
+past that and stop with a data access exception at PC `0xFFD0C5B8`. So this board builds its
+`SunCgThree` with 1024x768.
 
-What to investigate when picking this up:
-
-1. **Diff our cgthree FCode ROM against the upstream openbios build for sun4m.** Maybe the
-   version we copied is older than current; newer FCode may have the
-   dynamic extension.
-2. **Trace what the stock openbios-sparc32 binary does at 1152×900** —
-   run it with a 1152x900x8 framebuffer, attach a serial log,
-   compare the printk sequence around `setup_video` to ours.
-3. **Look for `dynamic-claim` / `realloc` / `extend-mapping` in
-   cgthree.fs / sbus.fs / iommu.c** — maybe the 0xC0000 constant is
-   a STARTING window the OS grows when `setup_video` overrides dims.
-4. **Check whether OpenBIOS reads `openbios-video-pixfreq` or another
-   property** that gets a different VRAM-size hint.
-
-When this lands, bump `Sun4mFwCfg.GraphicWidth/Height` and
-`[Machine].ScreenWidth/Height` and `SunCgThree.SCREEN_W/H` together.
-Diagnostic test `Sun4mDisplayDiagnosticTests` will catch a regression
-because it asserts `fwW * fwH * (fwD/8) <= 0xC0000` (relax that bound
-when the higher dim works).
+Sun's own card ROM (`sunw,501-1415.bin`, 1989) does not help: OpenBIOS starts it, reports
+"Non-implemented historical or pre-Open Firmware FCode occurred" and "ofmem_claim_io - out of space
+(failed request for 00100000 bytes)", draws nothing and uses ttya (tried 2026-12-28, 600 million
+instructions).
 
 ## Phase 1 — Scaffold (DONE)
 
@@ -458,7 +435,7 @@ Acceptance: PROM reaches its OpenBoot banner on the actual TCX framebuffer, OS s
 
 PROM + OS bring-up. No new chips, just wiring + debugging.
 
-1. **Real PROM image loader. DONE.** `Sun4mMachine.FromRomDirectory(configId, romsRoot, out loadedPath)` factory mirrors the Sun-4c shape, delegates to `MachineBase.TryLoadFirmwareByFilename(typeof(Sun4mMachine), ...)`. Per-variant `PromFileNames` chain populated (`ss5.bin` / `ss10.bin` / `ss20.bin` / `lx.bin` / `classic.bin`, with `openbios-sparc32` as a universal fallback). Byte ctor overload accepts a pre-loaded image. 5 loader tests cover the byte ctor lands PROM at `0xFFD00000`, short images leave the tail at `0xFF`, missing dirs return false, the no-files-present path constructs with the placeholder, and a bundled image in `ROMs/ss5.bin` round-trips through to the bus.
+1. **Real PROM image loader. DONE.** `Sun4mMachine.FromRomDirectory(configId, romsRoot, out loadedPath)` factory mirrors the Sun-4c shape, delegates to `MachineBase.TryLoadFirmwareByFilename(typeof(Sun4mMachine), ...)`. Per-variant `PromFileNames` chain populated (`ss5.bin` / `ss10.bin` / `ss20.bin` / `lx.bin` / `classic.bin`, with `openbios-sparc32` as the fallback of the SS5). Byte ctor overload accepts a pre-loaded image. 5 loader tests cover the byte ctor lands PROM at `0xFFD00000`, short images leave the tail at `0xFF`, missing dirs return false, the no-files-present path constructs with the placeholder, and a bundled image in `ROMs/ss5.bin` round-trips through to the bus.
 2. **Boot-progress tests** modelled on `Sun4cSS1PlusBootTests.cs`: first instruction → POST string via SCC → OpenBIOS banner per variant. **PARTIAL** — `Sun4mBootTracerTests.cs` lives, picks up the real `openbios-sparc32` from `%MyDocuments%/RetroCore/Machines/Sun4m/ROMs/`, runs the CPU for 1 M instructions. Currently retires only 4 instructions before halting because **OpenBIOS is an ELF binary** and we load it as raw bytes — the CPU executes the ELF header (`7F 45 4C 46 ...`) as SPARC opcodes, hits garbage, halts. Next step: **ELF loader** (Phase 6 follow-up below).
 
 3. **ELF loader for PROM images. DONE.** `RetroCore.Common.Format.ElfReader` handles the ELF subset we need: ELFCLASS32 only, LE+BE both decoded, `PT_LOAD` segments returned as `(paddr, vaddr, bytes, memsz)` tuples. Sun-4m `BuildBundle` auto-detects ELF magic via `ElfReader.IsElf` and walks segments into `_promData` at their `paddr - 0xFFD00000` offsets; non-ELF bytes still take the raw-copy path. 5 tests cover synthetic ELF, magic detection, format errors, ELF64 rejection.

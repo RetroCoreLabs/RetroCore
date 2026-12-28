@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using RetroCore.Abstractions.Storage;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Local.Drivers;
 using RetroIO.Storage.Local.Images;
@@ -486,10 +487,8 @@ namespace RetroCore.Media.DiskFiles
                     ? new FileStream(imagePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
                     : new FileStream(imagePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             }
-            catch (IOException ex) when ((ex.HResult & 0xFFFF) == 32 || (ex.HResult & 0xFFFF) == 33)
+            catch (IOException ex) when (HeldFile.IsHeldByAnother(ex))
             {
-                // ERROR_SHARING_VIOLATION (32) and ERROR_LOCK_VIOLATION (33): another program, or
-                // a running machine, has the file open.
                 throw new DiskImageFilesException(DiskImageProblem.InUse,
                     "'" + imagePath + "' is in use by another program or a running machine; stop the machine or take the disk out of it first.", ex);
             }

@@ -92,6 +92,14 @@ namespace RetroCore.Machines.M68000
         }
 
         /// <inheritdoc/>
+        public byte PeekByte(uint address)
+        {
+            // Only the receive register changes anything when it is read: it gives its character away.
+            if (address - _startAddress != 0x03) return ReadByte(address);
+            return _rxQueue.TryPeek(out byte waiting) ? waiting : (byte)0;
+        }
+
+        /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
             uint offset = address - _startAddress;

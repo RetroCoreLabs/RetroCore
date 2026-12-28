@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Fixed
+- `DiskImageFile.Open` gives `DiskImageInUseException` on Linux too when another program keeps the
+  image to itself (`FileShare.None`); it passed on the system's own error.
+
 ### Added
 - **`SpeedLimiter`** (2026-12-27) - holds a machine at its rated speed from its run loop. It keeps the
   cycles short of a batch from one `Run` call to the next, and can follow the scheduler's clock for a

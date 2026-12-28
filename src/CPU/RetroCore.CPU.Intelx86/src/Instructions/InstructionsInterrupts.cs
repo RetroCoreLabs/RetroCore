@@ -408,7 +408,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// #UD pushes no error code. (Same discipline as BOUND's #BR / #UD.)
         /// </summary>
         /// <param name="cpu">CPU state to fault.</param>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [MethodImpl(MethodImplOptions.NoInlining)]   // rare: not copied into the instruction handlers
         internal static void RaiseInvalidOpcode(ref CpuState8086 cpu)
         {
             cpu.EIP = cpu.InstructionStartEip;   // full 32-bit fault rewind
@@ -427,7 +427,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <see cref="CpuState8086.DivideErrorPushesStartIp"/>. No error code.
         /// </summary>
         /// <param name="cpu">CPU state to fault.</param>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [MethodImpl(MethodImplOptions.NoInlining)]   // rare: not copied into the instruction handlers
         internal static void RaiseDivideError(ref CpuState8086 cpu)
         {
             if (cpu.DivideErrorPushesStartIp)
@@ -455,7 +455,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <param name="cpu">CPU state (the ModR/M is peeked, IP is not advanced).</param>
         /// <param name="opcode">The primary opcode byte after prefixes.</param>
         /// <returns><c>true</c> when LOCK is legal for this instruction.</returns>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [MethodImpl(MethodImplOptions.NoInlining)]   // rare: not copied into the instruction handlers
         internal static bool LockIsLegal(ref CpuState8086 cpu, byte opcode)
         {
             switch (opcode)
@@ -465,6 +465,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 case 0x10: case 0x11: case 0x18: case 0x19:
                 case 0x20: case 0x21: case 0x28: case 0x29:
                 case 0x30: case 0x31:
+                // XCHG r/m,r. Two registers with LOCK are interrupt 6 on the 80386 (measured,
+                // SingleStepTests/80386, files 86 and 87); the 80286 exchanges them and does not
+                // come here (LockUdChecks).
+                case 0x86: case 0x87:
                     return LockModRmIsMemory(ref cpu, cpu.EIP);
 
                 // Group 1 (OP r/m,imm) — lockable for all sub-ops EXCEPT 7 (CMP),
@@ -474,11 +478,6 @@ namespace RetroCore.CPU.Intelx86.Instructions
                     byte m = MemoryAccess.FetchInstructionAt(ref cpu, cpu.EIP);
                     return ((m >> 6) != 3) && (((m >> 3) & 7) != 7);
                 }
-
-                // XCHG r/m,r — always permits LOCK (XCHG with memory auto-locks;
-                // allow the register form too rather than risk a false #UD).
-                case 0x86: case 0x87:
-                    return true;
 
                 // Group 3 (F6/F7) — only NOT (/2) and NEG (/3) are lockable.
                 case 0xF6: case 0xF7:
@@ -610,7 +609,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             RaiseInterruptInternal(ref cpu, vector, errorCode: 0, hasErrorCode: false, isSoftwareInt: false, isExternal: true, isIntN: false);
         }
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [MethodImpl(MethodImplOptions.NoInlining)]   // rare: not copied into the instruction handlers
         private static void RaiseInterruptInternal(ref CpuState8086 cpu, byte vector, ushort errorCode, bool hasErrorCode, bool isSoftwareInt, bool isExternal, bool isIntN)
         {
             Cpu8086.DebugVectorRaised?.Invoke(vector);   // TEMPORARY DIAGNOSTIC — remove

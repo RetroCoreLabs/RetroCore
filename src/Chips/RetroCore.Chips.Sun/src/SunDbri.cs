@@ -151,7 +151,8 @@ namespace RetroCore.Chips.Sun
     ///    ASSUMPTION (see BoardPioPins and the BUGS.md row), counted in UndrivenPioReads.
     ///  - REG3, the manufacturer test register (page 20): a non-zero write throws.
     ///  - reserved bits in REG0 and REG1, which "should be programmed to 0" (page 17): a
-    ///    non-zero write throws.
+    ///    non-zero write throws, except in a REG0 write with R set, which the reset
+    ///    clears whatever it was (page 19).
     ///  - the sanity timer and the TE, NT and CHI interfaces. The MRR, MLE, LBG and MBE bits of
     ///    REG1 are never set, because no SBus error is modelled.
     ///  - the time a slave access waits after a reset (about 64 to 100 clocks, pages 19, 53).
@@ -1013,14 +1014,17 @@ namespace RetroCore.Chips.Sun
             switch (offset)
             {
                 case OffsetReg0:
-                    if ((value & ~Reg0Writable) != 0)
-                    {
-                        throw Reserved("REG0", value);
-                    }
+                    // R first: the reset clears REG0 except R and F (page 19), so nothing of the
+                    // other bits written with it is left, the reserved ones included. The
+                    // SPARCstation 20 PROM resets the chip by writing FFFFFFFF.
                     if ((value & Reg0R) != 0)
                     {
                         SoftReset();
                         return;
+                    }
+                    if ((value & ~Reg0Writable) != 0)
+                    {
+                        throw Reserved("REG0", value);
                     }
                     _reg0 = value;
                     if ((value & Reg0P) != 0)
@@ -1484,6 +1488,22 @@ namespace RetroCore.Chips.Sun
                     $"{Name}: read of the empty location at chip address 0x{offset:X2}; the DBRI answers it with an error acknowledge (data sheet page 53), which is not modelled.");
             }
             return s_fcode[offset];
+        }
+
+        /// <summary>
+        /// Reads a byte for a debugger. An empty location shows 0xFF: the error acknowledge is for the
+        /// processor, and a memory window over the PROM must open.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <returns>
+        /// The FCode byte, or 0xFF.
+        /// </returns>
+        public byte PeekByte(uint address)
+        {
+            uint offset = address - _base;
+            return offset < (uint)s_fcode.Length ? s_fcode[(int)offset] : (byte)0xFF;
         }
 
         /// <inheritdoc/>

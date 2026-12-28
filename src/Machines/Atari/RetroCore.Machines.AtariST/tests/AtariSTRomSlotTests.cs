@@ -90,6 +90,27 @@ namespace RetroCore.Machines.AtariST.Tests
         }
 
         /// <summary>
+        /// The machine keeps the outcome of its ROM search, so the host can show a missing ROM and
+        /// the ROM settings can show the file in use. The Mega ST looks its own slot up.
+        /// </summary>
+        /// <param name="model">
+        /// The machine class.
+        /// </param>
+        [TestCase(typeof(AtariSTMachine))]
+        [TestCase(typeof(AtariMegaSTMachine))]
+        public void TheMachineReportsItsRom(Type model)
+        {
+            AtariSTMachine machine = (AtariSTMachine)Activator.CreateInstance(model)!;
+            RomSlotResult expected = Find(RomManager.Resolve(model), "os");
+
+            RomSlotResult reported = Find(machine.RomReport, "os");
+
+            Assert.That(reported.State, Is.EqualTo(expected.State));
+            Assert.That(reported.ResolvedPath, Is.EqualTo(expected.ResolvedPath));
+            Assert.That(machine.HasMissingRequiredRoms, Is.EqualTo(expected.IsCritical));
+        }
+
+        /// <summary>
         /// Finds a slot result by id, or fails the test.
         /// </summary>
         /// <param name="results">

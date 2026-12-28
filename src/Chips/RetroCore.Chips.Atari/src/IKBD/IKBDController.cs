@@ -84,13 +84,15 @@ namespace RetroCore.Chips.Atari.IKBD
         private readonly Queue<byte> _outputQueue = new Queue<byte>();
         private readonly Queue<int> _recordLengths = new Queue<int>();
         private int _recordBytesLeft;          // bytes of the record being sent that are not sent yet
+        private byte _lineByte;                // the byte on the line to the ACIA
+        private int _lineTicksLeft;            // ticks until its last bit is there (0 = line at rest)
         private bool _paused;                  // 0x13 PAUSE OUTPUT in force
 
         // Reset delay tracking
         private bool _resetPending;
         private int _resetDelayCycles;
         // Power-on self-test delay, in IKBD ticks. The ST schedules the IKBD at
-        // 500 kHz (one tick per ~16 CPU instructions — it does NOT need a
+        // 500 kHz (one tick per 16 CPU clocks — it does NOT need a
         // per-instruction tick), so the cadence constants here are 1/16 of the old
         // 8 MHz-tick values; the wall-clock behaviour is unchanged.
         private const int ResetDelayDefault = 25_000;
@@ -108,6 +110,11 @@ namespace RetroCore.Chips.Atari.IKBD
         // 8/10 of 7812.5 is 6250 samples a second, so one sample every 80 ticks. (78125 is the
         // baud rate times 10, kept whole.)
         private const int FireMonitorSampleTicks = TicksPerSecond * 100 / (78125 * 8);
+
+        // One byte on that line: a start bit, eight data bits and a stop bit (TOS sets the ACIA to
+        // 8 data bits and 1 stop bit, control byte 0x96), so 1.28 ms.
+        private const int BitsPerByte = 10;
+        internal const int TicksPerByte = TicksPerSecond * 10 * BitsPerByte / 78125;
 
         // Mouse state
         private bool _mouseEnabled = true;
@@ -135,7 +142,7 @@ namespace RetroCore.Chips.Atari.IKBD
         private int _mouseReportCounter;      // ticks since the last mouse report
 
         // Mouse + joystick report cadence, in IKBD ticks. With the IKBD scheduled at
-        // 500 kHz (one tick per ~16 CPU instructions) this is the same per-second
+        // 500 kHz (one tick per 16 CPU clocks) this is the same per-second
         // report rate as the old 80 000-at-8 MHz value — smooth, well within the
         // keyboard serial bandwidth. A report is emitted only when there is pending
         // movement or a button / joystick change.
@@ -563,7 +570,7 @@ namespace RetroCore.Chips.Atari.IKBD
                 ScanKeycodeJoystick(MouseReportTicks);
             }
 
-            DrainOneByte();
+            ClockSerialLine();
         }
 
         /// <summary>
@@ -968,21 +975,28 @@ namespace RetroCore.Chips.Atari.IKBD
             _outputQueue.Clear();
             _recordLengths.Clear();
             _recordBytesLeft = 0;
+            _lineTicksLeft = 0;
             _paused = false;
         }
 
-        // Sends one byte to the ACIA. A record that has started is always finished; a new one
-        // starts only while output is not paused.
-        private void DrainOneByte()
+        // One tick of the serial line to the ACIA: the byte on it arrives when its last bit is there,
+        // and only then does the next one start. A record that has started is always finished; a new
+        // one starts only while output is not paused.
+        private void ClockSerialLine()
         {
+            if (_lineTicksLeft > 0)
+            {
+                if (--_lineTicksLeft > 0) return;
+                OnSendByte?.Invoke(_lineByte);
+            }
             if (_recordBytesLeft == 0)
             {
                 if (_paused || _recordLengths.Count == 0) return;
                 _recordBytesLeft = _recordLengths.Dequeue();
             }
             _recordBytesLeft--;
-            byte data = _outputQueue.Dequeue();
-            OnSendByte?.Invoke(data);
+            _lineByte = _outputQueue.Dequeue();
+            _lineTicksLeft = TicksPerByte;
         }
 
         /// <summary>

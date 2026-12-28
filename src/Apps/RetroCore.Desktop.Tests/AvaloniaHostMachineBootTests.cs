@@ -746,21 +746,17 @@ namespace RetroCore.Desktop.Tests
         public void Sun4c_DrawsThroughTheAvaloniaHost()
         {
             AssertDraws("sun4c",
-                "KNOWN BLOCKED: publishes 1024x768 frames that are entirely black. It used to "
-                + "publish no frame at all (the framebuffer was never on the device scheduler, so "
-                + "its new-frame latch was never set; fixed 2026-10-29). The boot PROM does not "
-                + "draw on the card because it does not recognise it: a real SBus card carries an "
-                + "FCode PROM at slot offset 0 and the emulated one has none (\"Unknown device in "
-                + "Sbus slot#1\"), so the PROM uses ttya. See Nuget/BUGS.md.");
+                "Draws the banner on its cgthree card, measured 2026-12-28. It needs the card's ROM "
+                + "sunw,501-1415.bin beside the boot PROM; without it the PROM uses ttya.");
         }
 
         [Test]
         public void Sun4m_DrawsThroughTheAvaloniaHost()
         {
             AssertDraws("sun4m",
-                "KNOWN BLOCKED: publishes 786 432-pixel frames that are entirely black. Unlike the "
-                + "Sun-4c the frames DO arrive, so the publish path works and the machine is not "
-                + "drawing.");
+                "KNOWN BLOCKED: this entry runs OpenBIOS, which draws only when the cgthree FCode ROM "
+                + "(QEMU,cgthree.bin in the Fcode folder) is there; without it the console is ttya and "
+                + "the frames stay black.");
         }
 
         [Test]

@@ -16,8 +16,9 @@ namespace RetroCore.Machines.Sun4m
     //  Six within-family variants on the SuperSPARC / microSPARC silicon with
     //  the SRMMU (SPARC Reference MMU v8, 3-level page walk) and the SLAVIO
     //  chipset. Differ in CPU clock, RAM ceiling, default framebuffer, IDPROM
-    //  byte and max-CPU count. Single Sun4mMachine [Machine] class covers
-    //  all six per the same enum-variant pattern used in Machines.Sun4c.
+    //  byte and max-CPU count. Sun4mMicroSparcMachine is the board of the LX and
+    //  the Classic, Sun4mMicroSparc2Machine of the SS5 and SS4, Sun4mMachine of the SS10
+    //  and SS20 and of the OpenBIOS entry, which is no real Sun.
     //
     //  Sun-4c (SS1, SS1+, SS2, IPC, IPX, ELC, SLC) is out of scope here —
     //  use RetroCore.Machines.Sun4c instead. Parsing a sun4c
@@ -72,24 +73,32 @@ namespace RetroCore.Machines.Sun4m
         /// <summary>SPARCstation LX (Sun-4/30) — microSPARC @ 50 MHz, CG6 framebuffer.</summary>
         LX,
 
-        /// <summary>SPARCclassic — microSPARC @ 50 MHz, CG6 framebuffer.</summary>
+        /// <summary>SPARCclassic — microSPARC @ 50 MHz, CG3 framebuffer.</summary>
         Classic,
+
+        /// <summary>No real Sun: the board OpenBIOS runs on, with the SPARCstation 5's addresses and a cgthree.</summary>
+        OpenBios,
     }
 
     /// <summary>
-    /// Display options surfaced by the Sun-4m machine. TCX is the canonical
-    /// sun4m framebuffer; until <c>SunTcx</c> lands in <c>Chips.Sun</c> the
-    /// machine falls back to <c>cgthree</c> so construction stays clean.
+    /// The frame buffer a Sun-4m model has on its board, as its own boot PROM names it. The TCX and
+    /// the cgfourteen are not built.
     /// </summary>
     public enum Sun4mDisplayType
     {
-        /// <summary>TCX — sun4m default. 8-bit or 24-bit color. Not yet in Chips.Sun.</summary>
+        /// <summary>TCX: 8-bit or 24-bit colour. The SPARCstation 4's PROM names it. Not built.</summary>
         Tcx,
 
-        /// <summary>cgthree — 8-bit color, Bt458 RAMDAC. Used as TCX placeholder.</summary>
+        /// <summary>
+        /// cgfourteen: the frame buffer the SPARCstation 10 and 20 PROMs name (Sun OBP 2.25,
+        /// "cgfourteen" at offset 190098 of the SS10's and 190090 of the SS20's). Not built.
+        /// </summary>
+        CgFourteen,
+
+        /// <summary>cgthree: 8-bit colour, Bt458 RAMDAC. Stands in for the TCX and the cgfourteen.</summary>
         CgThree,
 
-        /// <summary>cgsix — 8-bit accelerated color (GX), Bt458. Default for LX / Classic.</summary>
+        /// <summary>cgsix — 8-bit accelerated color (GX), Bt458. Default for LX.</summary>
         CgSix,
 
         /// <summary>No framebuffer (headless / netboot). Construction-time only.</summary>
@@ -122,7 +131,7 @@ namespace RetroCore.Machines.Sun4m
         /// <summary>Default framebuffer pixel height.</summary>
         public int ScreenHeight { get; init; } = 900;
 
-        /// <summary>Default framebuffer type. <c>Sun4mDisplayType.Tcx</c> currently falls back to cgthree.</summary>
+        /// <summary>The frame buffer on the model's board. Nothing reads it yet.</summary>
         public Sun4mDisplayType DefaultDisplay { get; init; } = Sun4mDisplayType.Tcx;
 
         /// <summary>IDPROM machine-type byte (stored at IDPROM[1]; PROM reads it during POST).</summary>
@@ -144,7 +153,7 @@ namespace RetroCore.Machines.Sun4m
         /// <summary>Every accepted configId string for the sun4m subset (plus legacy 4/30 alias for LX).</summary>
         public static readonly string[] ValidConfigIds =
         {
-            "ss5", "ss4", "ss10", "ss20", "lx", "4/30", "classic", "scls",
+            "ss5", "ss4", "ss10", "ss20", "lx", "4/30", "classic", "scls", "openbios",
         };
 
         /// <summary>True when <paramref name="configId"/> names a Sun-4c model — these belong to <c>Machines.Sun4c</c>.</summary>
@@ -188,6 +197,7 @@ namespace RetroCore.Machines.Sun4m
                 "ss20" => Sun4mMachineVariant.SS20,
                 "lx" or "4/30" => Sun4mMachineVariant.LX,
                 "classic" or "scls" => Sun4mMachineVariant.Classic,
+                "openbios" => Sun4mMachineVariant.OpenBios,
                 _ => throw new ArgumentException($"Unknown Sun-4m configId '{configId}'.", nameof(configId)),
             };
         }
@@ -208,11 +218,7 @@ namespace RetroCore.Machines.Sun4m
                     RamSizeBytes = 32u * 1024u * 1024u,
                     DefaultDisplay = Sun4mDisplayType.Tcx,
                     IdpromMachineType = 0x80,
-                    // Sun-4m boots from OpenBIOS — same OpenBIOS image
-                    // serves every sun4m variant. ss5.bin is the Sun
-                    // PROM dump; ss5-rom.bin is another name for it
-                    // that some collections use.
-                    PromFileNames = new[] { "ss5.bin", "ss5-rom.bin", "openbios-sparc32" },
+                    PromFileNames = new[] { "ss5.bin" },
                 },
 
                 Sun4mMachineVariant.SS4 => new Sun4mMachineConfig
@@ -235,7 +241,7 @@ namespace RetroCore.Machines.Sun4m
                     DisplayName = "Sun SPARCstation 10",
                     CpuClockHz = 40_000_000,
                     RamSizeBytes = 64u * 1024u * 1024u,
-                    DefaultDisplay = Sun4mDisplayType.Tcx,
+                    DefaultDisplay = Sun4mDisplayType.CgFourteen,
                     IdpromMachineType = 0x72,
                     MaxCpus = 4,
                     // ss10_v2.25_rom is the name the real Sun OBP 2.25 dump carries (512 KB,
@@ -252,7 +258,7 @@ namespace RetroCore.Machines.Sun4m
                     DisplayName = "Sun SPARCstation 20",
                     CpuClockHz = 50_000_000,
                     RamSizeBytes = 64u * 1024u * 1024u,
-                    DefaultDisplay = Sun4mDisplayType.Tcx,
+                    DefaultDisplay = Sun4mDisplayType.CgFourteen,
                     // 0x72, the same byte as the SS10: the IDPROM of a real SS20 (kernel.org
                     // prtconfs tree, file ss20, idprom 01720800.20213d63...) has format 01 and
                     // machine type 72. 0x71 (the old value) is not an SS20.
@@ -273,8 +279,10 @@ namespace RetroCore.Machines.Sun4m
                     CpuClockHz = 50_000_000,
                     RamSizeBytes = 32u * 1024u * 1024u,
                     DefaultDisplay = Sun4mDisplayType.CgSix,
+                    // Real LX banners print Host ID 80bcb0bf with Ethernet address 8:0:20:bc:b0:bf, and the
+                    // host ID is the machine type byte followed by the serial number.
                     IdpromMachineType = 0x80,
-                    PromFileNames = new[] { "lx.bin", "ss5.bin", "openbios-sparc32" },
+                    PromFileNames = new[] { "lx.bin" },
                 },
 
                 Sun4mMachineVariant.Classic => new Sun4mMachineConfig
@@ -284,9 +292,22 @@ namespace RetroCore.Machines.Sun4m
                     DisplayName = "Sun SPARCclassic",
                     CpuClockHz = 50_000_000,
                     RamSizeBytes = 32u * 1024u * 1024u,
-                    DefaultDisplay = Sun4mDisplayType.CgSix,
+                    // 801-3137-10 Part One, Table 5-1: slot 3 is "Sun CG3 Video".
+                    DefaultDisplay = Sun4mDisplayType.CgThree,
                     IdpromMachineType = 0x73,
-                    PromFileNames = new[] { "classic.bin", "ss5.bin", "openbios-sparc32" },
+                    PromFileNames = new[] { "classic.bin" },
+                },
+
+                Sun4mMachineVariant.OpenBios => new Sun4mMachineConfig
+                {
+                    Variant = Sun4mMachineVariant.OpenBios,
+                    ConfigId = "openbios",
+                    DisplayName = "Sun-4m with OpenBIOS",
+                    CpuClockHz = 85_000_000,
+                    RamSizeBytes = 32u * 1024u * 1024u,
+                    DefaultDisplay = Sun4mDisplayType.CgThree,
+                    IdpromMachineType = 0x80,
+                    PromFileNames = new[] { "openbios-sparc32" },
                 },
 
                 _ => throw new ArgumentOutOfRangeException(nameof(variant), variant, "Unknown Sun-4m variant."),

@@ -1020,9 +1020,22 @@ namespace RetroCore.Chips.Terminal.Terminals
             #endregion REVERSE ?
 
 
+            // Bold: strokes one dot wider. A brighter colour, which a real tube also gives, would not be seen
+            // with white text or with dark text on a light screen.
+            bool bold = (attr & (1 << (int)ConsoleAttribute.Bright)) != 0;
+
+            // Underline: a line right across the cell, on the dot rows where this font has its own underscore,
+            // so the lines of neighbouring characters join and a stretched font gets a stretched line.
+            System.Span<ushort> underscoreBits = stackalloc ushort[64];
+            int underscoreRows = (attr & (1 << (int)ConsoleAttribute.Underscore)) != 0
+                ? font.GetFontBitsInto((byte)'_', fontNum, underscoreBits)
+                : 0;
+
             for (int ybits = 0; ybits < h; ybits++)
             {
                 ushort row = fontBits[ybits];
+                if (bold) row |= (ushort)(row >> 1);
+                if (ybits < underscoreRows && underscoreBits[ybits] != 0) row = ushort.MaxValue;
 
                 for (int xbits = 0; xbits < w; xbits++)
                 {

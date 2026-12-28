@@ -106,11 +106,13 @@ namespace RetroCore.Machines.Sun4c.Tests
         // the SS1 Programmer's Model (S4 Chip Set 960-1043-03, PDF p29) gives 8 contexts and
         // 128 PMEGs for the first-generation boards; the SS2, IPX and ELC have 256 PMEGs
         // (not in the Sun documents we have), and the ELC has 8 contexts. No model has 64 PMEGs.
+        // The IPX has 8 contexts: its OpenBoot 2.9 PROM declares mmu-nctx 8 and its context loops
+        // count to 8 where the same loops of the SS2 PROM count to 16.
         [TestCase(Sun4cMachineVariant.SS1,     false, 128, 8)]
         [TestCase(Sun4cMachineVariant.SS1Plus, false, 128, 8)]
         [TestCase(Sun4cMachineVariant.SS2,     true,  256, 16)]
         [TestCase(Sun4cMachineVariant.IPC,     false, 128, 8)]
-        [TestCase(Sun4cMachineVariant.IPX,     true,  256, 16)]
+        [TestCase(Sun4cMachineVariant.IPX,     true,  256, 8)]
         [TestCase(Sun4cMachineVariant.ELC,     true,  256, 8)]
         [TestCase(Sun4cMachineVariant.SLC,     false, 128, 8)]
         public void ForVariant_MmuParametersMatchSilicon(
@@ -161,6 +163,7 @@ namespace RetroCore.Machines.Sun4c.Tests
         [TestCase(Sun4cMachineVariant.SS1, Sun4cDisplayType.CgThree)]
         [TestCase(Sun4cMachineVariant.SS2, Sun4cDisplayType.CgThree)]
         [TestCase(Sun4cMachineVariant.IPX, Sun4cDisplayType.CgSix)]
+        [TestCase(Sun4cMachineVariant.IPC, Sun4cDisplayType.BwTwo)]
         [TestCase(Sun4cMachineVariant.SLC, Sun4cDisplayType.BwTwo)]
         public void ForVariant_DefaultDisplayMatchesSilicon(Sun4cMachineVariant variant, Sun4cDisplayType expected)
         {
@@ -198,6 +201,9 @@ namespace RetroCore.Machines.Sun4c.Tests
         [TestCase("ss1",  RetroCore.CPU.SPARC.SparcTimingModel.L64801)]
         [TestCase("ss1+", RetroCore.CPU.SPARC.SparcTimingModel.L64801)]
         [TestCase("ss2",  RetroCore.CPU.SPARC.SparcTimingModel.CY7C601)]
+        [TestCase("ipc",  RetroCore.CPU.SPARC.SparcTimingModel.L64801)]
+        [TestCase("slc",  RetroCore.CPU.SPARC.SparcTimingModel.L64801)]
+        [TestCase("elc",  RetroCore.CPU.SPARC.SparcTimingModel.OneCyclePerInstruction)]
         [TestCase("ipx",  RetroCore.CPU.SPARC.SparcTimingModel.OneCyclePerInstruction)]
         public void Machine_UsesTheCycleTableOfItsIntegerUnit(string configId, RetroCore.CPU.SPARC.SparcTimingModel expected)
         {

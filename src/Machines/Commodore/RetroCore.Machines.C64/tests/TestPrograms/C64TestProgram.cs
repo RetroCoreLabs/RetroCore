@@ -72,6 +72,12 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
         /// <summary>Gets a value indicating whether real hardware never finishes this program.</summary>
         public bool ExpectsTimeout { get; private set; }
 
+        /// <summary>
+        /// Gets a value indicating whether the program tests the 1541 itself, and so needs one that runs its
+        /// own ROM.
+        /// </summary>
+        public bool TestsTheDrive { get; private set; }
+
         /// <summary>Gets a value indicating whether the program is for the later video chip, the 8565.</summary>
         public bool NeedsLaterVideoChip { get; private set; }
 
@@ -136,8 +142,7 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
 
                 C64TestProgram program = new C64TestProgram(root, folder, parts[1], isPicture,
                     long.Parse(parts[3], CultureInfo.InvariantCulture));
-                // The drives of this C64 answer as a disk service; there is no 1541 processor to test.
-                if (folder.StartsWith("drive/", StringComparison.Ordinal)) program.Missing = "a 1541 with its own processor";
+                program.TestsTheDrive = folder.StartsWith("drive/", StringComparison.Ordinal);
                 for (int p = 4; p < parts.Length; p++) program.ApplyOption(parts[p].Trim());
                 programs.Add(program);
             }

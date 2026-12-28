@@ -10,227 +10,205 @@ using System.Runtime.CompilerServices;
 namespace RetroCore.Chips.MOS.VIA.MOS6522
 {
     /// <summary>
-    /// MOS 6522 VIA Timer (Timer 1 or Timer 2).
-    /// Decrements the 16-bit counter on each clock cycle.
-    /// Sets the IFR flag on underflow (counter transitions 0x0000 → 0xFFFF).
+    /// A 16-bit counter of the 6522: timer 1 or timer 2.
     /// </summary>
-    internal class Timer
+    /// <remarks>
+    /// <para>The counter never stops. It is loaded with N by a write, still shows N in the clock after it, then
+    /// counts down, and times out in the clock in which it goes from $0000 to $FFFF: N+2 clocks after the write
+    /// (R6522 data sheet, Figures 15 and 18: N + 1.5 clocks to the interrupt line).</para>
+    /// <para>After that timer 1 takes the value of its latch and timer 2 counts on from $FFFF. Timer 1 does this
+    /// in one-shot mode too: the via1 and via2 programs of the C64 test collection read it from real 1541
+    /// drives, over and over 1, 0, $FF for a latch of 1. What ends in one-shot mode is the time-out being
+    /// reported, until the next write that starts the timer.</para>
+    /// <para>While timer 2 is the clock of the shift register, its low byte works like timer 1: it goes from $00
+    /// to $FF and then takes its latch, and the high byte goes down by one each time. The time-out is the
+    /// moment both are through (via20 and via21 programs, read from real drives).</para>
+    /// </remarks>
+    internal sealed class Timer
     {
-        // ── 16-bit counter (T1CH:T1CL or T2CH:T2CL) ──
-        int _counter;
+        private readonly bool _reloads;
 
-        // ── 16-bit latch (T1LH:T1LL — Timer 2 only uses low latch) ──
-        int _latch;
+        // What counter and latch hold at power-on; a reset does not touch them (data sheet, RES). The low byte
+        // $FF was read from a real 1541C (timera program of the C64 test collection, which starts timer 1
+        // before it writes that latch). The high byte is not known and is taken to be the same.
+        private const int PowerOnValue = 0xFFFF;
 
-        // ── State ──
-        bool _running;
-        bool _underflowed; // Set on underflow, cleared when IFR is read/acknowledged
-        bool _freeRunning; // True = free-running mode (Timer 1 with ACR bit 6)
+        private int _counter = PowerOnValue;
+        private int _latch = PowerOnValue;
 
-        /// <summary>
-        /// True when the timer has underflowed since the last acknowledgment.
-        /// Used by the VIA to set the IFR Timer1/Timer2 bit.
-        /// </summary>
-        public bool HasUnderflowed => _underflowed;
+        // The next clock does not count: the counter was loaded by a write.
+        private bool _hold;
 
-        /// <summary>
-        /// True if the timer is currently counting down.
-        /// </summary>
-        public bool IsRunning => _running;
+        // The next count takes the latch over into the counter.
+        private bool _reload;
 
-        /// <summary>
-        /// Read the low byte of the counter. On real hardware, this clears
-        /// the timer's IFR flag.
-        /// </summary>
-        public byte ReadCounterLow()
+        // The next time-out is reported in one-shot mode.
+        private bool _armed;
+
+        private bool _repeats;
+
+        /// <summary>Makes a timer.</summary>
+        /// <param name="reloads">True for timer 1, which goes on from its latch after a time-out.</param>
+        public Timer(bool reloads)
         {
-            _underflowed = false;
-            return (byte)(_counter & 0xFF);
+            _reloads = reloads;
         }
 
         /// <summary>
-        /// Debug-safe read of the counter low byte. Returns the same value as
-        /// <see cref="ReadCounterLow"/> but does NOT clear the underflow flag,
-        /// so the Cli chip browser can inspect the timer without disturbing it.
+        /// Gets or sets a value indicating whether timer 2 is the clock of the shift register, so that its low
+        /// byte goes on from the latch by itself.
         /// </summary>
-        /// <returns>Low byte of the current counter.</returns>
-        public byte PeekCounterLow() => (byte)(_counter & 0xFF);
+        public bool LowByteReloads { get; set; }
 
-        /// <summary>
-        /// Read the high byte of the counter.
-        /// </summary>
-        public byte ReadCounterHigh()
+        /// <summary>Gets the low byte of the counter.</summary>
+        public byte CounterLow => (byte)_counter;
+
+        /// <summary>Gets the high byte of the counter.</summary>
+        public byte CounterHigh => (byte)(_counter >> 8);
+
+        /// <summary>Gets or sets the low byte of the latch.</summary>
+        public byte LatchLow
         {
-            return (byte)((_counter >> 8) & 0xFF);
+            get => (byte)_latch;
+            set => _latch = (_latch & 0xFF00) | value;
+        }
+
+        /// <summary>Gets or sets the high byte of the latch. Timer 2 has none.</summary>
+        public byte LatchHigh
+        {
+            get => (byte)(_latch >> 8);
+            set => _latch = (_latch & 0x00FF) | (value << 8);
         }
 
         /// <summary>
-        /// Write the low byte of the latch. Does NOT start the timer.
-        /// (Timer 1: T1L-L write, Timer 2: T2C-L write stores latch)
+        /// Loads the counter and starts it.
         /// </summary>
-        public void WriteLatchLow(byte value)
+        /// <param name="high">The high byte; the low byte comes from the latch.</param>
+        public void Start(byte high)
         {
-            _latch = (_latch & 0xFF00) | value;
+            _counter = (high << 8) | (_latch & 0xFF);
+            _hold = true;
+            _reload = false;
+            _armed = true;
         }
 
         /// <summary>
-        /// Write the high byte of the latch. Does NOT start the timer.
-        /// (Timer 1: T1L-H write)
-        /// </summary>
-        public void WriteLatchHigh(byte value)
-        {
-            _latch = (_latch & 0x00FF) | (value << 8);
-        }
-
-        /// <summary>
-        /// Write the high byte of the counter. This STARTS the timer:
-        /// loads the counter from the latches and clears the underflow flag.
-        /// (Timer 1: T1C-H write, Timer 2: T2C-H write)
-        /// </summary>
-        /// <param name="value">High byte value.</param>
-        /// <param name="freeRunning">True for free-running mode (Timer 1 with ACR bit 6).</param>
-        public void WriteCounterHigh(byte value, bool freeRunning)
-        {
-            _latch = (_latch & 0x00FF) | (value << 8);
-            _counter = _latch;
-            _running = true;
-            _underflowed = false;
-            _freeRunning = freeRunning;
-        }
-
-        /// <summary>
-        /// Write the low byte directly to the counter (used for T1C-L write
-        /// which loads the low latch on real hardware).
-        /// </summary>
-        public void WriteCounterLow(byte value)
-        {
-            _latch = (_latch & 0xFF00) | value;
-        }
-
-        /// <summary>
-        /// Set the one-shot / free-running (continuous) mode LIVE, as ACR bit 6 selects.
+        /// Chooses between one time-out for each start and one for each turn of the counter. A timer that was not
+        /// started since its last single time-out stays quiet in both (via3a program of the C64 test collection).
         /// </summary>
         /// <remarks>
-        /// On the real 6522 the reload-vs-stop decision at underflow reads ACR bit 6 at
-        /// that instant, not the value latched when the timer was armed. So writing the
-        /// ACR must update this immediately — otherwise a timer armed in continuous mode
-        /// keeps auto-reloading after the program switches ACR to one-shot (this was the
-        /// BBC Exile raster-split roll: the OS armed T1 continuous, the game switched ACR
-        /// to one-shot without re-arming, and the timer must then stop at the next
-        /// underflow instead of free-running at 100 Hz).
+        /// The chip looks at this when the timer times out, so a change works on a timer that is already
+        /// counting. The BBC game Exile needs that: the operating system starts timer 1 repeating, and the game
+        /// goes over to one-shot without starting it again.
         /// </remarks>
-        /// <param name="freeRunning">True = continuous (ACR bit 6 set); false = one-shot.</param>
-        public void SetFreeRunning(bool freeRunning)
+        /// <param name="repeats">True to report every time-out.</param>
+        public void SetRepeats(bool repeats)
         {
-            _freeRunning = freeRunning;
+            _repeats = repeats;
         }
 
         /// <summary>
-        /// Advance the timer by one clock cycle.
-        /// Returns true if the timer underflowed on this cycle.
+        /// Counts one clock.
         /// </summary>
+        /// <param name="counts">False while timer 2 counts pulses and leaves the clocks alone.</param>
+        /// <returns>True for a time-out that is reported.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool Clock()
+        public bool Clock(bool counts)
         {
-            if (!_running)
-                return false;
-
-            _counter--;
-
-            if (_counter < 0)
+            if (_hold)
             {
-                // Underflow: counter went from 0x0000 to 0xFFFF (or below)
-                _underflowed = true;
-
-                if (_freeRunning)
-                {
-                    // Free-running: reload from latches and keep running
-                    _counter = _latch;
-                }
-                else
-                {
-                    // One-shot: let counter continue free-running (wraps to 0xFFFF)
-                    // but don't generate another interrupt until restarted
-                    _counter = 0xFFFF;
-                    _running = false;
-                }
-
-                return true; // Underflow occurred
+                _hold = false;
+                return false;
             }
-
-            return false;
+            return counts && Count();
         }
 
         /// <summary>
-        /// How many of the next clocks only count down.
+        /// Counts one clock, or one pulse on PB6 for timer 2.
         /// </summary>
-        /// <returns>
-        /// The clocks before the one that underflows; <see cref="long.MaxValue"/> for a timer that stands
-        /// still.
-        /// </returns>
+        /// <returns>True for a time-out that is reported.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public bool Count()
+        {
+            if (_reload)
+            {
+                _reload = false;
+                _counter = LowByteReloads ? (_counter & 0xFF00) | (_latch & 0xFF) : _latch;
+                return false;
+            }
+            if (_counter > 0)
+            {
+                _reload = LowByteReloads && (_counter & 0xFF) == 0;
+                _counter--;
+                return false;
+            }
+            _counter = 0xFFFF;
+            _reload = _reloads || LowByteReloads;
+            bool reported = _armed;
+            _armed = _repeats && _armed;
+            return reported;
+        }
+
+        /// <summary>
+        /// How many of the next clocks can be counted in one step with <see cref="Skip"/>, with no time-out to
+        /// report.
+        /// </summary>
+        /// <returns>The clocks; <see cref="long.MaxValue"/> when no time-out will be reported.</returns>
         public long QuietClocks()
         {
-            return _running ? _counter : long.MaxValue;
+            if (LowByteReloads) return _hold || _reload ? 0 : _counter & 0xFF;
+            if (!_armed) return long.MaxValue;
+            return (_hold ? 1 : 0) + (_reload ? 1 + _latch : _counter);
         }
 
         /// <summary>
-        /// Counts down by several clocks at once.
+        /// Counts several clocks at once.
         /// </summary>
         /// <param name="clocks">Not more than <see cref="QuietClocks"/>.</param>
-        public void Skip(long clocks)
+        /// <param name="counts">False while timer 2 counts pulses and leaves the clocks alone.</param>
+        public void Skip(long clocks, bool counts)
         {
-            if (_running) _counter -= (int)clocks;
-        }
-
-        /// <summary>
-        /// Decrement the timer counter by one external pulse (used by Timer 2
-        /// in PB6 pulse-counting mode, ACR bit 5 = 1). Does not require the
-        /// timer to be in the running state — the counter decrements on every
-        /// external pulse regardless.
-        /// </summary>
-        /// <returns>True if the timer underflowed on this pulse.</returns>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool ExternalPulse()
-        {
-            _counter--;
-            if (_counter < 0)
+            if (clocks > 0 && _hold)
             {
-                _underflowed = true;
-                _counter = 0xFFFF;
-                return true;
+                _hold = false;
+                clocks--;
             }
-            return false;
+            if (!counts) return;
+            if (clocks > 0 && _reload)
+            {
+                _reload = false;
+                _counter = _latch;
+                clocks--;
+            }
+            if (clocks <= _counter)
+            {
+                _counter -= (int)clocks;
+                return;
+            }
+
+            // Round the end, with nothing to report. "left" is counted from the clock that shows $FFFF.
+            long left = clocks - _counter - 1;
+            if (_reloads)
+            {
+                left %= _latch + 2;             // $FFFF, then the latch down to 0
+                _reload = left == 0;
+                _counter = left == 0 ? 0xFFFF : _latch - (int)(left - 1);
+            }
+            else
+            {
+                _counter = 0xFFFF - (int)(left & 0xFFFF);
+            }
         }
 
         /// <summary>
-        /// Reset the timer to initial state.
+        /// The reset pin: the counter and the latch keep what they have (data sheet, RES), and no time-out is
+        /// reported until the timer is started.
         /// </summary>
         public void Reset()
         {
-            _counter = 0;
-            _latch = 0;
-            _running = false;
-            _underflowed = false;
-            _freeRunning = false;
-        }
-
-        /// <summary>
-        /// Stop the timer without clearing counter/latch values.
-        /// Per Rockwell spec: reset preserves timer values but stops counting.
-        /// </summary>
-        public void Stop()
-        {
-            _running = false;
-            _underflowed = false;
-            _freeRunning = false;
-        }
-
-        /// <summary>
-        /// Clear the underflow flag (called when IFR is acknowledged).
-        /// </summary>
-        public void ClearUnderflow()
-        {
-            _underflowed = false;
+            _armed = false;
+            _repeats = false;
+            LowByteReloads = false;
         }
     }
 }

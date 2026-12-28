@@ -124,6 +124,36 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(machine.LastReadOnly, Is.True);
         }
 
+        /// <summary>
+        /// Mounting and unmounting change a running machine, so they run on its thread. The download
+        /// does not: the machine would stand still for as long as it takes.
+        /// </summary>
+        [Test]
+        public void Mounts_FromAnotherThread_RunOnTheMachinesThread_AndTheDownloadDoesNot()
+        {
+            FakeTapeMachine machine = new FakeTapeMachine();
+            Harness h = Setup(machine);
+            machine.Context = h.Ctx;
+            h.Ctx.CallerIsMachineThread = false;
+            h.Transport.Get[WorldOfDragonProvider.BuildDownloadUrl(TitleFolder + "/" + CasName)] = new byte[17970];
+            h.Transport.Context = h.Ctx;
+
+            h.Dispatcher.InvokeText("media.search monsters", h.Ctx);
+            h.Dispatcher.InvokeText("media.files 1", h.Ctx);
+            h.Dispatcher.InvokeText("media.mount 1", h.Ctx);
+            Assert.That(machine.Mounts.Count, Is.EqualTo(1), string.Join(" | ", h.Ctx.Sink.Errors));
+            Assert.That(machine.ChangedBesideTheMachine, Is.False, "media.mount");
+            Assert.That(h.Transport.Fetched.Count, Is.EqualTo(1));
+            Assert.That(h.Transport.DownloadedOnMachineThread, Is.False, "the download held the machine up");
+
+            string path = machine.Mounts[0].path;
+            h.Dispatcher.InvokeText("machine.unmount tape", h.Ctx);
+            Assert.That(machine.ChangedBesideTheMachine, Is.False, "machine.unmount");
+            h.Dispatcher.InvokeText("machine.mount tape \"" + path + "\"", h.Ctx);
+            Assert.That(machine.Mounts.Count, Is.EqualTo(2), string.Join(" | ", h.Ctx.Sink.Errors));
+            Assert.That(machine.ChangedBesideTheMachine, Is.False, "machine.mount");
+        }
+
         [Test]
         public void Files_WithoutASearchFirst_ExplainsTheOrder()
         {
@@ -430,6 +460,11 @@ namespace RetroCore.Commands.BuiltIn.Tests
 
             public readonly List<string> Fetched = new List<string>();
 
+            /// <summary>When set: the context that knows whether a download holds the machine up.</summary>
+            public RecordingContext? Context;
+
+            public bool DownloadedOnMachineThread;
+
             public void Listing(string dir, string jsonWithDirPlaceholder)
             {
                 _post[WorldOfDragonProvider.BuildListingForm(dir)] = jsonWithDirPlaceholder.Replace("%DIR%", Escape(dir));
@@ -454,6 +489,7 @@ namespace RetroCore.Commands.BuiltIn.Tests
             public long GetToStream(string url, Stream destination, MediaCatalogueProgress? progress)
             {
                 Fetched.Add(url);
+                DownloadedOnMachineThread |= Context != null && Context.IsOnMachineThread;
                 if (!Get.TryGetValue(url, out byte[]? body))
                 {
                     throw new InvalidOperationException("Unexpected GET " + url);
@@ -477,13 +513,22 @@ namespace RetroCore.Commands.BuiltIn.Tests
 
             public bool LastReadOnly;
 
+            /// <summary>When set: the context that knows whether a change runs on the machine's thread.</summary>
+            public RecordingContext? Context;
+
+            public bool ChangedBesideTheMachine;
+
             public IReadOnlyList<StorageSlotDescriptor> GetStorageSlots() => _slots;
 
             public bool Mount(string slotId, int unit, Stream image, string name, bool readOnly) => Record(slotId, unit, name, readOnly);
 
             public bool MountFile(string slotId, int unit, string path, bool readOnly) => Record(slotId, unit, path, readOnly);
 
-            public bool Unmount(string slotId, int unit) => _mounted.Remove(slotId + ":" + unit);
+            public bool Unmount(string slotId, int unit)
+            {
+                NoteThread();
+                return _mounted.Remove(slotId + ":" + unit);
+            }
 
             public bool IsMounted(string slotId, int unit) => _mounted.Contains(slotId + ":" + unit);
 
@@ -491,8 +536,11 @@ namespace RetroCore.Commands.BuiltIn.Tests
 
             public int AutoMount(string mediaDirectory) => 0;
 
+            private void NoteThread() => ChangedBesideTheMachine |= Context != null && !Context.IsOnMachineThread;
+
             private bool Record(string slotId, int unit, string path, bool readOnly)
             {
+                NoteThread();
                 Mounts.Add((slotId, unit, path));
                 LastReadOnly = readOnly;
                 _mounted.Add(slotId + ":" + unit);

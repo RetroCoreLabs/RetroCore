@@ -6,6 +6,8 @@
 //
 
 using System;
+using System.Collections.Generic;
+using RetroCore.Abstractions.Cpu;
 
 namespace RetroCore.Chips.Sun
 {
@@ -60,7 +62,8 @@ namespace RetroCore.Chips.Sun
     ///    whether the store drains first: that throws.
     ///  - the pipeline fetches ahead of execution, so an instruction fill can come before the data
     ///    requests of the two instructions before it. When the last request is a fetch and such a
-    ///    data request is recorded, that throws.
+    ///    data request is recorded, that throws. The fetch's own table walk is not one of them: it
+    ///    gives the address to fetch from, so it comes before the fetch.
     ///  - the fetches of the two instructions after the reading load: the caller checks those
     ///    make no request (<see cref="MicroSparc2CachePath.FetchMakesNoMemoryRequest"/>).
     /// <para><b>Not settled, so it throws</b></para>
@@ -71,8 +74,8 @@ namespace RetroCore.Chips.Sun
     ///    d.rd.8b reads the doubleword, and whether the MFAR keeps PA bits 2:0 is not given.
     ///  - the last request was made with no PTE (MMU off, or ASI 0x20): C comes "from the C bit of
     ///    the PTE" (page 97).
-    ///  - the MFAR of a line fill: whether it holds the line address or the address of the
-    ///    doubleword asked for first is not given.
+    ///  - the MFAR of a line fill asked for in the middle of the line: whether it holds the line
+    ///    address or the address of the doubleword asked for first is not given.
     ///  - nothing is recorded since reset.
     ///  - the MFSR or MFAR was written and no request to memory is recorded after the write: what
     ///    a written value does is not given (<see cref="FaultRegisterWritten"/>).
@@ -103,6 +106,9 @@ namespace RetroCore.Chips.Sun
         private long _faultRegisterWrittenAt = -1;
 
         private const int RingSize = 16;
+        private const int RequestsShown = 6;
+        private const uint InstructionLineBytes = 32;       // Table 45, page 136
+        private const uint DataLineBytes = 16;              // 6.5
         private const uint MemorySpaceEnd = 0x1000_0000u;   // PA 30:28 = 0 (Table 15)
         private const uint PteCacheable = 0x80u;            // C, PTE bit 7
         private const int AsiUserInstruction = 0x08;
@@ -364,9 +370,18 @@ namespace RetroCore.Chips.Sun
             if (last.Kind == Kind.Fetch || last.Kind == Kind.UncachedFetch)
             {
                 long oldest = _recorded > RingSize ? _recorded - RingSize : 0;
+                bool ownWalk = true;
                 for (long i = _recorded - 2; i >= oldest; i--)
                 {
                     ref Request earlier = ref _ring[i % RingSize];
+                    // The model fetches an instruction before it makes that instruction's data access,
+                    // so walk accesses of the same instruction right before the fetch translated the
+                    // fetch itself: they gave its address and came before it.
+                    ownWalk = ownWalk && earlier.Kind == Kind.Walk && earlier.Instruction == last.Instruction;
+                    if (ownWalk)
+                    {
+                        continue;
+                    }
                     if (last.Instruction - earlier.Instruction > 2)
                     {
                         break;
@@ -399,11 +414,32 @@ namespace RetroCore.Chips.Sun
                 throw Unsettled($"the MFAR after a read that is not cached at PA 0x{last.PhysicalAddress:X8}: the request reads the doubleword (Table 46, " +
                     "d.rd.8b), and whether the MFAR keeps PA bits 2:0 is not given");
             }
-            if (forAddress && (last.Kind == Kind.DataFill || last.Kind == Kind.Fetch))
+            // At the start of a line both readings give the same address.
+            uint lineOffset = last.Kind == Kind.Fetch ? InstructionLineBytes - 1 : DataLineBytes - 1;
+            if (forAddress && (last.Kind == Kind.DataFill || last.Kind == Kind.Fetch) && (last.PhysicalAddress & lineOffset) != 0)
             {
                 throw Unsettled($"the MFAR after a line fill (PA 0x{last.PhysicalAddress:X8} asked for): whether it holds the line address or the address asked for first is not given");
             }
             return new Sun4mIommu.MemoryRequest(last.Type, last.Supervisor, fromCpu: true, last.BootMode, last.Cacheable, last.PhysicalAddress);
+        }
+
+        /// <summary>
+        /// Adds the last few requests to a list for the debugger, newest first.
+        /// </summary>
+        /// <param name="lines">
+        /// The list.
+        /// </param>
+        internal void AddStatus(List<MmuStatusEntry> lines)
+        {
+            long now = _instructionCount();
+            for (int back = 1; back <= RequestsShown && back <= _recorded; back++)
+            {
+                ref Request r = ref _ring[(_recorded - back) % RingSize];
+                lines.Add(new MmuStatusEntry("Memory request -" + back,
+                    r.Kind + " PA 0x" + r.PhysicalAddress.ToString("X8") + ", " + r.Type
+                    + (r.Supervisor ? ", supervisor" : ", user") + (r.Cacheable ? ", cacheable" : "")
+                    + ", " + (now - r.Instruction) + " instructions ago"));
+            }
         }
 
         // A walk access is recorded with the CPU's mode: the supervisor data ASI when the PSR S

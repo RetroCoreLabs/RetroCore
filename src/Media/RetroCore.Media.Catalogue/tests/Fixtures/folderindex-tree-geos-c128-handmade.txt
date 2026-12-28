@@ -1,0 +1,26 @@
+  geos/c128/
+  * Written by hand for the test: every name below except GEOS128_d64.zip is made up.
+    GEOS128_d64.zip
+    - the GEOS 128 disk set, four disk images in one zip
+    example-boot-a.d64.gz
+    - a made-up disk image
+    example-boot-b.d64.gz
+    example-desk-a.d64.gz
+    - a made-up disk image with a note
+    example-desk-b.d64.gz
+    example-tools-a.d64.gz
+    example-tools-b.d64.gz
+    example-big-a.d81.gz
+    - a made-up 3.5 inch disk image
+    example-big-b.d81.gz
+    example-big-c.d81.gz
+    example-big-d.d81.gz
+    example-program.cvt
+    - a made-up file of a kind the source does not keep
+    example-archive.lnx
+    example-notes.txt
+    example-other-folder@ -> ../example
+  geos/c64/
+    example-next-folder.d64.gz
+    - a made-up disk image of the next folder, which must not be taken
+    example-next-folder.zip

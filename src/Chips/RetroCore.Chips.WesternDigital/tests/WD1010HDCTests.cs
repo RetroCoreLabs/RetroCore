@@ -48,6 +48,29 @@ namespace RetroCore.Chips.WesternDigital.Tests
             Assert.That(hdc.ControllerId, Is.EqualTo("hdd0"));
         }
 
+        /// <summary>A write to a write-protected disk fails; it does not stop the machine.</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void WriteSector_OnAWriteProtectedDisk_Fails(bool writeProtected)
+        {
+            int written = 0;
+            WD1010HDC hdc = new WD1010HDC();
+            hdc.WireStorageCallbacks(
+                "hdd0",
+                (controllerId, unit, position, count) => new byte[count],
+                (controllerId, unit, position, data) => written++,
+                (controllerId, unit) => true,
+                (controllerId, unit) => new RetroCore.Abstractions.Storage.DeviceInfo { Size = 1 << 20, IsReadOnly = writeProtected });
+
+            hdc.Sector = 1;
+            hdc.Command = 0x30;
+            hdc.Execute();
+            for (int i = 0; i < 512; i++) hdc.writeNextByte(0x5A);
+
+            Assert.That(written, Is.EqualTo(writeProtected ? 0 : 1));
+            Assert.That(hdc.DriveReady, Is.EqualTo(!writeProtected));
+        }
+
         [Test]
         public void StorageSlotCount_IsTwoPhysicalDrives()
         {

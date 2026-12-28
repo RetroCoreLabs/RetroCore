@@ -22,7 +22,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void Sun4mMachine_ListsItsScsiBus()
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine("openbios");
 
             List<DebugBusEntry> scsi = ScsiEntries(machine);
             Assert.That(machine.EspBoard, Is.Not.Null, "test setup: the model has SCSI");

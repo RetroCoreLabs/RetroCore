@@ -72,10 +72,8 @@ namespace RetroCore.Machines.Sun4m.Tests
                 return;
             }
 
-            // OpenBIOS by NAME, plus the FCode ROM. The parameterless ctor would pick the real Sun
-            // PROM (ss5.bin) once it is in the ROMs folder, because PromFileNames lists it first,
-            // and this test checks OpenBIOS's own boot path.
-            Sun4mMachine machine = new Sun4mMachine("ss5", File.ReadAllBytes(promPath), File.ReadAllBytes(fcodePath));
+            // OpenBIOS with the FCode ROM.
+            Sun4mMachine machine = new Sun4mMachine("openbios", File.ReadAllBytes(promPath), File.ReadAllBytes(fcodePath));
 
             // Tap ttya so we can compare its content (graphics-mode should
             // be QUIETER than serial-mode — banner goes to screen).

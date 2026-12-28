@@ -352,18 +352,20 @@ unmodelled.
 | SLC 4/20 | MB86901A or L64801 | 20 MHz | 8 | 128 | 16 | 128 KB | 16 MB |
 | IPC 4/40 | MB86901A or L64801 | 25 MHz | 8 | 128 | 16 | 256 KB | 48 MB |
 | ELC 4/25 | MB86903 or W8701 | 33 MHz | 8 | 256 | 32 | 256 KB | 64 MB |
-| IPX 4/50 | MB86903 or W8701 | 40 MHz | 16 | 256 | 32 | 256 KB | 64 MB |
+| IPX 4/50 | MB86903 or W8701 | 40 MHz | 8 | 256 | 32 | 256 KB | 64 MB |
 | SS2 4/75 | CY7C601 | 40 MHz | 16 | 256 | 32 | 256 KB | 64 MB on board, 128 MB total |
 
 Sources: MAME `mame/sun/sun4.cpp` (machine configs 1469-1616, ROM sizes 1742-1797, header
 57-243); NetBSD `arch/sparc/sparc/pmap.c:365-366` ("eight (SS1,IPC) or sixteen (SS2,IPX)");
 TME `machine/sun4/sun44c-mmu.c:1182-1188`, `sun44c-cache.c:931-933`. SS1 rows agree with the Sun
-documents (8 / 128 / 16-byte lines). Weak rows: IPX contexts (MAME's own header says 8, its code
-and NetBSD say 16 — 16 used); ELC (MAME only, with the 16-context line commented out); SLC/IPC/SS1+
+documents (8 / 128 / 16-byte lines). The IPX has 8 contexts: `ipx-29.rom`
+declares mmu-nctx 8 and each of its context loops ends at 8, where the same loops of `ss2-29.rom`
+end at 16. Weak rows: ELC (MAME only, with the 16-context line commented out); SLC/IPC/SS1+
 PMEG counts are defaults in every source, not stated.
 
 On the 32-byte-line models the cache tag's context field is one bit wider (NetBSD
-`arch/sparc/sparc/cache.h:58-80`), matching the 16 contexts.
+`arch/sparc/sparc/cache.h:58-80`), on the IPX too although it has 8 contexts: both
+PROMs test the tag with 0x03F8FFFC.
 
 ### IDPROM layout (32 bytes)
 

@@ -137,6 +137,24 @@ boots by reading the boot sector from the drive and handing control to the Z80.
 Note: full CP/M boot also requires the disk drive (1571, ideally in burst mode) and
 the Z80 I/O map + the KERNAL↔Z80 hand-off — see `TODO.md` for the current status.
 
+## 2 MHz and the picture
+
+The 8502 clocks the other chips before each of its bus accesses, so a program that changes the
+picture in the middle of a line finds the beam where a real one does. Bit 0 of `$D030` gives the
+8502 two accesses in each clock of the chips:
+
+- The video chip cannot take the bus then. It reads what the processor has there: in the first half
+  of the clock the dots, in the second half the colour (the low four bits), with `$FF` as character.
+- The processor is not stopped by the video chip, but it loses one access in each of the five
+  refresh clocks of a line, and waits for the second half when it uses a chip at `$D000-$DFFF`.
+- The new speed begins one clock after the one with the store.
+
+Bit 1 of `$D030` (the test bit) moves the raster one line on in every clock.
+
+These rules were read off the public C128 test programs: `2mhztest` (four photos of a real C128D, all four
+come out the same), `2mhzVIC` (four pictures, no dot differs) and `d030tester` (clocks in a frame and
+lines cut). What is not known is in `src/BUGS.md`, "C128 at 2 MHz".
+
 ## Disk drives
 
 A new C128 has one disk drive, on device 8. The device numbers 9, 10 and 11 hold nothing

@@ -13,4 +13,7 @@
     <PackageReference Include="RetroIO.Storage.Core" />
     <PackageReference Include="RetroIO.Storage.Local" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+  </ItemGroup>
 </Project>

@@ -7,6 +7,7 @@
 
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Cpu;
+using RetroCore.Abstractions.Memory;
 using RetroCore.Common;
 
 namespace RetroCore.CPU.Intelx86
@@ -73,6 +74,15 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
+        /// Read one byte from the flat bus for the debugger: a device answers with a look at its register
+        /// instead of a read, and nothing that watches the bus sees it.
+        /// </summary>
+        /// <param name="s">CPU state.</param>
+        /// <param name="address">The physical address.</param>
+        /// <returns>The byte.</returns>
+        internal static byte PeekBus(ref CpuState8086 s, uint address) => s.Bus.ReadMemory(address, ReadFlags.Debugger);
+
+        /// <summary>
         /// Write one byte on the flat bus: straight into the board's paged memory window when it
         /// is open and the address is plain memory, else through <see cref="CpuState8086.Bus"/>.
         /// </summary>
@@ -123,20 +133,38 @@ namespace RetroCore.CPU.Intelx86
         /// the 8086 branch.
         /// </summary>
         /// <param name="s">CPU state.</param>
-        /// <param name="sideChannel">The segment being addressed: its selector in bits 0-15, and
-        /// the segment register number plus one in bits 16-23 when known
-        /// (<see cref="Translation.SegmentRegisterIndex"/>).</param>
         /// <param name="offset">Offset within the segment (already wrapped by the caller's width rules).</param>
         /// <returns>The linear address, masked to the part's bus width.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static uint RealLinear(ref CpuState8086 s, int sideChannel, uint offset)
+        private static uint ActiveLinear(ref CpuState8086 s, uint offset)
         {
             uint segBase = s.Level >= (byte)CpuLevel.Intel80386
-                ? CpuState8086.RealModeBase(ref s, sideChannel)
-                : (uint)(ushort)sideChannel << 4;
-            // A20ClearMask: the board's A20 gate on the physical address (CpuState8086.A20ClearMask);
-            // with paging off in real mode the linear address is the physical one.
-            return (segBase + offset) & RealMask(ref s) & ~s.A20ClearMask;
+                ? CpuState8086.ActiveRealModeBase(ref s)
+                : (uint)s.ActiveSegment << 4;
+            return ToRealBus(ref s, segBase + offset);
+        }
+
+        /// <summary>
+        /// The same as <see cref="ActiveLinear"/> for the code segment.
+        /// </summary>
+        /// <param name="s">CPU state.</param>
+        /// <param name="offset">Offset within the code segment.</param>
+        /// <returns>The linear address, masked to the part's bus width.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static uint CodeLinear(ref CpuState8086 s, uint offset)
+        {
+            uint segBase = s.Level >= (byte)CpuLevel.Intel80386 && s.CsShadowSelector == s.CS
+                ? s.CsBase
+                : (uint)s.CS << 4;
+            return ToRealBus(ref s, segBase + offset);
+        }
+
+        // A20ClearMask: the board's A20 gate on the physical address (CpuState8086.A20ClearMask);
+        // with paging off in real mode the linear address is the physical one.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static uint ToRealBus(ref CpuState8086 s, uint linear)
+        {
+            return linear & RealMask(ref s) & ~s.A20ClearMask;
         }
 
         /// <summary>
@@ -290,10 +318,16 @@ namespace RetroCore.CPU.Intelx86
                 uint len = (s.EIP - s.InstructionStartEip) & (CpuState8086.EipMask16 | s.EipMaskHigh);
                 if (len > limit)
                 {
-                    throw new Cpu8086FaultException(
-                        Instructions.Instructions.VectorGeneralProtection, errorCode: 0, hasErrorCode: true);
+                    ThrowGeneralProtection();
                 }
             }
+        }
+
+        // A throw inside an inlined routine keeps its code in every caller.
+        private static void ThrowGeneralProtection()
+        {
+            throw new Cpu8086FaultException(
+                Instructions.Instructions.VectorGeneralProtection, errorCode: 0, hasErrorCode: true);
         }
 
         /// <summary>
@@ -308,9 +342,7 @@ namespace RetroCore.CPU.Intelx86
             {
                 return (ushort)word;
             }
-            byte lo = FetchByte(ref s);
-            byte hi = FetchByte(ref s);
-            return (ushort)((hi << 8) | lo);
+            return (ushort)FetchByteByByte(ref s, 2);
         }
 
         /// <summary>
@@ -329,11 +361,22 @@ namespace RetroCore.CPU.Intelx86
             {
                 return dword;
             }
-            byte b0 = FetchByte(ref s);
-            byte b1 = FetchByte(ref s);
-            byte b2 = FetchByte(ref s);
-            byte b3 = FetchByte(ref s);
-            return (uint)(b0 | (b1 << 8) | (b2 << 16) | (b3 << 24));
+            return FetchByteByByte(ref s, 4);
+        }
+
+        // The bytes of a word or dword that is not in one code block, each with its own checks. A method
+        // of its own for the same reason as FetchTranslated: with it copied in, the 32-bit address
+        // decoder was 20 KB with a stack frame of 1352 bytes, and clearing that frame was 7 % of the
+        // host work in a game (measured 2026-12-27).
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static uint FetchByteByByte(ref CpuState8086 s, int count)
+        {
+            uint value = 0;
+            for (int shift = 0; shift < 8 * count; shift += 8)
+            {
+                value |= (uint)FetchByte(ref s) << shift;
+            }
+            return value;
         }
 
         /// <summary>
@@ -378,18 +421,99 @@ namespace RetroCore.CPU.Intelx86
             }
             Translation.SegmentRegisterIndex.Use(ref s, Translation.SegmentRegisterIndex.Cs);
             uint physical = s.FetchBlockNextPhysical;
-            uint v = 0;
-            for (uint i = 0; i < count; i++)
-            {
-                uint b = s.PhysicalBus != null ? s.PhysicalBus.ReadPhysical(physical + i, s.FetchBlockSpace) : ReadBus(ref s, physical + i);
-                v |= b << (int)(8 * i);
-            }
+            uint v = s.FetchBlockIsHeld ? HeldBytes(ref s, physical, count) : FetchSeen(ref s, physical, count);
             s.FetchBlockNextPhysical = physical + count;
             s.FetchBlockNextEip = end;
             s.FetchBlockBytesLeft -= count;
             s.EIP = end;
             value = v;
             return true;
+        }
+
+        // One, two or four bytes of the held code block; the caller has checked that they are all in it.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static uint HeldBytes(ref CpuState8086 s, uint physical, uint count)
+        {
+            ref byte first = ref Unsafe.Add(ref Unsafe.As<ulong, byte>(ref s.FetchBlockLow), (int)(physical & 15u));
+            if (count == 1) return first;
+            return count == 4 ? Unsafe.ReadUnaligned<uint>(ref first) : Unsafe.ReadUnaligned<ushort>(ref first);
+        }
+
+        // Takes the bytes of a code block from a bus that has no window on them, or whose window is closed
+        // because something watches the memory: as a debugger's look, so nothing is told of bytes that may
+        // never be executed. A program runs the same whether it is watched or not.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void PeekFetchBlock(ref CpuState8086 s, uint physical)
+        {
+            ref byte first = ref Unsafe.As<ulong, byte>(ref s.FetchBlockLow);
+            for (int i = 0; i < 16; i++)
+            {
+                Unsafe.Add(ref first, i) = PeekBus(ref s, (physical & ~15u) + (uint)i);
+            }
+        }
+
+        // Bytes of a code block that PeekFetchBlock took: each is also read over the bus, for whoever
+        // watches it, and the byte held is the one executed. A physical bus has no such look, so there the
+        // bytes are those the bus has now.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static uint FetchSeen(ref CpuState8086 s, uint physical, uint count)
+        {
+            uint now = ReadPhysicalValue(ref s, physical, s.FetchBlockSpace, count);
+            return s.PhysicalBus != null ? now : HeldBytes(ref s, physical, count);
+        }
+
+        /// <summary>
+        /// Reads a little-endian value whose bytes stand one after the other in physical memory:
+        /// from the page table of the board when it is all plain memory of one page, else byte by
+        /// byte, the lowest address first.
+        /// </summary>
+        /// <param name="s">
+        /// CPU state.
+        /// </param>
+        /// <param name="physical">
+        /// The physical address of the first byte.
+        /// </param>
+        /// <param name="space">
+        /// The physical address space.
+        /// </param>
+        /// <param name="count">
+        /// The number of bytes, 1 to 4.
+        /// </param>
+        /// <returns>
+        /// The value; bytes not asked for are 0.
+        /// </returns>
+        private static uint ReadPhysicalValue(ref CpuState8086 s, uint physical, int space, uint count)
+        {
+            if (s.PhysicalBus == null && s.PagedMemory != null)
+            {
+                if (count == 4 && s.PagedMemory.TryReadDword(physical, out uint dword)) return dword;
+                if (count == 2 && s.PagedMemory.TryReadWord(physical, out ushort word)) return word;
+            }
+            uint value = 0;
+            for (uint i = 0; i < count; i++)
+            {
+                uint b = s.PhysicalBus != null ? s.PhysicalBus.ReadPhysical(physical + i, space) : ReadBus(ref s, physical + i);
+                value |= b << (int)(8 * i);
+            }
+            return value;
+        }
+
+        // The write that goes with ReadPhysicalValue. Copied into its callers: a REP STOS comes here for every
+        // word, and a call of its own made the 286's memory fill 3 % dearer (host instructions, 2026-12-28).
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void WritePhysicalValue(ref CpuState8086 s, uint physical, int space, uint count, uint value)
+        {
+            if (s.PhysicalBus == null && s.PagedMemory != null)
+            {
+                if (count == 4 && s.PagedMemory.TryWriteDword(physical, value)) return;
+                if (count == 2 && s.PagedMemory.TryWriteWord(physical, (ushort)value)) return;
+            }
+            for (uint i = 0; i < count; i++)
+            {
+                byte b = (byte)(value >> (int)(8 * i));
+                if (s.PhysicalBus != null) s.PhysicalBus.WritePhysical(physical + i, space, b);
+                else WriteBus(ref s, physical + i, b);
+            }
         }
 
         /// <summary>
@@ -417,7 +541,7 @@ namespace RetroCore.CPU.Intelx86
                 s.FetchBlockNextPhysical = next + 1u;
                 s.FetchBlockNextEip = s.EIP + 1u;
                 s.FetchBlockBytesLeft--;
-                return s.PhysicalBus != null ? s.PhysicalBus.ReadPhysical(next, s.FetchBlockSpace) : ReadBus(ref s, next);
+                return (byte)(s.FetchBlockIsHeld ? HeldBytes(ref s, next, 1) : FetchSeen(ref s, next, 1));
             }
             IAddressTranslator? t = s.Translator;
             // Phase C-5 (2026-05-18): route through translator whenever
@@ -428,25 +552,93 @@ namespace RetroCore.CPU.Intelx86
             // address the translator produced.
             if (t != null && (s.PhysicalBus != null || (s.CR0 & 0x1u) != 0))
             {
-                if (!t.Translate(s.EIP, AccessKind.InstructionFetch, Translation.SegmentRegisterIndex.Tag(s.CS, Translation.SegmentRegisterIndex.Cs),
-                                 out uint pa, out int space, out TranslationFault fault))
-                {
-                    RaiseInstructionFault(ref s, s.EIP, fault);
-                    return 0;
-                }
-                if (s.Level >= (byte)CpuLevel.Intel80486)
-                {
-                    StartFetchBlock(ref s, pa, space);
-                }
-                return s.PhysicalBus != null ? s.PhysicalBus.ReadPhysical(pa, space) : ReadBus(ref s, pa);
+                return FetchTranslated(ref s, t);
             }
 
             // Flat-bus fallback (CPU-only tests + perf gate; PE=0 only).
             // Real mode: EIP's high half is zero (16-bit CS mask), so
             // (CS base) + EIP is the classic 20-bit address. Phase 1b: on
-            // the 80386+ the CS base is the cached one (RealLinear).
-            uint linear = RealLinear(ref s, Translation.SegmentRegisterIndex.Tag(s.CS, Translation.SegmentRegisterIndex.Cs), s.EIP);
+            // the 80386+ the CS base is the cached one (CodeLinear).
+            uint linear = CodeLinear(ref s, s.EIP);
+            if (s.Level >= (byte)CpuLevel.Intel80486 && s.CS == s.CsShadowSelector && EnterCodeBlock(ref s, linear, 0))
+            {
+                return (byte)HeldBytes(ref s, linear, 1);
+            }
             return ReadBus(ref s, linear);
+        }
+
+        // The first byte of a 486 code block: the clocks of getting the block, and the block's bytes. True when
+        // they are held, the first byte among them, so it needs no read of its own.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool EnterCodeBlock(ref CpuState8086 s, uint physical, int space)
+        {
+            s.MemoryClock?.EnterCodeBlock(ref s, physical, s.EIP == s.FetchBlockNextEip);
+            return StartFetchBlock(ref s, physical, space);
+        }
+
+        // The accesses that go through the translator (protected mode, or a physical bus) are methods of
+        // their own, not copied into the callers. Every instruction handler reads its operands through
+        // the routines here, so whatever stands in them is in the machine code of all handlers: with
+        // these paths copied in, MOV r8,r/m8 was 22 KB with a stack frame of 1640 bytes, which is cleared
+        // at each call (measured 2026-12-27).
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static byte FetchTranslated(ref CpuState8086 s, IAddressTranslator t)
+        {
+            uint pa;
+            int space;
+            TranslationFault fault;
+            bool translated = t is Translation.ProtectedModeSegmenter pm
+                ? pm.TranslateByte(ref s, s.EIP, AccessKind.InstructionFetch, Translation.SegmentRegisterIndex.Cs, out pa, out space, out fault)
+                : t.Translate(s.EIP, AccessKind.InstructionFetch, Translation.SegmentRegisterIndex.Tag(s.CS, Translation.SegmentRegisterIndex.Cs),
+                              out pa, out space, out fault);
+            if (!translated)
+            {
+                RaiseInstructionFault(ref s, s.EIP, fault);
+                return 0;
+            }
+            if (s.Level >= (byte)CpuLevel.Intel80486 && EnterCodeBlock(ref s, pa, space))
+            {
+                return (byte)HeldBytes(ref s, pa, 1);
+            }
+            return s.PhysicalBus != null ? s.PhysicalBus.ReadPhysical(pa, space) : ReadBus(ref s, pa);
+        }
+
+        // A byte of the active segment through the translator. The protected-mode one is asked for by its
+        // type: it is nearly always that one, and the call then is no interface call and needs no side channel.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool TranslateActive(ref CpuState8086 s, IAddressTranslator t, uint offset, AccessKind kind,
+                                            out uint physical, out int space, out TranslationFault fault)
+        {
+            return t is Translation.ProtectedModeSegmenter pm
+                ? pm.TranslateByte(ref s, offset, kind, Translation.SegmentRegisterIndex.ActiveRegister(ref s), out physical, out space, out fault)
+                : t.Translate(offset, kind, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s), out physical, out space, out fault);
+        }
+
+        // A data byte of the active segment, at an offset of any width.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static byte ReadTranslated(ref CpuState8086 s, IAddressTranslator t, uint offset)
+        {
+            if (!TranslateActive(ref s, t, offset, AccessKind.Read, out uint pa, out int space, out TranslationFault fault))
+            {
+                RaiseDataFault(ref s, (ushort)offset, fault, isWrite: false);
+                return 0;
+            }
+            s.MemoryClock?.Read(ref s, pa, 1);
+            return s.PhysicalBus != null ? s.PhysicalBus.ReadPhysical(pa, space) : ReadBus(ref s, pa);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void WriteTranslated(ref CpuState8086 s, IAddressTranslator t, uint offset, byte value)
+        {
+            if (!TranslateActive(ref s, t, offset, AccessKind.Write, out uint pa, out int space, out TranslationFault fault))
+            {
+                RaiseDataFault(ref s, (ushort)offset, fault, isWrite: true);
+                return;
+            }
+            s.MemoryClock?.Write(ref s, pa, 1);
+            if (s.PhysicalBus != null) s.PhysicalBus.WritePhysical(pa, space, value);
+            else WriteBus(ref s, pa, value);
         }
 
         /// <summary>
@@ -473,12 +665,13 @@ namespace RetroCore.CPU.Intelx86
         // Starts the code block holding the byte just translated at physAddr: the bytes after it
         // up to the end of its aligned 16-byte block, and no further than the code segment limit.
         // An aligned 16-byte block never crosses a page, so its bytes are physically contiguous,
-        // and the A20 gate (bit 20) is the same for all of them.
-        private static void StartFetchBlock(ref CpuState8086 s, uint physAddr, int space)
+        // and the A20 gate (bit 20) is the same for all of them. Returns CpuState8086.FetchBlockIsHeld.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool StartFetchBlock(ref CpuState8086 s, uint physAddr, int space)
         {
             if ((s.CsAccess & 0x1Cu) == 0x14u)
             {
-                return;   // an expand-down data segment as CS: its limit means the other way round
+                return false;   // an expand-down data segment as CS: its limit means the other way round
             }
             uint linear = s.CsBase + s.EIP;
             uint after = 15u - (linear & 15u);              // bytes of the block after this one
@@ -492,6 +685,11 @@ namespace RetroCore.CPU.Intelx86
             s.FetchBlockSpace = space;
             s.FetchBlockCsBase = s.CsBase;
             s.FetchBlockBytesLeft = after;
+            bool held = s.PhysicalBus == null && s.PagedMemory != null
+                && s.PagedMemory.TryReadBlock(physAddr, out s.FetchBlockLow, out s.FetchBlockHigh);
+            s.FetchBlockIsHeld = held;
+            if (!held && s.PhysicalBus == null) PeekFetchBlock(ref s, physAddr);
+            return held;
         }
 
         /// <summary>
@@ -518,7 +716,7 @@ namespace RetroCore.CPU.Intelx86
                 return s.PhysicalBus != null ? s.PhysicalBus.ReadPhysical(pa, space) : ReadBus(ref s, pa);
             }
 
-            uint linear = RealLinear(ref s, Translation.SegmentRegisterIndex.Tag(s.CS, Translation.SegmentRegisterIndex.Cs), offset);
+            uint linear = CodeLinear(ref s, offset);
             return ReadBus(ref s, linear);
         }
 
@@ -531,16 +729,11 @@ namespace RetroCore.CPU.Intelx86
             IAddressTranslator? t = s.Translator;
             if (t != null && (s.PhysicalBus != null || (s.CR0 & 0x1u) != 0))
             {
-                if (!t.Translate(offset, AccessKind.Read, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s),
-                                 out uint pa, out int space, out TranslationFault fault))
-                {
-                    RaiseDataFault(ref s, offset, fault, isWrite: false);
-                    return 0;
-                }
-                return s.PhysicalBus != null ? s.PhysicalBus.ReadPhysical(pa, space) : ReadBus(ref s, pa);
+                return ReadTranslated(ref s, t, offset);
             }
 
-            uint linear = RealLinear(ref s, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s), offset);
+            uint linear = ActiveLinear(ref s, offset);
+            s.MemoryClock?.Read(ref s, linear, 1);
             return ReadBus(ref s, linear);
         }
 
@@ -551,18 +744,12 @@ namespace RetroCore.CPU.Intelx86
             IAddressTranslator? t = s.Translator;
             if (t != null && (s.PhysicalBus != null || (s.CR0 & 0x1u) != 0))
             {
-                if (!t.Translate(offset, AccessKind.Write, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s),
-                                 out uint pa, out int space, out TranslationFault fault))
-                {
-                    RaiseDataFault(ref s, offset, fault, isWrite: true);
-                    return;
-                }
-                if (s.PhysicalBus != null) s.PhysicalBus.WritePhysical(pa, space, value);
-                else WriteBus(ref s, pa, value);
+                WriteTranslated(ref s, t, offset, value);
                 return;
             }
 
-            uint linear = RealLinear(ref s, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s), offset);
+            uint linear = ActiveLinear(ref s, offset);
+            s.MemoryClock?.Write(ref s, linear, 1);
             WriteBus(ref s, linear, value);
         }
 
@@ -586,28 +773,49 @@ namespace RetroCore.CPU.Intelx86
             if (s.SegmentLimitFaults && (s.CR0 & 0x1u) == 0 &&
                 (ulong)ea32 + (uint)accessBytes > 0x10000UL)
             {
-                // Phase 1b (2026-09-06): on the 80386+ the real-mode limit is
-                // the CACHED one, not a fixed 64 KB. A segment loaded in
-                // protected mode with a 4 GB limit keeps it after CR0.PE is
-                // cleared ("unreal mode"), so an operand that fits under that
-                // limit is legal. Resolved only on this rare past-64 KB path
-                // so the common case stays a single compare. Pre-386 parts
-                // never get here with a non-64 KB limit.
-                if (s.Level >= (byte)CpuLevel.Intel80386 &&
-                    (ulong)ea32 + (uint)accessBytes - 1UL <= CpuState8086.RealModeLimit(ref s, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s)))
-                {
-                    return;
-                }
-                // A limit violation on an SS-relative operand is #SS (stack
-                // fault, vector 12); on any other segment it is #GP (13). The
-                // active segment was set to the operand's segment immediately
-                // before this call; the REGISTER it names decides, so a DS
-                // operand whose selector happens to equal SS's is still #GP.
-                byte vector = Translation.SegmentRegisterIndex.FromSideChannel(ref s, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s)) == Translation.SegmentRegisterIndex.Ss
-                    ? Instructions.Instructions.VectorStackFault
-                    : Instructions.Instructions.VectorGeneralProtection;
-                throw new Cpu8086FaultException(vector, errorCode: 0, hasErrorCode: true);
+                CheckEa32PastSegment(ref s, ea32, accessBytes);
             }
+        }
+
+        // The rare part of GuardEa32: a real-mode operand that ends past offset FFFF.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void CheckEa32PastSegment(ref CpuState8086 s, uint ea32, int accessBytes)
+        {
+            // Phase 1b (2026-09-06): on the 80386+ the real-mode limit is
+            // the CACHED one, not a fixed 64 KB. A segment loaded in
+            // protected mode with a 4 GB limit keeps it after CR0.PE is
+            // cleared ("unreal mode"), so an operand that fits under that
+            // limit is legal. Resolved only on this rare past-64 KB path
+            // so the common case stays a single compare. Pre-386 parts
+            // never get here with a non-64 KB limit.
+            if (s.Level >= (byte)CpuLevel.Intel80386 &&
+                (ulong)ea32 + (uint)accessBytes - 1UL <= CpuState8086.RealModeLimit(ref s, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s)))
+            {
+                return;
+            }
+            throw new Cpu8086FaultException(RealModeLimitVector(ref s), errorCode: 0, hasErrorCode: true);
+        }
+
+        /// <summary>
+        /// The interrupt of a real-mode operand that ends past its segment: 12 through SS on the 80386
+        /// and later, 13 through any other segment, and 13 for all segments on the 80286.
+        /// </summary>
+        /// <remarks>
+        /// Measured on real chips: SingleStepTests/80286 (POP and stack operands at offset FFFFh are
+        /// all interrupt 13) and SingleStepTests/80386 (interrupt 12). The active segment was set to the operand's just
+        /// before; the REGISTER it names decides, so a DS operand whose selector happens to equal
+        /// SS's is still 13.
+        /// </remarks>
+        /// <param name="s">CPU state.</param>
+        /// <returns>
+        /// The interrupt number.
+        /// </returns>
+        private static byte RealModeLimitVector(ref CpuState8086 s)
+        {
+            return s.Level >= (byte)CpuLevel.Intel80386
+                && Translation.SegmentRegisterIndex.FromSideChannel(ref s, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s)) == Translation.SegmentRegisterIndex.Ss
+                ? Instructions.Instructions.VectorStackFault
+                : Instructions.Instructions.VectorGeneralProtection;
         }
 
         /// <summary>
@@ -628,24 +836,39 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// 80486+ alignment-check guard. When the alignment check is active
-        /// (<see cref="AlignmentCheckActive"/>) and the operand offset is not
-        /// naturally aligned for its width, raise #AC (vector 17, error code 0).
-        /// Byte operands are always aligned, so only the word / dword accessors
-        /// call this. The #AC handler runs at CPL 0, where the check is inactive,
-        /// so the fault-delivery stack pushes cannot recurse.
+        /// The alignment of a word or dword operand on the 80486+: the clocks of a misaligned one, and
+        /// the alignment check. When the check is active (<see cref="AlignmentCheckActive"/>) and the
+        /// operand offset is not naturally aligned for its width, raise #AC (vector 17, error code 0).
+        /// Byte operands are always aligned, so only the word / dword accessors call this. The #AC
+        /// handler runs at CPL 0, where the check is inactive, so the fault-delivery stack pushes
+        /// cannot recurse.
         /// </summary>
+        /// <remarks>
+        /// The clocks go by the offset alone: a segment that does not begin on a multiple of four is
+        /// taken as if it did.
+        /// </remarks>
         /// <param name="s">CPU state.</param>
         /// <param name="offset">Operand offset (effective address) within the active segment.</param>
         /// <param name="accessBytes">Access width in bytes (2 or 4) — a power of two.</param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static void GuardAlignmentCheck(ref CpuState8086 s, ushort offset, int accessBytes)
+        private static void CheckAlignment(ref CpuState8086 s, ushort offset, int accessBytes)
         {
+            // "2-byte words split between two physical 4-byte words. These are referred to as unaligned
+            // transfers" (Embedded Intel486 Processor Family Developer's Manual, section 10.1.5)
+            if ((offset & 3) + accessBytes > 4 && s.Level >= (byte)CpuLevel.Intel80486)
+            {
+                s.Cycles += CycleTiming.ExtraClocks486.MisalignedAccess;
+            }
             if (AlignmentCheckActive(ref s) && (offset & (accessBytes - 1)) != 0)
             {
-                throw new Cpu8086FaultException(
-                    Instructions.Instructions.VectorAlignmentCheck, errorCode: 0, hasErrorCode: true);
+                ThrowAlignmentCheck();
             }
+        }
+
+        private static void ThrowAlignmentCheck()
+        {
+            throw new Cpu8086FaultException(
+                Instructions.Instructions.VectorAlignmentCheck, errorCode: 0, hasErrorCode: true);
         }
 
         // ── One translation per operand (protected mode) ─────────────────
@@ -655,44 +878,65 @@ namespace RetroCore.CPU.Intelx86
         // read or written in the same order as before. Anything else returns false and the
         // caller goes byte by byte, which raises every fault exactly as before.
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
         private static bool TryReadSpan(ref CpuState8086 s, uint offset, uint length, out uint value)
         {
             if (s.Translator is Translation.ProtectedModeSegmenter pm
                 && (s.PhysicalBus != null || (s.CR0 & 0x1u) != 0)
-                && pm.TranslateSpan(offset, length, AccessKind.Read, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s),
+                && pm.TranslateSpan(offset, length, AccessKind.Read, Translation.SegmentRegisterIndex.ActiveRegister(ref s),
                                     out uint pa, out int space))
             {
-                uint v = 0;
-                for (uint i = 0; i < length; i++)
-                {
-                    uint b = s.PhysicalBus != null ? s.PhysicalBus.ReadPhysical(pa + i, space) : ReadBus(ref s, pa + i);
-                    v |= b << (int)(8 * i);
-                }
-                value = v;
+                s.MemoryClock?.Read(ref s, pa, length);
+                value = ReadPhysicalValue(ref s, pa, space, length);
                 return true;
             }
             value = 0;
-            return false;
+            return s.MemoryClock != null && TryReadRealMode(ref s, s.MemoryClock, offset, length, out value);
         }
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
         private static bool TryWriteSpan(ref CpuState8086 s, uint offset, uint length, uint value)
         {
             if (s.Translator is Translation.ProtectedModeSegmenter pm
                 && (s.PhysicalBus != null || (s.CR0 & 0x1u) != 0)
-                && pm.TranslateSpan(offset, length, AccessKind.Write, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s),
+                && pm.TranslateSpan(offset, length, AccessKind.Write, Translation.SegmentRegisterIndex.ActiveRegister(ref s),
                                     out uint pa, out int space))
             {
-                for (uint i = 0; i < length; i++)
-                {
-                    byte b = (byte)(value >> (int)(8 * i));
-                    if (s.PhysicalBus != null) s.PhysicalBus.WritePhysical(pa + i, space, b);
-                    else WriteBus(ref s, pa + i, b);
-                }
+                s.MemoryClock?.Write(ref s, pa, length);
+                WritePhysicalValue(ref s, pa, space, length, value);
                 return true;
             }
-            return false;
+            return s.MemoryClock != null && TryWriteRealMode(ref s, s.MemoryClock, offset, length, value);
+        }
+
+        // Real mode on a 486 that waits for memory: an operand inside the segment is one access or, across
+        // a 4-byte limit, two, not one for each byte. Not when its bytes lie on both sides of a megabyte
+        // limit, where the A20 gate may part them. Without a memory clock the byte by byte way stays.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool TryReadRealMode(ref CpuState8086 s, CycleTiming.MemoryClock486 clock, uint offset, uint length, out uint value)
+        {
+            value = 0;
+            if (!IsOneRealModeAccess(ref s, offset, length, out uint linear)) return false;
+            clock.Read(ref s, linear, length);
+            value = ReadPhysicalValue(ref s, linear, 0, length);
+            return true;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool TryWriteRealMode(ref CpuState8086 s, CycleTiming.MemoryClock486 clock, uint offset, uint length, uint value)
+        {
+            if (!IsOneRealModeAccess(ref s, offset, length, out uint linear)) return false;
+            clock.Write(ref s, linear, length);
+            WritePhysicalValue(ref s, linear, 0, length, value);
+            return true;
+        }
+
+        private static bool IsOneRealModeAccess(ref CpuState8086 s, uint offset, uint length, out uint linear)
+        {
+            linear = 0;
+            if (s.PhysicalBus != null || (s.CR0 & 0x1u) != 0 || offset + length > 0x10000u) return false;
+            linear = ActiveLinear(ref s, offset);
+            return (linear & 0x000FFFFFu) + length <= 0x00100000u;
         }
 
         // ── 32-bit-offset access (Phase 4.2 — 32-bit "big" stack) ────────
@@ -740,15 +984,9 @@ namespace RetroCore.CPU.Intelx86
             IAddressTranslator? t = s.Translator;
             if (t != null)
             {
-                if (!t.Translate(offset, AccessKind.Read, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s),
-                                 out uint pa, out int space, out TranslationFault fault))
-                {
-                    RaiseDataFault(ref s, (ushort)offset, fault, isWrite: false);
-                    return 0;
-                }
-                return s.PhysicalBus != null ? s.PhysicalBus.ReadPhysical(pa, space) : ReadBus(ref s, pa);
+                return ReadTranslated(ref s, t, offset);
             }
-            return ReadBus(ref s, RealLinear(ref s, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s), offset));
+            return ReadBus(ref s, ActiveLinear(ref s, offset));
         }
 
         /// <summary>
@@ -792,17 +1030,10 @@ namespace RetroCore.CPU.Intelx86
             IAddressTranslator? t = s.Translator;
             if (t != null)
             {
-                if (!t.Translate(offset, AccessKind.Write, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s),
-                                 out uint pa, out int space, out TranslationFault fault))
-                {
-                    RaiseDataFault(ref s, (ushort)offset, fault, isWrite: true);
-                    return;
-                }
-                if (s.PhysicalBus != null) s.PhysicalBus.WritePhysical(pa, space, value);
-                else WriteBus(ref s, pa, value);
+                WriteTranslated(ref s, t, offset, value);
                 return;
             }
-            WriteBus(ref s, RealLinear(ref s, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s), offset), value);
+            WriteBus(ref s, ActiveLinear(ref s, offset), value);
         }
 
         /// <summary>Read a 16-bit little-endian word at a 32-bit stack offset.</summary>
@@ -812,7 +1043,7 @@ namespace RetroCore.CPU.Intelx86
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static ushort ReadWord32(ref CpuState8086 s, uint offset)
         {
-            GuardAlignmentCheck(ref s, (ushort)offset, 2);
+            CheckAlignment(ref s, (ushort)offset, 2);
             if (TryReadSpan(ref s, offset, 2, out uint w)) return (ushort)w;
             byte lo = ReadByte32(ref s, offset);
             byte hi = ReadByte32(ref s, offset + 1u);
@@ -826,7 +1057,7 @@ namespace RetroCore.CPU.Intelx86
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void WriteWord32(ref CpuState8086 s, uint offset, ushort value)
         {
-            GuardAlignmentCheck(ref s, (ushort)offset, 2);
+            CheckAlignment(ref s, (ushort)offset, 2);
             if (TryWriteSpan(ref s, offset, 2, value)) return;
             WriteByte32(ref s, offset, (byte)value);
             WriteByte32(ref s, offset + 1u, (byte)(value >> 8));
@@ -839,7 +1070,7 @@ namespace RetroCore.CPU.Intelx86
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static uint ReadDword32(ref CpuState8086 s, uint offset)
         {
-            GuardAlignmentCheck(ref s, (ushort)offset, 4);
+            CheckAlignment(ref s, (ushort)offset, 4);
             if (TryReadSpan(ref s, offset, 4, out uint d)) return d;
             byte b0 = ReadByte32(ref s, offset);
             byte b1 = ReadByte32(ref s, offset + 1u);
@@ -855,7 +1086,7 @@ namespace RetroCore.CPU.Intelx86
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void WriteDword32(ref CpuState8086 s, uint offset, uint value)
         {
-            GuardAlignmentCheck(ref s, (ushort)offset, 4);
+            CheckAlignment(ref s, (ushort)offset, 4);
             if (TryWriteSpan(ref s, offset, 4, value)) return;
             WriteByte32(ref s, offset, (byte)value);
             WriteByte32(ref s, offset + 1u, (byte)(value >> 8));
@@ -881,10 +1112,19 @@ namespace RetroCore.CPU.Intelx86
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void GuardSegmentEndStraddle(ref CpuState8086 s, ushort offset, int accessBytes)
         {
-            // offset > 0x10000 - accessBytes  ⇔  the last byte index exceeds
-            // 0xFFFF. Only enforced in real mode (PE=0); protected mode uses
-            // the descriptor limit via the segmenter instead.
-            if (s.SegmentLimitFaults && (s.CR0 & 0x1u) == 0 && offset > (ushort)(0x10000 - accessBytes))
+            // The last byte index exceeds 0xFFFF.
+            if (offset > (ushort)(0x10000 - accessBytes))
+            {
+                CheckSegmentEndStraddle(ref s, offset, accessBytes);
+            }
+        }
+
+        // The rare part of GuardSegmentEndStraddle: the operand's last byte is past offset FFFF.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void CheckSegmentEndStraddle(ref CpuState8086 s, ushort offset, int accessBytes)
+        {
+            // Real mode (PE=0): the fixed 64 KB limit of the 80286 and later.
+            if (s.SegmentLimitFaults && (s.CR0 & 0x1u) == 0)
             {
                 // Phase 1b (2026-09-06): an 80386+ "unreal mode" segment whose
                 // cached limit is above 64 KB does not fault on a word that
@@ -895,8 +1135,7 @@ namespace RetroCore.CPU.Intelx86
                 {
                     return;
                 }
-                throw new Cpu8086FaultException(
-                    Instructions.Instructions.VectorGeneralProtection, errorCode: 0, hasErrorCode: true);
+                throw new Cpu8086FaultException(RealModeLimitVector(ref s), errorCode: 0, hasErrorCode: true);
             }
 
             // Protected and virtual-8086 mode, a 16-bit offset: the second byte's offset is
@@ -907,7 +1146,7 @@ namespace RetroCore.CPU.Intelx86
             // 23 item 7, 486prm.txt lines 21240-21250; SegmentEndCrossingTests, 2026-11-09).
             // A segment whose limit reaches past FFFF does not fault here. When the segment
             // register is not known nothing is checked, as before.
-            if ((s.CR0 & 0x1u) != 0 && offset > (ushort)(0x10000 - accessBytes))
+            if ((s.CR0 & 0x1u) != 0)
             {
                 byte index = Translation.SegmentRegisterIndex.Active(ref s);
                 if (index == Translation.SegmentRegisterIndex.None)
@@ -940,7 +1179,7 @@ namespace RetroCore.CPU.Intelx86
         public static ushort ReadWord(ref CpuState8086 s, ushort offset)
         {
             GuardSegmentEndStraddle(ref s, offset, 2);
-            GuardAlignmentCheck(ref s, offset, 2);
+            CheckAlignment(ref s, offset, 2);
 
             // Split when straddling the segment-end wrap (8086 silicon
             // behaviour: offset 0xFFFF + 1 wraps to 0x0000 same segment).
@@ -962,7 +1201,8 @@ namespace RetroCore.CPU.Intelx86
                 return (ushort)(lo | (hi << 8));
             }
 
-            uint linear = RealLinear(ref s, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s), offset);
+            uint linear = ActiveLinear(ref s, offset);
+            s.MemoryClock?.Read(ref s, linear, 2);
             if (s.A20ClearMask != 0 && (linear & 0x000FFFFFu) == 0x000FFFFFu)
             {
                 // A word at the top of the first megabyte with the A20 line low: its second
@@ -971,6 +1211,10 @@ namespace RetroCore.CPU.Intelx86
                 byte lo = ReadBus(ref s, linear);
                 byte hi = ReadBus(ref s, (linear + 1u) & ~s.A20ClearMask);
                 return (ushort)(lo | (hi << 8));
+            }
+            if (s.PagedMemory != null && s.PagedMemory.TryReadWord(linear, out ushort word))
+            {
+                return word;
             }
             return s.Bus.ReadMemory16(linear);
         }
@@ -986,7 +1230,7 @@ namespace RetroCore.CPU.Intelx86
         public static void WriteWord(ref CpuState8086 s, ushort offset, ushort value)
         {
             GuardSegmentEndStraddle(ref s, offset, 2);
-            GuardAlignmentCheck(ref s, offset, 2);
+            CheckAlignment(ref s, offset, 2);
             if (offset == 0xFFFF)
             {
                 WriteByte(ref s, 0xFFFF, (byte)value);
@@ -1003,12 +1247,17 @@ namespace RetroCore.CPU.Intelx86
                 return;
             }
 
-            uint linear = RealLinear(ref s, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s), offset);
+            uint linear = ActiveLinear(ref s, offset);
+            s.MemoryClock?.Write(ref s, linear, 2);
             if (s.A20ClearMask != 0 && (linear & 0x000FFFFFu) == 0x000FFFFFu)
             {
                 // As in ReadWord: the second byte wraps to address 0 through the A20 gate.
                 WriteBus(ref s, linear, (byte)value);
                 WriteBus(ref s, (linear + 1u) & ~s.A20ClearMask, (byte)(value >> 8));
+                return;
+            }
+            if (s.PagedMemory != null && s.PagedMemory.TryWriteWord(linear, value))
+            {
                 return;
             }
             s.Bus.WriteMemory16(linear, value);
@@ -1046,10 +1295,10 @@ namespace RetroCore.CPU.Intelx86
             // 80286+ real mode: a dword whose last byte passes offset 0xFFFF
             // straddles the segment limit and raises #GP(0). 8086/80186 wrap.
             GuardSegmentEndStraddle(ref s, offset, 4);
-            GuardAlignmentCheck(ref s, offset, 4);
+            CheckAlignment(ref s, offset, 4);
             // One translation when the dword is inside one page (protected mode only; a
             // dword past offset 0xFFFC wraps or straddles and goes byte by byte).
-            if (offset <= 0xFFFC && TryReadSpan(ref s, offset, 4, out uint d)) return d;
+            if (offset <= 0xFFFC && s.Translator != null && TryReadSpan(ref s, offset, 4, out uint d)) return d;
             // Split across the segment-end wrap if the dword straddles
             // 0xFFFF. Cleanest correct path: four byte reads using the
             // 16-bit-offset wrap rules baked into ReadByte.
@@ -1069,8 +1318,8 @@ namespace RetroCore.CPU.Intelx86
         {
             // 80286+ real mode: a dword straddling offset 0xFFFF raises #GP(0).
             GuardSegmentEndStraddle(ref s, offset, 4);
-            GuardAlignmentCheck(ref s, offset, 4);
-            if (offset <= 0xFFFC && TryWriteSpan(ref s, offset, 4, value)) return;
+            CheckAlignment(ref s, offset, 4);
+            if (offset <= 0xFFFC && s.Translator != null && TryWriteSpan(ref s, offset, 4, value)) return;
             WriteByte(ref s, offset, (byte)value);
             WriteByte(ref s, (ushort)(offset + 1), (byte)(value >> 8));
             WriteByte(ref s, (ushort)(offset + 2), (byte)(value >> 16));

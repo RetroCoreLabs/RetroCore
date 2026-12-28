@@ -40,7 +40,7 @@ namespace RetroCore.Chips.Sun.Tests
         public void SetUp()
         {
             _sent = new List<byte>();
-            _keys = new SunKeyboardKeys(b => _sent.Add(b));
+            _keys = new SunKeyboardKeys(b => { _sent.Add(b); return true; });
         }
 
         [Test]

@@ -104,11 +104,12 @@ namespace RetroCore.CPU.Intel8080
             }
             else
             {
-                // JMP
                 if (_regs.VF)
+                {
+                    // Taken it writes the return address: two machine cycles of 3 states more.
+                    _regs.Cycles += 6;
                     doRST(8);
-                else
-                    _regs.Cycles -= 6; // not taken
+                }
             }
         }
 
@@ -129,14 +130,16 @@ namespace RetroCore.CPU.Intel8080
         {
             if (n > vectors.Length) return;
             // At this point _regs.PC has already been advanced past the
-            // 1-byte RST opcode — so it is the return address. callerPc is
-            // one byte before. The call-stack hook is null-checked so the
-            // line is free when no debugger is attached.
+            // 1-byte RST opcode — so it is the return address. The place of the
+            // call is where the instruction was fetched; an RST that an interrupt
+            // put on the bus was not fetched, and there it is the interrupted
+            // address (see CheckForInterrupt). The call-stack hook is null-checked
+            // so the line is free when no debugger is attached.
             uint returnPc = (uint)_regs.PC;
             uint targetPc = vectors[n];
             StackPushWord((ushort)_regs.PC);
             _regs.PC = vectors[n];
-            _cpu.CallStack?.OnCall(callerPc: returnPc - 1u, targetPc: targetPc, returnPc: returnPc);
+            _cpu.CallStack?.OnCall(callerPc: _regs.fetched!.StartAddress, targetPc: targetPc, returnPc: returnPc);
         }
 
         #endregion Restart
@@ -317,11 +320,15 @@ namespace RetroCore.CPU.Intel8080
             if (branch)
             {
                 _regs.PC = (ushort)_regs.fetched!.OpcodeArgument;
+
+                // The 8085 reads the second address byte only when it jumps: 7 states not taken, 10
+                // taken. The 8080 always reads it and always takes 10. (MCS-80/85 Family User's
+                // Manual, January 1983, table 5-1, page 5-19.)
+                if (_cpuType == Cpu8080.CpuType.CPU8085)
+                {
+                    _regs.Cycles += 3;
+                }
             }
-            // Jcc on the 8080 takes a fixed 10 cycles whether the branch is taken or
-            // not (see Intel 8080 Programmer's Manual + pastraiser.com opcode table).
-            // The old -3 cycle adjustment here was wrong; removing it brings Jcc-not-taken
-            // in line with silicon timing and with every reference emulator we compare against.
         }
         #endregion Jump
 
@@ -434,16 +441,21 @@ namespace RetroCore.CPU.Intel8080
             if (call)
             {
                 if (addCycles)
-                    _regs.Cycles = (byte)(_regs.Cycles + 6); // 11 Cycles if the CALL is not taken, 17 if it is. In the Opcode, default cycle count 11 is used
+                {
+                    // Not taken / taken: 11/17 on the 8080 and 9/18 on the 8085, which also skips the
+                    // read of the second address byte when it does not call. (MCS-80/85 Family User's
+                    // Manual, January 1983, table 5-1, page 5-19.)
+                    _regs.Cycles += _cpuType == Cpu8080.CpuType.CPU8085 ? 9 : 6;
+                }
 
                 // At this point _regs.PC has already been advanced past the
                 // 3-byte CALL instruction (opcode + 16-bit immediate) — so it
-                // IS the return address. callerPc = return − 3.
+                // IS the return address. The place of the call: see doRST.
                 uint returnPc = (uint)_regs.PC;
                 uint targetPc = (uint)_regs.fetched!.OpcodeArgument;
                 StackPushWord((ushort)_regs.PC);
                 _regs.PC = (ushort)targetPc;
-                _cpu.CallStack?.OnCall(callerPc: returnPc - 3u, targetPc: targetPc, returnPc: returnPc);
+                _cpu.CallStack?.OnCall(callerPc: _regs.fetched!.StartAddress, targetPc: targetPc, returnPc: returnPc);
             }
         }
         #endregion Call
@@ -557,7 +569,7 @@ namespace RetroCore.CPU.Intel8080
             if (ret)
             {
                 _regs.PC = StackPullWord();
-                _regs.Cycles += 6; // No return is 5 clock cycles, a return is 11.
+                _regs.Cycles += 6; // Not taken / taken: 5/11 on the 8080, 6/12 on the 8085.
                 _cpu.CallStack?.OnReturn((uint)_regs.PC);
             }
         }

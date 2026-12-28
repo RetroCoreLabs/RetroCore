@@ -751,5 +751,149 @@ namespace RetroCore.Machines.MacClassic.Tests
                 Assert.That(machine.Bus.ReadMemory(DDRB_ADDR), Is.EqualTo(0xAA), "DDRB was aliased to DDRA.");
             });
         }
+
+        /// <summary>
+        /// What the Macintosh writes on a floppy from a file is in the file at once, in both drives, and
+        /// the file is let go when the disk comes out.
+        /// </summary>
+        /// <param name="unit">The drive.</param>
+        [TestCase(0)]
+        [TestCase(1)]
+        public void HostFloppy_WritesReachTheFile(int unit)
+        {
+            string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "host-floppy-" + unit + ".img");
+            File.WriteAllBytes(path, new byte[800 * 1024]);
+            try
+            {
+                MacClassicMachine machine = new MacClassicMachine("Plus", MacFloppyMode.PatchedRom);
+                Assert.That(machine.Storage.MountFile("floppy", unit, path, readOnly: false), Is.True);
+                Assert.That(machine.Storage.IsMounted("floppy", unit), Is.True);
+                Assert.That(machine.Storage.MountFile("floppy", unit, path, readOnly: false), Is.True, "the same file again");
+                WriteBlockThroughTheDriver(machine, unit, 0x5A);
+                Assert.That(ReadShared(path)[3 * 512], Is.EqualTo(0x5A), "in the file while the disk is in the drive");
+
+                Assert.That(machine.Storage.Unmount("floppy", unit), Is.True);
+                Assert.That(machine.Storage.IsMounted("floppy", unit), Is.False);
+                using FileStream alone = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                Assert.That(alone.Length, Is.EqualTo(800 * 1024));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        /// <summary>
+        /// A file marked read-only is a write-protected disk on the patched-ROM path, and the user is told.
+        /// </summary>
+        [Test]
+        public void HostFloppy_FileMarkedReadOnly_IsWriteProtected()
+        {
+            string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "host-floppy-locked.img");
+            File.WriteAllBytes(path, new byte[800 * 1024]);
+            File.SetAttributes(path, FileAttributes.ReadOnly);
+            try
+            {
+                MacClassicMachine machine = new MacClassicMachine("Plus", MacFloppyMode.PatchedRom);
+                Assert.That(machine.Storage.MountFile("floppy", 0, path, readOnly: false), Is.True);
+                Assert.That(machine.Storage.MountNote("floppy", 0), Does.Contain("write-protected"));
+                byte[] ram = new byte[0x10000];
+                machine.HostFloppyDriver.SetMemoryAccessors(a => ram[a & 0xFFFF], (a, v) => ram[a & 0xFFFF] = v);
+                machine.HostFloppyDriver.SetCpuRegisters(0x2000, 0x1000, 0x3000, 0);
+                machine.HostFloppyDriver.WriteByte(0, 0);
+                Assert.That(ram[0x3002], Is.EqualTo(0x80), "the drive status record says so too");
+                Assert.That(machine.Storage.Unmount("floppy", 0), Is.True);
+            }
+            finally
+            {
+                File.SetAttributes(path, FileAttributes.Normal);
+                File.Delete(path);
+            }
+        }
+
+        /// <summary>
+        /// A disk the Macintosh ejects itself lets go of its file.
+        /// </summary>
+        [Test]
+        public void HostFloppy_GuestEjectLetsGoOfTheFile()
+        {
+            string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "host-floppy-eject.img");
+            File.WriteAllBytes(path, new byte[800 * 1024]);
+            try
+            {
+                MacClassicMachine machine = new MacClassicMachine("Plus", MacFloppyMode.PatchedRom);
+                Assert.That(machine.Storage.MountFile("floppy", 0, path, readOnly: false), Is.True);
+                WriteBlockThroughTheDriver(machine, 0, 0x5A);
+                CallHostFloppy(machine, 2);   // csCode 7, Eject Disk
+                Assert.That(machine.Storage.IsMounted("floppy", 0), Is.False);
+                using FileStream alone = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                Assert.That(alone.Length, Is.EqualTo(800 * 1024));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        /// <summary>
+        /// A file mount keeps the 400K rule of the 128K and 512K, and gives the disk to the emulated chip.
+        /// </summary>
+        [Test]
+        public void ChipFloppy_FileMount_KeepsTheSingleSidedRule()
+        {
+            string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "chip-floppy.img");
+            try
+            {
+                MacClassicMachine machine = new MacClassicMachine("512");
+                File.WriteAllBytes(path, new byte[800 * 1024]);
+                Assert.That(machine.Storage.MountFile("floppy", 0, path, readOnly: false), Is.False);
+                File.WriteAllBytes(path, new byte[400 * 1024]);
+                Assert.That(machine.Storage.MountFile("floppy", 0, path, readOnly: false), Is.True);
+                Assert.That(machine.StorageManager.IsMounted("floppy0", 0), Is.True);
+                Assert.That(machine.Storage.Unmount("floppy", 0), Is.True);
+                Assert.That(machine.StorageManager.IsMounted("floppy0", 0), Is.False);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        // Opens the drive and writes block 3, as the small driver in the ROM asks for it.
+        private static void WriteBlockThroughTheDriver(MacClassicMachine machine, int unit, byte value)
+        {
+            // The ROM lies over RAM from power-on until its start-up code switches it off, so the
+            // driver gets plain memory of its own.
+            byte[] ram = new byte[0x10000];
+            machine.HostFloppyDriver.SetMemoryAccessors(a => ram[a & 0xFFFF], (a, v) => ram[a & 0xFFFF] = v);
+            machine.HostFloppyDriver.SetCpuRegisters(0x2000, 0x1000, 0x3000, (uint)unit);
+            machine.HostFloppyDriver.WriteByte(0, 0);
+            Assert.That(machine.HostFloppyDriver.TryTakeResult(out uint drive), Is.True);
+            ram[0x2000 + 7] = 3;               // ioTrap: Write
+            ram[0x2000 + 23] = (byte)drive;    // ioVRefNum
+            ram[0x2000 + 34] = 0x80;           // ioBuffer = $8000
+            ram[0x2000 + 38] = 2;              // ioReqCount = 512
+            ram[0x1000 + 18] = 6;              // dCtlPosition = 3 * 512
+            Array.Fill(ram, value, 0x8000, 512);
+            CallHostFloppy(machine, 1);
+            ram[0x2000 + 27] = 7;              // csCode 7, for a test that ejects the disk next
+        }
+
+        private static void CallHostFloppy(MacClassicMachine machine, byte function)
+        {
+            machine.HostFloppyDriver.SetCpuRegisters(0x2000, 0x1000, 0, 0);
+            machine.HostFloppyDriver.WriteByte(0, function);
+            Assert.That(machine.HostFloppyDriver.TryTakeResult(out uint result), Is.True);
+            Assert.That(result, Is.Zero);
+        }
+
+        // Reads a file the machine still has open.
+        private static byte[] ReadShared(string path)
+        {
+            using FileStream file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            byte[] bytes = new byte[file.Length];
+            file.ReadExactly(bytes);
+            return bytes;
+        }
     }
 }

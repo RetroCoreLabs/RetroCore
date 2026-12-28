@@ -105,7 +105,16 @@ namespace RetroCore.CPU.Z80
             _regs.State.stopMode |= RetroCore.CPU.Base.StopMode.WAIT;
         }
         private void OpDI() { _regs.State.IFF1 = false; _regs.State.IFF2 = false; }
-        private void OpEI() { _regs.State.IFF1 = true;  _regs.State.IFF2 = true; /* Real Z80 defers enable by one instruction — deferred-enable support lands with the interrupt-service pipeline. */ }
+
+        // Zilog, Z80 CPU User Manual, UM008011-0816, p. 18: EI sets both flip-flops, but a waiting
+        // request "is not accepted until after the instruction following EI is executed", so that a
+        // handler ending in EI, RET is back in the program before it can be interrupted again.
+        private void OpEI()
+        {
+            _regs.State.IFF1 = true;
+            _regs.State.IFF2 = true;
+            _regs.State.IntHeldForOneInstruction = true;
+        }
 
         // ─── Exchange ──────────────────────────────────────────────────────
         private void OpEX_AF_AFalt()

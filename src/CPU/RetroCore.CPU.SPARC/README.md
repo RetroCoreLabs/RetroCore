@@ -44,12 +44,15 @@ Adds hardware multiply/divide (UMUL, SMUL, UDIV, SDIV with cc-setting variants),
 The FPU is chosen per machine with `SPARCCpu.Fpu`. `SparcFpuModel.MicroSparc` is the TMS390S10
 microSPARC FPU: IEEE 754 arithmetic in integers with all four rounding directions and the five
 exceptions (`Ieee754`), the microSPARC NaN results, FsMULd and quad precision trapping as
-unimplemented, and the 1-entry deferred trap queue with STDFQ (`MicroSparcFpu`). The default,
+unimplemented, and the 1-entry deferred trap queue with STDFQ (`SparcFpu`). `MicroSparc2` is the FPU of the
+microSPARC-II, and `Cy7C602` the Cypress FPU of the SPARCstation 2: it leaves denormalized numbers
+and NaNs to software and never raises underflow. The default,
 `SparcFpuModel.HostFloat`, uses host floats and keeps no IEEE exceptions (Nuget/BUGS.md).
 
 The cycle costs `ExecuteOne` returns are chosen with `SPARCCpu.Timing`: `SparcTimingModel.L64801`
-(SPARCstation 1), `CY7C601` (SPARCstation 2) and `MicroSparc` (the TMS390S10 integer unit, guide
-Table 2.0), each from its data sheet; the default charges one clock per instruction. Memory and
+(SPARCstation 1), `CY7C601` (SPARCstation 2), `MicroSparc` (the TMS390S10 integer unit, guide
+Table 2.0) and `MicroSparc2` (User's Manual Table 5, with folded branches and the waits on the
+floating-point queue; `SPARCCpu.BranchFolding` reads the BF bit of the MMU), each from its data sheet; the default charges one clock per instruction. Memory and
 bus wait states are added by the machine.
 
 ## Architecture
@@ -231,6 +234,8 @@ string asm = InstructionFormatter.Disassemble(pc, instruction, cpu.Level);
 | BranchTests + BranchFullTests | 124 | All 16 Bicc, all 16 FBfcc, CALL, JMPL, RETT, Ticc, SAVE/RESTORE, delay slots |
 | FloatingPointTests + FloatingPointFullTests | 71 | Single + double precision, FCMPs->FBfcc integration, FP load/store |
 | MicroSparcFpuTests | 34 | microSPARC FPU: deferred trap and queue, sequence errors, rounding directions, overflow, underflow, NaN results, round to nearest against IEEE 754 for 200,000 random operand pairs |
+| Cy7C602FpuTests | 20 | CY7C602 FPU: unfinished operations, non-standard mode, FSR version and fields, trapped exceptions |
+| MicroSparc2TimingTests | 59 | microSPARC-II clocks: Table 5, folded and unfolded branches, interlocks, and the floating-point examples of pages 29 and 30 |
 | MicroSparcTimingTests | 45 | microSPARC integer unit cycle costs: Table 2.0 rows, multiply 19, divide 39 or 6 on overflow, load and special register interlocks |
 | SystemTests + SystemFullTests | 48 | RDY, RDPSR, RDWIM, RDTBR, WRY, WRPSR, WRWIM, WRTBR, v9 RDPR/WRPR |
 | V9Tests + V9InstructionFullTests | 69 | BPcc, BPr, MOVcc, MOVr, POPC, CASA, MULX, UDIVX, SDIVX, LDX, STX, SLLX/SRLX/SRAX |

@@ -63,6 +63,7 @@ namespace RetroCore.Chips.WesternDigital.HardDrive.WD1010
         private BlockReadDelegate? _readBlock;
         private BlockWriteDelegate? _writeBlock;
         private IsMountedDelegate? _isMounted;
+        private DeviceInfoDelegate? _deviceInfo;
 
         /// <summary>Controller id assigned by the machine via <c>AddController</c> (e.g. <c>"hdd0"</c>).</summary>
         public string ControllerId { get; private set; } = string.Empty;
@@ -82,6 +83,7 @@ namespace RetroCore.Chips.WesternDigital.HardDrive.WD1010
             _readBlock = readBlock;
             _writeBlock = writeBlock;
             _isMounted = isMounted;
+            _deviceInfo = deviceInfo;
         }
 
         /// <summary>Construct a powered-up WD1010 with the data buffer pre-filled with sequential bytes (matches the original TIKI-100 behaviour).</summary>
@@ -358,6 +360,8 @@ namespace RetroCore.Chips.WesternDigital.HardDrive.WD1010
             if (PhysicalDrive >= MaxDisks) return false;
             if (_writeBlock is null || _isMounted is null) return false;
             if (!_isMounted(ControllerId, PhysicalDrive)) return false;
+            // A write-protected disk: the write fails the way a missing disk does (this model has no error bits).
+            if (_deviceInfo?.Invoke(ControllerId, PhysicalDrive)?.IsReadOnly == true) return false;
 
             _writeBlock(ControllerId, PhysicalDrive, offset, Data);
             return true;

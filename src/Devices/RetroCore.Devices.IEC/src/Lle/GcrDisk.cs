@@ -44,6 +44,20 @@ namespace RetroCore.Devices.IEC.Lle
         /// <summary>Tracks on one side of a 1571 double-sided disk; the second side's headers start at this + 1.</summary>
         public const int TracksPerSideOfDoubleSidedDisk = 35;
 
+        /// <summary>
+        /// The last track the head reaches on every disk. A drive steps a little past track 40; 42 is as far
+        /// as the 42-track disk images go. Where the image ends the disk is unformatted.
+        /// </summary>
+        public const int LastHeadTrack = 42;
+
+        // One turn of the disk in tenths of a degree, the unit of StartAngle.
+        private const int FullTurn = 3600;
+
+        // How much later a track begins than the one before it, by speed zone (StartAngle): inside the zone,
+        // and at its first track.
+        private static readonly int[] s_stepInZone = { 2803, 2417, 2024, 1640 };
+        private static readonly int[] s_stepToFirstOfZone = { 800, 2915, 1681, 0 };
+
         // GCR tracks per side, index = (physical track - 1). Side 1 is null until it is needed.
         private readonly GcrTrack[] _side0;
         private GcrTrack[]? _side1;
@@ -77,23 +91,24 @@ namespace RetroCore.Devices.IEC.Lle
         /// <exception cref="ArgumentException">A side is empty, or the two sides differ in track count.</exception>
         public GcrDisk(GcrTrack[] side0Tracks, GcrTrack[]? side1Tracks)
         {
-            _side0 = side0Tracks ?? throw new ArgumentNullException(nameof(side0Tracks));
-            if (_side0.Length == 0)
+            ArgumentNullException.ThrowIfNull(side0Tracks);
+            if (side0Tracks.Length == 0)
             {
                 throw new ArgumentException("a GCR disk must have at least one track", nameof(side0Tracks));
             }
-            if (side1Tracks != null && side1Tracks.Length != _side0.Length)
+            if (side1Tracks != null && side1Tracks.Length != side0Tracks.Length)
             {
                 throw new ArgumentException("both sides must have the same number of tracks", nameof(side1Tracks));
             }
-            _side1 = side1Tracks;
+            _trackCount = side0Tracks.Length;
+            _side0 = WithUnformattedRest(side0Tracks);
+            _side1 = side1Tracks != null ? WithUnformattedRest(side1Tracks) : null;
             IsDoubleSided = side1Tracks != null;
-            _trackCount = _side0.Length;
             _currentTrack = 1;
             _headHalfTrack = 0;   // track 1
         }
 
-        /// <summary>Number of GCR tracks on one side (typically 35, or 40 for an extended 1541 disk).</summary>
+        /// <summary>Number of tracks on one side that the image has (typically 35; 40 or 42 for an extended 1541 disk).</summary>
         public int TrackCount => _trackCount;
 
         /// <summary>True when the disk was built with a real second side (a <c>.d71</c>).</summary>
@@ -114,7 +129,7 @@ namespace RetroCore.Devices.IEC.Lle
         /// <summary>The <see cref="GcrTrack"/> the head is currently over, on the selected side.</summary>
         public GcrTrack CurrentTrackData => _side == 0 ? _side0[_currentTrack - 1] : SecondSide()[_currentTrack - 1];
 
-        /// <summary>Get a track of side 0 by 1-based number (1..<see cref="TrackCount"/>).</summary>
+        /// <summary>Get a track of side 0 by 1-based number (1..<see cref="LastHeadTrack"/>).</summary>
         /// <param name="track">1-based track number.</param>
         /// <returns>The GCR track.</returns>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="track"/> is out of range.</exception>
@@ -123,7 +138,7 @@ namespace RetroCore.Devices.IEC.Lle
             return GetTrack(0, track);
         }
 
-        /// <summary>Get a track by side and 1-based number (1..<see cref="TrackCount"/>).</summary>
+        /// <summary>Get a track by side and 1-based number (1..<see cref="LastHeadTrack"/>).</summary>
         /// <param name="side">0 or 1.</param>
         /// <param name="track">1-based track number on that side.</param>
         /// <returns>The GCR track.</returns>
@@ -134,7 +149,7 @@ namespace RetroCore.Devices.IEC.Lle
             {
                 throw new ArgumentOutOfRangeException(nameof(side), side, "a disk has sides 0 and 1");
             }
-            if (track < 1 || track > _trackCount)
+            if (track < 1 || track > _side0.Length)
             {
                 throw new ArgumentOutOfRangeException(nameof(track), track, "track outside disk geometry");
             }
@@ -142,8 +157,8 @@ namespace RetroCore.Devices.IEC.Lle
         }
 
         /// <summary>
-        /// Chooses the surface the head reads and writes. The head arm does not move. The new
-        /// surface's read state starts fresh, as after a track change.
+        /// Chooses the surface the head reads and writes. The head arm does not move and
+        /// the disk keeps its angle.
         /// </summary>
         /// <param name="side">0, or 1 for the second side.</param>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="side"/> is not 0 or 1.</exception>
@@ -157,15 +172,17 @@ namespace RetroCore.Devices.IEC.Lle
             {
                 return;
             }
+            GcrTrack left = CurrentTrackData;
             _side = side;
-            CurrentTrackData.ResetHead();
+            CurrentTrackData.ContinueFrom(left);
         }
 
         /// <summary>
         /// Move the head <paramref name="halfTracks"/> half-tracks (signed: + = toward the
         /// centre / higher track numbers, − = toward the rim). The stepper moves in
         /// half-track increments; this drive models full tracks only, so half-track moves round
-        /// to the nearest full track and the head clamps at the disk's track limits.
+        /// to the nearest full track and the head clamps at track 1 and <see cref="LastHeadTrack"/>.
+        /// The disk keeps its angle.
         /// </summary>
         /// <param name="halfTracks">Signed half-track delta.</param>
         public void StepHalfTracks(int halfTracks)
@@ -176,8 +193,8 @@ namespace RetroCore.Devices.IEC.Lle
             _headHalfTrack += halfTracks;
 
             // Clamp to the physical limits: half-track 0 = track 1 (the rim stop), the inner limit is
-            // the last built track. The 1541 head physically stops at track 1 (the "bump" position).
-            int maxHalf = (_trackCount - 1) * 2;
+            // the last track the head reaches. The 1541 head physically stops at track 1 (the "bump" position).
+            int maxHalf = (_side0.Length - 1) * 2;
             if (_headHalfTrack < 0)
             {
                 _headHalfTrack = 0;
@@ -192,8 +209,9 @@ namespace RetroCore.Devices.IEC.Lle
             int newTrack = (_headHalfTrack >> 1) + 1;
             if (newTrack != _currentTrack)
             {
+                GcrTrack left = CurrentTrackData;
                 _currentTrack = newTrack;
-                CurrentTrackData.ResetHead();
+                CurrentTrackData.ContinueFrom(left);
             }
         }
 
@@ -205,13 +223,27 @@ namespace RetroCore.Devices.IEC.Lle
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="track"/> is out of range.</exception>
         public void SeekTrack(int track)
         {
-            if (track < 1 || track > _trackCount)
+            if (track < 1 || track > _side0.Length)
             {
                 throw new ArgumentOutOfRangeException(nameof(track), track, "track outside disk geometry");
             }
             _currentTrack = track;
             _headHalfTrack = (track - 1) * 2;   // keep the half-track accumulator in sync
             CurrentTrackData.ResetHead();
+        }
+
+        /// <summary>
+        /// The head writes on the track under it at another bit rate than the track has. The whole track takes
+        /// the new rate, because one track has one rate here: a format at that rate then fits, and data
+        /// that is not written over can no longer be read. On a real disk it still could be.
+        /// </summary>
+        /// <param name="zone">The speed zone the drive has set, 0-3.</param>
+        /// <returns>The track in its new form.</returns>
+        public GcrTrack ChangeRate(int zone)
+        {
+            GcrTrack track = CurrentTrackData.AtOtherRate(GcrSpeedZone.TrackBytes(zone));
+            (_side == 0 ? _side0 : SecondSide())[_currentTrack - 1] = track;
+            return track;
         }
 
         /// <summary>
@@ -361,7 +393,7 @@ namespace RetroCore.Devices.IEC.Lle
 
         /// <summary>
         /// Build a complete GCR disk from a CBM <c>.d64</c> or <c>.d71</c> image. A 35- or
-        /// 40-track image becomes side 0; a 70-track <c>.d71</c> becomes two sides of 35 tracks,
+        /// 40- or 42-track image becomes side 0; a 70-track <c>.d71</c> becomes two sides of 35 tracks,
         /// image tracks 36-70 on side 1.
         /// </summary>
         /// <param name="image">The parsed CBM disk image.</param>
@@ -383,9 +415,7 @@ namespace RetroCore.Devices.IEC.Lle
                 return new GcrDisk(first, second);
             }
 
-            // Single-sided 1541-format extent: 35 normally, 40 for an extended image.
-            int maxTrack = image.TrackCount >= 40 ? 40 : 35;
-            return new GcrDisk(BuildSide(image, 0, maxTrack, id1, id2));
+            return new GcrDisk(BuildSide(image, 0, image.TrackCount, id1, id2));
         }
 
         /// <summary>
@@ -406,14 +436,55 @@ namespace RetroCore.Devices.IEC.Lle
         {
             if (_side1 == null)
             {
-                GcrTrack[] tracks = new GcrTrack[_trackCount];
-                for (int t = 1; t <= _trackCount; t++)
-                {
-                    tracks[t - 1] = BuildUnformattedTrack(t);
-                }
-                _side1 = tracks;
+                _side1 = WithUnformattedRest(Array.Empty<GcrTrack>());
             }
             return _side1;
+        }
+
+        // The tracks of one side and, after them, unformatted ones as far as the head goes.
+        private static GcrTrack[] WithUnformattedRest(GcrTrack[] tracks)
+        {
+            GcrTrack[] all = new GcrTrack[Math.Max(tracks.Length, LastHeadTrack)];
+            tracks.CopyTo(all, 0);
+            for (int t = tracks.Length + 1; t <= all.Length; t++)
+            {
+                all[t - 1] = BuildUnformattedTrack(t);
+            }
+            return all;
+        }
+
+        /// <summary>
+        /// Where on the turn sector 0 of a track begins, in tenths of a degree after sector 0 of track 1. An
+        /// image does not hold it, and tracks that all begin at the same angle are not what a drive makes.
+        /// </summary>
+        /// <remarks>
+        /// Measured: the format command of the 1541-II ROM (251968-03), run in the emulated drive, begins each
+        /// track this much later than the one before. The second side of a 1571 disk gets the same angles; it
+        /// was not measured.
+        /// </remarks>
+        /// <param name="physicalTrack">Head position, 1-based.</param>
+        /// <returns>0 to 3599.</returns>
+        public static int StartAngle(int physicalTrack)
+        {
+            int angle = 0;
+            for (int track = 2; track <= physicalTrack; track++)
+            {
+                int zone = GcrSpeedZone.OfTrack(track);
+                bool firstOfZone = GcrSpeedZone.OfTrack(track - 1) != zone;
+                angle += firstOfZone ? s_stepToFirstOfZone[zone] : s_stepInZone[zone];
+            }
+            return angle % FullTurn;
+        }
+
+        // A track turned on the disk, so that what was at its start is at the given angle. By whole bytes: a
+        // turn has no byte borders of its own, but the ROMs and this class write whole bytes.
+        private static byte[] Turned(byte[] track, int angle)
+        {
+            int start = track.Length * angle / FullTurn;
+            byte[] turned = new byte[track.Length];
+            Array.Copy(track, 0, turned, start, track.Length - start);
+            Array.Copy(track, track.Length - start, turned, 0, start);
+            return turned;
         }
 
         // Builds the tracks of one side from the image: image tracks firstImageTrack+1 ..
@@ -436,7 +507,7 @@ namespace RetroCore.Devices.IEC.Lle
                     }
                 }
                 byte[] trackBytes = BuildTrack(imageTrack, t, sectors, rawSectors, id1, id2);
-                tracks[t - 1] = new GcrTrack(trackBytes);
+                tracks[t - 1] = new GcrTrack(Turned(trackBytes, StartAngle(t)));
             }
             return tracks;
         }

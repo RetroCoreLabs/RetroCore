@@ -450,6 +450,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.Tick();
             via.Tick();
             via.Tick();
+            via.Tick();
 
             byte ifr = via.ReadByte(IFR);
             Assert.That((byte)(ifr & BIT_T2), Is.EqualTo(BIT_T2));
@@ -466,6 +467,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T1CL, 0x02);
             via.WriteByte(T1CH, 0x00);
 
+            via.Tick();
             via.Tick();
             via.Tick();
             via.Tick();
@@ -603,6 +605,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T1CL, 0x02);
             via.WriteByte(T1CH, 0x00);
             via.Tick(); via.Tick(); via.Tick();
+            via.Tick();
             Assert.That((byte)(via.ReadByte(IFR) & BIT_T1), Is.EqualTo(BIT_T1));
 
             via.ReadByte(T1CL);
@@ -623,6 +626,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T1CL, 0x02);
             via.WriteByte(T1CH, 0x00);
             via.Tick(); via.Tick(); via.Tick();
+            via.Tick();
             Assert.That((byte)(via.ReadByte(IFR) & BIT_T1), Is.EqualTo(BIT_T1));
 
             via.WriteByte(T1CH, 0x10);  // re-load/start → resets T1 flag
@@ -642,6 +646,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T1CL, 0x02);
             via.WriteByte(T1CH, 0x00);
             via.Tick(); via.Tick(); via.Tick();
+            via.Tick();
             Assert.That((byte)(via.ReadByte(IFR) & BIT_T1), Is.EqualTo(BIT_T1));
 
             via.WriteByte(T1LH, 0x10);
@@ -662,6 +667,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T2CL, 0x02);
             via.WriteByte(T2CH, 0x00);
             via.Tick(); via.Tick(); via.Tick();
+            via.Tick();
             Assert.That((byte)(via.ReadByte(IFR) & BIT_T2), Is.EqualTo(BIT_T2));
 
             via.ReadByte(T2CL);
@@ -681,6 +687,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T2CL, 0x02);
             via.WriteByte(T2CH, 0x00);
             via.Tick(); via.Tick(); via.Tick();
+            via.Tick();
             Assert.That((byte)(via.ReadByte(IFR) & BIT_T2), Is.EqualTo(BIT_T2));
 
             via.WriteByte(T2CH, 0x10);

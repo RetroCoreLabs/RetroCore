@@ -37,7 +37,7 @@ namespace RetroCore.CPU.Z80
             AddRoot(0xE6, "AND n",   () => { _regs.State.A = AluAnd(_regs.State.A, (byte)_regs.fetched!.OperandData); }, cycles: 7, operand: Z80OperandKind.Immediate8);
             AddRoot(0xEE, "XOR n",   () => { _regs.State.A = AluXor(_regs.State.A, (byte)_regs.fetched!.OperandData); }, cycles: 7, operand: Z80OperandKind.Immediate8);
             AddRoot(0xF6, "OR n",    () => { _regs.State.A = AluOr(_regs.State.A,  (byte)_regs.fetched!.OperandData); }, cycles: 7, operand: Z80OperandKind.Immediate8);
-            AddRoot(0xFE, "CP n",    () => { AluSub8(_regs.State.A, (byte)_regs.fetched!.OperandData, 0); }, cycles: 7, operand: Z80OperandKind.Immediate8);
+            AddRoot(0xFE, "CP n",    () => OpCp((byte)_regs.fetched!.OperandData), cycles: 7, operand: Z80OperandKind.Immediate8);
 
             // ── INC r / DEC r ──
             byte[] incOpcodes = { 0x04, 0x0C, 0x14, 0x1C, 0x24, 0x2C, 0x34, 0x3C };
@@ -111,7 +111,15 @@ namespace RetroCore.CPU.Z80
         private void OpAnd(byte src) { _regs.State.A = AluAnd(_regs.State.A, src); }
         private void OpXor(byte src) { _regs.State.A = AluXor(_regs.State.A, src); }
         private void OpOr(byte src)  { _regs.State.A = AluOr(_regs.State.A, src); }
-        private void OpCp(byte src)  { AluSub8(_regs.State.A, src, 0); /* discard result, flags only */ }
+
+        private void OpCp(byte src)
+        {
+            // Only the flags are kept. Bits 5 and 3 come from the operand, not from the result as in SUB
+            // ("The Undocumented Z80 Documented", section 8).
+            const Z80Flags copied = Z80Flags.U | Z80Flags.X;
+            AluSub8(_regs.State.A, src, 0);
+            _regs.State.F = (_regs.State.F & ~copied) | ((Z80Flags)src & copied);
+        }
 
         /// <summary>INC handler dispatched by register index (0..5/7 are direct, 6 = (HL) memory).</summary>
         private void DoInc8(int index)
@@ -196,17 +204,17 @@ namespace RetroCore.CPU.Z80
 
         private void OpDAA()
         {
-            // Decimal-adjust A — turns a binary addition/subtraction of BCD
-            // values back into a correct BCD value. The classic Z80 DAA
-            // table (see Zilog Z80 User's Manual p.166).
+            // Turns the binary sum or difference of two BCD values into a BCD value. The amount depends on C,
+            // H and the two digits; N only chooses between adding and subtracting it (Zilog UM008011-0816
+            // p. 173-174; "The Undocumented Z80 Documented" 4.7 has the tables for every input).
             byte a = _regs.State.A;
             bool cf = (_regs.State.F & Z80Flags.C) != 0;
             bool hf = (_regs.State.F & Z80Flags.H) != 0;
             bool nf = (_regs.State.F & Z80Flags.N) != 0;
             int add = 0;
             bool newC = cf;
-            if (hf || (!nf && (a & 0x0F) > 9)) add |= 0x06;
-            if (cf || (!nf && a > 0x99)) { add |= 0x60; newC = true; }
+            if (hf || (a & 0x0F) > 9) add |= 0x06;
+            if (cf || a > 0x99) { add |= 0x60; newC = true; }
             byte r = nf ? (byte)(a - add) : (byte)(a + add);
             bool newH = nf
                 ? (((a & 0x0F) - (add & 0x0F)) & 0x10) != 0

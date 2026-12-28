@@ -1261,19 +1261,7 @@ namespace RetroCore.Desktop
         /// <returns>
         /// The mutation's result.
         /// </returns>
-        private bool RunMount(System.Func<bool> mutation)
-        {
-            if (_invoke == null)
-            {
-                return mutation();
-            }
-
-            // Capture the result out of the serialized action. Engine.Invoke runs it
-            // synchronously under the tick lock, so the value is set before we return.
-            bool result = false;
-            _invoke(() => result = mutation());
-            return result;
-        }
+        private bool RunMount(System.Func<bool> mutation) => MachineChange.Run(_invoke, mutation);
 
         /// <summary>
         /// Builds the device-type picker for one unit of a slot with device types.

@@ -63,7 +63,9 @@ namespace RetroCore.Debugger.Dap.Client.Transport
         {
             if (!_running) return;
             _running = false;
-            try { _input.Close(); } catch { /* swallow */ }
+            // The adapter reads the end of its input here, and stops: that also ends our own read.
+            try { _output.Close(); } catch (IOException) { /* the adapter is gone already */ }
+            StreamCloser.CloseWithoutWaiting(_input);
             Closed?.Invoke("explicit close");
         }
 

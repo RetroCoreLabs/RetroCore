@@ -610,6 +610,21 @@ namespace RetroCore.Chips.Sun.SCSI
         public uint ReadDmaRegister(uint offset)
         {
             Wake();
+            return PeekDmaRegister(offset);
+        }
+
+        /// <summary>
+        /// Reads a 32-bit DMA register for a debugger. The registers change nothing when they are read;
+        /// a read also wakes the sleeping board, a look does not.
+        /// </summary>
+        /// <param name="offset">
+        /// Offset within the DMA register window (0, 4 or 8).
+        /// </param>
+        /// <returns>
+        /// The current 32-bit register value.
+        /// </returns>
+        public uint PeekDmaRegister(uint offset)
+        {
             switch ((SunESPDmaRegister)offset)
             {
                 case SunESPDmaRegister.CSR:
@@ -689,6 +704,26 @@ namespace RetroCore.Chips.Sun.SCSI
             if (byteLane != 0) return 0xFF;
             ThrowIfEspReadInDma2Reset((byte)regIndex);
             return _esp.Read((byte)regIndex);
+        }
+
+        /// <summary>
+        /// Reads a byte of the ESP window for a debugger: the interrupt register is not cleared, no byte
+        /// leaves the FIFO and the sleeping board is not woken.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <returns>
+        /// The byte <see cref="ReadByte"/> would return, or 0xFF where nothing drives the bus.
+        /// </returns>
+        public byte PeekByte(uint address)
+        {
+            uint offset = address - _startAddress;
+            uint register = offset / (uint)EspRegStride;
+            if (offset % (uint)EspRegStride != 0 || register >= (uint)EspRegCount) return 0xFF;
+
+            // While DMA2 holds the chip in reset a read stops with an error; a look shows open bus.
+            return EspHeldInDma2Reset ? (byte)0xFF : _esp.PeekByte(_esp.StartAddress + register);
         }
 
         /// <inheritdoc/>
@@ -1265,6 +1300,21 @@ namespace RetroCore.Chips.Sun.SCSI
                 int shift = (3 - (int)(offset & 3)) * 8;
                 uint value = _parent.ReadDmaRegister(regBase);
                 return (byte)(value >> shift);
+            }
+
+            /// <summary>
+            /// Reads a byte for a debugger, without waking the board.
+            /// </summary>
+            /// <param name="address">
+            /// The bus address.
+            /// </param>
+            /// <returns>
+            /// The byte <see cref="ReadByte"/> would return.
+            /// </returns>
+            public byte PeekByte(uint address)
+            {
+                uint offset = address - _start;
+                return (byte)(_parent.PeekDmaRegister(offset & ~3u) >> ((3 - (int)(offset & 3)) * 8));
             }
 
             public virtual void WriteByte(uint address, byte value)

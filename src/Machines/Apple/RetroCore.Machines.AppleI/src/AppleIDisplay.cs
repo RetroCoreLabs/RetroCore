@@ -7,6 +7,7 @@
 
 using System;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Scheduling;
 
 namespace RetroCore.Machines.AppleI
 {
@@ -32,7 +33,7 @@ namespace RetroCore.Machines.AppleI
         Manufacturer = "Apple Computer",
         PartNumber = "(discrete TTL)",
         Year = 1976)]
-    public sealed class AppleIDisplay : IDisplayChip
+    public sealed class AppleIDisplay : IDisplayChip, ISchedulableDevice
     {
         private const int TextCols = 40;
         private const int TextRows = 24;
@@ -70,7 +71,7 @@ namespace RetroCore.Machines.AppleI
                 Width = ScreenWidth,
                 Height = ScreenHeight,
                 ScaleFactor = 2,
-                RefreshRate = 60.0,
+                RefreshRate = AppleIClock.PictureHz,
                 ColorDepth = 1,
                 DisplayName = "Apple I Display",
                 Type = DisplayType.Primary,
@@ -89,7 +90,7 @@ namespace RetroCore.Machines.AppleI
             _displayStats = new DisplayStatistics
             {
                 FrameCount = 0,
-                CurrentFPS = 60.0,
+                CurrentFPS = AppleIClock.PictureHz,
                 VideoMode = "40x24 Text",
             };
             Clear();
@@ -183,7 +184,11 @@ namespace RetroCore.Machines.AppleI
 
         // ── Render ────────────────────────────────────────────────────────────
 
-        /// <summary>Paint the current text buffer into the ARGB framebuffer. Called once per frame by the machine's <c>Run</c> loop.</summary>
+        /// <summary>Draws one picture. The scheduler calls it at the picture rate.</summary>
+        /// <param name="tick">The scheduler's tick; not used.</param>
+        public void Clock(in SchedulerTick tick) => RenderFrame();
+
+        /// <summary>Paint the current text buffer into the ARGB framebuffer.</summary>
         public void RenderFrame()
         {
             Array.Fill(_displayBuffer, ColorBlack);

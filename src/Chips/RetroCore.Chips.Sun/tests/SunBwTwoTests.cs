@@ -34,6 +34,55 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(bwtwo.EndAddress, Is.EqualTo(0xFF300003u));
         }
 
+        // The values are those the bwtwo driver in the SPARCstation IPC's boot PROM writes: 0x60
+        // (timing and video on) to register 0x10, and the monitor sense in bits 6:4 of 0x11.
+        [Test]
+        public void SBus_VideoIsOff_UntilTheMasterControlRegisterTurnsItOn()
+        {
+            SunBwTwo bwtwo = new SunBwTwo(SunBwTwo.BwTwoType.SBus);
+            bwtwo.Reset();
+            Assert.That(bwtwo.VideoEnabled, Is.False);
+            Assert.That(bwtwo.GetDisplayBuffer()![0], Is.EqualTo(0xFF00_0000u));
+
+            bwtwo.WriteByte(0x10, 0x60);
+            Assert.That(bwtwo.VideoEnabled, Is.True);
+            Assert.That(bwtwo.ReadByte(0x10), Is.EqualTo((byte)0x60));
+            Assert.That(bwtwo.GetDisplayBuffer()![0], Is.EqualTo(0xFFFF_FFFFu), "a 0 bit is white");
+
+            bwtwo.Reset();
+            Assert.That(bwtwo.VideoEnabled, Is.False);
+            Assert.That(bwtwo.ReadByte(0x10), Is.Zero);
+        }
+
+        [Test]
+        public void SBus_StatusRegister_GivesTheMonitorSense_AndClearsTheInterruptWhenWritten()
+        {
+            SunBwTwo bwtwo = new SunBwTwo(SunBwTwo.BwTwoType.SBus);
+            bool line = false;
+            bwtwo.OnIRQ += state => line = state;
+            Assert.That((bwtwo.ReadByte(0x11) >> 4) & 7, Is.EqualTo(3));
+
+            bwtwo.Tick();
+            Assert.That(line, Is.False, "not enabled");
+            bwtwo.WriteByte(0x10, 0xE0);
+            bwtwo.Tick();
+            Assert.That(line, Is.True);
+            Assert.That(bwtwo.ReadByte(0x11) & 0x80, Is.EqualTo(0x80));
+
+            bwtwo.WriteByte(0x11, 0);
+            Assert.That(line, Is.False);
+            Assert.That(bwtwo.ReadByte(0x11) & 0x80, Is.Zero);
+        }
+
+        [Test]
+        public void SBus_ThePlaceOfTheRamdac_IsEmpty()
+        {
+            SunBwTwo bwtwo = new SunBwTwo(SunBwTwo.BwTwoType.SBus);
+            bwtwo.WriteByte(0x00, 0x12);
+            Assert.That(bwtwo.ReadByte(0x00), Is.EqualTo((byte)0xFF));
+            Assert.That(bwtwo.Size, Is.EqualTo(0x20u));
+        }
+
         [Test]
         public void Construction_Multibus_RegisterWindowIs256BytesMirror()
         {

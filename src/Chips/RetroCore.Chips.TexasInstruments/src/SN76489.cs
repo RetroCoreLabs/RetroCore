@@ -334,7 +334,7 @@ namespace RetroCore.Chips.TexasInstruments
             float y = avg - _dcX1 + (float)_dcPole * _dcY1;
             _dcX1 = avg;
             _dcY1 = y;
-            mixer.PushSample(this, y * _soundState.Volume);
+            mixer.PushSample(this, y);    // the mixer applies SoundState.Volume
         }
 
         /// <summary>Most recent unipolar mono mix (0..1) — exposed for unit tests.</summary>

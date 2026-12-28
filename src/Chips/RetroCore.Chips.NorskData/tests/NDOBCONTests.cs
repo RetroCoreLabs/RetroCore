@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.NorskData.OBCON;
 using NUnit.Framework;
+using RetroCore.Abstractions.Scheduling;
 
 namespace RetroCore.Chips.NorskData.Tests
 {
@@ -286,6 +287,47 @@ namespace RetroCore.Chips.NorskData.Tests
             Assert.That(obcon.PendingReplyCount, Is.EqualTo(0));
             Assert.That(obcon.ReceiveCount, Is.EqualTo(0));
             Assert.That(obcon.TransmittedFrameCount, Is.EqualTo(0));
+        }
+
+        /// <summary>The chip sleeps until the next reply is due, and one call for the clocks slept brings it.</summary>
+        [Test]
+        public void ClocksUntilWork_EndsAtTheNextReply()
+        {
+            NDOBCON obcon = new NDOBCON { AutoReplyDelayTicks = 6 };
+            IMemoryDevice transmit = obcon.CreateTransmitPort(0);
+            Assert.That(obcon.ClocksUntilWork(), Is.EqualTo(IWakeableDevice.NoWorkUntilWoken));
+
+            transmit.WriteByte(0, 0x12);
+            transmit.WriteByte(1, 0x34);
+            Assert.That(obcon.ClocksUntilWork(), Is.EqualTo(5));
+
+            obcon.Clock(new SchedulerTick(0, 0, 5));
+            Assert.That(obcon.ReceiveAvailable, Is.False);
+            Assert.That(obcon.ClocksUntilWork(), Is.Zero);
+            obcon.Clock(new SchedulerTick(0, 0, 1));
+            Assert.That(obcon.ReceiveAvailable, Is.True);
+        }
+
+        /// <summary>
+        /// A look at the receive register shows the frame at the head and leaves it there, also in the
+        /// middle of the two-byte read of the program.
+        /// </summary>
+        [Test]
+        public void Receive_ALookTakesNoFrame()
+        {
+            NDOBCON obcon = new NDOBCON { AutoReplyEnabled = false };
+            IMemoryDevice rx = obcon.CreateReceivePort(RxAddress);
+            obcon.QueueReceiveFrame(0x1234);
+            obcon.QueueReceiveFrame(0x5678);
+
+            Assert.That(rx.PeekByte(RxAddress), Is.EqualTo(0x12));
+            Assert.That(rx.PeekByte(RxAddress + 1), Is.EqualTo(0x34));
+
+            byte high = rx.ReadByte(RxAddress);
+            Assert.That(rx.PeekByte(RxAddress + 1), Is.EqualTo(0x34), "the low half the program reads next");
+            byte low = rx.ReadByte(RxAddress + 1);
+            Assert.That((high << 8) | low, Is.EqualTo(0x1234));
+            Assert.That(ReadFrame(rx, RxAddress), Is.EqualTo(0x5678));
         }
     }
 }

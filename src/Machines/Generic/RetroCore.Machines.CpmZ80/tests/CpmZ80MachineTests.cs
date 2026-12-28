@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.Abstractions.Chips;
 using System.IO;
 using System.Text;
 using NUnit.Framework;
@@ -128,6 +129,54 @@ namespace RetroCore.Machines.CpmZ80.Tests
             long executed = machine.Run(maxInstructions: 10_000);
             Assert.That(executed, Is.EqualTo(10_000));
             Assert.That(machine.RunState, Is.EqualTo(RetroCore.Machines.Base.MachineRunState.Stopped));
+        }
+
+        /// <summary>
+        /// A look by the debugger at the serial port leaves the typed bytes for the program, and does
+        /// not wait for one when there is none.
+        /// </summary>
+        [Test]
+        public void PeekAtTheSerialPort_LeavesTheBytes()
+        {
+            CpmZ80Machine machine = new CpmZ80Machine();
+            IIODevice serial = PortDevice(machine, 0x02);
+            Assert.That(serial.PeekPort(0x02), Is.EqualTo((byte)0));
+            machine.PushSerialInput((byte)'A');
+            machine.PushSerialInput((byte)'B');
+            Assert.That(serial.PeekPort(0x02), Is.EqualTo((byte)'A'));
+            Assert.That(serial.PeekPort(0x03), Is.EqualTo(machine.Bus.ReadIO(0x03)));
+            Assert.That(machine.Bus.ReadIO(0x02), Is.EqualTo((byte)'A'));
+            Assert.That(machine.Bus.ReadIO(0x02), Is.EqualTo((byte)'B'));
+        }
+
+        /// <summary>
+        /// A look by the debugger at the disk ports takes no byte out of the sector and does not
+        /// clear the interrupt.
+        /// </summary>
+        [Test]
+        public void PeekAtTheDiskPorts_ChangesNothing()
+        {
+            CpmZ80Machine machine = new CpmZ80Machine();
+            IIODevice disk = PortDevice(machine, 0x08);
+            machine.Bus.WriteIO(0x0F, 0x20);    // read sector: the buffer keeps 0, 1, 2 ... with no disk in
+            machine.Bus.ReadIO(0x08);
+            machine.Disk.IntrQ = true;
+            Assert.That(disk.PeekPort(0x08), Is.EqualTo((byte)1));
+            Assert.That(disk.PeekPort(0x08), Is.EqualTo((byte)1));
+            byte status = disk.PeekPort(0x0F);
+            Assert.That(machine.Disk.IntrQ, Is.True, "a peek does not clear the interrupt");
+            Assert.That(machine.Bus.ReadIO(0x0F), Is.EqualTo(status));
+            Assert.That(machine.Bus.ReadIO(0x08), Is.EqualTo((byte)1));
+        }
+
+        private static IIODevice PortDevice(CpmZ80Machine machine, uint port)
+        {
+            System.Collections.Generic.IReadOnlyList<IIODevice> devices = ((RetroCore.SystemBus.SystemBus)machine.Bus).GetIODevices();
+            for (int i = 0; i < devices.Count; i++)
+            {
+                if (devices[i].IsMappedPort(port)) return devices[i];
+            }
+            throw new AssertionException("nothing on port " + port);
         }
     }
 }

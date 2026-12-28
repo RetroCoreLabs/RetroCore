@@ -215,8 +215,8 @@ namespace RetroCore.CPU.Intelx86.Translation
         /// <param name="kind">
         /// Read or write.
         /// </param>
-        /// <param name="sideChannel">
-        /// The segment register tag, as for <see cref="Translate"/>.
+        /// <param name="segReg">
+        /// The segment register, one of <see cref="SegmentRegisterIndex"/>.
         /// </param>
         /// <param name="physicalAddr">
         /// The physical address of the operand's first byte, on success.
@@ -229,7 +229,7 @@ namespace RetroCore.CPU.Intelx86.Translation
         /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal bool TranslateSpan(
-            uint offset, uint length, AccessKind kind, int sideChannel,
+            uint offset, uint length, AccessKind kind, byte segReg,
             out uint physicalAddr, out int space)
         {
             uint last = offset + length - 1;
@@ -239,7 +239,8 @@ namespace RetroCore.CPU.Intelx86.Translation
                 space = 0;
                 return false;   // the offset wraps past 4 GB: the byte path handles it
             }
-            if (!SegmentLinear(offset, last, kind, sideChannel, out uint linear, out _))
+            ref CpuState8086 s = ref _cpu.Registers.State;
+            if (!SegmentLinear(ref s, offset, last, kind, segReg, out uint linear, out _))
             {
                 physicalAddr = 0;
                 space = 0;
@@ -251,7 +252,6 @@ namespace RetroCore.CPU.Intelx86.Translation
                 space = 0;
                 return false;   // crosses into the next page: two lookups, done byte by byte
             }
-            ref CpuState8086 s = ref _cpu.Registers.State;
             if (((s.CR0 >> 31) & 1u) == 0)
             {
                 // The board's A20 gate acts on the physical address; inside one page bit 20
@@ -272,14 +272,34 @@ namespace RetroCore.CPU.Intelx86.Translation
             uint virtualAddr, AccessKind kind, int sideChannel,
             out uint physicalAddr, out int space, out TranslationFault fault)
         {
-            if (!SegmentLinear(virtualAddr, virtualAddr, kind, sideChannel, out uint linear, out fault))
+            ref CpuState8086 s = ref _cpu.Registers.State;
+            return TranslateByte(ref s, virtualAddr, kind, SegmentRegisterIndex.FromSideChannel(ref s, sideChannel),
+                out physicalAddr, out space, out fault);
+        }
+
+        /// <summary>
+        /// Translates one offset through a named segment register: what <see cref="Translate"/> does once it
+        /// has found the register. The processor's own accesses know their register and come straight here.
+        /// </summary>
+        /// <param name="s">The state of the processor this segmenter belongs to.</param>
+        /// <param name="virtualAddr">Offset in the segment.</param>
+        /// <param name="kind">Read, write or instruction fetch.</param>
+        /// <param name="segReg">The segment register, one of <see cref="SegmentRegisterIndex"/>.</param>
+        /// <param name="physicalAddr">The physical address, 0 after a fault.</param>
+        /// <param name="space">The physical address space.</param>
+        /// <param name="fault">The fault, when there is one.</param>
+        /// <returns>True when the access may go on.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal bool TranslateByte(
+            ref CpuState8086 s, uint virtualAddr, AccessKind kind, byte segReg,
+            out uint physicalAddr, out int space, out TranslationFault fault)
+        {
+            if (!SegmentLinear(ref s, virtualAddr, virtualAddr, kind, segReg, out uint linear, out fault))
             {
                 physicalAddr = 0;
                 space = 0;
                 return false;
             }
-
-            ref CpuState8086 s = ref _cpu.Registers.State;
 
             // CR0.PG = 0 → linear is physical. CR0.PG = 1 → walk the
             // page tables rooted at CR3.
@@ -305,10 +325,9 @@ namespace RetroCore.CPU.Intelx86.Translation
         // the first byte. For one byte both offsets are the same.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private bool SegmentLinear(
-            uint firstOffset, uint lastOffset, AccessKind kind, int sideChannel,
+            ref CpuState8086 s, uint firstOffset, uint lastOffset, AccessKind kind, byte segReg,
             out uint linear, out TranslationFault fault)
         {
-            ref CpuState8086 s = ref _cpu.Registers.State;
             uint virtualAddr = firstOffset;
 
             // Which segment register the access goes through. The CPU's own
@@ -323,7 +342,6 @@ namespace RetroCore.CPU.Intelx86.Translation
             uint baseAddr;
             uint limit;
             ushort access;
-            byte segReg = SegmentRegisterIndex.FromSideChannel(ref s, sideChannel);
             if (segReg != SegmentRegisterIndex.None)
             {
                 SegmentRegisterIndex.Shadow(ref s, segReg, out baseAddr, out limit, out access);
@@ -435,7 +453,7 @@ namespace RetroCore.CPU.Intelx86.Translation
         /// <summary>
         /// Turn a LINEAR address into a physical one for the debugger, with no effect on the
         /// machine: no accessed or dirty bit is set, the TLB is neither read nor filled, CR2
-        /// is not written and no fault is raised.
+        /// is not written, no fault is raised, and nothing that watches the bus sees the look.
         /// </summary>
         /// <remarks>
         /// The same tables as <see cref="WalkPageTables"/>: CR3 gives the page directory,
@@ -457,7 +475,7 @@ namespace RetroCore.CPU.Intelx86.Translation
                 physicalAddr = linear & ~s.A20ClearMask;
                 return true;
             }
-            uint pde = ReadDword(ref s, (s.CR3 & 0xFFFFF000u) + (((linear >> 22) & 0x3FFu) << 2));
+            uint pde = PeekDword(ref s, (s.CR3 & 0xFFFFF000u) + (((linear >> 22) & 0x3FFu) << 2));
             if ((pde & 0x1u) == 0)
             {
                 physicalAddr = 0;
@@ -468,7 +486,7 @@ namespace RetroCore.CPU.Intelx86.Translation
                 physicalAddr = ((pde & 0xFFC00000u) | (linear & 0x3FFFFFu)) & ~s.A20ClearMask;
                 return true;
             }
-            uint pte = ReadDword(ref s, (pde & 0xFFFFF000u) + (((linear >> 12) & 0x3FFu) << 2));
+            uint pte = PeekDword(ref s, (pde & 0xFFFFF000u) + (((linear >> 12) & 0x3FFu) << 2));
             if ((pte & 0x1u) == 0)
             {
                 physicalAddr = 0;
@@ -491,7 +509,7 @@ namespace RetroCore.CPU.Intelx86.Translation
                 return 0xFF;
             }
             ref CpuState8086 s = ref _cpu.Registers.State;
-            return MemoryAccess.ReadBus(ref s, physical);
+            return MemoryAccess.PeekBus(ref s, physical);
         }
 
         // ── Page-table walk (Phase C-5b, 2026-05-18) ────────────────────
@@ -813,6 +831,15 @@ namespace RetroCore.CPU.Intelx86.Translation
             byte b2 = MemoryAccess.ReadBus(ref s, physAddr + 2);
             byte b3 = MemoryAccess.ReadBus(ref s, physAddr + 3);
             return (uint)(b0 | (b1 << 8) | (b2 << 16) | (b3 << 24));
+        }
+
+        // ReadDword for the debugger: a page table is looked at, not read.
+        private static uint PeekDword(ref CpuState8086 s, uint physAddr)
+        {
+            physAddr &= ~s.A20ClearMask;
+            uint value = 0;
+            for (uint i = 0; i < 4; i++) value |= (uint)MemoryAccess.PeekBus(ref s, physAddr + i) << (int)(8 * i);
+            return value;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

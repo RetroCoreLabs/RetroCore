@@ -74,15 +74,15 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void Plug_IntoTheBoardsOwnSlot4_Throws()
         {
-            Assert.Throws<InvalidOperationException>(() => _sbus.Slot(4).Plug(new Sun4mGxCard(0x0010_0000u, "GX")));
+            Assert.Throws<InvalidOperationException>(() => _sbus.Slot(4).Plug(new Sun4mGxCard(Sun4mSbus.SlotBase(4), 0x0010_0000u, "GX")));
         }
 
         [Test]
         public void Plug_IntoAFullSlot_Throws()
         {
-            _sbus.Slot(3).Plug(new Sun4mGxCard(0x0010_0000u, "GX"));
+            _sbus.Slot(3).Plug(new Sun4mGxCard(Sun4mSbus.SlotBase(3), 0x0010_0000u, "GX"));
 
-            Assert.Throws<InvalidOperationException>(() => _sbus.Slot(3).Plug(new Sun4mGxCard(0x0010_0000u, "second GX")));
+            Assert.Throws<InvalidOperationException>(() => _sbus.Slot(3).Plug(new Sun4mGxCard(Sun4mSbus.SlotBase(3), 0x0010_0000u, "second GX")));
         }
 
         [Test]

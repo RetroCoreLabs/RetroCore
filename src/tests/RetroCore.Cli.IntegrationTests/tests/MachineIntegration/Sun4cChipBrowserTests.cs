@@ -30,7 +30,7 @@ namespace RetroCore.Cli.IntegrationTests.MachineIntegration;
 public sealed class Sun4cChipBrowserTests
 {
     // The SPARCstation 1 is the Sun-4c model that has every on-board chip:
-    // the 79C30A audio chip and the LANCE are only on the SS1 and SS1+.
+    // the 79C30A audio chip and the LANCE are not on every model.
     private const string MachineId = "sun4c-ss1";
 
     // Pin the machine types so their assembly is loaded by the time
@@ -56,7 +56,7 @@ public sealed class Sun4cChipBrowserTests
         ("Sun-4c Auxiliary I/O", 1),
         ("Am79C30A", 0),
         ("Sun LANCE", 4),
-        ("CGTHREE", 8),
+        ("CGTHREE", 20),
     };
 
     // ───────────────────── Harness with capturing sink ──────────────────
@@ -271,24 +271,24 @@ public sealed class Sun4cChipBrowserTests
         using Harness h = new Harness();
         h.Attach(MachineId);
 
-        h.Ok("chip.read CGTHREE S4Control");
-        Assert.That(h.Sink.AllText, Does.Contain("01  [peek]"), "video enable is set after reset");
+        h.Ok("chip.read CGTHREE MasterControl");
+        Assert.That(h.Sink.AllText, Does.Contain("00  [peek]"), "the register is cleared on reset");
         Assert.That(h.Sink.Tables, Has.Count.EqualTo(1));
-        Assert.That(h.Sink.Tables[0].RowCount, Is.EqualTo(3), "VIDEO_ENABLE, INT_RESET, INT_ENABLE");
+        Assert.That(h.Sink.Tables[0].RowCount, Is.EqualTo(6), "divider, oscillator, cursor, timing, video, interrupt");
 
         // Reset loads a grey ramp: entry 5 is R = G = B = 0x05.
-        h.Ok("chip.write CGTHREE BtAddress 0x05");
-        h.Ok("chip.read CGTHREE BtColormap");
+        h.Ok("chip.write CGTHREE DacAddress 0x05");
+        h.Ok("chip.read CGTHREE DacPalette");
         Assert.That(h.Sink.AllText, Does.Contain("05  [peek]"));
-        h.Ok("chip.read CGTHREE BtColormap");
-        h.Ok("chip.read CGTHREE BtColormap");
-        h.Ok("chip.read CGTHREE BtAddress");
+        h.Ok("chip.read CGTHREE DacPalette");
+        h.Ok("chip.read CGTHREE DacPalette");
+        h.Ok("chip.read CGTHREE DacAddress");
         Assert.That(h.Sink.AllText, Does.Contain("05  [peek]"), "three peeks must not step the address");
 
-        h.Ok("chip.read CGTHREE BtColormap --live");
-        h.Ok("chip.read CGTHREE BtColormap --live");
-        h.Ok("chip.read CGTHREE BtColormap --live");
-        h.Ok("chip.read CGTHREE BtAddress");
+        h.Ok("chip.read CGTHREE DacPalette --live");
+        h.Ok("chip.read CGTHREE DacPalette --live");
+        h.Ok("chip.read CGTHREE DacPalette --live");
+        h.Ok("chip.read CGTHREE DacAddress");
         Assert.That(h.Sink.AllText, Does.Contain("06  [peek]"), "three live reads DID step the address");
     }
 }

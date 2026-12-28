@@ -399,7 +399,7 @@ namespace RetroCore.SystemBus
         /// same as reading through the bus.
         /// </summary>
         /// <remarks>
-        /// The window is open only while the device is the first device in the memory mapper and
+        /// The window is open only while the device is on and the first device in the memory mapper and
         /// nothing in front of it (an intercept, an overlay, a fast range) or watching the bus
         /// (a streamer, a <see cref="MemoryAccessed"/> subscriber, the mapper's logging) would
         /// make a straight access differ from a bus access; see <see cref="PagedMemoryWindow"/>.
@@ -414,7 +414,32 @@ namespace RetroCore.SystemBus
         public PagedMemoryWindow OpenPagedMemoryWindow(IPagedMemoryDevice device)
         {
             if (device == null) throw new ArgumentNullException(nameof(device));
-            PagedMemoryWindow window = new PagedMemoryWindow(device);
+            device.EnabledChanged += RefreshDirectWindows;
+            return AddPagedWindow(new PagedMemoryWindow(device));
+        }
+
+        /// <summary>
+        /// Opens a <see cref="PagedMemoryWindow"/> on the bus's own memory (the ranges of
+        /// <see cref="InstallFastMemory"/>), for a CPU on a board without a paged memory device.
+        /// </summary>
+        /// <remarks>
+        /// A page is in the window while one unmirrored range holds all of it and no enabled overlay
+        /// touches it; a page of ROM only for reads. Everything else - a memory device, a page two
+        /// ranges share - goes over the bus. The window follows each change of the ranges and
+        /// overlays, and is closed while anything watches the bus.
+        /// </remarks>
+        /// <param name="lastAddress">
+        /// The last address to cover; it is rounded up to the end of its page of 4 KB. The tables
+        /// take 24 bytes for each page.
+        /// </param>
+        /// <returns>The window.</returns>
+        public PagedMemoryWindow OpenPagedMemoryWindow(uint lastAddress)
+        {
+            return AddPagedWindow(new PagedMemoryWindow(lastAddress | (PagedMemoryWindow.OwnPageBytes - 1u)));
+        }
+
+        private PagedMemoryWindow AddPagedWindow(PagedMemoryWindow window)
+        {
             lock (_windowLock)
             {
                 PagedMemoryWindow[] grown = new PagedMemoryWindow[_pagedWindows.Length + 1];
@@ -1828,10 +1853,15 @@ namespace RetroCore.SystemBus
             {
                 PagedMemoryWindow window = paged[w];
                 window.BusMask = _addressMask;
-                uint last = window.Device.DirectLastAddress;
+                if (window.Device == null)
+                {
+                    RefreshOwnMemoryWindow(window, observed);
+                    continue;
+                }
+                uint last = window.LastAddress;
                 // The device must answer before any other: first in the mapper, which the bus
                 // asks only after its overlays and fast ranges.
-                bool open = !observed && !_memoryMapper.DebuggingEnabled
+                bool open = !observed && window.Device.IsEnabled && !_memoryMapper.DebuggingEnabled
                     && devices.Count > 0 && ReferenceEquals(devices[0], window.Device);
                 for (int i = 0; open && i < _overlayCount; i++)
                 {
@@ -1845,6 +1875,24 @@ namespace RetroCore.SystemBus
                 window.ReadPages = open ? window.ReadTable : null;
                 window.WritePages = open ? window.WriteTable : null;
             }
+        }
+
+        // The window on the bus's own memory. Whether a page is plain is asked of WholeInOneRange,
+        // the rule the bus itself uses for its 16-bit and 32-bit accesses.
+        private void RefreshOwnMemoryWindow(PagedMemoryWindow window, bool observed)
+        {
+            window.ReadPages = null;
+            window.WritePages = null;
+            if (observed) return;
+            for (int page = 0; page < window.ReadTable.Length; page++)
+            {
+                uint address = (uint)page << PagedMemoryWindow.OwnPageShift;
+                int readBase = WholeInOneRange(address, PagedMemoryWindow.OwnPageBytes, forWrite: false, out byte[] read);
+                int writeBase = WholeInOneRange(address, PagedMemoryWindow.OwnPageBytes, forWrite: true, out byte[] write);
+                window.SetPage(page, readBase >= 0 ? read : null, readBase, writeBase >= 0 ? write : null, writeBase);
+            }
+            window.ReadPages = window.ReadTable;
+            window.WritePages = window.WriteTable;
         }
     }
 }

@@ -5,8 +5,10 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using System.Collections.Generic;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Chips.Base;
 using NUnit.Framework;
 
 namespace RetroCore.Chips.TexasInstruments.Tests
@@ -244,6 +246,27 @@ namespace RetroCore.Chips.TexasInstruments.Tests
             Assert.That(mixer.SawNonZero, Is.True, "an audible tone should push some non-zero samples");
         }
 
+        [Test]
+        public void AttenuatorSteps_AreTwoDecibels_AtTheMixersOutput()
+        {
+            double louder = LevelAtTheMixer(attenuation: 0, volume: 1.0f);
+            for (int attenuation = 1; attenuation < 15; attenuation++)
+            {
+                double level = LevelAtTheMixer(attenuation, volume: 1.0f);
+                Assert.That(20.0 * Math.Log10(louder / level), Is.EqualTo(2.0).Within(0.05), "step " + attenuation);
+                louder = level;
+            }
+            Assert.That(LevelAtTheMixer(attenuation: 15, volume: 1.0f), Is.EqualTo(0.0).Within(1e-6), "OFF");
+        }
+
+        [Test]
+        public void VolumeOfTheMixer_CountsOnce()
+        {
+            double full = LevelAtTheMixer(attenuation: 0, volume: 1.0f);
+
+            Assert.That(LevelAtTheMixer(attenuation: 0, volume: 0.5f) / full, Is.EqualTo(0.5).Within(0.001));
+        }
+
         // ── helpers ──────────────────────────────────────────────────────────────
 
         /// <summary>Program a tone channel's period and attenuation through the latch/data protocol.</summary>
@@ -254,6 +277,29 @@ namespace RetroCore.Chips.TexasInstruments.Tests
             _psg.Write((byte)((period >> 4) & 0x3F));
             int volReg = (channel << 1) | 1;            // reg 1/3/5
             _psg.Write((byte)(0x80 | (volReg << 4) | (attenuation & 0x0F)));
+        }
+
+        /// <summary>The level (RMS) of a 1250 Hz tone in what the real mixer gives the host, after the DC filter has settled.</summary>
+        private static double LevelAtTheMixer(int attenuation, float volume)
+        {
+            const int Frames = 441;    // a hundredth of a second
+            SN76489 psg = new SN76489();
+            SoundMixer mixer = new SoundMixer(44100);
+            mixer.AddChip(psg);
+            psg.SoundState.Volume = volume;
+            psg.Write(0x80 | (100 & 0x0F));
+            psg.Write(100 >> 4);
+            psg.Write((byte)(0x90 | attenuation));
+
+            float[] output = new float[2 * Frames];
+            double sum = 0.0;
+            for (int part = 0; part < 30; part++)
+            {
+                for (int i = 0; i < InputClock / 100; i++) psg.Tick();
+                mixer.Render(output, 0, Frames);
+                for (int f = 0; part >= 20 && f < Frames; f++) sum += output[2 * f] * output[2 * f];
+            }
+            return Math.Sqrt(sum / (10 * Frames));
         }
 
         /// <summary>Render <paramref name="frames"/> frames and discard — used to advance the generators a known number of steps.</summary>

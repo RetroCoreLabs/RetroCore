@@ -86,6 +86,7 @@
             else
             {
                 // Shift >= size: result is all sign bits
+                cpu.InstructionDetail = (uint)(count - {{SIZEMAX}});
                 if ((src & ({{SIZEMASK}} - ({{SIZEMASK}} >> 1))) != 0)
                 {
                     RegisterAccess.WriteD(ref cpu, dy, {{SIZEMASK}}, OperationSize.{{SIZE}});

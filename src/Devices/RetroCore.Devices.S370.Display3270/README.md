@@ -258,8 +258,15 @@ The shared server hands out printers: a client with terminal type `IBM-3287-1` (
 
 ## Note on the RetroIO package
 
-The device keeps the local read states of the 3274 itself. The RetroIO screen model has read
-states of its own since 2026-11-24, those of an SNA display (GA23-0059-4 page 3-18): after Enter
-it refuses a Read Partition Query until the host has written something, with an error and no
-reply. A TN3270 client built on that model does the same, and the device then waits for a query
-reply that never comes. See BUGS.md, "IBM 3270 local display: a query after Enter gets no reply".
+The device keeps the local read states of the 3274 itself. When the program sends a Read Partition
+Query after Enter, the device passes it to the client and stacks the enter data behind it
+(GA23-0061-2 Figure 1-16 part B). The query reply must come from the client.
+
+A client built on the RetroIO screen model refuses that query by default, with an error and no
+reply: on a network a display does so (GA23-0059-4 page 3-18). Set
+`Display3270.LocalAttachment = true` (RetroIO 0.1.0-alpha.12 or newer) in a client that is to act as
+a display on a local 3274; it then answers. The device's own copy of the screen never gets an
+Enter, so the setting would do nothing there.
+
+Not known: what other TN3270 client programs do with such a query. With one that does not answer,
+the device waits for a query reply that never comes, and the program gets no Attention.

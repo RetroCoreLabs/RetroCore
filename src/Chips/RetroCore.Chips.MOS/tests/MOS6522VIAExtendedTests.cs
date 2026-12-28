@@ -206,14 +206,15 @@ namespace RetroCore.Chips.MOS.Tests
             // Immediately after the T1CH write PB7 is forced low.
             Assert.That((via.ReadByte(RB) & 0x80), Is.EqualTo(0x00), "T1CH write must drive PB7 low in one-shot mode");
 
-            // Provoke the underflow: counter 1 → 0 → -1 underflow on the 2nd tick.
+            // 1, 0, then the time-out (data sheet, Figure 15).
+            via.Tick();
             via.Tick();
             via.Tick();
 
             // One-shot PB7 goes HIGH on underflow and stays there (no toggle).
             Assert.That((via.ReadByte(RB) & 0x80), Is.EqualTo(0x80), "One-shot PB7 must go high on underflow");
 
-            // Further ticks in one-shot must NOT toggle PB7 back (no reload, no square wave).
+            // Further ticks in one-shot must NOT toggle PB7 back (no square wave).
             via.Tick();
             via.Tick();
             via.Tick();
@@ -241,9 +242,8 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Timer2_TimedMode_FiresExactlyOneInterruptPerT2chWrite()
         {
-            // MAME 6522via.cpp:552-558 (t2_tick) clears m_t2_active and raises INT_T2
-            // exactly once; the timer is not re-armed until the next T2CH write. We mirror
-            // that with the one-shot Timer in timed mode (ACR bit 5 = 0).
+            // Timer 2 "provides a single interrupt for each write T2C-H operation" (data sheet, "Timer 2
+            // One-Shot Mode").
             MOS6522VIA via = NewChip();
             via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer2));
             via.WriteByte(ACR, 0x00);    // T2 timed mode
@@ -253,7 +253,8 @@ namespace RetroCore.Chips.MOS.Tests
             int t2Edges = 0;
             via.OnInterruptChanged += asserted => { if (asserted) t2Edges++; };
 
-            // Counter 2 → 1 → 0 → underflow on the 3rd tick.
+            // 2, 1, 0, then the time-out (data sheet, Figure 18).
+            via.Tick();
             via.Tick();
             via.Tick();
             via.Tick();
@@ -316,14 +317,14 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Timer2_UnderflowTiming_FiresOnExactTick()
         {
-            // Load T2 = 0x0003; underflow happens when the counter passes below zero.
-            // Counter: 3 → 2 → 1 → 0 → -1(underflow) → fires on the 4th tick, not earlier.
+            // Loaded with 3, timer 2 times out 5 clocks after the write, not earlier (data sheet, Figure 18).
             MOS6522VIA via = NewChip();
             via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer2));
             via.WriteByte(ACR, 0x00);
             via.WriteByte(T2CL, 0x03);
             via.WriteByte(T2CH, 0x00);
 
+            via.Tick(); // still 3
             via.Tick(); // 3 → 2
             via.Tick(); // 2 → 1
             via.Tick(); // 1 → 0
@@ -376,41 +377,6 @@ namespace RetroCore.Chips.MOS.Tests
 
             Assert.That((via.ReadByte(IFR) & (byte)IrqFlags.ShiftRegister), Is.Not.EqualTo(0),
                 "Shift-in under PHI2 must set the SR IFR flag after 8 bits");
-        }
-
-        [Test]
-        public void Sr_ShiftOutFreeT2_IsContinuous_ReArmsAfterEightBits()
-        {
-            // SRC = 100: free-running shift OUT at the T2 rate. Per MAME the free-running
-            // T2 shifter restarts automatically (ShiftRegister: SRC_ShiftOutFreeT2 reloads
-            // _bitCount instead of stopping). We assert it produces the SR flag at least twice.
-            MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.ShiftRegister));
-            via.WriteByte(T2CL, 0x00);   // smallest T2 divider for the fastest shift rate
-            via.WriteByte(ACR, ACR_SRC_OUT_FREE_T2);
-            via.WriteByte(SR, 0xAA);
-
-            // First completion.
-            int guard = 0;
-            while ((via.PeekByte(IFR) & (byte)IrqFlags.ShiftRegister) == 0 && guard < 2000)
-            {
-                via.Tick();
-                guard++;
-            }
-            Assert.That((via.PeekByte(IFR) & (byte)IrqFlags.ShiftRegister), Is.Not.EqualTo(0),
-                "Free-running T2 shift-out must complete a first byte");
-
-            // Acknowledge and confirm it re-arms (free-running) for a second byte.
-            via.WriteByte(SR, 0xAA); // re-write clears+restarts; IFR.SR cleared via the write path below
-            via.WriteByte(IFR, (byte)IrqFlags.ShiftRegister);
-            guard = 0;
-            while ((via.PeekByte(IFR) & (byte)IrqFlags.ShiftRegister) == 0 && guard < 2000)
-            {
-                via.Tick();
-                guard++;
-            }
-            Assert.That((via.PeekByte(IFR) & (byte)IrqFlags.ShiftRegister), Is.Not.EqualTo(0),
-                "Free-running T2 shift-out must keep producing bytes (continuous)");
         }
 
         [Test]
@@ -503,33 +469,10 @@ namespace RetroCore.Chips.MOS.Tests
         // ─────────────────────────────────────────────────────────────────────
 
         [Test]
-        public void T2_StandaloneTimedInterrupt_StillFires_WhenSrIsClockedByT2_MatchesMame()
+        public void T2_StandaloneTimedInterrupt_StillFires_WhenSrIsClockedByT2()
         {
-            // ───────────────────────────────────────────────────────────────
-            // INVESTIGATION RESULT (documented in the agent report):
-            //
-            // The task brief hypothesised that when the shift register is clocked
-            // by Timer 2 (SRC = 001 shift-in-T2 or 101 shift-out-T2), T2 should act
-            // ONLY as the shift-rate generator and should NOT raise the standalone
-            // T2 *timed* interrupt.
-            //
-            // The MAME oracle (E:\Dev\Emulators\mame\src\devices\machine\6522via.cpp)
-            // does NOT support that hypothesis. In MAME the timed-T2 interrupt timer
-            // (m_t2) and the SR shift clock (m_shift_timer) are SEPARATE timers:
-            //   * VIA_T2CH write (6522via.cpp:941-959) arms m_t2 and sets
-            //     m_t2_active = 1 whenever !T2_COUNT_PB6(m_acr) — i.e. unconditionally
-            //     of the SR mode.
-            //   * t2_tick (6522via.cpp:552-558) then raises INT_T2 once per T2CH write.
-            //   * The SR's T2 rate clock is a wholly separate m_shift_timer armed at
-            //     (m_t2ll + 2)/2 (6522via.cpp:519, 983).
-            // So on real silicon / in MAME, when the SR is clocked by T2 the standalone
-            // T2 timed interrupt DOES still fire once per T2CH write.
-            //
-            // Our MOS6522VIA.Tick() fires the T2 timed interrupt whenever
-            // (ACR & 0x20) == 0, which is the SAME behaviour MAME exhibits. Gating it
-            // off (the brief's suggested "fix") would DIVERGE from MAME and was
-            // therefore NOT applied. This test locks in the MAME-matching behaviour.
-            // ───────────────────────────────────────────────────────────────
+            // Timer 2 gives its own interrupt while it is the shift register's clock: the via20 and via21
+            // programs of the C64 test collection read the flag from real 1541 drives in that mode.
             MOS6522VIA via = NewChip();
             via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer2));
             // SRC = 101 (shift OUT under T2) — T2 is the SR shift clock. ACR bit 5 = 0
@@ -539,14 +482,15 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T2CH, 0x00);   // load T2 = 2, arm the timed interrupt
             via.WriteByte(SR, 0xFF);     // start the SR shifting on the T2 rate
 
-            // Counter 2 → 1 → 0 → underflow on the 3rd tick → standalone T2 timed IRQ.
+            // 2, 1, 0, then the time-out: N+2 clocks after the write (data sheet, Figure 18).
+            via.Tick();
             via.Tick();
             via.Tick();
             via.Tick();
 
             byte ifr = via.ReadByte(IFR);
             Assert.That((ifr & (byte)IrqFlags.Timer2), Is.Not.EqualTo(0),
-                "Per MAME, the standalone T2 timed interrupt still fires while the SR is clocked by T2");
+                "The standalone T2 timed interrupt still fires while the SR is clocked by T2");
         }
 
         [Test]
@@ -554,7 +498,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             // Companion to the test above: with SR clocked by T2, the timed-T2 interrupt
             // remains a one-shot gated by the T2CH write (it does not re-fire every time
-            // the SR shift clock wraps). Mirrors MAME's m_t2_active one-shot semantics.
+            // the SR shift clock wraps).
             MOS6522VIA via = NewChip();
             via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer2));
             via.WriteByte(ACR, ACR_SRC_OUT_T2);
@@ -562,6 +506,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T2CH, 0x00);
             via.WriteByte(SR, 0xFF);
 
+            via.Tick();
             via.Tick();
             via.Tick();
             via.Tick();

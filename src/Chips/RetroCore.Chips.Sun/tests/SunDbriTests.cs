@@ -737,6 +737,22 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.Throws<NotSupportedException>(() => WriteWord(dbri, RegBase + 0x00, 1u << 8));
         }
 
+        // Page 19: R "clears REG0 (except the R bit and F bit), REG1, REG2, and REG3"; page 18: G and F
+        // are set by a software reset. So whatever is written with R, the reserved bits too, is gone.
+        // The SPARCstation 20 PROM resets the chip with this value.
+        [Test]
+        public void AllOnesInReg0_IsASoftReset()
+        {
+            SunDbri dbri = new SunDbri(RegBase, IdBase);
+            WriteWord(dbri, RegBase + 0x00, 1u << 4);
+            WriteWord(dbri, RegBase + 0x08, 0xF0u);
+
+            WriteWord(dbri, RegBase + 0x00, 0xFFFF_FFFFu);
+
+            Assert.That(ReadWord(dbri, RegBase + 0x00), Is.EqualTo((1u << 14) | (1u << 3)));
+            Assert.That(ReadWord(dbri, RegBase + 0x08) & 0xF0u, Is.EqualTo(0u));
+        }
+
         private static uint ReadWord(IMemoryDevice device, uint address)
         {
             uint value = 0;
@@ -753,6 +769,19 @@ namespace RetroCore.Chips.Sun.Tests
             {
                 device.WriteByte(address + (uint)i, (byte)(value >> ((3 - i) * 8)));
             }
+        }
+
+        /// <summary>
+        /// A look at an empty location of the identification PROM shows 0xFF; only the program's read
+        /// gets the error acknowledge. A debugger's memory window over it must open.
+        /// </summary>
+        [Test]
+        public void IdCode_ALookAtAnEmptyLocation_ShowsOpenBus()
+        {
+            SunDbri dbri = new SunDbri(RegBase, IdBase);
+            IMemoryDevice id = dbri.IdCode;
+            Assert.That(id.PeekByte(id.EndAddress), Is.EqualTo(0xFF));
+            Assert.That(id.PeekByte(id.StartAddress), Is.EqualTo(id.ReadByte(id.StartAddress)));
         }
     }
 }

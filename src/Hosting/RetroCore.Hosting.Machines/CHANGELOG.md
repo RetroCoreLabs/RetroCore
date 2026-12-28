@@ -5,6 +5,11 @@ this file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `FolderMove` takes error 5 for a held file on Windows only. On Linux 5 is a disk fault, and it was
+  tried again for two seconds.
+
 ### Added — the RETROCORE_HOME variable names the data folder (2026-12-26)
 
 - `RetroCoreHome.OpenForThisProcess` reads the environment variable `RETROCORE_HOME`: when it is set

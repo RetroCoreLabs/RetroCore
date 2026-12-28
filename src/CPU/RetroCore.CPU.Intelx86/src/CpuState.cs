@@ -7,6 +7,7 @@
 
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Cpu;
 
@@ -299,6 +300,52 @@ namespace RetroCore.CPU.Intelx86
         /// <summary>LOCK prefix latch for one-instruction-scope locking. Unused on real 8086 silicon outside multi-master buses; recorded for trace.</summary>
         [FieldOffset(0x42)] public bool LockPrefix;
 
+        /// <summary>
+        /// The eight fields that every new instruction starts with at known values, as one word, so they
+        /// are set with one store: <see cref="SegmentOverride"/>, <see cref="RepPrefix"/>,
+        /// <see cref="LockPrefix"/>, <see cref="OperandSize"/>, <see cref="AddressSize"/>,
+        /// <see cref="EaCycles"/>, <see cref="MemoryOperand"/> and <see cref="BranchTaken"/>.
+        /// </summary>
+        [FieldOffset(0x40)] internal ulong PrefixFields;
+
+        /// <summary>
+        /// <see cref="PrefixFields"/> at the start of an instruction in a 16-bit code segment: no
+        /// segment override (-1), both sizes 2, all else 0.
+        /// </summary>
+        internal const ulong PrefixFields16 = 0x00000002_020000FFul;
+
+        /// <summary>
+        /// <see cref="PrefixFields"/> at the start of an instruction in a 32-bit code segment.
+        /// </summary>
+        internal const ulong PrefixFields32 = 0x00000004_040000FFul;
+
+        /// <summary>
+        /// The part of <see cref="PrefixFields"/> that the prefixes and the code segment decide, which the
+        /// rest of a repeated string instruction keeps from its first call.
+        /// </summary>
+        internal const ulong PrefixFieldsKept = 0x000000FF_FFFFFFFFul;
+
+        /// <summary>
+        /// The fields that are 0 at the start of every instruction, as one word:
+        /// <see cref="DeliveringFaultClass"/>, <see cref="FaultRaisedThisInstruction"/>,
+        /// <see cref="RepPaused"/>, <see cref="FirstOpcode"/> and <see cref="Cycles"/>.
+        /// </summary>
+        [FieldOffset(0x48)] internal ulong ProgressFields;
+
+        /// <summary>
+        /// The last byte the prefix loop fetched: the first opcode byte once the prefixes are done. 0 when
+        /// even the first fetch faulted. An instruction that faults is charged by it.
+        /// </summary>
+        [FieldOffset(0x4B)] internal byte FirstOpcode;
+
+        /// <summary>
+        /// The fields that can make an instruction boundary more than the fetch of the next instruction,
+        /// as one word, so one test tells that none is set: <see cref="Shutdown"/>,
+        /// <see cref="RepContinuing"/>, <see cref="Halted"/>, <see cref="InterruptInhibit"/>,
+        /// <see cref="NmiPending"/> and <see cref="IntrPending"/>.
+        /// </summary>
+        [FieldOffset(0x1C8)] internal ulong BoundaryFields;
+
         // ────────────────────────────────────────────────────────────────
         //   80386+ operand-size / address-size prefix state.
         //   Each holds 2 (16-bit, default real-mode and 80286 protected) or
@@ -331,16 +378,16 @@ namespace RetroCore.CPU.Intelx86
         // ────────────────────────────────────────────────────────────────
 
         /// <summary>Current opcode being executed — used by trace / debug.</summary>
-        [FieldOffset(0x45)] public byte CurrentOpcode;
+        [FieldOffset(0x83)] public byte CurrentOpcode;
 
         /// <summary>Halted (HLT) latch. Cleared on interrupt acknowledge.</summary>
-        [FieldOffset(0x46)] public bool Halted;
+        [FieldOffset(0x1CA)] public bool Halted;
 
         /// <summary>Pending non-maskable interrupt (NMI) latch — serviced regardless of <see cref="IF"/>.</summary>
-        [FieldOffset(0x47)] public bool NmiPending;
+        [FieldOffset(0x1CC)] public bool NmiPending;
 
         /// <summary>Pending maskable interrupt request — set by PIC INTR line, cleared on INTA cycle.</summary>
-        [FieldOffset(0x48)] public bool IntrPending;
+        [FieldOffset(0x1CD)] public bool IntrPending;
 
         /// <summary>
         /// One-instruction interrupt hold-off after STI (when IF was clear), MOV SS or
@@ -350,7 +397,7 @@ namespace RetroCore.CPU.Intelx86
         /// STI) runs first. LSS and other SS loads do not set it (i486 PRM 1992,
         /// 486prm.txt lines 10087-10091 and 33646-33649).
         /// </summary>
-        [FieldOffset(0x49)] public bool InterruptInhibit;
+        [FieldOffset(0x1CB)] public bool InterruptInhibit;
 
         /// <summary>
         /// Pre-computed PUSH SP quirk adjustment for this CPU instance.
@@ -362,7 +409,7 @@ namespace RetroCore.CPU.Intelx86
         /// <c>v = (ushort)(cpu.SP - cpu.PushSpAdjust)</c> with ZERO per-
         /// instruction <see cref="CpuLevel"/> branch. Wave 4.5b.2 (2026-05-18).
         /// </summary>
-        [FieldOffset(0x4A)] public byte PushSpAdjust;
+        [FieldOffset(0x8F)] public byte PushSpAdjust;
 
         /// <summary>
         /// Per-instruction cycle accumulator for the "good-enough" timing model
@@ -492,11 +539,10 @@ namespace RetroCore.CPU.Intelx86
         /// per-level EA table (<see cref="CycleTiming.CycleTables.EaFor"/>) and
         /// consumed by <see cref="CycleTiming.Timing.AddMem"/>. Zero for
         /// register-direct operands and instructions with no ModR/M. Reset to 0
-        /// at the top of <see cref="Cpu8086.ExecuteOne"/>. Lives in the
-        /// 0x83 gap between <see cref="MaxInstructionLength"/> and
-        /// <see cref="TrBase"/>.
+        /// at the top of <see cref="Cpu8086.ExecuteOne"/>. One of the
+        /// fields reset together (<see cref="PrefixFields"/>).
         /// </summary>
-        [FieldOffset(0x83)] public byte EaCycles;
+        [FieldOffset(0x45)] public byte EaCycles;
 
         // ─── TR — selector cached above + shadowed TSS descriptor ──────
 
@@ -515,8 +561,8 @@ namespace RetroCore.CPU.Intelx86
         /// <see cref="Cpu8086.ExecuteOne"/> can index the group sub-op timing
         /// table (Group 1/3/5, whose cost depends on the reg sub-opcode). Stale
         /// for instructions with no ModR/M, but only group opcodes consume it
-        /// and those always decode a ModR/M. Lives in the 0x8E/0x8F gap between
-        /// <see cref="TrAccess"/> and <see cref="DR0"/>.
+        /// and those always decode a ModR/M. Offset 0x8E is after
+        /// <see cref="TrAccess"/>.
         /// </summary>
         [FieldOffset(0x8E)] public byte ModRmReg;
 
@@ -528,9 +574,9 @@ namespace RetroCore.CPU.Intelx86
         /// register-form vs memory-form slot from this — it must NOT infer the
         /// form from <see cref="EaCycles"/>, because the effective-address cost
         /// is legitimately 0 for some operands on the 80286+ (its EA model is
-        /// near-free). Lives in the 0x8F gap before <see cref="DR0"/>.
+        /// near-free). One of the fields reset together (<see cref="PrefixFields"/>).
         /// </summary>
-        [FieldOffset(0x8F)] public bool MemoryOperand;
+        [FieldOffset(0x46)] public bool MemoryOperand;
 
         /// <summary>
         /// True when illegal operand-FORM encodings raise #UD (invalid opcode,
@@ -860,10 +906,10 @@ namespace RetroCore.CPU.Intelx86
         /// A fault thrown in the middle of the instruction puts it back before the fault is
         /// delivered, so a PUSH or CALL whose stack write faults (a copy-on-write page after
         /// fork, say) is restarted with the stack it started with. 80386 Programmer's
-        /// Reference Manual (1986) §9.8 and §9.8.12. Offset 0x148 was the first free slot
-        /// after <see cref="GsShadowSelector"/> (0x146).
+        /// Reference Manual (1986) §9.8 and §9.8.12. Offset 0x174: the last of the eight registers
+        /// that <see cref="SaveRestartState"/> copies as one block.
         /// </summary>
-        [FieldOffset(0x148)] public uint InstructionStartEsp;
+        [FieldOffset(0x174)] public uint InstructionStartEsp;
 
         /// <summary>
         /// The address bits the board's A20 line takes away from every PHYSICAL address the
@@ -897,10 +943,10 @@ namespace RetroCore.CPU.Intelx86
         /// handlers. The instruction loop then charges the label's taken cost
         /// (<see cref="CycleTiming.CyclesAttribute.Taken"/>) instead of its not-taken cost. The
         /// manuals print the two as a pair, for example "7,noj=3" for Jcc on the 80286 (80286
-        /// PRM 1987, page B-54) and "7+m,3" on the 80386 (80386 PRM 1986, Jcc). Offset 0x150 was
-        /// the first free slot after <see cref="A20ClearMask"/> (0x14C).
+        /// PRM 1987, page B-54) and "7+m,3" on the 80386 (80386 PRM 1986, Jcc). One of the
+        /// fields reset together (<see cref="PrefixFields"/>).
         /// </remarks>
-        [FieldOffset(0x150)] public byte BranchTaken;
+        [FieldOffset(0x47)] public byte BranchTaken;
 
         /// <summary>
         /// True when the REP string instruction now running stopped after one repetition with
@@ -923,9 +969,9 @@ namespace RetroCore.CPU.Intelx86
         /// every repetition ran inside one call, the chips stood still for the whole string,
         /// and the timer interrupt waited until it was done (BUGS.md row "x86 CPU: REP string
         /// instructions take no interrupt between repetitions").</para>
-        /// <para>Offset 0x151, the free byte after <see cref="BranchTaken"/> (0x150).</para>
+        /// <para>One of the fields reset together (<see cref="ProgressFields"/>).</para>
         /// </remarks>
-        [FieldOffset(0x151)] public bool RepPaused;
+        [FieldOffset(0x4A)] public bool RepPaused;
 
         /// <summary>
         /// True when the instruction at CS:EIP is a REP string instruction that stopped after a
@@ -942,9 +988,9 @@ namespace RetroCore.CPU.Intelx86
         /// <para>Cleared when an interrupt or exception is taken in between, or when a
         /// repetition faults: the processor then starts the instruction again from its first
         /// byte after the handler's IRET, and that start pays the start cost again.</para>
-        /// <para>Offset 0x152, after <see cref="RepPaused"/> (0x151).</para>
+        /// <para>One of the fields looked at together (<see cref="BoundaryFields"/>).</para>
         /// </remarks>
-        [FieldOffset(0x152)] public bool RepContinuing;
+        [FieldOffset(0x1C9)] public bool RepContinuing;
 
         /// <summary>
         /// The number of repetitions a REP-prefixed string instruction has done so far in the
@@ -957,7 +1003,7 @@ namespace RetroCore.CPU.Intelx86
         /// this count times <see cref="CycleTiming.CyclesAttribute.PerRepeat"/>, as the manuals
         /// print it, for example "5+4*CX" for REP MOVS on the 80286 (80286 PRM 1987, page B-92).
         /// For REPE and REPNE it is the "N" of the manuals, the repetitions actually done.
-        /// Offset 0x154 is the first 4-byte slot after <see cref="BranchTaken"/> (0x150).
+        /// Offset 0x154, before <see cref="RestartEax"/>.
         /// </remarks>
         [FieldOffset(0x154)] public uint RepeatCount;
 
@@ -981,22 +1027,22 @@ namespace RetroCore.CPU.Intelx86
         /// a register or a flag before its memory write faulted kept the change, and the
         /// restarted instruction computed a different result: XADD to memory had already
         /// loaded the register, ADC to memory had already replaced CF
-        /// (FaultRestoresRegistersTests). Offsets from 0x158, after
-        /// <see cref="RepeatCount"/> (0x154).</para>
+        /// (FaultRestoresRegistersTests). Offsets from 0x158, in the
+        /// order of <see cref="EAX"/> to <see cref="ESP"/>, so they are copied as one block.</para>
         /// </remarks>
         [FieldOffset(0x158)] public uint RestartEax;
         /// <summary>ECX at the restart point (see <see cref="RestartEax"/>).</summary>
-        [FieldOffset(0x15C)] public uint RestartEcx;
+        [FieldOffset(0x160)] public uint RestartEcx;
         /// <summary>EDX at the restart point (see <see cref="RestartEax"/>).</summary>
-        [FieldOffset(0x160)] public uint RestartEdx;
+        [FieldOffset(0x164)] public uint RestartEdx;
         /// <summary>EBX at the restart point (see <see cref="RestartEax"/>).</summary>
-        [FieldOffset(0x164)] public uint RestartEbx;
+        [FieldOffset(0x15C)] public uint RestartEbx;
         /// <summary>EBP at the restart point (see <see cref="RestartEax"/>).</summary>
-        [FieldOffset(0x168)] public uint RestartEbp;
+        [FieldOffset(0x170)] public uint RestartEbp;
         /// <summary>ESI at the restart point (see <see cref="RestartEax"/>).</summary>
-        [FieldOffset(0x16C)] public uint RestartEsi;
+        [FieldOffset(0x168)] public uint RestartEsi;
         /// <summary>EDI at the restart point (see <see cref="RestartEax"/>).</summary>
-        [FieldOffset(0x170)] public uint RestartEdi;
+        [FieldOffset(0x16C)] public uint RestartEdi;
         /// <summary>
         /// The eight flag bytes <see cref="CF"/> to <see cref="DF"/> (0x34 to 0x3B) at the
         /// restart point, copied as one 8-byte word (see <see cref="RestartEax"/>).
@@ -1016,7 +1062,23 @@ namespace RetroCore.CPU.Intelx86
         /// do not set it: they complete, and a step over INT n traps at the first instruction
         /// of its handler.
         /// </remarks>
-        [FieldOffset(0x181)] public bool FaultRaisedThisInstruction;
+        [FieldOffset(0x49)] public bool FaultRaisedThisInstruction;
+
+        /// <summary>
+        /// How the ModR/M byte of the instruction gave its operand; only of use together with
+        /// <see cref="MemoryOperand"/>, as an instruction without a ModR/M byte leaves it as it was.
+        /// </summary>
+        [FieldOffset(0x148)] public CycleTiming.AddressForm AddressForm;
+        /// <summary>
+        /// The general registers the last instruction wrote, one bit each in the order of the ModR/M
+        /// byte (<see cref="CycleTiming.ExtraClocks486"/>). Kept on the 486 only.
+        /// </summary>
+        [FieldOffset(0x149)] internal byte WrittenRegisters;
+        /// <summary>
+        /// The clocks of the last instruction after its first one, up to 255, in which the decoder can
+        /// take the next instruction's prefixes. Kept on the 486 only.
+        /// </summary>
+        [FieldOffset(0x14A)] internal byte SpareClocks;
 
         // ────────────────────────────────────────────────────────────────
         //   The 80486 code block being fetched from (MemoryAccess.FetchInstruction).
@@ -1082,6 +1144,38 @@ namespace RetroCore.CPU.Intelx86
         /// length it had. Offset 0x1A8, after the reference at 0x1A0.
         /// </remarks>
         [FieldOffset(0x1A8)] public uint RepEndEip;
+
+        /// <summary>
+        /// The 486's cache and write buffers, with the clocks they make it wait; null on the other
+        /// processors and on a board that does not say how long its memory takes
+        /// (<see cref="Cpu8086.MemoryBusTiming"/>). Reference field, pointer-aligned, per the
+        /// Explicit-layout rules.
+        /// </summary>
+        [FieldOffset(0x1B0)] internal CycleTiming.MemoryClock486? MemoryClock;
+
+        // ── The bytes of that code block ───────────────────────────────
+        //   A write into the block being executed is not seen before the prefetch unit is emptied:
+        //   "if the instruction was prefetched before the write, the old version of the instruction
+        //   could be the one executed. To prevent this, flush the instruction prefetch unit by coding a
+        //   jump instruction" (i486 PRM 1990, section 12.2.3, page 12-3). The chip's queue holds two
+        //   blocks (Embedded Intel486 Developer's Manual 273021-001, section 3.3); one is kept here, so
+        //   a write into the block after the current one is always seen, where on the chip that depends
+        //   on whether the bus had time to fetch it.
+
+        /// <summary>
+        /// The first eight bytes of the current code block, the lowest address in the low 8 bits, as the
+        /// prefetch unit took them from memory.
+        /// </summary>
+        [FieldOffset(0x1B8)] internal ulong FetchBlockLow;
+        /// <summary>
+        /// The second eight bytes, right after <see cref="FetchBlockLow"/>.
+        /// </summary>
+        [FieldOffset(0x1C0)] internal ulong FetchBlockHigh;
+        /// <summary>
+        /// True when the bytes of the block are held and nothing sees them being read; false when each
+        /// fetch also goes over the bus (<see cref="MemoryAccess"/>, <c>FetchSeen</c>).
+        /// </summary>
+        [FieldOffset(0x14B)] internal bool FetchBlockIsHeld;
 
         // ────────────────────────────────────────────────────────────────
         //   Reference fields — non-overlapping per Explicit-layout rules.
@@ -1214,7 +1308,7 @@ namespace RetroCore.CPU.Intelx86
         /// page fault promoted to #DF and then to a shutdown.
         /// </para>
         /// </summary>
-        [FieldOffset(0x4B)] public byte FaultDepth;
+        [FieldOffset(0x132)] public byte FaultDepth;
 
         /// <summary>
         /// Phase 2 (2026-09-06) — the class of the fault whose delivery is in
@@ -1226,11 +1320,10 @@ namespace RetroCore.CPU.Intelx86
         /// second fault raised while this is non-zero is escalated by Intel
         /// SDM Vol 3A §6.15 Table 6-5: contributory-while-contributory or
         /// (contributory or page)-while-page → #DF; anything while #DF →
-        /// shutdown (see <see cref="Shutdown"/>). Offsets 0x132/0x133 were
-        /// the free bytes between <see cref="Id"/> (0x131) and
-        /// <see cref="InstructionStartEip"/> (0x134) — audited 2026-09-06.
+        /// shutdown (see <see cref="Shutdown"/>). One of the
+        /// fields reset together (<see cref="ProgressFields"/>).
         /// </summary>
-        [FieldOffset(0x132)] public byte DeliveringFaultClass;
+        [FieldOffset(0x48)] public byte DeliveringFaultClass;
 
         /// <summary>
         /// Phase 2 (2026-09-06) — the CPU has entered SHUTDOWN (a fault raised
@@ -1242,7 +1335,7 @@ namespace RetroCore.CPU.Intelx86
         /// nothing; only <see cref="Cpu8086.Reset"/> clears it (the NMI /
         /// INIT# wake-up that later parts allow is not modelled).
         /// </summary>
-        [FieldOffset(0x133)] public bool Shutdown;
+        [FieldOffset(0x1C8)] public bool Shutdown;
 
         /// <summary>No fault delivery in progress (<see cref="DeliveringFaultClass"/>).</summary>
         public const byte FaultClassNone = 0;
@@ -1344,6 +1437,51 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
+        /// The base of the active segment in real mode on an 80386 or later: what
+        /// <see cref="RealModeBase"/> gives for <see cref="Translation.SegmentRegisterIndex.ActiveSideChannel"/>.
+        /// </summary>
+        /// <remarks>
+        /// The usual case - the register is known, holds the selector of the access and its shadow
+        /// belongs to that selector - is one switch here, against three on the way through the side
+        /// channel. Every data byte goes through this.
+        /// </remarks>
+        /// <param name="s">CPU state.</param>
+        /// <returns>The segment base.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static uint ActiveRealModeBase(ref CpuState8086 s)
+        {
+            switch (s.ActiveSegmentReg)
+            {
+                case Translation.SegmentRegisterIndex.Ds:
+                    if (s.DS == s.ActiveSegment && s.DsShadowSelector == s.ActiveSegment) return s.DsBase;
+                    break;
+                case Translation.SegmentRegisterIndex.Ss:
+                    if (s.SS == s.ActiveSegment && s.SsShadowSelector == s.ActiveSegment) return s.SsBase;
+                    break;
+                case Translation.SegmentRegisterIndex.Es:
+                    if (s.ES == s.ActiveSegment && s.EsShadowSelector == s.ActiveSegment) return s.EsBase;
+                    break;
+                case Translation.SegmentRegisterIndex.Cs:
+                    if (s.CS == s.ActiveSegment && s.CsShadowSelector == s.ActiveSegment) return s.CsBase;
+                    break;
+                case Translation.SegmentRegisterIndex.Fs:
+                    if (s.FS == s.ActiveSegment && s.FsShadowSelector == s.ActiveSegment) return s.FsBase;
+                    break;
+                case Translation.SegmentRegisterIndex.Gs:
+                    if (s.GS == s.ActiveSegment && s.GsShadowSelector == s.ActiveSegment) return s.GsBase;
+                    break;
+            }
+
+            return ActiveRealModeBaseBySelector(ref s);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static uint ActiveRealModeBaseBySelector(ref CpuState8086 s)
+        {
+            return RealModeBase(ref s, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s));
+        }
+
+        /// <summary>
         /// Phase 1b (2026-09-06) — the byte limit of a real-mode segment on
         /// an 80386 or later: the cached limit when the shadow's selector
         /// tag matches (a 4 GB "unreal mode" limit survives the PE clear,
@@ -1378,20 +1516,21 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Copy the general registers (ESP apart) and the flags into the restart copy
+        /// Copy the general registers and the flags into the restart copy
         /// (<see cref="RestartEax"/> and the fields after it).
         /// </summary>
+        /// <remarks>
+        /// The eight registers stand in the same order in both places and are copied as two blocks of 16
+        /// bytes: this runs for every instruction, and one by one they were 16 host instructions.
+        /// A repeated string instruction calls it after each repetition; no string instruction moves ESP,
+        /// so <see cref="InstructionStartEsp"/> keeps its value there.
+        /// </remarks>
         /// <param name="s">CPU state.</param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void SaveRestartState(ref CpuState8086 s)
         {
-            s.RestartEax = s.EAX;
-            s.RestartEcx = s.ECX;
-            s.RestartEdx = s.EDX;
-            s.RestartEbx = s.EBX;
-            s.RestartEbp = s.EBP;
-            s.RestartEsi = s.ESI;
-            s.RestartEdi = s.EDI;
+            Unsafe.As<uint, Vector128<uint>>(ref s.RestartEax) = Unsafe.As<uint, Vector128<uint>>(ref s.EAX);
+            Unsafe.As<uint, Vector128<uint>>(ref s.RestartEsi) = Unsafe.As<uint, Vector128<uint>>(ref s.ESI);
             // CF, PF, AF, ZF, SF, TF, IF and DF are the eight bytes at 0x34 to 0x3B.
             s.RestartFlags = Unsafe.As<bool, ulong>(ref s.CF);
             s.RestartOf = s.OF;

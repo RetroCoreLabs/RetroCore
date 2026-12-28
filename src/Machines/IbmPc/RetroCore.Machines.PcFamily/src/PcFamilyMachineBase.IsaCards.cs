@@ -404,22 +404,25 @@ namespace RetroCore.Machines.PcFamily
             return card;
         }
 
-        // The machine's time since it was switched on, in nanoseconds of emulated time from the
-        // CPU clock: the scheduler's time, plus what it had counted before each machine reset
-        // (Reset restarts the scheduler at 0). Never goes backwards.
+        // The time of the game ports, in nanoseconds of emulated time from the CPU clock: the
+        // scheduler's time, plus what it had counted before each power-on (ColdReset restarts the
+        // scheduler at 0). Never goes backwards.
         private long MachineNanoseconds()
         {
             long now = DeviceScheduler?.CurrentTime.Nanoseconds ?? 0;
             return _nanosecondsBeforeSchedulerReset + now;
         }
 
-        /// <summary>
-        /// Keeps the machine's time going over a machine reset (the game ports' one-shots are not
-        /// reset). Called by the machine's reset just before the scheduler restarts at 0.
-        /// </summary>
-        protected void KeepMachineTimeOverReset()
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Power-on is the only place where the scheduler's time starts at 0. The game ports have no
+        /// reset, so their time goes on.
+        /// </remarks>
+        public override void ColdReset()
         {
             _nanosecondsBeforeSchedulerReset += DeviceScheduler?.CurrentTime.Nanoseconds ?? 0;
+            ResetDeviceScheduler();
+            base.ColdReset();
         }
 
         // The two joysticks of the game ports, as controller ports: listed only while a card with

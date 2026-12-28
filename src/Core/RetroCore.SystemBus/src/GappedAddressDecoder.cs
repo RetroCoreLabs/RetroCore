@@ -149,6 +149,18 @@ namespace RetroCore.SystemBus
             return _inner.ReadByte(_innerBase + reg);
         }
 
+        /// <summary>
+        /// Reads a byte for a debugger: the wrapped chip is asked for its own peek, so a look takes no
+        /// received byte and clears no status flag.
+        /// </summary>
+        /// <param name="address">
+        /// Gap-spaced bus address.
+        /// </param>
+        /// <returns>
+        /// The byte the wrapped chip shows to a peek.
+        /// </returns>
+        public byte PeekByte(uint address) => _inner.PeekByte(_innerBase + (((address - _start) >> _shift) & _mask));
+
         /// <summary>Writes a byte, translating the gap-spaced address to a register index.</summary>
         /// <param name="address">Gap-spaced bus address.</param>
         /// <param name="value">Value to write.</param>

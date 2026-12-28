@@ -17,7 +17,7 @@ namespace RetroCore.Machines.Sun3.Tests
     /// </summary>
     /// <remarks>
     /// The chip's hundredth-of-a-second period was the constant 166_700 scheduler ticks, right
-    /// only for the 16.67 MHz variants; the 25 MHz 3/160 and 3/260 got 150 Hz, so the kernel's
+    /// only for the 16.67 MHz variants; the variants then set to 25 MHz got 150 Hz, so the kernel's
     /// clock, and the keyboard repeat timer that runs off it, went 1.5 times fast.
     /// </remarks>
     [TestFixture]

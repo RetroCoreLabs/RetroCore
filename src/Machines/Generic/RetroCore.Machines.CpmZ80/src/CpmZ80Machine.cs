@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Machines.Console;
@@ -203,21 +204,18 @@ namespace RetroCore.Machines.CpmZ80
         }
 
         /// <inheritdoc/>
-        public override long Run(int maxInstructions)
+        public override long Run(int maxInstructions) => RunScheduled(new BoardStep(_cpu), maxInstructions);
+
+        // One turn of the shared run loop (MachineBase.RunScheduled): one instruction. This machine has no
+        // timed chips.
+        private readonly struct BoardStep : IScheduledCpuStep
         {
-            EnterRunning();
-            long executed = 0;
-            while (executed < maxInstructions && !StopRequested)
-            {
-                int batch = Math.Min(1024, maxInstructions - (int)executed);
-                for (int i = 0; i < batch; i++)
-                {
-                    _cpu.ExecuteOne();
-                }
-                executed += batch;
-            }
-            EnterStopped();
-            return executed;
+            private readonly CpuZ80 _cpu;
+
+            public BoardStep(CpuZ80 cpu) => _cpu = cpu;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public void Execute() => _cpu.ExecuteOne();
         }
 
         /// <summary>Feed a byte into the serial-input ring. The monitor / CP/M reads it via port <c>0x02</c>.</summary>
@@ -420,7 +418,8 @@ namespace RetroCore.Machines.CpmZ80
                 endPort: 0x03,
                 readHandler: ReadSerialPort,
                 writeHandler: WriteSerialPort,
-                name: "Serial");
+                name: "Serial",
+                peekHandler: PeekSerialPort);
             _bus.AttachIODevice(serial);
 
             LambdaIOHandler disk = new LambdaIOHandler(
@@ -428,7 +427,8 @@ namespace RetroCore.Machines.CpmZ80
                 endPort: 0x0F,
                 readHandler: ReadDiskPort,
                 writeHandler: WriteDiskPort,
-                name: "Disk");
+                name: "Disk",
+                peekHandler: PeekDiskPort);
             _bus.AttachIODevice(disk);
         }
 
@@ -516,6 +516,14 @@ namespace RetroCore.Machines.CpmZ80
             }
         }
 
+        // The data port gives the next typed byte but leaves it there, and never waits for one.
+        private byte PeekSerialPort(uint port)
+        {
+            if ((port & 0xFF) != 0x02) return ReadSerialPort(port);
+            if (_currentSerialKey != 0) return _currentSerialKey;
+            return _consolePort.TryPeekInput(out byte next) ? next : (byte)0;
+        }
+
         private void WriteSerialPort(uint port, byte value)
         {
             switch (port & 0xFF)
@@ -537,16 +545,33 @@ namespace RetroCore.Machines.CpmZ80
                     return _disk.ReadNextByte();
                 case 0x0F:
                 {
-                    byte status = 0;
-                    if (_disk.DriveBusy) status |= 0x80;
-                    if (_disk.DriveReady) status |= 0x40;
-                    if (_disk.DriveDRQ) status |= 0x08;
+                    byte status = DiskStatus();
                     _disk.IntrQ = false;
                     return status;
                 }
                 default:
                     return 0xFF;
             }
+        }
+
+        // As ReadDiskPort, but no byte leaves the sector and the interrupt stays.
+        private byte PeekDiskPort(uint port)
+        {
+            switch (port & 0xFF)
+            {
+                case 0x08: return _disk.PeekNextByte();
+                case 0x0F: return DiskStatus();
+                default: return 0xFF;
+            }
+        }
+
+        private byte DiskStatus()
+        {
+            byte status = 0;
+            if (_disk.DriveBusy) status |= 0x80;
+            if (_disk.DriveReady) status |= 0x40;
+            if (_disk.DriveDRQ) status |= 0x08;
+            return status;
         }
 
         private void WriteDiskPort(uint port, byte value)

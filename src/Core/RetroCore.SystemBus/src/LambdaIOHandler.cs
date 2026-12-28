@@ -41,16 +41,26 @@ namespace RetroCore.SystemBus
         private readonly uint _endPort;
         private readonly LambdaIOReadHandler _readHandler;
         private readonly LambdaIOWriteHandler _writeHandler;
+        private readonly LambdaIOReadHandler _peekHandler;
         private readonly string _name;
 
         /// <summary>Construct a handler that claims ports <paramref name="startPort"/>..<paramref name="endPort"/> (inclusive).</summary>
-        public LambdaIOHandler(uint startPort, uint endPort, LambdaIOReadHandler readHandler, LambdaIOWriteHandler writeHandler, string name)
+        /// <param name="startPort">First port.</param>
+        /// <param name="endPort">Last port.</param>
+        /// <param name="readHandler">Gives the byte for a read by the CPU.</param>
+        /// <param name="writeHandler">Takes a byte the CPU writes.</param>
+        /// <param name="name">Name of the handler.</param>
+        /// <param name="peekHandler">Gives the byte for a look by the debugger, without changing anything. Leave it
+        /// out only when <paramref name="readHandler"/> itself changes nothing: it is then used for both.</param>
+        public LambdaIOHandler(uint startPort, uint endPort, LambdaIOReadHandler readHandler, LambdaIOWriteHandler writeHandler, string name,
+            LambdaIOReadHandler? peekHandler = null)
         {
             _startPort = startPort;
             _endPort = endPort;
             _readHandler = readHandler ?? throw new ArgumentNullException(nameof(readHandler));
             _writeHandler = writeHandler ?? throw new ArgumentNullException(nameof(writeHandler));
             _name = name ?? throw new ArgumentNullException(nameof(name));
+            _peekHandler = peekHandler ?? readHandler;
         }
 
         /// <inheritdoc/>
@@ -73,6 +83,9 @@ namespace RetroCore.SystemBus
 
         /// <inheritdoc/>
         public byte ReadPort(uint port) => _readHandler(port);
+
+        /// <inheritdoc/>
+        public byte PeekPort(uint port) => _peekHandler(port);
 
         /// <inheritdoc/>
         public void WritePort(uint port, byte value) => _writeHandler(port, value);

@@ -440,6 +440,47 @@ namespace RetroCore.Chips.Apple.FDD
         public static int MaxTrackBytes() => TrackBytes(12);
 
         /// <summary>
+        /// The sector at a place on the track. Two sectors in a row have one other between them, so the
+        /// driver has the time of a sector to put one away before the next comes.
+        /// </summary>
+        /// <remarks>
+        /// This is the order in which the disk drivers in the ROMs of the Macintosh Plus, SE and IIci format
+        /// all five zones on both sides (measured). An image file does not say in which order its disk was
+        /// formatted, so every image gets this one.
+        /// </remarks>
+        /// <param name="place">
+        /// Place on the track, 0 to <paramref name="sectors"/> - 1.
+        /// </param>
+        /// <param name="sectors">
+        /// Sectors on the track.
+        /// </param>
+        /// <returns>
+        /// The sector number.
+        /// </returns>
+        public static int SectorAt(int place, int sectors) => (place & 1) == 0 ? place / 2 : (sectors + 1) / 2 + place / 2;
+
+        /// <summary>
+        /// Where the last nibble of a sector's data field is on a track that <see cref="BuildTrack(int, int, byte, ReadOnlySpan{byte}, ReadOnlySpan{byte}, Span{byte})"/> made.
+        /// </summary>
+        /// <param name="track">
+        /// Track number, 0 to 79.
+        /// </param>
+        /// <param name="sector">
+        /// Sector number on the track.
+        /// </param>
+        /// <returns>
+        /// Position in the track's bytes.
+        /// </returns>
+        public static int LastDataNibble(int track, int sector)
+        {
+            int sectors = SectorsPerTrack(track);
+            if (sector < 0 || sector >= sectors) throw new ArgumentOutOfRangeException(nameof(sector));
+            int upperHalf = (sectors + 1) / 2;
+            int place = sector < upperHalf ? sector * 2 : (sector - upperHalf) * 2 + 1;
+            return TrackBytes(place + 1) - GapAfterData - BitSlipBytes - 1;
+        }
+
+        /// <summary>
         /// Build one whole track in the byte-stream model from the sectors' tags and payloads.
         /// </summary>
         /// <param name="track">
@@ -455,7 +496,7 @@ namespace RetroCore.Chips.Apple.FDD
         /// Twelve tag bytes per sector, consecutive (all zero on a raw image).
         /// </param>
         /// <param name="sectorData">
-        /// 512 data bytes per sector, consecutive, in sector order.
+        /// 512 data bytes per sector, consecutive, by sector number.
         /// </param>
         /// <param name="destination">
         /// Receives <see cref="TrackBytes"/> bytes for the track's sector count.
@@ -487,7 +528,7 @@ namespace RetroCore.Chips.Apple.FDD
         /// Twelve tag bytes per sector, consecutive (all zero on a raw image).
         /// </param>
         /// <param name="sectorData">
-        /// 512 data bytes per sector, consecutive, in sector order.
+        /// 512 data bytes per sector, consecutive, by sector number.
         /// </param>
         /// <param name="destination">
         /// Receives <see cref="TrackBytes"/> bytes for the track's sector count.
@@ -511,8 +552,9 @@ namespace RetroCore.Chips.Apple.FDD
 
             int pos = 0;
             Span<byte> address = stackalloc byte[5];
-            for (int sector = 0; sector < sectors; sector++)
+            for (int place = 0; place < sectors; place++)
             {
+                int sector = SectorAt(place, sectors);
                 // Address field.
                 for (int i = 0; i < SyncBytesBeforeMark; i++) { if (mask) isSync[pos] = true; destination[pos++] = SyncByte; }
                 destination[pos++] = Mark1;
@@ -545,10 +587,13 @@ namespace RetroCore.Chips.Apple.FDD
 
         #region Private methods
 
+        /// <summary>Bit-slip bytes after a field, <see cref="BitSlip1"/> and <see cref="BitSlip2"/>.</summary>
+        private const int BitSlipBytes = 2;
+
         /// <summary>Bytes one sector occupies in the byte-stream model, both fields and gaps included.</summary>
         private const int SectorTrackBytes =
-            SyncBytesBeforeMark + 3 + 5 + 2 + GapAfterAddress +
-            SyncBytesBeforeMark + 3 + 1 + DataFieldNibbles + 2 + GapAfterData;
+            SyncBytesBeforeMark + 3 + 5 + BitSlipBytes + GapAfterAddress +
+            SyncBytesBeforeMark + 3 + 1 + DataFieldNibbles + BitSlipBytes + GapAfterData;
 
         private static byte[] BuildReverseTable()
         {

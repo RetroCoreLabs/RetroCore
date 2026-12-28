@@ -337,6 +337,17 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             set => _floppyDriver.WriteTrackDecodesFormat = value;
         }
 
+        /// <summary>
+        /// When true, Read Sector and Read Address go on at the speed of the disk also when the host does not
+        /// take their bytes, and end with LOST DATA, as the chip does. When false (the default) each byte waits for
+        /// the host. Only with <see cref="FdcTimingMode.Accurate"/>.
+        /// </summary>
+        public bool LosesBytesNotTaken
+        {
+            get => _floppyDriver.LosesBytesNotTaken;
+            set => _floppyDriver.LosesBytesNotTaken = value;
+        }
+
         /// <summary>Sectors the last decoded Write Track stored in the image (see <see cref="WriteTrackDecodesFormat"/>).</summary>
         public int LastFormatSectorsStored => _floppyDriver.LastFormatSectorsStored;
 
@@ -349,6 +360,14 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
 
         /// <summary>The track the head is on, counted from 0 (diagnostic and test access).</summary>
         public int HeadTrack => _floppyDriver.currentTrack;
+
+        /// <summary>
+        /// The /DDEN pin, which the board drives: true is double density (MFM), false is single density (FM).
+        /// It decides the time one byte takes and which bytes Write Track takes for marks. Double density when
+        /// the board never sets it.
+        /// </summary>
+        /// <param name="isDoubleDensity">True for double density.</param>
+        public void SetDoubleDensity(bool isDoubleDensity) => _floppyDriver.SetDoubleDensity(isDoubleDensity);
 
         /// <summary>
         /// Set the externally-driven head side (0 or 1) for boards that select the
@@ -403,6 +422,12 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// <returns>Register value, side-effect free.</returns>
         public byte PeekPort(uint port) => Read(port - _startPort, peek: true);
 
+        /// <summary>
+        /// Whether a text for the chip log would be read by anybody. Asked before a text is built:
+        /// <see cref="Logger.Log"/> looks at the level only after its text is made.
+        /// </summary>
+        private static bool LogOn => Logger.IsLogEnabled(Logger.LogLevel.Device);
+
         /// <summary>Reads an FDC register at local offset 0..3 (status / track / sector / data).</summary>
         /// <param name="address">Local register offset (0 = StatusCommand, 1 = Track, 2 = Sector, 3 = Data).</param>
         /// <returns>Register value, optionally inverted when the floppy driver runs in inverted-data mode.</returns>
@@ -453,7 +478,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             if (_floppyDriver.invertedData)
                 retval = (byte)(retval ^ 0xFF);
 
-            if (!peek && readRegister != Registers.DataRegister)
+            if (LogOn && !peek && readRegister != Registers.DataRegister)
                 Logger.Log($"{Name}: Read {readRegister} = {retval:X2}", Logger.LogLevel.Device);
 
             return retval;
@@ -469,7 +494,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             if (_floppyDriver.invertedData)
                 value = (byte)(value ^ 0xFF);
 
-            if (writeRegister != Registers.DataRegister)
+            if (LogOn && writeRegister != Registers.DataRegister)
                 Logger.Log($"{Name}: Write {writeRegister} {value:X2}", Logger.LogLevel.Device);
 
 
@@ -505,7 +530,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                     }
                     else
                     {
-                        Logger.Log($"{Name}: Received command {value:X2} while drive is busy - ignoring!", Logger.LogLevel.Device);
+                        if (LogOn) Logger.Log($"{Name}: Received command {value:X2} while drive is busy - ignoring!", Logger.LogLevel.Device);
                     }
 
 

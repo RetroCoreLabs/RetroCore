@@ -187,6 +187,7 @@ namespace RetroCore.CPU.MOS6502.Tests.DapIntegration
                 machine.MOS6502.ExecuteOne();
                 if (machine.MOS6502.Registers.PC == stopAtPc) break;
             }
+            Assert.That(machine.MOS6502.Registers.PC, Is.EqualTo(stopAtPc), "the program must get to the stop address within 50 instructions");
             return (machine, session, client, tracker);
         }
     }

@@ -161,6 +161,8 @@ namespace RetroCore.Machines.Dragon.Floppy
                 // (command-complete → NMI), so model the real seek/settle latency.
                 // Requires the controller to be ticked by the machine scheduler.
                 _drives[i].TimingMode = FdcTimingMode.Accurate;
+                // DSKINIT writes whole tracks.
+                _drives[i].WriteTrackDecodesFormat = true;
             }
 
             _currentDrive = _drives[0];
@@ -198,6 +200,24 @@ namespace RetroCore.Machines.Dragon.Floppy
 
             Logger.Log($"DragonDOS: unknown read {address:X4}/{offset}", Logger.LogLevel.Device);
             return 0xFF;
+        }
+
+        /// <summary>
+        /// Reads one register for a debugger, without what a read does to the WD2797: the status
+        /// register's read takes the interrupt line down and the data register's read takes the byte.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address, $FF40 to $FF48.
+        /// </param>
+        /// <returns>
+        /// The byte <see cref="ReadByte"/> would return.
+        /// </returns>
+        public byte PeekByte(uint address)
+        {
+            ushort offset = (ushort)(address - _startAddress);
+            if (_currentDrive is null) return 0xFF;
+            if (offset <= 3) return _currentDrive.PeekPort(offset);
+            return offset == 0x08 ? _controlRegister : (byte)0xFF;
         }
 
         /// <inheritdoc/>

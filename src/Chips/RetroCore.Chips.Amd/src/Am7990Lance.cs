@@ -613,6 +613,12 @@ namespace RetroCore.Chips.Amd
         }
 
         /// <summary>
+        /// Whether a text for the chip log would be read by anybody. Asked before a text is built:
+        /// <see cref="Logger.Log"/> looks at the level only after its text is made.
+        /// </summary>
+        private static bool LogOn => Logger.IsLogEnabled(Logger.LogLevel.Device);
+
+        /// <summary>
         /// Read a single byte from RDP or RAP, with byte-lane decoding from
         /// the 16-bit register value.
         /// </summary>
@@ -625,6 +631,12 @@ namespace RetroCore.Chips.Amd
         public byte Read(uint address)
         {
             _wake?.Invoke();
+            return ReadImpl(address);
+        }
+
+        // RDP and RAP change nothing when they are read: the CSR0 flags are cleared by writing 1.
+        private byte ReadImpl(uint address)
+        {
             int regAddress = (int)(address - _startAddress);
 
             // Handle address mirroring (EF01XX = EF00XX)
@@ -639,16 +651,16 @@ namespace RetroCore.Chips.Amd
             {
                 case LANCERegisters.RegisterDataPort: // RDP
                     value = ReadCSR(rap);
-                    Logger.Log($"LANCE RDP Read CSR{rap} = 0x{value:X4}", Logger.LogLevel.Device);
+                    if (LogOn) Logger.Log($"LANCE RDP Read CSR{rap} = 0x{value:X4}", Logger.LogLevel.Device);
                     break;
 
                 case LANCERegisters.RegisterAddressPort: // RAP
                     value = rap;
-                    Logger.Log($"LANCE RAP Read = 0x{value:X4}", Logger.LogLevel.Device);
+                    if (LogOn) Logger.Log($"LANCE RAP Read = 0x{value:X4}", Logger.LogLevel.Device);
                     break;
 
                 default:
-                    Logger.Log($"LANCE Read from unknown register 0x{regAddress:X2}", Logger.LogLevel.Device);
+                    if (LogOn) Logger.Log($"LANCE Read from unknown register 0x{regAddress:X2}", Logger.LogLevel.Device);
                     break;
             }
 
@@ -716,7 +728,7 @@ namespace RetroCore.Chips.Amd
                             : (ushort)(rdpLatchValid ? (rdpLatchLo | (value << 8)) : (value << 8));
                         rdpLatchValid = false;
                         WriteCSR(rap, writeValue);
-                        Logger.Log($"LANCE RDP Write CSR{rap} = 0x{writeValue:X4}", Logger.LogLevel.Device);
+                        if (LogOn) Logger.Log($"LANCE RDP Write CSR{rap} = 0x{writeValue:X4}", Logger.LogLevel.Device);
                         break;
 
                     case LANCERegisters.RegisterAddressPort: // RAP
@@ -725,11 +737,11 @@ namespace RetroCore.Chips.Amd
                             : (ushort)(rapLatchValid ? (rapLatchLo | (value << 8)) : (value << 8));
                         rapLatchValid = false;
                         rap = (ushort)(writeValue & 0x3); // Only 2 bits used (CSR 0-3)
-                        Logger.Log($"LANCE RAP Write = 0x{rap:X4}", Logger.LogLevel.Device);
+                        if (LogOn) Logger.Log($"LANCE RAP Write = 0x{rap:X4}", Logger.LogLevel.Device);
                         break;
 
                     default:
-                        Logger.Log($"LANCE Write to unknown register 0x{regAddress:X2}", Logger.LogLevel.Device);
+                        if (LogOn) Logger.Log($"LANCE Write to unknown register 0x{regAddress:X2}", Logger.LogLevel.Device);
                         break;
                 }
             }
@@ -789,7 +801,7 @@ namespace RetroCore.Chips.Amd
                     {
                         csr[1] = value;
                         initBlockAddress = (initBlockAddress & 0xFFFF0000) | value;
-                        Logger.Log($"LANCE Init Block Address Low = 0x{value:X4}", Logger.LogLevel.Device);
+                        if (LogOn) Logger.Log($"LANCE Init Block Address Low = 0x{value:X4}", Logger.LogLevel.Device);
                     }
                     break;
 
@@ -799,7 +811,7 @@ namespace RetroCore.Chips.Amd
                     {
                         csr[2] = value;
                         initBlockAddress = (initBlockAddress & 0x0000FFFF) | ((uint)value << 16);
-                        Logger.Log($"LANCE Init Block Address High = 0x{value:X4}, Full Address = 0x{initBlockAddress:X8}", Logger.LogLevel.Device);
+                        if (LogOn) Logger.Log($"LANCE Init Block Address High = 0x{value:X4}, Full Address = 0x{initBlockAddress:X8}", Logger.LogLevel.Device);
                     }
                     break;
 
@@ -808,7 +820,7 @@ namespace RetroCore.Chips.Amd
                     if ((csr[0] & (ushort)CSR0Flags.STOP) != 0)
                     {
                         csr[3] = (ushort)(value & 0x0007);  // CSR3_MASK
-                        Logger.Log($"LANCE CSR3 (Interrupt Masks) = 0x{csr[3]:X4}", Logger.LogLevel.Device);
+                        if (LogOn) Logger.Log($"LANCE CSR3 (Interrupt Masks) = 0x{csr[3]:X4}", Logger.LogLevel.Device);
                     }
                     CheckInterrupts();
                     break;
@@ -947,9 +959,9 @@ namespace RetroCore.Chips.Amd
             csr[0] |= (ushort)(CSR0Flags.IDON | CSR0Flags.INIT);
             csr[0] &= unchecked((ushort)~(ushort)CSR0Flags.STOP);
 
-            Logger.Log($"LANCE Initialized: mode=0x{(ushort)mode:X4} MAC={physicalAddress[0]:X2}:{physicalAddress[1]:X2}:{physicalAddress[2]:X2}:{physicalAddress[3]:X2}:{physicalAddress[4]:X2}:{physicalAddress[5]:X2}", Logger.LogLevel.Device);
-            Logger.Log($"LANCE RX ring=0x{rxRingBase:X6} ({(rxRingMask + 1)} entries) TX ring=0x{txRingBase:X6} ({(txRingMask + 1)} entries)", Logger.LogLevel.Device);
-            Logger.Log($"LANCE CSR3=0x{csr[3]:X4} BSWP={(csr[3] & 0x04) != 0} LADRF=0x{logicalAddressFilter:X16}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"LANCE Initialized: mode=0x{(ushort)mode:X4} MAC={physicalAddress[0]:X2}:{physicalAddress[1]:X2}:{physicalAddress[2]:X2}:{physicalAddress[3]:X2}:{physicalAddress[4]:X2}:{physicalAddress[5]:X2}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"LANCE RX ring=0x{rxRingBase:X6} ({(rxRingMask + 1)} entries) TX ring=0x{txRingBase:X6} ({(txRingMask + 1)} entries)", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"LANCE CSR3=0x{csr[3]:X4} BSWP={(csr[3] & 0x04) != 0} LADRF=0x{logicalAddressFilter:X16}", Logger.LogLevel.Device);
 
             CheckInterrupts();
         }
@@ -1011,7 +1023,7 @@ namespace RetroCore.Chips.Amd
             _txPollPending = true;
             _txPollCountdown = TxPollIntervalTicks;
 
-            Logger.Log($"LANCE Started - RX={(receiverEnabled ? "ON" : "OFF")} TX={(transmitterEnabled ? "ON" : "OFF")}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"LANCE Started - RX={(receiverEnabled ? "ON" : "OFF")} TX={(transmitterEnabled ? "ON" : "OFF")}", Logger.LogLevel.Device);
         }
 
         private void ExecuteStop()
@@ -1059,7 +1071,7 @@ namespace RetroCore.Chips.Amd
                 txMd[1] = DmaReadWord(ringAddr | 2);
 
                 // Only log when there's something to transmit (OWN=1)
-                if ((txMd[1] & (ushort)TMD1Flags.OWN) != 0)
+                if (LogOn && (txMd[1] & (ushort)TMD1Flags.OWN) != 0)
                     Logger.Log($"LANCE TX poll: ring[{txRingPos}] addr=0x{ringAddr:X6} tmd1=0x{txMd[1]:X4} STP={(txMd[1] & 0x0200) != 0}", Logger.LogLevel.Device);
 
                 // Check ownership
@@ -1083,7 +1095,7 @@ namespace RetroCore.Chips.Amd
             // Receive pending loopback data (bypass external-discard check)
             if (loopbackLength > 0 && (mode & ModeFlags.LOOP) != 0)
             {
-                Logger.Log($"LANCE receive loopback packet length {loopbackLength}", Logger.LogLevel.Device);
+                if (LogOn) Logger.Log($"LANCE receive loopback packet length {loopbackLength}", Logger.LogLevel.Device);
                 _inLoopbackReceive = true;
                 int result = ReceivePacket(loopbackBuffer, loopbackLength);
                 _inLoopbackReceive = false;
@@ -1114,7 +1126,7 @@ namespace RetroCore.Chips.Amd
                 uint bufAddr = ((uint)(txMd[1] & (ushort)TMD1Flags.HADR) << 16) | txMd[0];
                 int bufLen = GetBufferLength(txMd[2]);
 
-                Logger.Log($"LANCE TX: tmd0=0x{txMd[0]:X4} tmd1=0x{txMd[1]:X4} tmd2=0x{txMd[2]:X4} bufAddr=0x{bufAddr:X6} bufLen={bufLen} ENP={(txMd[1] & 0x0100) != 0}", Logger.LogLevel.Device);
+                if (LogOn) Logger.Log($"LANCE TX: tmd0=0x{txMd[0]:X4} tmd1=0x{txMd[1]:X4} tmd2=0x{txMd[2]:X4} bufAddr=0x{bufAddr:X6} bufLen={bufLen} ENP={(txMd[1] & 0x0100) != 0}", Logger.LogLevel.Device);
 
                 // Clear ownership
                 txMd[1] &= unchecked((ushort)~(ushort)TMD1Flags.OWN);
@@ -1213,7 +1225,7 @@ namespace RetroCore.Chips.Amd
                 int sentLength = TransmitEventIncludesFcs ? length : wireLength;
                 if (sentLength >= 14)
                 {
-                    Logger.Log($"LANCE TX packet: {sentLength} bytes dst={packetBuffer[0]:X2}:{packetBuffer[1]:X2}:{packetBuffer[2]:X2}:{packetBuffer[3]:X2}:{packetBuffer[4]:X2}:{packetBuffer[5]:X2} src={packetBuffer[6]:X2}:{packetBuffer[7]:X2}:{packetBuffer[8]:X2}:{packetBuffer[9]:X2}:{packetBuffer[10]:X2}:{packetBuffer[11]:X2} type=0x{packetBuffer[12]:X2}{packetBuffer[13]:X2}", Logger.LogLevel.Device);
+                    if (LogOn) Logger.Log($"LANCE TX packet: {sentLength} bytes dst={packetBuffer[0]:X2}:{packetBuffer[1]:X2}:{packetBuffer[2]:X2}:{packetBuffer[3]:X2}:{packetBuffer[4]:X2}:{packetBuffer[5]:X2} src={packetBuffer[6]:X2}:{packetBuffer[7]:X2}:{packetBuffer[8]:X2}:{packetBuffer[9]:X2}:{packetBuffer[10]:X2}:{packetBuffer[11]:X2} type=0x{packetBuffer[12]:X2}{packetBuffer[13]:X2}", Logger.LogLevel.Device);
                 }
                 // Send packet via callback
                 OnPacketTransmit?.Invoke(packetBuffer, sentLength);
@@ -1258,7 +1270,7 @@ namespace RetroCore.Chips.Amd
                     break;
             }
 
-            Logger.Log($"LANCE transmit complete tmd1=0x{txMd[1]:X4} tmd3=0x{txMd[3]:X4}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"LANCE transmit complete tmd1=0x{txMd[1]:X4} tmd3=0x{txMd[3]:X4}", Logger.LogLevel.Device);
 
             // Update the final descriptor
             DmaWriteWord(ringAddr | 2, txMd[1]);
@@ -1288,7 +1300,7 @@ namespace RetroCore.Chips.Amd
             // Check receiver enabled
             if ((csr[0] & (ushort)CSR0Flags.RXON) == 0)
             {
-                Logger.Log($"LANCE RX: dropped {length} bytes (RXON=0)", Logger.LogLevel.Device);
+                if (LogOn) Logger.Log($"LANCE RX: dropped {length} bytes (RXON=0)", Logger.LogLevel.Device);
                 RxDroppedRxOff++;
                 return -1;
             }
@@ -1316,14 +1328,14 @@ namespace RetroCore.Chips.Amd
             // Only log packets that pass the filter (these are the interesting ones)
             if (length >= 14)
             {
-                Logger.Log($"LANCE RX accepted: {length} bytes dst={buffer[0]:X2}:{buffer[1]:X2}:{buffer[2]:X2}:{buffer[3]:X2}:{buffer[4]:X2}:{buffer[5]:X2} src={buffer[6]:X2}:{buffer[7]:X2}:{buffer[8]:X2}:{buffer[9]:X2}:{buffer[10]:X2}:{buffer[11]:X2} type=0x{buffer[12]:X2}{buffer[13]:X2}", Logger.LogLevel.Device);
+                if (LogOn) Logger.Log($"LANCE RX accepted: {length} bytes dst={buffer[0]:X2}:{buffer[1]:X2}:{buffer[2]:X2}:{buffer[3]:X2}:{buffer[4]:X2}:{buffer[5]:X2} src={buffer[6]:X2}:{buffer[7]:X2}:{buffer[8]:X2}:{buffer[9]:X2}:{buffer[10]:X2}:{buffer[11]:X2} type=0x{buffer[12]:X2}{buffer[13]:X2}", Logger.LogLevel.Device);
             }
 
             // Read receive descriptor RMD1
             uint ringAddr = (rxRingBase + ((uint)rxRingPos << 3)) & 0xFFFFF8;
             rxMd[1] = DmaReadWord(ringAddr | 2);
 
-            Logger.Log($"LANCE RX: ring[{rxRingPos}] addr=0x{ringAddr:X6} rmd1=0x{rxMd[1]:X4} OWN={(rxMd[1] & 0x8000) != 0}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"LANCE RX: ring[{rxRingPos}] addr=0x{ringAddr:X6} rmd1=0x{rxMd[1]:X4} OWN={(rxMd[1] & 0x8000) != 0}", Logger.LogLevel.Device);
 
             // Check ownership
             if ((rxMd[1] & (ushort)RMD1Flags.OWN) == 0)
@@ -1421,7 +1433,7 @@ namespace RetroCore.Chips.Amd
             if (DmaOut == null)
                 return;
 
-            Logger.Log($"LANCE RX complete: result={result} ring[{rxRingPos}] rmd1=0x{rxMd[1]:X4}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"LANCE RX complete: result={result} ring[{rxRingPos}] rmd1=0x{rxMd[1]:X4}", Logger.LogLevel.Device);
 
             if (result == -2)
             {
@@ -1611,7 +1623,7 @@ namespace RetroCore.Chips.Amd
         /// </param>
         public void ProcessNetworkTest(int testMode)
         {
-            Logger.Log($"LANCE Processing network test mode {testMode}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"LANCE Processing network test mode {testMode}", Logger.LogLevel.Device);
 
             switch (testMode)
             {
@@ -1951,6 +1963,18 @@ namespace RetroCore.Chips.Amd
         /// Bus-facing read; forwards to <see cref="Read(uint)"/>.
         /// </summary>
         public byte ReadByte(uint address) => Read(address);
+
+        /// <summary>
+        /// Reads a byte for a debugger. A look does not wake the sleeping chip, so it shows the registers
+        /// as the last clock left them.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <returns>
+        /// The byte <see cref="ReadByte"/> would return.
+        /// </returns>
+        public byte PeekByte(uint address) => ReadImpl(address);
 
         /// <summary>
         /// Bus-facing write; forwards to <see cref="Write(uint, byte)"/>.

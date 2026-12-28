@@ -9,9 +9,11 @@ using System;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Machines;
+using RetroCore.Abstractions.Storage;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.MOS6502;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Cassette;
 using RetroCore.SystemBus;
 
 namespace RetroCore.Machines.AppleI
@@ -36,6 +38,7 @@ namespace RetroCore.Machines.AppleI
     /// silicon's "decode only address bits 0..1" aliasing.</para>
     /// </summary>
     [Machine(
+        CpuClockHz = AppleIClock.CpuHz,
         FolderName = "AppleI",
         WindowTitle = "Apple I Emulator",
         Description = "Apple I (1976) — Steve Wozniak's original 6502 computer with Apple BASIC, Krusader, and WozMon in ROM.",
@@ -48,7 +51,7 @@ namespace RetroCore.Machines.AppleI
         Family = "6502",
         Vendor = "Apple Computer",
         Tags = new[] { "micro", "6502", "vintage", "1976" })]
-    [MediaDirectory(MachineMediaType.Tapes, "Tapes", "Apple I cassette tape files (.wav, .cas)")]
+    [MediaDirectory(MachineMediaType.Tapes, "Tapes", "Apple I cassette tapes, as recorded sound (.wav)")]
     [MediaDirectory(MachineMediaType.Programs, "Programs", "Apple I programs (.bas, .prg)")]
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "Apple I ROM (Integer BASIC + Krusader + WozMon, 8 KB)")]
     // REQUIRED system-ROM slot: the machine holds no ROM bytes of its own. The $E000-$FFFF ROM is
@@ -60,10 +63,12 @@ namespace RetroCore.Machines.AppleI
         Description = "Apple I $E000-$FFFF ROM (Integer BASIC + Krusader + WozMon, 8 KB).",
         Files = new[] { "apple1.rom", "appleI.rom", "applei.rom", "apple1.bin" },
         Sizes = new[] { 0x2000 })]
+    [MachineRom("cassette", Required = false,
+        Description = "Program of the Apple-1 Cassette Interface at $C100 (256 bytes). Without it the machine cannot use tapes.",
+        Files = new[] { "aci.rom", "apple1aci.rom" },
+        Sizes = new[] { AppleICassetteInterface.ProgramBytes })]
     public sealed class AppleIMachine : MachineBase, IGraphicsMachine, IInputMachine
     {
-        private const int InstructionsPerFrame = 17060;   // ~1 MHz / 60 Hz.
-
         // ROM region — the image covers $E000..$FFFF (8 KB) and
         // contains Integer BASIC ($E000), Krusader ($F000), and WozMon
         // ($FF00) all in one contiguous blob. The reset / IRQ vectors at
@@ -77,7 +82,15 @@ namespace RetroCore.Machines.AppleI
         private readonly AppleIDisplay _display;
         private readonly AppleIPia _pia;
 
-        private int _instructionsSinceLastFrame;
+        private const string CassetteRomSlot = "cassette";
+        private const string TapeSlot = "tape";
+
+        private readonly AppleCassette _tape;
+        private readonly AppleICassetteInterface _cassetteInterface;
+
+        // The tape's clock: switching off sets the scheduler's time back to zero, and the tape goes on.
+        private long _ticksBeforePowerOn;
+
         private bool _shiftDown;
 
         /// <summary>Strongly-typed accessor for the 6502 CPU.</summary>
@@ -91,6 +104,12 @@ namespace RetroCore.Machines.AppleI
 
         /// <summary>Display PIA half.</summary>
         public AppleIDisplay Video => _display;
+
+        /// <summary>The tape recorder.</summary>
+        public AppleCassette Cassette => _tape;
+
+        /// <summary>The cassette interface card at <c>$C000-$C1FF</c>.</summary>
+        public AppleICassetteInterface CassetteInterface => _cassetteInterface;
 
         /// <summary>Combined PIA router that owns the <c>$D000-$DFFF</c> memory window.</summary>
         public AppleIPia Pia => _pia;
@@ -205,6 +224,22 @@ namespace RetroCore.Machines.AppleI
             // Record the result so the host can tell the user about a missing or wrong ROM file.
             SetRomReport(components.romReport);
 
+            ConnectBoard();
+
+            _tape = new AppleCassette(AppleIClock.CpuHz);
+            _tape.SetCpuCycleSource(() => _ticksBeforePowerOn + DeviceScheduler!.CurrentTick);
+            _cassetteInterface = new AppleICassetteInterface(_tape);
+            for (int i = 0; i < components.romReport.Count; i++)
+            {
+                RomSlotResult rom = components.romReport[i];
+                if (rom.Slot == CassetteRomSlot && rom.IsSatisfied && rom.Data.Length == AppleICassetteInterface.ProgramBytes)
+                {
+                    _cassetteInterface.LoadProgram(rom.Data);
+                }
+            }
+            _bus.AttachMemoryDevice(_cassetteInterface);
+            RegisterTapeSlot();
+
             // Service the RESET pin now so Activator.CreateInstance callers
             // (the Cli machine session, generic runners) see a ready-to-run
             // machine without having to remember Reset(). Matches the pattern
@@ -261,6 +296,7 @@ namespace RetroCore.Machines.AppleI
         /// via <see cref="MachineBuilder"/> with:
         /// <list type="bullet">
         ///   <item><description><c>$0000-$BFFF</c> — 48 KB RAM (fast-path)</description></item>
+        ///   <item><description><c>$C000-$C1FF</c> — <see cref="AppleICassetteInterface"/>, put in by the constructor</description></item>
         ///   <item><description><c>$D000-$DFFF</c> — <see cref="AppleIPia"/> (memory-mapped chip; aliases bits 0..1 across the 4 KB page)</description></item>
         ///   <item><description><c>$E000-$FFFF</c> — ROM from the <c>system</c> slot (Integer BASIC + Krusader + WozMon + vectors, fast-path read-only)</description></item>
         /// </list>
@@ -285,10 +321,38 @@ namespace RetroCore.Machines.AppleI
                     .Chip(display, "Apple I Display")
                     .Memory()
                         .ROM(RomStart, RomEnd, "AppleI_ROM").LoadArray(systemRom)
+                .Clocks(AppleIClock.CpuHz)                                      // one tick is one CPU cycle
+                    .Chip(display, "Apple I Display", AppleIClock.PictureHz)    // one call draws one picture
                 .Build();
 
             CpuMOS6502 cpu = new CpuMOS6502(bus, CpuLevel6502.NMOS);
             return (bus, cpu, keyboard, display, pia, romReport);
+        }
+
+        // A file with sound in it is played from its start as soon as it goes in. A new or empty file is a
+        // blank tape, and is recorded on. A tape with something on it is never recorded over: the interface
+        // turns its output over while it reads too, so the output does not tell play from record.
+        private void RegisterTapeSlot()
+        {
+            Storage.RegisterSlot(
+                new StorageSlotDescriptor(TapeSlot, MachineMediaType.Tapes, 1, "Cassette", new[] { ".wav" }, allowsNewFile: true),
+                mountHandler: (_, stream, _, _) =>
+                {
+                    using System.IO.MemoryStream copy = new System.IO.MemoryStream();
+                    stream.CopyTo(copy);
+                    return _tape.MountWav(copy.ToArray());
+                },
+                mountFileHandler: (_, path, readOnly) =>
+                {
+                    System.IO.FileInfo file = new System.IO.FileInfo(path);
+                    if (!file.Exists || file.Length == 0) return !readOnly && _tape.RecordTo(path);
+                    return _tape.MountWav(System.IO.File.ReadAllBytes(path));
+                },
+                unmountHandler: _ => _tape.Eject(),
+                isMountedHandler: _ => _tape.IsMounted);
+            Storage.SetMountNote(TapeSlot, _ => _cassetteInterface.HasProgram
+                ? null
+                : "The Apple I cannot use the tape yet: the cassette interface's program is missing. Put aci.rom (256 bytes) in the AppleI ROMs folder.");
         }
 
         /// <inheritdoc/>
@@ -298,7 +362,6 @@ namespace RetroCore.Machines.AppleI
             _cpu.Reset();
             _keyboard.Reset();
             _display.Reset();
-            _instructionsSinceLastFrame = 0;
             _shiftDown = false;
 
             // Service the RESET pin explicitly so PC loads from $FFFC/$FFFD
@@ -306,6 +369,14 @@ namespace RetroCore.Machines.AppleI
             _cpu.Instructionset.ServiceReset();
 
             RunState = MachineRunState.Stopped;
+        }
+
+        /// <inheritdoc/>
+        public override void ColdReset()
+        {
+            _ticksBeforePowerOn += DeviceScheduler!.CurrentTick;
+            ResetDeviceScheduler();   // power was off: the board's time starts again
+            base.ColdReset();
         }
 
         /// <inheritdoc/>
@@ -326,20 +397,23 @@ namespace RetroCore.Machines.AppleI
                     int batch = Math.Min(1024, maxInstructions - (int)executed);
                     for (int i = 0; i < batch; i++)
                     {
-                        _cpu.ExecuteOne();
-                        executed++;
-                        _instructionsSinceLastFrame++;
-
-                        if (_instructionsSinceLastFrame >= InstructionsPerFrame)
+                        int cycles = _cpu.ExecuteOne();
+                        // The debugger stops the CPU; a JAM instruction sets the CPU's own state.
+                        StopMode mode = _cpu.StopMode | _cpu.Registers.State.stopMode;
+                        // The display now gets the clocks this instruction took.
+                        // At a breakpoint nothing ran and there are none; a data breakpoint stops after
+                        // an instruction, which has them.
+                        DeviceScheduler!.ProcessTicks(cycles);
+                        if ((mode & StopMode.PAUSED) != 0)
                         {
-                            _instructionsSinceLastFrame = 0;
-                            _display.RenderFrame();
+                            EnterStoppedByCpu(StopMode.PAUSED, _cpu.LastStopReason);
+                            return executed;
                         }
 
-                        StopMode mode = _cpu.Registers.State.stopMode;
-                        if ((mode & (StopMode.STOP | StopMode.HALT | StopMode.CRASHED | StopMode.WAIT)) != 0)
+                        executed++;
+                        if (mode != StopMode.NONE)
                         {
-                            EnterHalted();
+                            EnterStoppedByCpu(mode, _cpu.LastStopReason);
                             return executed;
                         }
                     }
@@ -347,6 +421,7 @@ namespace RetroCore.Machines.AppleI
             }
             finally
             {
+                _tape.SaveWhenSilent();
                 if (RunState == MachineRunState.Running)
                 {
                     EnterStopped();

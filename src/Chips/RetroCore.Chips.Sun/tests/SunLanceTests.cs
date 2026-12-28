@@ -353,5 +353,20 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(csr0 & CSR0_STOP, Is.EqualTo(CSR0_STOP),
                 "CSR0.STOP must read back through the SystemBus surface");
         }
+
+        /// <summary>
+        /// A look at the registers shows what a read shows and does not wake the board.
+        /// </summary>
+        [Test]
+        public void ALook_ShowsTheRegister_AndDoesNotWakeTheBoard()
+        {
+            WriteRapBigEndian(0x0003);
+            int wakes = 0;
+            ((RetroCore.Abstractions.Scheduling.IWakeableDevice)_board).AttachWake(() => wakes++, 10_000_000);
+
+            Assert.That(((RetroCore.Abstractions.Chips.IMemoryDevice)_board).PeekByte(Base + OFF_RAP_LSB), Is.EqualTo(0x03));
+            Assert.That(wakes, Is.Zero, "a look wakes nothing");
+            Assert.That(_board.ReadByte(Base + OFF_RAP_LSB), Is.EqualTo(0x03));
+        }
     }
 }

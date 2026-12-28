@@ -400,6 +400,36 @@ namespace RetroCore.Desktop.Tests
             }
         }
 
+        /// <summary>
+        /// A closed host lets go of its machine. The desktop machine has 1 GiB of memory, so one that
+        /// stayed would soon fill the computer.
+        /// </summary>
+        [Test]
+        public void ClosedHost_LetsGoOfItsMachine()
+        {
+            global::RetroCore.TestHelpers.ReleaseCheck check = new global::RetroCore.TestHelpers.ReleaseCheck();
+            StartAndClose(check);
+            check.AssertReleased();
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void StartAndClose(global::RetroCore.TestHelpers.ReleaseCheck check)
+        {
+            RetroCoreHost host = NewHost();
+            try
+            {
+                host.RunCommand("machine.start riscv64-debian-desktop");
+                WaitForInstructions(host, 10000);
+                Assert.That(host.Engine.CurrentMachine, Is.InstanceOf<RiscV64DebianDesktopMachine>());
+                check.AddMachine("riscv64-debian-desktop", host.Engine.CurrentMachine!);
+                check.Add("host", host);
+            }
+            finally
+            {
+                host.Shutdown();
+            }
+        }
+
         private static RetroCoreHost NewHost()
         {
             // No MCP listener, no background services: a test must not bind a port.

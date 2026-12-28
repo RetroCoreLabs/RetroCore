@@ -34,14 +34,15 @@ namespace RetroCore.CPU.Intel8080
     /// Intel 8080 / 8085 instruction descriptor — one entry per decoded opcode. Extends
     /// the generic <see cref="InstructionBase"/> with the 8085 cycle table and operand
     /// kind so the dispatcher and disassembler can share a single source of truth.
-    ///
-    /// Reference: https://pastraiser.com/cpu/i8080/i8080_opcodes.html
     /// </summary>
     public class Intel8080Instruction : InstructionBase
     {
-
-        //https://pastraiser.com/cpu/i8080/i8080_opcodes.html
-
+        // Clock states of each opcode, from Intel's MCS-80/85 Family User's Manual, January 1983,
+        // table 5-1 on page 5-19. A conditional instruction has the count for "not taken" here; its
+        // handler adds the rest when it is taken.
+        //
+        // 08 10 18 20 28 30 38 CB D9 DD ED FD are not in Intel's table for the 8080. The numbers
+        // below for those are not from Intel and are not checked.
         private static readonly byte[] s_clockTicks8080 ={
 /*      0  1  2  3  4  5  6  7  8  9  A  B  C  D  E  F  */
 /* 0 */ 4, 10,7, 5, 5, 5, 7, 4, 4, 10,7, 5, 5, 5, 7, 4,
@@ -58,17 +59,19 @@ namespace RetroCore.CPU.Intel8080
 /* B */ 4, 4, 4, 4, 4, 4, 7, 4, 4, 4, 4, 4, 4, 4, 7, 4,
 /* C */ 5, 10,10,10,11,11,7, 11,5, 10,10,10,11,17,7, 11,
 /* D */ 5, 10,10,10,11,11,7, 11,5, 10,10,10,11,17,7, 11,
-/* E */ 5, 10,10,18,11,11,7, 11,5, 5, 10,5, 11,17,7, 11,
+/* E */ 5, 10,10,18,11,11,7, 11,5, 5, 10,4, 11,17,7, 11,
 /* F */ 5, 10,10,4, 11,11,7, 11,5, 5, 10,4, 11,17,7, 11
         };
 
-
+        // The same table for the 8085. 08 10 18 28 38 CB D9 DD ED FD are not in Intel's table; they
+        // are from Tundra's 8000 Series Components Manual, 1996, table 2-10 on page 2-16, for the
+        // compatible CA80C85B.
         private static readonly byte[] s_clockTicks8085 ={
 /*      0  1  2  3  4  5  6  7  8  9  A  B  C  D  E  F  */
 /* 0 */ 4, 10,7, 6, 4, 4, 7, 4, 10,10,7, 6, 4, 4, 7, 4,
 /* 1 */ 7, 10,7, 6, 4, 4, 7, 4, 10,10,7, 6, 4, 4, 7, 4,
-/* 2 */ 7, 10,16,6, 4, 4, 7, 4, 10,10,16,6, 4, 4, 7, 4,
-/* 3 */ 7, 10,13,6, 10,10,10,4, 10,10,13,6, 4, 4, 7, 4,
+/* 2 */ 4, 10,16,6, 4, 4, 7, 4, 10,10,16,6, 4, 4, 7, 4,
+/* 3 */ 4, 10,13,6, 10,10,10,4, 10,10,13,6, 4, 4, 7, 4,
 /* 4 */ 4, 4, 4, 4, 4, 4, 7, 4, 4, 4, 4, 4, 4, 4, 7, 4,
 /* 5 */ 4, 4, 4, 4, 4, 4, 7, 4, 4, 4, 4, 4, 4, 4, 7, 4,
 /* 6 */ 4, 4, 4, 4, 4, 4, 7, 4, 4, 4, 4, 4, 4, 4, 7, 4,
@@ -77,12 +80,11 @@ namespace RetroCore.CPU.Intel8080
 /* 9 */ 4, 4, 4, 4, 4, 4, 7, 4, 4, 4, 4, 4, 4, 4, 7, 4,
 /* A */ 4, 4, 4, 4, 4, 4, 7, 4, 4, 4, 4, 4, 4, 4, 7, 4,
 /* B */ 4, 4, 4, 4, 4, 4, 7, 4, 4, 4, 4, 4, 4, 4, 7, 4,
-/* C */ 6, 10,7, 7, 9, 12,7, 12,6, 10,7, 6, 9, 9, 7, 12,
+/* C */ 6, 10,7, 10,9, 12,7, 12,6, 10,7, 6, 9, 18,7, 12,
 /* D */ 6, 10,7, 10,9, 12,7, 12,6, 10,7, 10,9, 7, 7, 12,
-/* E */ 6, 10,7, 16,9, 12,7, 12,6, 6, 7, 5, 9, 10,7, 12,
+/* E */ 6, 10,7, 16,9, 12,7, 12,6, 6, 7, 4, 9, 10,7, 12,
 /* F */ 6, 10,7, 4, 9, 12,7, 12,6, 6, 7, 4, 9, 7, 7, 12
         };
-        //TODO: Validate CD,DD,ED, EF
 
         /// <summary>Kind of operand bytes that follow this opcode — populated from the mnemonic suffix at table-build time.</summary>
         public OpcodeDataType OpcodeData { get; internal set; }

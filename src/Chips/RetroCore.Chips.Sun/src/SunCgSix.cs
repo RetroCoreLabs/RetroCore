@@ -445,7 +445,23 @@ namespace RetroCore.Chips.Sun
         public ushort MemoryType { get; set; }
 
         /// <inheritdoc/>
-        public byte ReadByte(uint address)
+        public byte ReadByte(uint address) => ReadImpl(address, peek: false);
+
+        /// <summary>
+        /// Reads a byte for a debugger: the RAMDAC does not step on, the FBC draws nothing, and a register
+        /// that is not modelled shows 0 instead of stopping the machine.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <returns>
+        /// The byte the register holds.
+        /// </returns>
+        public byte PeekByte(uint address) => ReadImpl(address, peek: true);
+
+        // A look at the THC still brings its counters up to the present time: they are worked out from
+        // the time alone, so the number of reads makes no difference to them.
+        private byte ReadImpl(uint address, bool peek)
         {
             // Offsets in the legacy code are measured from device base
             // (0x50000000 on Sun-3x), starting from CG6_ADDR_CMAP (+0x200000).
@@ -454,10 +470,10 @@ namespace RetroCore.Chips.Sun
             uint offset = (address - _registerBaseAddress) + OFF_CMAP;
 
             if (offset >= OFF_CMAP && offset < OFF_CMAP + REGION_CMAP_SIZE)
-                return ReadBt458(offset - OFF_CMAP);
+                return ReadBt458(offset - OFF_CMAP, peek);
 
             if (offset >= OFF_DHC && offset < OFF_DHC + REGION_DHC_SIZE)
-                return ReadBt458(offset - OFF_DHC);
+                return ReadBt458(offset - OFF_DHC, peek);
 
             if (offset >= OFF_ALT && offset < OFF_ALT + REGION_ALT_SIZE)
                 return 0;
@@ -469,7 +485,7 @@ namespace RetroCore.Chips.Sun
                 return ReadThc(offset - OFF_THC);
 
             if (offset >= OFF_FBC && offset < OFF_FBC + REGION_FBC_SIZE)
-                return ReadFbc(offset - OFF_FBC);
+                return peek ? ReadBE32(ReadFbcWord((offset - OFF_FBC) & ~3u, peek: true), (offset - OFF_FBC) & 3) : ReadFbc(offset - OFF_FBC);
 
             if (offset >= OFF_TEC && offset < OFF_TEC + REGION_TEC_SIZE)
                 return ReadTec(offset - OFF_TEC);
@@ -1014,19 +1030,25 @@ namespace RetroCore.Chips.Sun
         /// <param name="reg">
         /// Word offset of the register in the FBC page.
         /// </param>
+        /// <param name="peek">
+        /// True for a debugger's look: nothing is drawn, and a register that is not modelled gives 0.
+        /// </param>
         /// <returns>
         /// The register value. A DRAWSTATUS read also draws the loaded object when it has
         /// no exception (5.1).
         /// </returns>
-        private uint ReadFbcWord(uint reg)
+        private uint ReadFbcWord(uint reg, bool peek)
         {
             if (reg == FBC_CONFIG) return _fhcConfig;
             if (reg == FBC_MISC) return FbcMiscRead();
             if (reg == FBC_CLIPCHECK) return _fbcClipCheck;
             if (reg == FBC_STATUS) return FbcStatusRead();
+            // Reading these two starts the drawing. A look shows the status as it stands.
+            if (peek && (reg == FBC_DRAWSTATUS || reg == FBC_BLITSTATUS)) return FbcStatusRead();
             if (reg == FBC_DRAWSTATUS) return FbcDrawStatusReadAndDraw();
             if (reg == FBC_BLITSTATUS)
                 throw new NotSupportedException("CG6 FBC: BLIT (BLITSTATUS read) is not modelled yet (FBC manual chapter 6).");
+            if (peek && reg == FBC_FONT) return 0;
             if (reg == FBC_FONT)
                 throw new NotSupportedException("CG6 FBC: reading FONT is not modelled (FBC manual 7.1).");
 
@@ -1036,6 +1058,7 @@ namespace RetroCore.Chips.Sun
                 uint field = (reg - FBC_VERTEX_BASE) & 0xF;
                 if (field == 0x0) return (uint)_fbcX[vertex];
                 if (field == 0x4) return (uint)_fbcY[vertex];
+                if (peek) return 0;
                 // Z is write only (Figure 3-2) and the fourth word is not in the manual.
                 throw new NotSupportedException("CG6 FBC: read of offset 0x" + reg.ToString("X3") + " (write-only Z or an unlisted word).");
             }
@@ -1061,6 +1084,7 @@ namespace RetroCore.Chips.Sun
             if (reg >= FBC_PATTERN0 && reg < FBC_PATTERN_END)
                 return _fbcPattern[(reg - FBC_PATTERN0) >> 2];
 
+            if (peek) return 0;
             throw new NotSupportedException("CG6 FBC: read of offset 0x" + reg.ToString("X3") + ", which the scanned FBC manual does not describe.");
         }
 
@@ -1137,7 +1161,7 @@ namespace RetroCore.Chips.Sun
             // first byte. The other three come from that same value.
             if (lane == 0 || reg != _fbcReadLatchReg)
             {
-                _fbcReadLatch = ReadFbcWord(reg);
+                _fbcReadLatch = ReadFbcWord(reg, peek: false);
                 _fbcReadLatchReg = reg;
             }
             return ReadBE32(_fbcReadLatch, lane);
@@ -1655,7 +1679,7 @@ namespace RetroCore.Chips.Sun
         // will do the byte selection. For 32-bit access, byte 0 (big-endian)
         // contains the data value.
 
-        private byte ReadBt458(uint cmapOff)
+        private byte ReadBt458(uint cmapOff, bool peek)
         {
             uint reg = cmapOff & 0x0F;
             switch (reg)
@@ -1668,6 +1692,7 @@ namespace RetroCore.Chips.Sun
                     if (_btCmapComponent == 0) val = _cmapR[_btAddr];
                     else if (_btCmapComponent == 1) val = _cmapG[_btAddr];
                     else val = _cmapB[_btAddr];
+                    if (peek) return val;
                     _btCmapComponent = (_btCmapComponent + 1) % 3;
                     if (_btCmapComponent == 0) _btAddr++;
                     return val;
@@ -1681,6 +1706,7 @@ namespace RetroCore.Chips.Sun
                     if (_btOmapComponent == 0) val = _omapR[oIdx];
                     else if (_btOmapComponent == 1) val = _omapG[oIdx];
                     else val = _omapB[oIdx];
+                    if (peek) return val;
                     _btOmapComponent = (_btOmapComponent + 1) % 3;
                     if (_btOmapComponent == 0) _btAddr++;
                     return val;

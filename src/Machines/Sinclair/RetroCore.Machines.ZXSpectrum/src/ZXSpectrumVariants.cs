@@ -21,7 +21,7 @@ namespace RetroCore.Machines.ZXSpectrum
     //
     // All variants share FolderName "ZXSpectrum", so they resolve ROMs and media
     // from the same Machines\ZXSpectrum folder. [MachineRom] is Inherited=false,
-    // so the 128 re-declares its ROM-0 / ROM-1 slots here; [MediaDirectory] is
+    // so each model declares the slots it uses here; [MediaDirectory] is
     // Inherited=true, so the media folders are inherited (re-declaring would
     // duplicate them).
     // ─────────────────────────────────────────────────────────────────────────
@@ -32,7 +32,7 @@ namespace RetroCore.Machines.ZXSpectrum
     /// <remarks>
     /// 128 KB bank-switched RAM, the AY-3-8912 sound chip, and two paged ROMs.
     /// Boots the 128 editor menu when ROM 0 (<c>128-0.rom</c>) is present in the
-    /// machine's <c>ROMs</c> folder; otherwise it boots the embedded 48K image.
+    /// machine's <c>ROMs</c> folder; otherwise it boots the 48K image.
     /// </remarks>
     [Machine(
         CpuClockHz = 3_546_900,
@@ -49,15 +49,19 @@ namespace RetroCore.Machines.ZXSpectrum
         YFactor = 3,
         Tags = new[] { "micro", "z80", "home-computer", "british", "sinclair", "128k", "1985" })]
     // ROM slots (Inherited=false → re-declared so the host catalogue / ROM report
-    // surface them for this entry). The same two slots are declared on the 48K
-    // base type, where the actual paging-bus construction resolves them.
+    // surface them for this entry), in the order of the 48K base type.
+    [MachineRom("system48", Required = false,
+        Description = "ZX Spectrum 48K BASIC ROM (16 KB). Stands in for a missing 128 ROM; the 128 then starts in 48 BASIC.",
+        Files = new[] { "48.rom", "48k.rom", "spectrum.rom", "48-english.rom" },
+        Sizes = new[] { 0x4000 },
+        Md5 = new[] { "4c42a2f075212361c3117015b107ff68" })]
     [MachineRom("editor128", Required = false,
         Description = "ZX Spectrum 128 ROM 0 — the 128K editor/menu ROM (16 KB). Boots the 128 menu, 128 BASIC editor, AY PLAY routines, and RAM disk.",
         Files = new[] { "128-0.rom", "128-english-0.rom", "zxs128_0.rom" },
         Sizes = new[] { 0x4000 },
         Md5 = new[] { "b4d2692115a9f2924df92a3cbfb358fb" })]
     [MachineRom("basic128", Required = false,
-        Description = "ZX Spectrum 128 ROM 1 — the 48-BASIC ROM (16 KB). Optional; falls back to the embedded 48K image when absent.",
+        Description = "ZX Spectrum 128 ROM 1 — the 48-BASIC ROM (16 KB). Without it the 48K image stands in and the menu does not come up.",
         Files = new[] { "128-1.rom", "128-english-1.rom", "zxs128_1.rom" },
         Sizes = new[] { 0x4000 },
         Md5 = new[] { "6e09e5d3c4aef166601669feaaadc01c" })]
@@ -76,7 +80,7 @@ namespace RetroCore.Machines.ZXSpectrum
     /// </summary>
     /// <remarks>
     /// Electrically the 48K — the injection-moulded keyboard and a reset button
-    /// are the only differences. Uses the embedded 48K ROM.
+    /// are the only differences. It runs the 48K ROM.
     /// </remarks>
     [Machine(
         CpuClockHz = 3_500_000,
@@ -92,6 +96,11 @@ namespace RetroCore.Machines.ZXSpectrum
         XFactor = 3,
         YFactor = 3,
         Tags = new[] { "micro", "z80", "home-computer", "british", "sinclair", "1984" })]
+    [MachineRom("system48", Required = false,
+        Description = "ZX Spectrum 48K BASIC ROM (16 KB), the same as in the 48K.",
+        Files = new[] { "48.rom", "48k.rom", "spectrum.rom", "48-english.rom" },
+        Sizes = new[] { 0x4000 },
+        Md5 = new[] { "4c42a2f075212361c3117015b107ff68" })]
     public sealed class ZXSpectrumPlusMachine : ZXSpectrumMachine
     {
         /// <summary>

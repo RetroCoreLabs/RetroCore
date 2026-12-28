@@ -258,6 +258,12 @@ public struct CpuState
     /// </summary>
     public ISystemBus Bus;
 
+    /// <summary>
+    /// The CPU this state belongs to, so that the static call and return handlers reach its
+    /// <see cref="RetroCore.CPU.Base.CpuBase.CallStack"/>. Set once by the constructor.
+    /// </summary>
+    public SPARCCpu? Owner;
+
     // ── MMU plug-in (Option E architecture) ──────────────────────────
     // Translator: optional address-translation plug-in. When non-null,
     // MemoryAccess routes every load / store / instruction-fetch through
@@ -419,6 +425,11 @@ public struct CpuState
     /// instruction costs a cycle; 0 when there is none (a load into g0 never does).
     /// </summary>
     public int LoadUseReg;
+
+    /// <summary>
+    /// What the microSPARC-II model remembers of the instructions before; null with every other model.
+    /// </summary>
+    internal MicroSparc2Timing? MicroSparc2;
 
     /// <summary>
     /// 1 when the last UDIV, SDIV, UDIVcc or SDIVcc overflowed (its quotient did not fit and

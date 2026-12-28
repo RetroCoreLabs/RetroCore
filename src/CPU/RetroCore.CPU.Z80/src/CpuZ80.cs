@@ -115,9 +115,15 @@ namespace RetroCore.CPU.Z80
 
             // Interrupt sampling happens at instruction boundary — any pending
             // NMI or serviceable INT delivers before the next fetch.
-            if (_regs.State.NmiPending || (_regs.State.IntPending && _regs.State.IFF1))
+            // After EI, or after a prefix that another prefix made useless, a maskable interrupt
+            // waits for one instruction more (see IntHeldForOneInstruction).
+            bool intHeld = _regs.State.IntHeldForOneInstruction;
+            _regs.State.IntHeldForOneInstruction = false;
+            if (_regs.State.NmiPending
+                || ((_regs.State.IntPending || _regs.State.IntLineActive) && _regs.State.IFF1 && !intHeld))
             {
                 _regs.State.Cycles = 0;
+                CountRefresh(1);
                 CheckForInterrupt();
                 int preFetchCycles = _regs.State.Cycles;
                 AccountInstruction(preFetchCycles);
@@ -128,6 +134,16 @@ namespace RetroCore.CPU.Z80
 
             // Fetch (pooled Z80FetchedInstruction, zero allocation).
             Z80FetchedInstruction? fetched = FetchInstruction(currentPc);
+            CountRefresh(fetched != null && fetched.HasPrefix && !fetched.IsLostPrefix ? 2 : 1);
+            if (fetched != null && fetched.IsLostPrefix)
+            {
+                // Only the first prefix is used up, in its own 4 T-state fetch. The next one starts
+                // the instruction, and no maskable interrupt comes between the two.
+                _regs.State.PC = (ushort)((currentPc + 1) & AddressMask);
+                _regs.State.IntHeldForOneInstruction = true;
+                AccountInstruction(4);
+                return 4;
+            }
             if (fetched == null || fetched.instruction == null)
             {
                 // Null instruction handling depends on whether a prefix was
@@ -182,6 +198,18 @@ namespace RetroCore.CPU.Z80
             AccountInstruction(actualCycles);
             _regs.State.TotalInstructionsExecuted = TotalInstructionsExecuted;
             return actualCycles;
+        }
+
+        /// <summary>
+        /// Count first machine cycles in R: one for each opcode or prefix byte that is fetched as such, and one
+        /// when an interrupt is taken. DD CB and FD CB count two, their last two bytes none. Bit 7 stays as LD R,A
+        /// left it ("The Undocumented Z80 Documented", 6.1; Zilog UM008011-0816 p. 3).
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void CountRefresh(int cycles)
+        {
+            byte r = _regs.State.R;
+            _regs.State.R = (byte)((r & 0x80) | ((r + cycles) & 0x7F));
         }
     }
 }

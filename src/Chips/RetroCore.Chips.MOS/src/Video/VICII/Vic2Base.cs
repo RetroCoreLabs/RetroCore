@@ -78,6 +78,12 @@ namespace RetroCore.Chips.MOS.Video.VICII
         // What the CPU last put on, or read from, the chip's data pins; $FF when it left them alone.
         private byte _dataPins = OpenPins;
 
+        // Whether the c-access of this cycle takes the byte the CPU exchanges with one of the chip's registers
+        // in it. That access comes after this chip's clock, so the byte is put in at the start of the next one.
+        // Seen at 2 MHz only: the photos of the 2mhztest program show the byte written to $D030 as a
+        // character. Not known for 1 MHz, where the access keeps its $FF.
+        private bool _matrixReadsPins;
+
         // Set by a colour register write. The dots see it from the second dot of the next cycle.
         private bool _coloursChanged;
 
@@ -120,6 +126,41 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// DMA. The owning machine halts the CPU while this is set.
         /// </summary>
         public bool BaActive { get; private set; }
+
+        /// <summary>
+        /// Whether the CPU has the bus in both halves of the cycle, as the 8502 of a C128 has at 2 MHz. The
+        /// chip then goes on as always, bad lines and sprites included, but it cannot take the bus: its
+        /// own accesses find what the CPU put there. The machine's fetch callback gives that byte for the
+        /// first half; for the second half the chip asks for the CPU's data bus itself.
+        /// </summary>
+        /// <remarks>
+        /// Checked against photos of a real C128D (the 2mhztest program of the public C64 and C128 test
+        /// collection), where the operand of each instruction is drawn as dots, in the colour given by the
+        /// low four bits of its opcode.
+        /// </remarks>
+        public bool CpuHasWholeBus { get; set; }
+
+        /// <summary>
+        /// The test bit of the VIC-IIe ($D030 bit 1). While it is on, the raster counter moves one line on in
+        /// every clock; the place within the line runs on as always. A picture loses as many lines as the bit
+        /// was on for clocks.
+        /// </summary>
+        /// <remarks>
+        /// Commodore's documents do not describe the bit. The rule is from the notes with the Interlace
+        /// program in the public C128 test collection ("it skips 1 complete raster for every cycle
+        /// it is 'on'", tried on a real C128) and from the lines the d030tester programs count.
+        /// </remarks>
+        public bool TestBit { get; set; }
+
+        /// <summary>Whether the next clock is one of the five of a raster line that refresh the memory.</summary>
+        public bool RefreshIsNext
+        {
+            get
+            {
+                int next = state.rs.h_count >= Timing.LastCycle ? 1 : state.rs.h_count + 1;
+                return (_cycles.Events[next] & VicCycleEvents.RefreshAccess) != 0;
+            }
+        }
 
         /// <summary>
         /// Gets or sets a value indicating whether this is the later chip of the C64C (8565 for PAL) and not the
@@ -514,6 +555,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
             _lightPenLow = false;
             _lightPenArrived = false;
             _lightPenTaken = false;
+            _matrixReadsPins = false;
             BaActive = false;
             UpdateIrqOutput();
         }
@@ -618,6 +660,11 @@ namespace RetroCore.Chips.MOS.Video.VICII
             {
                 state.mem.s_access((uint)lastSprite, state.sunit, vicHasBus, _dataPins);
             }
+            if (_matrixReadsPins)
+            {
+                state.vm.line[state.vm.vmli] = (ushort)((state.vm.line[state.vm.vmli] & 0x0F00) | _dataPins);
+                _matrixReadsPins = false;
+            }
             _dataPins = OpenPins;
 
             int cycle = previous >= Timing.LastCycle ? 1 : previous + 1;
@@ -693,7 +740,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
             // Second half: ask for the bus, and use it when the CPU has had its three cycles.
             bool matrixRequest = rs.badline && (events & VicCycleEvents.MatrixBusRequest) != 0;
             BaActive = matrixRequest || (state.sunit.DmaBits() & _cycles.SpriteBusRequest[cycle]) != 0;
-            if (!BaActive)
+            if (!BaActive || CpuHasWholeBus)
             {
                 _busWait = BusWait;
             }
@@ -707,6 +754,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
                 // While the CPU still has the bus, the colour lines carry the low bits of its data.
                 byte colourPins = rs.badline && !busTaken && _cpuDataBus != null ? _cpuDataBus() : OpenPins;
                 state.mem.c_access(rs, state.vm, busTaken, colourPins);
+                _matrixReadsPins = rs.badline && CpuHasWholeBus;
             }
 
             _previousCtrl1 = r[VReg.SCROLY_ctrl_1];
@@ -720,15 +768,24 @@ namespace RetroCore.Chips.MOS.Video.VICII
         }
 
         /// <summary>
-        /// Moves to the next raster line in cycle 1. The first line of a frame begins one cycle
-        /// later ("vic-ii.txt" 3.12: the raster interrupt of line 0 comes in cycle 1, not 0).
+        /// Moves to the next raster line in cycle 1, or in every cycle while the test bit is on. The first
+        /// line of a frame begins one cycle later ("vic-ii.txt" 3.12: the raster interrupt of line 0 comes in
+        /// cycle 1, not 0).
         /// </summary>
         /// <param name="cycle">The current cycle.</param>
+        /// <remarks>
+        /// That late cycle counts with the test bit too: the d030tester programs cut one whole frame less a few
+        /// lines, and come out at 312 lines only when passing the end of the frame costs one cycle more.
+        /// </remarks>
         private void CountLines(int cycle)
         {
             RasterUnit rs = state.rs;
-            if (cycle == 1)
+            if (!_frameEnds)
             {
+                if (cycle != 1 && !TestBit)
+                {
+                    return;
+                }
                 _frameEnds = rs.v_count == Timing.VTotal - 1;
                 if (_frameEnds)
                 {
@@ -738,7 +795,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
                 rs.LatchDisplayEnable(state.reg[VReg.SCROLY_ctrl_1]);
                 rs.MoveToNextRasterline(Timing.VTotal);
             }
-            else if (cycle == 2 && _frameEnds)
+            else
             {
                 _frameEnds = false;
                 rs.MoveToNextRasterline(Timing.VTotal);
@@ -789,7 +846,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
             crt.x++;
             if (drawn == FirstPictureCycle)
             {
-                crt.NextCrtline(state.rs.v_count, Timing.VRetracePos);
+                crt.NextCrtline(state.rs.v_count == Timing.VRetracePos && !TestBit, Timing.VTotal);
             }
             uint[]? picture = crt.rgba8_buffer;
             bool visible = picture != null &&

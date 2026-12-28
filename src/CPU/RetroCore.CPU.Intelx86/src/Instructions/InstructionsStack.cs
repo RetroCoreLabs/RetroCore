@@ -133,9 +133,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// Phase C-10 (2026-05-18) — push a 32-bit dword onto the stack
         /// (SP -= 4, [SS:SP] = value). Used by 32-bit gate INT delivery
         /// to push EFLAGS/CS/EIP dwords. SP is still 16-bit; ESP is the
-        /// 32-bit twin via the FieldOffset alias. The dword write at
-        /// SS:SP straddles two MemoryAccess.WriteWord calls so the
-        /// segment-end wrap handling at 0xFFFF is preserved.
+        /// 32-bit twin via the FieldOffset alias. The dword is ONE
+        /// access: with SP = FFFEh the 80386 raises interrupt 12 (measured,
+        /// SingleStepTests/80386), where two words would wrap to 0.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void PushDword(ref CpuState8086 cpu, uint value)
@@ -149,8 +149,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
             cpu.SP = (ushort)(cpu.SP - 4);
             Translation.SegmentRegisterIndex.Use(ref cpu, Translation.SegmentRegisterIndex.Ss);
-            MemoryAccess.WriteWord(ref cpu, cpu.SP, (ushort)value);
-            MemoryAccess.WriteWord(ref cpu, (ushort)(cpu.SP + 2), (ushort)(value >> 16));
+            MemoryAccess.WriteDword(ref cpu, cpu.SP, value);
         }
 
         /// <summary>
@@ -168,10 +167,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 return big;
             }
             Translation.SegmentRegisterIndex.Use(ref cpu, Translation.SegmentRegisterIndex.Ss);
-            ushort lo = MemoryAccess.ReadWord(ref cpu, cpu.SP);
-            ushort hi = MemoryAccess.ReadWord(ref cpu, (ushort)(cpu.SP + 2));
+            uint value = MemoryAccess.ReadDword(ref cpu, cpu.SP);
             cpu.SP = (ushort)(cpu.SP + 4);
-            return (uint)(lo | (hi << 16));
+            return value;
         }
 
         /// <summary>
@@ -201,8 +199,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <summary>
         /// Pop a segment-register selector, honouring the current operand
         /// size. With a 16-bit operand size a word is popped (ESP += 2). With
-        /// a 32-bit operand size (80386+) a dword is popped (ESP += 4) and the
-        /// low 16 bits are the selector; the high word is discarded.
+        /// a 32-bit operand size (80386+) ESP moves by 4, but only the word of the selector is
+        /// read: at SP = FFFEh there is no fault (measured, SingleStepTests/80386, 66 07 and the like).
         /// </summary>
         /// <param name="cpu">CPU state.</param>
         /// <returns>The 16-bit selector to load into the segment register.</returns>
@@ -211,8 +209,12 @@ namespace RetroCore.CPU.Intelx86.Instructions
         {
             if (cpu.OperandSize == 4)
             {
-                // 32-bit operand size — pop a dword, keep the low selector word.
-                return (ushort)PopDword(ref cpu);
+                Translation.SegmentRegisterIndex.Use(ref cpu, Translation.SegmentRegisterIndex.Ss);
+                ushort selector = StackBig(in cpu)
+                    ? MemoryAccess.ReadWord32(ref cpu, cpu.ESP)
+                    : MemoryAccess.ReadWord(ref cpu, cpu.SP);
+                AddToStackPointer(ref cpu, 4);
+                return selector;
             }
             return PopWord(ref cpu);
         }

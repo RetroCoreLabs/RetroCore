@@ -2,6 +2,83 @@
 
 ## Unreleased
 
+### Added: the SS10 and SS20 come to their `ok` prompt
+
+- L1-A stops the PROM's network start. With the console on ttya (`ttya io`) a BREAK does too: the serial
+  chip now has a break on its receive line (`Z8530SCC.SetReceiveBreak`).
+- The counters of processors 1 to 3 are there, as in the device trees of the real machines. A second start
+  with the saved settings and `diag-switch?` false comes to `ok`. With `diag-switch?` true, which the first
+  start sets, the power-on self test still stops at the SuperSPARC's TLB diagnostic space, which is not built.
+
+### Fixed: the SS10 and SS20 find their empty SBus slots and print their banner
+
+- A load from an empty card slot ends as an SBus time-out: the SuperSPARC takes a data access exception with
+  the TO bit in its fault status register. Before, the run stopped there. Both PROMs now print "Nothing there"
+  for slots 0 to 3, their banner on ttya, and test memory; then they wait for the network.
+- SS20: the PROM resets the DBRI by writing FFFFFFFF to its register 0. That is a soft reset, whatever the
+  reserved bits; before, the run stopped there.
+
+### Changed: the SS5 and SS4 count the microSPARC-II's own clocks
+
+- Every instruction cost one clock. Now the clocks come from Table 5 of the User's Manual, with folded
+  branches while the BF bit of the processor control register is on, the interlocks, and the waits on
+  the floating-point queue. Floating-point operations take the typical count of Table 7, an assumption.
+
+### Changed: the cgthree of the OpenBIOS board has Sun's registers
+
+- The board still draws 1024x768, the size the card driver of OpenBIOS maps, and starts with the
+  picture on, as that driver does not turn it on.
+
+### Fixed: the chips and the program count the same time
+
+- LX, Classic, SS4 and SS5: the clocks the processor waits for the boot PROM and the counter/timers are
+  now in its own count. The program sizes a frame by that count, so while a machine ran from its PROM
+  the program ran it many times too far: on the LX the clock chip moved 33 seconds in 2.5.
+- SS10 and SS20: the run loop gives the chips the clocks the processor says an instruction took, not one
+  tick per instruction. Today both are the same number, because the SuperSPARC has no clock table yet.
+- `CpuClockHz` is the clock of the model that was built. `new Sun4mMachine("ss10")` said 85 MHz.
+
+### Fixed: keys typed faster than the machine reads them are no longer lost
+
+- The keyboard now waits for room in the serial chip and sends its bytes in order. Before, the
+  bytes after the first 17 were lost: "banner" and Return typed in one go lost the Return.
+
+### One SPARCstation 5
+
+- `Sun4mSs5Machine` (`sun4m-ss5`) is the only SPARCstation 5. The entry `sun4m` is now "Sun-4m with
+  OpenBIOS": it takes `openbios-sparc32` and says so when that file is missing. Before, it took
+  `ss5.bin` first, which halts on that board after 92 instructions.
+- `new Sun4mMachine(configId)` takes `openbios`, `ss10` and `ss20`. For `ss5`, `ss4`, `lx` and `classic` it
+  throws and names the class to use.
+
+### The SPARCclassic runs on the board it has
+
+- `Sun4mClassicMachine` is built on the LX's board, `Sun4mMicroSparcMachine`, without the LX's GX
+  and DBRI. Before, it was the general `Sun4mMachine` and ran the SPARCstation 5's PROM, which halted
+  after 92 instructions.
+- It needs its own PROM, `classic.bin`, and takes no other in its place. No dump has been found.
+- It has no screen until the CG3 is built; the console is ttya.
+- The LX, Classic, SS4 and SS5 report a missing PROM, so the program shows which file is missing.
+  Before, the screen stayed black without a word.
+
+### The SPARCstation 4 PROM reaches ok, and the SPARC machines can be debugged
+
+- `ss4.bin` reaches ok after 223.8 M instructions, through "Level 15 Interrupt": its write to the
+  TCX card, which is not built, times out. Before, it never left its level 15 handler, because the
+  89C105 kept level 15 up after a write of the IC bit; and it stopped at a read of the MFAR that is
+  now settled (the fetch's own table walk comes before the fetch).
+- A breakpoint stops the LX, SS4, SS5, SS10, SS20 and Classic, and their chips stand still with the
+  CPU. Step over and step out work on SPARC code.
+- SS4 and SS5: `mmu.status`, `mmu.map`, `mmu.translate` and the debugger's "MMU" group show the
+  TLB, the fault registers and the last requests to memory, and change none of them.
+- The LX, SS10, SS20 and Classic have the same: the LX shows its TLB, the others the pages that the
+  tables of the current context map.
+- LX: reading memory in the debugger changed how long the next instruction took, because the
+  debugger's table walk counted as the last request to memory. It no longer does.
+- Step out of a trap handler stops where the handler returns to.
+- The text for the SS10 and SS20 said their picture comes from a TCX. Their PROMs name the cgfourteen,
+  which is not built.
+
 ### Tests: the No Fault measurement runs on the SS5 board model
 
 - `SS5_SunPromToOk_NeverSetsNoFault` built the general `Sun4mMachine`, on which `ss5.bin` halts

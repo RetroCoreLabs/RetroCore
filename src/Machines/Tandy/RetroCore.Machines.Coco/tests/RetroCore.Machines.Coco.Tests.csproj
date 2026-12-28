@@ -13,4 +13,8 @@
     <Compile Include="..\..\..\..\eng\test-helpers\SpeedLimiterCheck.cs" Link="Helpers\SpeedLimiterCheck.cs" />
     <Compile Include="..\..\..\..\eng\test-helpers\PictureRateCheck.cs" Link="Helpers\PictureRateCheck.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The check that a breakpoint stops the machine and its chips. -->
+    <Compile Include="..\..\..\..\eng\test-helpers\BreakpointCheck.cs" Link="Helpers\BreakpointCheck.cs" />
+  </ItemGroup>
 </Project>

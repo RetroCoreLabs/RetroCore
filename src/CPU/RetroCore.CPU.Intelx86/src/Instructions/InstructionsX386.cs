@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using System.Runtime.CompilerServices;
 using RetroCore.Common;
 using RetroCore.CPU.Intelx86.Decode;
@@ -523,12 +524,29 @@ namespace RetroCore.CPU.Intelx86.Instructions
             ShrdCore(ref cpu, in m, count: (byte)(cpu.CX & 0xFF));
         }
 
+        /// <summary>
+        /// Reads the operand of an SHLD or SHRD with count 0 and does nothing with it: the chip reads it
+        /// before it looks at the count, so an operand that ends past its segment still faults
+        /// (measured, SingleStepTests/80386, files 0FA4 to 0FAD).
+        /// </summary>
+        /// <param name="cpu">CPU state.</param>
+        /// <param name="m">The operand.</param>
+        private static void TouchOperand(ref CpuState8086 cpu, in DecodedModRm m)
+        {
+            if (cpu.OperandSize == 4) _ = Operand.ReadRm32(ref cpu, in m);
+            else _ = Operand.ReadRm16(ref cpu, in m);
+        }
+
         /// <summary>SHLD core: count masked to 5 bits per Intel spec; count==0 is a no-op. CF=last bit shifted out; SF/ZF/PF from result; OF/AF undefined.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void ShldCore(ref CpuState8086 cpu, in DecodedModRm m, byte count)
         {
             int n = count & 0x1F;
-            if (n == 0) return;
+            if (n == 0)
+            {
+                TouchOperand(ref cpu, in m);
+                return;
+            }
             // Bit width: 16 by default, 32 under 0x66. SHLD r/m, r — the
             // source provides the bits shifted IN from the right.
             if (cpu.OperandSize == 4)
@@ -551,15 +569,12 @@ namespace RetroCore.CPU.Intelx86.Instructions
             ushort src = Operand.ReadReg16(in cpu, m.Reg);
             if (n > 16)
             {
-                // Intel manual leaves SHLD with count > operand-size
-                // undefined for 16-bit operands; legacy / Bochs / MartyPC
-                // all return 0 in this case. We mirror.
-                cpu.CF = false;
-                Operand.WriteRm16(ref cpu, in m, 0);
-                cpu.SF = false;
-                cpu.ZF = true;
-                cpu.PF = FlagCompute.ParityLut[0];
-                return;
+                // Intel leaves a count above 16 undefined for 16-bit operands. The 80386 shifts
+                // the source in twice, so the result is the source turned left by n - 16
+                // (measured, SingleStepTests/80386, files 0FA4 and 0FA5). The 80486 is taken to
+                // do the same, not measured.
+                dest = src;
+                n -= 16;
             }
             // Combine dest:src into a 32-bit shift register and slide left.
             uint combined = ((uint)dest << 16) | src;
@@ -664,7 +679,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         internal static void OpMovRegFromCr_0F20(ref CpuState8086 cpu)
         {
             if (RaiseGpIfCplNonZero(ref cpu)) return;
-            DecodedModRm m = ModRm.Decode(ref cpu);
+            DecodedModRm m = ModRm.DecodeRegister(ref cpu);
             // The control registers the 80386 and the early i486 have are CR0, CR2 and CR3: "Control
             // registers CR0, CR2, and CR3" (i486 Programmer's Reference Manual (1992), MOV, 486prm.txt
             // line 31101). OUR READING, not a quote: that manual names no fault for another index;
@@ -706,7 +721,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         internal static void OpMovRegFromDr_0F21(ref CpuState8086 cpu)
         {
             if (RaiseGpIfCplNonZero(ref cpu)) return;
-            DecodedModRm m = ModRm.Decode(ref cpu);
+            DecodedModRm m = ModRm.DecodeRegister(ref cpu);
             uint value = m.Reg switch
             {
                 0 => cpu.DR0,
@@ -730,7 +745,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         internal static void OpMovCrFromReg_0F22(ref CpuState8086 cpu)
         {
             if (RaiseGpIfCplNonZero(ref cpu)) return;
-            DecodedModRm m = ModRm.Decode(ref cpu);
+            DecodedModRm m = ModRm.DecodeRegister(ref cpu);
             // The control registers the 80386 and the early i486 have are CR0, CR2 and CR3: "Control
             // registers CR0, CR2, and CR3" (i486 Programmer's Reference Manual (1992), MOV, 486prm.txt
             // line 31101). OUR READING, not a quote: that manual names no fault for another index;
@@ -802,7 +817,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         internal static void OpMovDrFromReg_0F23(ref CpuState8086 cpu)
         {
             if (RaiseGpIfCplNonZero(ref cpu)) return;
-            DecodedModRm m = ModRm.Decode(ref cpu);
+            DecodedModRm m = ModRm.DecodeRegister(ref cpu);
             uint src = Operand.ReadReg32(in cpu, m.Rm);
             switch (m.Reg)
             {
@@ -829,7 +844,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80486, Reg = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 31087; App E 486prm.txt line 35792 (page E-11, PDF p.823)")]
         internal static void OpMovRegFromTr_0F24(ref CpuState8086 cpu)
         {
-            DecodedModRm m = ModRm.Decode(ref cpu);
+            DecodedModRm m = ModRm.DecodeRegister(ref cpu);
             // Privileged: "#GP(0) if the current privilege level is not 0", and "#GP(0) if
             // instruction execution is attempted" in virtual-8086 mode (i486 PRM 1992, MOV to/from
             // special registers, 486prm.txt lines 31076-31115). Until 2026-11-10 it ran at any
@@ -848,7 +863,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80486, Reg = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 31088; App E 486prm.txt line 35792 (page E-11, PDF p.823)")]
         internal static void OpMovTrFromReg_0F26(ref CpuState8086 cpu)
         {
-            DecodedModRm m = ModRm.Decode(ref cpu);
+            DecodedModRm m = ModRm.DecodeRegister(ref cpu);
             // Privileged: "#GP(0) if the current privilege level is not 0", and "#GP(0) if
             // instruction execution is attempted" in virtual-8086 mode (i486 PRM 1992, MOV to/from
             // special registers, 486prm.txt lines 31076-31115). Until 2026-11-10 it ran at any
@@ -1039,6 +1054,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 // the proper 32-bit operand helper (register or dword memory).
                 int dst = (int)Operand.ReadReg32(in cpu, m.Reg);
                 int src = (int)Operand.ReadRm32(ref cpu, in m);
+                CycleTiming.ExtraClocks486.AddMultiplier(ref cpu, (uint)Math.Abs((long)src));
                 long product = (long)dst * src;
                 uint low32 = (uint)product;
                 bool overflow = (int)low32 != product;
@@ -1058,6 +1074,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             {
                 short dst = (short)Operand.ReadReg16(in cpu, m.Reg);
                 short src = (short)Operand.ReadRm16(ref cpu, in m);
+                CycleTiming.ExtraClocks486.AddMultiplier(ref cpu, (uint)Math.Abs((int)src));
                 int product = dst * src;
                 ushort low16 = (ushort)product;
                 bool overflow = (short)low16 != product;
@@ -1077,7 +1094,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
         private static void ShrdCore(ref CpuState8086 cpu, in DecodedModRm m, byte count)
         {
             int n = count & 0x1F;
-            if (n == 0) return;
+            if (n == 0)
+            {
+                TouchOperand(ref cpu, in m);
+                return;
+            }
             if (cpu.OperandSize == 4)
             {
                 uint dst32 = Operand.ReadRm32(ref cpu, in m);
@@ -1099,12 +1120,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
             ushort src = Operand.ReadReg16(in cpu, m.Reg);
             if (n > 16)
             {
-                cpu.CF = false;
-                Operand.WriteRm16(ref cpu, in m, 0);
-                cpu.SF = false;
-                cpu.ZF = true;
-                cpu.PF = FlagCompute.ParityLut[0];
-                return;
+                // The source comes in twice, as in ShldCore (files 0FAC and 0FAD).
+                dest = src;
+                n -= 16;
             }
             // src:dest as the 32-bit shift register; slide right.
             uint combined = ((uint)src << 16) | dest;

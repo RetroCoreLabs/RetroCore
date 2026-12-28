@@ -102,39 +102,11 @@ approach is fine for visual fidelity.
 rate, which is a behavioural change requiring a separate decision about
 whether we want strict silicon fidelity or the current "instant output" feel.
 
-### 3. ACI — Apple Cassette Interface card (1976 add-on, not modelled)
+### 3. Cassette interface card
 
-The ACI was a $75 plug-in card that lived at `$C000-$C0FF` (well within our
-currently-empty `$C000-$CFFF` expansion region) and provided cassette tape
-load/save for Integer BASIC programs.
-
-Memory map:
-- `$C000` — input level (bit 7 = audio in high)
-- `$C001..$C0FF` — driver firmware (256 bytes of ROM)
-- Output to tape via a different port (some sources cite `$C100`).
-
-User flow on the real machine:
-1. Type `E000R` at the WozMon `\` prompt to start Integer BASIC.
-2. Type `C100R` (or run the driver) to invoke the ACI.
-3. Push play on a tape recorder connected to the audio jacks.
-
-**Implementation sketch**:
-- New `AppleIACI : IMemoryDevice, IChip` in `src/AppleIACI.cs` claiming
-  `$C000-$C0FF`. Holds the 256-byte firmware blob (public-domain — listings
-  in Apple's original ACI manual).
-- Cassette I/O hooks into `MachineMediaType.Tapes` (already declared in the
-  `[MediaDirectory]` attribute on AppleIMachine; today it's an empty
-  placeholder).
-- File formats to support: `.wav` (raw audio at 4 kHz Manchester encoding)
-  and `.aci` / `.cas` (decoded binary, faster). Cross-reference: the same
-  pattern exists in the legacy AppleI emulator under
-  `Emulated.Machines/Apple/AppleI/` if any cassette code survived the
-  migration.
-- Wire to the existing `StorageManager` infrastructure (see
-  `src/docs/storage.md`) — `tape0` slot, mount via Cli
-  `tape.mount <file>`.
-
-**Effort**: low — small chip, well-documented, public-domain firmware.
+Done: `src/AppleICassetteInterface.cs`, storage slot `tape`, ROM slot `cassette`; see `README.md`.
+Open: the card's 256-byte program has not been run here, because nobody has given the file yet. The
+tests (`tests/AppleICassetteTests.cs`) record and play with small programs of their own.
 
 ### 4. Optional: model the no-character-set limitation honestly
 

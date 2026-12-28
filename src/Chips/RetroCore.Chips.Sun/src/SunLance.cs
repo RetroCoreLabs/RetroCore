@@ -174,9 +174,10 @@ namespace RetroCore.Chips.Sun.Ethernet
             // We need to return big-endian: even=MSB, odd=LSB
             // Am7990 Read at even addr → low byte, odd addr → high byte
             // So: Sun even → Am7990 odd (high), Sun odd → Am7990 even (low)
-            uint swapped = (address & 1) == 0 ? address | 1 : address & ~1u;
-            return _lance.Read(swapped);
+            return _lance.Read(SwapLane(address));
         }
+
+        private static uint SwapLane(uint address) => (address & 1) == 0 ? address | 1 : address & ~1u;
 
         /// <summary>
         /// Write a byte to the LANCE register space.
@@ -235,6 +236,17 @@ namespace RetroCore.Chips.Sun.Ethernet
 
         /// <inheritdoc/>
         public byte ReadByte(uint address) => Read(address);
+
+        /// <summary>
+        /// Reads a byte for a debugger, through the peek of the Am7990.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <returns>
+        /// The byte <see cref="ReadByte"/> would return.
+        /// </returns>
+        public byte PeekByte(uint address) => _lance.PeekByte(SwapLane(address));
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value) => Write(address, value);

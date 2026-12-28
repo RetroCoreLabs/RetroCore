@@ -357,5 +357,21 @@ namespace RetroCore.Chips.Sun.Tests
             byte csrLow = bus.ReadMemory(BASE + CSR + 1);
             Assert.That(csrLow & 0x01, Is.EqualTo(0x01));
         }
+
+        /// <summary>
+        /// A look at the status register does not count as one of the reads that bring the retrace bit.
+        /// </summary>
+        [Test]
+        public void Csr_ALookIsNotARead()
+        {
+            SunCgTwoBoard chip = Make();
+            IMemoryDevice window = chip;
+            for (int i = 0; i < 9; i++)
+            {
+                chip.ReadByte(BASE + CSR + 1);
+            }
+            window.PeekByte(BASE + CSR + 1);
+            Assert.That(chip.ReadByte(BASE + CSR + 1) & 0x80, Is.EqualTo(0x80), "the tenth read of the program");
+        }
     }
 }

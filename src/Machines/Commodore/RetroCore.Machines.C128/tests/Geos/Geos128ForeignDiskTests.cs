@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using NUnit.Framework;
+using RetroCore.Machines.Base;
 using RetroCore.Devices.IEC;
 using RetroCore.Testing;
 
@@ -35,6 +36,13 @@ namespace RetroCore.Machines.C128.Tests.Geos
 
         private const string DiskVariable = "RETROCORE_GEOS_CHECK_D81";
         private const string Image = "check.d81";
+        private const string FolderVariable = "RETROCORE_GEOS_DISK_FOLDER";
+
+        // Byte 3 of block 18/0 is $80 on a disk the 1571 formatted on both sides: 17 tracks of 21 blocks come before.
+        private const int TwoSidedFlagOffset = (17 * 21 * 256) + 3;
+
+        // GEOS's kind of drive B (driveType + 1, $848F; GEOS source, inc/const.inc): 1 = 1541, 2 = 1571, 3 = 1581.
+        private const ushort GeosDriveTypeB = 0x848F;
 
         // GEOS's number of the drive in use (curDrive, $8489 in the GEOS 128 source).
         private const ushort GeosCurDrive = 0x8489;
@@ -112,20 +120,168 @@ namespace RetroCore.Machines.C128.Tests.Geos
             }
         }
 
+        /// <summary>
+        /// A disk that another program made as a GEOS disk, as drive B: GEOS opens it, a file is copied
+        /// onto it from the boot disk, and a second machine opens it again. The pictures show whether
+        /// GEOS asked to convert it.
+        /// </summary>
+        /// <remarks>
+        /// The disk is taken from the folder that <c>RETROCORE_GEOS_DISK_FOLDER</c> names and never written:
+        /// the test works on a copy. The copy as it was at the end goes into the folder <c>after</c> there.
+        /// </remarks>
+        /// <param name="file">
+        /// The name of the image file.
+        /// </param>
+        /// <param name="kind">
+        /// The drive for it.
+        /// </param>
+        /// <param name="geosType">
+        /// GEOS's number of that kind of drive.
+        /// </param>
+        [TestCase("geos-d64.d64", IecDeviceFactory.KindLle1541, 1)]
+        [TestCase("geos-d71.d71", IecDeviceFactory.KindLle1571, 2)]
+        [TestCase("geos-d81.d81", IecDeviceFactory.KindLle1581, 3)]
+        [Explicit(Geos128DeviceTests.WhyExplicit)]
+        public void Geos128_GeosDiskMadeByAnotherProgram_AsDriveB_TakesAFile_AndItIsThereAfterARestart(string file, string kind, int geosType)
+        {
+            string source = Path.Combine(RequireFolder(), file);
+            Assert.That(File.Exists(source), Is.True, "the disk is not there: " + source);
+
+            string folder;
+            string copied;
+            Geos128BenchOptions first = Options(source, file, kind);
+            first.KeepFolder = true;
+            using (Geos128Bench bench = new Geos128Bench(first))
+            {
+                folder = bench.TempFolder;
+                try
+                {
+                    Geos128DeviceTests.BootToDeskTop(bench);
+                    RequireDriveType(bench, geosType);
+                    string disk = Path.Combine(folder, file);
+                    Geos128DeviceTests.OpenDriveB(bench, "first machine");
+                    bool untouched = File.ReadAllBytes(disk).AsSpan().SequenceEqual(File.ReadAllBytes(source));
+                    OsTestReport.Current?.Note("The disk copy after the deskTop opened it: " + (untouched ? "as before." : "changed."));
+
+                    copied = Geos128Disk.DirectoryNames(Path.Combine(folder, first.DiskFile))[4];
+                    Geos128DeviceTests.CopyAFileFromDriveAToDriveB(bench, copied);
+                    Geos128DeviceTests.OpenDriveB(bench, "first machine after the copy");
+                }
+                finally
+                {
+                    bench.WriteSamplesToReport();
+                }
+            }
+
+            string after = Path.Combine(folder, file);
+            List<string> names = kind == IecDeviceFactory.KindLle1581 ? Geos128Disk.D81DirectoryNames(after) : Geos128Disk.DirectoryNames(after);
+            OsTestReport.Current?.Measure("the disk copy read afresh: directory", copied, string.Join(", ", names), names.Contains(copied));
+            Keep(after);
+            Assert.That(names, Does.Contain(copied), "the copied file is not in the directory");
+
+            Geos128BenchOptions second = Options(source, file, kind);
+            second.UseFolder = folder;
+            second.FileTag = "second-";
+            using (Geos128Bench bench = new Geos128Bench(second))
+            {
+                try
+                {
+                    Geos128DeviceTests.BootToDeskTop(bench);
+                    Geos128DeviceTests.OpenDriveB(bench, "second machine");
+                }
+                finally
+                {
+                    bench.WriteSamplesToReport();
+                }
+            }
+            Geos128DeviceTests.DeleteFolder(folder);
+        }
+
+        /// <summary>
+        /// GEOS itself makes a GEOS disk of a 1571 disk that the drive's ROM formatted. The image goes into
+        /// the folder <c>after</c> of <c>RETROCORE_GEOS_DISK_FOLDER</c>, to compare other programs' disks with.
+        /// </summary>
+        [Test]
+        [Explicit(Geos128DeviceTests.WhyExplicit)]
+        public void Geos128_ConvertsA1571Disk_AsDriveB()
+        {
+            const string file = "converted.d71";
+            const int twoSidedBytes = 349696;
+            string results = RequireFolder();
+            string blank = Path.Combine(results, "unformatted.d71");
+            File.WriteAllBytes(blank, new byte[twoSidedBytes]);
+
+            Geos128BenchOptions options = Options(blank, file, IecDeviceFactory.KindLle1571);
+            using Geos128Bench bench = new Geos128Bench(options);
+            string disk = Path.Combine(bench.TempFolder, file);
+            try
+            {
+                Assert.That(bench.WaitForText("READY.", 20 * Geos128Bench.TicksPerSecond), Is.True, "no READY.");
+                // Without burst lines the drive starts as a 1541 and would format one side only.
+                const string twoSided = "OPEN15,9,15,\"U0>M1\":CLOSE15\r";
+                for (int i = 0; i < twoSided.Length; i++)
+                {
+                    ((IMatrixKeyboardMachine)bench.Machine).QueueChar(twoSided[i]);
+                }
+                bench.RunTicks(10 * Geos128Bench.TicksPerSecond);
+                bench.Type("HEADER\"SECOND\",I02,D0,U9\r");
+                bench.RunTicks(3 * Geos128Bench.TicksPerSecond);
+                bench.Type("Y\r");
+                bench.RunTicks(150 * Geos128Bench.TicksPerSecond);
+                bench.Shot("formatted", "HEADER on device 9, then Y", string.Join(" / ", bench.ReadTextScreen()).Trim());
+                byte[] formatted = File.ReadAllBytes(disk);
+                Assert.That(formatted[TwoSidedFlagOffset], Is.EqualTo(0x80), "the drive did not format both sides");
+
+                Geos128DeviceTests.BootToDeskTop(bench);
+                RequireDriveType(bench, 2);
+                Geos128ApplicationTests.Click(bench, 584, 74, 40);
+                bench.Shot("convert question", "click on the drive B icon", "see picture");
+                Geos128ApplicationTests.Click(bench, 190, 110, 60);
+                bench.Shot("converted", "click on YES", "see picture");
+                bench.WaitForQuietBus(5 * Geos128Bench.TicksPerSecond, 60 * Geos128Bench.TicksPerSecond);
+                Keep(disk);
+            }
+            finally
+            {
+                bench.WriteSamplesToReport();
+            }
+        }
+
         // ── Private methods ──
 
-        // A bench on 80 columns with the mouse, and the checked disk's copy in a real-ROM 1581
+        private static string RequireFolder()
+        {
+            string? folder = Environment.GetEnvironmentVariable(FolderVariable);
+            Assert.That(folder, Is.Not.Null.And.Not.Empty, "set the environment variable " + FolderVariable + " to the full path of a folder with the disks to check: geos-d64.d64, geos-d71.d71 and geos-d81.d81. The disks as GEOS leaves them go into its folder after");
+            return folder!;
+        }
+
+        private static void Keep(string disk)
+        {
+            string folder = Path.Combine(RequireFolder(), "after");
+            Directory.CreateDirectory(folder);
+            File.Copy(disk, Path.Combine(folder, Path.GetFileName(disk)), overwrite: true);
+        }
+
+        private static void RequireDriveType(Geos128Bench bench, int expected)
+        {
+            int type = bench.Machine.Peek(GeosDriveTypeB);
+            OsTestReport.Current?.Measure("GEOS driveType of drive B ($848F)", expected.ToString(CultureInfo.InvariantCulture), type.ToString(CultureInfo.InvariantCulture), type == expected);
+            Assert.That(type, Is.EqualTo(expected), "GEOS took drive B for another kind of drive");
+        }
+
+        // A bench on 80 columns with the mouse, and the checked disk's copy in a real-ROM drive
         // as drive B. The copy is made beside the boot disk copy, where the bench looks for it.
-        private static Geos128BenchOptions Options(string source)
+        private static Geos128BenchOptions Options(string source, string image = Image, string kind = IecDeviceFactory.KindLle1581)
         {
             Geos128BenchOptions options = new Geos128BenchOptions();
             options.Columns = 80;
-            options.SecondDiskFile = Image;
-            options.SecondDriveKind = IecDeviceFactory.KindLle1581;
+            options.SecondDiskFile = image;
+            options.SecondDriveKind = kind;
             options.PrepareDisk = bootDiskCopy =>
             {
                 Geos128DeviceTests.MouseDriverFirst(bootDiskCopy);
-                string copy = Path.Combine(Path.GetDirectoryName(bootDiskCopy)!, Image);
+                string copy = Path.Combine(Path.GetDirectoryName(bootDiskCopy)!, image);
                 if (!File.Exists(copy))
                 {
                     File.Copy(source, copy);

@@ -122,6 +122,9 @@ namespace RetroCore.Buses.ATA
         /// </summary>
         public override bool CommandBusy => _busyClocksLeft != 0;
 
+        /// <inheritdoc/>
+        internal override int BusyClocksLeft => _busyClocksLeft;
+
         /// <summary>The drive's geometry / identity configuration.</summary>
         public IAtaConfigurable Configuration => _config;
 

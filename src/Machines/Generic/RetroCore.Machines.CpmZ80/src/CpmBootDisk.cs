@@ -24,9 +24,10 @@ namespace RetroCore.Machines.CpmZ80
     ///
     /// <para>Disk layout (78 tracks × 27 sectors × 256 bytes = 540 KB):</para>
     /// <list type="bullet">
-    ///   <item><description>Sector 0 of track 0 (offset 0) — first 128 bytes hold the boot loader (<c>cpm_loader.bin</c>). The cpuville monitor reads this sector into <c>0x0900</c>, copies the first 128 bytes to <c>0x0800</c>, and jumps there.</description></item>
-    ///   <item><description>Track 0 sectors 2..26, then Track 1 sectors 1..25 — 50 sectors, 128 bytes of CP/M system per sector. The loader at <c>0x0800</c> walks the same sector sequence reading 128 bytes per sector into memory starting at <c>0xE400</c>, then jumps to <c>0xFA00</c> (CBIOS entry) which lands CP/M at the <c>A></c> prompt.</description></item>
-    ///   <item><description>Upper 128 bytes of each 256-byte physical sector are unused — matches the cpuville ROM's 128-byte-per-read convention. Deblocking is the CBIOS's problem later when CP/M writes files.</description></item>
+    ///   <item><description>Track 0 sector 0: the boot loader (<c>cpm_loader.bin</c>, 136 bytes). The monitor's <c>cpm</c> command reads the whole 256-byte sector to <c>0x0800</c> and jumps there (monitor-v8-rom.bin at <c>0x05CA</c>). The loader's last routine goes past byte 128.</description></item>
+    ///   <item><description>Track 0 sectors 2..26, then track 1 sectors 1..25: 50 sectors with 128 bytes each of what must lie in memory from <c>0xE400</c>. That is CP/M (<c>cpm22.sys</c>) and, from <c>0xFA00</c>, the BIOS (<c>z80_cbios.bin</c>). In <c>cpm22.sys</c> there is only a jump table of zeros where the BIOS belongs; on the board <c>putsys</c> writes these sectors from memory, where the BIOS has been loaded. The loader reads them back and jumps to <c>0xFA00</c>.</description></item>
+    ///   <item><description>Tracks 2..77: 128 bytes of <c>0xE5</c> in every sector, as the board's <c>format</c> program writes them. CP/M takes a directory entry that starts with <c>0xE5</c> as free; zeros would be 64 used entries.</description></item>
+    ///   <item><description>The upper 128 bytes of each sector are not used, except in the boot sector: the BIOS reads and writes one 128-byte record in each 256-byte sector.</description></item>
     /// </list>
     /// </summary>
     public static class CpmBootDisk
@@ -40,6 +41,14 @@ namespace RetroCore.Machines.CpmZ80
         /// <summary>Logical record size CP/M + the cpuville ROM use when walking sectors.</summary>
         public const int LogicalRecordSize = 128;
 
+        // What the loader reads back from the system tracks: 50 sectors from 0xE400 on, with the BIOS at 0xFA00.
+        private const int SystemAreaSize = 50 * LogicalRecordSize;
+        private const int BiosOffset = 0xFA00 - 0xE400;
+
+        private const int FirstDataTrack = 2;
+        private const int Tracks = 78;
+        private const byte FreeEntry = 0xE5;
+
         /// <summary>Sectors per track.</summary>
         public const int SectorsPerTrack = 27;
 
@@ -50,14 +59,14 @@ namespace RetroCore.Machines.CpmZ80
         /// a <see cref="System.IO.MemoryStream"/> for a volatile session.
         /// </summary>
         /// <remarks>
-        /// The boot loader and the CP/M system are looked up through the ROM
-        /// lookup (<see cref="RomManager"/>) in the machine's ROMs folder:
-        /// <c>cpm_loader.bin</c> and <c>cpm22.sys</c>. Nothing is built when
-        /// one of them is missing or wrong.
+        /// The boot loader, the CP/M system and the BIOS are looked up through the
+        /// ROM lookup (<see cref="RomManager"/>) in the machine's ROMs folder:
+        /// <c>cpm_loader.bin</c>, <c>cpm22.sys</c> and <c>z80_cbios.bin</c>. Nothing
+        /// is built when one of them is missing or wrong.
         /// </remarks>
         /// <returns>The disk image, <see cref="DiskSize"/> bytes.</returns>
         /// <exception cref="FileNotFoundException">
-        /// Thrown when the boot loader or the CP/M system file is not in the
+        /// Thrown when the boot loader, the CP/M system or the BIOS file is not in the
         /// ROMs folder (or is the wrong size or content). The message names
         /// the file wanted and the folders searched.
         /// </exception>
@@ -66,55 +75,52 @@ namespace RetroCore.Machines.CpmZ80
             IReadOnlyList<RomSlotResult> report = RomManager.Resolve(typeof(CpmZ80Machine));
             byte[] loader = RequiredBytes(report, CpmZ80Machine.CpmLoaderSlot);
             byte[] system = RequiredBytes(report, CpmZ80Machine.CpmSystemSlot);
-            return BuildDisk0(loader, system);
+            byte[] bios = RequiredBytes(report, CpmZ80Machine.BiosSlot);
+            return BuildDisk0(loader, system, bios);
         }
 
         /// <summary>
-        /// Lay a boot loader and a CP/M system image out as a complete Disk0
-        /// image (540 KB), the way the cpuville <c>putsys</c> and
-        /// <c>cpm_loader</c> tools leave them on a real disk.
+        /// Lay a boot loader, a CP/M system image and a BIOS out as a complete Disk0
+        /// image (540 KB) with an empty directory, the way the cpuville <c>format</c>,
+        /// <c>putsys</c> and <c>cpm_loader</c> tools leave them on a real disk.
         /// </summary>
-        /// <param name="cpmLoader">The boot loader; its first 128 bytes go into sector 0 of track 0.</param>
-        /// <param name="cpmSystem">The CP/M system image; 128 bytes per sector from track 0 sector 2 on.</param>
+        /// <param name="cpmLoader">The boot loader; it goes into sector 0 of track 0.</param>
+        /// <param name="cpmSystem">The CP/M system image, loaded at <c>0xE400</c>. Bytes from <c>0xFA00</c> on give way to the BIOS.</param>
+        /// <param name="bios">The BIOS, loaded at <c>0xFA00</c>. Only the first 768 bytes fit in the system tracks; the board's BIOS has its work area after that.</param>
         /// <returns>The disk image, <see cref="DiskSize"/> bytes.</returns>
-        /// <exception cref="ArgumentNullException">Thrown when either array is null.</exception>
-        public static byte[] BuildDisk0(byte[] cpmLoader, byte[] cpmSystem)
+        /// <exception cref="ArgumentNullException">Thrown when an array is null.</exception>
+        public static byte[] BuildDisk0(byte[] cpmLoader, byte[] cpmSystem, byte[] bios)
         {
-            if (cpmLoader == null) throw new ArgumentNullException(nameof(cpmLoader));
-            if (cpmSystem == null) throw new ArgumentNullException(nameof(cpmSystem));
+            ArgumentNullException.ThrowIfNull(cpmLoader);
+            ArgumentNullException.ThrowIfNull(cpmSystem);
+            ArgumentNullException.ThrowIfNull(bios);
 
             byte[] disk = new byte[DiskSize];
+            Array.Copy(cpmLoader, 0, disk, 0, Math.Min(cpmLoader.Length, PhysicalSectorSize));
 
-            // Sector 0 (track 0, sector 0) — boot loader in the first 128 bytes.
-            int loaderLen = Math.Min(cpmLoader.Length, LogicalRecordSize);
-            Array.Copy(cpmLoader, 0, disk, 0, loaderLen);
+            byte[] memory = new byte[SystemAreaSize];
+            Array.Copy(cpmSystem, 0, memory, 0, Math.Min(cpmSystem.Length, BiosOffset));
+            Array.Copy(bios, 0, memory, BiosOffset, Math.Min(bios.Length, SystemAreaSize - BiosOffset));
 
-            // CP/M system: 25 sectors on track 0 (2..26) + 25 sectors on track 1 (1..25).
-            int src = 0;
-            int remaining = cpmSystem.Length;
-
-            for (int sector = 2; sector <= 26 && remaining > 0; sector++)
+            int source = 0;
+            for (int sector = 2; sector <= 26; sector++)
             {
-                int offset = SectorOffset(track: 0, sector: sector);
-                int copy = Math.Min(LogicalRecordSize, remaining);
-                Array.Copy(cpmSystem, src, disk, offset, copy);
-                src += copy;
-                remaining -= copy;
+                Array.Copy(memory, source, disk, SectorOffset(track: 0, sector), LogicalRecordSize);
+                source += LogicalRecordSize;
             }
 
-            for (int sector = 1; sector <= 25 && remaining > 0; sector++)
+            for (int sector = 1; sector <= 25; sector++)
             {
-                int offset = SectorOffset(track: 1, sector: sector);
-                int copy = Math.Min(LogicalRecordSize, remaining);
-                Array.Copy(cpmSystem, src, disk, offset, copy);
-                src += copy;
-                remaining -= copy;
+                Array.Copy(memory, source, disk, SectorOffset(track: 1, sector), LogicalRecordSize);
+                source += LogicalRecordSize;
             }
 
-            if (remaining > 0)
+            for (int track = FirstDataTrack; track < Tracks; track++)
             {
-                // Source array bigger than the 50-sector system area (6400 bytes). Shouldn't happen with the real cpm22.sys (5683 bytes) — log a warning-worthy condition by truncating.
-                Common.Logger.Log($"[CpmBootDisk] WARNING: cpm22sys ({cpmSystem.Length} bytes) exceeds the 50-sector system area — truncated {remaining} bytes.", Common.Logger.LogLevel.Warning);
+                for (int sector = 0; sector < SectorsPerTrack; sector++)
+                {
+                    Array.Fill(disk, FreeEntry, SectorOffset(track, sector), LogicalRecordSize);
+                }
             }
 
             return disk;

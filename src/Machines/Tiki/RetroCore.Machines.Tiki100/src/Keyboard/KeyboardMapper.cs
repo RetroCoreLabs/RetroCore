@@ -56,6 +56,8 @@ namespace RetroCore.Machines.Tiki100.Keyboard
             : base(ColumnCount, RowCount)
         {
             Name = "TIKI-100-Keyboard";
+            // The second sign of a key is the one it gives with SHIFT, read off the screen of TIKO 2.08r with
+            // every key pressed on this machine.
             // ── Column 0 ── modifiers + control keys
             AddKey(0, 0, HostKey.LeftCtrl,  '\0');
             AddKey(0, 0, HostKey.RightCtrl, '\0');
@@ -71,68 +73,68 @@ namespace RetroCore.Machines.Tiki100.Keyboard
             // ── Column 1 ── Grafikk / 1 / Angre / A / < / Z / Q / Lock
             AddKey(1, 0, HostKey.Oem3,         '\0');   // GRAFIKK (| / §)
             AddKey(1, 0, HostKey.NordicPipeSection, '\0');
-            AddKey(1, 1, HostKey.D1,           '1');
+            AddKey(1, 1, HostKey.D1,           '1', '!');
             AddKey(1, 2, HostKey.Insert,       '\0');   // ANGRE (Undo)
             AddKey(1, 3, HostKey.A,            'a');
-            AddKey(1, 4, HostKey.Oem102,       '<');    // < / >
+            AddKey(1, 4, HostKey.Oem102,       '<', '>');    // < / >
             AddKey(1, 5, HostKey.Z,            'z');
             AddKey(1, 6, HostKey.Q,            'q');
             AddKey(1, 7, HostKey.CapsLock,     '\0');   // LOCK
 
             // ── Column 2 ── 2 / W / S / X / 3 / E / D / C
-            AddKey(2, 0, HostKey.D2, '2');
+            AddKey(2, 0, HostKey.D2, '2', '"');
             AddKey(2, 1, HostKey.W,  'w');
             AddKey(2, 2, HostKey.S,  's');
             AddKey(2, 3, HostKey.X,  'x');
-            AddKey(2, 4, HostKey.D3, '3');
+            AddKey(2, 4, HostKey.D3, '3', '#');
             AddKey(2, 5, HostKey.E,  'e');
             AddKey(2, 6, HostKey.D,  'd');
             AddKey(2, 7, HostKey.C,  'c');
 
             // ── Column 3 ── 4 / R / F / V / 5 / T / G / B
-            AddKey(3, 0, HostKey.D4, '4');
+            AddKey(3, 0, HostKey.D4, '4', '$');
             AddKey(3, 1, HostKey.R,  'r');
             AddKey(3, 2, HostKey.F,  'f');
             AddKey(3, 3, HostKey.V,  'v');
-            AddKey(3, 4, HostKey.D5, '5');
+            AddKey(3, 4, HostKey.D5, '5', '%');
             AddKey(3, 5, HostKey.T,  't');
             AddKey(3, 6, HostKey.G,  'g');
             AddKey(3, 7, HostKey.B,  'b');
 
             // ── Column 4 ── 6 / Y / H / N / 7 / U / J / M
-            AddKey(4, 0, HostKey.D6, '6');
+            AddKey(4, 0, HostKey.D6, '6', '&');
             AddKey(4, 1, HostKey.Y,  'y');
             AddKey(4, 2, HostKey.H,  'h');
             AddKey(4, 3, HostKey.N,  'n');
-            AddKey(4, 4, HostKey.D7, '7');
+            AddKey(4, 4, HostKey.D7, '7', '/');
             AddKey(4, 5, HostKey.U,  'u');
             AddKey(4, 6, HostKey.J,  'j');
             AddKey(4, 7, HostKey.M,  'm');
 
             // ── Column 5 ── 8 / I / K / , / 9 / O / L / .
-            AddKey(5, 0, HostKey.D8,        '8');
+            AddKey(5, 0, HostKey.D8,        '8', '(');
             AddKey(5, 1, HostKey.I,         'i');
             AddKey(5, 2, HostKey.K,         'k');
-            AddKey(5, 3, HostKey.OemComma,  ',');
-            AddKey(5, 4, HostKey.D9,        '9');
+            AddKey(5, 3, HostKey.OemComma,  ',', ';');
+            AddKey(5, 4, HostKey.D9,        '9', ')');
             AddKey(5, 5, HostKey.O,         'o');
             AddKey(5, 6, HostKey.L,         'l');
-            AddKey(5, 7, HostKey.OemPeriod, '.');
+            AddKey(5, 7, HostKey.OemPeriod, '.', ':');
 
             // ── Column 6 ── 0 / P / Ø / - / + / Å / Æ / Hjelp
-            AddKey(6, 0, HostKey.D0,        '0');
+            AddKey(6, 0, HostKey.D0,        '0', '=');
             AddKey(6, 1, HostKey.P,         'p');
             AddKey(6, 2, HostKey.NordicOE,  (char)0xF8);   // ø
-            AddKey(6, 3, HostKey.OemMinus,  '-');
-            AddKey(6, 4, HostKey.OemPlus,   '+');
+            AddKey(6, 3, HostKey.OemMinus,  '-', '_');
+            AddKey(6, 4, HostKey.OemPlus,   '+', '?');
             AddKey(6, 5, HostKey.NordicAA,  (char)0xE5);   // å
             AddKey(6, 6, HostKey.NordicAE,  (char)0xE6);   // æ
             AddKey(6, 7, HostKey.Apps,      '\0');         // HJELP
 
             // ── Column 7 ── @ / ^ / ' / Left / Utvid / F1 / F4 / PgUp
-            AddKey(7, 0, HostKey.Oem7,      '@');
-            AddKey(7, 1, HostKey.Oem4,      '^');           // ¨/^
-            AddKey(7, 2, HostKey.Oem5,      '\'');          // '/*
+            AddKey(7, 0, HostKey.Oem7,      '@', '`');
+            AddKey(7, 1, HostKey.Oem4,      '^', '|');           // ¨/^
+            AddKey(7, 2, HostKey.Oem5,      '\'', '*');          // '/*
             AddKey(7, 3, HostKey.Left,      '\0');
             AddKey(7, 4, HostKey.Oem2,      '\0');          // UTVID
             AddKey(7, 5, HostKey.F1,        '\0');
@@ -157,7 +159,7 @@ namespace RetroCore.Machines.Tiki100.Keyboard
             AddKey(9, 4, HostKey.NumPad8,  '8');
             AddKey(9, 5, HostKey.NumPad9,  '9');
             AddKey(9, 6, HostKey.Separator, '%');           // percent sign
-            AddKey(9, 7, HostKey.OemPlus,  '=');            // second binding for =
+            AddKey(9, 7, HostKey.NumPadEquals, '=');
 
             // ── Column 10 ── NP4 / NP5 / NP6 / TabRight / NP1 / NP0 / NP.
             AddKey(10, 0, HostKey.NumPad4,  '4');
@@ -203,6 +205,9 @@ namespace RetroCore.Machines.Tiki100.Keyboard
             OwnColumnObservationsRequired = 0;
             ScansPerQueuedKey = 60;
             IdleScansBetweenPresses = 12;
+            // SHIFT, in the first column, for one whole pass before the key: a key that comes down half way
+            // through a pass would be seen there without it.
+            ModifierLeadScans = ColumnCount;
         }
 
         // ─── TIKI-specific scan interface ───────────────────────────────────
@@ -219,6 +224,13 @@ namespace RetroCore.Machines.Tiki100.Keyboard
 
             return ScanColumn((byte)col);
         }
+
+        /// <summary>
+        /// Gives the byte the next <see cref="ReadKeyboard"/> gives, for the debugger: the scan stays at
+        /// its column and typed text does not move on.
+        /// </summary>
+        /// <returns>The column's rows; a pressed key is 0.</returns>
+        public byte PeekKeyboard() => _scanColumn >= ColumnCount ? NoKeysPressed : ScanColumn((byte)_scanColumn);
 
         /// <inheritdoc/>
         public override void Reset()
@@ -237,27 +249,11 @@ namespace RetroCore.Machines.Tiki100.Keyboard
         /// <summary>Scan one column — pressed bits set, released bits clear. Returned "as seen on the wire" where the Tiki matrix uses active-low signalling, so the port-read code XORs with 0xFF before returning.</summary>
         private byte ScanColumn(byte col)
         {
-            byte result = 0;
-            for (int row = 0; row < RowCount; row++)
-            {
-                // MatrixKeyboardBase stores 1 = pressed, 0 = released — invert here
-                // because the Tiki hardware reports pressed = 0 on the wire.
-                if (!IsCellPressed(col, (byte)row))
-                    result |= (byte)(1 << row);
-            }
-            return result;
+            // The matrix keeps 1 for a pressed key; the Tiki's lines are low for one.
+            return (byte)~PressedInColumn(col);
         }
 
-        private bool IsCellPressed(byte col, byte row)
-        {
-            // Iterate every defined MatrixKey at (col, row) — if ANY host key mapped there is pressed, the cell is active.
-            for (int i = 0; i < Keys.Count; i++)
-            {
-                MatrixKey k = Keys[i];
-                if (k.Column == col && k.Row == row && IsPressed(k.Key))
-                    return true;
-            }
-            return false;
-        }
+        private void AddKey(byte column, byte row, HostKey host, char ansiChar, char shiftedChar)
+            => AddKey(column, row, host, ansiChar, shiftedChar, ansiChar.ToString(), displayRow: 0, displayColumn: 0, displayWidth: 10);
     }
 }

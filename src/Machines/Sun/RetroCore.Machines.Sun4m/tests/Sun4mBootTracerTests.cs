@@ -64,22 +64,21 @@ namespace RetroCore.Machines.Sun4m.Tests
             if (!Directory.Exists(romsSubdir))
             {
                 Assert.Inconclusive(
-                    $"OpenBIOS not in expected layout. Expected one of: " +
-                    $"{romsSubdir}\\ss5.bin / openbios-sparc32. " +
+                    $"OpenBIOS not in expected layout. Expected: " +
+                    $"{romsSubdir}\\openbios-sparc32. " +
                     "Set SUN4M_ROMS_ROOT or drop the image into the MyDocuments path. " +
                     "Get the openbios-sparc32 image (docs/Adding_ROM_Files.md says where ROM files go).");
                 return;
             }
 
-            // OpenBIOS by NAME: this traces OpenBIOS's boot, and with the real Sun PROM (ss5.bin)
-            // in the ROMs folder FromRomDirectory would load that instead.
+            // This traces OpenBIOS's boot.
             string loadedPath = Path.Combine(romsSubdir, "openbios-sparc32");
             if (!File.Exists(loadedPath))
             {
                 Assert.Inconclusive($"OpenBIOS PROM not at {loadedPath}.");
                 return;
             }
-            Sun4mMachine machine = new Sun4mMachine("ss5", File.ReadAllBytes(loadedPath));
+            Sun4mMachine machine = new Sun4mMachine("openbios", File.ReadAllBytes(loadedPath));
 
             TestContext.Out.WriteLine($"[Sun-4m tracer] loaded PROM: {loadedPath}");
 

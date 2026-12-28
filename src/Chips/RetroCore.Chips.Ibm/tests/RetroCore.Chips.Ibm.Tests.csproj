@@ -7,4 +7,7 @@
     <!-- The speaker sleep test runs the speaker on the real scheduler. -->
     <ProjectReference Include="..\..\..\Core\RetroCore.Machines.Base.Scheduler\src\RetroCore.Machines.Base.Scheduler.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\eng\test-helpers\SleepCheck.cs" Link="SleepCheck.cs" />
+  </ItemGroup>
 </Project>

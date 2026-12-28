@@ -147,6 +147,7 @@ namespace RetroCore.CPU.MC68K
         /// </summary>
         internal static uint CalcIndexEA(ref CpuState cpu, uint baseAddr)
         {
+            MemoryAccess.WorkWithoutBus(ref cpu, 2);   // the two clocks more than (d16,An)
             ushort ext = MemoryAccess.FetchWord(ref cpu);
 
             // Index register: D/A bit at 15, register number at 14:12
@@ -177,6 +178,7 @@ namespace RetroCore.CPU.MC68K
             }
 
             // === 68020+ from here ===
+            cpu.IndexWords = (cpu.IndexWords << 16) | ext;
 
             // Check for brief vs full extension format (bit 8)
             if ((ext & 0x0100) == 0)

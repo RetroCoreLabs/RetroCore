@@ -11,7 +11,7 @@ See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.
 | Component | Part | Notes |
 |---|---|---|
 | CPU | MC68000 @ 8 MHz | via `RetroCore.CPU.MC68K` |
-| Video | Shifter | 3 modes selected by `$FF8260`: Low 320×200×16, Medium 640×200×4, High 640×400 mono; runtime switchable; per-mode pixel-aspect scaling |
+| Video | Shifter | 3 modes selected by `$FF8260`: Low 320×200×16, Medium 640×200×4, High 640×400 mono; runtime switchable; per-mode pixel-aspect scaling; drawn along with the beam at 50, 60 or 71 Hz (`$FF820A`), video address counter at `$FF8205/07/09`. The borders are not shown |
 | Sound | YM2149 PSG | 3 tone channels + noise + hardware envelope; resistor-divider 3-voice mix, DC-blocking + asymmetric STF output filters, 250 kHz oversampled then anti-alias decimated |
 | Timers / IRQ | MC68901 MFP | timers, GPIP, vectored interrupts |
 | Serial | 2 × MC6850 ACIA | keyboard (IKBD, 7812.5 baud) + MIDI (31250 baud), RS = A1 board decode |
@@ -27,6 +27,12 @@ See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.
 - **Mouse + joystick + keyboard** through the IKBD.
 - **Sound** — full YM2149 synthesis, aligned to the Hatari reference (no measured GPL data copied).
 - **Floppy drive A:** detection + boot, and **ACSI hard disk** (drive C:).
+  A host puts `HardDisks/sdcard-acsi.img` (or the first `.img` there) in at power-on. What a program saves stays in the file.
+  When another machine or program is writing to the file, drive C: is write-protected and the Storage window says so.
+- **Floppy images:** `.st`, `.img`, `.msa` (unpacked with RetroIO's `MsaImage`) and `.stx`. What a program
+  writes goes into the file at once; the first write to an `.msa` file stores its tracks unpacked, so the
+  file grows. A file marked read-only is a write-protected
+  disk. An `.stx` disk cannot be written: the drive reports an error.
 - **Real-time 50 fps** (PAL field rate); the emulator is several × faster than real-time unthrottled.
 - **Mega ST (`megast`)** — the ST plus the **BLiTTER** block-transfer coprocessor
   (`$FF8A00-$FF8A3D`): full HOP/LOP/halftone/skew/FXSR/NFSR/endmask block copy

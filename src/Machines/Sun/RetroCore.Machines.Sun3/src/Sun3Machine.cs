@@ -735,7 +735,7 @@ namespace RetroCore.Machines.Sun3
             // Keyboard/mouse SCC (zs1) at 0x000000.
             _sccKeyboard = new Z8530SCC("SCC Keyboard", channelPin: 2, dataCommandPin: 1);
             _sccKeyboard.SetAddressRange(0x0000_0000, 0x0000_000F);
-            _keys = new SunKeyboardKeys(SendKeyboardByte);
+            _keys = new SunKeyboardKeys(_sccKeyboard);
             _mouse = new SunSerialMouse(_sccKeyboard, "SUNMOUSE");
 
             // ── IConsoleHost ports (ttya / ttyb) ─────────────────────────
@@ -764,12 +764,11 @@ namespace RetroCore.Machines.Sun3
             // 4-5 and 6-20 and leaves pin 8 (DCD) unconnected (Sun-3/60 Installation Manual
             // 800-1987-05, Appendix B, Figure B-1).
             // A modem on ttyb: its carrier reaches CTS only, the line this machine wires (Nuget/TODO.md
-            // item 18); DCD stays with the machine. The SCC runs at 4.9152 MHz (Sun-3 Architecture
-            // Manual Rev 2.0, section 5.10, p.29), its PCLK, which the baud-rate generator divides.
+            // item 18); DCD stays with the machine. The baud-rate generator divides the SCC's clock.
             _serialPrinters = new Z8530PrinterPorts(CharacterDevices, RetroCore.Adapters.Console.Zilog.Z8530PrinterHandshake.Cts,
                 new RetroCore.Adapters.Console.Zilog.Z8530ModemCable(
                     RetroCore.Adapters.Console.Zilog.Z8530ModemSignal.CarrierDetect, RetroCore.Adapters.Console.Zilog.Z8530ModemSignal.None,
-                    4_915_200.0, 0, () => (DeviceScheduler ?? throw new InvalidOperationException("The machine has no scheduler yet, so the modem has no time.")).CurrentTime.Nanoseconds) { Network = base.Ethernet },
+                    SccClockHz, 0, () => (DeviceScheduler ?? throw new InvalidOperationException("The machine has no scheduler yet, so the modem has no time.")).CurrentTime.Nanoseconds) { Network = base.Ethernet },
                 _ttyb);
 
             // FC=3 UART Bypass (register type 0xF) -- direct path to the
@@ -796,16 +795,8 @@ namespace RetroCore.Machines.Sun3
             InitializeEeprom(_eepromData, config.RamSizeBytes, SelectConsoleDevice(config));
 
             // Intersil ICM7170 RTC at 0x060000. The legacy uses size=0x12
-            // (18 registers) with no address shift. The chip is scheduled at
-            // the CPU clock rate below (one Tick per CPU clock), so one
-            // hundredth of a second is CpuClockHz / 100 ticks.
-            //
-            // This was the constant 166_700, which is right only for the
-            // 16.67 MHz variants: the 25 MHz Sun-3/160 and 3/260 got a 150 Hz
-            // clock, so their kernel time (and its keyboard repeat timer)
-            // ran 1.5 times fast. The Sun-2 had the same kind of fault in its
-            // AM9513 timer, where it made one press of Enter arrive six times.
-            // One Tick() per hundredth of a second: the chip is registered at 100 Hz below.
+            // (18 registers) with no address shift. One Tick() per hundredth of a second:
+            // the chip is registered at 100 Hz in WireSchedulerAndInterrupts.
             _rtc = new Intersil7170(0x0006_0000, 0x12, clocksPerHsec: 1);
 
             _memErr = new Sun3MemoryErrorRegister();
@@ -904,19 +895,14 @@ namespace RetroCore.Machines.Sun3
             // (promoted to a real aggregator) subscribes to each chip's
             // OnInterrupt / OnInterruptChanged event and drives
             // MC68KCpu.PendingInterruptLevel via its OnIplChanged event.
-            //
-            // Tick rate selection follows the Mac canonical pattern:
-            // chips that decrement an internal divider in Tick() (Intersil
-            // 7170 -- clocksPerHsec; Z8530 SCC; SunLance; Sun3SIBoard;
-            // SunBwTwo VSYNC counter) are registered at the CPU clock so
-            // every Tick() lines up with the legacy "one Tick per CPU
-            // instruction" cadence. The chips' internal dividers turn that
-            // into the documented 100 Hz / 66 Hz / baud-clock output
-            // events. See Mac MacClassicMachine.cs:381-388 for the same
-            // shape, and retrocore-machine-integration §"Layer 7" for the
-            // [Chip(0)] technical-debt note.
             WireSchedulerAndInterrupts(config);
         }
+
+        /// <summary>
+        /// The clock of both serial chips, whatever the CPU's: 4.9152 MHz (Sun-3 Architecture
+        /// Manual, Revision 2.0, May 1985, section 5.10, page 29).
+        /// </summary>
+        public const double SccClockHz = 4_915_200.0;
 
         /// <summary>
         /// Promote every time-driven chip into the <see cref="MachineBase.DeviceScheduler"/>
@@ -930,45 +916,19 @@ namespace RetroCore.Machines.Sun3
         /// </summary>
         private void WireSchedulerAndInterrupts(Sun3MachineConfig config)
         {
-            // Construct the scheduler at the variant's CPU clock.
+            // One scheduler tick is one CPU clock: Run feeds what each instruction took.
+            CpuClockHz = config.CpuClockHz;
             EnableDeviceScheduler(config.CpuClockHz);
 
-            // Every chip ticks at CPU clock rate -- the chip's own internal
-            // divider (Intersil7170._hsecPeriod, Z8530SCC baud counter,
-            // SunBwTwo VSYNC counter, etc.) decides when the chip's
-            // observable event (interrupt, VSYNC, transmit) fires.
-            //
-            // Chip tick frequencies -- legacy MachineSun3Memory.Clock dispatch
-            // at MachineSun3Memory.cs:1246-1264 explicitly chose:
-            //   SCSI     -- every 2 CPU cycles (cpuHz/2): "DMA transfers require
-            //               2 ticks per byte. Tick every 2 CPU cycles to keep DMA
-            //               throughput within SunOS timeout limits."
-            //   SCC,
-            //   LANCE    -- every 64 CPU cycles (cpuHz/64): "Slow devices tick
-            //               every 64 cycles -- display, SCC, LANCE don't need
-            //               per-cycle resolution. This reduces Clock() overhead
-            //               by ~16x, critical for POST performance."
-            //   RTC      -- ticked every cycle (legacy: separate _clockTicksFor100Hz
-            //               counter advanced per Clock() invocation). Now scheduled at
-            //               100 Hz instead, one Tick() per hundredth (see below).
-            //
-            // Earlier port wired every chip at full cpuHz, making SCSI tick 2x
-            // legacy rate and SCC/LANCE 64x legacy rate. That 64x SCC over-tick
-            // changes baud/IRQ timing the kernel relies on; the 2x SCSI over-
-            // tick races the kernel's DELAY()-calibrated poll loops and
-            // corrupts disk writes during SunOS multi-user boot. Aligning to
-            // legacy bit-for-bit (feedback_port_verbatim_no_improvements).
-            double cpuHz = config.CpuClockHz;
             // The ICM7170's divider chain only shows itself every 1/100 s (the CSEC count and the
             // HSEC interrupt; ICM7170 datasheet), so the chip is scheduled at 100 Hz with one Tick()
-            // per hundredth. It used to be scheduled at the CPU clock and count cpuHz/100 Ticks to
-            // each hundredth: the same scheduler tick for every event, but a scheduler firing on
-            // every instruction, which cost as much host time as the CPU (profile 2026-12-10).
+            // per hundredth. At the CPU clock it would cost as much host time as the CPU.
             RegisterDeviceByFrequency(_rtc, 100.0, "Intersil7170 (RTC, 100 Hz)");
-            RegisterDeviceByFrequency(_sccConsole, cpuHz / 64.0, "Z8530SCC (zs0 console)");
-            RegisterDeviceByFrequency(_sccKeyboard, cpuHz / 64.0, "Z8530SCC (zs1 keyboard)");
-            RegisterDeviceByFrequency(_lance, cpuHz / 64.0, "SunLance");
-            RegisterDeviceByFrequency(_scsi, cpuHz / 2.0, "Sun3SIBoard (SCSI)");
+            RegisterDeviceByFrequency(_sccConsole, SccClockHz, "Z8530SCC (zs0 console, 4.9152 MHz)");
+            RegisterDeviceByFrequency(_sccKeyboard, SccClockHz, "Z8530SCC (zs1 keyboard, 4.9152 MHz)");
+            // The network chip runs on the 10 MHz transmit clock of Ethernet, which it declares.
+            RegisterDeviceByFrequency(_lance, ((IChip)_lance.Chip).GetChipMetadata()!.Frequency, "SunLance");
+            RegisterDeviceByFrequency(_scsi, Sun3SIBoard.StepHz, "Sun3SIBoard (SCSI)");
             // SunBwTwo ticks at its 66 Hz VSYNC rate -- one Tick() = one
             // emulated VSYNC. Registering at cpuHz (16.67 MHz) would fire
             // the VSYNC handler ~252 000x too often, exploding FrameCount
@@ -1301,9 +1261,9 @@ namespace RetroCore.Machines.Sun3
             {
                 // A reset keyboard holds no keys; it reports IDLE below.
                 _keys.Clear();
-                _sccKeyboard.TryQueueReceiveData(channelA: true, data: SUN_KBD_REPLY_RESET_ACK);
-                _sccKeyboard.TryQueueReceiveData(channelA: true, data: SUN_KBD_REPLY_TYPE_4);
-                _sccKeyboard.TryQueueReceiveData(channelA: true, data: SUN_KBD_REPLY_IDLE);
+                _keys.Send(SUN_KBD_REPLY_RESET_ACK);
+                _keys.Send(SUN_KBD_REPLY_TYPE_4);
+                _keys.Send(SUN_KBD_REPLY_IDLE);
             }
         }
 
@@ -2077,17 +2037,6 @@ namespace RetroCore.Machines.Sun3
             _keys.Type(code, needsShift);
         }
 
-        /// <summary>
-        /// Puts one keyboard byte on zs1 channel A's receive queue.
-        /// </summary>
-        /// <param name="value">
-        /// The byte the keyboard sends.
-        /// </param>
-        private void SendKeyboardByte(byte value)
-        {
-            _sccKeyboard.TryQueueReceiveData(channelA: true, data: value);
-        }
-
         // ── IPointerInputMachine ────────────────────────────────────────
 
         /// <summary>
@@ -2695,80 +2644,64 @@ namespace RetroCore.Machines.Sun3
             _cpu.PendingInterruptLevel = 0;
             _cpu.PendingInterruptVector = 0;
             _cpu.Reset();
-            // Re-zero the scheduler's tick counters so the next Run() starts
-            // every chip on a fresh divider phase (matches the legacy
-            // RegisterDeviceByInterval expectation that NextTick = TickInterval
-            // immediately after construction or reset).
-            ResetDeviceScheduler();
             EnterStopped();
         }
 
         /// <summary>
-        /// Retire up to <paramref name="maxInstructions"/> MC68020 instructions,
-        /// checking <see cref="MachineBase.StopRequested"/> between batches so
-        /// external stops interrupt execution promptly. Calls
-        /// <c>MC68KCpu.ExecuteOne</c> non-virtually inside the inner loop per
-        /// the canonical machine pattern, and ticks the
-        /// <see cref="MachineBase.DeviceScheduler"/> once per instruction so
-        /// every registered peripheral (Intersil 7170 RTC, SCC pair, LANCE,
-        /// SI board, SunBwTwo) advances at CPU clock rate. The Mac classic
-        /// machine uses the same interleave pattern (see
-        /// <c>MacClassicMachine.cs:850-857</c>).
+        /// Power cycle: time starts again at zero, main RAM is cleared, and the machine is reset as
+        /// by <see cref="Reset"/>. The reset button leaves time alone, because the crystals keep
+        /// running.
         /// </summary>
+        public override void ColdReset()
+        {
+            ResetDeviceScheduler();
+            base.ColdReset();
+        }
+
+        /// <summary>
+        /// Runs up to <paramref name="maxInstructions"/> instructions, and gives every chip the
+        /// clocks each one took.
+        /// </summary>
+        /// <param name="maxInstructions">
+        /// The most instructions to run.
+        /// </param>
+        /// <returns>
+        /// The number of instructions run.
+        /// </returns>
         public override long Run(int maxInstructions)
         {
-            EnterRunning();
-            long executed = 0;
-            try
-            {
-                // Local copy of the scheduler reference so the inner loop
-                // doesn't reload the volatile/property field per iteration.
-                // Zero-overhead when DeviceScheduler is null (no devices
-                // registered) -- ProcessTick has its own early-out path.
-                DeviceScheduler? scheduler = DeviceScheduler;
+            return RunScheduled(new BoardStep(_cpu, DeviceScheduler!), maxInstructions);
+        }
 
-                while (executed < maxInstructions && !StopRequested)
-                {
-                    int batch = Math.Min(1024, maxInstructions - (int)executed);
-                    for (int i = 0; i < batch; i++)
-                    {
-                        // ExecuteOneSafe wraps ExecuteOne with try/catch for
-                        // BusErrorException so the per-space unmapped-access
-                        // handlers installed via WireUnmappedAccessPolicies
-                        // produce a real 68K bus-error exception frame
-                        // (rollback + vector 2) instead of propagating
-                        // the throw out of the machine's Run loop.
-                        _cpu.ExecuteOneSafe();
-                        // One ProcessTick per CPU instruction. The scheduler
-                        // checks each registered device's NextTick counter
-                        // and only fires Clock() on the ones that are due,
-                        // so this is a constant ~6 integer comparisons per
-                        // instruction with the current Sun-3 chip set.
-                        scheduler?.ProcessTick();
-                    }
-                    executed += batch;
-                }
-            }
-            finally
+        /// <summary>
+        /// One instruction, and then its clocks for the chips.
+        /// </summary>
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly MC68KCpu _cpu;
+            private readonly DeviceScheduler _scheduler;
+
+            public BoardStep(MC68KCpu cpu, DeviceScheduler scheduler)
             {
-                EnterStopped();
+                _cpu = cpu;
+                _scheduler = scheduler;
             }
-            return executed;
+
+            /// <inheritdoc/>
+            public void Execute()
+            {
+                // ExecuteOneSafe turns an access no device answers (WireUnmappedAccessPolicies)
+                // into the processor's own bus error. In front of a breakpoint it runs nothing and
+                // returns 0 clocks.
+                _scheduler.ProcessTicks(_cpu.ExecuteOneSafe());
+            }
         }
 
         // ── Legacy preservation notes / known limitations ────────────────
         //
-        //  * DeviceScheduler is enabled at the variant's CPU clock and
-        //    drives every time-based chip (Intersil 7170 RTC, Z8530 x 2,
-        //    SunLance, Sun3SIBoard, SunBwTwo) once per CPU instruction.
-        //    Each chip's internal divider produces the documented
-        //    100 Hz / 66 Hz / baud-clock-driven events. Matches the
-        //    legacy MachineSun3.Clock() walk plus the slow-tick divider
-        //    at MachineSun3Memory._deviceTickCounter -- but here the per-
-        //    chip TickInterval (always 1 right now) is what implements
-        //    the divider, with the chips' internal counters doing the
-        //    real frequency division. See Mac MacClassicMachine for the
-        //    same shape.
+        //  * The instruction clocks are the 68000's: the MC68K core has no table for the 68020
+        //    (BUGS.md, "68030 instruction timing"). The chips therefore keep their right rates
+        //    against the CPU clock, but an instruction takes longer than on a real Sun-3.
         //
         //  * Sun3InterruptRegister is wired as a real aggregator (see
         //    src/Devices/Sun3InterruptRegister.cs). Every chip's

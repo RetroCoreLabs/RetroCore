@@ -2,6 +2,8 @@
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs
 
+using System;
+using System.Runtime.ExceptionServices;
 using NUnit.Framework;
 
 namespace RetroCore.CPU.MC68K.Tests
@@ -64,18 +66,65 @@ namespace RetroCore.CPU.MC68K.Tests
             Assert.That(cpu.State.AddressMask, Is.EqualTo(0xFFFFFFFFu));
         }
 
-        [Test]
-        public void MC68KCpu_ExecuteOne_IllegalOpcode_ThrowsTrap()
+        /// <summary>
+        /// Every trap an instruction can end in is entered by <see cref="MC68KCpu.ExecuteOne"/> itself,
+        /// without a .NET exception: the program counter and the status word are stacked and the
+        /// handler's address comes from the vector table.
+        /// </summary>
+        /// <param name="opcode">First word of the instruction.</param>
+        /// <param name="next">Second word, or a NOP.</param>
+        /// <param name="vector">Number of the expected vector.</param>
+        /// <param name="stacksItself">
+        /// <see langword="true"/> when the stacked address is that of the instruction, otherwise it is that of the next one.
+        /// </param>
+        /// <param name="user">Run it in user mode.</param>
+        /// <param name="clocks">
+        /// Table 8-14, "Exception Processing Execution Times", M68000 User's Manual, ninth edition.
+        /// </param>
+        [TestCase(0x80FC, 0x0000, 5, false, false, 42, TestName = "Trap_DIVU_ByZero_WithItsOperand")]
+        [TestCase(0x4E40, 0x4E71, 32, false, true, 34, TestName = "Trap_TRAP0")]
+        [TestCase(0x4E4D, 0x4E71, 45, false, false, 34, TestName = "Trap_TRAP13")]
+        [TestCase(0x4E76, 0x4E71, 7, false, false, 34, TestName = "Trap_TRAPV")]
+        [TestCase(0x4AFC, 0x4E71, 4, true, false, 34, TestName = "Trap_ILLEGAL")]
+        [TestCase(0xA123, 0x4E71, 10, true, false, 34, TestName = "Trap_LineA")]
+        [TestCase(0xF123, 0x4E71, 11, true, false, 34, TestName = "Trap_LineF")]
+        [TestCase(0x80C1, 0x4E71, 5, false, false, 38, TestName = "Trap_DIVU_ByZero")]
+        [TestCase(0x81C1, 0x4E71, 5, false, false, 38, TestName = "Trap_DIVS_ByZero")]
+        [TestCase(0x4181, 0x4E71, 6, false, false, 40, TestName = "Trap_CHK")]
+        [TestCase(0x4E73, 0x4E71, 8, true, true, 34, TestName = "Trap_RTE_UserMode")]
+        public void ExecuteOne_EntersATrap_WithoutADotNetException(int opcode, int next, int vector, bool stacksItself, bool user, int clocks)
         {
-            // Write an undefined opcode at the entry point
-            _bus.WriteLong(0x000000, 0x00010000); // SSP
+            for (uint v = 2; v < 48; v++) _bus.WriteLong(v * 4, 0x2000 + v * 16);
+            _bus.WriteLong(0x000000, 0x00008000); // SSP
             _bus.WriteLong(0x000004, 0x00001000); // PC
-            _bus.WriteWord(0x001000, 0x4AFC);     // ILLEGAL opcode
-
+            _bus.WriteWord(0x001000, (ushort)opcode);
+            _bus.WriteWord(0x001002, (ushort)next);
             MC68KCpu cpu = new MC68KCpu(_bus);
             cpu.Reset();
+            cpu.State.D0 = 5;                     // above the bound in D1, for CHK
+            cpu.State.D1 = 0;                     // the divisor
+            cpu.State.VFlag = 0x80;
+            if (user) cpu.State.SupervisorFlag = 0;
+            int hooked = 0;
+            cpu.OnException += (number, pc, address, isRead) => hooked = number;
 
-            Assert.Throws<Cpu68KTrapException>(() => cpu.ExecuteOne());
+            int thrown = 0;
+            int thread = Environment.CurrentManagedThreadId;
+            void Count(object? sender, FirstChanceExceptionEventArgs e)
+            {
+                if (Environment.CurrentManagedThreadId == thread) thrown++;
+            }
+            AppDomain.CurrentDomain.FirstChanceException += Count;
+            int cycles = cpu.ExecuteOne();
+            AppDomain.CurrentDomain.FirstChanceException -= Count;
+
+            Assert.That(thrown, Is.Zero, ".NET exceptions");
+            Assert.That(hooked, Is.EqualTo(vector));
+            Assert.That(cpu.State.PC, Is.EqualTo(0x2000u + (uint)vector * 16));
+            Assert.That(cpu.State.SupervisorFlag, Is.Not.Zero);
+            Assert.That(_bus.ReadMemory32(0x8000 - 4), Is.EqualTo(stacksItself ? 0x1000u : opcode == 0x80FC ? 0x1004u : 0x1002u), "stacked address");
+            if (MC68KCpu.CountsCycles) Assert.That(cycles, Is.EqualTo(clocks));
+            Assert.That(cpu.TotalInstructionsExecuted, Is.Zero, "a trap is no finished instruction");
         }
 
         [Test]
@@ -104,9 +153,9 @@ namespace RetroCore.CPU.MC68K.Tests
         }
 
         [Test]
-        public void GeneratedDispatch_UndefinedOpcodes_ThrowTrap()
+        public void GeneratedDispatch_UndefinedOpcodes_AskForATrap()
         {
-            // Opcodes that are not mapped to any instruction should throw
+            // Opcodes that are not mapped to any instruction end in a trap
             OpHandler[] table = DispatchTableBuilder.BuildTable(CpuLevel.M68000);
             CpuState state = new CpuState();
             state.Bus = _bus;
@@ -116,12 +165,12 @@ namespace RetroCore.CPU.MC68K.Tests
 
             // Test a sampling of opcodes known to be truly undefined (not valid 68K instructions)
             ushort[] undefinedOpcodes = { 0x4AFC, 0xA000, 0xF000 };
+            TrapVector[] vectors = { TrapVector.IllegalInstruction, TrapVector.LineA, TrapVector.LineF };
             for (int i = 0; i < undefinedOpcodes.Length; i++)
             {
                 CpuState testState = state;
-                Assert.Throws<Cpu68KTrapException>(
-                    () => table[undefinedOpcodes[i]](ref testState, undefinedOpcodes[i]),
-                    $"Opcode 0x{undefinedOpcodes[i]:X4} should throw Cpu68KTrapException");
+                table[undefinedOpcodes[i]](ref testState, undefinedOpcodes[i]);
+                Assert.That(testState.PendingTrap, Is.EqualTo(vectors[i]), $"opcode 0x{undefinedOpcodes[i]:X4}");
             }
         }
 

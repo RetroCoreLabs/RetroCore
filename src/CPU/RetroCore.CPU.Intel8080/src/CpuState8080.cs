@@ -107,5 +107,8 @@ namespace RetroCore.CPU.Intel8080
 
         /// <summary>Opcode read off the data bus after an INTR acknowledgement.</summary>
         public byte INTR_Opcode;
+
+        /// <summary>The bytes after that opcode, for an instruction that has more than one, such as the address of a CALL.</summary>
+        public ushort INTR_Operand;
     }
 }

@@ -23,7 +23,8 @@
             int condition = (opcode >> 8) & 0xF;
             if (ConditionCodes.Evaluate(ref cpu, condition))
             {
-                throw new Cpu68KTrapException(TrapVector.TrapVInstruction, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.TrapVInstruction;
+                return;
             }
 
 #if CYCLE_ACCURATE
@@ -41,7 +42,8 @@
             int condition = (opcode >> 8) & 0xF;
             if (ConditionCodes.Evaluate(ref cpu, condition))
             {
-                throw new Cpu68KTrapException(TrapVector.TrapVInstruction, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.TrapVInstruction;
+                return;
             }
 
 #if CYCLE_ACCURATE
@@ -58,7 +60,8 @@
             int condition = (opcode >> 8) & 0xF;
             if (ConditionCodes.Evaluate(ref cpu, condition))
             {
-                throw new Cpu68KTrapException(TrapVector.TrapVInstruction, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.TrapVInstruction;
+                return;
             }
 
 #if CYCLE_ACCURATE

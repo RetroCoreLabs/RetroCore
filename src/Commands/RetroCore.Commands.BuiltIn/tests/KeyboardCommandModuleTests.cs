@@ -375,6 +375,31 @@ namespace RetroCore.Commands.BuiltIn.Tests
 
         // ----- machine.load -----
 
+        /// <summary>
+        /// A loader changes the machine: memory, registers, and for a Spectrum tape the scheduler's
+        /// list of devices. So machine.load from a console thread waits for the machine's thread.
+        /// </summary>
+        [Test]
+        public void MachineLoad_FromAnotherThread_RunsOnTheMachinesThread()
+        {
+            FakeLoaderMachine m = new FakeLoaderMachine();
+            Harness h = Setup(m);
+            h.Dispatcher.InvokeText("machine.start fake", h.Ctx);
+            m.Context = h.Ctx;
+            h.Ctx.CallerIsMachineThread = false;
+
+            string tmp = Path.Combine(Path.GetTempPath(), "machload-" + Guid.NewGuid().ToString("N") + ".prg");
+            try
+            {
+                File.WriteAllText(tmp, "RUN");
+                h.Dispatcher.InvokeText("machine.load " + tmp, h.Ctx);
+
+                Assert.That(m.Loaded.Count, Is.EqualTo(1));
+                Assert.That(m.LoadedBesideTheMachine, Is.False, "the file was loaded beside the running machine");
+            }
+            finally { File.Delete(tmp); }
+        }
+
         [Test]
         public void MachineLoad_Hands_The_File_To_The_Machines_Loader_And_Types_Nothing()
         {

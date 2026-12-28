@@ -58,13 +58,13 @@ namespace RetroCore.Chips.Atari.Tests.DMA
                 if (avail > 0) Array.Copy(_disk, (int)pos, buf, 0, avail);
                 return buf;
             };
-            BlockWriteDelegate write = (cid, unit, pos, bytes) => { };
+            BlockWriteDelegate write = (cid, unit, pos, bytes) => bytes.CopyTo(_disk, (int)pos);
             IsMountedDelegate isMounted = (cid, unit) => unit == 0;
             DeviceInfoDelegate info = (cid, unit) => unit == 0
-                ? new DeviceInfo { FilePath = "disk.st", Size = _disk.Length, IsReadOnly = true }
+                ? new DeviceInfo { FilePath = "disk.st", Size = _disk.Length, IsReadOnly = false }
                 : null;
             _fdc.WireStorageCallbacks("floppy0", read, write, isMounted, info);
-            Assert.That(_fdc.InsertMountedFloppy(true), Is.True);
+            Assert.That(_fdc.InsertMountedFloppy(false), Is.True);
 
             _dma = new AtariSTDMA(_fdc, 0xFF8604, 10, "DMA");
             _dma.Reset();
@@ -95,6 +95,70 @@ namespace RetroCore.Chips.Atari.Tests.DMA
             // Read direction (bit 6 = 0), FDC gate (bits 3/4 = 0).
             _dma.WriteByte(0xFF8606, 0x00);
             _dma.WriteByte(0xFF8607, 0x00);
+        }
+
+        /// <summary>Program the DMA for a write of <paramref name="count"/> sectors from <paramref name="ramAddr"/>, the way TOS does: mode bit 8 is the direction.</summary>
+        private void ProgramDmaWrite(uint ramAddr, int count)
+        {
+            ProgramDmaRead(ramAddr, 0);
+            _dma.WriteByte(0xFF8606, 0x01);
+            _dma.WriteByte(0xFF8607, 0x10);
+            _dma.WriteByte(0xFF8604, (byte)(count >> 8));
+            _dma.WriteByte(0xFF8605, (byte)count);
+            _dma.WriteByte(0xFF8606, 0x01);
+            _dma.WriteByte(0xFF8607, 0x00);
+        }
+
+        [Test]
+        public void SectorWrite_PutsAll512BytesOnTheDiskInOrder_AndNoMore()
+        {
+            for (int i = 0; i < _ram.Length; i++) _ram[i] = (byte)(i * 7 + (i >> 8));
+            byte[] expected = (byte[])_disk.Clone();
+            Array.Copy(_ram, 0x400, expected, 4 * Bps, Bps);
+            bool ended = false;
+            _fdc.OnIrqtRequest += (it, value) => ended |= it == InterruptType.Interrupt && value;
+
+            _fdc.Write(0, 0x08);     // Restore
+            ended = false;
+            ProgramDmaWrite(0x400, count: 1);
+            _fdc.Write(2, 5);        // sector 5
+            _fdc.Write(0, 0xA0);     // Write Sector
+
+            Assert.That(ended, Is.True, "/INTRQ, which TOS waits for");
+            Assert.That(_disk, Is.EqualTo(expected));
+            Assert.That(_dma.SectorCount, Is.EqualTo((ushort)0), "the sector is counted off");
+        }
+
+        /// <summary>
+        /// Write Track through the DMA: the stream of one turn, as a program builds it to format a track
+        /// (WD177x data sheet, bytes for MFM), puts its nine sectors on the disk.
+        /// </summary>
+        [Test]
+        public void TrackWrite_FormatsTheTrack()
+        {
+            Array.Fill(_ram, (byte)0x4E);
+            int p = 60;
+            for (int sector = 1; sector <= 9; sector++)
+            {
+                byte[] id = { 0xF5, 0xF5, 0xF5, 0xFE, 0, 0, (byte)sector, 2, 0xF7 };
+                id.CopyTo(_ram, p);
+                p += id.Length + 22;
+                byte[] mark = { 0xF5, 0xF5, 0xF5, 0xFB };
+                mark.CopyTo(_ram, p);
+                Array.Fill(_ram, (byte)(0xC0 + sector), p + 4, Bps);
+                _ram[p + 4 + Bps] = 0xF7;
+                p += 4 + Bps + 1 + 40;
+            }
+            byte[] expected = (byte[])_disk.Clone();
+            for (int sector = 1; sector <= 9; sector++) Array.Fill(expected, (byte)(0xC0 + sector), (sector - 1) * Bps, Bps);
+
+            _fdc.WriteTrackDecodesFormat = true;
+            _fdc.Write(0, 0x08);     // Restore
+            ProgramDmaWrite(0, count: 0x1F);
+            _fdc.Write(0, 0xF0);     // Write Track
+
+            Assert.That(_disk, Is.EqualTo(expected));
+            Assert.That(_fdc.Read(0) & 0x01, Is.Zero, "the command has ended");
         }
 
         [Test]

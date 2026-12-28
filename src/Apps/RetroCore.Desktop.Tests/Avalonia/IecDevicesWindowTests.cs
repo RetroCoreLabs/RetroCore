@@ -11,6 +11,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.NUnit;
 using NUnit.Framework;
 using RetroCore.Abstractions.Iec;
+using RetroCore.Abstractions.Storage;
 using RetroCore.Desktop.Controls;
 using RetroCore.Devices.IEC;
 using RetroFrame.Avalonia.Controls;
@@ -103,6 +104,42 @@ namespace RetroCore.Desktop.Tests.Avalonia
             }
         }
 
+        /// <summary>
+        /// Everything the window changes in the machine is changed through the engine, not beside the
+        /// running machine.
+        /// </summary>
+        [AvaloniaTest]
+        public void EveryChange_GoesThroughTheEngine()
+        {
+            ThreeDevices machine = new ThreeDevices { Allows = true };
+            IecDevicesWindow window = new IecDevicesWindow(machine, change =>
+            {
+                machine.InEngine = true;
+                change();
+                machine.InEngine = false;
+            });
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+
+                window.MountInto("drive", 0, 8, "game.d64", isFolder: false);
+                window.MountInto("drive", 0, 8, "folder", isFolder: true);
+                Click(window, "Attach");
+                Click(window, "Detach");
+                Dialogs.Open[0].Press("Detach");
+                global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.FindControl<ComboBox>("TransportBox")!.SelectedIndex = 1;
+
+                Assert.That(machine.Changes, Is.EqualTo(new[] { "mount game.d64", "mount folder", "attach", "detach", "transport" }));
+                Assert.That(machine.ChangedOutsideTheEngine, Is.Empty);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
         // Clicks the first button with these words.
         private static void Click(Window window, string words)
         {
@@ -120,7 +157,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
         }
 
         // A machine with a printer, a 1541 and a CMD HD on its serial bus.
-        private sealed class ThreeDevices : IIecBusMachine
+        private sealed class ThreeDevices : IIecBusMachine, IIecTransportMachine, IStorageMountable
         {
             private readonly IecDeviceSlotInfo[] _devices =
             {
@@ -133,7 +170,49 @@ namespace RetroCore.Desktop.Tests.Avalonia
 
             public IReadOnlyList<IecDeviceSlotInfo> IecDevices => _devices;
 
-            public bool AttachIecDevice(int deviceNumber, string kindId) => false;
+            public bool InEngine { get; set; }
+
+            public List<string> Changes { get; } = new List<string>();
+
+            public List<string> ChangedOutsideTheEngine { get; } = new List<string>();
+
+            public bool SupportsFastKernalTrap => true;
+
+            public IecTransportMode IecTransportMode
+            {
+                get => IecTransportMode.FastKernalTrap;
+                set => Note("transport");
+            }
+
+            public bool AttachIecDevice(int deviceNumber, string kindId)
+            {
+                Note("attach");
+                return false;
+            }
+
+            public IReadOnlyList<StorageSlotDescriptor> GetStorageSlots() => System.Array.Empty<StorageSlotDescriptor>();
+
+            public bool Mount(string slotId, int unit, System.IO.Stream image, string name, bool readOnly) => false;
+
+            public bool MountFile(string slotId, int unit, string path, bool readOnly)
+            {
+                Note("mount " + path);
+                return true;
+            }
+
+            public bool Unmount(string slotId, int unit) => false;
+
+            public bool IsMounted(string slotId, int unit) => false;
+
+            public MountedMediaInfo? GetMountInfo(string slotId, int unit) => null;
+
+            public int AutoMount(string mediaDirectory) => 0;
+
+            private void Note(string change)
+            {
+                Changes.Add(change);
+                if (!InEngine) ChangedOutsideTheEngine.Add(change);
+            }
 
             public List<int> Detached { get; } = new List<int>();
 
@@ -141,6 +220,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
 
             public bool DetachIecDevice(int deviceNumber)
             {
+                Note("detach");
                 Detached.Add(deviceNumber);
                 return Allows;
             }

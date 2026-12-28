@@ -190,6 +190,13 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// <param name="nowNs">Current emulated time in nanoseconds.</param>
         private void ServicePending(long nowNs)
         {
+            if (LosesBytesNotTaken && !_drqPending
+                && (currentFloppyCommand == ExecutingCommand.ReadSector || currentFloppyCommand == ExecutingCommand.ReadAddress)
+                && nowNs >= _drqDueNs + FloppyTiming.ByteTransferNs(doubleDensityActivated))
+            {
+                LoseReadByte();
+            }
+
             // Per-byte /DRQ cadence (Accurate Type II read): assert the next byte's
             // /DRQ once its scheduled time arrives. This is the fresh edge that
             // wakes a guest blocked on the WD2797 data-request line (DragonDOS's
@@ -766,7 +773,8 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                         }
                         else
                         {
-                            StatusRegister = 0x00; // Instant: legacy behaviour (no completion /INTRQ).
+                            StatusRegister = 0x00;
+                            SetIntrq();
                         }
                     }
                     else if (TimingMode == FdcTimingMode.Accurate)
@@ -777,6 +785,12 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                         // blocks then wakes on a fresh CB1 edge to supply the next byte.
                         _drqPending = true;
                         _drqDueNs = _nowNs + FloppyTiming.ByteTransferNs(doubleDensityActivated);
+                    }
+                    else
+                    {
+                        // Instant: ready for the next byte at once. A host that looks for the request before
+                        // each byte (the Tiki-100's system) would wait for ever without this.
+                        SetDRQ();
                     }
                     break;
 
@@ -818,7 +832,19 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                     // Stream the 6-byte ID field (track, side, sector, size, CRC-hi, CRC-lo)
                     // built by ExecuteReadAddress, then complete with /INTRQ.
                     DataRegister = _idField[dataPointer++];
-                    if (dataPointer >= _idField.Length)
+                    if (PacesReadAddress)
+                    {
+                        if (dataPointer < _idField.Length)
+                        {
+                            RequestNextReadByte();
+                        }
+                        else
+                        {
+                            ResetDRQ();
+                            EndTimedRead();
+                        }
+                    }
+                    else if (dataPointer >= _idField.Length)
                     {
                         currentFloppyCommand = ExecutingCommand.NoActiveCommand;
                         StatusRegister = 0x00;
@@ -854,14 +880,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
 
                         if (TimingMode == FdcTimingMode.Accurate)
                         {
-                            // Defer the completion /INTRQ one byte-time out so the
-                            // guest's post-last-byte SYNC blocks first and is then
-                            // broken by the NMI (rather than a same-cycle race).
-                            _drqPending = false;
-                            _pendingFinalStatus = 0x00;
-                            _intrqDueNs = _nowNs + FloppyTiming.ByteTransferNs(doubleDensityActivated);
-                            _intrqPending = true;
-                            currentFloppyCommand = ExecutingCommand.NoActiveCommand;
+                            EndTimedRead();
                         }
                         else
                         {
@@ -877,9 +896,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                         // byte-time out so the guest's SYNC blocks then wakes on a
                         // fresh CB1 edge. (Instant mode leaves /DRQ asserted so a
                         // tight poller can read back-to-back with no latency.)
-                        ResetDRQ();
-                        _drqPending = true;
-                        _drqDueNs = _nowNs + FloppyTiming.ByteTransferNs(doubleDensityActivated);
+                        RequestNextReadByte();
                     }
                     break;
 
@@ -1467,7 +1484,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             if (TimingMode == FdcTimingMode.Accurate)
             {
                 _drqPending = true;
-                _drqDueNs = _nowNs + FloppyTiming.ByteTransferNs(doubleDensityActivated);
+                _drqDueNs = _nowNs + FirstReadByteNs;
             }
             else
             {
@@ -1480,6 +1497,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         {
             DebugCommand("II", "ExecuteReadSector");
             if (!initCommand(2, ExecutingCommand.ReadSector)) return;
+            _lostData = false;
 
             // Instant: load the sector data from the mounted unit now. Accurate: the chip
             // reads the data field from the disk only after it has found the sector's ID
@@ -1518,7 +1536,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                 // /DRQ level-high instead would give only ONE CB1 edge and hang the
                 // guest's SYNC loop after the first byte.
                 _drqPending = true;
-                _drqDueNs = _nowNs + FloppyTiming.ByteTransferNs(doubleDensityActivated);
+                _drqDueNs = _nowNs + FirstReadByteNs;
             }
             else
             {
@@ -1596,7 +1614,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             else
             {
                 // Instant: byte requested immediately, no per-byte latency.
-                StatusRegister = 0;
+                StatusRegister = (byte)StatusForType23Commands.BUSY;
                 SetDRQ();
             }
         }
@@ -1673,6 +1691,14 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
 
             dataPointer = 0;
             StatusRegister = (byte)StatusForType23Commands.BUSY;
+            if (PacesReadAddress)
+            {
+                // The wait for the next ID field to come under the head is not modelled.
+                _lostData = false;
+                _drqPending = true;
+                _drqDueNs = _nowNs + FloppyTiming.ByteTransferNs(doubleDensityActivated);
+                return;
+            }
             SetDRQ();
         }
 
@@ -1882,6 +1908,8 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         ///  - A data field counts when it follows such an ID field and is: three or more
         ///    0xF5, 0xFB or 0xF8, then 128, 256, 512 or 1024 bytes as the size code says,
         ///    then 0xF7.
+        /// In single density (FM) there are no sync bytes: 0xFE, 0xFB and 0xF8 are marks by themselves (FD179X
+        /// data sheet, page 14, "Control bytes for initialization", FM column).
         /// A sector image has no room for ID fields, so a sector is stored only when the
         /// image's fixed layout has its place: the ID track is the track under the head, the
         /// sector number is one the image has, and the size is the image's sector size. The
@@ -1899,12 +1927,64 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// <summary>Sectors the last decoded Write Track described but the image has no place for.</summary>
         internal int LastFormatSectorsDropped { get; private set; }
 
+        /// <summary>See <see cref="WD17XXFDC.LosesBytesNotTaken"/>.</summary>
+        internal bool LosesBytesNotTaken;
+
+        // The Read Sector in progress has lost a byte.
+        private bool _lostData;
+
+        // From the Read Sector command to the first byte: at the least the ID field (three A1h, the mark, four
+        // bytes, CRC) and the gap up to the data mark (22 and 12 bytes, three A1h, the mark) go by. The wait
+        // for the sector to come round is not modelled. A chip that waits for its host needs only one byte.
+        private long FirstReadByteNs =>
+            (LosesBytesNotTaken ? 48 : 1) * FloppyTiming.ByteTransferNs(doubleDensityActivated);
+
+        // The next byte of the data field is in the chip and the host has not taken the one before: "that
+        // character is lost and the Lost Data Status bit is set" (FD179X data sheet, page 12).
+        private void LoseReadByte()
+        {
+            _lostData = true;
+            StatusRegister |= (byte)StatusForType23Commands.LOST_DATA;
+            ReadDataRegister();
+        }
+
+        // Read Address gives its bytes at the speed of the disk on a chip that does not wait for its host;
+        // on the others they are all there at once.
+        private bool PacesReadAddress => LosesBytesNotTaken && TimingMode == FdcTimingMode.Accurate;
+
+        // Drops /DRQ and has the next byte of a read ready a byte time later. A disk that does not wait for the
+        // host has it ready a byte time after this one was, not after the host took it.
+        private void RequestNextReadByte()
+        {
+            ResetDRQ();
+            _drqPending = true;
+            _drqDueNs = (LosesBytesNotTaken ? _drqDueNs : _nowNs) + FloppyTiming.ByteTransferNs(doubleDensityActivated);
+        }
+
+        // Ends a read after its last byte. /INTRQ comes one byte time later, so that a guest that waits for the
+        // next byte with SYNC blocks first and is then broken by the NMI (rather than a same-cycle race).
+        private void EndTimedRead()
+        {
+            _drqPending = false;
+            _pendingFinalStatus = _lostData ? (byte)StatusForType23Commands.LOST_DATA : (byte)0;
+            _intrqDueNs = _nowNs + FloppyTiming.ByteTransferNs(doubleDensityActivated);
+            _intrqPending = true;
+            currentFloppyCommand = ExecutingCommand.NoActiveCommand;
+        }
+
         // The bytes the host wrote to the data register during the Write Track in progress.
         private byte[] _formatStream = Array.Empty<byte>();
         private int _formatStreamLength;
 
         // Byte cells of the track used so far. 0xF7 fills two cells (two CRC bytes).
         private int _formatCells;
+
+        // The /DDEN pin when the Write Track began.
+        private bool _formatDoubleDensity;
+
+        // One turn of the disk: in single density a byte takes twice the time, so half as many fit.
+        private int FormatTrackCells =>
+            _formatDoubleDensity ? FloppyTiming.TrackBytesStandardDD : FloppyTiming.TrackBytesStandardDD / 2;
 
         private const byte FormatSyncByte = 0xF5;
         private const byte FormatCrcByte = 0xF7;
@@ -1919,8 +1999,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// <remarks>
         /// The real chip waits for the index pulse before it writes and stops at the next
         /// one. The wait for the first index pulse (up to one turn) is not modelled: the
-        /// stream starts at once and lasts one turn, <see cref="FloppyTiming.TrackBytesStandardDD"/>
-        /// byte cells.
+        /// stream starts at once and lasts one turn, <see cref="FormatTrackCells"/> byte cells.
         /// </remarks>
         private void StartFormatStream()
         {
@@ -1930,6 +2009,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             }
             _formatStreamLength = 0;
             _formatCells = 0;
+            _formatDoubleDensity = doubleDensityActivated;
             LastFormatSectorsStored = 0;
             LastFormatSectorsDropped = 0;
             StatusRegister = (byte)StatusForType23Commands.BUSY;
@@ -1961,7 +2041,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             }
             _formatCells += cells;
 
-            if (_formatCells < FloppyTiming.TrackBytesStandardDD)
+            if (_formatCells < FormatTrackCells)
             {
                 RequestFormatStreamByte(cells);
                 return;
@@ -1998,17 +2078,17 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             while (i < _formatStreamLength)
             {
                 byte value = _formatStream[i];
-                if (value == FormatSyncByte)
+                if (_formatDoubleDensity && value == FormatSyncByte)
                 {
                     syncRun++;
                     i++;
                     continue;
                 }
 
-                bool afterSync = syncRun >= FormatSyncBytesNeeded;
+                bool markHere = !_formatDoubleDensity || syncRun >= FormatSyncBytesNeeded;
                 syncRun = 0;
 
-                if (afterSync && value == FormatIdMark)
+                if (markHere && value == FormatIdMark)
                 {
                     // ID field: track, side, sector, size code, then the CRC byte.
                     haveId = false;
@@ -2025,7 +2105,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                     continue;
                 }
 
-                if (afterSync && haveId && (value == FormatDataMark || value == FormatDeletedDataMark))
+                if (markHere && haveId && (value == FormatDataMark || value == FormatDeletedDataMark))
                 {
                     haveId = false;
                     int size = 128 << (idSizeCode & 0x03);

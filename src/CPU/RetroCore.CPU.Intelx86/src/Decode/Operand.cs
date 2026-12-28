@@ -47,41 +47,42 @@ namespace RetroCore.CPU.Intelx86.Decode
     /// </remarks>
     public static class Operand
     {
+        // Where the register with a number stands. The eight registers lie side by side in CpuState8086, but
+        // in another order than their numbers: EAX, EBX, ECX, EDX, ESI, EDI, EBP, ESP. Each constant holds
+        // eight places of four bits, that of register 0 lowest. A shift finds the place in fewer host
+        // instructions than a jump on the number, and every instruction with a register operand does it.
+        private const uint Places = 0x54671320;       // in registers, from EAX
+        private const uint BytePlaces = 0x5D914C80;   // in bytes, from AL: AL CL DL BL AH CH DH BH
+
+        // The register with a number, 0 to 7.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static ref uint Register(ref CpuState8086 cpu, int index) =>
+            ref Unsafe.Add(ref cpu.EAX, (nint)((Places >> (index * 4)) & 7));
+
+        // Its low 16 bits, which are the 16-bit register with that number.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static ref ushort LowWord(ref CpuState8086 cpu, int index) =>
+            ref Unsafe.As<uint, ushort>(ref Register(ref cpu, index));
+
+        // The 8-bit register with a number: the low bytes of the first four, then their high bytes.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static ref byte HalfRegister(ref CpuState8086 cpu, int index) =>
+            ref Unsafe.Add(ref Unsafe.As<uint, byte>(ref cpu.EAX), (nint)((BytePlaces >> (index * 4)) & 15));
+
         // ── 8-bit register access ────────────────────────────────────────
 
         /// <summary>Read an 8-bit register by encoded index 0-7.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static byte ReadReg8(in CpuState8086 cpu, int index)
         {
-            // Low half = bits 0..3 → 0=AL, 1=CL, 2=DL, 3=BL; high half = bits 0..3 + 4 → 4=AH, ...
-            return index switch
-            {
-                0 => (byte)(cpu.AX & 0xFF),    // AL
-                1 => (byte)(cpu.CX & 0xFF),    // CL
-                2 => (byte)(cpu.DX & 0xFF),    // DL
-                3 => (byte)(cpu.BX & 0xFF),    // BL
-                4 => (byte)(cpu.AX >> 8),      // AH
-                5 => (byte)(cpu.CX >> 8),      // CH
-                6 => (byte)(cpu.DX >> 8),      // DH
-                _ => (byte)(cpu.BX >> 8),      // BH (index 7)
-            };
+            return HalfRegister(ref Unsafe.AsRef(in cpu), index);
         }
 
         /// <summary>Write an 8-bit register by encoded index 0-7; preserves the unmodified half of the 16-bit register.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void WriteReg8(ref CpuState8086 cpu, int index, byte value)
         {
-            switch (index)
-            {
-                case 0: cpu.AX = (ushort)((cpu.AX & 0xFF00) | value); break;          // AL
-                case 1: cpu.CX = (ushort)((cpu.CX & 0xFF00) | value); break;          // CL
-                case 2: cpu.DX = (ushort)((cpu.DX & 0xFF00) | value); break;          // DL
-                case 3: cpu.BX = (ushort)((cpu.BX & 0xFF00) | value); break;          // BL
-                case 4: cpu.AX = (ushort)((cpu.AX & 0x00FF) | (value << 8)); break;   // AH
-                case 5: cpu.CX = (ushort)((cpu.CX & 0x00FF) | (value << 8)); break;   // CH
-                case 6: cpu.DX = (ushort)((cpu.DX & 0x00FF) | (value << 8)); break;   // DH
-                default: cpu.BX = (ushort)((cpu.BX & 0x00FF) | (value << 8)); break;  // BH (index 7)
-            }
+            HalfRegister(ref cpu, index) = value;
         }
 
         // ── 16-bit register access ───────────────────────────────────────
@@ -90,34 +91,14 @@ namespace RetroCore.CPU.Intelx86.Decode
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static ushort ReadReg16(in CpuState8086 cpu, int index)
         {
-            return index switch
-            {
-                0 => cpu.AX,
-                1 => cpu.CX,
-                2 => cpu.DX,
-                3 => cpu.BX,
-                4 => cpu.SP,
-                5 => cpu.BP,
-                6 => cpu.SI,
-                _ => cpu.DI,        // 7
-            };
+            return LowWord(ref Unsafe.AsRef(in cpu), index);
         }
 
         /// <summary>Write a 16-bit register by encoded index 0-7.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void WriteReg16(ref CpuState8086 cpu, int index, ushort value)
         {
-            switch (index)
-            {
-                case 0: cpu.AX = value; break;
-                case 1: cpu.CX = value; break;
-                case 2: cpu.DX = value; break;
-                case 3: cpu.BX = value; break;
-                case 4: cpu.SP = value; break;
-                case 5: cpu.BP = value; break;
-                case 6: cpu.SI = value; break;
-                default: cpu.DI = value; break;    // 7
-            }
+            LowWord(ref cpu, index) = value;
         }
 
         // ── 32-bit register access (80386+) ──────────────────────────────
@@ -131,34 +112,14 @@ namespace RetroCore.CPU.Intelx86.Decode
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static uint ReadReg32(in CpuState8086 cpu, int index)
         {
-            return index switch
-            {
-                0 => cpu.EAX,
-                1 => cpu.ECX,
-                2 => cpu.EDX,
-                3 => cpu.EBX,
-                4 => cpu.ESP,
-                5 => cpu.EBP,
-                6 => cpu.ESI,
-                _ => cpu.EDI,        // 7
-            };
+            return Register(ref Unsafe.AsRef(in cpu), index);
         }
 
         /// <summary>Write a 32-bit register by encoded index 0-7 (EAX/ECX/EDX/EBX/ESP/EBP/ESI/EDI).</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void WriteReg32(ref CpuState8086 cpu, int index, uint value)
         {
-            switch (index)
-            {
-                case 0: cpu.EAX = value; break;
-                case 1: cpu.ECX = value; break;
-                case 2: cpu.EDX = value; break;
-                case 3: cpu.EBX = value; break;
-                case 4: cpu.ESP = value; break;
-                case 5: cpu.EBP = value; break;
-                case 6: cpu.ESI = value; break;
-                default: cpu.EDI = value; break;    // 7
-            }
+            Register(ref cpu, index) = value;
         }
 
         // ── Segment register access ──────────────────────────────────────

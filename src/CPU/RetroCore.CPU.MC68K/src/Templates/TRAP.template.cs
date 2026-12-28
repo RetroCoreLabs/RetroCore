@@ -18,8 +18,7 @@
         internal static void OpTRAP(ref CpuState cpu, ushort opcode)
         {
             int vector = opcode & 0xF;
-            throw new Cpu68KTrapException(
-                (TrapVector)((int)TrapVector.Trap0 + vector), cpu.PC, cpu.PPC);
+            cpu.PendingTrap = (TrapVector)((int)TrapVector.Trap0 + vector);
         }
 
         /// <summary>
@@ -34,8 +33,8 @@
         {
             if ((cpu.VFlag & 0x80) != 0)
             {
-                throw new Cpu68KTrapException(
-                    TrapVector.TrapVInstruction, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.TrapVInstruction;
+                return;
             }
 #if CYCLE_ACCURATE
             cpu.Cycles += 4;
@@ -55,7 +54,8 @@
             // Must be in supervisor mode
             if (cpu.SupervisorFlag == 0)
             {
-                throw new Cpu68KTrapException(TrapVector.PrivilegeViolation, cpu.PC, cpu.PPC);
+                cpu.PendingTrap = TrapVector.PrivilegeViolation;
+                return;
             }
 
             // Read immediate word (new SR value)

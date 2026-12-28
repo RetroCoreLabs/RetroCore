@@ -77,5 +77,36 @@ namespace RetroCore.Chips.Sun.Tests
                 "\"MA: Mask All interrupts. Writing a 1 disables all interrupts\" - software interrupts are not interrupt sources of the mask register");
             Assert.That(ic.ComputeCurrentIpl(), Is.EqualTo(5));
         }
+
+        /// <summary>
+        /// "Writing a 1 to ... the IC bit in the Interrupt Clear pseudoregister clears the
+        /// associated interrupt": level 15 goes away although the module still holds its error line,
+        /// and a new error raises it again.
+        /// </summary>
+        /// <remarks>
+        /// The SPARCstation 4 PROM needs this: its level 15 handler saves the state, enables traps
+        /// and only then reads the fault registers that release the line. A nested level 15 is
+        /// answered with this write alone.
+        /// </remarks>
+        [Test]
+        public void ProcessorClear_Ic_ClearsLevel15_WhileTheModuleErrorIsStillUp()
+        {
+            const int moduleError = 30;
+            SlavioIntCtl ic = new SlavioIntCtl();
+            ic.Reset();
+            ic.WriteMasterRegister(0x8, 0xFFFF_FFFFu);
+            ic.SetIrq(moduleError, true);
+            Assert.That(ic.ComputeCurrentIpl(), Is.EqualTo(15));
+
+            ic.WriteCpuRegister(4, 0x8000_8000u);
+
+            Assert.That(ic.ComputeCurrentIpl(), Is.Zero, "cleared by IC");
+            Assert.That(ic.ReadCpuRegister(0) & 0x8000u, Is.Zero, "HARDINT 15");
+            Assert.That(ic.ReadMasterRegister(0) & (1u << moduleError), Is.Not.Zero, "ME shows the line, which is still up");
+
+            ic.SetIrq(moduleError, false);
+            ic.SetIrq(moduleError, true);
+            Assert.That(ic.ComputeCurrentIpl(), Is.EqualTo(15), "the next error");
+        }
     }
 }

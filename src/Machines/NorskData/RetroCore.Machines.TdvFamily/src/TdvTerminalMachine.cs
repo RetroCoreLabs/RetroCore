@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Input;
@@ -21,6 +22,7 @@ using RetroCore.Chips.Motorola.ACIA.MC6850;
 using RetroCore.Chips.TexasInstruments;
 using RetroCore.Chips.Zilog.SIO;
 using RetroCore.Common;
+using RetroCore.CPU.Base;
 using RetroCore.CPU.Intel8080;
 using RetroCore.Machines.Base;
 using RetroCore.SystemBus;
@@ -743,7 +745,9 @@ namespace RetroCore.Machines.TdvFamily
 
         /// <summary>
         /// Runs up to <paramref name="maxInstructions"/> instructions, advancing every scheduled chip
-        /// by the cycles each instruction took and throttling to <see cref="CurrentCpuHz"/>.
+        /// by the cycles each instruction took and throttling to <see cref="CurrentCpuHz"/>. While the
+        /// 8085 is halted after HLT each step is one cycle in which only the chips go on, until an
+        /// interrupt starts it again.
         /// </summary>
         /// <param name="maxInstructions">
         /// Upper bound on retired instructions this call.
@@ -759,72 +763,93 @@ namespace RetroCore.Machines.TdvFamily
                 return 0;
             }
 
-            EnterRunning();
-            long executed = 0;
-            try
+            // Bytes a transport thread queued for the host line reach the SIO here, on this thread.
+            // Hosts drain too; the second drain is free.
+            DrainConsoleInput();
+            long executed = RunScheduled(new BoardStep(this), maxInstructions);
+            ServiceHost();
+            return executed;
+        }
+
+        private const int InstructionsPerHostService = 1024;
+        private int _instructionsLeft = InstructionsPerHostService;    // until the next ServiceHost
+        private long _servicedCycles;                                  // the CPU's cycles at the last one
+
+        // What the host side needs now and then: the host line, the saved set-up and the speed limit.
+        private void ServiceHost()
+        {
+            int instructions = InstructionsPerHostService - _instructionsLeft;
+            _instructionsLeft = InstructionsPerHostService;
+            long now = _cpu.TotalCycles;
+            long cycles = now - _servicedCycles;
+            if (cycles < 0) cycles = now;    // a reset starts the CPU's count again
+            _servicedCycles = now;
+
+            ServiceHostLine(instructions);
+            ServiceNonVolatileMemory(cycles);
+            _speedLimiter.Add((int)cycles);
+        }
+
+        // One instruction, and the time it took for every chip.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Step()
+        {
+            // RST 5.5 is level-sensitive: keep it pending while the keyboard ACIA holds
+            // its IRQ line high, so the handler runs again after its EI for the next byte.
+            if (_keyboardIrqLevel)
             {
-                while (executed < maxInstructions && !StopRequested)
+                _cpu.SetInterruptPending(Intel8080Registers.InterruptPin.RST5_5);
+            }
+            // INTR is level-sensitive and shared by SIOINT and PRINT: when no request is
+            // on it, the next asserted source puts its identification there, the SIO
+            // first (see _printerIrqLevel and _sioIrqLevel).
+            if (!_cpu.Registers.IsInterruptPending(Intel8080Registers.InterruptPin.INTR))
+            {
+                if (_sioIrqLevel)
                 {
-                    // Bytes a transport thread queued for the host line reach the SIO here, on
-                    // this thread. Hosts drain too; the second drain is free.
-                    DrainConsoleInput();
-                    int batch = Math.Min(1024, maxInstructions - (int)executed);
-                    long batchCycles = 0;
-                    for (int i = 0; i < batch; i++)
-                    {
-                        // RST 5.5 is level-sensitive: keep it pending while the keyboard ACIA holds
-                        // its IRQ line high, so the handler runs again after its EI for the next byte.
-                        if (_keyboardIrqLevel)
-                        {
-                            _cpu.SetInterruptPending(Intel8080Registers.InterruptPin.RST5_5);
-                        }
-                        // INTR is level-sensitive and shared by SIOINT and PRINT: when no request is
-                        // on it, the next asserted source puts its identification there, the SIO
-                        // first (see _printerIrqLevel and _sioIrqLevel).
-                        if (!_cpu.Registers.IsInterruptPending(Intel8080Registers.InterruptPin.INTR))
-                        {
-                            if (_sioIrqLevel)
-                            {
-                                _cpu.Set_INTR_Opcode(SioInterruptOpcode);
-                                _intrPresented = SioInterruptOpcode;
-                            }
-                            else if (_printerIrqLevel)
-                            {
-                                _cpu.Set_INTR_Opcode(PrinterInterruptOpcode);
-                                _intrPresented = PrinterInterruptOpcode;
-                            }
-                        }
-                        int cycles = _cpu.ExecuteOne();
-                        if (_intrPresented != 0 && !_cpu.Registers.IsInterruptPending(Intel8080Registers.InterruptPin.INTR))
-                        {
-                            // The CPU took the request (INTA): only now is the SIO acknowledged.
-                            if (_intrPresented == SioInterruptOpcode)
-                            {
-                                _parts.Sio.AcknowledgeInterrupt();
-                            }
-                            _intrPresented = 0;
-                        }
-                        if (cycles <= 0)
-                        {
-                            cycles = 4;
-                        }
-                        DeviceScheduler?.ProcessTicks(cycles);
-                        OnInstructionExecuted(cycles);
-                        batchCycles += cycles;
-                    }
-                    executed += batch;
-
-                    ServiceHostLine(batch);
-                    ServiceNonVolatileMemory(batchCycles);
-
-                    _speedLimiter.Add((int)batchCycles);
+                    _cpu.Set_INTR_Opcode(SioInterruptOpcode);
+                    _intrPresented = SioInterruptOpcode;
+                }
+                else if (_printerIrqLevel)
+                {
+                    _cpu.Set_INTR_Opcode(PrinterInterruptOpcode);
+                    _intrPresented = PrinterInterruptOpcode;
                 }
             }
-            finally
+            int cycles = _cpu.ExecuteOne();
+            if (_intrPresented != 0 && !_cpu.Registers.IsInterruptPending(Intel8080Registers.InterruptPin.INTR))
             {
-                EnterStopped();
+                // The CPU took the request (INTA): only now is the SIO acknowledged.
+                if (_intrPresented == SioInterruptOpcode)
+                {
+                    _parts.Sio.AcknowledgeInterrupt();
+                }
+                _intrPresented = 0;
             }
-            return executed;
+            if (cycles <= 0)
+            {
+                // At a breakpoint no instruction ran: the chips stand still with the CPU.
+                if (_cpu.StopMode != StopMode.NONE) return;
+                cycles = 4;
+            }
+            DeviceScheduler?.ProcessTicks(cycles);
+            OnInstructionExecuted(cycles);
+            if (--_instructionsLeft == 0)
+            {
+                ServiceHost();
+                DrainConsoleInput();
+            }
+        }
+
+        // One turn of the shared run loop (MachineBase.RunScheduled).
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly TdvTerminalMachine _machine;
+
+            public BoardStep(TdvTerminalMachine machine) => _machine = machine;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public void Execute() => _machine.Step();
         }
 
         /// <summary>

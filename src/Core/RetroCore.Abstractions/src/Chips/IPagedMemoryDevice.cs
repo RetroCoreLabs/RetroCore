@@ -8,6 +8,11 @@
 namespace RetroCore.Abstractions.Chips
 {
     /// <summary>
+    /// Tells that a chip was switched on or off (<see cref="IChip.IsEnabled"/>).
+    /// </summary>
+    public delegate void ChipEnabledChangedHandler();
+
+    /// <summary>
     /// A memory device whose plain memory is two tables of fixed-size pages, one for reads and
     /// one for writes, each page either an array of bytes the access can use straight or nothing
     /// (the access must go through <see cref="IMemoryDevice.ReadByte"/> or
@@ -35,6 +40,12 @@ namespace RetroCore.Abstractions.Chips
     /// </remarks>
     public interface IPagedMemoryDevice : IMemoryDevice
     {
+        /// <summary>
+        /// Raised after <see cref="IChip.IsEnabled"/> has changed: the bus closes the window on the tables
+        /// of a device that is off, so a CPU need not ask at every access.
+        /// </summary>
+        event ChipEnabledChangedHandler? EnabledChanged;
+
         /// <summary>
         /// The page size as a power of two: a page is 1 &lt;&lt; DirectPageShift bytes.
         /// </summary>

@@ -242,6 +242,13 @@ namespace RetroCore.Machines.AppleII
         public byte ReadIo(byte reg) => Access(reg, isWrite: false, 0);
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// The data register as the last access left it. A read runs the disk on to this moment and
+        /// works a switch; a look does neither.
+        /// </remarks>
+        public byte PeekIo(byte reg) => _sequencer != null && (reg & 1) == 0 ? _sequencer.Register : (byte)0;
+
+        /// <inheritdoc/>
         public void WriteIo(byte reg, byte value) => Access(reg, isWrite: true, value);
 
         /// <inheritdoc/>

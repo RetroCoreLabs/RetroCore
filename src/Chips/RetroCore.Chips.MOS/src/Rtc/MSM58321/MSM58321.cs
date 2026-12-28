@@ -7,14 +7,14 @@
 
 using System;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
 
 namespace RetroCore.Chips.MOS.Rtc.MSM58321
 {
     /// <summary>
-    /// Supplies the wall-clock instant the RTC reports. Injectable so unit tests can pin a
-    /// fixed moment (the chip defaults to <see cref="DateTime.Now"/> so a running machine shows
-    /// the real time).
+    /// Supplies the time the RTC starts at. Injectable so unit tests can start at a fixed moment
+    /// (the chip defaults to <see cref="DateTime.Now"/>, so a machine starts at the real time).
     /// </summary>
     /// <returns>The current local date and time.</returns>
     public delegate DateTime Msm58321TimeProvider();
@@ -48,26 +48,27 @@ namespace RetroCore.Chips.MOS.Rtc.MSM58321
     /// 12-hour AM/PM conversion in software for its picker clock. The year is offset from 1984
     /// (the Commodore LCD's epoch — <c>set_year0(1984)</c>), matching the prototype firmware.</para>
     ///
-    /// <para><b>Live host clock.</b> Unlike a real chip (whose registers you write to set the time),
-    /// the time registers here are refreshed from an injectable <see cref="Msm58321TimeProvider"/> so
-    /// the picker always shows the wall clock. Guest writes to the time digits are accepted into the
-    /// register array but are overwritten by the next snapshot — exactly so the frozen
-    /// "12:59:59 AM SUNDAY / DECEMBER 31,2083" default the KERNAL writes cannot stick. To keep a single
-    /// multi-register read burst self-consistent (seconds must not roll between reading S1 and Y10), the
-    /// snapshot is cached and only refreshed when it is older than <see cref="SnapshotHoldMs"/> of real
-    /// wall time — far longer than a read burst, far shorter than a visible clock tick.</para>
+    /// <para><b>The time.</b> The chip takes its start time once from an injectable
+    /// <see cref="Msm58321TimeProvider"/> and from there counts the cycles of its own crystal
+    /// (<see cref="CrystalHz"/>), so the clock keeps the machine's time and a run repeats exactly.
+    /// Guest writes to the time digits are accepted into the register array but are overwritten by
+    /// the next snapshot — exactly so the frozen "12:59:59 AM SUNDAY / DECEMBER 31,2083" default the
+    /// KERNAL writes cannot stick. To keep a single multi-register read burst self-consistent
+    /// (seconds must not roll between reading S1 and Y10), the snapshot is kept for
+    /// <see cref="SnapshotHoldMs"/> of the chip's time — far longer than a read burst, far shorter
+    /// than a visible clock tick.</para>
     ///
     /// <para><b>Clean-room.</b> Register layout and the input/output strobe behaviour are implemented
     /// from the OKI MSM58321 datasheet; MAME's <c>msm58321.cpp</c> and the Commodore LCD machine
     /// driver <c>clcd.cpp</c> were consulted as behavioural specifications only — no code was copied.</para>
     /// </remarks>
-    [Chip(32_768,
+    [Chip(CrystalHz,
         Name = "MSM58321 RTC",
         Description = "OKI MSM58321RS real-time clock/calendar — 16 nibble BCD registers, driven over VIA1 port A on the Commodore LCD.",
         Manufacturer = "OKI",
         PartNumber = "MSM58321RS",
         Year = 1985)]
-    public sealed class MSM58321 : ChipBase
+    public sealed class MSM58321 : ChipBase, IWakeableDevice
     {
         // ── Constants ──────────────────────────────────────────────────────
         // Register indices (datasheet order). 13/14/15 are control/reference, not time digits.
@@ -107,19 +108,34 @@ namespace RetroCore.Chips.MOS.Rtc.MSM58321
         private const byte BusReleased = 0x0F;
 
         /// <summary>
-        /// How long (in real wall-clock milliseconds) a single time snapshot is reused before being
+        /// The crystal on the chip's oscillator pins: 32.768 kHz. One chip clock is one cycle of it.
+        /// </summary>
+        public const int CrystalHz = 32_768;
+
+        /// <summary>
+        /// How long (in milliseconds of the chip's time) a single time snapshot is reused before being
         /// refreshed. Must comfortably exceed one full multi-register read burst (sub-millisecond) so
         /// the seconds value cannot roll mid-burst, while staying short enough that the on-screen clock
         /// still appears to tick. 100 ms is a safe middle ground.
         /// </summary>
         public const long SnapshotHoldMs = 100;
 
+        /// <summary><see cref="SnapshotHoldMs"/> in chip clocks.</summary>
+        private const long SnapshotHoldClocks = SnapshotHoldMs * CrystalHz / 1000;
+
+        /// <summary>The value of <see cref="_snapshotClock"/> that means: no snapshot yet.</summary>
+        private const long NoSnapshot = -1;
+
         // ── Fields ─────────────────────────────────────────────────────────
         // The 16 four-bit registers. Only the low nibble of each is meaningful.
         private readonly byte[] _reg = new byte[RegisterCount];
 
-        // Wall-clock source (injectable for deterministic tests; defaults to DateTime.Now).
-        private Msm58321TimeProvider _timeProvider;
+        // The time at chip clock 0, and the clocks counted since.
+        private DateTime _startTime;
+        private long _clocks;
+
+        // Brings the chip up to the present clock; it sleeps between register reads.
+        private DeviceWake? _wake;
 
         // Chip-select / strobe state.
         private bool _cs1;              // tied HIGH on the Commodore LCD
@@ -131,7 +147,7 @@ namespace RetroCore.Chips.MOS.Rtc.MSM58321
         private int _address = 0x0F;   // currently selected register index
 
         // Cached snapshot bookkeeping (keeps one read burst self-consistent — see SnapshotHoldMs).
-        private long _lastSnapshotMs = long.MinValue;
+        private long _snapshotClock = NoSnapshot;
 
         // The last nibble we drove onto the bus (so OnDataOut only fires on a real change, like the chip).
         private byte _dataOut = BusReleased;
@@ -147,12 +163,12 @@ namespace RetroCore.Chips.MOS.Rtc.MSM58321
         /// <summary>
         /// Construct the MSM58321 RTC. CS1 comes up HIGH (tied high on the Commodore LCD board).
         /// </summary>
-        /// <param name="timeProvider">Wall-clock source; defaults to <see cref="DateTime.Now"/> when null.</param>
+        /// <param name="timeProvider">Gives the start time, asked once; defaults to <see cref="DateTime.Now"/> when null.</param>
         /// <param name="name">Diagnostic name shown in logs / UI.</param>
         public MSM58321(Msm58321TimeProvider? timeProvider = null, string name = "MSM58321-RTC")
         {
             Name = name;
-            _timeProvider = timeProvider ?? (() => DateTime.Now);
+            _startTime = timeProvider != null ? timeProvider() : DateTime.Now;
             _cs1 = true;       // CS1 tied high
             Reset();
         }
@@ -162,15 +178,17 @@ namespace RetroCore.Chips.MOS.Rtc.MSM58321
         public int SelectedAddress => _address;
 
         /// <summary>
-        /// Replace the wall-clock source (test use only — pin a fixed instant for deterministic
-        /// register read-back). Forces the next read to re-snapshot.
+        /// Starts the clock again at the time the provider gives now (test use — a fixed instant gives
+        /// the same register read-back on every run). Forces the next read to re-snapshot.
         /// </summary>
-        /// <param name="provider">New time source; ignored when null.</param>
+        /// <param name="provider">Gives the start time, asked once; ignored when null.</param>
         public void SetTimeProvider(Msm58321TimeProvider provider)
         {
             if (provider == null) return;
-            _timeProvider = provider;
-            _lastSnapshotMs = long.MinValue;   // force a fresh snapshot on the next read
+            _wake?.Invoke();                   // the clocks slept through belong to the old time
+            _startTime = provider();
+            _clocks = 0;
+            _snapshotClock = NoSnapshot;       // force a fresh snapshot on the next read
         }
 
         /// <summary>DIAG: number of register reads driven onto the bus while selected (CS1&amp;CS2&amp;READ).</summary>
@@ -183,7 +201,44 @@ namespace RetroCore.Chips.MOS.Rtc.MSM58321
         public System.Text.StringBuilder? DbgReadLog;
 
         // ── Public methods ─────────────────────────────────────────────────
+        /// <summary>
+        /// One cycle of the crystal: it only counts. A read works out the time.
+        /// </summary>
+        public override void Tick()
+        {
+            _clocks++;
+        }
+
+        /// <summary>
+        /// Counts the clocks the scheduler's call stands for.
+        /// </summary>
+        /// <param name="tick">
+        /// The scheduler tick; its clock count is how many crystal cycles have passed.
+        /// </param>
+        public override void Clock(in SchedulerTick tick)
+        {
+            _clocks += tick.Clocks;
+        }
+
         /// <inheritdoc/>
+        public void AttachWake(DeviceWake wake, double clockHz)
+        {
+            _wake = wake;
+        }
+
+        /// <summary>
+        /// The chip never has work of its own: its clocks are only counted, and a register read wakes
+        /// it first.
+        /// </summary>
+        /// <returns>
+        /// Always <see cref="IWakeableDevice.NoWorkUntilWoken"/>.
+        /// </returns>
+        public long ClocksUntilWork() => IWakeableDevice.NoWorkUntilWoken;
+
+        /// <summary>
+        /// The machine's reset: the bus side starts again. The clock runs from the battery and keeps
+        /// its time.
+        /// </summary>
         public override void Reset()
         {
             // CS1 stays tied high through a reset; clear the rest of the strobe/latch state.
@@ -193,7 +248,7 @@ namespace RetroCore.Chips.MOS.Rtc.MSM58321
             _addressWrite = false;
             _dataIn = 0;
             _address = 0x0F;
-            _lastSnapshotMs = long.MinValue;
+            _snapshotClock = NoSnapshot;
             for (int i = 0; i < _reg.Length; i++) _reg[i] = 0;
             // Come up presenting the released (pulled-up) bus level.
             _dataOut = BusReleased;
@@ -236,7 +291,7 @@ namespace RetroCore.Chips.MOS.Rtc.MSM58321
 
         // ── Private methods ────────────────────────────────────────────────
         // Latch an address (ADDRESS-WRITE high) or a register value (WRITE high) while selected.
-        // Time-digit writes are accepted but will be overwritten by the next live snapshot, so the
+        // Time-digit writes are accepted but will be overwritten by the next snapshot, so the
         // KERNAL's "set the clock to its 2083 default" cannot freeze the displayed time.
         private void UpdateInput()
         {
@@ -260,7 +315,7 @@ namespace RetroCore.Chips.MOS.Rtc.MSM58321
 
             if (_cs1 && _cs2 && _read)
             {
-                // Refresh the time registers from the live host clock before reading them out.
+                // Refresh the time registers from the running clock before reading them out.
                 SnapshotTimeIfStale();
                 DbgReadCount++;
 
@@ -289,16 +344,22 @@ namespace RetroCore.Chips.MOS.Rtc.MSM58321
             }
         }
 
-        // Snapshot the wall clock into the BCD time registers, but reuse a recent snapshot so a single
+        // Snapshot the running clock into the BCD time registers, but reuse a recent snapshot so a single
         // multi-register read burst stays self-consistent (see SnapshotHoldMs).
         private void SnapshotTimeIfStale()
         {
-            long nowMs = Environment.TickCount64;
-            // long.MinValue sentinel forces the first snapshot; afterwards honour the hold window.
-            if (_lastSnapshotMs != long.MinValue && (nowMs - _lastSnapshotMs) < SnapshotHoldMs)
-                return;
-            _lastSnapshotMs = nowMs;
-            LoadTime(_timeProvider());
+            _wake?.Invoke();
+            if (_snapshotClock != NoSnapshot && _clocks - _snapshotClock < SnapshotHoldClocks) return;
+            LoadSnapshot();
+        }
+
+        // Whole seconds and the remainder separately, so a long run cannot overflow the multiplication.
+        private void LoadSnapshot()
+        {
+            _snapshotClock = _clocks;
+            long ticks = _clocks / CrystalHz * TimeSpan.TicksPerSecond
+                + _clocks % CrystalHz * TimeSpan.TicksPerSecond / CrystalHz;
+            LoadTime(_startTime.AddTicks(ticks));
         }
 
         // Fill the time registers (0-12) from a DateTime using the Commodore LCD encoding: BCD digit
@@ -349,13 +410,13 @@ namespace RetroCore.Chips.MOS.Rtc.MSM58321
         public byte PeekRegister(int register) => (byte)(_reg[register & 0x0F] & 0x0F);
 
         /// <summary>
-        /// Force a fresh snapshot of the time provider into the registers right now (ignores the hold
-        /// window). For deterministic tests that want to read back a known instant.
+        /// Force a fresh snapshot of the running clock into the registers right now (ignores the hold
+        /// window). For tests that want to read back the time.
         /// </summary>
         public void ForceSnapshot()
         {
-            _lastSnapshotMs = Environment.TickCount64;
-            LoadTime(_timeProvider());
+            _wake?.Invoke();
+            LoadSnapshot();
         }
     }
 }

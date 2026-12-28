@@ -47,6 +47,21 @@ source code it was a byte array in this package):
 folder, `Documents\RetroCore` on Windows unless it was moved). Only the size is checked, not a
 checksum, so another 8 KB Apple I ROM set loads too. The user supplies the file.
 
+**Slot `cassette`** (optional): the 256-byte program of the Apple-1 Cassette Interface, named
+`aci.rom` or `apple1aci.rom`, in the same folder. Without it the machine runs, but cannot use tapes,
+and the program says so when a tape goes in.
+
+## Cassette
+
+The cassette interface card answers at `$C000-$C1FF`; its program starts with `C100R`. Tapes are
+recorded sound, `.wav`, in storage slot `tape`:
+
+- A file with something on it is played from its start as soon as it goes in, so start the read first,
+  or take the tape out and put it in again.
+- A name that does not exist, or an empty file, is a blank tape. What the machine records is written
+  to the file one second after the last sound, and when the tape is taken out.
+- A tape with something on it is never recorded over.
+
 ## License
 
 MIT License.

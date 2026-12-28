@@ -14,4 +14,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\eng\test-helpers\LogTextCheck.cs" Link="Helpers\LogTextCheck.cs" />
+  </ItemGroup>
 </Project>

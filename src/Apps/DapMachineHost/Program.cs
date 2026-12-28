@@ -82,8 +82,14 @@ namespace RetroCore.Tools.DapMachineHost
                 ? new NonInteractivePrompter()
                 : (ICommandPrompter)new ConsoleCommandPrompter();
 
+            // The machine runs on a thread of its own (dapmachine.cpu, below) and commands are typed on this
+            // one: a command that needs the machine takes its turn between two slices.
+            MachineGate gate = new MachineGate();
+
             CliBootstrapResult boot = CliIntegrationBootstrap.Create(new CliBootstrapOptions
             {
+                IsOnMachineThread = gate.IsHeldByCaller,
+                RunOnMachineThread = gate.Run,
                 OutputSink = new PlainConsoleOutputSink(),
                 Prompter = prompter,
                 DisplaySurface = new NullDisplaySurface(),
@@ -271,7 +277,7 @@ namespace RetroCore.Tools.DapMachineHost
                         && boot.Session.Current is MachineBase mb
                         && mb.RunState != MachineRunState.Halted)
                     {
-                        try { mb.Run(InstructionsPerFrame); }
+                        try { gate.RunSlice(() => mb.Run(InstructionsPerFrame)); }
                         catch { /* swallow — keep the REPL alive */ }
                     }
                     else

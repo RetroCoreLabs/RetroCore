@@ -66,7 +66,7 @@ namespace RetroCore.Machines.Sun3
     /// </remarks>
     public enum Sun3MachineVariant
     {
-        /// <summary>Sun-3/50 — Desktop, 8 MB RAM, 16.67 MHz 68020, no VME slots.</summary>
+        /// <summary>Sun-3/50 — Desktop, 8 MB RAM, 15 MHz 68020, no VME slots.</summary>
         Sun3_50,
 
         /// <summary>Sun-3/60 — Desktop, 8-24 MB RAM, 16.67 MHz 68020, no VME slots. Default Sun-3 variant; boots SunOS in the legacy emulator.</summary>
@@ -81,7 +81,7 @@ namespace RetroCore.Machines.Sun3
         /// <summary>Sun-3/140 — Carrera deskside, 16-32 MB, 16.67 MHz 68020.</summary>
         Sun3_140,
 
-        /// <summary>Sun-3/160 — Carrera deskside, 16-32 MB, 25 MHz 68020.</summary>
+        /// <summary>Sun-3/160 — Carrera deskside, 16-32 MB, 16.67 MHz 68020.</summary>
         Sun3_160,
 
         /// <summary>Sun-3/260 — VME rackmount, up to 32 MB, 25 MHz 68020.</summary>
@@ -243,7 +243,10 @@ namespace RetroCore.Machines.Sun3
                     "Sun-3/50",
                     "50",
                     ramSizeBytes: 8 * 1024 * 1024,
-                    cpuClockHz: 16_670_000,
+                    // Jumper J0123 as set at the factory: Sun Field Engineer Handbook, Volume I,
+                    // December 1990, page CPU-29. Volume II's parts list calls the same boards
+                    // "16.67Mhz"; the jumper is what sets the clock. Older boards ran at 12.5.
+                    cpuClockHz: 15_000_000,
                     hasVmeSlots: false,
                     idpromMachineType: 0x12,
                     promBase: Sun3_PROM_Base,
@@ -314,7 +317,8 @@ namespace RetroCore.Machines.Sun3
                     "Sun-3/160",
                     "160",
                     ramSizeBytes: 16 * 1024 * 1024,
-                    cpuClockHz: 25_000_000,
+                    // The Sun 3004 board, jumper J400: the same handbook, pages CPU-37 and CPU-39.
+                    cpuClockHz: 16_670_000,
                     hasVmeSlots: true,
                     idpromMachineType: 0x11,
                     promBase: Sun3_PROM_Base,

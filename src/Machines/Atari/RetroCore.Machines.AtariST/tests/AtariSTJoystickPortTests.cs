@@ -58,7 +58,7 @@ namespace RetroCore.Machines.AtariST.Tests
             machine.ControllerPorts.Find(AtariSTMachine.Joystick1PortId)!
                 .Set(new ControllerPortState(ControllerDirections.Down, 1, 0, short.MaxValue));
             machine.IKBD.ReceiveFromHost(0x16);
-            for (int i = 0; i < 10; i++) machine.IKBD.Tick();
+            for (int i = 0; i < 3 * 640 + 1; i++) machine.IKBD.Tick();
 
             Assert.That(sent, Is.EqualTo(new byte[] { 0xFD, 0x05, 0x82 }), "joystick 0 up+left, joystick 1 down+fire");
         }
@@ -71,7 +71,7 @@ namespace RetroCore.Machines.AtariST.Tests
 
             machine.ControllerPorts.Find(AtariSTMachine.Joystick1PortId)!
                 .Set(new ControllerPortState(ControllerDirections.None, 1, 0, 0));
-            for (int i = 0; i < 5_010; i++) machine.IKBD.Tick();
+            for (int i = 0; i < 5_000 + 3 * 640 + 1; i++) machine.IKBD.Tick();
 
             Assert.That(sent, Is.EqualTo(new byte[] { 0xF9, 0x00, 0x00 }));
         }

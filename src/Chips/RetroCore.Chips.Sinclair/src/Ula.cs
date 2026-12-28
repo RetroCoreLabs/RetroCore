@@ -72,6 +72,13 @@ namespace RetroCore.Chips.Sinclair
         /// <summary>Fires once per frame (50 Hz) — the machine bridges this to the Z80 INT line.</summary>
         public event UlaInterruptHandler? OnInterruptRaised;
 
+        /// <summary>
+        /// Fires <see cref="UlaConstants.InterruptTStates"/> T-states after
+        /// <see cref="OnInterruptRaised"/>, when the ULA lets go of the INT line. The Z80 has no
+        /// memory for the request, so one that ends while interrupts are off is lost.
+        /// </summary>
+        public event UlaInterruptHandler? OnInterruptEnded;
+
         /// <summary>Fires when the beeper MIC/EAR bits change — the machine bridges this to the Beeper chip.</summary>
         public event UlaBeeperHandler? OnBeeperBitsChanged;
 
@@ -104,6 +111,7 @@ namespace RetroCore.Chips.Sinclair
 
         // Frame timing + FLASH.
         private int _frameTStateCounter;
+        private bool _interruptActive;      // the ULA holds the Z80's INT line low
         private int _flashFrameCounter;
         private bool _flashState;
 
@@ -231,6 +239,11 @@ namespace RetroCore.Chips.Sinclair
             _earBit = false;
             _earInput = false;
             _frameTStateCounter = 0;
+            if (_interruptActive)
+            {
+                _interruptActive = false;
+                OnInterruptEnded?.Invoke();
+            }
             _flashFrameCounter = UlaConstants.FlashPeriodFrames;
             _flashState = false;
             ResetVideoChip();
@@ -266,6 +279,11 @@ namespace RetroCore.Chips.Sinclair
         public override void Tick()
         {
             _frameTStateCounter++;
+            if (_interruptActive && _frameTStateCounter == UlaConstants.InterruptTStates)
+            {
+                _interruptActive = false;
+                OnInterruptEnded?.Invoke();
+            }
             if (_frameTStateCounter < _tStatesPerFrame) return;
 
             _frameTStateCounter -= _tStatesPerFrame;
@@ -277,6 +295,7 @@ namespace RetroCore.Chips.Sinclair
                 _flashState = !_flashState;
             }
 
+            _interruptActive = true;
             OnInterruptRaised?.Invoke();   // -> Z80 INT (IM 1, vector $0038)
             VSync(true);                   // base DisplayChipBase event -> machine FlagVSYNC
             HasFrame(true);

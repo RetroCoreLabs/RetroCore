@@ -29,15 +29,20 @@ namespace RetroCore.Media.Catalogue.Tests
         private static readonly string[] s_extensions = { "d64", "d71", "d81", "zip" };
 
         /// <summary>
-        /// The real lines of ALLFILES for geos/c128 (recorded 2026-12-26, with the first lines
-        /// of the next folder, geos/c64, after them): 42 files, of which the source keeps 11,
-        /// and the GEOS 128 disk set is one of them. Counts made by a separate script reading
-        /// the same lines.
+        /// A listing written by hand in the form of the mirror's ALLFILES index: the folder
+        /// geos/c128 with 22 lines of every kind the reader meets there (files the source keeps,
+        /// files of other kinds, notes, a link), and the first lines of the next folder, geos/c64.
+        /// The source keeps 11 of them, and the GEOS 128 disk set is one. Every name but
+        /// <c>GEOS128_d64.zip</c> is made up; that one is the name the shipped source is there for.
         /// </summary>
+        /// <remarks>
+        /// The form has no sizes, so the listing has none. It is not a copy of the site's page:
+        /// a saved page is another party's content and stays out of the repository.
+        /// </remarks>
         [Test]
         public void GeosC128Folder_KeepsTheDiskImagesAndTheGeos128Zip()
         {
-            string text = File.ReadAllText(Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", "folderindex-zimmers-ALLFILES-geos-c128.txt"));
+            string text = File.ReadAllText(Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", "folderindex-tree-geos-c128-handmade.txt"));
 
             MediaCatalogueItem[] kept = FolderIndexProvider.ParseTextIndex(Root, Base + "ALLFILES", text, s_extensions);
 

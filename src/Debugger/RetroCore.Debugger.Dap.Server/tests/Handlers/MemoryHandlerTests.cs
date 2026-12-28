@@ -85,6 +85,21 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             Assert.That(resp.Success, Is.False);
         }
 
+        /// <summary>
+        /// A processor that cannot show physical memory refuses <c>phys:</c>, instead of showing the bytes at
+        /// the translated address under a physical name.
+        /// </summary>
+        [Test]
+        public void ReadMemory_PhysicalOnAProcessorWithoutIt_IsRefused()
+        {
+            var resp = _client.SendRequest(DapCommands.ReadMemory, new ReadMemoryRequest
+            {
+                MemoryReference = "phys:0x1000", Count = 4
+            });
+            Assert.That(resp.Success, Is.False);
+            Assert.That(resp.Message, Does.Contain("physical"));
+        }
+
         // ── writeMemory ──────────────────────────────────────────────────
         [Test]
         public void WriteMemory_RoundTripsIntoBacking()

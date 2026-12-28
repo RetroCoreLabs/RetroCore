@@ -249,6 +249,8 @@ namespace RetroCore.Chips.Atari.ACSI
         {
             if (_writeBlock == null || !IsPresent(0))
                 return Fail(0x02, 0x3A); // not ready / medium not present
+            if (_deviceInfo?.Invoke(ControllerId, 0)?.IsReadOnly == true)
+                return Fail(0x07, 0x27); // data protect / write protected
 
             long lba = ((cdb[1] & 0x1F) << 16) | (cdb[2] << 8) | cdb[3];
             int count = cdb[4] == 0 ? 256 : cdb[4];

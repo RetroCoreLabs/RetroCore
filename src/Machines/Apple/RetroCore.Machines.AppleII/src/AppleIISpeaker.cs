@@ -6,6 +6,7 @@
 //
 
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Scheduling;
 
 namespace RetroCore.Machines.AppleII
 {
@@ -19,14 +20,13 @@ namespace RetroCore.Machines.AppleII
     /// <para><b>Emulation model.</b> The chip maintains a single-bit cone
     /// state. <see cref="Click"/> (invoked from the soft-switch handler)
     /// flips the bit. <see cref="EmitSample"/> is called at the audio
-    /// sample rate (driven by the machine's <see cref="AppleIIMachine.Run"/>
-    /// loop with a simple cycle counter) and pushes the current bit to the
+    /// sample rate (by the scheduler) and pushes the current bit to the
     /// mixer as a mono sample in the range <c>[-0.5, +0.5]</c>. This is a
     /// naive square-wave model — no filtering, no cycle-exact pulse shaping
     /// — but it matches the 1-bit hardware well enough that the bell,
     /// Lemonade Stand SFX, and typical games sound right.</para>
     /// </summary>
-    public sealed class AppleIISpeaker : IChip, ISoundChip
+    public sealed class AppleIISpeaker : IChip, ISoundChip, ISchedulableDevice
     {
         /// <summary>Peak amplitude of the square wave. Kept modest so mixing with future chips doesn't clip.</summary>
         public const float Amplitude = 0.35f;
@@ -101,6 +101,12 @@ namespace RetroCore.Machines.AppleII
         {
             _state.RegisterWithSoundMixer(mixer);
         }
+
+        // ── ISchedulableDevice ───────────────────────────────────────────────
+
+        /// <summary>Makes one sound sample. The scheduler calls it at the sample rate.</summary>
+        /// <param name="tick">The scheduler's tick; not used.</param>
+        public void Clock(in SchedulerTick tick) => EmitSample();
 
         // ── Speaker-specific API ─────────────────────────────────────────────
 

@@ -86,6 +86,34 @@ namespace RetroCore.Desktop.Tests.Avalonia
         }
 
         /// <summary>
+        /// A machine that cannot draw opens on its first terminal, and the keys go to that port.
+        /// </summary>
+        [AvaloniaTest]
+        public void TerminalInFront_OpensOnTheFirstTerminal_WithTheKeys()
+        {
+            DockFactory factory = BuildLayout(out RetroCoreHost host, out DisplayPanelViewModel display, out IRootDock root);
+            try
+            {
+                TerminalTabViewModel ttya = new TerminalTabViewModel(
+                    "Terminal1", "Terminal 1 (ttya)", new FrameBufferExchange(), new MachineConsole("ttya"));
+                TerminalTabViewModel ttyb = new TerminalTabViewModel(
+                    "Terminal2", "Terminal 2 (ttyb)", new FrameBufferExchange(), new MachineConsole("ttyb"));
+                TerminalTabViewModel? front = null;
+                factory.OnFrontTerminalChanged += t => front = t;
+
+                factory.SetTerminalTabs(new List<TerminalTabViewModel> { ttya, ttyb }, terminalInFront: true);
+
+                Assert.That(((IDock)display.Owner!).ActiveDockable, Is.SameAs(ttya));
+                Assert.That(front, Is.SameAs(ttya));
+            }
+            finally
+            {
+                factory.ClearTerminalTabs();
+                host.Shutdown();
+            }
+        }
+
+        /// <summary>
         /// Bringing a terminal tab to the front reports that terminal, so the shell can send keys
         /// to its port; going back to the display reports none, so the keys go back to the machine.
         /// </summary>

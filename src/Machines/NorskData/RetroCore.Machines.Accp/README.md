@@ -23,6 +23,22 @@ it must exist and be exactly 131,072 bytes, or the machine stops with an error.
 - **Who read the chips, and from which card, is not recorded.**
 - Licence: not known (Norsk Data's copyright).
 
+## Clocks
+
+One scheduler tick is one CPU cycle.
+
+| Part | Clock | Source |
+|---|---|---|
+| MC68000 | 10 MHz | ND-05.020.01, chapter 5 |
+| SCN2681, crystal | 3.6864 MHz | SCN2681 data sheet. The firmware's timer setting (`$9000`, timer from the crystal) gives a round 50 a second with it |
+| Octobus | 125,000 frames a second (1 Mbit/s, 8 microseconds a frame) | ND-05.020.01, appendix 2 |
+
+A character on a serial line takes the time of its bits at the speed the firmware sets: 9600 baud with 7 data
+bits, parity and 2 stop bits on the console, so 1.15 ms. Typed text waits while the chip's three-character
+buffer is full; on the real line it would be lost.
+
+Not timed: the five wait states of the serial chip are not counted. The answer of the octobus loopback after eight frame times is a choice, not a measurement.
+
 ## License
 
 The package code is MIT — see the repository root. That licence does not cover the firmware image.

@@ -278,6 +278,7 @@ namespace RetroCore.Machines.C128
         private byte _lastCpuSelectBit;
 
         private readonly Mos6510CpuPort _cpuPort;   // the 8502 $00/$01 on-chip port
+        private readonly C128ProcessorPortWindow _cpuPortWindow;   // that port for the 8502, RAM for the Z80
         private bool _capsLockKeyDown;              // the CAPS LOCK key (8502 port bit 6 reads 0 while down)
         private readonly MOS8722 _mmu;
         private readonly MOS6569 _vic;      // 40-column primary display
@@ -325,14 +326,21 @@ namespace RetroCore.Machines.C128
         // FAST (2 MHz) state, driven by the VIC-IIe $D030 bit 0 (captured in the
         // C128IoBlock so the shared MOS6569 / the C64 are untouched). While set, the
         // 8502 runs at ~2 MHz but the φ2-clocked chips (VIC / VDC / SID / CIA1 / CIA2)
-        // stay at 1 MHz — see Run() for how the scheduler is ticked at half-rate.
+        // stay at 1 MHz - see ClockChips().
         private bool _fast;
 
-        // Half-cycle carry for the fast-mode scheduler. In fast mode the device
-        // scheduler must advance one φ2 tick for every TWO CPU cycles; this holds the
-        // fractional carry between ExecuteOne() batches so an odd cycle count never
-        // drops or doubles a tick over time (keeps chip wall-rate identical to slow).
+        // The Z80's odd T-state: the scheduler gets one tick for two of them (Run), and this one
+        // is kept for the next instruction, so no half tick is lost.
         private int _fastTickCarry;
+
+        // Whether the 8502 has two bus accesses in the current clock of the chips. Follows _fast one clock later.
+        private bool _twoAccesses;
+
+        // With two: whether the next one is the second.
+        private bool _secondHalf;
+
+        // The clock of the chips up to which the speed limiter has counted.
+        private long _pacedUntil;
 
         // The two displays, in stable order with the primary (VIC) first.
         private readonly IReadOnlyList<IDisplayChip> _displays;
@@ -630,6 +638,7 @@ namespace RetroCore.Machines.C128
             _speedLimiter = new SpeedLimiter(_cpu);
 
             _cpuPort = components.CpuPort;
+            _cpuPortWindow = components.CpuPortWindow;
             _mmu = components.Mmu;
             _vic = components.Vic;
             _vdc = components.Vdc;
@@ -807,6 +816,10 @@ namespace RetroCore.Machines.C128
                     // while any line the editor is not strobing (and any joystick mask
                     // the CIA already applied) stays as the port would otherwise read.
                     value &= _keyboard.ReadKeyboardRow();
+                    // The KERNAL scans the keys with its own ROM switched in: bits 4 and 5 of the MMU's
+                    // configuration register are 0. In C64 mode that register is pinned and says nothing.
+                    _keyboard.ReadByKernalRom = _mode == C128Mode.C64
+                        || (!_z80Active && (_mmu.ConfigurationRegister() & 0x30) == 0);
                 }
             };
 
@@ -834,7 +847,7 @@ namespace RetroCore.Machines.C128
             // The character ROM is mirrored into the VIC's view at $1000-$1FFF and
             // $9000-$9FFF; everything else is the DRAM underneath. The colour nibble
             // (bits 8-11) comes from the colour RAM, indexed by the low 10 bits.
-            _vic.SetMemoryFetcher(VicFetch);
+            _vic.SetMemoryFetcher(VicFetchInFirstHalf, VicFetch);
 
             // The chip is also told WHERE it sees the character ROM: a few of its accesses go
             // to another address when the character comes from the ROM (a mode bit that changes
@@ -843,11 +856,9 @@ namespace RetroCore.Machines.C128
             // CHAREN line of the processor port), so the two cannot disagree.
             // The second answer is the byte the processor has on the data bus, which the chip
             // sees on its colour lines when it reads the screen before the processor has let
-            // go of the bus. This machine's 8502 does not report each of its accesses yet, so
-            // that byte is not known here: $FF is given, which is what the chip used before
-            // it could ask. NOT RIGHT on a real C128 for that one case; to be done when the
-            // 8502 reports its accesses to the scheduler.
-            _vic.SetBusCallbacks(IsCharacterRomForVic, () => 0xFF);
+            // go of the bus, and at 2 MHz always. The Z80's byte is not known: $FF is given.
+            _vic.SetBusCallbacks(IsCharacterRomForVic, () => _z80Active ? (byte)0xFF : _cpu.PeekDataBus());
+            _cpu.AttachBusClock(ClockChips);
 
             // ── IEC serial bus (controller side) ──
             // Created here so the CIA2 port-A handler below can capture the controller.
@@ -904,6 +915,7 @@ namespace RetroCore.Machines.C128
             // 1 and pump the scheduler from Run(). BOTH displays (VIC + VDC) are
             // registered so each renders its own frames.
             EnableDeviceScheduler(PalClock);
+            _keyboard.MachineTicks = () => DeviceScheduler!.CurrentTick;
             RegisterDeviceByFrequency(_vic, CpuClockHz, "VIC-IIe");
             // NOT the CPU clock. The VDC renders a whole frame every MOS8563.TicksPerFrame ticks,
             // so ticking it at ~985 kHz made it render 985 frames a second against the 60 it
@@ -1377,6 +1389,7 @@ namespace RetroCore.Machines.C128
             // owns the banking. (A real C128 powers on / hard-resets into 128 mode; GO64
             // is reached afterwards by the KERNAL writing $D505.)
             _mode = C128Mode.Native;
+            _ioBlock.MmuPresent = true;
             _bus.SetOverlayEnabled(C64BasicOverlay, false);
             _bus.SetOverlayEnabled(C64KernalOverlay, false);
 
@@ -1452,6 +1465,8 @@ namespace RetroCore.Machines.C128
             // own Reset also clears its latched $D030 and would raise the event, but the
             // machine may reset without re-resetting the block, so do it here too.)
             _fast = false;
+            _secondHalf = false;
+            UseTwoAccesses(false);
             _fastTickCarry = 0;
             _cpu.ClockSpeed = PalClock;
 
@@ -1885,9 +1900,8 @@ namespace RetroCore.Machines.C128
         /// <inheritdoc/>
         void ICommodoreExpansionPort.SetIrq(bool asserted) => SetIrqSource(IrqSources.Expansion, asserted);
 
-        // One limiter for each CPU: only the active one runs, and each has its own clock. Both count
-        // the CPU's own cycles, not the scheduler's ticks: at 2 MHz there is one tick for two cycles.
-        // The time the video chip holds the 8502 is in its cycles.
+        // One limiter for each CPU: only the active one runs, and each has its own clock. The Z80's counts
+        // its T-states, the 8502's the clock of the chips (PaceCpu).
         private readonly SpeedLimiter _speedLimiter;
         private readonly SpeedLimiter _z80SpeedLimiter;
 
@@ -1905,11 +1919,13 @@ namespace RetroCore.Machines.C128
                 // CPU on this very next step.
                 if (_z80Active)
                 {
+                    _secondHalf = false;
+                    UseTwoAccesses(false);   // those of the 8502
                     int z80Cycles = _z80.ExecuteOne();
                     if (DeviceScheduler != null)
                     {
                         // The Z80's rate relative to the φ2 chips (CIA1 / CIA2 / SID / VIC / VDC) depends on
-                        // the system clock, EXACTLY like the 8502 fast path below — it is NOT always 2:1:
+                        // the system clock, like the 8502's — it is NOT always 2:1:
                         //  - FAST (2 MHz, the CP/M default with the VDC 80-col console): the Z80 runs at
                         //    twice the φ2 rate, so advance ONE scheduler tick per TWO Z80 T-states, carrying
                         //    the odd T-state in _fastTickCarry. WITHOUT this the CIA timers ran 2x too fast
@@ -1937,59 +1953,82 @@ namespace RetroCore.Machines.C128
                     }
 
                     _z80SpeedLimiter.Add(z80Cycles);
+                    _pacedUntil = DeviceScheduler?.CurrentTick ?? 0;   // or the 8502 would wait for this time once more
                     executed++;
                     continue;
                 }
 
-                int cycles = _cpu.ExecuteOne();
-
-                // Advance every φ2-clocked chip (VIC / VDC / SID / CIA1 / CIA2) through
-                // the ONE device scheduler.
-                //
-                // SLOW (1 MHz): one chip tick per CPU cycle — today's exact behaviour.
-                //
-                // FAST (2 MHz): the 8502 runs at twice the φ2 rate, but the chips do
-                // NOT speed up. So advance the scheduler ONE tick per TWO CPU cycles,
-                // carrying any odd cycle into the next batch (_fastTickCarry) so the
-                // chip wall-rate is identical whether fast or slow. Net effect: over a
-                // given number of CPU cycles the chips see HALF as many ticks in fast
-                // mode, exactly cancelling the doubled instruction rate so SID / CIA
-                // timers / VDC keep the same real-time cadence.
-                if (DeviceScheduler != null)
-                {
-                    int ticks;
-                    if (_fast)
-                    {
-                        int total = _fastTickCarry + cycles;
-                        ticks = total >> 1;          // floor(total / 2)
-                        _fastTickCarry = total & 1;  // remember the odd half-cycle
-                    }
-                    else
-                    {
-                        ticks = cycles;
-                    }
-
-                    for (int c = 0; c < ticks; c++)
-                    {
-                        // The IEC bus is a registered scheduler device now, so this one call
-                        // clocks it alongside the φ2 chips, in registration order.
-                        DeviceScheduler.ProcessTick();
-                    }
-                }
-
-                // The VIC stalls the CPU on a Bad Line (BA → RDY) — but ONLY at 1 MHz.
-                // RDY semantics: HIGH (true) = CPU runs, LOW (false) = CPU frozen.
-                // In 2 MHz FAST mode the VIC-IIe cannot fetch, so it does not steal CPU
-                // cycles (no Bad Line fetch happens while the fast bit is set) — keep
-                // RDY HIGH so the CPU never freezes. At 1 MHz, RDY follows the VIC: it
-                // drops on a Bad Line (BaActive) to stall the CPU for the fetch.
-                _cpu.SetRdy(_fast || !_vic.BaActive);
-
-                _speedLimiter.Add(cycles);
+                // Every bus access of the 8502 clocks the chips itself (ClockChips).
+                _cpu.ExecuteOne();
+                PaceCpu();
                 executed++;
             }
             EnterStopped();
             return executed;
+        }
+
+        /// <summary>
+        /// The clock before each bus access of the 8502. At 1 MHz the chips get one clock and the VIC
+        /// can hold the processor. At 2 MHz there are two accesses in one clock of the chips, and nothing
+        /// holds the processor but the two waits of <see cref="WaitsForSecondHalf"/>.
+        /// </summary>
+        /// <returns>The RDY pin of the 8502, wired to the VIC's BA output; low holds a read.</returns>
+        private bool ClockChips()
+        {
+            if (_twoAccesses)
+            {
+                if (!_secondHalf && !WaitsForSecondHalf())
+                {
+                    _secondHalf = true;
+                    return true;
+                }
+
+                // The chips see both halves here, before the access of the second one: the byte of the first
+                // half is Cpu.LastBusByte, that of the second Cpu.PeekDataBus().
+                _secondHalf = false;
+                DeviceScheduler!.ProcessTick();
+                UseTwoAccesses(_fast);
+                return true;
+            }
+
+            DeviceScheduler!.ProcessTick();
+            UseTwoAccesses(_fast);
+            return !_vic.BaActive;
+        }
+
+        // The number of bus accesses of the 8502 in the next clock of the chips. A store in $D030 comes after
+        // the chips had their clock, so the one after the store still has the old speed. Read off the photos of
+        // a real C128D that come with the 2mhztest program of the public C128 test collection: they show
+        // which bytes of the instructions around both stores were on the bus in which half of a cycle.
+        private void UseTwoAccesses(bool two)
+        {
+            _twoAccesses = two;
+            _vic.CpuHasWholeBus = two;
+        }
+
+        // Whether an access that could be done in the first half of the cycle is done in the second.
+        // - The chips in $D000-$DFFF are clocked at 1 MHz and are reached in the second half only.
+        // - The VIC needs the first half to refresh the memory, five times in each raster line.
+        // Both are read off the timing-change0 program of the public C128 test collection, written on a
+        // real one: it stays level with the beam with 121 clocks a line (2 x 63 less 5), and counts 8
+        // clocks for an INC of $D020 against 6 for one of RAM.
+        private bool WaitsForSecondHalf()
+        {
+            uint address = _cpu.BusAddress;
+            return (address >= 0xD000 && address <= 0xDFFF && BankedInAt((ushort)address, write: true)) || _vic.RefreshIsNext;
+        }
+
+        // Counts the time since the last call for the speed limiter: by the clock of the chips, because the
+        // time a chip holds the 8502 is not in the processor's own cycles.
+        private void PaceCpu()
+        {
+            long clock = DeviceScheduler!.CurrentTick;
+            long run = clock - _pacedUntil;
+            _pacedUntil = clock;
+            if (run > 0)
+            {
+                _speedLimiter.Add((int)(_fast ? run * 2 : run));   // in cycles of Cpu.ClockSpeed
+            }
         }
 
         /// <summary>
@@ -2018,6 +2057,7 @@ namespace RetroCore.Machines.C128
             }
 
             SwitchToC64Mode();
+            ResetInC64Mode();
             return true;
         }
 
@@ -2026,8 +2066,8 @@ namespace RetroCore.Machines.C128
         /// <summary>
         /// Apply (or clear) 2 MHz FAST mode in response to a VIC-IIe <c>$D030</c> bit-0
         /// change. Sets the CPU throttle clock to ~2× (so the host paces twice as many
-        /// instructions per wall-second) and lets <see cref="Run"/> halve the
-        /// device-scheduler tick rate so the chips keep their 1 MHz φ2 cadence.
+        /// instructions per wall-second); <see cref="ClockChips"/> gives the 8502 its second
+        /// access from the next clock on, and the chips keep their 1 MHz φ2 cadence.
         /// </summary>
         /// <param name="fast"><see langword="true"/> for ~2 MHz, <see langword="false"/> for ~1 MHz.</param>
         private void SetFastMode(bool fast)
@@ -2037,11 +2077,12 @@ namespace RetroCore.Machines.C128
                 return;
             }
 
-            _fast = fast;
             // Reset the half-cycle carry on any transition so a stale odd cycle from a
             // previous fast burst cannot leak across the mode change.
             _fastTickCarry = 0;
+            PaceCpu();   // what ran at the old speed
             // Re-pace the throttle: 2 MHz target while fast, 1 MHz (PAL φ2) otherwise.
+            _fast = fast;
             _cpu.ClockSpeed = fast ? FastClock : PalClock;
         }
 
@@ -2120,7 +2161,9 @@ namespace RetroCore.Machines.C128
             // is active with interrupts enabled in IM 2, and its CP/M BIOS scans the keyboard from the
             // periodic IRQ handler — routing the CIA1 IRQ only to the idle 8502 (the old behaviour) meant
             // the scan never ran and no key ever registered. Native operation is unaffected: the un-ticked
-            // Z80 merely latches a pending flag it never services (and IFF1 stays clear) until CP/M runs.
+            // Z80 only sees the level of the line, and looks at it when it runs and has interrupts on. The
+            // level stays while a chip holds it (SetIrqSource), so a handler that answers one of two chips
+            // is called again for the other.
             if (type == IrqType.NMI)
             {
                 if (asserted)
@@ -2142,12 +2185,12 @@ namespace RetroCore.Machines.C128
                     // NOT the open-bus 0xFF default. What a real C128 puts on the data bus in the
                     // Z80's interrupt-acknowledge cycle is not measured; CP/M's keyboard interrupt
                     // works with 0.
-                    _z80.SetINT(0x00);
+                    _z80.SetIntLine(true, 0x00);
                 }
                 else
                 {
                     _cpu.ClearInterrupt(type);
-                    _z80.ClearINT();
+                    _z80.SetIntLine(false);
                 }
             }
         }
@@ -2155,8 +2198,10 @@ namespace RetroCore.Machines.C128
         /// <summary>
         /// GO64 detection — invoked on every MMU register write. When the machine is
         /// still in native mode and the MMU mode-configuration register ($D505) has its
-        /// C64-mode bit (bit 6) set, the C128 KERNAL has requested GO64; switch into the
-        /// C64 personality and cold-reset the 8502.
+        /// C64-mode bit (bit 6) set, the program has asked for C64 mode; switch the memory
+        /// map. The 8502 is not reset: it goes on with its next instruction. The KERNAL's GO64
+        /// code jumps through the C64 reset vector itself (318020-05, <c>$E263</c>:
+        /// <c>LDA #$F7, STA $D505, JMP ($FFFC)</c>), and a program of its own may run on.
         /// </summary>
         /// <remarks>
         /// We only act on the native→C64
@@ -2278,6 +2323,8 @@ namespace RetroCore.Machines.C128
         /// </remarks>
         private void UpdateZ80BiosOverlay()
         {
+            // Here because this runs at every reset and every change of processor.
+            _cpuPortWindow.Z80Runs = _z80Active;
             bool biosVisible = _z80Active && (_mmu.ConfigurationRegister() & 0xC0) == 0;
             _bus.SetOverlayEnabled(Z80BiosOverlay, biosVisible);
             _pagedMemory.Invalidate();   // the dispatch cache must reflect the changed $0000-$0FFF view
@@ -2345,8 +2392,8 @@ namespace RetroCore.Machines.C128
         /// <summary>
         /// Perform the native→C64 transition: pin the 8722 to its all-RAM/I/O-on
         /// configuration (so the native paged banking yields and the C64 PLA owns the
-        /// map), enable the C64-mode ROM overlays through the PLA, then cold-reset the
-        /// 8502 so it fetches the C64 KERNAL reset vector and runs the C64 power-on.
+        /// map) and enable the C64-mode ROM overlays through the PLA. The 8502 itself is left
+        /// alone (<see cref="ResetInC64Mode"/> is for the host).
         /// </summary>
         private void SwitchToC64Mode()
         {
@@ -2359,10 +2406,24 @@ namespace RetroCore.Machines.C128
             // (Writing $FF00 stores the configuration register directly — see MOS8722.)
             _mmu.Write(0xFF00, C64ModeConfigRegister);
 
+            // From here on the processor cannot reach the MMU, so that value stays.
+            _ioBlock.MmuPresent = false;
+
             // Evaluate the C64 banking for the current 8502 port lines + enable the
             // overlays / set the I/O-block mode.
             ApplyC64Banking();
 
+            // Native-mode char-ROM window must yield in C64 mode — the C64 PLA + the I/O block's
+            // own CharGen mode own $D000-$DFFF there. UpdateCharRomOverlay disables it (mode is now C64).
+            UpdateCharRomOverlay();
+        }
+
+        /// <summary>
+        /// Resets the 8502 when the host, not a program, chose C64 mode, so that it starts the
+        /// C64 KERNAL from its reset vector.
+        /// </summary>
+        private void ResetInC64Mode()
+        {
             // Cold-reset the 8502 into the C64 personality: reset the CPU (clears
             // latches) then raise RESET so the first ExecuteOne services it and fetches
             // the C64 KERNAL reset vector at $FFFC. The C64 power-on (RAMTAS / IOINIT /
@@ -2373,10 +2434,6 @@ namespace RetroCore.Machines.C128
             // A real GO64 reset clears the on-chip port to its power-on direction/value;
             // re-apply C64 banking so the overlays reflect the reset port state.
             ApplyC64Banking();
-
-            // Native-mode char-ROM window must yield in C64 mode — the C64 PLA + the I/O block's
-            // own CharGen mode own $D000-$DFFF there. UpdateCharRomOverlay disables it (mode is now C64).
-            UpdateCharRomOverlay();
         }
 
         /// <summary>
@@ -2485,6 +2542,13 @@ namespace RetroCore.Machines.C128
         /// <param name="vicAddress">The VIC address, <c>$0000-$3FFF</c>; higher bits are ignored.</param>
         /// <returns>The data byte (without the colour RAM nibble).</returns>
         public byte ReadVideoMemory(ushort vicAddress) => (byte)VicFetch(vicAddress);
+
+        // The VIC's own half of the cycle. At 2 MHz the 8502 has that half too, and the chip reads what the
+        // processor had on the bus (Vic2Base.CpuHasWholeBus).
+        private ushort VicFetchInFirstHalf(ushort vicAddress)
+        {
+            return _twoAccesses ? _cpu.LastBusByte : VicFetch(vicAddress);
+        }
 
         private ushort VicFetch(ushort vicAddress)
         {
@@ -3471,6 +3535,7 @@ namespace RetroCore.Machines.C128
             public required PagedMemoryMapper PagedMemory { get; init; }
             public required CpuMOS6502 Cpu { get; init; }
             public required Mos6510CpuPort CpuPort { get; init; }
+            public required C128ProcessorPortWindow CpuPortWindow { get; init; }
             public required MOS8722 Mmu { get; init; }
             public required MOS6569 Vic { get; init; }
             public required MOS8563 Vdc { get; init; }
@@ -3533,6 +3598,7 @@ namespace RetroCore.Machines.C128
             cpuPort.SetAddressRange(0x0000, 0x0001);
 
             MOS8722 mmu = new MOS8722();
+            C128ProcessorPortWindow cpuPortWindow = new C128ProcessorPortWindow(cpuPort, mmu);
             mmu.SetMemBanks(2);   // 128 KB = 2 × 64 KB banks (native default)
 
             MOS6569 vic = new MOS6569(0xD000);
@@ -3565,7 +3631,8 @@ namespace RetroCore.Machines.C128
             //   $8000-$BFFF  BASIC-HI ROM or RAM     (MMU CR bits 2-3)
             //   $C000-$FFFF  KERNAL  ROM or RAM      (MMU CR bits 4-5)
             //   $D000-$DFFF  I/O block (gated)       (MMU CR bit 0)
-            //   $FF00-$FF04  MMU load-config window  (always visible — wins over KERNAL)
+            //   $FF00-$FF04  MMU load-config window  (always visible — wins over KERNAL;
+            //                RAM in C64 mode, see C128MmuWindow)
             MachineBuilder builder = new MachineBuilder()
                 .WithCpuType(CpuArchitecture.MOS6502);
 
@@ -3597,11 +3664,12 @@ namespace RetroCore.Machines.C128
                 // I/O banked in (CR bit 0 = 0); otherwise it yields to ROM/RAM.
                 .GatedIoRegion(ioBlock).ControlledBy(mmu, MOS8722.RegionIo)
 
-                // Always-visible windows — the 8502 on-chip port at $00/$01 and the
+                // Always-visible windows — the 8502 on-chip port at $00/$01 (RAM for the
+                // Z80, see C128ProcessorPortWindow) and the
                 // MMU load-config registers at $FF00-$FF04 (the latter wins over the
                 // KERNAL ROM body at those five bytes through the paging priority).
-                .AlwaysVisibleIo(cpuPort, 0x0000, 0x0001)
-                .AlwaysVisibleIo(mmu, 0xFF00, 0xFF04);
+                .AlwaysVisibleIo(cpuPortWindow, 0x0000, 0x0001)
+                .AlwaysVisibleIo(new C128MmuWindow(mmu, ioBlock), 0xFF00, 0xFF04);
 
             SystemBus.SystemBus bus = builder.Build();
             PagedMemoryMapper pagedMemory = builder.PagedMemory
@@ -3617,6 +3685,7 @@ namespace RetroCore.Machines.C128
             // The RAM under $D000-$DFFF is this same RAM: the I/O block reaches it through the
             // paged memory when C64 mode banks the I/O out (one RAM, not a copy in the block).
             ioBlock.AttachRam(pagedMemory, mmu);
+            cpuPortWindow.AttachRam(pagedMemory);
 
             // ── C64-mode (GO64) ROM overlays — installed DISABLED ──
             // These TIER-0 overlays sit above EVERYTHING the paged model produces
@@ -3668,6 +3737,7 @@ namespace RetroCore.Machines.C128
                 PagedMemory = pagedMemory,
                 Cpu = cpu,
                 CpuPort = cpuPort,
+                CpuPortWindow = cpuPortWindow,
                 Mmu = mmu,
                 Vic = vic,
                 Vdc = vdc,

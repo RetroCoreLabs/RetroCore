@@ -1,0 +1,31 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs -- https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using NUnit.Framework;
+using RetroCore.Testing;
+
+namespace RetroCore.Machines.M68000.Tests
+{
+    /// <summary>A breakpoint stops the machine in front of the instruction, and its chips with it.</summary>
+    [TestFixture]
+    public sealed class Machine68000BreakpointTests
+    {
+        private const uint Program = 0x4000;
+
+        // NOP, MOVEQ #$55,D0, NOP, BRA back.
+        private static readonly byte[] Code = { 0x4E, 0x71, 0x70, 0x55, 0x4E, 0x71, 0x60, 0xF8 };
+
+        [Test]
+        public void Machine68000()
+        {
+            Machine68000 machine = new Machine68000();
+            for (int i = 0; i < Code.Length; i++) machine.Bus.WriteMemory((uint)(Program + i), Code[i]);
+            machine.Cpu68000.State.PC = Program;
+            BreakpointCheck.StopsStepsAndGoesOn(machine, Program + 4, Program + 6, () => machine.Cpu68000.State.D0);
+        }
+    }
+}

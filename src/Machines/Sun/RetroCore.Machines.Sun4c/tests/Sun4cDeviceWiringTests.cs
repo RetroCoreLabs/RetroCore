@@ -112,7 +112,7 @@ namespace RetroCore.Machines.Sun4c.Tests
         [TestCase("ss1",  typeof(SunCgThree))]
         [TestCase("ss1+", typeof(SunCgThree))]
         [TestCase("ss2",  typeof(SunCgThree))]
-        [TestCase("ipc",  typeof(SunCgThree))]
+        [TestCase("ipc",  typeof(SunBwTwo))]
         [TestCase("elc",  typeof(SunCgThree))]
         [TestCase("ipx",  typeof(SunCgSix))]
         [TestCase("slc",  typeof(SunBwTwo))]
@@ -124,22 +124,81 @@ namespace RetroCore.Machines.Sun4c.Tests
         }
 
         [Test]
-        public void Display_RegisterBaseAt_SBusSlot1()
+        public void Display_CgThreeRegisters_AtSBusSlot1Plus4M()
         {
-            // SBus slot 1 is 0xFA000000 in the type 1 form (PDF p22).
+            // SBus slot 1 is 0xFA000000 in the type 1 form (PDF p22); the card's registers start at
+            // 0x400000 (S4 Chip Set, S4-Video data sheet, page 5). Its PROM is at the slot's base.
             Sun4cMachine m = new Sun4cMachine("ss2");
             SunCgThree cg3 = (SunCgThree)m.DisplayChip!;
-            Assert.That(cg3.StartAddress, Is.EqualTo(0xFA00_0000u),
-                "SS2 cgthree register window lands at SBus slot 1 base");
+            Assert.That(cg3.StartAddress, Is.EqualTo(0xFA40_0000u));
         }
 
         [Test]
-        public void Display_VramBaseAt_SBusSlot1Plus4M()
+        public void Display_CgThreeVideoMemory_AtSBusSlot1Plus8M()
         {
             Sun4cMachine m = new Sun4cMachine("ss2");
             SunCgThree cg3 = (SunCgThree)m.DisplayChip!;
-            Assert.That(cg3.Vram.StartAddress, Is.EqualTo(0xFA40_0000u),
-                "SS2 cgthree VRAM lands at SBus slot 1 + 4 MB");
+            Assert.That(cg3.Vram.StartAddress, Is.EqualTo(0xFA80_0000u), "S4-Video data sheet, page 5");
+        }
+
+        [Test]
+        public void Display_CgThreeInterrupt_IsLevel7_AlsoAfterACardSwap()
+        {
+            Sun4cMachine m = new Sun4cMachine("ss2");
+            CheckVideoInterrupt(m);
+
+            m.ConfigureFromArgs(new[] { "--display=cgsix" });
+            m.ConfigureFromArgs(new[] { "--display=cgthree" });
+            CheckVideoInterrupt(m);
+        }
+
+        private static void CheckVideoInterrupt(Sun4cMachine m)
+        {
+            SunCgThree cg3 = (SunCgThree)m.DisplayChip!;
+            m.InterruptRegister.Write(Sun4cInterruptRegister.IR_ENA_INT);
+            cg3.WriteByte(cg3.StartAddress + 0x10, 0xE0);
+            cg3.Tick();
+            Assert.That(m.InterruptRegister.HighestIpl, Is.EqualTo(7), "Programmer's Model, section 5");
+            cg3.WriteByte(cg3.StartAddress + 0x11, 0);
+            Assert.That(m.InterruptRegister.HighestIpl, Is.Zero);
+        }
+
+        // From the device tree in the IPC's boot PROM: "sbus" has clock-frequency 25 MHz, "audio" is at
+        // 0xF7201000. A PROM fetch is four byte cycles of seven bus clocks; without them the PROM gave
+        // up on a SCSI target after 52 ms, before the chip's selection timeout of about 240 ms.
+        [Test]
+        public void Ipc_HasItsSoundChip_AndWaitsForItsBootProm()
+        {
+            byte[] prom = new byte[16];
+            prom[0] = 0x01;     // nop
+            Sun4cMachine m = new Sun4cMachine("ipc", prom);
+
+            Assert.That(m.Sparc.State.PC, Is.EqualTo(0u));
+            long before = m.DeviceScheduler!.CurrentTick;
+            m.Step();
+
+            Assert.That(m.DeviceScheduler.CurrentTick - before, Is.EqualTo(1 + (4 * 7)));
+            Assert.That(m.AudioChip, Is.Not.Null);
+            Assert.That(Phys(m).IsAddressMapped(0xF720_1000, (int)Sun4cMemorySpace.OBIO), Is.True);
+        }
+
+        // The addresses are those the bwtwo driver in the IPC's boot PROM maps (register 0x400000,
+        // video memory 0x800000) in slot 1 and in slot 3, 0xFE000000.
+        [TestCase("ipc", 0xFE40_0000u)]
+        [TestCase("slc", 0xFA40_0000u)]
+        public void Display_BwTwo_IsAtTheAddressesOfItsDriver(string configId, uint registers)
+        {
+            Sun4cMachine m = new Sun4cMachine(configId);
+            SunBwTwo bw = (SunBwTwo)m.DisplayChip!;
+            Assert.That(bw.StartAddress, Is.EqualTo(registers));
+            Assert.That(bw.Vram.StartAddress, Is.EqualTo(registers + 0x40_0000u));
+            Assert.That(Phys(m).ReadPhysical(registers + 0x11, (int)Sun4cMemorySpace.OBIO), Is.EqualTo((byte)0x30),
+                "the status register answers on the bus with the monitor sense");
+
+            m.InterruptRegister.Write(Sun4cInterruptRegister.IR_ENA_INT);
+            bw.WriteByte(registers + 0x10, 0xE0);
+            bw.Tick();
+            Assert.That(m.InterruptRegister.HighestIpl, Is.EqualTo(7));
         }
 
         [Test]
@@ -158,7 +217,7 @@ namespace RetroCore.Machines.Sun4c.Tests
 
             m.Reset();
 
-            Assert.That(cg3.StartAddress, Is.EqualTo(0xFA00_0000u),
+            Assert.That(cg3.StartAddress, Is.EqualTo(0xFA40_0000u),
                 "Reset must NOT clobber the framebuffer's installed register-window base");
         }
 

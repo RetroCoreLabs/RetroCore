@@ -969,6 +969,14 @@ namespace RetroCore.CPU.Intelx86.Tests.Disassembler
 
         // ── Phase B-9 — 80386 MOV r, CR/DR/TR ───────────────────────────
 
+        /// <summary>The mod field of these instructions is ignored: 0F 20 16 has no 16-bit address after it.</summary>
+        [Test]
+        public void MovRegFromCr2_0F20_WithModZero_RendersTheRegister()
+        {
+            var d = MakeDisassembler(0x0F, 0x20, 0x16, 0x90);
+            Assert.That(d.DisassembleSingleInstruction(Base), Is.EqualTo("mov esi, cr2"));
+        }
+
         [Test]
         public void MovRegFromCr0_0F20_RendersGprThenCr()
         {

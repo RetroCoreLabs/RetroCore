@@ -11,6 +11,7 @@ using System.IO;
 
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Storage;
+using RetroCore.Machines.Base.Cassette;
 using RetroCore.Machines.Base;
 
 using NUnit.Framework;
@@ -19,7 +20,7 @@ namespace RetroCore.Machines.AppleII.Tests
 {
     /// <summary>
     /// The Apple II cassette port is a storage slot in the shared registry. Before 2026-10-31 the
-    /// machine had a working cassette (<see cref="AppleIICassette"/>) and a Tapes folder, but no slot,
+    /// machine had a working cassette (<see cref="AppleCassette"/>) and a Tapes folder, but no slot,
     /// so the Storage window showed only the Disk II drive and a tape went in only through the
     /// <c>--tape</c> flag or a dropped <c>.wav</c>.
     /// </summary>
@@ -76,7 +77,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void Eject_KeepsWhatTheGuestRecorded()
         {
-            AppleIICassette cassette = new AppleIICassette();
+            AppleCassette cassette = new AppleCassette(1_022_727);
             long cycles = 0;
             cassette.SetCpuCycleSource(() => cycles);
             cassette.MountPayload(new byte[] { 0x00 });

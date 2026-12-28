@@ -226,6 +226,11 @@ namespace RetroCore.Hosting
         // real, live and completely uninformative. Cleared on detach and by ClearNotice().
         private IDisplayChip? _noticeDisplay;
 
+        private const string ScreenRomTitle = "Graphics card ROM missing";
+
+        // The missing screen ROM last told about, so that it is said once and can be dismissed.
+        private string? _screenRomNotice;
+
         // Plain-text form of the notice above, so a host can also show it in a status bar, a
         // dialog, or a log window without re-deriving it from pixels.
         private string _noticeText = string.Empty;
@@ -351,6 +356,24 @@ namespace RetroCore.Hosting
         /// <see cref="ControlHandoffMaxWaitMs"/>.
         /// </remarks>
         private int _controlWaiters;
+
+        /// <summary>Number of control calls that no longer wait for a turn.</summary>
+        /// <remarks>
+        /// <see cref="Invoke"/> counts when its action has run or thrown. <see cref="TryInvoke"/> counts when
+        /// it has the lock, before its action runs, or when it gives up. Both as <see cref="_controlWaiters"/>.
+        /// The run loop reads it to tell the callers it stood aside for from those that came later.
+        /// It turns over after 2^32 calls; only differences of it are used, so that does not matter.
+        /// </remarks>
+        private int _controlDone;
+
+        /// <summary>The door that callers pass before they wait for the state lock.</summary>
+        /// <remarks>
+        /// The run loop holds it while it waits for the state lock. Monitor is not fair: callers that
+        /// come one after another could take the state lock past the run loop each time. Nobody holds
+        /// the door while running the machine or a command, and a thread that has the state lock
+        /// already does not go through it, so it cannot make two threads wait for each other.
+        /// </remarks>
+        private readonly object _controlDoor = new object();
 
         /// <summary>
         /// Longest the run loop will stand aside for control callers before running a tick anyway.
@@ -747,6 +770,14 @@ namespace RetroCore.Hosting
             _machine?.WakeMachineThread();
             try
             {
+                if (!System.Threading.Monitor.IsEntered(_stateLock))
+                {
+                    // Shut while the machine waits for its turn (see _controlDoor).
+                    lock (_controlDoor)
+                    {
+                    }
+                }
+
                 lock (_stateLock)
                 {
                     action();
@@ -754,6 +785,7 @@ namespace RetroCore.Hosting
             }
             finally
             {
+                System.Threading.Interlocked.Increment(ref _controlDone);
                 System.Threading.Interlocked.Decrement(ref _controlWaiters);
             }
         }
@@ -854,13 +886,31 @@ namespace RetroCore.Hosting
             // poll loses the race every time on a machine that overruns its frame budget.
             System.Threading.Interlocked.Increment(ref _controlWaiters);
             _machine?.WakeMachineThread();
-            bool entered;
+            bool entered = false;
             try
             {
-                entered = System.Threading.Monitor.TryEnter(_stateLock, timeoutMs);
+                int left = timeoutMs;
+                bool passed = System.Threading.Monitor.IsEntered(_stateLock);
+                if (!passed)
+                {
+                    // Shut while the machine waits for its turn (see _controlDoor). The time spent
+                    // here comes off the caller's limit; a negative limit means no limit.
+                    long start = Environment.TickCount64;
+                    passed = System.Threading.Monitor.TryEnter(_controlDoor, timeoutMs);
+                    if (passed)
+                    {
+                        System.Threading.Monitor.Exit(_controlDoor);
+                        if (timeoutMs > 0)
+                        {
+                            left = (int)Math.Max(0, timeoutMs - (Environment.TickCount64 - start));
+                        }
+                    }
+                }
+                entered = passed && System.Threading.Monitor.TryEnter(_stateLock, left);
             }
             finally
             {
+                System.Threading.Interlocked.Increment(ref _controlDone);
                 System.Threading.Interlocked.Decrement(ref _controlWaiters);
             }
 
@@ -1198,6 +1248,7 @@ namespace RetroCore.Hosting
             // would break the construct-then-load-ROM and override paths — but the user is told
             // why the output is meaningless instead of being shown a black window.
             ShowMissingRomNotice(machine);
+            FollowMissingScreenRom();
 
             // Outside the lock: the gate may attach a DAP session to the machine.
             _debug.SetMachine(machine);
@@ -1446,9 +1497,19 @@ namespace RetroCore.Hosting
                     // power off, swap machine or quit can be barged past for ever — which is
                     // precisely what the Macintosh SE did on 2026-09-05. Bounded, so a control
                     // caller that never finishes cannot stop emulation instead.
+                    //
+                    // Only for those that wait now, not for those that come after them: commands
+                    // given one after another would otherwise hold the machine still for the whole
+                    // of ControlHandoffMaxWaitMs before every frame. Found by the test
+                    // MachineLoad_OfTapes_WhileTheSpectrumRuns_DoesNotStopIt. The count of those
+                    // that are done is read first: a caller that finishes between the two reads
+                    // then makes this wait shorter, never longer.
+                    int doneBefore = System.Threading.Volatile.Read(ref _controlDone);
+                    int waiting = System.Threading.Volatile.Read(ref _controlWaiters);
                     int handoffWaited = 0;
                     while (_running
                            && System.Threading.Volatile.Read(ref _controlWaiters) > 0
+                           && unchecked(System.Threading.Volatile.Read(ref _controlDone) - doneBefore) < waiting
                            && handoffWaited < ControlHandoffMaxWaitMs)
                     {
                         Thread.Sleep(1);
@@ -1458,7 +1519,22 @@ namespace RetroCore.Hosting
                     Abstractions.Chips.IAudioStatistics? audio = _audioStats;
                     long generatedBefore = audio != null ? audio.SamplesGenerated : 0;
 
-                    TickOnce();
+                    // Shut the door until the machine has the lock, so that the callers who come
+                    // now cannot take it first (see _controlDoor). TickOnce takes it once more,
+                    // which a thread that holds it may do.
+                    bool hasLock = false;
+                    try
+                    {
+                        lock (_controlDoor)
+                        {
+                            System.Threading.Monitor.Enter(_stateLock, ref hasLock);
+                        }
+                        TickOnce();
+                    }
+                    finally
+                    {
+                        if (hasLock) System.Threading.Monitor.Exit(_stateLock);
+                    }
 
                     // Fold this tick into the rolling effective-CPU-clock window (no-op until full).
                     SampleEffectiveClock(_clock.NowMs);
@@ -1914,7 +1990,7 @@ namespace RetroCore.Hosting
             if (request < 1) request = 1;
 
             long before = cpu.TotalCycles;
-            machine.Run(request);
+            RunUntil(machine, request, TickAfter(machine, budget));
             long consumed = cpu.TotalCycles - before;
 
             // No cycle accounting: nothing to learn from, and nothing to correct.
@@ -1932,6 +2008,50 @@ namespace RetroCore.Hosting
             // makes the machine's speed visibly uneven.
             _cyclesPerRunUnit += (observed - _cyclesPerRunUnit) * CycleEstimateSmoothing;
             if (_cyclesPerRunUnit < 1.0) _cyclesPerRunUnit = 1.0;
+        }
+
+        /// <summary>
+        /// Runs the machine for a number of its units, and no further than a moment of its time.
+        /// </summary>
+        /// <param name="machine">The machine to run.</param>
+        /// <param name="units">What <see cref="MachineBase.Run"/> is asked for.</param>
+        /// <param name="endTick">The scheduler tick where the run ends, for a machine that follows
+        /// <see cref="MachineBase.RunEndTick"/>.</param>
+        /// <remarks>
+        /// The units are worked out from what a unit took lately. On the PC/AT a unit is an
+        /// instruction, and one repeated string instruction takes as long as thousands of others, so
+        /// frames in the memory test of its BIOS became up to 1.9 seconds long.
+        /// </remarks>
+        private static void RunUntil(MachineBase machine, int units, long endTick)
+        {
+            machine.RunEndTick = endTick;
+            try
+            {
+                machine.Run(units);
+            }
+            finally
+            {
+                machine.RunEndTick = MachineBase.NoRunEnd;
+            }
+        }
+
+        /// <summary>
+        /// Says which scheduler tick comes a number of CPU cycles from now.
+        /// </summary>
+        /// <param name="machine">The machine.</param>
+        /// <param name="cycles">The cycles.</param>
+        /// <returns>The tick, or <see cref="MachineBase.NoRunEnd"/> when the machine's clocks are unknown.</returns>
+        private long TickAfter(MachineBase machine, int cycles)
+        {
+            Machines.Base.Scheduler.DeviceScheduler? scheduler = machine.DeviceScheduler;
+            double clockHz = MachineClockHz(machine);
+            if (scheduler == null || scheduler.CpuClockSpeed <= 0.0 || clockHz <= 0.0)
+            {
+                return MachineBase.NoRunEnd;
+            }
+
+            // Rounded up: a run always moves, however few cycles are left.
+            return scheduler.CurrentTick + (long)Math.Ceiling(cycles * scheduler.CpuClockSpeed / clockHz);
         }
 
         /// <summary>
@@ -2109,7 +2229,7 @@ namespace RetroCore.Hosting
                 long before = scheduler.CurrentTick;
                 double units = (end - before) / _ticksPerRunUnit;
                 int request = units < 1.0 ? 1 : units > MaxInstructionsPerFrame ? MaxInstructionsPerFrame : (int)units;
-                machine.Run(request);
+                RunUntil(machine, request, end);
 
                 long ran = scheduler.CurrentTick - before;
                 if (ran <= 0)
@@ -2732,6 +2852,53 @@ namespace RetroCore.Hosting
             return true;
         }
 
+        /// <summary>
+        /// Shows on the machine's screen which ROM its graphics card has not got, and takes the
+        /// notice away once the card has it or another card is fitted.
+        /// </summary>
+        /// <remarks>
+        /// The machine keeps running behind the notice, with its text on a terminal
+        /// (<see cref="MachineBase.MissingScreenRom"/>). A notice that is already up, such as a
+        /// missing boot ROM or a fault, stays. Called on attach and once a frame.
+        /// </remarks>
+        public void FollowMissingScreenRom()
+        {
+            string? missing = _machine?.MissingScreenRom;
+            if (ReferenceEquals(missing, _screenRomNotice) || string.Equals(missing, _screenRomNotice, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            bool ours;
+            bool free;
+            lock (_stateLock)
+            {
+                ours = _noticeDisplay != null && _noticeText.StartsWith(ScreenRomTitle, StringComparison.Ordinal);
+                free = _noticeDisplay == null;
+            }
+            _screenRomNotice = missing;
+            if (missing == null)
+            {
+                if (ours)
+                {
+                    ClearNotice();
+                }
+                return;
+            }
+            if (ours || free)
+            {
+                ShowNotice(ScreenRomTitle, new[]
+                {
+                    missing,
+                    string.Empty,
+                    "The machine runs, but it cannot draw on this screen.",
+                    "Its text is on its first serial port, the first terminal.",
+                    string.Empty,
+                    "Put the file there and start the machine again.",
+                });
+            }
+        }
+
         #endregion
 
         /// <summary>
@@ -2751,6 +2918,7 @@ namespace RetroCore.Hosting
             // here, once per frame, covers every route; it is one reference compare when nothing
             // changed.
             RefreshMachineDisplays();
+            FollowMissingScreenRom();
 
             // A machine with no framebuffer of its own falls back to the host-supplied surface.
             // A freshly-raised notice is forced through once: it is painted a single time, so its
@@ -3068,6 +3236,7 @@ namespace RetroCore.Hosting
             // A notice describes the machine being detached, so it goes with it — otherwise the
             // next machine would boot behind the previous one's error screen.
             _noticeDisplay = null;
+            _screenRomNotice = null;
             _noticeText = string.Empty;
             _noticePending = false;
             _faultReported = false;

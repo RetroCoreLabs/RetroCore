@@ -23,6 +23,7 @@ namespace RetroCore.Chips.Sun.Tests
     {
         // MCNTL bits (page 96).
         private const uint En = 1u << 0;
+        private const uint Nf = 1u << 1;
         private const uint De = 1u << 8;
         private const uint Ie = 1u << 9;
         private const uint Sb = 1u << 10;
@@ -48,8 +49,12 @@ namespace RetroCore.Chips.Sun.Tests
             public int Writes;
             public int LastReadSpace = -1;
 
+            // Set to answer every read with the MBus time-out (ERROR2).
+            public SuperSparcCachePath? TimesOutOn;
+
             public uint Read(uint pa, int space, int sizeBytes)
             {
+                TimesOutOn?.SignalReadTimeout();
                 LastReadSpace = space;
                 Reads++;
                 uint word = Words[(pa >> 2) & (Words.Length - 1)];
@@ -101,6 +106,53 @@ namespace RetroCore.Chips.Sun.Tests
             _caches.FlashClearInstruction(0x8000_0000u);
             _caches.FlashClearData(0);
             _caches.FlashClearData(0x8000_0000u);
+        }
+
+        // Page 199: ERROR2 sets MFSR.TO (bit 11). Pages 102 to 105: AT 1 (load from supervisor
+        // data), FT 5 (access bus error), FAV, and the address in the MFAR; OW on a second one.
+        [Test]
+        public void ALoadThatTimesOut_IsABusError_WithTheAddressInTheMfar()
+        {
+            _memory.TimesOutOn = _path;
+
+            Assert.That(_path.Read(0x1235u, AccessKind.Read, AsiSupervisorData, 1, out _, out TranslationFault fault), Is.False);
+            Assert.That(fault, Is.EqualTo(TranslationFault.BusError));
+            Assert.That(_mmu.ReadRegister(0x400), Is.EqualTo(0x1235u));
+
+            Assert.That(_path.Read(0x1236u, AccessKind.Read, AsiSupervisorData, 1, out _, out fault), Is.False);
+            Assert.That(_mmu.ReadRegister(0x300), Is.EqualTo(0x837u), "a second one before the MFSR is read: OW");
+
+            Assert.That(_path.Read(0x1236u, AccessKind.Read, AsiSupervisorData, 1, out _, out fault), Is.False);
+            Assert.That(_mmu.ReadRegister(0x300), Is.EqualTo(0x836u), "the read cleared the MFSR");
+
+            // The error is gone with the access: the next read that is answered is a normal one.
+            _memory.TimesOutOn = null;
+            Assert.That(Load(0x1234u), Is.EqualTo(0xA000_048Du));
+        }
+
+        // Page 105: "Viking will never place instruction fault addresses in the FAR", and page 104:
+        // the FAR is not valid then. AT 3 is an access to supervisor instruction space.
+        [Test]
+        public void AFetchThatTimesOut_LeavesTheMfarAlone()
+        {
+            _memory.TimesOutOn = _path;
+
+            Assert.That(_path.Read(0x1234u, AccessKind.InstructionFetch, AsiSupervisorInstruction, 4, out _, out TranslationFault fault), Is.False);
+
+            Assert.That(fault, Is.EqualTo(TranslationFault.BusError));
+            Assert.That(_mmu.ReadRegister(0x400), Is.EqualTo(0u));
+            Assert.That(_mmu.ReadRegister(0x300), Is.EqualTo(0x874u));
+        }
+
+        // The trap for these is not built; page 65 gives the load indeterminate data with NF set.
+        [Test]
+        public void ATimeoutWithNoFault_OrInABypassLoad_StopsTheRun()
+        {
+            _memory.TimesOutOn = _path;
+            Assert.Throws<NotSupportedException>(() => _path.ReadPhysical(0x1234u, 0, 4));
+
+            Mcntl(Nf);
+            Assert.Throws<NotSupportedException>(() => _path.Read(0x1234u, AccessKind.Read, AsiSupervisorData, 4, out _, out _));
         }
 
         private void Mcntl(uint value)

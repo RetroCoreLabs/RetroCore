@@ -17,17 +17,19 @@ namespace RetroCore.Machines.Sun4m.Tests
     [TestFixture]
     public class Sun4mMiscWiringTests
     {
-        [Test]
-        public void Construct_AllocatesMisc()
+        [TestCase("openbios")]
+        [TestCase("ss10")]
+        public void Construct_AllocatesMisc(string configId)
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine(configId);
             Assert.That(machine.Misc, Is.Not.Null);
         }
 
-        [Test]
-        public void PowerFail_WithPwrIntEn_DrivesSparcNmi()
+        [TestCase("openbios")]
+        [TestCase("ss10")]
+        public void PowerFail_WithPwrIntEn_DrivesSparcNmi(string configId)
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine(configId);
             machine.InterruptController.WriteMasterRegister(offset: 8, value: 0x80000000u);
 
             machine.Misc.WriteCfg(0x08);     // PWRINTEN
@@ -37,10 +39,11 @@ namespace RetroCore.Machines.Sun4m.Tests
                 "Power-fail with PWRINTEN must reach the SPARC CPU as NMI (IPL 15) via IntCtl IRQ 30");
         }
 
-        [Test]
-        public void Aux2PwrIntClr_DropsCpuPendingIpl()
+        [TestCase("openbios")]
+        [TestCase("ss10")]
+        public void Aux2PwrIntClr_DropsCpuPendingIpl(string configId)
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine(configId);
             machine.InterruptController.WriteMasterRegister(offset: 8, value: 0x80000000u);
             machine.Misc.WriteCfg(0x08);
             machine.Misc.SetPowerFail(true);

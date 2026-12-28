@@ -40,7 +40,8 @@ namespace RetroCore.CPU.MC68K
         /// Translate a logical address to a physical address.
         /// Throws Cpu68KTrapException (BusError) on invalid descriptor.
         /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        /// <remarks>Not inlined: see the note at the translated accesses in <see cref="MemoryAccess"/>.</remarks>
+        [MethodImpl(MethodImplOptions.NoInlining)]
         internal static uint TranslateAddress(ref CpuState cpu, uint logicalAddr, bool isRead)
         {
             // Step 1: Check Transparent Translation registers

@@ -5,7 +5,10 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Collections.Generic;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Input;
+using RetroCore.Chips.Base;
 using RetroCore.Chips.GeneralInstruments;
 using RetroCore.Machines.ZXSpectrum.IO;
 using RetroCore.Machines.ZXSpectrum.Memory;
@@ -78,6 +81,91 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             adapter.WritePort(0xFFFD, 0x07);   // select reg 7
             adapter.WritePort(0xBFFD, 0x3F);   // data
             Assert.That(adapter.ReadPort(0xFFFD), Is.EqualTo(0x3F), "selected register reads back");
+        }
+
+        /// <summary>
+        /// A look by the debugger at the selected register does not ask the part on the sound chip's port A.
+        /// </summary>
+        [Test]
+        public void AyAdapter_PeekDoesNotAskThePartOnThePort()
+        {
+            AY38910 ay = new AY38910(0xFFFD, "AY", 1_750_000f, 44100, 0.5f, AY38910ChipType.AY38912);
+            Ay128PortAdapter adapter = new Ay128PortAdapter(ay);
+            int asked = 0;
+            ay.OnPortRead = port => { asked++; return 0x77; };
+            adapter.WritePort(0xFFFD, 0x07);
+            adapter.WritePort(0xBFFD, 0x7F);
+            adapter.WritePort(0xFFFD, 0x0E);
+            adapter.PeekPort(0xFFFD);
+            Assert.That(asked, Is.Zero);
+            adapter.ReadPort(0xFFFD);
+            Assert.That(asked, Is.EqualTo(1), "a read does ask it");
+        }
+
+        // The AY-3-8912 runs at half the CPU's 3.5469 MHz; a tone is that clock / (16 x period), AY-3-8910 data
+        // manual, "Tone Generator Control".
+        [Test]
+        public void Machine128_AySound_HasTheRightRateAndPitch()
+        {
+            const int Period = 111;    // 998.6 Hz
+            ZXSpectrumMachine m = new ZXSpectrumMachine("128k");
+            m.Reset();
+            m.Cpu.TurboMode = true;
+            for (uint i = 0; i < 2; i++) m.Bus.WriteMemory(0x9000 + i, i == 0 ? (byte)0x18 : (byte)0xFE);    // JR to itself
+            m.Z80.Registers.PC = 0x9000;
+            AY38910 ay = FindAy(m.Mixer);
+            CaptureMixer capture = new CaptureMixer();
+            ay.RegisterWithSoundMixer(capture);
+            WriteAy(m, 0, Period);
+            WriteAy(m, 1, 0);
+            WriteAy(m, 7, 0x3E);    // tone on channel A only
+            WriteAy(m, 8, 0x0F);
+
+            long start = m.Cpu.TotalCycles;
+            while (m.Cpu.TotalCycles - start < 3_546_900) m.Run(1000);
+            double seconds = (m.Cpu.TotalCycles - start) / 3_546_900.0;
+
+            Assert.That(capture.Count / seconds, Is.EqualTo(44100.0).Within(0.1).Percent, "samples a second");
+            Assert.That(capture.Rises * 44100.0 / capture.Count, Is.EqualTo(3_546_900 / 2.0 / (16 * Period)).Within(0.5).Percent, "Hz");
+        }
+
+        private static AY38910 FindAy(SoundMixer mixer)
+        {
+            IReadOnlyList<ISoundChip> chips = mixer.GetChips();
+            for (int i = 0; i < chips.Count; i++)
+            {
+                if (chips[i] is AY38910 ay) return ay;
+            }
+            throw new AssertionException("no AY in the mixer");
+        }
+
+        private static void WriteAy(ZXSpectrumMachine machine, byte register, byte value)
+        {
+            machine.Bus.WriteIO(0xFFFD, register);
+            machine.Bus.WriteIO(0xBFFD, value);
+        }
+
+        // Counts the samples and how often the wave goes from below zero to above it.
+        private sealed class CaptureMixer : ISoundMixer
+        {
+            private float _last;
+
+            public int Count { get; private set; }
+
+            public int Rises { get; private set; }
+
+            public int SampleRate => 44100;
+
+            public void PushSample(ISoundChip chip, float sample)
+            {
+                Count++;
+                if (_last <= 0 && sample > 0) Rises++;
+                _last = sample;
+            }
+
+            public void Render(float[] outputBuffer, int offset, int frameCount)
+            {
+            }
         }
 
         [Test]

@@ -921,6 +921,48 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(cpu.Registers.EAX, Is.EqualTo(0xFFF0u));
         }
 
+        /// <summary>
+        /// MOV from and to a control, debug or test register always names a general register in the r/m
+        /// field, whatever the mod field says, so no address byte or displacement follows.
+        /// </summary>
+        /// <remarks>
+        /// i486 Programmer's Reference Manual 1990, page 26-214: "The two bits in the mod field are
+        /// always 11". Intel's later Software Developer's Manual, Volume 2, MOV to and from control and
+        /// debug registers, says what happens otherwise: "The 2 bits in the mod field are ignored."
+        /// </remarks>
+        /// <param name="opcode">Second opcode byte.</param>
+        /// <param name="modRm">The ModR/M byte, with mod 00, 01 or 10.</param>
+        /// <param name="addressSize">True for 32-bit addresses (prefix 67).</param>
+        [TestCase(0x20, 0x16, false)]   // mov esi, cr2; as memory it is [disp16]
+        [TestCase(0x20, 0x56, false)]   // as memory [bp+disp8]
+        [TestCase(0x20, 0x96, false)]   // as memory [bp+disp16]
+        [TestCase(0x20, 0x54, true)]    // mov esp, cr2; as memory a SIB byte and disp8
+        [TestCase(0x21, 0x1E, false)]   // mov esi, dr3
+        [TestCase(0x22, 0x16, false)]   // mov cr2, esi
+        [TestCase(0x23, 0x1E, false)]   // mov dr3, esi
+        [TestCase(0x24, 0x3E, false)]   // mov esi, tr7
+        [TestCase(0x26, 0x3E, false)]   // mov tr7, esi
+        public void MovSpecialRegister_IgnoresTheModField(int opcode, int modRm, bool addressSize)
+        {
+            byte[] code = addressSize
+                ? new byte[] { 0x67, 0x0F, (byte)opcode, (byte)modRm, 0x11, 0x22, 0x33, 0x44 }
+                : new byte[] { 0x0F, (byte)opcode, (byte)modRm, 0x11, 0x22, 0x33, 0x44 };
+            var (cpu, _) = MakeCpu486(code);
+            cpu.Registers.State.CR2 = 0x12345678;
+            cpu.Registers.State.DR3 = 0x12345678;
+            cpu.Registers.State.ESI = 0x9ABCDEF0;
+
+            cpu.ExecuteOne();
+
+            Assert.That(cpu.Registers.IP, Is.EqualTo(addressSize ? 4 : 3), "length");
+            if (opcode == 0x20 || opcode == 0x21)
+            {
+                Assert.That((modRm & 7) == 4 ? cpu.Registers.State.ESP : cpu.Registers.State.ESI, Is.EqualTo(0x12345678u));
+            }
+            if (opcode == 0x22) Assert.That(cpu.Registers.State.CR2, Is.EqualTo(0x9ABCDEF0u));
+            if (opcode == 0x23) Assert.That(cpu.Registers.State.DR3, Is.EqualTo(0x9ABCDEF0u));
+        }
+
         [Test]
         public void MovRegFromCr3_0F20_ReturnsZero()
         {

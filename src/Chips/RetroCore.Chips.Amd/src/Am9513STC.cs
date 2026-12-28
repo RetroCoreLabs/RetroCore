@@ -7,6 +7,7 @@
 
 using System;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
 using RetroCore.Common;
 
@@ -121,7 +122,7 @@ namespace RetroCore.Chips.Amd
         Manufacturer = "Advanced Micro Devices",
         PartNumber = "Am9513",
         Year = 1980)]
-    public class Am9513STC : ChipBase, IMemoryDevice
+    public class Am9513STC : ChipBase, IMemoryDevice, IWakeableDevice
     {
         // ── Layout ────────────────────────────────────────────────────────
         const uint DefaultWindow = 0x04;   // 4 bytes (Data HI/LO, Cmd HI/LO)
@@ -135,6 +136,9 @@ namespace RetroCore.Chips.Amd
         // 8-bit-bus latches for the 16-bit Data and Command words
         ushort _dataVal;
         ushort _cmdVal;
+
+        // Brings the counters up to this moment, when the chip sleeps (IWakeableDevice).
+        private DeviceWake? _wake;
 
         /// <summary>
         /// Raised when an armed counter reaches zero and its output toggle
@@ -199,7 +203,14 @@ namespace RetroCore.Chips.Amd
         public byte ArmedBits => _regs.ArmedBits;
 
         /// <summary>Number of FOUT periods the pin has put out since power-on or the last Master Reset.</summary>
-        public ulong FoutPulses => _regs.FoutPulses;
+        public ulong FoutPulses
+        {
+            get
+            {
+                _wake?.Invoke();
+                return _regs.FoutPulses;
+            }
+        }
 
         /// <summary>
         /// Reset the chip — duplicates the Master Reset command: disarms all
@@ -208,6 +219,7 @@ namespace RetroCore.Chips.Amd
         /// </summary>
         public override void Reset()
         {
+            _wake?.Invoke();
             _regs.Clear();
         }
 
@@ -218,6 +230,23 @@ namespace RetroCore.Chips.Amd
         /// </summary>
         public override void Tick()
         {
+            _regs.TickCounters();
+        }
+
+        /// <inheritdoc/>
+        public void AttachWake(DeviceWake wake, double clockHz) => _wake = wake;
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The chip sleeps until the next count that takes a counter to zero. All it does before
+        /// that is count, and the CPU sees a count only through a register access, which wakes it.
+        /// </remarks>
+        public long ClocksUntilWork() => _regs.QuietPeriods();
+
+        /// <inheritdoc/>
+        public override void Clock(in SchedulerTick tick)
+        {
+            if (tick.Clocks > 1) _regs.SkipQuietPeriods(tick.Clocks - 1);
             _regs.TickCounters();
         }
 
@@ -234,6 +263,7 @@ namespace RetroCore.Chips.Amd
         /// </returns>
         public bool InterruptAck(byte interruptId)
         {
+            _wake?.Invoke();
             if (interruptId > 0)
             {
                 byte mask = (byte)(1 << interruptId);
@@ -265,6 +295,7 @@ namespace RetroCore.Chips.Amd
         // everything else is the same.
         private byte ReadImpl(uint address, bool peek)
         {
+            if (!peek) _wake?.Invoke();
             byte value = 0;
             uint regAddress = address & 0xFF;
             Register r = (Register)regAddress;
@@ -307,6 +338,7 @@ namespace RetroCore.Chips.Amd
         /// <param name="value">The byte to latch / commit.</param>
         public void Write(uint address, byte value)
         {
+            _wake?.Invoke();
             uint regAddress = address & 0xFF;
             Register r = (Register)regAddress;
 
@@ -1195,6 +1227,82 @@ namespace RetroCore.Chips.Amd
             }
 
             /// <summary>
+            /// How many F1 periods from now only count: no counter reaches zero and no OUT pin moves.
+            /// </summary>
+            /// <returns>
+            /// The number, or <see cref="IWakeableDevice.NoWorkUntilWoken"/> when no counter will
+            /// reach zero before a register is written.
+            /// </returns>
+            public long QuietPeriods()
+            {
+                // A TC of counter 5 still has to reach counter 1, and a scaler left above its
+                // range by a change of Master Mode bit MM15 has to wrap.
+                if (_previousTerminalCounts != 0 || am9513_prescale >= ScalerModulus) return 0;
+
+                long quiet = IWakeableDevice.NoWorkUntilWoken;
+                for (byte n = 1; n < 6; n++)
+                {
+                    if ((ArmedBits & (1 << n)) == 0) continue;
+                    long period = SourcePeriod(counters[n - 1].CountSource);
+                    if (period == 0) continue;   // another counter's TC, or a pin that is not wired
+
+                    // A comparator can move OUT1 or OUT2 at any count.
+                    bool compared = n <= 2 && (MasterModeRegister & (1 << (n + 1))) != 0;
+                    long counts = compared || TimeOfDayFor(n) != Counter.TimeOfDayRole.None ? 1 : counters[n - 1].CountsToZero;
+                    long untilWork = period - (am9513_prescale % period) + ((counts - 1) * period);
+                    if (untilWork - 1 < quiet) quiet = untilWork - 1;
+                }
+                return quiet;
+            }
+
+            /// <summary>
+            /// Counts F1 periods that <see cref="QuietPeriods"/> said only count.
+            /// </summary>
+            /// <param name="periods">
+            /// How many.
+            /// </param>
+            public void SkipQuietPeriods(long periods)
+            {
+                long before = am9513_prescale;
+                long after = before + periods;
+                for (byte n = 1; n < 6; n++)
+                {
+                    if ((ArmedBits & (1 << n)) == 0) continue;
+                    long period = SourcePeriod(counters[n - 1].CountSource);
+                    if (period != 0) counters[n - 1].Skip((after / period) - (before / period));
+                }
+
+                int foutSource = (MasterModeRegister >> 4) & 0xF;
+                long foutPeriod = SourcePeriod(foutSource == 0 ? 0xB : foutSource);
+                long foutEdges = foutPeriod == 0 ? 0 : (after / foutPeriod) - (before / foutPeriod);
+                if (foutEdges != 0)
+                {
+                    int divider = (MasterModeRegister >> 8) & 0xF;
+                    if (divider == 0) divider = 16;
+                    // A divider made smaller since the last period ends that period at the next edge.
+                    long count = Math.Min(_foutCount, divider - 1) + foutEdges;
+                    _foutCount = (int)(count % divider);
+                    if ((MasterModeRegister & (1 << 12)) == 0) FoutPulses += (ulong)(count / divider);
+                }
+
+                am9513_prescale = (uint)(after % ScalerModulus);
+            }
+
+            // The scaler's length: 10 to the fourth when MM15 is 1, else 16 to the fourth.
+            private uint ScalerModulus => (MasterModeRegister & 0x8000) != 0 ? 10_000u : 65_536u;
+
+            // F1 periods between two edges of a count source: F1-F5 are codes 1011-1111. 0 for the
+            // others, which are no divided clocks.
+            private long SourcePeriod(int source)
+            {
+                if (source < 0xB) return 0;
+                bool bcd = (MasterModeRegister & 0x8000) != 0;
+                long period = 1;
+                for (int stage = 0xB; stage < source; stage++) period *= bcd ? 10 : 16;
+                return period;
+            }
+
+            /// <summary>
             /// One F1 period of the FOUT divider (data sheet "FOUT Source", "FOUT Divider" and
             /// "FOUT Gate", page 4-56; Figure 13, page 4-55).
             /// </summary>
@@ -1261,6 +1369,27 @@ namespace RetroCore.Chips.Amd
 
                 /// <summary>Count source select, Counter Mode bits CM11-CM8.</summary>
                 internal int CountSource => (mode >> 8) & 0xF;
+
+                /// <summary>
+                /// The counts until the counter is zero: 1 for a BCD counter, which is not worked out ahead.
+                /// </summary>
+                internal long CountsToZero
+                {
+                    get
+                    {
+                        if ((mode & (1 << 4)) != 0) return 1;
+                        return (mode & (1 << 3)) != 0 ? 0x1_0000 - counter : counter == 0 ? 0x1_0000 : counter;
+                    }
+                }
+
+                /// <summary>
+                /// Takes counts that do not reach zero.
+                /// </summary>
+                /// <param name="counts">
+                /// How many, below <see cref="CountsToZero"/>.
+                /// </param>
+                internal void Skip(long counts)
+                    => counter = (ushort)((mode & (1 << 3)) != 0 ? counter + counts : counter - counts);
 
                 internal void Clear()
                 {

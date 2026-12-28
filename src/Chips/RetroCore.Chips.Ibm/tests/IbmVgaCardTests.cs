@@ -5,7 +5,9 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Collections.Generic;
 using RetroCore.Abstractions.Scheduling;
+using RetroCore.Testing;
 using RetroCore.Chips.Ibm.Video.Vga;
 using NUnit.Framework;
 
@@ -237,6 +239,45 @@ namespace RetroCore.Chips.Ibm.Tests
             card.WritePort(AttrPort, 0x15);
             card.WritePort(AttrPort, (byte)VgaAttributeRegister.OverscanColor);
             Assert.That(card.ReadPort(AttrRead), Is.EqualTo(0x15));
+        }
+
+        /// <summary>
+        /// A card that sleeps between the points where its raster shows a change gives the same status and
+        /// the same retrace ticks as one clocked on every clock, across a change of the screen's size.
+        /// </summary>
+        [Test]
+        public void Sleeping_card_shows_the_raster_of_one_clocked_every_clock()
+        {
+            IbmVgaCard sleeper = CreateCard();
+            IbmVgaCard awake = CreateCard();
+            var sleeperEdges = new List<long>();
+            var awakeEdges = new List<long>();
+            long now = 0;
+            sleeper.OnVsync += (bool active) => sleeperEdges.Add(active ? now : -now);
+            awake.OnVsync += (bool active) => awakeEdges.Add(active ? now : -now);
+            var check = new SleepCheck(25_000_000, 3_146_000, sleeper, awake);
+            uint seed = 5;
+            for (int round = 0; round < 3_000; round++)
+            {
+                seed = seed * 1103515245 + 12345;
+                for (int i = 1 + (int)((seed >> 16) % 900); i > 0; i--)
+                {
+                    check.Tick();
+                    now++;
+                }
+                if (round == 1_500)
+                {
+                    // CRTC vertical total (index 6) lower: a shorter frame from the middle of one.
+                    sleeper.WritePort(0x3D4, 0x06);
+                    awake.WritePort(0x3D4, 0x06);
+                    sleeper.WritePort(0x3D5, 0x60);
+                    awake.WritePort(0x3D5, 0x60);
+                }
+                Assert.That(sleeper.ReadPort(Status1), Is.EqualTo(awake.ReadPort(Status1)), "status at tick " + now);
+            }
+
+            Assert.That(awakeEdges.Count, Is.GreaterThan(4));
+            Assert.That(sleeperEdges, Is.EqualTo(awakeEdges));
         }
 
         [Test]

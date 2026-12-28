@@ -82,6 +82,21 @@ namespace RetroCore.Machines.AppleII
             return card != null ? card.ReadIo((byte)(address & 0x0F)) : (byte)0;
         }
 
+        /// <summary>
+        /// Reads a slot device-I/O byte in $C090-$C0FF for a debugger.
+        /// </summary>
+        /// <param name="address">
+        /// Full bus address (low byte $90-$FF).
+        /// </param>
+        /// <returns>
+        /// The byte the card shows to a look, or 0 for an empty slot.
+        /// </returns>
+        public byte PeekDeviceIo(uint address)
+        {
+            IAppleIICard? card = CardInSlot((int)((address >> 4) & 0x0F) - 8);
+            return card != null ? card.PeekIo((byte)(address & 0x0F)) : (byte)0;
+        }
+
         /// <summary>Write a slot device-I/O byte in <c>$C090-$C0FF</c>.</summary>
         /// <param name="address">Full bus address (low byte <c>$90-$FF</c>).</param>
         /// <param name="value">Byte written by the CPU.</param>
@@ -102,19 +117,35 @@ namespace RetroCore.Machines.AppleII
         /// <returns>The ROM byte, or 0 when no card / no ROM serves it.</returns>
         public byte ReadRom(uint address)
         {
+            // $CFFF releases the shared window; touching a slot's own page claims it.
+            if (address == 0xCFFF) _expansionSlot = 0;
+            else if (address < 0xC800) _expansionSlot = (int)((address >> 8) & 0x07);
+            return PeekRom(address);
+        }
+
+        /// <summary>
+        /// Reads the slot-ROM and expansion-ROM space ($C100-$CFFF) for a debugger: the expansion
+        /// window stays with the card that has it.
+        /// </summary>
+        /// <param name="address">
+        /// Full bus address in $C100-$CFFF.
+        /// </param>
+        /// <returns>
+        /// The ROM byte, or 0 when no card serves it.
+        /// </returns>
+        public byte PeekRom(uint address)
+        {
+            if (address == 0xCFFF) return 0;
             if (address >= 0xC800)
             {
-                // Shared expansion ROM. $CFFF releases the window (then reads 0).
-                if (address == 0xCFFF) { _expansionSlot = 0; return 0; }
                 IAppleIICard? exp = CardInSlot(_expansionSlot);
                 byte[]? rom = exp?.ExpansionRom;
                 uint off = address - 0xC800;
                 return (rom != null && off < rom.Length) ? rom[off] : (byte)0;
             }
 
-            // Per-slot 256-byte ROM at $Cn00. Touching it claims the expansion window.
+            // Per-slot 256-byte ROM at $Cn00.
             int slot = (int)((address >> 8) & 0x07);   // $C1xx→1 … $C7xx→7
-            _expansionSlot = slot;
             IAppleIICard? card = CardInSlot(slot);
             byte[]? slotRom = card?.SlotRom;
             return slotRom != null ? slotRom[address & 0xFF] : (byte)0;

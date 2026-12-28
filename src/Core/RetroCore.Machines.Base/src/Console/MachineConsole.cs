@@ -216,6 +216,19 @@ namespace RetroCore.Machines.Base.Console
         }
 
         /// <summary>
+        /// For the debugger: gives the byte the next <see cref="TryDequeueInput"/> gives and leaves it there.
+        /// </summary>
+        /// <param name="b">The byte; zero when none is waiting.</param>
+        /// <returns><c>false</c> when none is waiting.</returns>
+        public bool TryPeekInput(out byte b)
+        {
+            int tail = Volatile.Read(ref _inputTail);
+            bool any = Volatile.Read(ref _inputHead) != tail;
+            b = any ? _inputBuf[tail & _inputMask] : (byte)0;
+            return any;
+        }
+
+        /// <summary>
         /// Chip-side: emit a single byte to subscribers. Raises
         /// <see cref="OnByteOutput"/>. The byte is also pushed into the
         /// diagnostic output ring (drained immediately when a subscriber

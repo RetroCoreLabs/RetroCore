@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added — one place that knows a held file (2026-12-27)
+- **`HeldFile.IsHeldByAnother(error)`** tells whether an error from opening a file means that
+  somebody else holds it, on Windows (32, 33), Linux (11) and macOS (35, not measured).
+
 ### Added - a sound mixer is told the machine's speed (2026-12-27)
 - **`ISoundMixer.SetRunSpeed(speed)`**. Optional: a mixer that does not implement it ignores the speed.
 

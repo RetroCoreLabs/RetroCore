@@ -263,6 +263,216 @@ namespace RetroCore.CPU.Z80.Tests
             Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x9000));
         }
 
+        // ─── IXH / IXL / IYH / IYL — the two halves of an index register ───
+        // Zilog's manual leaves these out. Source: Sean Young, "The Undocumented Z80
+        // Documented", the chapter on the DD and FD prefixes: an opcode that names H or L
+        // works on the high or low half of IX (DD) or IY (FD), unless it also uses (HL).
+        // Such an opcode then takes 4 T-states more than without the prefix.
+
+        private const ushort IndexValue = 0x91C6;
+        private const ushort OtherIndexValue = 0x2B3D;
+        private const ushort HlValue = 0x5E7A;
+
+        /// <summary>Gives IX, IY and HL three different values, so a write to the wrong one shows.</summary>
+        private void SetIndexAndHl(byte prefix)
+        {
+            cpu.Registers.IX = prefix == 0xDD ? IndexValue : OtherIndexValue;
+            cpu.Registers.IY = prefix == 0xDD ? OtherIndexValue : IndexValue;
+            cpu.Registers.HL = HlValue;
+        }
+
+        /// <summary>Reads the index register the prefix chooses.</summary>
+        private ushort IndexOf(byte prefix) => prefix == 0xDD ? cpu.Registers.IX : cpu.Registers.IY;
+
+        /// <summary>Reads the index register the prefix does not choose.</summary>
+        private ushort OtherIndexOf(byte prefix) => prefix == 0xDD ? cpu.Registers.IY : cpu.Registers.IX;
+
+        /// <summary>
+        /// LD r,r' for each pair that names H or L and does not use (HL): the halves of the
+        /// index register take the place of H and L, on both sides, and HL is left alone.
+        /// </summary>
+        [Test]
+        public void IndexHalf_LD_r_r_UsesTheIndexRegisterInPlaceOfHL(
+            [Values((byte)0xDD, (byte)0xFD)] byte prefix,
+            [Values(0, 1, 2, 3, 4, 5, 7)] int destination,
+            [Values(0, 1, 2, 3, 4, 5, 7)] int source)
+        {
+            byte[] before = { 0x10, 0x21, 0x32, 0x43, 0x91, 0xC6, 0, 0x54 };
+            SetIndexAndHl(prefix);
+            for (int r = 0; r < 8; r++)
+            {
+                if (r < 4 || r == 7) SetReg(r, before[r]);
+            }
+
+            int cycles = LoadAndExecute(prefix, (byte)(0x40 | (destination << 3) | source));
+
+            byte[] after = (byte[])before.Clone();
+            after[destination] = before[source];
+            for (int r = 0; r < 8; r++)
+            {
+                if (r < 4 || r == 7) Assert.That(GetReg(r), Is.EqualTo(after[r]), $"register {r}");
+            }
+            Assert.That(IndexOf(prefix), Is.EqualTo((ushort)((after[4] << 8) | after[5])), "index register");
+            Assert.That(OtherIndexOf(prefix), Is.EqualTo(OtherIndexValue));
+            Assert.That(cpu.Registers.HL, Is.EqualTo(HlValue));
+            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)2));
+            Assert.That(cycles, Is.EqualTo(8));
+        }
+
+        /// <summary>LD IXH,n and LD IXL,n: one half changes, 11 T-states.</summary>
+        [TestCase((byte)0xDD, (byte)0x26, (ushort)0x77C6)]
+        [TestCase((byte)0xDD, (byte)0x2E, (ushort)0x9177)]
+        [TestCase((byte)0xFD, (byte)0x26, (ushort)0x77C6)]
+        [TestCase((byte)0xFD, (byte)0x2E, (ushort)0x9177)]
+        public void IndexHalf_LD_n_LoadsOneHalf(byte prefix, byte opcode, ushort expected)
+        {
+            SetIndexAndHl(prefix);
+            int cycles = LoadAndExecute(prefix, opcode, 0x77);
+            Assert.That(IndexOf(prefix), Is.EqualTo(expected));
+            Assert.That(cpu.Registers.HL, Is.EqualTo(HlValue));
+            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)3));
+            Assert.That(cycles, Is.EqualTo(11));
+        }
+
+        /// <summary>
+        /// INC and DEC of one half: no carry into the other half, and the flags of an 8-bit
+        /// INC or DEC (C is kept).
+        /// </summary>
+        [TestCase((byte)0xDD, (byte)0x24, (ushort)0xFFFF, (ushort)0x00FF, false)]
+        [TestCase((byte)0xDD, (byte)0x2C, (ushort)0x12FF, (ushort)0x1200, false)]
+        [TestCase((byte)0xFD, (byte)0x25, (ushort)0x0134, (ushort)0x0034, true)]
+        [TestCase((byte)0xFD, (byte)0x2D, (ushort)0x1201, (ushort)0x1200, true)]
+        public void IndexHalf_INC_DEC_ChangesOneHalfAndSetsTheFlags(byte prefix, byte opcode, ushort start, ushort expected, bool subtracts)
+        {
+            SetIndexAndHl(prefix);
+            if (prefix == 0xDD) cpu.Registers.IX = start; else cpu.Registers.IY = start;
+            cpu.Registers.F = Z80Flags.C;
+            int cycles = LoadAndExecute(prefix, opcode);
+            Assert.That(IndexOf(prefix), Is.EqualTo(expected));
+            Assert.That(cpu.Registers.HL, Is.EqualTo(HlValue));
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.Z), Is.True);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.C), Is.True);
+            Assert.That(cpu.Registers.F.HasFlag(Z80Flags.N), Is.EqualTo(subtracts));
+            Assert.That(cycles, Is.EqualTo(8));
+        }
+
+        /// <summary>
+        /// The eight sums and tests on A with one half: the same A and flags as the plain
+        /// opcode gives with that value in H or L.
+        /// </summary>
+        [Test]
+        public void IndexHalf_ALU_GivesWhatThePlainOpcodeGivesForTheSameValue(
+            [Values((byte)0xDD, (byte)0xFD)] byte prefix,
+            [Range(0, 7)] int operation,
+            [Values(4, 5)] int half)
+        {
+            byte opcode = (byte)(0x80 | (operation << 3) | half);
+            cpu.Registers.A = 0x3C;
+            cpu.Registers.F = Z80Flags.C;
+            cpu.Registers.HL = IndexValue;
+            LoadAndExecute(opcode);
+            byte plainA = cpu.Registers.A;
+            Z80Flags plainF = cpu.Registers.F;
+
+            SetIndexAndHl(prefix);
+            cpu.Registers.A = 0x3C;
+            cpu.Registers.F = Z80Flags.C;
+            int cycles = LoadAndExecute(prefix, opcode);
+            Assert.That(cpu.Registers.A, Is.EqualTo(plainA));
+            Assert.That(cpu.Registers.F, Is.EqualTo(plainF));
+            Assert.That(cycles, Is.EqualTo(8));
+        }
+
+        /// <summary>
+        /// An opcode that uses (IX+d) keeps the real H and L as its other operand:
+        /// LD H,(IX+1) and LD (IX+1),L.
+        /// </summary>
+        [Test]
+        public void IndexHalf_OpcodesWithMemoryKeepTheRealHAndL()
+        {
+            SetIndexAndHl(0xDD);
+            bus.Memory[IndexValue + 1] = 0x66;
+            LoadAndExecute(0xDD, 0x66, 0x01);
+            Assert.That(cpu.Registers.H, Is.EqualTo((byte)0x66));
+            LoadAndExecute(0xDD, 0x75, 0x01);
+            Assert.That(bus.Memory[IndexValue + 1], Is.EqualTo((byte)0x7A));
+            Assert.That(cpu.Registers.IX, Is.EqualTo(IndexValue));
+        }
+
+        /// <summary>The disassembler names the half that the opcode works on.</summary>
+        [TestCase((byte)0xDD, (byte)0x6F, "LD IXL,A")]
+        [TestCase((byte)0xFD, (byte)0x7C, "LD A,IYH")]
+        [TestCase((byte)0xDD, (byte)0x26, "LD IXH,$77")]
+        public void IndexHalf_Disassembly(byte prefix, byte opcode, string expected)
+        {
+            bus.Memory[0] = prefix;
+            bus.Memory[1] = opcode;
+            bus.Memory[2] = 0x77;
+            Assert.That(new CpuZ80Disassembler(cpu, cpu.Registers, bus).DisassembleSingleInstruction(0), Is.EqualTo(expected));
+        }
+
+        // ─── One prefix after another ──────────────────────────────────────
+        // Sean Young, "The Undocumented Z80 Documented", section 3.7: a DD or FD only says "use IX
+        // or IY instead of HL"; in a row of them the last one counts, and CB or ED with the byte
+        // after it makes an instruction of its own. Zilog's manual says nothing about it.
+
+        /// <summary>The last of a row of prefixes counts: DD FD 21 is LD IY,nn after 4 lost T-states.</summary>
+        [Test]
+        public void PrefixRow_TheLastOneCounts()
+        {
+            cpu.Registers.HL = 0x1111;
+            cpu.Registers.IX = 0x2222;
+            int lost = LoadAndExecute(0xDD, 0xFD, 0x21, 0x34, 0x12);
+            Assert.That(lost, Is.EqualTo(4));
+            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)1), "only the first prefix is used up");
+            int cycles = cpu.ExecuteOne();
+
+            Assert.That(cpu.Registers.IY, Is.EqualTo((ushort)0x1234));
+            Assert.That(cpu.Registers.IX, Is.EqualTo((ushort)0x2222));
+            Assert.That(cpu.Registers.HL, Is.EqualTo((ushort)0x1111));
+            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)5));
+            Assert.That(cycles, Is.EqualTo(14));
+        }
+
+        /// <summary>A prefix before ED is lost: DD ED 44 is NEG, on A as always.</summary>
+        [TestCase((byte)0xDD)]
+        [TestCase((byte)0xFD)]
+        public void PrefixBeforeED_IsLost(byte prefix)
+        {
+            cpu.Registers.A = 0x01;
+            int lost = LoadAndExecute(prefix, 0xED, 0x44);
+            Assert.That(lost, Is.EqualTo(4));
+            cpu.ExecuteOne();
+            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0xFF));
+            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)3));
+        }
+
+        /// <summary>No interrupt is accepted inside a row of prefixes (same book, section 5.5).</summary>
+        [Test]
+        public void PrefixRow_IsNotInterrupted()
+        {
+            cpu.Registers.IFF1 = true;
+            cpu.Registers.InterruptMode = InterruptMode.Mode1;
+            LoadAndExecute(0xDD, 0xDD, 0x23);   // the first DD; then INC IX
+            cpu.SetINT();
+            cpu.ExecuteOne();
+            Assert.That(cpu.Registers.IX, Is.EqualTo((ushort)1), "INC IX ran");
+            cpu.ExecuteOne();
+            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0038));
+        }
+
+        /// <summary>The disassembler shows the lost prefix as one byte and goes on at the next.</summary>
+        [Test]
+        public void PrefixRow_Disassembly()
+        {
+            bus.Memory[0] = 0xDD;
+            bus.Memory[1] = 0xFD;
+            bus.Memory[2] = 0x23;
+            System.Collections.Generic.Dictionary<uint, string> list = new CpuZ80Disassembler(cpu, cpu.Registers, bus).Disassemble(0, 3);
+            Assert.That(list[0], Is.EqualTo("DB $DD"));
+            Assert.That(list[1], Is.EqualTo("INC IY"));
+        }
+
         // ─── Prefix fallback: DD + unknown opcode runs as root instruction with +4 T-states ─
 
         [Test]

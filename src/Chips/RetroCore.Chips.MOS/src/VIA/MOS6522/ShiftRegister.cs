@@ -245,6 +245,16 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
             }
         }
 
+        /// <summary>Gets a value indicating whether the mode in the ACR takes its clock from timer 2 (data sheet, modes 1, 4 and 5).</summary>
+        internal bool IsClockedByTimer2
+        {
+            get
+            {
+                ACRFlags srMode = _regs.ACR & ACRFlags.SRC_MASK;
+                return srMode == ACRFlags.SRC_ShiftInT2 || srMode == ACRFlags.SRC_ShiftOutT2 || srMode == ACRFlags.SRC_ShiftOutFreeT2;
+            }
+        }
+
         /// <summary>
         /// True while <see cref="Clock"/> has something to do: a transfer is going on that the chip
         /// clocks itself.
@@ -346,17 +356,18 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
             if (_bitCount >= 8)
             {
                 // 8 bits complete
-                _regs.IFR |= IrqFlags.ShiftRegister;
-
                 ACRFlags srMode = _regs.ACR & ACRFlags.SRC_MASK;
                 if (srMode == ACRFlags.SRC_ShiftOutFreeT2)
                 {
-                    // Free-running: restart automatically
+                    // Free-running: restart automatically, with no interrupt flag: "the Shift Register
+                    // Counter is disabled" (data sheet, mode 4)
                     _bitCount = 0;
                     _phase = 0;
                 }
                 else
                 {
+                    _regs.IFR |= IrqFlags.ShiftRegister;
+
                     // One-shot: stop. The device re-reads the SR to pull the next 8-bit byte, which
                     // re-arms the transfer (see Read) — this halts the shift between bytes so a slow
                     // reader (e.g. the keyboard decoding the column byte before reading the modifier

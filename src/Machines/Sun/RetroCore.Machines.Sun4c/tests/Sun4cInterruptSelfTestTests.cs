@@ -36,14 +36,20 @@ namespace RetroCore.Machines.Sun4c.Tests
     [TestFixture]
     public class Sun4cInterruptSelfTestTests
     {
-        // The POST runs its interrupt tests before "Starting real time clock" (ttya, 2026-10-29).
+        // The POST runs its interrupt tests before the PROM looks for SBus cards.
+        private const string AfterTheInterruptTests = "Probing /sbus";
         private const int Instructions = 100_000_000;
+
+        // The 32 MB memory test is the long one; the PROM starts from the network at about 910 million.
+        private const long SelfTestInstructions = 1_500_000_000;
 
         private const uint Level14TestEntry = 0xFFE8_7A18;
         private const uint WaitLoopFirst = 0xFFE8_7A98;
         private const uint WaitLoopLast = 0xFFE8_7AAC;
         private const uint WaitLoopEnd = 0xFFE8_7AB0;
+        private const uint Level14TrapType = 0x1E;
         private const int LinesKept = 200;
+        private const int StationAddressBytes = 6;
 
         [Test]
         [Explicit("Boots the SS2 PROM through its power-on interrupt tests (up to 100 million instructions); run by name.")]
@@ -65,6 +71,7 @@ namespace RetroCore.Machines.Sun4c.Tests
             StringBuilder log = new StringBuilder();
             int lines = 0;
             int loops = 0;
+            int level14Traps = 0;
             bool inTest = false;
             int executed = 0;
             for (; executed < Instructions; executed++)
@@ -91,6 +98,7 @@ namespace RetroCore.Machines.Sun4c.Tests
                     else if ((pc & 0xFFFF_F000u) == (m.Sparc.State.TBR & 0xFFFF_F000u) && (pc & 0xFu) == 0
                         && (pc < WaitLoopFirst || pc > WaitLoopLast))
                     {
+                        if (((pc >> 4) & 0xFF) == Level14TrapType) level14Traps++;
                         if (lines++ < LinesKept) log.AppendLine($"#{executed:N0}  trap 0x{(pc >> 4) & 0xFF:X2} taken: {State(m)}");
                     }
                 }
@@ -106,15 +114,48 @@ namespace RetroCore.Machines.Sun4c.Tests
                     TestContext.Out.WriteLine(log.ToString());
                     throw;
                 }
-                if ((executed & 0xFFFF) == 0 && ttya.ToString().Contains("Starting real time clock")) break;
+                if ((executed & 0xFFFF) == 0 && ttya.ToString().Contains(AfterTheInterruptTests)) break;
             }
             log.AppendLine($"stopped after {executed:N0} instructions");
             log.AppendLine("--- ttya ---").Append(ttya);
             File.WriteAllText(Path.Combine(TestContext.CurrentContext.TestDirectory, "sun4c-ss2-level14-selftest.txt"), log.ToString());
             TestContext.Out.WriteLine(log.ToString());
 
-            Assert.That(ttya.ToString(), Does.Contain("Starting real time clock"), log.ToString());
+            Assert.That(ttya.ToString(), Does.Contain(AfterTheInterruptTests), log.ToString());
+            Assert.That(level14Traps, Is.GreaterThan(0), log.ToString());
             Assert.That(ttya.ToString(), Does.Not.Contain("Interrupt Level 14 Failure"), log.ToString());
+        }
+
+        /// <summary>
+        /// The power-on self-tests of the SPARCstation 2 and IPX PROMs: cache, memory, floating
+        /// point, interrupts. The PROM starts from the network only when all of them passed; after a
+        /// failure it says so and waits at its prompt.
+        /// </summary>
+        [Explicit("Boots the PROM through its power-on self-tests (up to 1.5 billion instructions, one to three minutes); run by name.")]
+        [TestCase("ss2")]
+        [TestCase("ipx")]
+        public void OpenBoot29_PassesItsPowerOnSelfTests(string model)
+        {
+            Sun4cMachine m = new Sun4cMachine(model);
+            string root = RetroCorePaths.GetMachineHome("Sun4c");
+            Assert.That(m.TryLoadRomFromDirectory(root), Is.True, $"the {model} PROM is not under {root}");
+            m.Reset();
+            StringBuilder ttya = new StringBuilder();
+            m.SccConsole.OnChannelATransmit += b => ttya.Append(b >= 0x20 && b < 0x7F ? ((char)b).ToString() : b == 0x0A ? "\n" : "");
+
+            long executed = 0;
+            byte[] station = new byte[StationAddressBytes];
+            bool startedTheNetwork = false;
+            while (executed < SelfTestInstructions && !startedTheNetwork)
+            {
+                executed += m.Run(1_000_000);
+                startedTheNetwork = m.Lance!.Chip.CopyPhysicalAddress(station);
+            }
+
+            string text = ttya.ToString();
+            TestContext.Out.WriteLine($"{executed:N0} executed, PC 0x{m.Sparc.State.PC:X8}\n{text}");
+            Assert.That(text, Does.Not.Contain("FAILURE").And.Not.Contain("Unexpected Trap").And.Not.Contain("FAILED"));
+            Assert.That(startedTheNetwork, Is.True, "the PROM did not go on to start from the network");
         }
 
         // Counter 1, limit 1, the interrupt register, and the CPU's view, read without side effects.

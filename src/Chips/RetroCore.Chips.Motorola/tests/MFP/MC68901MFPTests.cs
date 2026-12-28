@@ -6,6 +6,7 @@
 //
 
 using RetroCore.Chips.Motorola.MFP.MC68901;
+using RetroCore.Testing;
 using NUnit.Framework;
 
 namespace RetroCore.Chips.Motorola.Tests.MFP
@@ -454,6 +455,46 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
 
             _mfp.ReadByte(BaseAddress + OffGPDR);         // live read does
             Assert.That(calls, Is.EqualTo(1), "live GPDR read invokes the read hook once");
+        }
+
+        /// <summary>
+        /// The Atari ST polls its input pins through this chip and every timer interrupt passes it, so with
+        /// the log off none of that may cost a text for the log.
+        /// </summary>
+        [Test]
+        public void RegistersPinsAndVectors_LogOff_BuildsNoText()
+        {
+            Assert.That(LogTextCheck.BytesWithLogOff(UseChip), Is.Zero);
+        }
+
+        /// <summary>With the log on, every access is still written, in the same words.</summary>
+        [Test]
+        public void RegistersPinsAndVectors_LogOn_WritesTheAccess()
+        {
+            string[] expected =
+            {
+                "MFP WRITE: addr=0xFFFA17 reg=VR <- 0x40",
+                "Automatic End-Of-Interrupt Mode",
+                "GPDR READ: gpip=0x00 ddr=0x00 gpio_input=0x00 => 0x00",
+                "MFP READ: addr=0xFFFA01 reg=GPDR -> 0x00",
+                "gpio_input(4, False): current=False gpio_input_before=0x00",
+                "gpio_input(4, True): current=False gpio_input_before=0x00",
+                "gpio_input(4, True): gpio_input_after=0x10",
+                "MFP GPIO 4 interrupt triggered (vector: IR_GPIP_4)",
+                "MFP IACK: Vector 0x18",
+            };
+            Assert.That(LogTextCheck.LinesWithLogOn(UseChip), Is.EqualTo(expected));
+        }
+
+        // One register write and read, an input pin that falls and rises, and one interrupt taken.
+        private void UseChip()
+        {
+            _mfp.WriteByte(BaseAddress + OffVR, 0x40);
+            _mfp.ReadByte(BaseAddress + OffGPDR);
+            _mfp.gpio_input(4, false);
+            _mfp.gpio_input(4, true);
+            _mfp.TriggerInterrupt(4);
+            _mfp.HandleInterruptAcknowledge();
         }
     }
 }

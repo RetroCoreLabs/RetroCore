@@ -58,16 +58,21 @@ namespace RetroCore.Chips.MOS.Video.VICII
         }
 
         /// <summary>
-        /// Advance to the next CRT line. The horizontal position resets, and the
-        /// vertical position resets to 0 at the vertical retrace line, otherwise
-        /// increments.
+        /// Advance to the next CRT line. The horizontal position resets. The vertical one goes
+        /// back to 0 at the vertical sync, and without one after a whole frame of lines, as the
+        /// vertical oscillator of a television does; otherwise it increments.
         /// </summary>
-        /// <param name="v_count">Current raster line.</param>
-        /// <param name="vRetracePos">Variant-specific vertical retrace line.</param>
-        public void NextCrtline(ushort v_count, int vRetracePos)
+        /// <param name="sync">Whether the vertical sync is in this line.</param>
+        /// <param name="frameLines">Raster lines of a normal frame.</param>
+        /// <remarks>
+        /// A program can leave the sync out with the test bit of the VIC-IIe, which makes the raster
+        /// counter run through the lines in one clock each. The d030tester program does it in every
+        /// frame.
+        /// </remarks>
+        public void NextCrtline(bool sync, int frameLines)
         {
             x = 0;
-            if (v_count == vRetracePos)
+            if (sync || y >= frameLines - 1)
             {
                 y = 0;
             }

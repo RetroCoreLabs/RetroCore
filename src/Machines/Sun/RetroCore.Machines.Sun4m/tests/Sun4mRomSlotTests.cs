@@ -68,25 +68,27 @@ namespace RetroCore.Machines.Sun4m.Tests
         public void Prom_slot_resolves_external_openbios()
         {
             // OpenBIOS images vary in size; the slot matches by filename (no Sizes declared).
-            File.WriteAllBytes(Path.Combine(_home, "ROMs", "ss5.bin"), new byte[64 * 1024]);
+            File.WriteAllBytes(Path.Combine(_home, "ROMs", "openbios-sparc32"), new byte[64 * 1024]);
 
             RomSlotResult slot = Find(RomManager.Resolve(typeof(Sun4mMachine), null, _home), "prom");
 
             Assert.That(slot.IsSatisfied, Is.True);
-            Assert.That(slot.ResolvedPath, Does.EndWith("ss5.bin"));
+            Assert.That(slot.ResolvedPath, Does.EndWith("openbios-sparc32"));
         }
 
         /// <summary>
-        /// With no PROM present the slot is Missing but NOT critical (optional until real
-        /// PROM-load is wired and the slot is promoted to Required).
+        /// Without OpenBIOS the OpenBIOS entry has nothing to run, so the host shows the missing-ROM
+        /// notice. Sun's own SPARCstation 5 PROM is no replacement: it halts on this board.
         /// </summary>
         [Test]
-        public void Prom_slot_is_optional_when_absent()
+        public void Prom_slot_is_critical_when_openbios_is_absent()
         {
+            File.WriteAllBytes(Path.Combine(_home, "ROMs", "ss5.bin"), new byte[256 * 1024]);
+
             RomSlotResult slot = Find(RomManager.Resolve(typeof(Sun4mMachine), null, _home), "prom");
 
             Assert.That(slot.State, Is.EqualTo(RomSlotState.Missing));
-            Assert.That(slot.IsCritical, Is.False);
+            Assert.That(slot.IsCritical, Is.True);
         }
 
         /// <summary>
@@ -190,19 +192,21 @@ namespace RetroCore.Machines.Sun4m.Tests
         }
 
         /// <summary>
-        /// The SPARCstation 5 keeps OpenBIOS: its loader takes it when it is the only PROM in the
-        /// folder, and a missing PROM is not critical.
+        /// OpenBIOS stays a choice, as an entry of its own. The SPARCstation 5 needs Sun's PROM and does
+        /// not take OpenBIOS in its place.
         /// </summary>
         [Test]
-        public void SS5_keeps_openbios()
+        public void Openbios_has_its_own_entry_and_the_SS5_does_not_take_it()
         {
             File.WriteAllBytes(Path.Combine(_home, "ROMs", "openbios-sparc32"), new byte[64 * 1024]);
 
-            bool found = Sun4mMachine.TryLoadPromImage(_home, Sun4mMachineConfig.ForVariant(Sun4mMachineVariant.SS5), out _, out string path);
+            bool found = Sun4mMachine.TryLoadPromImage(_home, Sun4mMachineConfig.ForVariant(Sun4mMachineVariant.OpenBios), out _, out string path);
             Assert.That(found, Is.True);
             Assert.That(path, Does.EndWith("openbios-sparc32"));
 
-            Assert.That(Sun4mMachine.PromSlotReport(typeof(Sun4mMachine), null, string.Empty, _home).IsCritical, Is.False);
+            Sun4mSs5Machine ss5 = new Sun4mSs5Machine();
+            Assert.That(ss5.TryLoadRomFromDirectory(_home), Is.False);
+            Assert.That(ss5.HasMissingRequiredRoms, Is.True);
         }
 
         /// <summary>

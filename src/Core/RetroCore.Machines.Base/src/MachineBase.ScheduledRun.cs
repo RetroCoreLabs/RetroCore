@@ -11,8 +11,7 @@ using RetroCore.CPU.Base;
 namespace RetroCore.Machines.Base
 {
     /// <summary>
-    /// One step of a CPU that moves the scheduler itself, by reporting its clocks
-    /// (<see cref="RetroCore.Abstractions.Scheduling.ICpuAccessClock"/>).
+    /// One step of a machine: an instruction of its CPU, and the time of that instruction for the chips.
     /// </summary>
     /// <remarks>
     /// Written as a struct in the machine, so the shared run loop is compiled for that struct and
@@ -23,19 +22,27 @@ namespace RetroCore.Machines.Base
         /// <summary>
         /// Runs one instruction, with whatever the board does right after it.
         /// </summary>
+        /// <remarks>
+        /// The chips get their time here: by a CPU that reports its own clocks to the scheduler
+        /// (<see cref="RetroCore.Abstractions.Scheduling.ICpuAccessClock"/>), or by
+        /// <c>DeviceScheduler.ProcessTicks(cycles)</c> with what the instruction took. A CPU at a
+        /// breakpoint runs nothing and gives 0 cycles, so then the chips stand still with it.
+        /// </remarks>
         void Execute();
     }
 
     public abstract partial class MachineBase
     {
         /// <summary>
-        /// The run loop of a machine whose CPU reports its own clocks to the scheduler: runs
-        /// instructions until the count is reached, <see cref="Stop"/> is called, or the CPU's stop
-        /// mode is set (a breakpoint, the debugger's pause, a fault).
+        /// The shared run loop of the machines: runs instructions until the count is reached,
+        /// <see cref="Stop"/> is called, or the CPU's stop mode is set (a breakpoint, the debugger's
+        /// pause, a fault).
         /// </summary>
         /// <remarks>
-        /// The loop never feeds the scheduler. The CPU does that during the instruction, so when the
-        /// loop ends the scheduler and the CPU stand at the same clock.
+        /// The loop never feeds the scheduler, the step does, so when the loop ends the scheduler and the
+        /// CPU stand at the same clock. A breakpoint leaves the machine
+        /// <see cref="MachineRunState.Paused"/>. A CPU that waits for an interrupt goes on: only
+        /// <see cref="CpuBase.StopMode"/> ends the run, not the wait bit in a CPU's own registers.
         /// </remarks>
         /// <typeparam name="TStep">
         /// The machine's step, a struct.

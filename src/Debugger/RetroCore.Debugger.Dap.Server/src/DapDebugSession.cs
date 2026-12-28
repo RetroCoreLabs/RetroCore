@@ -12,6 +12,7 @@ using System.Text.Json;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Cpu;
 using RetroCore.Abstractions.Memory;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.Base.Registers;
@@ -1793,6 +1794,17 @@ namespace RetroCore.Debugger.Dap.Server
                 });
             }
 
+            // The MMU's registers and mappings: what the mmu.status and mmu.map commands show.
+            if (_machine != null && MmuInspection.HasAny(DebugCpu, _machine.Bus))
+            {
+                scopes.Add(new Protocol.Types.Scope
+                {
+                    Name = "MMU",
+                    VariablesReference = VariablesRefMmu,
+                    Expensive = false,
+                });
+            }
+
             // The "Memory" view: one line with the size of the memory on the bus. Left out for
             // a machine whose memory is all in named spaces - "Memory Spaces" shows that.
             if (_machine != null && TryGetBusMemorySize(_machine.Bus, out _))
@@ -1839,11 +1851,16 @@ namespace RetroCore.Debugger.Dap.Server
         /// <summary>Top-level "Memory Spaces" scope — expands to one entry per <see cref="IMemorySpace"/>.</summary>
         private const int VariablesRefMemorySpaces = 2;
 
+        /// <summary>
+        /// Top-level "MMU" scope: the status lines and mappings of every <see cref="IMmuInspectable"/> of the machine.
+        /// </summary>
+        private const int VariablesRefMmu = 3;
+
         /// <summary>Per-space device-list refs occupy <see cref="VariablesRefSpaceDevicesBase"/> + space-index. Reserves up to 64 spaces, which is more than any current MMU machine declares.</summary>
         private const int VariablesRefSpaceDevicesBase = 1024;
 
         /// <summary>The "Memory" view: one line with the size of the memory on the bus.</summary>
-        private const int VariablesRefMemory = 3;
+        private const int VariablesRefMemory = 4;
 
         private void HandleVariables(DapRequest req, DapResponse resp)
         {
@@ -1886,6 +1903,10 @@ namespace RetroCore.Debugger.Dap.Server
                             }
                         }
                     }
+                }
+                else if (reference == VariablesRefMmu)
+                {
+                    EmitMmuVariables(vars, _machine);
                 }
                 else if (reference >= VariablesRefSpaceDevicesBase)
                 {
@@ -1940,6 +1961,38 @@ namespace RetroCore.Debugger.Dap.Server
                 });
             }
         }
+
+        /// <summary>
+        /// Adds the MMU's status lines, then one variable per mapping: the logical range as its name.
+        /// </summary>
+        /// <param name="vars">
+        /// The list to fill.
+        /// </param>
+        /// <param name="machine">
+        /// The attached machine.
+        /// </param>
+        private void EmitMmuVariables(List<Protocol.Types.Variable> vars, MachineBase machine)
+        {
+            List<IMmuInspectable> mmus = MmuInspection.FindAll(DebugCpu, machine.Bus);
+            for (int m = 0; m < mmus.Count; m++)
+            {
+                MmuSnapshot mmu = new MmuSnapshot(mmus[m]);
+                vars.Add(MmuVariable(mmu.Name, mmu.Enabled ? "enabled" : "disabled"));
+                for (int i = 0; i < mmu.Status.Count; i++)
+                {
+                    vars.Add(MmuVariable(mmu.Status[i].Name, mmu.Status[i].Value));
+                }
+                for (int i = 0; i < mmu.Mappings.Count; i++)
+                {
+                    MmuMappingEntry e = mmu.Mappings[i];
+                    vars.Add(MmuVariable(mmu.FormatAddress(e.LogicalStart) + "-" + mmu.FormatAddress(e.LogicalEnd),
+                        mmu.FormatAddress(e.PhysicalStart) + " " + e.Kind + ", " + e.Detail));
+                }
+            }
+        }
+
+        private static Protocol.Types.Variable MmuVariable(string name, string value)
+            => new Protocol.Types.Variable { Name = name, Value = value, Type = "MMU", VariablesReference = 0 };
 
         /// <summary>Emit one Variable per device in <paramref name="spaceIdx"/>, formatted as <c>name = 0xSTART-0xEND</c>.</summary>
         private static void EmitSpaceDeviceVariables(List<Protocol.Types.Variable> vars, MachineBase machine, int spaceIdx)
@@ -2123,8 +2176,12 @@ namespace RetroCore.Debugger.Dap.Server
         /// </param>
         /// <param name="resp">Receives the failure text when decoding fails.</param>
         /// <param name="reference">Receives the decoded reference.</param>
+        /// <param name="physicalRead">
+        /// The request is a read, so physical memory (<c>phys:</c>) is allowed on a machine without
+        /// address spaces when its processor's debugger can show it.
+        /// </param>
         /// <returns>True if the reference decoded and this machine can service it.</returns>
-        private bool TryDecodeMemoryReference(string? memoryReference, sbyte requestPil, DapResponse resp, out DebugMemoryReference reference)
+        private bool TryDecodeMemoryReference(string? memoryReference, sbyte requestPil, DapResponse resp, out DebugMemoryReference reference, bool physicalRead = false)
         {
             reference = default;
             reference.Pil = -1;
@@ -2140,11 +2197,22 @@ namespace RetroCore.Debugger.Dap.Server
             reference.Pil = requestPil != -1 ? requestPil : pil;
             reference.Address = address;
 
+            if (physicalRead && _machine is not IMachineDebugMemory
+                && reference.Space == DebugAddressSpace.Physical && reference.Pil < 0
+                && DebugCpu!.TryReadPhysicalByteForDebugger(0, out _))
+            {
+                return true;
+            }
+
             if (_machine is not IMachineDebugMemory
                 && (reference.Space != DebugAddressSpace.Virtual || reference.Pil >= 0))
             {
                 resp.Success = false;
                 resp.Message = "This machine does not support address spaces or PIL-qualified addresses";
+                if (physicalRead && reference.Space == DebugAddressSpace.Physical && reference.Pil < 0)
+                {
+                    resp.Message += ", and its processor's debugger cannot show physical memory (phys:)";
+                }
                 return false;
             }
             return true;
@@ -2160,11 +2228,14 @@ namespace RetroCore.Debugger.Dap.Server
                 resp.Message = "No machine or missing arguments.";
                 return;
             }
-            if (!TryDecodeMemoryReference(args.MemoryReference, args.Pil, resp, out DebugMemoryReference reference))
+            if (!TryDecodeMemoryReference(args.MemoryReference, args.Pil, resp, out DebugMemoryReference reference, physicalRead: true))
             {
                 return;
             }
             uint baseAddr = reference.Address;
+            // A machine with address spaces reads its own memory below; for any other machine the
+            // processor's debugger shows physical memory (phys:).
+            bool physical = reference.Space == DebugAddressSpace.Physical;
             int offset = args.Offset ?? 0;
             uint start = (uint)((long)baseAddr + offset);
             int count = Math.Max(0, args.Count);
@@ -2189,6 +2260,11 @@ namespace RetroCore.Debugger.Dap.Server
             byte[] data = new byte[count];
             for (int i = 0; i < count; i++)
             {
+                if (physical)
+                {
+                    DebugCpu!.TryReadPhysicalByteForDebugger(start + (uint)i, out data[i]);
+                    continue;
+                }
                 // Cold debugger read: honours the CPU's active address translator so
                 // memory living in a physical space (MMU/translator machines) is visible
                 // instead of reading 0xFF off the empty flat bus.

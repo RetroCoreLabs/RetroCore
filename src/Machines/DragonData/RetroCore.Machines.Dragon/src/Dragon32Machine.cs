@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Controllers;
@@ -19,6 +20,7 @@ using RetroCore.Chips.Motorola.SAM.MC6883;
 using RetroCore.Chips.Motorola.Video.MC6847;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.MC6809;
+using RetroCore.Machines.Base.Cassette;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Expansion;
 using RetroCore.Machines.Dragon.Cartridge;
@@ -132,7 +134,7 @@ namespace RetroCore.Machines.Dragon
         private readonly MC6847VDG _vdg;
         private readonly DragonKeyboardMatrix _keyboard;
         private readonly DragonSoundChip _sound;
-        private readonly DragonCassette _cassette;
+        private readonly CasTape _cassette;
         private readonly DragonJoystick _joystick;
         private readonly SoundMixer _soundMixer;
         private readonly DefaultExpansionHost _expansionHost;
@@ -146,7 +148,7 @@ namespace RetroCore.Machines.Dragon
         // ── Quick load (the "quick-load" machine option) ────────────────────
         private readonly DragonCassetteQuickLoader _quickLoader;
         // Records what the ROM sends to the cassette (DAC on PIA1 port A) onto the attached tape.
-        private readonly DragonCassetteRecorder _recorder;
+        private readonly CasTapeRecorder _recorder;
         // Address of the ROM's CasBitIn, read from the BASIC ROM's jump table.
         private readonly int _quickLoadBitIn;
         private bool _quickLoad;
@@ -209,7 +211,7 @@ namespace RetroCore.Machines.Dragon
         /// <summary>
         /// Cassette tape reader. Guests read the tape through PIA1-PA0.
         /// </summary>
-        public DragonCassette Cassette => _cassette;
+        public CasTape Cassette => _cassette;
 
         /// <summary>
         /// The Becker port at $FF49/$FF4A (DriveWire over TCP); off until the <c>becker</c> option connects it.
@@ -304,11 +306,11 @@ namespace RetroCore.Machines.Dragon
             _vdg = new MC6847VDG(name: "VDG", padding: VdgFieldPadding.LinesWithSync);
             _keyboard = new DragonKeyboardMatrix();
             _sound = new DragonSoundChip(NominalCpuClockHz);
-            _cassette = new DragonCassette(NominalCpuClockHz);
+            _cassette = new CasTape(NominalCpuClockHz);
             _sound.ConnectCassette(_cassette);
             _quickLoader = new DragonCassetteQuickLoader(_cassette, _cpu.Registers,
                 address => _bus.ReadMemory(address), (address, value) => _bus.WriteMemory(address, value));
-            _recorder = new DragonCassetteRecorder(_cassette, NominalCpuClockHz);
+            _recorder = new CasTapeRecorder(_cassette, NominalCpuClockHz);
             _joystick = new DragonJoystick();
             _soundMixer = new SoundMixer(sampleRate: 44100, bufferSize: 512);
 
@@ -537,35 +539,33 @@ namespace RetroCore.Machines.Dragon
         }
 
         /// <inheritdoc/>
-        public override long Run(int maxInstructions)
-        {
-            EnterRunning();
-            long executed = 0;
-            while (executed < maxInstructions && !StopRequested)
-            {
-                int batch = maxInstructions - (int)executed;
-                if (batch > 1024) batch = 1024;
-                for (int i = 0; i < batch; i++)
-                {
-                    // Quick load: at the first instruction of CasBitIn the routine's tape reads are made at once and
-                    // the CPU returns to the caller, in place of this one instruction.
-                    if (_quickLoad && _cpu.Registers.State.PC == _quickLoadBitIn && _quickLoader.TryBitIn())
-                    {
-                        continue;
-                    }
+        public override long Run(int maxInstructions) => RunScheduled(new BoardStep(this), maxInstructions);
 
-                    int cycles = _cpu.ExecuteOne();
-                    // Advance the DeviceScheduler by the cycles this instruction consumed. One
-                    // scheduler tick is one MC6809 cycle, so the VDG — which drives the
-                    // VSYNC/HSYNC lines feeding PIA0 — steps at the CPU rate, as the
-                    // _vdg.Tick(cycles) hand-tick that used to be here did.
-                    DeviceScheduler?.ProcessTicks(cycles);
-                    _speedLimiter.Add(cycles);
-                }
-                executed += batch;
-            }
-            EnterStopped();
-            return executed;
+        // One instruction, and the time it took for every chip. At a breakpoint no instruction runs: the CPU gives 0
+        // cycles, so the chips stand still too.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Step()
+        {
+            // Quick load: at the first instruction of CasBitIn the routine's tape reads are made at once and
+            // the CPU returns to the caller, in place of this one instruction.
+            if (_quickLoad && _cpu.Registers.State.PC == _quickLoadBitIn && _quickLoader.TryBitIn()) return;
+
+            int cycles = _cpu.ExecuteOne();
+            // One scheduler tick is one MC6809 cycle, so the VDG, which drives the VSYNC and HSYNC lines
+            // into PIA0, steps at the CPU rate.
+            DeviceScheduler?.ProcessTicks(cycles);
+            _speedLimiter.Add(cycles);
+        }
+
+        // One turn of the shared run loop (MachineBase.RunScheduled).
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly Dragon32Machine _machine;
+
+            public BoardStep(Dragon32Machine machine) => _machine = machine;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public void Execute() => _machine.Step();
         }
 
         // ─── Bus construction ───────────────────────────────────────────────
@@ -812,7 +812,7 @@ namespace RetroCore.Machines.Dragon
             // DragonCartridgePort.
             _cartPort.RegisterSlots();
 
-            // Tape slot — DragonCassette consumes .cas bytes and feeds the bit
+            // Tape slot — CasTape consumes .cas bytes and feeds the bit
             // stream back to PIA1-PA0 via the WirePia1Cassette event handlers.
             Storage.RegisterSlot(
                 new StorageSlotDescriptor("tape", MachineMediaType.Tapes, 1,

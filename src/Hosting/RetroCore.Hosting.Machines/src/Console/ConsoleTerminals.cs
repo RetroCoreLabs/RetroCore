@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using System.Collections.Generic;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Machines.Console;
@@ -48,6 +49,9 @@ namespace RetroCore.Hosting.Machines.Console
 
         /// <summary>The tab text of each terminal, index-aligned with <see cref="_renderers"/>.</summary>
         private readonly List<string> _titles = new List<string>();
+
+        /// <summary>The host's line in the first terminal, so it is not written twice.</summary>
+        private string? _said;
 
         /// <summary>
         /// Gets the number of terminals for the attached machine.
@@ -147,6 +151,27 @@ namespace RetroCore.Hosting.Machines.Console
             _renderers.Clear();
             _ports.Clear();
             _titles.Clear();
+            _said = null;
+        }
+
+        /// <summary>
+        /// Writes a line from the host into the first terminal, unless it is there already.
+        /// </summary>
+        /// <remarks>
+        /// Only the terminal's picture gets it; the machine's own output is untouched. The tabs are
+        /// built again after every option change, so the same line would otherwise come twice.
+        /// </remarks>
+        /// <param name="text">
+        /// The line; nothing is written for null, or when the machine has no terminal.
+        /// </param>
+        public void SayOnce(string? text)
+        {
+            if (text == null || _renderers.Count == 0 || string.Equals(text, _said, StringComparison.Ordinal))
+            {
+                return;
+            }
+            _said = text;
+            ConsoleAutoAttach.WriteHostLine(_renderers[0].Display, text);
         }
 
         /// <summary>

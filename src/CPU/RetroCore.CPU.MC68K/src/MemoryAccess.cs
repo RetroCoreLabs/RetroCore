@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Cpu;
 
@@ -65,8 +66,7 @@ namespace RetroCore.CPU.MC68K
             uint addr = cpu.PC & cpu.AddressMask;
             if ((addr & 1) != 0)
             {
-                throw new Cpu68KTrapException(
-                    TrapVector.AddressError, cpu.PC, cpu.PPC, addr, isRead: true);
+                ThrowAddressError(ref cpu, addr, isRead: true);
             }
             cpu.PC += 2;
             // FC = program space for instruction/extension word fetches.
@@ -76,17 +76,7 @@ namespace RetroCore.CPU.MC68K
             cpu.FunctionCode = cpu.SupervisorFlag != 0 ? 6 : 2;
 
             // Option E plug-in path — preferred for new MMU machines.
-            IAddressTranslator? t = cpu.Translator;
-            if (t != null)
-            {
-                if (!t.Translate(addr, AccessKind.InstructionFetch, cpu.FunctionCode,
-                                 out uint pa, out int space, out TranslationFault fault))
-                {
-                    throw new Cpu68KTrapException(
-                        FaultToTrap(fault), cpu.PC, cpu.PPC, addr, isRead: true);
-                }
-                return cpu.PhysicalBus!.ReadPhysical16(pa, space);
-            }
+            if (cpu.Translator != null) return TranslatedRead16(ref cpu, addr, AccessKind.InstructionFetch);
 
             // Legacy path — 68030 PMMU via static helper. Retained until all
             // PMMU machines plug in Mc68030Pmmu via cpu.Translator.
@@ -121,25 +111,7 @@ namespace RetroCore.CPU.MC68K
             // FC = program space — never uses MOVES FunctionCodeOverride
             cpu.FunctionCode = cpu.SupervisorFlag != 0 ? 6 : 2;
 
-            IAddressTranslator? t = cpu.Translator;
-            if (t != null)
-            {
-                if (LongNeedsTwoCycles(ref cpu, addr))
-                {
-                    // Two bus cycles, each translated: see LongNeedsTwoCycles.
-                    uint hi = TranslatedRead16(ref cpu, t, addr, AccessKind.InstructionFetch);
-                    uint lo = TranslatedRead16(ref cpu, t, (addr + 2) & cpu.AddressMask, AccessKind.InstructionFetch);
-                    return (hi << 16) | lo;
-                }
-
-                if (!t.Translate(addr, AccessKind.InstructionFetch, cpu.FunctionCode,
-                                 out uint pa, out int space, out TranslationFault fault))
-                {
-                    throw new Cpu68KTrapException(
-                        FaultToTrap(fault), cpu.PC, cpu.PPC, addr, isRead: true);
-                }
-                return cpu.PhysicalBus!.ReadPhysical32(pa, space);
-            }
+            if (cpu.Translator != null) return TranslatedFetchLong(ref cpu, addr);
 
             if (cpu.MmuEnabled != 0)
                 addr = MmuTranslator.TranslateAddress(ref cpu, addr, isRead: true);
@@ -174,69 +146,167 @@ namespace RetroCore.CPU.MC68K
             return cpu.Is020Plus == 0 || (addr & 3) != 0;
         }
 
-        /// <summary>Translate one word bus cycle and read it.</summary>
-        /// <param name="cpu">CPU state.</param>
-        /// <param name="t">The address translator.</param>
-        /// <param name="addr">Masked logical address of the word.</param>
-        /// <param name="kind">Read or instruction fetch.</param>
-        /// <returns>The word.</returns>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static ushort TranslatedRead16(ref CpuState cpu, IAddressTranslator t, uint addr, AccessKind kind)
-        {
-            if (!t.Translate(addr, kind, cpu.FunctionCode, out uint pa, out int space, out TranslationFault fault))
-            {
-                throw new Cpu68KTrapException(FaultToTrap(fault), cpu.PC, cpu.PPC, addr, isRead: true);
-            }
+        // ── Accesses through the address translator (CpuState.Translator) ────
+        //
+        // These, the address errors and MmuTranslator.TranslateAddress are methods of their own and not
+        // inlined. The operand methods (EAExecute) hold up to thirty memory accesses each. With all of
+        // this inside every one, ReadEA was 20 KB of machine code and cleared 1.2 KB of its stack on
+        // each call, also on a machine without address translation.
 
-            return cpu.PhysicalBus!.ReadPhysical16(pa, space);
+        /// <summary>
+        /// Raises the address error of a word or long access at an odd address.
+        /// </summary>
+        /// <param name="cpu">CPU state.</param>
+        /// <param name="addr">Masked address of the access.</param>
+        /// <param name="isRead">True for a read.</param>
+        [DoesNotReturn]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void ThrowAddressError(ref CpuState cpu, uint addr, bool isRead)
+        {
+            throw new Cpu68KTrapException(TrapVector.AddressError, cpu.PC, cpu.PPC, addr, isRead);
         }
 
-        /// <summary>Translate one byte bus cycle and read it.</summary>
-        /// <param name="cpu">CPU state.</param>
-        /// <param name="t">The address translator.</param>
-        /// <param name="addr">Masked logical address of the byte.</param>
-        /// <returns>The byte.</returns>
+        /// <summary>
+        /// Translates the address of one bus cycle, or raises the fault.
+        /// </summary>
+        /// <param name="cpu">CPU state; its translator is set.</param>
+        /// <param name="addr">Masked logical address.</param>
+        /// <param name="kind">Read, write or instruction fetch.</param>
+        /// <param name="space">The space of the physical address.</param>
+        /// <returns>The physical address.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static byte TranslatedRead8(ref CpuState cpu, IAddressTranslator t, uint addr)
+        private static uint Translate(ref CpuState cpu, uint addr, AccessKind kind, out int space)
         {
-            if (!t.Translate(addr, AccessKind.Read, cpu.FunctionCode, out uint pa, out int space, out TranslationFault fault))
+            if (!cpu.Translator!.Translate(addr, kind, cpu.FunctionCode, out uint pa, out space, out TranslationFault fault))
             {
-                throw new Cpu68KTrapException(FaultToTrap(fault), cpu.PC, cpu.PPC, addr, isRead: true);
+                throw new Cpu68KTrapException(FaultToTrap(fault), cpu.PC, cpu.PPC, addr, isRead: kind != AccessKind.Write);
             }
 
+            return pa;
+        }
+
+        /// <summary>Translates one byte bus cycle and reads it.</summary>
+        /// <param name="cpu">CPU state.</param>
+        /// <param name="addr">Masked logical address of the byte.</param>
+        /// <returns>The byte.</returns>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static byte TranslatedRead8(ref CpuState cpu, uint addr)
+        {
+            uint pa = Translate(ref cpu, addr, AccessKind.Read, out int space);
+            if (cpu.AccessClock != null) ReportAccess(ref cpu, pa, false);
             return cpu.PhysicalBus!.ReadPhysical(pa, space);
         }
 
-        /// <summary>Translate one word bus cycle and write it.</summary>
+        /// <summary>Translates one word bus cycle and reads it.</summary>
         /// <param name="cpu">CPU state.</param>
-        /// <param name="t">The address translator.</param>
         /// <param name="addr">Masked logical address of the word.</param>
-        /// <param name="value">The word.</param>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static void TranslatedWrite16(ref CpuState cpu, IAddressTranslator t, uint addr, ushort value)
+        /// <param name="kind">Read or instruction fetch.</param>
+        /// <returns>The word.</returns>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static ushort TranslatedRead16(ref CpuState cpu, uint addr, AccessKind kind)
         {
-            if (!t.Translate(addr, AccessKind.Write, cpu.FunctionCode, out uint pa, out int space, out TranslationFault fault))
+            uint pa = Translate(ref cpu, addr, kind, out int space);
+            if (cpu.AccessClock != null) ReportAccess(ref cpu, pa, false);
+            return cpu.PhysicalBus!.ReadPhysical16(pa, space);
+        }
+
+        /// <summary>Translates and fetches a long of the instruction stream.</summary>
+        /// <param name="cpu">CPU state.</param>
+        /// <param name="addr">Masked logical address of the long.</param>
+        /// <returns>The long.</returns>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static uint TranslatedFetchLong(ref CpuState cpu, uint addr)
+        {
+            if (LongNeedsTwoCycles(ref cpu, addr))
             {
-                throw new Cpu68KTrapException(FaultToTrap(fault), cpu.PC, cpu.PPC, addr, isRead: false);
+                // Two bus cycles, each translated: see LongNeedsTwoCycles.
+                uint hi = TranslatedRead16(ref cpu, addr, AccessKind.InstructionFetch);
+                uint lo = TranslatedRead16(ref cpu, (addr + 2) & cpu.AddressMask, AccessKind.InstructionFetch);
+                return (hi << 16) | lo;
             }
 
+            uint pa = Translate(ref cpu, addr, AccessKind.InstructionFetch, out int space);
+            return cpu.PhysicalBus!.ReadPhysical32(pa, space);
+        }
+
+        /// <summary>Translates and reads a long.</summary>
+        /// <param name="cpu">CPU state.</param>
+        /// <param name="addr">Masked logical address of the long.</param>
+        /// <returns>The long.</returns>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static uint TranslatedRead32(ref CpuState cpu, uint addr)
+        {
+            if (LongNeedsTwoCycles(ref cpu, addr))
+            {
+                // Separate bus cycles, each translated: see LongNeedsTwoCycles.
+                if ((addr & 1) != 0)
+                {
+                    // 68020+ odd address: byte, aligned word, byte.
+                    uint b0 = TranslatedRead8(ref cpu, addr);
+                    uint w = TranslatedRead16(ref cpu, (addr + 1) & cpu.AddressMask, AccessKind.Read);
+                    uint b3 = TranslatedRead8(ref cpu, (addr + 3) & cpu.AddressMask);
+                    return (b0 << 24) | (w << 8) | b3;
+                }
+
+                uint hi = TranslatedRead16(ref cpu, addr, AccessKind.Read);
+                uint lo = TranslatedRead16(ref cpu, (addr + 2) & cpu.AddressMask, AccessKind.Read);
+                return (hi << 16) | lo;
+            }
+
+            uint pa = Translate(ref cpu, addr, AccessKind.Read, out int space);
+            return cpu.PhysicalBus!.ReadPhysical32(pa, space);
+        }
+
+        /// <summary>Translates one byte bus cycle and writes it.</summary>
+        /// <param name="cpu">CPU state.</param>
+        /// <param name="addr">Masked logical address of the byte.</param>
+        /// <param name="value">The byte.</param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void TranslatedWrite8(ref CpuState cpu, uint addr, byte value)
+        {
+            uint pa = Translate(ref cpu, addr, AccessKind.Write, out int space);
+            if (cpu.AccessClock != null) ReportAccess(ref cpu, pa, true);
+            cpu.PhysicalBus!.WritePhysical(pa, space, value);
+        }
+
+        /// <summary>Translates one word bus cycle and writes it.</summary>
+        /// <param name="cpu">CPU state.</param>
+        /// <param name="addr">Masked logical address of the word.</param>
+        /// <param name="value">The word.</param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void TranslatedWrite16(ref CpuState cpu, uint addr, ushort value)
+        {
+            uint pa = Translate(ref cpu, addr, AccessKind.Write, out int space);
+            if (cpu.AccessClock != null) ReportAccess(ref cpu, pa, true);
             cpu.PhysicalBus!.WritePhysical16(pa, space, value);
         }
 
-        /// <summary>Translate one byte bus cycle and write it.</summary>
+        /// <summary>Translates and writes a long.</summary>
         /// <param name="cpu">CPU state.</param>
-        /// <param name="t">The address translator.</param>
-        /// <param name="addr">Masked logical address of the byte.</param>
-        /// <param name="value">The byte.</param>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static void TranslatedWrite8(ref CpuState cpu, IAddressTranslator t, uint addr, byte value)
+        /// <param name="addr">Masked logical address of the long.</param>
+        /// <param name="value">The long.</param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void TranslatedWrite32(ref CpuState cpu, uint addr, uint value)
         {
-            if (!t.Translate(addr, AccessKind.Write, cpu.FunctionCode, out uint pa, out int space, out TranslationFault fault))
+            if (LongNeedsTwoCycles(ref cpu, addr))
             {
-                throw new Cpu68KTrapException(FaultToTrap(fault), cpu.PC, cpu.PPC, addr, isRead: false);
+                // Separate bus cycles, each translated: see LongNeedsTwoCycles.
+                if ((addr & 1) != 0)
+                {
+                    // 68020+ odd address: byte, aligned word, byte.
+                    TranslatedWrite8(ref cpu, addr, (byte)(value >> 24));
+                    TranslatedWrite16(ref cpu, (addr + 1) & cpu.AddressMask, (ushort)(value >> 8));
+                    TranslatedWrite8(ref cpu, (addr + 3) & cpu.AddressMask, (byte)value);
+                    return;
+                }
+
+                TranslatedWrite16(ref cpu, addr, (ushort)(value >> 16));
+                TranslatedWrite16(ref cpu, (addr + 2) & cpu.AddressMask, (ushort)value);
+                return;
             }
 
-            cpu.PhysicalBus!.WritePhysical(pa, space, value);
+            uint pa = Translate(ref cpu, addr, AccessKind.Write, out int space);
+            cpu.PhysicalBus!.WritePhysical32(pa, space, value);
         }
 
         // ── Reporting each access to the clock (CpuState.AccessClock) ──────
@@ -267,11 +337,40 @@ namespace RetroCore.CPU.MC68K
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void ReportAccess(ref CpuState cpu, uint addr, bool isWrite)
         {
+            bool first = cpu.BusCycleClocks == 0;
             int clocks = cpu.BusCycleClocks + ClocksBeforeData - cpu.ReportedClocks;
             cpu.ReportedClocks += clocks;
             cpu.BusCycleClocks += ClocksPerBusCycle;
+            if (first) cpu.BusCycleClocks += cpu.OverlapClocks;
             cpu.WaitClocks += cpu.AccessClock!.BeforeAccess(clocks, addr, isWrite);
         }
+
+        /// <summary>
+        /// Counts clocks in which the CPU works without the bus before its next access.
+        /// </summary>
+        /// <param name="cpu">
+        /// The CPU's state.
+        /// </param>
+        /// <param name="clocks">
+        /// The number of clocks. They are part of the instruction's own count, not added to it.
+        /// </param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static void WorkWithoutBus(ref CpuState cpu, int clocks)
+        {
+            cpu.BusCycleClocks += clocks;
+        }
+
+        /// <summary>
+        /// Reports the fetch of a branch's target word that the instruction itself does.
+        /// </summary>
+        /// <remarks>
+        /// A branch ends with the first two words of its target fetched. The handlers do not read the
+        /// first of them, as the next instruction does; only its time is reported here.
+        /// </remarks>
+        /// <param name="cpu">
+        /// The CPU's state after the branch.
+        /// </param>
+        internal static void ReportTargetFetch(ref CpuState cpu) => ReportAccess(ref cpu, cpu.PC & cpu.AddressMask, false);
 
         /// <summary>
         /// Reads a long as the two word bus cycles of a 16-bit data bus, high word first.
@@ -295,6 +394,30 @@ namespace RetroCore.CPU.MC68K
             return (high << 16) | cpu.Bus.ReadMemory16(low);
         }
 
+        /// <summary>
+        /// Writes a long as the two word bus cycles of a 16-bit data bus, high word first. The 68000
+        /// writes the low word first in some instructions (add, subtract and logic to memory); that is
+        /// not done here yet.
+        /// </summary>
+        /// <param name="cpu">
+        /// CPU state.
+        /// </param>
+        /// <param name="addr">
+        /// Address of the high word.
+        /// </param>
+        /// <param name="value">
+        /// The long.
+        /// </param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void ClockedWriteLong(ref CpuState cpu, uint addr, uint value)
+        {
+            ReportAccess(ref cpu, addr, true);
+            cpu.Bus.WriteMemory16(addr, (ushort)(value >> 16));
+            uint low = (addr + 2) & cpu.AddressMask;
+            ReportAccess(ref cpu, low, true);
+            cpu.Bus.WriteMemory16(low, (ushort)value);
+        }
+
         // ── 68030 instruction-cache helpers (only reached when CACR EI is set) ──────
 
         /// <summary>
@@ -306,8 +429,7 @@ namespace RetroCore.CPU.MC68K
             uint addr = cpu.PC & cpu.AddressMask;
             if ((addr & 1) != 0)
             {
-                throw new Cpu68KTrapException(
-                    TrapVector.AddressError, cpu.PC, cpu.PPC, addr, isRead: true);
+                ThrowAddressError(ref cpu, addr, isRead: true);
             }
             cpu.PC += 2;
             int fc = cpu.SupervisorFlag != 0 ? 6 : 2;
@@ -328,34 +450,35 @@ namespace RetroCore.CPU.MC68K
             if (tags[index] == tag)
                 return cpu.ICacheWord![index];                          // hit
 
-            ushort word = ReadInstrWordUncached(ref cpu, addr, fc);     // miss → fill
-            tags[index] = tag;
-            cpu.ICacheWord![index] = word;
-            return word;
+            return FillInstrWord(ref cpu, addr, index, tag);            // miss
         }
 
         /// <summary>
-        /// Translate + bus-read a single instruction word (the cache-miss path).
+        /// The cache miss: translates the address, reads the instruction word from the bus and puts it
+        /// in the cache. The caller has set the function code.
         /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static ushort ReadInstrWordUncached(ref CpuState cpu, uint addr, int fc)
+        /// <param name="cpu">CPU state.</param>
+        /// <param name="addr">Masked logical address of the word.</param>
+        /// <param name="index">The cache entry.</param>
+        /// <param name="tag">The entry's new tag.</param>
+        /// <returns>The word.</returns>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static ushort FillInstrWord(ref CpuState cpu, uint addr, int index, uint tag)
         {
-            IAddressTranslator? t = cpu.Translator;
-            if (t != null)
+            ushort word;
+            if (cpu.Translator != null)
             {
-                if (!t.Translate(addr, AccessKind.InstructionFetch, fc,
-                                 out uint pa, out int space, out TranslationFault fault))
-                {
-                    throw new Cpu68KTrapException(
-                        FaultToTrap(fault), cpu.PC, cpu.PPC, addr, isRead: true);
-                }
-                return cpu.PhysicalBus!.ReadPhysical16(pa, space);
+                word = TranslatedRead16(ref cpu, addr, AccessKind.InstructionFetch);
+            }
+            else
+            {
+                uint a = cpu.MmuEnabled != 0 ? MmuTranslator.TranslateAddress(ref cpu, addr, isRead: true) : addr;
+                word = cpu.Bus.ReadMemory16(a);
             }
 
-            uint a = addr;
-            if (cpu.MmuEnabled != 0)
-                a = MmuTranslator.TranslateAddress(ref cpu, a, isRead: true);
-            return cpu.Bus.ReadMemory16(a);
+            cpu.ICacheTag![index] = tag;
+            cpu.ICacheWord![index] = word;
+            return word;
         }
 
         /// <summary>
@@ -389,17 +512,7 @@ namespace RetroCore.CPU.MC68K
                 : (cpu.SupervisorFlag != 0 ? 5 : 1);
             uint addr = address & cpu.AddressMask;
 
-            IAddressTranslator? t = cpu.Translator;
-            if (t != null)
-            {
-                if (!t.Translate(addr, AccessKind.Read, cpu.FunctionCode,
-                                 out uint pa, out int space, out TranslationFault fault))
-                {
-                    throw new Cpu68KTrapException(
-                        FaultToTrap(fault), cpu.PC, cpu.PPC, addr, isRead: true);
-                }
-                return cpu.PhysicalBus!.ReadPhysical(pa, space);
-            }
+            if (cpu.Translator != null) return TranslatedRead8(ref cpu, addr);
 
             if (cpu.MmuEnabled != 0)
                 addr = MmuTranslator.TranslateAddress(ref cpu, addr, isRead: true);
@@ -418,24 +531,13 @@ namespace RetroCore.CPU.MC68K
             uint masked = address & cpu.AddressMask;
             if (cpu.Is020Plus == 0 && (masked & 1) != 0)
             {
-                throw new Cpu68KTrapException(
-                    TrapVector.AddressError, cpu.PC, cpu.PPC, masked, isRead: true);
+                ThrowAddressError(ref cpu, masked, isRead: true);
             }
             cpu.FunctionCode = cpu.HasFunctionCodeOverride != 0
                 ? cpu.FunctionCodeOverride
                 : (cpu.SupervisorFlag != 0 ? 5 : 1);
 
-            IAddressTranslator? t = cpu.Translator;
-            if (t != null)
-            {
-                if (!t.Translate(masked, AccessKind.Read, cpu.FunctionCode,
-                                 out uint pa, out int space, out TranslationFault fault))
-                {
-                    throw new Cpu68KTrapException(
-                        FaultToTrap(fault), cpu.PC, cpu.PPC, masked, isRead: true);
-                }
-                return cpu.PhysicalBus!.ReadPhysical16(pa, space);
-            }
+            if (cpu.Translator != null) return TranslatedRead16(ref cpu, masked, AccessKind.Read);
 
             if (cpu.MmuEnabled != 0)
                 masked = MmuTranslator.TranslateAddress(ref cpu, masked, isRead: true);
@@ -454,41 +556,13 @@ namespace RetroCore.CPU.MC68K
             uint masked = address & cpu.AddressMask;
             if (cpu.Is020Plus == 0 && (masked & 1) != 0)
             {
-                throw new Cpu68KTrapException(
-                    TrapVector.AddressError, cpu.PC, cpu.PPC, masked, isRead: true);
+                ThrowAddressError(ref cpu, masked, isRead: true);
             }
             cpu.FunctionCode = cpu.HasFunctionCodeOverride != 0
                 ? cpu.FunctionCodeOverride
                 : (cpu.SupervisorFlag != 0 ? 5 : 1);
 
-            IAddressTranslator? t = cpu.Translator;
-            if (t != null)
-            {
-                if (LongNeedsTwoCycles(ref cpu, masked))
-                {
-                    // Separate bus cycles, each translated: see LongNeedsTwoCycles.
-                    if ((masked & 1) != 0)
-                    {
-                        // 68020+ odd address: byte, aligned word, byte.
-                        uint b0 = TranslatedRead8(ref cpu, t, masked);
-                        uint w = TranslatedRead16(ref cpu, t, (masked + 1) & cpu.AddressMask, AccessKind.Read);
-                        uint b3 = TranslatedRead8(ref cpu, t, (masked + 3) & cpu.AddressMask);
-                        return (b0 << 24) | (w << 8) | b3;
-                    }
-
-                    uint hi = TranslatedRead16(ref cpu, t, masked, AccessKind.Read);
-                    uint lo = TranslatedRead16(ref cpu, t, (masked + 2) & cpu.AddressMask, AccessKind.Read);
-                    return (hi << 16) | lo;
-                }
-
-                if (!t.Translate(masked, AccessKind.Read, cpu.FunctionCode,
-                                 out uint pa, out int space, out TranslationFault fault))
-                {
-                    throw new Cpu68KTrapException(
-                        FaultToTrap(fault), cpu.PC, cpu.PPC, masked, isRead: true);
-                }
-                return cpu.PhysicalBus!.ReadPhysical32(pa, space);
-            }
+            if (cpu.Translator != null) return TranslatedRead32(ref cpu, masked);
 
             if (cpu.MmuEnabled != 0)
                 masked = MmuTranslator.TranslateAddress(ref cpu, masked, isRead: true);
@@ -508,16 +582,9 @@ namespace RetroCore.CPU.MC68K
                 : (cpu.SupervisorFlag != 0 ? 5 : 1);
             uint wAddr = address & cpu.AddressMask;
 
-            IAddressTranslator? t = cpu.Translator;
-            if (t != null)
+            if (cpu.Translator != null)
             {
-                if (!t.Translate(wAddr, AccessKind.Write, cpu.FunctionCode,
-                                 out uint pa, out int space, out TranslationFault fault))
-                {
-                    throw new Cpu68KTrapException(
-                        FaultToTrap(fault), cpu.PC, cpu.PPC, wAddr, isRead: false);
-                }
-                cpu.PhysicalBus!.WritePhysical(pa, space, value);
+                TranslatedWrite8(ref cpu, wAddr, value);
                 return;
             }
 
@@ -538,23 +605,15 @@ namespace RetroCore.CPU.MC68K
             uint masked = address & cpu.AddressMask;
             if (cpu.Is020Plus == 0 && (masked & 1) != 0)
             {
-                throw new Cpu68KTrapException(
-                    TrapVector.AddressError, cpu.PC, cpu.PPC, masked, isRead: false);
+                ThrowAddressError(ref cpu, masked, isRead: false);
             }
             cpu.FunctionCode = cpu.HasFunctionCodeOverride != 0
                 ? cpu.FunctionCodeOverride
                 : (cpu.SupervisorFlag != 0 ? 5 : 1);
 
-            IAddressTranslator? t = cpu.Translator;
-            if (t != null)
+            if (cpu.Translator != null)
             {
-                if (!t.Translate(masked, AccessKind.Write, cpu.FunctionCode,
-                                 out uint pa, out int space, out TranslationFault fault))
-                {
-                    throw new Cpu68KTrapException(
-                        FaultToTrap(fault), cpu.PC, cpu.PPC, masked, isRead: false);
-                }
-                cpu.PhysicalBus!.WritePhysical16(pa, space, value);
+                TranslatedWrite16(ref cpu, masked, value);
                 return;
             }
 
@@ -575,40 +634,15 @@ namespace RetroCore.CPU.MC68K
             uint masked = address & cpu.AddressMask;
             if (cpu.Is020Plus == 0 && (masked & 1) != 0)
             {
-                throw new Cpu68KTrapException(
-                    TrapVector.AddressError, cpu.PC, cpu.PPC, masked, isRead: false);
+                ThrowAddressError(ref cpu, masked, isRead: false);
             }
             cpu.FunctionCode = cpu.HasFunctionCodeOverride != 0
                 ? cpu.FunctionCodeOverride
                 : (cpu.SupervisorFlag != 0 ? 5 : 1);
 
-            IAddressTranslator? t = cpu.Translator;
-            if (t != null)
+            if (cpu.Translator != null)
             {
-                if (LongNeedsTwoCycles(ref cpu, masked))
-                {
-                    // Separate bus cycles, each translated: see LongNeedsTwoCycles.
-                    if ((masked & 1) != 0)
-                    {
-                        // 68020+ odd address: byte, aligned word, byte.
-                        TranslatedWrite8(ref cpu, t, masked, (byte)(value >> 24));
-                        TranslatedWrite16(ref cpu, t, (masked + 1) & cpu.AddressMask, (ushort)(value >> 8));
-                        TranslatedWrite8(ref cpu, t, (masked + 3) & cpu.AddressMask, (byte)value);
-                        return;
-                    }
-
-                    TranslatedWrite16(ref cpu, t, masked, (ushort)(value >> 16));
-                    TranslatedWrite16(ref cpu, t, (masked + 2) & cpu.AddressMask, (ushort)value);
-                    return;
-                }
-
-                if (!t.Translate(masked, AccessKind.Write, cpu.FunctionCode,
-                                 out uint pa, out int space, out TranslationFault fault))
-                {
-                    throw new Cpu68KTrapException(
-                        FaultToTrap(fault), cpu.PC, cpu.PPC, masked, isRead: false);
-                }
-                cpu.PhysicalBus!.WritePhysical32(pa, space, value);
+                TranslatedWrite32(ref cpu, masked, value);
                 return;
             }
 
@@ -616,13 +650,7 @@ namespace RetroCore.CPU.MC68K
                 masked = MmuTranslator.TranslateAddress(ref cpu, masked, isRead: false);
             if (cpu.AccessClock != null)
             {
-                // Two word bus cycles, high word first. The 68000 writes the low word first in some
-                // instructions (add, subtract and logic to memory); that is not done here yet.
-                ReportAccess(ref cpu, masked, true);
-                cpu.Bus.WriteMemory16(masked, (ushort)(value >> 16));
-                uint low = (masked + 2) & cpu.AddressMask;
-                ReportAccess(ref cpu, low, true);
-                cpu.Bus.WriteMemory16(low, (ushort)value);
+                ClockedWriteLong(ref cpu, masked, value);
                 return;
             }
             cpu.Bus.WriteMemory32(masked, value);

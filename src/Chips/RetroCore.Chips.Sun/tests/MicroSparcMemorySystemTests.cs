@@ -372,5 +372,40 @@ namespace RetroCore.Chips.Sun.Tests
                 _memory.WriteData(pa + i, (byte)(value >> (int)(24 - 8 * i)), cached);
             }
         }
+
+        /// <summary>
+        /// A look through the memory port shows the byte the processor would read, and fills no cache
+        /// line, drives nothing on the data bus and costs the processor no clocks.
+        /// </summary>
+        [Test]
+        public void ALookThroughThePort_ChangesNothing()
+        {
+            PutWord(0x1000u, 0x1122_3344u);
+            PutWord(0x2000u, 0x5566_7788u);
+            ReadDataWord(0x1000u, cached: true);
+            PutWord(0x1000u, 0xDEAD_BEEFu);              // memory changes behind the cache
+            _memory.CountReadWaits = true;
+            int before = _memory.PendingReadWaitClocks;
+            byte[] lanes = new byte[8];
+            for (uint i = 0; i < 8; i++) _dataBus.TryReadHeld(i, out lanes[i]);
+            RetroCore.Abstractions.Chips.IMemoryDevice cached = new MicroSparcMemoryPort(_memory, MicroSparcMemoryAccess.DataCached);
+            RetroCore.Abstractions.Chips.IMemoryDevice fetch = new MicroSparcMemoryPort(_memory, MicroSparcMemoryAccess.InstructionFetchCached);
+            RetroCore.Abstractions.Chips.IMemoryDevice uncached = new MicroSparcMemoryPort(_memory, MicroSparcMemoryAccess.Data);
+
+            Assert.That(cached.PeekByte(0x1000u), Is.EqualTo(0x11), "the line in the cache");
+            Assert.That(uncached.PeekByte(0x1000u), Is.EqualTo(0xDE), "memory");
+            Assert.That(cached.PeekByte(0x2001u), Is.EqualTo(0x66), "memory, for a line not in the cache");
+            Assert.That(fetch.PeekByte(0x2002u), Is.EqualTo(0x77));
+            uncached.PeekByte(EmptyBank);
+
+            Assert.That(_caches.DataHit(0x2000u), Is.False, "a look fills no data line");
+            Assert.That(_caches.InstructionHit(0x2000u), Is.False, "a look fills no instruction line");
+            Assert.That(_memory.PendingReadWaitClocks, Is.EqualTo(before), "a look costs no clocks");
+            for (uint i = 0; i < 8; i++)
+            {
+                Assert.That(_dataBus.TryReadHeld(i, out byte held), Is.True);
+                Assert.That(held, Is.EqualTo(lanes[i]), "lane " + i + " still holds the last access of the processor");
+            }
+        }
     }
 }

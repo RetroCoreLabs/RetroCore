@@ -27,8 +27,8 @@ namespace RetroCore.Machines.MacClassic
     // ROMs / disks / config are shared via the "Macintosh" folder (FolderName).
     // [MediaDirectory] is Inherited=true so the subclasses inherit the base's
     // disk / hard-disk folders (the 128K and 512K take the hard-disk one away with
-    // [NoMediaDirectory], having no SCSI port); the ROM is provided externally by MacRomLoader,
-    // keyed on the shared folder, so no per-subclass ROM declaration is needed.
+    // [NoMediaDirectory], having no SCSI port). [MachineRom] is Inherited=false and each model
+    // takes a ROM of its own, so each declares its slot.
 
     /// <summary>
     /// Apple Macintosh 128K (1984) — the original Macintosh: MC68000 @ 7.8336 MHz,
@@ -45,8 +45,12 @@ namespace RetroCore.Machines.MacClassic
         Id = "mac128",
         DisplayName = "Macintosh 128K",
         Family = "MC68K",
-        Vendor = "Apple",
+        Vendor = "Apple Computer",
         Tags = new[] { "apple", "macintosh", "mac128", "mc68000", "compact-mac" })]
+    [MachineRom("rom", Required = true,
+        Description = "Macintosh 128K ROM, 64 KB (checksum 28BA61CE). Found by its contents under any name; pick a file here to force one.",
+        Files = new[] { "28BA61CE - Macintosh-128k.ROM", "Mac128K.ROM", "mac128k.rom", "28BA61CE.ROM", "28ba61ce.rom" },
+        Sizes = new[] { 65536 })]
     [MachineOption(Name = FloppyOption, Default = "chip", Values = "chip",
         ValueDescriptions = "chip=Apple's 64 KB ROM untouched: its own floppy driver runs the emulated IWM chip and the 400K drive",
         Description = "How the floppy is served. The 128K has the chip path only: its 64 KB ROM has no floppy driver header the host-served patch knows, so Apple's ROM drives the emulated IWM and the drive turns at the speed the ROM sets.")]
@@ -73,8 +77,12 @@ namespace RetroCore.Machines.MacClassic
         Id = "mac512",
         DisplayName = "Macintosh 512K",
         Family = "MC68K",
-        Vendor = "Apple",
+        Vendor = "Apple Computer",
         Tags = new[] { "apple", "macintosh", "mac512", "mc68000", "compact-mac" })]
+    [MachineRom("rom", Required = true,
+        Description = "Macintosh 512K ROM, 64 KB (checksum 28BA4E50). Found by its contents under any name; pick a file here to force one.",
+        Files = new[] { "28BA4E50 - Macintosh-512k.ROM", "Mac512K.ROM", "mac512k.rom", "28BA4E50.ROM", "28ba4e50.rom" },
+        Sizes = new[] { 65536 })]
     [MachineOption(Name = FloppyOption, Default = "chip", Values = "chip",
         ValueDescriptions = "chip=Apple's 64 KB ROM untouched: its own floppy driver runs the emulated IWM chip and the 400K drive",
         Description = "How the floppy is served. The 512K has the chip path only: its 64 KB ROM has no floppy driver header the host-served patch knows, so Apple's ROM drives the emulated IWM and the drive turns at the speed the ROM sets.")]
@@ -101,8 +109,12 @@ namespace RetroCore.Machines.MacClassic
         Id = "macse",
         DisplayName = "Macintosh SE",
         Family = "MC68K",
-        Vendor = "Apple",
+        Vendor = "Apple Computer",
         Tags = new[] { "apple", "macintosh", "macse", "mc68000", "compact-mac" })]
+    [MachineRom("rom", Required = true,
+        Description = "Macintosh SE ROM, 256 KB (checksum B2E362A8). Found by its contents under any name; pick a file here to force one.",
+        Files = new[] { "B2E362A8 - Mac SE.ROM", "MacSE.ROM", "macse.rom", "B2E362A8.ROM", "b2e362a8.rom" },
+        Sizes = new[] { 262144 })]
     public sealed class MacSEMachine : MacClassicMachine
     {
         /// <summary>Constructs a Macintosh SE.</summary>

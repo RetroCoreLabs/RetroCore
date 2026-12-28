@@ -1058,6 +1058,14 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// (<c>ResponseBits &gt; 0</c>). Locks in the ADB line-level decode calibration
         /// (<c>ApplyFirmwareRateAdbCalibration</c>: low-edge bit decode + small Tsync).
         /// </summary>
+        /// <remarks>
+        /// The mouse is not asked for movement until the ROM has finished looking for devices that share
+        /// an address, and that takes long: the ROM sets a counter of $33 at $4080A960
+        /// (<c>MOVE.B #$33,$162(A3)</c>), counts it down at $4080A97E, and so moves each device away and back
+        /// 50 times. Measured here: the 50 rounds run from 5.6 to 16.7 seconds after power-on, and the first
+        /// Talk register 0 comes at 16.8 seconds (62.4 million instructions). The test waits in the machine's
+        /// own time, because a number of instructions changes meaning when the processor's clocks change.
+        /// </remarks>
         [Test]
         [Explicit("Real-rate live-mouse regression: asserts the mouse is addressed + responds at the true PIC rate.")]
         [Timeout(300_000)]
@@ -1078,10 +1086,11 @@ namespace RetroCore.Machines.MacIIci.Tests
             machine.Reset();
             ADBBus adb = machine.AdbBus;
 
-            const long Budget = 60_000_000L;
+            const double LimitSeconds = 25.0;   // machine time; the first mouse poll was measured at 16.8 s
             const long InjectEvery = 50_000L;
             long step = 0; long nextInject = 1_000_000L; int toggle = 0;
-            while (step < Budget)
+            while (machine.DeviceScheduler!.CurrentTime.Nanoseconds < LimitSeconds * 1e9
+                && (adb.DbgMouseTalks == 0 || adb.DbgResponseBits == 0))
             {
                 if (step >= nextInject)
                 {
@@ -1094,7 +1103,8 @@ namespace RetroCore.Machines.MacIIci.Tests
             }
 
             TestContext.Out.WriteLine($"Commands={adb.DbgCommands} lastCmd=0x{adb.DbgLastCommand:X2} " +
-                $"MouseTalks={adb.DbgMouseTalks} ResponseBits={adb.DbgResponseBits}");
+                $"MouseTalks={adb.DbgMouseTalks} ResponseBits={adb.DbgResponseBits} " +
+                $"after {step:N0} instructions, {machine.DeviceScheduler!.CurrentTime.Nanoseconds / 1e9:F3} s");
             // The host's Talk-R3 scan must decode (the mouse address is reached) ...
             Assert.That(adb.DbgCommands, Is.GreaterThan(0), "no ADB commands decoded — the line-level framing is wrong");
             // ... the mouse must be TALKed for movement data (Talk addr 3 reg 0 = 0x3C) and return a packet ...
@@ -1176,7 +1186,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// <param name="m">The machine whose CPU/bus to read.</param>
         /// <param name="logical">The logical (CPU-visible) address to read.</param>
         /// <returns>The big-endian long at <paramref name="logical"/>, or 0 on fault.</returns>
-        private static uint ReadLongCpuVisibleLocal(MacIIciMachine m, uint logical)
+        internal static uint ReadLongCpuVisibleLocal(MacIIciMachine m, uint logical)
         {
             if (!m.Cpu68030.TryTranslateLogicalToPhysical(logical, true, out uint phys)) { return 0; }
             try

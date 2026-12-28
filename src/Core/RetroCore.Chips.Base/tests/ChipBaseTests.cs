@@ -26,6 +26,25 @@ namespace RetroCore.Chips.Base.Tests
             Assert.That(chip.IsEnabled, Is.True);
         }
 
+        /// <summary>
+        /// Switching a chip off or on is told once, after the switch has changed; setting it to what it is
+        /// tells nothing.
+        /// </summary>
+        [Test]
+        public void EnabledChanged_IsRaisedOncePerChange()
+        {
+            TestChip chip = new TestChip("chip-1");
+            string heard = string.Empty;
+            chip.EnabledChanged += () => heard += chip.IsEnabled ? "on " : "off ";
+
+            chip.IsEnabled = true;
+            chip.IsEnabled = false;
+            chip.IsEnabled = false;
+            chip.IsEnabled = true;
+
+            Assert.That(heard, Is.EqualTo("off on "));
+        }
+
         [Test]
         public void Reset_CallsDerivedImplementation()
         {

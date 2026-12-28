@@ -1,0 +1,275 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
+using RetroCore.Abstractions.Cpu;
+using RetroCore.Chips.Sun;
+using RetroCore.CPU.Base;
+using RetroCore.Debugger.Dap.Client;
+using RetroCore.Debugger.Dap.Client.Convenience;
+using RetroCore.Debugger.Dap.Client.Transport;
+using RetroCore.Debugger.Dap.Protocol.Constants;
+using RetroCore.Debugger.Dap.Protocol.Messages;
+using RetroCore.Debugger.Dap.Protocol.Requests;
+using RetroCore.Debugger.Dap.Protocol.Responses;
+using RetroCore.Debugger.Dap.Protocol.Types;
+using RetroCore.Debugger.Dap.Server;
+using RetroCore.Machines.Base;
+
+namespace RetroCore.Machines.Sun4m.Tests
+{
+    /// <summary>
+    /// The Sun-4m machines driven over the debug protocol: stop at an address, step, read the
+    /// registers, and on the SPARCstation 4 and 5 the memory map and the fault registers.
+    /// </summary>
+    [TestFixture]
+    public class Sun4mDebuggerTests
+    {
+        private const uint Nop = 0x0100_0000u;
+
+        // ss4.bin's routine for a load by physical address: LDA [%l0] 0x20, %g4 (decoded from the
+        // PROM). It reads the fault registers through this one instruction.
+        private const uint Ss4PhysicalLoad = 0xFFD2_E668u;
+        private const uint MfarAddress = 0x1000_1054u;
+
+        [TestCase("ss5")]
+        [TestCase("ss4")]
+        [TestCase("lx")]
+        [TestCase("ss10")]
+        public void ABreakpoint_StopsTheMachine_AndItsClockStandsStill(string model)
+        {
+            MachineBase machine = MachineOfNops(model);
+            using DapDebugSession session = new DapDebugSession();
+            using DapClient client = Connect(session, machine);
+            SetBreakpoint(client, machine, 0x40);
+
+            long executed = machine.Run(1000);
+            long ticks = machine.DeviceScheduler!.CurrentTick;
+            Assert.That(machine.Cpu.StopMode, Is.EqualTo(StopMode.PAUSED), "stop mode");
+            Assert.That(machine.RunState, Is.EqualTo(MachineRunState.Paused));
+            Assert.That(executed, Is.EqualTo(16));
+            Assert.That(Register(client, "PC"), Is.EqualTo(0x40u));
+            Assert.That(ticks, Is.GreaterThanOrEqualTo(16));
+
+            DapResponse step = client.SendRequest<object>(DapCommands.StepIn, null);
+            Assert.That(step.Success, Is.True, step.Message);
+            Assert.That(Register(client, "PC"), Is.EqualTo(0x44u));
+            Assert.That(machine.DeviceScheduler.CurrentTick, Is.GreaterThan(ticks));
+        }
+
+        [TestCase("ss5")]
+        [TestCase("ss4")]
+        public void TheMmuScope_ShowsTheMapAndTheFaultRegisters_AndChangesNothing(string model)
+        {
+            Sun4mMicroSparc2Machine machine = (Sun4mMicroSparc2Machine)MachineOfNops(model);
+            using DapDebugSession session = new DapDebugSession();
+            using DapClient client = Connect(session, machine);
+            machine.Mmu.FaultStatus = 0x0000_0126u;
+            machine.Mmu.FaultAddress = 0x0040_2000u;
+
+            for (int look = 0; look < 2; look++)
+            {
+                Dictionary<string, string> mmu = MmuScope(client);
+                Assert.That(mmu["SFSR"], Does.StartWith("0x00000126"), "look " + look);
+                Assert.That(mmu["SFAR"], Is.EqualTo("0x00402000"));
+                Assert.That(mmu["PCR"], Does.Contain("BM"), "boot mode after reset");
+                Assert.That(mmu["AFSR"], Is.EqualTo("0x00800000"));
+                Assert.That(mmu["MFSR"], Does.StartWith("unknown"), "no request to memory yet: the look says so and does not stop");
+            }
+            Assert.That(machine.Mmu.FaultStatus, Is.EqualTo(0x0000_0126u), "a guest read of the SFSR clears it, a look must not");
+        }
+
+        [TestCase("lx")]
+        [TestCase("classic")]
+        [TestCase("ss10")]
+        [TestCase("ss20")]
+        public void TheMmuScope_ShowsTheRegistersAndTranslates_AndChangesNothing(string model)
+        {
+            MachineBase machine = MachineOfNops(model);
+            using DapDebugSession session = new DapDebugSession();
+            using DapClient client = Connect(session, machine);
+            // Page tables at 1000 (context), 2000, 3000 and 4000: VA 0x01042000 is one page at 0x5000,
+            // user read/write, cacheable (SPARC Version 8 manual, Figures H-7 and H-8).
+            WriteWord(machine, 0x1000, 0x0000_0201u);
+            WriteWord(machine, 0x2004, 0x0000_0301u);
+            WriteWord(machine, 0x3004, 0x0000_0401u);
+            WriteWord(machine, 0x4008, 0x0000_0586u);
+            SetMmu(machine, contextTable: 0x100, faultStatus: 0x126, faultAddress: 0x0040_2000);
+
+            for (int look = 0; look < 2; look++)
+            {
+                Dictionary<string, string> mmu = MmuScope(client);
+                Assert.That(mmu["SFSR"], Does.StartWith("0x00000126"), "look " + look);
+                Assert.That(mmu["SFAR"], Is.EqualTo("0x00402000"));
+                Assert.That(mmu["Context table pointer"], Is.EqualTo("0x00000100"));
+
+                List<IMmuInspectable> found = MmuInspection.FindAll(machine.Cpu, machine.Bus);
+                Assert.That(found, Has.Count.EqualTo(1));
+                Assert.That(found[0].MmuEnabled, Is.True);
+                Assert.That(found[0].TryTranslateForDebug(0x0104_2123, out MmuTranslationResult result), Is.True, result.Detail);
+                Assert.That(result.PhysicalAddress, Is.EqualTo(0x5123));
+                Assert.That(found[0].TryTranslateForDebug(0x0104_3000, out result), Is.False);
+            }
+            Assert.That(ReadWord(machine, 0x4008), Is.EqualTo(0x0000_0586u), "R must stay clear");
+            Assert.That(machine.DeviceScheduler!.CurrentTick, Is.Zero);
+        }
+
+        [Test]
+        public void LookingAtMemory_DoesNotChangeHowLongTheNextInstructionsTake()
+        {
+            // The LX's memory answers sooner while it stays in the page of the last request, so a
+            // debugger's table walk must not become that last request.
+            long quiet = LxTicksAfterALook(look: false);
+            Assert.That(LxTicksAfterALook(look: true), Is.EqualTo(quiet));
+        }
+
+        /// <summary>
+        /// The real SPARCstation 4 PROM stopped in front of its first read of the MFAR: the
+        /// registers, the last requests to memory and the pages in the TLB are written to the
+        /// test's output.
+        /// </summary>
+        [Explicit("Runs the real SPARCstation 4 PROM for 224 million instructions; a minute or more")]
+        [Test]
+        public void Ss4Prom_StopsInFrontOfItsMfarRead()
+        {
+            Sun4mSS4Machine machine = new Sun4mSS4Machine();
+            string folder = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(), "Machines", "Sun4m");
+            Assert.That(machine.TryLoadRomFromDirectory(folder), Is.True, "SS4 PROM not in " + folder);
+            machine.Reset();
+            using DapDebugSession session = new DapDebugSession();
+            using DapClient client = Connect(session, machine);
+            SetBreakpoint(client, machine, Ss4PhysicalLoad);
+
+            long executed = 0;
+            while (executed < 300_000_000)
+            {
+                executed += machine.Run(1_000_000);
+                if (machine.Cpu.StopMode != StopMode.PAUSED) continue;
+                if (machine.Sparc.Registers.L0 == MfarAddress) break;
+                machine.Cpu.ClearStopMode();
+            }
+
+            TestContext.Out.WriteLine($"{executed:N0} instructions");
+            Assert.That(Register(client, "PC"), Is.EqualTo(Ss4PhysicalLoad));
+            Assert.That(Register(client, "l0"), Is.EqualTo(MfarAddress));
+            VariablesResponseBody registers = client.Variables(client.Scopes(0).Scopes[0].VariablesReference);
+            for (int i = 0; i < registers.Variables.Count; i++)
+            {
+                TestContext.Out.WriteLine(registers.Variables[i].Name + " = " + registers.Variables[i].Value);
+            }
+            Dictionary<string, string> mmu = MmuScope(client);
+            foreach (KeyValuePair<string, string> line in mmu) TestContext.Out.WriteLine(line.Key + " = " + line.Value);
+            Assert.That(mmu["Memory request -1"], Does.StartWith("Fetch PA 0x01FC1660"));
+            Assert.That(mmu["Memory request -2"], Does.StartWith("Walk PA 0x01FEE9B8"), "the fetch's own page table entry");
+            Assert.That(mmu["MFAR"], Is.EqualTo("0x01FC1660"));
+        }
+
+        // A machine whose PROM is all NOPs: the CPU runs up from address 0 in boot mode.
+        private static MachineBase MachineOfNops(string model)
+        {
+            byte[] prom = new byte[512 * 1024];
+            for (int i = 0; i < prom.Length; i += 4) prom[i] = (byte)(Nop >> 24);
+            return model switch
+            {
+                "ss5" => new Sun4mSs5Machine(prom.AsSpan(0, 256 * 1024).ToArray()),
+                "ss4" => new Sun4mSS4Machine(prom),
+                "lx" => new Sun4mLxMachine(prom.AsSpan(0, 256 * 1024).ToArray()),
+                "classic" => new Sun4mClassicMachine(prom.AsSpan(0, 256 * 1024).ToArray()),
+                "ss10" or "ss20" => new Sun4mMachine(model, prom),
+                _ => throw new ArgumentException(model),
+            };
+        }
+
+        // Sets the MMU registers without a guest store; the MMU is on.
+        private static void SetMmu(MachineBase machine, uint contextTable, uint faultStatus, uint faultAddress)
+        {
+            if (machine is Sun4mMicroSparcMachine board)
+            {
+                board.Mmu.ProcessorControl = 1;
+                board.Mmu.ContextTablePointer = contextTable;
+                board.Mmu.FaultStatus = faultStatus;
+                board.Mmu.FaultAddress = faultAddress;
+                return;
+            }
+            Srmmu mmu = ((Sun4mMachine)machine).Mmu;
+            mmu.ControlRegister = 1;
+            mmu.ContextTablePointer = contextTable;
+            mmu.FaultStatus = faultStatus;
+            mmu.FaultAddress = faultAddress;
+        }
+
+        // Runs a loop of loads out of one memory page, with or without a debugger read in between
+        // whose page tables lie in another.
+        private static long LxTicksAfterALook(bool look)
+        {
+            Sun4mLxMachine machine = (Sun4mLxMachine)MachineOfNops("lx");
+            WriteWord(machine, 0x0010_1000, 0x0001_0201u);
+            WriteWord(machine, 0x0010_2000, 0x0001_0301u);
+            WriteWord(machine, 0x0010_3000, 0x0001_0401u);
+            for (uint page = 0; page < 4; page++) WriteWord(machine, 0x0010_4000 + (4 * page), (page << 8) | 0x0Eu);
+            for (uint a = 0; a < 0x1000; a += 4) WriteWord(machine, a, Nop);
+            SetMmu(machine, contextTable: 0x1_0100, faultStatus: 0, faultAddress: 0);
+            machine.Run(20);
+            if (look) machine.Sparc.ReadByteForDebugger(0x3000);
+            machine.Run(1);
+            return machine.DeviceScheduler!.CurrentTick;
+        }
+
+        private static void WriteWord(MachineBase machine, uint address, uint value) => machine.Bus.WriteMemory32(address, value);
+
+        private static uint ReadWord(MachineBase machine, uint address) => machine.Bus.ReadMemory32(address);
+
+        private static DapClient Connect(DapDebugSession session, MachineBase machine)
+        {
+            session.Attach(machine);
+            InProcessTransport transport = new InProcessTransport(session);
+            DapClient client = new DapClient(transport);
+            transport.Open();
+            return client;
+        }
+
+        private static void SetBreakpoint(DapClient client, MachineBase machine, uint address)
+        {
+            client.SendRequest(DapCommands.SetInstructionBreakpoints, new SetInstructionBreakpointsRequest
+            {
+                Breakpoints = new List<InstructionBreakpoint>
+                {
+                    new InstructionBreakpoint { InstructionReference = "0x" + address.ToString("X") },
+                },
+            });
+            machine.Cpu.ClearStopMode();
+        }
+
+        private static uint Register(DapClient client, string name)
+        {
+            VariablesResponseBody registers = client.Variables(client.Scopes(0).Scopes[0].VariablesReference);
+            for (int i = 0; i < registers.Variables.Count; i++)
+            {
+                if (registers.Variables[i].Name == name) return Convert.ToUInt32(registers.Variables[i].Value, 16);
+            }
+            throw new KeyNotFoundException(name);
+        }
+
+        private static Dictionary<string, string> MmuScope(DapClient client)
+        {
+            ScopesResponseBody scopes = client.Scopes(0);
+            for (int i = 0; i < scopes.Scopes.Count; i++)
+            {
+                if (scopes.Scopes[i].Name != "MMU") continue;
+                Dictionary<string, string> lines = new Dictionary<string, string>();
+                VariablesResponseBody body = client.Variables(scopes.Scopes[i].VariablesReference);
+                for (int v = 0; v < body.Variables.Count; v++) lines[body.Variables[v].Name] = body.Variables[v].Value;
+                return lines;
+            }
+            Assert.Fail("no MMU scope");
+            return null!;
+        }
+    }
+}

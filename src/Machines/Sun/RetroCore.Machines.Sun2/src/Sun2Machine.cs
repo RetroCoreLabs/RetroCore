@@ -29,6 +29,7 @@ using RetroCore.CPU.Base;
 using RetroCore.CPU.MC68K;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Console;
+using RetroCore.Machines.Base.Scheduler;
 using RetroCore.Machines.Sun2.Mmu;
 using RetroCore.SystemBus;
 
@@ -233,6 +234,12 @@ namespace RetroCore.Machines.Sun2
         /// The AM9513's F1 input: the Sun-2's 19.6608 MHz basic clock divided by 4.
         /// </summary>
         public const double StcF1Hz = 19_660_800.0 / 4.0;
+
+        /// <summary>
+        /// The clock of both serial chips, whatever the CPU's: 4.9152 MHz (Sun-2 Architecture
+        /// Manual, 15 December 1983, section 6.6 "Serial Port", page 15).
+        /// </summary>
+        public const double SccClockHz = 4_915_200.0;
         private readonly Sun2SCSIBoard? _scsi;
         private readonly E3C400? _ethernet;
 
@@ -412,9 +419,9 @@ namespace RetroCore.Machines.Sun2
         /// <param name="configId">Sun-2 within-family configId.</param>
         /// <param name="promImage">PROM byte array to install at <see cref="Sun2MachineConfig.PromBaseAddress"/>. The machine uses the supplied array's length verbatim (no fixed window size) -- pass the real PROM image (32 or 64 KB) the variant expects. A null or empty array gives a machine with an empty PROM (all zero bytes) whose ROM report says the PROM slot is missing.</param>
         /// <param name="clock">
-        /// Where the MM58167B time-of-day clock takes its time. Null keeps the host's wall clock
-        /// (<see cref="MM58167BClockSource.Host"/>). Tests pass
-        /// <see cref="MM58167BClockSource.Machine"/> so every run sees the same times.
+        /// Where the MM58167B time-of-day clock takes its time. Null sets it to the host's time
+        /// now, at power-on, and from there it moves only with the machine. Tests pass a fixed
+        /// start (<see cref="MM58167BClockSource.Machine"/>) so every run sees the same times.
         /// </param>
         public Sun2Machine(string configId, byte[] promImage, MM58167BClockSource? clock = null)
             : this(Sun2MachineConfig.ForVariant(Sun2MachineConfig.ParseConfigId(configId)), promImage,
@@ -617,7 +624,7 @@ namespace RetroCore.Machines.Sun2
             _promData = bundle.PromData;
             _bwtwo = bundle.BwTwo;
             _sccKbdMouse = bundle.SccKbdMouse;
-            _keys = new SunKeyboardKeys(SendKeyboardByte);
+            _keys = new SunKeyboardKeys(_sccKbdMouse);
             _sccSerial = bundle.SccSerial;
             _rtc = bundle.Rtc;
             _stc = bundle.Stc;
@@ -646,7 +653,7 @@ namespace RetroCore.Machines.Sun2
             _serialPrinters = new Z8530PrinterPorts(CharacterDevices, RetroCore.Adapters.Console.Zilog.Z8530PrinterHandshake.Cts,
                 new RetroCore.Adapters.Console.Zilog.Z8530ModemCable(
                     RetroCore.Adapters.Console.Zilog.Z8530ModemSignal.ClearToSend, RetroCore.Adapters.Console.Zilog.Z8530ModemSignal.CarrierDetect,
-                    4_915_200.0, 0, () => (DeviceScheduler ?? throw new InvalidOperationException("The machine has no scheduler yet, so the modem has no time.")).CurrentTime.Nanoseconds) { Network = base.Ethernet },
+                    SccClockHz, 0, () => (DeviceScheduler ?? throw new InvalidOperationException("The machine has no scheduler yet, so the modem has no time.")).CurrentTime.Nanoseconds) { Network = base.Ethernet },
                 _ttyb);
 
             // Sun-2 MMU + FC=3 register chip wrappers.
@@ -715,25 +722,17 @@ namespace RetroCore.Machines.Sun2
             // The scheduler owns every chip's Tick(); nothing here hand-ticks. This machine had
             // NO scheduler at all, so not one chip ever ticked: the bwtwo never reached a VSYNC
             // and so never latched HasNewFrame, which is why the Avalonia host showed a blank
-            // screen for it. Frequencies mirror the Sun-3 wiring and the legacy Sun-2 clocking
-            // (MachineSun2Memory.cs:697 clocks the timer at CPU/4; the SCCs run off a /64 divider).
-            double cpuHz = config.CpuClockHz;
-            EnableDeviceScheduler(cpuHz);
-            // One RTC tick per CPU clock, which is one per instruction: the legacy machine
-            // clocked the chip once per instruction, and MM58167B.Tick only counts them.
-            RegisterDeviceByFrequency(_rtc, cpuHz, "MM58167B (RTC, legacy clock count)");
-            RegisterDeviceByFrequency(_sccKbdMouse, cpuHz / 64.0, "Z8530SCC (keyboard/mouse)");
-            RegisterDeviceByFrequency(_sccSerial, cpuHz / 64.0, "Z8530SCC (serial console)");
-            // The SCSI board and the targets on its bus take one step per CPU instruction, as in
-            // the legacy machine: its CPU raised OnClockOut after every instruction, and
-            // MachineSun2Memory.Clock called SCSIHostAdapter.Clock (scsi_bus.Clock) from it each
-            // time. The 40 kHz in Sun2SCSIBoard is not a step rate: it is only the figure the
-            // targets use to turn their delays (byte transfer time, seek time) into steps.
-            // This was scheduled at 40 kHz, one step per 250 instructions, which made every
-            // disk transfer about 250 times slower than the legacy machine's: the PROM took about
-            // 890 million instructions to load vmunix where the legacy machine took 13 million.
-            if (_scsi != null) RegisterDeviceByFrequency(_scsi, cpuHz, "Sun-2 SCSI board (sc0)");
-            if (_ethernet != null) RegisterDeviceByFrequency(_ethernet, cpuHz / 64.0, "E3C400 (Ethernet)");
+            // screen for it.
+            //
+            // One scheduler tick is one CPU clock: Run feeds what each instruction took. It used
+            // to feed one tick per instruction, so every rate below was several times slow.
+            CpuClockHz = config.CpuClockHz;
+            EnableDeviceScheduler(config.CpuClockHz);
+            RegisterDeviceByFrequency(_rtc, MM58167B.CrystalHz, "MM58167B (clock, 32.768 kHz crystal)");
+            RegisterDeviceByFrequency(_sccKbdMouse, SccClockHz, "Z8530SCC (keyboard/mouse, 4.9152 MHz)");
+            RegisterDeviceByFrequency(_sccSerial, SccClockHz, "Z8530SCC (serial console, 4.9152 MHz)");
+            if (_scsi != null) RegisterDeviceByFrequency(_scsi, Sun2SCSIBoard.StepHz, "Sun-2 SCSI board (sc0)");
+            // The E3C400 needs no clock: it works on the CPU's writes and on arriving frames.
             RegisterDeviceByFrequency(_bwtwo, 66.0, "SunBwTwo (framebuffer, 66 Hz VSYNC)");
 
             // AM9513A: one chip tick is one period of its F1 input, which on the Sun-2 is the
@@ -923,9 +922,9 @@ namespace RetroCore.Machines.Sun2
 
             // MM58167B real-time clock at OBIO 0x7F_2800. Legacy
             // MachineSun2Memory.cs:512.
-            // The clock source is the caller's: the host's wall clock by default, or a fixed
-            // start that moves only with the machine (MM58167BClockSource).
-            MM58167B rtc = new MM58167B(RtcBaseAddress, RtcLength, "RTC MM58167B", clock);
+            // The clock is set once, at power-on; after that nothing here reads the host's clock.
+            MM58167B rtc = new MM58167B(RtcBaseAddress, RtcLength, "RTC MM58167B",
+                clock ?? MM58167BClockSource.Machine(DateTime.Now, MM58167B.CrystalHz));
 
             // AM9513 system timing controller at OBIO 0x7F_3800, window 30 bytes
             // (legacy MachineSun2Memory.cs:515). POST spins on its tick counter, so a
@@ -1244,60 +1243,49 @@ namespace RetroCore.Machines.Sun2
         /// </summary>
         public override void ColdReset()
         {
+            ResetDeviceScheduler();   // the power was off, so time starts again at zero
             _mmu.Reset();
             _bwtwo.Reset();
             base.ColdReset();
         }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Runs up to <paramref name="maxInstructions"/> instructions, and gives every chip the
+        /// clocks each one took.
+        /// </summary>
+        /// <param name="maxInstructions">
+        /// The most instructions to run.
+        /// </param>
+        /// <returns>
+        /// The number of instructions run.
+        /// </returns>
         public override long Run(int maxInstructions)
         {
-            if (maxInstructions <= 0)
+            return RunScheduled(new BoardStep(_cpu, DeviceScheduler!), maxInstructions);
+        }
+
+        /// <summary>
+        /// One instruction, and then its clocks for the chips.
+        /// </summary>
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly MC68KCpu _cpu;
+            private readonly DeviceScheduler _scheduler;
+
+            public BoardStep(MC68KCpu cpu, DeviceScheduler scheduler)
             {
-                EnterStopped();
-                return 0;
+                _cpu = cpu;
+                _scheduler = scheduler;
             }
 
-            EnterRunning();
-            long executed = 0;
-
-            // One ProcessTick per executed instruction, so every registered chip runs off the
-            // scheduler. Without this NOTHING on this machine ticked: the bwtwo never reached a
-            // VSYNC, so its HasNewFrame latch never went true and the Avalonia host — which gates
-            // the buffer read on that latch — showed a permanently blank screen. The SDL host
-            // hid the problem because its blitter ignores the latch and pulls every frame.
-            // The SCCs, RTC and SCSI were equally frozen.
-            Machines.Base.Scheduler.DeviceScheduler? scheduler = DeviceScheduler;
-
-            try
+            /// <inheritdoc/>
+            public void Execute()
             {
-                while (executed < maxInstructions && !StopRequested)
-                {
-                    int batch = Math.Min(1024, maxInstructions - (int)executed);
-                    for (int i = 0; i < batch; i++)
-                    {
-                        // ExecuteOneSafe, not ExecuteOne: it wraps the instruction in a
-                        // try/catch for BusErrorException, so an access to an address no
-                        // device claims — see WireUnmappedAccessPolicies — becomes a real
-                        // 68010 bus-error exception frame (register rollback + vector 2)
-                        // that the PROM's own handler can catch. With the bare ExecuteOne
-                        // the throw escapes the Run loop instead and kills the machine, which
-                        // turns the PROM's ordinary "is this board fitted?" probe into a
-                        // fatal error. Same reasoning as Sun3Machine's inner loop.
-                        _cpu.ExecuteOneSafe();
-                        scheduler?.ProcessTick();
-                    }
-                    executed += batch;
-                }
+                // ExecuteOneSafe turns an access no device answers (WireUnmappedAccessPolicies)
+                // into the 68010's own bus error, which the PROM's "is this board fitted?" probes
+                // catch. In front of a breakpoint it runs nothing and returns 0 clocks.
+                _scheduler.ProcessTicks(_cpu.ExecuteOneSafe());
             }
-            finally
-            {
-                if (RunState == MachineRunState.Running)
-                {
-                    EnterStopped();
-                }
-            }
-            return executed;
         }
 
         // ── bwtwo copy mode ───────────────────────────────────────────────
@@ -1570,9 +1558,9 @@ namespace RetroCore.Machines.Sun2
         {
             if (cmd != SunKbdCmdReset) return;
 
-            _sccKbdMouse.TryQueueReceiveData(channelA: true, data: SunKbdReplyResetAck);
-            _sccKbdMouse.TryQueueReceiveData(channelA: true, data: SunKbdReplyType2);
-            _sccKbdMouse.TryQueueReceiveData(channelA: true, data: SunKbdReplyIdle);
+            _keys.Send(SunKbdReplyResetAck);
+            _keys.Send(SunKbdReplyType2);
+            _keys.Send(SunKbdReplyIdle);
         }
 
         // ── IInputMachine: host keys to the Sun-2 keyboard line ──────────────
@@ -1648,17 +1636,6 @@ namespace RetroCore.Machines.Sun2
         {
             byte code = SunKeyboardMapper.MapCharToSun(c, out bool needsShift);
             _keys.Type(code, needsShift);
-        }
-
-        /// <summary>
-        /// Puts one keyboard byte on the keyboard SCC's channel A receive queue.
-        /// </summary>
-        /// <param name="value">
-        /// The byte the keyboard sends.
-        /// </param>
-        private void SendKeyboardByte(byte value)
-        {
-            _sccKbdMouse.TryQueueReceiveData(channelA: true, data: value);
         }
 
         /// <summary>Forget every held key, as a keyboard does when the machine resets.</summary>

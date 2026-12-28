@@ -5,349 +5,298 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using NUnit.Framework;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Chips;
 using RetroCore.SystemBus;
-using NUnit.Framework;
 
 namespace RetroCore.Chips.Sun.Tests
 {
     /// <summary>
-    /// Verifies SunCgThree's Path C composition, S4 register decode, Bt458
-    /// palette protocol, VRAM round-trip, and indexed-color rendering.
+    /// The cgthree against Sun's S4-Video data sheet (960-1043-03) and the timing its own FCode
+    /// programs ("cg3.fth 1.2 89/02/24", store-defaults).
     /// </summary>
     [TestFixture]
     public class SunCgThreeTests
     {
-        private const uint REG_BASE = 0x10000000u;
-        private const uint VRAM_BASE = 0x10800000u;
-
-        private static SunCgThree Make()
-        {
-            SunCgThree chip = new SunCgThree();
-            chip.SetRegisterBaseAddress(REG_BASE);
-            chip.SetVramBaseAddress(VRAM_BASE);
-            return chip;
-        }
-
-        // ── Path C: register window IS the chip ───────────────────────
+        private const uint RegisterBase = 0x1040_0000u;
+        private const uint VideoBase = 0x1080_0000u;
+        private const uint DacAddress = RegisterBase + 0x00;
+        private const uint DacPalette = RegisterBase + 0x04;
+        private const uint DacControl = RegisterBase + 0x08;
+        private const uint MasterControl = RegisterBase + 0x10;
+        private const uint Status = RegisterBase + 0x11;
+        private const byte VideoOn = 0x60;
+        private const byte VideoAndInterruptOn = 0xE0;
 
         [Test]
-        public void Construction_RegisterWindowIs20Bytes()
-        {
-            SunCgThree chip = Make();
-            Assert.That(chip.Size, Is.EqualTo(0x14u));
-            Assert.That(chip.StartAddress, Is.EqualTo(REG_BASE));
-            Assert.That(chip.EndAddress, Is.EqualTo(REG_BASE + 0x13u));
-        }
-
-        [Test]
-        public void Construction_VramExposedAs1MbDevice()
-        {
-            SunCgThree chip = Make();
-            Assert.That(chip.Vram, Is.Not.Null);
-            Assert.That(chip.Vram.Size, Is.EqualTo(1024u * 768u));
-            Assert.That(chip.Vram.StartAddress, Is.EqualTo(VRAM_BASE));
-            Assert.That(chip.Vram.EndAddress, Is.EqualTo(VRAM_BASE + 1024u * 768u - 1));
-        }
-
-        [Test]
-        public void Construction_VideoEnabledByDefault()
-        {
-            SunCgThree chip = Make();
-            Assert.That(chip.VideoEnabled, Is.True);
-        }
-
-        [Test]
-        public void Construction_S4Register_HasCgThreeTypeIdAndVideoEnable()
-        {
-            SunCgThree chip = Make();
-            // High byte (bits 31:24) = type ID; low half should also have VIDEO_ENABLE (bit 16).
-            byte hi = chip.ReadByte(REG_BASE + 0);
-            Assert.That(hi, Is.EqualTo(SunCgThree.S4_TYPE_CGTHREE));
-        }
-
-        // ── IsMappedAddress boundaries ────────────────────────────────
-
-        [Test]
-        public void IsMappedAddress_RegisterWindow_Bounds()
-        {
-            SunCgThree chip = Make();
-            Assert.That(chip.IsMappedAddress(REG_BASE), Is.True);
-            Assert.That(chip.IsMappedAddress(REG_BASE + 0x13u), Is.True);
-            Assert.That(chip.IsMappedAddress(REG_BASE + 0x14u), Is.False);
-            Assert.That(chip.IsMappedAddress(REG_BASE - 1u), Is.False);
-        }
-
-        [Test]
-        public void IsMappedAddress_Vram_Bounds()
-        {
-            SunCgThree chip = Make();
-            Assert.That(chip.Vram.IsMappedAddress(VRAM_BASE), Is.True);
-            Assert.That(chip.Vram.IsMappedAddress(VRAM_BASE + 1024u * 768u - 1), Is.True);
-            Assert.That(chip.Vram.IsMappedAddress(VRAM_BASE + 1024u * 768u), Is.False);
-            Assert.That(chip.Vram.IsMappedAddress(VRAM_BASE - 1u), Is.False);
-        }
-
-        // ── VRAM round-trip ───────────────────────────────────────────
-
-        [Test]
-        public void Vram_WriteRead_RoundTrip()
-        {
-            SunCgThree chip = Make();
-            chip.Vram.WriteByte(VRAM_BASE, 0x42);
-            chip.Vram.WriteByte(VRAM_BASE + 1024u * 768u - 1, 0xA5);
-            Assert.That(chip.Vram.ReadByte(VRAM_BASE), Is.EqualTo((byte)0x42));
-            Assert.That(chip.Vram.ReadByte(VRAM_BASE + 1024u * 768u - 1), Is.EqualTo((byte)0xA5));
-        }
-
-        // ── Bt458 RAMDAC palette load + readback ──────────────────────
-
-        [Test]
-        public void Bt458_Palette_WriteReadback_AutoCyclesRgb()
+        public void Parts_HaveTheSizesOfTheDataSheet()
         {
             SunCgThree chip = Make();
 
-            // Set address pointer to 0
-            chip.WriteByte(REG_BASE + 0x04, 0x00);
-            // Write R, G, B for entry 0
-            chip.WriteByte(REG_BASE + 0x08, 0x11);
-            chip.WriteByte(REG_BASE + 0x08, 0x22);
-            chip.WriteByte(REG_BASE + 0x08, 0x33);
-            // Address auto-incremented past R/G/B cycle — now at entry 1
-            // Read back entry 0 by resetting address to 0
-            chip.WriteByte(REG_BASE + 0x04, 0x00);
-            Assert.That(chip.ReadByte(REG_BASE + 0x08), Is.EqualTo((byte)0x11));
-            Assert.That(chip.ReadByte(REG_BASE + 0x08), Is.EqualTo((byte)0x22));
-            Assert.That(chip.ReadByte(REG_BASE + 0x08), Is.EqualTo((byte)0x33));
+            Assert.That(chip.StartAddress, Is.EqualTo(RegisterBase));
+            Assert.That(chip.EndAddress, Is.EqualTo(RegisterBase + 0x1F), "16 bytes of RAMDAC and 16 registers");
+            Assert.That(chip.Vram.StartAddress, Is.EqualTo(VideoBase));
+            Assert.That(chip.Vram.Size, Is.EqualTo(0x10_0000u), "a megabyte of RAM");
         }
 
         [Test]
-        public void Bt458_Address_WriteRead()
+        public void IsMappedAddress_EndsWithEachPart()
         {
             SunCgThree chip = Make();
-            chip.WriteByte(REG_BASE + 0x04, 0x80);
-            Assert.That(chip.ReadByte(REG_BASE + 0x04), Is.EqualTo((byte)0x80));
+
+            Assert.That(chip.IsMappedAddress(RegisterBase - 1), Is.False);
+            Assert.That(chip.IsMappedAddress(RegisterBase), Is.True);
+            Assert.That(chip.IsMappedAddress(RegisterBase + 0x1F), Is.True);
+            Assert.That(chip.IsMappedAddress(RegisterBase + 0x20), Is.False);
+            Assert.That(chip.Vram.IsMappedAddress(VideoBase - 1), Is.False);
+            Assert.That(chip.Vram.IsMappedAddress(VideoBase + 0xF_FFFF), Is.True);
+            Assert.That(chip.Vram.IsMappedAddress(VideoBase + 0x10_0000), Is.False);
         }
 
         [Test]
-        public void Bt458_Palette_AddressAutoIncrementsAfterFullRgbWrite()
+        public void Vram_KeepsItsFirstAndLastByte()
         {
             SunCgThree chip = Make();
-            chip.WriteByte(REG_BASE + 0x04, 0x05);
-            chip.WriteByte(REG_BASE + 0x08, 0xAA);
-            chip.WriteByte(REG_BASE + 0x08, 0xBB);
-            chip.WriteByte(REG_BASE + 0x08, 0xCC);
-            // Address should now be 6
-            Assert.That(chip.ReadByte(REG_BASE + 0x04), Is.EqualTo((byte)0x06));
-        }
 
-        // Peek-does-not-mutate contract for the Cli chip browser: a peek of the colour
-        // map port returns the current component and does not step the R, G, B cycle or
-        // the address; a live read still steps it.
-        [Test]
-        public void Bt458_PeekColormap_DoesNotStep_LiveReadStillDoes()
-        {
-            SunCgThree chip = Make();
-            chip.WriteByte(REG_BASE + 0x04, 0x07);
-            chip.WriteByte(REG_BASE + 0x08, 0x11);
-            chip.WriteByte(REG_BASE + 0x08, 0x22);
-            chip.WriteByte(REG_BASE + 0x08, 0x33);
-            chip.WriteByte(REG_BASE + 0x04, 0x07);
+            chip.Vram.WriteByte(VideoBase, 0x42);
+            chip.Vram.WriteByte(VideoBase + 0xF_FFFF, 0xA5);
 
-            Assert.That(chip.PeekByte(REG_BASE + 0x08), Is.EqualTo((byte)0x11));
-            Assert.That(chip.PeekByte(REG_BASE + 0x08), Is.EqualTo((byte)0x11), "peek must not step to G");
-
-            Assert.That(chip.ReadByte(REG_BASE + 0x08), Is.EqualTo((byte)0x11), "live read returns R");
-            Assert.That(chip.PeekByte(REG_BASE + 0x08), Is.EqualTo((byte)0x22), "live read DID step to G");
-            chip.ReadByte(REG_BASE + 0x08);
-            chip.ReadByte(REG_BASE + 0x08);
-            Assert.That(chip.PeekByte(REG_BASE + 0x04), Is.EqualTo((byte)0x08), "the third live read DID step the address");
-        }
-
-        // ── S4 register write semantics ──────────────────────────────
-
-        [Test]
-        public void S4Register_TypeId_ReadOnly()
-        {
-            SunCgThree chip = Make();
-            // Try to overwrite type ID byte (bits 31:24)
-            chip.WriteByte(REG_BASE + 0, 0xFF);
-            byte hi = chip.ReadByte(REG_BASE + 0);
-            Assert.That(hi, Is.EqualTo(SunCgThree.S4_TYPE_CGTHREE),
-                "S4 TYPE bits (31:24) must be read-only");
+            Assert.That(chip.Vram.ReadByte(VideoBase), Is.EqualTo(0x42));
+            Assert.That(chip.Vram.ReadByte(VideoBase + 0xF_FFFF), Is.EqualTo(0xA5));
         }
 
         [Test]
-        public void S4Register_VideoEnable_ClearableViaByte1()
+        public void Palette_CyclesThroughRedGreenBlue_AndStepsTheAddress()
         {
             SunCgThree chip = Make();
-            // VIDEO_ENABLE is bit 16 — in byte 1 (big-endian) at value 0x01.
-            // Write 0 to clear.
-            chip.WriteByte(REG_BASE + 1, 0x00);
+
+            WritePalette(chip, 5, 0x11, 0x22, 0x33);
+
+            Assert.That(chip.ReadByte(DacAddress), Is.EqualTo(6), "the blue value steps the address");
+            chip.WriteByte(DacAddress, 5);
+            Assert.That(chip.ReadByte(DacPalette), Is.EqualTo(0x11));
+            Assert.That(chip.ReadByte(DacPalette), Is.EqualTo(0x22));
+            Assert.That(chip.ReadByte(DacPalette), Is.EqualTo(0x33));
+        }
+
+        [Test]
+        public void PaletteEntry_IsStoredOnlyWithItsBlueValue()
+        {
+            SunCgThree chip = Make();
+            WritePalette(chip, 5, 0x11, 0x22, 0x33);
+
+            chip.WriteByte(DacAddress, 5);
+            chip.WriteByte(DacPalette, 0xAA);
+            chip.WriteByte(DacPalette, 0xBB);
+            chip.WriteByte(DacAddress, 5);
+
+            Assert.That(chip.ReadByte(DacPalette), Is.EqualTo(0x11));
+            Assert.That(chip.ReadByte(DacPalette), Is.EqualTo(0x22));
+        }
+
+        [Test]
+        public void FourPaletteEntries_FitInThreeFullwords()
+        {
+            // "The data must be packed into bytes in the order RGBRGBRGBRGB; 3 fullwords will hold 4
+            // palette entries": the four bytes of the palette word all reach the palette.
+            SunCgThree chip = Make();
+            chip.WriteByte(DacAddress, 0x10);
+
+            for (uint i = 0; i < 12; i++)
+            {
+                chip.WriteByte(DacPalette + (i & 3), (byte)(i + 1));
+            }
+
+            chip.WriteByte(DacAddress, 0x13);
+            Assert.That(chip.ReadByte(DacPalette), Is.EqualTo(10));
+            Assert.That(chip.ReadByte(DacPalette), Is.EqualTo(11));
+            Assert.That(chip.ReadByte(DacPalette), Is.EqualTo(12));
+        }
+
+        [Test]
+        public void PeekOfThePalette_DoesNotStep()
+        {
+            SunCgThree chip = Make();
+            WritePalette(chip, 7, 0x11, 0x22, 0x33);
+            chip.WriteByte(DacAddress, 7);
+
+            Assert.That(chip.PeekByte(DacPalette), Is.EqualTo(0x11));
+            Assert.That(chip.PeekByte(DacPalette), Is.EqualTo(0x11));
+            Assert.That(chip.ReadByte(DacPalette), Is.EqualTo(0x11));
+            Assert.That(chip.PeekByte(DacPalette), Is.EqualTo(0x22), "a read does step");
+        }
+
+        [Test]
+        public void DacControlRegisters_AreNamedByTheAddressRegister()
+        {
+            // init-dac in the FCode writes 0xFF, 0, 0x70 and 0 to control registers 4 to 7.
+            SunCgThree chip = Make();
+            byte[] values = { 0xFF, 0x00, 0x70, 0x00 };
+
+            for (int i = 0; i < values.Length; i++)
+            {
+                chip.WriteByte(DacAddress, (byte)(4 + i));
+                chip.WriteByte(DacControl, values[i]);
+            }
+
+            chip.WriteByte(DacAddress, 6);
+            Assert.That(chip.ReadByte(DacControl), Is.EqualTo(0x70));
+            Assert.That(chip.ReadByte(DacAddress), Is.EqualTo(6), "the control port does not step the address");
+        }
+
+        [Test]
+        public void TimingRegisters_ReadBack_AndVbshHasFourBits()
+        {
+            SunCgThree chip = Make();
+
+            chip.WriteByte(RegisterBase + 0x14, 0xBB);
+            chip.WriteByte(RegisterBase + 0x19, 0xF3);
+            chip.WriteByte(RegisterBase + 0x1F, 0x01);
+
+            Assert.That(chip.ReadByte(RegisterBase + 0x14), Is.EqualTo(0xBB));
+            Assert.That(chip.ReadByte(RegisterBase + 0x19), Is.EqualTo(0x03), "the four high order bits are read as zero");
+            Assert.That(chip.ReadByte(RegisterBase + 0x1F), Is.EqualTo(0x01));
+        }
+
+        [Test]
+        public void TheScreen_IsBlackUntilVideoEnable_AndAgainAfterReset()
+        {
+            SunCgThree chip = Make();
+            WritePalette(chip, 0x42, 0x10, 0x20, 0x30);
+            chip.Vram.WriteByte(VideoBase, 0x42);
+            Assert.That(chip.ReadByte(MasterControl), Is.Zero, "cleared on power-on reset");
+            Assert.That(((IDisplayChip)chip).GetDisplayBuffer()![0], Is.EqualTo(0xFF00_0000u));
+
+            chip.WriteByte(MasterControl, VideoOn);
+            Assert.That(((IDisplayChip)chip).GetDisplayBuffer()![0], Is.EqualTo(0xFF10_2030u));
+
+            chip.Reset();
             Assert.That(chip.VideoEnabled, Is.False);
+            Assert.That(chip.Vram.ReadByte(VideoBase), Is.Zero);
         }
 
         [Test]
-        public void S4Register_IntEnable_RaisesIrqOnVsync()
+        public void ThePicture_Is1152By900_OneBytePerPixel()
         {
             SunCgThree chip = Make();
-            int irqRising = 0;
-            chip.OnIRQ += s => { if (s) irqRising++; };
+            chip.WriteByte(MasterControl, VideoOn);
+            WritePalette(chip, 1, 0xFF, 0xFF, 0xFF);
+            chip.Vram.WriteByte(VideoBase + (1152 * 899) + 1151, 1);
 
-            // S4_INT_ENABLE = 1 << 23 — that's bit 7 of byte 1.
-            chip.WriteByte(REG_BASE + 1, 0x80);
-            chip.Tick();
-            Assert.That(irqRising, Is.GreaterThanOrEqualTo(1));
+            uint[] picture = ((IDisplayChip)chip).GetDisplayBuffer()!;
+
+            Assert.That(((IDisplayChip)chip).Capabilities.Width, Is.EqualTo(1152));
+            Assert.That(((IDisplayChip)chip).Capabilities.Height, Is.EqualTo(900));
+            Assert.That(picture, Has.Length.EqualTo(1152 * 900));
+            Assert.That(picture[^1], Is.EqualTo(0xFFFF_FFFFu), "the last pixel");
+            Assert.That(picture[^2], Is.EqualTo(0xFF00_0000u));
         }
 
         [Test]
-        public void S4Register_IntReset_ClearsActiveInterrupt()
+        public void Interrupt_ComesWithTheVerticalBlank_AndAWriteToStatusClearsIt()
         {
             SunCgThree chip = Make();
-            int irqFalling = 0;
-            chip.OnIRQ += s => { if (!s) irqFalling++; };
+            bool line = false;
+            int changes = 0;
+            chip.OnIRQ += state =>
+            {
+                line = state;
+                changes++;
+            };
 
-            // Enable interrupt
-            chip.WriteByte(REG_BASE + 1, 0x80);
+            chip.WriteByte(MasterControl, VideoAndInterruptOn);
+            Assert.That(line, Is.False, "not before the frame ends");
             chip.Tick();
-            // Write INT_RESET = bit 20 = byte 1 bit 4 (value 0x10)
-            chip.WriteByte(REG_BASE + 1, 0x80 | 0x10);
-            Assert.That(irqFalling, Is.GreaterThanOrEqualTo(1));
+            chip.Tick();
+            Assert.That(line, Is.True);
+            Assert.That(changes, Is.EqualTo(1), "the line stays up until it is cleared");
+            Assert.That(chip.ReadByte(Status) & 0x80, Is.EqualTo(0x80));
+            Assert.That(line, Is.True, "a read does not clear it");
+
+            chip.WriteByte(Status, 0);
+            Assert.That(line, Is.False);
+            Assert.That(chip.ReadByte(Status) & 0x80, Is.Zero);
         }
 
-        // ── Tick / VSYNC behaviour ────────────────────────────────────
-
-        [Test]
-        public void Tick_SetsHasNewFrame()
+        [TestCase(0x60, Description = "interrupt enable off")]
+        [TestCase(0xC0, Description = "timing enable off")]
+        public void Interrupt_NeedsItsEnableAndTheTiming(byte control)
         {
             SunCgThree chip = Make();
-            Assert.That(((IDisplayChip)chip).HasNewFrame, Is.False);
+            bool line = false;
+            chip.OnIRQ += state => line = state;
+
+            chip.WriteByte(MasterControl, control);
             chip.Tick();
+
+            Assert.That(line, Is.False);
+            Assert.That(chip.ReadByte(Status) & 0x80, Is.Zero);
+        }
+
+        [Test]
+        public void Tick_GivesOneNewFrame()
+        {
+            SunCgThree chip = Make();
+            int vsyncs = 0;
+            chip.OnVsync += _ => vsyncs++;
+
+            chip.Tick();
+
             Assert.That(((IDisplayChip)chip).HasNewFrame, Is.True);
+            Assert.That(((IDisplayChip)chip).HasNewFrame, Is.False, "reading it clears it");
+            Assert.That(vsyncs, Is.EqualTo(1));
         }
 
         [Test]
-        public void HasNewFrame_ClearsOnRead()
-        {
-            SunCgThree chip = Make();
-            chip.Tick();
-            _ = ((IDisplayChip)chip).HasNewFrame;
-            Assert.That(((IDisplayChip)chip).HasNewFrame, Is.False);
-        }
-
-        [Test]
-        public void Tick_FiresOnVsyncEvent()
-        {
-            SunCgThree chip = Make();
-            int calls = 0;
-            chip.OnVsync += _ => calls++;
-            chip.Tick();
-            chip.Tick();
-            Assert.That(calls, Is.EqualTo(2));
-        }
-
-        [Test]
-        public void Tick_DisabledChip_IsNoop()
+        public void Tick_OfADisabledChip_DoesNothing()
         {
             SunCgThree chip = Make();
             chip.IsEnabled = false;
-            int calls = 0;
-            chip.OnVsync += _ => calls++;
+            int vsyncs = 0;
+            chip.OnVsync += _ => vsyncs++;
+
             chip.Tick();
-            Assert.That(calls, Is.EqualTo(0));
+
             Assert.That(((IDisplayChip)chip).HasNewFrame, Is.False);
-        }
-
-        // ── Framebuffer snapshot: VRAM byte + palette → ARGB pixel ────
-
-        [Test]
-        public void GetDisplayBuffer_PaletteWritesShowInPixel()
-        {
-            SunCgThree chip = Make();
-            // Set palette entry 0x42 = (R=0x10, G=0x20, B=0x30)
-            chip.WriteByte(REG_BASE + 0x04, 0x42);
-            chip.WriteByte(REG_BASE + 0x08, 0x10);
-            chip.WriteByte(REG_BASE + 0x08, 0x20);
-            chip.WriteByte(REG_BASE + 0x08, 0x30);
-            // Write index 0x42 to VRAM pixel 0
-            chip.Vram.WriteByte(VRAM_BASE, 0x42);
-
-            uint[]? buf = ((IDisplayChip)chip).GetDisplayBuffer();
-            Assert.That(buf, Is.Not.Null);
-            // ARGB = 0xFF | R<<16 | G<<8 | B
-            Assert.That(buf![0], Is.EqualTo(0xFF102030u));
+            Assert.That(vsyncs, Is.Zero);
         }
 
         [Test]
-        public void GetDisplayBuffer_VideoDisabled_ReturnsBlack()
+        public void OnABus_RegistersAndVideoMemoryAnswer()
         {
             SunCgThree chip = Make();
-            chip.WriteByte(REG_BASE + 1, 0x00); // clear VIDEO_ENABLE
-            uint[]? buf = ((IDisplayChip)chip).GetDisplayBuffer();
-            Assert.That(buf, Is.Not.Null);
-            Assert.That(buf![0], Is.EqualTo(0xFF000000u));
-            Assert.That(buf[buf.Length - 1], Is.EqualTo(0xFF000000u));
-        }
-
-        // ── Capabilities ──────────────────────────────────────────────
-
-        [Test]
-        public void Capabilities_ReportsResolution()
-        {
-            SunCgThree chip = Make();
-            DisplayCapabilities caps = ((IDisplayChip)chip).Capabilities;
-            Assert.That(caps.Width, Is.EqualTo(1024));
-            Assert.That(caps.Height, Is.EqualTo(768));
-            Assert.That(caps.ColorDepth, Is.EqualTo(8));
-            Assert.That(caps.RefreshRate, Is.EqualTo(66.0));
-        }
-
-        // ── Reset ─────────────────────────────────────────────────────
-
-        [Test]
-        public void Reset_ClearsVramAndState()
-        {
-            SunCgThree chip = Make();
-            chip.Vram.WriteByte(VRAM_BASE, 0xAA);
-            // Mutate a palette entry
-            chip.WriteByte(REG_BASE + 0x04, 0x00);
-            chip.WriteByte(REG_BASE + 0x08, 0xFF);
-            chip.WriteByte(REG_BASE + 0x08, 0xFF);
-            chip.WriteByte(REG_BASE + 0x08, 0xFF);
-
-            chip.Reset();
-
-            Assert.That(chip.Vram.ReadByte(VRAM_BASE), Is.EqualTo((byte)0x00));
-            Assert.That(chip.VideoEnabled, Is.True);
-        }
-
-        // ── MachineBuilder integration ────────────────────────────────
-
-        [Test]
-        public void MachineBuilder_Integration_RegisterAndVramAttachIndependently()
-        {
-            SunCgThree chip = Make();
-
             ISystemBus bus = new MachineBuilder()
                 .Memory()
-                    .Ram(0x00000000u, 0x0FFFFFFFu, "Main RAM", useFastPath: false)
+                    .Ram(0x0000_0000u, 0x0FFF_FFFFu, "Main RAM", useFastPath: false)
                     .Chip(chip, "CGTHREE")
                 .Build();
             bus.AttachMemoryDevice(chip.Vram);
 
-            // Round-trip via the bus: write to a palette entry, then write
-            // a VRAM byte through the bus and verify the chip sees it.
-            bus.WriteMemory(REG_BASE + 0x04, 0x00);  // address pointer = 0
-            bus.WriteMemory(REG_BASE + 0x08, 0x40);
-            bus.WriteMemory(REG_BASE + 0x08, 0x50);
-            bus.WriteMemory(REG_BASE + 0x08, 0x60);
+            bus.WriteMemory(MasterControl, VideoOn);
+            bus.WriteMemory(DacAddress, 0x01);
+            bus.WriteMemory(DacPalette, 0x40);
+            bus.WriteMemory(DacPalette, 0x50);
+            bus.WriteMemory(DacPalette, 0x60);
+            bus.WriteMemory(VideoBase, 0x01);
 
-            bus.WriteMemory(VRAM_BASE, 0x00);
-            chip.Tick(); // mark frame
-            uint[]? buf = ((IDisplayChip)chip).GetDisplayBuffer();
-            Assert.That(buf, Is.Not.Null);
-            Assert.That(buf![0], Is.EqualTo(0xFF405060u));
+            Assert.That(((IDisplayChip)chip).GetDisplayBuffer()![0], Is.EqualTo(0xFF40_5060u));
+        }
+
+        private static SunCgThree Make()
+        {
+            SunCgThree chip = new SunCgThree();
+            chip.SetRegisterBaseAddress(RegisterBase);
+            chip.SetVramBaseAddress(VideoBase);
+            return chip;
+        }
+
+        private static void WritePalette(SunCgThree chip, byte entry, byte red, byte green, byte blue)
+        {
+            chip.WriteByte(DacAddress, entry);
+            chip.WriteByte(DacPalette, red);
+            chip.WriteByte(DacPalette, green);
+            chip.WriteByte(DacPalette, blue);
         }
     }
 }

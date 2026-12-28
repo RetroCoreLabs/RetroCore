@@ -13,8 +13,8 @@
  * 1. Transmit Data Register/Output Shift Register separation:
  *    - Without ClockedTransmit: no two-stage transmit pipeline; data is transmitted immediately
  *      and TDRE comes back only on the next status read.
- *    - With ClockedTransmit: the two stages and the TDRE timing run on the TxCLK edges given to
- *      SetExternalClock (see the ClockedTransmit property).
+ *    - With ClockedTransmit: the two stages and the TDRE timing run on TxCLK, either the edges
+ *      given to SetExternalClock or the scheduler's clocks (see the ClockedTransmit property).
  *
  * 2. Break and RTS output:
  *    - No emulation of break condition (TX forced low) or RTS output pin.
@@ -39,6 +39,7 @@
 using System;
 using System.Collections.Generic;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
 
 namespace RetroCore.Chips.Motorola.ACIA.MC6850
@@ -150,7 +151,7 @@ namespace RetroCore.Chips.Motorola.ACIA.MC6850
         PartNumber = "MC6850",
         Year = 1977)]
     [ChipRegisterMap(typeof(MC6850Register))]
-    public class MC6850ACIA : ChipBase, IMemoryDevice
+    public class MC6850ACIA : ChipBase, IMemoryDevice, IWakeableDevice
     {
 
         /// <summary>Raised when the guest writes a byte into the transmit data register.</summary>
@@ -286,6 +287,9 @@ namespace RetroCore.Chips.Motorola.ACIA.MC6850
         private byte _shiftValue;
         private int _shiftBitsLeft;
 
+        // Brings the transmitter up to the present clock; it sleeps while nothing leaves or moves.
+        private DeviceWake? _wake;
+
         /// <summary>
         /// Constructs a new MC6850 instance.
         /// </summary>
@@ -347,15 +351,16 @@ namespace RetroCore.Chips.Motorola.ACIA.MC6850
         public int DataBits => (Control.Flags & ControlFlags.WS2) != 0 ? 8 : 7;
 
         /// <summary>
-        /// Gets or sets a value indicating whether the transmitter runs on the TxCLK edges given to
-        /// <see cref="SetExternalClock"/>, as the data sheet describes, instead of sending each byte
-        /// the moment it is written.
+        /// Gets or sets a value indicating whether the transmitter runs on TxCLK, as the data sheet
+        /// describes, instead of sending each byte the moment it is written.
         /// </summary>
         /// <remarks>
         /// <para>Off by default, so the machines that never feed the chip a clock keep the old
         /// behaviour (each byte goes out at once and TDRE comes back on the next status read).
-        /// A machine that wires the transmit clock (the TDV-2215's printer ACIA, clocked by its
-        /// 8253) sets it.</para>
+        /// A machine that gives the transmit clock sets it: by its edges through
+        /// <see cref="SetExternalClock"/> (the TDV-2215's printer ACIA, clocked by its 8253), or, for
+        /// a clock that never changes, by registering the chip with the scheduler at the TxCLK rate
+        /// (the Atari ST's two ACIAs). One of the two, never both.</para>
         /// <para>With it on, from the MC6850 data sheet (Motorola), "Transmit Data Register
         /// (TDR)" and "Counter Divide Select Bits":</para>
         /// The transmitter:
@@ -407,6 +412,82 @@ namespace RetroCore.Chips.Motorola.ACIA.MC6850
             _txDividerCount = 0;
             TransmitBitTime();
         }
+
+        /// <summary>
+        /// One cycle of TxCLK, for a chip registered with the scheduler at its transmit clock.
+        /// </summary>
+        public override void Tick()
+        {
+            CountTransmitClocks(1);
+        }
+
+        /// <summary>
+        /// Counts the TxCLK cycles the scheduler's call stands for.
+        /// </summary>
+        /// <param name="tick">
+        /// The scheduler tick; its clock count is how many TxCLK cycles have passed.
+        /// </param>
+        public override void Clock(in SchedulerTick tick)
+        {
+            CountTransmitClocks(tick.Clocks);
+        }
+
+        /// <inheritdoc/>
+        public void AttachWake(DeviceWake wake, double clockHz)
+        {
+            _wake = wake;
+        }
+
+        /// <summary>
+        /// The transmitter's next work is a waiting byte's move to the shift register, or the end of
+        /// the character being shifted out. Without either it only counts.
+        /// </summary>
+        /// <returns>
+        /// The TxCLK cycles before that work, or <see cref="IWakeableDevice.NoWorkUntilWoken"/>.
+        /// </returns>
+        public long ClocksUntilWork()
+        {
+            int divide = TransmitDivide();
+            if (!ClockedTransmit || divide == 0 || (_shiftBitsLeft == 0 && !_tdrFull))
+            {
+                return IWakeableDevice.NoWorkUntilWoken;
+            }
+            int bitsAfterThisOne = Math.Max(_shiftBitsLeft, 1) - 1;
+            return ClocksToNextBit(divide) - 1 + (long)bitsAfterThisOne * divide;
+        }
+
+        /// <summary>
+        /// Moves the transmitter on by a number of TxCLK cycles.
+        /// </summary>
+        /// <param name="clocks">
+        /// The cycles.
+        /// </param>
+        private void CountTransmitClocks(long clocks)
+        {
+            int divide = TransmitDivide();
+            if (!ClockedTransmit || divide == 0) return;
+            while (clocks >= ClocksToNextBit(divide) && (_shiftBitsLeft > 0 || _tdrFull))
+            {
+                clocks -= ClocksToNextBit(divide);
+                _txDividerCount = 0;
+                TransmitBitTime();
+            }
+
+            // Below one bit, or an idle transmitter: only the divider goes on.
+            _txDividerCount = (int)((_txDividerCount + clocks) % divide);
+        }
+
+        /// <summary>
+        /// The TxCLK cycles to the next bit boundary.
+        /// </summary>
+        /// <param name="divide">
+        /// The divide ratio in force.
+        /// </param>
+        /// <returns>
+        /// The cycles, at least 1: after a change to a smaller ratio the count can be past the
+        /// boundary already, and the next cycle is one then.
+        /// </returns>
+        private int ClocksToNextBit(int divide) => Math.Max(divide - _txDividerCount, 1);
 
         /// <summary>
         /// Debug-safe read — returns the same value <see cref="ReadByte"/> would
@@ -496,6 +577,9 @@ namespace RetroCore.Chips.Motorola.ACIA.MC6850
         /// <param name="value">The value to write to the register.</param>
         public void WriteByte(uint address, byte value)
         {
+            // The clocks slept through belong to what the registers held until now.
+            _wake?.Invoke();
+
             // RS = address bit 0 (see ReadByteImpl): offset 0 → control, 1 → tx data.
             WriteRegisters r = (WriteRegisters)(address - _startAddress);
 
@@ -572,11 +656,10 @@ namespace RetroCore.Chips.Motorola.ACIA.MC6850
         /// <inheritdoc/>
         public override void Reset()
         {
+            _wake?.Invoke();
             receiveQueue.Clear();
             ResetTransmitter();
         }
-
-
 
         private void Transmit(byte value)
         {

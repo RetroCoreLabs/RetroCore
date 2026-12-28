@@ -147,7 +147,8 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T1CL, 0x02);
             via.WriteByte(T1CH, 0x00);
 
-            // Counter starts at 0x0002; after each Tick: 1, 0, then -1 (underflow on the 3rd Tick)
+            // The counter shows 2, 1, 0, $FFFF: the time-out is N+2 clocks after the write (R6522 data sheet, Figure 15).
+            via.Tick();
             via.Tick();
             via.Tick();
             via.Tick();
@@ -158,7 +159,7 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         [Test]
-        public void Timer1_OneShot_DoesNotReloadAfterUnderflow()
+        public void Timer1_OneShot_ReportsOneTimeOut()
         {
             MOS6522VIA via = NewChip();
             via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer1));
@@ -167,6 +168,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T1CH, 0x00);
 
             // First underflow
+            via.Tick();
             via.Tick();
             via.Tick();
             // Clear the IFR bit by writing 1 to it
@@ -192,6 +194,7 @@ namespace RetroCore.Chips.MOS.Tests
             // First underflow
             via.Tick();
             via.Tick();
+            via.Tick();
             byte ifr1 = via.ReadByte(IFR);
             Assert.That((ifr1 & (byte)IrqFlags.Timer1), Is.Not.EqualTo(0), "First underflow must set IFR.T1");
 
@@ -199,7 +202,8 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(IFR, (byte)IrqFlags.Timer1);
 
             // Reload happened automatically. Tick enough cycles to hit a second underflow:
-            // counter started at 1, underflowed → reload to 1, decrement to 0, decrement to -1
+            // 1, 0, $FFFF again, N+2 clocks (R6522 data sheet, Figure 16)
+            via.Tick();
             via.Tick();
             via.Tick();
 
@@ -223,9 +227,11 @@ namespace RetroCore.Chips.MOS.Tests
             // Provoke underflow
             via.Tick();
             via.Tick();
+            via.Tick();
             byte pb_after_first = via.ReadByte(RB);
 
             // Provoke another underflow
+            via.Tick();
             via.Tick();
             via.Tick();
             byte pb_after_second = via.ReadByte(RB);
@@ -248,6 +254,7 @@ namespace RetroCore.Chips.MOS.Tests
 
             via.Tick();
             via.Tick();
+            via.Tick();
             byte ifrBefore = via.ReadByte(IFR);
             Assert.That((ifrBefore & (byte)IrqFlags.Timer1), Is.Not.EqualTo(0));
 
@@ -266,6 +273,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(ACR, 0x00);
             via.WriteByte(T1CL, 0x01);
             via.WriteByte(T1CH, 0x00);
+            via.Tick();
             via.Tick();
             via.Tick();
             Assert.That((via.ReadByte(IFR) & (byte)IrqFlags.Timer1), Is.Not.EqualTo(0));
@@ -306,6 +314,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.Tick();
             via.Tick();
             via.Tick();
+            via.Tick();
 
             byte ifr = via.ReadByte(IFR);
             Assert.That((ifr & (byte)IrqFlags.Timer1), Is.Not.EqualTo(0));
@@ -326,6 +335,7 @@ namespace RetroCore.Chips.MOS.Tests
 
             via.Tick();
             via.Tick();
+            via.Tick();
 
             byte ifr = via.ReadByte(IFR);
             Assert.That((ifr & (byte)IrqFlags.Timer2), Is.Not.EqualTo(0));
@@ -339,6 +349,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(ACR, 0x00);
             via.WriteByte(T2CL, 0x01);
             via.WriteByte(T2CH, 0x00);
+            via.Tick();
             via.Tick();
             via.Tick();
             Assert.That((via.ReadByte(IFR) & (byte)IrqFlags.Timer2), Is.Not.EqualTo(0));
@@ -357,6 +368,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(ACR, 0x00);
             via.WriteByte(T2CL, 0x01);
             via.WriteByte(T2CH, 0x00);
+            via.Tick();
             via.Tick();
             via.Tick();
             Assert.That((via.ReadByte(IFR) & (byte)IrqFlags.Timer2), Is.Not.EqualTo(0));
@@ -394,13 +406,14 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         [Test]
-        public void Timer2_HasNoAutoReload_OneShotOnly()
+        public void Timer2_ReportsOneTimeOut()
         {
             MOS6522VIA via = NewChip();
             via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer2));
             via.WriteByte(ACR, 0x00);
             via.WriteByte(T2CL, 0x01);
             via.WriteByte(T2CH, 0x00);
+            via.Tick();
             via.Tick();
             via.Tick();
             // Ack

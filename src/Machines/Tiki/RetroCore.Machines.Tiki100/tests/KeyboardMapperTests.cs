@@ -90,6 +90,72 @@ namespace RetroCore.Machines.Tiki100.Tests
             Assert.That(kb.QueuedCount, Is.EqualTo(0));
         }
 
+        /// <summary>
+        /// A queued sign that needs SHIFT presses the right key, and no pass over the twelve columns finds
+        /// that key without SHIFT, wherever in a pass the sign is typed.
+        /// </summary>
+        /// <remarks>
+        /// Which sign each key gives with SHIFT was read off the screen of TIKO 2.08r, with every key
+        /// pressed on this machine.
+        /// </remarks>
+        [TestCase('!', HostKey.D1)]
+        [TestCase('"', HostKey.D2)]
+        [TestCase('#', HostKey.D3)]
+        [TestCase('$', HostKey.D4)]
+        [TestCase('&', HostKey.D6)]
+        [TestCase('(', HostKey.D8)]
+        [TestCase(')', HostKey.D9)]
+        [TestCase('?', HostKey.OemPlus)]
+        [TestCase('`', HostKey.Oem7)]
+        [TestCase('|', HostKey.Oem4)]
+        [TestCase('>', HostKey.Oem102)]
+        [TestCase(';', HostKey.OemComma)]
+        [TestCase(':', HostKey.OemPeriod)]
+        [TestCase('_', HostKey.OemMinus)]
+        [TestCase('A', HostKey.A)]
+        public void QueuedSignWithShift_IsNeverSeenWithoutShift(char sign, HostKey key)
+        {
+            const int columns = 12;
+            for (int readsBefore = 0; readsBefore < columns; readsBefore++)
+            {
+                KeyboardMapper kb = new KeyboardMapper();
+                int keyColumn = -1;
+                int keyRow = -1;
+                for (int i = 0; i < kb.Keys.Count && keyColumn < 0; i++)
+                {
+                    if (kb.Keys[i].Key == key)
+                    {
+                        keyColumn = kb.Keys[i].Column;
+                        keyRow = kb.Keys[i].Row;
+                    }
+                }
+
+                int passesWithKey = 0;
+                for (int pass = 0; pass < 12; pass++)
+                {
+                    bool shift = false;
+                    kb.ResetKeyboard();
+                    for (int column = 0; column < columns; column++)
+                    {
+                        if (pass == 0 && column == readsBefore)
+                        {
+                            kb.QueueChar(sign);
+                        }
+
+                        byte rows = kb.ReadKeyboard();
+                        shift |= column == 0 && (rows & 0x02) == 0;
+                        if (column == keyColumn && (rows & (1 << keyRow)) == 0)
+                        {
+                            passesWithKey++;
+                            Assert.That(shift, Is.True, $"typed after {readsBefore} reads, pass {pass}: the key without SHIFT");
+                        }
+                    }
+                }
+
+                Assert.That(passesWithKey, Is.GreaterThan(1), $"typed after {readsBefore} reads: passes with the key");
+            }
+        }
+
         [Test]
         public void OnColumnScanned_FiresOnEveryKeyboardRead()
         {

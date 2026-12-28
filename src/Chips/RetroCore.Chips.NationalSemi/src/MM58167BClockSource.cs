@@ -10,56 +10,37 @@ using System;
 namespace RetroCore.Chips.NationalSemi
 {
     /// <summary>
-    /// Where an <see cref="MM58167B"/> takes the time its counters show.
+    /// The time an <see cref="MM58167B"/> starts at and how fast its clock runs.
     /// </summary>
     /// <remarks>
-    /// <para><b>Host</b> (the default) is the legacy behaviour: the counters show the host's wall
-    /// clock, reloaded with a one-millisecond host sleep. What the guest sees then depends on the
-    /// host's speed and load, so a boot can differ from one run to the next. Measured
-    /// 2026-10-28: the same Sun-2 build booting SunOS 4.0.3 reached login on one run and stopped
-    /// in fsck on the next.</para>
-    /// <para><b>Machine</b> starts the counters at a given time and moves them only with the
-    /// machine's own clocks (<see cref="MM58167B.Tick"/>), at a given number of clocks per
-    /// second. Nothing comes from the host, so every run sees the same times.</para>
+    /// The counters move only with the chip's own clocks (<see cref="MM58167B.Tick"/>). Nothing
+    /// comes from the host after the start, so every run of a machine that is given the same start
+    /// sees the same times.
     /// </remarks>
     public sealed class MM58167BClockSource
     {
         /// <summary>
-        /// The legacy source: the host's wall clock.
-        /// </summary>
-        public static readonly MM58167BClockSource Host = new MM58167BClockSource(true, default, 0);
-
-        /// <summary>
         /// Initializes a new <see cref="MM58167BClockSource"/>.
         /// </summary>
-        /// <param name="followsHost">
-        /// Whether the counters show the host's wall clock.
-        /// </param>
         /// <param name="start">
-        /// The time the counters show at the first clock, for a machine source.
+        /// The time the counters show before the first clock.
         /// </param>
         /// <param name="clocksPerSecond">
-        /// Machine clocks in one second, for a machine source.
+        /// The chip's clocks in one second.
         /// </param>
-        private MM58167BClockSource(bool followsHost, DateTime start, long clocksPerSecond)
+        private MM58167BClockSource(DateTime start, long clocksPerSecond)
         {
-            FollowsHost = followsHost;
             Start = start;
             ClocksPerSecond = clocksPerSecond;
         }
 
         /// <summary>
-        /// Whether the counters show the host's wall clock.
-        /// </summary>
-        public bool FollowsHost { get; }
-
-        /// <summary>
-        /// For a machine source: the time the counters show before the first clock.
+        /// The time the counters show before the first clock.
         /// </summary>
         public DateTime Start { get; }
 
         /// <summary>
-        /// For a machine source: how many <see cref="MM58167B.Tick"/> calls make one second.
+        /// How many <see cref="MM58167B.Tick"/> calls make one second.
         /// </summary>
         public long ClocksPerSecond { get; }
 
@@ -70,8 +51,8 @@ namespace RetroCore.Chips.NationalSemi
         /// The time the counters show before the first clock.
         /// </param>
         /// <param name="clocksPerSecond">
-        /// How many machine clocks make one second. The Sun-2 clocks the chip once per CPU
-        /// instruction, so this is the instruction rate the guest should believe in.
+        /// How many clocks make one second: <see cref="MM58167B.CrystalHz"/> for a machine that
+        /// clocks the chip at its crystal's rate.
         /// </param>
         /// <returns>
         /// The source.
@@ -85,7 +66,7 @@ namespace RetroCore.Chips.NationalSemi
             {
                 throw new ArgumentOutOfRangeException(nameof(clocksPerSecond), clocksPerSecond, "must be positive");
             }
-            return new MM58167BClockSource(false, start, clocksPerSecond);
+            return new MM58167BClockSource(start, clocksPerSecond);
         }
     }
 }

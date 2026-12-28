@@ -23,10 +23,10 @@ namespace RetroCore.Devices.IEC.Lle
     ///    outside it is pulled into the range, because the jumpers cannot say anything else.
     ///    <see cref="DeviceJumperValue"/> is the number counted from the lowest one, which is what
     ///    the jumper pins carry.
-    ///  - Clock: the host calls <see cref="IECBus.Clock()"/> once per host CPU cycle and the bus
-    ///    calls <see cref="Tick"/>. A drive instruction takes several cycles, so a cycle budget
-    ///    holds the next instruction back until enough host cycles have passed
-    ///    (<see cref="ClockMultiplier"/> drive cycles are earned per host cycle).
+    ///  - Clock: a drive has its own crystal, so its processor makes 1 or 2 million cycles a second
+    ///    (<see cref="ClockMultiplier"/>) whatever the clock of the computer is. The bus calls
+    ///    <see cref="Tick"/> once per clock of the computer; the board counts the time that has
+    ///    passed and runs the next instruction when the drive has come to it.
     ///  - Bus seat: a bus RESET resets the whole board; any other change is handed to
     ///    <see cref="PresentBus"/>. <see cref="AtnChanged"/> finds the ATN edge the drive ROM's
     ///    interrupt waits on, and <see cref="AtnAckPullsData"/> is the board gate that holds DATA
@@ -42,15 +42,25 @@ namespace RetroCore.Devices.IEC.Lle
 
         private readonly int _lowestDeviceNumber;
 
-        // Cycle budget for the host-clocked Tick(): + ClockMultiplier per host cycle, less the
-        // cycle count of each drive instruction run.
-        private int _cycleBudget;
+        // Drive cycles earned and not yet used, times the bus clocks in a second. In that unit both
+        // sides are whole numbers: a bus clock earns the drive's cycles in a second, a drive cycle
+        // costs the bus's clocks in a second. The rest stays here, so nothing is rounded away: the
+        // drive never drifts, and every run is the same.
+        private long _cycleBudget;
+
+        // How many drive cycles must be earned before the next Step (ClocksUntilStep).
+        private int _clocksUntilStep;
 
         // Last ATN level seen on the bus, for AtnChanged().
         private bool _atnInPrev;
 
         // One bit per IRQ source that is pulling the shared line low.
         private int _irqSources;
+
+        // ── Constants ──
+
+        // Cycles a second at ClockMultiplier 1. Each drive model names the source of its clock.
+        private const long BaseClockHz = 1_000_000;
 
         // ── Constructors ──
 
@@ -70,10 +80,10 @@ namespace RetroCore.Devices.IEC.Lle
         // ── Properties ──
 
         /// <summary>
-        /// Drive-CPU clock multiplier relative to the host φ2 (1 MHz) tick. 1 = ~1 MHz (default, 1541-like
-        /// 1:1 lockstep); 2 = ~2 MHz — the speed the real 1571 runs at during C128 burst fast-serial (and
-        /// 1571 native MFM). The C128 burst handshake is a relative-timing dance, so the drive must run at
-        /// the same 2 MHz the real 1571 uses or its responses fall outside the C128's handshake windows.
+        /// The clock of the drive's processor in MHz, from the drive's own crystal: 1 (the 1541, and the
+        /// 1571 as a 1541) or 2 (the 1581, the CMD HD, and the 1571 on the C128's fast serial bus and for
+        /// MFM disks). The C128's burst handshake counts on the 1571's 2 MHz: at 1 MHz the drive's answers
+        /// come too late.
         /// </summary>
         public int ClockMultiplier { get; set; } = 1;
 
@@ -91,7 +101,7 @@ namespace RetroCore.Devices.IEC.Lle
 
         /// <summary>
         /// The LLE drive carries its own CPU + ROM, so it must be advanced by the host machine
-        /// clock — <see cref="IECBus.Clock()"/> calls <see cref="Tick"/> once per host CPU cycle.
+        /// clock — <see cref="IECBus.Clock()"/> calls <see cref="Tick"/> once per clock of the bus.
         /// </summary>
         public override bool NeedsClock => true;
 
@@ -129,25 +139,29 @@ namespace RetroCore.Devices.IEC.Lle
         public abstract int Step();
 
         /// <summary>
-        /// Advance the drive by one host-CPU-clock tick. The C64 calls <see cref="IECBus.Clock()"/>
-        /// once per host CPU cycle, so this is invoked at the host's ~1 MHz φ2 rate. The 1541/1571
-        /// drive CPU also runs at ~1 MHz, so the drive must consume ONE drive cycle per host cycle —
-        /// not one whole instruction (which would run the drive 2-7× too fast and skew the bit-banged
-        /// CLK/DATA handshake timing). <see cref="Step"/> retires a whole instruction at a time, so a
-        /// per-tick cycle budget defers the next instruction until enough host cycles have accrued,
-        /// keeping the two CPUs in true lockstep (the handshake then interleaves bit-for-bit).
+        /// Lets one clock of the bus go by for the drive. <see cref="Step"/> runs a whole instruction at
+        /// a time, so the next one waits until the drive has earned the cycles of
+        /// <see cref="ClocksUntilStep"/>: the two processors then see each other's bus lines at the right
+        /// moment.
         /// </summary>
+        /// <remarks>
+        /// A PAL computer clocks the bus 985,248 times a second and an NTSC one 1,022,727 times; the
+        /// drive keeps its own speed on both. A bus that no scheduler clocks
+        /// (<see cref="IECBus.ClocksPerSecond"/> is 0) stands for a clock of 1 MHz.
+        /// </remarks>
         public override void Tick()
         {
-            // Budget per host φ2 tick = ClockMultiplier drive cycles. At 1 (default) the drive averages
-            // one cycle per host cycle (1 MHz, 1:1 lockstep). The real 1571 switches its CPU to 2 MHz
-            // during C128 burst/fast-serial (and 1571 native MFM) — set ClockMultiplier=2 to model that,
-            // so the drive's handshake response keeps pace with the C128's burst timing.
-            _cycleBudget += ClockMultiplier;
-            while (_cycleBudget > 0 && !IsHalted)
+            long busClocksPerSecond = Bus?.ClocksPerSecond ?? 0;
+            if (busClocksPerSecond == 0)
             {
-                int cycles = Step();
-                _cycleBudget -= cycles;
+                busClocksPerSecond = BaseClockHz;
+            }
+
+            _cycleBudget += ClockMultiplier * BaseClockHz;
+            while (_cycleBudget > 0 && _cycleBudget >= _clocksUntilStep * busClocksPerSecond && !IsHalted)
+            {
+                _cycleBudget -= Step() * busClocksPerSecond;
+                _clocksUntilStep = ClocksUntilStep();
             }
         }
 
@@ -169,6 +183,13 @@ namespace RetroCore.Devices.IEC.Lle
         }
 
         // ── Protected methods ──
+
+        /// <summary>
+        /// How many of the next instruction's clocks must have gone by before <see cref="Tick"/> runs it. A
+        /// board that knows in which clock the instruction reaches the serial port gives that one.
+        /// </summary>
+        /// <returns>0, so it runs in its first clock, unless a board overrides it.</returns>
+        protected virtual int ClocksUntilStep() => 0;
 
         /// <summary>
         /// The board gate that answers ATN before the ROM does: DATA is pulled low whenever the

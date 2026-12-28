@@ -72,6 +72,11 @@ namespace RetroCore.Machines.Tiki100
             {
                 floppyControllers[controllerID] = new WD17XXFDC();
                 floppyControllers[controllerID].SetReady(true); // Tie the READY pin to HIGH
+                // The format program (NYPLATE) writes whole tracks with Write Track. Then it reads each sector
+                // without taking a byte and waits for the command to end, so the disk has to go on by itself.
+                floppyControllers[controllerID].TimingMode = FdcTimingMode.Accurate;
+                floppyControllers[controllerID].LosesBytesNotTaken = true;
+                floppyControllers[controllerID].WriteTrackDecodesFormat = true;
             }
 
             currentFloppyID = controllerID;
@@ -138,6 +143,18 @@ namespace RetroCore.Machines.Tiki100
         {
             if (currentFloppy is null) return 0x00;
             return currentFloppy.Read((byte)Registers.DataRegister);
+        }
+
+        /// <summary>
+        /// Gives a register of the selected drive's controller for the debugger: nothing is cleared and
+        /// no byte is taken.
+        /// </summary>
+        /// <param name="register">Register 0-3: status, track, sector, data.</param>
+        /// <returns>The byte; 0 with no drive selected, as the reads give.</returns>
+        public byte PeekRegister(uint register)
+        {
+            WD17XXFDC? fdc = currentFloppy;
+            return fdc is null ? (byte)0x00 : fdc.PeekPort(fdc.StartPort + register);
         }
 
         #endregion Read from the selected floppy drive registers

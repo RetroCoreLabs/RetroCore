@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Controllers;
@@ -18,12 +19,12 @@ using RetroCore.Chips.Motorola.PIA.MC6821;
 using RetroCore.Chips.Motorola.SAM.MC6883;
 using RetroCore.Chips.Motorola.Video.MC6847;
 using RetroCore.Buses.ATA;
-using RetroCore.Chips.WesternDigital.Floppy.FD179X;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.MC6809;
 using RetroCore.Devices.ATA;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Expansion;
+using RetroCore.Machines.Base.Storage;
 using RetroCore.Machines.Coco.Cartridge;
 using RetroCore.Machines.Coco.Chips;
 using RetroCore.Machines.Coco.Floppy;
@@ -122,7 +123,6 @@ namespace RetroCore.Machines.Coco
         private readonly MC6883SAM _sam;
         private readonly MC6847VDG _vdg;
         private readonly GimeVideo _gimeVideo;
-        private readonly CocoDiskController _fdc;
 
         // Becker port at $FF41/$FF42 (DriveWire over TCP). Off until --becker connects it.
         private readonly BeckerPort _becker;
@@ -190,9 +190,6 @@ namespace RetroCore.Machines.Coco
         /// </summary>
         public CocoJoystick Joystick => _joystick;
 
-        /// <summary>The Disk BASIC floppy controller (WD179x) at $FF40-$FF4B.</summary>
-        public CocoDiskController Fdc => _fdc;
-
         /// <summary>The Becker port at $FF41/$FF42 (DriveWire over TCP); off until the <c>becker</c> option connects it.</summary>
         public BeckerPort Becker => _becker;
 
@@ -212,19 +209,30 @@ namespace RetroCore.Machines.Coco
         /// <returns>True when the image was mounted and the drive attached to the ATA channel.</returns>
         public bool MountIdeDisk(byte slot, string imageName, byte[] imageBytes, bool writeProtected = false)
         {
-            if (StorageManager == null || slot > 1 || imageBytes == null || imageBytes.Length < AtaDevice.SectorSize)
-                return false;
+            if (slot > 1 || imageBytes == null || imageBytes.Length < AtaDevice.SectorSize) return false;
+            return StorageManager.MountFromData(IdeControllerId(slot), 0, imageName, imageBytes, writeProtected) && AttachIdeDisk(slot);
+        }
 
+        // Puts a drive as large as the mounted image on the channel, in place of the one that was there.
+        private bool AttachIdeDisk(byte slot)
+        {
             string id = IdeControllerId(slot);
-            AtaDiskConfig config = AtaDiskConfig.FromBytes(imageBytes.Length, model: "RETROCORE COCO IDE");
+            long size = StorageManager.GetDeviceInfo(id, 0)!.Size;
+            if (size < AtaDevice.SectorSize) return false;
+            AtaDiskConfig config = AtaDiskConfig.FromBytes(size, model: "RETROCORE COCO IDE");
             AtaHardDisk disk = new AtaHardDisk(config, deviceId: slot);
             _ideBus.AttachDevice(disk, slot);
 
-            // AddController wires the StorageManager block callbacks into the drive
-            // (it implements IStorageCallbackReceiver); then mount the image so
-            // those callbacks have backing data.
-            if (!AddController(id, disk)) return false;
-            return StorageManager.MountFromData(id, 0, imageName, imageBytes, writeProtected);
+            // AddController wires the StorageManager block callbacks into the drive (it implements
+            // IStorageCallbackReceiver); it takes an id once, so the old drive's goes first.
+            RemoveController(id);
+            return AddController(id, disk);
+        }
+
+        private void DetachIdeDisk(byte slot)
+        {
+            RemoveController(IdeControllerId(slot));
+            _ideBus.DetachDevice(slot);
         }
 
         private static string IdeControllerId(byte slot)
@@ -280,66 +288,30 @@ namespace RetroCore.Machines.Coco
         }
 
         /// <summary>
-        /// Register the machine's mountable storage slots so the generic runners
-        /// and host UI (<c>machine.mount</c> / <c>machine.slots</c>) can attach
-        /// media: <c>disk</c> = the WD179x floppy drives, <c>ide</c> = the Glenside
-        /// IDE / CompactFlash channel.
+        /// Registers the storage slot of the Glenside IDE / CompactFlash channel. The tape and the floppy
+        /// drives are the same on every CoCo: see <see cref="CocoMachineBase"/>.
         /// </summary>
         private void RegisterStorageSlots()
         {
-            Storage.RegisterSlot(
-                new StorageSlotDescriptor("disk", MachineMediaType.Disks,
-                    CocoDiskController.MaxDrives,
-                    "CoCo Disk BASIC floppy drive (WD179x)", new[] { ".dsk", ".vdk", ".jvc" }),
-                mountHandler: (unit, stream, name, readOnly) =>
-                {
-                    byte[] bytes = ReadStreamFully(stream);
-                    return bytes.Length > 0 && MountDisk((byte)unit, name ?? "disk", bytes, readOnly);
-                },
-                unmountHandler: _ => true);
-
             Storage.RegisterSlot(
                 new StorageSlotDescriptor("ide", MachineMediaType.HardDisks, 2,
                     "Glenside IDE / CompactFlash drive ($FF50) — HDB-DOS / NitrOS-9",
                     new[] { ".vhd", ".img" }),
                 mountHandler: (unit, stream, name, readOnly) =>
                 {
-                    byte[] bytes = ReadStreamFully(stream);
+                    byte[] bytes = ReadAll(stream);
                     return bytes.Length > 0 && MountIdeDisk((byte)unit, name ?? "ide", bytes, readOnly);
                 },
-                unmountHandler: _ => true);
+                mountFileHandler: (unit, path, readOnly) =>
+                    DriveFile.Mount(StorageManager, IdeControllerId((byte)unit), 0, path, readOnly, _ => AttachIdeDisk((byte)unit), () => DetachIdeDisk((byte)unit)),
+                unmountHandler: unit =>
+                {
+                    DriveFile.Eject(StorageManager, IdeControllerId((byte)unit), 0, () => DetachIdeDisk((byte)unit));
+                    return true;
+                },
+                isMountedHandler: unit => StorageManager.IsMounted(IdeControllerId((byte)unit), 0));
+            Storage.SetMountNote("ide", unit => DriveFile.WriteProtectNote(StorageManager, IdeControllerId((byte)unit), 0));
         }
-
-        private static byte[] ReadStreamFully(System.IO.Stream stream)
-        {
-            using System.IO.MemoryStream ms = new System.IO.MemoryStream();
-            stream.CopyTo(ms);
-            return ms.ToArray();
-        }
-
-        /// <summary>
-        /// Mount a CoCo floppy image (.dsk / .jvc / .vdk) into a drive, backed by
-        /// the machine's StorageManager. The WD179x auto-identifies the format and
-        /// pulls sectors through the wired block callbacks.
-        /// </summary>
-        /// <param name="drive">Drive number 0..3.</param>
-        /// <param name="imageName">Image filename (the extension drives format auto-ID).</param>
-        /// <param name="imageBytes">Raw image bytes.</param>
-        /// <param name="writeProtected">When true, guest writes are rejected.</param>
-        /// <returns>True when the image was mounted and a recognised floppy inserted.</returns>
-        public bool MountDisk(byte drive, string imageName, byte[] imageBytes, bool writeProtected = false)
-        {
-            if (StorageManager == null || drive >= CocoDiskController.MaxDrives) return false;
-            WD17XXFDC? d = _fdc.GetDrive(drive);
-            if (d == null) return false;
-
-            if (!StorageManager.MountFromData(DriveControllerId(drive), 0, imageName, imageBytes, writeProtected))
-                return false;
-            return d.InsertMountedFloppy(writeProtected);
-        }
-
-        private static string DriveControllerId(byte drive)
-            => "coco-floppy" + drive.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         /// <inheritdoc/>
         IDisplayChip IGraphicsMachine.Display => _gimeVideo;
@@ -428,7 +400,6 @@ namespace RetroCore.Machines.Coco
             _sam = new MC6883SAM(0xFFC0, 0x20, "SAM");
             _vdg = new MC6847VDG(name: "VDG");
             _gimeVideo = new GimeVideo(_gime, _vdg);
-            _fdc = new CocoDiskController();
             _becker = new BeckerPort(BeckerPort.CocoStatusAddress, "Becker");
             // The FDC keeps its default Accurate timing and is clocked by the
             // DeviceScheduler (RegisterScheduledDevices), so each data byte and
@@ -454,7 +425,7 @@ namespace RetroCore.Machines.Coco
             // $FF41/$FF42 too, and the bus gives an address to the first device that claims it. While the port is
             // off it claims nothing, so the controller is exactly as before.
             _bus.AttachMemoryDevice(_becker);
-            _bus.AttachMemoryDevice(_fdc);
+            _bus.AttachMemoryDevice(Fdc);
             _bus.AttachMemoryDevice(_ide);
             // The GIME's chip-browser face is the GimeRegisters facet (attached
             // above as a memory device); the core itself is not separately
@@ -462,21 +433,14 @@ namespace RetroCore.Machines.Coco
             _bus.RegisterDevice(_vdg);
             _bus.RegisterDevice(_gimeVideo);
 
-            // Register each WD179x drive as its own single-unit block controller
-            // (coco-floppy0..N) so the StorageManager can back it with a .dsk image.
-            for (byte d = 0; d < CocoDiskController.MaxDrives; d++)
-            {
-                WD17XXFDC? drive = _fdc.GetDrive(d);
-                if (drive != null) AddController(DriveControllerId(d), drive);
-            }
-
             WirePia0Keyboard();
             WireJoystick();
             WirePiaInterrupts();
             WireVdgToPia0Sync();
             WireGimeInterrupts();
             WireLegacyVideo();
-            WireFloppyInterrupts();
+            WireCassette(_pia1);
+            WireDiskInterface(() => true);
             RegisterStorageSlots();
 
             TryAutoloadRoms();
@@ -509,7 +473,7 @@ namespace RetroCore.Machines.Coco
             EnableDeviceScheduler(ModelConfig.CpuClockHz);
 
             RegisterDeviceByFrequency(_vdg, ModelConfig.CpuClockHz, "VDG");
-            RegisterDeviceByFrequency(_fdc, ModelConfig.CpuClockHz, "CoCo-FDC");
+            RegisterDeviceByFrequency(Fdc, ModelConfig.CpuClockHz, "CoCo-FDC");
             // The IDE channel lets a drive's busy time pass on its clock; without it a
             // command written to the drive is never carried out (AtaBus.ClockHz).
             RegisterDeviceByFrequency(_ideBus, AtaBus.ClockHz, "IDE channel");
@@ -526,7 +490,8 @@ namespace RetroCore.Machines.Coco
             _sam.Reset();
             _vdg.Reset();
             _gimeVideo.Reset();
-            _fdc.Reset();
+            Fdc.Reset();
+            StopTape();
             _ide.Reset();
             _keyboard.Reset();
             _joystick.Reset();
@@ -549,27 +514,29 @@ namespace RetroCore.Machines.Coco
         }
 
         /// <inheritdoc/>
-        public override long Run(int maxInstructions)
+        public override long Run(int maxInstructions) => RunScheduled(new BoardStep(this), maxInstructions);
+
+        // One instruction, and the time it took for every chip. At a breakpoint no instruction runs: the CPU gives 0
+        // cycles, so the chips stand still too.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Step()
         {
-            EnterRunning();
-            long executed = 0;
-            while (executed < maxInstructions && !StopRequested)
-            {
-                int batch = maxInstructions - (int)executed;
-                if (batch > 1024) batch = 1024;
-                for (int i = 0; i < batch; i++)
-                {
-                    int cycles = Cpu6809.ExecuteOne();
-                    DriveGimeTiming(cycles);   // machine-level frame accounting, not a chip tick
-                    // One scheduler tick is one MC6809 cycle, so the VDG steps at the CPU
-                    // clock — the same rate the _vdg.Tick(cycles) hand-tick here gave it.
-                    DeviceScheduler?.ProcessTicks(cycles);
-                    _speedLimiter.Add(cycles);
-                }
-                executed += batch;
-            }
-            EnterStopped();
-            return executed;
+            int cycles = Cpu6809.ExecuteOne();
+            DriveGimeTiming(cycles);   // machine-level frame accounting, not a chip tick
+            // One scheduler tick is one MC6809 cycle, so the VDG steps at the CPU clock.
+            DeviceScheduler?.ProcessTicks(cycles);
+            _speedLimiter.Add(cycles);
+        }
+
+        // One turn of the shared run loop (MachineBase.RunScheduled).
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly Coco3Machine _machine;
+
+            public BoardStep(Coco3Machine machine) => _machine = machine;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public void Execute() => _machine.Step();
         }
 
         // ─── Bus construction ───────────────────────────────────────────────
@@ -765,25 +732,6 @@ namespace RetroCore.Machines.Coco
 
             _vdg.OnHsync += isActive =>
                 _pia0.SetControlLine(ControlPin.CA1, isActive ? SignalEdge.HIGH_LOW : SignalEdge.LOW_HIGH);
-        }
-
-        /// <summary>
-        /// Wire the Disk BASIC controller's interrupt outputs to the 6809: the
-        /// HALT-mode handshake drives the CPU HALT line, and command-complete
-        /// /INTRQ (gated by DSKREG b5) drives the NMI — exactly as MAME
-        /// <c>coco_fdc.cpp</c> <c>update_lines()</c> resolves them.
-        /// </summary>
-        private void WireFloppyInterrupts()
-        {
-            _fdc.OnNmi += asserted =>
-            {
-                if (asserted) Cpu6809.RaiseInterrupt(IrqType.NMI);
-                else Cpu6809.ClearInterrupt(IrqType.NMI);
-            };
-
-            // HALT freezes the CPU between data bytes during a HALT-mode read;
-            // /DRQ (and command-complete) release it.
-            _fdc.OnHalt += asserted => Cpu6809.HaltLine = asserted;
         }
 
         // ─── ROM autoload ───────────────────────────────────────────────────
