@@ -26,6 +26,25 @@ namespace RetroCore.Chips.Sinclair.Tests
             Assert.That(irqs, Is.EqualTo(2), "second frame -> second interrupt");
         }
 
+        /// <summary>The interrupt request ends 32 T-states after it began, once in each frame.</summary>
+        [Test]
+        public void TheInterruptRequestLasts32TStates()
+        {
+            Ula ula = new Ula(UlaVariant.Ula48K);
+            int tick = 0;
+            int began = -1;
+            int ended = -1;
+            int ends = 0;
+            ula.OnInterruptRaised += () => began = tick;
+            ula.OnInterruptEnded += () => { ended = tick; ends++; };
+
+            for (tick = 1; tick <= UlaConstants.TStatesPerFrame48K + 100; tick++) ula.Tick();
+
+            Assert.That(began, Is.EqualTo(UlaConstants.TStatesPerFrame48K));
+            Assert.That(ended - began, Is.EqualTo(32));
+            Assert.That(ends, Is.EqualTo(1));
+        }
+
         [Test]
         public void OneHundredTwentyEightK_UsesLongerFrame()
         {

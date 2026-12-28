@@ -78,6 +78,36 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             Assert.That(irqs, Is.GreaterThan(0), "50 Hz IM 1 interrupt must fire during boot");
         }
 
+        /// <summary>
+        /// A frame interrupt that comes while interrupts are off is gone when the program turns
+        /// them on again later: the ULA holds the line for 32 T-states only
+        /// (<see cref="RetroCore.Chips.Sinclair.UlaConstants.InterruptTStates"/>).
+        /// </summary>
+        [Test]
+        public void Spectrum48K_AFrameInterruptMissedWithInterruptsOff_DoesNotComeLater()
+        {
+            ZXSpectrumMachine machine = new ZXSpectrumMachine("48k");
+            machine.Reset();
+            bool raised = false;
+            machine.Ula.OnInterruptRaised += () => raised = true;
+            // DI and then NOPs: 48 KB of RAM is empty, so the program runs through zeros.
+            machine.Bus.WriteMemory(0x8000, 0xF3);
+            machine.Z80.Registers.PC = 0x8000;
+            while (!raised)
+            {
+                machine.Run(1);
+            }
+            machine.Run(20);   // 80 T-states of NOP
+            Assert.That(machine.Z80.Registers.IFF1, Is.False);
+
+            uint before = machine.Z80.Registers.PC;
+            machine.Z80.Registers.InterruptMode = RetroCore.CPU.Z80.InterruptMode.Mode1;
+            machine.Z80.Registers.IFF1 = true;
+            machine.Run(1);
+
+            Assert.That(machine.Z80.Registers.PC, Is.EqualTo(before + 1), "the next NOP ran, no interrupt");
+        }
+
         // FRAMES system variable (23672 = $5C78, 3-byte little-endian counter)
         // is incremented once per frame by the ROM's 0x0038 interrupt handler.
         // It only advances if the CPU (a) services the 50 Hz IM 1 interrupt and

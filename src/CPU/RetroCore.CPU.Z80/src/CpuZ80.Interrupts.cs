@@ -39,7 +39,7 @@ namespace RetroCore.CPU.Z80
                 return;
             }
 
-            if (_regs.State.IntPending && _regs.State.IFF1)
+            if ((_regs.State.IntPending || _regs.State.IntLineActive) && _regs.State.IFF1)
             {
                 ServiceInt();
             }
@@ -166,7 +166,12 @@ namespace RetroCore.CPU.Z80
             _regs.State.NmiPending = true;
         }
 
-        /// <summary>Raise the INT line with an optional data-bus byte (used by IM 0 and IM 2).</summary>
+        /// <summary>
+        /// Leave one interrupt request with an optional data-bus byte (used by IM 0 and IM 2). The
+        /// request waits until the CPU accepts it: right for a device that holds the line until
+        /// the acknowledge cycle, such as the Z80 CTC. A device that lets go of the line by itself
+        /// uses <see cref="SetIntLine"/>.
+        /// </summary>
         /// <param name="dataBus">Byte the interrupt controller puts on the data bus. IM 1 ignores; IM 0 executes it; IM 2 uses it as the low byte of the vector-table index.</param>
         public void SetINT(byte dataBus = 0xFF)
         {
@@ -178,6 +183,23 @@ namespace RetroCore.CPU.Z80
         public void ClearINT()
         {
             _regs.State.IntPending = false;
+        }
+
+        /// <summary>
+        /// Set the level of the INT line. The CPU looks at it at the end of each instruction and
+        /// keeps no memory of it (Zilog, Z80 CPU User Manual, UM008011-0816, p. 12): a request that
+        /// ends while interrupts are off is never seen, and one that is still there when they are
+        /// turned on again interrupts once more.
+        /// </summary>
+        /// <param name="active">True while the device holds the line low.</param>
+        /// <param name="dataBus">Byte on the data bus in the acknowledge cycle; see <see cref="SetINT"/>.</param>
+        public void SetIntLine(bool active, byte dataBus = 0xFF)
+        {
+            _regs.State.IntLineActive = active;
+            if (active)
+            {
+                _regs.State.IntDataBus = dataBus;
+            }
         }
     }
 }

@@ -55,6 +55,17 @@ namespace RetroCore.Chips.Sinclair
         /// <summary>Number of frames between FLASH-attribute inversions (the FLASH bit toggles INK/PAPER every 16 frames).</summary>
         public const int FlashPeriodFrames = 16;
 
+        /// <summary>
+        /// How long the ULA holds the Z80's INT line low at the start of each frame, in T-states.
+        /// </summary>
+        /// <remarks>
+        /// The 48K value comes from a quote of a book, not from the book itself: Chris Smith, "The
+        /// ZX Spectrum ULA", p. 226, as quoted at
+        /// https://spectrumcomputing.co.uk/forums/viewtopic.php?p=134320.
+        /// The 128K value is not known; the 48K value is used there too.
+        /// </remarks>
+        public const int InterruptTStates = 32;
+
         // ── 48K timing ──
         /// <summary>48K T-states per scanline.</summary>
         public const int TStatesPerLine48K = 224;
