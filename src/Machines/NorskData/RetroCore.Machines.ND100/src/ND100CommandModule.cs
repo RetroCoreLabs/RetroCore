@@ -16,6 +16,7 @@ using RetroCore.Commands.Abstractions;
 using RetroCore.Common;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Machines.ND100.Utilities.FileLoader;
 
 namespace RetroCore.Machines.ND100
 {
@@ -517,6 +518,86 @@ namespace RetroCore.Machines.ND100
                 else cpu.EnterStopMode(kept, cpu.LastStopReason);
             }
             ctx.Output.WriteLine("Bootstrap loaded, PC set to " + startAddress.ToString(CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>Loads a program in ND boot format (BPUN) from a file into memory.</summary>
+        /// <param name="file">The file.</param>
+        /// <param name="ctx">Context.</param>
+        /// <remarks>
+        /// As the old command: the binary part of the file goes into memory at the address the
+        /// file names, and the program counter is set to the start address the file's text part
+        /// names. A checksum that does not match is told, and the program stays loaded.
+        /// </remarks>
+        [Command("nd100.bpun", Description = "Load a program in ND boot format (BPUN) from a file into memory and set the program counter to the start address the file names.", Aliases = new[] { "bpun" }, RequiresMachineThread = true)]
+        public void Bpun(
+            [Arg(Name = "file", Description = "The BPUN file.", Required = true, Rest = true)] string file,
+            ICommandContext ctx)
+        {
+            ND100Machine? machine = Machine(ctx);
+            if (machine == null) return;
+
+            if (string.IsNullOrWhiteSpace(file))
+            {
+                ctx.Output.WriteError("Usage: bpun [fileName]");
+                return;
+            }
+
+            string fname = file.Trim().Trim('"');
+            if (!File.Exists(fname))
+            {
+                ctx.Output.WriteError("BPUN load failed: file not found: " + fname);
+                return;
+            }
+
+            // The bytes are read here and handed over, not the file name: the reader's own
+            // "load from a file name" leaves the file open (named in src/BUGS.md).
+            byte[] bytes;
+            try
+            {
+                bytes = File.ReadAllBytes(fname);
+            }
+            catch (IOException ex)
+            {
+                ctx.Output.WriteError("BPUN load failed: " + ex.Message);
+                return;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                ctx.Output.WriteError("BPUN load failed: " + ex.Message);
+                return;
+            }
+
+            BPUN bpun = new BPUN();
+            if (!bpun.LoadBPUN(bytes) || bpun.Code == null)
+            {
+                ctx.Output.WriteError("BPUN load failed: '" + fname + "' is not a BPUN file");
+                return;
+            }
+
+            bpun.Code.Seek(0, SeekOrigin.Begin);
+            uint startByteAddress = (uint)(bpun.Address * 2);
+            uint counter = 0;
+            int b = bpun.Code.ReadByte();
+            while (b >= 0)
+            {
+                machine.mem.WriteMemory(counter + startByteAddress, (byte)b);
+                b = bpun.Code.ReadByte();
+                counter++;
+            }
+
+            machine.cpu.CpuRegisters.PC = bpun.Start;
+
+            ctx.Output.WriteLine("BPUN loaded: " + (counter / 2).ToString(CultureInfo.InvariantCulture) + " words at " + Numeric.Num2Str(bpun.Address, 2)
+                + ", start " + Numeric.Num2Str(bpun.Start, 2) + ", boot " + Numeric.Num2Str(bpun.Boot, 2));
+            if (bpun.Checksum != bpun.CalculatedChecksum)
+            {
+                ctx.Output.WriteError("BPUN checksum does not match: the file says " + Numeric.Num2Str(bpun.Checksum, 2)
+                    + ", the words add up to " + Numeric.Num2Str(bpun.CalculatedChecksum, 2));
+            }
+            if (counter != (uint)(bpun.Count * 2))
+            {
+                ctx.Output.WriteError("BPUN: the file says " + bpun.Count.ToString(CultureInfo.InvariantCulture) + " words, " + (counter / 2).ToString(CultureInfo.InvariantCulture) + " were in it");
+            }
         }
 
         /// <summary>Prints the machine's CPU settings, TCP servers, cards and files in drives.</summary>

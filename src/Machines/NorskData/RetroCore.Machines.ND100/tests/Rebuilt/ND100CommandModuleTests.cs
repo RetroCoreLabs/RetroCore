@@ -301,6 +301,67 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(_machine.cpu.StopMode & StopMode.HALT, Is.EqualTo(StopMode.HALT));
         }
 
+        // ── bpun ────────────────────────────────────────────────────────────
+
+        // What the file RTCLOCK-TEST.BPUN holds, read out of its bytes by hand: its text part
+        // starts at location 160616 (octal); after the "!" come the load address 0, the count
+        // 645 words, the words (the first two are 2 and 135152 octal, the last is 0) and the
+        // checksum 11372 (octal), which is the sum of the words.
+        [Test]
+        public void Bpun_PutsTheProgramInMemory_AndSetsTheStartAddress()
+        {
+            string program = RetroCore.Testing.TestDataFiles.Require("NdBpun", "RTCLOCK-TEST.BPUN");
+            _machine.mem.Bus.WriteMemory16(0, 0x5555);
+            _machine.mem.Bus.WriteMemory16(2, 0x5555);
+            _machine.mem.Bus.WriteMemory16(644 * 2, 0x5555);
+            _machine.mem.Bus.WriteMemory16(645 * 2, 0x5555);
+
+            Assert.That(Run("bpun " + program), Is.True, LastError);
+
+            Assert.That(_machine.mem.Bus.ReadMemory16(0), Is.EqualTo(2));
+            Assert.That(_machine.mem.Bus.ReadMemory16(2), Is.EqualTo(Convert.ToInt32("135152", 8)));
+            Assert.That(_machine.mem.Bus.ReadMemory16(644 * 2), Is.EqualTo(0), "the last word of the program");
+            Assert.That(_machine.mem.Bus.ReadMemory16(645 * 2), Is.EqualTo(0x5555), "the word after the program is left alone");
+            Assert.That(_machine.cpu.CpuRegisters.PC, Is.EqualTo((uint)Convert.ToInt32("160616", 8)));
+            Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Does.StartWith("BPUN loaded: 645 words at "));
+        }
+
+        [Test]
+        public void Bpun_OfAFileWithAWrongChecksum_SaysSo()
+        {
+            string program = RetroCore.Testing.TestDataFiles.Require("NdBpun", "RTCLOCK-TEST.BPUN");
+            byte[] bytes = File.ReadAllBytes(program);
+            // The checksum is the two bytes after the 645 words; the words start five bytes
+            // after the "!" at the end of the text part.
+            int mark = Array.IndexOf(bytes, (byte)'!');
+            Assert.That(mark, Is.GreaterThan(0));
+            bytes[mark + 5 + (645 * 2) + 1] ^= 0x01;
+            string damaged = Path.Combine(TestContext.CurrentContext.WorkDirectory, "nd100-bpun-wrong-sum-" + Guid.NewGuid().ToString("N") + ".BPUN");
+            File.WriteAllBytes(damaged, bytes);
+            try
+            {
+                Assert.That(Run("bpun " + damaged), Is.False);
+                Assert.That(LastError, Does.StartWith("BPUN checksum does not match"));
+            }
+            finally
+            {
+                File.Delete(damaged);
+            }
+        }
+
+        [Test]
+        public void Bpun_OfAFileThatIsNotThere_IsAnError_AndLeavesTheCpuAlone()
+        {
+            _machine.cpu.CpuRegisters.PC = 0x1234;
+
+            string missing = Path.Combine(TestContext.CurrentContext.WorkDirectory, "no-such.BPUN");
+
+            Assert.That(Run("bpun " + missing), Is.False);
+
+            Assert.That(LastError, Is.EqualTo("BPUN load failed: file not found: " + missing));
+            Assert.That(_machine.cpu.CpuRegisters.PC, Is.EqualTo(0x1234u));
+        }
+
         // ── show config, and the two spellings ──────────────────────────────
 
         [Test]
