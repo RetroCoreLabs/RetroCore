@@ -815,6 +815,24 @@ namespace RetroCore.Chips.Zilog.SIO
         }
 
         /// <summary>
+        /// Reads the data port for a debugger: the character at the head of the receive FIFO, which
+        /// stays there.
+        /// </summary>
+        /// <returns>
+        /// The character <see cref="data_read"/> would return.
+        /// </returns>
+        internal byte PeekData() => (byte)m_rx_data_fifo;
+
+        /// <summary>
+        /// Reads the control port for a debugger: the register WR0 points at, with the pointer left as
+        /// it is (a read puts it back to 0).
+        /// </summary>
+        /// <returns>
+        /// The byte <see cref="control_read"/> would return.
+        /// </returns>
+        internal byte PeekControl() => PeekReadRegister((int)(m_wr0 & WR0.WR0_REGISTER_MASK));
+
+        /// <summary>
         /// Debug-safe read of a logical Read-Register (RR0..RR2) for the Cli
         /// chip browser. Returns the same value a control read would, computed
         /// via the side-effect-free do_sioreg_rrN assemblers, without touching

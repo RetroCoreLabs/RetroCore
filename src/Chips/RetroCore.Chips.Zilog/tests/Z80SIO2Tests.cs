@@ -51,6 +51,39 @@ namespace RetroCore.Chips.Zilog.Tests
             Assert.That(((IIndirectRegisterFile)sio).PeekIndirectRegister(1, 2), Is.EqualTo((byte)0x46));
         }
 
+        /// <summary>
+        /// A SIO at port 4, where the Tiki-100 has it, answers on its four ports. The port methods took
+        /// the start off and the register methods took it off again, so every access missed.
+        /// </summary>
+        [Test]
+        public void Ports_AtAStartOtherThanZero_ReachTheRegisters()
+        {
+            IIODevice ports = new Z80SIO2(0x04, "sio-test");
+            ports.WritePort(7, 0x02);    // channel B control: point at WR2
+            ports.WritePort(7, 0x40);    // the vector
+            ports.WritePort(7, 0x02);    // point at RR2
+            Assert.That(ports.ReadPort(7), Is.EqualTo(0x40));
+        }
+
+        /// <summary>
+        /// A look at the ports takes no received byte out of the FIFO and leaves the register
+        /// pointer in WR0 alone. A read does both.
+        /// </summary>
+        [Test]
+        public void PeekPort_LeavesTheReceivedByteAndTheRegisterPointer()
+        {
+            Z80SIO2 sio = NewChip();
+            sio.Write(3, 0x02);          // channel B: point at WR2
+            sio.Write(3, 0x40);          // the vector
+            sio.Write(3, 0x02);          // point at RR2
+            IIODevice ports = sio;
+
+            Assert.That(ports.PeekPort(3), Is.EqualTo(0x40), "a look shows the register the pointer selects");
+            Assert.That(ports.PeekPort(3), Is.EqualTo(0x40), "and the pointer still selects it");
+            Assert.That(sio.Read(3), Is.EqualTo(0x40), "the program reads the same register");
+            Assert.That(sio.Read(3), Is.Not.EqualTo(0x40), "the program's read put the pointer back to RR0");
+        }
+
         [Test]
         public void PeekIndirectRegister_RR2_IsChannelBOnly()
         {

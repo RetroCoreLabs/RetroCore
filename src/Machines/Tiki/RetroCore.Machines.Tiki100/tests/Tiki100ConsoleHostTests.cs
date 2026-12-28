@@ -177,5 +177,24 @@ namespace RetroCore.Machines.Tiki100.Tests
             Assert.Fail("indicator '" + id + "' not found");
             return -1f;
         }
+
+        /// <summary>
+        /// A byte the program writes to the serial chip's data ports, 4 and 6, leaves on the port that
+        /// belongs to it. The chip took its start address off twice, so no byte ever left.
+        /// </summary>
+        [Test]
+        public void AByteWrittenToTheSerialChipsPorts_LeavesOnItsSerialPort()
+        {
+            Tiki100Machine machine = new Tiki100Machine();
+            IConsoleHost host = machine;
+            string sent = string.Empty;
+            host.Consoles[0].OnByteOutput += value => sent += "A" + (char)value;
+            host.Consoles[1].OnByteOutput += value => sent += "B" + (char)value;
+
+            machine.Bus.WriteIO(0x04, (byte)'x');
+            machine.Bus.WriteIO(0x06, (byte)'y');
+
+            Assert.That(sent, Is.EqualTo("AxBy"));
+        }
     }
 }

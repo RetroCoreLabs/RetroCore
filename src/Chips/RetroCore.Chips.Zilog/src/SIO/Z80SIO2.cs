@@ -95,9 +95,31 @@ namespace RetroCore.Chips.Zilog.SIO
         /// <inheritdoc/>
         public bool IsMappedPort(uint port) => port >= _startPort && port <= _endPort;
         /// <inheritdoc/>
-        public byte ReadPort(uint port) => Read(port - _startPort);
+        public byte ReadPort(uint port) => Read(port);
+
+        /// <summary>
+        /// Reads a port for a debugger: no character leaves the receive FIFO, no interrupt is cleared
+        /// and the register pointer in WR0 stays.
+        /// </summary>
+        /// <param name="port">
+        /// The port number.
+        /// </param>
+        /// <returns>
+        /// The byte <see cref="ReadPort"/> would return.
+        /// </returns>
+        public byte PeekPort(uint port)
+        {
+            switch ((Registers)((port - _startPort) & 0x0F))
+            {
+                case Registers.Channel_A_Data: return m_chanA.PeekData();
+                case Registers.Channel_A_Command: return m_chanA.PeekControl();
+                case Registers.Channel_B_Data: return m_chanB.PeekData();
+                case Registers.Channel_B_Command: return m_chanB.PeekControl();
+                default: return 0x00;
+            }
+        }
         /// <inheritdoc/>
-        public void WritePort(uint port, byte value) => Write(port - _startPort, value);
+        public void WritePort(uint port, byte value) => Write(port, value);
 
         #region PUBLIC API
         /// <summary>Construct a Z80 SIO/2 at the given I/O port base. Four consecutive ports are claimed (data A, control A, data B, control B). Per Z8440 Technical Manual §2 — Pin Description, AD0-AD7 address/data bus.</summary>
