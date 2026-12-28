@@ -72,6 +72,11 @@ namespace RetroCore.Machines.Tiki100
             {
                 floppyControllers[controllerID] = new WD17XXFDC();
                 floppyControllers[controllerID].SetReady(true); // Tie the READY pin to HIGH
+                // The format program (NYPLATE) writes whole tracks with Write Track. Then it reads each sector
+                // without taking a byte and waits for the command to end, so the disk has to go on by itself.
+                floppyControllers[controllerID].TimingMode = FdcTimingMode.Accurate;
+                floppyControllers[controllerID].LosesBytesNotTaken = true;
+                floppyControllers[controllerID].WriteTrackDecodesFormat = true;
             }
 
             currentFloppyID = controllerID;

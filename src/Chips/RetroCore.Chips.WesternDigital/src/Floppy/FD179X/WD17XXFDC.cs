@@ -337,6 +337,17 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             set => _floppyDriver.WriteTrackDecodesFormat = value;
         }
 
+        /// <summary>
+        /// When true, Read Sector goes on at the speed of the disk also when the host does not take its
+        /// bytes, and ends with LOST DATA, as the chip does. When false (the default) each byte waits for
+        /// the host. Only with <see cref="FdcTimingMode.Accurate"/>.
+        /// </summary>
+        public bool LosesBytesNotTaken
+        {
+            get => _floppyDriver.LosesBytesNotTaken;
+            set => _floppyDriver.LosesBytesNotTaken = value;
+        }
+
         /// <summary>Sectors the last decoded Write Track stored in the image (see <see cref="WriteTrackDecodesFormat"/>).</summary>
         public int LastFormatSectorsStored => _floppyDriver.LastFormatSectorsStored;
 
