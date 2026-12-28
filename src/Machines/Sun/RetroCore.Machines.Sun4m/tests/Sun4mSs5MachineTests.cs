@@ -48,6 +48,39 @@ namespace RetroCore.Machines.Sun4m.Tests
         }
 
         /// <summary>
+        /// The CPU counts the microSPARC-II's clocks, and folds a branch only while BF (bit 21) of
+        /// the processor control register is on (manual pages 25 and 79).
+        /// </summary>
+        [TestCase(true, 0)]
+        [TestCase(false, 1)]
+        public void Branch_FoldsOnlyWithTheBranchFoldingBit(bool on, int clocks)
+        {
+            byte[] prom = new byte[0x1000];
+            uint[] code =
+            {
+                0x0300_0810u,   // 00 sethi %hi(0x00204000), %g1  (BF and BM)
+                0x0300_0010u,   // 04 sethi %hi(0x00004000), %g1  (BM alone)
+                0xC2A0_0080u,   // 08 sta %g1, [%g0] 4            (the PCR)
+                0x0100_0000u,   // 0C nop
+                0x0100_0000u,   // 10 nop
+                0x1080_0002u,   // 14 ba .+8
+            };
+            if (on)
+            {
+                code[1] = 0x0100_0000u;
+            }
+            Place(prom, 0x00, code);
+            Sun4mSs5Machine machine = new Sun4mSs5Machine(prom);
+            for (int i = 0; i < 5; i++)
+            {
+                machine.Step();
+            }
+
+            Assert.That(machine.Mmu.BranchFolding, Is.EqualTo(on));
+            Assert.That(machine.Sparc.ExecuteOne(), Is.EqualTo(clocks));
+        }
+
+        /// <summary>
         /// An MFSR read followed by a JMPL: the fetch path the instruction queue can take before
         /// the read ends at the JMPL's delay slot. The JMPL computes its target in E (manual page
         /// 35), and with a data reference and a fetch both waiting the data reference is

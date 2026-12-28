@@ -39,6 +39,7 @@ public partial class SPARCCpu : CpuBase
 {
     private readonly SPARCRegisters _regs;
     private readonly CpuLevel _level;
+    private BranchFoldingRead? _branchFolding;
 
     /// <summary>
     /// CPU-agnostic disassembler used by the debugger UI, listing generator, and
@@ -73,6 +74,34 @@ public partial class SPARCCpu : CpuBase
         {
             _regs.State.TimingModel = (int)value;
             _regs.State.LoadUseReg = 0;
+            _regs.State.MicroSparc2 = value == SparcTimingModel.MicroSparc2
+                ? new MicroSparc2Timing { BranchFolding = _branchFolding }
+                : null;
+        }
+    }
+
+    /// <summary>
+    /// Reads whether the processor may fold integer branches into their delay slots.
+    /// </summary>
+    /// <returns>
+    /// True while folding is allowed.
+    /// </returns>
+    public delegate bool BranchFoldingRead();
+
+    /// <summary>
+    /// The branch folding bit of the microSPARC-II: bit 21 (BF) of the processor control register,
+    /// which is in the MMU. Only <see cref="SparcTimingModel.MicroSparc2"/> reads it; null is off.
+    /// </summary>
+    public BranchFoldingRead? BranchFolding
+    {
+        get => _branchFolding;
+        set
+        {
+            _branchFolding = value;
+            if (_regs.State.MicroSparc2 != null)
+            {
+                _regs.State.MicroSparc2.BranchFolding = value;
+            }
         }
     }
 
@@ -205,6 +234,7 @@ public partial class SPARCCpu : CpuBase
         _regs.State.SpcFlags = 0;
         _regs.State.Annulled = 0;
         _regs.State.LoadUseReg = 0;   // the timing model itself survives a reset
+        _regs.State.MicroSparc2?.Clear();
         _regs.State.ActiveASI = 0x0B; // Default: supervisor data
 
         // ASSUMPTION: a reset returns a microSPARC FPU to fp_execute with its queue empty;
@@ -550,7 +580,7 @@ public partial class SPARCCpu : CpuBase
 #if CYCLE_ACCURATE
         int cycles = _regs.State.Cycles;
 #else
-        int cycles = RetireCycles(ref _regs.State, instr);
+        int cycles = RetireCycles(ref _regs.State, instr, currentPC);
 #endif
         _regs.State.TotalCycles += cycles;
         AccountInstruction(cycles);
@@ -566,15 +596,19 @@ public partial class SPARCCpu : CpuBase
     /// <param name="instr">
     /// The instruction word.
     /// </param>
+    /// <param name="pc">
+    /// The instruction's address.
+    /// </param>
     /// <returns>
     /// Processor clocks.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int RetireCycles(ref CpuState state, uint instr)
+    private static int RetireCycles(ref CpuState state, uint instr, uint pc)
     {
         if (state.TimingModel == (int)SparcTimingModel.L64801) return L64801Timing.Cost(ref state, instr);
         if (state.TimingModel == (int)SparcTimingModel.CY7C601) return Cy7C601Timing.Cost(ref state, instr);
         if (state.TimingModel == (int)SparcTimingModel.MicroSparc) return MicroSparcTiming.Cost(ref state, instr);
+        if (state.TimingModel == (int)SparcTimingModel.MicroSparc2) return state.MicroSparc2!.Cost(ref state, instr, pc);
         return 1;
     }
 
@@ -593,6 +627,7 @@ public partial class SPARCCpu : CpuBase
         if (model == (int)SparcTimingModel.L64801) return L64801Timing.TrapEntryCycles;
         if (model == (int)SparcTimingModel.CY7C601) return Cy7C601Timing.TrapEntryCycles;
         if (model == (int)SparcTimingModel.MicroSparc) return MicroSparcTiming.TrapEntryCycles;
+        if (model == (int)SparcTimingModel.MicroSparc2) return MicroSparc2Timing.TrapEntryCycles;
         return 1;
     }
 

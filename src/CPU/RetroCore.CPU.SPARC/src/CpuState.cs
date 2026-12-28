@@ -427,6 +427,11 @@ public struct CpuState
     public int LoadUseReg;
 
     /// <summary>
+    /// What the microSPARC-II model remembers of the instructions before; null with every other model.
+    /// </summary>
+    internal MicroSparc2Timing? MicroSparc2;
+
+    /// <summary>
     /// 1 when the last UDIV, SDIV, UDIVcc or SDIVcc overflowed (its quotient did not fit and
     /// was saturated), else 0. Timing models whose divide stops early on an overflow read it.
     /// </summary>

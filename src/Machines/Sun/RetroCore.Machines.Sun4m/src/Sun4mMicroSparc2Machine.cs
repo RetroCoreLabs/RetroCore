@@ -1010,6 +1010,10 @@ namespace RetroCore.Machines.Sun4m
             // Module" after its +infinity plus -infinity test at PROM offset 0x2BB4 (measured
             // 2026-11-02).
             cpu.Fpu = SparcFpuModel.MicroSparc2;
+            // Its own clocks per instruction (Table 5 and pages 24 to 30); the BF bit of the
+            // processor control register allows the folding of branches.
+            cpu.Timing = SparcTimingModel.MicroSparc2;
+            cpu.BranchFolding = () => mmu.BranchFolding;
             return new Ss5Parts(bus, cpu, mmu, controlSpace, promData, dramBanks, dataBus, storeSize, slavio, dma2, sbus, eprom);
         }
 
