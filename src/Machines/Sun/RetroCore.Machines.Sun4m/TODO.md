@@ -26,7 +26,7 @@ The machines must run as fast as the host allows (Ronny, 2026-11-03). Profile of
 1. [ ] **microSPARC-II MMU** - `Chips.Sun` `MicroSparc2Mmu` exists (2026-11-02, from the microSPARC-II User's Manual, Sun, Rev 1.1 July 1994, archive.org item "SPARCDocs"; 18 tests in `MicroSparc2MmuSpecTests`, among them the exact TLB entry `ss5.bin` writes). Wired into `Sun4mSs5Machine` (item 3). Why `ss5.bin` halts after 92 instructions on `Sun4mMachine` (measured with `SunProm_DumpFirstSteps`): it loads TLB entries by hand through ASI 6 (Table 41, page 120), each mapping the PROM page it runs in by its PROM offset (virtual 0xC000 to physical 0x7000C000), then clears BM and sets EN in one store; that needs a chip that resets at PC 0 in boot mode (Table 40, page 116), and `Sun4mMachine` starts at 0xFFD00000 with a plain SRMMU for OpenBIOS. The rules the manual leaves open throw (BUGS.md row "microSPARC-II MMU").
 2. [ ] **microSPARC-II caches and memory controller** (16 KB instruction, 8 KB data; the LX's `MicroSparcCacheArrays` / `MicroSparcMemorySystem` are the microSPARC-I's 4 KB / 2 KB). Built 2026-11-02: `MicroSparc2Caches` (the tag and data arrays, ASIs 0x0C to 0x0F, the line flushes of ASIs 0x10 to 0x14 by Table 55) and `MicroSparc2DramBank` (8 banks of 32 MB, section 8.2; a partly filled bank repeats, an empty bank returns what the data lines last carried, and a word store drives both words of the 64-bit bus, Figure 8.1 and page 128). The reserved tag bits read back as written (Ronny, 2026-11-02). The lookup is built (`MicroSparc2CachePath`, 2026-11-02: chapters 6 and 7, write-through, a store miss fills only for a user store with SA set (Table 22), the fill orders of Tables 44 and 45, the non-cached cases of 6.11 and page 138, FLUSH). Left: whether the context takes part in a hit (it throws), ASI 0x39, parity.
 3. [ ] **SS5 machine** on the real PROM (ss5.bin reaches ok on 2026-11-04 after the network boot and Stop-A; ss4.bin reaches ok early, see Next): `Sun4mSs5Machine` (2026-11-02) has the CPU (PSR IMPL 0 / VER 4, page 48; 8 windows), `MicroSparc2Mmu`, `MicroSparc2ControlSpace` (Table 30, built from section 5.7; the fault registers, a non-zero trigger and the VA mask read throw), the 8 DRAM banks, the boot PROM and the 89C105 registers at the LX offsets (the PROM's fourth instruction reads 0x71F00000), the SBus timeout and the 89C105 error acknowledge on CPU reads (`Ncr89C105AddressMap`). It stops with the address on anything not built yet. The PROM passes its 2 to 3 second keyboard wait (about 181.8 million instructions at one clock each), the MID write, the cache tag clear, the memory sizing, the TLB register test, the I/O TLB flush-all and address-flush tests, and its SBus timeout (0x7CC00000) and error acknowledge (0x71400300) tests. Its own file, because another session is changing `Sun4mLxMachine` (SCSI drive models); the 89C105 wiring it repeats from the LX moves into one shared place once that work lands. Built since: the microSPARC-II FPU (`SparcFpuModel.MicroSparc2`), the SBus time of counter/timer reads and of PROM byte cycles, the 82077, the ESP and DMA2 registers, the AFX present register. Left: the AFAR with no fault held, DMA through the IOMMU, LANCE, the TCX, the keyboard replies, memory parity and Table 5 instruction timing (BUGS.md row "Sun-4m SS5 machine"). Then `SunProm_ReachesOkPrompt` (ss4) on `ss4.bin` - the config still names `ss5.bin` for the SS4 - and `SS5_SunPromToOk_NeverSetsNoFault`.
-4. [ ] Classic: on the LX's board since 2026-12-27 (`Sun4mClassicMachine`). Left: find a dump of its boot PROM (`classic.bin`), then its CG3 in slot 3 and its Am79C30A audio (BUGS.md row).
+4. [ ] Classic: not tested yet, no boot ROM found. SKIPPED until one is found (Ronny, 28 December 2026). It is on the LX's board since 2026-12-27 (`Sun4mClassicMachine`). Left then: its CG3 in slot 3 and its Am79C30A audio (BUGS.md row).
 5. [ ] Check the SS5 ESP device ID (S4-DMA) against an SS5 document.
 6. [ ] Check the SS4 and Classic IDPROM machine types (BUGS.md row; the SS10 and SS20 are checked, both 0x72).
 7. [ ] SunOS from disk to a login on the SS5.
@@ -34,8 +34,8 @@ The machines must run as fast as the host allows (Ronny, 2026-11-03). Profile of
 ### Phase 3: SPARCstation 20 (SuperSPARC)
 
 1. [ ] Find the MXCC (TMS390Z55) and SPARCstation 10/20 board documents (the Viking TMS390Z50 manual, Sun 800-4510-02, is on disk; no MXCC or MBus-to-SBus bridge document was found on disk, on bitsavers or on the web, 2026-11-17).
-2. [ ] **SS10 and SS20 on their own PROMs** (BUGS.md rows "Sun-4m SS10 / SS20 on the real Sun PROM"): both reach their banner on ttya, test memory and wait for the network, and come to `ok` with L1-A, or with a BREAK once the console is on ttya; a second start with `diag-switch?` false does the same (2026-12-28). Open: the whole power-on self test, which runs with `diag-switch?` true (the first start sets it) or without a keyboard, needs the SuperSPARC's TLB diagnostic space (ASI 0x06) and what its later tests reach; writes to an empty SBus slot; which MBus error the bridge gives for an SBus time-out (ERROR2 assumed).
-3. [ ] Then, as the PROM reaches them: stores entering the store buffer when MCNTL.SB = 1 (4.12), DVMA to cached lines (Table 4-8; throws today), the rest of SUNW,sx (SS20; only its soft reset is built), the DMA2 and SLAVIO interrupts to the CPU on the SS20 interrupt levels, the memory controller fault address and diagnostic registers, 16 MB and 32 MB SIMMs, a VSIMM.
+2. [ ] **SS10 and SS20 on their own PROMs** (BUGS.md rows "Sun-4m SS10 / SS20 on the real Sun PROM"): both reach their banner on ttya, test memory and wait for the network, and come to `ok` with L1-A, or with a BREAK once the console is on ttya; the whole power-on self test, which runs with `diag-switch?` true (the first start sets it) or without a keyboard, passes on both (2026-12-28). Open: MFSR.FT after a probe that fails (Viking manual 4.11.7.1); the error of a cache line written back to where no memory is (4.12.5, page 111); the alternate spaces without a chip behind them; DVMA through the bridge's TLB.
+3. [ ] Then, as the PROM reaches them: stores entering the store buffer when MCNTL.SB = 1 (4.12), DVMA to cached lines (Table 4-8; throws today), the rest of SUNW,sx (SS20; only its soft reset is built), the DMA2 and SLAVIO interrupts to the CPU on the SS20 interrupt levels, 16 MB and 32 MB SIMMs, a VSIMM.
 4. [ ] SunOS to a login (the PROM comes to `ok`, 2026-12-28).
 5. [ ] SS10 / SS20 second CPU, last.
 
@@ -120,11 +120,11 @@ Who uses what, from `new X(` in every `Machines.*/src`. A change to a shared par
 
 A fresh agent (human or LLM) picking this up should read, in order:
 
-1. `E:\Dev\Repos\Ronny\RetroCore\src\PORT-STATUS.md` — master index.
-2. `E:\Dev\Repos\Ronny\RetroCore\CLAUDE.md` + `E:\Dev\Repos\Ronny\RetroCore\Nuget\CLAUDE.md`
+1. `src\PORT-STATUS.md` — master index.
+2. `CLAUDE.md` + `Nuget\CLAUDE.md`
    if present — project-wide coding rules (no LINQ, no foreach, no
    Claude attribution in commits, etc.).
-3. `E:\Dev\Repos\Ronny\RetroCore\src\docs\architecture\sun4c-machine-port-briefing.md`
+3. `src\docs\architecture\sun4c-machine-port-briefing.md`
    — covers the whole Sun-4 family; sun4m sections at the bottom.
 4. This file (`TODO.md`) and the sibling `CHANGELOG.md`.
 5. The shared chip TODOs that own dependency items:
@@ -134,7 +134,7 @@ A fresh agent (human or LLM) picking this up should read, in order:
 Running the boot tracer for this package:
 
 ```powershell
-cd E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun4m
+cd src\Machines\Sun\RetroCore.Machines.Sun4m
 dotnet test tests --filter Sun4mBootTracerTests
 ```
 
@@ -152,7 +152,7 @@ banner and then SunOS. The references are the SunOS `sys/sun4m`
 headers and the chip data sheets named in each section.
 
 Full path of this file:
-`E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun4m\TODO.md`
+`src\Machines\Sun\RetroCore.Machines.Sun4m\TODO.md`
 
 Pinned status block — also surfaced via `Nuget/MACHINES-STATUS.md`:
 

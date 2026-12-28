@@ -122,6 +122,15 @@ namespace RetroCore.Machines.Sun4m
         /// <summary>Nominal CPU clock frequency in hertz.</summary>
         public uint CpuClockHz { get; init; }
 
+        /// <summary>
+        /// The SBus clock in hertz on the SPARCstation 10 and 20; 0 on the others, which have their own rule.
+        /// </summary>
+        /// <remarks>
+        /// The clock-frequency of the sbus node in the prtconf of a real machine: 0x01312D00 on an
+        /// SS10 with a 40 MHz MBus, 0x017D7840 on an SS20 with a 50 MHz MBus.
+        /// </remarks>
+        public uint SbusClockHz { get; init; }
+
         /// <summary>Default RAM size in bytes when the host doesn't override.</summary>
         public uint RamSizeBytes { get; init; }
 
@@ -240,6 +249,7 @@ namespace RetroCore.Machines.Sun4m
                     ConfigId = "ss10",
                     DisplayName = "Sun SPARCstation 10",
                     CpuClockHz = 40_000_000,
+                    SbusClockHz = 20_000_000,
                     RamSizeBytes = 64u * 1024u * 1024u,
                     DefaultDisplay = Sun4mDisplayType.CgFourteen,
                     IdpromMachineType = 0x72,
@@ -257,6 +267,7 @@ namespace RetroCore.Machines.Sun4m
                     ConfigId = "ss20",
                     DisplayName = "Sun SPARCstation 20",
                     CpuClockHz = 50_000_000,
+                    SbusClockHz = 25_000_000,
                     RamSizeBytes = 64u * 1024u * 1024u,
                     DefaultDisplay = Sun4mDisplayType.CgFourteen,
                     // 0x72, the same byte as the SS10: the IDPROM of a real SS20 (kernel.org

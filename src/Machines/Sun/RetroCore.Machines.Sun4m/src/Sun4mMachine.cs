@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Memory;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Cpu;
@@ -17,6 +18,7 @@ using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.SCSI;
 using RetroCore.Devices.SCSI;
 using RetroCore.Chips.Mostek;
+using RetroCore.Common;
 using RetroCore.Common.Format;
 using RetroCore.Chips.Sun;
 using RetroCore.Chips.Sun.Ethernet;
@@ -231,6 +233,9 @@ namespace RetroCore.Machines.Sun4m
         private const int IrqEthernet = 16;       // E  - level 6
         private const int IrqScsi = 18;           // SC - level 4
         private const int IrqSystemTimer = 19;    // T  - level 10
+        // The MBus module ID of the first processor, which the memory controller records: the PROM's
+        // ECC tests expect 8 (OBP 2.25, offsets 0x881C and 0x89D4).
+        private const int SuperSparcModuleId = 8;
 
         private readonly Sun4mMachineConfig _config;
         private readonly SPARCCpu _cpu;
@@ -239,18 +244,35 @@ namespace RetroCore.Machines.Sun4m
         // The SuperSPARC MMU of the SS10 / SS20, over _srmmu; null on the other variants.
         private readonly SuperSparcMmu? _superSparcMmu;
 
+        // SS10 / SS20: which alternate spaces the log has already named as not built, by ASI and load or store.
+        private readonly bool[] _notBuiltLogged = new bool[512];
+
         // The SuperSPARC on-chip caches and store buffer of the SS10 / SS20 (Viking manual 4.7,
         // 4.8, 4.12); null on the other variants.
         private readonly SuperSparcCaches? _superSparcCaches;
         private readonly SuperSparcStoreBuffer? _superSparcStoreBuffer;
+        private readonly SuperSparcInterruptInput? _superSparcInterruptInput;
 
         // The SS10 / SS20 cached load, store and fetch path over those caches (Viking manual 4.7,
         // 4.8, chapter 8); the CPU's memory path on those variants, null on the others.
         private readonly SuperSparcCachePath? _superSparcCachePath;
 
-        // True while the CPU reads the bus (ReadPhysicalSized): only then can a read time out into
-        // a trap.
-        private bool _superSparcCpuRead;
+        // True while the CPU reads or writes the bus (ReadPhysicalSized, WritePhysicalSized): only
+        // then can an access end in an error answer (OnSuperSparcUnmapped).
+        private bool _superSparcCpuAccess;
+
+        // SS10 / SS20: set while a DVMA access of an SBus master is on the bus, which can happen
+        // inside a CPU store that starts the master, and whether nothing answered it.
+        private bool _superSparcDvmaAccess;
+        private bool _superSparcDvmaUnanswered;
+        private bool _dvmaErrorLogged;
+
+        // SS10 / SS20: set while the bus has answered a buffered store with an error, until the store
+        // buffer has taken the store back (KeepFailedStore).
+        private bool _bufferedStoreFailed;
+        private bool _selfTestResetPending;
+        private bool _unknownSpaceLogged;
+        private bool _storeErrorLogged;
 
         // The SS10 / SS20 MBus-to-SBus bridge registers; null on the other variants.
         private readonly MbusSbusBridge? _bridge;
@@ -297,10 +319,26 @@ namespace RetroCore.Machines.Sun4m
         // The ttyb setting (terminal or serial printer) and the printer on it.
         private readonly Z8530PrinterPorts _serialPrinters;
 
-        // ASSUMPTION, not a documented value: the SS10 / SS20 SBus clock the DMA2 parallel
-        // port's transfer timing counts; no document here gives it (Nuget BUGS.md, Sun-4m
-        // parallel port SBus clock row). It sets only how long a byte takes on the port.
-        private const double SuperSparcSbusClockHz = 25_000_000;
+        // SS10 / SS20: SBus clocks of one counter/timer register read, and of the time from its
+        // start to the moment the count is sampled. NCR89C105 Figure 6-37 as drawn, with the same
+        // assumptions as on the SS5 (Sun4mMicroSparc2Machine). The time the read needs on the MBus and
+        // in the bridge is not known and not counted, nor is that of any other SBus access but the
+        // boot PROM's.
+        private const int CounterReadSbusClocks = 19;
+        private const int CounterSampleSbusClocks = 17;
+
+        // SS10 / SS20: SBus clocks of one byte cycle of the boot PROM, which is on the 8-bit bus of the
+        // SLAVIO as on the SS5: NCR89C105 Figure 6-27 as drawn, with the same assumptions
+        // (Sun4mMicroSparc2Machine). A fetch from it is four, one that the instruction cache holds
+        // none. The PROM's processor counter test (OBP 2.25, offset 0x106A0) waits 2.1 s for an
+        // interrupt in a loop of 0x80000 passes run from the PROM.
+        private const int EpromByteCycleSbusClocks = 11;
+
+        // The boot PROM of the SS10 / SS20; null on the other models.
+        private readonly BytewideEprom? _eprom;
+
+        // Counter/timer reads of the instruction now running (SuperSparcCounterSampleTime).
+        private int _counterReads;
 
         // The parallel port (SS10 / SS20, on the DMA2) and ttyb, as the printer lists hand them out.
         private readonly Sun4mPrinterPorts _printers;
@@ -820,6 +858,12 @@ namespace RetroCore.Machines.Sun4m
                 : null;
             _bridge = bundle.Bridge;
             _eccMemoryController = bundle.EccMemoryController;
+            _eprom = bundle.Eprom;
+            if (_eccMemoryController != null)
+            {
+                _eccMemoryController.InterruptChanged += _slavio!.SetMemoryError;
+                bundle.Bridge!.InterruptChanged += _slavio.SetBridgeError;
+            }
             _sx = bundle.Sx;
             _iommu = bundle.Iommu;
             _intCtl = bundle.IntCtl;
@@ -835,11 +879,17 @@ namespace RetroCore.Machines.Sun4m
             // ── Chip event wiring (chips themselves were constructed in BuildBundle) ──
 
             // SLAVIO interrupt controller drives the SPARC IPL.
-            _intCtl.OnIplChanged += ipl =>
+            if (IsSuperSparc(config))
             {
-                if (ipl > 0) _cpu.RaiseInterrupt(ipl);
-                else _cpu.ClearInterrupt();
-            };
+                _cpu.Fpu = SparcFpuModel.SuperSparc;
+                _superSparcInterruptInput = new SuperSparcInterruptInput();
+                _superSparcInterruptInput.LevelPresented += SetCpuInterruptLevel;
+                _intCtl.OnIplChanged += ApplySuperSparcInterruptLevel;
+            }
+            else
+            {
+                _intCtl.OnIplChanged += SetCpuInterruptLevel;
+            }
 
             if (_slavio == null)
             {
@@ -1016,11 +1066,13 @@ namespace RetroCore.Machines.Sun4m
                 // Every fetch, load and store in ASIs 8 to 0xB goes through the on-chip caches
                 // (Viking manual Tables 4-6 and 4-7 decide whether it is cached).
                 _cpu.State.MemoryPath = this;
+                _cpu.State.FetchWindow = _superSparcCachePath!.FetchWindow;
                 // Every one of the 16 spaces PA[35:32] can name: a space with nothing built in it
                 // must not answer 0xFF either.
                 for (int space = 0; space < 16; space++)
                 {
                     bundle.Bus.GetSpace(space)!.UnmappedSizedHandler = OnSuperSparcUnmapped;
+                    bundle.Bus.GetSpace(space)!.WrongWidthHandler = OnSuperSparcWrongWidth;
                 }
             }
             else
@@ -1164,8 +1216,10 @@ namespace RetroCore.Machines.Sun4m
             if (_slavio != null)
             {
                 // SS10 / SS20: each part schedules its own chips at their own clocks.
+                RegisterDeviceByFrequency(_superSparcInterruptInput!, config.CpuClockHz, "SuperSPARC interrupt pins");
                 _slavio.Schedule(this);
-                _dma2!.Schedule(this, SuperSparcSbusClockHz);
+                _slavio.SetCounterReadSampleTime(SuperSparcCounterSampleTime);
+                _dma2!.Schedule(this, config.SbusClockHz);
                 _sbus!.Schedule(this);
             }
             else
@@ -1246,6 +1300,7 @@ namespace RetroCore.Machines.Sun4m
             public readonly Sun4mSlavio? Slavio;
             public readonly Sun4mDma2? Dma2;
             public readonly SunEccMemoryController? EccMemoryController;
+            public readonly BytewideEprom? Eprom;
             public readonly SunSx? Sx;
             public readonly Sun4mSbus? Sbus;
 
@@ -1257,12 +1312,13 @@ namespace RetroCore.Machines.Sun4m
                                    SlavioTimer slavioTimer, SlavioMisc slavioMisc, Srmmu mmu,
                                    Sun4mFwCfg fwCfg, Mostek48T08 nvram, MbusSbusBridge? bridge,
                                    Sun4mSlavio? slavio, Sun4mDma2? dma2,
-                                   SunEccMemoryController? eccMemoryController, SunSx? sx, Sun4mSbus? sbus)
+                                   SunEccMemoryController? eccMemoryController, BytewideEprom? eprom, SunSx? sx, Sun4mSbus? sbus)
             {
                 Sx = sx;
                 Sbus = sbus;
                 Bridge = bridge;
                 EccMemoryController = eccMemoryController;
+                Eprom = eprom;
                 Slavio = slavio;
                 Dma2 = dma2;
                 Bus = bus;
@@ -1594,6 +1650,7 @@ namespace RetroCore.Machines.Sun4m
             uint topPromAddr = Sun4mPromBase + config.PromSize - 1;
             MbusSbusBridge? bridge = null;
             SunEccMemoryController? eccMemoryController = null;
+            BytewideEprom? eprom = null;
             SunSx? sx = null;
             if (superSparc)
             {
@@ -1647,7 +1704,7 @@ namespace RetroCore.Machines.Sun4m
                     ? new SunEccMemoryController(implementation: 2, version: 0)
                     : new SunEccMemoryController(implementation: 1, version: 0);
                 SpaceMemoryBuilder obio = mb.Space(SuperSparcObioSpace, "OBIO (PA 0xF_xxxxxxxx)")
-                    .Rom(SuperSparcPromBase, SuperSparcPromBase + config.PromSize - 1, promData, "Boot PROM (PA 0xF_F0000000)")
+                    .Device(eprom = new BytewideEprom(SuperSparcPromBase, promData), "Boot PROM (PA 0xF_F0000000)")
                     .Device(new MbusSbusBridgeBusAdapter(bridge, SuperSparcBridgeBase), "MBus-to-SBus bridge (PA 0xF_E0000000)")
                     .Device(new SunEccMemoryControllerBusAdapter(eccMemoryController, SuperSparcEccBase), "ECC memory controller (PA 0xF_00000000)");
                 // SS20: the SX pixel processor in the SMC, "SUNW,sx" at PA 0xF_80000000 in the real
@@ -1776,7 +1833,7 @@ namespace RetroCore.Machines.Sun4m
 
             return new Sun4mBootBundle(bus, cpu, ramData, promData, sccConsole, sccKeyboard,
                                        esp, lance, fb, iommu, intCtl, slavioTimer, slavioMisc, mmu, fwCfg, nvram, bridge,
-                                       slavio, dma2, eccMemoryController, sx, sbus);
+                                       slavio, dma2, eccMemoryController, eprom, sx, sbus);
         }
 
         // Resets every chip but the CPU and the MMU, seeds the NVRAM and stops the machine.
@@ -1798,6 +1855,7 @@ namespace RetroCore.Machines.Sun4m
                 _slavio.Reset();
                 _dma2!.Reset();
                 _sbus!.Reset();
+                _superSparcInterruptInput!.Reset();
             }
             else
             {
@@ -1855,25 +1913,62 @@ namespace RetroCore.Machines.Sun4m
             Array.Copy(idprom, 0, nvram.NvramData, NvramIdpromOffset, idprom.Length);
         }
 
-        // SS10 / SS20 alternate space loads, Viking manual Table 4-19 (page 134). Every ASI that
-        // is not built throws.
+        // SS10 / SS20 alternate space loads, Viking manual Table 4-19 (page 134). An access the table
+        // does not allow traps, as on the processor. A space the processor has and this model does
+        // not, or has only in part, never stops the machine: the load gives 0 and the log says so.
         private uint SuperSparcAsiRead(uint address, int asi, int sizeBytes)
+        {
+            if (IsSuperSparcMemoryAsi(asi))
+            {
+                return SuperSparcAsiReadCore(address, asi, sizeBytes);
+            }
+            if (!IsSuperSparcAsiAccessAllowed(asi, sizeBytes, isStore: false))
+            {
+                TakeControlSpaceError(address, asi, isStore: false);
+                return 0;
+            }
+            try
+            {
+                return SuperSparcAsiReadCore(address, asi, sizeBytes);
+            }
+            catch (NotSupportedException e)
+            {
+                LogNotBuilt(asi, isStore: false, e.Message + " The load gives 0.");
+                return 0;
+            }
+        }
+
+        private uint SuperSparcAsiReadCore(uint address, int asi, int sizeBytes)
         {
             SuperSparcMmu mmu = _superSparcMmu!;
             if (asi >= 0x20 && asi <= 0x2F)
             {
                 // MMU bypass (4.11.8, page 94): PA[35:32] = ASI[3:0], PA[31:0] = VA[31:0]; a
                 // normal load otherwise, cached when MCNTL.AC and DE say so (4.5.3, page 62).
-                return _superSparcCachePath!.ReadPhysical(address, asi & 0xF, sizeBytes);
+                if (!_superSparcCachePath!.TryReadPhysical(address, asi & 0xF, sizeBytes, out uint data))
+                {
+                    _cpu.SignalAccessError();
+                }
+                return data;
             }
             switch (asi)
             {
                 case 0x03:
-                    // Reference MMU probe (4.11.7).
-                    return _srmmu.Probe(address);
+                    // Reference MMU probe (4.11.7); types 5 to 7 trap (page 92).
+                    if (!mmu.TryProbe(address, out uint entry))
+                    {
+                        _cpu.SignalAccessError();
+                    }
+                    return entry;
                 case 0x04:
-                    RequireWord(asi, address, sizeBytes);
                     return mmu.ReadRegister(address);
+                case 0x06:
+                    // TLB diagnostics (4.11.12, pages 106-109).
+                    if (!mmu.TryReadTlb(address, out uint field))
+                    {
+                        TakeControlSpaceError(address, asi, isStore: false);
+                    }
+                    return field;
                 case 0x08:
                 case 0x09:
                 case 0x0A:
@@ -1881,37 +1976,37 @@ namespace RetroCore.Machines.Sun4m
                     return ReadTranslated(address, asi, sizeBytes);
                 case 0x0C:
                     // Instruction cache tags (4.7.6.2, pages 72-73).
-                    RequireDoubleword(asi, address);
                     return _superSparcCaches!.ReadInstructionTag(address);
                 case 0x0D:
                     // Instruction cache data (4.7.6.3, pages 73-74).
-                    RequireDoubleword(asi, address);
                     return _superSparcCaches!.ReadInstructionData(address);
                 case 0x0E:
                     // Data cache tags (4.8.6.2, pages 78-79).
-                    RequireDoubleword(asi, address);
                     return _superSparcCaches!.ReadDataTag(address);
                 case 0x0F:
                     // Data cache data (4.8.6.3, page 79).
-                    RequireDoubleword(asi, address);
                     return _superSparcCaches!.ReadDataData(address);
                 case 0x30:
                     // Store buffer tags (4.12.7, pages 111-112).
-                    RequireDoubleword(asi, address);
                     return _superSparcStoreBuffer!.ReadTag(address);
                 case 0x31:
                     // Store buffer data (4.12.8, page 112).
-                    RequireDoubleword(asi, address);
                     return _superSparcStoreBuffer!.ReadData(address);
                 case 0x32:
                     // Store buffer control (4.12.9, page 113); SE shows MCNTL.SB.
-                    RequireWord(asi, address, sizeBytes);
-                    return _superSparcStoreBuffer!.ReadControl(mmu.StoreBufferEnabled);
+                    return _superSparcStoreBuffer!.ReadControl(mmu.StoreBufferEnabled, _cpu.DataStoreErrorPending);
                 case 0x38:
                     return mmu.ReadBreakpointRegister(address);
+                case 0x39:
+                    // Built-in self test (4.3.5.5, page 56).
+                    if (!mmu.TryReadSelfTest(address, out uint selfTest))
+                    {
+                        TakeControlSpaceError(address, asi, isStore: false);
+                        return 0;
+                    }
+                    return selfTest;
                 case 0x4C:
                     // ACTION register (4.14.4.5, page 129).
-                    RequireWord(asi, address, sizeBytes);
                     return mmu.ReadActionRegister();
                 default:
                     throw new NotSupportedException(
@@ -1919,39 +2014,63 @@ namespace RetroCore.Machines.Sun4m
             }
         }
 
-        // SS10 / SS20 alternate space stores, Viking manual Table 4-19 (page 134).
+        // SS10 / SS20 alternate space stores, by the same rules as the loads.
         private void SuperSparcAsiWrite(uint address, int asi, int sizeBytes, uint value)
+        {
+            if (IsSuperSparcMemoryAsi(asi))
+            {
+                SuperSparcAsiWriteCore(address, asi, sizeBytes, value);
+                return;
+            }
+            if (!IsSuperSparcAsiAccessAllowed(asi, sizeBytes, isStore: true))
+            {
+                TakeControlSpaceError(address, asi, isStore: true);
+                return;
+            }
+            try
+            {
+                SuperSparcAsiWriteCore(address, asi, sizeBytes, value);
+            }
+            catch (NotSupportedException e)
+            {
+                LogNotBuilt(asi, isStore: true, e.Message + " The store does nothing.");
+            }
+        }
+
+        private void SuperSparcAsiWriteCore(uint address, int asi, int sizeBytes, uint value)
         {
             SuperSparcMmu mmu = _superSparcMmu!;
             if (asi >= 0x20 && asi <= 0x2F)
             {
-                _superSparcCachePath!.WritePhysical(address, asi & 0xF, sizeBytes, value);
+                if (!_superSparcCachePath!.TryWritePhysical(address, asi & 0xF, sizeBytes, value))
+                {
+                    _cpu.SignalAccessError();
+                }
                 return;
             }
             switch (asi)
             {
                 case 0x03:
-                // MMU demap / flush (4.11.7.2, pages 92-93): a store with ASI 3, its data
-                // ignored; Type in VA[10:8]: 0 page, 1 segment, 2 region, 3 context,
-                // 4 entire, 5 to 7 reserved. The Viking's own TLB is not built: the walker
-                // keeps only a host-side cache of its walks, so every demap type empties all
-                // of it, and the next access walks the tables in memory as a TLB miss would.
-                {
-                    int demapType = (int)((address >> 8) & 0x7u);
-                    if (demapType > 4)
+                    // MMU demap (4.11.7.2, pages 92-93), the store's data ignored. The manual gives no
+                    // behaviour for the reserved types 5 to 7.
+                    if (!mmu.Demap(address))
                     {
                         throw new NotSupportedException(
-                            $"SuperSPARC: a demap of reserved type {demapType} (ASI 3 address 0x{address:X8}) at PC 0x{_cpu.State.PC:X8}; the manual (4.11.7.2) gives no behaviour for it.");
+                            $"SuperSPARC: a demap of a reserved type (ASI 3 address 0x{address:X8}) at PC 0x{_cpu.State.PC:X8}; the manual (4.11.7.2) gives no behaviour for it.");
                     }
-                    mmu.Flush(FlushScope.All, 0, 0);
-                }
-                return;
+                    return;
                 case 0x04:
-                    RequireWord(asi, address, sizeBytes);
                     mmu.WriteRegister(address, value);
                     if (((address >> 8) & 0x1F) == 0)
                     {
                         OnSuperSparcControlWritten(mmu);
+                    }
+                    return;
+                case 0x06:
+                    // TLB diagnostics (4.11.12, pages 106-109).
+                    if (!mmu.TryWriteTlb(address, value))
+                    {
+                        TakeControlSpaceError(address, asi, isStore: true);
                     }
                     return;
                 case 0x08:
@@ -1962,56 +2081,58 @@ namespace RetroCore.Machines.Sun4m
                     return;
                 case 0x0C:
                     // Instruction cache tags (4.7.6.2, pages 72-73).
-                    RequireDoubleword(asi, address);
                     _superSparcCaches!.WriteInstructionTag(address, value);
                     return;
                 case 0x0D:
                     // Instruction cache data (4.7.6.3, pages 73-74).
-                    RequireDoubleword(asi, address);
                     _superSparcCaches!.WriteInstructionData(address, value);
                     return;
                 case 0x0E:
                     // Data cache tags (4.8.6.2, pages 78-79).
-                    RequireDoubleword(asi, address);
                     _superSparcCaches!.WriteDataTag(address, value);
                     return;
                 case 0x0F:
                     // Data cache data (4.8.6.3, page 79).
-                    RequireDoubleword(asi, address);
                     _superSparcCaches!.WriteDataData(address, value);
                     return;
                 case 0x30:
                     // Store buffer tags (4.12.7, pages 111-112).
-                    RequireDoubleword(asi, address);
                     _superSparcStoreBuffer!.WriteTag(address, value);
                     return;
                 case 0x31:
                     // Store buffer data (4.12.8, page 112).
-                    RequireDoubleword(asi, address);
                     _superSparcStoreBuffer!.WriteData(address, value);
                     return;
                 case 0x32:
                     // Store buffer control (4.12.9, page 113).
-                    RequireWord(asi, address, sizeBytes);
                     _superSparcStoreBuffer!.WriteControl(value);
                     return;
                 case 0x36:
                     // Instruction cache flash clear (4.7.6.1, page 72): a word store, its data
                     // ignored; address bit 31 = 0 clears every valid and MRU bit, 1 every lock bit.
-                    RequireWord(asi, address, sizeBytes);
                     _superSparcCaches!.FlashClearInstruction(address);
                     return;
                 case 0x37:
                     // Data cache flash clear (4.8.6.1, pages 77-78), the same two types.
-                    RequireWord(asi, address, sizeBytes);
                     _superSparcCaches!.FlashClearData(address);
                     return;
                 case 0x38:
                     mmu.WriteBreakpointRegister(address, value);
                     return;
+                case 0x39:
+                    // Built-in self test (4.3.5.4, page 56). It ends with an internal reset of the
+                    // processor, done once this store has finished (Step). How long the test takes
+                    // is not known; it takes no time here.
+                    if (!mmu.TryRunSelfTest(address))
+                    {
+                        TakeControlSpaceError(address, asi, isStore: true);
+                        return;
+                    }
+                    _selfTestResetPending = true;
+                    _softwareResetPending = true;
+                    return;
                 case 0x4C:
                     // ACTION register (4.14.4.5, page 129).
-                    RequireWord(asi, address, sizeBytes);
                     mmu.WriteActionRegister(value);
                     return;
                 default:
@@ -2020,31 +2141,79 @@ namespace RetroCore.Machines.Sun4m
             }
         }
 
-        // ASI 4 takes only word accesses (4.11.11, page 95); any other size is a
-        // data_access_exception on the chip, which is not raised here.
-        private void RequireWord(int asi, uint address, int sizeBytes)
+        // ASIs 8 to 0xB and 0x20 to 0x2F: ordinary memory accesses (4.5.3, page 62).
+        private static bool IsSuperSparcMemoryAsi(int asi)
         {
-            if (sizeBytes != 4)
+            return (asi >= 0x08 && asi <= 0x0B) || (asi >= 0x20 && asi <= 0x2F);
+        }
+
+        // Table 4-19 (page 134): which spaces exist, whether they take loads and stores, and of what
+        // size. An atomic instruction is allowed on memory only (page 135). The processor hands an
+        // LDDA or STDA over as two words, so the size of a doubleword is read from the instruction:
+        // op3 0x13 (LDDA), 0x17 (STDA), 0x1D (LDSTUBA), 0x1F (SWAPA).
+        // ASI 2 goes to the external cache controller. These boards have none, so nothing answers it,
+        // and a bus error on ASI 2 is a control space error (page 102).
+        private bool IsSuperSparcAsiAccessAllowed(int asi, int sizeBytes, bool isStore)
+        {
+            uint op3 = (_cpu.State.IR >> 19) & 0x3F;
+            if (op3 == 0x1D || op3 == 0x1F)
             {
-                throw new NotSupportedException(
-                    $"SuperSPARC: a {sizeBytes}-byte access to ASI 0x{asi:X2} address 0x{address:X8} at PC 0x{_cpu.State.PC:X8}; the chip takes a data_access_exception, which is not raised here.");
+                return false;
+            }
+            bool isDouble = op3 == 0x13 || op3 == 0x17;
+            bool isWord = sizeBytes == 4 && !isDouble;
+            switch (asi)
+            {
+                case 0x03:
+                case 0x04:
+                case 0x06:
+                case 0x32:
+                case 0x39:
+                case 0x40:
+                case 0x41:
+                case 0x46:
+                case 0x47:
+                case 0x48:
+                case 0x49:
+                case 0x4A:
+                case 0x4B:
+                case 0x4C:
+                    return isWord;
+                case 0x36:
+                case 0x37:
+                case 0x44:
+                    return isWord && isStore;
+                case 0x0C:
+                case 0x0D:
+                case 0x0E:
+                case 0x0F:
+                case 0x30:
+                case 0x31:
+                case 0x38:
+                    return isDouble;
+                default:
+                    return false;
             }
         }
 
-        // The cache tag and data spaces (0x0C to 0x0F) and the store buffer tags and data (0x30,
-        // 0x31) take doublewords only (Table 4-19, page 134). The CPU hands an LDDA / STDA over
-        // as two word calls, so the access size is read from the instruction itself: op = 3 and
-        // op3 0x13 (LDDA) or 0x17 (STDA). Anything else is a data_access_exception on the chip,
-        // which is not raised here.
-        private void RequireDoubleword(int asi, uint address)
+        // An access the processor does not allow: data_access_exception with MFSR.CS set (4.11.11.3,
+        // page 100).
+        private void TakeControlSpaceError(uint address, int asi, bool isStore)
         {
-            uint instruction = _cpu.State.IR;
-            uint op3 = (instruction >> 19) & 0x3F;
-            if ((instruction >> 30) != 3 || (op3 != 0x13 && op3 != 0x17))
+            _superSparcMmu!.RecordControlSpaceError(address, asi, isStore);
+            _cpu.SignalAccessError();
+        }
+
+        // Once for each space and direction: a self test can come here thousands of times.
+        private void LogNotBuilt(int asi, bool isStore, string message)
+        {
+            int index = (asi * 2) + (isStore ? 1 : 0);
+            if (_notBuiltLogged[index])
             {
-                throw new NotSupportedException(
-                    $"SuperSPARC: a non-doubleword access (instruction 0x{instruction:X8}) to ASI 0x{asi:X2} address 0x{address:X8} at PC 0x{_cpu.State.PC:X8}; the chip takes a data_access_exception (Viking manual Table 4-19), which is not raised here.");
+                return;
             }
+            _notBuiltLogged[index] = true;
+            Logger.Log("[" + _config.ConfigId + "] " + message, Logger.LogLevel.Warning);
         }
 
         // After a store to MCNTL: the store buffer learns SB. IE and DE turn the caches on
@@ -2055,13 +2224,13 @@ namespace RetroCore.Machines.Sun4m
         }
 
         // A load with ASI 8 to 0xB is "treated as a normal load" (4.5.3, page 62): translated by
-        // the MMU (4.11.9, page 94) and looked up in the data cache.
+        // the MMU (4.11.9, page 94) and looked up in the data cache. One that faults is a
+        // data_access_exception as well; the cache path has recorded it.
         private uint ReadTranslated(uint address, int asi, int sizeBytes)
         {
-            if (!_superSparcCachePath!.Read(address, AccessKind.Read, asi, sizeBytes, out uint value, out TranslationFault fault))
+            if (!_superSparcCachePath!.Read(address, AccessKind.Read, asi, sizeBytes, out uint value, out _))
             {
-                throw new NotSupportedException(
-                    $"SuperSPARC: a load from ASI 0x{asi:X2} address 0x{address:X8} at PC 0x{_cpu.State.PC:X8} faults ({fault}); the trap for a faulting alternate space load is not raised here.");
+                _cpu.SignalAccessError();
             }
             return value;
         }
@@ -2069,10 +2238,9 @@ namespace RetroCore.Machines.Sun4m
         // A store with ASI 8 to 0xB is "treated as a normal store" (4.5.3, page 62).
         private void WriteTranslated(uint address, int asi, int sizeBytes, uint value)
         {
-            if (!_superSparcCachePath!.Write(address, asi, sizeBytes, value, out TranslationFault fault))
+            if (!_superSparcCachePath!.Write(address, asi, sizeBytes, value, out _))
             {
-                throw new NotSupportedException(
-                    $"SuperSPARC: a store to ASI 0x{asi:X2} address 0x{address:X8} at PC 0x{_cpu.State.PC:X8} faults ({fault}); the trap for a faulting alternate space store is not raised here.");
+                _cpu.SignalAccessError();
             }
         }
 
@@ -2098,7 +2266,7 @@ namespace RetroCore.Machines.Sun4m
         private uint ReadPhysicalSized(uint pa, int space, int sizeBytes)
         {
             SystemBus.SystemBus bus = (SystemBus.SystemBus)Bus;
-            _superSparcCpuRead = true;
+            _superSparcCpuAccess = true;
             uint value = sizeBytes switch
             {
                 1 => bus.ReadPhysical(pa, space),
@@ -2106,14 +2274,133 @@ namespace RetroCore.Machines.Sun4m
                 4 => bus.ReadPhysical32(pa, space),
                 _ => throw new NotSupportedException($"SuperSPARC: a {sizeBytes}-byte physical load at PA 0x{space:X}_{pa:X8}."),
             };
-            _superSparcCpuRead = false;
-            return value;
+            _superSparcCpuAccess = false;
+            return space == 0 && _eccMemoryController!.WatchesMemory ? CheckMemoryRead(pa, sizeBytes, value) : value;
+        }
+
+        private void ApplySuperSparcInterruptLevel(int level)
+        {
+            _superSparcInterruptInput!.Apply(level, SbusToCpuClocks(SbusClocksOfThisInstruction()));
+        }
+
+        private void SetCpuInterruptLevel(int level)
+        {
+            if (level > 0)
+            {
+                _cpu.RaiseInterrupt(level);
+            }
+            else
+            {
+                _cpu.ClearInterrupt();
+            }
+        }
+
+        // The memory controller sees a read of a doubleword whose check bits may be wrong.
+        private uint CheckMemoryRead(uint pa, int sizeBytes, uint value)
+        {
+            int transaction = MemoryTransactionBytes(pa, sizeBytes, out bool isSecondHalf);
+            ulong data = ReadMemoryDoubleword(pa);
+            if (!_eccMemoryController!.Check(pa, ref data, transaction, SuperSparcModuleId, isStore: false, record: !isSecondHalf))
+            {
+                _superSparcCachePath!.SignalUncorrectableRead();
+                return value;
+            }
+            int shift = (8 - sizeBytes - (int)(pa & 7)) * 8;
+            return (uint)(data >> shift) & (uint.MaxValue >> ((4 - sizeBytes) * 8));
+        }
+
+        // A store smaller than a doubleword reads the doubleword first, so it finds a memory error too.
+        private bool CheckMemoryStore(uint pa, int sizeBytes)
+        {
+            int transaction = MemoryTransactionBytes(pa, sizeBytes, out _);
+            if (transaction >= 8)
+            {
+                return false;
+            }
+            ulong data = ReadMemoryDoubleword(pa);
+            return !_eccMemoryController!.Check(pa, ref data, transaction, SuperSparcModuleId, isStore: true, record: true);
+        }
+
+        private ulong ReadMemoryDoubleword(uint pa)
+        {
+            SystemBus.SystemBus bus = (SystemBus.SystemBus)Bus;
+            return ((ulong)bus.ReadPhysical32(pa & ~7u, 0) << 32) | bus.ReadPhysical32((pa & ~7u) | 4u, 0);
+        }
+
+        // The size of the MBus transaction a word belongs to: a cache line, the doubleword of an
+        // LDD, STD or a like instruction (op3 with 3 or 7 in its low four bits), or the access itself.
+        private int MemoryTransactionBytes(uint pa, int sizeBytes, out bool isSecondHalf)
+        {
+            isSecondHalf = false;
+            if (_superSparcCachePath!.InLineTransfer)
+            {
+                return 32;
+            }
+            uint instruction = _cpu.State.IR;
+            uint low = (instruction >> 19) & 0xF;
+            if (_cpu.State.Fetching != 0 || (instruction >> 30) != 3 || (low != 3 && low != 7))
+            {
+                return sizeBytes;
+            }
+            isSecondHalf = (pa & 4) != 0;
+            return 8;
         }
 
         // A 1-, 2- or 4-byte write of PA space:pa on the space-aware bus.
         private void WritePhysicalSized(uint pa, int space, int sizeBytes, uint value)
         {
             SystemBus.SystemBus bus = (SystemBus.SystemBus)Bus;
+            if (space == 0 && _eccMemoryController!.WatchesMemory)
+            {
+                bool stillWrong = CheckMemoryStore(pa, sizeBytes);
+                WriteSized(bus, pa, space, sizeBytes, value);
+                _eccMemoryController.Stored(pa, ReadMemoryDoubleword(pa), stillWrong);
+                return;
+            }
+            _superSparcCpuAccess = true;
+            WriteSized(bus, pa, space, sizeBytes, value);
+            _superSparcCpuAccess = false;
+            if (_bufferedStoreFailed)
+            {
+                KeepFailedStore(pa, space, sizeBytes, value);
+            }
+        }
+
+        // 4.12.5 (pages 110-111): the failed store stays in the store buffer, which switches itself
+        // off, MFSR.SB is set, and the processor takes a data_store_error (trap 0x2B) after the
+        // instruction, or when traps are enabled again.
+        private void KeepFailedStore(uint pa, int space, int sizeBytes, uint value)
+        {
+            _bufferedStoreFailed = false;
+            if (_superSparcStoreBuffer!.TryKeepLowHalf(pa, value))
+            {
+                return;
+            }
+            int transaction = MemoryTransactionBytes(pa, sizeBytes, out _);
+            _superSparcStoreBuffer.KeepFailedStore(pa, space, transaction, value, (_cpu.State.PSR & CpuState.PSR_S) != 0);
+            if (_superSparcMmu!.RecordStoreBufferTimeout())
+            {
+                _cpu.SignalDataStoreError();
+            }
+        }
+
+        // Whether the store in progress is one the store buffer takes. A store with an ASI and an
+        // atomic instruction are not (4.12.4, page 110): they wait for the bus, as every store does
+        // with the buffer off. The page says so of CC mode; READ as true in MBus mode too. The second
+        // word of an STD whose first word failed has switched the buffer off still belongs to it.
+        private bool IsBufferedStore(uint pa)
+        {
+            uint instruction = _cpu.State.IR;
+            uint op3 = (instruction >> 19) & 0x3F;
+            if ((instruction >> 30) != 3 || (op3 >= 0x10 && op3 < 0x20) || op3 == 0x0D || op3 == 0x0F)
+            {
+                return false;
+            }
+            return _superSparcMmu!.StoreBufferEnabled || _superSparcStoreBuffer!.WaitsForLowHalf(pa);
+        }
+
+        private static void WriteSized(SystemBus.SystemBus bus, uint pa, int space, int sizeBytes, uint value)
+        {
             switch (sizeBytes)
             {
                 case 1: bus.WritePhysical(pa, space, (byte)value); return;
@@ -2123,42 +2410,84 @@ namespace RetroCore.Machines.Sun4m
             }
         }
 
-        // SS10 / SS20: a DVMA byte read by the ESP or the Ethernet channel, through the bridge's
-        // IOMMU (MbusSbusBridge.TranslateDvma, which stops the run on every case no source covers).
+        // SS10 / SS20: an SBus master puts a DVMA address on the bus; the bridge's IOMMU translates
+        // it. False: the bridge refused it, and the master gets an SBus error.
+        private bool BeginSuperSparcDvma(uint dvma, bool isWrite, out uint pa, out int space)
+        {
+            _superSparcDvmaAccess = true;
+            _superSparcDvmaUnanswered = false;
+            DvmaRefusal refusal = _bridge!.TranslateDvma(dvma, isWrite, out pa, out space);
+            if (refusal == DvmaRefusal.None && !_superSparcDvmaUnanswered)
+            {
+                _superSparcCachePath!.CheckDvma(pa, space, isWrite);
+                return true;
+            }
+            _superSparcDvmaAccess = false;
+            LogOnce(ref _dvmaErrorLogged,
+                $"a DVMA {(isWrite ? "write" : "read")} of 0x{dvma:X8} was not translated ({refusal}); what the bridge answers is not known, the SBus device gets an error.");
+            return false;
+        }
+
+        // The end of that access. False: no memory or device answered at the physical address. The
+        // SBus then ends the master's cycle with an error acknowledgment (SBus Specification B.0,
+        // page 74); that the bridge passes an MBus time-out on that way is an ASSUMPTION.
+        private bool EndSuperSparcDvma(uint dvma, bool isWrite, uint pa, int space)
+        {
+            _superSparcDvmaAccess = false;
+            if (!_superSparcDvmaUnanswered)
+            {
+                return true;
+            }
+            LogOnce(ref _dvmaErrorLogged,
+                $"a DVMA {(isWrite ? "write" : "read")} of 0x{dvma:X8} went to PA 0x{space:X}_{pa:X8}, where nothing answers; the SBus device gets an error.");
+            return false;
+        }
+
+        // SS10 / SS20: a DVMA byte read by the ESP, the Ethernet channel or the parallel port.
         private bool SuperSparcDvmaReadByte(uint dvma, out byte value)
         {
-            _bridge!.TranslateDvma(dvma, isWrite: false, out uint pa, out int space);
-            _superSparcCachePath!.CheckDvma(pa, space, isWrite: false);
+            value = 0;
+            if (!BeginSuperSparcDvma(dvma, isWrite: false, out uint pa, out int space))
+            {
+                return false;
+            }
             value = ((SystemBus.SystemBus)Bus).ReadPhysical(pa, space);
-            return true;
+            return EndSuperSparcDvma(dvma, isWrite: false, pa, space);
         }
 
         // SS10 / SS20: a DVMA byte write, through the bridge's IOMMU.
         private bool SuperSparcDvmaWriteByte(uint dvma, byte value)
         {
-            _bridge!.TranslateDvma(dvma, isWrite: true, out uint pa, out int space);
-            _superSparcCachePath!.CheckDvma(pa, space, isWrite: true);
+            if (!BeginSuperSparcDvma(dvma, isWrite: true, out uint pa, out int space))
+            {
+                return false;
+            }
             ((SystemBus.SystemBus)Bus).WritePhysical(pa, space, value);
-            return true;
+            return EndSuperSparcDvma(dvma, isWrite: true, pa, space);
         }
 
         // SS10 / SS20: a DVMA word read by an SBus master (the DBRI), through the bridge's IOMMU.
         // The DBRI's commands and descriptors are big endian words.
         private bool SuperSparcDvmaReadWord(uint dvma, out uint value)
         {
-            _bridge!.TranslateDvma(dvma, isWrite: false, out uint pa, out int space);
-            _superSparcCachePath!.CheckDvma(pa, space, isWrite: false);
+            value = 0;
+            if (!BeginSuperSparcDvma(dvma, isWrite: false, out uint pa, out int space))
+            {
+                return false;
+            }
             value = ((SystemBus.SystemBus)Bus).ReadPhysical32(pa, space);
-            return true;
+            return EndSuperSparcDvma(dvma, isWrite: false, pa, space);
         }
 
         // SS10 / SS20: a DVMA word write by an SBus master (the DBRI), through the bridge's IOMMU.
         private bool SuperSparcDvmaWriteWord(uint dvma, uint value)
         {
-            _bridge!.TranslateDvma(dvma, isWrite: true, out uint pa, out int space);
-            _superSparcCachePath!.CheckDvma(pa, space, isWrite: true);
+            if (!BeginSuperSparcDvma(dvma, isWrite: true, out uint pa, out int space))
+            {
+                return false;
+            }
             ((SystemBus.SystemBus)Bus).WritePhysical32(pa, space, value);
-            return true;
+            return EndSuperSparcDvma(dvma, isWrite: true, pa, space);
         }
 
         // The emulated time an SBus card counts in; it never goes backwards.
@@ -2183,11 +2512,29 @@ namespace RetroCore.Machines.Sun4m
             _softwareResetPending = true;
         }
 
+        // The internal reset that ends the built-in self test (4.3.5.4, page 56, "see the hardware
+        // reset description"): the processor alone, the board does not see it (page 56, 4.3.5.6).
+        // The MMU has done its part (TryRunSelfTest). An interrupt level still on the pins stays.
+        private void DoSuperSparcSelfTestReset()
+        {
+            _softwareResetPending = false;
+            _selfTestResetPending = false;
+            int level = _cpu.PendingInterruptLevel;
+            _cpu.Reset();
+            SetCpuInterruptLevel(level);
+            _superSparcStoreBuffer!.HardwareReset();
+        }
+
         // The software reset itself: the whole board as at power-on (the CPU takes the hardware
         // reset of Viking manual Table 4-1), then RS set, which the manual says reads 1 after a
         // software reset (page 6-35). RAM and the NVRAM keep their contents.
         private void DoSuperSparcSoftwareReset()
         {
+            if (_selfTestResetPending)
+            {
+                DoSuperSparcSelfTestReset();
+                return;
+            }
             ResetSuperSparcBoard(powerOn: false);
             _slavioMisc.MarkSoftwareReset();
         }
@@ -2200,6 +2547,7 @@ namespace RetroCore.Machines.Sun4m
         private void ResetSuperSparcBoard(bool powerOn)
         {
             _softwareResetPending = false;
+            _selfTestResetPending = false;
             _cpu.Reset();
             // SuperSPARC hardware reset (Viking manual Table 4-1, page 53): PC 0, nPC 4,
             // S = 1, ET = 0, which SPARCCpu.Reset already did; MCNTL.BT = 1, so the first
@@ -2225,24 +2573,95 @@ namespace RetroCore.Machines.Sun4m
             ResetChipState();
         }
 
-        // SS10 / SS20: an access to a physical address nothing is built at. A read of an empty card
-        // slot times out: no slave answers, and the SBus controller ends the cycle with an Error
-        // Acknowledgment after 256 clocks (SBus Specification B.0, page 74; the wait itself is not
-        // counted here). ASSUMPTION: the MBus-to-SBus bridge passes that on as the MBus time-out
-        // answer, ERROR2; no document of the bridge was found, ERROR1 would set MFSR.BE instead of
-        // TO. Nor is it known whether the bridge notes a read in its AFSR; it does not here.
-        // Anywhere else, for a write, and for DVMA, what the real machine does is not known: the
-        // run stops.
+        // SS10 / SS20: an access to a physical address nothing is built at. The answers are those the
+        // boot PROM's timeout tests expect (OBP 2.25, offsets 0xF9B0, 0xFAD8 and 0xFCD8):
+        //  - memory (space 0): time-out (ERROR2) for a read and for a store;
+        //  - the EBus (space 0xF): a read gets a bus error (ERROR1); a store is taken by the bridge,
+        //    which records it and interrupts;
+        //  - the SBus (space 0xE): a read times out, as the SBus controller ends the cycle after 256
+        //    clocks (SBus Specification B.0, page 74; the wait is not counted here); a store as on
+        //    the EBus.
+        // What the other spaces do is not known: they are taken as the SBus, and the log says so.
+        // An SBus master's access is told apart first: its error goes to the master (EndSuperSparcDvma).
         private void OnSuperSparcUnmapped(uint physicalAddress, int space, int widthBytes, bool isRead)
         {
-            int slot = (int)(physicalAddress / Sun4mSbus.SlotWindow);
-            if (_superSparcCpuRead && isRead && space == SuperSparcSbusSpace && slot < SuperSparcCardSlotCount && _sbus!.Slot(slot).Card == null)
+            if (_superSparcDvmaAccess)
             {
-                _superSparcCachePath!.SignalReadTimeout();
+                _superSparcDvmaUnanswered = true;
                 return;
             }
-            throw new NotSupportedException(
-                $"{_config.ConfigId}: a {widthBytes}-byte {(isRead ? "read of" : "write to")} PA 0x{space:X}_{physicalAddress:X8} at PC 0x{_cpu.State.PC:X8}; nothing is built at that address yet.");
+            if (!_superSparcCpuAccess)
+            {
+                throw new NotSupportedException(
+                    $"{_config.ConfigId}: a {widthBytes}-byte {(isRead ? "read of" : "write to")} PA 0x{space:X}_{physicalAddress:X8} at PC 0x{_cpu.State.PC:X8}; nothing is built at that address yet.");
+            }
+            if (space != 0 && space != SuperSparcSbusSpace && space != SuperSparcObioSpace)
+            {
+                LogOnce(ref _unknownSpaceLogged,
+                    $"a {(isRead ? "read of" : "store to")} PA 0x{space:X}_{physicalAddress:X8} at PC 0x{_cpu.State.PC:X8}; what this space answers is not known, a time-out is given.");
+            }
+            if (isRead)
+            {
+                if (space == SuperSparcObioSpace)
+                {
+                    _superSparcCachePath!.SignalReadBusError();
+                }
+                else
+                {
+                    _superSparcCachePath!.SignalReadTimeout();
+                }
+            }
+            else if (space != 0)
+            {
+                _bridge!.RecordFailedStore(physicalAddress, space, timedOut: space != SuperSparcObioSpace, widthBytes, (_cpu.State.PSR & CpuState.PSR_S) != 0);
+            }
+            else if (_superSparcCachePath!.InLineTransfer)
+            {
+                LogOnce(ref _storeErrorLogged,
+                    $"a cache line written back to PA 0x0_{physicalAddress:X8} at PC 0x{_cpu.State.PC:X8}, where there is no memory; the error of a copy-back is not built, the line is dropped.");
+            }
+            else if (IsBufferedStore(physicalAddress))
+            {
+                _bufferedStoreFailed = true;
+            }
+            else
+            {
+                _superSparcCachePath!.SignalStoreTimeout();
+            }
+        }
+
+        // SS10 / SS20: a device refused an access for its width; the SBus gets an error
+        // acknowledgment (NCR89C100, page 3-11). A store is recorded by the bridge (PROM test at
+        // offset 0x7374). ASSUMPTION: for a read the MBus answer is a bus error, ERROR1.
+        private void OnSuperSparcWrongWidth(uint physicalAddress, int space, int widthBytes, bool isRead)
+        {
+            if (_superSparcDvmaAccess)
+            {
+                _superSparcDvmaUnanswered = true;
+                return;
+            }
+            if (!_superSparcCpuAccess)
+            {
+                throw new NotSupportedException(
+                    $"{_config.ConfigId}: a {widthBytes}-byte {(isRead ? "read of" : "write to")} PA 0x{space:X}_{physicalAddress:X8} that the device refuses for its width, not by the processor.");
+            }
+            if (isRead)
+            {
+                _superSparcCachePath!.SignalReadBusError();
+            }
+            else
+            {
+                _bridge!.RecordFailedStore(physicalAddress, space, timedOut: false, widthBytes, (_cpu.State.PSR & CpuState.PSR_S) != 0);
+            }
+        }
+
+        private void LogOnce(ref bool logged, string message)
+        {
+            if (!logged)
+            {
+                logged = true;
+                Logger.Log("[" + _config.ConfigId + "] " + message, Logger.LogLevel.Warning);
+            }
         }
 
         // AUX1 bit T sends a terminal count pulse to the 82077 (NCR89C105 manual page 6-47). The
@@ -2342,6 +2761,7 @@ namespace RetroCore.Machines.Sun4m
         /// <see cref="Run"/>. Equivalent to one iteration of <see cref="Run"/>'s
         /// inner loop.
         /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Step()
         {
             int cycles = _cpu.ExecuteOne();
@@ -2354,7 +2774,37 @@ namespace RetroCore.Machines.Sun4m
             {
                 DoSuperSparcSoftwareReset();
             }
+            if (_eprom != null && (_counterReads | _eprom.PendingByteCycles) != 0)
+            {
+                int waits = SbusToCpuClocks(SbusClocksOfThisInstruction());
+                _counterReads = 0;
+                _eprom.TakeByteCycles();
+                _cpu.AddWaitClocks(waits);
+                cycles += waits;
+            }
             DeviceScheduler?.ProcessTicks(cycles);
+        }
+
+        // SS10 / SS20: the emulated time at which the counter/timer read now being made samples the
+        // count (SlavioTimer.ReadSampleTime): after its fetch from the boot PROM, the reads it has
+        // already made (an LDD makes two) and the clocks to this one's sample.
+        private long SuperSparcCounterSampleTime()
+        {
+            int clocks = SbusToCpuClocks(SbusClocksOfThisInstruction() + CounterSampleSbusClocks);
+            _counterReads++;
+            RetroCore.Machines.Base.Scheduler.DeviceScheduler scheduler = DeviceScheduler!;
+            return scheduler.NanosecondsAtTick(scheduler.CurrentTick + clocks);
+        }
+
+        // SS10 / SS20: SBus clocks the instruction now running has waited, not yet given to the scheduler.
+        private int SbusClocksOfThisInstruction()
+        {
+            return (_counterReads * CounterReadSbusClocks) + (_eprom!.PendingByteCycles * EpromByteCycleSbusClocks);
+        }
+
+        private int SbusToCpuClocks(int sbusClocks)
+        {
+            return (int)(((long)sbusClocks * _config.CpuClockHz + _config.SbusClockHz - 1) / _config.SbusClockHz);
         }
 
         // One turn of the shared run loop (MachineBase.RunScheduled).
@@ -2364,6 +2814,7 @@ namespace RetroCore.Machines.Sun4m
 
             public BoardStep(Sun4mMachine machine) => _machine = machine;
 
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public void Execute() => _machine.Step();
         }
     }

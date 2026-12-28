@@ -290,5 +290,23 @@ namespace RetroCore.Chips.Sun.Tests
             t.Clock(new SchedulerTick(3 * Period, 3));
             Assert.That(t.ReadChannelRegister(0, Counter, peek: true), Is.EqualTo(3 * 0x200u), "time after the sample counts as before");
         }
+
+        [Test]
+        public void TheConfigurationRegister_HasOneBitForEachProcessor()
+        {
+            // The boot PROM of the SPARCstation 10 and 20 (OBP 2.25, offset 0x10320) writes all ones
+            // and expects F with its four processor counters; bit n is the mode of processor n.
+            SlavioTimer first = new SlavioTimer();
+            SlavioTimer[] others = { new SlavioTimer(), new SlavioTimer(), new SlavioTimer() };
+            first.AttachOtherProcessors(others);
+            first.WriteChannelRegister(0, Configuration, 0xFFFF_FFFFu);
+            Assert.That(first.ReadChannelRegister(0, Configuration), Is.EqualTo(0xFu));
+
+            first.WriteChannelRegister(0, Configuration, 4u);
+            Assert.That(first.UserTimerMode, Is.False);
+            Assert.That(others[0].UserTimerMode, Is.False);
+            Assert.That(others[1].UserTimerMode, Is.True, "processor 2");
+            Assert.That(others[2].UserTimerMode, Is.False);
+        }
     }
 }

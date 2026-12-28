@@ -21,7 +21,7 @@ namespace RetroCore.Machines.Sun4m.Tests
     /// takes its input from there. A BREAK on ttya is heard only after the PROM's command
     /// <c>ttya io</c> has moved the input to ttya. Leaving the keyboard out would do the same, but
     /// then the PROM first runs its whole power-on self test (SPARCstation 10 Service Manual, Sun
-    /// 800-6358-11, page 2-10), which needs parts of the SuperSPARC that are not built (BUGS.md).
+    /// 800-6358-11, page 2-10).
     /// </remarks>
     internal sealed class Sun4mSuperSparcTerminal
     {

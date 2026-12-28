@@ -46,7 +46,9 @@ microSPARC FPU: IEEE 754 arithmetic in integers with all four rounding direction
 exceptions (`Ieee754`), the microSPARC NaN results, FsMULd and quad precision trapping as
 unimplemented, and the 1-entry deferred trap queue with STDFQ (`SparcFpu`). `MicroSparc2` is the FPU of the
 microSPARC-II, and `Cy7C602` the Cypress FPU of the SPARCstation 2: it leaves denormalized numbers
-and NaNs to software and never raises underflow. The default,
+and NaNs to software and never raises underflow. `SuperSparc` is the FPU of the SuperSPARC
+(SPARCstation 10 and 20): it does everything itself, finds underflow after rounding, runs FsMULd, and
+takes a sequence error at the instruction that causes it. The default,
 `SparcFpuModel.HostFloat`, uses host floats and keeps no IEEE exceptions (Nuget/BUGS.md).
 
 The cycle costs `ExecuteOne` returns are chosen with `SPARCCpu.Timing`: `SparcTimingModel.L64801`
@@ -263,7 +265,7 @@ dotnet test RetroCore.CPU.SPARC.sln
 | UltraSPARC User Manual | *UltraSPARC IIi User's Manual*, Sun Microelectronics (Sun Microsystems), 1999, part number 805-0087-02. Kept outside the repository. |
 | SPARC Assembly Reference | *SPARC Assembly Language Reference Manual*, SunSoft (Sun Microsystems), 1995. Kept outside the repository. |
 | Sun-4c MMU Port Plan | `docs/sun4c_mmu_port_plan.md` |
-| Ghidra SPARC Processor | `C:\Utils\Ghidra\...\Processors\Sparc\data\languages\SparcV9.sinc` |
+| Ghidra SPARC Processor | `$GHIDRA_HOME\...\Processors\Sparc\data\languages\SparcV9.sinc` |
 
 ## License
 

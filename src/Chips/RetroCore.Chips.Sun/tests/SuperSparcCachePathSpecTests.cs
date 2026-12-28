@@ -144,15 +144,63 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(_mmu.ReadRegister(0x300), Is.EqualTo(0x874u));
         }
 
-        // The trap for these is not built; page 65 gives the load indeterminate data with NF set.
+        // A bypass load that times out is recorded too (PROM offset 0xF9B0: MFSR 0x836). With NF set
+        // the error is recorded and the load goes on (pages 65, 94 and 95). Both stopped the run
+        // before they were built.
         [Test]
-        public void ATimeoutWithNoFault_OrInABypassLoad_StopsTheRun()
+        public void ATimeoutInABypassLoad_IsRecorded_AndWithNoFaultTheLoadGoesOn()
         {
             _memory.TimesOutOn = _path;
-            Assert.Throws<NotSupportedException>(() => _path.ReadPhysical(0x1234u, 0, 4));
+            Assert.That(_path.TryReadPhysical(0x1234u, 0, 4, out _), Is.False);
+            Assert.That(_mmu.ReadRegister(0x400), Is.EqualTo(0x1234u));
+            Assert.That(_mmu.ReadRegister(0x300) & 0x83Eu, Is.EqualTo(0x836u));
 
             Mcntl(Nf);
-            Assert.Throws<NotSupportedException>(() => _path.Read(0x1234u, AccessKind.Read, AsiSupervisorData, 4, out _, out _));
+            Assert.That(_path.Read(0x1238u, AccessKind.Read, AsiSupervisorData, 4, out _, out TranslationFault fault), Is.True);
+            Assert.That(fault, Is.EqualTo(TranslationFault.None));
+            Assert.That(_mmu.ReadRegister(0x300) & 0x83Eu, Is.EqualTo(0x836u));
+        }
+
+        // Page 198: "the internal cache will not be validated": a line whose transfer times out is not
+        // kept, and the next load reads memory again.
+        [Test]
+        public void ALineThatTimesOut_IsNotKept()
+        {
+            Mcntl(De | Se | Ac);
+            _memory.TimesOutOn = _path;
+            Assert.That(_path.TryReadPhysical(0x9000u, 0, 4, out _), Is.False);
+
+            _memory.TimesOutOn = null;
+            int reads = _memory.Reads;
+            Assert.That(_path.TryReadPhysical(0x9000u, 0, 4, out uint value), Is.True);
+            Assert.That(value, Is.EqualTo(0xA000_2400u));
+            Assert.That(_memory.Reads, Is.GreaterThan(reads));
+        }
+
+        // The line that made room for it is gone too: of the four lines of the set, one must be read
+        // from memory again.
+        [Test]
+        public void ALineThatTimesOut_HasStillPushedOutAnother()
+        {
+            const uint Set = 0x1000;                              // 128 sets of 32 bytes
+            Mcntl(De | Se | Ac);
+            for (uint i = 0; i < 4; i++)
+            {
+                Assert.That(_path.TryReadPhysical(0x9000u + (i * Set), 0, 4, out _), Is.True);
+            }
+            _memory.TimesOutOn = _path;
+            Assert.That(_path.TryReadPhysical(0x9000u + (4 * Set), 0, 4, out _), Is.False);
+
+            _memory.TimesOutOn = null;
+            int linesRead = 0;
+            for (uint i = 0; i < 4; i++)
+            {
+                int before = _memory.Reads;
+                Assert.That(_path.TryReadPhysical(0x9000u + (i * Set), 0, 4, out uint value), Is.True);
+                Assert.That(value, Is.EqualTo(0xA000_2400u + (i * (Set >> 2))));
+                linesRead += _memory.Reads > before ? 1 : 0;
+            }
+            Assert.That(linesRead, Is.GreaterThanOrEqualTo(1));
         }
 
         private void Mcntl(uint value)
@@ -428,12 +476,13 @@ namespace RetroCore.Chips.Sun.Tests
         public void Bypass_FollowsAc()
         {
             Mcntl(De | Se);
-            _path.WritePhysical(0x8000, 0, 4, 0x77u);
+            Assert.That(_path.TryWritePhysical(0x8000, 0, 4, 0x77u), Is.True);
             Assert.That(_memory.Words[0x8000 >> 2], Is.EqualTo(0x77u));
             Mcntl(De | Se | Ac);
-            _path.WritePhysical(0x8000, 0, 4, 0x88u);
+            Assert.That(_path.TryWritePhysical(0x8000, 0, 4, 0x88u), Is.True);
             Assert.That(_memory.Words[0x8000 >> 2], Is.EqualTo(0x77u));
-            Assert.That(_path.ReadPhysical(0x8000, 0, 4), Is.EqualTo(0x88u));
+            Assert.That(_path.TryReadPhysical(0x8000, 0, 4, out uint cached), Is.True);
+            Assert.That(cached, Is.EqualTo(0x88u));
         }
 
         // A disabled data cache caches nothing (Table 4-7, DE = 0).

@@ -74,10 +74,10 @@ namespace RetroCore.Machines.Sun4m
         public required uint ProcessorCounter { get; init; }
 
         /// <summary>
-        /// How many processors the board has a counter/timer for, one set of registers every
-        /// 0x1000 from <see cref="ProcessorCounter"/>.
+        /// How many processors the board has a counter/timer and interrupt registers for, one set
+        /// every 0x1000 from <see cref="ProcessorCounter"/> and <see cref="ProcessorInterrupt"/>.
         /// </summary>
-        public int ProcessorCounterCount { get; init; } = 1;
+        public int ProcessorCount { get; init; } = 1;
 
         /// <summary>
         /// The system counter/timer.
@@ -88,6 +88,11 @@ namespace RetroCore.Machines.Sun4m
         /// The interrupt registers of processor 0.
         /// </summary>
         public required uint ProcessorInterrupt { get; init; }
+
+        /// <summary>
+        /// The bits the system interrupt mask register holds.
+        /// </summary>
+        public uint InterruptMaskBits { get; init; } = RetroCore.Chips.Sun.SlavioIntCtl.Ncr89C105MaskBits;
 
         /// <summary>
         /// The system (master) interrupt registers.
@@ -161,10 +166,12 @@ namespace RetroCore.Machines.Sun4m
             ProcessorCounter = 0xF130_0000u,
             // The counter node's reg lists 0x300000, 0x301000, 0x302000 and 0x303000 in both
             // prtconfs, the one of the SS20 with a single processor too: the counters are the
-            // board's, not the processor module's.
-            ProcessorCounterCount = 4,
+            // board's, not the processor module's. The PROMs' level 15 handler clears the interrupt
+            // registers of all four (offset 0x5758).
+            ProcessorCount = 4,
             SystemCounter = 0xF131_0000u,
             ProcessorInterrupt = 0xF140_0000u,
+            InterruptMaskBits = RetroCore.Chips.Sun.SlavioIntCtl.SuperSparcBoardMaskBits,
             SystemInterrupt = 0xF141_0000u,
             SystemControl = 0xF1F0_0000u,
         };

@@ -6,6 +6,8 @@
 //
 
 using System;
+using System.Runtime.CompilerServices;
+using RetroCore.Abstractions.Cpu;
 
 namespace RetroCore.Chips.Sun
 {
@@ -112,6 +114,30 @@ namespace RetroCore.Chips.Sun
         private readonly uint[] _dData = new uint[DSets * DLines * DWordsPerLine];
         private readonly bool[] _dDataKnown = new bool[DSets * DLines * DWordsPerLine];
 
+        // The lines the last fetches, loads and stores hit, by virtual address, so that a repeated
+        // access needs no translation and no tag look-up (SuperSparcCachePath). One for each 32-byte
+        // block of a page: those address bits (11:5) are the same in the virtual and the physical
+        // address and choose the set. A key is the block's virtual address with the ASI in its low
+        // 5 bits. What is remembered of a set ends with every change to the set's tags; for a fetch
+        // or a load also when another line of the set is used, because then the next use changes the
+        // history bits. The words are read from the data arrays, so stores need not end anything.
+        private const uint NoKey = 31;                        // no access has ASI 31
+        private const uint BlockMask = ~31u;
+        private const int BlocksPerPage = 128;
+
+        /// <summary>
+        /// The CPU's window on the block it fetches from. It is open only on the line used last of
+        /// its set, and closes with the first change to that set's tags or to the translations.
+        /// </summary>
+        internal InstructionWindow FetchWindow = new InstructionWindow();
+
+        private readonly uint[] _fetchKey = new uint[BlocksPerPage];
+        private readonly int[] _fetchLine = new int[BlocksPerPage];
+        private readonly uint[] _loadKey = new uint[BlocksPerPage];
+        private readonly int[] _loadLine = new int[BlocksPerPage];
+        private readonly uint[] _storeKey = new uint[BlocksPerPage];
+        private readonly int[] _storeLine = new int[BlocksPerPage];
+
         /// <summary>
         /// Creates the caches in their power-on state: every tag and data word undefined.
         /// </summary>
@@ -131,6 +157,7 @@ namespace RetroCore.Chips.Sun
         /// </remarks>
         public void PowerOn()
         {
+            ForgetAllLines();
             Array.Clear(_iPtagKnown);
             Array.Clear(_iStagKnown);
             Array.Clear(_iDataKnown);
@@ -151,6 +178,7 @@ namespace RetroCore.Chips.Sun
         /// </remarks>
         public void FlashClearInstruction(uint address)
         {
+            ForgetAllLines();
             bool locks = (address & 0x8000_0000u) != 0;
             for (int set = 0; set < ISets; set++)
             {
@@ -184,6 +212,7 @@ namespace RetroCore.Chips.Sun
         /// </remarks>
         public void FlashClearData(uint address)
         {
+            ForgetAllLines();
             bool locks = (address & 0x8000_0000u) != 0;
             for (int set = 0; set < DSets; set++)
             {
@@ -258,6 +287,7 @@ namespace RetroCore.Chips.Sun
         /// </exception>
         public void WriteInstructionTag(uint address, uint value)
         {
+            ForgetAllLines();
             uint type = DecodeTagType(address, 0x0C);
             int set = (int)((address >> 6) & 0x3F);
             int line = InstructionLine(address, 0x0C);
@@ -380,6 +410,7 @@ namespace RetroCore.Chips.Sun
         /// </exception>
         public void WriteDataTag(uint address, uint value)
         {
+            ForgetAllLines();
             uint type = DecodeTagType(address, 0x0E);
             int set = (int)((address >> 5) & 0x7F);
             int line = (int)((address >> 26) & 3);
@@ -576,6 +607,7 @@ namespace RetroCore.Chips.Sun
         /// </param>
         internal void FillInstructionHalf(int index, uint tag, int half, bool newLine, ReadOnlySpan<uint> words)
         {
+            ForgetInstructionSet(index / ILines);
             int baseWord = (index * IWordsPerLine) + (half * IWordsPerHalf);
             for (int i = 0; i < IWordsPerHalf; i++)
             {
@@ -599,6 +631,7 @@ namespace RetroCore.Chips.Sun
         /// </param>
         internal void InvalidateInstructionHalf(int index, int half)
         {
+            ForgetInstructionSet(index / ILines);
             _iPtagHigh[index] &= ~(1u << (24 + half));
         }
 
@@ -644,6 +677,11 @@ namespace RetroCore.Chips.Sun
             uint stag = _iStag[set];
             uint mru = UpdateMru(stag >> 8, stag, index - (set * ILines), ILines);
             _iStag[set] = (stag & IStagLockMask) | (mru << 8);
+            // Only the line used last keeps its history bit through another use of itself.
+            if (_fetchLine[set * 2] != index || _fetchLine[(set * 2) + 1] != index)
+            {
+                ForgetInstructionSet(set);
+            }
         }
 
         /// <summary>
@@ -766,9 +804,22 @@ namespace RetroCore.Chips.Sun
         /// </param>
         internal void SetDataLine(int index, uint tag, bool dirty, bool shared)
         {
+            ForgetDataSet(index / DLines);
             _dPtagHigh[index] = DTagValidHigh | (dirty ? DTagDirtyHigh : 0u) | (shared ? DTagSharedHigh : 0u);
             _dPtagLow[index] = tag;
             _dPtagKnown[index] |= KnownValid | KnownAddress | KnownDirtyShared;
+        }
+
+        /// <summary>
+        /// Clears a data cache line's valid bit.
+        /// </summary>
+        /// <param name="index">
+        /// The line index.
+        /// </param>
+        internal void InvalidateDataLine(int index)
+        {
+            ForgetDataSet(index / DLines);
+            _dPtagHigh[index] &= ~DTagValidHigh;
         }
 
         /// <summary>
@@ -856,6 +907,218 @@ namespace RetroCore.Chips.Sun
             uint stag = _dStag[set];
             uint mru = UpdateMru(stag >> 8, stag, index - (set * DLines), DLines);
             _dStag[set] = (stag & DStagLockMask) | (mru << 8);
+            // Only the line used last keeps its history bit through another use of itself.
+            if (_loadLine[set] != index)
+            {
+                _loadKey[set] = NoKey;
+            }
+        }
+
+        /// <summary>
+        /// The word a fetch gets from the line remembered for its address.
+        /// </summary>
+        /// <param name="virtualAddr">
+        /// The virtual address.
+        /// </param>
+        /// <param name="asi">
+        /// The ASI, 0x08 to 0x0B.
+        /// </param>
+        /// <param name="word">
+        /// The word.
+        /// </param>
+        /// <returns>
+        /// <c>false</c> when no line is remembered for the address.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal bool TryRememberedFetch(uint virtualAddr, int asi, out uint word)
+        {
+            int block = (int)((virtualAddr >> 5) & (BlocksPerPage - 1));
+            if (_fetchKey[block] != ((virtualAddr & BlockMask) | (uint)asi))
+            {
+                word = 0;
+                return false;
+            }
+            int line = _fetchLine[block] * IWordsPerLine;
+            word = _iData[line + (int)((virtualAddr >> 2) & (IWordsPerLine - 1))];
+            FetchWindow.Open(virtualAddr, (uint)asi & 1u, _iData, line + ((block & 1) * IWordsPerHalf));
+            return true;
+        }
+
+        /// <summary>
+        /// The word a load gets from the line remembered for its address.
+        /// </summary>
+        /// <param name="virtualAddr">
+        /// The virtual address.
+        /// </param>
+        /// <param name="asi">
+        /// The ASI, 0x08 to 0x0B.
+        /// </param>
+        /// <param name="word">
+        /// The word that holds the addressed bytes.
+        /// </param>
+        /// <returns>
+        /// <c>false</c> when no line is remembered for the address.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal bool TryRememberedLoad(uint virtualAddr, int asi, out uint word)
+        {
+            int block = (int)((virtualAddr >> 5) & (BlocksPerPage - 1));
+            if (_loadKey[block] != ((virtualAddr & BlockMask) | (uint)asi))
+            {
+                word = 0;
+                return false;
+            }
+            word = _dData[(_loadLine[block] * DWordsPerLine) + (int)((virtualAddr >> 2) & (DWordsPerLine - 1))];
+            return true;
+        }
+
+        /// <summary>
+        /// The place of the word a store changes, in the line remembered for its address.
+        /// </summary>
+        /// <param name="virtualAddr">
+        /// The virtual address.
+        /// </param>
+        /// <param name="asi">
+        /// The ASI, 0x08 to 0x0B.
+        /// </param>
+        /// <returns>
+        /// The index for <see cref="RememberedWord"/>, or -1 when no line is remembered.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal int FindRememberedStore(uint virtualAddr, int asi)
+        {
+            int block = (int)((virtualAddr >> 5) & (BlocksPerPage - 1));
+            return _storeKey[block] == ((virtualAddr & BlockMask) | (uint)asi)
+                ? (_storeLine[block] * DWordsPerLine) + (int)((virtualAddr >> 2) & (DWordsPerLine - 1))
+                : -1;
+        }
+
+        /// <summary>
+        /// One word of the data cache by the index <see cref="FindRememberedStore"/> gave.
+        /// </summary>
+        /// <param name="wordIndex">
+        /// The index.
+        /// </param>
+        /// <returns>
+        /// The word, to read and to write.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal ref uint RememberedWord(int wordIndex)
+        {
+            return ref _dData[wordIndex];
+        }
+
+        /// <summary>
+        /// Remembers the instruction cache line a fetch has just hit.
+        /// </summary>
+        /// <param name="virtualAddr">
+        /// The virtual address of the fetch.
+        /// </param>
+        /// <param name="asi">
+        /// The ASI, 0x08 to 0x0B.
+        /// </param>
+        /// <param name="index">
+        /// The line, the last one used of its set.
+        /// </param>
+        internal void RememberFetch(uint virtualAddr, int asi, int index)
+        {
+            int block = (int)((virtualAddr >> 5) & (BlocksPerPage - 1));
+            _fetchLine[block] = index;
+            // A half with a word nothing has written is looked up each time, and stops the run there.
+            _fetchKey[block] = AllKnown(_iDataKnown, (index * IWordsPerLine) + ((block & 1) * IWordsPerHalf), IWordsPerHalf)
+                ? (virtualAddr & BlockMask) | (uint)asi
+                : NoKey;
+        }
+
+        /// <summary>
+        /// Remembers the data cache line a load has just hit.
+        /// </summary>
+        /// <param name="virtualAddr">
+        /// The virtual address of the load.
+        /// </param>
+        /// <param name="asi">
+        /// The ASI, 0x08 to 0x0B.
+        /// </param>
+        /// <param name="index">
+        /// The line, the last one used of its set.
+        /// </param>
+        internal void RememberLoad(uint virtualAddr, int asi, int index)
+        {
+            int block = (int)((virtualAddr >> 5) & (BlocksPerPage - 1));
+            _loadLine[block] = index;
+            _loadKey[block] = AllKnown(_dDataKnown, index * DWordsPerLine, DWordsPerLine)
+                ? (virtualAddr & BlockMask) | (uint)asi
+                : NoKey;
+        }
+
+        /// <summary>
+        /// Remembers the data cache line a store has just changed.
+        /// </summary>
+        /// <param name="virtualAddr">
+        /// The virtual address of the store.
+        /// </param>
+        /// <param name="asi">
+        /// The ASI, 0x08 to 0x0B.
+        /// </param>
+        /// <param name="index">
+        /// The line, Dirty and not Shared: another store changes nothing but its data.
+        /// </param>
+        internal void RememberStore(uint virtualAddr, int asi, int index)
+        {
+            int block = (int)((virtualAddr >> 5) & (BlocksPerPage - 1));
+            _storeLine[block] = index;
+            _storeKey[block] = AllKnown(_dDataKnown, index * DWordsPerLine, DWordsPerLine)
+                ? (virtualAddr & BlockMask) | (uint)asi
+                : NoKey;
+        }
+
+        /// <summary>
+        /// Forgets the lines of fetches and loads: a translation changed.
+        /// </summary>
+        internal void ForgetReadLines()
+        {
+            Array.Fill(_fetchKey, NoKey);
+            FetchWindow.Close();
+            Array.Fill(_loadKey, NoKey);
+        }
+
+        /// <summary>
+        /// Forgets the lines of stores: a translation or the TLB changed.
+        /// </summary>
+        internal void ForgetStoreLines()
+        {
+            Array.Fill(_storeKey, NoKey);
+        }
+
+        private void ForgetAllLines()
+        {
+            ForgetReadLines();
+            ForgetStoreLines();
+        }
+
+        private void ForgetInstructionSet(int set)
+        {
+            _fetchKey[set * 2] = NoKey;
+            _fetchKey[(set * 2) + 1] = NoKey;
+            FetchWindow.Close();
+        }
+
+        private void ForgetDataSet(int set)
+        {
+            _loadKey[set] = NoKey;
+            _storeKey[set] = NoKey;
+        }
+
+        private static bool AllKnown(bool[] known, int first, int count)
+        {
+            for (int i = first; i < first + count; i++)
+            {
+                if (!known[i])
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         // 4.7.2 / 4.8.3: a hit writes its history (MRU) bit to one; if every other line's history

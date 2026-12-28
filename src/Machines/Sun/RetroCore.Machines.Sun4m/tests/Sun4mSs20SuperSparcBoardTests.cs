@@ -6,6 +6,9 @@
 //
 
 using System;
+using RetroCore.Chips.Sun;
+using RetroCore.Chips.Sun.SCSI;
+using RetroCore.Common;
 using RetroCore.CPU.SPARC;
 using NUnit.Framework;
 
@@ -182,6 +185,36 @@ namespace RetroCore.Machines.Sun4m.Tests
             return machine;
         }
 
+        // What the machine writes in its log while it does one thing.
+        private static string LogOf(TestDelegate action)
+        {
+            System.Text.StringBuilder text = new System.Text.StringBuilder();
+            Logger.LogMessage collect = message => text.AppendLine(message.LogMessage);
+            Logger.LogDestination before = Logger.GetDestination();
+            Logger.SetDestination(Logger.LogDestination.Event);
+            Logger.OnLogDebugMessage += collect;
+            try
+            {
+                action();
+            }
+            finally
+            {
+                Logger.OnLogDebugMessage -= collect;
+                Logger.SetDestination(before);
+            }
+            return text.ToString();
+        }
+
+        // The type of the last trap (TBR bits 11:4).
+        private static uint TrapType(Sun4mMachine machine) => (machine.Sparc.State.TBR >> 4) & 0xFFu;
+
+        // data_access_exception, and MFSR.CS and FT 5 (pages 100 to 105).
+        private static void AssertControlSpaceError(Sun4mMachine machine)
+        {
+            Assert.That(TrapType(machine), Is.EqualTo(0x09u));
+            Assert.That(machine.Sparc.State.AsiRead!(0x300u, 4, 4) & 0x1_0000u, Is.EqualTo(0x1_0000u), "MFSR.CS");
+        }
+
         // 4.7.6.1 / 4.8.6.1: a word store with ASI 0x36 or 0x37 is a flash clear and goes on;
         // the PROM clears both caches this way (offset 0x3D27C). Then st %g1, [0x100] runs.
         // sta %g0, [%g0] 0x36 ; sta %g0, [%g0] 0x37 ; mov 0x55, %g1 ; st %g1, [%g0 + 0x100]
@@ -196,13 +229,16 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That(((SystemBus.SystemBus)machine.Bus).ReadPhysical32(0x100, 0), Is.EqualTo(0x55u));
         }
 
-        // Any size but a word takes a data_access_exception on the chip, which is not raised here.
+        // Any size but a word takes a data_access_exception with MFSR.CS (bit 16), a control space
+        // error (page 100); it stopped the run before that trap was built.
         // stba %g0, [%g0] 0x36
         [Test]
-        public void CacheFlashClear_ByteStore_Throws()
+        public void CacheFlashClear_ByteStore_TakesTheControlSpaceTrap()
         {
             Sun4mMachine machine = NewSs20Running(0xC0A8_06C0u);
-            Assert.Throws<NotSupportedException>(() => machine.Step());
+            machine.Sparc.State.PSR |= CpuState.PSR_ET;
+            machine.Step();
+            AssertControlSpaceError(machine);
         }
 
         // 4.8.6.2: an STDA to ASI 0x0E writes a data cache Ptag, an LDDA reads it back.
@@ -225,26 +261,32 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That(bus.ReadPhysical32(0x104, 0), Is.EqualTo(0x0012_3400u), "Paddr");
         }
 
-        // Table 4-19 (page 134): the cache tag space takes doublewords only; a word STA is a
-        // data_access_exception on the chip, which stops the run here.
+        // Table 4-19 (page 134): the cache tag space takes doublewords only; a word STA is a control
+        // space error.
         // sethi %hi(0x80000000), %g1 ; sta %g2, [%g1] 0x0E
         [Test]
-        public void DataCacheTag_WordStore_Throws()
+        public void DataCacheTag_WordStore_TakesTheControlSpaceTrap()
         {
             Sun4mMachine machine = NewSs20Running(0x0320_0000u, 0xC4A0_41C0u);
+            machine.Sparc.State.PSR |= CpuState.PSR_ET;
             machine.Step();
-            Assert.Throws<NotSupportedException>(() => machine.Step());
+            machine.Step();
+            AssertControlSpaceError(machine);
         }
 
-        // Pages 68 and 74: after power-on the tags are undefined, so reading one that nothing has
-        // set stops the run instead of answering a made-up value.
+        // Pages 68 and 74: after power-on the tags are undefined. Reading one that nothing has set
+        // gives 0 and goes on, and the log says that the value is not known. (It stopped the run, but
+        // a program that looks into a test space must not end the emulator.)
         // sethi %hi(0x80000000), %g1 ; ldda [%g1] 0x0E, %g4
         [Test]
-        public void DataCacheTag_ReadBeforeSet_Throws()
+        public void DataCacheTag_ReadBeforeSet_IsLogged_AndGoesOn()
         {
             Sun4mMachine machine = NewSs20Running(0x0320_0000u, 0xC898_41C0u);
             machine.Step();
-            Assert.Throws<NotSupportedException>(() => machine.Step());
+            string log = LogOf(machine.Step);
+            Assert.That(log, Does.Contain("ASI 0x0E").Or.Contain("undefined"));
+            Assert.That(machine.Sparc.State.PC, Is.EqualTo(8u));
+            Assert.That(TrapType(machine), Is.EqualTo(0u));
         }
 
         // 4.14.4.5: the ACTION register at ASI 0x4C keeps what is stored.
@@ -277,23 +319,28 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That(((SystemBus.SystemBus)machine.Bus).ReadPhysical32(0x100, 0) & 0x2100u, Is.EqualTo(0x2100u));
         }
 
-        // 4.11.7.2: demap type 4 (entire) is built; types 5 to 7 are reserved and stop the run.
+        // 4.11.7.2: demap type 4 is entire; types 5 to 7 are reserved, and the manual does
+        // not say what they do: they do nothing, and the log says so.
         // mov 0x400, %g1 ; sta %g0, [%g1] 3 ; mov 0x500, %g1 ; sta %g0, [%g1] 3
         [Test]
-        public void Demap_Entire_Runs_Reserved_Throws()
+        public void Demap_Entire_Runs_Reserved_IsLogged_AndGoesOn()
         {
             Sun4mMachine machine = NewSs20Running(0x8210_2400u, 0xC0A0_4060u, 0x8210_2500u, 0xC0A0_4060u);
+            machine.Sparc.State.PSR |= CpuState.PSR_ET;
             machine.Step();
             machine.Step();
             machine.Step();
-            Assert.Throws<NotSupportedException>(() => machine.Step());
+            string log = LogOf(machine.Step);
+            Assert.That(log, Does.Contain("reserved type"));
+            Assert.That(machine.Sparc.State.PC, Is.EqualTo(16u));
+            Assert.That(TrapType(machine), Is.EqualTo(0u));
         }
 
         // The ECC memory controller at PA 0xF_00000000 (eccmemctl reg in the real prtconfs): the
-        // SS20 has the SMC (IMPL 2), the SS10 the EMC (IMPL 1); VER 0, nothing else set after
-        // power-on (IMPL values NOT confirmed by a Sun document).
-        [TestCase("ss20", 0x2000_0000u)]
-        [TestCase("ss10", 0x1000_0000u)]
+        // SS20 has the SMC (IMPL 2), the SS10 the EMC (IMPL 1); VER 0, and bits 9:2 set after
+        // power-on, as the PROM's "EMC/SMC Control Regs Tests" expects (OBP 2.25, offset 0x93E0).
+        [TestCase("ss20", 0x2000_03FCu)]
+        [TestCase("ss10", 0x1000_03FCu)]
         public void MemoryController_Enable_CarriesItsImpl(string config, uint expected)
         {
             Sun4mMachine machine = new Sun4mMachine(config, new byte[1024 * 1024]);
@@ -427,6 +474,311 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That((cpu.State.TBR >> 4) & 0xFFu, Is.EqualTo(0x09u), "data_access_exception");
             Assert.That(cpu.State.AsiRead!(0x400u, 4, 4), Is.EqualTo(0x0100_0000u), "MFAR");
             Assert.That(cpu.State.AsiRead!(0x300u, 4, 4), Is.EqualTo(0x836u), "MFSR");
+        }
+
+        // The internal ID register of the DMA2 (NCR89C100, page 3-12): a word, a halfword and a byte, and
+        // a store that changes nothing (PROM offset 0x7280).
+        [TestCase("ss10")]
+        [TestCase("ss20")]
+        public void Dma2Id_IsAtTheStartOfSlot15(string config)
+        {
+            Sun4mMachine machine = new Sun4mMachine(config, new byte[1024 * 1024]);
+            machine.Reset();
+            SystemBus.SystemBus bus = (SystemBus.SystemBus)machine.Bus;
+            bus.WritePhysical32(0xF000_0000u, 0xE, 0);
+            Assert.That(bus.ReadPhysical32(0xF000_0000u, 0xE), Is.EqualTo(0xFE81_0103u));
+            Assert.That(bus.ReadPhysical16(0xF000_0002u, 0xE), Is.EqualTo(0x0103));
+            Assert.That(bus.ReadPhysical(0xF000_0001u, 0xE), Is.EqualTo(0x81));
+        }
+
+        // A byte store to a register on the DMA2 gets an SBus error (NCR89C100, page 3-11): the
+        // processor goes on, D_SLAVE_ERR is set, and the bridge has it in its AFSR and AFAR with the
+        // level 15 interrupt (PROM offset 0x7374). Writing D_SLAVE_ERR clears it.
+        [Test]
+        public void AByteStoreToADma2Register_IsRecordedByTheBridge()
+        {
+            Sun4mMachine machine = NewSs20();
+            SystemBus.SystemBus bus = (SystemBus.SystemBus)machine.Bus;
+
+            machine.Sparc.State.AsiWrite!(0xF040_0004u, 0x2E, 1, 0);
+
+            Assert.That(TrapType(machine), Is.EqualTo(0u), "no trap");
+            Assert.That(bus.ReadPhysical32(0xF040_0000u, 0xE) & 0x40u, Is.EqualTo(0x40u), "D_SLAVE_ERR");
+            Assert.That(bus.ReadPhysical32(0xE000_1000u, 0xF), Is.EqualTo(0x9180_420Eu), "AFSR");
+            Assert.That(bus.ReadPhysical32(0xE000_1004u, 0xF), Is.EqualTo(0xF040_0004u), "AFAR");
+            Assert.That(bus.ReadPhysical32(0xF141_0000u, 0xF) & (1u << 29), Is.EqualTo(1u << 29), "system interrupt pending, I");
+
+            bus.WritePhysical32(0xF040_0000u, 0xE, 0x40);
+            Assert.That(bus.ReadPhysical32(0xF040_0000u, 0xE) & 0x40u, Is.EqualTo(0u));
+        }
+
+        // Nothing at the address, by the processor: the PROM's timeout tests (offsets 0xF9B0, 0xFAD8 and
+        // 0xFCD8). A load traps, with a time-out in memory and on the SBus and a bus error on the EBus.
+        [TestCase(0x2000_0000u, 0x20, 0x836u)]
+        [TestCase(0xF170_0300u, 0x2F, 0x436u)]
+        [TestCase(0x0000_0010u, 0x2E, 0x836u)]
+        public void ALoadNothingAnswers_Traps(uint address, int asi, uint mfsr)
+        {
+            Sun4mMachine machine = new Sun4mMachine("ss10", new byte[1024 * 1024]);
+            machine.Reset();
+            machine.Sparc.State.PSR |= CpuState.PSR_ET;
+            machine.Sparc.State.TBR = 0;
+
+            machine.Sparc.State.AsiRead!(address, asi, 4);
+
+            Assert.That(TrapType(machine), Is.EqualTo(0x09u));
+            Assert.That(machine.Sparc.State.AsiRead!(0x400u, 4, 4), Is.EqualTo(address), "MFAR");
+            Assert.That(machine.Sparc.State.AsiRead!(0x300u, 4, 4) & ~0x300u, Is.EqualTo(mfsr), "MFSR");
+        }
+
+        // The same for a store: the bridge records it, and only one to memory traps (the store buffer is
+        // off).
+        [TestCase(0x2000_1020u, 0x20, true)]
+        [TestCase(0xF110_0060u, 0x2F, false)]
+        [TestCase(0x0000_0E00u, 0x2E, false)]
+        public void AStoreNothingAnswers(uint address, int asi, bool traps)
+        {
+            Sun4mMachine machine = new Sun4mMachine("ss10", new byte[1024 * 1024]);
+            machine.Reset();
+            machine.Sparc.State.PSR |= CpuState.PSR_ET;
+            machine.Sparc.State.TBR = 0;
+
+            machine.Sparc.State.AsiWrite!(address, asi, 4, 0);
+
+            SystemBus.SystemBus bus = (SystemBus.SystemBus)machine.Bus;
+            Assert.That(TrapType(machine), Is.EqualTo(traps ? 0x09u : 0u));
+            Assert.That(bus.ReadPhysical32(0xE000_1000u, 0xF) >> 31, Is.EqualTo(traps ? 0u : 1u), "AFSR ERR");
+            Assert.That(bus.ReadPhysical32(0xE000_1004u, 0xF), Is.EqualTo(traps ? 0u : address), "AFAR");
+        }
+
+        // The IOMMU on with a 16 MB window and its table at PA 0x00100000: DVMA page 0xFF001000 is
+        // PA 0x20000000, where no memory is; page 0xFF002000 is PA 0x00200000, which is memory; the
+        // entries after them are not valid.
+        private static SystemBus.SystemBus MapAMissingPage(Sun4mMachine machine)
+        {
+            SystemBus.SystemBus bus = (SystemBus.SystemBus)machine.Bus;
+            bus.WritePhysical32(0x0010_0004u, 0, 0x0200_0006u);
+            bus.WritePhysical32(0x0010_0008u, 0, 0x0002_0006u);
+            bus.WritePhysical32(0x0010_000Cu, 0, 0);
+            bus.WritePhysical32(0xE000_0004u, 0xF, 0x0010_0000u >> 4);
+            bus.WritePhysical32(0xE000_0000u, 0xF, 1);
+            return bus;
+        }
+
+        // DVMA to an address where nothing is: the SCSI gets an error, the machine runs on and says
+        // so in its log once.
+        [TestCase(0xFF00_1000u)]
+        [TestCase(0xFF00_3000u)]
+        public void DvmaNothingAnswers_IsAnErrorForTheDevice(uint dvma)
+        {
+            Sun4mMachine machine = NewSs20();
+            MapAMissingPage(machine);
+            SunESPBoard esp = machine.EspBoard!;
+
+            string log = LogOf(() =>
+            {
+                Assert.That(esp.DmaRead!(dvma, out _), Is.False);
+                Assert.That(esp.DmaWrite!(dvma, 0x55), Is.False);
+            });
+
+            Assert.That(log.Split("a DVMA ").Length, Is.EqualTo(2), log);
+            Assert.That(TrapType(machine), Is.EqualTo(0u));
+            Assert.That(esp.DmaWrite!(0xFF00_2010u, 0x55), Is.True, "memory still answers");
+            Assert.That(esp.DmaRead!(0xFF00_2010u, out byte value), Is.True);
+            Assert.That(value, Is.EqualTo(0x55));
+        }
+
+        // The Ethernet reads its initialization block from an address where nothing is, inside the
+        // processor's own store to CSR0: the processor takes no trap, DMA2 sets E_ERR_PEND (NCR89C100
+        // page 3-15) and the LANCE times out with MERR (Am79C90 data sheet 17881B, page 21).
+        [Test]
+        public void EthernetDvmaNothingAnswers_IsMerr_AndNoTrap()
+        {
+            Sun4mMachine machine = NewSs20();
+            SystemBus.SystemBus bus = MapAMissingPage(machine);
+            uint lance = Sun4mDma2Addresses.Ss10Ss20SlotF.Lance;
+            bus.WritePhysical16(lance + 2, 0xE, 1);
+            bus.WritePhysical16(lance, 0xE, 0x1000);
+            bus.WritePhysical16(lance + 2, 0xE, 2);
+            bus.WritePhysical16(lance, 0xE, 0);
+            bus.WritePhysical16(lance + 2, 0xE, 0);
+
+            machine.Sparc.State.AsiWrite!(lance, 0x2E, 2, 0x0041);
+
+            Assert.That(TrapType(machine), Is.EqualTo(0u), "no trap");
+            Assert.That(bus.ReadPhysical16(lance, 0xE), Is.EqualTo(0x88C1), "CSR0: ERR, MERR, INTR, INEA, INIT");
+            Assert.That(bus.ReadPhysical32(Sun4mDma2Addresses.Ss10Ss20SlotF.EnetChannel, 0xE) & 2u, Is.EqualTo(2u), "E_ERR_PEND");
+        }
+
+        // The store buffer on (MCNTL.SB, with BT as after the reset), %g1 = 0x245A, %g2 = 0x20000000,
+        // where no memory is, and then one store; the no-operation after it is at 0x14.
+        private static Sun4mMachine RunAStoreToNothing(uint store, bool trapsEnabled)
+        {
+            Sun4mMachine machine = NewSs20Running(0x0300_0009u, 0xC2A0_0080u, 0x8210_605Au, 0x0508_0000u, store,
+                0x0100_0000u, 0x0100_0000u, 0x0100_0000u);
+            if (trapsEnabled)
+            {
+                machine.Sparc.State.PSR |= CpuState.PSR_ET;
+            }
+            for (int i = 0; i < 5; i++)
+            {
+                machine.Step();
+            }
+            return machine;
+        }
+
+        // 4.12.5 (pages 110-111): a buffered store that fails is a data_store_error, trap 0x2B, after the
+        // store has finished; the buffer is off and holds the store, MFSR.SB is set.
+        [TestCase(0xC220_A008u, 0x1A0u, 0x2000_0008u, 0x0000_245Au, 0u)]
+        [TestCase(0xC230_A00Eu, 0x190u, 0x2000_000Eu, 0u, 0x0000_245Au)]
+        [TestCase(0xC228_A009u, 0x180u, 0x2000_0009u, 0x005A_0000u, 0u)]
+        [TestCase(0xC438_A008u, 0x1B0u, 0x2000_0008u, 0x2000_0000u, 0u)]
+        public void AFailedBufferedStore_IsADataStoreError(uint store, uint tagHigh, uint tagLow, uint dataHigh, uint dataLow)
+        {
+            Sun4mMachine machine = RunAStoreToNothing(store, trapsEnabled: true);
+            Assert.That(TrapType(machine), Is.EqualTo(0u), "not on the store itself");
+            machine.Step();
+
+            Assert.That(TrapType(machine), Is.EqualTo(0x2Bu));
+            Assert.That(machine.Sparc.ReadIntegerRegister(17), Is.EqualTo(0x14u), "%l1: the instruction after the store");
+            Assert.That(machine.Sparc.State.HaltedFlag, Is.EqualTo(0));
+            AsiReadHandlerCheck(machine, 0x000, 0x04, 0x2800u);
+            AsiReadHandlerCheck(machine, 0x300, 0x04, 0x8800u);
+            AsiReadHandlerCheck(machine, 0x000, 0x32, 0x001u);
+            AsiReadHandlerCheck(machine, 0x000, 0x30, tagHigh);
+            AsiReadHandlerCheck(machine, 0x004, 0x30, tagLow);
+            AsiReadHandlerCheck(machine, 0x000, 0x31, dataHigh);
+            AsiReadHandlerCheck(machine, 0x004, 0x31, dataLow);
+        }
+
+        // One register of an alternate space; the size of the access is taken from an LDDA for the store
+        // buffer's tags and data, which are doublewords.
+        private static void AsiReadHandlerCheck(Sun4mMachine machine, uint address, int asi, uint expected)
+        {
+            uint instruction = machine.Sparc.State.IR;
+            machine.Sparc.State.IR = asi == 0x30 || asi == 0x31 ? 0xC098_0000u : 0xC080_0000u;
+            uint value = machine.Sparc.State.AsiRead!(address, asi, 4);
+            machine.Sparc.State.IR = instruction;
+            Assert.That(value, Is.EqualTo(expected), $"ASI 0x{asi:X2} address 0x{address:X}");
+        }
+
+        // Page 113: with traps off the error waits, ER shows it, and the trap comes when they are on.
+        [Test]
+        public void ADataStoreError_WaitsForTraps()
+        {
+            Sun4mMachine machine = RunAStoreToNothing(0xC220_A008u, trapsEnabled: false);
+            machine.Step();
+            Assert.That(TrapType(machine), Is.EqualTo(0u));
+            Assert.That(machine.Sparc.State.HaltedFlag, Is.EqualTo(0));
+            AsiReadHandlerCheck(machine, 0, 0x32, 0x041u);
+
+            machine.Sparc.State.PSR |= CpuState.PSR_ET;
+            machine.Step();
+
+            Assert.That(TrapType(machine), Is.EqualTo(0x2Bu));
+            Assert.That(machine.Sparc.ReadIntegerRegister(17), Is.EqualTo(0x18u));
+            AsiReadHandlerCheck(machine, 0, 0x32, 0x001u);
+        }
+
+        // 4.12.4 (page 110): a store with an ASI does not go through the buffer, so it traps itself.
+        // sta %g1, [%g2] 0x20
+        [Test]
+        public void AStoreAlternateToNothing_IsADataAccessException_WithTheBufferOn()
+        {
+            Sun4mMachine machine = RunAStoreToNothing(0xC2A0_8400u, trapsEnabled: true);
+            Assert.That(TrapType(machine), Is.EqualTo(0x09u));
+            Assert.That(machine.Sparc.ReadIntegerRegister(17), Is.EqualTo(0x10u), "%l1: the store");
+        }
+
+        // 4.3.5.4 and Table 4-3 (page 56): a word store to ASI 0x39 runs the self test, which ends with a
+        // reset of the processor alone, and the status says which test ran until the reset pin is used.
+        // or %g0, address, %g1 ; sta %g0, [%g1] 0x39
+        [TestCase(0x000u, 1u)]
+        [TestCase(0x100u, 2u)]
+        public void SelfTest_ResetsTheProcessor_AndLeavesItsStatus(uint address, uint status)
+        {
+            Sun4mMachine machine = NewSs20Running(0x8210_2000u | address, 0xC0A0_4720u);
+            SystemBus.SystemBus bus = (SystemBus.SystemBus)machine.Bus;
+            bus.WritePhysical32(0xE000_1008u, 0xF, 0x000F_0000u);
+            machine.Sparc.State.PSR |= CpuState.PSR_ET;
+            machine.Sparc.State.AsiWrite!(0, 4, 4, 0x2100u);
+            AsiReadHandlerCheck(machine, 0x100, 0x39, 0u);
+
+            machine.Step();
+            machine.Step();
+
+            Assert.That(machine.Sparc.State.PC, Is.EqualTo(0u));
+            Assert.That(machine.Sparc.State.PSR & CpuState.PSR_ET, Is.EqualTo(0u));
+            AsiReadHandlerCheck(machine, 0, 0x04, 0x2800u);
+            AsiReadHandlerCheck(machine, 0x100, 0x39, status);
+            Assert.That(bus.ReadPhysical32(0xE000_1008u, 0xF), Is.EqualTo(0x000F_0000u), "the board does not see it");
+
+            machine.Reset();
+            AsiReadHandlerCheck(machine, 0x100, 0x39, 0u);
+        }
+
+        // Page 56: any address but 0 and 0x100 is a data_access_exception. The signature is not known, so
+        // the log says so and the load gives 0.
+        [Test]
+        public void SelfTestSpace_OtherAddressesTrap_AndTheSignatureIsSaidToBeUnknown()
+        {
+            Sun4mMachine machine = NewSs20Running(0x8210_2004u, 0xC0A0_4720u);
+            string log = LogOf(() => AsiReadHandlerCheck(machine, 0, 0x39, 0u));
+            Assert.That(log, Does.Contain("signature"));
+            machine.Sparc.State.PSR |= CpuState.PSR_ET;
+            machine.Step();
+            machine.Step();
+            AssertControlSpaceError(machine);
+        }
+
+        // The interrupt node of the real machines lists four sets of processor interrupt registers, also
+        // with one processor fitted; the PROM's power-on test uses those of its own only.
+        [TestCase("ss10")]
+        [TestCase("ss20")]
+        public void TheInterruptRegistersOfTheOtherProcessors_AreThere_EachOnItsOwn(string config)
+        {
+            Sun4mMachine machine = new Sun4mMachine(config, new byte[1024 * 1024]);
+            machine.Reset();
+            SystemBus.SystemBus bus = (SystemBus.SystemBus)machine.Bus;
+            bus.WritePhysical32(0xF140_2008u, 0xF, 1u << 20);
+            for (uint cpu = 0; cpu < 4; cpu++)
+            {
+                uint pending = bus.ReadPhysical32(0xF140_0000u + (cpu * 0x1000u), 0xF);
+                Assert.That((pending >> 20) & 1u, Is.EqualTo(cpu == 2 ? 1u : 0u), $"soft interrupt 4 of processor {cpu}");
+            }
+        }
+
+        // A reset takes the level off the processor's interrupt pins, so the same interrupt is seen again
+        // after it.
+        [Test]
+        public void ASoftInterrupt_IsTaken_BeforeAndAfterAReset()
+        {
+            uint[] nops = new uint[64];
+            Array.Fill(nops, 0x0100_0000u);
+            Sun4mMachine machine = NewSs20Running(nops);
+            SystemBus.SystemBus bus = (SystemBus.SystemBus)machine.Bus;
+            for (int start = 0; start < 2; start++)
+            {
+                machine.Reset();
+                machine.Sparc.State.PSR = (machine.Sparc.State.PSR & ~CpuState.PSR_PIL) | CpuState.PSR_ET;
+                bus.WritePhysical32(0xF140_0008u, 0xF, 1u << 20);
+                for (int i = 0; i < 4 && TrapType(machine) == 0; i++)
+                {
+                    machine.Step();
+                }
+                Assert.That(TrapType(machine), Is.EqualTo(0x14u), $"level 4, start {start}");
+            }
+        }
+
+        // The boot PROM is one byte wide: the four bytes of an instruction take 44 SBus clocks
+        // (11 each), which are 88 processor clocks at 50 and 25 MHz.
+        [Test]
+        public void AFetchFromTheProm_TakesItsByteCycles()
+        {
+            Sun4mMachine machine = NewSs20();
+            long before = machine.DeviceScheduler!.CurrentTick;
+            machine.Step();
+            Assert.That(machine.DeviceScheduler!.CurrentTick - before, Is.InRange(88, 92));
         }
 
         // Nothing is built in SBus slot 1 (no card), and this is not a CPU load: the access must stop the run, in every

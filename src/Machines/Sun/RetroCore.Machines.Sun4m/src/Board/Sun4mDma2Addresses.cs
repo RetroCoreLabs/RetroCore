@@ -19,6 +19,11 @@ namespace RetroCore.Machines.Sun4m
     public sealed class Sun4mDma2Addresses
     {
         /// <summary>
+        /// The 4 MB of the internal ID register, or null when the board does not show it here.
+        /// </summary>
+        public uint? Id { get; init; }
+
+        /// <summary>
         /// The SCSI DMA registers, D_CSR first.
         /// </summary>
         public required uint ScsiDma { get; init; }
@@ -75,6 +80,7 @@ namespace RetroCore.Machines.Sun4m
         /// </remarks>
         public static Sun4mDma2Addresses Ss10Ss20SlotF { get; } = new Sun4mDma2Addresses
         {
+            Id = 0xF000_0000u,
             ScsiDma = 0xF040_0000u,
             Esp = 0xF080_0000u,
             Lance = 0xF0C0_0000u,

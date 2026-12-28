@@ -41,7 +41,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             // Assert IRQ source 14 (keyboard/mouse SCC -> IPL 12).
             machine.InterruptController.SetIrq(irq: 14, asserted: true);
 
-            Assert.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(12),
+            Assert.That(machine.InterruptLevelAfterThreeClocks(), Is.EqualTo(12),
                 "SLAVIO IRQ 14 must drive the SPARC's pending IPL to 12");
         }
 
@@ -53,11 +53,11 @@ namespace RetroCore.Machines.Sun4m.Tests
             machine.InterruptController.WriteMasterRegister(offset: 8, value: 0x80000000u | (1u << 14));
 
             machine.InterruptController.SetIrq(irq: 14, asserted: true);
-            Assume.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(12));
+            Assume.That(machine.InterruptLevelAfterThreeClocks(), Is.EqualTo(12));
 
             machine.InterruptController.SetIrq(irq: 14, asserted: false);
 
-            Assert.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(0),
+            Assert.That(machine.InterruptLevelAfterThreeClocks(), Is.EqualTo(0),
                 "Clearing the IRQ must drop the SPARC's pending IPL");
         }
 
@@ -68,12 +68,12 @@ namespace RetroCore.Machines.Sun4m.Tests
             Sun4mMachine machine = new Sun4mMachine(configId);
             machine.InterruptController.WriteMasterRegister(offset: 8, value: 0x80000000u | (1u << 14));
             machine.InterruptController.SetIrq(irq: 14, asserted: true);
-            Assume.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(12));
+            Assume.That(machine.InterruptLevelAfterThreeClocks(), Is.EqualTo(12));
 
             machine.Reset();
 
             Assert.That(machine.InterruptController.MasterPending, Is.EqualTo(0u));
-            Assert.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(0));
+            Assert.That(machine.InterruptLevelAfterThreeClocks(), Is.EqualTo(0));
         }
     }
 }

@@ -34,6 +34,10 @@ namespace RetroCore.Chips.Sun
                        +0x0C  reserved
                        +0x10  timer configuration (T0, bit 0 = processor counter is a user timer)
 
+        The SPARCstation 10 and 20 have four processor counters, and the timer configuration
+        register one bit for each: the power-on test of their boot PROM (OBP 2.25, offset 0x10320)
+        writes all ones and expects 0xF, then sets bit n to test the user timer of processor n.
+
         Counter and limit format: bit 31 = L (limit reached), bits 30:9 = Count[21:0],
         bits 8:0 read as 0. Every 500 ns the count increments by one in bit
         position 9, that is by 0x200.
@@ -145,6 +149,9 @@ namespace RetroCore.Chips.Sun
         // (see ReadSampleTime) can move it past the scheduler's clock.
         private long _lastNanoseconds;
         private bool _haveBaseline;
+
+        // The counters of processors 1 and up, on a board that has them.
+        private SlavioTimer[] _otherProcessors = Array.Empty<SlavioTimer>();
 
         // Emulated time of the previous Clock call. A Clock time earlier than this means the
         // scheduler's clock went back (it was reset); a Clock time between this and
@@ -299,6 +306,17 @@ namespace RetroCore.Chips.Sun
         }
 
         /// <summary>
+        /// Gives this chip's timer configuration register the bits of the other processors' counters.
+        /// </summary>
+        /// <param name="others">
+        /// The counters of processors 1 and up; bit n of the register is the mode of processor n's.
+        /// </param>
+        public void AttachOtherProcessors(SlavioTimer[] others)
+        {
+            _otherProcessors = others;
+        }
+
+        /// <summary>
         /// Advance both counters by <paramref name="nanoseconds"/> of emulated time.
         /// </summary>
         /// <remarks>
@@ -422,7 +440,7 @@ namespace RetroCore.Chips.Sun
                 case RegStartStop:
                     return channel == 1 && ch.Running ? 1u : 0u;
                 case RegConfiguration:
-                    return channel == 0 && UserTimerMode ? 1u : 0u;
+                    return channel == 0 ? ReadConfiguration() : 0u;
                 default:
                     // Write-only ports and reserved addresses.
                     return 0;
@@ -487,7 +505,7 @@ namespace RetroCore.Chips.Sun
                 case RegConfiguration:
                     if (channel == 0)
                     {
-                        UserTimerMode = (value & 1u) != 0;
+                        WriteConfiguration(value);
                     }
                     break;
                 default:
@@ -714,6 +732,29 @@ namespace RetroCore.Chips.Sun
 
             ch.Count = low;
             ch.CountHigh = high;
+        }
+
+        private uint ReadConfiguration()
+        {
+            uint value = UserTimerMode ? 1u : 0u;
+            for (int i = 0; i < _otherProcessors.Length; i++)
+            {
+                if (_otherProcessors[i].UserTimerMode)
+                {
+                    value |= 2u << i;
+                }
+            }
+            return value;
+        }
+
+        private void WriteConfiguration(uint value)
+        {
+            UserTimerMode = (value & 1u) != 0;
+            for (int i = 0; i < _otherProcessors.Length; i++)
+            {
+                _otherProcessors[i]._wake?.Invoke();
+                _otherProcessors[i].UserTimerMode = (value & (2u << i)) != 0;
+            }
         }
 
         /// <summary>

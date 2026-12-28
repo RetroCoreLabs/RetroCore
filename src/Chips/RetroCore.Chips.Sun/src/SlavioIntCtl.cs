@@ -42,6 +42,8 @@ namespace RetroCore.Chips.Sun
             bit 19 = system counter/timer (T)   -> IPL 10
             bit 20 = video (V, SuperSPARC mode) -> IPL 8
             bit 22 = floppy (F)                 -> IPL 11
+            bit 29 = MBus-to-SBus bridge (I, SuperSPARC mode)   -> IPL 15
+            bit 28 = ECC memory controller (M, SuperSPARC mode) -> IPL 15
             bit 30 = module error (ME)          -> IPL 15
             bit 31 = MA, mask all (write 1 to the mask set register)
 
@@ -67,7 +69,22 @@ namespace RetroCore.Chips.Sun
     {
         // ── Register constants ──────────────────────────────────────────────
         private const uint MasterDisable = 0x80000000u;
-        private const uint MasterIrqMask = ~0x0FA2007Fu;    // unused bits cleared on writes
+
+        /// <summary>
+        /// The bits the mask register of the NCR89C105 holds: its defined mask fields.
+        /// </summary>
+        public const uint Ncr89C105MaskBits = ~0x0FA2007Fu;
+
+        /// <summary>
+        /// The bits the mask register of the SPARCstation 10 and 20 holds.
+        /// </summary>
+        /// <remarks>
+        /// The power-on test of their boot PROM (OBP 2.25, offset 0xD338) sets every bit it can and
+        /// expects 0xF87FFFFF back.
+        /// </remarks>
+        public const uint SuperSparcBoardMaskBits = 0xF87F_FFFFu;
+
+        private readonly uint _maskBits;
         private const uint CpuSoftIrqMask = 0xFFFE0000u;    // bits 17:31 = soft IRQs (one per PIL)
         private const uint CpuIrqInt15In = 1u << 15;
         private const uint CpuIrqTimerIn = 1u << 14;
@@ -109,9 +126,23 @@ namespace RetroCore.Chips.Sun
 
         private int _lastIpl;
 
-        /// <summary>Construct a fresh SLAVIO interrupt controller, all registers cleared.</summary>
+        /// <summary>
+        /// Creates the interrupt controller of the NCR89C105, all registers as after a reset.
+        /// </summary>
         public SlavioIntCtl()
+            : this(Ncr89C105MaskBits)
         {
+        }
+
+        /// <summary>
+        /// Creates an interrupt controller whose mask register holds other bits.
+        /// </summary>
+        /// <param name="maskBits">
+        /// The bits of the mask register that hold what is written, Mask All (31) among them.
+        /// </param>
+        public SlavioIntCtl(uint maskBits)
+        {
+            _maskBits = maskBits;
             Reset();
         }
 
@@ -120,9 +151,9 @@ namespace RetroCore.Chips.Sun
         {
             MasterPending = 0;
             // "All pending interrupts are cleared, and all mask bits are set upon system
-            // reset" (NCR89C105, System Interrupt Target Mask Register). MasterIrqMask is
+            // reset" (NCR89C105, System Interrupt Target Mask Register). _maskBits is
             // exactly the defined mask fields, Mask All (bit 31) included.
-            MasterDisabled = MasterIrqMask;
+            MasterDisabled = _maskBits;
             TargetCpu = 0;
             Cpu0Pending = 0;
             // Leave _lastIpl as-is so RecomputeIpl can detect a non-zero → 0
@@ -229,7 +260,7 @@ namespace RetroCore.Chips.Sun
             return idx switch
             {
                 0 => MasterPending & ~MasterDisable,
-                1 => MasterDisabled & MasterIrqMask,
+                1 => MasterDisabled & _maskBits,
                 4 => TargetCpu,
                 _ => 0,
             };
@@ -242,11 +273,11 @@ namespace RetroCore.Chips.Sun
             switch (idx)
             {
                 case 2:  // clear disabled — enables IRQ sources
-                    MasterDisabled &= ~(value & MasterIrqMask);
+                    MasterDisabled &= ~(value & _maskBits);
                     RecomputeIpl();
                     break;
                 case 3:  // set disabled — masks IRQ sources
-                    MasterDisabled |= value & MasterIrqMask;
+                    MasterDisabled |= value & _maskBits;
                     RecomputeIpl();
                     break;
                 case 4:  // target CPU

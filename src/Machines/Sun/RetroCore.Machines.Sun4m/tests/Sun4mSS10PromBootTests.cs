@@ -39,7 +39,8 @@ namespace RetroCore.Machines.Sun4m.Tests
         /// </summary>
         /// <remarks>
         /// The first start finds an empty NVRAM and sets <c>diag-switch?</c> to true, with which every
-        /// later start runs the whole power-on self test. The owner turns it off, as here.
+        /// later start runs the whole power-on self test. An owner who does not want to wait for that
+        /// turns it off, as here.
         /// </remarks>
         [Test]
         public void ASecondStartWithSavedSettings_ReachesOkPrompt()
@@ -55,6 +56,26 @@ namespace RetroCore.Machines.Sun4m.Tests
             person.StartToTheNetwork();
             Assert.That(person.Text, Does.Contain("SPARCstation 10 (1 X 390Z50)"));
             Assert.That(person.Text, Does.Not.Contain("Setting NVRAM parameters"));
+            person.StopWithL1A();
+        }
+
+        /// <summary>
+        /// The second start as everybody has it, with <c>diag-switch?</c> true as the first one left it: the whole power-on self test runs without an error, and the machine comes to <c>ok</c>.
+        /// </summary>
+        [Test]
+        public void ASecondStart_PassesTheWholeSelfTest_AndReachesOkPrompt()
+        {
+            Sun4mSuperSparcTerminal person = new Sun4mSuperSparcTerminal("ss10", "ss10_v2.25_rom");
+            person.StartToTheNetwork();
+            person.StopWithL1A();
+
+            person.StartToTheNetwork();
+
+            string first = "MMU Context Table Reg Test";
+            string last = "TOD Registers Test";
+            Assert.That(person.Text, Does.Contain(first).And.Contain(last), "the first and the last test ran");
+            Assert.That(person.Text, Does.Not.Contain("ERROR").And.Not.Contain("FAILED").And.Not.Contain("Unexpected"));
+            Assert.That(person.Text, Does.Contain("SPARCstation 10 (1 X 390Z50)"));
             person.StopWithL1A();
         }
     }

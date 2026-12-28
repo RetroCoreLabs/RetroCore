@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+### Fixed: SS10 and SS20: a device that reads or writes an address where nothing is no longer stops the emulator
+
+- The device gets an SBus error, as a real one does: the SCSI and the Ethernet set the error bit of their DMA,
+  the LANCE sets MERR and switches its receiver and transmitter off, the DBRI sets MRR and stops until the
+  system starts it again. The log says once what happened. This also holds for the LX, SS4 and SS5 Ethernet.
+- A store through the SuperSPARC's store buffer that fails takes the data store error, trap 0x2B, and the buffer
+  keeps the store for the system to look at.
+- The SuperSPARC's second addresses of its fault registers and its self test space are there.
+
+### Added: the SS10 and SS20 pass the whole power-on self test of their boot PROM
+
+- The self test runs on every start with `diag-switch?` true. The first start sets it, because the NVRAM is
+  empty; a real machine with an empty clock battery prints the same three lines. The run used to stop at the
+  first test of the TLB. Now every test it runs passes, and the machine comes to `ok`.
+- Built for it: the SuperSPARC's TLB with its test space, probe and demap; its floating-point unit; the check
+  bits, error and fault registers of the memory; the bridge's IOMMU TLB registers and its record of failed
+  stores; the interrupt registers of processors 1 to 3; the DMA2's ID register.
+- An access the SuperSPARC does not allow in an alternate space takes the trap of the real chip. One the manual
+  does not describe goes on and leaves a line in the log. Neither ends the run any more.
+- A load or a store by the processor where nothing is built gets the time-out or bus error the PROM's tests
+  expect, in place of a stop. DVMA to such a place still stops the run.
+
+### Fixed: the SS10 and SS20 wait for their boot PROM and their counters
+
+- An instruction from the boot PROM takes four byte cycles on the SBus and a counter read 19 SBus clocks, as on
+  the LX and SS5. The SBus of the SS10 runs at 20 MHz, that of the SS20 at 25 MHz (the real machines' device
+  trees); both had 25 MHz.
+
 ### Added: the SS10 and SS20 come to their `ok` prompt
 
 - L1-A stops the PROM's network start. With the console on ttya (`ttya io`) a BREAK does too: the serial

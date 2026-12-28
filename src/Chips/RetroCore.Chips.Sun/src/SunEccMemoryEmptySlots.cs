@@ -30,9 +30,7 @@ namespace RetroCore.Chips.Sun
             real SS10 / SS20 has empty slots and goes through this probe, so these accesses are
             not answered with an error.
           - What a read returns: 0, and a write is lost. This is NOT confirmed by a Sun
-            document; it is how another emulator's model of these machines answers there,
-            read as a description of the hardware (Sun-4m BUGS.md rows). The PROM needs only
-            that the bytes it writes do not read back and that the byte it reads at window
+            document (Sun-4m BUGS.md rows). The PROM needs only that the bytes it writes do not read back and that the byte it reads at window
             offset 0x80001000 is not a VSIMM ID (0xF1, 0xF2, 0xF3 or 0xFD).
     */
 

@@ -18,50 +18,51 @@ namespace RetroCore.Chips.Sun.Tests
     [TestFixture]
     public class SunEccMemoryControllerTests
     {
-        // Enable register: IMPL 31:28 and VER 27:24 (NetBSD memeccreg.h); after power-on nothing
-        // else is set. EMC = IMPL 1, SMC = IMPL 2.
+        // Enable register: IMPL 31:28 and VER 27:24 (NetBSD memeccreg.h); EMC = IMPL 1, SMC = IMPL
+        // 2. The PROM's "EMC/SMC Control Regs Tests" (OBP 2.25, offset 0x93E0) expects bits 9:2 set
+        // after power-on.
         [Test]
-        public void Enable_AfterPowerOn_HoldsOnlyImplAndVer()
+        public void Enable_AfterPowerOn_HoldsImplVerAndTheSlotBits()
         {
             SunEccMemoryController emc = new SunEccMemoryController(1, 0);
             SunEccMemoryController smc = new SunEccMemoryController(2, 0);
-            Assert.That(emc.ReadRegister(0x0), Is.EqualTo(0x1000_0000u));
-            Assert.That(smc.ReadRegister(0x0), Is.EqualTo(0x2000_0000u));
+            Assert.That(emc.ReadRegister(0x0), Is.EqualTo(0x1000_03FCu));
+            Assert.That(smc.ReadRegister(0x0), Is.EqualTo(0x2000_03FCu));
         }
 
         // The enable register keeps bits 0xBFF; IMPL and VER do not change.
         [Test]
-        public void Enable_KeepsWritableBits_AndPowerOnClearsThem()
+        public void Enable_KeepsWritableBits_AndPowerOnSetsThemBack()
         {
             SunEccMemoryController c = new SunEccMemoryController(2, 0);
             c.WriteRegister(0x0, 0xFFFF_FFFFu);
             Assert.That(c.ReadRegister(0x0), Is.EqualTo(0x2000_0BFFu));
             c.PowerOn();
-            Assert.That(c.ReadRegister(0x0), Is.EqualTo(0x2000_0000u));
+            Assert.That(c.ReadRegister(0x0), Is.EqualTo(0x2000_03FCu));
         }
 
-        // The delay register: unknown until written (a read throws), then keeps bits 30:0.
+        // The delay register: 0x20 after power-on (the same PROM test), then keeps bits 30:0.
         [Test]
-        public void Delay_ReadBeforeWrite_Throws_ThenKeeps31Bits()
+        public void Delay_Is0x20AfterPowerOn_ThenKeeps31Bits()
         {
             SunEccMemoryController c = new SunEccMemoryController(1, 0);
-            Assert.Throws<NotSupportedException>(() => c.ReadRegister(0x4));
+            Assert.That(c.ReadRegister(0x4), Is.EqualTo(0x20u));
             c.WriteRegister(0x4, 0xFFFF_20A0u);
             Assert.That(c.ReadRegister(0x4), Is.EqualTo(0x7FFF_20A0u));
             Assert.That(c.Delay, Is.EqualTo(0x7FFF_20A0u));
             c.PowerOn();
-            Assert.Throws<NotSupportedException>(() => c.ReadRegister(0x4));
+            Assert.That(c.ReadRegister(0x4), Is.EqualTo(0x20u));
         }
 
-        // The fault status register reads 0 (no error is recorded); writing 0 is accepted, a
-        // write with a bit set throws (what it does is not known).
+        // The fault status register reads 0 after power-on. A store makes no error: software stores
+        // 0 or the value it read (NetBSD memecc.c), both to clear it.
         [Test]
-        public void FaultStatus_ReadsZero_NonZeroWriteThrows()
+        public void FaultStatus_ReadsZero_AndAStoreSetsNothing()
         {
             SunEccMemoryController c = new SunEccMemoryController(1, 0);
             Assert.That(c.ReadRegister(0x8), Is.EqualTo(0u));
-            Assert.DoesNotThrow(() => c.WriteRegister(0x8, 0));
-            Assert.Throws<NotSupportedException>(() => c.WriteRegister(0x8, 0x10u));
+            c.WriteRegister(0x8, 0x10u);
+            Assert.That(c.ReadRegister(0x8), Is.EqualTo(0u));
         }
 
         // The video configuration register reads 0 after power-on and keeps what is written.
@@ -76,12 +77,13 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(c.ReadRegister(0xC), Is.EqualTo(0u));
         }
 
-        // The fault address, diagnostic and 0x1C registers are not built: every access throws.
+        // The register at 0x1C is not built: every access throws. (0x10, 0x14 and 0x18 were in this
+        // list until they were built; SunEccMemoryErrorsTests has them.)
         [Test]
-        public void UnbuiltRegisters_Throw()
+        public void UnbuiltRegister_Throws()
         {
             SunEccMemoryController c = new SunEccMemoryController(1, 0);
-            uint[] offsets = { 0x10, 0x14, 0x18, 0x1C };
+            uint[] offsets = { 0x1C };
             for (int i = 0; i < offsets.Length; i++)
             {
                 uint off = offsets[i];
