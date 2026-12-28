@@ -25,6 +25,24 @@ namespace RetroCore.Debugger.Dap.Server
         /// </summary>
         private volatile string _conditionProblem = "";
 
+        /// <summary>The name a condition on a memory break point uses for the address of the access.</summary>
+        public const string AccessAddressName = "ADDRESS";
+
+        /// <summary>
+        /// The name a condition on a memory break point uses for the value of the access: what
+        /// is written or was read, as far as the machine reports it. A machine that reports an
+        /// access before it happens and without a value (a read on the ND-100) has none; a
+        /// condition that names it then stops and says so.
+        /// </summary>
+        public const string AccessValueName = "VALUE";
+
+        // The access a memory break point's condition is being worked out for. Set and cleared
+        // on the CPU's thread around the question.
+        private bool _accessActive;
+        private uint _accessAddress;
+        private ulong _accessValue;
+        private bool _accessHasValue;
+
         /// <summary>
         /// Reads the condition and hit count rule a client sent with a break point, and makes
         /// sure every register the condition names exists on this CPU.
@@ -33,8 +51,9 @@ namespace RetroCore.Debugger.Dap.Server
         /// <param name="hitCondition">The hit count rule text, or null.</param>
         /// <param name="check">Receives the check; null when the break point stops every time.</param>
         /// <param name="error">Receives what is wrong, for the answer to the client.</param>
+        /// <param name="onMemory">True for a break point on memory, whose condition may name the access (<c>ADDRESS</c>, <c>VALUE</c>).</param>
         /// <returns><see langword="false"/> when the break point must be refused.</returns>
-        private bool TryReadBreakpointCheck(string? condition, string? hitCondition, out DapBreakpointCheck? check, out string error)
+        private bool TryReadBreakpointCheck(string? condition, string? hitCondition, out DapBreakpointCheck? check, out string error, bool onMemory = false)
         {
             if (!DapBreakpointCheck.TryCreate(condition, hitCondition, out check, out error))
             {
@@ -47,6 +66,10 @@ namespace RetroCore.Debugger.Dap.Server
                 check.Condition.AddRegisterNames(names);
                 for (int i = 0; i < names.Count; i++)
                 {
+                    if (onMemory && (IsAccessName(names[i], AccessAddressName) || IsAccessName(names[i], AccessValueName)))
+                    {
+                        continue;
+                    }
                     if (!((IConditionValues)this).TryGetRegister(names[i], out _))
                     {
                         error = "Bad condition: this CPU has no register named '" + names[i] + "'.";
@@ -58,10 +81,29 @@ namespace RetroCore.Debugger.Dap.Server
             return true;
         }
 
+        private static bool IsAccessName(string name, string accessName)
+        {
+            return string.Equals(name, accessName, System.StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <inheritdoc/>
         bool IConditionValues.TryGetRegister(string name, out long value)
         {
             value = 0;
+            // In a condition on a memory break point the two names of the access come first.
+            if (_accessActive)
+            {
+                if (IsAccessName(name, AccessAddressName))
+                {
+                    value = _accessAddress;
+                    return true;
+                }
+                if (IsAccessName(name, AccessValueName))
+                {
+                    value = (long)_accessValue;
+                    return _accessHasValue;
+                }
+            }
             RegistersBase? regs = DebugCpu?.CpuRegisters;
             if (regs == null || !regs.TryBuildLiveAccessor(name, out RegisterReadAccessor read, out _))
             {

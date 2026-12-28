@@ -202,6 +202,62 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Breakpoints
             Assert.That(stop.Text, Does.Contain("Division by zero"));
         }
 
+        private void WatchVirtual(string? condition)
+        {
+            SetBreakpointsResponseBody body = _client.SetDataBreakpoints(new DataBreakpoint
+            {
+                DataId = "0x40",
+                AccessType = DapDataAccessType.ReadWrite,
+                Condition = condition,
+            });
+            Assert.That(body.Breakpoints[0].Verified, Is.True, body.Breakpoints[0].Message);
+        }
+
+        [Test]
+        public void AnAccessReportedWithAValue_ShowsItInTheStopMessage_AsWideAsItIs()
+        {
+            WatchVirtual(null);
+
+            Assert.That(_session.CheckVirtualAccess(0x40, 0, level: 1, isWrite: true, value: 0x12, valueBits: 16), Is.True);
+
+            lock (_stops) Assert.That(_stops[0].Description, Is.EqualTo("Watchpoint at 0x40: write 0x0012"));
+        }
+
+        [Test]
+        public void ACondition_CanNameTheValueAndTheAddressOfTheAccess()
+        {
+            WatchVirtual("VALUE == 0x1234 && address == 0x40");
+
+            _machine.MockCpu.TriggerAccount(4);
+            Assert.That(_session.CheckVirtualAccess(0x40, 0, level: 1, isWrite: true, value: 0x1233, valueBits: 16), Is.False);
+            _machine.MockCpu.TriggerAccount(4);
+            Assert.That(_session.CheckVirtualAccess(0x40, 0, level: 1, isWrite: true, value: 0x1234, valueBits: 16), Is.True);
+        }
+
+        [Test]
+        public void AConditionOnTheValue_ForAnAccessReportedWithoutOne_Stops_AndTheStopSaysWhy()
+        {
+            WatchVirtual("VALUE == 5");
+
+            _machine.MockCpu.TriggerAccount(4);
+            Assert.That(_session.CheckVirtualAccess(0x40, 0, level: 1, isWrite: false), Is.True);
+
+            lock (_stops) Assert.That(_stops[0].Text, Does.Contain("VALUE"));
+        }
+
+        [Test]
+        public void TheNamesOfTheAccess_AreNotKnownOutsideAMemoryBreakPoint()
+        {
+            SetBreakpointsResponseBody body = _client.SetInstructionBreakpoints(new InstructionBreakpoint
+            {
+                InstructionReference = "0x1000",
+                Condition = "VALUE == 5",
+            });
+
+            Assert.That(body.Breakpoints[0].Verified, Is.False);
+            Assert.That(body.Breakpoints[0].Message, Does.Contain("VALUE"));
+        }
+
         [Test]
         public void SettingTheListAgainWithoutACondition_TakesTheConditionAway()
         {

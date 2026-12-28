@@ -77,5 +77,19 @@ namespace RetroCore.Debugger.Abstractions
         /// <param name="isWrite">True for a write, false for a read or an instruction fetch.</param>
         /// <returns>True when a break point was hit.</returns>
         bool CheckVirtualAccess(uint virtualAddress, int space, int level, bool isWrite);
+
+        /// <summary>
+        /// The same question for an access whose value the CPU knows already: a write, asked
+        /// about before it happens. The value is shown in the stop message and a break point
+        /// condition can name it (<c>VALUE</c>).
+        /// </summary>
+        /// <param name="virtualAddress">The address before paging, in the unit the machine gave for its break points.</param>
+        /// <param name="space">The address space of the access, as the machine numbers them.</param>
+        /// <param name="level">The program level the CPU is on.</param>
+        /// <param name="isWrite">True for a write, false for a read or an instruction fetch.</param>
+        /// <param name="value">What stands at the address after a write; what was read, for a read.</param>
+        /// <param name="valueBits">How many bits the value has (16 for an ND-100 word).</param>
+        /// <returns>True when a break point was hit.</returns>
+        bool CheckVirtualAccess(uint virtualAddress, int space, int level, bool isWrite, ulong value, int valueBits);
     }
 }

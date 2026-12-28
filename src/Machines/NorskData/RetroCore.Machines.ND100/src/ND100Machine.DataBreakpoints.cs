@@ -118,7 +118,7 @@ namespace RetroCore.Machines.ND100
         // The CPU's question. For a change of level the answer is this machine's own, and the CPU
         // pauses itself on "yes". For an access by virtual address the debugger is asked; on a
         // hit it has paused the CPU and told its client already, so the answer to the CPU is "no".
-        private bool CheckDebuggerBreakpoint(uint address, BreakpointType type, CpuND100.PageTable pageTable)
+        private bool CheckDebuggerBreakpoint(uint address, BreakpointType type, CpuND100.PageTable pageTable, int value)
         {
             if ((type & BreakpointType.LevelShift) != 0)
             {
@@ -130,11 +130,17 @@ namespace RetroCore.Machines.ND100
 
             if ((type & (BreakpointType.VirtualMemoryRead | BreakpointType.VirtualMemoryWrite)) != 0)
             {
-                check.CheckVirtualAccess(
-                    address,
-                    pageTable == CpuND100.PageTable.AlternativePageTable ? AlternativePageTableSpace : StandardPageTableSpace,
-                    NDcpu.regs.PIL,
-                    (type & BreakpointType.VirtualMemoryWrite) != 0);
+                int space = pageTable == CpuND100.PageTable.AlternativePageTable ? AlternativePageTableSpace : StandardPageTableSpace;
+                bool isWrite = (type & BreakpointType.VirtualMemoryWrite) != 0;
+                if (value >= 0)
+                {
+                    // The CPU knows the word a write leaves at the address: 16 bits.
+                    check.CheckVirtualAccess(address, space, NDcpu.regs.PIL, isWrite, (ulong)value, 16);
+                }
+                else
+                {
+                    check.CheckVirtualAccess(address, space, NDcpu.regs.PIL, isWrite);
+                }
             }
             return false;
         }

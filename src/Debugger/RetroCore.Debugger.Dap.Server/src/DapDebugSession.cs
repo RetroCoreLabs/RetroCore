@@ -1423,7 +1423,7 @@ namespace RetroCore.Debugger.Dap.Server
                     }
 
                     // A condition or hit count that cannot be read is refused, with the reason.
-                    if (!TryReadBreakpointCheck(bp.Condition, bp.HitCondition, out DapBreakpointCheck? check, out string checkError))
+                    if (!TryReadBreakpointCheck(bp.Condition, bp.HitCondition, out DapBreakpointCheck? check, out string checkError, onMemory: true))
                     {
                         result.Add(new Protocol.Types.Breakpoint { Verified = false, Message = checkError });
                         continue;
@@ -3176,13 +3176,13 @@ namespace RetroCore.Debugger.Dap.Server
         /// <inheritdoc/>
         public void OnPhysicalMemoryAccessed(uint physicalAddress, int space, byte value, bool isWrite, string deviceName, MemoryAccessType accessType)
         {
-            MatchAndFire(physicalAddress, space, value, isWrite, accessType, isVirtualHit: false);
+            MatchAndFire(physicalAddress, space, value, 8, isWrite, accessType, isVirtualHit: false);
         }
 
         /// <inheritdoc/>
         public void OnVirtualMemoryAccessed(uint virtualAddress, int space, byte value, bool isWrite, MemoryAccessType accessType)
         {
-            MatchAndFire(virtualAddress, space, value, isWrite, accessType, isVirtualHit: true);
+            MatchAndFire(virtualAddress, space, value, 8, isWrite, accessType, isVirtualHit: true);
         }
 
         // Common watchpoint matcher. Walks _watchpoints (no LINQ — hot-path
@@ -3199,7 +3199,7 @@ namespace RetroCore.Debugger.Dap.Server
         // access is reported before it happens (IVirtualAccessCheck), so there is no value to show.
         private const int NoLevelGiven = int.MinValue;
 
-        private bool MatchAndFire(uint addr, int space, byte value, bool isWrite, MemoryAccessType accessType, bool isVirtualHit, int level = NoLevelGiven, bool hasValue = true)
+        private bool MatchAndFire(uint addr, int space, ulong value, int valueBits, bool isWrite, MemoryAccessType accessType, bool isVirtualHit, int level = NoLevelGiven, bool hasValue = true)
         {
             if (_machine == null) return false;
             // Skip debugger-initiated reads — those happen when the IDE itself
@@ -3227,7 +3227,14 @@ namespace RetroCore.Debugger.Dap.Server
                 // A break point with a condition or a hit count is asked; the others stop.
                 if (_watchpointChecks.Count != 0 && _watchpointChecks.TryGetValue(kv.Key, out DapBreakpointCheck? check))
                 {
-                    if (!check.ShouldStop(this, DebugCpu!.TotalInstructionsExecuted)) continue;
+                    // While the condition is worked out it can name the access itself.
+                    _accessActive = true;
+                    _accessAddress = addr;
+                    _accessValue = value;
+                    _accessHasValue = hasValue;
+                    bool stop = check.ShouldStop(this, DebugCpu!.TotalInstructionsExecuted);
+                    _accessActive = false;
+                    if (!stop) continue;
                     if (check.LastProblem.Length != 0) conditionProblem = check.LastProblem;
                 }
                 if (hits == null) hits = new List<int>();
@@ -3252,7 +3259,7 @@ namespace RetroCore.Debugger.Dap.Server
                     HitBreakpointIds = hits,
                     // The access that hit, so a client can tell one write from the next (a guest loop that
                     // writes the same address again stops there again, correctly).
-                    Description = "Watchpoint at 0x" + addr.ToString("X") + (isWrite ? ": write" : ": read") + (hasValue ? " 0x" + value.ToString("X2") : ""),
+                    Description = "Watchpoint at 0x" + addr.ToString("X") + (isWrite ? ": write" : ": read") + (hasValue ? " 0x" + value.ToString(valueBits > 8 ? "X4" : "X2") : ""),
                     // Says so when the stop is there because a condition could not be worked out.
                     Text = conditionProblem.Length != 0 ? conditionProblem : null,
                 }
@@ -3267,7 +3274,14 @@ namespace RetroCore.Debugger.Dap.Server
         public bool CheckVirtualAccess(uint virtualAddress, int space, int level, bool isWrite)
         {
             if (_watchpoints.Count == 0) return false;
-            return MatchAndFire(virtualAddress, space, 0, isWrite, isWrite ? MemoryAccessType.Write : MemoryAccessType.Read, isVirtualHit: true, level, hasValue: false);
+            return MatchAndFire(virtualAddress, space, 0, 0, isWrite, isWrite ? MemoryAccessType.Write : MemoryAccessType.Read, isVirtualHit: true, level, hasValue: false);
+        }
+
+        /// <inheritdoc/>
+        public bool CheckVirtualAccess(uint virtualAddress, int space, int level, bool isWrite, ulong value, int valueBits)
+        {
+            if (_watchpoints.Count == 0) return false;
+            return MatchAndFire(virtualAddress, space, value, valueBits, isWrite, isWrite ? MemoryAccessType.Write : MemoryAccessType.Read, isVirtualHit: true, level, hasValue: true);
         }
 
         /// <inheritdoc/>

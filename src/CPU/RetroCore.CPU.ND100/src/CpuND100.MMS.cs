@@ -695,7 +695,7 @@ namespace RetroCore.CPU.ND100
         public void WriteVirtualMemory(uint virtualAddress, ushort value, PageTable pt, WriteMode wm = WriteMode.WORD)
         {
 #if ENABLE_BREAKPOINTS
-            if (IsBreakpoint(virtualAddress, BreakpointType.VirtualMemoryWrite, pt))
+            if (IsWriteBreakpoint(virtualAddress, pt, value, wm))
             {
                 Logger.Dbg($"Virtual Memory WRITE breakpoint at {Numeric.Num2Str(virtualAddress)}  PC={Numeric.Num2Str(regs.PC)}");
                 EnterStopMode(RetroCore.CPU.Base.StopMode.PAUSED, "Virtual memory write breakpoint");

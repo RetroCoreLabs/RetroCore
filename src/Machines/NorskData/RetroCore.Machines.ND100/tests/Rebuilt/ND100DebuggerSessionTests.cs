@@ -50,6 +50,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         private DapDebugSession _session = null!;
         private InProcessTransport _transport = null!;
         private DapClient _client = null!;
+        private readonly System.Collections.Generic.List<RetroCore.Debugger.Dap.Protocol.Events.StoppedEventBody> _stops = new System.Collections.Generic.List<RetroCore.Debugger.Dap.Protocol.Events.StoppedEventBody>();
 
         [SetUp]
         public void SetUp()
@@ -71,6 +72,8 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             _session.Attach(_machine);
             _transport = new InProcessTransport(_session);
             _client = new DapClient(_transport);
+            _stops.Clear();
+            _client.Stopped += body => { lock (_stops) _stops.Add(body); };
             _transport.Open();
         }
 
@@ -265,6 +268,108 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(RunUntilStopped(1000), Is.True);
 
             Assert.That(_regs.currentRegisters.A, Is.EqualTo(4));
+        }
+
+        private string LastStopDescription()
+        {
+            lock (_stops)
+            {
+                Assert.That(_stops, Is.Not.Empty, "no stop message came");
+                return _stops[_stops.Count - 1].Description ?? "";
+            }
+        }
+
+        [Test]
+        public void TheStopMessageOfAWrite_ShowsTheWholeWordBeingWritten()
+        {
+            PutTheStoringProgramAndGoThere();
+            WatchWritesToTheDataWord(null, "==3");
+
+            Assert.That(RunUntilStopped(1000), Is.True);
+
+            Assert.That(LastStopDescription(), Is.EqualTo("Watchpoint at 0x700: write 0x0003"));
+        }
+
+        [Test]
+        public void AConditionOnTheValueWritten_StopsOnTheWriteOfThatValue()
+        {
+            PutTheStoringProgramAndGoThere();
+            Assert.That(WatchWritesToTheDataWord("VALUE == 5 && ADDRESS == 0x700", null).Verified, Is.True);
+
+            Assert.That(RunUntilStopped(1000), Is.True);
+
+            Assert.That(_regs.currentRegisters.A, Is.EqualTo(5));
+            // The question is asked before the write, but the instruction is run to its end, as
+            // the old ND-100 debugger did: the machine stands after the store, with the word written.
+            Assert.That(_machine.TryReadDebugMemoryCell(DataWord, out ulong word), Is.True);
+            Assert.That(word, Is.EqualTo(5ul));
+            Assert.That(_regs.currentRegisters.P, Is.EqualTo(0x0683));
+        }
+
+        /// <summary>
+        /// "Stop when the value changes": a write break point whose condition holds the value
+        /// being written against what stands there. The program stores 7 twice over a word that
+        /// holds 7 already, then 9:
+        /// <code>
+        /// 0680  SAA 7        octal 170407
+        /// 0681  STA *+177    word 0700   octal 004177
+        /// 0682  STA *+176    word 0700   octal 004176
+        /// 0683  SAA 11       A := 9      octal 170411
+        /// 0684  STA *+174    word 0700   octal 004174
+        /// </code>
+        /// </summary>
+        [Test]
+        public void AConditionHoldingTheNewValueAgainstTheOld_StopsOnlyOnTheWriteThatChangesTheWord()
+        {
+            Put(DataWord, 7);
+            Put(0x0680, 0xF107);
+            Put(0x0681, 0x087F);
+            Put(0x0682, 0x087E);
+            Put(0x0683, 0xF109);
+            Put(0x0684, 0x087C);
+            _regs.currentRegisters.P = 0x0680;
+            Assert.That(WatchWritesToTheDataWord("VALUE != [ADDRESS]", null).Verified, Is.True);
+
+            Assert.That(RunUntilStopped(5), Is.True);
+
+            Assert.That(_regs.currentRegisters.P, Is.EqualTo(0x0685), "the two stores of the same value did not stop");
+            Assert.That(LastStopDescription(), Is.EqualTo("Watchpoint at 0x700: write 0x0009"));
+            lock (_stops) Assert.That(_stops, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void AWriteOfTheUpperHalf_IsReportedAsTheWholeWordItLeaves()
+        {
+            Put(DataWord, 0x1234);
+            WatchWritesToTheDataWord(null, null);
+
+            _cpu.WriteVirtualMemory(DataWord, 0x00AB, CpuND100.PageTable.StandardPageTable, CpuND100.WriteMode.MSB);
+
+            Assert.That(LastStopDescription(), Is.EqualTo("Watchpoint at 0x700: write 0xAB34"));
+            Assert.That(_machine.TryReadDebugMemoryCell(DataWord, out ulong word), Is.True);
+            Assert.That(word, Is.EqualTo(0xAB34ul), "the stop message and the memory after the write agree");
+        }
+
+        [Test]
+        public void AWriteOfTheLowerHalf_IsReportedAsTheWholeWordItLeaves()
+        {
+            Put(DataWord, 0x1234);
+            WatchWritesToTheDataWord(null, null);
+
+            _cpu.WriteVirtualMemory(DataWord, 0x00CD, CpuND100.PageTable.StandardPageTable, CpuND100.WriteMode.LSB);
+
+            Assert.That(LastStopDescription(), Is.EqualTo("Watchpoint at 0x700: write 0x12CD"));
+            Assert.That(_machine.TryReadDebugMemoryCell(DataWord, out ulong word), Is.True);
+            Assert.That(word, Is.EqualTo(0x12CDul), "the stop message and the memory after the write agree");
+        }
+
+        [Test]
+        public void AConditionOnTheValue_OnABreakPointOnAnInstruction_IsRefused()
+        {
+            Breakpoint answer = SetBreakPoint(LoopHead, "VALUE == 5");
+
+            Assert.That(answer.Verified, Is.False);
+            Assert.That(answer.Message, Does.Contain("VALUE"));
         }
 
         [Test]

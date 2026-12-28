@@ -196,6 +196,12 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
                 return false;
             }
 
+            // A write comes with the word it leaves at the address; it is written down the same way.
+            public bool CheckVirtualAccess(uint virtualAddress, int space, int level, bool isWrite, ulong value, int valueBits)
+            {
+                return CheckVirtualAccess(virtualAddress, space, level, isWrite);
+            }
+
             public bool Has(uint address, int level, bool isWrite)
             {
                 for (int i = 0; i < Accesses.Count; i++)
