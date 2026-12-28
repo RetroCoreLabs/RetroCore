@@ -1020,9 +1020,14 @@ namespace RetroCore.Chips.Terminal.Terminals
             #endregion REVERSE ?
 
 
+            // Bold: strokes one dot wider. A brighter colour, which a real tube also gives, would not be seen
+            // with white text or with dark text on a light screen.
+            bool bold = (attr & (1 << (int)ConsoleAttribute.Bright)) != 0;
+
             for (int ybits = 0; ybits < h; ybits++)
             {
                 ushort row = fontBits[ybits];
+                if (bold) row |= (ushort)(row >> 1);
 
                 for (int xbits = 0; xbits < w; xbits++)
                 {

@@ -63,6 +63,39 @@ namespace RetroCore.Chips.Terminal.Tests
                 "Expected at least one foreground pixel in top-left after writing 'ABC'.");
         }
 
+        /// <summary>
+        /// ESC[1m, bold, is one of a VT100's own attributes; Turbo Pascal marks the letters of its
+        /// menus with it. It has to be seen in every colour the user can choose, white included.
+        /// </summary>
+        [TestCase(ColorStyle.GreenOnBlack)]
+        [TestCase(ColorStyle.GreenOnBlackReverse)]
+        [TestCase(ColorStyle.WhiteOnBlack)]
+        [TestCase(ColorStyle.WhiteOnBlackReverse)]
+        public void BoldCharacter_IsSeen_AndEndsWithTheReset(ColorStyle style)
+        {
+            TerminalDisplay display = new TerminalDisplay(80, 25);
+            display.Terminal.SetColor(style);
+            const string text = "A\u001b[1mA\u001b[0mA";
+            for (int i = 0; i < text.Length; i++) display.WriteByte((byte)text[i]);
+
+            uint[] frame = display.GetDisplayBuffer()!;
+            int cell = display.Capabilities.Width / 80;
+            int rows = display.Capabilities.Height / 25;
+            int bold = 0;
+            int after = 0;
+            for (int y = 0; y < rows; y++)
+            {
+                for (int x = 0; x < cell; x++)
+                {
+                    uint plain = frame[y * display.Capabilities.Width + x];
+                    if (frame[y * display.Capabilities.Width + cell + x] != plain) bold++;
+                    if (frame[y * display.Capabilities.Width + 2 * cell + x] != plain) after++;
+                }
+            }
+            Assert.That(bold, Is.GreaterThan(0), "the bold A differs from the plain one");
+            Assert.That(after, Is.Zero, "the A after ESC[0m is plain again");
+        }
+
         [Test]
         public void Capabilities_Reports_TextDisplayType()
         {
