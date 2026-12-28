@@ -6,7 +6,6 @@
 //
 
 using System;
-using System.IO;
 using System.Text;
 using NUnit.Framework;
 using RetroCore.Abstractions.Input;
@@ -31,7 +30,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         // Instructions a key is held, and the gap after it.
         private const int InstructionsPerKey = 1 << 19;
 
-        private readonly Sun4mSs5Machine _machine;
+        private readonly Sun4mMicroSparc2Machine _machine;
         private readonly string _model;
         private readonly StringBuilder _ttya = new StringBuilder();
 
@@ -41,12 +40,13 @@ namespace RetroCore.Machines.Sun4m.Tests
         /// </summary>
         /// <param name="machine">The machine to run.</param>
         /// <param name="model">The model's name for messages: ss5 or ss4.</param>
-        public Sun4mSs5PromRun(Sun4mSs5Machine machine, string model)
+        public Sun4mSs5PromRun(Sun4mMicroSparc2Machine machine, string model)
         {
             _machine = machine;
             _model = model;
-            string folder = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(), "Machines", "Sun4m");
-            Assert.That(machine.TryLoadRomFromDirectory(folder), Is.True, $"{model} PROM not in {folder}");
+            // The boot PROM only: an SS5 whose card has its PROM too puts its console on the screen.
+            using Sun4mMediaFolder media = new Sun4mMediaFolder(model + ".bin");
+            Assert.That(machine.TryLoadRomFromDirectory(media.Path), Is.True, $"{model} PROM not loaded");
             machine.Reset();
             IConsoleHost host = machine;
             host.PrimaryConsole.OnByteOutput += b => _ttya.Append((char)b);

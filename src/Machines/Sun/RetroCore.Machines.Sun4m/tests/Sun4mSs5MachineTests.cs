@@ -531,7 +531,7 @@ namespace RetroCore.Machines.Sun4m.Tests
                 "Machines", "Sun4m", "ROMs", ss4 ? "ss4.bin" : "ss5.bin");
             Assert.That(File.Exists(promPath), Is.True, "PROM not found at " + promPath);
             byte[] prom = File.ReadAllBytes(promPath);
-            Sun4mSs5Machine machine = ss4 ? new Sun4mSS4Machine(prom) : new Sun4mSs5Machine(prom);
+            Sun4mMicroSparc2Machine machine = ss4 ? new Sun4mSS4Machine(prom) : new Sun4mSs5Machine(prom);
             System.Text.StringBuilder ttya = new System.Text.StringBuilder();
             machine.SccConsole.OnChannelATransmit += b => ttya.Append(b >= 0x20 && b < 0x7F || b == 10 || b == 13 ? (char)b : '.');
             // SS5_LINE_TIMES: the instruction count at each line feed on ttya.
@@ -978,9 +978,12 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That(entry, Is.Not.Null, "no [Machine], so the host does not list it");
             Assert.That(entry!.Id, Is.EqualTo("sun4m-ss5"));
             Assert.That(entry.FolderName, Is.EqualTo("Sun4m"));
-            MachineRomAttribute? rom = (MachineRomAttribute?)Attribute.GetCustomAttribute(typeof(Sun4mSs5Machine), typeof(MachineRomAttribute), inherit: false);
-            Assert.That(rom, Is.Not.Null);
-            Assert.That(rom!.Files, Is.EqualTo(new[] { "ss5.bin" }));
+            // Two ROM slots: the boot PROM, which it needs, and the screen card's own PROM.
+            Attribute[] slots = Attribute.GetCustomAttributes(typeof(Sun4mSs5Machine), typeof(MachineRomAttribute), inherit: false);
+            Assert.That(slots, Has.Length.EqualTo(2));
+            MachineRomAttribute rom = (MachineRomAttribute)slots[((MachineRomAttribute)slots[0]).Required ? 0 : 1];
+            Assert.That(rom.Files, Is.EqualTo(new[] { "ss5.bin" }));
+            Assert.That(rom.Required, Is.True);
 
             // The host builds it with the parameterless constructor, then loads the PROM.
             Sun4mSs5Machine machine = (Sun4mSs5Machine)Activator.CreateInstance(typeof(Sun4mSs5Machine))!;
@@ -1078,7 +1081,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [TestCase("ss4")]
         public void SunProm_ReachesOkPrompt_OnTheSs5Board(string model)
         {
-            Sun4mSs5Machine machine = model == "ss4" ? new Sun4mSS4Machine() : new Sun4mSs5Machine();
+            Sun4mMicroSparc2Machine machine = model == "ss4" ? new Sun4mSS4Machine() : new Sun4mSs5Machine();
             new Sun4mSs5PromRun(machine, model).RunToOk();
         }
 
@@ -1094,7 +1097,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             }
         }
 
-        private static uint PeekPhysicalWord(Sun4mSs5Machine machine, uint pa)
+        private static uint PeekPhysicalWord(Sun4mMicroSparc2Machine machine, uint pa)
         {
             if (pa >= 0x1000_0000u)
             {
@@ -1104,7 +1107,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             return (uint)((bank.PeekByte(pa) << 24) | (bank.PeekByte(pa + 1) << 16) | (bank.PeekByte(pa + 2) << 8) | bank.PeekByte(pa + 3));
         }
 
-        private static uint PeekVirtualWord(Sun4mSs5Machine machine, byte[] prom, uint va)
+        private static uint PeekVirtualWord(Sun4mMicroSparc2Machine machine, byte[] prom, uint va)
         {
             if (!machine.Mmu.TestAddress(va, AccessKind.InstructionFetch, 0x09, out uint pa, out _, out _))
             {
