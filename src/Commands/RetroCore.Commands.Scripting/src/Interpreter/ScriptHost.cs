@@ -645,6 +645,21 @@ namespace RetroCore.Commands.Scripting.Interpreter
             string condition = thenIdx < 0 ? expanded : expanded.Substring(0, thenIdx);
             string tailText = thenIdx < 0 ? string.Empty : expanded.Substring(thenIdx + 4).Trim();
 
+            // The older script files write the IF line without THEN:
+            //   IF left = right SKIP|GOTO label|GOSUB label
+            // with the words apart: left, the comparison, right, then the action as the fourth
+            // word. Without this the action word is taken as part of the right-hand value, the
+            // two are never equal, and the line does nothing.
+            if (thenIdx < 0)
+            {
+                string[] words = expanded.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                if (words.Length >= 4 && IsIfActionWord(words[3]))
+                {
+                    condition = words[0] + " " + words[1] + " " + words[2];
+                    tailText = string.Join(" ", words, 3, words.Length - 3);
+                }
+            }
+
             if (!TryParseCondition(condition, out result, out error))
             {
                 return new IfTail(IfAction.None, string.Empty);
@@ -672,7 +687,9 @@ namespace RetroCore.Commands.Scripting.Interpreter
             error = null;
             string c = condition.Trim();
             // Try operators in order longest-first so '<=' / '>=' / '!=' win over single-char variants.
-            string[] ops = new[] { "<=", ">=", "!=", "=", "<", ">" };
+            // '<>' is "not equal" as the older script files write it; without it in the list
+            // "a <> b" was read as "a is less than '> b'".
+            string[] ops = new[] { "<=", ">=", "!=", "<>", "=", "<", ">" };
             for (int i = 0; i < ops.Length; i++)
             {
                 int idx = c.IndexOf(ops[i], StringComparison.Ordinal);
@@ -687,6 +704,7 @@ namespace RetroCore.Commands.Scripting.Interpreter
                     {
                         "="  => ln == rn,
                         "!=" => ln != rn,
+                        "<>" => ln != rn,
                         "<"  => ln <  rn,
                         "<=" => ln <= rn,
                         ">"  => ln >  rn,
@@ -700,6 +718,7 @@ namespace RetroCore.Commands.Scripting.Interpreter
                 {
                     "="  => cmp == 0,
                     "!=" => cmp != 0,
+                    "<>" => cmp != 0,
                     "<"  => cmp <  0,
                     "<=" => cmp <= 0,
                     ">"  => cmp >  0,
@@ -710,6 +729,13 @@ namespace RetroCore.Commands.Scripting.Interpreter
             }
             error = "No comparison operator found in IF condition";
             return false;
+        }
+
+        private static bool IsIfActionWord(string word)
+        {
+            return word.Equals("SKIP", StringComparison.OrdinalIgnoreCase)
+                || word.Equals("GOTO", StringComparison.OrdinalIgnoreCase)
+                || word.Equals("GOSUB", StringComparison.OrdinalIgnoreCase);
         }
 
         private static int IndexOfWord(string haystack, string word)

@@ -485,7 +485,7 @@ format. Every non-directive line is dispatched through
 | `LABEL:` | Named jump target (trailing colon; `LABEL NAME:` also accepted) |
 | `GOTO label` | Unconditional jump |
 | `GOSUB label` / `RETURN` | Stack-based subroutine (depth cap 16) |
-| `IF left op right THEN SKIP` / `THEN GOTO lbl` / `THEN GOSUB lbl` | Conditional. Operators: `=`, `!=`, `<`, `<=`, `>`, `>=`. Numeric comparison when both sides parse as integers, otherwise case-insensitive string compare. |
+| `IF left op right THEN SKIP` / `THEN GOTO lbl` / `THEN GOSUB lbl` | Conditional. Operators: `=`, `!=` (also written `<>`), `<`, `<=`, `>`, `>=`. Numeric comparison when both sides parse as integers, otherwise case-insensitive string compare. `THEN` may be left out when the words stand apart: `IF left = right SKIP`. |
 | `VAR NAME=value` | Set a script variable (case-insensitive) |
 | `UNSET NAME` | Remove a variable |
 | `%NAME%` | Variable expansion (case-insensitive; unknown names pass through unchanged) |

@@ -317,7 +317,7 @@ inside a script**, and vice versa.
 | `VAR NAME=value` | Set a script variable. |
 | `UNSET NAME` | Clear a variable. |
 | `%VAR%` | Expansion (case-insensitive). |
-| `IF <lhs> <op> <rhs> THEN <action>` | `op` ∈ `= != < <= > >=`; action ∈ `SKIP` / `GOTO label` / `GOSUB label`. |
+| `IF <lhs> <op> <rhs> THEN <action>` | `op` ∈ `= != <> < <= > >=` (`<>` is `!=`); action ∈ `SKIP` / `GOTO label` / `GOSUB label`. `THEN` may be left out when the words stand apart: `IF a = b SKIP`. |
 | `INCLUDE file` | Merge included file at end (reachable via GOTO/GOSUB, not inline). |
 | `MENUSTART title;defaultKey;timeoutSec` | Start a menu block. |
 | `MENUCHOICE key;label;description` | One menu entry. |

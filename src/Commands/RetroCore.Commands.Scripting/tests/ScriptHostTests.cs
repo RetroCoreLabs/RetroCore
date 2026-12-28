@@ -106,6 +106,61 @@ EOF
             Assert.That(module.Calls, Is.EquivalentTo(new[] { "no" }));
         }
 
+        // The IF line of the older script files has no THEN: IF left = right SKIP|GOTO label|GOSUB label.
+        // "IF %TRACE% = NONE SKIP" is such a line in a real start-up file.
+        [TestCase("NONE", "after")]
+        [TestCase("2", "skipped,after")]
+        public void If_WithoutThen_Skip_SkipsTheNextLine_WhenTheTwoAreEqual(string trace, string expected)
+        {
+            (RecordingTestModule module, ScriptHost host, RecordingContext ctx, _) = Setup.Build();
+            string script = @"
+VAR TRACE=" + trace + @"
+IF %TRACE% = NONE SKIP
+record skipped
+record after
+";
+            host.ExecuteText(script, ctx);
+            Assert.That(string.Join(",", module.Calls), Is.EqualTo(expected));
+        }
+
+        [TestCase("GOTO", "yes")]
+        [TestCase("GOSUB", "yes,no")]
+        public void If_WithoutThen_GotoAndGosub_GoToTheLabel(string word, string expected)
+        {
+            (RecordingTestModule module, ScriptHost host, RecordingContext ctx, _) = Setup.Build();
+            string script = @"
+VAR X=1
+IF %X% = 1 " + word + @" yes
+record no
+EOF
+yes:
+record yes
+RETURN
+";
+            host.ExecuteText(script, ctx);
+            Assert.That(string.Join(",", module.Calls), Is.EqualTo(expected));
+        }
+
+        // "<>" is "not equal" in the older script files.
+        [TestCase("IF %X% <> 1 SKIP", "2", "after")]
+        [TestCase("IF %X% <> 1 SKIP", "1", "skipped,after")]
+        [TestCase("IF %X% <> ONE SKIP", "one", "skipped,after")]
+        [TestCase("IF %X% <> 1 THEN SKIP", "2", "after")]
+        [TestCase("IF %X% <> 1 THEN SKIP", "1", "skipped,after")]
+        [TestCase("IF %X%<>1 THEN SKIP", "2", "after")]
+        public void If_NotEqualWrittenAsLessGreater_IsTrueWhenTheTwoDiffer(string line, string x, string expected)
+        {
+            (RecordingTestModule module, ScriptHost host, RecordingContext ctx, _) = Setup.Build();
+            string script = @"
+VAR X=" + x + @"
+" + line + @"
+record skipped
+record after
+";
+            host.ExecuteText(script, ctx);
+            Assert.That(string.Join(",", module.Calls), Is.EqualTo(expected));
+        }
+
         [Test]
         public void Gosub_Depth_Enforced()
         {
