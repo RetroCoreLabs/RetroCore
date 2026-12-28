@@ -6,6 +6,7 @@
 //
 
 using RetroCore.Abstractions.Chips;
+using RetroCore.Chips.MOS.Video.VICII;
 using RetroCore.Machines.Base.Expansion;
 using RetroCore.SystemBus.Paging;
 
@@ -73,11 +74,10 @@ namespace RetroCore.Machines.C128
         // VIC-IIe (8564/8566) addition — so the C128 captures it in this layer
         // rather than in the shared MOS6569 chip, which keeps the C64 untouched.
         // Bit 0 = FAST (2 MHz CPU); bit 1 = TEST. All other bits read back as 1.
-        // (Cross-checked against VICE src/vicii/vicii-mem.c d030_store/d030 read:
-        // "vicii.regs[0x30] = value | 0xfc; vicii.fastmode = value & 1" and the
-        // read path "return vicii.regs[addr] | 0xfc".)
+        // The rules of both bits are at Vic2Base.CpuHasWholeBus and Vic2Base.TestBit.
         private const uint D030Address = 0xD030;
         private const byte D030FastBit = 0x01;
+        private const byte D030TestBit = 0x02;
         private const byte D030ReadMask = 0xFC;  // bits 2-7 float high on a real VIC-IIe
 
         // VIC-IIe extended-keyboard-row select register $D02F (the "K-line" register).
@@ -94,7 +94,7 @@ namespace RetroCore.Machines.C128
         private const uint D02FAddress = 0xD02F;
         private const byte D02FReadMask = 0xF8;  // bits 3-7 float high on a real VIC-IIe
 
-        private readonly IMemoryDevice _vic;
+        private readonly Vic2Base _vic;
         private readonly IMemoryDevice _sid;
         private readonly IMemoryDevice _mmu;
         private readonly IMemoryDevice _vdc;
@@ -155,7 +155,7 @@ namespace RetroCore.Machines.C128
         /// <param name="cia1">CIA1 (mapped at $DC00).</param>
         /// <param name="cia2">CIA2 (mapped at $DD00).</param>
         /// <param name="charGen">Character generator ROM (8 KB on the C128).</param>
-        public C128IoBlock(IMemoryDevice vic, IMemoryDevice sid, IMemoryDevice mmu, IMemoryDevice vdc,
+        public C128IoBlock(Vic2Base vic, IMemoryDevice sid, IMemoryDevice mmu, IMemoryDevice vdc,
             IMemoryDevice cia1, IMemoryDevice cia2, byte[] charGen)
         {
             _vic = vic;
@@ -273,6 +273,7 @@ namespace RetroCore.Machines.C128
             // the previous speed.
             bool wasFast = Fast;
             _d030 = 0;
+            _vic.TestBit = false;
             if (wasFast)
             {
                 _onFastModeChanged?.Invoke(false);
@@ -443,14 +444,14 @@ namespace RetroCore.Machines.C128
             {
                 // $D030 (mirrored every 64 bytes) is the VIC-IIe system-control
                 // register; bit 0 = FAST (2 MHz CPU). Latch it here — NOT into the
-                // shared MOS6569 — so the C64's VIC-II is unaffected. Per VICE the
-                // stored value is "value | 0xfc" (bits 2-7 always read 1) but we keep
-                // bits 0-1 raw and apply the high-mask only on read, so the FAST/TEST
-                // state round-trips exactly.
+                // shared MOS6569 - so the C64's VIC-II is unaffected. Bits 0-1 are kept raw
+                // and the high mask goes on at the read, so the FAST/TEST state round-trips exactly.
                 if ((address & 0x3F) == (D030Address & 0x3F))
                 {
                     bool wasFast = Fast;
                     _d030 = value;
+                    _vic.WriteByte(address, value);   // no register of the shared chip, but the byte is on its pins
+                    _vic.TestBit = (value & D030TestBit) != 0;
                     bool nowFast = Fast;
                     if (nowFast != wasFast)
                     {

@@ -415,11 +415,11 @@ namespace RetroCore.Chips.MOS.Tests
             crt.x = 40;
             crt.y = 5;
 
-            crt.NextCrtline(v_count: 100, vRetracePos: 303);
+            crt.NextCrtline(sync: false, frameLines: 312);
             Assert.That(crt.x, Is.EqualTo(0));
             Assert.That(crt.y, Is.EqualTo(6), "Y increments off the retrace line");
 
-            crt.NextCrtline(v_count: 303, vRetracePos: 303);
+            crt.NextCrtline(sync: true, frameLines: 312);
             Assert.That(crt.y, Is.EqualTo(0), "Y resets at vertical retrace");
         }
     }

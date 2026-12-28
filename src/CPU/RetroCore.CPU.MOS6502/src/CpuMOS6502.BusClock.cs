@@ -193,6 +193,12 @@ namespace RetroCore.CPU.MOS6502
         }
 
         /// <summary>
+        /// The address of the access of the current clock. Meant for the machine's <see cref="BusClock"/>
+        /// callback, for a machine that gives some addresses more time than others.
+        /// </summary>
+        public uint BusAddress => _clockAddress;
+
+        /// <summary>
         /// The byte the last finished access had on the data bus, in bus-clocked execution. It is what a read
         /// of an address with no chip finds: the lines hold their level until something drives them.
         /// </summary>

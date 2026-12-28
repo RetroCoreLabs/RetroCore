@@ -99,6 +99,36 @@ namespace RetroCore.Machines.C128.Tests
         }
 
         /// <summary>
+        /// The time the Z80 ran is not waited for a second time when the 8502 takes over, as CP/M lets it do for
+        /// each disk call. The Z80 runs two emulated seconds without a limit; at a tenth of the speed the 8502
+        /// would wait 20 seconds for them.
+        /// </summary>
+        [Test]
+        public void Run_The8502AfterTheZ80_DoesNotWaitForTheZ80sTime()
+        {
+            const ushort Program = 0x2000;
+            using C128Machine c128 = new C128Machine(null, null, new byte[0x4000]);
+            c128.Run(1);                          // takes the reset
+            c128.Poke(Program, 0x18);             // JR to itself on the Z80
+            c128.Poke(Program + 1, 0xFE);
+            c128.Poke(0xD505, 0x00);              // the Z80
+            c128.Z80.Registers.State.PC = Program;
+            c128.Z80.TurboMode = true;
+            long start = c128.DeviceScheduler!.CurrentTick;
+            while (c128.DeviceScheduler.CurrentTick - start < 2 * TicksPerSecond) c128.Run(10_000);
+            c128.Poke(Program, 0xEA);             // NOP on the 8502
+            c128.Poke(0xD505, 0x01);
+            c128.Cpu.Registers.State.PC = Program;
+            c128.Cpu.SpeedFactor = Speed;
+
+            Stopwatch wall = Stopwatch.StartNew();
+            c128.Run(1);
+            wall.Stop();
+
+            Assert.That(wall.Elapsed.TotalSeconds, Is.LessThan(10));
+        }
+
+        /// <summary>
         /// When the program that runs the C128 holds its speed, the limiters of both CPUs are off,
         /// and a speed setting made meanwhile does not switch them on again.
         /// </summary>

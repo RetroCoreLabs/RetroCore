@@ -713,5 +713,125 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(reads, Is.EqualTo(3));
             Assert.That(readsFollowedByAnother, Is.EqualTo(1));
         }
+        /// <summary>
+        /// While the CPU has both halves of the cycle (a C128 at 2 MHz) a Bad Line takes the colours from
+        /// the low four bits of the CPU's byte, and the screen code reads $FF. In the cycle in which the CPU writes
+        /// a register of the chip the code is that byte. Read off the photos of a real C128D that come with the
+        /// 2mhztest program of the public C128 test collection.
+        /// </summary>
+        [Test]
+        public void CpuHasWholeBus_BadLine_TakesItsCellsFromTheCpu()
+        {
+            const int CharacterBase = 0x2000;
+            _vic.SetBusCallbacks(address => false, () => (byte)0xA2);
+            MoveTo(99, 10);                 // a Bad Line
+            _vic.CpuHasWholeBus = true;
+            Cycles(10);                     // cycle 20: its cell is read after this
+            Write(VReg.CLKRATE, 0x05);
+            Cycles(40);
+            _vic.CpuHasWholeBus = false;
+            MoveOnTo(100, 14);
+            _fetches.Clear();
+            Cycles(41);
+
+            int own = 0;
+            int codes = 0;
+            for (int i = 0; i < _fetches.Count; i++)
+            {
+                own += _fetches[i] == CharacterBase + (0x05 * 8) + 1 ? 1 : 0;
+                codes += _fetches[i] == CharacterBase + (0xFF * 8) + 1 ? 1 : 0;
+            }
+            Assert.That(own, Is.EqualTo(1), "cells with the byte written to the register");
+            Assert.That(codes, Is.EqualTo(39), "cells with $FF");
+        }
+
+        // Runs on to a cycle of a line further down in the same frame.
+        private void MoveOnTo(int line, int cycle)
+        {
+            while (Line != line)
+            {
+                _vic.Tick();
+            }
+            Cycles(cycle - 1);
+        }
+
+        /// <summary>
+        /// When the CPU gives the second half back in the middle of a Bad Line, the chip has the bus from
+        /// the fourth cycle on, as after any other start of a request ("vic-ii.txt" 3.14.6).
+        /// </summary>
+        [Test]
+        public void CpuHasWholeBus_Ends_ChipTakesTheBusThreeCyclesLater()
+        {
+            _vic.SetBusCallbacks(address => false, () => (byte)0x00);
+            MoveTo(99, 10);
+            _vic.CpuHasWholeBus = true;
+            Cycles(10);
+            _vic.CpuHasWholeBus = false;
+            _fetches.Clear();
+            Cycles(4);
+            Assert.That(MatrixReads(), Is.EqualTo(1), "four cycles");
+        }
+
+        private int MatrixReads()
+        {
+            int count = 0;
+            for (int i = 0; i < _fetches.Count; i++)
+            {
+                count += _fetches[i] >= 0x0400 && _fetches[i] < 0x0800 ? 1 : 0;
+            }
+            return count;
+        }
+
+        /// <summary>
+        /// Each cycle with the test bit on moves the raster one line on; the place in the line runs on as always.
+        /// Passing the end of the frame costs one cycle more, as it does without the bit.
+        /// </summary>
+        /// <param name="line">Line in which the bit goes on.</param>
+        /// <param name="cycles">Cycles it stays on, none of them the first of a line but in the last case.</param>
+        /// <param name="expected">The line after that.</param>
+        [TestCase(100, 4, 104)]
+        [TestCase(300, 20, 7)]
+        [TestCase(300, 318, 305)]
+        public void TestBit_CutsOneLineInEachCycle(int line, int cycles, int expected)
+        {
+            const int Start = 30;
+            MoveTo(line, Start);
+            _vic.TestBit = true;
+            Cycles(cycles);
+            _vic.TestBit = false;
+            Assert.That(Line, Is.EqualTo(expected));
+
+            Cycles(CyclesPerLine - ((Start + cycles) % CyclesPerLine));
+            Assert.That(Line, Is.EqualTo(expected), "last cycle of the line");
+            Cycles(1);
+            Assert.That(Line, Is.EqualTo(expected + 1), "first cycle of the next");
+        }
+
+        /// <summary>
+        /// A program that cuts a whole frame of lines around the vertical sync, in each frame, still gives a picture
+        /// that stands where it always stands: a television without a pulse goes on at its own rate.
+        /// </summary>
+        [Test]
+        public void TestBit_OverTheVerticalSync_PictureStands()
+        {
+            const int CutCycles = 318;      // from line 300 past the sync in line 303, once around to line 305
+            Cycles(CyclesPerLine * Lines);
+            for (int frame = 0; frame < 5; frame++)
+            {
+                MoveOnTo(300, 48);
+                _vic.TestBit = true;
+                Cycles(CutCycles);
+                _vic.TestBit = false;
+                MoveOnTo(20, 1);
+                Write(VReg.EXTCOL_ec, 2);      // set after the first cut, so an old picture is not taken for a new one
+                Write(VReg.BGCOL0, 5);
+            }
+            MoveOnTo(290, 1);
+
+            uint[]? picture = _vic.GetDisplayBuffer();
+            Assert.That(picture, Is.Not.Null);
+            Assert.That(At(picture!, 100, 50), Is.EqualTo(VicPalette.Colors[2]), "last line of the border");
+            Assert.That(At(picture!, 100, 51), Is.EqualTo(VicPalette.Colors[5]), "first line of the window");
+        }
     }
 }

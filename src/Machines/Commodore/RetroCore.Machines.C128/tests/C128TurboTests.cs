@@ -16,14 +16,15 @@ namespace RetroCore.Machines.C128.Tests
     /// In native C128 mode the 8502 runs at ~1 MHz normally and at ~2 MHz when bit 0
     /// of the VIC-IIe <c>$D030</c> register is set. Only the CPU speeds up — the
     /// φ2-clocked chips (SID / CIA timers / VDC / VIC) keep their 1 MHz cadence, which
-    /// the machine models by ticking the device scheduler at half-rate while fast.
+    /// the machine models with two accesses of the 8502 in one tick of the device scheduler.
     ///
     /// These tests need NO ROM images: they drive a deterministic NOP sled placed in
-    /// low RAM (plain RAM, never ROM-banked) and count scheduler ticks. The behaviour
-    /// of <c>$D030</c> is cross-checked against VICE
-    /// <c>src/vicii/vicii-mem.c</c> (the <c>d030_store</c> / <c>$D030</c> read paths,
-    /// <c>vicii.fastmode = value &amp; 1</c>) and <c>src/c128/c128cpu.c</c> (only the
-    /// CPU clock doubles in <c>vicii.fastmode</c>).
+    /// low RAM (plain RAM, never ROM-banked) and count scheduler ticks.
+    ///
+    /// At 2 MHz the 8502 gets 121 clocks in a raster line of 63, not 126: in the five clocks in which the VIC
+    /// refreshes the memory it has one access, not two. Source: the timing-change0 program of the
+    /// public C128 test collection, whose loops of 121 clocks stand still against the beam. These tests
+    /// asked for exactly two to one before 2026-12-27.
     /// </remarks>
     [TestFixture]
     public class C128TurboTests
@@ -33,6 +34,10 @@ namespace RetroCore.Machines.C128.Tests
 
         // NOP opcode ($EA, 2 cycles) — used to build a deterministic execution sled.
         private const byte Nop = 0xEA;
+
+        private const int ClocksPerLine = 63;
+        private const int FastCyclesPerLine = (2 * ClocksPerLine) - RefreshClocks;
+        private const int RefreshClocks = 5;
 
         // A patch of low RAM that is always plain RAM (never ROM-banked), safe to run.
         private const ushort ProgramBase = 0x1000;
@@ -108,13 +113,14 @@ namespace RetroCore.Machines.C128.Tests
             double seconds = (c128.DeviceScheduler.CurrentTime.Nanoseconds - startNs) / 1e9;
             Assert.That((c128.DebugBuses.Clock() - start) / c128.CpuClockHz, Is.EqualTo(seconds).Within(1.5 / c128.CpuClockHz));
             Assert.That(c128.Cpu.TotalCycles - startCycles, Is.EqualTo(200), "precondition: 100 NOPs of two cycles");
-            Assert.That(c128.DebugBuses.Clock() - start, Is.EqualTo(fast ? 100UL : 200UL).Within(1UL));
+            Assert.That(c128.DebugBuses.Clock() - start, Is.EqualTo(fast ? 200UL * ClocksPerLine / FastCyclesPerLine : 200UL).Within(fast ? (ulong)RefreshClocks / 2 : 1UL),
+                "at 2 MHz the run may take in up to five refresh clocks more or less than its share, each worth half a tick");
             Assert.That(c128.Cpu.TraceClock, Is.Not.Null, "the CPU trace takes the same time");
         }
 
         /// <summary>
         /// The device scheduler (and therefore every φ2-clocked chip) advances at the
-        /// full CPU-cycle rate in slow mode but at HALF the CPU-cycle rate in FAST
+        /// full CPU-cycle rate in slow mode but at about HALF the CPU-cycle rate (63 to 121) in FAST
         /// mode — i.e. the chips do NOT speed up when the 8502 doubles. This is the
         /// exact timing invariant that keeps SID / CIA timers / VDC at the same
         /// real-time cadence regardless of CPU speed. It is proved per-run against the
@@ -138,18 +144,12 @@ namespace RetroCore.Machines.C128.Tests
             Assert.That((long)slowTicks, Is.EqualTo(slowCycles),
                 $"Slow mode must tick chips once per CPU cycle. slowTicks={slowTicks}, slowCycles={slowCycles}");
 
-            // FAST: one scheduler tick per TWO CPU cycles (chips stay at 1 MHz). The
-            // half-cycle carry means the tick count is floor(cycles/2) over the run.
-            long expectedFastTicks = fastCycles / 2;
-            Assert.That((long)fastTicks, Is.EqualTo(expectedFastTicks).Within(1),
-                $"Fast mode must tick chips once per TWO CPU cycles (chips do NOT speed up). "
+            // FAST: 63 scheduler ticks per 121 CPU cycles (chips stay at 1 MHz). The run ends inside a
+            // line, with up to five refresh clocks more or less than its share, each worth half a tick.
+            long expectedFastTicks = fastCycles * ClocksPerLine / FastCyclesPerLine;
+            Assert.That((long)fastTicks, Is.EqualTo(expectedFastTicks).Within((RefreshClocks / 2) + 1),
+                $"Fast mode must tick chips 63 times per 121 CPU cycles (chips do NOT speed up). "
                 + $"fastTicks={fastTicks}, fastCycles={fastCycles}, expected≈{expectedFastTicks}");
-
-            // And concretely: for comparable CPU work the chips see ~half the ticks.
-            double ticksPerCycleSlow = (double)slowTicks / slowCycles;
-            double ticksPerCycleFast = (double)fastTicks / fastCycles;
-            Assert.That(ticksPerCycleFast, Is.EqualTo(ticksPerCycleSlow * 0.5).Within(0.01),
-                "Fast mode chip-tick rate per CPU cycle must be half the slow-mode rate.");
         }
 
         // A machine about to run a sled of NOPs, with nothing that steals cycles, not held to real time.
