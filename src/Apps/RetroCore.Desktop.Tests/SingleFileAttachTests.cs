@@ -27,6 +27,10 @@ namespace RetroCore.Desktop.Tests
         [Test]
         public void Attach_with_empty_assemblyPath_resolves_loaded_type()
         {
+            // The type must be loaded already. Loaded here, or the test only passes when another
+            // test happened to load the Apple II before it.
+            System.Reflection.Assembly.Load("RetroCore.Machines.AppleII");
+
             MachineSession session = new MachineSession();   // default factory
 
             MachineCatalogueEntry entry = new MachineCatalogueEntry
