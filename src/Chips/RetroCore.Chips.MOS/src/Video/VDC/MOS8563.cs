@@ -56,7 +56,7 @@ namespace RetroCore.Chips.MOS.Video.VDC
         PartNumber = "MOS8563",
         Year = 1985)]
     [ChipRegisterMap(typeof(VdcRegister), RegionName = "VDC indirect registers")]
-    public sealed class MOS8563 : DisplayChipBase, ISchedulableDevice
+    public sealed class MOS8563 : DisplayChipBase, IMemoryDevice, ISchedulableDevice
     {
         // ── External register offsets (relative to StartAddress, e.g. $D600) ──
         private const uint ExtAddressStatus = 0x00; // $D600
@@ -375,7 +375,10 @@ namespace RetroCore.Chips.MOS.Video.VDC
             }
         }
 
-        /// <summary>Side-effect-free read of the external window for the debugger.</summary>
+        /// <summary>
+        /// Side-effect-free read of the external window for the debugger. The class names <see cref="IMemoryDevice"/>
+        /// itself, or a caller that holds the chip as one would get the default of the interface, which is a read.
+        /// </summary>
         /// <param name="address">Full bus address.</param>
         /// <returns>Status byte for <c>$D600</c>, or the selected register / VRAM byte for <c>$D601</c>.</returns>
         public byte PeekByte(uint address)

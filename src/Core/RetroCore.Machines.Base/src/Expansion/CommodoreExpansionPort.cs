@@ -101,6 +101,11 @@ namespace RetroCore.Machines.Base.Expansion
         /// <returns>The byte for the processor; <c>$FF</c> for an address the device does not answer.</returns>
         byte ReadIo(uint address);
 
+        /// <summary>What <see cref="ReadIo"/> would give, for a debugger: nothing in the device changes.</summary>
+        /// <param name="address">The full address, <c>$DE00-$DFFF</c>.</param>
+        /// <returns>The byte.</returns>
+        byte PeekIo(uint address);
+
         /// <summary>The processor wrote <c>$DE00-$DFFF</c> with the I/O area banked in.</summary>
         /// <param name="address">The full address, <c>$DE00-$DFFF</c>.</param>
         /// <param name="value">The byte written.</param>
@@ -156,6 +161,12 @@ namespace RetroCore.Machines.Base.Expansion
         /// <summary>Called for a read of <c>$DE00-$DFFF</c>; <see langword="null"/> = open bus.</summary>
         public CommodoreExpansionRead? OnExpansionRead { get; set; }
 
+        /// <summary>
+        /// Called for a debugger's look at <c>$DE00-$DFFF</c>; <see langword="null"/> when the read hook changes
+        /// nothing and serves for both.
+        /// </summary>
+        public CommodoreExpansionRead? OnExpansionPeek { get; set; }
+
         /// <summary>The device plugged in, or <see langword="null"/>.</summary>
         public ICommodoreExpansionDevice? Device { get; private set; }
 
@@ -167,6 +178,14 @@ namespace RetroCore.Machines.Base.Expansion
         public byte Read(uint address)
         {
             return OnExpansionRead != null ? OnExpansionRead(address) : OpenBus;
+        }
+
+        /// <summary>A debugger's look at <c>$DE00-$DFFF</c>.</summary>
+        /// <param name="address">The full address.</param>
+        /// <returns>The byte <see cref="Read"/> would return.</returns>
+        public byte Peek(uint address)
+        {
+            return OnExpansionPeek != null ? OnExpansionPeek(address) : Read(address);
         }
 
         /// <summary>A processor write to <c>$DE00-$DFFF</c>.</summary>
@@ -196,6 +215,7 @@ namespace RetroCore.Machines.Base.Expansion
             {
                 Device = null;
                 OnExpansionRead = null;
+                OnExpansionPeek = null;
                 OnExpansionWrite = null;
                 port.SetIrq(false);      // a device that is gone cannot hold the line
                 old.Unplugged();
@@ -205,6 +225,7 @@ namespace RetroCore.Machines.Base.Expansion
             {
                 Device = device;
                 OnExpansionRead = device.ReadIo;
+                OnExpansionPeek = device.PeekIo;
                 OnExpansionWrite = device.WriteIo;
                 device.PluggedIn(port);
             }

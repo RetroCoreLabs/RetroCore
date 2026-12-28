@@ -45,7 +45,9 @@ namespace RetroCore.Chips.MOS.Video.VICI
     /// approximations — the register behaviour, raster-counter formula, colour
     /// decode, sound enable/volume gating and analog reads are what the tests pin.
     /// </remarks>
-    public abstract class Vic1Base : DisplayChipBase, ISoundChip
+    // IMemoryDevice is named here, though the base class has it: else a caller that holds the chip as an
+    // IMemoryDevice gets the interface's own PeekByte, which is a read and asks the host for the paddles.
+    public abstract class Vic1Base : DisplayChipBase, IMemoryDevice, ISoundChip
     {
         /// <summary>Framebuffer canvas — fixed size that accommodates the maximum grid + border.</summary>
         protected const int CanvasWidth = 256;

@@ -11,6 +11,7 @@ using System.IO;
 using RetroCore.Machines.Base;
 using NUnit.Framework;
 using RetroCore.Abstractions.Machines;
+using RetroCore.Abstractions.Memory;
 using RetroCore.Chips.MOS.Video.VICII;
 using RetroCore.Testing;
 
@@ -600,6 +601,30 @@ namespace RetroCore.Machines.C64.Tests
             {
                 File.Delete(path);
             }
+        }
+
+        /// <summary>
+        /// A debugger's look at the I/O pages of a cartridge that switches banks on a read (types 15 and 17) leaves
+        /// the bank; the read of the processor switches it.
+        /// </summary>
+        /// <param name="hwType">
+        /// The type number of the cartridge.
+        /// </param>
+        [TestCase(15)]
+        [TestCase(17)]
+        public void ALookAtTheIoPage_LeavesTheBank(int hwType)
+        {
+            const uint romLow = 0x8000, bankThree = 0xDE03;
+            string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "look-" + hwType + ".crt");
+            File.WriteAllBytes(path, BuildBankedCrt(exromByte: 0, gameByte: 1, hwType, "LOOK", MakeBanks(16, 0xD0)));
+            using C64Machine c64 = C64TestSupport.BuildBootMachine();
+            Assert.That(c64.InsertCartridgeFromFile(path), Is.True);
+            byte bankZero = c64.Peek(romLow);
+
+            c64.Bus.ReadMemory(bankThree, ReadFlags.Debugger);
+            Assert.That(c64.Peek(romLow), Is.EqualTo(bankZero), "after a look");
+            c64.Peek(bankThree);
+            Assert.That(c64.Peek(romLow), Is.Not.EqualTo(bankZero), "after a read");
         }
 
         // ── Dinamic (type 17) ──

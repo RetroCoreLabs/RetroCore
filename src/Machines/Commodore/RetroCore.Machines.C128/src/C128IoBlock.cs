@@ -303,7 +303,22 @@ namespace RetroCore.Machines.C128
         public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
 
         /// <inheritdoc/>
-        public byte ReadByte(uint address)
+        public byte ReadByte(uint address) => Read(address, peek: false);
+
+        /// <summary>
+        /// What a read would give, without what a read does: each chip is asked for its peek, so looking at
+        /// <c>$DC0D</c> leaves the interrupt flags of the CIA. The debugger uses it, and so does the VIC to see
+        /// what is on the data bus.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <returns>
+        /// The byte.
+        /// </returns>
+        public byte PeekByte(uint address) => Read(address, peek: true);
+
+        private byte Read(uint address, bool peek)
         {
             int off = (int)(address - Base) & 0x0FFF;
             switch (Mode)
@@ -315,7 +330,7 @@ namespace RetroCore.Machines.C128
                     // window; mask to the ROM size to stay in range.
                     return _charGen[off & (_charGen.Length - 1)];
                 default:
-                    return ReadIo(address, off);
+                    return ReadIo(address, off, peek);
             }
         }
 
@@ -369,7 +384,7 @@ namespace RetroCore.Machines.C128
         public byte ReadIoDirect(uint address)
         {
             int off = (int)(address - Base) & 0x0FFF;
-            return ReadIo(address, off);
+            return ReadIo(address, off, peek: false);
         }
 
         /// <summary>
@@ -383,7 +398,10 @@ namespace RetroCore.Machines.C128
             WriteIo(address, off, value);
         }
 
-        private byte ReadIo(uint address, int off)
+        private static byte ReadChip(IMemoryDevice chip, uint address, bool peek)
+            => peek ? chip.PeekByte(address) : chip.ReadByte(address);
+
+        private byte ReadIo(uint address, int off, bool peek)
         {
             if (off < 0x0400)
             {
@@ -403,23 +421,23 @@ namespace RetroCore.Machines.C128
                     // (used by the C64) never sees this VIC-IIe-only register.
                     return (byte)(_d02f | D02FReadMask);
                 }
-                return _vic.ReadByte(address);
+                return ReadChip(_vic, address, peek);
             }
             if (off < 0x0500)
             {
-                return _sid.ReadByte(address);
+                return ReadChip(_sid, address, peek);
             }
             if (off < 0x0600)
             {
                 // $D500-$D5FF — MMU I/O-block registers. In C64 mode the MMU is gone
                 // (MmuPresent); what a real machine gives there instead is not known, so the
                 // read is taken as an open bus.
-                return MmuPresent ? _mmu.ReadByte(address) : (byte)0xFF;
+                return MmuPresent ? ReadChip(_mmu, address, peek) : (byte)0xFF;
             }
             if (off < 0x0800)
             {
                 // $D600-$D7FF — VDC (two external registers, address-decoded mod 2).
-                return _vdc.ReadByte(address);
+                return ReadChip(_vdc, address, peek);
             }
             if (off < 0x0C00)
             {
@@ -428,14 +446,14 @@ namespace RetroCore.Machines.C128
             }
             if (off < 0x0D00)
             {
-                return _cia1.ReadByte(address);
+                return ReadChip(_cia1, address, peek);
             }
             if (off < 0x0E00)
             {
-                return _cia2.ReadByte(address);
+                return ReadChip(_cia2, address, peek);
             }
             // $DE00-$DFFF expansion I/O — the device on the expansion port answers, else open bus.
-            return Expansion.Read(address);
+            return peek ? Expansion.Peek(address) : Expansion.Read(address);
         }
 
         private void WriteIo(uint address, int off, byte value)

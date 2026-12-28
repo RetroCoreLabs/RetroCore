@@ -105,10 +105,11 @@ namespace RetroCore.Machines.C64.Cartridges
 
         /// <summary>The processor reads $DE00-$DFFF.</summary>
         /// <param name="address">The address.</param>
+        /// <param name="peek"><see langword="true"/> for a debugger's look, which switches no bank.</param>
         /// <param name="value">The byte, when the cartridge answers.</param>
         /// <param name="changed"><see langword="true"/> when the read itself switched the bank.</param>
         /// <returns><see langword="false"/> when nothing on the cartridge answers there.</returns>
-        internal virtual bool TryReadIo(uint address, out byte value, out bool changed)
+        internal virtual bool TryReadIo(uint address, bool peek, out byte value, out bool changed)
         {
             value = 0;
             changed = false;

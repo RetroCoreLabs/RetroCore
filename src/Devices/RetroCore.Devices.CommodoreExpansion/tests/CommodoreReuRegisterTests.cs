@@ -47,6 +47,19 @@ namespace RetroCore.Devices.CommodoreExpansion.Tests
             Plug(CommodoreReuModel.Reu1750);
         }
 
+        /// <summary>A debugger's look at the status register shows its bits and does not clear them; a read does.</summary>
+        [Test]
+        public void ALookAtTheStatus_ClearsNothing()
+        {
+            _reu.WriteIo(Command, StashNow);
+            byte status = _reu.PeekIo(Status);
+
+            Assert.That(status & 0x40, Is.EqualTo(0x40), "end of block");
+            Assert.That(_reu.PeekIo(Status), Is.EqualTo(status), "the second look");
+            Assert.That(_reu.ReadIo(Status), Is.EqualTo(status), "the read");
+            Assert.That(_reu.PeekIo(Status) & 0x40, Is.Zero, "after the read");
+        }
+
         // ── Start values and plain register behaviour ──
 
         /// <summary>HABLE: the size bit of the status register is set on the 1764 and 1750, clear on the 1700; the version reads 0.</summary>

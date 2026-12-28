@@ -66,6 +66,18 @@ namespace RetroCore.Machines.C128
         public byte ReadByte(uint address)
             => _ioBlock.MmuPresent ? _mmu.ReadByte(address) : _ioBlock.ReadRamUnder(address);
 
+        /// <summary>
+        /// Reads a byte for a debugger: the MMU is asked for its peek, and RAM does not change when it is read.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <returns>
+        /// The byte <see cref="ReadByte"/> would return.
+        /// </returns>
+        public byte PeekByte(uint address)
+            => _ioBlock.MmuPresent ? _mmu.PeekByte(address) : _ioBlock.ReadRamUnder(address);
+
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {

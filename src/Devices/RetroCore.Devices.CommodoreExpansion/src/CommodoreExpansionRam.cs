@@ -127,6 +127,9 @@ namespace RetroCore.Devices.CommodoreExpansion
         public abstract byte ReadIo(uint address);
 
         /// <inheritdoc/>
+        public abstract byte PeekIo(uint address);
+
+        /// <inheritdoc/>
         public abstract void WriteIo(uint address, byte value);
 
         /// <inheritdoc/>

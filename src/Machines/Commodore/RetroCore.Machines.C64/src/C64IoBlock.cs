@@ -177,11 +177,14 @@ namespace RetroCore.Machines.C64
         public byte PeekByte(uint address)
         {
             int off = (int)(address - Base) & 0x0FFF;
-            if (Mode != C64IoMode.Io || (off >= 0x0800 && off < 0x0C00) || off >= 0x0E00)
+            if (Mode != C64IoMode.Io || (off >= 0x0800 && off < 0x0C00))
             {
-                // Memory and colour RAM do not change when read. A cartridge has no peek, so a cartridge
-                // that switches banks on a read of its I/O pages still does so here.
+                // Memory and colour RAM do not change when read.
                 return ReadByte(address);
+            }
+            if (off >= 0x0E00)
+            {
+                return Expansion.OnExpansionRead != null ? Expansion.Peek(address) : ReadOpenBus();
             }
             IMemoryDevice chip = off < 0x0400 ? _vic : off < 0x0800 ? _sid : off < 0x0D00 ? _cia1 : _cia2;
             return chip.PeekByte(address);

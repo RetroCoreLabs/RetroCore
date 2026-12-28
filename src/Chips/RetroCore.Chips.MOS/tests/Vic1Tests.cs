@@ -197,6 +197,30 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(vic.Read(Reg(Vic1Register.LIGHTPEN_Y)), Is.EqualTo(0x22));
         }
 
+        /// <summary>
+        /// A debugger holds the chip as an <see cref="IMemoryDevice"/>. Its look must not ask the host for the
+        /// paddles and the light pen, as a read of the program does.
+        /// </summary>
+        [Test]
+        public void ALookThroughIMemoryDevice_DoesNotAskTheHost()
+        {
+            MOS6561 vic = new MOS6561(Base);
+            vic.Reset();
+            int asked = 0;
+            vic.OnReadPaddleX += () => (byte)++asked;
+            vic.OnReadPaddleY += () => (byte)++asked;
+            vic.OnReadLightPenX += () => (byte)++asked;
+            vic.OnReadLightPenY += () => (byte)++asked;
+            IMemoryDevice device = vic;
+
+            for (uint register = 0; register < 16; register++)
+            {
+                device.PeekByte(Base + register);
+            }
+
+            Assert.That(asked, Is.EqualTo(0));
+        }
+
         /// <summary>With no paddle handler the A/D reads the idle high value.</summary>
         [Test]
         public void PaddleRead_DefaultsHigh()

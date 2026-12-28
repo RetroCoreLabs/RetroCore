@@ -827,5 +827,25 @@ namespace RetroCore.Chips.Apple.Tests
             Assert.That(rbv.ReadByte(Base + 0x04), Is.EqualTo((byte)0x11), "live read returns R");
             Assert.That(rbv.PeekByte(Base + 0x04), Is.EqualTo((byte)0x22), "after live read, peek now sees G");
         }
+
+        /// <summary>
+        /// A debugger holds the chip as an <see cref="IMemoryDevice"/>. Its look at the palette data must not take
+        /// the colour the program is to read next.
+        /// </summary>
+        [Test]
+        public void ALookThroughIMemoryDevice_DoesNotMoveThePaletteColour()
+        {
+            RBV rbv = CreateRbv();
+            rbv.WriteByte(Base + 0x00, 0x00);
+            rbv.WriteByte(Base + 0x04, 0x11);   // R
+            rbv.WriteByte(Base + 0x04, 0x22);   // G
+            rbv.WriteByte(Base + 0x04, 0x33);   // B
+            rbv.WriteByte(Base + 0x00, 0x00);
+            IMemoryDevice device = rbv;
+
+            device.PeekByte(Base + 0x04);
+
+            Assert.That(rbv.ReadByte(Base + 0x04), Is.EqualTo((byte)0x11), "the program still gets R first");
+        }
     }
 }

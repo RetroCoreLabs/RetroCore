@@ -110,7 +110,7 @@ namespace RetroCore.Machines.C64.Cartridges
         }
 
         /// <inheritdoc/>
-        internal override bool TryReadIo(uint address, out byte value, out bool changed)
+        internal override bool TryReadIo(uint address, bool peek, out byte value, out bool changed)
         {
             changed = false;
             value = 0;
