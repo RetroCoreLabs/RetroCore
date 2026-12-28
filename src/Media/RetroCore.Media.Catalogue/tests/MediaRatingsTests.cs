@@ -23,7 +23,7 @@ namespace RetroCore.Media.Catalogue.Tests
     /// filling releases in from the metadata and the ratings.
     /// </summary>
     /// <remarks>
-    /// <c>Fixtures/launchbox-metadata-excerpt.xml</c> is cut from the LaunchBox <c>Metadata.zip</c>
+    /// <c>launchbox-metadata-excerpt.xml</c> (see <see cref="SavedPages"/>) is cut from the LaunchBox <c>Metadata.zip</c>
     /// downloaded 2026-10-31: 19 Commodore 64 records and one Atari ST record, with the
     /// <c>GameAlternateName</c> records that point at them. Only <c>Overview</c> was removed; every
     /// value below is as the file has it.
@@ -286,7 +286,7 @@ namespace RetroCore.Media.Catalogue.Tests
 
         private string FixtureZip()
         {
-            string xml = Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", "launchbox-metadata-excerpt.xml");
+            string xml = SavedPages.Require("launchbox-metadata-excerpt.xml");
             string zip = Path.Combine(_home, "Metadata.zip");
             using (System.IO.Compression.ZipArchive z = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
             {
@@ -297,7 +297,7 @@ namespace RetroCore.Media.Catalogue.Tests
 
         private static MediaRatingIndex ImportC64()
         {
-            string path = Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", "launchbox-metadata-excerpt.xml");
+            string path = SavedPages.Require("launchbox-metadata-excerpt.xml");
             using FileStream xml = File.OpenRead(path);
             Dictionary<string, MediaRatingIndex> all = LaunchBoxRatingsImporter.Import(xml, new[] { C64 });
             Assert.That(all.Count, Is.EqualTo(1));

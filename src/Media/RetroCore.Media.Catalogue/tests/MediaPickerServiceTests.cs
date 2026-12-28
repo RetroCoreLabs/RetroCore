@@ -173,7 +173,7 @@ namespace RetroCore.Media.Catalogue.Tests
 
         private static string Fixture(string name)
         {
-            return File.ReadAllText(Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", name));
+            return File.ReadAllText(SavedPages.Require(name));
         }
 
         private static MediaCatalogueItem Find(MediaCatalogueItem[] items, string title)

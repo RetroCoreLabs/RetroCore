@@ -289,12 +289,12 @@ namespace RetroCore.Media.Catalogue.Tests
 
         private static string Fixture(string name)
         {
-            return File.ReadAllText(Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", name), Encoding.UTF8);
+            return File.ReadAllText(SavedPages.Require(name), Encoding.UTF8);
         }
 
         private static byte[] FixtureBytes(string name)
         {
-            return File.ReadAllBytes(Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", name));
+            return File.ReadAllBytes(SavedPages.Require(name));
         }
 
         /// <summary>

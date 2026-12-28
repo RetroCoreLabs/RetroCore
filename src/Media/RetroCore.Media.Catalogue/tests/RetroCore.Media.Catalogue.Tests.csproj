@@ -6,11 +6,7 @@
     <ProjectReference Include="..\src\RetroCore.Media.Catalogue.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Replies recorded from the live sites on 2026-10-31 (World of Dragon, Internet Archive, the folder-index sites, Demozoo), some trimmed to a few entries. -->
-    <Content Include="Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Fixtures\*.html" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Pages written by hand for a test. The pages saved from web sites are not in the repository; the tests read them from the data folder (SavedPages.cs). -->
     <Content Include="Fixtures\*.txt" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Fixtures\*.xml" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Fixtures\*.csv" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
