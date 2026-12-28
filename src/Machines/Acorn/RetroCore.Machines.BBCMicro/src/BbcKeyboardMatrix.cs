@@ -120,6 +120,20 @@ namespace RetroCore.Machines.BBCMicro
                 new[] { KeyOutput.Host(HostKey.Pause) }, -1, -1));
         }
 
+        /// <summary>
+        /// Reads the MOS's keyboard status byte (OSBYTE 202, page D.2-64 of Acorn's BBC Master Reference Manual
+        /// Part 1). Null counts as 0.
+        /// </summary>
+        public Func<byte>? KeyboardStatus { get; set; }
+
+        // Bit 7: "normal key depressions produce SHIFTed characters and key depressions in conjunction with
+        // SHIFT produce normal characters". The Master can start so (*CONFIGURE SHCAPS).
+        private const byte ShiftEnabled = 0x80;
+
+        /// <inheritdoc/>
+        protected override bool QueuedCharNeedsShift(char c, bool shiftedOnKey)
+            => shiftedOnKey != (char.IsAsciiLetter(c) && KeyboardStatus != null && (KeyboardStatus() & ShiftEnabled) != 0);
+
         /// <summary>Add one key: electrical (col,row) + char metadata + display (dRow,dCol,dWidth).</summary>
         private void K(int col, int row, HostKey host, char ch, char shifted, string label,
             int dRow, int dCol, int dWidth = 10)

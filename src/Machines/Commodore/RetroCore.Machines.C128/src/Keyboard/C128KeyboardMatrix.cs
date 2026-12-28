@@ -183,21 +183,22 @@ namespace RetroCore.Machines.C128.Keyboard
             // The default (uppercase/graphics) character set renders A–Z from the
             // unshifted letter cells. Alias lowercase a–z to the same cells so pasting
             // mixed-case text types the same keystrokes — the glyph is uppercase either
-            // way in the power-on character set. (CP/M: see QueuedCharNeedsShift.)
+            // way in the power-on character set. (CP/M and GEOS: see QueuedCharNeedsShift.)
             AddLowercaseLetterAliases();
         }
 
         /// <summary>
-        /// Whether the Z80 reads the keyboard now, which it does under CP/M. Null counts as no.
+        /// Whether the last scan of the keys was done by the KERNAL in ROM, as in BASIC. False when a system with
+        /// a table of the keys of its own did it: CP/M on the Z80, GEOS from RAM. The machine sets it at each scan.
         /// </summary>
-        public Func<bool>? ReadByZ80 { get; set; }
+        public bool ReadByKernalRom { get; set; } = true;
 
         /// <summary>
-        /// CP/M's table of the keys has the small letters without SHIFT and the capitals with it; BASIC's
+        /// The tables of CP/M and GEOS have the small letters without SHIFT and the capitals with it; BASIC's
         /// screen has its capitals without.
         /// </summary>
-        protected override bool QueuedCharNeedsShift(char c)
-            => c >= 'A' && c <= 'Z' && ReadByZ80 != null && ReadByZ80();
+        protected override bool QueuedCharNeedsShift(char c, bool shiftedOnKey)
+            => shiftedOnKey || (c >= 'A' && c <= 'Z' && !ReadByKernalRom);
 
         private void PopulateMatrix()
         {

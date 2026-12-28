@@ -1197,7 +1197,7 @@ namespace RetroCore.Chips.Base
             {
                 QueuedAction next = _queue.Dequeue();
                 _activeQueued = next.Cell;
-                if ((next.NeedShift || QueuedCharNeedsShift(next.Character)) && _shiftCell is MatrixKey shiftCell)
+                if (QueuedCharNeedsShift(next.Character, next.NeedShift) && _shiftCell is MatrixKey shiftCell)
                 {
                     _pressedKeys[shiftCell.Column * _rows + shiftCell.Row] = 1;
                     _activeShiftCell = shiftCell;
@@ -1222,11 +1222,12 @@ namespace RetroCore.Chips.Base
         private bool IsAllColumnRead => KeyUpNeedsAllColumnRead && _columnMask == 0;
 
         /// <summary>
-        /// Whether a queued character whose key gives it without SHIFT needs SHIFT all the same, for the system
-        /// that reads the keyboard now. Asked when the key goes down.
+        /// Whether a queued character needs SHIFT for the system that reads the keyboard now, in the state its
+        /// letters are in. Asked when the key goes down.
         /// </summary>
         /// <param name="c">The queued character.</param>
-        protected virtual bool QueuedCharNeedsShift(char c) => false;
+        /// <param name="shiftedOnKey">Whether the key has this character as its shifted one.</param>
+        protected virtual bool QueuedCharNeedsShift(char c, bool shiftedOnKey) => shiftedOnKey;
 
         private bool QueuedKeyTimeIsOver()
             => MachineTicks == null || MachineTicks() - _queueChangeTicks >= QueuedKeyTicks;

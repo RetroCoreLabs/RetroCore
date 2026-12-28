@@ -80,7 +80,7 @@ namespace RetroCore.Chips.Base.Tests
                 ScansPerQueuedKey = 1;
             }
 
-            protected override bool QueuedCharNeedsShift(char c) => SmallLettersWithoutShift && c == 'A';
+            protected override bool QueuedCharNeedsShift(char c, bool shiftedOnKey) => shiftedOnKey || (SmallLettersWithoutShift && c == 'A');
         }
 
         [TestCase('A', false, false)]

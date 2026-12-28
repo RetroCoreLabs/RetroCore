@@ -67,7 +67,7 @@ namespace RetroCore.Machines.BBCMicro
         FolderName = "BBCMicro",
         WindowTitle = "BBC Micro Model B Emulator",
         Description = "Acorn BBC Micro Model B (1981). MOS6502 @ 2 MHz, 32 KB RAM, MODE 7 teletext, 16 sideways ROM slots, system + user VIA.",
-        Family = "MOS6502",
+        Family = "6502",
         Vendor = "Acorn Computers",
         ScreenWidth = 640, ScreenHeight = 500,
         XFactor = 1, YFactor = 1,
@@ -340,7 +340,11 @@ namespace RetroCore.Machines.BBCMicro
                 () => (_addressableLatch[4] ? 2 : 0) | (_addressableLatch[5] ? 1 : 0));
 
             // The Master 128 adds a numeric keypad (matrix columns 10-12).
-            _keyboard = new BbcKeyboardMatrix(masterKeypad: _masterMem != null);
+            _keyboard = new BbcKeyboardMatrix(masterKeypad: _masterMem != null)
+            {
+                // The MOS keeps the byte of OSBYTE 166 + n at $0236 + n; the keyboard status is OSBYTE 202.
+                KeyboardStatus = () => Bus.ReadMemory(0x0236 + 202 - 166),
+            };
 
             WireInterrupts();
             WireVideo();
@@ -1657,9 +1661,9 @@ namespace RetroCore.Machines.BBCMicro
 
             // Resolve ROMs against the ACTUAL variant type, not the base, so each
             // family member loads its own [MachineRom] set ([MachineRom] is
-            // Inherited=false). Model A shares the Model B set (its subclass declares
-            // no own slots), so it maps back to the base type; the B+ / Master
-            // re-declare their own ROM sets on their subclass.
+            // Inherited=false), and a file picked for one model is stored under that
+            // model. Model A declares the same set as Model B; the B+ / Master have
+            // their own.
             Type romType = RomMachineType(variant);
             IReadOnlyList<RomSlotResult> report = RomManager.Resolve(romType, romOverrides);
 
@@ -1850,7 +1854,8 @@ namespace RetroCore.Machines.BBCMicro
                 case BBCMicroMachineVariant.ModelBPlus64: return typeof(BbcModelBPlus64Machine);
                 case BBCMicroMachineVariant.ModelBPlus128: return typeof(BbcModelBPlus128Machine);
                 case BBCMicroMachineVariant.Master128: return typeof(BbcMaster128Machine);
-                default: return typeof(BBCMicroMachine);   // Model A + Model B share the base ROM set
+                case BBCMicroMachineVariant.ModelA: return typeof(BbcModelAMachine);
+                default: return typeof(BBCMicroMachine);
             }
         }
 

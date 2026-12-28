@@ -6,6 +6,8 @@
 //
 
 using System.Text;
+using RetroCore.Abstractions.Input;
+using RetroCore.Machines.Base;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.BBCMicro.Tests
@@ -21,6 +23,50 @@ namespace RetroCore.Machines.BBCMicro.Tests
     [TestFixture]
     public class BbcMaster128BootTests
     {
+        /// <summary>
+        /// Queued text comes as it is written, in both states of the letters. The Master starts here with the
+        /// one Acorn calls SHCAPS: "alphabetic keys produce upper case characters and SHIFTed alphabetic keys
+        /// produce lower case characters" (BBC Master Reference Manual Part 1, page C.5-5). CAPS LOCK then
+        /// leaves it, and the letters are as on a typewriter.
+        /// </summary>
+        [Test]
+        public void QueuedLetters_ComeAsWritten()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(BbcMaster128Machine));
+            const string first = "AbCdZz";
+            const string second = "xYQRst";
+            BbcMaster128Machine machine = new BbcMaster128Machine();
+            machine.Reset();
+            for (int frame = 0; frame < 200; frame++) machine.Run(40_000);
+            Queue(machine, first);
+            string screen = ScreenAsText(machine);
+            Assert.That(screen, Does.Contain(">" + first), "as the machine starts");
+
+            ((IInputMachine)machine).KeyDown(HostKey.CapsLock);
+            for (int frame = 0; frame < 5; frame++) machine.Run(40_000);
+            ((IInputMachine)machine).KeyUp(HostKey.CapsLock);
+            Queue(machine, second);
+            screen = ScreenAsText(machine);
+            Assert.That(screen, Does.Contain(first + second), "after CAPS LOCK");
+        }
+
+        private static void Queue(BbcMaster128Machine machine, string text)
+        {
+            for (int i = 0; i < text.Length; i++) ((IMatrixKeyboardMachine)machine).QueueChar(text[i]);
+            for (int frame = 0; frame < 20 * text.Length; frame++) machine.Run(40_000);
+        }
+
+        private static string ScreenAsText(BbcMaster128Machine machine)
+        {
+            System.Text.StringBuilder text = new System.Text.StringBuilder();
+            for (uint address = 0x7C00; address < 0x7FE8; address++)
+            {
+                byte code = (byte)(machine.MasterMemory!.ReadDisplayByte(address) & 0x7F);
+                text.Append(code >= 0x20 ? (char)code : ' ');
+            }
+            return text.ToString();
+        }
+
         private const uint Mode7Base = 0x7C00;
         private const uint Mode7End = 0x7FFF;
 
