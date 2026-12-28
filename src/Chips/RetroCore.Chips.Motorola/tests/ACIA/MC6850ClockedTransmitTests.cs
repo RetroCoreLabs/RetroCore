@@ -6,6 +6,7 @@
 //
 
 using System.Collections.Generic;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Motorola.ACIA.MC6850;
 using NUnit.Framework;
 
@@ -67,6 +68,64 @@ namespace RetroCore.Chips.Motorola.Tests.ACIA
             Assert.That(_sent, Is.Empty, "one TxCLK edge before the end of the stop bit");
             Edges(1);
             Assert.That(_sent, Is.EqualTo(new byte[] { 0x41 }));
+        }
+
+        /// <summary>
+        /// Given to the scheduler, the chip sleeps between its events. The bytes leave on the same
+        /// TxCLK cycles as in a chip that gets every edge, also when the program changes the divider
+        /// in between.
+        /// </summary>
+        [Test]
+        public void ASleepingChip_SendsOnTheSameCyclesAsOneThatGetsEveryEdge()
+        {
+            const byte Divide64 = 0x02 | 0x14;
+            const int ChangeAt = 50;
+            MC6850ACIA sleeper = new MC6850ACIA(BaseAddress, 2, "Sleeper") { ClockedTransmit = true };
+            long now = 0;
+            long passed = 0;
+            List<long> sleeperTimes = new List<long>();
+            List<long> edgeTimes = new List<long>();
+            sleeper.OnTransmitData += v => sleeperTimes.Add(now);
+            _acia.OnTransmitData += v => edgeTimes.Add(now);
+            sleeper.AttachWake(() =>
+            {
+                if (now > passed) sleeper.Clock(new SchedulerTick(0, now, now - passed));
+                passed = now;
+            }, 500_000);
+            sleeper.WriteByte(RegStatusOrControl, MasterReset);
+            MC6850ACIA[] both = { sleeper, _acia };
+            for (int i = 0; i < both.Length; i++)
+            {
+                both[i].WriteByte(RegStatusOrControl, Divide64);
+                both[i].WriteByte(RegData, 0x41);
+            }
+
+            long due = sleeper.ClocksUntilWork() + 1;
+            for (now = 1; now <= 2000; now++)
+            {
+                Edges(1);
+                if (now == due)
+                {
+                    sleeper.Clock(new SchedulerTick(0, now, now - passed));
+                    passed = now;
+                }
+                if (now == ChangeAt || now == 100)
+                {
+                    for (int i = 0; i < both.Length; i++)
+                    {
+                        if (now == ChangeAt) both[i].WriteByte(RegStatusOrControl, Divide16EightNoneOneTxIrq);
+                        else both[i].WriteByte(RegData, 0x42);
+                    }
+                }
+                if (passed == now)
+                {
+                    long idle = sleeper.ClocksUntilWork();
+                    due = idle == IWakeableDevice.NoWorkUntilWoken ? long.MaxValue : now + idle + 1;
+                }
+            }
+
+            Assert.That(edgeTimes, Has.Count.EqualTo(2));
+            Assert.That(sleeperTimes, Is.EqualTo(edgeTimes));
         }
 
         /// <summary>

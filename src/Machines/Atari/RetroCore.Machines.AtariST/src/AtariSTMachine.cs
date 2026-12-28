@@ -518,14 +518,29 @@ namespace RetroCore.Machines.AtariST
         /// original Atari TOS image instead. Use the <c>configId</c> overload to
         /// pick another RAM size.
         /// </remarks>
-        public AtariSTMachine() : this("1040", ResolveOsRomOverrideAware())
+        public AtariSTMachine() : this("1040", RomManager.Resolve(typeof(AtariSTMachine)))
         {
-            // Record the family the parameterless (catalogue) ctor ACTUALLY installed
-            // (not merely the EmuTOS preference): the resolver honours a roms.override.json
-            // pick (set via the host ROM Manager) and otherwise falls back to an original TOS
-            // image when no EmuTOS image is on disk, and RomFamily must reflect what truly
-            // booted so a later `--rom=` switch — and the boot-progress tests — see the real family.
-            _romFamily = ResolveOsRomFamily();
+        }
+
+        /// <summary>
+        /// Constructs a machine of the catalogue with the OS ROM its own slot found, and keeps the
+        /// outcome of the search: a missing ROM shows the host's missing-ROM notice, and the ROM
+        /// settings show the file in use.
+        /// </summary>
+        /// <param name="configId">
+        /// The RAM configuration.
+        /// </param>
+        /// <param name="romReport">
+        /// The machine class's ROM slots, resolved. The file list of the <c>os</c> slot names the
+        /// EmuTOS images first, then the original TOS; a file the user picked comes before both.
+        /// </param>
+        protected AtariSTMachine(string configId, IReadOnlyList<RomSlotResult> romReport)
+            : this(configId, OsSlotIn(romReport)?.Data)
+        {
+            SetRomReport(romReport);
+
+            // The family that was really installed, so a later --rom= switch knows what it leaves.
+            _romFamily = RomFamilyOf(OsSlotIn(romReport)?.ResolvedPath);
         }
 
         /// <summary>
@@ -533,7 +548,7 @@ namespace RetroCore.Machines.AtariST
         /// installed (the historical behaviour the wiring tests rely on).
         /// </summary>
         /// <param name="configId">"520" (512 KB), "1040" (1 MB), "MEGA2" (2 MB), or "MEGA4" (4 MB). Falls back to 1 MB on unknown values.</param>
-        public AtariSTMachine(string configId) : this(configId, null)
+        public AtariSTMachine(string configId) : this(configId, (byte[]?)null)
         {
         }
 
@@ -638,8 +653,9 @@ namespace RetroCore.Machines.AtariST
             //           by this clock — that wiring is Phase 3/4, and is the
             //           current boot's actual blocker.)
             //   PSG   — 2 MHz audio clock.
-            //   ACIAs — 500 kHz E-clock (the /16 or /64 baud divider lands the
-            //           7812.5 baud keyboard / 31250 baud MIDI line rates).
+            //   ACIAs — 500 kHz on the transmit clock input (the /16 or /64 divider the
+            //           program sets lands the 7812.5 baud keyboard / 31250 baud MIDI line
+            //           rates). They sleep while nothing is sent.
             //   FDC   — its 8 MHz controller clock drives the motor/index timing.
             //   IKBD  — HD6301 output-queue heartbeat; cpuHz is fine (its own
             //           queue counter decides emit timing).
@@ -664,6 +680,8 @@ namespace RetroCore.Machines.AtariST
             RegisterDeviceByFrequency(_fdc, 250_000.0, "WD1772 FDC A: (motor/index timing, 4 µs granularity)");
             RegisterDeviceByFrequency(_fdcB, 250_000.0, "WD1772 FDC B: (motor/index timing, 4 µs granularity)");
             RegisterDeviceByFrequency(_psg, 2_000_000.0, "YM2149 PSG (2 MHz audio clock)");
+            _kbdAcia.ClockedTransmit = true;
+            _midiAcia.ClockedTransmit = true;
             RegisterDeviceByFrequency(_kbdAcia, 500_000.0, "Keyboard MC6850 ACIA (500 kHz E-clock)");
             RegisterDeviceByFrequency(_midiAcia, 500_000.0, "MIDI MC6850 ACIA (500 kHz E-clock)");
 
@@ -685,139 +703,42 @@ namespace RetroCore.Machines.AtariST
         }
 
         /// <summary>
-        /// Resolve the default OS ROM image (host-override aware), for use by a
-        /// subclass constructor that selects a different RAM configuration (e.g. the
-        /// Mega ST). Mirrors what the parameterless <see cref="AtariSTMachine()"/>
-        /// constructor installs, so a subclass boots the same ready-to-run ROM.
+        /// The family an OS ROM image belongs to, by its file name.
         /// </summary>
-        /// <returns>OS ROM bytes, or <see cref="Array.Empty{T}"/> when nothing is found.</returns>
-        protected static byte[] ResolveDefaultOsRom() => ResolveOsRomOverrideAware();
-
-        /// <summary>
-        /// Record the OS ROM family actually installed (host-override aware), so the
-        /// <see cref="RomFamily"/> property and a later <c>--rom=</c> switch see the
-        /// real family. Called by a subclass constructor after it forwards a resolved
-        /// ROM to the base — the base's two-argument constructor path does not infer
-        /// the family the way the parameterless one does.
-        /// </summary>
-        protected void RecordInstalledRomFamily() => _romFamily = ResolveOsRomFamily();
-
-        /// <summary>
-        /// Resolve the OS ROM honouring a host-set override (<c>roms.override.json</c>) via
-        /// <see cref="RomManager"/>, falling back to the legacy family-preference auto-resolver so
-        /// the default boot is unchanged when no override exists.
-        /// </summary>
-        /// <returns>OS ROM bytes, or <see cref="Array.Empty{T}"/> when nothing is found.</returns>
-        private static byte[] ResolveOsRomOverrideAware()
+        /// <param name="path">
+        /// The file, or null when no ROM was found.
+        /// </param>
+        /// <returns>
+        /// Original TOS for a name with "tos" in it that is not an EmuTOS name (emutos*, etos*);
+        /// otherwise EmuTOS, the default.
+        /// </returns>
+        private static AtariSTRom RomFamilyOf(string? path)
         {
-            RomSlotResult? os = ResolveOsSlot();
-            if (os != null && os.Data != null && os.Data.Length > 0)
-            {
-                return os.Data;
-            }
-
-            // No override / nothing via RomManager — keep the original EmuTOS-preferred resolve.
-            return AutoResolveDefaultRom(AtariSTRom.EmuTos);
+            string name = Path.GetFileName(path ?? string.Empty).ToLowerInvariant();
+            bool original = name.Contains("tos") && !name.Contains("emutos") && !name.StartsWith("etos");
+            return original ? AtariSTRom.Tos : AtariSTRom.EmuTos;
         }
 
         /// <summary>
-        /// Determine the ROM family actually installed by <see cref="ResolveOsRomOverrideAware"/>:
-        /// inferred from an override/resolved file name, else the legacy default-family probe.
+        /// Finds the <c>os</c> slot in a ROM report.
         /// </summary>
-        /// <returns>The installed ROM family.</returns>
-        private static AtariSTRom ResolveOsRomFamily()
+        /// <param name="report">
+        /// The report.
+        /// </param>
+        /// <returns>
+        /// The slot's result, or null when the report has none.
+        /// </returns>
+        private static RomSlotResult? OsSlotIn(IReadOnlyList<RomSlotResult> report)
         {
-            RomSlotResult? os = ResolveOsSlot();
-            if (os != null && os.Data != null && os.Data.Length > 0 && !string.IsNullOrEmpty(os.ResolvedPath))
+            for (int i = 0; i < report.Count; i++)
             {
-                string name = System.IO.Path.GetFileName(os.ResolvedPath!).ToLowerInvariant();
-                // EmuTOS images are named emutos*/etos*; original Atari TOS is tos*.
-                if (name.Contains("emutos") || name.StartsWith("etos"))
+                if (string.Equals(report[i].Slot, "os", StringComparison.OrdinalIgnoreCase))
                 {
-                    return AtariSTRom.EmuTos;
-                }
-
-                if (name.Contains("tos"))
-                {
-                    return AtariSTRom.Tos;
-                }
-            }
-
-            return ResolveDefaultRomFamily();
-        }
-
-        /// <summary>
-        /// Resolve the declared <c>os</c> ROM slot via <see cref="RomManager"/> (override-aware), or
-        /// <c>null</c> when the slot is unresolved.
-        /// </summary>
-        /// <returns>The <c>os</c> slot result, or <c>null</c>.</returns>
-        private static RomSlotResult? ResolveOsSlot()
-        {
-            System.Collections.Generic.IReadOnlyList<RomSlotResult> results = RomManager.Resolve(typeof(AtariSTMachine));
-            for (int i = 0; i < results.Count; i++)
-            {
-                if (string.Equals(results[i].Slot, "os", StringComparison.OrdinalIgnoreCase))
-                {
-                    return results[i];
+                    return report[i];
                 }
             }
 
             return null;
-        }
-
-        /// <summary>
-        /// Resolve the OS ROM image for the requested family, falling back to the
-        /// other family so the machine still boots when only one is on disk.
-        /// </summary>
-        /// <remarks>
-        /// The machine home root comes from the shared
-        /// <see cref="RetroCorePaths.GetMachineHome(Type)"/> (derives
-        /// <c>%MyDocuments%\RetroCore\Machines\AtariST</c> from this class's
-        /// <see cref="MachineAttribute.FolderName"/>, OneDrive- and
-        /// cross-platform-aware); <see cref="MachineBase.TryLoadFirmwareByFilename"/>
-        /// then walks this class's <see cref="MediaDirectoryAttribute"/> firmware
-        /// dirs (the <c>ROMs</c> subfolder) for the candidate filenames.
-        /// The <paramref name="preference"/> family's filenames are tried first;
-        /// if none exist, the other family's filenames are tried as a fallback so
-        /// <c>machine.start atarist</c> still boots whatever ROM the user has.
-        /// Returns an empty array when nothing is found, so the machine still
-        /// constructs ROM-less. Same shape as the Sun-3 / Sun-4m auto-resolve.
-        /// </remarks>
-        /// <param name="preference">The preferred ROM family to resolve first.</param>
-        /// <returns>OS ROM bytes, or <see cref="Array.Empty{T}"/> when no candidate file exists.</returns>
-        private static byte[] AutoResolveDefaultRom(AtariSTRom preference)
-        {
-            // Try the preferred family first, then the OTHER family as a fallback so
-            // the catalogue boot always lands on whatever ROM the user has on disk.
-            // (This fallback is ONLY for the default boot — an explicit `--rom=`
-            // switch uses the strict resolver below, which never substitutes the
-            // other family.)
-            byte[] image = AutoResolveRom(preference);
-            if (image.Length > 0) return image;
-
-            AtariSTRom other = preference == AtariSTRom.EmuTos ? AtariSTRom.Tos : AtariSTRom.EmuTos;
-            return AutoResolveRom(other);
-        }
-
-        /// <summary>
-        /// Report which OS ROM family the default (EmuTOS-preferred) auto-resolve
-        /// actually finds on disk, mirroring <see cref="AutoResolveDefaultRom(AtariSTRom)"/>'s
-        /// preference order so <see cref="RomFamily"/> is honest after the
-        /// parameterless constructor.
-        /// </summary>
-        /// <remarks>
-        /// EmuTOS is checked first (the default + bundled family); an original TOS
-        /// image is the fallback. Returns <see cref="AtariSTRom.EmuTos"/> when
-        /// nothing is on disk (the machine boots ROM-less; the nominal default
-        /// family is still EmuTOS). This re-reads the candidate files — a one-time
-        /// construction cost, never on a hot path.
-        /// </remarks>
-        /// <returns>The family whose image the default boot installed.</returns>
-        private static AtariSTRom ResolveDefaultRomFamily()
-        {
-            if (AutoResolveRom(AtariSTRom.EmuTos).Length > 0) return AtariSTRom.EmuTos;
-            if (AutoResolveRom(AtariSTRom.Tos).Length > 0) return AtariSTRom.Tos;
-            return AtariSTRom.EmuTos;
         }
 
         /// <summary>
@@ -834,7 +755,7 @@ namespace RetroCore.Machines.AtariST
         private static byte[] AutoResolveRom(AtariSTRom family)
         {
             // EmuTOS candidate filenames. `emutos.img` is the name this repo ships
-            // the bundled GPL build under; `etos256*.img` are the upstream SourceForge
+            // the bundled GPL build under; `etos256*.img` are the SourceForge
             // release names for the 256 KB English builds (US / UK) that match the
             // $E00000 TOS-2.x layout.
             //
