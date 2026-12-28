@@ -567,7 +567,9 @@ namespace RetroCore.Machines.Accp
             _duart.LookAtReceiveLine(1);
         }
 
-        // The next typed character for a channel, at the start of its time on the line.
+        // The next typed character for a channel, at the start of its time on the line. The chip asks only
+        // when it has room, so pasted text waits here instead of being lost. That was decided for the host's
+        // keyboard; on a real line the characters would go on arriving and be lost.
         private bool TakeTypedCharacter(int channel, out byte value)
             => (channel == 0 ? _consolePortA : _consolePortB).TryDequeueInput(out value);
 

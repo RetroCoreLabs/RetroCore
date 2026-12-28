@@ -784,7 +784,9 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
             /// <summary>
             /// Takes the next character from the sender when the line is free. The sender is taken to use the
             /// channel's own character length, and to wait while the FIFO is full or the receiver off, so that
-            /// typed or pasted text is not lost.
+            /// typed or pasted text is not lost. That wait is a choice for the host's keyboard: a real line
+            /// does not wait, and the chip would lose the character and set the overrun bit (see
+            /// <see cref="PushReceive"/>).
             /// </summary>
             internal void StartReceive()
             {
