@@ -115,7 +115,7 @@ Media: the ND-5000 microcode image and the TPE test floppy are in `E:\Dev\RCL\re
 
 **Open: none.** Questions 42 to 53 were answered by Ronny on 2026-12-28; the answers are decisions 47 to 58 in section 9 of the plan (`E:\Dev\RCL\RetroCore\src\docs\ND-LEGACY-TO-NUGET-PORT-PLAN.md`). In short: 42 three ways to write a number and switchable output; 43 source line break points come with the program loaders; 44 follow Microsoft's debug protocol standard; 45 one shared set of program loaders for all machines (ND BPUN, PROG, a.out with debug info, DOM for the ND-500, S-record and Intel HEX), researched first; 46 refuse, as built; 47 a break point keeps its count and off switch; 48 the network card menu is built, the boot command is analysed and asked again; 49 a word too many is an error and old scripts are brought up to date; 50 the SINTRAN name with a colon and no dot; 51 symbols get a kind and several names per address; 52 the commands are looked at one by one after the move, the GNU debugger server goes; 53 real READ and WRITE stops are wanted, with no slowing of the CPU when none is set.
 
-**To be asked again:** how `boot` should work (decision 53) - after Claude's analysis.
+**Open: question 54** (how `boot` should work and how the machine knows what it boots from; asked for by Ronny in decision 53). It is the last one in this file.
 
 Answered by Ronny on 2026-12-27 and moved into the plan (section 9, decisions 8 to 11): the old
 helper parts with no twin are written new; the memory, level and I/O break points go this
@@ -1456,3 +1456,58 @@ lines 39-460, and `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\CPU\Breakpoin
    plan it as its own job after the move.
 3. **Take READ and WRITE out of the help texts as well.** As choice 1, but the old usage lines
    that still name READ are reworded. Cost: the usage lines no longer match the old program.
+
+---
+
+### Question 54 - how `boot` should work, and how the machine knows what it boots from (asked for by Ronny, 2026-12-28)
+
+**What it is about.** Ronny, on question 48: "analyse how the boot should be, in script we need
+to tell which device to boot from, i assume the machine must also know this - so analyse and ask
+again".
+
+**What Claude read in the code (2026-12-28).**
+
+- **The old `boot DEVICE`** (`E:\Dev\Repos\Ronny\RetroCore\Emulated.Debugger\DebugCommands.Devices.cs`,
+  line 377). It asks the machine to read the boot program straight out of the image file that is
+  attached to the drive and to copy it into memory. In a set-up file it then sets the program
+  counter, takes the halt off and stops there; the program starts the machine afterwards. Typed
+  by hand it started the machine at once and held the prompt until the machine stopped - unless a
+  third word (any word) was typed, which meant "do not start".
+- **The `boot DEVICE` here** does the set-up-file half only, also when typed. `machine.run`
+  starts the machine.
+- **Neither tells the machine which drive it was.** The machine does not remember it. After a
+  reset nothing boots again by itself.
+- **The machine already has the real ND-100 way.** The CPU card's load switch (16 positions:
+  floppy, Winchester disk, SMD disk, paper tape reader, HDLC line; each as "load and run" or
+  "load and stay stopped"), the LOAD button, and the operator console command `&` (as in
+  `1560&`). They are in `E:\Dev\RCL\RetroCore\src\CPU\RetroCore.CPU.ND100\src\OpCom.cs`
+  (the switch table at line 98, `PressLoad` at line 401, the load itself at line 1381). That
+  load talks to the disk card through its I/O ports, as the real machine's microcode does.
+  The SINTRAN floppy boot test in this repository boots that way in its comment ("the way the
+  operator's 1560& does").
+- **Not checked yet:** whether the load-switch way works for every card here (SCSI disk, the big
+  disks Ronny's set-up files call `BD0`), and whether a command sets the switch today.
+  Ronny's set-up files use `Attach BD0 file` and then `BOOT BD0`
+  (`F:\RC\RonnyTest\retrocore.ini`, lines 7 and 12).
+
+**Choices.**
+
+1. **`boot DEVICE` sets the load switch and presses LOAD (Claude's recommendation, after the
+   check above).** The line in the set-up file stays as it is. The machine then knows its boot
+   device the way the real one does: a reset followed by LOAD boots the same drive again, and
+   the host programs can show and change it. The load goes through the card, not around it.
+   Typed or read from a file, the command does the same; whether the machine runs after the load
+   is the switch's own "load and run" or "load and stay stopped". Cost: every card's load must
+   work through its ports; where one does not, that is a fault to find, and Claude has not
+   measured how many there are. A drive with no switch position needs its address given as on
+   the operator console.
+2. **Keep the direct copy from the image file, and add that the machine remembers the drive.**
+   `boot DEVICE` works as built; a new machine setting holds the drive name, and a restart in a
+   host program boots from it again. Cost: the boot program still goes around the card, so a
+   fault in a card's load path is never seen at boot; and the remembered drive is a second
+   thing beside the real load switch.
+3. **As choice 2, and typed by hand it starts the machine at once, as the old command.** Cost:
+   the command behaves in two ways depending on where it was typed.
+
+Until answered: as built (the set-up-file half, no remembering). The red test
+`StartupScript_CommandParser_StartupMode_Default_False` waits for this answer.
