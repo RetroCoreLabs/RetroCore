@@ -2150,10 +2150,9 @@ namespace RetroCore.CPU.ND100
             if (c == '\r')
             {
                 // CR — store as possible start address (microcode SEEK: R5 → P)
-                if (bpunHasOctalDigit)
-                {
-                    bpunStartAddress = bpunOctalAcc;
-                }
+                // R5 is the low half of OCTNR, and ASS8 clears it before each number: with no
+                // digit right in front of the CR the start address is 0.
+                bpunStartAddress = bpunOctalAcc;
                 bpunOctalAcc = 0;
                 bpunHasOctalDigit = false;
                 return;
@@ -2163,10 +2162,8 @@ namespace RetroCore.CPU.ND100
             {
                 // '!' — end preamble, enter binary phase (microcode EXFOU at CS 002217)
                 // EXFOU sets STS = 0xFF (8-bit mask) and reads core address via BIN
-                if (bpunHasOctalDigit)
-                {
-                    bpunStartAddress = bpunOctalAcc;
-                }
+                // The number in front of the '!' is not the start address: only SEEK, after a CR,
+                // writes P.
                 bpunPhase = BpunPhase.Address;
                 bpunHaveHighByte = false;
                 bpunChecksumAcc = 0; // L = 0 (microcode: "B,L ALUF,ZERO ALUD,B")
@@ -2175,10 +2172,6 @@ namespace RetroCore.CPU.ND100
 
             // Other non-octal chars: ignore, reset accumulator, continue reading
             // (microcode: ASS8 returns on non-octal, SIKI loops back)
-            if (bpunHasOctalDigit)
-            {
-                bpunStartAddress = bpunOctalAcc;
-            }
             bpunOctalAcc = 0;
             bpunHasOctalDigit = false;
         }
@@ -2274,7 +2267,7 @@ namespace RetroCore.CPU.ND100
         /// </summary>
         private void TickBpunAction(byte b)
         {
-            char c = (char)(b & 0x7F);
+            char c = (char)b; // all 8 bits: STS is still 0xFF from EXFOU
 
             if (c >= '0' && c <= '7')
             {

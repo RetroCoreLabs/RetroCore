@@ -1228,7 +1228,9 @@ namespace RetroCore.Machines.ND100.Tests
             byte[] bpunHeader = new byte[]
             {
 				// Preamble: "0/0\r0!" → Start=0, Boot=0
-				(byte)'0', (byte)'/', (byte)'0', 0x0D, (byte)'0', (byte)'!',
+				// Two digits, "00": the floppy card (ROM 34300G, 1AF9H-1B14H) looks for a digit two places
+				// in front of the CR and refuses the floppy when there is none.
+				(byte)'0', (byte)'/', (byte)'0', (byte)'0', 0x0D, (byte)'0', (byte)'!',
 				// Address: word 0 (BE)
 				0x00, 0x00,
 				// Count: 2 words (BE)
@@ -1484,6 +1486,10 @@ namespace RetroCore.Machines.ND100.Tests
 
                 // In startup mode, boot should set PC but NOT call machine.Run()
                 // PC should be 0 (from our BPUN test image)
+                // (Here "device.boot" presses the LOAD button: the card sends the program when the
+                // host runs the machine, and the PC is set at the end of that.)
+                Assert.That(machine.Dbg_Cpu.TotalInstructionsExecuted, Is.Zero, "the boot runs nothing itself");
+                for (int i = 0; i < 1_000_000 && machine.Dbg_Cpu.regs.runState != Registers.STATE.RUN; i++) machine.Run(0u, 1);
                 Assert.That(machine.cpu.CpuRegisters.PC, Is.EqualTo(0), "PC should be set to boot address");
 
                 // HALT should be cleared (boot clears it in startup mode)

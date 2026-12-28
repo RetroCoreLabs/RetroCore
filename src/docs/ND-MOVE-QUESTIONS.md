@@ -1742,7 +1742,7 @@ for the start of the instruction, also on the plain 68000. They give no source f
 move is that what a test checks stays, so Claude has not changed them.
 
 **Tried and taken out again.** With the manual's rule, test 26 passes, the four tests fail, and the other
-1591 tests of the 68000 pass. Amiga 271 passed, 0 failed; the two small 68000 machines 13 passed, 0 failed.
+1591 tests of the 68000 pass. Amiga 271 passed, 0 failed; Macintosh 179 / 0; Atari ST 140 / 0; the two small 68000 machines 13 / 0.
 Not known: the exact number of bytes in each case, because the manual only gives the range.
 
 **Where.** `E:\Dev\RCL\RetroCore\src\CPU\RetroCore.CPU.MC68K\src\ExceptionHandling.cs`, line 230. The tests:
@@ -1752,8 +1752,8 @@ and `E:\Dev\RCL\RetroCore\src\CPU\RetroCore.CPU.MC68K\tests\BusErrorFrame020Test
 **Choices.**
 
 1. **Follow Motorola's manual for the plain 68000, and change the four tests to match (Claude's
-   recommendation).** The Ethernet card's test 26 passes. Cost: a shared processor changes, so the Atari
-   ST, Amiga and Macintosh tests must be run again.
+   recommendation).** The Ethernet card's test 26 passes. Cost: a shared processor changes; the Atari
+   ST, Amiga and Macintosh tests have been run with it and pass.
 2. **Leave it.** Nothing changes for the other machines. Cost: test 26 stays red, and any 68000 program
    whose fault routine just returns hangs.
 
@@ -1777,3 +1777,23 @@ The decision: `E:\Dev\Repos\Ronny\RetroCore\DOCS\ND_HDLC_COM5025_REMOVAL_PLAN_20
 2. **Leave it as decided in December.** Nothing to do. Cost: CONFIGURATION always shows an error for this card,
    and one test stays red; or the test runs CONFIGURATION without the card.
 3. **Put the full chip model back in the card.** Cost: undoes December's work; 3475 lines come back.
+
+### Question 66 - may the floppy card's old way of loading go?
+
+**What it is about.** Until now the emulated floppy card did not send the start program to the ND-100. It
+asked the machine to copy the whole program into memory. The card now sends it byte by byte, as the real
+one does, and `device.boot FD0` uses that. The old way is still in the code, but no ND-100 machine uses it.
+Only six old tests of the card alone still do. One of them checks that the card's error program lands at
+address 0; the real card's own program puts it at 6001 octal.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Buses\RetroCore.Buses.NDBus\src\NDBusFloppyDMA.cs`, method
+`ExecuteAutoload` and the callback `OnAutoloadRequest`. The tests:
+`E:\Dev\RCL\RetroCore\src\Buses\RetroCore.Buses.NDBus\tests\ControllerFloppyDMA\TestNDBusFloppyDMA.cs`,
+from line 245.
+
+**Choices.**
+
+1. **Take the old way out, and let the six tests check the new way (Claude's recommendation).** One way of
+   loading, the real one. Cost: the six tests are rewritten, and the one about address 0 gets the real address.
+2. **Leave both.** Nothing to do. Cost: code that nothing but tests uses, and it does something the real card
+   does not do.

@@ -261,9 +261,12 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(Run("device.attach FD0 " + image), Is.True, LastError);
             Assert.That(Run("device.boot FD0"), Is.True, LastError);
 
-            Assert.That(_machine.cpu.CpuRegisters.PC, Is.EqualTo((uint)expectedStart));
             Assert.That(_machine.cpu.StopMode & StopMode.HALT, Is.EqualTo(StopMode.NONE), "the halt is off");
             Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("Booting from FD0."));
+
+            // The command presses LOAD; the card sends the boot strap when the machine runs.
+            for (int i = 0; i < 1_000_000 && _machine.Dbg_Cpu.regs.runState != Registers.STATE.RUN; i++) _machine.Run(0u, 1);
+            Assert.That(_machine.cpu.CpuRegisters.PC, Is.EqualTo((uint)expectedStart));
 
             // The boot strap itself is in memory: the same words as in the reference machine.
             for (uint address = 0; address < 64; address++)

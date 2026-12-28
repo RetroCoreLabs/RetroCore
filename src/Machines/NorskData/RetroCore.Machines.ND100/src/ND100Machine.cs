@@ -335,6 +335,9 @@ namespace RetroCore.Machines.ND100
                     // block-scoped to this loop iteration, so the capture is per-controller.
                     ((NDBusFloppyDMA)device).OnAutoloadRequest =
                         (unit) => LoadFloppyBpunIntoMemory(controllerId, unit);
+                    // The card sends the bootstrap itself now, as the real one does; the callback
+                    // above is not called any more (NDBusFloppyDMA.Load.cs).
+                    ((NDBusFloppyDMA)device).SendsLoadBytes = true;
                 }
                 else if (device is NDBusDiscControllerWinchester)
                 {

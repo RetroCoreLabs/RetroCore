@@ -53,7 +53,7 @@ namespace RetroCore.Buses.NDBus
 	* The floppy controller could use any of its supported formats on any media, 8" or 5 1/4", so it is also possible to have a format 17b 8" floppy disk. 
 	* This became feasible when media with higher density became available.
 	*/
-    public class NDBusFloppyDMA : NDBusDeviceBase
+    public partial class NDBusFloppyDMA : NDBusDeviceBase
     {
         internal enum Register
         {
@@ -506,6 +506,7 @@ namespace RetroCore.Buses.NDBus
             watchdogActive = false;
             watchdogChunksLeft = 0;
             lastControlWord = 0;
+            StopByteLoad();
         }
 
         /// <summary>
@@ -636,6 +637,7 @@ namespace RetroCore.Buses.NDBus
                                   | StatusRegister1Bits.RetryOnController | StatusRegister1Bits.DeviceActive);
                         rsr1 |= StatusRegister1Bits.ReadyForTransfer;
                         z80StackPointer = 0;
+                        StopByteLoad();
                     }
 
                     if (activates)
@@ -650,6 +652,11 @@ namespace RetroCore.Buses.NDBus
                         rsr1 |= StatusRegister1Bits.DeviceActive;
                     }
 
+                    // While the card sends a bootstrap byte by byte, a control word only asks for
+                    // the next byte (NDBusFloppyDMA.Load.cs).
+                    if (ByteLoadTakesControlWord()) break;
+                    LookAtControlWord(control);
+
                     SetInterruptBit((rsr1 & StatusRegister1Bits.InterruptEnabled) != 0
                         && (rsr1 & StatusRegister1Bits.ReadyForTransfer) != 0);
 
@@ -657,6 +664,9 @@ namespace RetroCore.Buses.NDBus
 
                     if ((control & ControlWordBits.ActivateAutoload) != 0)
                     {
+                        if (SendsLoadBytes)
+                            StartByteLoad(); // as the card's own program does it (NDBusFloppyDMA.Load.cs)
+                        else
                         ExecuteAutoload(); // Load floppy monitor (FLO-LOAD, almost like BPUN from the first sector)
                     }
                     else if ((control & ControlWordBits.ExecuteCommand) != 0)
@@ -793,7 +803,7 @@ namespace RetroCore.Buses.NDBus
         /// overlaid after the LOAD-ERROR text; otherwise the two octal error digits are patched in.
         /// Returns the ND-100 word entry point.
         /// </summary>
-        internal int DmaAutoloadErrorImage(ErrorCode code)
+        internal int DmaAutoloadErrorImage(ErrorCode code, uint address = LoadErrorImageEntry)
         {
             int c = (int)code & 0x3F;
 
@@ -818,7 +828,7 @@ namespace RetroCore.Buses.NDBus
             for (int i = 0; i < buf.Length; i += 2)
             {
                 ushort w = (ushort)((buf[i] << 8) | (i + 1 < buf.Length ? buf[i + 1] : 0));
-                DMAWrite((uint)(i >> 1), w);
+                DMAWrite(address + (uint)(i >> 1), w);
             }
 
             Log($"Autoload: DMA'd boot error image (code {Numeric.Num2Str((ushort)c, 2)}, {buf.Length} bytes) to ND-100 first page");

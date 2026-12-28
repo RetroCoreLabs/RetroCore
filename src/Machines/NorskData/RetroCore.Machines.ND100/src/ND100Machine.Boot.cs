@@ -29,9 +29,11 @@ namespace RetroCore.Machines.ND100
         /// <remarks>
         /// <para>The first drive of an SMD or Winchester disk card goes the way of the real LOAD
         /// button: the load switch is set to the card's address and LOAD is pressed.</para>
+        /// <para>So does the first drive of a DMA floppy card, with the load code for a byte
+        /// stream: the CPU reads the bootstrap from the card one byte at a time.</para>
         /// <para>The LOAD button cannot reach the other drives: it reads drive 0 of a card, and
         /// its microcode cuts the I/O address to 11 bits, which the SCSI cards' addresses do not
-        /// fit in. For those, and for a floppy (see src/BUGS.md), the boot block is put in memory
+        /// fit in. For those, and for the older floppy card, the boot block is put in memory
         /// by <see cref="LoadBootStrapperFromDevice"/>.</para>
         /// </remarks>
         /// <param name="drive">The drive, by its ND name: BD0, HD0, FD0, SI0 and so on.</param>
@@ -68,6 +70,10 @@ namespace RetroCore.Machines.ND100
                 && (card is NDBusDiscControllerSMD || card is NDBusDiscControllerWinchester))
             {
                 NDcpu.PressLoad((ushort)(LoadCodeMassStorage | disk.IOBase));
+            }
+            else if (unit == 0 && card is NDBusFloppyDMA floppy && floppy.IOBase <= LoadCodeAddressMask)
+            {
+                NDcpu.PressLoad((ushort)floppy.IOBase);
             }
             else
             {

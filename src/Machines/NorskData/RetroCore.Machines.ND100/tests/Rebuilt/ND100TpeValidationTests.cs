@@ -61,7 +61,6 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         private readonly StringBuilder _console = new StringBuilder();
         private readonly object _consoleLock = new object();
         private ND100Machine _machine = null!;
-        private int _bootAddress;
 
         [SetUp]
         public void SetUp()
@@ -87,10 +86,9 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             // Mounted from a byte copy, so the file in the test data folder stays as it is.
             byte[] data = File.ReadAllBytes(image);
             Assert.That(_machine.AttachDeviceFile("FD", image, data, loadBootStrap: false), Is.True, _machine.LastAttachError);
-            _bootAddress = _machine.LoadBootStrapperFromDevice("FD");
-            Assert.That(_bootAddress, Is.GreaterThanOrEqualTo(0), "the floppy's boot program did not load");
+            Assert.That(_machine.BootFromDrive("FD0", out string problem), Is.True, problem);
 
-            Assert.That(RunUntil(0, 60_000, true, "TPE>"), Is.EqualTo(0), "the TPE monitor's prompt");
+            Assert.That(RunUntil(0, 60_000, "TPE>"), Is.EqualTo(0), "the TPE monitor's prompt");
         }
 
         [TearDown]
@@ -108,7 +106,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             LoadProgram("config", "CONFIGURATION");
             int at = Type("run");
 
-            Assert.That(RunUntil(at, 120_000, false, "TPE>"), Is.EqualTo(0), "CONFIG came back to the prompt");
+            Assert.That(RunUntil(at, 120_000, "TPE>"), Is.EqualTo(0), "CONFIG came back to the prompt");
             string text = ConsoleText().Substring(at);
             Assert.That(text, Does.Contain("===  NO ERRORS DETECTED  ==="));
             Assert.That(text, Does.Contain("CPU type.............: ND-100/CX"));
@@ -121,7 +119,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             LoadProgram("INSTRUCTION", "INSTRUCTION - Version");
             int at = Type("run");
 
-            Assert.That(RunUntil(at, 300_000, false, "The tests are now looping"), Is.EqualTo(0),
+            Assert.That(RunUntil(at, 300_000, "The tests are now looping"), Is.EqualTo(0),
                 "INSTRUCTION went through all its levels");
             string text = ConsoleText().Substring(at);
             for (int i = 0; i < InstructionGroups.Length; i++)
@@ -147,7 +145,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
             // After its last part the program says that it starts over; it does not go back to the
             // prompt. Its slow parts walk all of memory, so it is given a long time.
-            int done = RunUntil(at, 1_800_000, false, MemoryLooping, "ROUTINE ABORTED", "*** ERROR ***", "Did not get parity error interrupt");
+            int done = RunUntil(at, 1_800_000, MemoryLooping, "ROUTINE ABORTED", "*** ERROR ***", "Did not get parity error interrupt");
 
             string text = ConsoleText().Substring(at);
             Assert.That(done, Is.EqualTo(0), "MEM went through all its parts");
@@ -179,10 +177,10 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             LoadProgram("PAGING-C02", "PAGING - Version");
             int at = Type("run");
-            Assert.That(RunUntil(at, 30_000, false, "Test number(s)"), Is.EqualTo(0), "RUN asked for the test number");
+            Assert.That(RunUntil(at, 30_000, "Test number(s)"), Is.EqualTo(0), "RUN asked for the test number");
 
             int atTest = Type(number.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            int done = RunUntil(atTest, 300_000, false, "Test finished.", "ABORTED", "Maximum errors");
+            int done = RunUntil(atTest, 300_000, "Test finished.", "ABORTED", "Maximum errors");
 
             string text = ConsoleText().Substring(atTest);
             Assert.That(done, Is.EqualTo(0), "PAGING test " + number + " finished");
@@ -214,7 +212,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             LoadProgram("PIOC-ETHER-B01", "PIOC-ETHERNET - Version");
             int at = Type("LIST-DEVICES-PRESENT");
-            Assert.That(RunUntil(at, 120_000, false, "TPE>"), Is.EqualTo(0), "the list came back to the prompt");
+            Assert.That(RunUntil(at, 120_000, "TPE>"), Is.EqualTo(0), "the list came back to the prompt");
             string text = ConsoleText().Substring(at);
             Assert.That(text, Does.Not.Contain("No PIOC or ETHERNET devices present"));
             Assert.That(text, Does.Contain("ETHERNET"));
@@ -227,7 +225,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             // one run, from test 1 up. Test 33 takes 5 to 15 minutes and has its own test below.
             LoadProgram("PIOC-ETHER-B01", "PIOC-ETHERNET - Version");
             int at = Type("RUN 1:28");
-            Assert.That(RunUntil(at, 900_000, false, "TPE>"), Is.EqualTo(0), "the program came back to the prompt");
+            Assert.That(RunUntil(at, 900_000, "TPE>"), Is.EqualTo(0), "the program came back to the prompt");
             string text = ConsoleText().Substring(at);
             Assert.That(text, Does.Not.Contain("ABORTED"));
 
@@ -255,11 +253,11 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             // card is set up. Tests 1 to 8 are the basic tests that need nothing else.
             LoadProgram("PIOC-ETHER-B01", "PIOC-ETHERNET - Version");
             int before = Type("RUN 1:8");
-            Assert.That(RunUntil(before, 120_000, false, "TPE>"), Is.EqualTo(0), "the basic tests came back to the prompt");
+            Assert.That(RunUntil(before, 120_000, "TPE>"), Is.EqualTo(0), "the basic tests came back to the prompt");
             Assert.That(ConsoleText().Substring(before), Does.Not.Contain("ERROR"), "the basic tests");
 
             int at = Type("RUN 33");
-            Assert.That(RunUntil(at, 900_000, false, "TPE>"), Is.EqualTo(0), "Ethernet test 33 came back to the prompt");
+            Assert.That(RunUntil(at, 900_000, "TPE>"), Is.EqualTo(0), "Ethernet test 33 came back to the prompt");
             string text = ConsoleText().Substring(at);
             Assert.That(text, Does.Not.Contain("ERROR"));
             Assert.That(text, Does.Not.Contain("ABORTED"));
@@ -269,8 +267,8 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         private void LoadProgram(string name, string banner)
         {
             int at = Type(name);
-            Assert.That(RunUntil(at, 60_000, false, banner, "No such", "NO SUCH"), Is.EqualTo(0), "the program " + name + " loaded");
-            Assert.That(RunUntil(at, 60_000, false, "TPE>"), Is.EqualTo(0), "back at the prompt after loading " + name);
+            Assert.That(RunUntil(at, 60_000, banner, "No such", "NO SUCH"), Is.EqualTo(0), "the program " + name + " loaded");
+            Assert.That(RunUntil(at, 60_000, "TPE>"), Is.EqualTo(0), "back at the prompt after loading " + name);
         }
 
         private void OnConsoleChar(int deviceId, char c)
@@ -296,13 +294,12 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
         // Runs the machine until one of the texts is on the console after the given place.
         // Returns the index of the text that came, or -1 when the time is up.
-        private int RunUntil(int from, int timeoutMs, bool first, params string[] markers)
+        private int RunUntil(int from, int timeoutMs, params string[] markers)
         {
             System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
             while (sw.ElapsedMilliseconds < timeoutMs)
             {
-                _machine.Run(first ? (uint)_bootAddress : 0u, BatchCycles);
-                first = false;
+                _machine.Run(0u, BatchCycles);
                 string text = ConsoleText();
                 if (text.Length > from)
                 {
