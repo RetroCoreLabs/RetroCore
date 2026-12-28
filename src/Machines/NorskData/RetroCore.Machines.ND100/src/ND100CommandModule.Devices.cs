@@ -5,7 +5,9 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Globalization;
 using RetroCore.Commands.Abstractions;
+using RetroCore.CPU.ND100.OldFramework.Machine;
 
 namespace RetroCore.Machines.ND100
 {
@@ -49,6 +51,82 @@ namespace RetroCore.Machines.ND100
             ctx.Output.WriteLine("Terminal: device add TERM <n> [--port=PORT] [--baud=BPS] [--txfifo=N] [--rxfifo=N]");
             ctx.Output.WriteLine("HDLC:    device add HDLC <n> --listen=PORT | --connect=host:port");
             ctx.Output.WriteLine("Other:   device add <type> <param>");
+            ctx.Output.WriteLine("");
+        }
+
+        /// <summary>
+        /// List all IO devices on the machine.
+        /// Command: device list
+        /// </summary>
+        /// <param name="ctx">Context.</param>
+        [Command("nd100.device-list", Description = "List the cards of the ND-100: index, name, address, interrupt level, ident code, type.", Aliases = new[] { "device.list" }, RequiresMachineThread = true)]
+        public void DeviceList(ICommandContext ctx)
+        {
+            ND100Machine? machine = Machine(ctx);
+            if (machine == null) return;
+
+            ND100Machine.MachineHardwareDevice[] devices = machine.GetHardwareDevices();
+
+            if (devices.Length == 0)
+            {
+                ctx.Output.WriteLine("No hardware devices registered for this machine");
+                return;
+            }
+
+            ctx.Output.WriteLine("");
+            ctx.Output.WriteLine("IO Devices:");
+            ctx.Output.WriteLine(new string('─', 85));
+            ctx.Output.WriteLine($"{"#",-4} {"Name",-30} {"Address",-10} {"IRQ",-5} {"Ident",-12} {"Type",-20}");
+            ctx.Output.WriteLine(new string('─', 85));
+
+            for (int i = 0; i < devices.Length; i++)
+            {
+                ND100Machine.MachineHardwareDevice dev = devices[i];
+
+                string name = dev.Name;
+                if (name.Length > 30) name = name.Substring(0, 27) + "...";
+
+                string typeName = dev.TypeName;
+                if (typeName.Length > 20) typeName = typeName.Substring(0, 17) + "...";
+
+                ctx.Output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{dev.Index,-4} {name,-30} {dev.Address,-10} {dev.IrqLevel,-5} {dev.IdentCode,-12} {typeName,-20}"));
+            }
+
+            ctx.Output.WriteLine(new string('─', 85));
+            ctx.Output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Total: {devices.Length} device(s)"));
+            ctx.Output.WriteLine("");
+        }
+
+        /// <summary>
+        /// Show TCP server status.
+        /// Command: tcp status
+        /// </summary>
+        /// <param name="ctx">Context.</param>
+        [Command("nd100.tcp-status", Description = "Show the TCP servers of the ND-100: port, name, connections, most connections, lines.", Aliases = new[] { "tcp.status" }, RequiresMachineThread = true)]
+        public void TcpStatus(ICommandContext ctx)
+        {
+            ND100Machine? machine = Machine(ctx);
+            if (machine == null) return;
+
+            TcpServerInfo[] servers = machine.ConnectionManager.GetTcpServers();
+
+            ctx.Output.WriteLine("");
+            if (servers.Length == 0)
+            {
+                ctx.Output.WriteLine("TCP Server: not running");
+                ctx.Output.WriteLine("Use 'tcp start <port>' to start the server");
+            }
+            else
+            {
+                ctx.Output.WriteLine($"{"Port",-8} {"Name",-20} {"Connections",-14} {"Max",-6} {"Devices",-10}");
+                ctx.Output.WriteLine(new string('─', 60));
+                for (int i = 0; i < servers.Length; i++)
+                {
+                    TcpServerInfo s = servers[i];
+                    ctx.Output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{s.Port,-8} {s.Name,-20} {s.ActiveConnections,-14} {s.MaxConnections,-6} {s.AssignedDeviceCount,-10}"));
+                }
+            }
+
             ctx.Output.WriteLine("");
         }
 

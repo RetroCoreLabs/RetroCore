@@ -1,9 +1,9 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 54 copied files hand-edited); two test projects run: 1119 passed / 5 failed / 10 skipped (all five red tests are named in `src/BUGS.md`: an old test of a start flag the host programs do not have yet; two old tests that show nobody stops the clock card's stopwatch while the machine stands still; an old test of a switch that is not built here, waiting for question 48; and a new one: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
+STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 54 copied files hand-edited); two test projects run: 1123 passed / 5 failed / 10 skipped (all five red tests are named in `src/BUGS.md`: an old test of a start flag the host programs do not have yet; two old tests that show nobody stops the clock card's stopwatch while the machine stands still; an old test of a switch that is not built here, waiting for question 48; and a new one: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** The old command table (section 8.2): the list of 70 commands that do part of the job, row by row, each checked against the code first. (The list for any machine with no command here is done but for 10 rows that wait: nine for question 52, one for question 51.) Own piece of work: stop the clock card's stopwatch where the machine really stops (`src/BUGS.md`, two red tests). The rest of the ND-100 part waits for answers (questions 42 to 53) and for the host programs. Then: the ND-500 tests and the microcode CPU tests, and the rest of step 5a. Fetch from GitHub again before the next change to a shared file.
+**Next:** The old command table (section 8.2): the list of commands that do part of the job (68 rows left of 70), row by row, each checked against the code first. (The list for any machine with no command here is done but for 10 rows that wait: nine for question 52, one for question 51.) Own piece of work: stop the clock card's stopwatch where the machine really stops (`src/BUGS.md`, two red tests). The rest of the ND-100 part waits for answers (questions 42 to 53) and for the host programs. Then: the ND-500 tests and the microcode CPU tests, and the rest of step 5a. Fetch from GitHub again before the next change to a shared file.
 its own small machine (the card itself compiles now, untested; 24 errors left in the stand-alone test machine of the card, question 35), then the rest of the ND-500 files to compile only (24 errors, all in the stand-alone ND-500 machine class and its shell). Then the first test project. Edits 020 to 045 are in;
 the ND-100 machine's change of CPU type and memory size waits for question 29. Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
 the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
@@ -755,7 +755,7 @@ Order: A16 after the answer to question 47; A4 to A7 after the answer to questio
 
 | Test project | Here: passed / failed / skipped | Old |
 |---|---|---|
-| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 92 compile) | **1119 / 5 / 10 (1134)**; the second red test is `ND100_DeviceManagerTests.StartupScript_CommandParser_StartupMode_Default_False`, an old test of a switch that is not built here (question 48, point 2; named in `src/BUGS.md`). Before the device manager file came into the build: 854 / 1 / 10 (865), 145 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
+| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 92 compile) | **1123 / 5 / 10 (1138)**; the second red test is `ND100_DeviceManagerTests.StartupScript_CommandParser_StartupMode_Default_False`, an old test of a switch that is not built here (question 48, point 2; named in `src/BUGS.md`). Before the device manager file came into the build: 854 / 1 / 10 (865), 145 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
 | Second: `Buses/RetroCore.Buses.NDBus/tests/RetroCore.Buses.NDBus.Tests.csproj` (old card test project; 64 files, 63 compile) | **682 / 0 / 4 (686)**, 2 of them new tests | 703 / 0 / 4 (707) |
 
 **Red tests in a normal run: none.** The two tests that were red for the missing ND-5000 microcode image pass since the tests take that image, and the TPE test floppy, from the test data folder (decision 28).
@@ -986,12 +986,11 @@ Built and out of this list: `CHARSET`, `device types`, `device remove`, `rtc sta
 | `scsi config` | Shows or sets key=value settings of a SCSI unit. NOT ABOUT THE ND-100: waits for question 52. Checked in the old code: only Sun and Macintosh controllers take these settings, no ND card does, so on an ND-100 the old command always answered "is not a SCSI host adapter". | `DebugCommands.cs:893` |
 | `scsi presets` | Lists the named drive models. NOT ABOUT THE ND-100: waits for question 52; the list of drive models is in this repository (`SCSIDevicePresets`), no command shows it. | `DebugCommands.cs:907` |
 
-**Commands with a command here that does part of the job (70), the helper's reading:**
+**Commands with a command here that does part of the job (68 left of 70), the helper's reading.** Built since and out of the list (2026-12-28): `device list` and `tcp status` as commands of their own with the old lines (`nd100.device-list`, `nd100.tcp-status`, in `ND100CommandModule.Devices.cs`); 4 tests in `tests/Rebuilt/ND100DeviceListCommandTests.cs`, 7 faults put in on purpose all caught.
 
 | Old command | Command here | What is missing or different |
 |---|---|---|
 | `device add` | `nd100.device-add` | --net=select (pick from a menu) is refused. |
-| `device list` | `nd100.show-config` | No own command; the cards are one part of the nd100.show-config output. |
 | `ND` | `machine.start` | Typed as machine.start ND100. A set-up id word and --charset= on the start line: no ND-100 code taking start words found (NOT CHECKED in full); nd100.charset sets the character set afterwards. |
 | `ND100` | `machine.start` | Typed as machine.start ND100. A set-up id word and --charset= on the start line: no ND-100 code taking start words found (NOT CHECKED in full); nd100.charset sets the character set afterwards. |
 | `ND500` | `machine.start` | Typed as machine.start ND500. No --tcp and no --root; no command starts the SINTRAN shell. |
@@ -1051,7 +1050,6 @@ Built and out of this list: `CHARSET`, `device types`, `device remove`, `rtc sta
 | `STATUS` | `cpu.info` | Shows name, type, clock, running or halted with stop mode, and PC; no stop reason text and no instruction count. |
 | `Step` | `cpu.step` | One instruction per call; no count. |
 | `tcp start` | `nd100.tcp-start` | Works only when an ND-100 is the running machine; the old command worked on any machine. |
-| `tcp status` | `nd100.show-config` | Works only when an ND-100 is the running machine; the old command worked on any machine. No own command; TCP servers are one part of the output. |
 | `Trace` | `trace` | Split into trace, trace.on, trace.off, trace.filter, trace.file. |
 | `VAR` | `script.set` | At the prompt split into script.vars (list) and script.set; VAR itself is a script word. |
 | `Watch` | `watch.set` | Mode only (default read and write; old default was write); no condition, no hit count, no removing of one address (watch.clear removes all). |
