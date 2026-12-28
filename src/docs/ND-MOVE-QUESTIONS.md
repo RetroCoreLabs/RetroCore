@@ -1756,3 +1756,24 @@ and `E:\Dev\RCL\RetroCore\src\CPU\RetroCore.CPU.MC68K\tests\BusErrorFrame020Test
    ST, Amiga and Macintosh tests must be run again.
 2. **Leave it.** Nothing changes for the other machines. Cost: test 26 stays red, and any 68000 program
    whose fault routine just returns hangs.
+
+### Question 65 - shall the HDLC card (the synchronous line card) send single bytes again?
+
+**What it is about.** A program can send on this card in two ways: hand it a whole message in memory, or
+write one byte at a time to a register. SINTRAN uses the first way, and that works. In December Ronny
+decided to take the full model of the card's serial chip out of the card, and the plan for that said that
+the second way stops working, on purpose. Norsk Data's CONFIGURATION program, which lists the hardware and
+tries each card, uses the second way for its one test byte. So it now prints an error for this card every
+time, although nothing is wrong for SINTRAN.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Buses\RetroCore.Buses.NDBus\src\HDLC\HdlcSignals.cs`, method `WriteTxData`.
+The decision: `E:\Dev\Repos\Ronny\RetroCore\DOCS\ND_HDLC_COM5025_REMOVAL_PLAN_2026-12-20.md`, line 46.
+
+**Choices.**
+
+1. **Build the byte way into the card's own small signal part, after the move (Claude's recommendation).**
+   The card's sender and receiver for single bytes are written from the chip's data sheet. CONFIGURATION and
+   the byte test of Norsk Data's HDLC program can then pass. Cost: a job of its own, with a clock for the line.
+2. **Leave it as decided in December.** Nothing to do. Cost: CONFIGURATION always shows an error for this card,
+   and one test stays red; or the test runs CONFIGURATION without the card.
+3. **Put the full chip model back in the card.** Cost: undoes December's work; 3475 lines come back.
