@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Reflection;
 using System.Collections.Generic;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Machines;
@@ -100,6 +101,34 @@ namespace RetroCore.Machines.PCAT.Tests
                 machine.ConfigureFromArgs(new[] { "--isa5=vga" });
                 Assert.That(((IGraphicsMachine)machine).Display, Is.SameAs(machine.Video));
                 Assert.That(machine.Bus.ReadIO(SequencerIndex), Is.Not.EqualTo(0xFF));
+            }
+            finally
+            {
+                machine.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// The picture size in the machine list is that of the 80 x 25 text the BIOS starts with, the
+        /// same for all models because they have the same video card.
+        /// </summary>
+        [Test]
+        public void TheSizeInTheMachineList_IsTheTextTheBiosStartsWith()
+        {
+            PcAt486Cs4031Machine machine = AmiCs4031Setup.NewBoard();
+            try
+            {
+                string screen = AmiCs4031Setup.RunUntil(machine, "Press <F1>", 300);
+                Assert.That(screen, Does.Contain("Press <F1>"), "the board did not finish its POST:\n" + screen);
+                machine.Video.GetDisplayBuffer();    // the size follows the picture that is drawn
+                DisplayCapabilities picture = machine.Video.Capabilities;
+
+                Type[] models = { typeof(PcAt286Machine), typeof(PcAt386Machine), typeof(PcAt486Machine), typeof(PcAt486Cs4031Machine) };
+                for (int i = 0; i < models.Length; i++)
+                {
+                    MachineAttribute text = models[i].GetCustomAttribute<MachineAttribute>(false)!;
+                    Assert.That((text.ScreenWidth, text.ScreenHeight), Is.EqualTo((picture.Width, picture.Height)), models[i].Name);
+                }
             }
             finally
             {

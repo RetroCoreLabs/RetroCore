@@ -47,7 +47,7 @@ namespace RetroCore.Machines.Generic68K
         Description = "Minimal MC68000 machine for CPU + DAP-stack validation — flat 1 MB RAM, no peripherals, reset vectors at $000000 (SSP) / $000004 (PC), big-endian.",
         Id = "generic68k",
         DisplayName = "Generic MC68000",
-        Family = "MC68000",
+        Family = "MC68K",
         Vendor = "Motorola",
         Tags = new[] { "mc68000", "68k", "harness", "cpu-validation", "minimal" })]
     public sealed class Generic68KMachine : MachineBase

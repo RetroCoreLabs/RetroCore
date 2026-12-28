@@ -78,7 +78,7 @@ namespace RetroCore.Machines.MacIIci
         WindowTitle = "Mac IIci Emulator",
         Description = "Mac IIci — 68030 @ 25 MHz + 68882 FPU, RBV built-in video, NCR5380 SCSI, 8 MB RAM default",
         Family = "MC68K",
-        Vendor = "Apple",
+        Vendor = "Apple Computer",
         ScreenWidth = 640,
         ScreenHeight = 480,
         XFactor = 1,
