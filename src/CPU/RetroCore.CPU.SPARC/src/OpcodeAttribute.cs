@@ -9,7 +9,7 @@ namespace RetroCore.CPU.SPARC;
 
 /// <summary>
 /// Attribute for registering SPARC instruction handlers into the dispatch table.
-/// SPARC dispatch is two-level: op (2 bits, 4 primary) then op3 (6 bits, 64 secondary).
+/// The handler is found by op (2 bits) and op3 (6 bits) or op2 (3 bits), see <see cref="DispatchTable"/>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
 public sealed class OpcodeAttribute : Attribute

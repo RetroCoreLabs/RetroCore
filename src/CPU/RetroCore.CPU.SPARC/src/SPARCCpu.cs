@@ -37,6 +37,8 @@ namespace RetroCore.CPU.SPARC;
     linkRegister: "%o7")]
 public partial class SPARCCpu : CpuBase
 {
+    // The instructions of this CPU's level.
+    private readonly OpHandler[] _handlers;
     private readonly SPARCRegisters _regs;
     private readonly CpuLevel _level;
     private BranchFoldingRead? _branchFolding;
@@ -202,7 +204,7 @@ public partial class SPARCCpu : CpuBase
 
         _disassembler = new SPARCDisassembler(this);
 
-        DispatchTable.Build(level);
+        _handlers = DispatchTable.Build(level);
     }
 
     /// <summary>
@@ -443,110 +445,63 @@ public partial class SPARCCpu : CpuBase
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int ExecuteOne()
     {
-        if (_regs.State.HaltedFlag != 0)
-            return 1;
-
-        // An annulled delay slot is not executed, so a breakpoint on it does not stop there.
-        // Returns 0 at a stop: nothing ran and no time passed.
-        if (_regs.State.Annulled == 0 && CheckBreakpointAndHaltIfHit())
-            return 0;
-
-#if CYCLE_ACCURATE
-        _regs.State.Cycles = 0;
-#endif
-        _regs.State.TrapEntered = 0;
-
-        // Check for pending interrupts
-        if (_regs.State.SpcFlags != 0 && HandleSpecialFlags())
+        ref CpuState state = ref _regs.State;
+        if ((state.HaltedFlag | state.Annulled | state.SpcFlags) != 0 || IsObserved)
         {
-#if CYCLE_ACCURATE
-            _regs.State.TotalCycles += _regs.State.Cycles;
-            AccountInstruction(_regs.State.Cycles);
-            return _regs.State.Cycles;
-#else
-            // An interrupt trap entry; the timing model charges a trap entry for it.
-            int trapCycles = TrapEntryCycles(_regs.State.TimingModel);
-            _regs.State.LoadUseReg = 0;
-            _regs.State.TotalCycles += trapCycles;
-            AccountInstruction(trapCycles);
-            return trapCycles;
-#endif
+            int finished = BeforeInstruction();
+            if (finished >= 0)
+            {
+                return finished;
+            }
         }
 
-        // Check if this instruction is annulled (delay slot of untaken branch)
-        if (_regs.State.Annulled != 0)
-        {
-            _regs.State.Annulled = 0;
-            // Skip this instruction, advance PC
-            _regs.State.PC = _regs.State.NPC;
-            _regs.State.NPC += 4;
-            // The annulled slot takes one cycle on every model (L64801 Table 2.2 notes 3, 4)
-            // and uses no register.
-            _regs.State.LoadUseReg = 0;
 #if CYCLE_ACCURATE
-            _regs.State.Cycles = 1;
-            _regs.State.TotalCycles += 1;
-            AccountInstruction(1);
-            return 1;
-#else
-            _regs.State.TotalCycles++;
-            AccountInstruction(1);
-            return 1;
+        state.Cycles = 0;
 #endif
-        }
+        state.TrapEntered = 0;
 
         // A new instruction starts with no access trap taken (see CpuState.AccessTrapTaken).
-        _regs.State.AccessTrapTaken = 0;
+        state.AccessTrapTaken = 0;
 
         // Fetch 32-bit instruction at PC
         // Fetching marks the access as an instruction fetch for SignalAccessError: an
         // LDA / STA with ASI 0x08 or 0x09 is a data access in an instruction space.
-        _regs.State.Fetching = 1;
-        uint instr = MemoryAccess.FetchInstruction(ref _regs.State);
-        _regs.State.Fetching = 0;
+        InstructionWindow? window = state.FetchWindow;
+        if (window == null || !window.TryFetch(state.PC, (state.PSR & CpuState.PSR_S) / CpuState.PSR_S, out uint instr))
+        {
+            state.Fetching = 1;
+            instr = MemoryAccess.FetchInstruction(ref state);
+            state.Fetching = 0;
+        }
 
         // The fetch itself faulted: instruction_access_exception has already been
         // entered (PC = TBR). Nothing was fetched, so nothing executes — the
         // returned word is a sentinel, not an instruction (SPARC V8 §7.1, precise trap).
-        if (_regs.State.AccessTrapTaken != 0)
+        if (state.AccessTrapTaken != 0)
         {
-#if CYCLE_ACCURATE
-            _regs.State.TotalCycles += _regs.State.Cycles;
-            AccountInstruction(_regs.State.Cycles);
-            return _regs.State.Cycles;
-#else
-            int fetchTrapCycles = TrapEntryCycles(_regs.State.TimingModel);
-            _regs.State.LoadUseReg = 0;
-            _regs.State.TotalCycles += fetchTrapCycles;
-            AccountInstruction(fetchTrapCycles);
-            return fetchTrapCycles;
-#endif
+            return EndFetchTrap();
         }
 
-        _regs.State.IR = instr;
+        state.IR = instr;
 
         // Canonical ICpuTracer hook — single field read + AND + predictable
         // branch when no tracer is attached. Concrete tracers attach via
         // cpu.Tracer = new DisassemblyTracer(...); cpu.TracingEnabled = true;
         bool trace = TraceActive;
-        CpuTraceEvent evt = default;
-        if (trace)
-        {
-            evt = new CpuTraceEvent(_regs.State.PC, instr, 4, InstructionFlags.None, this);
-            TraceInstruction(in evt, CpuTraceStage.BeforeExecution);
-        }
 
         // Save current PC/nPC before execution (instruction may modify nPC for branches)
-        uint currentPC = _regs.State.PC;
-        uint currentNPC = _regs.State.NPC;
+        uint currentPC = state.PC;
+        uint currentNPC = state.NPC;
+        if (trace)
+        {
+            TraceStage(currentPC, instr, CpuTraceStage.BeforeExecution);
+        }
 
-        // Dispatch: op field is bits 31-30
-        int op = (int)(instr >> 30);
-        DispatchTable.Primary[op](ref _regs.State, instr);
+        DispatchTable.Execute(_handlers, ref state, instr);
 
         if (trace)
         {
-            TraceInstruction(in evt, CpuTraceStage.AfterExecution);
+            TraceStage(currentPC, instr, CpuTraceStage.AfterExecution);
         }
 
         // Advance PC: PC = old nPC, nPC = nPC + 4 (unless instruction changed them)
@@ -554,23 +509,23 @@ public partial class SPARCCpu : CpuBase
         // An access trap taken during the instruction has already set PC = TBR,
         // nPC = TBR + 4; it must never be advanced past, even when TBR happens to
         // equal the trapping instruction's own address.
-        if (_regs.State.AccessTrapTaken != 0)
+        if (state.AccessTrapTaken != 0)
         {
             // trap entered by the memory path — PC / nPC already point at the trap table
         }
-        else if (_regs.State.PC == currentPC && _regs.State.NPC == currentNPC)
+        else if (state.PC == currentPC && state.NPC == currentNPC)
         {
             // No branch taken: normal sequential advance
-            _regs.State.PC = currentNPC;
-            _regs.State.NPC = currentNPC + 4;
+            state.PC = currentNPC;
+            state.NPC = currentNPC + 4;
         }
-        else if (_regs.State.PC == currentPC)
+        else if (state.PC == currentPC)
         {
             // Branch changed NPC but PC still points to the branch instruction.
             // This is the normal case: branch sets NPC = target, we set PC = old NPC
             // But the instruction handler should have set PC = currentNPC already.
             // If we get here, the handler changed NPC but forgot to set PC.
-            _regs.State.PC = currentNPC;
+            state.PC = currentNPC;
         }
         // else: instruction changed both PC and NPC (trap, RETT, etc.) - leave as-is
 
@@ -578,13 +533,129 @@ public partial class SPARCCpu : CpuBase
         // model gives it go on the base CpuBase counters (TotalInstructionsExecuted +
         // TotalCycles), which a host reads to turn a frame of clocks into instructions.
 #if CYCLE_ACCURATE
-        int cycles = _regs.State.Cycles;
+        int cycles = state.Cycles;
 #else
-        int cycles = RetireCycles(ref _regs.State, instr, currentPC);
+        int cycles = RetireCycles(ref state, instr, currentPC);
 #endif
-        _regs.State.TotalCycles += cycles;
+        state.TotalCycles += cycles;
         AccountInstruction(cycles);
         return cycles;
+    }
+
+    /// <summary>
+    /// What can come before an instruction, or in its place: a halted CPU, a breakpoint, an
+    /// interrupt, an annulled delay slot.
+    /// </summary>
+    /// <returns>
+    /// The clocks to return when no instruction runs now, 0 at a breakpoint; -1 when the
+    /// instruction at PC runs.
+    /// </returns>
+    /// <remarks>
+    /// Kept out of <see cref="ExecuteOne"/>: hardly any instruction needs it, and there it would
+    /// make each one slower.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int BeforeInstruction()
+    {
+        ref CpuState state = ref _regs.State;
+        if (state.HaltedFlag != 0)
+        {
+            return 1;
+        }
+
+        // An annulled delay slot is not executed, so a breakpoint on it does not stop there.
+        // Returns 0 at a stop: nothing ran and no time passed.
+        if (state.Annulled == 0 && CheckBreakpointAndHaltIfHit())
+        {
+            return 0;
+        }
+
+#if CYCLE_ACCURATE
+        state.Cycles = 0;
+#endif
+        state.TrapEntered = 0;
+
+        // Check for pending interrupts
+        if (state.SpcFlags != 0 && HandleSpecialFlags())
+        {
+#if CYCLE_ACCURATE
+            state.TotalCycles += state.Cycles;
+            AccountInstruction(state.Cycles);
+            return state.Cycles;
+#else
+            // An interrupt trap entry; the timing model charges a trap entry for it.
+            int trapCycles = TrapEntryCycles(state.TimingModel);
+            state.LoadUseReg = 0;
+            state.TotalCycles += trapCycles;
+            AccountInstruction(trapCycles);
+            return trapCycles;
+#endif
+        }
+
+        // Check if this instruction is annulled (delay slot of untaken branch)
+        if (state.Annulled != 0)
+        {
+            state.Annulled = 0;
+            // Skip this instruction, advance PC
+            state.PC = state.NPC;
+            state.NPC += 4;
+            // The annulled slot takes one cycle on every model (L64801 Table 2.2 notes 3, 4)
+            // and uses no register.
+            state.LoadUseReg = 0;
+#if CYCLE_ACCURATE
+            state.Cycles = 1;
+            state.TotalCycles += 1;
+            AccountInstruction(1);
+            return 1;
+#else
+            state.TotalCycles++;
+            AccountInstruction(1);
+            return 1;
+#endif
+        }
+        return -1;
+    }
+
+    /// <summary>
+    /// Ends the step of a fetch that trapped.
+    /// </summary>
+    /// <returns>
+    /// The clocks of the trap entry.
+    /// </returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int EndFetchTrap()
+    {
+        ref CpuState state = ref _regs.State;
+#if CYCLE_ACCURATE
+        state.TotalCycles += state.Cycles;
+        AccountInstruction(state.Cycles);
+        return state.Cycles;
+#else
+        int fetchTrapCycles = TrapEntryCycles(state.TimingModel);
+        state.LoadUseReg = 0;
+        state.TotalCycles += fetchTrapCycles;
+        AccountInstruction(fetchTrapCycles);
+        return fetchTrapCycles;
+#endif
+    }
+
+    /// <summary>
+    /// Gives the tracer one stage of an instruction.
+    /// </summary>
+    /// <param name="pc">
+    /// The instruction's address.
+    /// </param>
+    /// <param name="instr">
+    /// The instruction word.
+    /// </param>
+    /// <param name="stage">
+    /// Before or after the execution.
+    /// </param>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void TraceStage(uint pc, uint instr, CpuTraceStage stage)
+    {
+        CpuTraceEvent evt = new CpuTraceEvent(pc, instr, 4, InstructionFlags.None, this);
+        TraceInstruction(in evt, stage);
     }
 
     /// <summary>
@@ -605,6 +676,7 @@ public partial class SPARCCpu : CpuBase
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int RetireCycles(ref CpuState state, uint instr, uint pc)
     {
+        if (state.TimingModel == (int)SparcTimingModel.OneCyclePerInstruction) return 1;
         if (state.TimingModel == (int)SparcTimingModel.L64801) return L64801Timing.Cost(ref state, instr);
         if (state.TimingModel == (int)SparcTimingModel.CY7C601) return Cy7C601Timing.Cost(ref state, instr);
         if (state.TimingModel == (int)SparcTimingModel.MicroSparc) return MicroSparcTiming.Cost(ref state, instr);
@@ -754,9 +826,33 @@ public partial class SPARCCpu : CpuBase
         MemoryAccess.RaiseAccessError(ref cpu, isFetch);
     }
 
+    /// <summary>
+    /// Report that a store the processor went on after has failed: data_store_error (tt 0x2B) at the next instruction boundary.
+    /// </summary>
+    /// <remarks>
+    /// The trap is deferred, so the saved PC is that of an instruction after the store. While
+    /// PSR.ET is 0 it waits and is taken "automatically when traps are re-enabled" (SuperSPARC
+    /// "Viking" manual, Sun 800-4510-02, page 113); it comes before every trap but reset (page 116).
+    /// </remarks>
+    public void SignalDataStoreError()
+    {
+        _regs.State.SpcFlags |= CpuState.SPC_DATA_STORE_ERROR;
+    }
+
+    /// <summary>
+    /// True while a data_store_error waits to be taken.
+    /// </summary>
+    public bool DataStoreErrorPending => (_regs.State.SpcFlags & CpuState.SPC_DATA_STORE_ERROR) != 0;
+
     /// <summary>Returns true if an exception was taken (caller should not fetch/execute).</summary>
     private bool HandleSpecialFlags()
     {
+        if (DataStoreErrorPending && (_regs.State.PSR & CpuState.PSR_ET) != 0)
+        {
+            _regs.State.SpcFlags &= ~CpuState.SPC_DATA_STORE_ERROR;
+            ExceptionHandling.Trap32(ref _regs.State, ExceptionHandling.TT_DATA_STORE_ERROR);
+            return true;
+        }
         if ((_regs.State.SpcFlags & CpuState.SPC_INTERRUPT) != 0)
         {
             if (_regs.State.Version < 9)

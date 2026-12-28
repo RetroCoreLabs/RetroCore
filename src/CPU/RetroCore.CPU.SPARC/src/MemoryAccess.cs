@@ -60,9 +60,24 @@ internal static class MemoryAccess
     private static void SetDefaultDataASI(ref CpuState cpu)
     {
         // ASI 0x0B = Supervisor Data, ASI 0x0A = User Data
-        cpu.ActiveASI = (cpu.Version < 9)
-            ? ((cpu.PSR & CpuState.PSR_S) != 0 ? 0x0B : 0x0A)
-            : ((cpu.PSTATE & CpuState.PSTATE_PRIV) != 0 ? 0x0B : 0x0A);
+        cpu.ActiveASI = IsSupervisor(ref cpu) ? 0x0B : 0x0A;
+    }
+
+    /// <summary>
+    /// Whether the CPU runs in supervisor mode: PSR.S on v7 and v8, PSTATE.PRIV on v9.
+    /// </summary>
+    /// <param name="cpu">
+    /// The CPU state.
+    /// </param>
+    /// <returns>
+    /// <c>true</c> in supervisor mode.
+    /// </returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool IsSupervisor(ref CpuState cpu)
+    {
+        return cpu.Version < 9
+            ? (cpu.PSR & CpuState.PSR_S) != 0
+            : (cpu.PSTATE & CpuState.PSTATE_PRIV) != 0;
     }
 
     /// <summary>
@@ -214,9 +229,7 @@ internal static class MemoryAccess
     public static uint FetchInstruction(ref CpuState cpu)
     {
         // ASI 0x09 = Supervisor Instruction, ASI 0x08 = User Instruction
-        cpu.ActiveASI = (cpu.Version < 9)
-            ? ((cpu.PSR & CpuState.PSR_S) != 0 ? 0x09 : 0x08)
-            : ((cpu.PSTATE & CpuState.PSTATE_PRIV) != 0 ? 0x09 : 0x08);
+        cpu.ActiveASI = IsSupervisor(ref cpu) ? 0x09 : 0x08;
 
         ISparcMemoryPath? mp = cpu.MemoryPath;
         if (mp != null)
@@ -229,16 +242,9 @@ internal static class MemoryAccess
             return word;
         }
 
-        IAddressTranslator? t = cpu.Translator;
-        if (t != null)
+        if (cpu.Translator != null)
         {
-            if (!t.Translate(cpu.PC, AccessKind.InstructionFetch, cpu.ActiveASI,
-                             out uint pa, out int space, out TranslationFault fault))
-            {
-                RaiseInstructionAccessFault(ref cpu, cpu.PC, fault);
-                return 0;
-            }
-            return cpu.PhysicalBus!.ReadPhysical32(pa, space);
+            return FetchInstructionTranslated(ref cpu);
         }
 
         return cpu.Bus.ReadMemory32(cpu.PC);
@@ -262,16 +268,9 @@ internal static class MemoryAccess
             return (byte)data;
         }
 
-        IAddressTranslator? t = cpu.Translator;
-        if (t != null)
+        if (cpu.Translator != null)
         {
-            if (!t.Translate(address, AccessKind.Read, cpu.ActiveASI,
-                             out uint pa, out int space, out TranslationFault fault))
-            {
-                RaiseDataAccessFault(ref cpu, address, fault, isWrite: false);
-                return 0;
-            }
-            return cpu.PhysicalBus!.ReadPhysical(pa, space);
+            return ReadByteTranslated(ref cpu, address);
         }
 
         return cpu.Bus.ReadMemory(address);
@@ -292,16 +291,9 @@ internal static class MemoryAccess
             return;
         }
 
-        IAddressTranslator? t = cpu.Translator;
-        if (t != null)
+        if (cpu.Translator != null)
         {
-            if (!t.Translate(address, AccessKind.Write, cpu.ActiveASI,
-                             out uint pa, out int space, out TranslationFault fault))
-            {
-                RaiseDataAccessFault(ref cpu, address, fault, isWrite: true);
-                return;
-            }
-            cpu.PhysicalBus!.WritePhysical(pa, space, value);
+            WriteByteTranslated(ref cpu, address, value);
             return;
         }
 
@@ -326,16 +318,9 @@ internal static class MemoryAccess
             return (ushort)data;
         }
 
-        IAddressTranslator? t = cpu.Translator;
-        if (t != null)
+        if (cpu.Translator != null)
         {
-            if (!t.Translate(address, AccessKind.Read, cpu.ActiveASI,
-                             out uint pa, out int space, out TranslationFault fault))
-            {
-                RaiseDataAccessFault(ref cpu, address, fault, isWrite: false);
-                return 0;
-            }
-            return cpu.PhysicalBus!.ReadPhysical16(pa, space);
+            return ReadHalfTranslated(ref cpu, address);
         }
 
         return cpu.Bus.ReadMemory16(address);
@@ -356,16 +341,9 @@ internal static class MemoryAccess
             return;
         }
 
-        IAddressTranslator? t = cpu.Translator;
-        if (t != null)
+        if (cpu.Translator != null)
         {
-            if (!t.Translate(address, AccessKind.Write, cpu.ActiveASI,
-                             out uint pa, out int space, out TranslationFault fault))
-            {
-                RaiseDataAccessFault(ref cpu, address, fault, isWrite: true);
-                return;
-            }
-            cpu.PhysicalBus!.WritePhysical16(pa, space, value);
+            WriteHalfTranslated(ref cpu, address, value);
             return;
         }
 
@@ -390,16 +368,9 @@ internal static class MemoryAccess
             return data;
         }
 
-        IAddressTranslator? t = cpu.Translator;
-        if (t != null)
+        if (cpu.Translator != null)
         {
-            if (!t.Translate(address, AccessKind.Read, cpu.ActiveASI,
-                             out uint pa, out int space, out TranslationFault fault))
-            {
-                RaiseDataAccessFault(ref cpu, address, fault, isWrite: false);
-                return 0;
-            }
-            return cpu.PhysicalBus!.ReadPhysical32(pa, space);
+            return ReadWordTranslated(ref cpu, address);
         }
 
         return cpu.Bus.ReadMemory32(address);
@@ -420,16 +391,9 @@ internal static class MemoryAccess
             return;
         }
 
-        IAddressTranslator? t = cpu.Translator;
-        if (t != null)
+        if (cpu.Translator != null)
         {
-            if (!t.Translate(address, AccessKind.Write, cpu.ActiveASI,
-                             out uint pa, out int space, out TranslationFault fault))
-            {
-                RaiseDataAccessFault(ref cpu, address, fault, isWrite: true);
-                return;
-            }
-            cpu.PhysicalBus!.WritePhysical32(pa, space, value);
+            WriteWordTranslated(ref cpu, address, value);
             return;
         }
 
@@ -458,5 +422,101 @@ internal static class MemoryAccess
         WriteWord(ref cpu, address, (uint)(value >> 32));
         if (cpu.AccessTrapTaken != 0) return;
         WriteWord(ref cpu, address + 4, (uint)value);
+    }
+
+    // ── Accesses through an address translator ───────────────────────
+    //
+    // Methods of their own: the translator's results live on the stack, and inside the methods above
+    // each access of a machine with a memory path would pay for clearing that room.
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static uint FetchInstructionTranslated(ref CpuState cpu)
+    {
+        IAddressTranslator t = cpu.Translator!;
+        if (!t.Translate(cpu.PC, AccessKind.InstructionFetch, cpu.ActiveASI,
+                         out uint pa, out int space, out TranslationFault fault))
+        {
+            RaiseInstructionAccessFault(ref cpu, cpu.PC, fault);
+            return 0;
+        }
+        return cpu.PhysicalBus!.ReadPhysical32(pa, space);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static byte ReadByteTranslated(ref CpuState cpu, uint address)
+    {
+        IAddressTranslator t = cpu.Translator!;
+        if (!t.Translate(address, AccessKind.Read, cpu.ActiveASI,
+                         out uint pa, out int space, out TranslationFault fault))
+        {
+            RaiseDataAccessFault(ref cpu, address, fault, isWrite: false);
+            return 0;
+        }
+        return cpu.PhysicalBus!.ReadPhysical(pa, space);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void WriteByteTranslated(ref CpuState cpu, uint address, byte value)
+    {
+        IAddressTranslator t = cpu.Translator!;
+        if (!t.Translate(address, AccessKind.Write, cpu.ActiveASI,
+                         out uint pa, out int space, out TranslationFault fault))
+        {
+            RaiseDataAccessFault(ref cpu, address, fault, isWrite: true);
+            return;
+        }
+        cpu.PhysicalBus!.WritePhysical(pa, space, value);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ushort ReadHalfTranslated(ref CpuState cpu, uint address)
+    {
+        IAddressTranslator t = cpu.Translator!;
+        if (!t.Translate(address, AccessKind.Read, cpu.ActiveASI,
+                         out uint pa, out int space, out TranslationFault fault))
+        {
+            RaiseDataAccessFault(ref cpu, address, fault, isWrite: false);
+            return 0;
+        }
+        return cpu.PhysicalBus!.ReadPhysical16(pa, space);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void WriteHalfTranslated(ref CpuState cpu, uint address, ushort value)
+    {
+        IAddressTranslator t = cpu.Translator!;
+        if (!t.Translate(address, AccessKind.Write, cpu.ActiveASI,
+                         out uint pa, out int space, out TranslationFault fault))
+        {
+            RaiseDataAccessFault(ref cpu, address, fault, isWrite: true);
+            return;
+        }
+        cpu.PhysicalBus!.WritePhysical16(pa, space, value);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static uint ReadWordTranslated(ref CpuState cpu, uint address)
+    {
+        IAddressTranslator t = cpu.Translator!;
+        if (!t.Translate(address, AccessKind.Read, cpu.ActiveASI,
+                         out uint pa, out int space, out TranslationFault fault))
+        {
+            RaiseDataAccessFault(ref cpu, address, fault, isWrite: false);
+            return 0;
+        }
+        return cpu.PhysicalBus!.ReadPhysical32(pa, space);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void WriteWordTranslated(ref CpuState cpu, uint address, uint value)
+    {
+        IAddressTranslator t = cpu.Translator!;
+        if (!t.Translate(address, AccessKind.Write, cpu.ActiveASI,
+                         out uint pa, out int space, out TranslationFault fault))
+        {
+            RaiseDataAccessFault(ref cpu, address, fault, isWrite: true);
+            return;
+        }
+        cpu.PhysicalBus!.WritePhysical32(pa, space, value);
     }
 }

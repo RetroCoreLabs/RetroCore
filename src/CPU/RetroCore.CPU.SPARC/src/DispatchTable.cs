@@ -6,57 +6,42 @@
 //
 
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace RetroCore.CPU.SPARC;
 
 /// <summary>
-/// Two-level dispatch table for SPARC instructions.
-/// Level 1: op field (bits 31-30, 4 entries)
-/// Level 2: op3/op2 (6 bits = 64 entries per op=10 and op=11, 8 entries for op=00)
-///
-/// SPARC instruction dispatch:
-/// op=00: Format 2 (branches, SETHI) - dispatched by op2 (3 bits, 8 entries)
-/// op=01: Format 1 (CALL) - direct handler, no secondary dispatch
-/// op=10: Format 3a (ALU) - dispatched by op3 (6 bits, 64 entries)
-/// op=11: Format 3b (Memory) - dispatched by op3 (6 bits, 64 entries)
+/// The instructions of one CPU level: a handler for each value of op (bits 31-30) and the six bits
+/// 24-19 together, 256 entries.
 /// </summary>
+/// <remarks>
+/// Those six bits are op3 in format 3 (op=10, ALU; op=11, memory). In format 2 (op=00, branches and
+/// SETHI) the upper three of them are op2, so eight entries in a row hold the same handler. In
+/// format 1 (op=01, CALL) they belong to the displacement, and all 64 entries hold CALL. One table
+/// makes one look-up and one call for each instruction, with no branch on op.
+/// </remarks>
 internal static class DispatchTable
 {
+    private const int EntryCount = 256;
+    private const int EntriesPerOp = 64;
+    private const int EntriesPerOp2 = 8;
+
     private static readonly OpHandler _illegal = Instructions.OpILLEGAL;
 
-    /// <summary>Primary dispatch table (4 entries, indexed by bits 31-30).</summary>
-    public static OpHandler[] Primary = null!;
-
-    /// <summary>Secondary table for op=00 (Format 2): 8 entries indexed by op2.</summary>
-    public static OpHandler[] Format2 = null!;
-
-    /// <summary>Secondary table for op=10 (ALU): 64 entries indexed by op3.</summary>
-    public static OpHandler[] ALU = null!;
-
-    /// <summary>Secondary table for op=11 (Memory): 64 entries indexed by op3.</summary>
-    public static OpHandler[] Memory = null!;
-
     /// <summary>
-    /// Build dispatch tables from [Opcode] attributes via reflection.
+    /// Builds the table of one CPU level from the [Opcode] attributes.
     /// </summary>
-    public static void Build(CpuLevel level)
+    /// <param name="level">
+    /// The CPU level.
+    /// </param>
+    /// <returns>
+    /// The table, for one CPU: two CPUs of different levels can run side by side.
+    /// </returns>
+    public static OpHandler[] Build(CpuLevel level)
     {
-        Primary = new OpHandler[4];
-        Format2 = new OpHandler[8];
-        ALU = new OpHandler[64];
-        Memory = new OpHandler[64];
-
-        // Fill with illegal
-        Array.Fill(Primary, _illegal);
-        Array.Fill(Format2, _illegal);
-        Array.Fill(ALU, _illegal);
-        Array.Fill(Memory, _illegal);
-
-        // Set primary dispatchers
-        Primary[0] = DispatchFormat2;    // op=00: branches, SETHI
-        Primary[1] = Instructions.OpCALL; // op=01: CALL (direct, no secondary)
-        Primary[2] = DispatchALU;        // op=10: ALU instructions
-        Primary[3] = DispatchMemory;     // op=11: Memory instructions
+        OpHandler[] table = new OpHandler[EntryCount];
+        Array.Fill(table, _illegal);
+        Array.Fill(table, Instructions.OpCALL, EntriesPerOp, EntriesPerOp);
 
         // Scan all [Opcode] attributes - register in two passes:
         // Pass 1: base-level handlers (CpuLevel.MB86900)
@@ -76,7 +61,7 @@ internal static class DispatchTable
                 if (attr.Cpu != CpuLevel.MB86900) continue; // Base level only
 
                 OpHandler handler = (OpHandler)Delegate.CreateDelegate(typeof(OpHandler), methods[i]);
-                Register(attr, handler);
+                Register(table, attr, handler);
             }
         }
 
@@ -91,58 +76,49 @@ internal static class DispatchTable
                 if (attr.Cpu == CpuLevel.MB86900) continue; // Already registered
 
                 OpHandler handler = (OpHandler)Delegate.CreateDelegate(typeof(OpHandler), methods[i]);
-                Register(attr, handler);
+                Register(table, attr, handler);
             }
         }
+        return table;
     }
 
-    private static void Register(OpcodeAttribute attr, OpHandler handler)
+    private static void Register(OpHandler[] table, OpcodeAttribute attr, OpHandler handler)
     {
-        int op = attr.Op;
         int op3 = attr.Op3;
-
         if (op3 < 0)
         {
-            // Direct primary dispatch (e.g., CALL)
+            // CALL: no second op field.
             return;
         }
 
-        switch (op)
+        switch (attr.Op)
         {
             case 0:
-                // Format 2: op2 field (3 bits)
-                Format2[op3 & 0x7] = handler;
+                Array.Fill(table, handler, (op3 & 0x7) * EntriesPerOp2, EntriesPerOp2);
                 break;
 
             case 2:
-                // ALU: op3 field (6 bits)
-                ALU[op3 & 0x3F] = handler;
-                break;
-
             case 3:
-                // Memory: op3 field (6 bits)
-                Memory[op3 & 0x3F] = handler;
+                table[(attr.Op * EntriesPerOp) + (op3 & 0x3F)] = handler;
                 break;
         }
     }
 
-    // ── Secondary dispatchers ────────────────────────────────────────
-
-    private static void DispatchFormat2(ref CpuState cpu, uint instr)
+    /// <summary>
+    /// Runs one instruction.
+    /// </summary>
+    /// <param name="table">
+    /// The CPU's table.
+    /// </param>
+    /// <param name="cpu">
+    /// The CPU state the instruction works on.
+    /// </param>
+    /// <param name="instr">
+    /// The instruction word.
+    /// </param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void Execute(OpHandler[] table, ref CpuState cpu, uint instr)
     {
-        int op2 = FieldExtract.Op2(instr);
-        Format2[op2](ref cpu, instr);
-    }
-
-    private static void DispatchALU(ref CpuState cpu, uint instr)
-    {
-        int op3 = FieldExtract.Op3(instr);
-        ALU[op3](ref cpu, instr);
-    }
-
-    private static void DispatchMemory(ref CpuState cpu, uint instr)
-    {
-        int op3 = FieldExtract.Op3(instr);
-        Memory[op3](ref cpu, instr);
+        table[(int)(((instr >> 24) & 0xC0) | ((instr >> 19) & 0x3F))](ref cpu, instr);
     }
 }
