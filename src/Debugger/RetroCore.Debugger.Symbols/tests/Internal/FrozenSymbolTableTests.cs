@@ -8,6 +8,7 @@
 using System.Collections.Generic;
 using RetroCore.Debugger.Abstractions.Symbols;
 using RetroCore.Debugger.Symbols.Internal;
+using RetroCore.Debugger.Symbols.Readers.Nm;
 using NUnit.Framework;
 
 namespace RetroCore.Debugger.Symbols.Tests.Internal
@@ -214,6 +215,21 @@ namespace RetroCore.Debugger.Symbols.Tests.Internal
             Assert.That(t.TryResolveName("main", out _), Is.False);
             Assert.That(t.FindAddress("any.c", 1).MatchKind, Is.EqualTo(SymbolMatchKind.None));
             Assert.That(t.EnumerateSymbols(), Is.Empty);
+        }
+
+        [Test]
+        public void GetSymbolsAt_GivesEveryNameAtTheAddress_AndNoNeighbours()
+        {
+            NmSymbolProvider p = NmSymbolReader.LoadFromString(
+                "00000ffe T before\n00001000 T _main\n00001000 t init_main.o\n00001000 T alias\n00001002 T after\n", "test");
+
+            IReadOnlyList<SymbolEntry> all = p.GetSymbolsAt(0x1000u);
+            Assert.That(all, Has.Count.EqualTo(3));
+            for (int i = 0; i < all.Count; i++) Assert.That(all[i].Address, Is.EqualTo(0x1000u));
+            Assert.That(p.GetSymbolsAt(0x0FFEu), Has.Count.EqualTo(1));
+            Assert.That(p.GetSymbolsAt(0x1002u), Has.Count.EqualTo(1));
+            Assert.That(p.GetSymbolsAt(0x1001u), Is.Empty);
+            Assert.That(FrozenSymbolTable.Empty.GetSymbolsAt(0u), Is.Empty);
         }
 
         // ── Hot-path: zero-allocation lookups ────────────────────────────

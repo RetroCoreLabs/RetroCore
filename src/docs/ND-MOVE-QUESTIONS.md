@@ -43,6 +43,7 @@ Paths are from the repository root. "Old:" means a path in the old repository (A
 | Console commands for every machine | `console.wait`, `console.tail`, `console.log`, and the tool `console_wait` for programs that drive RetroCore; `console.queue` now also types ESC (`\e`) | 10 new tests; in the real `retrocore-cli` SINTRAN was started, logged in and logged to a file with these alone, 22 seconds |
 | Stops on registers, and one stop switched off (decision 52) | `watch.reg.set`, `.list`, `.clear`, `break.off`, `break.on`, `watch.off`, `watch.on`, `--if` and `--hits` on `break.set` and `watch.set`: for every machine. A stop that is sent again unchanged keeps its number, count and switch. **A fault found on the way: `watch.set` took every stop on a register and every condition away without a word; mended** | 34 new ND-100 tests and 6 more in the debugger server, shown to fail with the code broken |
 | The ND-100's drives in the shared list | `machine.slots`, `machine.mount` and `machine.unmount` reach the same drives as `device.attach`; `machine.slots` has a new last column with the drive's name (`BD0`) | 16 new tests |
+| Symbols (decision 56) | the shared symbol table keeps a kind for each symbol and several names at one address; `symbol.add --kind`, and `symbol.load --kernel` for the old `LOADKSYM`. A disassembly line shows all the names, a stack frame shows one, as before | 9 new or changed tests, each group shown to fail with the code broken on purpose |
 | Memory commands for every machine | `mem.dump` and `mem.write` have `--physical` and `--words`; `mem.dump --as write` prints lines that put the memory back. **A fault found on the way: on the ND-100 every line of `mem.dump` after the first showed the wrong address (it counted bytes, an ND-100 address is a word); mended** | 13 new tests |
 | ND disks in the shared disk commands | `disk.dir` and `disk.get` read SINTRAN disks (they cannot change them) | 10 new tests, one with the TPE floppy |
 | Disk commands and the virus scanner | a disk file that was just written is tried again for up to 2 seconds before the command says it is in use; without that a test failed now and then | 1 new test |
@@ -57,7 +58,7 @@ Old numbers measured 2026-12-27, Debug build, .NET 10, in the old repository.
 | Test set | Old: passed / failed / skipped (total) | Here |
 |---|---|---|
 | Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **682 / 0 / 4 (686)**, 2 of them new tests. 63 of the 64 files compile; the one left tested the old debugger's address reader, and its checks are now in the shared debugger's test project (21 tests there, all pass) |
-| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **1143 / 4 / 10 (1157)** (854 / 1 / 10 before the 95 tests of the device manager file came into the build), 145 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
+| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **1203 / 4 / 10 (1217)** (1143 / 4 / 10 at the merge) (854 / 1 / 10 before the 95 tests of the device manager file came into the build), 145 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
 | Card tests (old: `Emulated.Tests/NDBusDevices`) | 197 / 0 / 0 (197) | **197 / 0 / 0 - the same** (after hand edit 052; 194 / 3 before it) |
 | Ethernet card ROM test (old: `Emulated.Tests/Ethernet`) | 42 / 0 / 0 (42) for the whole old folder; the one Norsk Data file of it, `LancePROMInitTests.cs`, alone: 4 / 0 / 0 | **4 / 0 / 0 - the same** |
 | Telnet line tests (old: `Emulated.Tests/Telnet`) | without the speed measuring file: 29 / 0 / 0 | **29 / 0 / 0 - the same.** The speed measuring file is not in the build (it needs a package that is not here, question 38) |
@@ -1393,7 +1394,8 @@ The symbol table: `E:\Dev\RCL\RetroCore\src\Debugger\RetroCore.Debugger.Symbols\
 3. **Leave the table as it is.** Cost: `LOADKSYM` is never built and the Type column always
    says LABEL.
 
-Until answered: the three commands work as described above; `LOADKSYM` waits.
+**Answered by Ronny (decision 56): a kind for each symbol AND several names at one address.** Built
+2026-12-28: `symbol.add --kind`, and `symbol.load --kernel` for the old `LOADKSYM`.
 
 ### Question 52 - nine old commands that are not about the ND-100: build them now, later, or not
 

@@ -1805,6 +1805,22 @@ namespace RetroCore.Debugger.Dap.Server
             return "0x" + pc.ToString("X");
         }
 
+        /// <summary>The names at a symbol's address for a disassembly line: the main name first, then the others after commas.</summary>
+        /// <param name="symbols">The symbols.</param>
+        /// <param name="main">The symbol the lookup by address gave.</param>
+        private static string AllNamesAt(ISymbolProvider symbols, in SymbolEntry main)
+        {
+            IReadOnlyList<SymbolEntry> all = symbols.GetSymbolsAt(main.Address);
+            if (all.Count < 2) return main.Name;
+
+            System.Text.StringBuilder names = new System.Text.StringBuilder(main.Name);
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (!string.Equals(all[i].Name, main.Name, StringComparison.Ordinal)) names.Append(", ").Append(all[i].Name);
+            }
+            return names.ToString();
+        }
+
         private void HandleScopes(DapResponse resp)
         {
             List<Protocol.Types.Scope> scopes = new List<Protocol.Types.Scope>
@@ -2513,7 +2529,7 @@ namespace RetroCore.Debugger.Dap.Server
                         && sp.TryResolveAddress(a, out Debugger.Abstractions.Symbols.SymbolEntry sym))
                     {
                         uint symOff = a - sym.Address;
-                        symText = symOff == 0 ? sym.Name : (sym.Name + "+0x" + symOff.ToString("X"));
+                        symText = symOff == 0 ? AllNamesAt(sp, sym) : (sym.Name + "+0x" + symOff.ToString("X"));
                     }
 
                     list.Add(new Protocol.Types.DisassembledInstruction
@@ -2537,7 +2553,7 @@ namespace RetroCore.Debugger.Dap.Server
                         && sp.TryResolveAddress(a, out Debugger.Abstractions.Symbols.SymbolEntry sym))
                     {
                         uint symOff = a - sym.Address;
-                        symText = symOff == 0 ? sym.Name : (sym.Name + "+0x" + symOff.ToString("X"));
+                        symText = symOff == 0 ? AllNamesAt(sp, sym) : (sym.Name + "+0x" + symOff.ToString("X"));
                     }
                     list.Add(new Protocol.Types.DisassembledInstruction
                     {

@@ -55,7 +55,7 @@ Things that catch people out:
 | `DIR` |  | DIR | no new command found |  |
 | `DOMAIN` |  | Domain management (list/switch/symbols) ND500 DOMAIN [n/SWITCH n/SYMBOLS n] Unified domain management for ND-5 | no new command found |  |
 | `DOMLOAD` |  | DOMLOAD <file> [domain] [autostart] [-v] - Load DOM file ND500 DOMLOAD <filepath> [domain] [autostart] [-v/--v | no new command found |  |
-| `DUMP` |  | DUMP file | no new command found |  |
+| `DUMP` |  | DUMP file | `nd100.file.lookat` | With an ND-100 attached. Writes text for SINTRAN's LOOK-AT MEMORY. |
 | `DUMPPT` |  | DUMPPT <psn> [start] [count] - Dump page table entries ND500 DUMPPT <psn> [start] [count] DUMPPT <psn> L2 <l1_ | no new command found |  |
 | `FILE` |  | Show details for open file FILE <file_number> Show detailed information for a specific open file.  Parameters: | no new command found |  |
 | `FILES` |  | List open SINTRAN files FILES List all open SINTRAN files.  Shows file numbers 64-127 (octal 100-177) with the | no new command found |  |
@@ -263,7 +263,7 @@ Things that catch people out:
 
 | Old command | Alias of | What the old one did | New command | Differences / note |
 |---|---|---|---|---|
-| `DepositOut` |  | Create Deposit from memory DepositOut <start> <end> | no new command found |  |
+| `DepositOut` |  | Create Deposit from memory DepositOut <start> <end> | `mem.dump <address> --as write` | Prints `mem.write` lines that can be run again. |
 | `MP` |  | DUMP program memory [start] [len] - uses program MMU (PC) MP [address] [length] Dumps memory via PROGRAM MMU ( | no new command found |  |
 | `M` |  | DUMP memory information [start] [count] M [address] [count] | mem.dump <addr> --count N [--words] (aliases m, dm) | Old went on from the last address when none was given; new needs an address. New shows bytes (hex + text), or with --words 16-bit words. |
 | `Deposit` |  | Deposit code to memory Deposit <address> <byte1> [byte2] [byte3] ... | mem.write <addr> <hexbytes>, or mem.write --words <addr> <word> <word> ... | Old wrote one 16-bit word and stepped the address by one for the next Deposit; new writes all the bytes or words given, one after the other. |
@@ -297,7 +297,7 @@ Things that catch people out:
 | `ADDSYM` |  | ADDSYM <addr> <symbol> ADDSYM <address> <symbol_name> | `symbol.add` | With an ND-100 attached. |
 | `CLEARSYM` |  | CLEARSYM CLEARSYM Clears all loaded symbol definitions from the symbol table.  This removes all user-level sym | `symbol.clear` | With an ND-100 attached. |
 | `LISTSYM` |  | LISTSYM <addr> / <symbol> LISTSYM [address / symbol] | `symbol.list` | With an ND-100 attached. |
-| `LOADKSYM` |  | LOADKSYM [filename]  LOADKSYM <filename> Loads kernel-level symbol definitions into a separate kernel symbol t | no new command found |  |
+| `LOADKSYM` |  | LOADKSYM [filename]  LOADKSYM <filename> Loads kernel-level symbol definitions into a separate kernel symbol t | `symbol.load --kernel <file>` | With an ND-100 attached. The addresses are read as hex, as the kernel writes them. |
 | `LOADSYM` |  | LOADSYM [filename]  LOADSYM <filename> | `symbol.load` | With an ND-100 attached. |
 
 ## System

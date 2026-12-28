@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using NUnit.Framework;
 using RetroCore.Common;
 using RetroCore.CPU.ND100.OldFramework.Machine;
@@ -76,6 +77,91 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
             ISymbolProvider? symbols = _machine.cpu.SymbolProvider;
             Assert.That(symbols == null || symbols.EnumerateSymbols().Count == 0, Is.True);
+        }
+
+        [Test]
+        public void AddSym_ASecondNameAtTheAddress_IsAddedToTheFirst()
+        {
+            _run.RunText("symbol.add 1000 START");
+            _run.Clear();
+
+            _run.RunText("symbol.add 1000 BEGIN");
+
+            Assert.That(_run.Errors, Is.Empty);
+            Assert.That(_run.Lines, Is.EqualTo(new[] { "Symbols at 00000001000 : START, BEGIN" }));
+
+            _run.Clear();
+            _run.RunText("symbol.list 1007");
+            Assert.That(_run.Lines[2], Is.EqualTo("Total symbols: 2"), "both names of the nearest address");
+            Assert.That(_run.Lines[6], Is.EqualTo("0    START                LABEL        00000001000 0"));
+            Assert.That(_run.Lines[7], Is.EqualTo("1    BEGIN                LABEL        00000001000 0"));
+        }
+
+        [Test]
+        public void AddSym_WithAKind_IsShownInTheList_AndAnUnknownKindIsAnError()
+        {
+            _run.RunText("symbol.add 1000 START --kind function");
+            _run.RunText("symbol.add 2000 TABLE --kind variable");
+            Assert.That(_run.Errors, Is.Empty);
+            _run.Clear();
+
+            _run.RunText("symbol.list");
+            Assert.That(_run.Lines[5], Is.EqualTo("0    START                FUNCTION     00000001000 0"));
+            Assert.That(_run.Lines[6], Is.EqualTo("1    TABLE                VARIABLE     00000002000 0"));
+
+            _run.Clear();
+            _run.RunText("symbol.add 3000 OTHER --kind thing");
+            Assert.That(_run.Errors, Is.EqualTo(new[] { "symbol.add: 'thing' is not a kind of symbol; use function, variable or label" }));
+            Assert.That(_machine.cpu.SymbolProvider!.EnumerateSymbols().Count, Is.EqualTo(2));
+        }
+
+        // ── LOADKSYM ─────────────────────────────────────────────
+
+        [Test]
+        public void LoadKernelSym_ReadsHexAddresses_KeepsTheKind_AndTellsWhatIsLeftOut()
+        {
+            string file = Path.Combine(TestContext.CurrentContext.WorkDirectory, "nd100-kernel-" + Guid.NewGuid().ToString("N") + ".txt");
+            // Code, data, uninitialised data, a second name at the first address, one name local
+            // to its file, and two lines that are no symbol with an address.
+            File.WriteAllLines(file, new[]
+            {
+                "00001000 T _start",
+                "00002000 D table",
+                "00002400 B buffer",
+                "00001000 T _stext",
+                "00001200 t helper",
+                "         U printk",
+                "not a symbol line",
+            });
+            try
+            {
+                _run.RunText("symbol.load --kernel " + file);
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+
+            Assert.That(_run.Lines, Is.EqualTo(new[]
+            {
+                "Loading kernel symbols from file: '" + file + "'",
+                "Added 4 symbols",
+                "1 names local to one file left out",
+            }));
+            Assert.That(_run.Errors, Is.EqualTo(new[]
+            {
+                "symbol.load: 2 lines not added: not 'address letter name' with an address of eight hex digits, or a name with no address",
+            }));
+            ISymbolProvider symbols = _machine.cpu.SymbolProvider!;
+            Assert.That(symbols.GetSymbolsAt(0x1000).Count, Is.EqualTo(2));
+            Assert.That(symbols.TryResolveName("_start", out SymbolEntry start), Is.True);
+            Assert.That(start.Address, Is.EqualTo(0x1000u));
+            Assert.That(start.Kind, Is.EqualTo(SymbolKind.Function));
+            Assert.That(symbols.TryResolveName("table", out SymbolEntry table), Is.True);
+            Assert.That(table.Kind, Is.EqualTo(SymbolKind.GlobalVariable));
+            Assert.That(symbols.TryResolveName("buffer", out SymbolEntry buffer), Is.True);
+            Assert.That(buffer.Kind, Is.EqualTo(SymbolKind.GlobalVariable));
+            Assert.That(symbols.TryResolveName("helper", out _), Is.False);
         }
 
         // ── CLEARSYM ─────────────────────────────────────────────

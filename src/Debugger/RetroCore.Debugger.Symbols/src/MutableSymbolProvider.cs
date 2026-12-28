@@ -39,8 +39,10 @@ namespace RetroCore.Debugger.Symbols
     {
         // Two indices so name- and address-keyed lookups are both O(1).
         // The same string instance lives in both — Add/Remove keep them in sync.
-        private readonly Dictionary<uint, string> _byAddress = new Dictionary<uint, string>();
-        private readonly Dictionary<string, uint> _byName = new Dictionary<string, uint>(StringComparer.Ordinal);
+        // An address holds all its symbols, in the order they were added; nearly always one.
+        private readonly Dictionary<uint, SymbolEntry[]> _byAddress = new Dictionary<uint, SymbolEntry[]>();
+        private readonly Dictionary<string, SymbolEntry> _byName = new Dictionary<string, SymbolEntry>(StringComparer.Ordinal);
+        private int _count;
         private readonly object _lock = new object();
 
         // Snapshot caches — rebuilt lazily after mutation so nearest-preceding
@@ -59,38 +61,68 @@ namespace RetroCore.Debugger.Symbols
         // ── Mutation API ─────────────────────────────────────────────────
 
         /// <summary>
-        /// Add or replace a label at <paramref name="address"/>. Both the
-        /// address→name and name→address indices are updated; if either
-        /// already held an entry it is overwritten.
+        /// Add a label at <paramref name="address"/>. Both the
+        /// address→name and name→address indices are updated. Names already
+        /// at the address stay; a name already used for another address now
+        /// resolves to this one.
         /// </summary>
         /// <param name="address">Address to label.</param>
         /// <param name="name">Label name. Case-sensitive, ordinal-compared.</param>
-        public void Add(uint address, string name)
+        public void Add(uint address, string name) => Add(address, name, SymbolKind.Label);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The lookups that give one name for an address give the last function added there, or
+        /// with no function there the last symbol added.
+        /// </remarks>
+        public void Add(uint address, string name, SymbolKind kind)
         {
             if (name == null) throw new ArgumentNullException(nameof(name));
             lock (_lock)
             {
-                // If an old name lived at this address, drop the stale name→address entry.
-                if (_byAddress.TryGetValue(address, out string? oldName) && !ReferenceEquals(oldName, name))
+                SymbolEntry entry = MakeEntry(name, address, kind);
+                if (_byAddress.TryGetValue(address, out SymbolEntry[]? old))
                 {
-                    if (_byName.TryGetValue(oldName, out uint oldAddr) && oldAddr == address)
-                        _byName.Remove(oldName);
+                    // The same name again takes the place of its earlier entry; the new one goes last.
+                    int same = -1;
+                    for (int i = 0; i < old.Length; i++)
+                    {
+                        if (string.Equals(old[i].Name, name, StringComparison.Ordinal)) { same = i; break; }
+                    }
+
+                    SymbolEntry[] all = new SymbolEntry[same < 0 ? old.Length + 1 : old.Length];
+                    int n = 0;
+                    for (int i = 0; i < old.Length; i++)
+                    {
+                        if (i != same) all[n++] = old[i];
+                    }
+                    all[n] = entry;
+                    _byAddress[address] = all;
+                    if (same < 0) _count++;
                 }
-                _byAddress[address] = name;
-                _byName[name] = address;
+                else
+                {
+                    _byAddress[address] = new[] { entry };
+                    _count++;
+                }
+                _byName[name] = entry;
                 InvalidateCaches();
             }
         }
 
-        /// <summary>Remove the label at <paramref name="address"/>, if any. Returns <see langword="true"/> when an entry was removed.</summary>
+        /// <summary>Remove every name at <paramref name="address"/>, if any. Returns <see langword="true"/> when an entry was removed.</summary>
         /// <param name="address">Address to clear.</param>
         public bool Remove(uint address)
         {
             lock (_lock)
             {
-                if (!_byAddress.TryGetValue(address, out string? name)) return false;
+                if (!_byAddress.TryGetValue(address, out SymbolEntry[]? all)) return false;
                 _byAddress.Remove(address);
-                if (_byName.TryGetValue(name, out uint a) && a == address) _byName.Remove(name);
+                _count -= all.Length;
+                for (int i = 0; i < all.Length; i++)
+                {
+                    if (_byName.TryGetValue(all[i].Name, out SymbolEntry named) && named.Address == address) _byName.Remove(all[i].Name);
+                }
                 InvalidateCaches();
                 return true;
             }
@@ -103,16 +135,17 @@ namespace RetroCore.Debugger.Symbols
             {
                 _byAddress.Clear();
                 _byName.Clear();
+                _count = 0;
                 InvalidateCaches();
             }
         }
 
-        /// <summary>Number of labels currently held.</summary>
+        /// <summary>Number of symbols currently held. Two names at one address count as two.</summary>
         public int Count
         {
             get
             {
-                lock (_lock) return _byAddress.Count;
+                lock (_lock) return _count;
             }
         }
 
@@ -137,9 +170,9 @@ namespace RetroCore.Debugger.Symbols
         {
             lock (_lock)
             {
-                if (_byAddress.TryGetValue(address, out string? exact))
+                if (_byAddress.TryGetValue(address, out SymbolEntry[]? exact))
                 {
-                    entry = MakeEntry(exact, address);
+                    entry = exact[MainIndex(exact)];
                     return true;
                 }
                 uint[] sorted = GetOrBuildSortedAddresses();
@@ -150,7 +183,8 @@ namespace RetroCore.Debugger.Symbols
                     return false;
                 }
                 uint addr = sorted[idx];
-                entry = MakeEntry(_byAddress[addr], addr);
+                SymbolEntry[] nearest = _byAddress[addr];
+                entry = nearest[MainIndex(nearest)];
                 return true;
             }
         }
@@ -160,13 +194,26 @@ namespace RetroCore.Debugger.Symbols
         {
             lock (_lock)
             {
-                if (_byAddress.TryGetValue(address, out string? n))
+                if (_byAddress.TryGetValue(address, out SymbolEntry[]? n))
                 {
-                    entry = MakeEntry(n, address);
+                    entry = n[MainIndex(n)];
                     return true;
                 }
                 entry = default;
                 return false;
+            }
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>In the order they were added.</remarks>
+        public IReadOnlyList<SymbolEntry> GetSymbolsAt(uint address)
+        {
+            lock (_lock)
+            {
+                // The arrays are never changed after they are stored, only replaced; the copy
+                // keeps a caller from writing into the table through a cast.
+                if (_byAddress.TryGetValue(address, out SymbolEntry[]? all)) return (SymbolEntry[])all.Clone();
+                return Array.Empty<SymbolEntry>();
             }
         }
 
@@ -176,13 +223,7 @@ namespace RetroCore.Debugger.Symbols
             if (name == null) { entry = default; return false; }
             lock (_lock)
             {
-                if (_byName.TryGetValue(name, out uint addr))
-                {
-                    entry = MakeEntry(name, addr);
-                    return true;
-                }
-                entry = default;
-                return false;
+                return _byName.TryGetValue(name, out entry);
             }
         }
 
@@ -215,9 +256,9 @@ namespace RetroCore.Debugger.Symbols
         {
             lock (_lock)
             {
-                if (_byAddress.TryGetValue(address, out string? exact))
+                if (_byAddress.TryGetValue(address, out SymbolEntry[]? exact))
                 {
-                    name = exact.AsSpan();
+                    name = exact[MainIndex(exact)].Name.AsSpan();
                     baseAddress = address;
                     return true;
                 }
@@ -230,7 +271,8 @@ namespace RetroCore.Debugger.Symbols
                     return false;
                 }
                 uint addr = sorted[idx];
-                name = _byAddress[addr].AsSpan();
+                SymbolEntry[] nearest = _byAddress[addr];
+                name = nearest[MainIndex(nearest)].Name.AsSpan();
                 baseAddress = addr;
                 return true;
             }
@@ -266,7 +308,7 @@ namespace RetroCore.Debugger.Symbols
             lock (_lock)
             {
                 if (_enumerationCache != null) return _enumerationCache;
-                int n = _byAddress.Count;
+                int n = _count;
                 if (n == 0)
                 {
                     _enumerationCache = Array.Empty<SymbolEntry>();
@@ -274,9 +316,10 @@ namespace RetroCore.Debugger.Symbols
                 }
                 SymbolEntry[] arr = new SymbolEntry[n];
                 int i = 0;
-                foreach (KeyValuePair<uint, string> kv in _byAddress)
+                foreach (KeyValuePair<uint, SymbolEntry[]> kv in _byAddress)
                 {
-                    arr[i++] = MakeEntry(kv.Value, kv.Key);
+                    SymbolEntry[] at = kv.Value;
+                    for (int k = 0; k < at.Length; k++) arr[i++] = at[k];
                 }
                 _enumerationCache = arr;
                 return arr;
@@ -333,12 +376,26 @@ namespace RetroCore.Debugger.Symbols
             return best;
         }
 
-        private static SymbolEntry MakeEntry(string name, uint address)
+        /// <summary>
+        /// Which of the symbols at one address is the one name to show: the last function added,
+        /// or with no function the last symbol added.
+        /// </summary>
+        /// <param name="all">The symbols at the address, in the order added; never empty.</param>
+        private static int MainIndex(SymbolEntry[] all)
+        {
+            for (int i = all.Length - 1; i >= 0; i--)
+            {
+                if (all[i].Kind == SymbolKind.Function) return i;
+            }
+            return all.Length - 1;
+        }
+
+        private static SymbolEntry MakeEntry(string name, uint address, SymbolKind kind)
             => new SymbolEntry(
                 name: name,
                 address: address,
                 endAddress: 0,
-                kind: SymbolKind.Label,
+                kind: kind,
                 attributes: SymbolAttributes.None,
                 binding: SymbolBinding.Global,
                 visibility: SymbolVisibility.Default,

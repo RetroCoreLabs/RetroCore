@@ -28,8 +28,11 @@ namespace RetroCore.Machines.ND100
         /// </summary>
         /// <param name="address">The address, in the number base the machine shows numbers in.</param>
         /// <param name="symbol">The name.</param>
+        /// <param name="kind">What the symbol is: <c>function</c>, <c>variable</c> or <c>label</c>. Without it, a label.</param>
         /// <param name="ctx">Context.</param>
         /// <remarks>
+        /// An address can have several names; a second one is added to the first, as in the old
+        /// command, which then answered with all of them.
         /// The old command read the address from the third word of the line and the name from the
         /// fourth, one further on than its own usage line says. This one takes them as the usage
         /// line says: the address first, then the name.
@@ -38,6 +41,7 @@ namespace RetroCore.Machines.ND100
         public void AddSymbol(
             [Arg(Name = "address", Description = "The address.", Required = false)] string? address,
             [Arg(Name = "symbol", Description = "The name.", Required = false)] string? symbol,
+            [Opt(Name = "kind", Description = "What the symbol is: function, variable or label (label when not given).")] string? kind,
             ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);
@@ -48,6 +52,17 @@ namespace RetroCore.Machines.ND100
             if (addressText.Length == 0 || name.Length == 0)
             {
                 ctx.Output.WriteError("Usage: symbol.add <address> <symbol>");
+                return;
+            }
+
+            string kindText = (kind ?? string.Empty).Trim();
+            SymbolKind symbolKind;
+            if (kindText.Length == 0 || kindText.Equals("label", StringComparison.OrdinalIgnoreCase)) symbolKind = SymbolKind.Label;
+            else if (kindText.Equals("function", StringComparison.OrdinalIgnoreCase)) symbolKind = SymbolKind.Function;
+            else if (kindText.Equals("variable", StringComparison.OrdinalIgnoreCase)) symbolKind = SymbolKind.GlobalVariable;
+            else
+            {
+                ctx.Output.WriteError("symbol.add: '" + kindText + "' is not a kind of symbol; use function, variable or label");
                 return;
             }
 
@@ -68,9 +83,14 @@ namespace RetroCore.Machines.ND100
                 return;
             }
 
-            cpu.AddSymbol(addr, name);
+            cpu.AddSymbol(addr, name, symbolKind);
 
-            string symbols = cpu.SymbolProvider.TryResolveExactAddress(addr, out SymbolEntry entry) ? entry.Name : string.Empty;
+            IReadOnlyList<SymbolEntry> there = cpu.SymbolProvider.GetSymbolsAt(addr);
+            string symbols = string.Empty;
+            for (int i = 0; i < there.Count; i++)
+            {
+                symbols = i == 0 ? there[i].Name : symbols + ", " + there[i].Name;
+            }
             ctx.Output.WriteLine("Symbols at " + Numeric.Num2Str(addr) + " : " + symbols);
         }
 
@@ -168,8 +188,15 @@ namespace RetroCore.Machines.ND100
                     if (lst.Count == 0)
                     {
                         ctx.Output.WriteLine("No symbol exactly at " + Numeric.Num2Str(addr) + "; nearest:");
-                        if (hasBelow) lst.Add(below);
-                        if (hasAbove) lst.Add(above);
+                        // Every name at the nearest address, not only the first one met.
+                        for (int i = 0; hasBelow && i < all.Count; i++)
+                        {
+                            if (all[i].Address == below.Address) lst.Add(all[i]);
+                        }
+                        for (int i = 0; hasAbove && i < all.Count; i++)
+                        {
+                            if (all[i].Address == above.Address) lst.Add(all[i]);
+                        }
                     }
                 }
                 else
@@ -211,8 +238,9 @@ namespace RetroCore.Machines.ND100
                 SymbolEntry s = lst[i];
                 string name = string.IsNullOrEmpty(s.Name) ? "(unnamed)" : s.Name;
                 // What kind the symbol table says the symbol is. The old table knew code from
-                // data; a table filled by ADDSYM and LOADSYM here knows labels only.
-                string type = s.Kind.ToString().ToUpperInvariant();
+                // data; here code is a function and data a variable. A name with no kind given
+                // is a label.
+                string type = s.Kind == SymbolKind.GlobalVariable ? "VARIABLE" : s.Kind.ToString().ToUpperInvariant();
                 string value = Numeric.Num2Str(s.Address);
                 string desc = "0";  // Future: could show symbol size or other metadata
 

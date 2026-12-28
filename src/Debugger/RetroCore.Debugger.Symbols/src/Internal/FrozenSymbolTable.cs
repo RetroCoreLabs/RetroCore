@@ -138,6 +138,20 @@ namespace RetroCore.Debugger.Symbols.Internal
             return false;
         }
 
+        /// <inheritdoc cref="ISymbolProvider.GetSymbolsAt"/>
+        public IReadOnlyList<SymbolEntry> GetSymbolsAt(uint address)
+        {
+            if (!_byAddress.TryFindExact(address, out int idx)) return Array.Empty<SymbolEntry>();
+
+            // Sorted by address, so equal addresses stand together; the search may land
+            // anywhere among them.
+            int first = idx;
+            while (first > 0 && _entries[first - 1].Address == address) first--;
+            int last = idx;
+            while (last + 1 < _entries.Length && _entries[last + 1].Address == address) last++;
+            return _entries.AsSpan(first, last - first + 1).ToArray();
+        }
+
         /// <inheritdoc cref="ISymbolProvider.TryResolveName"/>
         public bool TryResolveName(string name, out SymbolEntry entry)
         {

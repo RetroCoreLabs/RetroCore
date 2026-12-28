@@ -54,7 +54,7 @@ Make the machine with `machine.create`; `machine.start` runs it at once, with no
 | `nd100.watch-register`, `nd100.regbp`, `nd100.register-breakpoint`, `nd100.remove-register-breakpoint` | `watch.reg.set <register> [change, ==, !=, <, >, <=, >=, bitset, bitclear] [value]`, `watch.reg.list`, `watch.reg.clear [register] [--id n]` | built, shared: every machine has them. A stop on a register being read is refused, because the value is looked at between instructions. The four old commands are still there until question 59 is answered |
 | - | `break.off <n>`, `break.on <n>`, `watch.off <n>`, `watch.on <n>` | built, shared: switch one stop off and on by the number in the list |
 | - | `break.set`, `watch.set` with `--if <condition>` and `--hits <count>` | built, shared: the old `WP` and `MEMBP` took a condition and a hit count |
-| `nd100.add-symbol`, `nd100.list-symbols`, `nd100.load-symbols`, `nd100.clear-symbols` | `symbol.add`, `symbol.list`, `symbol.load`, `symbol.clear` | built on the ND-100; useful for every machine |
+| `nd100.add-symbol`, `nd100.list-symbols`, `nd100.load-symbols`, `nd100.clear-symbols` | `symbol.add <address> <name> [--kind function, variable or label]`, `symbol.list`, `symbol.load [--kernel] <file>`, `symbol.clear` | built on the ND-100; useful for every machine. An address can have several names. `--kernel` reads a Linux kernel list or `nm` output (the old `LOADKSYM`) |
 | `nd100.analyze`, `nd100.analyze-hybrid` | `analysis.run <start> <end> [--execute] [--max n]` | built on the ND-100 |
 | `nd100.analysis-...` (ten) | `analysis.blocks`, `.flow`, `.coverage`, `.deadcode`, `.hotspots`, `.indirect`, `.options`, `.strings`, `.symbols`, `.xref` | built on the ND-100 |
 | `nd100.opcodes` | `cpu.opcodes` | built on the ND-100 |

@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using RetroCore.Commands.Abstractions;
@@ -13,6 +14,7 @@ using RetroCore.Common;
 using RetroCore.CPU.Base;
 using RetroCore.Debugger.Abstractions.Symbols;
 using RetroCore.Debugger.Symbols;
+using RetroCore.Debugger.Symbols.Readers.Nm;
 
 namespace RetroCore.Machines.ND100
 {
@@ -74,17 +76,28 @@ namespace RetroCore.Machines.ND100
             ctx.Output.WriteLine("Enabled TRACE logging. Level = " + Logger.GetLogLevel().ToString() + " Destination = " + Logger.GetDestination().ToString());
         }
 
-        /// <summary>Reads a symbol list, one <c>NAME=address</c> a line, into the CPU's symbols.</summary>
+        /// <summary>
+        /// Reads a symbol list into the CPU's symbols: one <c>NAME=address</c> a line, or with
+        /// <c>--kernel</c> one <c>address letter name</c> a line, the list a Linux kernel gives
+        /// in <c>/proc/kallsyms</c> and the program <c>nm</c> prints.
+        /// </summary>
         /// <param name="file">The file.</param>
+        /// <param name="kernel">The file is a kernel list (the old <c>LOADKSYM</c>).</param>
         /// <param name="ctx">Context.</param>
         /// <remarks>
         /// A line without "=" is passed over. A line whose address cannot be read, or is 0, is
         /// not added, and the number of such lines is told. The address is read in the number
         /// base the machine shows numbers in (octal on the ND-100).
+        /// <para>In a kernel list the address is always eight hex digits, whatever the machine
+        /// shows numbers in; the old command read it in the machine's number base, which on the
+        /// ND-100 is octal and reads such a list wrong. As in the old command only names seen
+        /// from the whole program are added (big letters: T and A code, D and B data), not the
+        /// ones local to one file (small letters). The number of lines left out is told.</para>
         /// </remarks>
-        [Command("symbol.load", Description = "Read a symbol list, one NAME=address a line, into the CPU's symbols.", RequiresMachineThread = true)]
+        [Command("symbol.load", Description = "Read a symbol list, one NAME=address a line, into the CPU's symbols. With --kernel: a Linux kernel list or nm output, one 'address letter name' a line.", RequiresMachineThread = true)]
         public void LoadSymbols(
             [Arg(Name = "file", Description = "The symbol list file.", Rest = true)] string? file,
+            [Opt(Name = "kernel", Description = "The file is a Linux kernel list (/proc/kallsyms) or the output of nm: hex address, letter, name.")] bool kernel,
             ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);
@@ -130,6 +143,12 @@ namespace RetroCore.Machines.ND100
                 return;
             }
 
+            if (kernel)
+            {
+                LoadKernelSymbols(cpu, fileName, lines, ctx);
+                return;
+            }
+
             ctx.Output.WriteLine("Loading symbols from file: '" + fileName + "'");
             int added = 0;
             int notRead = 0;
@@ -160,6 +179,44 @@ namespace RetroCore.Machines.ND100
             if (notRead > 0)
             {
                 ctx.Output.WriteError("symbol.load: " + notRead.ToString(CultureInfo.InvariantCulture) + " lines not added: their address could not be read, or is 0");
+            }
+        }
+
+        /// <summary>The kernel list part of <c>symbol.load</c>, read by the shared reader of <c>nm</c> lists.</summary>
+        /// <param name="cpu">The CPU, with symbols that take new ones.</param>
+        /// <param name="fileName">The file's name, for the messages.</param>
+        /// <param name="lines">The lines of the file.</param>
+        /// <param name="ctx">Context.</param>
+        private static void LoadKernelSymbols(CpuBase cpu, string fileName, string[] lines, ICommandContext ctx)
+        {
+            ctx.Output.WriteLine("Loading kernel symbols from file: '" + fileName + "'");
+
+            int listLines = 0;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Length > 0 && lines[i][0] != '#') listLines++;
+            }
+
+            IReadOnlyList<SymbolEntry> read = NmSymbolReader
+                .LoadFromString(string.Join('\n', lines), Path.GetFileNameWithoutExtension(fileName), fileName)
+                .EnumerateSymbols();
+            int added = 0;
+            for (int i = 0; i < read.Count; i++)
+            {
+                SymbolEntry entry = read[i];
+                if (entry.Binding != SymbolBinding.Global) continue;
+                cpu.AddSymbol(entry.Address, entry.Name, entry.Kind);
+                added++;
+            }
+
+            ctx.Output.WriteLine("Added " + added.ToString(CultureInfo.InvariantCulture) + " symbols");
+            if (read.Count > added)
+            {
+                ctx.Output.WriteLine((read.Count - added).ToString(CultureInfo.InvariantCulture) + " names local to one file left out");
+            }
+            if (listLines > read.Count)
+            {
+                ctx.Output.WriteError("symbol.load: " + (listLines - read.Count).ToString(CultureInfo.InvariantCulture) + " lines not added: not 'address letter name' with an address of eight hex digits, or a name with no address");
             }
         }
     }

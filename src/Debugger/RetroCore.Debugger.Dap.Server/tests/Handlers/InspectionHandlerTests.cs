@@ -109,6 +109,20 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             Assert.That(body.StackFrames[0].Name, Does.Contain("near_symbol+0x8"));
         }
 
+        [Test]
+        public void Disassemble_AnAddressWithTwoNames_ShowsBoth_AndOneNamePastIt()
+        {
+            RetroCore.Debugger.Symbols.MutableSymbolProvider mp =
+                new RetroCore.Debugger.Symbols.MutableSymbolProvider();
+            mp.Add(0x0200u, "ALIAS");
+            mp.Add(0x0200u, "MAIN");
+            _machine.MockCpu.SymbolProvider = mp;
+
+            DisassembleResponseBody body = _client.Disassemble("0x200", instructionCount: 2);
+            Assert.That(body.Instructions[0].Symbol, Is.EqualTo("MAIN, ALIAS"));
+            Assert.That(body.Instructions[1].Symbol, Is.EqualTo("MAIN+0x1"));
+        }
+
         // ── scopes ───────────────────────────────────────────────────────
         [Test]
         public void Scopes_ReturnsRegistersScope()

@@ -25,20 +25,29 @@ namespace RetroCore.Debugger.Abstractions.Symbols
     /// </remarks>
     public interface IMutableSymbolProvider : ISymbolProvider
     {
-        /// <summary>Add or replace a label at <paramref name="address"/>.</summary>
+        /// <summary>Add a label at <paramref name="address"/>. Names already there stay.</summary>
         /// <param name="address">Address to label.</param>
         /// <param name="name">Label name. Case-sensitive, ordinal-compared.</param>
         void Add(uint address, string name);
 
-        /// <summary>Remove the label at <paramref name="address"/>, if any.</summary>
-        /// <param name="address">Address whose label should be cleared.</param>
+        /// <summary>
+        /// Add a symbol of a given kind at <paramref name="address"/>. Names already there stay;
+        /// the same name again at the same address gets the new kind.
+        /// </summary>
+        /// <param name="address">Address of the symbol.</param>
+        /// <param name="name">Symbol name. Case-sensitive, ordinal-compared.</param>
+        /// <param name="kind">What the symbol is: a function, a variable, a label.</param>
+        void Add(uint address, string name, SymbolKind kind);
+
+        /// <summary>Remove every name at <paramref name="address"/>, if any.</summary>
+        /// <param name="address">Address whose names should be cleared.</param>
         /// <returns><see langword="true"/> when an entry was removed; <see langword="false"/> when no label was present at the address.</returns>
         bool Remove(uint address);
 
         /// <summary>Drop every label held by this provider.</summary>
         void Clear();
 
-        /// <summary>Number of labels currently held.</summary>
+        /// <summary>Number of symbols currently held. Two names at one address count as two.</summary>
         int Count { get; }
     }
 }

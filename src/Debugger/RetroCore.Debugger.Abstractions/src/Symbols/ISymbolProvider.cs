@@ -52,6 +52,10 @@ namespace RetroCore.Debugger.Abstractions.Symbols
         /// <param name="entry">The resolved entry on success; default on failure.</param>
         bool TryResolveExactAddress(uint address, out SymbolEntry entry);
 
+        /// <summary>Every symbol that sits exactly at <paramref name="address"/>. An address can have several names (a routine and its alias, or a routine and the object file it starts). The lookups that give one name pick one of these. Empty list = no symbol there.</summary>
+        /// <param name="address">Address to look up.</param>
+        IReadOnlyList<SymbolEntry> GetSymbolsAt(uint address);
+
         /// <summary>Resolve a name to its <see cref="SymbolEntry"/>. First match wins across loaded readers (priority per <c>CompositeSymbolProvider</c>).</summary>
         /// <param name="name">Symbol name (case-sensitive, ordinal compare).</param>
         /// <param name="entry">The resolved entry on success; default on failure.</param>

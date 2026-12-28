@@ -62,6 +62,10 @@ namespace RetroCore.Debugger.Symbols
             => Table.TryResolveExactAddress(address, out entry);
 
         /// <inheritdoc/>
+        public IReadOnlyList<SymbolEntry> GetSymbolsAt(uint address)
+            => Table.GetSymbolsAt(address);
+
+        /// <inheritdoc/>
         public bool TryResolveName(string name, out SymbolEntry entry)
             => Table.TryResolveName(name, out entry);
 

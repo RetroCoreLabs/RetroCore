@@ -188,12 +188,20 @@ namespace RetroCore.CPU.Base
         /// </summary>
         /// <param name="address">Address to label.</param>
         /// <param name="name">Symbol name.</param>
-        public void AddSymbol(uint address, string name)
+        public void AddSymbol(uint address, string name) => AddSymbol(address, name, SymbolKind.Label);
+
+        /// <summary>
+        /// As <see cref="AddSymbol(uint, string)"/>, and says what the symbol is.
+        /// </summary>
+        /// <param name="address">Address of the symbol.</param>
+        /// <param name="name">Symbol name.</param>
+        /// <param name="kind">What the symbol is: a function, a variable, a label.</param>
+        public void AddSymbol(uint address, string name, SymbolKind kind)
         {
             if (name == null) throw new ArgumentNullException(nameof(name));
             if (SymbolProvider is IMutableSymbolProvider mutable)
             {
-                mutable.Add(address, name);
+                mutable.Add(address, name, kind);
                 return;
             }
             throw new InvalidOperationException(

@@ -90,19 +90,73 @@ namespace RetroCore.Debugger.Symbols.Tests
         }
 
         [Test]
-        public void Add_SameAddressTwice_OverwritesName_KeepsBothIndicesConsistent()
+        public void Add_SameAddressTwice_KeepsBothNames_AndTheLastIsTheOneShown()
         {
             MutableSymbolProvider p = new MutableSymbolProvider();
             p.Add(0xF800, "OldName");
             p.Add(0xF800, "NewName");
 
-            Assert.That(p.Count, Is.EqualTo(1));
+            Assert.That(p.Count, Is.EqualTo(2));
             Assert.That(p.TryResolveExactAddress(0xF800, out SymbolEntry e), Is.True);
             Assert.That(e.Name, Is.EqualTo("NewName"));
 
-            // The stale name should no longer resolve.
-            Assert.That(p.TryResolveName("OldName", out _), Is.False);
+            // Both names lead to the address.
+            Assert.That(p.TryResolveName("OldName", out SymbolEntry old), Is.True);
+            Assert.That(old.Address, Is.EqualTo(0xF800u));
             Assert.That(p.TryResolveName("NewName", out _), Is.True);
+
+            System.Collections.Generic.IReadOnlyList<SymbolEntry> all = p.GetSymbolsAt(0xF800);
+            Assert.That(all.Count, Is.EqualTo(2));
+            Assert.That(all[0].Name, Is.EqualTo("OldName"));
+            Assert.That(all[1].Name, Is.EqualTo("NewName"));
+            Assert.That(p.EnumerateSymbols().Count, Is.EqualTo(2));
+            Assert.That(p.GetSymbolsAt(0xF801), Is.Empty);
+        }
+
+        [Test]
+        public void Add_WithAKind_KeepsTheKind_AndAFunctionIsShownBeforeALaterVariable()
+        {
+            MutableSymbolProvider p = new MutableSymbolProvider();
+            p.Add(0x1000, "_main", SymbolKind.Function);
+            p.Add(0x1000, "table", SymbolKind.GlobalVariable);
+
+            Assert.That(p.TryResolveExactAddress(0x1000, out SymbolEntry exact), Is.True);
+            Assert.That(exact.Name, Is.EqualTo("_main"));
+            Assert.That(exact.Kind, Is.EqualTo(SymbolKind.Function));
+            Assert.That(p.TryResolveAddress(0x1004, out SymbolEntry near), Is.True);
+            Assert.That(near.Name, Is.EqualTo("_main"));
+            Assert.That(p.TryResolveAddressName(0x1004, out ReadOnlySpan<char> name, out _), Is.True);
+            Assert.That(name.ToString(), Is.EqualTo("_main"));
+            Assert.That(p.TryResolveName("table", out SymbolEntry table), Is.True);
+            Assert.That(table.Kind, Is.EqualTo(SymbolKind.GlobalVariable));
+        }
+
+        [Test]
+        public void Add_TheSameNameAgainAtTheSameAddress_IsOneSymbolWithTheNewKind()
+        {
+            MutableSymbolProvider p = new MutableSymbolProvider();
+            p.Add(0x1000, "START");
+            p.Add(0x1000, "START", SymbolKind.Function);
+
+            Assert.That(p.Count, Is.EqualTo(1));
+            Assert.That(p.GetSymbolsAt(0x1000).Count, Is.EqualTo(1));
+            Assert.That(p.GetSymbolsAt(0x1000)[0].Kind, Is.EqualTo(SymbolKind.Function));
+        }
+
+        [Test]
+        public void Remove_TakesEveryNameAtTheAddress_AndLeavesTheOthers()
+        {
+            MutableSymbolProvider p = new MutableSymbolProvider();
+            p.Add(0x1000, "START");
+            p.Add(0x1000, "BEGIN");
+            p.Add(0x2000, "LOOP");
+
+            Assert.That(p.Remove(0x1000), Is.True);
+
+            Assert.That(p.Count, Is.EqualTo(1));
+            Assert.That(p.TryResolveName("START", out _), Is.False);
+            Assert.That(p.TryResolveName("BEGIN", out _), Is.False);
+            Assert.That(p.TryResolveName("LOOP", out _), Is.True);
         }
 
         [Test]
