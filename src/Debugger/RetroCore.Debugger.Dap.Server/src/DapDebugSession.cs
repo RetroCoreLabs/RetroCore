@@ -980,7 +980,7 @@ namespace RetroCore.Debugger.Dap.Server
                     // A condition or hit count that cannot be read is refused here, with the
                     // reason: a break point that silently never fires looks like a program
                     // that never gets there.
-                    if (!TryReadBreakpointCheck(bp.Condition, bp.HitCondition, out DapBreakpointCheck? check, out string checkError))
+                    if (!TryReadBreakpointCheck(bp.Condition, bp.HitCondition, out DapBreakpointCheck? check, out string checkError, logMessage: bp.LogMessage))
                     {
                         result.Add(new Protocol.Types.Breakpoint
                         {
@@ -1322,7 +1322,7 @@ namespace RetroCore.Debugger.Dap.Server
                     }
 
                     uint addr = entry.Address;
-                    if (!TryReadBreakpointCheck(bp.Condition, bp.HitCondition, out DapBreakpointCheck? check, out string checkError))
+                    if (!TryReadBreakpointCheck(bp.Condition, bp.HitCondition, out DapBreakpointCheck? check, out string checkError, logMessage: bp.LogMessage))
                     {
                         result.Add(new Protocol.Types.Breakpoint
                         {
@@ -1450,7 +1450,7 @@ namespace RetroCore.Debugger.Dap.Server
                     }
 
                     // A condition or hit count that cannot be read is refused, with the reason.
-                    if (!TryReadBreakpointCheck(bp.Condition, bp.HitCondition, out DapBreakpointCheck? check, out string checkError, onMemory: true))
+                    if (!TryReadBreakpointCheck(bp.Condition, bp.HitCondition, out DapBreakpointCheck? check, out string checkError, onMemory: true, logMessage: bp.LogMessage))
                     {
                         result.Add(new Protocol.Types.Breakpoint { Verified = false, Message = checkError });
                         continue;
@@ -3081,6 +3081,13 @@ namespace RetroCore.Debugger.Dap.Server
             bool stop = check!.ShouldStop(this);
             if (stop)
             {
+                // A break point with a log message writes its line and lets the machine run on.
+                // One whose condition could not be worked out stops all the same, and says why.
+                if (check.LogMessage != null && check.LastProblem.Length == 0)
+                {
+                    EmitBreakpointLog(check.LogMessage);
+                    return false;
+                }
                 _conditionProblem = check.LastProblem;
             }
             return stop;
@@ -3262,6 +3269,12 @@ namespace RetroCore.Debugger.Dap.Server
                     _accessValue = value;
                     _accessHasValue = hasValue;
                     bool stop = check.ShouldStop(this, DebugCpu!.TotalInstructionsExecuted);
+                    if (stop && check.LogMessage != null && check.LastProblem.Length == 0)
+                    {
+                        // A line instead of a stop, once per instruction.
+                        if (!check.LastAnswerWasRepeated) EmitBreakpointLog(check.LogMessage);
+                        stop = false;
+                    }
                     _accessActive = false;
                     if (!stop) continue;
                     if (check.LastProblem.Length != 0) conditionProblem = check.LastProblem;

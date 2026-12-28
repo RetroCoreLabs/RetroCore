@@ -52,12 +52,25 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         private long _lastInstruction = -1;
         private bool _lastAnswer;
 
-        private DapBreakpointCheck(DapConditionExpression? condition, HitRule hitRule, long hitTarget)
+        private DapBreakpointCheck(DapConditionExpression? condition, HitRule hitRule, long hitTarget, DapLogMessage? logMessage)
         {
             _condition = condition;
             _hitRule = hitRule;
             _hitTarget = hitTarget;
+            LogMessage = logMessage;
         }
+
+        /// <summary>
+        /// The line to write instead of stopping, or null for a break point that stops. The
+        /// condition and the hit count decide when, as for a stop.
+        /// </summary>
+        public DapLogMessage? LogMessage { get; }
+
+        /// <summary>
+        /// True when the last answer to a break point on memory was the answer already given
+        /// for the same instruction, so that a line written for it is not written twice.
+        /// </summary>
+        public bool LastAnswerWasRepeated { get; private set; }
 
         /// <summary>The condition, or null when the break point has none.</summary>
         public DapConditionExpression? Condition => _condition;
@@ -79,8 +92,30 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         /// <returns><see langword="false"/> when a text cannot be read.</returns>
         public static bool TryCreate(string? condition, string? hitCondition, out DapBreakpointCheck? check, out string error)
         {
+            return TryCreate(condition, hitCondition, null, out check, out error);
+        }
+
+        /// <summary>Reads the condition, the hit count rule and the log message of one break point.</summary>
+        /// <param name="condition">The condition text, or null or empty for none.</param>
+        /// <param name="hitCondition">The hit count rule text, or null or empty for none.</param>
+        /// <param name="logMessage">The line to write instead of stopping, or null or empty for a break point that stops.</param>
+        /// <param name="check">Receives the check; null when the break point has none of the three.</param>
+        /// <param name="error">Receives what is wrong with one of the texts.</param>
+        /// <returns><see langword="false"/> when a text cannot be read.</returns>
+        public static bool TryCreate(string? condition, string? hitCondition, string? logMessage, out DapBreakpointCheck? check, out string error)
+        {
             check = null;
             error = "";
+
+            DapLogMessage? message = null;
+            if (!string.IsNullOrEmpty(logMessage))
+            {
+                if (!DapLogMessage.TryParse(logMessage, out message, out error))
+                {
+                    error = "Bad log message: " + error;
+                    return false;
+                }
+            }
 
             DapConditionExpression? expression = null;
             if (!string.IsNullOrWhiteSpace(condition))
@@ -103,9 +138,9 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
                 }
             }
 
-            if (expression != null || rule != HitRule.None)
+            if (expression != null || rule != HitRule.None || message != null)
             {
-                check = new DapBreakpointCheck(expression, rule, target);
+                check = new DapBreakpointCheck(expression, rule, target, message);
             }
             return true;
         }
@@ -121,8 +156,10 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         {
             if (instruction == _lastInstruction)
             {
+                LastAnswerWasRepeated = true;
                 return _lastAnswer;
             }
+            LastAnswerWasRepeated = false;
             _lastInstruction = instruction;
             _lastAnswer = ShouldStop(values);
             return _lastAnswer;

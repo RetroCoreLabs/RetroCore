@@ -1,5 +1,5 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 48 copied files hand-edited); two test projects run: 789 passed / 1 failed / 10 skipped (the one red test is new and named in `src/BUGS.md`: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
+STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 48 copied files hand-edited); two test projects run: 790 passed / 1 failed / 10 skipped (the one red test is new and named in `src/BUGS.md`: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
 
 # Norsk Data code: move from the old repository into this one
 
@@ -630,7 +630,6 @@ not copied):
 
 | # | Old function | Why it did nothing in the old code |
 |---|---|---|
-| B5 | Log message instead of a stop (`{PC}`, `{ADDRESS}`, `{VALUE}`) | reachable only from source line break points |
 | B6 | Break point on an I/O port read or write | the hit was thrown away |
 | B9 | Break point on a source line | the address was made up (`0x1000 + line`); needs a line-to-address list (question 43) |
 
@@ -655,7 +654,10 @@ stands after the instruction that wrote, as with the old ND-100 debugger. A clie
 the machine to be paused when it joins (`attach` with `stop` or `stopOnEntry`), to be stopped at
 entry (`launch` with `stopOnEntry`; told as "stopped at entry"), and to be left stopped when it
 goes (`disconnect` with `terminateDebuggee` or `suspendDebuggee`); without the wish nothing
-changes. The condition language is the one of the
+changes. A break point on an instruction, a function or memory can carry a log message
+(`logMessage`): it writes a line to the client instead of stopping, when its condition and hit
+count say so; parts in curly brackets are worked out in the condition language (`{PC}`, `{A + 1}`,
+`{[0x700]}`, and on memory `{ADDRESS}` and `{VALUE}`). The condition language is the one of the
 nd100x debugger: registers by name, numbers (`123`, `0777` eight-based, `0xFF`), `[address]` for
 memory (on the ND-100 the 16-bit word), comparisons, `and` / `or` / `not`, arithmetic and bit
 operators. A text that cannot be read, or a register the CPU does not have, is refused when the
@@ -672,7 +674,7 @@ Known limits, not built:
 - A stop at a one-time stop of step over or step out is reported to the client as "breakpoint",
   not as "step".
 
-Order: B5, B6 - A1 - A8 to A15; A4 to A7 after the answer to question 44. Each part gets tests in the shared debugger's test project, shown to fail first.
+Order: B6 - A1 - A8 to A15; A4 to A7 after the answer to question 44. Each part gets tests in the shared debugger's test project, shown to fail first.
 
 ### 7.12 The copied tests: what runs, what is left (measured 2026-12-27)
 
@@ -684,7 +686,7 @@ Order: B5, B6 - A1 - A8 to A15; A4 to A7 after the answer to question 44. Each p
 
 | Test project | Here: passed / failed / skipped | Old |
 |---|---|---|
-| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 91 compile) | **789 / 1 / 10 (800)**, 80 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
+| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 91 compile) | **790 / 1 / 10 (801)**, 81 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
 | Second: `Buses/RetroCore.Buses.NDBus/tests/RetroCore.Buses.NDBus.Tests.csproj` (old card test project; 64 files, 63 compile) | **682 / 0 / 4 (686)**, 2 of them new tests | 703 / 0 / 4 (707) |
 
 **Red tests in a normal run: none.** The two tests that were red for the missing ND-5000 microcode image pass since the tests take that image, and the TPE test floppy, from the test data folder (decision 28).

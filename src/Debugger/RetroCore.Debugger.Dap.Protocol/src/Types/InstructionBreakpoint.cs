@@ -29,5 +29,13 @@ namespace RetroCore.Debugger.Dap.Protocol.Types
         /// <summary>Hit-count expression.</summary>
         [JsonPropertyName("hitCondition")]
         public string? HitCondition { get; set; }
+
+        /// <summary>
+        /// A message to send to the client instead of stopping. Parts in curly brackets are
+        /// worked out in the language of break point conditions: <c>{PC}</c>, <c>{A + 1}</c>,
+        /// <c>{[0x700]}</c>. The standard has this field on source break points only.
+        /// </summary>
+        [JsonPropertyName("logMessage")]
+        public string? LogMessage { get; set; }
     }
 }

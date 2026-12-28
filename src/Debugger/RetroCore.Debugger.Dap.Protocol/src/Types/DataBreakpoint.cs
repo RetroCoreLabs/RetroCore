@@ -35,6 +35,14 @@ namespace RetroCore.Debugger.Dap.Protocol.Types
         [JsonPropertyName("hitCondition")]
         public string? HitCondition { get; set; }
 
+        /// <summary>
+        /// A message to send to the client instead of stopping. Parts in curly brackets are
+        /// worked out in the language of break point conditions: <c>{PC}</c>, <c>{A + 1}</c>,
+        /// <c>{[0x700]}</c>, and on a break point on memory <c>{ADDRESS}</c> and <c>{VALUE}</c>. The standard has this field on source break points only.
+        /// </summary>
+        [JsonPropertyName("logMessage")]
+        public string? LogMessage { get; set; }
+
         /// <summary>Virtual (default) / physical / ispace / dspace — libdap extension.</summary>
         [JsonPropertyName("addressSpace")]
         public DapDataAddressSpace AddressSpace { get; set; }

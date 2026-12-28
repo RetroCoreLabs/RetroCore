@@ -43,6 +43,21 @@ namespace RetroCore.Debugger.Dap.Server
         private ulong _accessValue;
         private bool _accessHasValue;
 
+        // A break point with a log message was reached: the line goes to the clients and the
+        // machine runs on.
+        private void EmitBreakpointLog(DapLogMessage message)
+        {
+            EmitEvent(new Protocol.Messages.DapEvent
+            {
+                Event = Protocol.Constants.DapEventNames.Output,
+                Body = new Protocol.Events.OutputEventBody
+                {
+                    Category = Protocol.Enums.DapOutputCategory.Console,
+                    Output = message.Format(this) + "\n",
+                }
+            });
+        }
+
         /// <summary>
         /// Reads the condition and hit count rule a client sent with a break point, and makes
         /// sure every register the condition names exists on this CPU.
@@ -52,18 +67,21 @@ namespace RetroCore.Debugger.Dap.Server
         /// <param name="check">Receives the check; null when the break point stops every time.</param>
         /// <param name="error">Receives what is wrong, for the answer to the client.</param>
         /// <param name="onMemory">True for a break point on memory, whose condition may name the access (<c>ADDRESS</c>, <c>VALUE</c>).</param>
+        /// <param name="logMessage">The line to write instead of stopping, or null for a break point that stops.</param>
         /// <returns><see langword="false"/> when the break point must be refused.</returns>
-        private bool TryReadBreakpointCheck(string? condition, string? hitCondition, out DapBreakpointCheck? check, out string error, bool onMemory = false)
+        private bool TryReadBreakpointCheck(string? condition, string? hitCondition, out DapBreakpointCheck? check, out string error, bool onMemory = false, string? logMessage = null)
         {
-            if (!DapBreakpointCheck.TryCreate(condition, hitCondition, out check, out error))
+            if (!DapBreakpointCheck.TryCreate(condition, hitCondition, logMessage, out check, out error))
             {
                 return false;
             }
 
-            if (check?.Condition != null)
+            if (check != null && (check.Condition != null || check.LogMessage != null))
             {
                 List<string> names = new List<string>();
-                check.Condition.AddRegisterNames(names);
+                check.Condition?.AddRegisterNames(names);
+                int conditionNames = names.Count;
+                check.LogMessage?.AddRegisterNames(names);
                 for (int i = 0; i < names.Count; i++)
                 {
                     if (onMemory && (IsAccessName(names[i], AccessAddressName) || IsAccessName(names[i], AccessValueName)))
@@ -72,7 +90,7 @@ namespace RetroCore.Debugger.Dap.Server
                     }
                     if (!((IConditionValues)this).TryGetRegister(names[i], out _))
                     {
-                        error = "Bad condition: this CPU has no register named '" + names[i] + "'.";
+                        error = (i < conditionNames ? "Bad condition" : "Bad log message") + ": this CPU has no register named '" + names[i] + "'.";
                         check = null;
                         return false;
                     }

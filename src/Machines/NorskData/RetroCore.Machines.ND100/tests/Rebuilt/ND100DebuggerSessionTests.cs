@@ -364,6 +364,32 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         }
 
         [Test]
+        public void ABreakPointWithALogMessage_WritesALineEachRound_AndTheProgramRunsOn()
+        {
+            System.Collections.Generic.List<string> lines = new System.Collections.Generic.List<string>();
+            _client.Output += body => { lock (lines) lines.Add(body.Output ?? ""); };
+            SetBreakpointsResponseBody body = _client.SetInstructionBreakpoints(new InstructionBreakpoint
+            {
+                InstructionReference = "0x" + CallAddress.ToString("X"),
+                LogMessage = "round {A} at {PC}, level {PIL}",
+            });
+            Assert.That(body.Breakpoints[0].Verified, Is.True, body.Breakpoints[0].Message);
+
+            // SAA 0, then three rounds of AAA 1 / JPL / AAA 0 / EXIT / JMP.
+            Assert.That(RunUntilStopped(1 + 3 * 5), Is.False, "a log message does not stop the machine");
+
+            lock (lines)
+            {
+                Assert.That(lines, Is.EqualTo(new[]
+                {
+                    "round 0x1 at 0x602, level 0x0\n",
+                    "round 0x2 at 0x602, level 0x0\n",
+                    "round 0x3 at 0x602, level 0x0\n",
+                }));
+            }
+        }
+
+        [Test]
         public void AConditionOnTheValue_OnABreakPointOnAnInstruction_IsRefused()
         {
             Breakpoint answer = SetBreakPoint(LoopHead, "VALUE == 5");
