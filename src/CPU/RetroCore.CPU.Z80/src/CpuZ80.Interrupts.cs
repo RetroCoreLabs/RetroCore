@@ -24,7 +24,7 @@ namespace RetroCore.CPU.Z80
         ///   <item><description><b>NMI</b> — non-maskable, always serviced. Pushes PC, clears IFF1 (but IFF2 preserved for RETN to restore), jumps to 0x0066. 11 T-states.</description></item>
         ///   <item><description><b>INT</b> — maskable, only serviced when IFF1 = true. Behaviour depends on <see cref="InterruptMode"/>:
         ///     <list type="bullet">
-        ///       <item><description><b>IM 0</b>: Execute the opcode the external controller placed on the data bus (<see cref="CpuStateZ80.IntDataBus"/>). Typically a <c>RST n</c>. 13 T-states + the instruction's own cycles.</description></item>
+        ///       <item><description><b>IM 0</b>: Execute the opcode the external controller placed on the data bus (<see cref="CpuStateZ80.IntDataBus"/>). Typically a <c>RST n</c>. The instruction's own T-states + 2.</description></item>
         ///       <item><description><b>IM 1</b>: Vectored <c>CALL 0x0038</c>. 13 T-states.</description></item>
         ///       <item><description><b>IM 2</b>: Vectored <c>CALL</c> through table at (I shifted left by 8) OR (IntDataBus AND 0xFE). 19 T-states.</description></item>
         ///     </list></description></item>
@@ -46,9 +46,10 @@ namespace RetroCore.CPU.Z80
         }
 
         /// <summary>
-        /// Non-maskable interrupt service. Copies IFF1 into IFF2 (so RETN
-        /// restores pre-NMI state), clears IFF1, pushes PC, jumps to
-        /// <c>0x0066</c>, consumes 11 T-states.
+        /// Non-maskable interrupt service. Clears IFF1, pushes PC, jumps to
+        /// <c>0x0066</c>, consumes 11 T-states. IFF2 stays and RETN copies it back
+        /// (Zilog UM008011-0816 p. 18-19); copying IFF1 into it here would lose the state
+        /// when a second NMI comes inside the handler.
         /// </summary>
         private void ServiceNmi()
         {
@@ -60,7 +61,6 @@ namespace RetroCore.CPU.Z80
             }
 
             _regs.State.NmiPending = false;
-            _regs.State.IFF2 = _regs.State.IFF1;
             _regs.State.IFF1 = false;
 
             ushort returnPc = (ushort)_regs.State.PC;
@@ -113,15 +113,16 @@ namespace RetroCore.CPU.Z80
                         if (instr != null)
                         {
                             instr.Execute?.Invoke();
-                            _regs.State.Cycles += instr.Cycles;
+                            // Two more than the instruction by itself (Zilog UM008011-0816 p. 19).
+                            _regs.State.Cycles += instr.Cycles + 2;
                         }
                         else
                         {
                             // Fall back to RST 38H behaviour.
                             _inst.PushWord(_regs.State.PC);
                             _regs.State.PC = 0x0038;
+                            _regs.State.Cycles += 13;
                         }
-                        _regs.State.Cycles += 13;
                         Logger.Log($"[CPU Z80] INT IM0 — executed 0x{op:X2}", Logger.LogLevel.Opcodes);
                         break;
                     }
