@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.NorskData.OBCON;
 using NUnit.Framework;
+using RetroCore.Abstractions.Scheduling;
 
 namespace RetroCore.Chips.NorskData.Tests
 {
@@ -286,6 +287,25 @@ namespace RetroCore.Chips.NorskData.Tests
             Assert.That(obcon.PendingReplyCount, Is.EqualTo(0));
             Assert.That(obcon.ReceiveCount, Is.EqualTo(0));
             Assert.That(obcon.TransmittedFrameCount, Is.EqualTo(0));
+        }
+
+        /// <summary>The chip sleeps until the next reply is due, and one call for the clocks slept brings it.</summary>
+        [Test]
+        public void ClocksUntilWork_EndsAtTheNextReply()
+        {
+            NDOBCON obcon = new NDOBCON { AutoReplyDelayTicks = 6 };
+            IMemoryDevice transmit = obcon.CreateTransmitPort(0);
+            Assert.That(obcon.ClocksUntilWork(), Is.EqualTo(IWakeableDevice.NoWorkUntilWoken));
+
+            transmit.WriteByte(0, 0x12);
+            transmit.WriteByte(1, 0x34);
+            Assert.That(obcon.ClocksUntilWork(), Is.EqualTo(5));
+
+            obcon.Clock(new SchedulerTick(0, 0, 5));
+            Assert.That(obcon.ReceiveAvailable, Is.False);
+            Assert.That(obcon.ClocksUntilWork(), Is.Zero);
+            obcon.Clock(new SchedulerTick(0, 0, 1));
+            Assert.That(obcon.ReceiveAvailable, Is.True);
         }
     }
 }

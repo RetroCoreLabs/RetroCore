@@ -16,4 +16,8 @@
     -->
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.ND5000\src\RetroCore.CPU.ND5000.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The check that a breakpoint stops the machine and its chips. -->
+    <Compile Include="..\..\..\..\eng\test-helpers\BreakpointCheck.cs" Link="Helpers\BreakpointCheck.cs" />
+  </ItemGroup>
 </Project>

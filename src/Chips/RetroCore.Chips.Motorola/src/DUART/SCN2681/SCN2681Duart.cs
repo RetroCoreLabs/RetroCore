@@ -31,16 +31,25 @@
 
 using System;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
 
 namespace RetroCore.Chips.Motorola.DUART.SCN2681
 {
     /// <summary>
-    /// Raised when a DUART channel has a byte to send out its TxD pin.
+    /// Raised when a DUART channel has sent a character: its last stop bit has left the TxD pin.
     /// </summary>
     /// <param name="channel">0 = channel A, 1 = channel B.</param>
     /// <param name="value">Byte the guest wrote to the transmit holding register.</param>
     public delegate void DuartTransmitHandler(int channel, byte value);
+
+    /// <summary>
+    /// Gives the next character that waits at the other end of a channel's receive line.
+    /// </summary>
+    /// <param name="channel">0 = channel A, 1 = channel B.</param>
+    /// <param name="value">The character, when there is one.</param>
+    /// <returns>True when a character was given.</returns>
+    public delegate bool DuartReceiveLineHandler(int channel, out byte value);
 
     /// <summary>
     /// Raised when the DUART's INTRN output changes state.
@@ -67,16 +76,22 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
     /// (<c>shift: 1, mask: 0xF</c>) rather than teach the chip about gaps.
     /// </para>
     /// </remarks>
-    [Chip(3_686_400,
+    [Chip(SCN2681Duart.CrystalHz,
         Name = "SCN2681 DUART",
         Description = "Dual Asynchronous Receiver/Transmitter — two full-duplex channels, 3-deep RX FIFOs, 16-bit counter/timer",
         Manufacturer = "Signetics/Philips",
         PartNumber = "SCN2681",
         Year = 1983)]
     [ChipRegisterMap(typeof(SCN2681Register))]
-    public sealed class SCN2681Duart : ChipBase, IMemoryDevice
+    public sealed class SCN2681Duart : ChipBase, IMemoryDevice, IWakeableDevice
     {
         // ── Constants ─────────────────────────────────────────────────────────
+
+        /// <summary>The crystal on X1, in Hz: 3.6864 MHz in the data sheet (electrical characteristics, fCLK, and table 3).</summary>
+        public const int CrystalHz = 3_686_400;
+
+        // ACR bit 6 selects the timer; bits 6-4 select what is counted (data sheet, table 4).
+        private const int AcrTimerMode = 0x40;
 
         /// <summary>Depth of each channel's receive FIFO, in characters. Three on real silicon.</summary>
         public const int RxFifoDepth = 3;
@@ -89,9 +104,6 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
                                                                     | SCN2681StatusBits.ParityError
                                                                     | SCN2681StatusBits.FramingError
                                                                     | SCN2681StatusBits.ReceivedBreak));
-
-        private const byte ClearTxReadyAndEmpty = unchecked((byte)~(byte)(SCN2681StatusBits.TxRdy
-                                                                        | SCN2681StatusBits.TxEmt));
 
         private const byte ClearErrorsOnly = unchecked((byte)~(byte)(SCN2681StatusBits.Overrun
                                                                    | SCN2681StatusBits.ParityError
@@ -142,6 +154,9 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
         private ushort _counterPreload;
         private ushort _counterValue;
         private bool _counterRunning;
+        private bool _timerSecondHalf;     // timer mode: the second half of the square wave is running
+        private long _counterFraction;     // the part of a pulse left over, in 1/CrystalHz of a pulse
+        private DeviceWake? _wake;
         private bool _irqAsserted;
 
         // ── Delegates / events ────────────────────────────────────────────────
@@ -151,6 +166,12 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
 
         /// <summary>Raised when the chip's interrupt output changes state.</summary>
         public event DuartInterruptHandler? OnInterrupt;
+
+        /// <summary>
+        /// The sender at the other end of the receive lines. The chip asks it for the next character when a
+        /// line is free, and each character takes its time on the line.
+        /// </summary>
+        public DuartReceiveLineHandler? ReceiveLine { get; set; }
 
         // ── Constructors ──────────────────────────────────────────────────────
 
@@ -210,6 +231,7 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
         /// <summary>Returns the chip to its power-on state.</summary>
         public override void Reset()
         {
+            _wake?.Invoke();
             _chanA.Reset();
             _chanB.Reset();
             _isr = 0;
@@ -223,6 +245,8 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
             _counterPreload = 0;
             _counterValue = 0;
             _counterRunning = false;
+            _timerSecondHalf = false;
+            _counterFraction = 0;
             UpdateInterrupt();
         }
 
@@ -243,6 +267,17 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
             bool accepted = ch.PushReceive(value);
             UpdateInterrupt();
             return accepted;
+        }
+
+        /// <summary>
+        /// The sender of <see cref="ReceiveLine"/> has something to send. A line that is free starts with it;
+        /// a busy one goes on by itself.
+        /// </summary>
+        /// <param name="channel">0 = channel A, 1 = channel B.</param>
+        public void LookAtReceiveLine(int channel)
+        {
+            _wake?.Invoke();
+            (channel == 0 ? _chanA : _chanB).StartReceive();
         }
 
         /// <summary>Gets the status register of a channel without side effects.</summary>
@@ -305,46 +340,62 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
         }
 
         /// <summary>
-        /// Advances the counter/timer by <paramref name="ticks"/> counter clocks.
+        /// Takes the clocks of the crystal (X1) and moves the characters on the lines, and the
+        /// counter/timer by what its clock source makes of them.
+        /// </summary>
+        /// <param name="tick">The call of the scheduler; its clocks are clocks of <see cref="CrystalHz"/>.</param>
+        public override void Clock(in SchedulerTick tick)
+        {
+            _chanA.Advance(tick.Clocks);
+            _chanB.Advance(tick.Clocks);
+            ClockCounter(tick.Clocks);
+            UpdateInterrupt();
+        }
+
+        private void ClockCounter(long clocks)
+        {
+            int rate = CounterRateHz;
+            if (!_counterRunning || rate == 0) return;
+
+            // Kept as a fraction of a second, so that a rate that does not divide the crystal loses nothing.
+            _counterFraction += clocks * rate;
+            long pulses = _counterFraction / CrystalHz;
+            _counterFraction -= pulses * CrystalHz;
+            CountPulses(pulses);
+        }
+
+        /// <inheritdoc/>
+        public void AttachWake(DeviceWake wake, double clockHz) => _wake = wake;
+
+        /// <summary>
+        /// How many crystal clocks go by before the counter/timer reaches zero or a character is through
+        /// its line; the clocks before it only count.
+        /// </summary>
+        /// <returns>The clocks to skip, or <see cref="IWakeableDevice.NoWorkUntilWoken"/> when nothing goes on.</returns>
+        public long ClocksUntilWork()
+            => Math.Min(ClocksUntilCounter(), Math.Min(_chanA.ClocksUntilCharacter(), _chanB.ClocksUntilCharacter()));
+
+        private long ClocksUntilCounter()
+        {
+            int rate = CounterRateHz;
+            if (!_counterRunning || rate == 0) return IWakeableDevice.NoWorkUntilWoken;
+
+            long needed = (long)PulsesToZero * CrystalHz - _counterFraction;
+            return (needed + rate - 1) / rate - 1;
+        }
+
+        /// <summary>
+        /// Advances the counter/timer by <paramref name="ticks"/> pulses of its clock source.
         /// </summary>
         /// <remarks>
-        /// The host decides the clock source; this method only implements the count-
-        /// down and the terminal-count interrupt. In timer mode (ACR bits 6-4 with
-        /// bit 6 set) the counter reloads from the preload value and keeps running;
-        /// in counter mode it stops at zero.
+        /// SCN2681 data sheet, "CTUR and CTLR" and "ISR[3] Counter Ready". In timer mode (ACR bit 6 set) the
+        /// count starts again from the preload value at each zero, and the chip is ready once each square
+        /// wave, which is every other zero. In counter mode it is ready at zero and counts on past it.
         /// </remarks>
-        /// <param name="ticks">Number of counter clocks to apply.</param>
+        /// <param name="ticks">Number of pulses to apply.</param>
         public void TickCounter(int ticks)
         {
-            if (!_counterRunning || ticks <= 0) return;
-
-            bool timerMode = (_acr & 0x40) != 0;
-            for (int i = 0; i < ticks; i++)
-            {
-                if (_counterValue == 0)
-                {
-                    _counterValue = 0xFFFF;
-                }
-                else
-                {
-                    _counterValue--;
-                }
-
-                if (_counterValue == 0)
-                {
-                    _isr |= (byte)SCN2681InterruptBits.CounterReady;
-                    if (timerMode)
-                    {
-                        _counterValue = _counterPreload == 0 ? (ushort)1 : _counterPreload;
-                    }
-                    else
-                    {
-                        _counterRunning = false;
-                        break;
-                    }
-                }
-            }
-            UpdateInterrupt();
+            if (_counterRunning && ticks > 0) CountPulses(ticks);
         }
 
         /// <summary>
@@ -358,13 +409,18 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
         /// <summary>Reads a register, applying all documented side effects.</summary>
         /// <param name="address">Bus address inside the register window.</param>
         /// <returns>The register value.</returns>
-        public byte ReadByte(uint address) => ReadInternal(address, peek: false);
+        public byte ReadByte(uint address)
+        {
+            _wake?.Invoke();
+            return ReadInternal(address, peek: false);
+        }
 
         /// <summary>Writes a register.</summary>
         /// <param name="address">Bus address inside the register window.</param>
         /// <param name="value">Value to write.</param>
         public void WriteByte(uint address, byte value)
         {
+            _wake?.Invoke();
             int reg = (int)((address - _startAddress) & 0x0F);
             switch (reg)
             {
@@ -374,6 +430,9 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
                 case 0x3: _chanA.WriteTransmit(value); break;
 
                 case 0x4:
+                    // "In timer mode the C/T runs continuously" and "can only be restarted" (data sheet,
+                    // CTUR and CTLR): selecting the timer sets it going without a start command.
+                    if ((value & AcrTimerMode) != 0 && (_acr & AcrTimerMode) == 0) StartCounter();
                     _acr = value;
                     break;
 
@@ -444,6 +503,53 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
 
         // ── Private methods ───────────────────────────────────────────────────
 
+        /// <summary>
+        /// Pulses a second of the source that ACR bits 6-4 select (data sheet, table 4); 0 for the external
+        /// input IP2, which this model does not count.
+        /// </summary>
+        private int CounterRateHz
+        {
+            get
+            {
+                switch ((_acr >> 4) & 0x07)
+                {
+                    case 1: return GetTransmitBaudRate(0);
+                    case 2: return GetTransmitBaudRate(1);
+                    case 3: return CrystalHz / 16;
+                    case 6: return CrystalHz;
+                    case 7: return CrystalHz / 16;
+                    default: return 0;
+                }
+            }
+        }
+
+        // From zero the 16-bit count goes round the long way.
+        private int PulsesToZero => _counterValue == 0 ? 0x10000 : _counterValue;
+
+        // The data sheet's lowest value is 2; for 0 the count is held at 1, so that it still moves.
+        private ushort ReloadValue => _counterPreload == 0 ? (ushort)1 : _counterPreload;
+
+        private void StartCounter()
+        {
+            _counterValue = ReloadValue;
+            _counterRunning = true;
+            _timerSecondHalf = false;
+        }
+
+        private void CountPulses(long pulses)
+        {
+            bool timerMode = (_acr & AcrTimerMode) != 0;
+            while (pulses >= PulsesToZero)
+            {
+                pulses -= PulsesToZero;
+                if (!timerMode || _timerSecondHalf) _isr |= (byte)SCN2681InterruptBits.CounterReady;
+                _timerSecondHalf = timerMode && !_timerSecondHalf;
+                _counterValue = timerMode ? ReloadValue : (ushort)0;
+            }
+            _counterValue = (ushort)(_counterValue - pulses);
+            UpdateInterrupt();
+        }
+
         private byte ReadInternal(uint address, bool peek)
         {
             int reg = (int)((address - _startAddress) & 0x0F);
@@ -483,19 +589,16 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
 
                 case 0xE:
                     // START COUNTER — the READ is the command.
-                    if (!peek)
-                    {
-                        _counterValue = _counterPreload == 0 ? (ushort)1 : _counterPreload;
-                        _counterRunning = true;
-                    }
+                    if (!peek) StartCounter();
                     return 0xFF;
 
                 case 0xF:
                     // STOP COUNTER — the READ is the command. ACCP DuartInit does
-                    // exactly this and discards the returned byte.
+                    // exactly this and discards the returned byte. In timer mode the command
+                    // "does not stop the counter/timer" (data sheet, ISR[3]).
                     if (!peek)
                     {
-                        _counterRunning = false;
+                        if ((_acr & AcrTimerMode) == 0) _counterRunning = false;
                         ClearIsrBits((byte)SCN2681InterruptBits.CounterReady);
                     }
                     return 0xFF;
@@ -556,6 +659,17 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
             private bool _rxEnabled;
             private bool _txEnabled;
 
+            // The transmitter's holding and shift registers, and the character coming in. What is left of
+            // each is in 16ths of a bit times CrystalHz, so that no baud rate loses a part of a clock.
+            private byte _holding;
+            private bool _holdingFull;
+            private byte _leaving;
+            private bool _sending;
+            private long _sendLeft;
+            private byte _arriving;
+            private bool _receiving;
+            private long _receiveLeft;
+
             internal DuartChannel(SCN2681Duart parent, int index)
             {
                 _parent = parent;
@@ -565,7 +679,19 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
 
             internal byte Mr1 => _mr1;
             internal byte Mr2 => _mr2;
-            internal byte Status => _status;
+            // A transmitter that is off shows neither bit; switched on it is ready while the holding register is
+            // empty, and empty when nothing is on the line either (data sheet, SRA[2] and SRA[3]).
+            internal byte Status
+            {
+                get
+                {
+                    byte status = _status;
+                    if (TransmitterReady) status |= (byte)SCN2681StatusBits.TxRdy;
+                    if (TransmitterReady && !_sending) status |= (byte)SCN2681StatusBits.TxEmt;
+                    return status;
+                }
+            }
+
             internal int ReceiveCount => _rxCount;
             internal bool ReceiverEnabled => _rxEnabled;
             internal bool TransmitterEnabled => _txEnabled;
@@ -577,7 +703,97 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
             }
 
             /// <summary>True when the transmitter can accept another byte AND is enabled.</summary>
-            internal bool TransmitterReady => _txEnabled && (_status & (byte)SCN2681StatusBits.TxRdy) != 0;
+            internal bool TransmitterReady => _txEnabled && !_holdingFull;
+
+            /// <summary>
+            /// The length of a character on the line, in 16ths of a bit: a start bit, 5 to 8 data bits, a
+            /// parity bit unless MR1 has it off, and the stop bits of MR2 bits 3-0 (data sheet, table 2:
+            /// from 9/16 of a bit up, or from 17/16 for 5 data bits, and 25/16 to 2 bits from 8 on).
+            /// </summary>
+            private int CharacterLength
+            {
+                get
+                {
+                    int dataBits = 5 + (_mr1 & 0x03);
+                    int parityBits = (_mr1 & 0x18) == 0x10 ? 0 : 1;
+                    int select = _mr2 & 0x0F;
+                    int stop = select + (select >= 8 ? 17 : dataBits == 5 ? 17 : 9);
+                    return 16 * (1 + dataBits + parityBits) + stop;
+                }
+            }
+
+            /// <summary>Moves the characters on the two lines by a number of crystal clocks.</summary>
+            /// <param name="clocks">The clocks that went by.</param>
+            internal void Advance(long clocks)
+            {
+                if (_sending)
+                {
+                    long time = clocks * 16 * _parent.GetTransmitBaudRate(_index);
+                    while (_sending && time >= _sendLeft)
+                    {
+                        time -= _sendLeft;
+                        FinishTransmit();
+                    }
+                    if (_sending) _sendLeft -= time;
+                }
+
+                if (_receiving)
+                {
+                    long time = clocks * 16 * _parent.GetReceiveBaudRate(_index);
+                    while (_receiving && time >= _receiveLeft)
+                    {
+                        time -= _receiveLeft;
+                        _receiving = false;
+                        PushReceive(_arriving);
+                        StartReceive();
+                    }
+                    if (_receiving) _receiveLeft -= time;
+                }
+            }
+
+            /// <summary>How many crystal clocks only count, before a character is through its line.</summary>
+            internal long ClocksUntilCharacter()
+            {
+                long send = _sending ? ClocksFor(_sendLeft, _parent.GetTransmitBaudRate(_index)) : IWakeableDevice.NoWorkUntilWoken;
+                long receive = _receiving ? ClocksFor(_receiveLeft, _parent.GetReceiveBaudRate(_index)) : IWakeableDevice.NoWorkUntilWoken;
+                return Math.Min(send, receive);
+            }
+
+            private static long ClocksFor(long left, int baud)
+                => baud == 0 ? IWakeableDevice.NoWorkUntilWoken : (left + 16L * baud - 1) / (16L * baud) - 1;
+
+            private void StartTransmit(byte value)
+            {
+                _leaving = value;
+                _sending = true;
+                _sendLeft = (long)CharacterLength * CrystalHz;
+            }
+
+            private void FinishTransmit()
+            {
+                byte sent = _leaving;
+                _sending = false;
+                if (_holdingFull)
+                {
+                    _holdingFull = false;
+                    StartTransmit(_holding);
+                }
+                _parent.RaiseTransmit(_index, sent);
+            }
+
+            /// <summary>
+            /// Takes the next character from the sender when the line is free. The sender is taken to use the
+            /// channel's own character length, and to wait while the FIFO is full or the receiver off, so that
+            /// typed or pasted text is not lost.
+            /// </summary>
+            internal void StartReceive()
+            {
+                if (_receiving || !_rxEnabled || _rxCount >= RxFifoDepth || _parent.GetReceiveBaudRate(_index) == 0) return;
+                if (_parent.ReceiveLine == null || !_parent.ReceiveLine(_index, out _arriving)) return;
+
+                _receiving = true;
+                _receiveLeft = (long)CharacterLength * CrystalHz;
+            }
 
             /// <summary>
             /// True when the receiver should be driving its interrupt. MR1 bit 6
@@ -604,9 +820,12 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
                 _mrPointerAtMr2 = false;
                 _rxEnabled = false;
                 _txEnabled = false;
+                _holdingFull = false;
+                _sending = false;
+                _receiving = false;
                 FlushReceive();
-                // TxRDY and TxEMT are true out of reset — nothing is pending.
-                _status = (byte)(SCN2681StatusBits.TxRdy | SCN2681StatusBits.TxEmt);
+                // The reset pin "clears internal registers (SRA, SRB, ...)" (data sheet, pin description).
+                _status = 0;
             }
 
             /// <summary>
@@ -658,13 +877,15 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
 
                     case 2:                          // reset receiver, flush FIFO
                         _rxEnabled = false;
+                        _receiving = false;
                         _status &= ClearRxAndErrors;
                         FlushReceive();
                         break;
 
-                    case 3:                          // reset transmitter
+                    case 3:                          // reset transmitter: "operation ceases immediately"
                         _txEnabled = false;
-                        _status &= ClearTxReadyAndEmpty;
+                        _holdingFull = false;
+                        _sending = false;
                         _parent.ClearIsrBits(_index == 0
                             ? (byte)SCN2681InterruptBits.TxRdyA
                             : (byte)SCN2681InterruptBits.TxRdyB);
@@ -694,32 +915,30 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
                 if ((value & (byte)SCN2681CommandBits.DisableRx) != 0)
                 {
                     _rxEnabled = false;
+                    _receiving = false;              // "a character being received will be lost"
                     _status &= ClearRxRdy;
                 }
 
-                if ((value & (byte)SCN2681CommandBits.EnableTx) != 0)
-                {
-                    _txEnabled = true;
-                    // Byte-level model: nothing is in flight, so the transmitter is
-                    // immediately ready the moment it is enabled.
-                    _status |= (byte)(SCN2681StatusBits.TxRdy | SCN2681StatusBits.TxEmt);
-                }
-                if ((value & (byte)SCN2681CommandBits.DisableTx) != 0)
-                {
-                    _txEnabled = false;
-                    _status &= ClearTxReadyAndEmpty;
-                }
+                // A transmitter that is switched off sends what it already has (data sheet, CRA[3]).
+                if ((value & (byte)SCN2681CommandBits.EnableTx) != 0) _txEnabled = true;
+                if ((value & (byte)SCN2681CommandBits.DisableTx) != 0) _txEnabled = false;
             }
 
             internal void WriteTransmit(byte value)
             {
                 if (!_txEnabled) return;
 
-                // Byte-level: hand the character straight to the host and report the
-                // transmitter idle again. A bit-level model would clear TxRDY here
-                // and set it when the shifter drained.
-                _parent.RaiseTransmit(_index, value);
-                _status |= (byte)(SCN2681StatusBits.TxRdy | SCN2681StatusBits.TxEmt);
+                // "Data is transferred from the holding register to transmit shift register when it is
+                // idle or has completed transmission of the previous character" (data sheet, Transmitter).
+                if (_sending)
+                {
+                    _holding = value;
+                    _holdingFull = true;
+                }
+                else
+                {
+                    StartTransmit(value);
+                }
             }
 
             internal byte ReadReceive(bool peek)
@@ -734,6 +953,7 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
 
                 if (_rxCount == 0) _status &= ClearRxRdy;
                 _status &= ClearFifoFull;
+                StartReceive();                      // there is room again for a sender that waited
                 return value;
             }
 

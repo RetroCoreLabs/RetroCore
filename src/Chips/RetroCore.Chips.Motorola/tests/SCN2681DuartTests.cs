@@ -6,6 +6,7 @@
 //
 
 using System.Collections.Generic;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Motorola.DUART.SCN2681;
 using NUnit.Framework;
 
@@ -43,6 +44,22 @@ namespace RetroCore.Chips.Motorola.Tests
 
         private static SCN2681Duart NewDuart() => new SCN2681Duart(0);
 
+        // Channel A at 9600 baud, enabled.
+        private static SCN2681Duart At9600(int mr1, int mr2)
+        {
+            SCN2681Duart duart = NewDuart();
+            duart.WriteByte(MrA, (byte)mr1);
+            duart.WriteByte(MrA, (byte)mr2);
+            duart.WriteByte(SrA, 0xBB);    // written, this is the clock select register
+            duart.WriteByte(CrA, EnableRxTx);
+            return duart;
+        }
+
+        private static void Clocks(SCN2681Duart duart, int clocks) => duart.Clock(new SchedulerTick(0, 0, clocks));
+
+        private static byte TxStatus(SCN2681Duart duart)
+            => (byte)(duart.ReadByte(SrA) & (byte)(SCN2681StatusBits.TxRdy | SCN2681StatusBits.TxEmt));
+
         private static SCN2681Duart NewEnabledDuart()
         {
             SCN2681Duart duart = NewDuart();
@@ -53,16 +70,20 @@ namespace RetroCore.Chips.Motorola.Tests
 
         // ── Reset / basic state ───────────────────────────────────────────────
 
-        /// <summary>Out of reset the transmitters report ready and empty, and nothing is queued.</summary>
+        /// <summary>Out of reset the transmitters are off, so neither ready nor empty, and nothing is queued.</summary>
+        /// <remarks>
+        /// SCN2681 data sheet: RESET "clears internal registers (SRA, SRB, ...)", and TxRDY and TxEMT "are set
+        /// when the transmitter is first enabled".
+        /// </remarks>
         [Test]
         public void Reset_LeavesTransmittersIdleAndFifosEmpty()
         {
             SCN2681Duart duart = NewDuart();
 
             byte sra = duart.ReadByte(SrA);
-            Assert.That(sra & (byte)SCN2681StatusBits.TxRdy, Is.Not.Zero, "TxRDY must be set out of reset");
-            Assert.That(sra & (byte)SCN2681StatusBits.TxEmt, Is.Not.Zero, "TxEMT must be set out of reset");
-            Assert.That(sra & (byte)SCN2681StatusBits.RxRdy, Is.Zero, "RxRDY must be clear out of reset");
+            Assert.That(sra, Is.Zero, "the status register is clear out of reset");
+            duart.WriteByte(CrA, EnableRxTx);
+            Assert.That(TxStatus(duart), Is.EqualTo((byte)(SCN2681StatusBits.TxRdy | SCN2681StatusBits.TxEmt)), "switched on");
 
             Assert.That(duart.GetReceiveCount(0), Is.EqualTo(0));
             Assert.That(duart.GetReceiveCount(1), Is.EqualTo(0));
@@ -248,6 +269,7 @@ namespace RetroCore.Chips.Motorola.Tests
 
             duart.WriteByte(RhrA, 0x48);   // THRA
             duart.WriteByte(RhrB, 0x49);   // THRB
+            Clocks(duart, SCN2681Duart.CrystalHz);
 
             Assert.That(sent.Count, Is.EqualTo(2));
             Assert.That(sent[0], Is.EqualTo((0, (byte)0x48)));
@@ -263,8 +285,106 @@ namespace RetroCore.Chips.Motorola.Tests
             duart.OnTransmit += (ch, v) => count++;
 
             duart.WriteByte(RhrA, 0x41);
+            Clocks(duart, SCN2681Duart.CrystalHz);
 
             Assert.That(count, Is.EqualTo(0));
+        }
+
+        /// <summary>
+        /// A character is on the line for its start bit, data bits, parity bit and stop bits.
+        /// </summary>
+        /// <remarks>
+        /// SCN2681 data sheet, "Transmitter" and table 2. At 9600 baud a bit is 3,686,400 / 9600 = 384
+        /// clocks of the crystal. The first line is how the ND ACCP sets up its console: 7 data bits,
+        /// parity, 2 stop bits.
+        /// </remarks>
+        [TestCase(0x02, 0x0F, 11 * 384)]
+        [TestCase(0x13, 0x07, 10 * 384)]        // 8 data bits, no parity, 1 stop bit
+        [TestCase(0x10, 0x00, 6 * 384 + 408)]   // 5 data bits, no parity, 1.0625 stop bits
+        [TestCase(0x13, 0x08, 9 * 384 + 600)]   // 8 data bits, no parity, 1.5625 stop bits
+        public void Transmit_TakesTheTimeOfTheCharacter(int mr1, int mr2, int clocks)
+        {
+            SCN2681Duart duart = At9600(mr1, mr2);
+            List<byte> sent = new List<byte>();
+            duart.OnTransmit += (channel, value) => sent.Add(value);
+
+            duart.WriteByte(RhrA, 0x41);
+            Assert.That(TxStatus(duart), Is.EqualTo((byte)SCN2681StatusBits.TxRdy), "one is on the line, there is room for one more");
+            duart.WriteByte(RhrA, 0x42);
+            Assert.That(TxStatus(duart), Is.Zero, "full");
+
+            Clocks(duart, clocks - 1);
+            Assert.That(sent, Is.Empty);
+            Clocks(duart, 1);
+            Assert.That(sent, Is.EqualTo(new byte[] { 0x41 }));
+            Assert.That(TxStatus(duart), Is.EqualTo((byte)SCN2681StatusBits.TxRdy));
+
+            Clocks(duart, clocks);
+            Assert.That(sent, Is.EqualTo(new byte[] { 0x41, 0x42 }));
+            Assert.That(TxStatus(duart), Is.EqualTo((byte)(SCN2681StatusBits.TxRdy | SCN2681StatusBits.TxEmt)));
+        }
+
+        /// <summary>The transmitter asks for an interrupt when it has room again.</summary>
+        [Test]
+        public void Transmit_InterruptsWhenThereIsRoomAgain()
+        {
+            SCN2681Duart duart = At9600(0x13, 0x07);
+            duart.WriteByte(Imr, (byte)SCN2681InterruptBits.TxRdyA);
+            duart.WriteByte(RhrA, 0x41);
+            duart.WriteByte(RhrA, 0x42);
+            Assert.That(duart.InterruptAsserted, Is.False);
+
+            long asleep = duart.ClocksUntilWork();
+            Assert.That(asleep, Is.EqualTo(3839), "nothing to do before the character is out");
+            Clocks(duart, (int)asleep + 1);
+
+            Assert.That(duart.InterruptAsserted, Is.True);
+        }
+
+        /// <summary>A transmitter that is switched off sends what it already has, and then stops.</summary>
+        /// <remarks>SCN2681 data sheet, "CRA[3] Disable Channel A Transmitter" and "CRA[6:4]" command 3.</remarks>
+        [TestCase(0x08, 2)]                    // disable
+        [TestCase(CmdResetTransmitter, 0)]     // reset: "operation ceases immediately"
+        public void Transmit_SwitchedOffInTheMiddle(int command, int characters)
+        {
+            SCN2681Duart duart = At9600(0x13, 0x07);
+            int count = 0;
+            duart.OnTransmit += (channel, value) => count++;
+            duart.WriteByte(RhrA, 0x41);
+            duart.WriteByte(RhrA, 0x42);
+
+            duart.WriteByte(CrA, (byte)command);
+            Assert.That(TxStatus(duart), Is.Zero);
+            duart.WriteByte(RhrA, 0x43);
+            Clocks(duart, SCN2681Duart.CrystalHz);
+
+            Assert.That(count, Is.EqualTo(characters));
+            Assert.That(TxStatus(duart), Is.Zero, "still off");
+        }
+
+        /// <summary>Characters on the line come in one after the other, each in its own time, and wait while the FIFO is full.</summary>
+        [Test]
+        public void ReceiveLine_BringsACharacterInItsTime()
+        {
+            const int Character = 10 * 384;
+            SCN2681Duart duart = At9600(0x13, 0x07);
+            Queue<byte> typed = new Queue<byte>(new byte[] { 1, 2, 3, 4 });
+            duart.ReceiveLine = (int channel, out byte value) => typed.TryDequeue(out value);
+            Assert.That(duart.ClocksUntilWork(), Is.EqualTo(IWakeableDevice.NoWorkUntilWoken));
+
+            duart.LookAtReceiveLine(0);
+            Clocks(duart, Character - 1);
+            Assert.That(duart.GetReceiveCount(0), Is.Zero);
+            Clocks(duart, 1);
+            Assert.That(duart.GetReceiveCount(0), Is.EqualTo(1));
+            Clocks(duart, 10 * Character);
+            Assert.That(duart.GetReceiveCount(0), Is.EqualTo(3));
+            Assert.That(duart.ReadByte(SrA) & (byte)SCN2681StatusBits.Overrun, Is.Zero);
+
+            Assert.That(duart.ReadByte(RhrA), Is.EqualTo(1));
+            duart.LookAtReceiveLine(0);
+            Clocks(duart, Character);
+            for (byte expected = 2; expected <= 4; expected++) Assert.That(duart.ReadByte(RhrA), Is.EqualTo(expected));
         }
 
         /// <summary>Reset-transmitter clears TxRDY/TxEMT and disables the transmitter.</summary>
@@ -396,9 +516,10 @@ namespace RetroCore.Chips.Motorola.Tests
             Assert.That(duart.InterruptAsserted, Is.True);
         }
 
-        /// <summary>In counter mode (ACR bit 6 clear) the counter stops at terminal count.</summary>
+        /// <summary>In counter mode the count goes on past terminal count until the stop command.</summary>
+        /// <remarks>SCN2681 data sheet, "CTUR and CTLR": it "continues counting past the terminal count until stopped by the CPU".</remarks>
         [Test]
-        public void Counter_CounterModeStopsAtZero()
+        public void Counter_CounterModeGoesOnPastZeroUntilStopped()
         {
             SCN2681Duart duart = NewDuart();
             duart.WriteByte(Acr, 0x00);   // bit 6 clear -> counter mode
@@ -406,9 +527,139 @@ namespace RetroCore.Chips.Motorola.Tests
             duart.WriteByte(Ctlr, 0x03);
             duart.ReadByte(StartCounter);
 
-            duart.TickCounter(3);
+            duart.TickCounter(4);
 
-            Assert.That(duart.CounterRunning, Is.False, "counter mode must halt at terminal count");
+            Assert.That(duart.ReadByte(Ctur), Is.EqualTo(0xFF));
+            Assert.That(duart.ReadByte(Ctlr), Is.EqualTo(0xFF));
+            duart.ReadByte(StopCounter);
+            duart.TickCounter(4);
+            Assert.That(duart.ReadByte(Ctlr), Is.EqualTo(0xFF), "stopped");
+        }
+
+        /// <summary>
+        /// The timer is ready once each square wave, which is every other time it reaches zero.
+        /// </summary>
+        /// <remarks>SCN2681 data sheet, "ISR[3] Counter Ready".</remarks>
+        [Test]
+        public void Timer_IsReadyEveryOtherZero()
+        {
+            SCN2681Duart duart = NewDuart();
+            duart.WriteByte(Acr, 0x60);
+            duart.WriteByte(Ctur, 0x00);
+            duart.WriteByte(Ctlr, 0x03);
+            duart.ReadByte(StartCounter);
+
+            duart.TickCounter(5);
+            Assert.That(duart.InterruptStatus & (byte)SCN2681InterruptBits.CounterReady, Is.Zero);
+            duart.TickCounter(1);
+
+            Assert.That(duart.InterruptStatus & (byte)SCN2681InterruptBits.CounterReady, Is.Not.Zero);
+        }
+
+        /// <summary>The stop command clears the timer's "ready" and leaves the timer running.</summary>
+        /// <remarks>SCN2681 data sheet, "ISR[3] Counter Ready": "The command, however, does not stop the counter/timer".</remarks>
+        [Test]
+        public void Timer_StopCommandDoesNotStopIt()
+        {
+            SCN2681Duart duart = NewDuart();
+            duart.WriteByte(Acr, 0x60);
+            duart.WriteByte(Ctur, 0x00);
+            duart.WriteByte(Ctlr, 0x03);
+            duart.ReadByte(StartCounter);
+            duart.TickCounter(6);
+
+            duart.ReadByte(StopCounter);
+
+            Assert.That(duart.InterruptStatus & (byte)SCN2681InterruptBits.CounterReady, Is.Zero);
+            duart.TickCounter(6);
+            Assert.That(duart.InterruptStatus & (byte)SCN2681InterruptBits.CounterReady, Is.Not.Zero, "still running");
+        }
+
+        /// <summary>Selecting the timer sets it going: there is no way to hold it.</summary>
+        /// <remarks>SCN2681 data sheet, "CTUR and CTLR": it "runs in timer mode and can only be restarted".</remarks>
+        [Test]
+        public void Timer_RunsWithoutAStartCommand()
+        {
+            SCN2681Duart duart = NewDuart();
+            duart.WriteByte(Ctur, 0x00);
+            duart.WriteByte(Ctlr, 0x03);
+
+            duart.WriteByte(Acr, 0x60);
+            duart.TickCounter(6);
+
+            Assert.That(duart.InterruptStatus & (byte)SCN2681InterruptBits.CounterReady, Is.Not.Zero);
+        }
+
+        /// <summary>
+        /// The control register picks what the counter counts: the crystal, a 16th of it, or a
+        /// channel's bit clock.
+        /// </summary>
+        /// <remarks>
+        /// SCN2681 data sheet, table 4. One second of crystal clocks, and the counter's own count. The
+        /// external input is connected to nothing, so nothing is counted there.
+        /// </remarks>
+        [TestCase(0x30, 230_400)]    // counter, crystal / 16
+        [TestCase(0x10, 9600)]       // counter, bit clock of transmitter A
+        [TestCase(0x20, 1200)]       // counter, bit clock of transmitter B
+        [TestCase(0x00, 0)]          // counter, external input
+        [TestCase(0x60, 3_686_400)]  // timer, crystal
+        [TestCase(0x70, 230_400)]    // timer, crystal / 16
+        [TestCase(0x40, 0)]          // timer, external input
+        public void Counter_CountsTheClockOfTheControlRegister(int source, int perSecond)
+        {
+            SCN2681Duart duart = NewDuart();
+            duart.WriteByte(SrA, 0xBB);
+            duart.WriteByte(SrB, 0x66);
+            duart.WriteByte(Acr, (byte)source);
+            duart.WriteByte(Ctur, 0xFF);
+            duart.WriteByte(Ctlr, 0xFF);
+            duart.ReadByte(StartCounter);
+
+            for (int i = 0; i < 100; i++) duart.Clock(new SchedulerTick(0, 0, 36_864));
+
+            // The timer goes through 65535 states. The counter goes through zero as well.
+            int left = (source & 0x40) != 0 ? 65535 - perSecond % 65535 : (65535 - perSecond) & 0xFFFF;
+            Assert.That((duart.ReadByte(Ctur) << 8) | duart.ReadByte(Ctlr), Is.EqualTo(left));
+        }
+
+        /// <summary>A chip that sleeps between its events does the same as one clocked every clock.</summary>
+        [TestCase(0x60, 7)]
+        [TestCase(0x70, 5)]
+        [TestCase(0x30, 9)]
+        [TestCase(0x10, 3)]
+        [TestCase(0x20, 2)]
+        public void Counter_SleepingIsTheSameAsEveryClock(int source, int preload)
+        {
+            SCN2681Duart every = NewDuart();
+            SCN2681Duart sleeping = NewDuart();
+            SCN2681Duart[] both = { every, sleeping };
+            for (int i = 0; i < both.Length; i++)
+            {
+                both[i].WriteByte(SrA, 0xCC);
+                both[i].WriteByte(SrB, 0xBB);
+                both[i].WriteByte(Acr, (byte)source);
+                both[i].WriteByte(Ctlr, (byte)preload);
+                both[i].WriteByte(Imr, (byte)SCN2681InterruptBits.CounterReady);
+                both[i].ReadByte(StartCounter);
+            }
+
+            long due = 1 + sleeping.ClocksUntilWork();
+            long slept = due;
+            int events = 0;
+            for (long clock = 1; clock <= 20_000; clock++)
+            {
+                bool before = every.InterruptAsserted;
+                every.Clock(new SchedulerTick(0, 0, 1));
+                if (clock == due)
+                {
+                    sleeping.Clock(new SchedulerTick(0, 0, slept));
+                    slept = 1 + sleeping.ClocksUntilWork();
+                    due += slept;
+                }
+                Assert.That(sleeping.InterruptAsserted, Is.EqualTo(every.InterruptAsserted), "clock " + clock);
+                if (!before && every.InterruptAsserted) events++;
+            }
+            Assert.That(events, Is.EqualTo(1));
         }
 
         /// <summary>In timer mode (ACR bit 6 set) the counter reloads and keeps running.</summary>
@@ -469,7 +720,8 @@ namespace RetroCore.Chips.Motorola.Tests
         /// channel A = 9600 7E2 (an ND terminal setting — the operator console);
         /// channel B = 9600 8N1 (a data setting — the likely ND-100 serial link);
         /// both enabled; IMR = 0x22 (RX interrupts only); counter preload 0x9000
-        /// and the counter stopped.
+        /// with the timer running: ACR 0xE0 selects the timer, and the data sheet says it
+        /// "runs continuously in timer mode". The stop command comes before that.
         /// </remarks>
         [Test]
         public void AccpDuartInit_ProgramsBothChannelsAsFirmwareExpects()
@@ -540,7 +792,7 @@ namespace RetroCore.Chips.Motorola.Tests
                 Assert.That(duart.InterruptMask, Is.EqualTo((byte)0x22), "IMR — RxRDY A + RxRDY B only");
                 Assert.That(duart.AuxiliaryControl, Is.EqualTo((byte)0xE0), "ACR — baud set 2");
                 Assert.That(duart.CounterPreload, Is.EqualTo((ushort)0x9000), "CTUR:CTLR preload");
-                Assert.That(duart.CounterRunning, Is.False, "the init reads 0x0F to stop the counter");
+                Assert.That(duart.CounterRunning, Is.True, "ACR 0xE0 selects the timer, which cannot be stopped");
             });
 
             // And the interrupt output must be quiet: TxRDY is set on both channels

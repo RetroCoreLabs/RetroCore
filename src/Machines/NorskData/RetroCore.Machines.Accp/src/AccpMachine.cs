@@ -61,6 +61,7 @@ namespace RetroCore.Machines.Accp
         DisplayName = "ND ACCP (Samson)",
         Family = "ND-5000",
         Vendor = "Norsk Data",
+        CpuClockHz = AccpMachine.CpuHz,
         Tags = new[] { "nd", "norsk-data", "nd5000", "samson", "accp", "octobus", "mc68000" })]
     // Firmware home: the ROMs folder under this machine's folder in the user's data folder.
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "ACCP EPROM image: octo.bin (128 KB, the two AM27C512 halves merged)")]
@@ -76,6 +77,15 @@ namespace RetroCore.Machines.Accp
         Md5 = new[] { "39a21c86a74bfedfc0b996de7f5adb63" })]
     public sealed class AccpMachine : MachineBase, IConsoleHost
     {
+        /// <summary>
+        /// The CPU's clock, in Hz: an MC68000 at 10 MHz (ND-05.020.01, chapter 5).
+        /// </summary>
+        /// <remarks>
+        /// The manual says the clock is locked to that of the ND-5000. This machine is the card on its own,
+        /// so here it is the 10 MHz itself.
+        /// </remarks>
+        public const double CpuHz = 10_000_000;
+
         // ── Memory map ────────────────────────────────────────────────────────
         // Every address below is proven from the firmware except the ROM base,
         // which is an inference (see the class remarks).
@@ -438,7 +448,17 @@ namespace RetroCore.Machines.Accp
             _consoles = new IMachineConsole[] { _consolePortA, _consolePortB };
 
             _duart.OnTransmit += OnDuartTransmit;
+            _duart.ReceiveLine = TakeTypedCharacter;
+            RegisterScheduledDevices();
             Reset();
+        }
+
+        /// <summary>Gives every timed chip its clock. One scheduler tick is one CPU cycle.</summary>
+        private void RegisterScheduledDevices()
+        {
+            EnableDeviceScheduler(CpuHz);
+            RegisterDeviceByFrequency(_duart, SCN2681Duart.CrystalHz, "SCN2681 DUART");
+            RegisterDeviceByFrequency(_obcon, NDOBCON.FrameHz, "OBCON");
         }
 
         /// <summary>The operator console — SCN2681 channel A.</summary>
@@ -543,18 +563,13 @@ namespace RetroCore.Machines.Accp
 
         private void PumpConsoleInput()
         {
-            while (_duart.GetReceiveCount(0) < SCN2681Duart.RxFifoDepth
-                   && _consolePortA.TryDequeueInput(out byte a))
-            {
-                _duart.ReceiveByte(0, a);
-            }
-
-            while (_duart.GetReceiveCount(1) < SCN2681Duart.RxFifoDepth
-                   && _consolePortB.TryDequeueInput(out byte b))
-            {
-                _duart.ReceiveByte(1, b);
-            }
+            _duart.LookAtReceiveLine(0);
+            _duart.LookAtReceiveLine(1);
         }
+
+        // The next typed character for a channel, at the start of its time on the line.
+        private bool TakeTypedCharacter(int channel, out byte value)
+            => (channel == 0 ? _consolePortA : _consolePortB).TryDequeueInput(out value);
 
         /// <summary>Finds a stub by the name it was registered under, or <see langword="null"/>.</summary>
         /// <param name="name">Select name, e.g. "OBCON-33".</param>
@@ -595,6 +610,8 @@ namespace RetroCore.Machines.Accp
                 _stubs[i].Reset();
             }
 
+            _duart.Reset();
+            _obcon.Reset();
             _cpu.Reset();
 
             // The identity word lives in SRAM, so it can only be seeded after the
@@ -603,6 +620,13 @@ namespace RetroCore.Machines.Accp
             // the boot reaches the point where it is read; the config value is stored
             // for that purpose rather than applied blindly here.
             RunState = MachineRunState.Stopped;
+        }
+
+        /// <inheritdoc/>
+        public override void ColdReset()
+        {
+            ResetDeviceScheduler();
+            base.ColdReset();
         }
 
         /// <summary>
@@ -642,12 +666,6 @@ namespace RetroCore.Machines.Accp
                     // Deliver host keystrokes on the emulation thread, between
                     // batches — never from the host's input thread.
                     PumpConsoleInput();
-
-                    // Advance the octobus controller so scheduled auto-replies land,
-                    // then present whichever interrupt sources are asserted. The
-                    // 68000 takes the highest pending level, so raise that.
-                    _obcon.Tick(1);
-                    UpdatePendingInterrupt();
 
                     int batch = Math.Min(1024, maxInstructions - (int)executed);
                     for (int i = 0; i < batch; i++)
@@ -695,7 +713,17 @@ namespace RetroCore.Machines.Accp
                         // The ACCP firmware installs a full vector table and reports
                         // faults into its own RAM block at 0x113112, so a trap must
                         // dispatch through the table rather than tear the host down.
-                        _cpu.ExecuteOneSafe();
+                        int cycles = _cpu.ExecuteOneSafe();
+                        // A CPU waiting in STOP gives its cycles too, so the chips go on and one of
+                        // them can wake it. At a breakpoint nothing ran and there are no cycles; a data
+                        // breakpoint stops after an instruction, which has them.
+                        DeviceScheduler!.ProcessTicks(cycles);
+                        if (_cpu.StopMode != StopMode.NONE)
+                        {
+                            EnterStoppedByCpu(_cpu.StopMode, _cpu.LastStopReason);
+                            return executed;
+                        }
+
                         executed++;
                         _watchInstructions++;
 
@@ -731,12 +759,6 @@ namespace RetroCore.Machines.Accp
                                 a6,
                                 ReadWordBE((uint)(a6 + TrapFrameOffset)),
                                 _watchInstructions));
-                        }
-
-                        if (_cpu.StopMode != StopMode.NONE)
-                        {
-                            EnterHalted();
-                            return executed;
                         }
                     }
                 }
