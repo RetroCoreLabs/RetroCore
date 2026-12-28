@@ -596,6 +596,7 @@ namespace RetroCore.CPU.ND100
             SingleStepping,
             RunningToBreakpoint,
             BinaryLoading,
+            MassStorageLoading,
         }
 
         /// <summary>
@@ -669,6 +670,11 @@ namespace RetroCore.CPU.ND100
         // Set by ExecuteSerialBinaryLoad, used by INCH subroutine in TickBinaryLoader
         private ushort ioDeviceBase;
 
+        // Status bits of a mass storage card, as the microcode's MASS routine tests them
+        // (ND-110-RASK.uc, MAS2 and "DEVICE FINISHED").
+        private const ushort MassStorageActive = 1 << 2; // BARG 4: the card is still working
+        private const ushort MassStorageError = 1 << 4;  // AARG 2 = 20 octal: inclusive OR of errors
+
         // BPUN binary loader state (matches microcode registers: R5=start, X=addr, T=count, L=checksum)
         private BpunPhase bpunPhase;
         private ushort bpunStartAddress;     // P register value (from preamble, microcode R5)
@@ -732,6 +738,10 @@ namespace RetroCore.CPU.ND100
 
                 case OpComMode.BinaryLoading:
                     TickBinaryLoader();
+                    break;
+
+                case OpComMode.MassStorageLoading:
+                    TickMassStorageLoad();
                     break;
             }
         }
@@ -1414,6 +1424,7 @@ namespace RetroCore.CPU.ND100
         ///   IOX N+7 (A=2000) — Set word counter (2000₈ = 1024 words = 2KB boot block)
         ///   IOX N+5 (A=4)    — Activate device (start DMA transfer)
         ///   IOX N+4 (read)   — Poll status, wait for bit 2 (transfer complete)
+        ///                      (bit 2 is "active": the transfer is complete when it goes OFF)
         ///   On completion: P = 0, start execution (COMM,START)
         ///
         /// This is the standard ND mass storage device protocol used by all disk controllers
@@ -1430,62 +1441,87 @@ namespace RetroCore.CPU.ND100
             // The IOX addresses are computed relative to D:
             //   D-1 = N+1, D+1 = N+3, D+5 = N+7, D+3 = N+5, D+2 = N+4
 
-            ushort devN = (ushort)deviceBase;
+            // The microcode's IOXG subroutine keeps 11 bits of the address (AND 3777 octal).
+            ioDeviceBase = (ushort)(deviceBase & 0x7FF);
+
+            if (!StartMassStorageRead())
+            {
+                // No card answers at this address. What the real CPU reads from an empty bus is
+                // not known here, so the operator is told.
+                PrintError();
+                return;
+            }
+
+            // The wait (MAS2) is done one status read per tick, so the card gets its time.
+            ocMode = OpComMode.MassStorageLoading;
+        }
+
+        /// <summary>
+        /// Gives the disk card the read of the boot block: the microcode from MAS1 up to MAS2.
+        /// </summary>
+        /// <returns>False when no card answers at the address.</returns>
+        private bool StartMassStorageRead()
+        {
+            ushort devN = ioDeviceBase;
 
             // MAS1: A = 0 (clear A register)
             ushort coreAddress = 0;
 
             // IOX N+1 (0): Set core address — load into memory starting at address 0
-            _cpu.IOPort.WriteIOPort((ushort)(devN + 1), coreAddress);
+            if (!WriteDevicePort((ushort)(devN + 1), coreAddress)) return false;
 
             // IOX N+1 (0): Set core address again (some devices require two writes)
-            _cpu.IOPort.WriteIOPort((ushort)(devN + 1), coreAddress);
+            WriteDevicePort((ushort)(devN + 1), coreAddress);
 
             // IOX N+3 (0): Set block address — read from disk block 0
-            _cpu.IOPort.WriteIOPort((ushort)(devN + 3), 0);
+            WriteDevicePort((ushort)(devN + 3), 0);
 
             // IOX N+7 (2000₈ = 1024): Set word counter — 1024 words (2KB boot block)
             // Microcode: BMG[12] = 0x0400 = 2000₈ (bit 10 = 1024 decimal)
-            _cpu.IOPort.WriteIOPort((ushort)(devN + 7), 0x0400); // 2000 octal = 1024
+            WriteDevicePort((ushort)(devN + 7), 0x0400); // 2000 octal = 1024
 
             // IOX N+5 (4): Activate device — start the DMA transfer
             // Microcode: BMG[2] = 4 (bit 2)
-            _cpu.IOPort.WriteIOPort((ushort)(devN + 5), 4);
+            WriteDevicePort((ushort)(devN + 5), 4);
+            return true;
+        }
 
+        /// <summary>
+        /// One status read of the disk load: the microcode from MAS2 to the start of the program.
+        /// There is no limit on the number of reads or retries, as in the microcode; the operator
+        /// ends a load that never succeeds with master clear.
+        /// </summary>
+        private void TickMassStorageLoad()
+        {
             // IOX N+4: Poll status — wait for bit 2 (device finished)
             // Microcode MAS2 (CS 002160): loops reading IOX N+4, testing bit 2
+            // (Bit 2 is set while the card is active: MAS2 loops as long as it is set.)
+            // The first version of this loader did it otherwise, and its notes were:
             // In the emulator, we poll in a bounded loop to avoid infinite hang
-            int maxPolls = 100000;
-            bool finished = false;
-            for (int i = 0; i < maxPolls; i++)
-            {
-                ushort status = _cpu.IOPort.ReadIOPort((ushort)(devN + 4));
-                if ((status & 4) != 0) // Bit 2 = device finished
-                {
-                    // Check for errors (microcode checks A AND R7 for error bits)
-                    if ((status & ~4) != 0)
-                    {
-                        // Error bits set — retry from MAS1
-                        // For simplicity in emulator, just report error
-                        PrintError();
-                        return;
-                    }
-                    finished = true;
-                    break;
-                }
-            }
+            // (now one read per tick, so nothing hangs and the card gets its time)
+            ushort status = ReadDevicePort((ushort)(ioDeviceBase + 4));
+            // Bit 2 = device finished
+            // (finished when the bit is 0)
+            if ((status & MassStorageActive) != 0) return;
 
-            if (!finished)
+            // Check for errors (microcode checks A AND R7 for error bits)
+            if ((status & MassStorageError) != 0)
             {
-                // Timeout — device didn't respond
-                PrintError();
+                // Error bits set — retry from MAS1
+                // For simplicity in emulator, just report error
+                // (now the read is started again, as in the microcode)
+                StartMassStorageRead();
                 return;
             }
+
+            // Timeout — device didn't respond
+            // (there is no such end any more: the reads go on, as in the microcode)
 
             // No errors — start execution at address 0
             // Microcode: "B,P ALUF,ZERO ALUD,B" → P = 0, then COMM,START → ESCAP
             _cpu.regs.PC = 0;
             _cpu.regs.runState = Registers.STATE.RUN;
+            ocMode = OpComMode.Init; // Will re-init when CPU next enters OPCOM
         }
 
         /// <summary>
@@ -1508,7 +1544,7 @@ namespace RetroCore.CPU.ND100
 
             // DVACT (CS 002243): Activate device with IOX N+3, value 4005₈
             // 4005₈ = 0x0805: bit 0 = interrupt enable, bit 2 = activate, bit 11 = word length config
-            _cpu.IOPort.WriteIOPort((ushort)(ioDeviceBase + 3), 0x0805); // 4005 octal
+            WriteDevicePort((ushort)(ioDeviceBase + 3), 0x0805); // 4005 octal
 
             // Enter BPUN protocol state machine
             bpunPhase = BpunPhase.Preamble;
@@ -1741,13 +1777,13 @@ namespace RetroCore.CPU.ND100
             if (isOutput)
             {
                 // Odd address: write OPR value to device (microcode: COMM,IOX with A=OPR)
-                _cpu.IOPort.WriteIOPort(deviceAddr, oprValue);
+                WriteDevicePort(deviceAddr, oprValue);
                 result = oprValue; // Display what was written
             }
             else
             {
                 // Even address: read from device (microcode: COMM,IOX, then IDBS,DBR → A)
-                result = _cpu.IOPort.ReadIOPort(deviceAddr);
+                result = ReadDevicePort(deviceAddr);
             }
 
             // Print result as 6-digit octal (microcode: Q = A, PROCT at CS 003057)
@@ -2062,14 +2098,14 @@ namespace RetroCore.CPU.ND100
         private void TickBinaryLoader()
         {
             // INCH: IOX N+2 — read device status
-            ushort status = _cpu.IOPort.ReadIOPort((ushort)(ioDeviceBase + 2));
+            ushort status = ReadDevicePort((ushort)(ioDeviceBase + 2));
             if ((status & 0x08) == 0) return; // Bit 3 not set = no data ready, poll again next tick
 
             // INCH: IOX N — read data byte
-            ushort raw = _cpu.IOPort.ReadIOPort(ioDeviceBase);
+            ushort raw = ReadDevicePort(ioDeviceBase);
 
             // INCH: re-activate device (DVACT: IOX N+3 with 4005₈)
-            _cpu.IOPort.WriteIOPort((ushort)(ioDeviceBase + 3), 0x0805);
+            WriteDevicePort((ushort)(ioDeviceBase + 3), 0x0805);
 
             switch (bpunPhase)
             {
@@ -2477,7 +2513,30 @@ namespace RetroCore.CPU.ND100
         /// </summary>
         private void InitConsole()
         {
-            _cpu.IOPort.WriteIOPort(ConsoleWriteControl, 1 << 2);
+            WriteDevicePort(ConsoleWriteControl, 1 << 2);
+        }
+
+        /// <summary>
+        /// Writes one word to a card's I/O port, over the ND bus as the IOX instruction does.
+        /// </summary>
+        /// <param name="port">The I/O address.</param>
+        /// <param name="data">The word.</param>
+        /// <returns>False when no card has this address.</returns>
+        private bool WriteDevicePort(ushort port, ushort data)
+        {
+            // The CPU's own IOPort object raises an event that no ND-100 machine listens to since
+            // the cards moved to the bus, so it reached no card.
+            return _cpu.Bus.WriteIOWord(port, data);
+        }
+
+        /// <summary>
+        /// Reads one word from a card's I/O port, over the ND bus as the IOX instruction does.
+        /// </summary>
+        /// <param name="port">The I/O address.</param>
+        /// <returns>The word, or 0 when no card has this address.</returns>
+        private ushort ReadDevicePort(ushort port)
+        {
+            return _cpu.Bus.ReadIOWord(port, out ushort value) ? value : (ushort)0;
         }
 
         /// <summary>
@@ -2493,7 +2552,7 @@ namespace RetroCore.CPU.ND100
             }
             else
             {
-                _cpu.IOPort.WriteIOPort(ConsoleWriteData, c);
+                WriteDevicePort(ConsoleWriteData, c);
             }
         }
 
@@ -2509,7 +2568,7 @@ namespace RetroCore.CPU.ND100
             {
                 return _consoleRead();
             }
-            return _cpu.IOPort.ReadIOPort(ConsoleReadData);
+            return ReadDevicePort(ConsoleReadData);
         }
 
         /// <summary>
