@@ -26,7 +26,7 @@ namespace RetroCore.Machines.ND100
         /// As the old command: this only affects the native local console (screen + physical
         /// keyboard). The telnet/TCP terminal path is never touched — those bytes stay raw 7-bit.
         /// </remarks>
-        [Command("nd100.charset", Description = "Show or select the national letters of the ND-100's local console: charset [off|no|se|de] (full names are taken too). Terminals on TCP lines are not touched.", Aliases = new[] { "charset" })]
+        [Command("nd100.console.charset", Description = "Show or select the national letters of the ND-100's local console: nd100.console.charset [off|no|se|de] (full names are taken too). Terminals on TCP lines are not touched.")]
         public void Charset(
             [Arg(Name = "variant", Description = "off (none, ascii), no (norwegian, norsk, dk, danish), se (swedish, fi, finnish) or de (german). Omit to show the current one.", Required = false)] string variant,
             ICommandContext ctx)
@@ -44,7 +44,7 @@ namespace RetroCore.Machines.ND100
             string arg = variant.Trim();
             if (!Nd100NationalCharset.TryParse(arg, out Nd100Charset chosen))
             {
-                ctx.Output.WriteError("charset: unknown character set '" + arg + "'");
+                ctx.Output.WriteError("nd100.console.charset: unknown character set '" + arg + "'");
                 ctx.Output.WriteError("Valid: off (none/ascii), no (norwegian/norsk/dk/danish),");
                 ctx.Output.WriteError("       se (swedish/fi/finnish), de (german)");
                 return;

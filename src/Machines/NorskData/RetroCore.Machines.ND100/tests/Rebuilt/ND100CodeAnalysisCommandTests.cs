@@ -84,7 +84,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void Analyze_ReadsTheRange_AndPrintsTheSummary()
         {
-            _run.RunText("analyze 1000 1010");
+            _run.RunText("analysis.run 1000 1010");
 
             Assert.That(_run.Errors, Is.Empty);
             List<string> expected = new List<string>
@@ -102,7 +102,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             long before = _cpu.TotalInstructionsExecuted;
             _cpu.CpuRegisters.PC = 7;
 
-            _run.RunText("az 1000 1010");
+            _run.RunText("analysis.run 1000 1010");
 
             Assert.That(_run.Lines.Count, Is.EqualTo(21));
             Assert.That(_cpu.TotalInstructionsExecuted, Is.EqualTo(before));
@@ -112,24 +112,24 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void Analyze_WithoutBothAddresses_ShowsTheUsage_AndKeepsNoResult()
         {
-            _run.RunText("analyze 1000");
+            _run.RunText("analysis.run 1000");
 
             Assert.That(_run.Lines, Is.EqualTo(new[]
             {
                 "Code analyzer initialized for CpuND100",
-                "Usage: ANALYZE <start_addr> <end_addr>",
-                "Example: ANALYZE 0000 1000",
+                "Usage: analysis.run <start_addr> <end_addr> [--execute] [--max <instructions>]",
+                "Example: analysis.run 0000 1000",
             }));
 
             _run.Clear();
-            _run.RunText("cfg");
-            Assert.That(_run.Lines, Is.EqualTo(new[] { "No analysis results available. Run ANALYZE or ANALYZEH first." }));
+            _run.RunText("analysis.flow");
+            Assert.That(_run.Lines, Is.EqualTo(new[] { "No analysis results available. Run analysis.run first." }));
         }
 
         [Test]
         public void Analyze_AnEndAtOrBelowTheStart_IsRefused()
         {
-            _run.RunText("analyze 1000 1000");
+            _run.RunText("analysis.run 1000 1000");
 
             Assert.That(_run.Lines[1], Is.EqualTo("End address must be greater than start address"));
             Assert.That(_run.Lines.Count, Is.EqualTo(2));
@@ -138,11 +138,11 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void Analyze_AnAddressThatIsNoNumber_IsAnError()
         {
-            _run.RunText("analyze 1000 x");
+            _run.RunText("analysis.run 1000 x");
             Assert.That(_run.Errors, Is.EqualTo(new[] { "'x' is not a number" }));
 
             _run.Clear();
-            _run.RunText("analyze y 1010");
+            _run.RunText("analysis.run y 1010");
             Assert.That(_run.Errors, Is.EqualTo(new[] { "'y' is not a number" }));
             Assert.That(_run.Lines, Is.EqualTo(new[] { "Code analyzer initialized for CpuND100" }));
         }
@@ -152,35 +152,35 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void BeforeAnyAnalysis_EachCommandSaysThereIsNoResult()
         {
-            string[] commands = { "cfg", "xref 1000", "symbols", "sym", "deadcode", "strings", "blocks" };
+            string[] commands = { "analysis.flow", "analysis.xref 1000", "analysis.symbols", "analysis.deadcode", "analysis.strings", "analysis.blocks" };
             for (int i = 0; i < commands.Length; i++)
             {
                 _run.Clear();
                 _run.RunText(commands[i]);
-                Assert.That(_run.Lines, Is.EqualTo(new[] { "No analysis results available. Run ANALYZE or ANALYZEH first." }), commands[i]);
+                Assert.That(_run.Lines, Is.EqualTo(new[] { "No analysis results available. Run analysis.run first." }), commands[i]);
             }
 
             _run.Clear();
-            _run.RunText("coverage");
-            Assert.That(_run.Lines, Is.EqualTo(new[] { "No coverage data available. Run ANALYZEH (hybrid analysis) first." }));
+            _run.RunText("analysis.coverage");
+            Assert.That(_run.Lines, Is.EqualTo(new[] { "No coverage data available. Run analysis.run --execute first." }));
 
             _run.Clear();
-            _run.RunText("hotspots");
-            Assert.That(_run.Lines, Is.EqualTo(new[] { "No execution data available. Run ANALYZEH (hybrid analysis) first." }));
+            _run.RunText("analysis.hotspots");
+            Assert.That(_run.Lines, Is.EqualTo(new[] { "No execution data available. Run analysis.run --execute first." }));
 
             _run.Clear();
-            _run.RunText("indirect");
-            Assert.That(_run.Lines, Is.EqualTo(new[] { "No analysis results available. Run ANALYZEH first." }));
+            _run.RunText("analysis.indirect");
+            Assert.That(_run.Lines, Is.EqualTo(new[] { "No analysis results available. Run analysis.run --execute first." }));
             Assert.That(_run.Errors, Is.Empty);
         }
 
         [Test]
         public void Symbols_ListsWhatTheAnalysisFound()
         {
-            _run.RunText("analyze 1000 1010");
+            _run.RunText("analysis.run 1000 1010");
             _run.Clear();
 
-            _run.RunText("symbols");
+            _run.RunText("analysis.symbols");
 
             Assert.That(_run.Lines, Is.EqualTo(new[]
             {
@@ -197,10 +197,10 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void Blocks_ListsTheCodeBlocks_WithTheSymbolAsName()
         {
-            _run.RunText("analyze 1000 1010");
+            _run.RunText("analysis.run 1000 1010");
             _run.Clear();
 
-            _run.RunText("blocks");
+            _run.RunText("analysis.blocks");
 
             Assert.That(_run.Lines, Is.EqualTo(new[]
             {
@@ -218,14 +218,14 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void Cfg_Xref_DeadCode_Strings_SayWhatTheyFound()
         {
-            _run.RunText("analyze 1000 1010");
+            _run.RunText("analysis.run 1000 1010");
 
             _run.Clear();
-            _run.RunText("cfg");
+            _run.RunText("analysis.flow");
             Assert.That(_run.Lines, Is.EqualTo(new[] { "Control Flow Graph:", "==================", string.Empty, "Total edges: 0" }));
 
             _run.Clear();
-            _run.RunText("xref 1005");
+            _run.RunText("analysis.xref 1005");
             Assert.That(_run.Lines, Is.EqualTo(new[]
             {
                 "Cross-references for 00001005:",
@@ -234,15 +234,15 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             }));
 
             _run.Clear();
-            _run.RunText("xref");
-            Assert.That(_run.Lines, Is.EqualTo(new[] { "Usage: XREF <address>" }));
+            _run.RunText("analysis.xref");
+            Assert.That(_run.Lines, Is.EqualTo(new[] { "Usage: analysis.xref <address>" }));
 
             _run.Clear();
-            _run.RunText("deadcode");
+            _run.RunText("analysis.deadcode");
             Assert.That(_run.Lines, Is.EqualTo(new[] { "No dead code found - all instructions are reachable!" }));
 
             _run.Clear();
-            _run.RunText("strings");
+            _run.RunText("analysis.strings");
             Assert.That(_run.Lines, Is.EqualTo(new[] { "No string literals found in data segments" }));
             Assert.That(_run.Errors, Is.Empty);
         }
@@ -250,17 +250,17 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void Aopts_TellsTheLastRange_AndWhetherTheCodeWasRun()
         {
-            _run.RunText("aopts");
+            _run.RunText("analysis.options");
             Assert.That(_run.Lines.Count, Is.EqualTo(20));
             Assert.That(_run.Lines[0], Is.EqualTo("Code Analysis Options:"));
             Assert.That(_run.Lines[2], Is.EqualTo("CPU Architecture: CpuND100"));
             Assert.That(_run.Lines[3], Is.EqualTo("Decoder Available: Yes"));
             Assert.That(_run.Lines[5], Is.EqualTo("Supported CPUs:"));
-            Assert.That(_run.Lines[19], Is.EqualTo("  BLOCKS        - Basic blocks"));
+            Assert.That(_run.Lines[19], Is.EqualTo("  analysis.blocks            - Basic blocks"));
 
-            _run.RunText("analyze 1000 1010");
+            _run.RunText("analysis.run 1000 1010");
             _run.Clear();
-            _run.RunText("aopts");
+            _run.RunText("analysis.options");
             Assert.That(_run.Lines.GetRange(4, 5), Is.EqualTo(new[]
             {
                 string.Empty,
@@ -270,10 +270,19 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
                 "  Type: Static",
             }));
 
-            _run.RunText("analyzeh 1000 1010 24");
+            _run.RunText("analysis.run 1000 1010 --execute --max 24");
             _run.Clear();
-            _run.RunText("aopts");
+            _run.RunText("analysis.options");
             Assert.That(_run.Lines[8], Is.EqualTo("  Type: Hybrid"));
+        }
+
+        [Test]
+        public void Run_WithAMaximumButNotExecuted_IsAnError_AndReadsNothing()
+        {
+            _run.RunText("analysis.run 1000 1010 --max 24");
+
+            Assert.That(_run.Errors, Is.EqualTo(new[] { "analysis.run: --max only counts together with --execute" }));
+            Assert.That(_run.Lines, Is.Empty);
         }
 
         // ── ANALYZEH ─────────────────────────────────────────────
@@ -285,7 +294,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             _cpu.CpuRegisters.PC = 7;
 
             // 24 octal = 20 instructions = four rounds of five: the run ends back at 1000.
-            _run.RunText("analyzeh 1000 1010 24");
+            _run.RunText("analysis.run 1000 1010 --execute --max 24");
 
             Assert.That(_run.Errors, Is.Empty);
             List<string> expected = new List<string>
@@ -321,7 +330,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         public void AnalyzeH_StopsWhenTheCodeLeavesTheRangeAtItsEnd()
         {
             // Range 1000-1004: the call at 1001 goes to 1005, the first word after the range.
-            _run.RunText("ah 1000 1004");
+            _run.RunText("analysis.run 1000 1004 --execute");
 
             Assert.That(_run.Errors, Is.Empty);
             Assert.That(_run.Lines[2], Is.EqualTo("Max instructions: 100000"));
@@ -336,7 +345,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             BreakAt user = new BreakAt(514); // 1002 octal
             _cpu.Debugger = user;
 
-            _run.RunText("analyzeh 1000 1010 24");
+            _run.RunText("analysis.run 1000 1010 --execute --max 24");
 
             Assert.That(_run.Lines, Does.Contain("Execution status:       BreakpointHit"));
             Assert.That(_run.Lines, Does.Contain("Final PC:               00001002"));
@@ -350,7 +359,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             MemoryStreamer recorder = new MemoryStreamer();
             _machine.mem.Bus.MemoryStreamer = recorder;
 
-            _run.RunText("analyzeh 1000 1010 24");
+            _run.RunText("analysis.run 1000 1010 --execute --max 24");
 
             Assert.That(_run.Errors, Is.Empty);
             Assert.That(recorder.IsEnabled, Is.False);
@@ -363,22 +372,22 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             long before = _cpu.TotalInstructionsExecuted;
 
-            _run.RunText("analyzeh 1000");
+            _run.RunText("analysis.run 1000 --execute");
 
             Assert.That(_run.Lines, Is.EqualTo(new[]
             {
                 "Code analyzer initialized for CpuND100",
-                "Usage: ANALYZEH <start_addr> <end_addr> [max_instructions]",
-                "Example: ANALYZEH 0000 1000 10000",
+                "Usage: analysis.run <start_addr> <end_addr> --execute [--max <instructions>]",
+                "Example: analysis.run 0000 1000 --execute --max 10000",
             }));
             Assert.That(_cpu.TotalInstructionsExecuted, Is.EqualTo(before));
 
             _run.Clear();
-            _run.RunText("analyzeh 1010 1000");
+            _run.RunText("analysis.run 1010 1000 --execute");
             Assert.That(_run.Lines[1], Is.EqualTo("End address must be greater than start address"));
 
             _run.Clear();
-            _run.RunText("analyzeh 1000 1010 z");
+            _run.RunText("analysis.run 1000 1010 --execute --max z");
             Assert.That(_run.Errors, Is.EqualTo(new[] { "'z' is not a number" }));
             Assert.That(_cpu.TotalInstructionsExecuted, Is.EqualTo(before));
         }
@@ -386,39 +395,39 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void Coverage_Hotspots_Indirect_AfterARun_SayWhatTheyFound()
         {
-            _run.RunText("analyzeh 1000 1010 24");
+            _run.RunText("analysis.run 1000 1010 --execute --max 24");
 
             _run.Clear();
-            _run.RunText("hotspots 2");
+            _run.RunText("analysis.hotspots 2");
             Assert.That(_run.Lines, Is.EqualTo(new[] { "No hotspots found with threshold >= 2 executions" }));
 
             _run.Clear();
-            _run.RunText("hotspots");
+            _run.RunText("analysis.hotspots");
             Assert.That(_run.Lines, Is.EqualTo(new[] { "No hotspots found with threshold >= 100 executions" }));
 
             _run.Clear();
-            _run.RunText("hotspots q");
+            _run.RunText("analysis.hotspots q");
             Assert.That(_run.Errors, Is.EqualTo(new[] { "'q' is not a number" }));
 
             _run.Clear();
-            _run.RunText("indirect");
+            _run.RunText("analysis.indirect");
             Assert.That(_run.Lines, Is.EqualTo(new[]
             {
                 "All Resolved Indirect Instructions:",
                 "===================================",
-                "No indirect instructions resolved. Try ANALYZEH for hybrid analysis.",
+                "No indirect instructions resolved. Try analysis.run --execute.",
             }));
 
             _run.Clear();
-            _run.RunText("indirect 1007");
+            _run.RunText("analysis.indirect 1007");
             Assert.That(_run.Lines, Is.EqualTo(new[]
             {
                 "No indirect resolution data for 00001007",
-                "Make sure this address has an indirect instruction and was executed during ANALYZEH",
+                "Make sure this address has an indirect instruction and was run by analysis.run --execute",
             }));
 
             _run.Clear();
-            _run.RunText("coverage");
+            _run.RunText("analysis.coverage");
             Assert.That(_run.Lines.GetRange(0, 2), Is.EqualTo(new[] { "Code Coverage Analysis:", "======================" }));
             Assert.That(_run.Lines[3], Is.EqualTo("Executed instructions:  0"));
         }

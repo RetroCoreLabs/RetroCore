@@ -74,25 +74,6 @@ namespace RetroCore.Machines.ND100
             ctx.Output.WriteLine("Enabled TRACE logging. Level = " + Logger.GetLogLevel().ToString() + " Destination = " + Logger.GetDestination().ToString());
         }
 
-        /// <summary>Sets the text that stands in front of every log line, so the logs of two machines can be told apart.</summary>
-        /// <param name="id">The text; it is put in capitals.</param>
-        /// <param name="ctx">Context.</param>
-        [Command("nd100.log-id", Description = "Set the text that stands in front of every emulator log line as [ID:text], so the logs of two machines can be told apart.", Aliases = new[] { "setlogid" })]
-        public void SetLogId(
-            [Arg(Name = "id", Description = "The text; it is put in capitals.")] string? id,
-            ICommandContext ctx)
-        {
-            if (string.IsNullOrWhiteSpace(id))
-            {
-                ctx.Output.WriteError("SetLogID <ID> - set log ID to identify this log");
-                return;
-            }
-
-            string upper = id.Trim().ToUpperInvariant();
-            Logger.SetLogID(upper);
-            ctx.Output.WriteLine("Set log ID to " + upper);
-        }
-
         /// <summary>Reads a symbol list, one <c>NAME=address</c> a line, into the CPU's symbols.</summary>
         /// <param name="file">The file.</param>
         /// <param name="ctx">Context.</param>
@@ -101,7 +82,7 @@ namespace RetroCore.Machines.ND100
         /// not added, and the number of such lines is told. The address is read in the number
         /// base the machine shows numbers in (octal on the ND-100).
         /// </remarks>
-        [Command("nd100.load-symbols", Description = "Read a symbol list, one NAME=address a line, into the CPU's symbols.", Aliases = new[] { "loadsym" }, RequiresMachineThread = true)]
+        [Command("symbol.load", Description = "Read a symbol list, one NAME=address a line, into the CPU's symbols.", RequiresMachineThread = true)]
         public void LoadSymbols(
             [Arg(Name = "file", Description = "The symbol list file.", Rest = true)] string? file,
             ICommandContext ctx)
@@ -112,7 +93,7 @@ namespace RetroCore.Machines.ND100
             string fileName = Unquote(file);
             if (fileName.Length == 0)
             {
-                ctx.Output.WriteError("Usage: LOADSYM <filename>");
+                ctx.Output.WriteError("Usage: symbol.load <filename>");
                 return;
             }
 
@@ -125,11 +106,11 @@ namespace RetroCore.Machines.ND100
             CpuBase cpu = machine.cpu;
             if (cpu.SymbolProvider == null)
             {
-                cpu.SymbolProvider = new MutableSymbolProvider("LOADSYM");
+                cpu.SymbolProvider = new MutableSymbolProvider("symbol.load");
             }
             else if (cpu.SymbolProvider is not IMutableSymbolProvider)
             {
-                ctx.Output.WriteError("LOADSYM: the CPU's symbols come from " + cpu.SymbolProvider.Name + ", which takes no added symbols");
+                ctx.Output.WriteError("symbol.load: the CPU's symbols come from " + cpu.SymbolProvider.Name + ", which takes no added symbols");
                 return;
             }
 
@@ -140,12 +121,12 @@ namespace RetroCore.Machines.ND100
             }
             catch (IOException ex)
             {
-                ctx.Output.WriteError("LOADSYM: cannot read " + fileName + ": " + ex.Message);
+                ctx.Output.WriteError("symbol.load: cannot read " + fileName + ": " + ex.Message);
                 return;
             }
             catch (UnauthorizedAccessException ex)
             {
-                ctx.Output.WriteError("LOADSYM: cannot read " + fileName + ": " + ex.Message);
+                ctx.Output.WriteError("symbol.load: cannot read " + fileName + ": " + ex.Message);
                 return;
             }
 
@@ -178,7 +159,7 @@ namespace RetroCore.Machines.ND100
             ctx.Output.WriteLine("Added " + added.ToString(CultureInfo.InvariantCulture) + " symbols");
             if (notRead > 0)
             {
-                ctx.Output.WriteError("LOADSYM: " + notRead.ToString(CultureInfo.InvariantCulture) + " lines not added: their address could not be read, or is 0");
+                ctx.Output.WriteError("symbol.load: " + notRead.ToString(CultureInfo.InvariantCulture) + " lines not added: their address could not be read, or is 0");
             }
         }
     }

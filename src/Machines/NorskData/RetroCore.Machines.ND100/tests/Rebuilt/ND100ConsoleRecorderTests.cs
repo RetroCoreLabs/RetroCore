@@ -246,8 +246,8 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
             Assert.That(thread.Join(60_000), Is.True);
             Assert.That(console.Typed, Is.EqualTo(new[] { "\x1B", "OPERATOR\r\r", "SET-AVAILABLE\r" }));
-            Assert.That(console.Told[0], Is.EqualTo("console autologin: armed for user OPERATOR; will log in and run SET-AVAILABLE once SINTRAN is up."));
-            Assert.That(console.Told[1], Is.EqualTo("console autologin: SET-AVAILABLE sent - telnet terminals should now accept logins."));
+            Assert.That(console.Told[0], Is.EqualTo("nd100.console.autologin: armed for user OPERATOR; will log in and run SET-AVAILABLE once SINTRAN is up."));
+            Assert.That(console.Told[1], Is.EqualTo("nd100.console.autologin: SET-AVAILABLE sent - telnet terminals should now accept logins."));
             Assert.That(console.Told[2], Does.StartWith("console tail: ").And.Contain("ENTER <CR>\nOK<CR>\n@"));
         }
 
@@ -264,7 +264,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
             Assert.That(thread.Join(60_000), Is.True);
             Assert.That(console.Typed, Is.Empty);
-            Assert.That(console.Told[console.Told.Count - 1], Is.EqualTo("console autologin: SINTRAN never reported RUNNING - giving up."));
+            Assert.That(console.Told[console.Told.Count - 1], Is.EqualTo("nd100.console.autologin: SINTRAN never reported RUNNING - giving up."));
         }
 
         [Test]
@@ -281,7 +281,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
             Assert.That(thread.Join(60_000), Is.True);
             Assert.That(console.Typed, Is.EqualTo(new[] { "\x1B" }));
-            Assert.That(console.Told[1], Is.EqualTo("console autologin: no ENTER prompt after ESC - console input is not reaching SINTRAN."));
+            Assert.That(console.Told[1], Is.EqualTo("nd100.console.autologin: no ENTER prompt after ESC - console input is not reaching SINTRAN."));
             Assert.That(console.Told[2], Is.EqualTo("console tail: SINTRAN III RUNNING<CR>\n"));
         }
 
@@ -299,7 +299,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
             Assert.That(thread.Join(60_000), Is.True);
             Assert.That(console.Typed, Is.EqualTo(new[] { "\x1B", "SYSTEM\r\r" }));
-            Assert.That(console.Told[1], Is.EqualTo("console autologin: no command prompt after logging in as SYSTEM."));
+            Assert.That(console.Told[1], Is.EqualTo("nd100.console.autologin: no command prompt after logging in as SYSTEM."));
         }
 
         // A clock that stands where it is put; its local time is UTC.

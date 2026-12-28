@@ -114,7 +114,7 @@ namespace RetroCore.Machines.ND100
             if (servers.Length == 0)
             {
                 ctx.Output.WriteLine("TCP Server: not running");
-                ctx.Output.WriteLine("Use 'tcp start <port>' to start the server");
+                ctx.Output.WriteLine("Use 'connection.serve <port>' to start the server");
             }
             else
             {

@@ -5,6 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
+using System.Collections.Generic;
 using RetroCore.Commands.BuiltIn.Modules;
 using RetroCore.Commands.Dispatch;
 using RetroCore.Commands.Registry;
@@ -119,6 +121,75 @@ namespace RetroCore.Commands.BuiltIn.Tests
             finally
             {
                 Logger.SetLogLevel(before);
+            }
+        }
+
+        [Test]
+        public void LogId_PutsTheTextInCapitalsInFrontOfEveryLogLine_AndOffTakesItAway()
+        {
+            (CommandDispatcher d, RecordingContext ctx) = Setup();
+            Logger.LogLevel levelBefore = Logger.GetLogLevel();
+            Logger.LogDestination destinationBefore = Logger.GetDestination();
+            LineKeeper keeper = new LineKeeper();
+            System.Diagnostics.Trace.Listeners.Add(keeper);
+            try
+            {
+                Logger.SetLogLevel(Logger.LogLevel.Information);
+                Logger.SetDestination(Logger.LogDestination.Trace);
+
+                d.InvokeText("log.id d103", ctx);
+                Assert.That(ctx.Sink.Lines[ctx.Sink.Lines.Count - 1], Is.EqualTo("Log ID: D103"));
+                Logger.Log("log id test line", Logger.LogLevel.Error);
+
+                string? logged = keeper.LineWith("log id test line");
+                Assert.That(logged, Is.Not.Null);
+                Assert.That(logged, Does.StartWith("[ID:D103] ["));
+
+                d.InvokeText("log.id", ctx);
+                Assert.That(ctx.Sink.Errors, Is.Not.Empty, "no text is an error");
+
+                d.InvokeText("log.id off", ctx);
+                Logger.Log("line without an id", Logger.LogLevel.Error);
+                Assert.That(keeper.LineWith("line without an id"), Is.Not.Null.And.Not.Contain("[ID:"));
+            }
+            finally
+            {
+                System.Diagnostics.Trace.Listeners.Remove(keeper);
+                Logger.SetLogID(string.Empty);
+                Logger.SetLogLevel(levelBefore);
+                Logger.SetDestination(destinationBefore);
+            }
+        }
+
+        // Keeps the lines written to the trace output.
+        private sealed class LineKeeper : System.Diagnostics.TraceListener
+        {
+            private readonly object _lock = new object();
+            private readonly List<string> _lines = new List<string>();
+
+            public string? LineWith(string part)
+            {
+                lock (_lock)
+                {
+                    for (int i = 0; i < _lines.Count; i++)
+                    {
+                        if (_lines[i].Contains(part, StringComparison.Ordinal)) return _lines[i];
+                    }
+
+                    return null;
+                }
+            }
+
+            public override void Write(string? message)
+            {
+            }
+
+            public override void WriteLine(string? message)
+            {
+                lock (_lock)
+                {
+                    _lines.Add(message ?? string.Empty);
+                }
             }
         }
     }

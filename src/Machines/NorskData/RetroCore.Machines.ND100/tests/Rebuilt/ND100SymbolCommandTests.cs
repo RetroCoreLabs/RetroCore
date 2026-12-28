@@ -37,9 +37,9 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
         private void AddThree()
         {
-            _run.RunText("addsym 1000 START");
-            _run.RunText("addsym 2000 LOOP");
-            _run.RunText("addsym 3000 AVERYLONGSYMBOLNAMEOVERTWENTY");
+            _run.RunText("symbol.add 1000 START");
+            _run.RunText("symbol.add 2000 LOOP");
+            _run.RunText("symbol.add 3000 AVERYLONGSYMBOLNAMEOVERTWENTY");
             Assert.That(_run.Errors, Is.Empty);
             _run.Clear();
         }
@@ -49,7 +49,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void AddSym_GivesTheAddressTheName()
         {
-            _run.RunText("ADDSYM 1000 START");
+            _run.RunText("symbol.add 1000 START");
 
             Assert.That(_run.Errors, Is.Empty);
             Assert.That(_run.Lines, Is.EqualTo(new[] { "Symbols at 00000001000 : START" }));
@@ -62,15 +62,15 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void AddSym_WithoutAName_OrWithAnAddressThatIsNoNumber_IsAnError_AndAddsNothing()
         {
-            _run.RunText("addsym 100");
-            Assert.That(_run.Errors, Is.EqualTo(new[] { "Usage: ADDSYM <address> <symbol>" }));
+            _run.RunText("symbol.add 100");
+            Assert.That(_run.Errors, Is.EqualTo(new[] { "Usage: symbol.add <address> <symbol>" }));
 
             _run.Clear();
-            _run.RunText("addsym");
-            Assert.That(_run.Errors, Is.EqualTo(new[] { "Usage: ADDSYM <address> <symbol>" }));
+            _run.RunText("symbol.add");
+            Assert.That(_run.Errors, Is.EqualTo(new[] { "Usage: symbol.add <address> <symbol>" }));
 
             _run.Clear();
-            _run.RunText("addsym FOO BAR");
+            _run.RunText("symbol.add FOO BAR");
             Assert.That(_run.Errors, Is.EqualTo(new[] { "'FOO' is not a valid value for <address>" }));
             Assert.That(_run.Lines, Is.Empty);
 
@@ -85,7 +85,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             AddThree();
 
-            _run.RunText("CLEARSYM");
+            _run.RunText("symbol.clear");
 
             Assert.That(_run.Errors, Is.Empty);
             Assert.That(_run.Lines, Is.Empty);
@@ -95,7 +95,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void ClearSym_OnAMachineWithNoSymbols_IsNoError()
         {
-            _run.RunText("clearsym");
+            _run.RunText("symbol.clear");
 
             Assert.That(_run.Errors, Is.Empty);
             Assert.That(_run.Lines, Is.Empty);
@@ -106,7 +106,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void ListSym_WithNoSymbols_SaysSo()
         {
-            _run.RunText("listsym");
+            _run.RunText("symbol.list");
 
             Assert.That(_run.Errors, Is.Empty);
             Assert.That(_run.Lines, Is.EqualTo(new[] { "=== SYMBOL TABLE ===", "(no symbols)", string.Empty }));
@@ -117,7 +117,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             AddThree();
 
-            _run.RunText("LISTSYM");
+            _run.RunText("symbol.list");
 
             Assert.That(_run.Errors, Is.Empty);
             Assert.That(_run.Lines, Is.EqualTo(new[]
@@ -139,7 +139,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             AddThree();
 
-            _run.RunText("listsym 2000");
+            _run.RunText("symbol.list 2000");
 
             Assert.That(_run.Lines, Is.EqualTo(new[]
             {
@@ -157,11 +157,11 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         public void ListSym_WithAnAddressBetweenSymbols_ShowsTheNearestBelowAndAbove()
         {
             AddThree();
-            _run.RunText("addsym 2700 NEARER");
-            _run.RunText("addsym 2100 CLOSER");
+            _run.RunText("symbol.add 2700 NEARER");
+            _run.RunText("symbol.add 2100 CLOSER");
             _run.Clear();
 
-            _run.RunText("listsym 2500");
+            _run.RunText("symbol.list 2500");
 
             Assert.That(_run.Lines, Is.EqualTo(new[]
             {
@@ -182,7 +182,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             AddThree();
 
-            _run.RunText("listsym 7");
+            _run.RunText("symbol.list 7");
 
             Assert.That(_run.Lines[0], Is.EqualTo("No symbol exactly at 00000000007; nearest:"));
             Assert.That(_run.Lines[2], Is.EqualTo("Total symbols: 1"));
@@ -195,7 +195,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             AddThree();
 
-            _run.RunText("listsym oo");
+            _run.RunText("symbol.list oo");
 
             Assert.That(_run.Lines, Is.EqualTo(new[]
             {
@@ -218,11 +218,11 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Numeric.currentNumericPresentation = Numeric.NumericPresentation.Hex;
             try
             {
-                _run.RunText("addsym 0x200 5BIT");
+                _run.RunText("symbol.add 0x200 5BIT");
                 Assert.That(_run.Errors, Is.Empty);
                 _run.Clear();
 
-                _run.RunText("listsym 5B");
+                _run.RunText("symbol.list 5B");
 
                 Assert.That(_run.Lines[1], Is.EqualTo("Total symbols: 1"));
                 Assert.That(_run.Lines[5], Does.StartWith("0    5BIT                 LABEL        "));
@@ -238,7 +238,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             AddThree();
 
-            _run.RunText("listsym zz");
+            _run.RunText("symbol.list zz");
 
             Assert.That(_run.Errors, Is.Empty);
             Assert.That(_run.Lines, Is.EqualTo(new[] { "No symbols matching 'zz' (of 3 loaded)", string.Empty }));

@@ -16,23 +16,23 @@ Things that catch people out:
 
 | Old command | Alias of | What the old one did | New command | Differences / note |
 |---|---|---|---|---|
-| `ADDSYM` |  | ADDSYM [addr] [name] - Add user-defined symbol | no new command found |  |
-| `ANALYZE` |  | ANALYZE [start] [end] - Perform static code analysis | no new command found |  |
-| `ANALYZEH` |  | ANALYZEH [start] [end] [max_inst] - Hybrid analysis with controlled execution | no new command found |  |
-| `AOPTS` |  | AOPTS - Show/set analysis options | no new command found |  |
-| `BLOCKS` |  | BLOCKS - Show basic blocks from analysis | no new command found |  |
-| `CFG` |  | CFG - Display control flow graph from last analysis | no new command found |  |
-| `COVERAGE` |  | COVERAGE - Show code coverage from last hybrid analysis | no new command found |  |
-| `DEADCODE` |  | DEADCODE - Find unreachable code sections | no new command found |  |
+| `ADDSYM` |  | ADDSYM [addr] [name] - Add user-defined symbol | `symbol.add` | With an ND-100 attached. |
+| `ANALYZE` |  | ANALYZE [start] [end] - Perform static code analysis | `analysis.run START END` | With an ND-100 attached. |
+| `ANALYZEH` |  | ANALYZEH [start] [end] [max_inst] - Hybrid analysis with controlled execution | `analysis.run START END --execute [--max N]` | With an ND-100 attached. |
+| `AOPTS` |  | AOPTS - Show/set analysis options | `analysis.options` | With an ND-100 attached. |
+| `BLOCKS` |  | BLOCKS - Show basic blocks from analysis | `analysis.blocks` | With an ND-100 attached. |
+| `CFG` |  | CFG - Display control flow graph from last analysis | `analysis.flow` | With an ND-100 attached. |
+| `COVERAGE` |  | COVERAGE - Show code coverage from last hybrid analysis | `analysis.coverage` | With an ND-100 attached. |
+| `DEADCODE` |  | DEADCODE - Find unreachable code sections | `analysis.deadcode` | With an ND-100 attached. |
 | `DELSYM` |  | DELSYM [addr] - Delete user-defined symbol | no new command found |  |
-| `HOTSPOTS` |  | HOTSPOTS [threshold] - Show execution hotspots (default threshold: 100) | no new command found |  |
-| `INDIRECT` |  | INDIRECT [addr] - Show resolved indirect jump/call at address | no new command found |  |
-| `STRINGS` |  | STRINGS - Find and list all string literals | no new command found |  |
-| `SYMBOLS` |  | SYMBOLS - List all discovered symbols | no new command found |  |
-| `XREF` |  | XREF [addr] - Show cross-references to/from address | no new command found |  |
-| `AH` | yes | AH [start] [end] [max_inst] - Hybrid analysis (alias) | no new command found |  |
-| `AZ` | yes | AZ [start] [end] - Perform static code analysis (alias) | no new command found |  |
-| `SYM` | yes | SYM - List all discovered symbols (alias) | no new command found |  |
+| `HOTSPOTS` |  | HOTSPOTS [threshold] - Show execution hotspots (default threshold: 100) | `analysis.hotspots` | With an ND-100 attached. |
+| `INDIRECT` |  | INDIRECT [addr] - Show resolved indirect jump/call at address | `analysis.indirect` | With an ND-100 attached. |
+| `STRINGS` |  | STRINGS - Find and list all string literals | `analysis.strings` | With an ND-100 attached. |
+| `SYMBOLS` |  | SYMBOLS - List all discovered symbols | `analysis.symbols` | With an ND-100 attached. |
+| `XREF` |  | XREF [addr] - Show cross-references to/from address | `analysis.xref` | With an ND-100 attached. |
+| `AH` | yes | AH [start] [end] [max_inst] - Hybrid analysis (alias) | `analysis.run START END --execute [--max N]` | With an ND-100 attached. |
+| `AZ` | yes | AZ [start] [end] - Perform static code analysis (alias) | `analysis.run START END` | With an ND-100 attached. |
+| `SYM` | yes | SYM - List all discovered symbols (alias) | `analysis.symbols` | With an ND-100 attached. |
 
 ## Breakpoints
 
@@ -51,7 +51,7 @@ Things that catch people out:
 |---|---|---|---|---|
 | `AOUT500` |  | Load A.OUT file ND500 AOUT500 <filename> | no new command found |  |
 | `BPUN` |  | Load BPUN file ND100 ND110 | no new command found |  |
-| `CHARSET` |  | CHARSET [off/no/se/de] - Local console national char set ND100 CHARSET [off/no/se/de] | no new command found |  |
+| `CHARSET` |  | CHARSET [off/no/se/de] - Local console national char set ND100 CHARSET [off/no/se/de] | `nd100.console.charset` | With an ND-100 attached. |
 | `DIR` |  | DIR | no new command found |  |
 | `DOMAIN` |  | Domain management (list/switch/symbols) ND500 DOMAIN [n/SWITCH n/SYMBOLS n] Unified domain management for ND-5 | no new command found |  |
 | `DOMLOAD` |  | DOMLOAD <file> [domain] [autostart] [-v] - Load DOM file ND500 DOMLOAD <filepath> [domain] [autostart] [-v/--v | no new command found |  |
@@ -88,43 +88,43 @@ Things that catch people out:
 | Old command | Alias of | What the old one did | New command | Differences / note |
 |---|---|---|---|---|
 | `console` |  | console send/wait/tail/log console send <text> / console wait <text> [timeoutMs] / console tail [n] / console  | not checked (looks related: console.*) | Not read. |
-| `cpu config` |  | Configure CPU settings cpu config [--cpu=TYPE] [--mms=TYPE] [--fpp=TYPE] [--memory=KB] | no new command found | cpu.info exists but shows the CPU name and clock, not the old CPU option list; no command sets CPU options. |
+| `cpu config` |  | Configure CPU settings cpu config [--cpu=TYPE] [--mms=TYPE] [--fpp=TYPE] [--memory=KB] | `nd100.config.set --NAME=VALUE ...` | With an ND-100 attached. |
 | `cpu info` |  | Show CPU configuration cpu info Shows the current CPU configuration parameters.  Displays CPU type, MMS type,  | no new command found | cpu.info exists but shows the CPU name and clock, not the old CPU option list; no command sets CPU options. |
 | `DEC` |  | DEC - Enable default DECIMAL DEC Sets the default numeric output format to decimal for all debugger displays.  | dec (or radix dec) | Same job. New also prints "Radix: Decimal". |
 | `GRAPHICS` |  | Set graphics mode for next machine initialization GRAPHICS [ON/OFF] | not checked (looks related: display.open) | Not read. |
 | `HEX` |  | HEX - Enable default HEX HEX Sets the default numeric output format to hexadecimal for all debugger displays.  | hex (or radix hex) | Same job. New also prints "Radix: Hex". |
 | `mouse` |  | Show or set mouse sensitivity mouse [sensitivity <value>] Show mouse configuration or set sensitivity.  Usage: | mouse.status | Old also showed and set mouse sensitivity (mouse sensitivity 0.25-4.0); new has no sensitivity setting. |
 | `OCT` |  | OCT - Enable default OCTAL OCT Sets the default numeric output format to octal for all debugger displays.  Oct | oct (or radix oct) | Same job. New also prints "Radix: Octal". |
-| `Config` |  | CONFIG {param} {value} CONFIG [param] [value] | not checked (looks related: settings) | Not read. |
-| `show config` |  | Show complete machine configuration show config Displays the complete machine state in one view: CPU, memory,  | not checked (looks related: settings) | Not read. |
+| `Config` |  | CONFIG {param} {value} CONFIG [param] [value] | `nd100.config.set NAME VALUE, nd100.config.show` | With an ND-100 attached. |
+| `show config` |  | Show complete machine configuration show config Displays the complete machine state in one view: CPU, memory,  | `nd100.config.show --all` | With an ND-100 attached. |
 
 ## Controllers
 
 | Old command | Alias of | What the old one did | New command | Differences / note |
 |---|---|---|---|---|
-| `connection drop` |  | Force-disconnect a device conn drop connection drop <deviceId> Force-disconnect a specific device by its ID. T | no new command found |  |
-| `connection servers` |  | Show TCP server status conn servers connection servers Shows all TCP telnet servers with port, name, active co | no new command found |  |
-| `connection trace` |  | Toggle live trace on a device conn trace connection trace <deviceId> [on/off] Toggle live hex+ASCII trace on a | no new command found |  |
+| `connection drop` |  | Force-disconnect a device conn drop connection drop <deviceId> Force-disconnect a specific device by its ID. T | `connection.drop` | With an ND-100 attached. |
+| `connection servers` |  | Show TCP server status conn servers connection servers Shows all TCP telnet servers with port, name, active co | `connection.servers` | With an ND-100 attached. |
+| `connection trace` |  | Toggle live trace on a device conn trace connection trace <deviceId> [on/off] Toggle live hex+ASCII trace on a | `connection.trace` | With an ND-100 attached. |
 | `controller add` |  | Add a controller to machine controller add <type> <id> | no new command found |  |
 | `controller remove` |  | Remove controller (hot-unplug) controller remove <controller> Removes a device controller from the machine (ho | no new command found |  |
 | `device add` |  | Add device to machine device add <type> <param> [--port=PORT/--listen=PORT/--connect=host:port/--bitrate=BPS/- | no new command found |  |
 | `device remove` |  | Remove device from machine device remove <index> Removes a device by its index (from 'device list').  Note: Ca | no new command found |  |
-| `rtc reset` |  | Set the real-time clock pulse counters to zero rtc reset Sets the pulse counters shown by 'rtc status' to zero | no new command found |  |
-| `rtc status` |  | Show real-time clock health (pulses due, raised, lost) rtc status | no new command found |  |
+| `rtc reset` |  | Set the real-time clock pulse counters to zero rtc reset Sets the pulse counters shown by 'rtc status' to zero | `nd100.rtc.reset` | With an ND-100 attached. |
+| `rtc status` |  | Show real-time clock health (pulses due, raised, lost) rtc status | `nd100.rtc.status` | With an ND-100 attached. |
 | `scsi config` |  | Show or set SCSI device config scsi config <controller> <unit> [key=value ...] Shows or modifies SCSI device c | no new command found |  |
 | `scsi create` |  | Create SCSI device in empty slot scsi create <controller> <unit> <type/preset> Creates a new SCSI device in an | no new command found |  |
 | `scsi list` |  | List SCSI devices on a controller scsi list <controller> Lists all SCSI device slots on a controller with type | no new command found |  |
 | `scsi preset` |  | Apply named SCSI preset to device scsi preset <controller> <unit> <preset_name> Replaces the SCSI device at th | no new command found |  |
 | `scsi presets` |  | List available SCSI device presets scsi presets Lists all available named SCSI device presets with their type, | no new command found |  |
 | `scsi remove` |  | Remove SCSI device from slot scsi remove <controller> <unit> Removes a SCSI device from a slot. Unmounts stora | no new command found |  |
-| `conn drop` | yes | Force-disconnect a device | no new command found |  |
-| `conn servers` | yes | Show TCP server status | no new command found |  |
-| `conn trace` | yes | Toggle live trace on a device | no new command found |  |
-| `tcp console` |  | Expose the CONSOLE terminal on a TCP port tcp console <port> | not checked (looks related: console.*) | Not read. |
-| `tcp start` |  | Start TCP telnet server tcp start <port> [--name=\ ] Starts a TCP telnet server on the given port.  Terminals  | not checked (looks related: console.*) | Not read. |
-| `tcp status` |  | Show TCP server status tcp status Shows all TCP telnet servers, connections, and assigned devices.  Related: t | not checked (looks related: console.*) | Not read. |
-| `connection list` |  | Show all connections with stats conn list connection list Shows all registered device connections with statist | not checked (looks related: console.list) | Not read. |
-| `conn list` | yes | Show all connections with stats | not checked (looks related: console.list) | Not read. |
+| `conn drop` | yes | Force-disconnect a device | `connection.drop` | With an ND-100 attached. |
+| `conn servers` | yes | Show TCP server status | `connection.servers` | With an ND-100 attached. |
+| `conn trace` | yes | Toggle live trace on a device | `connection.trace` | With an ND-100 attached. |
+| `tcp console` |  | Expose the CONSOLE terminal on a TCP port tcp console <port> | `console.serve PORT` | With an ND-100 attached. |
+| `tcp start` |  | Start TCP telnet server tcp start <port> [--name=\ ] Starts a TCP telnet server on the given port.  Terminals  | `connection.serve PORT` | With an ND-100 attached. |
+| `tcp status` |  | Show TCP server status tcp status Shows all TCP telnet servers, connections, and assigned devices.  Related: t | `connection.servers` | With an ND-100 attached. |
+| `connection list` |  | Show all connections with stats conn list connection list Shows all registered device connections with statist | `connection.list` | With an ND-100 attached. |
+| `conn list` | yes | Show all connections with stats | `connection.list` | With an ND-100 attached. |
 | `controller list` |  | List all device controllers controller list | machine.controllers | Both list the machine's controllers; new also shows unit, file and size. |
 | `controller show` |  | Show controller details controller show <controller> Shows detailed information about a specific controller.   | not checked (looks related: machine.slots / machine.controllers) | Not read. |
 | `device list` |  | List all IO devices device list Lists all registered IO devices in the machine.  Displays device index, type,  | not checked (looks related: modules / isa.cards) | Not read. |
@@ -149,7 +149,7 @@ Things that catch people out:
 | `A` |  | Assemble [statement] A [address] <assembly_statement> Assembles assembly language instructions directly into m | no new command found |  |
 | `ASM` |  | Assemble [asm file] [output bin file] ASM <asm_file> [output_file] Assembles an assembly language source file  | no new command found |  |
 | `ASM!` |  | Assemble [asm file]  ASM! <asmfile> [binfile] | no new command found |  |
-| `Opcodes` |  | Dump all CPU Opcodes Opcodes | no new command found |  |
+| `Opcodes` |  | Dump all CPU Opcodes Opcodes | `cpu.opcodes` | With an ND-100 attached. |
 | `D` |  | Dissassemble memory [start] [end] D [start] [end] Disassembles machine code into assembly language mnemonics.  | cpu.disasm --addr X --count N (aliases d, u, disasm) | Old took start and end address and an optional output file; new takes start and a count (default 10). |
 
 ## Execution
@@ -294,11 +294,11 @@ Things that catch people out:
 
 | Old command | Alias of | What the old one did | New command | Differences / note |
 |---|---|---|---|---|
-| `ADDSYM` |  | ADDSYM <addr> <symbol> ADDSYM <address> <symbol_name> | no new command found |  |
-| `CLEARSYM` |  | CLEARSYM CLEARSYM Clears all loaded symbol definitions from the symbol table.  This removes all user-level sym | no new command found |  |
-| `LISTSYM` |  | LISTSYM <addr> / <symbol> LISTSYM [address / symbol] | no new command found |  |
+| `ADDSYM` |  | ADDSYM <addr> <symbol> ADDSYM <address> <symbol_name> | `symbol.add` | With an ND-100 attached. |
+| `CLEARSYM` |  | CLEARSYM CLEARSYM Clears all loaded symbol definitions from the symbol table.  This removes all user-level sym | `symbol.clear` | With an ND-100 attached. |
+| `LISTSYM` |  | LISTSYM <addr> / <symbol> LISTSYM [address / symbol] | `symbol.list` | With an ND-100 attached. |
 | `LOADKSYM` |  | LOADKSYM [filename]  LOADKSYM <filename> Loads kernel-level symbol definitions into a separate kernel symbol t | no new command found |  |
-| `LOADSYM` |  | LOADSYM [filename]  LOADSYM <filename> | no new command found |  |
+| `LOADSYM` |  | LOADSYM [filename]  LOADSYM <filename> | `symbol.load` | With an ND-100 attached. |
 
 ## System
 
@@ -317,7 +317,7 @@ Things that catch people out:
 
 | Old command | Alias of | What the old one did | New command | Differences / note |
 |---|---|---|---|---|
-| `SetLogID` |  | Set unique log id | no new command found |  |
+| `SetLogID` |  | Set unique log id | `log.id TEXT` | All machines. |
 | `DebugTrace` |  | Enable debug trace logging [level] DebugTrace [level] [destination] Turn on the debug trace from the emulated  | not checked (looks related: log.dest / log.on) | Not read. |
 | `NoLog` |  | Disable debug log | log.off | Same job. |
 | `DebugLog` |  | Enable debug log [level] | log.on --level <level> | Same job: log to the console at a level. |

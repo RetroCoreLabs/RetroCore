@@ -113,6 +113,39 @@ namespace RetroCore.Commands.BuiltIn.Modules
         }
 
         /// <summary>
+        /// Set the text that stands in front of every log line, so the logs of two programs or
+        /// machines can be told apart.
+        /// </summary>
+        /// <param name="id">
+        /// The text; it is put in capitals.
+        /// </param>
+        /// <param name="ctx">
+        /// Command context.
+        /// </param>
+        [Command("log.id", Description = "Set the text that stands in front of every emulator log line as [ID:text], so the logs of two machines can be told apart. Use 'off' to take it away.")]
+        public void LogId(
+            [Arg(Name = "id", Description = "The text, put in capitals; or 'off'.")] string id,
+            ICommandContext ctx)
+        {
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                ctx.Output.WriteError("Usage: log.id <text>, or log.id off");
+                return;
+            }
+
+            string upper = id.Trim().ToUpperInvariant();
+            if (upper == "OFF")
+            {
+                Logger.SetLogID(string.Empty);
+                ctx.Output.WriteLine("Log ID: none");
+                return;
+            }
+
+            Logger.SetLogID(upper);
+            ctx.Output.WriteLine("Log ID: " + upper);
+        }
+
+        /// <summary>
         /// Set or show the file the File destination writes to.
         /// </summary>
         /// <param name="path">

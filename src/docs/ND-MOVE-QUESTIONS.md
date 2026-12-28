@@ -1613,9 +1613,13 @@ names (`nd100.console-wait` and so on). Taking them out deletes about 200 lines,
 **Where.** `E:\Dev\RCL\RetroCore\src\Machines\NorskData\RetroCore.Machines.ND100\src\ND100CommandModule.Console.cs`,
 the commands from line 56 on.
 
+**Two more of the same kind.** `nd100.tcp-status` prints the same table as `connection.servers`
+(`ND100CommandModule.Devices.cs`, line 105, about 28 lines), and `nd100.debug-trace` does what
+`log.level` and `log.dest` do (`ND100CommandModule.Debug.cs`, line 42, about 35 lines).
+
 **Choices.**
 
-1. **Take the four out; their tests run the shared commands instead (Claude's recommendation).** One
+1. **Take these six out; their tests run the shared commands instead (Claude's recommendation).** One
    command for one job, as decision 60 says. The SINTRAN login command stays. Cost: old set-up files that
    say `console send` must say `console.queue`.
 2. **Keep both.** Cost: two commands for each job, and the ND-100 one for waiting refuses in the host

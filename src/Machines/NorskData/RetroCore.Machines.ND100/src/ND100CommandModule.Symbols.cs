@@ -34,7 +34,7 @@ namespace RetroCore.Machines.ND100
         /// fourth, one further on than its own usage line says. This one takes them as the usage
         /// line says: the address first, then the name.
         /// </remarks>
-        [Command("nd100.add-symbol", Description = "Give an address a name in the CPU's symbols.", Aliases = new[] { "addsym" }, RequiresMachineThread = true)]
+        [Command("symbol.add", Description = "Give an address a name in the CPU's symbols.", RequiresMachineThread = true)]
         public void AddSymbol(
             [Arg(Name = "address", Description = "The address.", Required = false)] string? address,
             [Arg(Name = "symbol", Description = "The name.", Required = false)] string? symbol,
@@ -47,7 +47,7 @@ namespace RetroCore.Machines.ND100
             string name = (symbol ?? string.Empty).Trim();
             if (addressText.Length == 0 || name.Length == 0)
             {
-                ctx.Output.WriteError("Usage: ADDSYM <address> <symbol>");
+                ctx.Output.WriteError("Usage: symbol.add <address> <symbol>");
                 return;
             }
 
@@ -60,11 +60,11 @@ namespace RetroCore.Machines.ND100
             CpuBase cpu = machine.cpu;
             if (cpu.SymbolProvider == null)
             {
-                cpu.SymbolProvider = new MutableSymbolProvider("ADDSYM");
+                cpu.SymbolProvider = new MutableSymbolProvider("symbol.add");
             }
             else if (cpu.SymbolProvider is not IMutableSymbolProvider)
             {
-                ctx.Output.WriteError("ADDSYM: the CPU's symbols come from " + cpu.SymbolProvider.Name + ", which takes no new symbols");
+                ctx.Output.WriteError("symbol.add: the CPU's symbols come from " + cpu.SymbolProvider.Name + ", which takes no new symbols");
                 return;
             }
 
@@ -78,7 +78,7 @@ namespace RetroCore.Machines.ND100
         /// The old <c>CLEARSYM</c>: forgets all symbols. Says nothing, as the old command.
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.clear-symbols", Description = "Forget all symbols of the CPU.", Aliases = new[] { "clearsym" }, RequiresMachineThread = true)]
+        [Command("symbol.clear", Description = "Forget all symbols of the CPU.", RequiresMachineThread = true)]
         public void ClearSymbols(ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);
@@ -93,7 +93,7 @@ namespace RetroCore.Machines.ND100
                 return;
             }
 
-            ctx.Output.WriteError("CLEARSYM: the CPU's symbols come from " + provider.Name + ", which cannot be emptied");
+            ctx.Output.WriteError("symbol.clear: the CPU's symbols come from " + provider.Name + ", which cannot be emptied");
         }
 
         /// <summary>
@@ -102,7 +102,7 @@ namespace RetroCore.Machines.ND100
         /// </summary>
         /// <param name="filter">An address or a part of a name; nothing lists all.</param>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.list-symbols", Description = "List the CPU's symbols: all, the ones at or near an address, or the ones whose name holds a text.", Aliases = new[] { "listsym" }, RequiresMachineThread = true)]
+        [Command("symbol.list", Description = "List the CPU's symbols: all, the ones at or near an address, or the ones whose name holds a text.", RequiresMachineThread = true)]
         public void ListSymbols(
             [Arg(Name = "filter", Description = "An address, or a part of a name. Nothing lists all.", Required = false)] string? filter,
             ICommandContext ctx)

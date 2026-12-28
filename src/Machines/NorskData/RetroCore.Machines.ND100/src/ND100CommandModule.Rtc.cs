@@ -14,11 +14,11 @@ using RetroCore.Commands.Abstractions;
 namespace RetroCore.Machines.ND100
 {
     /// <content>
-    /// RTC commands - health of the ND-100 real-time clock: <c>rtc status</c> and <c>rtc reset</c>.
+    /// RTC commands - health of the ND-100 real-time clock: <c>nd100.rtc.status</c> and <c>nd100.rtc.reset</c>.
     /// </content>
     public sealed partial class ND100CommandModule
     {
-        // What "rtc reset" last zeroed, so "rtc status" can say where the count starts. A later
+        // What "nd100.rtc.reset" last zeroed, so "nd100.rtc.status" can say where the count starts. A later
         // clock restart by SINTRAN zeroes the counters again and takes over that line.
         private NDBusRTC? _rtcResetDevice;
         private long _rtcResetAtRestartCount;
@@ -36,11 +36,11 @@ namespace RetroCore.Machines.ND100
         }
 
         /// <summary>
-        /// The lines "rtc status" prints for one clock device. Kept apart from the command so
+        /// The lines "nd100.rtc.status" prints for one clock device. Kept apart from the command so
         /// the text can be checked without a console.
         /// </summary>
         /// <param name="rtc">The clock device.</param>
-        /// <param name="resetNote">Text for the "counted since" line when "rtc reset" was the
+        /// <param name="resetNote">Text for the "counted since" line when "nd100.rtc.reset" was the
         /// last thing to zero the counters, otherwise null.</param>
         public static string[] FormatRtcStatus(NDBusRTC rtc, string? resetNote)
         {
@@ -49,7 +49,7 @@ namespace RetroCore.Machines.ND100
                 return new[]
                 {
                     "RTC: CPU ticks, one pulse per fixed number of clock ticks (Config rtc ticks). "
-                    + "The pulse counters only run on the wall clock (Config rtc wall)."
+                    + "The pulse counters only run on the wall clock (nd100.config.set rtc wall)."
                 };
             }
 
@@ -95,7 +95,7 @@ namespace RetroCore.Machines.ND100
 
             return new[]
             {
-                "RTC: wall clock, 50 pulses per second (Config rtc wall)",
+                "RTC: wall clock, 50 pulses per second (nd100.config.set rtc wall)",
                 "  " + since,
                 "  " + "due".PadRight(19) + due.ToString().PadLeft(width),
                 "  " + "raised".PadRight(19) + raised.ToString().PadLeft(width),
@@ -110,29 +110,29 @@ namespace RetroCore.Machines.ND100
             };
         }
 
-        /// <summary>The "counted since" text after an "rtc reset", or null when it no longer applies.</summary>
+        /// <summary>The "counted since" text after an "nd100.rtc.reset", or null when it no longer applies.</summary>
         private string? RtcResetNote(NDBusRTC rtc)
         {
             if (!ReferenceEquals(rtc, _rtcResetDevice)) return null;
             if (System.Threading.Interlocked.Read(ref rtc.ClockRestarts) != _rtcResetAtRestartCount) return null;
-            return "counted since 'rtc reset' at " + _rtcResetTime.ToString("HH:mm:ss");
+            return "counted since 'nd100.rtc.reset' at " + _rtcResetTime.ToString("HH:mm:ss");
         }
 
         /// <summary>
-        /// Show the health of the ND-100 real-time clock. Command: rtc status
+        /// Show the health of the ND-100 real-time clock. Command: nd100.rtc.status
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.rtc-status", Description = "Show real-time clock health (pulses due, raised, lost)", Aliases = new[] { "rtc.status" })]
+        [Command("nd100.rtc.status", Description = "Show real-time clock health (pulses due, raised, lost)")]
         public void RtcStatus(ICommandContext ctx)
         {
             NDBusRTC? rtc = FindNd100Rtc(ctx);
             if (rtc == null)
             {
-                ctx.Output.WriteError("rtc status: the current machine has no ND-100 real-time clock.");
+                ctx.Output.WriteError("nd100.rtc.status: the current machine has no ND-100 real-time clock.");
                 return;
             }
 
-            // Selecting wall-clock pacing zeroes the counters too, so an "rtc reset" made before
+            // Selecting wall-clock pacing zeroes the counters too, so an "nd100.rtc.reset" made before
             // the clock was last seen on CPU ticks no longer marks where the count starts.
             if (!rtc.WallClockPacing)
                 _rtcResetDevice = null;
@@ -143,22 +143,22 @@ namespace RetroCore.Machines.ND100
         }
 
         /// <summary>
-        /// Set the clock's pulse counters to zero. Command: rtc reset
+        /// Set the clock's pulse counters to zero. Command: nd100.rtc.reset
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.rtc-reset", Description = "Set the real-time clock pulse counters to zero", Aliases = new[] { "rtc.reset" })]
+        [Command("nd100.rtc.reset", Description = "Set the real-time clock pulse counters to zero")]
         public void RtcReset(ICommandContext ctx)
         {
             NDBusRTC? rtc = FindNd100Rtc(ctx);
             if (rtc == null)
             {
-                ctx.Output.WriteError("rtc reset: the current machine has no ND-100 real-time clock.");
+                ctx.Output.WriteError("nd100.rtc.reset: the current machine has no ND-100 real-time clock.");
                 return;
             }
 
             if (!rtc.WallClockPacing)
             {
-                ctx.Output.WriteLine("rtc reset: nothing to reset. The pulse counters only run on the wall clock (Config rtc wall).");
+                ctx.Output.WriteLine("nd100.rtc.reset: nothing to reset. The pulse counters only run on the wall clock (nd100.config.set rtc wall).");
                 return;
             }
 

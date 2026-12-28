@@ -52,10 +52,10 @@ Make the machine with `machine.create`; `machine.start` runs it at once, with no
 | Now | New | Note |
 |---|---|---|
 | `nd100.watch-register`, `nd100.regbp`, `nd100.register-breakpoint`, `nd100.remove-register-breakpoint` | `watch.reg.set`, `watch.reg.list`, `watch.reg.clear` | four old commands for one job become one group |
-| `nd100.add-symbol`, `nd100.list-symbols`, `nd100.load-symbols`, `nd100.clear-symbols` | `symbol.add`, `symbol.list`, `symbol.load`, `symbol.clear` | useful for every machine |
-| `nd100.analyze`, `nd100.analyze-hybrid` | `analysis.run [--execute]` | |
-| `nd100.analysis-...` (ten) | `analysis.blocks`, `.flow`, `.coverage`, `.deadcode`, `.hotspots`, `.indirect`, `.options`, `.strings`, `.symbols`, `.xref` | |
-| `nd100.opcodes` | `cpu.opcodes` | |
+| `nd100.add-symbol`, `nd100.list-symbols`, `nd100.load-symbols`, `nd100.clear-symbols` | `symbol.add`, `symbol.list`, `symbol.load`, `symbol.clear` | built on the ND-100; useful for every machine |
+| `nd100.analyze`, `nd100.analyze-hybrid` | `analysis.run <start> <end> [--execute] [--max n]` | built on the ND-100 |
+| `nd100.analysis-...` (ten) | `analysis.blocks`, `.flow`, `.coverage`, `.deadcode`, `.hotspots`, `.indirect`, `.options`, `.strings`, `.symbols`, `.xref` | built on the ND-100 |
+| `nd100.opcodes` | `cpu.opcodes` | built on the ND-100 |
 
 ## Console, lines and settings
 
@@ -66,15 +66,15 @@ Make the machine with `machine.create`; `machine.start` runs it at once, with no
 | `nd100.console-wait` | `console.wait [--console name] [--timeout ms] [--new] text`, MCP tool `console_wait` | built, shared, made like `bus.wait`: it does not wait on the machine's own thread, because the machine stands still there. In a set-up file `console.auto-reply` does "wait for this, then type that" |
 | `nd100.console-tail` | `console.tail [--console name] [count]` | built, shared; the console ports of the hosts already keep the last 262,144 bytes (`console.stats`), so nothing is lost before the first command as it is today |
 | `nd100.console-log` | `console.log [--console name] <file>` or `off` | built, shared; each line with the host's time |
-| `nd100.console-autologin` | `nd100.console.autologin [user]` | stays an ND-100 command: ESC, the name and the empty password, and `SET-AVAILABLE` are SINTRAN's own |
-| `nd100.connection-list`, `-servers`, `-drop`, `-trace` | `connection.list`, `connection.servers`, `connection.drop`, `connection.trace` | |
-| `nd100.tcp-start`, `nd100.tcp-status`, `nd100.tcp-console` | `connection.serve <port>`, `connection.servers`, `console.serve <port>` | status and servers show nearly the same |
-| `nd100.config`, `nd100.cpu-config` | `nd100.config.set`, `nd100.config.show` | |
-| `nd100.show-config` | `machine.info` plus `nd100.config.show` | every line it shows now must still be shown |
-| `nd100.charset` | `nd100.console.charset` | |
-| `nd100.rtc-status`, `nd100.rtc-reset` | `nd100.rtc.status`, `nd100.rtc.reset` | |
+| `nd100.console-autologin` | `nd100.console.autologin [user]` | built; stays an ND-100 command: ESC, the name and the empty password, and `SET-AVAILABLE` are SINTRAN's own |
+| `nd100.connection-list`, `-servers`, `-drop`, `-trace` | `connection.list`, `connection.servers`, `connection.drop`, `connection.trace` | built |
+| `nd100.tcp-start`, `nd100.tcp-status`, `nd100.tcp-console` | `connection.serve <port>`, `connection.servers`, `console.serve <port>` | built; `nd100.tcp-status` shows the same table as `connection.servers` and is still there until question 59 is answered |
+| `nd100.config <name> <value>`, `nd100.cpu-config --name=value ...` | `nd100.config.set` | built; `nd100.config.set sintran K` sets one value, `nd100.config.set --cpu=ND110CX --memory=4096` sets several and builds the CPU again |
+| `nd100.config`, `nd100.show-config` | `nd100.config.show [name] [--all]` | built; `--all` adds the TCP servers, the cards and the files in the drives |
+| `nd100.charset` | `nd100.console.charset` | built |
+| `nd100.rtc-status`, `nd100.rtc-reset` | `nd100.rtc.status`, `nd100.rtc.reset` | built |
 | `nd100.debug-trace` | `log.level`, `log.dest` | shared |
-| `nd100.log-id` | `log.id` | |
+| `nd100.log-id` | `log.id` | built, shared |
 
 ## Still to be ported
 

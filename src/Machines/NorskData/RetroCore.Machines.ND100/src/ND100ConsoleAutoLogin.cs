@@ -87,7 +87,7 @@ namespace RetroCore.Machines.ND100
         public Thread Start(string user)
         {
             ArgumentNullException.ThrowIfNull(user);
-            _tell("console autologin: armed for user " + user + "; will log in and run SET-AVAILABLE once SINTRAN is up.");
+            _tell("nd100.console.autologin: armed for user " + user + "; will log in and run SET-AVAILABLE once SINTRAN is up.");
             Thread thread = new Thread(() => Run(user));
             thread.IsBackground = true;
             thread.Name = "console-autologin";
@@ -99,7 +99,7 @@ namespace RetroCore.Machines.ND100
         {
             if (!_recorder.WaitForText("SINTRAN III RUNNING", RunningTimeoutMs))
             {
-                _tell("console autologin: SINTRAN never reported RUNNING - giving up.");
+                _tell("nd100.console.autologin: SINTRAN never reported RUNNING - giving up.");
                 return;
             }
 
@@ -109,7 +109,7 @@ namespace RetroCore.Machines.ND100
             _type("\x1B");
             if (!_recorder.WaitForText("ENTER", PromptTimeoutMs))
             {
-                _tell("console autologin: no ENTER prompt after ESC - console input is not reaching SINTRAN.");
+                _tell("nd100.console.autologin: no ENTER prompt after ESC - console input is not reaching SINTRAN.");
                 _tell("console tail: " + _recorder.Tail(200).Replace("\r", "<CR>", StringComparison.Ordinal));
                 return;
             }
@@ -117,14 +117,14 @@ namespace RetroCore.Machines.ND100
             _type(user + "\r\r");
             if (!_recorder.WaitForText("@", PromptTimeoutMs))
             {
-                _tell("console autologin: no command prompt after logging in as " + user + ".");
+                _tell("nd100.console.autologin: no command prompt after logging in as " + user + ".");
                 _tell("console tail: " + _recorder.Tail(200).Replace("\r", "<CR>", StringComparison.Ordinal));
                 return;
             }
 
             _type("SET-AVAILABLE\r");
             if (AfterCommandMs > 0) Thread.Sleep(AfterCommandMs);
-            _tell("console autologin: SET-AVAILABLE sent - telnet terminals should now accept logins.");
+            _tell("nd100.console.autologin: SET-AVAILABLE sent - telnet terminals should now accept logins.");
             _tell("console tail: " + _recorder.Tail(300).Replace("\r", "<CR>", StringComparison.Ordinal));
         }
     }

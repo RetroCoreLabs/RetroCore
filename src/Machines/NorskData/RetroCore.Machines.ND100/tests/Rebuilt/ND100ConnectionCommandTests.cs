@@ -17,8 +17,8 @@ using RetroCore.CPU.ND100.OldFramework.Machine;
 namespace RetroCore.Machines.ND100.Tests.Rebuilt
 {
     /// <summary>
-    /// The connection commands of the old ND-100 debugger: <c>connection list</c>,
-    /// <c>connection servers</c>, <c>connection drop</c> and <c>connection trace</c>.
+    /// The connection commands of the old ND-100 debugger: <c>connection.list</c>,
+    /// <c>connection.servers</c>, <c>connection.drop</c> and <c>connection.trace</c>.
     /// A new ND-100 has one terminal line: the operator console, device number 1.
     /// </summary>
     [TestFixture]
@@ -84,7 +84,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void ConnectionList_OfANewMachine_ShowsTheConsole()
         {
-            _run.RunText("connection list");
+            _run.RunText("connection.list");
 
             Assert.That(_run.Errors, Is.Empty);
             Assert.That(_run.Lines, Is.EqualTo(new[]
@@ -105,35 +105,35 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             PrintOnConsole('A');
             PrintOnConsole('B');
             PrintOnConsole('C');
-            _run.RunText("conn trace 1 on");
+            _run.RunText("connection.trace 1 on");
             _run.Clear();
 
-            _run.RunText("conn list");
+            _run.RunText("connection.list");
 
             Assert.That(_run.Errors, Is.Empty);
             Assert.That(_run.Lines[3], Is.EqualTo("1     CONSOLE TERMINAL -  TE... Console      Active       -                  3         0         00:00:00   On   "));
         }
 
-        // ── connection servers ───────────────────────────────────
+        // ── connection.servers ───────────────────────────────────
 
         [Test]
         public void ConnectionServers_WithNoServer_SaysSo()
         {
-            _run.RunText("connection servers");
+            _run.RunText("connection.servers");
 
             Assert.That(_run.Errors, Is.Empty);
-            Assert.That(_run.Lines, Is.EqualTo(new[] { string.Empty, "No TCP servers running", "Use 'tcp start <port>' to start a server", string.Empty }));
+            Assert.That(_run.Lines, Is.EqualTo(new[] { string.Empty, "No TCP servers running", "Use 'connection.serve <port>' to start a server", string.Empty }));
         }
 
         [Test]
         public void ConnServers_ShowsAStartedServer()
         {
             int port = FreePort();
-            _run.RunText("tcp start " + port + " --name=Lines");
+            _run.RunText("connection.serve " + port + " --name=Lines");
             Assert.That(_run.Errors, Is.Empty);
             _run.Clear();
 
-            _run.RunText("conn servers");
+            _run.RunText("connection.servers");
 
             Assert.That(_run.Errors, Is.Empty);
             Assert.That(_run.Lines[1], Is.EqualTo("Port     Name                   Connections    Max    Devices   "));
@@ -142,21 +142,21 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(_run.Lines[4], Is.EqualTo(new string('─', 62)));
         }
 
-        // ── connection drop ──────────────────────────────────────
+        // ── connection.drop ──────────────────────────────────────
 
         [Test]
         public void ConnectionDrop_TakesTheLineDown()
         {
             Assert.That(_machine.ConnectionManager.GetConnection(1).IsConnected, Is.True);
 
-            _run.RunText("connection drop 1");
+            _run.RunText("connection.drop 1");
 
             Assert.That(_run.Errors, Is.Empty);
             Assert.That(_run.Lines, Is.EqualTo(new[] { "Disconnected: CONSOLE TERMINAL -  TERMINAL 1 L:1 (1)" }));
             Assert.That(_machine.ConnectionManager.GetConnection(1).IsConnected, Is.False);
 
             _run.Clear();
-            _run.RunText("conn drop 1");
+            _run.RunText("connection.drop 1");
 
             Assert.That(_run.Errors, Is.Empty);
             Assert.That(_run.Lines, Is.EqualTo(new[] { "Device CONSOLE TERMINAL -  TERMINAL 1 L:1 (1) is not connected" }));
@@ -165,41 +165,41 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void ConnectionDrop_WithoutANumber_WithAWordOrWithAnUnknownNumber_IsAnError()
         {
-            _run.RunText("connection drop");
-            Assert.That(_run.Errors, Is.EqualTo(new[] { "Usage: connection drop <deviceId>" }));
-            Assert.That(_run.Lines, Is.EqualTo(new[] { "Use 'connection list' to see device IDs" }));
+            _run.RunText("connection.drop");
+            Assert.That(_run.Errors, Is.EqualTo(new[] { "Usage: connection.drop <deviceId>" }));
+            Assert.That(_run.Lines, Is.EqualTo(new[] { "Use 'connection.list' to see device IDs" }));
 
             _run.Clear();
-            _run.RunText("connection drop console");
+            _run.RunText("connection.drop console");
             Assert.That(_run.Errors, Is.EqualTo(new[] { "Invalid device ID 'console'" }));
 
             _run.Clear();
-            _run.RunText("connection drop 77");
+            _run.RunText("connection.drop 77");
             Assert.That(_run.Errors, Is.EqualTo(new[] { "No device with ID 77" }));
             Assert.That(_machine.ConnectionManager.GetConnection(1).IsConnected, Is.True);
         }
 
-        // ── connection trace ─────────────────────────────────────
+        // ── connection.trace ─────────────────────────────────────
 
         [Test]
         public void ConnectionTrace_OnAndOff_AndWithoutAWordItSwitchesOver()
         {
-            _run.RunText("connection trace 1 on");
+            _run.RunText("connection.trace 1 on");
             Assert.That(_run.Lines, Is.EqualTo(new[] { "Trace ON for CONSOLE TERMINAL -  TERMINAL 1 L:1 (1) (ID 1)" }));
             Assert.That(_machine.ConnectionManager.IsTraceEnabled(1), Is.True);
 
             _run.Clear();
-            _run.RunText("connection trace 1 OFF");
+            _run.RunText("connection.trace 1 OFF");
             Assert.That(_run.Lines, Is.EqualTo(new[] { "Trace OFF for CONSOLE TERMINAL -  TERMINAL 1 L:1 (1) (ID 1)" }));
             Assert.That(_machine.ConnectionManager.IsTraceEnabled(1), Is.False);
 
             _run.Clear();
-            _run.RunText("conn trace 1");
+            _run.RunText("connection.trace 1");
             Assert.That(_run.Lines, Is.EqualTo(new[] { "Trace ON for CONSOLE TERMINAL -  TERMINAL 1 L:1 (1) (ID 1)" }));
             Assert.That(_machine.ConnectionManager.IsTraceEnabled(1), Is.True);
 
             _run.Clear();
-            _run.RunText("conn trace 1");
+            _run.RunText("connection.trace 1");
             Assert.That(_run.Lines, Is.EqualTo(new[] { "Trace OFF for CONSOLE TERMINAL -  TERMINAL 1 L:1 (1) (ID 1)" }));
             Assert.That(_machine.ConnectionManager.IsTraceEnabled(1), Is.False);
             Assert.That(_run.Errors, Is.Empty);
@@ -208,20 +208,20 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void ConnectionTrace_WithAWrongWord_IsAnError_AndChangesNothing()
         {
-            _run.RunText("connection trace 1 maybe");
+            _run.RunText("connection.trace 1 maybe");
             Assert.That(_run.Errors, Is.EqualTo(new[] { "Expected 'on' or 'off', got 'maybe'" }));
             Assert.That(_machine.ConnectionManager.IsTraceEnabled(1), Is.False);
 
             _run.Clear();
-            _run.RunText("connection trace");
-            Assert.That(_run.Errors, Is.EqualTo(new[] { "Usage: connection trace <deviceId> [on|off]" }));
+            _run.RunText("connection.trace");
+            Assert.That(_run.Errors, Is.EqualTo(new[] { "Usage: connection.trace <deviceId> [on|off]" }));
 
             _run.Clear();
-            _run.RunText("connection trace x");
+            _run.RunText("connection.trace x");
             Assert.That(_run.Errors, Is.EqualTo(new[] { "Invalid device ID 'x'" }));
 
             _run.Clear();
-            _run.RunText("connection trace 77 on");
+            _run.RunText("connection.trace 77 on");
             Assert.That(_run.Errors, Is.EqualTo(new[] { "No device with ID 77" }));
         }
 
@@ -229,14 +229,14 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         public void ConnectionTrace_ShowsEachCharacterTheConsolePrints_OnceEach_AndStopsWhenOff()
         {
             PrintOnConsole('X');
-            _run.RunText("connection trace 1 on");
-            _run.RunText("connection trace 1 off");
-            _run.RunText("connection trace 1 on");
+            _run.RunText("connection.trace 1 on");
+            _run.RunText("connection.trace 1 off");
+            _run.RunText("connection.trace 1 on");
             lock (_debuggerLines) _debuggerLines.Clear();
 
             PrintOnConsole('A');
             PrintOnConsole((char)0x0D);
-            _run.RunText("connection trace 1 off");
+            _run.RunText("connection.trace 1 off");
             PrintOnConsole('B');
 
             // The debugger output also carries the console's own characters ("A"); the trace

@@ -48,7 +48,7 @@ namespace RetroCore.Machines.ND100
         {
             ctx.Output.WriteLine("console send TEXT      - type TEXT at the operator console (backslash r = CR, backslash e = ESC)");
             ctx.Output.WriteLine("console wait TEXT [ms] - wait for TEXT to appear (default 60000 ms)");
-            ctx.Output.WriteLine("console autologin [U]  - arm boot-time login + SET-AVAILABLE (put this BEFORE boot)");
+            ctx.Output.WriteLine("nd100.console.autologin [U]  - arm boot-time login + SET-AVAILABLE (put this BEFORE boot)");
             ctx.Output.WriteLine("console tail [n]       - show the last n characters of console output");
             ctx.Output.WriteLine("console log FILE       - copy all console output to FILE, each line stamped with host time");
             ctx.Output.WriteLine("console log off        - stop the console log");
@@ -210,7 +210,7 @@ namespace RetroCore.Machines.ND100
         /// The login runs on a thread of its own while the machine comes up, so the line can
         /// stand before the boot line of a set-up file.
         /// </remarks>
-        [Command("nd100.console-autologin", Description = "Arm a login at the operator console for when SINTRAN comes up: logs in (user SYSTEM when none is given, empty password) and runs SET-AVAILABLE.", Aliases = new[] { "console.autologin" }, RequiresMachineThread = true)]
+        [Command("nd100.console.autologin", Description = "Arm a login at the operator console for when SINTRAN comes up: logs in (user SYSTEM when none is given, empty password) and runs SET-AVAILABLE.", RequiresMachineThread = true)]
         public void ConsoleAutoLogin(
             [Arg(Name = "user", Description = "The SINTRAN user.")] string? user,
             ICommandContext ctx)

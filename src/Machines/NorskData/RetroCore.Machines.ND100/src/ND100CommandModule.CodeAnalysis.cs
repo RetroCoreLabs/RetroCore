@@ -29,7 +29,7 @@ namespace RetroCore.Machines.ND100
     /// </remarks>
     public sealed partial class ND100CommandModule
     {
-        private const string NoAnalysisYet = "No analysis results available. Run ANALYZE or ANALYZEH first.";
+        private const string NoAnalysisYet = "No analysis results available. Run analysis.run first.";
 
         // The last analysis of each machine.
         private static readonly ConditionalWeakTable<ND100Machine, AnalysisState> AnalysisStates = new();
@@ -41,13 +41,28 @@ namespace RetroCore.Machines.ND100
         /// </summary>
         /// <param name="start">First address of the range.</param>
         /// <param name="end">Last address of the range.</param>
+        /// <param name="execute">Also run the code, as the old ANALYZEH did.</param>
+        /// <param name="max">With <paramref name="execute"/>: the most instructions to run.</param>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.analyze", Description = "Read the code in an address range without running it: 'analyze START END'.", Aliases = new[] { "analyze", "az" }, RequiresMachineThread = true)]
+        [Command("analysis.run", Description = "Read the code in an address range without running it: 'analysis.run START END'. With --execute it then RUNS the code from START to find more; only the program counter is put back after the run.", RequiresMachineThread = true)]
         public void AnalyzeStatic(
             [Arg(Name = "start", Description = "First address of the range.", Required = false)] string? start,
             [Arg(Name = "end", Description = "Last address of the range.", Required = false)] string? end,
+            [Opt(Name = "execute", Description = "Also run the code from START, to find what only shows when it runs.")] bool execute,
+            [Opt(Name = "max", Description = "With --execute: the most instructions to run. 100000 when not given.")] string? max,
             ICommandContext ctx)
         {
+            if (execute)
+            {
+                AnalyzeHybrid(start, end, max, ctx);
+                return;
+            }
+            if (!string.IsNullOrWhiteSpace(max))
+            {
+                ctx.Output.WriteError("analysis.run: --max only counts together with --execute");
+                return;
+            }
+
             ND100Machine? machine = Machine(ctx);
             if (machine == null) return;
             AnalysisState state = AnalysisStates.GetOrCreateValue(machine);
@@ -56,8 +71,8 @@ namespace RetroCore.Machines.ND100
             // Parse arguments
             if (string.IsNullOrWhiteSpace(start) || string.IsNullOrWhiteSpace(end))
             {
-                ctx.Output.WriteLine("Usage: ANALYZE <start_addr> <end_addr>");
-                ctx.Output.WriteLine("Example: ANALYZE 0000 1000");
+                ctx.Output.WriteLine("Usage: analysis.run <start_addr> <end_addr> [--execute] [--max <instructions>]");
+                ctx.Output.WriteLine("Example: analysis.run 0000 1000");
                 return;
             }
 
@@ -106,12 +121,7 @@ namespace RetroCore.Machines.ND100
         /// As the old command this RUNS the machine from the start address: memory, registers and
         /// cards change. Only the program counter is put back afterwards.
         /// </remarks>
-        [Command("nd100.analyze-hybrid", Description = "As 'analyze', and then RUNS the code from START to find more: 'analyzeh START END [MAX-INSTRUCTIONS]'. Only the program counter is put back after the run.", Aliases = new[] { "analyzeh", "ah" }, RequiresMachineThread = true)]
-        public void AnalyzeHybrid(
-            [Arg(Name = "start", Description = "First address of the range; the run starts here.", Required = false)] string? start,
-            [Arg(Name = "end", Description = "Last address of the range.", Required = false)] string? end,
-            [Arg(Name = "max-instructions", Description = "The most instructions to run. 100000 when not given.", Required = false)] string? maxInstructions,
-            ICommandContext ctx)
+        private static void AnalyzeHybrid(string? start, string? end, string? maxInstructions, ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);
             if (machine == null) return;
@@ -121,8 +131,8 @@ namespace RetroCore.Machines.ND100
             // Parse arguments
             if (string.IsNullOrWhiteSpace(start) || string.IsNullOrWhiteSpace(end))
             {
-                ctx.Output.WriteLine("Usage: ANALYZEH <start_addr> <end_addr> [max_instructions]");
-                ctx.Output.WriteLine("Example: ANALYZEH 0000 1000 10000");
+                ctx.Output.WriteLine("Usage: analysis.run <start_addr> <end_addr> --execute [--max <instructions>]");
+                ctx.Output.WriteLine("Example: analysis.run 0000 1000 --execute --max 10000");
                 return;
             }
 
@@ -182,7 +192,7 @@ namespace RetroCore.Machines.ND100
         /// CFG command - Display control flow graph
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.analysis-cfg", Description = "Show where control goes from each place, from the last analysis.", Aliases = new[] { "cfg" }, RequiresMachineThread = true)]
+        [Command("analysis.flow", Description = "Show where control goes from each place, from the last analysis.", RequiresMachineThread = true)]
         public void ShowCfg(ICommandContext ctx)
         {
             AnalysisState? state = AnalysisWithResult(ctx);
@@ -238,7 +248,7 @@ namespace RetroCore.Machines.ND100
         /// </summary>
         /// <param name="address">The address.</param>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.analysis-xref", Description = "Show which places refer to an address and what it refers to, from the last analysis: 'xref ADDRESS'.", Aliases = new[] { "xref" }, RequiresMachineThread = true)]
+        [Command("analysis.xref", Description = "Show which places refer to an address and what it refers to, from the last analysis: 'analysis.xref ADDRESS'.", RequiresMachineThread = true)]
         public void ShowCrossRefs(
             [Arg(Name = "address", Description = "The address.", Required = false)] string? address,
             ICommandContext ctx)
@@ -249,7 +259,7 @@ namespace RetroCore.Machines.ND100
 
             if (string.IsNullOrWhiteSpace(address))
             {
-                ctx.Output.WriteLine("Usage: XREF <address>");
+                ctx.Output.WriteLine("Usage: analysis.xref <address>");
                 return;
             }
 
@@ -309,7 +319,7 @@ namespace RetroCore.Machines.ND100
         /// SYMBOLS command - List all discovered symbols
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.analysis-symbols", Description = "List the symbols the last analysis found.", Aliases = new[] { "symbols", "sym" }, RequiresMachineThread = true)]
+        [Command("analysis.symbols", Description = "List the symbols the last analysis found.", RequiresMachineThread = true)]
         public void ShowAnalysisSymbols(ICommandContext ctx)
         {
             AnalysisState? state = AnalysisWithResult(ctx);
@@ -343,7 +353,7 @@ namespace RetroCore.Machines.ND100
         /// COVERAGE command - Show code coverage from hybrid analysis
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.analysis-coverage", Description = "Show how much of the analysed code the last 'analyzeh' run reached.", Aliases = new[] { "coverage" }, RequiresMachineThread = true)]
+        [Command("analysis.coverage", Description = "Show how much of the analysed code the last 'analysis.run --execute' reached.", RequiresMachineThread = true)]
         public void ShowCoverage(ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);
@@ -352,7 +362,7 @@ namespace RetroCore.Machines.ND100
 
             if (state.LastHybridAnalysis?.Coverage == null)
             {
-                ctx.Output.WriteLine("No coverage data available. Run ANALYZEH (hybrid analysis) first.");
+                ctx.Output.WriteLine("No coverage data available. Run analysis.run --execute first.");
                 return;
             }
 
@@ -386,7 +396,7 @@ namespace RetroCore.Machines.ND100
         /// </summary>
         /// <param name="threshold">How often a place must have run to be listed; 100 when not given.</param>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.analysis-hotspots", Description = "Show the places the last 'analyzeh' run went through most often: 'hotspots [THRESHOLD]'.", Aliases = new[] { "hotspots" }, RequiresMachineThread = true)]
+        [Command("analysis.hotspots", Description = "Show the places the last 'analysis.run --execute' went through most often: 'analysis.hotspots [THRESHOLD]'.", RequiresMachineThread = true)]
         public void ShowHotspots(
             [Arg(Name = "threshold", Description = "How often a place must have run. 100 when not given.", Required = false)] string? threshold,
             ICommandContext ctx)
@@ -397,7 +407,7 @@ namespace RetroCore.Machines.ND100
 
             if (state.LastHybridAnalysis?.Coverage == null)
             {
-                ctx.Output.WriteLine("No execution data available. Run ANALYZEH (hybrid analysis) first.");
+                ctx.Output.WriteLine("No execution data available. Run analysis.run --execute first.");
                 return;
             }
 
@@ -438,7 +448,7 @@ namespace RetroCore.Machines.ND100
         /// </summary>
         /// <param name="address">The address of one indirect instruction; nothing lists all.</param>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.analysis-indirect", Description = "Show where indirect jumps and calls went in the last 'analyzeh' run: 'indirect [ADDRESS]'.", Aliases = new[] { "indirect" }, RequiresMachineThread = true)]
+        [Command("analysis.indirect", Description = "Show where indirect jumps and calls went in the last 'analysis.run --execute': 'analysis.indirect [ADDRESS]'.", RequiresMachineThread = true)]
         public void ResolveIndirect(
             [Arg(Name = "address", Description = "The address of one indirect instruction. Nothing: all.", Required = false)] string? address,
             ICommandContext ctx)
@@ -449,7 +459,7 @@ namespace RetroCore.Machines.ND100
 
             if (state.LastHybridAnalysis == null)
             {
-                ctx.Output.WriteLine("No analysis results available. Run ANALYZEH first.");
+                ctx.Output.WriteLine("No analysis results available. Run analysis.run --execute first.");
                 return;
             }
 
@@ -463,7 +473,7 @@ namespace RetroCore.Machines.ND100
 
                 if (hybrid.ResolvedIndirects.Count == 0)
                 {
-                    ctx.Output.WriteLine("No indirect instructions resolved. Try ANALYZEH for hybrid analysis.");
+                    ctx.Output.WriteLine("No indirect instructions resolved. Try analysis.run --execute.");
                     return;
                 }
 
@@ -487,7 +497,7 @@ namespace RetroCore.Machines.ND100
                 if (jumpTargets == null && callTargets == null)
                 {
                     ctx.Output.WriteLine($"No indirect resolution data for {FormatAnalysisAddress(addr)}");
-                    ctx.Output.WriteLine("Make sure this address has an indirect instruction and was executed during ANALYZEH");
+                    ctx.Output.WriteLine("Make sure this address has an indirect instruction and was run by analysis.run --execute");
                     return;
                 }
 
@@ -511,7 +521,7 @@ namespace RetroCore.Machines.ND100
         /// DEADCODE command - Find unreachable code
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.analysis-deadcode", Description = "List code in the analysed range that nothing reaches.", Aliases = new[] { "deadcode" }, RequiresMachineThread = true)]
+        [Command("analysis.deadcode", Description = "List code in the analysed range that nothing reaches.", RequiresMachineThread = true)]
         public void FindDeadCode(ICommandContext ctx)
         {
             AnalysisState? state = AnalysisWithResult(ctx);
@@ -585,7 +595,7 @@ namespace RetroCore.Machines.ND100
         /// STRINGS command - Find string literals
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.analysis-strings", Description = "List the text strings the last analysis found in data.", Aliases = new[] { "strings" }, RequiresMachineThread = true)]
+        [Command("analysis.strings", Description = "List the text strings the last analysis found in data.", RequiresMachineThread = true)]
         public void FindStrings(ICommandContext ctx)
         {
             AnalysisState? state = AnalysisWithResult(ctx);
@@ -631,7 +641,7 @@ namespace RetroCore.Machines.ND100
         /// BLOCKS command - Show basic blocks
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.analysis-blocks", Description = "List the code blocks the last analysis found.", Aliases = new[] { "blocks" }, RequiresMachineThread = true)]
+        [Command("analysis.blocks", Description = "List the code blocks the last analysis found.", RequiresMachineThread = true)]
         public void ShowBasicBlocks(ICommandContext ctx)
         {
             AnalysisState? state = AnalysisWithResult(ctx);
@@ -687,7 +697,7 @@ namespace RetroCore.Machines.ND100
         /// AOPTS command - Show/set analysis options
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.analysis-options", Description = "Show the state of the code analysis and its commands.", Aliases = new[] { "aopts" }, RequiresMachineThread = true)]
+        [Command("analysis.options", Description = "Show the state of the code analysis and its commands.", RequiresMachineThread = true)]
         public void AnalysisOptions(ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);
@@ -715,17 +725,17 @@ namespace RetroCore.Machines.ND100
 
             ctx.Output.WriteLine("");
             ctx.Output.WriteLine("Analysis Commands:");
-            ctx.Output.WriteLine("  ANALYZE/A     - Static analysis");
-            ctx.Output.WriteLine("  ANALYZEH/AH   - Hybrid analysis with execution");
-            ctx.Output.WriteLine("  CFG           - Control flow graph");
-            ctx.Output.WriteLine("  XREF          - Cross-references");
-            ctx.Output.WriteLine("  SYMBOLS/SYM   - Symbol list");
-            ctx.Output.WriteLine("  COVERAGE      - Code coverage");
-            ctx.Output.WriteLine("  HOTSPOTS      - Execution hotspots");
-            ctx.Output.WriteLine("  INDIRECT      - Resolved indirects");
-            ctx.Output.WriteLine("  DEADCODE      - Unreachable code");
-            ctx.Output.WriteLine("  STRINGS       - String literals");
-            ctx.Output.WriteLine("  BLOCKS        - Basic blocks");
+            ctx.Output.WriteLine("  analysis.run START END     - Static analysis");
+            ctx.Output.WriteLine("  analysis.run ... --execute - Hybrid analysis with execution");
+            ctx.Output.WriteLine("  analysis.flow              - Control flow graph");
+            ctx.Output.WriteLine("  analysis.xref              - Cross-references");
+            ctx.Output.WriteLine("  analysis.symbols           - Symbol list");
+            ctx.Output.WriteLine("  analysis.coverage          - Code coverage");
+            ctx.Output.WriteLine("  analysis.hotspots          - Execution hotspots");
+            ctx.Output.WriteLine("  analysis.indirect          - Resolved indirects");
+            ctx.Output.WriteLine("  analysis.deadcode          - Unreachable code");
+            ctx.Output.WriteLine("  analysis.strings           - String literals");
+            ctx.Output.WriteLine("  analysis.blocks            - Basic blocks");
         }
 
         // ── Helper methods ───────────────────────────────────────────
@@ -899,7 +909,7 @@ namespace RetroCore.Machines.ND100
             {
                 ctx.Output.WriteLine("");
                 ctx.Output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"\u26a0 WARNING: {indirectInstructions.Count} unresolved indirect instructions found"));
-                ctx.Output.WriteLine("Consider using ANALYZEH (hybrid analysis) to resolve indirect jumps/calls");
+                ctx.Output.WriteLine("Consider using analysis.run --execute to resolve indirect jumps/calls");
 
                 // Show first few examples
                 for (int i = 0; i < indirectInstructions.Count && i < 3; i++)

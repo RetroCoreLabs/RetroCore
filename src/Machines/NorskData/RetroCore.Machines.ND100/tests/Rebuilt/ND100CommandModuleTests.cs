@@ -29,7 +29,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 {
     /// <summary>
     /// The ND-100's set-up commands, typed as the lines of the old set-up files are written
-    /// (<c>cpu config</c>, <c>device add</c>, <c>tcp start</c>, <c>attach</c>, <c>boot</c> ...).
+    /// (<c>cpu config</c>, <c>device add</c>, <c>connection.serve</c>, <c>attach</c>, <c>boot</c> ...).
     /// </summary>
     [TestFixture]
     public sealed class ND100CommandModuleTests
@@ -97,7 +97,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             CpuBase before = _machine.cpu;
 
-            Assert.That(Run("cpu config --cpu=ND110CX --memory=4096"), Is.True, LastError);
+            Assert.That(Run("nd100.config.set --cpu=ND110CX --memory=4096"), Is.True, LastError);
 
             Assert.That(_machine.GetCpuConfigValue("cpu"), Is.EqualTo("ND110CX"));
             Assert.That(_machine.GetCpuConfigValue("memory"), Is.EqualTo("4096"));
@@ -112,7 +112,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             string before = _machine.GetCpuConfigValue("cpu");
             CpuBase cpuBefore = _machine.cpu;
 
-            Assert.That(Run("cpu config --cpu=PDP11"), Is.False);
+            Assert.That(Run("nd100.config.set --cpu=PDP11"), Is.False);
 
             Assert.That(LastError, Does.Contain("Invalid value 'PDP11' for 'cpu'"));
             Assert.That(LastError, Does.Contain("ND100CX"));
@@ -123,14 +123,14 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void CpuConfig_WithANameTheMachineDoesNotHave_IsAnError()
         {
-            Assert.That(Run("cpu config --colour=blue"), Is.False);
+            Assert.That(Run("nd100.config.set --colour=blue"), Is.False);
             Assert.That(LastError, Is.EqualTo("Unknown config key 'colour'"));
         }
 
         [Test]
         public void CpuConfig_WithNothing_ListsEverySettingWithItsValue()
         {
-            Assert.That(Run("cpu config"), Is.True, LastError);
+            Assert.That(Run("nd100.config.show"), Is.True, LastError);
 
             string[] keys = _machine.GetCpuConfigKeys();
             Assert.That(_ctx.Sink.Lines.Count, Is.EqualTo(keys.Length));
@@ -140,14 +140,17 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void Config_SetsOneSetting_ShowsIt_AndRefusesANameItDoesNotHave()
         {
-            Assert.That(Run("config sintran K"), Is.True, LastError);
+            Assert.That(Run("nd100.config.set sintran K"), Is.True, LastError);
             Assert.That(_machine.GetCpuConfigValue("sintran"), Is.EqualTo("K"));
 
-            Assert.That(Run("config sintran"), Is.True, LastError);
+            Assert.That(Run("nd100.config.show sintran"), Is.True, LastError);
             Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("sintran = K"));
 
-            Assert.That(Run("config nosuchthing 1"), Is.False);
+            Assert.That(Run("nd100.config.set nosuchthing 1"), Is.False);
             Assert.That(LastError, Does.Contain("no setting 'nosuchthing'"));
+            Assert.That(Run("nd100.config.set sintran"), Is.False, "a name without a value sets nothing");
+            Assert.That(LastError, Does.StartWith("Usage: nd100.config.set"));
+            Assert.That(_machine.GetCpuConfigValue("sintran"), Is.EqualTo("K"));
         }
 
         // ── device add / tcp ────────────────────────────────────────────────
@@ -156,7 +159,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         public void DeviceAdd_PutsATerminalCardInTheMachine_WithItsLineSpeed()
         {
             int port = FreePort();
-            Assert.That(Run("tcp start " + port), Is.True, LastError);
+            Assert.That(Run("connection.serve " + port), Is.True, LastError);
             int cardsBefore = _machine.GetHardwareDevices().Length;
 
             Assert.That(Run("device.add TERM 8 --port=" + port + " --baud=1200 --txfifo=64"), Is.True, LastError);
@@ -207,7 +210,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             int port = FreePort();
 
-            Assert.That(Run("tcp start " + port + " --name=Lines"), Is.True, LastError);
+            Assert.That(Run("connection.serve " + port + " --name=Lines"), Is.True, LastError);
 
             Assert.That(_machine.ConnectionManager.GetTcpServers().Length, Is.EqualTo(1));
             Assert.That(_machine.ConnectionManager.GetTcpServers()[0].Port, Is.EqualTo(port));
@@ -218,9 +221,9 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
                 Assert.That(client.Connected, Is.True);
             }
 
-            Assert.That(Run("tcp start " + port), Is.False);
+            Assert.That(Run("connection.serve " + port), Is.False);
             Assert.That(LastError, Does.Contain("Failed to start TCP server on port " + port));
-            Assert.That(Run("tcp start 0"), Is.False);
+            Assert.That(Run("connection.serve 0"), Is.False);
             Assert.That(LastError, Is.EqualTo("Invalid port number '0'"));
         }
 
@@ -229,11 +232,11 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             int port = FreePort();
 
-            Assert.That(Run("tcp console " + port), Is.False);
+            Assert.That(Run("console.serve " + port), Is.False);
             Assert.That(LastError, Does.Contain("could not attach the console to port " + port));
 
-            Assert.That(Run("tcp start " + port), Is.True, LastError);
-            Assert.That(Run("tcp console " + port), Is.True, LastError);
+            Assert.That(Run("connection.serve " + port), Is.True, LastError);
+            Assert.That(Run("console.serve " + port), Is.True, LastError);
             Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("CONSOLE terminal (IOX 0300) is now reachable on TCP port " + port));
         }
 
@@ -526,20 +529,20 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void ConsoleAutoLogin_LogsInAsSystem_OrAsTheUserNamed_AndTypesAtTheConsole()
         {
-            const string Sent = "console autologin: SET-AVAILABLE sent - telnet terminals should now accept logins.";
+            const string Sent = "nd100.console.autologin: SET-AVAILABLE sent - telnet terminals should now accept logins.";
             NDBusTerminal console = _machine.mem.DefaultConsoleTerminal;
             Assert.That(Run("nd100.console-tail"), Is.True, LastError);
             ConsolePrints("SINTRAN III RUNNING\r\nENTER \r\n@");
             long before = console.DiagKeysQueuedTotal;
 
-            Assert.That(Run("console autologin"), Is.True, LastError);
-            Assert.That(_ctx.Sink.Contains("console autologin: armed for user SYSTEM; will log in and run SET-AVAILABLE once SINTRAN is up."), Is.True);
+            Assert.That(Run("nd100.console.autologin"), Is.True, LastError);
+            Assert.That(_ctx.Sink.Contains("nd100.console.autologin: armed for user SYSTEM; will log in and run SET-AVAILABLE once SINTRAN is up."), Is.True);
             Assert.That(_ctx.Sink.WaitFor(Sent, 1, 120_000), Is.True);
             // ESC, the user name with two returns, SET-AVAILABLE with one: 1 + 8 + 14 keys.
             Assert.That(console.DiagKeysQueuedTotal - before, Is.EqualTo(23));
 
-            Assert.That(Run("console autologin OPERATOR"), Is.True, LastError);
-            Assert.That(_ctx.Sink.Contains("console autologin: armed for user OPERATOR; will log in and run SET-AVAILABLE once SINTRAN is up."), Is.True);
+            Assert.That(Run("nd100.console.autologin OPERATOR"), Is.True, LastError);
+            Assert.That(_ctx.Sink.Contains("nd100.console.autologin: armed for user OPERATOR; will log in and run SET-AVAILABLE once SINTRAN is up."), Is.True);
             Assert.That(_ctx.Sink.WaitFor(Sent, 2, 120_000), Is.True);
             // 1 + 10 + 14 keys more.
             Assert.That(console.DiagKeysQueuedTotal - before, Is.EqualTo(23 + 25));
@@ -719,7 +722,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             Assert.That(_machine.ConsoleCharset, Is.EqualTo(Nd100Charset.Norwegian), "a new machine stands on Norwegian");
 
-            Assert.That(Run("charset"), Is.True, LastError);
+            Assert.That(Run("nd100.console.charset"), Is.True, LastError);
 
             Assert.That(_ctx.Sink.Lines[0], Is.EqualTo("ND-100 local console character set: Norwegian"));
             Assert.That(_ctx.Sink.Lines[1], Is.EqualTo("  (local screen + keyboard only — telnet/TCP stays raw 7-bit)"));
@@ -742,13 +745,13 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(_machine.ConsoleCharset, Is.EqualTo(Nd100Charset.Norwegian), "asking changes nothing");
         }
 
-        [TestCase("charset se", Nd100Charset.Swedish, "Swedish")]
-        [TestCase("charset SE", Nd100Charset.Swedish, "Swedish")]
-        [TestCase("charset swedish", Nd100Charset.Swedish, "Swedish")]
-        [TestCase("charset de", Nd100Charset.German, "German")]
-        [TestCase("charset off", Nd100Charset.Off, "Off")]
-        [TestCase("charset ascii", Nd100Charset.Off, "Off")]
-        [TestCase("nd100.charset de", Nd100Charset.German, "German")]
+        [TestCase("nd100.console.charset se", Nd100Charset.Swedish, "Swedish")]
+        [TestCase("nd100.console.charset SE", Nd100Charset.Swedish, "Swedish")]
+        [TestCase("nd100.console.charset swedish", Nd100Charset.Swedish, "Swedish")]
+        [TestCase("nd100.console.charset de", Nd100Charset.German, "German")]
+        [TestCase("nd100.console.charset off", Nd100Charset.Off, "Off")]
+        [TestCase("nd100.console.charset ascii", Nd100Charset.Off, "Off")]
+        [TestCase("ND100.CONSOLE.CHARSET de", Nd100Charset.German, "German")]
         public void Charset_WithAWord_SelectsThatVariantAndShowsIt(string line, Nd100Charset expected, string name)
         {
             Assert.That(Run(line), Is.True, LastError);
@@ -761,8 +764,8 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void Charset_No_AfterAnother_GoesBackToNorwegian()
         {
-            Assert.That(Run("charset de"), Is.True, LastError);
-            Assert.That(Run("charset no"), Is.True, LastError);
+            Assert.That(Run("nd100.console.charset de"), Is.True, LastError);
+            Assert.That(Run("nd100.console.charset no"), Is.True, LastError);
 
             Assert.That(_machine.ConsoleCharset, Is.EqualTo(Nd100Charset.Norwegian));
         }
@@ -770,7 +773,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void Charset_Off_SaysTheSignsStayAsTheyAre_AndShowsNoTable()
         {
-            Assert.That(Run("charset off"), Is.True, LastError);
+            Assert.That(Run("nd100.console.charset off"), Is.True, LastError);
 
             Assert.That(_ctx.Sink.Lines, Does.Contain("  ASCII passthrough — '[ \\ ] ^ { | } ~ @' stay literal."));
             Assert.That(_ctx.Sink.Lines, Does.Not.Contain("   7-bit  glyph  letter"));
@@ -780,48 +783,16 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void Charset_WithAWordThatIsNoVariant_IsAnError_AndChangesNothing()
         {
-            Assert.That(Run("charset klingon"), Is.False);
+            Assert.That(Run("nd100.console.charset klingon"), Is.False);
 
             Assert.That(_ctx.Sink.Errors, Is.EqualTo(new[]
             {
-                "charset: unknown character set 'klingon'",
+                "nd100.console.charset: unknown character set 'klingon'",
                 "Valid: off (none/ascii), no (norwegian/norsk/dk/danish),",
                 "       se (swedish/fi/finnish), de (german)",
             }));
             Assert.That(_ctx.Sink.Lines, Is.Empty);
             Assert.That(_machine.ConsoleCharset, Is.EqualTo(Nd100Charset.Norwegian));
-        }
-
-        [Test]
-        public void SetLogId_PutsTheTextInCapitalsInFrontOfEveryLogLine()
-        {
-            Logger.LogLevel levelBefore = Logger.GetLogLevel();
-            Logger.LogDestination destinationBefore = Logger.GetDestination();
-            LineKeeper keeper = new LineKeeper();
-            System.Diagnostics.Trace.Listeners.Add(keeper);
-            try
-            {
-                Logger.SetLogLevel(Logger.LogLevel.Information);
-                Logger.SetDestination(Logger.LogDestination.Trace);
-
-                Assert.That(Run("SetLogID d103"), Is.True, LastError);
-                Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("Set log ID to D103"));
-                Logger.Log("nd100 log id test line", Logger.LogLevel.Error);
-
-                string? logged = keeper.LineWith("nd100 log id test line");
-                Assert.That(logged, Is.Not.Null);
-                Assert.That(logged, Does.StartWith("[ID:D103] ["));
-
-                Assert.That(Run("setlogid"), Is.False);
-                Assert.That(LastError, Is.EqualTo("SetLogID <ID> - set log ID to identify this log"));
-            }
-            finally
-            {
-                System.Diagnostics.Trace.Listeners.Remove(keeper);
-                Logger.SetLogID(string.Empty);
-                Logger.SetLogLevel(levelBefore);
-                Logger.SetDestination(destinationBefore);
-            }
         }
 
         [Test]
@@ -837,9 +808,9 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
                 Numeric.currentNumericPresentation = Numeric.NumericPresentation.Octal;
                 Assert.That(_machine.cpu.SymbolProvider, Is.Null);
 
-                Assert.That(Run("loadsym " + file), Is.False, "two lines could not be added, and that is told as an error");
+                Assert.That(Run("symbol.load " + file), Is.False, "two lines could not be added, and that is told as an error");
 
-                Assert.That(LastError, Is.EqualTo("LOADSYM: 2 lines not added: their address could not be read, or is 0"));
+                Assert.That(LastError, Is.EqualTo("symbol.load: 2 lines not added: their address could not be read, or is 0"));
                 Assert.That(_ctx.Sink.Lines, Does.Contain("Loading symbols from file: '" + file + "'"));
                 Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("Added 2 symbols"));
                 ISymbolProvider symbols = _machine.cpu.SymbolProvider!;
@@ -851,7 +822,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
                 // A second list is added to the first.
                 File.WriteAllLines(file, new[] { "THIRD=3000" });
-                Assert.That(Run("LOADSYM \"" + file + "\""), Is.True, LastError);
+                Assert.That(Run("symbol.load \"" + file + "\""), Is.True, LastError);
                 Assert.That(symbols.EnumerateSymbols().Count, Is.EqualTo(3));
                 Assert.That(_machine.cpu.SymbolProvider, Is.SameAs(symbols));
             }
@@ -867,12 +838,12 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             string missing = Path.Combine(TestContext.CurrentContext.WorkDirectory, "no-such-symbols.txt");
 
-            Assert.That(Run("loadsym " + missing), Is.False);
+            Assert.That(Run("symbol.load " + missing), Is.False);
             Assert.That(LastError, Is.EqualTo("File " + missing + " doesnt exist!"));
             Assert.That(_machine.cpu.SymbolProvider, Is.Null);
 
-            Assert.That(Run("loadsym"), Is.False);
-            Assert.That(LastError, Is.EqualTo("Usage: LOADSYM <filename>"));
+            Assert.That(Run("symbol.load"), Is.False);
+            Assert.That(LastError, Is.EqualTo("Usage: symbol.load <filename>"));
         }
 
         [Test]
@@ -884,9 +855,9 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             _machine.cpu.SymbolProvider = fixedSymbols;
             try
             {
-                Assert.That(Run("loadsym " + file), Is.False);
+                Assert.That(Run("symbol.load " + file), Is.False);
 
-                Assert.That(LastError, Is.EqualTo("LOADSYM: the CPU's symbols come from Fixed list, which takes no added symbols"));
+                Assert.That(LastError, Is.EqualTo("symbol.load: the CPU's symbols come from Fixed list, which takes no added symbols"));
                 Assert.That(_machine.cpu.SymbolProvider, Is.SameAs(fixedSymbols));
             }
             finally
@@ -906,49 +877,17 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             public override string Name => "Fixed list";
         }
 
-        // Keeps the lines written to the trace output.
-        private sealed class LineKeeper : System.Diagnostics.TraceListener
-        {
-            private readonly object _lock = new object();
-            private readonly List<string> _lines = new List<string>();
-
-            public string? LineWith(string part)
-            {
-                lock (_lock)
-                {
-                    for (int i = 0; i < _lines.Count; i++)
-                    {
-                        if (_lines[i].Contains(part, StringComparison.Ordinal)) return _lines[i];
-                    }
-
-                    return null;
-                }
-            }
-
-            public override void Write(string? message)
-            {
-            }
-
-            public override void WriteLine(string? message)
-            {
-                lock (_lock)
-                {
-                    _lines.Add(message ?? string.Empty);
-                }
-            }
-        }
-
         // ── show config, and the two spellings ──────────────────────────────
 
         [Test]
         public void ShowConfig_ListsTheCpuSettings_TheTcpServer_AndTheCards()
         {
             int port = FreePort();
-            Assert.That(Run("tcp start " + port), Is.True, LastError);
+            Assert.That(Run("connection.serve " + port), Is.True, LastError);
             Assert.That(Run("device.add SMD 0"), Is.True, LastError);
             _ctx.Sink.Lines.Clear();
 
-            Assert.That(Run("show config"), Is.True, LastError);
+            Assert.That(Run("nd100.config.show --all"), Is.True, LastError);
 
             Assert.That(_ctx.Sink.Lines, Does.Contain("  cpu: " + _machine.GetCpuConfigValue("cpu")));
             Assert.That(_ctx.Sink.Lines, Has.Some.StartsWith("TCP: port " + port + " ("));
@@ -958,14 +897,14 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         }
 
         [Test]
-        public void TheCommandsAlsoAnswerToTheirOwnNames()
+        public void TheCommandsAnswerWithBlanksInsteadOfDots()
         {
-            Assert.That(Run("nd100.config sintran L"), Is.True, LastError);
+            Assert.That(Run("nd100 config set sintran L"), Is.True, LastError);
             Assert.That(_machine.GetCpuConfigValue("sintran"), Is.EqualTo("L"));
-            Assert.That(Run("nd100.cpu-config --cpu=ND120CX"), Is.True, LastError);
+            Assert.That(Run("nd100 config set --cpu=ND120CX"), Is.True, LastError);
             Assert.That(_machine.GetCpuConfigValue("cpu"), Is.EqualTo("ND120CX"));
             Assert.That(Run("device.add FX 0"), Is.True, LastError);
-            Assert.That(Run("nd100.show-config"), Is.True, LastError);
+            Assert.That(Run("nd100 config show --all"), Is.True, LastError);
         }
 
         /// <summary>A command context with the machine as host, running everything inline.</summary>

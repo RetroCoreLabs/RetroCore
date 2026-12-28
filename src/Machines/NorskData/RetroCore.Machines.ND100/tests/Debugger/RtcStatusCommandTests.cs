@@ -156,10 +156,10 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
             ND100Machine nd100 = NewNd100();
             SetUpScriptRunner parser = new SetUpScriptRunner(nd100);
 
-            parser.RunText("rtc status");
-            Assert.That(parser.Errors, Is.Empty, "'rtc status' must be registered");
-            parser.RunText("rtc reset");
-            Assert.That(parser.Errors, Is.Empty, "'rtc reset' must be registered");
+            parser.RunText("nd100.rtc.status");
+            Assert.That(parser.Errors, Is.Empty, "'nd100.rtc.status' must be registered");
+            parser.RunText("nd100.rtc.reset");
+            Assert.That(parser.Errors, Is.Empty, "'nd100.rtc.reset' must be registered");
             parser.RunText("rtc");
             Assert.That(parser.Errors, Is.Not.Empty,
                 "there is no one-word 'rtc' command; a bare 'rtc' lists the two-word commands");
@@ -172,11 +172,11 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
             SetUpScriptRunner parser = new SetUpScriptRunner(nd100);
             WallClockWithTenPulsesTwoLost(nd100);
 
-            string[] lines = Run(parser, "rtc status");
+            string[] lines = Run(parser, "nd100.rtc.status");
 
             Assert.That(lines, Is.EqualTo(new[]
             {
-                "RTC: wall clock, 50 pulses per second (Config rtc wall)",
+                "RTC: wall clock, 50 pulses per second (nd100.config.set rtc wall)",
                 "  counted since SINTRAN restarted the clock (restart no. 1)",
                 "  due                   10",
                 "  raised                 8",
@@ -207,13 +207,13 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
             rtc.Write(WriteControlWord, RestartControl);
 
             // Nothing has come due.
-            string[] lines = Run(parser, "rtc status");
+            string[] lines = Run(parser, "nd100.rtc.status");
             Assert.That(lines[8], Is.EqualTo("  -> no pulse has come due yet"));
 
             // One pulse on time: nothing lost, nothing late.
             PulseAfter20Ms(rtc);
             IdentifyAndRearm(rtc);
-            lines = Run(parser, "rtc status");
+            lines = Run(parser, "nd100.rtc.status");
             Assert.That(lines[8], Is.EqualTo("  -> no pulse lost, none late (1 due)"));
 
             // The clock is not looked at for 120 ms. The six pulses owed (due at 40 ... 140 ms)
@@ -224,7 +224,7 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
                 PollOnce(rtc);
                 IdentifyAndRearm(rtc);
             }
-            lines = Run(parser, "rtc status");
+            lines = Run(parser, "nd100.rtc.status");
             Assert.That(lines[2], Is.EqualTo("  due                    7"));
             Assert.That(lines[3], Is.EqualTo("  raised                 7"));
             Assert.That(lines[7], Is.EqualTo("  late (over 20 ms)      4   max lag 100 ms"));
@@ -235,7 +235,7 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
             PulseAfter20Ms(rtc);        // raised, not identified
             PulseAfter20Ms(rtc);        // lost
             IdentifyAndRearm(rtc);
-            lines = Run(parser, "rtc status");
+            lines = Run(parser, "nd100.rtc.status");
             Assert.That(lines[4], Is.EqualTo("  lost while pending     1   <- previous pulse not identified within 20 ms"));
             Assert.That(lines[8], Is.EqualTo("  -> 1 of 9 pulses lost (11.1 %), 4 delivered late (44.4 %), worst 100 ms"));
         }
@@ -271,7 +271,7 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
             Assert.That(dropped, Is.GreaterThan(0), "the stall dropped pulses");
             Assert.That(rtc.PulsesLostWhilePending, Is.Zero, "nothing was lost the other way");
 
-            string[] lines = Run(parser, "rtc status");
+            string[] lines = Run(parser, "nd100.rtc.status");
             Assert.That(lines[6], Does.StartWith("  dropped after stall"));
             Assert.That(lines[6], Does.EndWith("   <- the clock was not looked at for over 1 s"));
             Assert.That(lines[8], Does.StartWith("  -> " + dropped + " of " + due + " pulses lost ("), string.Join("\n", lines));
@@ -284,12 +284,12 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
             SetUpScriptRunner parser = new SetUpScriptRunner(nd100);
             Assert.That(nd100.SetCpuConfigValue("rtc", "ticks"), Is.True);
 
-            string[] lines = Run(parser, "rtc status");
+            string[] lines = Run(parser, "nd100.rtc.status");
 
             Assert.That(lines, Is.EqualTo(new[]
             {
                 "RTC: CPU ticks, one pulse per fixed number of clock ticks (Config rtc ticks). "
-                + "The pulse counters only run on the wall clock (Config rtc wall).",
+                + "The pulse counters only run on the wall clock (nd100.config.set rtc wall).",
             }), "printed:\n" + string.Join("\n", lines));
         }
 
@@ -300,14 +300,14 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
             SetUpScriptRunner parser = new SetUpScriptRunner(nd100);
             NDBusRTC rtc = WallClockWithTenPulsesTwoLost(nd100);
 
-            string[] reset = Run(parser, "rtc reset");
+            string[] reset = Run(parser, "nd100.rtc.reset");
             Assert.That(reset, Is.EqualTo(new[] { "RTC pulse counters set to zero. Pulses are counted from now." }));
             Assert.That(rtc.PulsesDue, Is.Zero, "due");
             Assert.That(rtc.PulsesLostWhilePending, Is.Zero, "lost while pending");
 
-            string[] lines = Run(parser, "rtc status");
+            string[] lines = Run(parser, "nd100.rtc.status");
             Assert.That(lines.Length, Is.EqualTo(9), "printed:\n" + string.Join("\n", lines));
-            Assert.That(Regex.IsMatch(lines[1], @"^  counted since 'rtc reset' at \d\d:\d\d:\d\d$"), Is.True, lines[1]);
+            Assert.That(Regex.IsMatch(lines[1], @"^  counted since 'nd100.rtc.reset' at \d\d:\d\d:\d\d$"), Is.True, lines[1]);
             Assert.That(lines[2], Is.EqualTo("  due                    0"));
             Assert.That(lines[8], Is.EqualTo("  -> no pulse has come due yet"));
 
@@ -316,22 +316,22 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
             IdentifyAndRearm(rtc);
             PulseAfter20Ms(rtc);
             IdentifyAndRearm(rtc);
-            lines = Run(parser, "rtc status");
+            lines = Run(parser, "nd100.rtc.status");
             Assert.That(lines[2], Is.EqualTo("  due                    2"));
             Assert.That(lines[8], Is.EqualTo("  -> no pulse lost, none late (2 due)"));
 
             // When SINTRAN restarts the clock again, that takes over the "counted since" line.
             rtc.Write(WriteControlWord, RestartControl);
-            lines = Run(parser, "rtc status");
+            lines = Run(parser, "nd100.rtc.status");
             Assert.That(lines[1], Is.EqualTo("  counted since SINTRAN restarted the clock (restart no. 2)"));
 
             // So does a change of time base seen in between: back on the wall clock the counters
             // were zeroed by the switch, not by the earlier "rtc reset".
-            Run(parser, "rtc reset");
+            Run(parser, "nd100.rtc.reset");
             Assert.That(nd100.SetCpuConfigValue("rtc", "ticks"), Is.True);
-            Run(parser, "rtc status");
+            Run(parser, "nd100.rtc.status");
             Assert.That(nd100.SetCpuConfigValue("rtc", "wall"), Is.True);
-            lines = Run(parser, "rtc status");
+            lines = Run(parser, "nd100.rtc.status");
             Assert.That(lines[1], Is.EqualTo("  counted since SINTRAN restarted the clock (restart no. 2)"));
         }
 
@@ -342,11 +342,11 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
             SetUpScriptRunner parser = new SetUpScriptRunner(nd100);
             Assert.That(nd100.SetCpuConfigValue("rtc", "ticks"), Is.True);
 
-            string[] lines = Run(parser, "rtc reset");
+            string[] lines = Run(parser, "nd100.rtc.reset");
 
             Assert.That(lines, Is.EqualTo(new[]
             {
-                "rtc reset: nothing to reset. The pulse counters only run on the wall clock (Config rtc wall).",
+                "nd100.rtc.reset: nothing to reset. The pulse counters only run on the wall clock (nd100.config.set rtc wall).",
             }));
         }
 

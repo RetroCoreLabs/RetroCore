@@ -181,7 +181,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void Opcodes_ListsEveryInstructionTheCpuKnows()
         {
-            _run.RunText("Opcodes");
+            _run.RunText("cpu.opcodes");
 
             Assert.That(_run.Errors, Is.Empty);
             System.Collections.Generic.List<string> known = ((RetroCore.CPU.ND100.CpuND100)_machine.cpu).DumpOpCodes();

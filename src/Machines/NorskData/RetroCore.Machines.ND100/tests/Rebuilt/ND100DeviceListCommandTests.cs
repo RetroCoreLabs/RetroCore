@@ -87,7 +87,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             {
                 string.Empty,
                 "TCP Server: not running",
-                "Use 'tcp start <port>' to start the server",
+                "Use 'connection.serve <port>' to start the server",
                 string.Empty,
             }));
         }
@@ -97,8 +97,8 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             int first = FreePort();
             int second = FreePort();
-            _run.RunText("tcp start " + first + " --name=Lines");
-            _run.RunText("tcp start " + second + " --name=More");
+            _run.RunText("connection.serve " + first + " --name=Lines");
+            _run.RunText("connection.serve " + second + " --name=More");
             Assert.That(_run.Errors, Is.Empty);
             TcpServerInfo[] servers = _machine.ConnectionManager.GetTcpServers();
             Assert.That(servers.Length, Is.EqualTo(2));
@@ -121,7 +121,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void ShowConfig_OnANewMachine_HasTheOldParts()
         {
-            _run.RunText("show config");
+            _run.RunText("nd100.config.show --all");
 
             Assert.That(_run.Errors, Is.Empty);
             string[] keys = _machine.GetCpuConfigKeys();
@@ -154,7 +154,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void ShowConfig_EndsWithAnEmptyLine()
         {
-            _run.RunText("nd100.show-config");
+            _run.RunText("nd100.config.show --all");
 
             Assert.That(_run.Lines[_run.Lines.Count - 1], Is.Empty);
             Assert.That(_run.Lines[_run.Lines.Count - 2], Is.EqualTo(new string('─', 80)));
@@ -174,7 +174,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
                 Assert.That(_machine.StorageManager.Mount("smd9", 2, image, readOnly), Is.True);
                 _run.Clear();
 
-                _run.RunText("show config");
+                _run.RunText("nd100.config.show --all");
 
                 int n = _machine.GetCpuConfigKeys().Length;
                 Assert.That(_run.Errors, Is.Empty);
@@ -198,12 +198,12 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         public void ShowConfig_ShowsEachTcpServer_WithItsLines()
         {
             int port = FreePort();
-            _run.RunText("tcp start " + port + " --name=Lines");
+            _run.RunText("connection.serve " + port + " --name=Lines");
             Assert.That(_run.Errors, Is.Empty);
             TcpServerInfo server = _machine.ConnectionManager.GetTcpServers()[0];
             _run.Clear();
 
-            _run.RunText("show config");
+            _run.RunText("nd100.config.show --all");
 
             int n = _machine.GetCpuConfigKeys().Length;
             Assert.That(_run.Lines[4 + n], Is.EqualTo("TCP: port " + port + " (Lines, 0 connections, " + server.AssignedDeviceCount + " devices)"));

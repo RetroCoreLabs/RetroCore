@@ -142,7 +142,7 @@ namespace RetroCore.Machines.ND100
         /// Dump all CPU opcodes
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.opcodes", Description = "List every instruction code the ND-100 CPU knows.", Aliases = new[] { "opcodes" }, RequiresMachineThread = true)]
+        [Command("cpu.opcodes", Description = "List every instruction code the ND-100 CPU knows.", RequiresMachineThread = true)]
         public void DumpOpcodes(ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);

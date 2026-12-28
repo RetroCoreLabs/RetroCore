@@ -34,10 +34,9 @@ namespace RetroCore.Machines.ND100
     /// </para>
     /// <para>
     /// The commands for cards and drives have the structure of the other commands here:
-    /// <c>device.add</c>, <c>device.attach</c>, <c>device.boot</c>. The others also answer to the
-    /// words of the old ND emulator's set-up files (<c>cpu config</c>, <c>tcp start</c>,
-    /// <c>tcp console</c>, <c>config</c>, <c>show config</c>). A command calls the same method of
-    /// the machine that the old command called, and the texts it prints are the old ones.
+    /// <c>device.add</c>, <c>device.attach</c>, <c>device.boot</c>. The old words map to them in
+    /// docs/ND100-COMMAND-STRUCTURE.md. A command calls the same method of the machine that the
+    /// old command called, and the texts it prints are the old ones apart from command names.
     /// </para>
     /// </remarks>
     [CommandModule(
@@ -46,21 +45,27 @@ namespace RetroCore.Machines.ND100
         RequireContextType = typeof(ND100Machine))]
     public sealed partial class ND100CommandModule
     {
-        /// <summary>Shows the CPU settings, or sets some and builds the CPU again with them.</summary>
-        /// <param name="settings">Words of the form <c>--name=value</c>; none to show the settings.</param>
+        /// <summary>Sets one setting, or several and builds the CPU again with them.</summary>
+        /// <param name="settings">A name and a value, or words of the form <c>--name=value</c>.</param>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.cpu-config", Description = "Show the CPU settings, or set some and apply them: --cpu=ND100CX --mms=... --fpp=... --memory=KB and the others the list shows. The CPU is built again with the new values.", Aliases = new[] { "cpu.config" }, RequiresMachineThread = true)]
-        public void CpuConfig(
-            [Arg(Name = "settings", Description = "--name=value words, in any order. Omit to show the settings.", Required = false, Rest = true)] string settings,
+        [Command("nd100.config.set", Description = "Set the ND-100's settings. One: nd100.config.set sintran K (a setting the CPU is built with waits until it is built again). Several, and the CPU is built again at once: nd100.config.set --cpu=ND100CX --memory=4096. nd100.config.show lists them.", RequiresMachineThread = true)]
+        public void ConfigSet(
+            [Arg(Name = "settings", Description = "A name and a value, or --name=value words in any order.", Required = false, Rest = true)] string settings,
             ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);
             if (machine == null) return;
 
             List<string> words = SplitWords(settings);
-            if (words.Count == 0)
+            if (words.Count == 2 && !words[0].StartsWith("--", StringComparison.Ordinal))
             {
-                ShowCpuSettings(machine, ctx);
+                SetOneSetting(machine, words[0], words[1], ctx);
+                return;
+            }
+
+            if (words.Count == 0 || !words[0].StartsWith("--", StringComparison.Ordinal))
+            {
+                ctx.Output.WriteError("Usage: nd100.config.set <name> <value>, or nd100.config.set --name=value [--name=value ...]");
                 return;
             }
 
@@ -116,59 +121,49 @@ namespace RetroCore.Machines.ND100
             }
         }
 
-        /// <summary>Lists the machine's settings, shows one, or sets one.</summary>
+        /// <summary>Lists the machine's settings, shows one, or shows the whole machine.</summary>
         /// <param name="name">The setting's name; omit to list all.</param>
-        /// <param name="value">The new value; omit to show the setting.</param>
+        /// <param name="all">Also show the TCP servers, the cards and the files in the drives.</param>
         /// <param name="ctx">Context.</param>
-        /// <remarks>
-        /// The old command handed a name the machine did not know to a general store of settings
-        /// and said nothing. That store is not in this repository, so such a name is an error here.
-        /// </remarks>
-        [Command("nd100.config", Description = "List the ND-100's settings, show one, or set one (for example: config sintran K, config sysno 100). A setting that needs the CPU built again waits for cpu config.", Aliases = new[] { "config" }, RequiresMachineThread = true)]
-        public void Config(
+        [Command("nd100.config.show", Description = "List the ND-100's settings with the values they take, or show one: nd100.config.show sintran. With --all also the TCP servers, the cards and the files in the drives.", RequiresMachineThread = true)]
+        public void ConfigShow(
             [Arg(Name = "name", Description = "The setting's name. Omit to list all.", Required = false)] string name,
-            [Arg(Name = "value", Description = "The new value. Omit to show the setting.", Required = false)] string value,
+            [Opt(Name = "all", Description = "Also show the TCP servers, the cards and the files in the drives.")] bool all,
             ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);
             if (machine == null) return;
 
+            if (all)
+            {
+                ShowWholeMachine(machine, ctx);
+                return;
+            }
+
             if (string.IsNullOrWhiteSpace(name))
             {
-                string[] keys = machine.GetCpuConfigKeys();
-                for (int i = 0; i < keys.Length; i++)
-                {
-                    string current = machine.GetCpuConfigValue(keys[i]);
-                    string[] valid = machine.GetCpuConfigValidValues(keys[i]);
-                    if (valid.Length > 0)
-                    {
-                        ctx.Output.WriteLine("  " + keys[i] + " = " + current + "  (" + string.Join(", ", valid) + ")");
-                    }
-                    else
-                    {
-                        ctx.Output.WriteLine("  " + keys[i] + " = " + current);
-                    }
-                }
+                ShowCpuSettings(machine, ctx);
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(value))
+            string current = machine.GetCpuConfigValue(name);
+            if (!string.IsNullOrEmpty(current))
             {
-                string current = machine.GetCpuConfigValue(name);
-                if (!string.IsNullOrEmpty(current))
-                {
-                    ctx.Output.WriteLine(name + " = " + current);
-                }
-                else
-                {
-                    ctx.Output.WriteLine(name + ": not set");
-                }
-                return;
+                ctx.Output.WriteLine(name + " = " + current);
             }
+            else
+            {
+                ctx.Output.WriteLine(name + ": not set");
+            }
+        }
 
+        // The old command handed a name the machine did not know to a general store of settings
+        // and said nothing. That store is not in this repository, so such a name is an error here.
+        private static void SetOneSetting(ND100Machine machine, string name, string value, ICommandContext ctx)
+        {
             if (!machine.SetCpuConfigValue(name, value))
             {
-                ctx.Output.WriteError("The ND-100 has no setting '" + name + "', or '" + value + "' is not a value it takes. 'config' lists the settings.");
+                ctx.Output.WriteError("The ND-100 has no setting '" + name + "', or '" + value + "' is not a value it takes. 'nd100.config.show' lists the settings.");
                 return;
             }
             ctx.Output.WriteLine(name + " = " + value);
@@ -368,7 +363,7 @@ namespace RetroCore.Machines.ND100
         /// <param name="port">The TCP port.</param>
         /// <param name="name">A name for the server.</param>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.tcp-start", Description = "Start a TCP (Telnet) server on a port. Terminal cards added with --port=<the same port> are then reached through it.", Aliases = new[] { "tcp.start" }, RequiresMachineThread = true)]
+        [Command("connection.serve", Description = "Start a TCP (Telnet) server on a port. Terminal cards added with --port=<the same port> are then reached through it.", RequiresMachineThread = true)]
         public void TcpStart(
             [Arg(Name = "port", Description = "TCP port, 1 to 65535.", Required = true)] string port,
             [Opt(Name = "name", Description = "A name for the server (shown in lists).")] string name,
@@ -398,7 +393,7 @@ namespace RetroCore.Machines.ND100
         /// <summary>Puts the console terminal on a TCP port.</summary>
         /// <param name="port">The TCP port; its server must have been started.</param>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.tcp-console", Description = "Make the console terminal (IOX 0300) reachable on a TCP port. Start the server first with tcp start <port>.", Aliases = new[] { "tcp.console" }, RequiresMachineThread = true)]
+        [Command("console.serve", Description = "Make the console terminal (IOX 0300) reachable on a TCP port. Start the server first with connection.serve <port>.", RequiresMachineThread = true)]
         public void TcpConsole(
             [Arg(Name = "port", Description = "TCP port of a started server.", Required = true)] string port,
             ICommandContext ctx)
@@ -419,7 +414,7 @@ namespace RetroCore.Machines.ND100
             }
             else
             {
-                ctx.Output.WriteError("could not attach the console to port " + portText + " (is 'tcp start " + portText + "' done?)");
+                ctx.Output.WriteError("could not attach the console to port " + portText + " (is 'connection.serve " + portText + "' done?)");
             }
         }
 
@@ -595,17 +590,9 @@ namespace RetroCore.Machines.ND100
             }
         }
 
-        /// <summary>
-        /// Show complete machine configuration overview.
-        /// Command: show config
-        /// </summary>
-        /// <param name="ctx">Context.</param>
-        [Command("nd100.show-config", Description = "Show the ND-100's CPU settings, TCP servers, cards and the files in its drives.", Aliases = new[] { "show.config" }, RequiresMachineThread = true)]
-        public void ShowConfig(ICommandContext ctx)
+        // The complete overview the old "show config" printed.
+        private static void ShowWholeMachine(ND100Machine machine, ICommandContext ctx)
         {
-            ND100Machine? machine = Machine(ctx);
-            if (machine == null) return;
-
             ctx.Output.WriteLine("");
             ctx.Output.WriteLine(machine.GetType().Name + " Configuration");
             ctx.Output.WriteLine(new string('─', 80));

@@ -15,8 +15,8 @@ using RetroCore.CPU.ND100.OldFramework.Machine;
 namespace RetroCore.Machines.ND100
 {
     /// <content>
-    /// The connection commands of the old ND-100 debugger: <c>connection list</c>,
-    /// <c>connection servers</c>, <c>connection drop</c> and <c>connection trace</c>
+    /// The connection commands of the old ND-100 debugger: <c>connection.list</c>,
+    /// <c>connection.servers</c>, <c>connection.drop</c> and <c>connection.trace</c>
     /// (short: <c>conn ...</c>). They show and steer the terminal lines of the machine.
     /// </content>
     public sealed partial class ND100CommandModule
@@ -28,10 +28,10 @@ namespace RetroCore.Machines.ND100
 
         /// <summary>
         /// Show all device connections with stats.
-        /// Command: connection list (alias: conn list)
+        /// Command: connection.list
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.connection-list", Description = "Show all terminal connections of the ND-100 with their counters.", Aliases = new[] { "connection.list", "conn.list" })]
+        [Command("connection.list", Description = "Show all terminal connections of the ND-100 with their counters.")]
         public void ConnectionList(ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);
@@ -76,10 +76,10 @@ namespace RetroCore.Machines.ND100
 
         /// <summary>
         /// Show TCP server status.
-        /// Command: connection servers (alias: conn servers)
+        /// Command: connection.servers
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.connection-servers", Description = "Show the TCP servers of the ND-100: port, name, connections, lines.", Aliases = new[] { "connection.servers", "conn.servers" })]
+        [Command("connection.servers", Description = "Show the TCP servers of the ND-100: port, name, connections, lines.")]
         public void ConnectionServers(ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);
@@ -91,7 +91,7 @@ namespace RetroCore.Machines.ND100
             if (servers.Length == 0)
             {
                 ctx.Output.WriteLine("No TCP servers running");
-                ctx.Output.WriteLine("Use 'tcp start <port>' to start a server");
+                ctx.Output.WriteLine("Use 'connection.serve <port>' to start a server");
                 ctx.Output.WriteLine("");
                 return;
             }
@@ -111,13 +111,13 @@ namespace RetroCore.Machines.ND100
 
         /// <summary>
         /// Force-disconnect a specific device.
-        /// Command: connection drop &lt;deviceId&gt;
+        /// Command: connection.drop &lt;deviceId&gt;
         /// </summary>
-        /// <param name="deviceId">The number of the device, as <c>connection list</c> shows it.</param>
+        /// <param name="deviceId">The number of the device, as <c>connection.list</c> shows it.</param>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.connection-drop", Description = "Close one terminal connection of the ND-100 by force.", Aliases = new[] { "connection.drop", "conn.drop" })]
+        [Command("connection.drop", Description = "Close one terminal connection of the ND-100 by force.")]
         public void ConnectionDrop(
-            [Arg(Name = "deviceId", Description = "The number of the device, as 'connection list' shows it.", Required = false)] string? deviceId,
+            [Arg(Name = "deviceId", Description = "The number of the device, as 'connection.list' shows it.", Required = false)] string? deviceId,
             ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);
@@ -126,8 +126,8 @@ namespace RetroCore.Machines.ND100
             string idText = (deviceId ?? string.Empty).Trim();
             if (idText.Length == 0)
             {
-                ctx.Output.WriteError("Usage: connection drop <deviceId>");
-                ctx.Output.WriteLine("Use 'connection list' to see device IDs");
+                ctx.Output.WriteError("Usage: connection.drop <deviceId>");
+                ctx.Output.WriteLine("Use 'connection.list' to see device IDs");
                 return;
             }
 
@@ -163,18 +163,18 @@ namespace RetroCore.Machines.ND100
 
         /// <summary>
         /// Toggle live trace on a device.
-        /// Command: connection trace &lt;deviceId&gt; [on|off]
+        /// Command: connection.trace &lt;deviceId&gt; [on|off]
         /// </summary>
-        /// <param name="deviceId">The number of the device, as <c>connection list</c> shows it.</param>
+        /// <param name="deviceId">The number of the device, as <c>connection.list</c> shows it.</param>
         /// <param name="onOff"><c>on</c> or <c>off</c>; without it the trace is switched over.</param>
         /// <param name="ctx">Context.</param>
         /// <remarks>
         /// The trace lines come while the machine runs, long after this command is done, so they
         /// go where the old debugger's lines went: to the debugger output of the log.
         /// </remarks>
-        [Command("nd100.connection-trace", Description = "Show the bytes of one terminal connection of the ND-100 live, in hex and as text.", Aliases = new[] { "connection.trace", "conn.trace" })]
+        [Command("connection.trace", Description = "Show the bytes of one terminal connection of the ND-100 live, in hex and as text.")]
         public void ConnectionTrace(
-            [Arg(Name = "deviceId", Description = "The number of the device, as 'connection list' shows it.", Required = false)] string? deviceId,
+            [Arg(Name = "deviceId", Description = "The number of the device, as 'connection.list' shows it.", Required = false)] string? deviceId,
             [Arg(Name = "onOff", Description = "'on' or 'off'. Without it the trace is switched over.", Required = false)] string? onOff,
             ICommandContext ctx)
         {
@@ -184,9 +184,9 @@ namespace RetroCore.Machines.ND100
             string idText = (deviceId ?? string.Empty).Trim();
             if (idText.Length == 0)
             {
-                ctx.Output.WriteError("Usage: connection trace <deviceId> [on|off]");
+                ctx.Output.WriteError("Usage: connection.trace <deviceId> [on|off]");
                 ctx.Output.WriteLine("Toggles trace if on/off not specified");
-                ctx.Output.WriteLine("Use 'connection list' to see device IDs");
+                ctx.Output.WriteLine("Use 'connection.list' to see device IDs");
                 return;
             }
 
