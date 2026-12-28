@@ -40,7 +40,7 @@ Old numbers measured 2026-12-27, Debug build, .NET 10, in the old repository.
 | Test set | Old: passed / failed / skipped (total) | Here |
 |---|---|---|
 | Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **682 / 0 / 4 (686)**, 2 of them new tests. 63 of the 64 files compile; the one left tested the old debugger's address reader, and its checks are now in the shared debugger's test project (21 tests there, all pass) |
-| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **854 / 1 / 10 (865)**, 145 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
+| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **948 / 2 / 10 (960)** (854 / 1 / 10 before the 95 tests of the device manager file came into the build), 145 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
 | Card tests (old: `Emulated.Tests/NDBusDevices`) | 197 / 0 / 0 (197) | **197 / 0 / 0 - the same** (after hand edit 052; 194 / 3 before it) |
 | Ethernet card ROM test (old: `Emulated.Tests/Ethernet`) | 42 / 0 / 0 (42) for the whole old folder; the one Norsk Data file of it, `LancePROMInitTests.cs`, alone: 4 / 0 / 0 | **4 / 0 / 0 - the same** |
 | Telnet line tests (old: `Emulated.Tests/Telnet`) | without the speed measuring file: 29 / 0 / 0 | **29 / 0 / 0 - the same.** The speed measuring file is not in the build (it needs a package that is not here, question 38) |
@@ -82,7 +82,7 @@ reasoning, not a test run.
 
 ## 2. What is red, and why
 
-The Norsk Data package compiles: 0 errors. **A normal run of the card test project is green; the first test project has one red test, new on 2026-12-28:** `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`. It found that the copied debugger memory read gives the RAM under the top of the address space, where the CPU (with paging off) sees the page tables. Named in `src/BUGS.md`, not fixed: whether reading a page table entry has a side effect was not read yet.
+The Norsk Data package compiles: 0 errors. **A normal run of the card test project is green; the first test project has two red tests.** (1) `ND100_DeviceManagerTests.StartupScript_CommandParser_StartupMode_Default_False`, an old test: it read the default of the old "start-up mode" switch (off = `boot` typed by hand also runs the machine). That switch is not built here, so the test has nothing to read; it is red until question 48, point 2, is answered. The other 94 tests of that file pass; six of the seven set-up script tests now run on this repository's script reader and the ND-100's own commands. (2) New on 2026-12-28: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`. It found that the copied debugger memory read gives the RAM under the top of the address space, where the CPU (with paging off) sees the page tables. Named in `src/BUGS.md`, not fixed: whether reading a page table entry has a side effect was not read yet.
 
 Red only among the tests that run on request, and **red the same way in the old repository** (run there the same day). So these are not faults of the move; their cause is not found. All eight are named in `src/BUGS.md`:
 
@@ -103,7 +103,7 @@ Media: the ND-5000 microcode image and the TPE test floppy are in `E:\Dev\RCL\re
 
 ## 3. What was not started
 
-- The seven start-up script tests of the device manager file and the console break tests: they need this repository's start-up script runner (plan step 6a, second half).
+- The two console break tests (`Nd100TcpConsoleBreakTests.cs`): Ctrl-E on the operator console's TCP line stops the machine here, but the command console that the old program then served on that line is not built. It belongs in the host program, which runs and restarts the machine here; it is built when the ND machines go into the host programs (decision 34).
 - ND-500 instruction tests, the two ND-500 boot harness files, the microcode CPU tests (later work by the order of the job).
 - The ND-500 microcode and swapper files into the media repository (rest of plan step 5a).
 - Steps 5 to 8 of the plan.
@@ -1261,7 +1261,10 @@ before:
 2. **`boot HD0` typed by hand.** In a set-up file the old command loaded the boot program,
    set the start address and left the starting to the program. Typed by hand it also ran the
    machine at once. Built here: it never runs the machine itself; the machine is started by
-   the usual command (`machine.run`) or by the program after the set-up file.
+   the usual command (`machine.run`) or by the program after the set-up file. One old test
+   (`StartupScript_CommandParser_StartupMode_Default_False`) read the switch between the two
+   ways; it is red until this point is answered. With "keep as built" the test has nothing
+   left to check and Ronny is asked whether it goes.
 3. **`config <name> <value>` with a name the machine does not know.** The old command put it
    in a general list of settings and said nothing. That list is not in this repository. Built
    here: an **error** that says the ND-100 has no such setting.

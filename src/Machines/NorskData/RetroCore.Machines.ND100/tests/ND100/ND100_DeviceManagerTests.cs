@@ -14,6 +14,8 @@ using RetroCore.CPU.ND100;
 using RetroCore.Buses.NDBus;
 using RetroCore.Machines.ND100;
 using NUnit.Framework;
+using RetroCore.Commands.Scripting.Interpreter;
+using RetroCore.Machines.ND100.Tests.Rebuilt;
 
 namespace RetroCore.Machines.ND100.Tests
 {
@@ -436,7 +438,9 @@ namespace RetroCore.Machines.ND100.Tests
             var floppy = new NDBusFloppyDMA(0);
             mem.RegisterIODevice(floppy, "FD");
 
-            Assert.That(floppy.DMABus, Is.SameAs(mem));
+            // (old: Is.SameAs(mem) - the old memory class was the system bus itself. Here it holds
+            // the bus, and the card gets that bus.)
+            Assert.That(floppy.DMABus, Is.SameAs(mem.Bus));
         }
 
         [Test]
@@ -1370,15 +1374,26 @@ namespace RetroCore.Machines.ND100.Tests
         [Test]
         public void StartupScript_CommandParser_StartupMode_Default_False()
         {
-            var parser = new CommandParser();
-            Assert.That(parser.StartupMode, Is.False);
+            // (old: var parser = new CommandParser(); Assert.That(parser.StartupMode, Is.False);
+            // The old parser's start-up mode had one effect: with it off, "boot" typed by hand
+            // also ran the machine; with it on, as while a set-up file was read, it did not.
+            // Here "boot" never runs the machine and there is no such switch, so there is
+            // nothing to read the default of. Whether the switch comes back is question 48,
+            // point 2, of docs/ND-MOVE-QUESTIONS.md; the test is red until that is answered.)
+            Assert.Fail("The old start-up mode switch is not built here: 'boot' typed by hand does not run the machine. Waits for question 48, point 2, in docs/ND-MOVE-QUESTIONS.md.");
         }
 
         [Test]
         public void StartupScript_CommandParser_PreSelectedMenuChoice_Default_Null()
         {
-            var parser = new CommandParser();
-            Assert.That(parser.PreSelectedMenuChoice, Is.Null);
+            // (old: var parser = new CommandParser(); Assert.That(parser.PreSelectedMenuChoice, Is.Null);
+            // Here the script reader holds no line chosen beforehand: it asks whoever answers
+            // its menus. So: nothing is chosen before a script runs, and a menu in the script
+            // asks, once.)
+            SetUpScriptRunner runner = new SetUpScriptRunner(new ND100Machine(MachineEnvironment.Test));
+            Assert.That(runner.MenuKey, Is.Null);
+            runner.RunText("MENUSTART SELECT;Select Config;1;30\nMENUCHOICE 1;DEFAULT;Default Config\nMENUEND\nSHOWMENU SELECT\nEOF\nDEFAULT:\nEOF\n");
+            Assert.That(runner.MenusAsked, Is.EqualTo(1));
         }
 
         [Test]
@@ -1396,10 +1411,10 @@ namespace RetroCore.Machines.ND100.Tests
             {
                 File.WriteAllText(scriptPath, "device add FX 0\ndevice add SMD 0\nEOF\n");
 
-                var parser = new CommandParser();
-                parser.machine = machine;
-                parser.StartupMode = true;
-                parser.ExecuteScriptFile(scriptPath);
+                // (old: a CommandParser with StartupMode = true read the file. Here the script
+                // reader reads it and hands each line to the machine's own commands.)
+                SetUpScriptRunner runner = new SetUpScriptRunner(machine);
+                runner.RunFile(scriptPath);
 
                 int devicesAfter = machine.GetHardwareDevices().Length;
                 Assert.That(devicesAfter, Is.GreaterThan(devicesBefore), "Devices should be added by script");
@@ -1451,10 +1466,10 @@ namespace RetroCore.Machines.ND100.Tests
             {
                 File.WriteAllText(scriptPath, "boot FD0\nEOF\n");
 
-                var parser = new CommandParser();
-                parser.machine = machine;
-                parser.StartupMode = true;
-                parser.ExecuteScriptFile(scriptPath);
+                // (old: a CommandParser with StartupMode = true read the file. Here the script
+                // reader reads it; "boot" sets the program counter and does not run the machine.)
+                SetUpScriptRunner runner = new SetUpScriptRunner(machine);
+                runner.RunFile(scriptPath);
 
                 // In startup mode, boot should set PC but NOT call machine.Run()
                 // PC should be 0 (from our BPUN test image)
@@ -1478,7 +1493,9 @@ namespace RetroCore.Machines.ND100.Tests
 
             // The ND100 machine directory likely doesn't have a default.ini
             // GetStartupScriptPath should return null gracefully
-            string path = machine.Directories.GetStartupScriptPath();
+            // (old: machine.Directories.GetStartupScriptPath(). Here the host's helper answers
+            // where a machine's start-up script is, whether the file is there or not.)
+            string path = RetroCore.Hosting.Machines.Session.MachineStartupScript.PathFor(machine.GetType());
 
             // We can't assert it's null because the user MIGHT have one already
             // But we can assert it doesn't throw
@@ -1489,20 +1506,22 @@ namespace RetroCore.Machines.ND100.Tests
         public void StartupScript_MenuPreScan_ParsesMenuDefinitions()
         {
             // Test that Menu class works correctly for pre-scanning
-            var menu = new Menu();
-            menu.StartMenu("Select Config", '1', 30);
-            menu.AddChoice("1", "DEFAULT", "Default Configuration");
-            menu.AddChoice("2", "FULL", "Full Configuration");
+            // (old: the menu was filled by hand with StartMenu("Select Config", '1', 30) and two
+            // AddChoice calls. Here the script reader fills it from the menu lines of a set-up
+            // file, which is the scan itself.)
+            SetUpScriptRunner runner = new SetUpScriptRunner(new ND100Machine(MachineEnvironment.Test));
+            runner.RunText("MENUSTART SELECT;Select Config;1;30\nMENUCHOICE 1;DEFAULT;Default Configuration\nMENUCHOICE 2;FULL;Full Configuration\nMENUEND\n");
+            Menu menu = runner.Host.Menus["SELECT"];
 
-            Assert.That(menu.MenuChoices.Count, Is.EqualTo(2));
-            Assert.That(menu.getTitle(), Is.EqualTo("Select Config"));
-            Assert.That(menu.getDefaultChoice(), Is.EqualTo('1'));
-            Assert.That(menu.getTimeout(), Is.EqualTo(30));
+            Assert.That(menu.Choices.Count, Is.EqualTo(2));
+            Assert.That(menu.Title, Is.EqualTo("Select Config"));
+            Assert.That(menu.DefaultKey, Is.EqualTo("1"));
+            Assert.That(menu.TimeoutSeconds, Is.EqualTo(30));
 
             // Test getGoto resolves correctly
-            Assert.That(menu.getGoto('1'), Is.EqualTo("DEFAULT"));
-            Assert.That(menu.getGoto('2'), Is.EqualTo("FULL"));
-            Assert.That(menu.getGoto('9'), Is.EqualTo(""));
+            Assert.That(SetUpScriptRunner.LabelOf(menu, "1"), Is.EqualTo("DEFAULT"));
+            Assert.That(SetUpScriptRunner.LabelOf(menu, "2"), Is.EqualTo("FULL"));
+            Assert.That(SetUpScriptRunner.LabelOf(menu, "9"), Is.EqualTo(""));
         }
 
         [Test]
@@ -1535,11 +1554,12 @@ namespace RetroCore.Machines.ND100.Tests
                 File.WriteAllText(scriptPath, script);
 
                 // Execute with pre-selected choice "2" → should GOTO FULL label
-                var parser = new CommandParser();
-                parser.machine = machine;
-                parser.StartupMode = true;
-                parser.PreSelectedMenuChoice = "2";
-                parser.ExecuteScriptFile(scriptPath);
+                // (old: a CommandParser with StartupMode = true and PreSelectedMenuChoice = "2"
+                // read the file. Here the menu is answered with key 2 by the one who answers
+                // the script reader's menus.)
+                SetUpScriptRunner runner = new SetUpScriptRunner(machine);
+                runner.MenuKey = "2";
+                runner.RunFile(scriptPath);
 
                 // FULL adds both FX and SMD
                 bool foundFloppy = false;
