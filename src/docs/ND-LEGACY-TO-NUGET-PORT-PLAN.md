@@ -1,9 +1,9 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 51 copied files hand-edited); two test projects run: 990 passed / 5 failed / 10 skipped (all five red tests are named in `src/BUGS.md`: an old test of a start flag the host programs do not have yet; two old tests that show nobody stops the clock card's stopwatch while the machine stands still; an old test of a switch that is not built here, waiting for question 48; and a new one: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
+STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 51 copied files hand-edited); two test projects run: 1001 passed / 5 failed / 10 skipped (all five red tests are named in `src/BUGS.md`: an old test of a start flag the host programs do not have yet; two old tests that show nobody stops the clock card's stopwatch while the machine stands still; an old test of a switch that is not built here, waiting for question 48; and a new one: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** The old command table (section 8.2): the two lists for any machine, row by row, each checked against the code first. Own piece of work: stop the clock card's stopwatch where the machine really stops (`src/BUGS.md`, two red tests). The rest of the ND-100 part waits for answers (questions 42 to 50) and for the host programs. Then: the ND-500 tests and the microcode CPU tests, and the rest of step 5a. Fetch from GitHub again before the next change to a shared file.
+**Next:** The old command table (section 8.2): the rest of the list for any machine (43 rows), row by row, each checked against the code first; then the list of commands that do part of the job. Own piece of work: stop the clock card's stopwatch where the machine really stops (`src/BUGS.md`, two red tests). The rest of the ND-100 part waits for answers (questions 42 to 50) and for the host programs. Then: the ND-500 tests and the microcode CPU tests, and the rest of step 5a. Fetch from GitHub again before the next change to a shared file.
 its own small machine (the card itself compiles now, untested; 24 errors left in the stand-alone test machine of the card, question 35), then the rest of the ND-500 files to compile only (24 errors, all in the stand-alone ND-500 machine class and its shell). Then the first test project. Edits 020 to 045 are in;
 the ND-100 machine's change of CPU type and memory size waits for question 29. Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
 the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
@@ -754,7 +754,7 @@ Order: A16 after the answer to question 47; A4 to A7 after the answer to questio
 
 | Test project | Here: passed / failed / skipped | Old |
 |---|---|---|
-| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 92 compile) | **990 / 5 / 10 (1005)**; the second red test is `ND100_DeviceManagerTests.StartupScript_CommandParser_StartupMode_Default_False`, an old test of a switch that is not built here (question 48, point 2; named in `src/BUGS.md`). Before the device manager file came into the build: 854 / 1 / 10 (865), 145 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
+| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 92 compile) | **1001 / 5 / 10 (1016)**; the second red test is `ND100_DeviceManagerTests.StartupScript_CommandParser_StartupMode_Default_False`, an old test of a switch that is not built here (question 48, point 2; named in `src/BUGS.md`). Before the device manager file came into the build: 854 / 1 / 10 (865), 145 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
 | Second: `Buses/RetroCore.Buses.NDBus/tests/RetroCore.Buses.NDBus.Tests.csproj` (old card test project; 64 files, 63 compile) | **682 / 0 / 4 (686)**, 2 of them new tests | 703 / 0 / 4 (707) |
 
 **Red tests in a normal run: none.** The two tests that were red for the missing ND-5000 microcode image pass since the tests take that image, and the TPE test floppy, from the test data folder (decision 28).
@@ -970,7 +970,7 @@ Built and out of this list: `CHARSET`, `device types`, `device remove`, `rtc sta
 
 **ND-500 and ND-5000 commands with no command here - with the ND-500 part (27):** `AOUT500`, `DOMAIN`, `DOMLOAD`, `DUMPPT`, `FILE`, `FILES`, `HEAP`, `LISTPCB`, `LISTPST`, `MEMMAP`, `MMU`, `MMUSETUP`, `MON`, `Nd500 attach`, `Nd5000`, `NDSHELL`, `PHYLADR`, `PSEG`, `SF`, `SHOWCAP`, `SHOWMMU`, `SHOWPAGES`, `SHOWPCB`, `SHOWPST`, `STACKFRAME`, `UNLOAD`, `USER`.
 
-**Commands for any machine with no command here (49), the helper's reading:**
+**Commands for any machine with no command here (43 left of 49), the helper's reading.** Built since and out of the list: `connection list`, `connection drop`, `connection trace` and their short names `conn ...` (2026-12-28, own names `nd100.connection-list`, `-drop`, `-trace`; with them `connection servers` / `conn servers` as a command of its own, `nd100.connection-servers`, with the old lines). They are commands of the ND-100: the terminal lines they show are kept by the ND-100's own connection keeper. 11 tests in `tests/Rebuilt/ND100ConnectionCommandTests.cs`, 17 faults put in on purpose all caught. The live trace lines go to the debugger output of the log, as in the old program.
 
 | Old command | What it does | Old place |
 |---|---|---|
@@ -986,12 +986,6 @@ Built and out of this list: `CHARSET`, `device types`, `device remove`, `rtc sta
 | `BLOCKS` | Lists the code blocks found by the last analysis. Needs ANALYZE to have been run first. | `DebugCommands.CodeAnalysis.cs:88` |
 | `CFG` | Shows the flow of control between code blocks found by the last analysis. Needs ANALYZE to have been run first. | `DebugCommands.CodeAnalysis.cs:62` |
 | `CLEARSYM` | Forgets all loaded symbols. | `DebugCommands.cs:256` |
-| `conn drop` | Closes one terminal connection by force. | `DebugCommands.cs:1042` |
-| `conn list` | Lists the terminal connections of the machine with their counters. | `DebugCommands.cs:1016` |
-| `conn trace` | Shows the bytes of one connection live in hex. | `DebugCommands.cs:1055` |
-| `connection drop` | Closes one terminal connection by force. | `DebugCommands.cs:1034` |
-| `connection list` | Lists the terminal connections of the machine with their counters. | `DebugCommands.cs:1008` |
-| `connection trace` | Shows the bytes of one connection live in hex. | `DebugCommands.cs:1047` |
 | `controller add` | Adds a storage controller of a given type and id to the machine. | `DebugCommands.cs:871` |
 | `controller remove` | Removes a storage controller. | `DebugCommands.cs:878` |
 | `COVERAGE` | Shows how much of the analysed range was reached. Needs ANALYZE to have been run first. | `DebugCommands.CodeAnalysis.cs:73` |
@@ -1046,8 +1040,6 @@ Built and out of this list: `CHARSET`, `device types`, `device remove`, `rtc sta
 | `Breakpoints` | `break.list` | Clearing is its own command: break.clear. |
 | `CLEAR` | `machine.stop` | Different word: the new clear clears the screen. |
 | `Config` | `nd100.config` | Works only when an ND-100 is the running machine; the old command worked on any machine. CPU setting keys only; no general machine settings. |
-| `conn servers` | `nd100.show-config` | Works only when an ND-100 is the running machine; the old command worked on any machine. No own command; TCP servers are one part of the output. |
-| `connection servers` | `nd100.show-config` | Works only when an ND-100 is the running machine; the old command worked on any machine. No own command; TCP servers are one part of the output. |
 | `console` | `nd100.console` | Works only when an ND-100 is the running machine; the old command worked on any machine. The parts are own commands: nd100.console-send, -wait, -tail, -log, -autologin. |
 | `controller show` | `machine.controllers` | Shows all controllers; no detail view of one. |
 | `cpu config` | `nd100.cpu-config` | Works only when an ND-100 is the running machine; the old command worked on any machine. |
