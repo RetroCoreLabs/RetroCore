@@ -256,11 +256,11 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             _machine.cpu.CpuRegisters.PC = 0x7777;
 
             Assert.That(Run("device.attach FD0 " + image), Is.True, LastError);
-            Assert.That(Run("boot FD0"), Is.True, LastError);
+            Assert.That(Run("device.boot FD0"), Is.True, LastError);
 
             Assert.That(_machine.cpu.CpuRegisters.PC, Is.EqualTo((uint)expectedStart));
             Assert.That(_machine.cpu.StopMode & StopMode.HALT, Is.EqualTo(StopMode.NONE), "the halt is off");
-            Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("Bootstrap loaded, PC set to " + expectedStart));
+            Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("Booting from FD0."));
 
             // The boot strap itself is in memory: the same words as in the reference machine.
             for (uint address = 0; address < 64; address++)
@@ -298,7 +298,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             _machine.cpu.EnterStopMode(StopMode.HALT, "halted for the test");
             _machine.cpu.CpuRegisters.PC = 0x1234;
 
-            Assert.That(Run("boot FD0"), Is.False);
+            Assert.That(Run("device.boot FD0"), Is.False);
 
             Assert.That(LastError, Does.StartWith("BOOT FAILED"));
             Assert.That(_machine.cpu.CpuRegisters.PC, Is.EqualTo(0x1234u));

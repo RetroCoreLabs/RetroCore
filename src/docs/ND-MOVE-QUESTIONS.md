@@ -40,7 +40,7 @@ Old numbers measured 2026-12-27, Debug build, .NET 10, in the old repository.
 | Test set | Old: passed / failed / skipped (total) | Here |
 |---|---|---|
 | Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **682 / 0 / 4 (686)**, 2 of them new tests. 63 of the 64 files compile; the one left tested the old debugger's address reader, and its checks are now in the shared debugger's test project (21 tests there, all pass) |
-| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **1129 / 5 / 10 (1144)** (854 / 1 / 10 before the 95 tests of the device manager file came into the build), 145 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
+| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **1143 / 4 / 10 (1157)** (854 / 1 / 10 before the 95 tests of the device manager file came into the build), 145 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
 | Card tests (old: `Emulated.Tests/NDBusDevices`) | 197 / 0 / 0 (197) | **197 / 0 / 0 - the same** (after hand edit 052; 194 / 3 before it) |
 | Ethernet card ROM test (old: `Emulated.Tests/Ethernet`) | 42 / 0 / 0 (42) for the whole old folder; the one Norsk Data file of it, `LancePROMInitTests.cs`, alone: 4 / 0 / 0 | **4 / 0 / 0 - the same** |
 | Telnet line tests (old: `Emulated.Tests/Telnet`) | without the speed measuring file: 29 / 0 / 0 | **29 / 0 / 0 - the same.** The speed measuring file is not in the build (it needs a package that is not here, question 38) |
@@ -82,7 +82,7 @@ reasoning, not a test run.
 
 ## 2. What is red, and why
 
-The Norsk Data package compiles: 0 errors. **A normal run of the card test project is green; the first test project has five red tests.** (00) An old test brought over on 2026-12-28, `ConsoleLogCommandTests.StartupConsoleLog_OpensWhenTheMachineIsCreated`: the old program had a start flag `--console-log FILE` that opened the console log when the machine was made. The command `console log` is built and its other three old tests pass; the start flag belongs to the host programs, which do not hold the ND-100 yet (decision 34). Named in `src/BUGS.md`. (0) Two old tests brought over on 2026-12-28, `RtcStatusCommandTests.TimeAtThePrompt_AfterStep_IsNotCountedAsOwedPulses` and `...AfterABreakOutOfCont...`: with the ND-100 clock on the wall clock, 1.3 s of the machine standing still was counted as 64 dropped clock pulses. The old debugger stopped the clock's stopwatch each time the CPU came back to its prompt; nothing does that here. A real gap, not fixed yet, named in `src/BUGS.md`. (1) `ND100_DeviceManagerTests.StartupScript_CommandParser_StartupMode_Default_False`, an old test: it read the default of the old "start-up mode" switch (off = `boot` typed by hand also runs the machine). That switch is not built here, so the test has nothing to read; it is red until question 48, point 2, is answered. The other 94 tests of that file pass; six of the seven set-up script tests now run on this repository's script reader and the ND-100's own commands. (2) New on 2026-12-28: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`. It found that the copied debugger memory read gives the RAM under the top of the address space, where the CPU (with paging off) sees the page tables. Named in `src/BUGS.md`, not fixed: whether reading a page table entry has a side effect was not read yet.
+The Norsk Data package compiles: 0 errors. **A normal run of the card test project is green; the first test project has four red tests.** (00) An old test brought over on 2026-12-28, `ConsoleLogCommandTests.StartupConsoleLog_OpensWhenTheMachineIsCreated`: the old program had a start flag `--console-log FILE` that opened the console log when the machine was made. The command `console log` is built and its other three old tests pass; the start flag belongs to the host programs, which do not hold the ND-100 yet (decision 34). Named in `src/BUGS.md`. (0) Two old tests brought over on 2026-12-28, `RtcStatusCommandTests.TimeAtThePrompt_AfterStep_IsNotCountedAsOwedPulses` and `...AfterABreakOutOfCont...`: with the ND-100 clock on the wall clock, 1.3 s of the machine standing still was counted as 64 dropped clock pulses. The old debugger stopped the clock's stopwatch each time the CPU came back to its prompt; nothing does that here. A real gap, not fixed yet, named in `src/BUGS.md`. (1) `ND100_DeviceManagerTests.StartupScript_CommandParser_StartupMode_Default_False`, an old test: it read the default of the old "start-up mode" switch (off = `boot` typed by hand also runs the machine). That switch is not built here, so the test has nothing to read; it is red until question 48, point 2, is answered. The other 94 tests of that file pass; six of the seven set-up script tests now run on this repository's script reader and the ND-100's own commands. (2) New on 2026-12-28: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`. It found that the copied debugger memory read gives the RAM under the top of the address space, where the CPU (with paging off) sees the page tables. Named in `src/BUGS.md`, not fixed: whether reading a page table entry has a side effect was not read yet.
 
 Red only among the tests that run on request, and **red the same way in the old repository** (run there the same day). So these are not faults of the move; their cause is not found. All eight are named in `src/BUGS.md`:
 
@@ -115,7 +115,7 @@ Media: the ND-5000 microcode image and the TPE test floppy are in `E:\Dev\RCL\re
 
 **Open: none.** Questions 42 to 53 were answered by Ronny on 2026-12-28; the answers are decisions 47 to 58 in section 9 of the plan (`E:\Dev\RCL\RetroCore\src\docs\ND-LEGACY-TO-NUGET-PORT-PLAN.md`). In short: 42 three ways to write a number and switchable output; 43 source line break points come with the program loaders; 44 follow Microsoft's debug protocol standard; 45 one shared set of program loaders for all machines (ND BPUN, PROG, a.out with debug info, DOM for the ND-500, S-record and Intel HEX), researched first; 46 refuse, as built; 47 a break point keeps its count and off switch; 48 the network card menu is built, the boot command is analysed and asked again; 49 a word too many is an error and old scripts are brought up to date; 50 the SINTRAN name with a colon and no dot; 51 symbols get a kind and several names per address; 52 the commands are looked at one by one after the move, the GNU debugger server goes; 53 real READ and WRITE stops are wanted, with no slowing of the CPU when none is set.
 
-**Open: none.** Question 54 (how `boot` should work) was answered on 2026-12-28: plan section 9, decisions 59 to 61.
+**Open: question 55** (booting from a SCSI disk or a second drive, at the end of this file). Question 54 (how `boot` should work) was answered on 2026-12-28: plan section 9, decisions 59 to 61.
 
 Answered by Ronny on 2026-12-27 and moved into the plan (section 9, decisions 8 to 11): the old
 helper parts with no twin are written new; the memory, level and I/O break points go this
@@ -1511,5 +1511,27 @@ again".
 
 **Answered 2026-12-28: choice 1**, and boot starts the machine, in the new command structure (plan, decisions 59 and 60).
 
-Until that is built: as it is (the set-up-file half, no remembering). The red test
-`StartupScript_CommandParser_StartupMode_Default_False` waits for this answer.
+Built the same day as `device.boot`. SINTRAN III boots from `BIGDISK0-L.IMG` that way, with a login
+and three commands after it.
+
+### Question 55 - booting from a SCSI disk or from a second drive (built; yes or no wanted)
+
+**What it is about.** The real ND-100's LOAD button always reads drive 0 of a disk card, and it can
+only name cards with a short address. The SCSI cards have long addresses (144300 octal and up). So
+the button cannot start a SCSI disk, and cannot start the second, third or fourth disk of a card.
+Ronny's rule is that boot picks one of several drives, so `device.boot` has to do something for them.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Machines\NorskData\RetroCore.Machines.ND100\src\ND100Machine.Boot.cs`,
+the method `BootFromDrive`.
+
+**Choices.**
+
+1. **Read the start block straight from the disk's image file into memory, for these drives only
+   (Claude's recommendation; this is how it is built).** `device.boot SI0` and `device.boot BD1`
+   work, as in the old program. Cost: the start block does not pass through the emulated disk card,
+   so a fault in the card is not seen until the started program uses it.
+2. **Refuse, and say that the real machine cannot do it.** True to the hardware. Cost: a set-up that
+   booted a SCSI disk or a second drive in the old program no longer does.
+3. **Type in what an operator would have done:** a small loader program for the SCSI card, put in
+   memory and started. True to the hardware. Cost: a loader has to be found in Norsk Data's own
+   material first; Claude has not looked for one.

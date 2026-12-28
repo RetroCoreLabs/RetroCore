@@ -41,7 +41,6 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         private readonly StringBuilder _console = new StringBuilder();
         private readonly object _consoleLock = new object();
         private ND100Machine _machine = null!;
-        private uint _startAddress;
 
         [Test]
         public void LogIn_ThenCommandsAnswer()
@@ -93,19 +92,16 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             lock (_consoleLock) _console.Clear();
 
             _machine = new ND100Machine(MachineEnvironment.Test);
-            _machine.CreateAndRegisterDevice("FX", 0);
-            _machine.CreateAndRegisterDevice("SMD", 0);
-            _machine.CreateAndRegisterDevice("HD", 0);
-            _machine.CreateAndRegisterDevice("TERM", 5);
-            _machine.CreateAndRegisterDevice("TERM", 6);
-            _machine.CreateAndRegisterDevice("TERM", 7);
+            SetUpScriptRunner commands = new SetUpScriptRunner(_machine);
+            commands.RunText("device.add FX 0\ndevice.add SMD 0\ndevice.add HD 0\ndevice.add TERM 5\ndevice.add TERM 6\ndevice.add TERM 7");
+            Assert.That(commands.Errors, Is.Empty);
             _machine.ConnectionManager.OnActiveConsoleOutput += OnConsoleChar;
 
+            // The disk goes in as a copy in memory: SINTRAN writes to it, the image file stays as it is.
             byte[] data = File.ReadAllBytes(image!);
             Assert.That(_machine.AttachDeviceFile("BD0", image, data, loadBootStrap: false), Is.True, _machine.LastAttachError);
-            int start = _machine.LoadBootStrapperFromDevice("BD0");
-            Assert.That(start, Is.GreaterThanOrEqualTo(0), "the disk's boot program did not load");
-            _startAddress = (uint)start;
+            commands.RunText("device.boot BD0");
+            Assert.That(commands.Errors, Is.Empty);
 
             Assert.That(RunUntil(0, 300_000, "SINTRAN III RUNNING"), Is.True, "SINTRAN came up");
         }
@@ -152,8 +148,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
             while (sw.ElapsedMilliseconds < timeoutMs)
             {
-                _machine.Run(_startAddress, BatchCycles);
-                _startAddress = 0u;
+                _machine.Run(0u, BatchCycles);
                 string text = ConsoleText();
                 if (text.Length > from && text.IndexOf(marker, from, StringComparison.Ordinal) >= 0) return true;
                 Thread.Yield();

@@ -17,6 +17,7 @@ using RetroCore.Commands.Abstractions;
 using RetroCore.Common;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Hosting.Abstractions;
 using RetroCore.Machines.ND100.Utilities.FileLoader;
 
 namespace RetroCore.Machines.ND100
@@ -32,11 +33,11 @@ namespace RetroCore.Machines.ND100
     /// is attached.
     /// </para>
     /// <para>
-    /// Each command also answers to the words of the old ND emulator's set-up files
-    /// (<c>cpu config</c>, <c>device add</c>, <c>tcp start</c>, <c>tcp console</c>,
-    /// <c>attach</c>, <c>boot</c>, <c>config</c>, <c>show config</c>), so a line from such a
-    /// file runs as it stands. Every command calls the same method of the machine that the old
-    /// command called; the texts it prints are the old ones.
+    /// The commands for cards and drives have the structure of the other commands here:
+    /// <c>device.add</c>, <c>device.attach</c>, <c>device.boot</c>. The others also answer to the
+    /// words of the old ND emulator's set-up files (<c>cpu config</c>, <c>tcp start</c>,
+    /// <c>tcp console</c>, <c>config</c>, <c>show config</c>). A command calls the same method of
+    /// the machine that the old command called, and the texts it prints are the old ones.
     /// </para>
     /// </remarks>
     [CommandModule(
@@ -481,44 +482,37 @@ namespace RetroCore.Machines.ND100
             ctx.Output.WriteLine("Attached '" + fname + "' to " + device);
         }
 
-        /// <summary>Loads the boot strap from a drive and points the CPU at it.</summary>
-        /// <param name="device">The drive, by its ND name.</param>
+        /// <summary>Starts the machine from a drive.</summary>
+        /// <param name="drive">The drive, by its ND name.</param>
         /// <param name="ctx">Context.</param>
         /// <remarks>
-        /// This is what the old command did while a set-up file was read: the program counter is
-        /// set and the halt is taken off, and the machine is started by whoever runs it next
-        /// (<c>machine.run</c>). The old command typed by hand also ran the machine itself.
+        /// The card must be in the machine and a file must be in the drive; several drives can
+        /// hold a file, and this command picks one. It works only while the ND-100 is not started.
         /// </remarks>
-        [Command("nd100.boot", Description = "Load the boot strap from a drive (boot HD0, boot FD0 ...), set the program counter to its start and take the halt off. Start the machine with machine.run.", Aliases = new[] { "boot" }, RequiresMachineThread = true)]
+        [Command("device.boot", Description = "Start the machine from a drive: device.boot BD0 | HD0 | FD0 | SI0. The card (device.add) and the file (device.attach) must be in place, and the ND-100 must not be started already.", RequiresMachineThread = true)]
         public void Boot(
-            [Arg(Name = "device", Description = "Drive name: FD0, HD0, WD0, BD0, SMD0, SI0 and so on.", Required = true)] string device,
+            [Arg(Name = "drive", Description = "Drive name: FD0, HD0, WD0, BD0, SMD0, SI0 and so on.", Required = true)] string drive,
             ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);
             if (machine == null) return;
 
-            if (string.IsNullOrWhiteSpace(device))
+            if (string.IsNullOrWhiteSpace(drive))
             {
-                ctx.Output.WriteError("Usage: boot [device]");
+                ctx.Output.WriteError("Usage: device.boot <drive>");
                 return;
             }
 
-            int startAddress = machine.LoadBootStrapperFromDevice(device);
-            if (startAddress < 0)
+            drive = drive.Trim();
+            if (!machine.BootFromDrive(drive, out string problem))
             {
-                ctx.Output.WriteError("BOOT FAILED: no boot strap could be loaded from '" + device + "' (is a file attached to it?)");
+                ctx.Output.WriteError("BOOT FAILED: " + problem);
                 return;
             }
 
-            CpuBase cpu = machine.cpu;
-            cpu.CpuRegisters.PC = (uint)startAddress;
-            StopMode kept = cpu.StopMode & ~StopMode.HALT;
-            if (kept != cpu.StopMode)
-            {
-                if (kept == StopMode.NONE) cpu.ClearStopMode();
-                else cpu.EnterStopMode(kept, cpu.LastStopReason);
-            }
-            ctx.Output.WriteLine("Bootstrap loaded, PC set to " + startAddress.ToString(CultureInfo.InvariantCulture));
+            // A host with a run loop of its own is told to run; without one, the next run starts it.
+            if (ctx.Services.GetService(typeof(IMachineRunControl)) is IMachineRunControl run) run.SetAutoRun(true);
+            ctx.Output.WriteLine("Booting from " + drive + ".");
         }
 
         /// <summary>Loads a program in ND boot format (BPUN) from a file into memory.</summary>

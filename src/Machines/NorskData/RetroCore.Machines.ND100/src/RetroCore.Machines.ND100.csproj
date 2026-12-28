@@ -57,6 +57,7 @@
     <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
     <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
     <ProjectReference Include="..\..\..\..\Commands\RetroCore.Commands.Abstractions\src\RetroCore.Commands.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\Hosting\RetroCore.Hosting.Abstractions\src\RetroCore.Hosting.Abstractions.csproj" />
     <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
     <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Symbols\src\RetroCore.Debugger.Symbols.csproj" />
     <ProjectReference Include="..\..\..\..\Buses\RetroCore.Buses.SCSI\src\RetroCore.Buses.SCSI.csproj" />

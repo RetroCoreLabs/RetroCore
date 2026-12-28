@@ -4,8 +4,9 @@ Rule from Ronny (2026-12-28, plan decision 60): every command ported, or still t
 the old ND-100 debugger is structured like the new commands. His guidance for the order of work with
 a drive: "device.init", "device.attach", "device.boot" - guidance, not the exact names.
 
-**This is a proposal. No command has been changed yet.** The names in the right column are to be
-checked against the code one by one when they are built.
+**This is a proposal for what is still to be built.** The cards, drives and boot commands are built;
+the names in the right column of the tables are to be checked against the code one by one when they
+are built.
 
 ## How the new commands are made
 
@@ -19,15 +20,21 @@ checked against the code one by one when they are built.
 
 ## Cards, drives and boot
 
+Built: `device.types`, `device.add`, `device.list`, `device.remove`, `device.controller.add`,
+`device.controller.remove`, `device.attach`, `device.boot`. The order in a set-up file:
+
+```
+device.add SMD 0
+device.attach BD0 disk.img
+device.boot BD0
+```
+
+`device.boot` refuses when the ND-100 is running, the card is missing or no file is in the drive.
+Make the machine with `machine.create`; `machine.start` runs it at once, with nothing to run.
+
 | Now | New | Note |
 |---|---|---|
-| `nd100.device-add` | `device.add <type> <number> [--port, --listen, --connect, --serial, --net ...]` | puts a card in |
-| `nd100.device-types` | `device.types` | |
-| `nd100.device-list` | `device.list` | |
-| `nd100.device-remove` | `device.remove` | only says that it cannot be done, as the old one |
-| `nd100.controller-add`, `nd100.controller-remove` | `device.controller.add`, `device.controller.remove` | |
-| `nd100.attach` | `device.attach <drive> <file>` | several drives, each with its own file. `machine.mount` should reach the same drives |
-| `nd100.boot` | `device.boot <drive>` | refuses when the machine is started, the card is missing or no file is attached; loads as the LOAD button and starts the machine |
+| `device.attach` only | `machine.mount` reaches the same drives | the ND-100 has to list its drives for it |
 | `nd100.dir` | `disk.dir`, `disk.get` | the shared commands know PC disks today; they would learn the ND file system |
 
 ## Loading programs and memory

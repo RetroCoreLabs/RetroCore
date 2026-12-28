@@ -1377,10 +1377,18 @@ namespace RetroCore.Machines.ND100.Tests
             // (old: var parser = new CommandParser(); Assert.That(parser.StartupMode, Is.False);
             // The old parser's start-up mode had one effect: with it off, "boot" typed by hand
             // also ran the machine; with it on, as while a set-up file was read, it did not.
-            // Here "boot" never runs the machine and there is no such switch, so there is
-            // nothing to read the default of. Whether the switch comes back is question 48,
-            // point 2, of docs/ND-MOVE-QUESTIONS.md; the test is red until that is answered.)
-            Assert.Fail("The old start-up mode switch is not built here: 'boot' typed by hand does not run the machine. Waits for question 48, point 2, in docs/ND-MOVE-QUESTIONS.md.");
+            // Here there is no such switch: "device.boot" tells the host to run the machine, and
+            // the host does so when the command, or the set-up file, is finished.)
+            ND100Machine machine = new ND100Machine(MachineEnvironment.Test);
+            SetUpScriptRunner runner = new SetUpScriptRunner(machine);
+            runner.RunText("device.add FX 0");
+            Assert.That(machine.AttachDeviceFile("FD0", "boot.img", CreateTestBpunFloppyImage(), loadBootStrap: false), Is.True, machine.LastAttachError);
+            Assert.That(runner.HostToldToRun, Is.False);
+
+            runner.RunText("device.boot FD0");
+
+            Assert.That(runner.Errors, Is.Empty);
+            Assert.That(runner.HostToldToRun, Is.True);
         }
 
         [Test]
@@ -1464,12 +1472,15 @@ namespace RetroCore.Machines.ND100.Tests
 
             try
             {
-                File.WriteAllText(scriptPath, "boot FD0\nEOF\n");
+                File.WriteAllText(scriptPath, "device.boot FD0\nEOF\n");
+                machine.cpu.CpuRegisters.PC = 0x1234; // so that the check below can fail
 
                 // (old: a CommandParser with StartupMode = true read the file. Here the script
-                // reader reads it; "boot" sets the program counter and does not run the machine.)
+                // reader reads it; "device.boot" sets the program counter, and the host runs the
+                // machine when the file is finished.)
                 SetUpScriptRunner runner = new SetUpScriptRunner(machine);
                 runner.RunFile(scriptPath);
+                Assert.That(runner.Errors, Is.Empty);
 
                 // In startup mode, boot should set PC but NOT call machine.Run()
                 // PC should be 0 (from our BPUN test image)

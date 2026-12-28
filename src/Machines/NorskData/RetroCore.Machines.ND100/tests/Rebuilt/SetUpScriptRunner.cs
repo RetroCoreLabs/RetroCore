@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using RetroCore.Commands.Abstractions;
 using RetroCore.Commands.Dispatch;
 using RetroCore.Commands.Registry;
+using RetroCore.Hosting.Abstractions;
 using RetroCore.Commands.Scripting.Interpreter;
 using RetroCore.Machines.ND100;
 
@@ -70,6 +71,9 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
         /// <summary>The error lines the commands and the script reader wrote.</summary>
         public List<string> Errors => _context.Sink.Errors;
+
+        /// <summary>Whether a command has told the host to run the machine. Nothing here runs it.</summary>
+        public bool HostToldToRun => _context.Hosting.IsAutoRunning;
 
         /// <summary>Runs a script file.</summary>
         /// <param name="path">The file.</param>
@@ -137,7 +141,9 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
             public IDictionary<string, object?> State { get; } = new Dictionary<string, object?>();
 
-            public IServiceProvider Services { get; } = new NullServices();
+            public HostServices Hosting { get; } = new HostServices();
+
+            public IServiceProvider Services => Hosting;
 
             public bool IsOnMachineThread => true;
 
@@ -147,9 +153,13 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
                 _ = HostChanged;
             }
 
-            private sealed class NullServices : IServiceProvider
+            internal sealed class HostServices : IServiceProvider, IMachineRunControl
             {
-                public object? GetService(Type serviceType) => null;
+                public object? GetService(Type serviceType) => serviceType == typeof(IMachineRunControl) ? this : null;
+
+                public bool IsAutoRunning { get; private set; }
+
+                public void SetAutoRun(bool enabled) => IsAutoRunning = enabled;
             }
         }
 
