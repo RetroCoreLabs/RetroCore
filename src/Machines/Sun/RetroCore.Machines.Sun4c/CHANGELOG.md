@@ -9,6 +9,11 @@ All notable changes to `RetroCore.Machines.Sun4c`.
   registers and the pages the current context maps, on every model. Looking changes nothing.
 
 ### Fixed
+- **`CpuClockHz` is the clock of the model that was built** (2026-12-27). `new Sun4cMachine("ss1")` said
+  40 MHz, the clock of the SS2.
+- **Keys typed faster than the machine reads them are no longer lost** (2026-12-27). The keyboard waits
+  for room in the serial chip and sends its bytes in order. Before, the bytes after the first 17 were
+  lost: "banner" and Return typed in one go lost the Return.
 - **The SS2 and IPX pass the cache tests of their PROM.** Their cache chip is not the one of the SS1:
   a store double can hit, a store to a page that is not cacheable leaves the line alone, and ASI 5, 6,
   7 and 0xF flush 4 KB of lines at once. A tag can be read after its line was dropped.

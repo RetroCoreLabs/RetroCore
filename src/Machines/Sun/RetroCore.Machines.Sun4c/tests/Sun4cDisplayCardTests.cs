@@ -268,14 +268,13 @@ namespace RetroCore.Machines.Sun4c.Tests
                 $"typing \"banner\" drew {after - before} new bytes; the console did not answer");
         }
 
-        // Types a text on the Sun keyboard and runs on until the PROM has answered it. One key at a
-        // time: a whole word at once is more bytes than the serial chip's receive queue holds.
+        // Types a text on the Sun keyboard and runs on until the PROM has answered it. All at once, as a
+        // host pastes it: more bytes than the serial chip's receive queue holds, so the keyboard waits.
         private static void Type(Sun4cMachine m, string text)
         {
             for (int i = 0; i < text.Length; i++)
             {
                 m.TextInput(text[i]);
-                for (int k = 0; k < KeyInstructions; k++) m.Step();
             }
             for (int i = 0; i < TypedInstructions; i++) m.Step();
         }

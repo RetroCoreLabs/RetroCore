@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+### Fixed: the chips and the program count the same time
+
+- LX, Classic, SS4 and SS5: the clocks the processor waits for the boot PROM and the counter/timers are
+  now in its own count. The program sizes a frame by that count, so while a machine ran from its PROM
+  the program ran it many times too far: on the LX the clock chip moved 33 seconds in 2.5.
+- SS10 and SS20: the run loop gives the chips the clocks the processor says an instruction took, not one
+  tick per instruction. Today both are the same number, because the SuperSPARC has no clock table yet.
+- `CpuClockHz` is the clock of the model that was built. `new Sun4mMachine("ss10")` said 85 MHz.
+
+### Fixed: keys typed faster than the machine reads them are no longer lost
+
+- The keyboard now waits for room in the serial chip and sends its bytes in order. Before, the
+  bytes after the first 17 were lost: "banner" and Return typed in one go lost the Return.
+
+### One SPARCstation 5
+
+- `Sun4mSs5Machine` (`sun4m-ss5`) is the only SPARCstation 5. The entry `sun4m` is now "Sun-4m with
+  OpenBIOS": it takes `openbios-sparc32` and says so when that file is missing. Before, it took
+  `ss5.bin` first, which halts on that board after 92 instructions.
+- `new Sun4mMachine(configId)` takes `openbios`, `ss10` and `ss20`. For `ss5`, `ss4`, `lx` and `classic` it
+  throws and names the class to use.
+
+### The SPARCclassic runs on the board it has
+
+- `Sun4mClassicMachine` is built on the LX's board, `Sun4mMicroSparcMachine`, without the LX's GX
+  and DBRI. Before, it was the general `Sun4mMachine` and ran the SPARCstation 5's PROM, which halted
+  after 92 instructions.
+- It needs its own PROM, `classic.bin`, and takes no other in its place. No dump has been found.
+- It has no screen until the CG3 is built; the console is ttya.
+- The LX, Classic, SS4 and SS5 report a missing PROM, so the program shows which file is missing.
+  Before, the screen stayed black without a word.
+
 ### The SPARCstation 4 PROM reaches ok, and the SPARC machines can be debugged
 
 - `ss4.bin` reaches ok after 223.8 M instructions, through "Level 15 Interrupt": its write to the

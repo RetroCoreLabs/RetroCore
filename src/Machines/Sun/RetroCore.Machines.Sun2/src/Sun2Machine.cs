@@ -624,7 +624,7 @@ namespace RetroCore.Machines.Sun2
             _promData = bundle.PromData;
             _bwtwo = bundle.BwTwo;
             _sccKbdMouse = bundle.SccKbdMouse;
-            _keys = new SunKeyboardKeys(SendKeyboardByte);
+            _keys = new SunKeyboardKeys(_sccKbdMouse);
             _sccSerial = bundle.SccSerial;
             _rtc = bundle.Rtc;
             _stc = bundle.Stc;
@@ -1558,9 +1558,9 @@ namespace RetroCore.Machines.Sun2
         {
             if (cmd != SunKbdCmdReset) return;
 
-            _sccKbdMouse.TryQueueReceiveData(channelA: true, data: SunKbdReplyResetAck);
-            _sccKbdMouse.TryQueueReceiveData(channelA: true, data: SunKbdReplyType2);
-            _sccKbdMouse.TryQueueReceiveData(channelA: true, data: SunKbdReplyIdle);
+            _keys.Send(SunKbdReplyResetAck);
+            _keys.Send(SunKbdReplyType2);
+            _keys.Send(SunKbdReplyIdle);
         }
 
         // ── IInputMachine: host keys to the Sun-2 keyboard line ──────────────
@@ -1636,17 +1636,6 @@ namespace RetroCore.Machines.Sun2
         {
             byte code = SunKeyboardMapper.MapCharToSun(c, out bool needsShift);
             _keys.Type(code, needsShift);
-        }
-
-        /// <summary>
-        /// Puts one keyboard byte on the keyboard SCC's channel A receive queue.
-        /// </summary>
-        /// <param name="value">
-        /// The byte the keyboard sends.
-        /// </param>
-        private void SendKeyboardByte(byte value)
-        {
-            _sccKbdMouse.TryQueueReceiveData(channelA: true, data: value);
         }
 
         /// <summary>Forget every held key, as a keyboard does when the machine resets.</summary>

@@ -735,7 +735,7 @@ namespace RetroCore.Machines.Sun3
             // Keyboard/mouse SCC (zs1) at 0x000000.
             _sccKeyboard = new Z8530SCC("SCC Keyboard", channelPin: 2, dataCommandPin: 1);
             _sccKeyboard.SetAddressRange(0x0000_0000, 0x0000_000F);
-            _keys = new SunKeyboardKeys(SendKeyboardByte);
+            _keys = new SunKeyboardKeys(_sccKeyboard);
             _mouse = new SunSerialMouse(_sccKeyboard, "SUNMOUSE");
 
             // ── IConsoleHost ports (ttya / ttyb) ─────────────────────────
@@ -1261,9 +1261,9 @@ namespace RetroCore.Machines.Sun3
             {
                 // A reset keyboard holds no keys; it reports IDLE below.
                 _keys.Clear();
-                _sccKeyboard.TryQueueReceiveData(channelA: true, data: SUN_KBD_REPLY_RESET_ACK);
-                _sccKeyboard.TryQueueReceiveData(channelA: true, data: SUN_KBD_REPLY_TYPE_4);
-                _sccKeyboard.TryQueueReceiveData(channelA: true, data: SUN_KBD_REPLY_IDLE);
+                _keys.Send(SUN_KBD_REPLY_RESET_ACK);
+                _keys.Send(SUN_KBD_REPLY_TYPE_4);
+                _keys.Send(SUN_KBD_REPLY_IDLE);
             }
         }
 
@@ -2035,17 +2035,6 @@ namespace RetroCore.Machines.Sun3
         {
             byte code = SunKeyboardMapper.MapCharToSun(c, out bool needsShift);
             _keys.Type(code, needsShift);
-        }
-
-        /// <summary>
-        /// Puts one keyboard byte on zs1 channel A's receive queue.
-        /// </summary>
-        /// <param name="value">
-        /// The byte the keyboard sends.
-        /// </param>
-        private void SendKeyboardByte(byte value)
-        {
-            _sccKeyboard.TryQueueReceiveData(channelA: true, data: value);
         }
 
         // ── IPointerInputMachine ────────────────────────────────────────

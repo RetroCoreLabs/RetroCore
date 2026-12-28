@@ -34,38 +34,20 @@ using RetroCore.SystemBus;
 namespace RetroCore.Machines.Sun4m
 {
     /// <summary>
-    /// Sun-4m family workstation emulator (WORK IN PROGRESS — does not boot
-    /// yet). Single <see cref="MachineAttribute"/> class covers six
-    /// SPARCstation variants via a constructor <c>configId</c>: SS5, SS4,
-    /// SS10, SS20, LX, Classic.
+    /// The general Sun-4m board: base of the SPARCstation 10 and 20, and by itself the board OpenBIOS runs on.
     /// </summary>
     /// <remarks>
+    /// The SPARCstation 5 and 4 are <see cref="Sun4mMicroSparc2Machine"/>, the LX and the SPARCclassic
+    /// <see cref="Sun4mMicroSparcMachine"/>: they run their own Sun PROMs.
     /// <para>
-    /// This is a Phase-1 scaffold per the package <c>TODO.md</c>: the
-    /// machine constructs cleanly, installs a SPARC v8 CPU, allocates RAM
-    /// and a placeholder PROM region, and wires the chips already present
-    /// in <c>Chips.Sun</c> / <c>Chips.Mostek</c> / <c>Chips.Zilog</c>:
+    /// OpenBIOS cannot run on the SPARCstation 5's board. Its fifth instruction (offset 0x5EFC) stores
+    /// to a fw_cfg device through ASI 0x2D and takes the memory size and the model from it; no Sun has
+    /// one, and it maps that device at PA 0xD_00000510, which a 31-bit microSPARC-II address does not
+    /// reach. So it keeps this board, with the parts at the SPARCstation 5's addresses, a cgthree
+    /// (<see cref="SunCgThree"/>) at 0x50000000 and a fw_cfg device.
     /// </para>
-    /// <list type="bullet">
-    ///   <item><description>Two Z8530 SCCs at the canonical sun4m addresses 0x71000000 (keyboard/mouse) and 0x71100000 (serial console).</description></item>
-    ///   <item><description>One <see cref="Mostek48T02"/> at 0x71200000 as a placeholder for the MK48T08 (8 KB) sun4m clock chip. PROM reads IDPROM bytes at the top of this region; the full 8 KB layout / battery-backed EEPROM partition will land when <see cref="Mostek48T02"/> grows an MK48T08 sibling.</description></item>
-    ///   <item><description><see cref="SunESPBoard"/> NCR 53C90 SCSI + DMA gate at 0x78800000 / 0x78400000 (DMA wired to the flat bus — the IOMMU path lands in Phase 3).</description></item>
-    ///   <item><description><see cref="SunLance"/> AMD Am7990 Ethernet at 0x78C00000.</description></item>
-    ///   <item><description>Framebuffer: cgthree placeholder at 0x50000000 until <c>SunTcx</c> is ported (canonical sun4m display).</description></item>
-    /// </list>
     /// <para>
-    /// What this ctor does NOT do yet (all tracked as phases in TODO.md):
-    /// </para>
-    /// <list type="bullet">
-    ///   <item><description>SRMMU 3-level page-table walk (Phase 2). The CPU runs without translation, so PROM execution stops once it tries to enable the MMU.</description></item>
-    ///   <item><description>Sun4mIommu (Phase 3). DMA goes straight to the flat bus.</description></item>
-    ///   <item><description>SLAVIO interrupt controller / timer / misc (Phase 4). No interrupts reach the CPU.</description></item>
-    ///   <item><description>SunTcx framebuffer (Phase 5). cgthree fallback in the meantime.</description></item>
-    ///   <item><description>MK48T08 8 KB NVRAM variant (Phase 1 follow-up). MK48T02 covers the first 2 KB; PROM's EEPROM partition at higher offsets is unreachable.</description></item>
-    ///   <item><description>Real PROM image loading (host-side path resolver). Today the PROM is a 1 MiB 0xFF placeholder.</description></item>
-    /// </list>
-    /// <para>
-    /// See TODO.md for the per-phase file map.
+    /// The SPARCstation 10 and 20 have their own SuperSPARC map and parts, and no fw_cfg.
     /// </para>
     /// </remarks>
     [Machine(
@@ -75,10 +57,10 @@ namespace RetroCore.Machines.Sun4m
         ClaimedHostKeys = new[] { RetroCore.Abstractions.Input.HostKey.F11 },
         CpuClockHz = 85_000_000,
         FolderName = "Sun4m",
-        WindowTitle = "Sun-4m Workstation Emulator (WIP)",
-        Description = "Sun-4m family (SuperSPARC / microSPARC, SRMMU v8, IOMMU + SLAVIO). Six within-family variants: SS5, SS4, SS10, SS20, LX, Classic. WORK IN PROGRESS — does not boot yet; see TODO.md.",
+        WindowTitle = "Sun-4m with OpenBIOS (WIP)",
+        Description = "Sun-4m with OpenBIOS (openbios-sparc32), the free boot PROM, on a board with the SPARCstation 5's addresses. It is no real Sun; the Suns with their own PROMs have their own entries. Without the cgthree FCode ROM the console is ttya. WORK IN PROGRESS; see TODO.md.",
         Id = "sun4m",
-        DisplayName = "Sun-4m (WIP)",
+        DisplayName = "Sun-4m with OpenBIOS (WIP)",
         Family = "SPARC",
         Vendor = "Sun Microsystems",
         // Provisional 1024x768 — the dim our current bring-up reaches
@@ -95,16 +77,10 @@ namespace RetroCore.Machines.Sun4m
     [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", "Sun-4m SCSI disk images")]
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "Sun-4m OpenBIOS / OBP PROM images")]
     [MediaDirectory(MachineMediaType.BIOS, "Fcode", "Sun-4m SBus FCode device ROMs (the cgthree and TCX FCode ROMs)")]
-    // Declarative PROM slot so the ROM Manager can list, resolve and override it. The filenames
-    // mirror Sun4mMachineConfig.PromFileNames, which is what TryLoadPromImage actually probes, so
-    // the two cannot drift. No Sizes: OpenBIOS builds vary in length, so the slot matches by name.
-    //
-    // Required = false on purpose. The machine constructs on the 0xFF placeholder when no PROM is
-    // present, so a missing image must not be reported as critical — that stays true until real
-    // PROM-load is wired, at which point this becomes Required.
-    [MachineRom("prom", Required = false,
-        Description = "Sun-4m OpenBIOS / OBP PROM image. Optional until PROM-load is wired; the machine runs on a placeholder without it.",
-        Files = new[] { "ss5.bin", "ss5-rom.bin", "ss10_v2.25_rom", "ss10.bin", "ss10-rom.bin", "openbios-sparc32" })]
+    // The same file as the OpenBios row of Sun4mMachineConfig. No Sizes: OpenBIOS builds vary in length.
+    [MachineRom("prom", Required = true,
+        Description = "OpenBIOS for SPARC (openbios-sparc32).",
+        Files = new[] { "openbios-sparc32" })]
     // ── User-configurable runtime options (machine.start --args "k=v") ──
     // Surfaced by `machine.info sun4m` so users discover the knobs.
     // Each maps to a firmware-config (fw_cfg) or NVRAM key OpenBIOS reads;
@@ -466,17 +442,6 @@ namespace RetroCore.Machines.Sun4m
             _keys.Type(code, needsShift);
         }
 
-        /// <summary>
-        /// Puts one keyboard byte on SCC0 channel A's receive queue.
-        /// </summary>
-        /// <param name="value">
-        /// The byte the keyboard sends.
-        /// </param>
-        private void SendKeyboardByte(byte value)
-        {
-            _sccKeyboard.TryQueueReceiveData(channelA: true, data: value);
-        }
-
         /// <summary>NCR 53C90 ESP board, or null on netboot/diskless construction.</summary>
         public SunESPBoard? EspBoard => _espBoard;
 
@@ -500,18 +465,18 @@ namespace RetroCore.Machines.Sun4m
         public Sun4mMachineConfig Config => _config;
 
         /// <summary>
-        /// Default ctor — builds an SS5 and auto-loads PROM + FCode ROMs from
+        /// Default ctor: builds the OpenBIOS board and loads OpenBIOS and the FCode ROM from
         /// <c>&lt;RetroCore home&gt;\Machines\Sun4m\</c>. This is the path
         /// the retrocore-cli host takes via <c>Activator.CreateInstance</c>.
         /// Tests that need explicit no-image construction use the
         /// <c>Sun4mMachine(string)</c> overload instead.
         /// </summary>
-        public Sun4mMachine() : this(AutoResolveFromMyDocuments("ss5")) { }
+        public Sun4mMachine() : this(AutoResolveFromMyDocuments("openbios")) { }
 
         /// <summary>
         /// Builds the Sun-4m model <paramref name="variant"/> and loads its PROM and FCode ROMs from
         /// <c>&lt;RetroCore home&gt;\Machines\Sun4m\</c>, the same way the default constructor does for
-        /// the SS5. The per-model catalogue entries in Sun4mVariants.cs use it.
+        /// OpenBIOS. The per-model catalogue entries in Sun4mVariants.cs use it.
         /// </summary>
         /// <param name="variant">
         /// The model to build. Its PROM is the first file of its <see cref="Sun4mMachineConfig.PromFileNames"/> that exists.
@@ -522,13 +487,13 @@ namespace RetroCore.Machines.Sun4m
         }
 
         /// <summary>
-        /// Construct a Sun-4m machine for one of the six configIds with a
+        /// Construct a Sun-4m machine for <c>openbios</c>, <c>ss10</c> or <c>ss20</c> with a
         /// 0xFF placeholder PROM and no FCode ROM. Tests + the
         /// <see cref="FromRomDirectory"/> fallback path use this overload —
         /// it does NOT auto-resolve from <c>MyDocuments</c>.
         /// </summary>
         public Sun4mMachine(string configId)
-            : this(Sun4mMachineConfig.ForVariant(Sun4mMachineConfig.ParseConfigId(configId)), promImage: null)
+            : this(ConfigOf(configId), promImage: null)
         {
         }
 
@@ -578,8 +543,7 @@ namespace RetroCore.Machines.Sun4m
         /// Whether a missing PROM stops the machine comes from the model's <c>[MachineRom("prom")]</c>
         /// slot. The SPARCstation 10 and 20 have <c>Required = true</c> and no OpenBIOS in their
         /// file list (Ronny's decision of 2026-11-17: without the real Sun PROM they show the
-        /// missing-ROM notice, never OpenBIOS); the SPARCstation 5 keeps OpenBIOS and an optional
-        /// slot.
+        /// missing-ROM notice, never OpenBIOS). The OpenBIOS entry needs OpenBIOS.
         /// </remarks>
         /// <param name="machineType">
         /// The model's class, for its <c>[MachineRom("prom")]</c> slot.
@@ -621,9 +585,28 @@ namespace RetroCore.Machines.Sun4m
                 "not found: looked for " + files + " in " + System.IO.Path.Combine(romsRoot ?? string.Empty, "ROMs") + ".");
         }
 
+        // The set-up of a configId this class builds; the other Sun-4m models have boards of their own.
+        private static Sun4mMachineConfig ConfigOf(string configId)
+        {
+            Sun4mMachineConfig config = Sun4mMachineConfig.ForVariant(Sun4mMachineConfig.ParseConfigId(configId));
+            string? board = config.Variant switch
+            {
+                Sun4mMachineVariant.SS5 => nameof(Sun4mSs5Machine),
+                Sun4mMachineVariant.SS4 => nameof(Sun4mSS4Machine),
+                Sun4mMachineVariant.LX => nameof(Sun4mLxMachine),
+                Sun4mMachineVariant.Classic => nameof(Sun4mClassicMachine),
+                _ => null,
+            };
+            if (board != null)
+            {
+                throw new ArgumentException($"The {config.DisplayName} is {board}, not {nameof(Sun4mMachine)}.", nameof(configId));
+            }
+            return config;
+        }
+
         private static AutoResolved AutoResolveFromMyDocuments(string configId)
         {
-            Sun4mMachineConfig cfg = Sun4mMachineConfig.ForVariant(Sun4mMachineConfig.ParseConfigId(configId));
+            Sun4mMachineConfig cfg = ConfigOf(configId);
             string root = RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome("Sun4m");
 
             byte[]? prom = null;
@@ -658,10 +641,10 @@ namespace RetroCore.Machines.Sun4m
         /// OpenBIOS for the 1 MiB region works (the remaining bytes stay
         /// 0xFF).
         /// </summary>
-        /// <param name="configId">One of <c>ss5</c>, <c>ss4</c>, <c>ss10</c>, <c>ss20</c>, <c>lx</c>, <c>classic</c>.</param>
+        /// <param name="configId">One of <c>openbios</c>, <c>ss10</c>, <c>ss20</c>.</param>
         /// <param name="promImage">PROM byte array. Pass an empty array to keep the placeholder.</param>
         public Sun4mMachine(string configId, byte[] promImage)
-            : this(Sun4mMachineConfig.ForVariant(Sun4mMachineConfig.ParseConfigId(configId)), promImage)
+            : this(ConfigOf(configId), promImage)
         {
         }
 
@@ -669,18 +652,15 @@ namespace RetroCore.Machines.Sun4m
         /// Construct a Sun-4m machine with a pre-loaded PROM image AND the cgthree FCode ROM, the
         /// same pair the default ctor finds on its own, but with the caller choosing the files.
         /// </summary>
-        /// <param name="configId">One of <c>ss5</c>, <c>ss4</c>, <c>ss10</c>, <c>ss20</c>, <c>lx</c>, <c>classic</c>.</param>
+        /// <param name="configId">One of <c>openbios</c>, <c>ss10</c>, <c>ss20</c>.</param>
         /// <param name="promImage">PROM byte array (raw image or ELF, as for the two-argument ctor).</param>
         /// <param name="cg3Fcode">The cgthree FCode ROM, or <c>null</c> for no framebuffer ROM (serial console only).</param>
         /// <remarks>
-        /// Needed once a real Sun PROM (<c>ss5.bin</c>) sits in the ROMs folder beside
-        /// <c>openbios-sparc32</c>: the default ctor then picks the real PROM, because
-        /// <see cref="Sun4mMachineConfig.PromFileNames"/> lists it first. A caller that has to run
-        /// OpenBIOS with the framebuffer, such as the OpenBIOS graphics tests, names both files here.
+        /// For the OpenBIOS graphics tests, which say themselves which files they need.
         /// </remarks>
         public Sun4mMachine(string configId, byte[] promImage, byte[]? cg3Fcode)
             : this(new AutoResolved(
-                Sun4mMachineConfig.ForVariant(Sun4mMachineConfig.ParseConfigId(configId)), promImage, cg3Fcode))
+                ConfigOf(configId), promImage, cg3Fcode))
         {
         }
 
@@ -726,7 +706,7 @@ namespace RetroCore.Machines.Sun4m
         /// </summary>
         public static Sun4mMachine FromRomDirectory(string configId, string romsRoot, out string loadedPromPath)
         {
-            Sun4mMachineConfig cfg = Sun4mMachineConfig.ForVariant(Sun4mMachineConfig.ParseConfigId(configId));
+            Sun4mMachineConfig cfg = ConfigOf(configId);
             if (TryLoadPromImage(romsRoot, cfg, out byte[] image, out string path))
             {
                 loadedPromPath = path;
@@ -745,7 +725,7 @@ namespace RetroCore.Machines.Sun4m
             _promData = bundle.PromData;
             _sccConsole = bundle.SccConsole;
             _sccKeyboard = bundle.SccKeyboard;
-            _keys = new SunKeyboardKeys(SendKeyboardByte);
+            _keys = new SunKeyboardKeys(_sccKeyboard);
 
             // Layer-2 console ports for the user-facing serial channels on
             // SCC1 (the kbd/mouse channels on SCC0 stay internal — they
@@ -912,10 +892,7 @@ namespace RetroCore.Machines.Sun4m
             // small enum below.
             byte fwCfgMachineId = config.Variant switch
             {
-                Sun4mMachineVariant.SS5 => (byte)32,
-                Sun4mMachineVariant.LX => (byte)34,
-                Sun4mMachineVariant.SS4 => (byte)35,
-                Sun4mMachineVariant.Classic => (byte)36,
+                Sun4mMachineVariant.OpenBios => (byte)32,
                 Sun4mMachineVariant.SS10 => (byte)64,
                 Sun4mMachineVariant.SS20 => (byte)65,
                 _ => (byte)32,
@@ -952,10 +929,7 @@ namespace RetroCore.Machines.Sun4m
             // for PSR IMPL 4, VER 0. Pinned by Sun4mSs20SuperSparcBoardTests.Psr_IsImpl4Ver0.
             uint iuVersion = config.Variant switch
             {
-                Sun4mMachineVariant.SS5 => 0x04000000u,
-                Sun4mMachineVariant.SS4 => 0x04000000u,
-                Sun4mMachineVariant.LX => 0x41000000u,
-                Sun4mMachineVariant.Classic => 0x41000000u,
+                Sun4mMachineVariant.OpenBios => 0x04000000u,
                 Sun4mMachineVariant.SS10 => 0x40000000u,
                 Sun4mMachineVariant.SS20 => 0x40000000u,
                 _ => 0x04000000u,
@@ -1157,9 +1131,11 @@ namespace RetroCore.Machines.Sun4m
             //
             // Pattern follows Sun3Machine.WireSchedulerAndInterrupts —
             // EnableDeviceScheduler at CPU clock, RegisterDeviceByFrequency
-            // for each ticking chip, then ProcessTick once per CPU instruction
-            // from the Run loop (and from any external driver, e.g. the
+            // for each ticking chip, then ProcessTicks with the clocks of each
+            // instruction from the Run loop (and from any external driver, e.g. the
             // histogram diagnostic test).
+            // The host paces the machine by this clock; the [Machine] line gives one model's only.
+            CpuClockHz = config.CpuClockHz;
             EnableDeviceScheduler(config.CpuClockHz);
             // Each chip ticks at its own clock: the Z8530s and the LANCE at the clock their
             // [Chip] attribute declares (the Sun wrapper declares none; it clocks the Am7990
@@ -2335,15 +2311,15 @@ namespace RetroCore.Machines.Sun4m
         }
 
         /// <summary>
-        /// Execute one CPU instruction and advance the device scheduler by one
-        /// tick. Exposed for diagnostic harnesses (PC histograms, boot tracers)
+        /// Execute one CPU instruction and advance the device scheduler by the
+        /// clocks it took. Exposed for diagnostic harnesses (PC histograms, boot tracers)
         /// that need per-instruction observability without the batch-loop of
         /// <see cref="Run"/>. Equivalent to one iteration of <see cref="Run"/>'s
         /// inner loop.
         /// </summary>
         public void Step()
         {
-            _cpu.ExecuteOne();
+            int cycles = _cpu.ExecuteOne();
             if (_cpu.StopMode != StopMode.NONE)
             {
                 // Stopped in front of an instruction by the debugger: nothing ran, time stands still.
@@ -2353,7 +2329,7 @@ namespace RetroCore.Machines.Sun4m
             {
                 DoSuperSparcSoftwareReset();
             }
-            DeviceScheduler?.ProcessTick();
+            DeviceScheduler?.ProcessTicks(cycles);
         }
 
         // One turn of the shared run loop (MachineBase.RunScheduled).

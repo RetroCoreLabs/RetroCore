@@ -103,7 +103,7 @@ namespace RetroCore.Chips.Sun
         public SunType4Keyboard(Z8530SCC scc)
         {
             _scc = scc;
-            _keys = new SunKeyboardKeys(Send);
+            _keys = new SunKeyboardKeys(scc);
             _scc.OnChannelATransmit += OnCommand;
         }
 
@@ -126,11 +126,6 @@ namespace RetroCore.Chips.Sun
             _keys.Clear();
             _awaitingLedStatus = false;
             _leds = 0;
-        }
-
-        private void Send(byte value)
-        {
-            _scc.TryQueueReceiveData(channelA: true, data: value);
         }
 
         /// <summary>
@@ -156,9 +151,9 @@ namespace RetroCore.Chips.Sun
                 case CommandReset:
                     // A reset keyboard holds no keys; it reports IDLE last.
                     _keys.Clear();
-                    Send(ReplyResetAck);
-                    Send(ReplyType4);
-                    Send(SunKeyboardKeys.Idle);
+                    _keys.Send(ReplyResetAck);
+                    _keys.Send(ReplyType4);
+                    _keys.Send(SunKeyboardKeys.Idle);
                     return;
 
                 case CommandBellOn:
@@ -172,8 +167,8 @@ namespace RetroCore.Chips.Sun
                     return;
 
                 case CommandLayout:
-                    Send(ReplyLayout);
-                    Send(LayoutUnitedStates);
+                    _keys.Send(ReplyLayout);
+                    _keys.Send(LayoutUnitedStates);
                     return;
 
                 default:

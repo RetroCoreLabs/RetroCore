@@ -105,6 +105,11 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
     public delegate void Z8530ByteTransmitted(byte data);
 
     /// <summary>
+    /// Raised when a channel's receive queue has room again.
+    /// </summary>
+    public delegate void Z8530ReceiveRoom();
+
+    /// <summary>
     /// Z8530 Serial Communications Controller (SCC) — dual-channel async/SDLC UART.
     /// </summary>
     /// <remarks>
@@ -162,6 +167,15 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
         /// Raised when channel B transmits a byte on its TxD pin.
         /// </summary>
         public event Z8530ByteTransmitted? OnChannelBTransmit;
+
+        /// <summary>
+        /// Raised when channel A's receive queue has room again: the machine has read a byte from it,
+        /// or has reset the channel.
+        /// </summary>
+        /// <remarks>
+        /// For a device whose byte <see cref="TryQueueReceiveData"/> refused, to send it now.
+        /// </remarks>
+        public event Z8530ReceiveRoom? OnChannelAReceiveRoom;
 
         /// <summary>
         /// Optional register-access trace event. Fired from <see cref="ReadByte"/>
@@ -682,6 +696,10 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
                             regs.InterruptPending &= ~RR3Flags.ChannelB_Rx;
                         CheckIrq();
                     }
+                    if (cs == ChannelSelector.ChannelA)
+                    {
+                        OnChannelAReceiveRoom?.Invoke();
+                    }
                 }
 #if DEBUG_DETAIL
 				Logger.Log($"[{address:X8}] Data read [{cs}] 0x{value:X2}", Logger.LogLevel.Device);
@@ -782,6 +800,10 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
                         break;
                     case ReadRegister.RR8_RECEIVE_DATA:
                         value = peek ? activeChannel.PeekDataFromFIFO() : activeChannel.ReadDataFromFIFO();
+                        if (!peek && cs == ChannelSelector.ChannelA)
+                        {
+                            OnChannelAReceiveRoom?.Invoke();
+                        }
 #if DEBUG_DETAIL
 						Logger.Log($"[{address:X8}] Data read RR8 [{cs}] 0x{value:X2}  = '{(char)value}'", Logger.LogLevel.Device);
 #endif
@@ -1331,11 +1353,13 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
                     regs.ChannelA.Reset();
                     regs.InterruptPending &= ~(RR3Flags.ChannelA_Rx | RR3Flags.ChannelA_Tx | RR3Flags.ChannelA_Ext);
                     CheckIrq();
+                    OnChannelAReceiveRoom?.Invoke();
                     break;
 
                 case WR9Flags.FUNC_FORCE_HARDWARE_RESET:
                     regs.Clear();
                     CheckIrq();
+                    OnChannelAReceiveRoom?.Invoke();
                     break;
 
                 default:

@@ -5,6 +5,9 @@ All notable changes to `RetroCore.Machines.Sun3`.
 ## [Unreleased]
 
 ### Fixed
+- **Keys typed faster than the machine reads them are no longer lost** (2026-12-27). The keyboard waits
+  for room in the serial chip and sends its bytes in order. Before, the bytes after the first 17 were
+  lost: "banner" and Return typed in one go lost the Return.
 - **The chips run at their own clocks** (2026-12-27). The scheduler got one tick for each instruction
   but was set up for CPU clocks, so every chip ran several times slow: the clock chip counted 10
   hundredths in a second and not 100, the mouse sent 2 packets and not 24, the picture came 6 times and
