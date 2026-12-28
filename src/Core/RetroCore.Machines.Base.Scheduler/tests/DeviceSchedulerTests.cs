@@ -70,6 +70,50 @@ namespace RetroCore.Machines.Base.Scheduler.Tests
         /// fire tick and timestamp — even when the batches are irregular (as instruction
         /// cycle counts are). This is what lets the machine call it once per instruction.
         /// </summary>
+        /// <summary>
+        /// A device due on the very tick a batch ends on is clocked by that batch, not by the next one.
+        /// </summary>
+        [Test]
+        public void ProcessTicks_DeviceDueOnTheLastTick_IsClockedInTheSameCall()
+        {
+            DeviceScheduler scheduler = new DeviceScheduler(1000);
+            CountingDevice device = new CountingDevice();
+            scheduler.RegisterDeviceByFrequency(device, 100, "Every10");
+            scheduler.ProcessTicks(10);
+            int first = device.ClockCount;
+            scheduler.ProcessTicks(9);
+            Assert.That(device.ClockCount, Is.EqualTo(first), "nothing is due on ticks 11 to 19");
+            scheduler.ProcessTicks(1);
+            Assert.That(device.ClockCount, Is.EqualTo(first + 1), "the device is due on tick 20");
+            Assert.That(device.LastCpuTick, Is.EqualTo(20));
+        }
+
+        /// <summary>
+        /// Time goes on, and nothing is clocked, when the last device has been taken off or the counts
+        /// were reset with no device registered.
+        /// </summary>
+        [Test]
+        public void ProcessTicks_WithoutDevices_OnlyCountsTicks()
+        {
+            DeviceScheduler scheduler = new DeviceScheduler(1000);
+            scheduler.ProcessTicks(7);
+            Assert.That(scheduler.CurrentTick, Is.EqualTo(7), "before any device");
+
+            CountingDevice device = new CountingDevice();
+            scheduler.RegisterDeviceByFrequency(device, 1000, "EveryTick");
+            scheduler.ProcessTicks(3);
+            int clocked = device.ClockCount;
+            Assert.That(scheduler.UnregisterDevice(device), Is.True);
+            scheduler.ProcessTicks(5);
+            scheduler.ProcessTicks(5);
+            Assert.That(scheduler.CurrentTick, Is.EqualTo(20), "after the last device was taken off");
+            Assert.That(device.ClockCount, Is.EqualTo(clocked));
+
+            scheduler.ResetScheduling();
+            scheduler.ProcessTicks(4);
+            Assert.That(scheduler.CurrentTick, Is.EqualTo(4), "after a reset");
+        }
+
         [Test]
         public void ProcessTicks_Batch_IsEquivalentTo_PerCycle_ProcessTick()
         {

@@ -1032,22 +1032,46 @@ namespace RetroCore.Machines.Base.Scheduler
         /// at the correct ratio to the CPU clock regardless of how many cycles an instruction
         /// takes.
         /// </summary>
+        /// <remarks>
+        /// Most instructions end before the next device is due. Then only the tick count moves, and that
+        /// much is built into the caller; the rest is <see cref="FireUpTo"/>. With no devices, or when the
+        /// queues must be looked at again, <see cref="NextDueTick"/> says what it always said: never due, or
+        /// due at tick 0.
+        /// </remarks>
         /// <param name="cpuCycles">CPU clock cycles consumed by the instruction (must be &gt;= 1; &lt;= 0 is ignored).</param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void ProcessTicks(int cpuCycles)
         {
             if (cpuCycles <= 0) return;
             DebugProcessTickCallCount += cpuCycles;
-
-            // Zero-overhead when nothing is registered — still advance the logical clock.
-            if (_scheduledDevices == null || _scheduledDevices.Count == 0)
+            long target = _currentCpuTick + cpuCycles;
+            if (target < _nextDueTick && System.Threading.Volatile.Read(ref _hostWakesQueued) == 0)
             {
-                _currentCpuTick += cpuCycles;
+                _currentCpuTick = target;
                 return;
             }
+            FireUpTo(target);
+        }
 
-            if (System.Threading.Volatile.Read(ref _hostWakesQueued) != 0) TakeHostWakes();
-            long target = _currentCpuTick + cpuCycles;
-            while (_currentCpuTick < target)
+        // The part of ProcessTicks for when a device is due before the target or on it, or a host thread
+        // has woken one. On an Amiga that is nearly every call, so it asks nothing twice: that no
+        // device is registered can only be found while _nextDueTick is 0 (the last one was taken off, or the
+        // counts were reset) or with a host wake left over from a device taken off.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void FireUpTo(long target)
+        {
+            if (_nextDueTick == 0 || System.Threading.Volatile.Read(ref _hostWakesQueued) != 0)
+            {
+                // Nothing registered: still advance the logical clock.
+                if (_scheduledDevices == null || _scheduledDevices.Count == 0)
+                {
+                    _currentCpuTick = target;
+                    return;
+                }
+                if (System.Threading.Volatile.Read(ref _hostWakesQueued) != 0) TakeHostWakes();
+            }
+
+            do
             {
                 if (_nextDueTick <= target)
                 {
@@ -1066,6 +1090,7 @@ namespace RetroCore.Machines.Base.Scheduler
                     _currentCpuTick = target;
                 }
             }
+            while (_currentCpuTick < target);
         }
 
         /// <summary>
