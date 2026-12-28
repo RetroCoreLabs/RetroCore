@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using System.Runtime.CompilerServices;
 using RetroCore.CPU.Intelx86.Decode;
 using RetroCore.CPU.Intelx86.CycleTiming;
@@ -116,6 +117,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void Mul8(ref CpuState8086 cpu, byte src)
         {
+            CycleTiming.ExtraClocks486.AddMultiplier(ref cpu, src);
             byte al = (byte)(cpu.AX & 0xFF);
             ushort result = (ushort)(al * src);
             cpu.AX = result;
@@ -148,6 +150,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void Mul16(ref CpuState8086 cpu, ushort src)
         {
+            CycleTiming.ExtraClocks486.AddMultiplier(ref cpu, src);
             uint result = (uint)cpu.AX * src;
             cpu.AX = (ushort)(result & 0xFFFF);
             cpu.DX = (ushort)(result >> 16);
@@ -185,6 +188,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void Imul8(ref CpuState8086 cpu, byte src)
         {
+            CycleTiming.ExtraClocks486.AddMultiplier(ref cpu, (uint)Math.Abs((int)(sbyte)src));
             byte al = (byte)(cpu.AX & 0xFF);
             short result = (short)((sbyte)al * (sbyte)src);
             cpu.AX = (ushort)result;
@@ -214,6 +218,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void Imul16(ref CpuState8086 cpu, ushort src)
         {
+            CycleTiming.ExtraClocks486.AddMultiplier(ref cpu, (uint)Math.Abs((int)(short)src));
             ushort axBefore = cpu.AX;
             int result = (short)axBefore * (short)src;
             cpu.AX = (ushort)(result & 0xFFFF);
@@ -246,6 +251,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void Mul32(ref CpuState8086 cpu, uint src)
         {
+            CycleTiming.ExtraClocks486.AddMultiplier(ref cpu, src);
             ulong result = (ulong)cpu.EAX * src;
             cpu.EAX = (uint)result;
             cpu.EDX = (uint)(result >> 32);
@@ -263,6 +269,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void Imul32(ref CpuState8086 cpu, uint src)
         {
+            CycleTiming.ExtraClocks486.AddMultiplier(ref cpu, (uint)Math.Abs((long)(int)src));
             long result = (long)(int)cpu.EAX * (int)src;
             cpu.EAX = (uint)(result & 0xFFFFFFFF);
             cpu.EDX = (uint)((ulong)result >> 32);
@@ -368,6 +375,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 // IMUL r32, r/m32, imm32 — 32-bit destination/source, imm32.
                 uint src32 = Operand.ReadRm32(ref cpu, in m);
                 uint imm32 = MemoryAccess.FetchDword(ref cpu);
+                // The immediate is the multiplier: the 80386 manual prints 9-14 clocks for the form with
+                // an 8-bit immediate, and the clocks go by the bits of the multiplier.
+                CycleTiming.ExtraClocks486.AddMultiplier(ref cpu, (uint)Math.Abs((long)(int)imm32));
                 long result64 = (long)(int)src32 * (int)imm32;
                 Operand.WriteReg32(ref cpu, m.Reg, (uint)result64);
                 bool ovf32 = result64 < int.MinValue || result64 > int.MaxValue;
@@ -382,6 +392,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
             ushort src = Operand.ReadRm16(ref cpu, in m);
             ushort imm = MemoryAccess.FetchWord(ref cpu);
+            CycleTiming.ExtraClocks486.AddMultiplier(ref cpu, (uint)Math.Abs((int)(short)imm));
 
             int result = (short)src * (short)imm;
             ushort truncated = (ushort)(result & 0xFFFF);
@@ -420,6 +431,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 // IMUL r32, r/m32, imm8 (imm8 sign-extended to 32 bits).
                 uint src32 = Operand.ReadRm32(ref cpu, in m);
                 int imm32 = (sbyte)MemoryAccess.FetchByte(ref cpu);   // sign-extend
+                CycleTiming.ExtraClocks486.AddMultiplier(ref cpu, (uint)Math.Abs(imm32));
                 long result64 = (long)(int)src32 * imm32;
                 Operand.WriteReg32(ref cpu, m.Reg, (uint)result64);
                 bool ovf32 = result64 < int.MinValue || result64 > int.MaxValue;
@@ -433,6 +445,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
             ushort src = Operand.ReadRm16(ref cpu, in m);
             sbyte imm = (sbyte)MemoryAccess.FetchByte(ref cpu);
+            CycleTiming.ExtraClocks486.AddMultiplier(ref cpu, (uint)Math.Abs((int)imm));
             short signExtended = imm; // C# implicit widening sign-extends.
 
             int result = (short)src * signExtended;

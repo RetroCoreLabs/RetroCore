@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using System.Runtime.CompilerServices;
 using RetroCore.Common;
 using RetroCore.CPU.Intelx86.Decode;
@@ -678,7 +679,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         internal static void OpMovRegFromCr_0F20(ref CpuState8086 cpu)
         {
             if (RaiseGpIfCplNonZero(ref cpu)) return;
-            DecodedModRm m = ModRm.Decode(ref cpu);
+            DecodedModRm m = ModRm.DecodeRegister(ref cpu);
             // The control registers the 80386 and the early i486 have are CR0, CR2 and CR3: "Control
             // registers CR0, CR2, and CR3" (i486 Programmer's Reference Manual (1992), MOV, 486prm.txt
             // line 31101). OUR READING, not a quote: that manual names no fault for another index;
@@ -720,7 +721,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         internal static void OpMovRegFromDr_0F21(ref CpuState8086 cpu)
         {
             if (RaiseGpIfCplNonZero(ref cpu)) return;
-            DecodedModRm m = ModRm.Decode(ref cpu);
+            DecodedModRm m = ModRm.DecodeRegister(ref cpu);
             uint value = m.Reg switch
             {
                 0 => cpu.DR0,
@@ -744,7 +745,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         internal static void OpMovCrFromReg_0F22(ref CpuState8086 cpu)
         {
             if (RaiseGpIfCplNonZero(ref cpu)) return;
-            DecodedModRm m = ModRm.Decode(ref cpu);
+            DecodedModRm m = ModRm.DecodeRegister(ref cpu);
             // The control registers the 80386 and the early i486 have are CR0, CR2 and CR3: "Control
             // registers CR0, CR2, and CR3" (i486 Programmer's Reference Manual (1992), MOV, 486prm.txt
             // line 31101). OUR READING, not a quote: that manual names no fault for another index;
@@ -816,7 +817,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         internal static void OpMovDrFromReg_0F23(ref CpuState8086 cpu)
         {
             if (RaiseGpIfCplNonZero(ref cpu)) return;
-            DecodedModRm m = ModRm.Decode(ref cpu);
+            DecodedModRm m = ModRm.DecodeRegister(ref cpu);
             uint src = Operand.ReadReg32(in cpu, m.Rm);
             switch (m.Reg)
             {
@@ -843,7 +844,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80486, Reg = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 31087; App E 486prm.txt line 35792 (page E-11, PDF p.823)")]
         internal static void OpMovRegFromTr_0F24(ref CpuState8086 cpu)
         {
-            DecodedModRm m = ModRm.Decode(ref cpu);
+            DecodedModRm m = ModRm.DecodeRegister(ref cpu);
             // Privileged: "#GP(0) if the current privilege level is not 0", and "#GP(0) if
             // instruction execution is attempted" in virtual-8086 mode (i486 PRM 1992, MOV to/from
             // special registers, 486prm.txt lines 31076-31115). Until 2026-11-10 it ran at any
@@ -862,7 +863,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80486, Reg = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 31088; App E 486prm.txt line 35792 (page E-11, PDF p.823)")]
         internal static void OpMovTrFromReg_0F26(ref CpuState8086 cpu)
         {
-            DecodedModRm m = ModRm.Decode(ref cpu);
+            DecodedModRm m = ModRm.DecodeRegister(ref cpu);
             // Privileged: "#GP(0) if the current privilege level is not 0", and "#GP(0) if
             // instruction execution is attempted" in virtual-8086 mode (i486 PRM 1992, MOV to/from
             // special registers, 486prm.txt lines 31076-31115). Until 2026-11-10 it ran at any
@@ -1053,6 +1054,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 // the proper 32-bit operand helper (register or dword memory).
                 int dst = (int)Operand.ReadReg32(in cpu, m.Reg);
                 int src = (int)Operand.ReadRm32(ref cpu, in m);
+                CycleTiming.ExtraClocks486.AddMultiplier(ref cpu, (uint)Math.Abs((long)src));
                 long product = (long)dst * src;
                 uint low32 = (uint)product;
                 bool overflow = (int)low32 != product;
@@ -1072,6 +1074,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             {
                 short dst = (short)Operand.ReadReg16(in cpu, m.Reg);
                 short src = (short)Operand.ReadRm16(ref cpu, in m);
+                CycleTiming.ExtraClocks486.AddMultiplier(ref cpu, (uint)Math.Abs((int)src));
                 int product = dst * src;
                 ushort low16 = (ushort)product;
                 bool overflow = (short)low16 != product;

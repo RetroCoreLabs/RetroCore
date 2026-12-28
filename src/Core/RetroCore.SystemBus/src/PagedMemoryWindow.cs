@@ -27,13 +27,11 @@ namespace RetroCore.SystemBus
     /// <see cref="WritePages"/> up to date: they are a device's tables only while no memory
     /// intercept is installed, no memory streamer is attached, nobody subscribes to
     /// <see cref="SystemBus.MemoryAccessed"/>, the mapper's per-access logging is off, no enabled
-    /// overlay and no fast range covers any address the tables cover, and the device is the first
-    /// one in the bus's memory mapper (so no other device can answer before it). Otherwise they
+    /// overlay and no fast range covers any address the tables cover, and the device is on
+    /// (<see cref="IPagedMemoryDevice.EnabledChanged"/> tells the bus) and the first one in the bus's
+    /// memory mapper (so no other device can answer before it). Otherwise they
     /// are null, and the CPU goes through the bus as before, so a debugger that starts watching
     /// memory sees every access from then on.</para>
-    /// <para>The device's own on/off switch (<see cref="IChip.IsEnabled"/>) can change without
-    /// the bus knowing, so <see cref="TryRead"/> and <see cref="TryWrite"/> ask it on every
-    /// access.</para>
     /// </remarks>
     public sealed class PagedMemoryWindow
     {
@@ -181,6 +179,21 @@ namespace RetroCore.SystemBus
         }
 
         /// <summary>
+        /// Reads the aligned 16 bytes an address lies in, when they are all on one page of plain memory.
+        /// </summary>
+        /// <param name="address">A bus address in the block.</param>
+        /// <param name="low">The first eight bytes, the lowest address in the low 8 bits.</param>
+        /// <param name="high">The other eight.</param>
+        /// <returns>True when the block was read; false when the caller must read through the bus.</returns>
+        public bool TryReadBlock(uint address, out ulong low, out ulong high)
+        {
+            byte[]? cells = Find(ReadPages, _readBase, address & ~15u, 16, out int index);
+            low = cells != null ? BinaryPrimitives.ReadUInt64LittleEndian(cells.AsSpan(index, 8)) : 0ul;
+            high = cells != null ? BinaryPrimitives.ReadUInt64LittleEndian(cells.AsSpan(index + 8, 8)) : 0ul;
+            return cells != null;
+        }
+
+        /// <summary>
         /// Writes one byte of plain memory into the write table, when the window is open and the
         /// address is on a page of plain memory.
         /// </summary>
@@ -246,7 +259,7 @@ namespace RetroCore.SystemBus
             if (offset > _offsetMask + 1u - bytes) return null;
             int page = (int)(decoded >> _pageShift);
             byte[]? cells = pages[page];
-            if (cells == null || (Device != null && !Device.IsEnabled)) return null;
+            if (cells == null) return null;
             index = pageBase[page] + (int)offset;
             return cells;
         }

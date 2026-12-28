@@ -6,7 +6,6 @@
 //
 
 using RetroCore.CPU.Base;
-using RetroCore.Debugger.Abstractions;
 using NUnit.Framework;
 
 namespace RetroCore.CPU.Intelx86.Tests.Smoke
@@ -98,25 +97,6 @@ namespace RetroCore.CPU.Intelx86.Tests.Smoke
             Assert.That(cycles, Is.EqualTo(0));
             Assert.That(cpu.StopMode, Is.EqualTo(StopMode.PAUSED));
             Assert.That(cpu.BreakpointAddress, Is.EqualTo(0x00100140u));
-        }
-
-        /// <summary>A debugger with one breakpoint.</summary>
-        private sealed class SingleAddressDebuggerHost : IDebuggerHost
-        {
-            private readonly uint _address;
-
-            public SingleAddressDebuggerHost(uint address)
-            {
-                _address = address;
-            }
-
-            public bool HasBreakpoints => true;
-
-            public bool ShouldBreak(uint pc) => pc == _address;
-
-            public void OnInstructionExecuted(uint pc, InstructionFlags flags)
-            {
-            }
         }
     }
 }

@@ -190,6 +190,13 @@ namespace RetroCore.CPU.Intelx86
         public readonly int OverrideCost;
 
         /// <summary>
+        /// What each instruction does with its operands, for the 486's extra clocks
+        /// (<see cref="CycleTiming.ExtraClocks486"/>); null on the older processors, whose manuals
+        /// have no such rules.
+        /// </summary>
+        internal readonly CycleTiming.OperandUse[]? OperandUses;
+
+        /// <summary>
         /// The wired handlers with no cycle label for this CPU or an older one; each costs
         /// <see cref="CycleTiming.CycleLabels.FallbackCycles"/>.
         /// </summary>
@@ -260,6 +267,7 @@ namespace RetroCore.CPU.Intelx86
             OpReg = CycleTiming.CycleTables.BuildOpSlotMap(memoryForm: false, level);
             OpMem = CycleTiming.CycleTables.BuildOpSlotMap(memoryForm: true, level);
             SecondaryEu = CycleTiming.CycleTables.SecondaryEuFor(level);
+            OperandUses = level >= CpuLevel.Intel80486 ? CycleTiming.ExtraClocks486.BuildUses() : null;
 
             // Default-fill every slot with OpInvalid so any opcode an agent
             // forgets to wire produces a clean trace-log entry instead of a

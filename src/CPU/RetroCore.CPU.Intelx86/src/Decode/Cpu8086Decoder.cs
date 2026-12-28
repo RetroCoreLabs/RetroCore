@@ -1448,12 +1448,13 @@ namespace RetroCore.CPU.Intelx86.Decode
             }
 
             // MOV r, CRn / DRn / TRn — 0x0F 0x20..0x26 — Phase B-9 (80386+, TR on 80486+).
-            // ModR/M.mod must be 11 (register-direct); reg field selects the special
+            // ModR/M.mod is ignored (see ModRm.DecodeRegister); reg field selects the special
             // register; rm field is the GPR. Disassembler renders as "mov cr0, eax" /
             // "mov eax, cr0" / etc. — Reg32 paired with ControlReg/DebugReg/TestReg.
             if (op2 == 0x20 || op2 == 0x21 || op2 == 0x22 || op2 == 0x23 || op2 == 0x24 || op2 == 0x26)
             {
-                DecodedModRm m = DecodeModRm(bus, baseAddr, ref length, out _);
+                byte modRm = ReadAt(bus, baseAddr, ref length);
+                DecodedModRm m = new DecodedModRm(0b11, (byte)((modRm >> 3) & 0x7), (byte)(modRm & 0x7), 0, 0, isRegister: true);
                 bool toGpr = op2 == 0x20 || op2 == 0x21 || op2 == 0x24;
                 OperandKind8086 special = op2 switch
                 {

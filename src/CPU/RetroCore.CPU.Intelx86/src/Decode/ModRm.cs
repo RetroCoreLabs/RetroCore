@@ -5,7 +5,9 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using System.Runtime.CompilerServices;
+using RetroCore.CPU.Intelx86.CycleTiming;
 
 namespace RetroCore.CPU.Intelx86.Decode
 {
@@ -227,6 +229,41 @@ namespace RetroCore.CPU.Intelx86.Decode
             return Decode32(ref cpu);
         }
 
+        /// <summary>
+        /// Decode the ModR/M byte of a MOV from or to a control, debug or test register, whose r/m field
+        /// is a general register whatever the mod field says.
+        /// </summary>
+        /// <remarks>
+        /// i486 Programmer's Reference Manual 1990, page 26-214: "The two bits in the mod field are always
+        /// 11". Intel's later Software Developer's Manual, Volume 2, MOV to and from control registers:
+        /// "The 2 bits in the mod field are ignored."
+        /// </remarks>
+        /// <param name="cpu">CPU state.</param>
+        /// <returns>The register form of the byte.</returns>
+        public static DecodedModRm DecodeRegister(ref CpuState8086 cpu)
+        {
+            byte b = MemoryAccess.FetchByte(ref cpu);
+            byte reg = (byte)((b >> 3) & 0x7);
+            byte rm = (byte)(b & 0x7);
+            cpu.ModRmReg = reg;
+            cpu.MemoryOperand = false;
+            cpu.AddressForm = (AddressForm)rm;
+            return new DecodedModRm(0b11, reg, rm, (ushort)0, (ushort)0, isRegister: true);
+        }
+
+        // The AddressForm of the eight 16-bit addresses: BX+SI, BX+DI, BP+SI, BP+DI, SI, DI, BP, BX.
+        private static ReadOnlySpan<byte> AddressForms16 =>
+        [
+            (byte)(AddressForm.Base | AddressForm.Index) | 3,
+            (byte)(AddressForm.Base | AddressForm.Index) | 3,
+            (byte)(AddressForm.Base | AddressForm.Index) | 5,
+            (byte)(AddressForm.Base | AddressForm.Index) | 5,
+            (byte)AddressForm.Base | 6,
+            (byte)AddressForm.Base | 7,
+            (byte)AddressForm.Base | 5,
+            (byte)AddressForm.Base | 3,
+        ];
+
         // ── 16-bit addressing-mode decode (8086 base path) ───────────────
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -248,8 +285,13 @@ namespace RetroCore.CPU.Intelx86.Decode
             // mod == 0b11 → register-direct operand; RM selects the register, no EA.
             if (mod == 0b11)
             {
+                cpu.AddressForm = (AddressForm)rm;
                 return new DecodedModRm(mod, reg, rm, (ushort)0, (ushort)0, isRegister: true);
             }
+
+            cpu.AddressForm = mod == 0b00
+                ? rm == 6 ? AddressForm.Displacement : (AddressForm)AddressForms16[rm]
+                : (AddressForm)AddressForms16[rm] | AddressForm.Displacement;
 
             // Compute the effective address per the 8086 16-bit RM table.
             // Each RM produces a (base + index) sum; mod=0/1/2 add 0 / sbyte / sword displacement.
@@ -350,6 +392,7 @@ namespace RetroCore.CPU.Intelx86.Decode
             // concern). No EA, no SIB, no displacement.
             if (mod == 0b11)
             {
+                cpu.AddressForm = (AddressForm)rm;
                 return new DecodedModRm(mod, reg, rm, (uint)0, (ushort)0, isRegister: true, sib: default);
             }
 
@@ -360,6 +403,16 @@ namespace RetroCore.CPU.Intelx86.Decode
                 byte sibByte = MemoryAccess.FetchByte(ref cpu);
                 sibStruct = new DecodedSib(sibByte);
             }
+
+            // The base is the r/m field, or that of the SIB byte; with mod 00 the number 5 is no base
+            // but a 32-bit displacement. Index 4 is no index.
+            int baseRegister = rm == 4 ? sibStruct.Base : rm;
+            AddressForm form = mod == 0b00 && baseRegister == 5
+                ? AddressForm.Displacement
+                : AddressForm.Base | (AddressForm)baseRegister;
+            if (mod != 0b00) form |= AddressForm.Displacement;
+            if (rm == 4 && sibStruct.Index != 4) form |= AddressForm.Index;
+            cpu.AddressForm = form;
 
             // Compute the effective address per the 80386 32-bit table.
             uint ea;

@@ -180,6 +180,33 @@ namespace RetroCore.SystemBus.Tests
             AssertClosed(window, "detached");
         }
 
+        /// <summary>
+        /// A block is the aligned 16 bytes round the address, the lowest address in the lowest bits, and is
+        /// refused on a page that is not plain memory and while the window is closed.
+        /// </summary>
+        [Test]
+        public void Block_IsTheAligned16BytesOfThePage()
+        {
+            SystemBus bus = new SystemBus();
+            PagedDevice device = new PagedDevice();
+            bus.AttachMemoryDevice(device);
+            PagedMemoryWindow window = bus.OpenPagedMemoryWindow(device);
+            for (int i = 0; i < 0x80; i++)
+            {
+                device.Cells[i] = (byte)(i * 7 + 3);
+            }
+
+            Assert.That(window.TryReadBlock(0x2B, out ulong low, out ulong high), Is.True);
+            for (int i = 0; i < 8; i++)
+            {
+                Assert.That((byte)(low >> (8 * i)), Is.EqualTo(device.Cells[0x20 + i]), "byte " + i);
+                Assert.That((byte)(high >> (8 * i)), Is.EqualTo(device.Cells[0x28 + i]), "byte " + (8 + i));
+            }
+            Assert.That(window.TryReadBlock((uint)PagedDevice.RegisterPage << 4, out _, out _), Is.False, "a register page");
+            bus.SetMemoryIntercept(new NothingIntercept());
+            Assert.That(window.TryReadBlock(0x20, out _, out _), Is.False, "closed");
+        }
+
         [Test]
         public void DisabledDevice_IsNotReadOrWrittenStraight()
         {
@@ -190,6 +217,7 @@ namespace RetroCore.SystemBus.Tests
             device.Cells[5] = 0x42;
 
             device.IsEnabled = false;
+            AssertClosed(window, "switched off");
             Assert.That(window.TryRead(5, out _), Is.False, "a switched-off device is left to the bus");
             Assert.That(window.TryWrite(5, 0x99), Is.False);
             Assert.That(bus.ReadMemory(5), Is.EqualTo((byte)0xFF), "and the bus floats there");
@@ -341,6 +369,7 @@ namespace RetroCore.SystemBus.Tests
             public int ByteReads;
             public int ByteWrites;
             private static int s_count;
+            private bool _isEnabled = true;
             private readonly byte[]?[] _readPages = new byte[]?[8];
             private readonly byte[]?[] _writePages = new byte[]?[8];
             private readonly int[] _base = new int[8];
@@ -358,7 +387,16 @@ namespace RetroCore.SystemBus.Tests
 
             public string Name { get; }
             public string ChipType => "PagedDevice";
-            public bool IsEnabled { get; set; } = true;
+            public event ChipEnabledChangedHandler? EnabledChanged;
+            public bool IsEnabled
+            {
+                get => _isEnabled;
+                set
+                {
+                    _isEnabled = value;
+                    EnabledChanged?.Invoke();
+                }
+            }
             public uint StartAddress => 0;
             public uint EndAddress => 0x7FF;
             public uint Size => 0x800;

@@ -1018,6 +1018,22 @@ namespace RetroCore.CPU.Intelx86
         /// </remarks>
         [FieldOffset(0x181)] public bool FaultRaisedThisInstruction;
 
+        /// <summary>
+        /// How the ModR/M byte of the instruction gave its operand; only of use together with
+        /// <see cref="MemoryOperand"/>, as an instruction without a ModR/M byte leaves it as it was.
+        /// </summary>
+        [FieldOffset(0x174)] public CycleTiming.AddressForm AddressForm;
+        /// <summary>
+        /// The general registers the last instruction wrote, one bit each in the order of the ModR/M
+        /// byte (<see cref="CycleTiming.ExtraClocks486"/>). Kept on the 486 only.
+        /// </summary>
+        [FieldOffset(0x175)] internal byte WrittenRegisters;
+        /// <summary>
+        /// The clocks of the last instruction after its first one, up to 255, in which the decoder can
+        /// take the next instruction's prefixes. Kept on the 486 only.
+        /// </summary>
+        [FieldOffset(0x176)] internal byte SpareClocks;
+
         // ────────────────────────────────────────────────────────────────
         //   The 80486 code block being fetched from (MemoryAccess.FetchInstruction).
         //
@@ -1082,6 +1098,38 @@ namespace RetroCore.CPU.Intelx86
         /// length it had. Offset 0x1A8, after the reference at 0x1A0.
         /// </remarks>
         [FieldOffset(0x1A8)] public uint RepEndEip;
+
+        /// <summary>
+        /// The 486's cache and write buffers, with the clocks they make it wait; null on the other
+        /// processors and on a board that does not say how long its memory takes
+        /// (<see cref="Cpu8086.MemoryBusTiming"/>). Reference field, pointer-aligned, per the
+        /// Explicit-layout rules.
+        /// </summary>
+        [FieldOffset(0x1B0)] internal CycleTiming.MemoryClock486? MemoryClock;
+
+        // ── The bytes of that code block ───────────────────────────────
+        //   A write into the block being executed is not seen before the prefetch unit is emptied:
+        //   "if the instruction was prefetched before the write, the old version of the instruction
+        //   could be the one executed. To prevent this, flush the instruction prefetch unit by coding a
+        //   jump instruction" (i486 PRM 1990, section 12.2.3, page 12-3). The chip's queue holds two
+        //   blocks (Embedded Intel486 Developer's Manual 273021-001, section 3.3); one is kept here, so
+        //   a write into the block after the current one is always seen, where on the chip that depends
+        //   on whether the bus had time to fetch it.
+
+        /// <summary>
+        /// The first eight bytes of the current code block, the lowest address in the low 8 bits, as the
+        /// prefetch unit took them from memory.
+        /// </summary>
+        [FieldOffset(0x1B8)] internal ulong FetchBlockLow;
+        /// <summary>
+        /// The second eight bytes, right after <see cref="FetchBlockLow"/>.
+        /// </summary>
+        [FieldOffset(0x1C0)] internal ulong FetchBlockHigh;
+        /// <summary>
+        /// True when the bytes of the block are held and nothing sees them being read; false when each
+        /// fetch also goes over the bus (<see cref="MemoryAccess"/>, <c>FetchSeen</c>).
+        /// </summary>
+        [FieldOffset(0x177)] internal bool FetchBlockIsHeld;
 
         // ────────────────────────────────────────────────────────────────
         //   Reference fields — non-overlapping per Explicit-layout rules.

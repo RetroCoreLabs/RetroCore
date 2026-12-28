@@ -747,8 +747,8 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
         /// manual's counts assume the instruction "has been prefetched and decoded and is ready
         /// for execution" (17.2.2.3) and give a prefix no clocks of its own. 80486: 0 here; its
         /// manual (Appendix G.8 and G.10) gives a prefix one decode clock that overlaps with an
-        /// instruction before it taking more than one clock. That clock needs the previous
-        /// instruction's cost and is not charged yet (same BUGS.md row as above).
+        /// instruction before it taking more than one clock. <see cref="ExtraClocks486"/> charges
+        /// that clock.
         /// </remarks>
         /// <param name="level">Silicon variant.</param>
         /// <returns>The prefix cost in clocks.</returns>

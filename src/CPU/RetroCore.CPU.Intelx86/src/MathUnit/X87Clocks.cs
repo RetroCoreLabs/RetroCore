@@ -14,9 +14,9 @@ namespace RetroCore.CPU.Intelx86.MathUnit
     /// <para>Source: Intel486 Microprocessor Family Programmer's Reference Manual (1992),
     /// chapter 26 instruction pages and Table 10.3 "Floating Point Clock Count Summary" (pages
     /// E-16 to E-20); the same table is in the i486 DX data sheet (October 1992). The counts are
-    /// the cache-hit counts; the cache is not modelled (Nuget/BUGS.md, "Intel x86, instruction
-    /// fetch, bus wait states and the 486 cache are not modelled"), so the miss penalty and the
-    /// overlap with integer instructions are not charged.</para>
+    /// the cache-hit counts; what a miss costs is charged with the memory access
+    /// (<see cref="CycleTiming.MemoryClock486"/>). The overlap with integer instructions is not
+    /// charged.</para>
     /// <para>Where Intel prints a typical count with a range, as "10 (8-20)", the LOW END of the
     /// range is charged, the rule the integer instructions of this CPU follow (see the WAIT
     /// handler). Where the summary table and the instruction page disagree (FIDIV/FIDIVR: 87 and
