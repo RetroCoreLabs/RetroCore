@@ -31,7 +31,7 @@ Paths are from the repository root. "Old:" means a path in the old repository (A
 | the checker can fail | in a trial, one comment was reworded and one code line taken out of a copied file: the checker stopped with `errors: 1`, named the comment and listed the line. The trial was put back; checker clean again | checker output read |
 | the ND-100 CPU's joins, member by member | read in the old and the new base class and written into the plan, section 7.7 | - |
 | the old set-up files (step 6a, first half) | the `.ini` files of the 17 set-up folders read; every command listed in the plan, section 8.1, with the nearest command here | counted with a search over the files |
-| the old set-up file commands (step 6a, second half) | built on `nd100-move`, tested through the command dispatcher (the ND-100 is not in the host programs yet): `cpu config`, `config`, `device add`, `tcp start`, `tcp console`, `attach`, `boot`, `show config`, `bpun`, the five `console` words, `DEBUGTRACE`, `SetLogID`, `loadsym`. In the shared commands: `DapStart <port>`, `DapStop`, `DapStat`, `trace on <n>`, `trace <n>`, `Run <address>`, `BP <address> CLEAR`, `DapMonitor`, `trace file <name> [append]`, `CHARSET`, `device types`, `device remove`, `rtc status`, `rtc reset`, and two faults in the script reader's `IF` line (no `THEN`; `<>`). Not built: `Nd500 attach`, `Nd5000 attach`, `ND500`, `pseg` (ND-500 part), `ND <name>` (host programs) | ND-100 project 1112 / 5 / 10; script reader 42 / 0; shared commands 330 / 0; debugger-server commands 26 / 0; debugger server 489 / 0; debugger protocol 349 / 0; debugger client 73 / 0; debugger parity 13 / 0; command-line integration 255 / 0. Each new test shown to fail by deliberate faults |
+| the old set-up file commands (step 6a, second half) | built on `nd100-move`, tested through the command dispatcher (the ND-100 is not in the host programs yet): `cpu config`, `config`, `device add`, `tcp start`, `tcp console`, `attach`, `boot`, `show config`, `bpun`, the five `console` words, `DEBUGTRACE`, `SetLogID`, `loadsym`. In the shared commands: `DapStart <port>`, `DapStop`, `DapStat`, `trace on <n>`, `trace <n>`, `Run <address>`, `BP <address> CLEAR`, `DapMonitor`, `trace file <name> [append]`, `CHARSET`, `device types`, `device remove`, `rtc status`, `rtc reset`, and two faults in the script reader's `IF` line (no `THEN`; `<>`). Not built: `Nd500 attach`, `Nd5000 attach`, `ND500`, `pseg` (ND-500 part), `ND <name>` (host programs) | ND-100 project 1119 / 5 / 10; script reader 42 / 0; shared commands 330 / 0; debugger-server commands 26 / 0; debugger server 489 / 0; debugger protocol 349 / 0; debugger client 73 / 0; debugger parity 13 / 0; command-line integration 255 / 0. Each new test shown to fail by deliberate faults |
 
 ### Test numbers: old repository against this one
 
@@ -40,7 +40,7 @@ Old numbers measured 2026-12-27, Debug build, .NET 10, in the old repository.
 | Test set | Old: passed / failed / skipped (total) | Here |
 |---|---|---|
 | Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **682 / 0 / 4 (686)**, 2 of them new tests. 63 of the 64 files compile; the one left tested the old debugger's address reader, and its checks are now in the shared debugger's test project (21 tests there, all pass) |
-| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **1112 / 5 / 10 (1127)** (854 / 1 / 10 before the 95 tests of the device manager file came into the build), 145 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
+| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **1119 / 5 / 10 (1134)** (854 / 1 / 10 before the 95 tests of the device manager file came into the build), 145 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
 | Card tests (old: `Emulated.Tests/NDBusDevices`) | 197 / 0 / 0 (197) | **197 / 0 / 0 - the same** (after hand edit 052; 194 / 3 before it) |
 | Ethernet card ROM test (old: `Emulated.Tests/Ethernet`) | 42 / 0 / 0 (42) for the whole old folder; the one Norsk Data file of it, `LancePROMInitTests.cs`, alone: 4 / 0 / 0 | **4 / 0 / 0 - the same** |
 | Telnet line tests (old: `Emulated.Tests/Telnet`) | without the speed measuring file: 29 / 0 / 0 | **29 / 0 / 0 - the same.** The speed measuring file is not in the build (it needs a package that is not here, question 38) |
@@ -103,7 +103,7 @@ Media: the ND-5000 microcode image and the TPE test floppy are in `E:\Dev\RCL\re
 
 ## 3. What was not started
 
-- **The old debugger's whole command table (decision 35).** Read on 2026-12-28: 236 commands. 52 are for other machines. Of the other 184, 23 have a command here that does the same; 9 ND-100 commands had none; seven are built since (`PROG`, `DIR`, `DUMP` on 2026-12-28). The last two, `ETH_II` and `ND3201`, only start two card machines that are not in this repository; they come with the host programs, 49 commands for any machine had none (38 of them are built since, the last on 2026-12-28: the memory dumps, the controller commands, the code analysis commands and the stops on a register; 11 are left, six of them waiting for question 52), 70 have a command that does part of the job, 27 belong to the ND-500 part, 6 to the remote ND-110 check that stays out. The lists are in the plan, section 8.2. Only seven rows are checked by hand so far; the rest is a helper's reading.
+- **The old debugger's whole command table (decision 35).** Read on 2026-12-28: 236 commands. 52 are for other machines. Of the other 184, 23 have a command here that does the same; 9 ND-100 commands had none; seven are built since (`PROG`, `DIR`, `DUMP` on 2026-12-28). The last two, `ETH_II` and `ND3201`, only start two card machines that are not in this repository; they come with the host programs, 49 commands for any machine had none (38 of them are built since, the last on 2026-12-28: the memory dumps, the controller commands, the code analysis commands, the stops on a register and the S-record loader; 10 are left, nine of them waiting for question 52 and one for question 51), 70 have a command that does part of the job, 27 belong to the ND-500 part, 6 to the remote ND-110 check that stays out. The lists are in the plan, section 8.2. Only seven rows are checked by hand so far; the rest is a helper's reading.
 - The two console break tests (`Nd100TcpConsoleBreakTests.cs`): Ctrl-E on the operator console's TCP line stops the machine here, but the command console that the old program then served on that line is not built. It belongs in the host program, which runs and restarts the machine here; it is built when the ND machines go into the host programs (decision 34).
 - ND-500 instruction tests, the two ND-500 boot harness files, the microcode CPU tests (later work by the order of the job).
 - The ND-500 microcode and swapper files into the media repository (rest of plan step 5a).
@@ -122,7 +122,7 @@ its count and its off switch when the list of break points is sent again), quest
 places where the new ND-100 set-up commands do not do what the old ones did), question 49 (what
 a command should do with words it does not take), question 50 (the file name with a dot that
 the old `dump` writes in its last line), question 51 (symbols: several names at one address, and
-the mark "code" or "data"), question 52 (six old commands that are not about the ND-100: now,
+the mark "code" or "data"), question 52 (nine old commands that are not about the ND-100: now,
 later, or not), question 53 (stops on a CPU register: what "read" and "write" should mean). They are the last twelve in this file. Each says what Claude built until it is answered.
 
 Answered by Ronny on 2026-12-27 and moved into the plan (section 9, decisions 8 to 11): the old
@@ -1384,12 +1384,12 @@ The symbol table: `E:\Dev\RCL\RetroCore\src\Debugger\RetroCore.Debugger.Symbols\
 
 Until answered: the three commands work as described above; `LOADKSYM` waits.
 
-### Question 52 - six old commands that are not about the ND-100: build them now, later, or not
+### Question 52 - nine old commands that are not about the ND-100: build them now, later, or not
 
 **What it is about.** The old debugger was one program for every machine, so its command list
-holds commands that have nothing to do with an ND-100. Six of them have no command in this
+holds commands that have nothing to do with an ND-100. Nine of them have no command in this
 repository. Ronny said "implement ALL functionality that is in the old nd-100 debugger"
-(decision 35); these six are in the old debugger but are not ND-100 functions, so Claude has
+(decision 35); these nine are in the old debugger but are not ND-100 functions, so Claude has
 not built them inside the ND-100 package and asks instead.
 
 | Old command | What it did (read in the old code) |
@@ -1400,16 +1400,17 @@ not built them inside the ND-100 package and asks instead.
 | `GRAPHICS` | Chose, before a machine was made, whether the next machine opens a window. |
 | `HISTORY` | Showed, searched and cleared the list of commands typed at the prompt. |
 | `LABELS` | Listed the jump marks of the set-up script that is running. |
+| `A`, `ASM`, `ASM!` (added 2026-12-28) | Assembled one line, or a source file, into machine code. Only the 6502 processor of the old program had an assembler. The ND-100 processor had none, so on an ND-100 the three commands could only answer "A failed!!!" and "Assembly FAILED!!". |
 
 **Where.** Old: `E:\Dev\Repos\Ronny\RetroCore\Emulated.Debugger\DebugCommands.cs`, lines 129 (GDB),
-563 (GRAPHICS), 632 (HISTORY), 893 (scsi config), 907 (scsi presets), 1387 (LABELS). The commands
+563 (GRAPHICS), 632 (HISTORY), 893 (scsi config), 907 (scsi presets), 1387 (LABELS). `A`, `ASM`, `ASM!`: lines 205, 212, 218; the empty assembler of the old CPU base class: `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\CPU\CpuBase.cs`, lines 2481-2494. The commands
 every machine shares in this repository live in
 `E:\Dev\RCL\RetroCore\src\Commands\RetroCore.Commands.BuiltIn\src\Modules`.
 
 **Choices.**
 
 1. **Own job after the ND move, in the command set all machines share (Claude's
-   recommendation).** The six rows stay in the plan, marked as waiting. Cost: they are missing
+   recommendation).** The nine rows stay in the plan, marked as waiting. Cost: they are missing
    until that job is done; nothing about the ND-100 depends on them.
 2. **Claude builds them now, in the shared command set.** Cost: changes in files that another
    session has open changes in today, and the shared command package must learn about the SCSI
