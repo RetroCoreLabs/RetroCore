@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using RetroCore.Common;
 
 using Avalonia;
 using Avalonia.Controls;
@@ -446,7 +447,7 @@ namespace RetroCore.Desktop
                 return;
             }
 
-            if (!MmuInspection.TryParseAddress(_translateBox.Text, out ulong logical))
+            if (!NumberText.TryParseTyped(_translateBox.Text, out ulong logical))
             {
                 _translateResult.Text = "Not an address: " + (_translateBox.Text ?? string.Empty);
                 return;

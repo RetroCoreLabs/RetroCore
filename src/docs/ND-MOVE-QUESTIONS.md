@@ -1626,57 +1626,9 @@ Ronny's own and is copied to OneDrive.
    here, and the emulator can use the real drives. Cost: four small files more in the OneDrive folder.
 2. **Leave it.** Cost: the 62 tests stay red on this PC and say nothing about the drives.
 
-### Question 59 - take out the ND-100's own console commands that now exist for every machine
+### Question 59 - ANSWERED 2026-12-29: taken out, with a translation document for old set-up files; plan section 9, decision 63
 
-**What it is about.** Waiting for a text, showing the last text, copying the console to a file and typing
-at the console are now shared commands for all machines: `console.wait`, `console.tail`, `console.log`,
-`console.queue`. The ND-100 still has its own four, written during the move, with nearly the same
-names (`nd100.console-wait` and so on). Taking them out deletes about 200 lines, so Claude asks first.
-
-**Where.** `E:\Dev\RCL\RetroCore\src\Machines\NorskData\RetroCore.Machines.ND100\src\ND100CommandModule.Console.cs`,
-the commands from line 56 on.
-
-**Two more of the same kind.** `nd100.tcp-status` prints the same table as `connection.servers`
-(`ND100CommandModule.Devices.cs`, line 105, about 28 lines), and `nd100.debug-trace` does what
-`log.level` and `log.dest` do (`ND100CommandModule.Debug.cs`, line 42, about 35 lines).
-
-**Six more for memory and disk files** (added 2026-12-28): `nd100.mem`, `nd100.mem-physical`,
-`nd100.mem-program`, `nd100.deposit` and `nd100.deposit-out` are now `mem.dump` and `mem.write` (with `--physical`), and
-`nd100.dir` is now `disk.dir` and `disk.get`. One difference: `nd100.mem` and `nd100.deposit` go on
-from the last address when none is given; the shared ones want an address.
-
-**And four commands for a stop on a register** (added 2026-12-28): `nd100.watch-register`,
-`nd100.register-breakpoint`, `nd100.regbp` and `nd100.remove-register-breakpoint`, the whole file
-`ND100CommandModule.RegisterWatch.cs` (594 lines) with its tests. `watch.reg.set`, `watch.reg.list` and
-`watch.reg.clear` do the job for every machine now, and the same stops were tested through them.
-
-**Choices.**
-
-1. **Take these sixteen out; their tests run the shared commands instead (Claude's recommendation).** One
-   command for one job, as decision 60 says. The SINTRAN login command stays. Cost: old set-up files that
-   say `console send` must say `console.queue`.
-2. **Keep both.** Cost: two commands for each job, and the ND-100 one for waiting refuses in the host
-   programs.
-
-### Question 60 - how a typed command reads a number with no mark
-
-**What it is about.** The debugger window (VS Code and the like) now reads a number with no mark as
-ten-based, on every machine: `100` is one hundred. The commands typed at the RetroCore prompt
-(`mem.dump 100`) read it in the base chosen with the command `radix`: hex to begin with, eight-based
-once an ND-100 has been made. A zero in front makes it eight-based at the prompt on EVERY machine
-today, so `mem.dump 0400` on a C64 looks at address 256 and not at 0x400. Ronny's rule says a zero in
-front means eight-based only on machines that count in eights.
-
-**Where.** `E:\Dev\RCL\RetroCore\src\Commands\RetroCore.Commands.BuiltIn\src\Modules\DebugCommandModule.cs`
-(`TryParseAddr`) and `E:\Dev\RCL\RetroCore\src\Core\RetroCore.Common\src\Numeric.cs`, line 98.
-
-**Choices.**
-
-1. **Keep the base of `radix` at the prompt, and let a zero in front mean eight-based only on machines
-   that count in eights (Claude's recommendation).** `mem.dump D012` keeps working on a C64. Cost: the
-   same bare number can mean two things, one in the debugger window and one at the prompt.
-2. **Ten-based everywhere.** One rule. Cost: every script and habit that types hex addresses without
-   `0x` in front gets another address, with no error.
+### Question 60 - ANSWERED 2026-12-29: a bare number follows `radix`, a zero in front is eight-based on every machine; plan section 9, decision 65
 
 ### Question 61 - which base the debugger shows numbers in for an ND-100
 
@@ -1712,25 +1664,7 @@ line 1043, and the test `Radix_Hex_SetsNumericPresentation_DoesNotCallDap` in
 2. **Two switches, as built.** The prompt and the debugger are set apart from each other. Cost:
    `radix oct` leaves `cpu.regs` in hex, which looks like a fault.
 
-### Question 63 - the merge of GitHub's newer commits is held up by a file of another session
-
-**What it is about.** GitHub has 17 commits this computer does not have (452 files, nearly all outside
-the Norsk Data work). They cannot be merged while a file they change also has changes here that are
-not committed. There is one such file: the description of the on-screen keyboard. Another session added
-three lines to it on 27 December (a link to the plan for the keyboard's look). Eleven more files changed
-on both sides and must be settled by hand: ten documents and scripts of the ND-5000 microcode processor,
-and the Ethernet chip used by the Sun and the ND card.
-
-**Where.** `E:\Dev\RCL\RetroCore\src\docs\virtual-keyboard-architecture.md`, line 5, and the file it
-points to, `E:\Dev\RCL\RetroCore\src\docs\virtual-keyboard-look-plan.md`, which is not committed either.
-
-**Choices.**
-
-1. **Claude commits those two keyboard documents as they are, then merges (Claude's recommendation).**
-   Both are documents only. Cost: the plan for the keyboard's look is then in the history before Ronny
-   has said "go" to it.
-2. **The merge waits until the keyboard session commits its own files.** Cost: the two sides grow
-   further apart, and nothing can be pushed until it is done.
+### Question 63 - ANSWERED 2026-12-29: the two keyboard documents are committed; plan section 9, decision 62. A second file holds the merge up: question 68
 
 ### Question 64 - the shared 68000 processor returns to the wrong place after a memory fault
 
@@ -1802,24 +1736,21 @@ from line 245.
 2. **Leave both.** Nothing to do. Cost: code that nothing but tests uses, and it does something the real card
    does not do.
 
-### Question 67 - shall the network commands every machine has also work on the ND-100's Ethernet card?
+### Question 67 - ANSWERED 2026-12-29: the connection always belongs to the card, on every machine; plan section 9, decision 64
 
-**What it is about.** On every other machine a person types `net.nat`, `net.pcap`, `net.status` or
-`net.off` while it runs, to put the machine on a network, look at it, or take it off. On the ND-100 these
-commands answer, but they do not reach the Ethernet card: `net.status` shows no card, and `net.nat` connects
-nothing. The ND-100 can only get its network when the card is put in (`device.add ETH 0 --net=nat`). The
-reason: each ND Ethernet card has a network connection of its own, so two cards can be on two networks. All
-other machines have one connection for the whole machine.
+### Question 68 - one line of another session still holds up the merge of GitHub's newer commits
 
-**Where.** `E:\Dev\RCL\RetroCore\src\Buses\RetroCore.Buses.NDBus\src\Network\LanceHostLink.cs`, line 50
-(the card's own connection). The commands:
-`E:\Dev\RCL\RetroCore\src\Commands\RetroCore.Commands.BuiltIn\src\Modules\NetworkCommandModule.cs`, line 364.
+**What it is about.** Question 63 said that one uncommitted file stood in the way. That was wrong: there
+are two. The second is a list of which ND-5000 instructions have been tested. Its first line names the
+folder the list was made from. Another session on this PC changed that line and did not commit it, and
+GitHub's commits change the same line. Both take the drive letter out; only the wording differs. Claude
+tried the merge; it was refused and nothing was changed.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\CPU\RetroCore.CPU.Microcode.ND5000UC\docs\COVERAGE-AUDIT-MATRIX.json`, line 2.
 
 **Choices.**
 
-1. **Keep a connection for each card, and let the network commands name the card (Claude's recommendation).**
-   With one card, `net.nat` just works. With two, `net.nat --card=1` picks one. Nothing that works today is
-   lost. Cost: the shared network commands get one more option, which other machines ignore.
-2. **One connection for the whole ND-100, as the other machines have.** The least code. Cost: two Ethernet
-   cards in one ND-100 are then always on the same network; `--net=` on each card can no longer differ.
-3. **Leave it.** Nothing to do. Cost: the network can only be chosen when the card is put in.
+1. **Claude commits that one line, then merges (Claude's recommendation).** The other session's wording is
+   kept. The two `nuget.config` files and the speed measurements it also changed stay uncommitted. Cost: none known.
+2. **Wait until the other session commits it.** Cost: nothing can be pushed until then, and the two sides
+   grow further apart.

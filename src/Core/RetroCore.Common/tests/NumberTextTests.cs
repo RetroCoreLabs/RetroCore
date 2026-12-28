@@ -13,41 +13,96 @@ namespace RetroCore.Common.Tests
     [TestFixture]
     public class NumberTextTests
     {
-        [TestCase("124", false, 124ul)]
-        [TestCase("124", true, 124ul)]
-        [TestCase("0x1F", false, 0x1Ful)]
-        [TestCase("0X1b", true, 0x1Bul)]
-        [TestCase("1234B", false, 668ul)]
-        [TestCase("1234b", true, 668ul)]
-        [TestCase("D124", false, 124ul)]
-        [TestCase("d0124", true, 124ul)]
-        [TestCase("0377", true, 255ul)]
-        [TestCase("0377", false, 377ul)]
-        [TestCase("0", true, 0ul)]
-        [TestCase("  0377 ", true, 255ul)]
-        [TestCase("1777777777777777777777B", false, ulong.MaxValue)]
-        [TestCase("0xFFFFFFFFFFFFFFFF", false, ulong.MaxValue)]
-        public void TryParse_ReadsEachForm(string text, bool countsInEights, ulong expected)
+        [TestCase("124", 124ul)]
+        [TestCase("124", 124ul)]
+        [TestCase("0x1F", 0x1Ful)]
+        [TestCase("0X1b", 0x1Bul)]
+        [TestCase("1234B", 668ul)]
+        [TestCase("1234b", 668ul)]
+        [TestCase("D124", 124ul)]
+        [TestCase("d0124", 124ul)]
+        [TestCase("0377", 255ul)]
+        [TestCase("0", 0ul)]
+        [TestCase("  0377 ", 255ul)]
+        [TestCase("1777777777777777777777B", ulong.MaxValue)]
+        [TestCase("0xFFFFFFFFFFFFFFFF", ulong.MaxValue)]
+        public void TryParse_ReadsEachForm(string text, ulong expected)
         {
-            Assert.That(NumberText.TryParse(text, countsInEights, out ulong value), Is.True);
+            Assert.That(NumberText.TryParse(text, out ulong value), Is.True);
             Assert.That(value, Is.EqualTo(expected));
         }
 
-        [TestCase("", true)]
-        [TestCase("B", true)]
-        [TestCase("D", true)]
-        [TestCase("0x", true)]
-        [TestCase("0xZZ", true)]
-        [TestCase("189B", true)]
-        [TestCase("089", true)]
-        [TestCase("D1F", true)]
-        [TestCase("-1", false)]
-        [TestCase("12 34", false)]
-        [TestCase("2000000000000000000000B", false)]
-        [TestCase("18446744073709551616", false)]
-        public void TryParse_RefusesWhatIsNotANumber(string text, bool countsInEights)
+        [TestCase("")]
+        [TestCase("B")]
+        [TestCase("D")]
+        [TestCase("0x")]
+        [TestCase("0xZZ")]
+        [TestCase("189B")]
+        [TestCase("089")]
+        [TestCase("D1F")]
+        [TestCase("-1")]
+        [TestCase("12 34")]
+        [TestCase("2000000000000000000000B")]
+        [TestCase("18446744073709551616")]
+        public void TryParse_RefusesWhatIsNotANumber(string text)
         {
-            Assert.That(NumberText.TryParse(text, countsInEights, out _), Is.False);
+            Assert.That(NumberText.TryParse(text, out _), Is.False);
+        }
+
+        // Ronny, 2026-12-29: a bare number follows radix; a zero in front is eight-based on every machine.
+        [TestCase("100", Numeric.NumericPresentation.Hex, 0x100ul)]
+        [TestCase("100000", Numeric.NumericPresentation.Hex, 0x100000ul)]
+        [TestCase("1B", Numeric.NumericPresentation.Hex, 0x1Bul)]
+        [TestCase("D020", Numeric.NumericPresentation.CmbHex, 0xD020ul)]
+        [TestCase("0400", Numeric.NumericPresentation.Hex, 256ul)]
+        [TestCase("0400", Numeric.NumericPresentation.Decimal, 256ul)]
+        [TestCase("0400", Numeric.NumericPresentation.Octal, 256ul)]
+        [TestCase("0", Numeric.NumericPresentation.Hex, 0ul)]
+        [TestCase("100", Numeric.NumericPresentation.Octal, 64ul)]
+        [TestCase("177777", Numeric.NumericPresentation.Octal, 0xFFFFul)]
+        [TestCase("100", Numeric.NumericPresentation.Decimal, 100ul)]
+        [TestCase("177777", Numeric.NumericPresentation.Decimal, 177777ul)]
+        [TestCase("1234B", Numeric.NumericPresentation.Decimal, 668ul)]
+        [TestCase("1234B", Numeric.NumericPresentation.Octal, 668ul)]
+        [TestCase("D124", Numeric.NumericPresentation.Octal, 124ul)]
+        [TestCase("d124", Numeric.NumericPresentation.Hex, 124ul)]
+        [TestCase("$1F", Numeric.NumericPresentation.Octal, 0x1Ful)]
+        [TestCase("0x1F", Numeric.NumericPresentation.Octal, 0x1Ful)]
+        [TestCase("o17", Numeric.NumericPresentation.Hex, 15ul)]
+        [TestCase("0o17", Numeric.NumericPresentation.Hex, 15ul)]
+        [TestCase("0b101", Numeric.NumericPresentation.Hex, 5ul)]
+        [TestCase("0xFFFFFFFFFFFFFFFF", Numeric.NumericPresentation.Decimal, ulong.MaxValue)]
+        public void TryParseTyped_FollowsRadix_AndAZeroInFrontIsOctal(string text, Numeric.NumericPresentation radix, ulong expected)
+        {
+            Assert.That(ParseTyped(text, radix, out ulong value), Is.True);
+            Assert.That(value, Is.EqualTo(expected));
+        }
+
+        [TestCase("", Numeric.NumericPresentation.Hex)]
+        [TestCase("01B", Numeric.NumericPresentation.Hex)]
+        [TestCase("0D20", Numeric.NumericPresentation.Hex)]
+        [TestCase("089", Numeric.NumericPresentation.Decimal)]
+        [TestCase("8", Numeric.NumericPresentation.Octal)]
+        [TestCase("1F", Numeric.NumericPresentation.Decimal)]
+        [TestCase("zz", Numeric.NumericPresentation.Hex)]
+        [TestCase("$", Numeric.NumericPresentation.Hex)]
+        public void TryParseTyped_RefusesWhatIsNotANumber(string text, Numeric.NumericPresentation radix)
+        {
+            Assert.That(ParseTyped(text, radix, out _), Is.False);
+        }
+
+        private static bool ParseTyped(string text, Numeric.NumericPresentation radix, out ulong value)
+        {
+            Numeric.NumericPresentation before = Numeric.currentNumericPresentation;
+            Numeric.currentNumericPresentation = radix;
+            try
+            {
+                return NumberText.TryParseTyped(text, out value);
+            }
+            finally
+            {
+                Numeric.currentNumericPresentation = before;
+            }
         }
 
         [TestCase(0x1Ful, NumberBase.Hex, 16, "0x1F")]
@@ -63,7 +118,7 @@ namespace RetroCore.Common.Tests
             string text = NumberText.Format(value, shown, bits);
 
             Assert.That(text, Is.EqualTo(expected));
-            Assert.That(NumberText.TryParse(text, true, out ulong back), Is.True);
+            Assert.That(NumberText.TryParse(text, out ulong back), Is.True);
             Assert.That(back, Is.EqualTo(value));
         }
     }

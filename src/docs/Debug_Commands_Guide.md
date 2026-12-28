@@ -229,9 +229,8 @@ radix hex         # everyone else
 radix             # show current
 ```
 
-The setting affects display only — input still accepts every prefix
-(`0x`, `$`, leading-`0` for octal, `o`, `d`) regardless of current
-radix.
+A number typed with no prefix is read in the same radix. The prefixes
+(`0x`, `$`, leading-`0` for octal, `o`, `d`) work whatever the radix is.
 
 ---
 
@@ -352,16 +351,17 @@ both `DapDebugSession` and `IDapRequestSink`.
 
 ## 4. Numeric input formats
 
-Every address / value argument runs through `Numeric.TryParseUInt32`,
+Every address / value argument runs through `NumberText.TryParseTyped`,
 which understands these prefixes:
 
 | Prefix      | Base    | Example     | Notes                                     |
 |-------------|---------|-------------|-------------------------------------------|
 | `0x` / `0X` | hex     | `0xC000`    | Standard.                                  |
 | `$`         | hex     | `$C000`     | Commodore convention.                     |
-| `0`         | octal   | `0177777`   | Leading zero (PDP / Norsk Data).          |
+| `0`         | octal   | `0177777`   | A leading zero, on every machine.         |
 | `o`         | octal   | `o177777`   | Explicit.                                 |
 | `d`         | decimal | `d49152`    | Force decimal even when radix is hex.     |
+| `B` at the end | octal | `1234B`   | Not when radix is hex: B is a digit there. |
 | (none)      | radix   | `49152`     | Whatever the current `radix` is set to.   |
 
 Counts and sizes (the `--count=N`, `--ring=N` options) parse strictly

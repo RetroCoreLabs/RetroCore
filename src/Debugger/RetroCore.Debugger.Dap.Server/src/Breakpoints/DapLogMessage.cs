@@ -53,17 +53,16 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         /// <returns><see langword="false"/> when the text cannot be read.</returns>
         public static bool TryParse(string text, out DapLogMessage? message, out string error)
         {
-            return TryParse(text, true, null, out message, out error);
+            return TryParse(text, null, out message, out error);
         }
 
         /// <summary>Reads a message text for one machine.</summary>
         /// <param name="text">The message, with expressions in curly brackets.</param>
-        /// <param name="countsInEights">True on a machine where a zero in front makes a number eight-based.</param>
         /// <param name="registers">Knows the register names, or null.</param>
         /// <param name="message">Receives the message.</param>
         /// <param name="error">Receives what is wrong with the text.</param>
         /// <returns><see langword="false"/> when the text cannot be read.</returns>
-        public static bool TryParse(string text, bool countsInEights, IConditionValues? registers, out DapLogMessage? message, out string error)
+        public static bool TryParse(string text, IConditionValues? registers, out DapLogMessage? message, out string error)
         {
             message = null;
             error = "";
@@ -95,7 +94,7 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
                     error = "empty brackets at position " + (open + 1).ToString(CultureInfo.InvariantCulture);
                     return false;
                 }
-                if (!DapConditionExpression.TryParse(inner, countsInEights, registers, out DapConditionExpression? expression, out string problem))
+                if (!DapConditionExpression.TryParse(inner, registers, out DapConditionExpression? expression, out string problem))
                 {
                     error = "'{" + inner + "}': " + problem;
                     return false;

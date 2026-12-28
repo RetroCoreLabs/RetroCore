@@ -32,17 +32,6 @@ namespace RetroCore.Debugger.Dap.Server
 
         private NumberBase _shownBase = NumberBase.Hex;
 
-        /// <summary>
-        /// True when the machine's own tools count in eights, so that a zero in front of a number
-        /// makes it eight-based.
-        /// </summary>
-        private bool CountsInEights => CpuCountsInEights(DebugCpu);
-
-        private static bool CpuCountsInEights(CpuBase? cpu)
-        {
-            return string.Equals(cpu?.Description?.NumericPresentation, "Octal", StringComparison.OrdinalIgnoreCase);
-        }
-
         /// <summary>The base for the answer to one request: hex when the request asks for it, otherwise the one switched to.</summary>
         private NumberBase BaseFor(Protocol.Types.ValueFormat? format) => format?.Hex == true ? NumberBase.Hex : _shownBase;
 

@@ -73,11 +73,12 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
 
-            if (!Numeric.TryParseUInt32(addressText, out uint addr))
+            if (!NumberText.TryParseTyped(addressText, out ulong typed) || typed > uint.MaxValue)
             {
                 ctx.Output.WriteError("'" + addressText + "' is not a valid value for <address>");
                 return;
             }
+            uint addr = (uint)typed;
 
             CpuBase cpu = machine.Cpu;
             if (cpu.SymbolProvider == null)
@@ -170,8 +171,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
                     }
                 }
 
-                if (looksNumeric && Numeric.TryParseUInt32(text, out uint addr))
+                if (looksNumeric && NumberText.TryParseTyped(text, out ulong typed) && typed <= uint.MaxValue)
                 {
+                    uint addr = (uint)typed;
                     // Exact hits, plus the nearest symbol at-or-below and the nearest above -
                     // the "which routine contains this address" question a debugger user asks.
                     bool hasBelow = false, hasAbove = false;

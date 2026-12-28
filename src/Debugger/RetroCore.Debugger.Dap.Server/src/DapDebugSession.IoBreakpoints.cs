@@ -60,7 +60,7 @@ namespace RetroCore.Debugger.Dap.Server
         private Protocol.Types.Breakpoint AddIoBreakpoint(Protocol.Types.DataBreakpoint bp)
         {
             ReadOnlySpan<char> text = bp.DataId.AsSpan(IoDataIdPrefix.Length).Trim();
-            if (!TryParseAddress(text, CountsInEights, out uint port))
+            if (!TryParseAddress(text, out uint port))
             {
                 return new Protocol.Types.Breakpoint { Verified = false, Message = "Bad dataId: " + bp.DataId + ". Expected io:PORT, the port as a number (io:448) or with 0x in front (io:0x1C0)" };
             }

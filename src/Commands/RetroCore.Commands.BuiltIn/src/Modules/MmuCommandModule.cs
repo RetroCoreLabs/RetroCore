@@ -11,6 +11,7 @@ using System.Globalization;
 using System.Reflection;
 using RetroCore.Commands.Abstractions;
 using RetroCore.Commands.Abstractions.Models;
+using RetroCore.Common;
 using RetroCore.Abstractions.Cpu;
 
 namespace RetroCore.Commands.BuiltIn.Modules
@@ -84,7 +85,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             IMmuInspectable? mmu = FindMmu(ctx, out string note);
             if (mmu == null) { ctx.Output.WriteLine(note); return; }
 
-            if (!TryParseAddress(addr, out ulong logical))
+            if (!NumberText.TryParseTyped(addr, out ulong logical))
             {
                 ctx.Output.WriteError("mmu.translate: could not parse address '" + addr + "'. Use $hex, 0xhex, or decimal.");
                 return;
@@ -173,18 +174,6 @@ namespace RetroCore.Commands.BuiltIn.Modules
                           : value <= 0xFFFFFF ? value.ToString("X6", CultureInfo.InvariantCulture)
                           : value.ToString("X8", CultureInfo.InvariantCulture);
             return "$" + digits;
-        }
-
-        private static bool TryParseAddress(string text, out ulong value)
-        {
-            value = 0;
-            if (string.IsNullOrWhiteSpace(text)) return false;
-            string s = text.Trim();
-            if (s.StartsWith("$", StringComparison.Ordinal))
-                return ulong.TryParse(s.Substring(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value);
-            if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-                return ulong.TryParse(s.Substring(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value);
-            return ulong.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
         }
     }
 }

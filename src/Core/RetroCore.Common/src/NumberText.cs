@@ -29,18 +29,18 @@ namespace RetroCore.Common
     /// <remarks>
     /// <para>The marks: <c>0x1F</c> is sixteen-based, <c>1234B</c> is eight-based, <c>D124</c> is
     /// ten-based, and a number with no mark is ten-based. A zero in front (<c>0377</c>) makes a number
-    /// eight-based only on a machine whose own tools count in eights, such as the ND-100; the caller
-    /// says whether it is one. nd100x's debugger reads the same forms.</para>
+    /// eight-based, on every machine (Ronny, 2026-12-29).</para>
+    /// <para>At the RetroCore prompt a number with no mark follows the <c>radix</c> command instead:
+    /// <see cref="TryParseTyped"/>.</para>
     /// <para>What <see cref="Format"/> writes, <see cref="TryParse"/> reads back as the same number.</para>
     /// </remarks>
     public static class NumberText
     {
         /// <summary>Reads a number.</summary>
         /// <param name="text">The text; spaces around it do not matter.</param>
-        /// <param name="leadingZeroIsOctal">True on a machine that counts in eights.</param>
         /// <param name="value">Receives the number.</param>
         /// <returns><see langword="false"/> when the text is not a number, or does not fit in 64 bits.</returns>
-        public static bool TryParse(ReadOnlySpan<char> text, bool leadingZeroIsOctal, out ulong value)
+        public static bool TryParse(ReadOnlySpan<char> text, out ulong value)
         {
             text = text.Trim();
             value = 0;
@@ -63,12 +63,65 @@ namespace RetroCore.Common
                 return ulong.TryParse(text.Slice(1), NumberStyles.None, CultureInfo.InvariantCulture, out value);
             }
 
-            if (leadingZeroIsOctal && text.Length > 1 && text[0] == '0')
+            if (text.Length > 1 && text[0] == '0')
             {
                 return TryParseOctal(text.Slice(1), out value);
             }
 
             return ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
+        }
+
+        /// <summary>
+        /// Reads a number typed at the prompt. A number with no mark is read in the base set with the
+        /// <c>radix</c> command (<see cref="Numeric.currentNumericPresentation"/>).
+        /// </summary>
+        /// <remarks>
+        /// The marks win over the base: <c>0x1F</c> and <c>$1F</c> sixteen-based; <c>0377</c>,
+        /// <c>0o377</c> and <c>o377</c> eight-based; <c>d124</c> ten-based; <c>0b101</c> two-based.
+        /// <c>1234B</c> and <c>D124</c> are marks only where a number with no mark is not
+        /// sixteen-based, because B and D are digits there.
+        /// </remarks>
+        /// <param name="text">The text; spaces around it do not matter.</param>
+        /// <param name="value">Receives the number.</param>
+        /// <returns><see langword="false"/> when the text is not a number, or does not fit in 64 bits.</returns>
+        public static bool TryParseTyped(string? text, out ulong value)
+        {
+            value = 0;
+            ReadOnlySpan<char> typed = text.AsSpan().Trim();
+            if (typed.Length == 0) return false;
+
+            if (typed[0] == '$') return TryParseHex(typed.Slice(1), out value);
+            if (typed[0] == 'o') return TryParseOctal(typed.Slice(1), out value);
+            if (typed[0] == 'd') return ulong.TryParse(typed.Slice(1), NumberStyles.None, CultureInfo.InvariantCulture, out value);
+            if (typed.Length > 2 && typed[0] == '0')
+            {
+                char mark = typed[1];
+                if (mark == 'o' || mark == 'O') return TryParseOctal(typed.Slice(2), out value);
+                if (mark == 'b' || mark == 'B') return ulong.TryParse(typed.Slice(2), NumberStyles.AllowBinarySpecifier, CultureInfo.InvariantCulture, out value);
+            }
+
+            bool marked = typed[0] == '0';
+            Numeric.NumericPresentation bare = Numeric.currentNumericPresentation;
+            if (bare == Numeric.NumericPresentation.Hex || bare == Numeric.NumericPresentation.CmbHex)
+            {
+                if (!marked) return TryParseHex(typed, out value);
+
+                // B is a digit in this base, so 01B is a mistake and not 1.
+                if (typed.Length > 1 && typed[1] != 'x' && typed[1] != 'X') return TryParseOctal(typed, out value);
+            }
+
+            char last = typed[typed.Length - 1];
+            if (!marked && bare == Numeric.NumericPresentation.Octal && typed[0] != 'D' && last != 'B' && last != 'b')
+            {
+                return TryParseOctal(typed, out value);
+            }
+
+            return TryParse(typed, out value);
+        }
+
+        private static bool TryParseHex(ReadOnlySpan<char> digits, out ulong value)
+        {
+            return ulong.TryParse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value);
         }
 
         /// <summary>Writes a number.</summary>

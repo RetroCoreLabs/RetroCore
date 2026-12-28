@@ -50,7 +50,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// </para>
     /// <para>
     /// <b>Parsing and formatting.</b> Every numeric input runs through
-    /// <see cref="Numeric.TryParseUInt32"/> (supports <c>0x</c>, <c>$</c>,
+    /// <see cref="NumberText.TryParseTyped"/> (supports <c>0x</c>, <c>$</c>,
     /// leading-<c>0</c>, <c>o</c>, <c>d</c> prefixes); every numeric
     /// output runs through <see cref="Numeric.Num2Str(uint, byte, bool)"/>
     /// which honours the current <see cref="Numeric.currentNumericPresentation"/>
@@ -737,7 +737,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 error = "'" + word + "' needs a value.";
                 return false;
             }
-            if (!Numeric.TryParseUInt32(value, out uint number))
+            if (!TryParseAddr(value, out uint number))
             {
                 error = "cannot read the value: " + value;
                 return false;
@@ -1387,7 +1387,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             bytes = new byte[parts.Length * 2];
             for (int i = 0; i < parts.Length; i++)
             {
-                if (!Numeric.TryParseUInt32(parts[i], out uint value) || value > 0xFFFF)
+                if (!TryParseAddr(parts[i], out uint value) || value > 0xFFFF)
                 {
                     bad = parts[i];
                     return false;
@@ -1402,23 +1402,15 @@ namespace RetroCore.Commands.BuiltIn.Modules
         // ── Parsing / formatting helpers ─────────────────────────────────
 
         /// <summary>
-        /// Parse an address or numeric literal via the shared <see cref="Numeric"/> parser, or an
-        /// eight-based number with a <c>B</c> at the end (<c>1234B</c>). Where a bare number is
-        /// read as hex the <c>B</c> is a digit.
+        /// Parse an address or numeric literal. A bare number follows <c>radix</c>, and a zero in
+        /// front makes it eight-based; see <see cref="NumberText.TryParseTyped"/> for the marks.
         /// </summary>
         private static bool TryParseAddr(string s, out uint value)
         {
-            string text = (s ?? "").Trim();
-            bool bareIsHex = Numeric.currentNumericPresentation is Numeric.NumericPresentation.Hex or Numeric.NumericPresentation.CmbHex;
-            if (!bareIsHex && text.EndsWith("B", StringComparison.OrdinalIgnoreCase)
-                && !text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && !text.StartsWith('$'))
-            {
-                value = 0;
-                if (!NumberText.TryParse(text, false, out ulong eightBased) || eightBased > uint.MaxValue) return false;
-                value = (uint)eightBased;
-                return true;
-            }
-            return Numeric.TryParseUInt32(text, out value);
+            value = 0;
+            if (!NumberText.TryParseTyped(s, out ulong typed) || typed > uint.MaxValue) return false;
+            value = (uint)typed;
+            return true;
         }
 
         /// <summary>

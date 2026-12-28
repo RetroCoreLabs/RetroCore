@@ -350,7 +350,7 @@ namespace RetroCore.Debugger.Dap.Server
         /// </summary>
         private bool TryParseNumericLiteralU64(string? s, out ulong value)
         {
-            return NumberText.TryParse(s.AsSpan(), CountsInEights, out value);
+            return NumberText.TryParse(s.AsSpan(), out value);
         }
     }
 }

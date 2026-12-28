@@ -1022,7 +1022,7 @@ namespace RetroCore.Debugger.Dap.Server
                 for (int i = 0; i < args.Breakpoints.Count; i++)
                 {
                     Protocol.Types.InstructionBreakpoint bp = args.Breakpoints[i];
-                    if (!TryParseInstructionReference(bp.InstructionReference, CountsInEights, out uint addr))
+                    if (!TryParseInstructionReference(bp.InstructionReference, out uint addr))
                     {
                         result.Add(new Protocol.Types.Breakpoint
                         {
@@ -1544,7 +1544,7 @@ namespace RetroCore.Debugger.Dap.Server
                     // libdap-aligned parse: pulls (addr, space, pil) from the dataId
                     // string. Structured fields on the DataBreakpoint then take
                     // priority when present (non-default).
-                    if (!TryParseMemoryReference(bp.DataId, out uint addr, out var parsedSpace, out sbyte parsedPil, CountsInEights))
+                    if (!TryParseMemoryReference(bp.DataId, out uint addr, out var parsedSpace, out sbyte parsedPil))
                     {
                         result.Add(new Protocol.Types.Breakpoint { Verified = false, Message = "Bad dataId: " + bp.DataId });
                         continue;
@@ -2211,7 +2211,7 @@ namespace RetroCore.Debugger.Dap.Server
             // Anything more than one name or one number is worked out in the language of break
             // point conditions: registers, numbers, [address] for memory, arithmetic,
             // comparisons. So "[0xE780]" shows a memory cell and "A + 1" a sum.
-            if (DebugCpu != null && DapConditionExpression.TryParse(args.Expression, CountsInEights, this, out DapConditionExpression? expression, out string parseError))
+            if (DebugCpu != null && DapConditionExpression.TryParse(args.Expression, this, out DapConditionExpression? expression, out string parseError))
             {
                 if (expression!.TryEvaluate(this, out long value, out string problem))
                 {
@@ -2254,7 +2254,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             reference = default;
             reference.Pil = -1;
-            if (!TryParseMemoryReference(memoryReference, out uint address, out Protocol.Enums.DapDataAddressSpace space, out sbyte pil, CountsInEights))
+            if (!TryParseMemoryReference(memoryReference, out uint address, out Protocol.Enums.DapDataAddressSpace space, out sbyte pil))
             {
                 resp.Success = false;
                 resp.Message = "Unparseable memoryReference: " + memoryReference + ". Expected [phys:|ispace:|dspace:]ADDRESS[@PIL]";
@@ -3164,16 +3164,16 @@ namespace RetroCore.Debugger.Dap.Server
             return JsonSerializer.Deserialize<T>(utf8, DapJsonOptions.Default);
         }
 
-        private static bool TryParseInstructionReference(string? s, bool countsInEights, out uint addr)
+        private static bool TryParseInstructionReference(string? s, out uint addr)
         {
-            return TryParseAddress(s.AsSpan(), countsInEights, out addr);
+            return TryParseAddress(s.AsSpan(), out addr);
         }
 
         /// <summary>Reads an address in any of the forms of <see cref="NumberText"/>; one that needs more than 32 bits is refused.</summary>
-        private static bool TryParseAddress(ReadOnlySpan<char> text, bool countsInEights, out uint addr)
+        private static bool TryParseAddress(ReadOnlySpan<char> text, out uint addr)
         {
             addr = 0;
-            if (!NumberText.TryParse(text, countsInEights, out ulong value) || value > uint.MaxValue) return false;
+            if (!NumberText.TryParse(text, out ulong value) || value > uint.MaxValue) return false;
             addr = (uint)value;
             return true;
         }
@@ -3196,8 +3196,7 @@ namespace RetroCore.Debugger.Dap.Server
             string? s,
             out uint addr,
             out Protocol.Enums.DapDataAddressSpace space,
-            out sbyte pil,
-            bool countsInEights = false)
+            out sbyte pil)
         {
             addr = 0;
             space = Protocol.Enums.DapDataAddressSpace.Virtual;
@@ -3217,7 +3216,7 @@ namespace RetroCore.Debugger.Dap.Server
             int at = rest.IndexOf('@');
             ReadOnlySpan<char> addrSpan = at < 0 ? rest : rest.Slice(0, at);
 
-            if (!TryParseAddress(addrSpan, countsInEights, out addr)) return false;
+            if (!TryParseAddress(addrSpan, out addr)) return false;
 
             if (at >= 0)
             {

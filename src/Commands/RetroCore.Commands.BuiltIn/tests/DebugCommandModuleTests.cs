@@ -408,6 +408,31 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(args.MemoryReference, Is.EqualTo("phys:0x1000"));
         }
 
+        // A bare number follows radix; a zero in front is eight-based on every machine.
+        [TestCase("hex", "100", "0x100")]
+        [TestCase("hex", "100000", "0x100000")]
+        [TestCase("hex", "0400", "0x100")]
+        [TestCase("dec", "0400", "0x100")]
+        [TestCase("oct", "400", "0x100")]
+        public void MemDump_ReadsABareNumberInTheBaseOfRadix(string radix, string typed, string asked)
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            AnswerRead(sink, new byte[] { 1, 2, 3, 4 }, null, false);
+            Numeric.NumericPresentation before = Numeric.currentNumericPresentation;
+            try
+            {
+                d.InvokeText("radix " + radix, ctx);
+                d.InvokeText("mem.dump " + typed + " --count=4", ctx);
+            }
+            finally
+            {
+                Numeric.currentNumericPresentation = before;
+            }
+
+            ReadMemoryRequest args = (ReadMemoryRequest)sink.FirstFor(DapCommands.ReadMemory)!.Arguments!;
+            Assert.That(args.MemoryReference, Is.EqualTo(asked));
+        }
+
         [Test]
         public void MemDump_BytesThatCannotBeRead_AreTold_AndNeverMadeIntoWriteLines()
         {

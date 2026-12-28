@@ -103,12 +103,11 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         /// <remarks>A zero in front makes a number eight-based here, as in nd100x's debugger.</remarks>
         public static bool TryParse(string? text, out DapConditionExpression? expression, out string error)
         {
-            return TryParse(text, true, null, out expression, out error);
+            return TryParse(text, null, out expression, out error);
         }
 
         /// <summary>Reads a condition for one machine.</summary>
         /// <param name="text">The condition as written.</param>
-        /// <param name="countsInEights">True on a machine where a zero in front makes a number eight-based.</param>
         /// <param name="registers">
         /// Knows the register names, or null. A word such as <c>D7</c> is a register when the CPU has
         /// one of that name, and otherwise the ten-based number 7; with null it is always a name.
@@ -116,7 +115,7 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         /// <param name="expression">Receives the condition, ready to be worked out.</param>
         /// <param name="error">Receives what is wrong with the text, in plain words.</param>
         /// <returns><see langword="false"/> when the text is not a condition.</returns>
-        public static bool TryParse(string? text, bool countsInEights, IConditionValues? registers, out DapConditionExpression? expression, out string error)
+        public static bool TryParse(string? text, IConditionValues? registers, out DapConditionExpression? expression, out string error)
         {
             expression = null;
             error = "";
@@ -126,7 +125,7 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
                 return false;
             }
 
-            Parser parser = new Parser(text, countsInEights, registers);
+            Parser parser = new Parser(text, registers);
             if (!parser.ParseWhole(out error))
             {
                 return false;
@@ -269,13 +268,11 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
             // opening brackets from using up the program's stack.
             private const int MaxNesting = 64;
 
-            private readonly bool _countsInEights;
             private readonly IConditionValues? _registers;
 
-            public Parser(string text, bool countsInEights, IConditionValues? registers)
+            public Parser(string text, IConditionValues? registers)
             {
                 _text = text;
-                _countsInEights = countsInEights;
                 _registers = registers;
             }
 
@@ -557,7 +554,7 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
                     string name = _text.Substring(start, _position - start);
                     if (_registers != null && (c == 'D' || c == 'd')
                         && !_registers.TryGetRegister(name, out _)
-                        && NumberText.TryParse(name, _countsInEights, out ulong tenBased) && tenBased <= long.MaxValue)
+                        && NumberText.TryParse(name, out ulong tenBased) && tenBased <= long.MaxValue)
                     {
                         Emit(Step.Number, (long)tenBased, null, 1);
                         return true;
@@ -580,7 +577,7 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
 
                 // A number written with 0x may use all 64 bits; the others stop where the sign begins.
                 bool sixteenBased = digits.Length > 1 && (digits[1] == 'x' || digits[1] == 'X');
-                if (!NumberText.TryParse(digits, _countsInEights, out ulong number) || (!sixteenBased && number > long.MaxValue))
+                if (!NumberText.TryParse(digits, out ulong number) || (!sixteenBased && number > long.MaxValue))
                 {
                     _position = start;
                     return Fail("'" + digits.ToString() + "' is not a number (123 or D123 ten-based, 777B eight-based, 0xFF sixteen-based).");

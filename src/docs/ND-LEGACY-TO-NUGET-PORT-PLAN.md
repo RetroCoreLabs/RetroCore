@@ -3,7 +3,7 @@ STATUS: open - the Norsk Data package is on `main` and in the solution (63 copie
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** the last row of the old command table, the network commands for the ND Ethernet card (question 67); the long Ethernet memory test in its new form. Waiting for Ronny's answers: questions 55 to 67 (63 holds up the merge of GitHub's newer commits). Own jobs after the move: the shared program loaders with source line break points (50, 48), real register READ and WRITE stops (58), the look at the eight commands not about the ND-100 (57), the ND-500 tests, the microcode CPU tests, the rest of step 5a. Fetch from GitHub again before the next change to a shared file. (The year 1998 on the console in 2026 is on purpose, from the old code: the operator panel's clock is set 28 years back because SINTRAN without patches does not take years from 2000 on; `src/CPU/RetroCore.CPU.ND100/src/ControlPanel.cs`, `UpdateMachineTime`. 28 years back keeps the weekdays right.)
+**Next:** take the ND-100's own double commands out (decision 63), then the network connection for each card on every machine (decision 64), then the long Ethernet memory test in its new form. Waiting for Ronny's answers: questions 55 to 58, 61, 62, 64 to 66 and 68 (68 holds up the merge of GitHub's newer commits). Own jobs after the move: the shared program loaders with source line break points (50, 48), real register READ and WRITE stops (58), the look at the eight commands not about the ND-100 (57), the ND-500 tests, the microcode CPU tests, the rest of step 5a. Fetch from GitHub again before the next change to a shared file. (The year 1998 on the console in 2026 is on purpose, from the old code: the operator panel's clock is set 28 years back because SINTRAN without patches does not take years from 2000 on; `src/CPU/RetroCore.CPU.ND100/src/ControlPanel.cs`, `UpdateMachineTime`. 28 years back keeps the weekdays right.)
 
 Rewritten 2026-12-27. It replaces the plan of 2026-09-09, which was written before this repository
 existed in its present form. Every number here was measured on 2026-12-27 on the old repository
@@ -1216,9 +1216,9 @@ Not asked, left as they are: the emptied import lines (question 6), CodeQL not u
    3 radix, and we must be able to switch radix for output". Built 2026-12-28 in the shared
    debugger (`NumberText.cs`, `DapDebugSession.NumberBase.cs`), for every machine: `0x`
    = sixteen-based; a `B` at the end = eight-based; a `D` in front = ten-based; a leading `0` =
-   eight-based on machines that count in eights (ND, PDP) only; and a setting for how numbers
-   are shown. Left: the `radix` command of the prompt does not switch the debugger yet; numbers
-   with no mark at the prompt wait for question 60, the base an ND starts with for question 61.
+   eight-based (on every machine since decision 65); and a setting for how numbers
+   are shown. Left: the `radix` command of the prompt does not switch the debugger yet (question 62),
+   and the base an ND starts with waits for question 61.
 48. **Break points on a source line come with the program loaders** (question 43): the list
    from line to address is read from the debug info in the program file. See decision 50.
 49. **What the debugger does when a client joins, leaves, restarts or terminates follows the
@@ -1276,6 +1276,18 @@ Not asked, left as they are: the emptied import lines (question 6), CodeQL not u
 60. **The old commands are moved into the new command structure** (2026-12-28): "boot bd0 is the old way of typinh ocmmand, the new cli commands are different structured. we need to follow the new structure for the "old commands" . ie they miust be refactored and migrated into tht new style. and "boot <device>" only works after a controller has been set up and a device file has been attached to the device. we can have ,multiple devices and miltile files attached but boot command selects whuch device to boot from. and it onkly works when the machine is not started. boot will load and start the machine like the old nd100 did". So boot: refuses when the machine is started, when the controller is not there and when no file is attached; picks one of several drives; loads and starts. Claude's reading, not Ronny's words: in a set-up file the start comes when the file is finished, as the old program did.
     **It holds for every command** (2026-12-28): "all commands that we have ported (or will port) from the old nd-100 need to be structured like the new cli structure is". So the commands already here are restructured too, and no command still to come from the list of old commands is ported in the old form. His guidance for the drives: "so load coule be "device.boot" or after "device.init" and "device.attach" (this is not exxcaclty like the commands are, this is just for guidance)". The proposal, command by command: `src/docs/ND100-COMMAND-STRUCTURE.md`.
 61. **Branch `nd100-move` comes into local main, and the ND-100 into `retrocore-cli`, when boot is settled** (2026-12-28): "After boot is settled (Recommended)". That is after decisions 59 and 60 for boot are built and all ND-100 and bus card tests are run again. No push.
+62. **The two on-screen keyboard documents are committed as they are** (question 63, 2026-12-29), so
+   that GitHub's newer commits can be merged. Done. One more file holds the merge up: question 68.
+63. **The ND-100's own commands that every machine has now go out** (question 59, 2026-12-29): "yes, and
+   keep a mapping document so its easy to translate old ini files to new". The document is
+   `OLD-TO-NEW-COMMANDS.md`.
+64. **The network connection belongs to the card, on every machine** (question 67, 2026-12-29): "its
+   should ALWAYS be the [...] card. even sun machines i assume can have multiple network cards". The
+   network commands name the card; with one card no name is needed.
+65. **Numbers with no mark, and a zero in front** (question 60, 2026-12-29; changes decision 47):
+   "follow radix, and always be octal when a leading 0 - not only for special mahcines. i change my
+   mind from what i said earlier". Built 2026-12-29: `NumberText.TryParseTyped` for the prompt and the
+   MMU window, `NumberText.TryParse` for the debugger.
 
 ## 10. Not known yet
 
