@@ -13,7 +13,7 @@ loaders bail for a game-specific reason (needs loader disassembly at `$1004`), N
 an `.stx` gap.
 
 Full path of this document:
-`E:\Dev\Repos\Ronny\RetroCore\DOCS\Architecture\atarist-stx-pasti-plan.md`
+`DOCS\Architecture\atarist-stx-pasti-plan.md`
 
 ## Goal
 

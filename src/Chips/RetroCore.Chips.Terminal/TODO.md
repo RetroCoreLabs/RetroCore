@@ -1,6 +1,6 @@
 # RetroCore.Chips.Terminal — TODO
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\src\Chips\RetroCore.Chips.Terminal\TODO.md`
+Path in the repository: `src\Chips\RetroCore.Chips.Terminal\TODO.md`
 
 ## Wave 2 — IConsoleRenderer wrappers
 
@@ -12,7 +12,7 @@ existing classes in this package already do the hard work — we need
 thin wrappers that adapt them to the new interface.
 
 Interface contract:
-`E:\Dev\Repos\Ronny\RetroCore\src\Core\RetroCore.Abstractions\src\Machines\Console\IConsoleRenderer.cs`.
+`src\Core\RetroCore.Abstractions\src\Machines\Console\IConsoleRenderer.cs`.
 
 ### `Vt100Renderer : IConsoleRenderer`
 
@@ -52,11 +52,11 @@ Interface contract:
 ### References
 
 - Architecture (Layer-4 renderer contract):
-  `E:\Dev\Repos\Ronny\RetroCore\src\Core\RetroCore.Abstractions\src\docs\console-architecture.md`.
+  `src\Core\RetroCore.Abstractions\src\docs\console-architecture.md`.
 - `IConsoleRenderer`:
-  `E:\Dev\Repos\Ronny\RetroCore\src\Core\RetroCore.Abstractions\src\Machines\Console\IConsoleRenderer.cs`.
+  `src\Core\RetroCore.Abstractions\src\Machines\Console\IConsoleRenderer.cs`.
 - Existing ANSI decoder + font + grid:
-  `E:\Dev\Repos\Ronny\RetroCore\src\Chips\RetroCore.Chips.Terminal\src\Decoder\Termcap.cs`,
+  `src\Chips\RetroCore.Chips.Terminal\src\Decoder\Termcap.cs`,
   `src\Decoder\AnsiDecoder.cs`,
   `src\FontBitmaps\FontVT100.cs`,
   `src\Terminals\TerminalBase.cs`,

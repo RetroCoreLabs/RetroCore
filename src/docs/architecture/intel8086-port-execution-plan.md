@@ -48,7 +48,7 @@ The 8086 must inherit `: CpuBase` (new), have `Intel8086Registers : RegistersBas
 
 ## SingleStepTests as the validation gate
 
-The legacy 8086 was validated against the official SingleStepTests/8088 suite (324 opcode JSON files × 10000 tests = 3.24M test cases). The data lives at `E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests\I8088\SingleStepTests\*.json`. The harness was scaffolded at `Nuget/RetroCore.CPU.Intel8086/tests/Functional/SingleStepTests8088Harness.cs` (currently `[Explicit]`).
+The legacy 8086 was validated against the official SingleStepTests/8088 suite (324 opcode JSON files × 10000 tests = 3.24M test cases). The data lives at `Emulated.Tests\I8088\SingleStepTests\*.json`. The harness was scaffolded at `Nuget/RetroCore.CPU.Intel8086/tests/Functional/SingleStepTests8088Harness.cs` (currently `[Explicit]`).
 
 **Phase 6's pass-rate target:** match or exceed the legacy's pass-rate against the same suite. If legacy achieves N% on a given opcode JSON, the new port must hit at least N% on that file. Per-opcode regressions are tracked and reported per-phase. **Reach the same correctness; new shape is irrelevant to behavioural verification.**
 
@@ -322,7 +322,7 @@ Each phase is ONE agent invocation with this shape:
 You are executing Phase N of the Intel 8086 NuGet port.
 
 Read FIRST:
-- E:\Dev\Repos\Ronny\RetroCore\DOCS\Architecture\intel8086-port-execution-plan.md
+- DOCS\Architecture\intel8086-port-execution-plan.md
 - (the specific phase section)
 - Skills: retrocore-csharp, retrocore-cpu-porting, retrocore-cpu-test
 - Reference NuGet CPUs: read Nuget/RetroCore.CPU.{Intel8080,SPARC,MC68K,RV32I}/src/ at least one in full

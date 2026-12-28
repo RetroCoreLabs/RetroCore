@@ -32,15 +32,14 @@ namespace RetroCore.Machines.PCAT.Tests
     [TestFixture]
     public class PcAtRefreshTimingTests
     {
-        private const string Rom =
-            @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\sweep_award286.rom";
+        private static string Rom => PcAtTestBios.Wanted(PcAtTestBios.Award286);
 
 
         [Test]
         [Explicit("needs the staged Award 286 ROM")]
         public void Award_refresh_timing_DX_is_in_the_BIOS_pass_window()
         {
-            if (!File.Exists(Rom)) Assert.Ignore("Award 286 ROM not staged.");
+            if (!File.Exists(Rom)) Assert.Ignore(PcAtTestBios.Missing(Rom));
 
             PcAt286Machine machine = PcAtTestBios.New286(Rom);
 

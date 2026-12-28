@@ -1,6 +1,6 @@
 # ND-5000 Instruction Coverage Audit — No-Blind-Spots Plan (2026-07-29)
 
-**Full path:** `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.ND5000\docs\COVERAGE-AUDIT-PLAN-2026-07-29.md`
+**Path in the repository:** `src\CPU\RetroCore.CPU.ND5000\docs\COVERAGE-AUDIT-PLAN-2026-07-29.md`
 
 ## Goal
 

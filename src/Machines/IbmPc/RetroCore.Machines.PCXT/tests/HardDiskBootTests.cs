@@ -158,7 +158,7 @@ namespace RetroCore.Machines.PCXT.Tests
             }
 
             string screen = ReadMdaText(machine);
-            string outDir = @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Repos-Ronny-RetroCore-Nuget\09d3d533-e80e-4809-a1e3-e6387ea7bce6\scratchpad";
+            string outDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, "diagnostics");
             try { Directory.CreateDirectory(outDir); File.WriteAllText(Path.Combine(outDir, "hdd-boot.txt"), $"total={total}\n{screen}"); } catch (IOException) { }
             TestContext.Progress.WriteLine($"HDD boot screen (total={total}):\n{screen}");
 

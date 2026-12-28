@@ -1,6 +1,6 @@
 # ND-5000 DOUBLE DIVIDE (0xE8 / DIVD) — SOLVED (2026-08-03)
 
-**Full path:** `E:\Dev\Repos\Ronny\RetroCore\src\docs\ND5000-DOUBLE-DIVIDE-HANDOFF-2026-08-03.md`
+**Path in the repository:** `src\docs\ND5000-DOUBLE-DIVIDE-HANDOFF-2026-08-03.md`
 
 **Status: SOLVED, same day.** `10.0/2.0 = 5` and `42.0/6.0 = 7` BIT-EXACT
 (`0x40D0000000000000` / `0x40F0000000000000`); `FppHostMathCrossCheckTests.

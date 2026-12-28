@@ -66,7 +66,7 @@ that actually serves MCP; if it isn't running, Claude Code has nothing to talk t
 `dotnet run` builds first, so there is no separate build step.
 
 ```pwsh
-cd E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Cli
+cd src\Apps\RetroCore.Cli
 dotnet run -c Release -- --mcp
 ```
 
@@ -93,24 +93,24 @@ stopped, type `mcp.start`. Confirm it reports `running on localhost:46000`.
 
 Open a **new** PowerShell window. The directory you run this in decides where
 the config is written — running it in the repo root writes
-`E:\Dev\Repos\Ronny\RetroCore\.mcp.json`, which is the canonical location.
+`.mcp.json`, which is the canonical location.
 
 ```pwsh
-cd E:\Dev\Repos\Ronny\RetroCore
-claude mcp add --transport stdio --scope project retrocore -- python E:\Dev\Repos\Ronny\RetroCore\src\Commands\RetroCore.Commands.Mcp\tools\mcp-stdio-bridge.py 127.0.0.1 46000
+cd $env:RETROCORE_REPO
+claude mcp add --transport stdio --scope project retrocore -- python src\Commands\RetroCore.Commands.Mcp\tools\mcp-stdio-bridge.py 127.0.0.1 46000
 ```
 
 Expected output:
 
 ```
-Added stdio MCP server retrocore with command: python E:\Dev\Repos\Ronny\RetroCore\src\Commands\RetroCore.Commands.Mcp\tools\mcp-stdio-bridge.py 127.0.0.1 46000 to project config
-File modified: E:\Dev\Repos\Ronny\RetroCore\.mcp.json
+Added stdio MCP server retrocore with command: python src\Commands\RetroCore.Commands.Mcp\tools\mcp-stdio-bridge.py 127.0.0.1 46000 to project config
+File modified: .mcp.json
 ```
 
 > ⚠️ **Check the "File modified" path.** It must be the directory you intend to
-> launch Claude Code from. If it says `C:\Users\ronny\.mcp.json`, you ran this
+> launch Claude Code from. If it says `~\.mcp.json`, you ran this
 > from your home folder — that's fine **only if** you also start Claude Code
-> from `C:\Users\ronny`. To move it to the repo: `claude mcp remove retrocore`,
+> from `~`. To move it to the repo: `claude mcp remove retrocore`,
 > then `cd` to the repo root and re-run the command above.
 
 You only do Step 2 **once**. It is not needed again unless you change the port
@@ -124,18 +124,18 @@ it. Pick one:
 | `--scope` | Stored in | Visible from | Use when |
 |-----------|-----------|--------------|----------|
 | `local` (default) | per-user, per-project state | only you, only the current project | quick personal try-out |
-| `project` | `<cwd>\.mcp.json` (e.g. `E:\Dev\Repos\Ronny\RetroCore\.mcp.json`) | anyone who checks out the repo, **only when Claude Code is launched from that dir** | sharing the setup with the repo |
+| `project` | `<cwd>\.mcp.json` | anyone who checks out the repo, **only when Claude Code is launched from that dir** | sharing the setup with the repo |
 | `user` | your user config (`~/.claude.json`) | **every project you open, any directory** | you just want it always available — **global** |
 
 **Global (recommended for solo use):** register at user scope and you can launch
 `claude` from anywhere — no need to be in the repo root.
 
 ```pwsh
-claude mcp add --transport stdio --scope user retrocore -- python E:\Dev\Repos\Ronny\RetroCore\src\Commands\RetroCore.Commands.Mcp\tools\mcp-stdio-bridge.py 127.0.0.1 46000
+claude mcp add --transport stdio --scope user retrocore -- python $env:RETROCORE_REPO\src\Commands\RetroCore.Commands.Mcp\tools\mcp-stdio-bridge.py 127.0.0.1 46000
 ```
 
-> The absolute path to the bridge is the same in every scope, so it resolves no
-> matter where Claude Code is launched.
+> `RETROCORE_REPO` is the folder of your checkout. Project scope takes the path from the repository's
+> root; user scope needs the whole path, as Claude Code can be launched anywhere.
 
 > ⚠️ **Don't double-register.** If you already added it at `project` scope and
 > now want `user`, remove the project copy first so `/mcp` doesn't list two
@@ -154,7 +154,7 @@ meant, so be explicit.
 
 ```pwsh
 # Remove the project-scoped copy (deletes the retrocore block from .mcp.json)
-cd E:\Dev\Repos\Ronny\RetroCore
+cd $env:RETROCORE_REPO
 claude mcp remove --scope project retrocore
 
 # Remove the global / user-scoped copy
@@ -171,7 +171,7 @@ claude mcp remove --scope local retrocore
 If `/mcp` still lists `retrocore` after a remove, you have a copy in another
 scope. List all registrations with `claude mcp list`, then remove each scope that
 still has it. As a last resort, delete the `retrocore` block by hand:
-`E:\Dev\Repos\Ronny\RetroCore\.mcp.json` (project) or `~/.claude.json` (user).
+`.mcp.json` (project) or `~/.claude.json` (user).
 
 ---
 
@@ -181,7 +181,7 @@ Claude Code reads `.mcp.json` from the directory you launch it in. It must match
 the "File modified" path from Step 2.
 
 ```pwsh
-cd E:\Dev\Repos\Ronny\RetroCore
+cd $env:RETROCORE_REPO
 claude
 ```
 
@@ -245,8 +245,8 @@ Typical loop for the model: `host.overlay.hide` → `host.type "..."` →
 
 ## Daily use (after the one-time Step 2)
 
-1. **`E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Cli`:** `dotnet run -c Release -- --mcp`  (leave open)
-2. **`E:\Dev\Repos\Ronny\RetroCore`, second terminal:** `claude`
+1. **`src\Apps\RetroCore.Cli`:** `dotnet run -c Release -- --mcp`  (leave open)
+2. **The repository's root, second terminal:** `claude`
 3. **in Claude Code:** `/mcp` to confirm the `cli_*` + `cpu_trace_*` tools.
 
 ---
@@ -259,7 +259,7 @@ Typical loop for the model: `host.overlay.hide` → `host.type "..."` →
 | `/mcp` connects instantly but tools are empty / a call errors | Expected if the emulator isn't up yet — the connection is lazy. Start the emulator (Step 1); the next call reconnects and the bridge emits `tools/list_changed` so the tool list repopulates. |
 | `/mcp` doesn't list `retrocore` at all | You launched Claude Code from a different directory than the `.mcp.json`. Launch it from the "File modified" path of Step 2, or re-register from the right directory. |
 | Bridge error `cannot connect to 127.0.0.1:46000` | Emulator not running yet, or it bound a different port. Start the emulator first; if you used `--mcp=PORT` or `mcp.start PORT`, re-register the bridge with that same port. |
-| `python` not found | Install Python 3 / put it on PATH, or use a different bridge: `socat - TCP:127.0.0.1:46000` or `ncat 127.0.0.1 46000` in place of `python E:\Dev\Repos\Ronny\RetroCore\src\Commands\RetroCore.Commands.Mcp\tools\mcp-stdio-bridge.py`. |
+| `python` not found | Install Python 3 / put it on PATH, or use a different bridge: `socat - TCP:127.0.0.1:46000` or `ncat 127.0.0.1 46000` in place of `python src\Commands\RetroCore.Commands.Mcp\tools\mcp-stdio-bridge.py`. |
 | Changed the port | Stop the emulator's server / restart it on the new port, then `claude mcp remove retrocore` and re-run Step 2 with the new port. |
 
 ## Useful commands reference

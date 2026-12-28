@@ -115,5 +115,5 @@ port, another telnet host, a modem — without the emulator caring.
 
 ## Reference
 
-- nd100x gateway protocol: `E:\Dev\Emulators\ND\nd100x\docs\GATEWAY-PROTOCOL.md` (the authoritative
+- nd100x gateway protocol: `$RETRO_EMULATORS\ND\nd100x\docs\GATEWAY-PROTOCOL.md` (the authoritative
   spec this is compatible with) and its `tools/nd100-gateway/gateway.js`.

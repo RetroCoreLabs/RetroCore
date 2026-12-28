@@ -14,7 +14,7 @@ packet codec, the four-way-handshake synthesis, immediates, BeebEm-raw mode, the
 the subnet auto-map.
 
 ```
-dotnet test "E:\Dev\Repos\Ronny\RetroCore\src\Buses\RetroCore.Buses.Econet\tests\RetroCore.Buses.Econet.Tests.csproj" -c Debug
+dotnet test "src\Buses\RetroCore.Buses.Econet\tests\RetroCore.Buses.Econet.Tests.csproj" -c Debug
 ```
 
 The live test below is `[Explicit]`, so it does **not** run here — a normal `dotnet test` never
@@ -31,19 +31,19 @@ It proves our AUN wire format interoperates with real file-server software.
 start it first, then run:
 
 ```
-dotnet test "E:\Dev\Repos\Ronny\RetroCore\src\Buses\RetroCore.Buses.Econet\tests\RetroCore.Buses.Econet.Tests.csproj" -c Debug --filter "FullyQualifiedName~EconetLiveServerTests"
+dotnet test "src\Buses\RetroCore.Buses.Econet\tests\RetroCore.Buses.Econet.Tests.csproj" -c Debug --filter "FullyQualifiedName~EconetLiveServerTests"
 ```
 
 To see the actual server dialogue (the `I AM` / ACK / response lines), add a detailed logger:
 
 ```
-dotnet test "E:\Dev\Repos\Ronny\RetroCore\src\Buses\RetroCore.Buses.Econet\tests\RetroCore.Buses.Econet.Tests.csproj" -c Debug --filter "FullyQualifiedName~EconetLiveServerTests" --logger "console;verbosity=detailed"
+dotnet test "src\Buses\RetroCore.Buses.Econet\tests\RetroCore.Buses.Econet.Tests.csproj" -c Debug --filter "FullyQualifiedName~EconetLiveServerTests" --logger "console;verbosity=detailed"
 ```
 
 The test source is here:
 
 ```
-E:\Dev\Repos\Ronny\RetroCore\src\Buses\RetroCore.Buses.Econet\tests\EconetLiveServerTests.cs
+src\Buses\RetroCore.Buses.Econet\tests\EconetLiveServerTests.cs
 ```
 
 ---
@@ -70,7 +70,7 @@ Log in as `SYST` with a password:
 ```
 $env:ECONET_USER = "SYST"
 $env:ECONET_PASS = "mypassword"
-dotnet test "E:\Dev\Repos\Ronny\RetroCore\src\Buses\RetroCore.Buses.Econet\tests\RetroCore.Buses.Econet.Tests.csproj" -c Debug --filter "FullyQualifiedName~EconetLiveServerTests" --logger "console;verbosity=detailed"
+dotnet test "src\Buses\RetroCore.Buses.Econet\tests\RetroCore.Buses.Econet.Tests.csproj" -c Debug --filter "FullyQualifiedName~EconetLiveServerTests" --logger "console;verbosity=detailed"
 ```
 
 Log in as a different user on a different server:
@@ -80,7 +80,7 @@ $env:ECONET_USER = "RONNY"
 $env:ECONET_PASS = "secret"
 $env:ECONET_FS_HOST = "192.168.1.50"
 $env:ECONET_FS_PORT = "32768"
-dotnet test "E:\Dev\Repos\Ronny\RetroCore\src\Buses\RetroCore.Buses.Econet\tests\RetroCore.Buses.Econet.Tests.csproj" -c Debug --filter "FullyQualifiedName~EconetLiveServerTests" --logger "console;verbosity=detailed"
+dotnet test "src\Buses\RetroCore.Buses.Econet\tests\RetroCore.Buses.Econet.Tests.csproj" -c Debug --filter "FullyQualifiedName~EconetLiveServerTests" --logger "console;verbosity=detailed"
 ```
 
 Clear the overrides again (back to `SYST` / no password / localhost):
@@ -94,7 +94,7 @@ Remove-Item Env:ECONET_USER, Env:ECONET_PASS, Env:ECONET_FS_HOST, Env:ECONET_FS_
 ```
 set ECONET_USER=SYST
 set ECONET_PASS=mypassword
-dotnet test "E:\Dev\Repos\Ronny\RetroCore\src\Buses\RetroCore.Buses.Econet\tests\RetroCore.Buses.Econet.Tests.csproj" -c Debug --filter "FullyQualifiedName~EconetLiveServerTests" --logger "console;verbosity=detailed"
+dotnet test "src\Buses\RetroCore.Buses.Econet\tests\RetroCore.Buses.Econet.Tests.csproj" -c Debug --filter "FullyQualifiedName~EconetLiveServerTests" --logger "console;verbosity=detailed"
 ```
 
 ---
@@ -105,7 +105,7 @@ The username/password above is what the **client** (the test) logs in *with*. Th
 holds the user database. For RetroFS it lives under the Econet root:
 
 ```
-C:\Users\ronny\OneDrive\Documents\RetroFS\econet-root\Passwords
+$RETROFS_HOME\econet-root\Passwords
 ```
 
 `SYST` is the built-in system-manager account. On a real Acorn file server you manage users by

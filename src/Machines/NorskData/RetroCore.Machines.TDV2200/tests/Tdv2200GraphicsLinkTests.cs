@@ -122,7 +122,7 @@ namespace RetroCore.Machines.TDV2200.Tests
         }
 
         /// <summary>
-        /// Measurements for the ndterm session's questions (E:\Dev\HW\Tandberg questions file, 2026-12-10)
+        /// Measurements for the ndterm session's questions ($RETRO_HARDWARE\Tandberg questions file, 2026-12-10)
         /// with the real firmwares: where the text cursor is after graphics mode, what text sent
         /// in graphics mode does to the text screen, and what ESC [ ? 38 h does. Factory set-up
         /// (Extended Control off). Measured 2026-12-10: the cursor stays where it was before US,

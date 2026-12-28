@@ -771,7 +771,7 @@ When you've completed the scope above:
   `src/Chips/RetroCore.Chips.Sun/src/Sun3MMU.cs`.
 - **Sun-4c counter / timer (already ported)**:
   `src/Chips/RetroCore.Chips.Sun/src/Sun4cCounterTimer.cs`.
-- **PROM documentation**: `C:\Users\ronny\OneDrive\Documents\RetroCore\
+- **PROM documentation**: `$RETROCORE_HOME\
   Machines\Sun4\ROMs\525.md` (per memory `sparc_sun4_status.md`,
   ~120 function labels + boot flow + POST anchors for SS2's
   `525-1108-05_1.3_ver_4.bin`).

@@ -61,7 +61,7 @@ namespace RetroCore.Machines.PCAT
     // ── ROM manifest (resolved by the generic RomManager at construction) ──
     // A real/clone 386 AT BIOS, supplied by the user (copyrighted — never redistributed).
     // The names below are the single-file 64 KB images of discrete (non-chipset) 386 boards
-    // from the 86Box ROM library (C:\Utils\86Box-Windows-64\roms\machines\<board>\): copy one
+    // from the 86Box ROM library ($PCAT_ROM_LIBRARY\<board>\): copy one
     // into PCAT\ROMs. Chipset-bound BIOSes (ACC 2036, OPTi 291) expect registers this bare AT
     // does not model — see src\docs\pcat386-boot-plan.md §5 for the measured sweep.
     // The Bochs rombios is deliberately NOT listed: it needs CPUID (486+), see the class remarks.

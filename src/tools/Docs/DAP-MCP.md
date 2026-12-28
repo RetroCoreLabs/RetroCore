@@ -8,7 +8,7 @@ and PIL suffix on memory references.
 ## Quick start
 
 ```
-dotnet run --project E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Cli -- --dap --machine c64
+dotnet run --project src\Apps\RetroCore.Cli -- --dap --machine c64
 ```
 
 - `--dap` binds a TCP listener on `localhost:4711` (the same default as

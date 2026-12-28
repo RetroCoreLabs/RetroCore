@@ -19,7 +19,7 @@ the same unsealed-base + thin-sealed-subclass pattern ZX Spectrum and CoCo use:
 | `bbcmicrobplus128` | `BbcModelBPlus128Machine` | `src\BBCMicroVariants.cs` | **WIP — best-effort Model B** |
 | `bbcmaster128` | `BbcMaster128Machine` | `src\BBCMicroVariants.cs` | **WIP — best-effort Model B** |
 
-Package root: `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Acorn\RetroCore.Machines.BBCMicro`
+Package root: `src\Machines\Acorn\RetroCore.Machines.BBCMicro`
 
 The variant is selected by a `configId` string passed to the base constructor
 (`base("b+64")`, `base("master")`, …). It is parsed in
@@ -115,7 +115,7 @@ round-trips and a banner.
   folder convention.
 - **Keyboard:** Master adds a numeric keypad; extend `BbcKeyboardMatrix`.
 Reference: BeebEm `BeebMem.cpp` Master paging + `bbc.cpp` `bbcm` map; the Master
-Reference Manual (look in `E:\Dev\RetroDocs` by-machine BBC).
+Reference Manual (look in `$RETRO_DOCS` by-machine BBC).
 Anchor: the Master MOS 3.20 boot banner ("Acorn MOS" / "BBC Master") in MODE 7,
 locked by a regression test.
 

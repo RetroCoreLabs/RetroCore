@@ -1,6 +1,6 @@
 # RetroCore WASM Front End — HANDOFF
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Desktop.Wasm\HANDOFF.md`
+Path in the repository: `src\Apps\RetroCore.Desktop.Wasm\HANDOFF.md`
 
 A browser (Blazor WebAssembly) front end for the RetroCore C# emulators. Runs the **same**
 UI-neutral `RetroCore.Hosting` engine the Avalonia/SDL2 hosts use; the only difference is

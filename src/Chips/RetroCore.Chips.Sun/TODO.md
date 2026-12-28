@@ -1,6 +1,6 @@
 # RetroCore.Chips.Sun — TODO
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\src\Chips\RetroCore.Chips.Sun\TODO.md`
+Path in the repository: `src\Chips\RetroCore.Chips.Sun\TODO.md`
 
 ## Boot-blocking work for consumer machines
 
@@ -94,7 +94,7 @@ Required additions:
 
 - Decoration recipe: `~/.claude/skills/retrocore-chip-cli-decoration/SKILL.md`
 - Sun display memory-map cross-reference:
-  `~/.claude/projects/E--Dev-Repos-Ronny-RetroCore/memory/reference_sun_display_memmap.md`
+  `~/.claude/projects/<this repository>/memory/reference_sun_display_memmap.md`
 - Canonical decorated example: MC6847 VDG (Motorola Chips package).
 
 ## Notes

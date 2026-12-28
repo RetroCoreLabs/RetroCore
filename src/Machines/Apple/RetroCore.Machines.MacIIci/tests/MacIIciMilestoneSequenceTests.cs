@@ -2272,7 +2272,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             if (shot != null && shot.Length == 307200)
             {
                 const int W = 640, H = 480;
-                const string BmpPath = @"E:\Dev\Repos\Ronny\RetroCore\Nuget\_maciici_boot.bmp";
+                string BmpPath = Path.Combine(TestContext.CurrentContext.WorkDirectory, "_maciici_boot.bmp");
                 int rowBytes = W * 3; // 1920, already 4-aligned
                 int pixBytes = rowBytes * H;
                 byte[] bmp = new byte[54 + pixBytes];
@@ -2542,7 +2542,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             if (shot != null && shot.Length == 307200)
             {
                 const int W = 640, H = 480;
-                const string BmpPath = @"E:\Dev\Repos\Ronny\RetroCore\Nuget\_maciici_scsi_boot.bmp";
+                string BmpPath = Path.Combine(TestContext.CurrentContext.WorkDirectory, "_maciici_scsi_boot.bmp");
                 int rowBytes = W * 3;
                 int pixBytes = rowBytes * H;
                 byte[] bmp = new byte[54 + pixBytes];
@@ -3861,7 +3861,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             sb.AppendLine($"  reached MBState wait loop = {reachedStall} at step {step:N0} (PC=0x{machine.Cpu68030.State.PC:X8})");
             sb.AppendLine($"  MBState (0x0172) before   = 0x{mbStateBefore:X2}  (0x80 = button up, 0x00 = down)");
             sb.AppendLine($"  display before click      = {NonBlackPct(machine):F2}% non-black");
-            SaveFramebufferBmp(machine, @"E:\Dev\Repos\Ronny\RetroCore\Nuget\_maciici_stall_before.bmp");
+            SaveFramebufferBmp(machine, Path.Combine(TestContext.CurrentContext.WorkDirectory, "_maciici_stall_before.bmp"));
 
             // Phase 2: INJECT a mouse-button press through the ADB mouse and keep clocking so the ADB
             // ISR can deliver it and update MBState. Hold the button down across many frames.
@@ -3889,7 +3889,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             sb.AppendLine($"  display after click           = {NonBlackPct(machine):F2}% non-black");
             bool leftStall = machine.Cpu68030.State.PC != StallPc && machine.Cpu68030.State.PC != StallPc + 4u;
             sb.AppendLine($"  => boot LEFT the MBState loop = {leftStall}");
-            SaveFramebufferBmp(machine, @"E:\Dev\Repos\Ronny\RetroCore\Nuget\_maciici_stall_after.bmp");
+            SaveFramebufferBmp(machine, Path.Combine(TestContext.CurrentContext.WorkDirectory, "_maciici_stall_after.bmp"));
             sb.AppendLine($"  BMPs: _maciici_stall_before.bmp / _maciici_stall_after.bmp");
             TestContext.Out.WriteLine(sb.ToString());
             Assert.Pass("mouse-click stall-release captured");

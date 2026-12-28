@@ -5,8 +5,8 @@ Covers the runner (`machinerun`), the catalogue, the REPL, scripting, and
 end-to-end test recipes.
 
 All paths in this document are repository-relative — run them from the
-repo root (`E:\Dev\Repos\Ronny\RetroCore` on Windows, replace with your
-checkout root).
+repo root, the folder of
+your checkout.
 
 ## Table of contents
 

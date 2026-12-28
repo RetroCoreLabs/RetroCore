@@ -1,6 +1,6 @@
 # Chip `[ChipRegisterMap]` Decoration — Audit & Plan
 
-**Full path:** `E:\Dev\Repos\Ronny\RetroCore\src\docs\chip-registermap-decoration-plan.md`
+**Path in the repository:** `src\docs\chip-registermap-decoration-plan.md`
 **Date:** 2026-05-27
 **Trigger:** Z8530 SCC has no `[ChipRegisterMap]`; suspected more chips are missing it.
 **Governing skill:** `retrocore-chip-cli-decoration`

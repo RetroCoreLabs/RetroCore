@@ -1,6 +1,6 @@
 # RetroCore.Chips.Ncr — TODO
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\src\Chips\RetroCore.Chips.Ncr\TODO.md`
+Path in the repository: `src\Chips\RetroCore.Chips.Ncr\TODO.md`
 
 This package owns the NCR 53C90 ESP SCSI core. Work items here are
 written from the chip's perspective; consumer machines reference them

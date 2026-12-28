@@ -25,8 +25,7 @@ namespace RetroCore.Machines.PCAT.Tests
     [TestFixture]
     public class PcAtFloppyBootTests
     {
-        private const string ScratchDir =
-            @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Repos-Ronny-RetroCore-Nuget\72b53099-9b94-4e66-b8d8-0aad392ee7b8\scratchpad";
+        private static string ScratchDir => Path.Combine(TestContext.CurrentContext.WorkDirectory, "diagnostics");
 
 
         /// <summary>
@@ -43,13 +42,13 @@ namespace RetroCore.Machines.PCAT.Tests
         {
             string[] romCandidates =
             {
-                @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\sweep_award286.rom",
-                @"C:\Utils\86Box-Windows-64\roms\machines\award286\award.bin",
+                PcAtTestBios.Wanted(PcAtTestBios.Award286),
+                PcAtTestBios.InLibrary("award286", "award.bin"),
             };
             string? rom = null;
             for (int i = 0; i < romCandidates.Length; i++)
                 if (File.Exists(romCandidates[i])) { rom = romCandidates[i]; break; }
-            if (rom == null) Assert.Ignore("Award 286 ROM not found — device-POST anchor skipped.");
+            if (rom == null) Assert.Ignore(PcAtTestBios.Missing(romCandidates[0]));
 
             string screen;
             PcAt286Machine machine = PcAtTestBios.New286(rom);
@@ -97,8 +96,8 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test]
         public void Award286_diskette_drives_mismatch_cleared()
         {
-            string rom = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\sweep_award286.rom";
-            if (!File.Exists(rom)) Assert.Ignore("Award 286 ROM not staged — diskette-mismatch regression skipped.");
+            string rom = PcAtTestBios.Wanted(PcAtTestBios.Award286);
+            if (!File.Exists(rom)) Assert.Ignore(PcAtTestBios.Missing(rom));
             string img = PcDosFloppy.RequirePath();
 
             string finalScreen;
@@ -161,8 +160,8 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test]
         public void Award286_no_floppy_mounted_still_detects_drive_no_mismatch()
         {
-            string rom = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\sweep_award286.rom";
-            if (!File.Exists(rom)) Assert.Ignore("Award 286 ROM not staged — empty-drive regression skipped.");
+            string rom = PcAtTestBios.Wanted(PcAtTestBios.Award286);
+            if (!File.Exists(rom)) Assert.Ignore(PcAtTestBios.Missing(rom));
 
             string finalScreen;
             bool sawMismatch = false;
@@ -216,8 +215,8 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test, Explicit]
         public void Diag_286_measure_no_floppy_boot_delay()
         {
-            string rom = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\sweep_award286.rom";
-            if (!File.Exists(rom)) Assert.Ignore("Award 286 ROM not staged.");
+            string rom = PcAtTestBios.Wanted(PcAtTestBios.Award286);
+            if (!File.Exists(rom)) Assert.Ignore(PcAtTestBios.Missing(rom));
 
             StringBuilder log = new StringBuilder();
             PcAt286Machine machine = PcAtTestBios.New286(rom);
@@ -865,12 +864,11 @@ namespace RetroCore.Machines.PCAT.Tests
         public void Experiment_286_try_each_bios()
         {
             string img = PcDosFloppy.RequirePath();
-            string romDir = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs";
             string[] roms = { "ami286.rom", "openat.rom", "atbios.rom" };
             StringBuilder all = new StringBuilder();
             for (int r = 0; r < roms.Length; r++)
             {
-                string path = Path.Combine(romDir, roms[r]);
+                string path = PcAtTestBios.Wanted(roms[r]);
                 if (!File.Exists(path)) { all.AppendLine($"== {roms[r]}: MISSING =="); continue; }
                 PcAt286Machine machine = PcAtTestBios.New286(PcAtTestBios.Award286);
                 machine.ConfigureFromArgs(new[] { "--rom:bios=" + path });
@@ -904,18 +902,17 @@ namespace RetroCore.Machines.PCAT.Tests
         {
             string img = PcDosFloppy.RequirePath();
 
-            string lib = @"C:/Utils/86Box-Windows-64/roms/machines";
             // 64KB single-file 286 AT BIOSes (drop-in at 0xF0000).
             string[] roms =
             {
-                lib + "/ami286/AMIC206.BIN",
-                lib + "/award286/award.bin",
-                lib + "/px286/KENITEC.BIN",
-                lib + "/tg286m/ami.bin",
-                lib + "/gw286ct/2ctc001.bin",
-                lib + "/ax286/ami.bin",
-                lib + "/deskmaster286/dm.bin",
-                lib + "/super286c/hyundai_award286.bin",
+                PcAtTestBios.InLibrary("ami286", "AMIC206.BIN"),
+                PcAtTestBios.InLibrary("award286", "award.bin"),
+                PcAtTestBios.InLibrary("px286", "KENITEC.BIN"),
+                PcAtTestBios.InLibrary("tg286m", "ami.bin"),
+                PcAtTestBios.InLibrary("gw286ct", "2ctc001.bin"),
+                PcAtTestBios.InLibrary("ax286", "ami.bin"),
+                PcAtTestBios.InLibrary("deskmaster286", "dm.bin"),
+                PcAtTestBios.InLibrary("super286c", "hyundai_award286.bin"),
             };
             StringBuilder all = new StringBuilder();
             for (int r = 0; r < roms.Length; r++)
@@ -957,8 +954,8 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test, Explicit]
         public void Diagnose_286_ibm5170_post()
         {
-            string romPath = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\ibm5170_15NOV85.rom";
-            if (!File.Exists(romPath)) Assert.Ignore("ibm5170 rom not built.");
+            string romPath = PcAtTestBios.Wanted("ibm5170_15NOV85.rom");
+            if (!File.Exists(romPath)) Assert.Ignore(PcAtTestBios.Missing(romPath));
 
             PcAt286Machine machine = PcAtTestBios.New286(romPath);
             System.Collections.Generic.List<string> post = new System.Collections.Generic.List<string>();
@@ -1053,8 +1050,8 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test, Explicit]
         public void Diagnose_286_award_post()
         {
-            string romPath = @"C:/Utils/86Box-Windows-64/roms/machines/award286/award.bin";
-            if (!File.Exists(romPath)) Assert.Ignore("award.bin not found.");
+            string romPath = PcAtTestBios.InLibrary("award286", "award.bin");
+            if (!File.Exists(romPath)) Assert.Ignore(PcAtTestBios.Missing(romPath));
 
             PcAt286Machine machine = PcAtTestBios.New286(romPath);
             System.Collections.Generic.List<string> post = new System.Collections.Generic.List<string>();
@@ -1127,18 +1124,17 @@ namespace RetroCore.Machines.PCAT.Tests
             string img = PcDosFloppy.RequirePath();
             byte[] floppy = File.ReadAllBytes(img!);
 
-            string romDir = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs";
             // name -> rom file (all pre-built 64KB images)
             string[][] candidates =
             {
-                new[] { "SysVue(atbios)", romDir + @"\atbios.rom" },
-                new[] { "Award286",       romDir + @"\sweep_award286.rom" },
-                new[] { "GW286CT",        romDir + @"\sweep_gw286ct.rom" },
-                new[] { "Deskmaster286",  romDir + @"\sweep_deskmaster.rom" },
-                new[] { "AMI286",         romDir + @"\sweep_ami286.rom" },
-                new[] { "AMI-on-AT(89)",  romDir + @"\sweep_amiat.rom" },
-                new[] { "IBM5170(NOV85)", romDir + @"\ibm5170_15NOV85.rom" },
-                new[] { "IBM5170(JUN85)", romDir + @"\ibm5170_10JUN85.rom" },
+                new[] { "SysVue(atbios)", PcAtTestBios.Wanted("atbios.rom") },
+                new[] { "Award286",       PcAtTestBios.Wanted("sweep_award286.rom") },
+                new[] { "GW286CT",        PcAtTestBios.Wanted("sweep_gw286ct.rom") },
+                new[] { "Deskmaster286",  PcAtTestBios.Wanted("sweep_deskmaster.rom") },
+                new[] { "AMI286",         PcAtTestBios.Wanted("sweep_ami286.rom") },
+                new[] { "AMI-on-AT(89)",  PcAtTestBios.Wanted("sweep_amiat.rom") },
+                new[] { "IBM5170(NOV85)", PcAtTestBios.Wanted("ibm5170_15NOV85.rom") },
+                new[] { "IBM5170(JUN85)", PcAtTestBios.Wanted("ibm5170_10JUN85.rom") },
             };
 
             StringBuilder report = new StringBuilder("=== AT BIOS boot sweep (PC-DOS 3.30 floppy) ===\n");
@@ -1190,7 +1186,7 @@ namespace RetroCore.Machines.PCAT.Tests
         public void Boot_286_award_long()
         {
             string img = PcDosFloppy.RequirePath();
-            string rom = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\sweep_award286.rom";
+            string rom = PcAtTestBios.Wanted(PcAtTestBios.Award286);
             if (!File.Exists(rom)) Assert.Ignore("award rom not staged.");
 
             PcAt286Machine machine = PcAtTestBios.New286(rom);
@@ -1227,7 +1223,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test, Explicit]
         public void Trace_286_award_interrupts()
         {
-            string rom = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\sweep_award286.rom";
+            string rom = PcAtTestBios.Wanted(PcAtTestBios.Award286);
             if (!File.Exists(rom)) Assert.Ignore("award rom not staged.");
 
             PcAt286Machine machine = PcAtTestBios.New286(rom);
@@ -1320,7 +1316,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test, Explicit]
         public void Trace_286_exception_handler_disasm()
         {
-            string rom = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\sweep_award286.rom";
+            string rom = PcAtTestBios.Wanted(PcAtTestBios.Award286);
             if (!File.Exists(rom)) Assert.Ignore("award rom not staged.");
 
             PcAt286Machine machine = PcAtTestBios.New286(rom);
@@ -1475,7 +1471,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test, Explicit]
         public void Diag_286_late_post_config_errors()
         {
-            string rom = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\sweep_award286.rom";
+            string rom = PcAtTestBios.Wanted(PcAtTestBios.Award286);
             if (!File.Exists(rom)) Assert.Ignore("award rom not staged.");
 
             string img = PcDosFloppy.RequirePath();
@@ -1617,7 +1613,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test, Explicit]
         public void Diag_286_pit_rtc_timebase()
         {
-            string rom = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\sweep_award286.rom";
+            string rom = PcAtTestBios.Wanted(PcAtTestBios.Award286);
             if (!File.Exists(rom)) Assert.Ignore("award rom not staged.");
 
             PcAt286Machine machine = PcAtTestBios.New286(rom);
@@ -1820,8 +1816,8 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test]
         public void Refresh_loop_trace_guard()
         {
-            string rom = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\sweep_award286.rom";
-            if (!File.Exists(rom)) Assert.Ignore("award rom not staged — refresh-loop golden trace skipped.");
+            string rom = PcAtTestBios.Wanted(PcAtTestBios.Award286);
+            if (!File.Exists(rom)) Assert.Ignore(PcAtTestBios.Missing(rom));
 
             PcAt286Machine machine = PcAtTestBios.New286(rom);
             int pitDivider = (int)System.Math.Round(Cpu286Hz / PitClockHz);

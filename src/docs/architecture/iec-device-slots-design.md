@@ -3,7 +3,7 @@
 **Status:** IMPLEMENTED (2026-07-02) — Option B + MachineBase-persistence shipped for C64 + C128: `IecDeviceFactory`/`IecBusManager`, the `machine.iec.list/attach/detach` CLI group, the Avalonia IEC-devices + printer windows, the machine-agnostic printer surface (`IPrinterMachine`/`IPrinterDevice`) with `machine.print.list/save/clear`, generic `MachineBase` persisted-state (Write/ReadPersistentState), and the unified `IStorageMountable.MountFile` attach/eject path. Device-number range is validated with a range-naming error (drives 8-11, printers 4-7). Still pending: Commodore LCD IEC bridge (§7 — VIA0 PB(3-5) → a new `IECBus`) and printer bit-image graphics.
 **Scope:** C64, C128, Commodore LCD (every machine with a CBM IEC serial bus)
 **Author:** design re-analysis, 2026-06-27
-**Full path:** `E:\Dev\Repos\Ronny\RetroCore\src\docs\architecture\iec-device-slots-design.md`
+**Path in the repository:** `src\docs\architecture\iec-device-slots-design.md`
 
 > v2 supersedes v1. v1 proposed a brand-new parallel device-mount system. The re-analysis
 > showed **most of that machinery already exists** (`StorageSlotRegistry`, the

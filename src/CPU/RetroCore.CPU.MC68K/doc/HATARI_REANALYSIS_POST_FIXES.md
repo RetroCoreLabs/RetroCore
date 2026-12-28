@@ -1,7 +1,7 @@
 # Re-Analysis: MC68K Emulator After Dev Team Fixes
 
 **Document:** HATARI_REANALYSIS_POST_FIXES.md  
-**Full path:** `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.MC68K\doc\HATARI_REANALYSIS_POST_FIXES.md`  
+**Path in the repository:** `src\CPU\RetroCore.CPU.MC68K\doc\HATARI_REANALYSIS_POST_FIXES.md`  
 **Date:** 2025-03-20  
 **Scope:** Verification that all issues from the original Hatari critical review have been addressed.
 

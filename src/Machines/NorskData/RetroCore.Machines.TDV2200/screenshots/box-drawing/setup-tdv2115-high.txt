@@ -1,5 +1,5 @@
 setup-tdv2115, E0..EA (host bytes E0E1E2E3E4E5E6E7E8E9EA)
 row 0 cells 0-15: 1F/0F 1F/0F 1F/0F 1F/0F 1F/0F 1F/0F 1F/0F 1F/0F 1F/0F 1F/0F 1F/0F 00/0F 00/0F 00/0F 00/0F 00/0F
 cursor row 0 column 11, host replied: ''
-frame: E:\Dev\Repos\Ronny\RetroCore\src\Machines\NorskData\RetroCore.Machines.TDV2200\screenshots\box-drawing\setup-tdv2115-high.png
+frame: setup-tdv2115-high.png
 

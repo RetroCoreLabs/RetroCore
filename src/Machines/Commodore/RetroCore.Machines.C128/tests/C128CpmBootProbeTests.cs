@@ -62,8 +62,7 @@ namespace RetroCore.Machines.C128.Tests
     public class C128CpmBootProbeTests
     {
         // The real CP/M disks downloaded for testing (not committed to the repo).
-        private static readonly string CpmD64Path =
-            @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\C128\Disks\cpm.system.622-3282252.d64";
+        private static string CpmD64Path => System.IO.Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome(typeof(C128Machine)), "Disks", "cpm.system.622-3282252.d64");
 
         private const long ExpectedD64Size = 174848; // standard 35-track .d64
 
@@ -78,7 +77,7 @@ namespace RetroCore.Machines.C128.Tests
         {
             if (!File.Exists(CpmD64Path))
             {
-                Assert.Ignore("Real CP/M .d64 not present at " + CpmD64Path + " — CP/M boot probe skipped.");
+                Assert.Ignore("Disk not installed. Wanted: " + CpmD64Path + ". Put the CP/M disk there to run this test.");
                 return;
             }
 

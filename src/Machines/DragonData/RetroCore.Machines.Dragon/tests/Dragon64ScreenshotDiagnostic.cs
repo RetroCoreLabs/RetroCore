@@ -41,8 +41,7 @@ namespace RetroCore.Machines.Dragon.Tests
             DragonTestRoms.DragonDos(typeof(Dragon64Machine));
         }
 
-        private const string DiskDir =
-            @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Dragon64\Media\Disks\Drives";
+        private static string DiskDir => Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome(typeof(Dragon64Machine)), "Media", "Disks", "Drives");
         private const string BootDisk = "nos96809l1v030300d64_40s_1.dsk";
         private const int FrameInstructions = 17_000;
         private const int DisplayWidth = 256;   // MC6847 active display width (Machine attribute ScreenWidth)
@@ -52,7 +51,7 @@ namespace RetroCore.Machines.Dragon.Tests
         {
             string diskPath = Path.Combine(DiskDir, BootDisk);
             if (!File.Exists(diskPath))
-                Assert.Ignore($"NitrOS-9 boot disk not present at {diskPath} — skipping screenshot.");
+                Assert.Ignore($"Disk not installed. Wanted: {diskPath}. Put the NitrOS-9 boot disk there to run this test.");
 
             Dragon64Machine machine = new Dragon64Machine();
             Assert.That(machine.MountDisk(0, diskPath), Is.True, "failed to mount NitrOS-9 boot disk");

@@ -46,7 +46,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         {
             string? env = Environment.GetEnvironmentVariable("SUN4M_SYMS");
             if (!string.IsNullOrEmpty(env)) return env;
-            return @"E:\Dev\Emulators\Sparc\openbios\output\openbios-builtin.syms";
+            return Path.Combine(ResolveRomsRoot(), "Symbols", "openbios-builtin.syms");
         }
 
         [Test]
@@ -63,7 +63,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             string symsPath = ResolveSymsPath();
             if (!File.Exists(symsPath))
             {
-                Assert.Inconclusive($"Symbol file not found: {symsPath}. Set SUN4M_SYMS env var or rebuild OpenBIOS with the no-strip output.");
+                Assert.Inconclusive($"File not installed. Wanted: {symsPath}. Put the symbol file of an OpenBIOS build with the no-strip output there, or name it with SUN4M_SYMS.");
                 return;
             }
 

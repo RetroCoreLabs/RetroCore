@@ -8,14 +8,14 @@ Copy everything below this line and paste as your first message in a new Claude 
 
 Read these files first — they contain the full design, analysis, and implementation plan:
 
-1. **Design document:** `C:\Users\ronny\Downloads\retrocore-membus.md` — comprehensive page table architecture with code examples for C64, NES, Game Boy, 68000
-2. **Architecture plan:** `C:\Users\ronny\.claude\projects\E--Dev-Repos-Ronny-RetroCore\memory\membus_architecture_plan.md` — what to adopt, what to keep, key decisions
-3. **Implementation plan:** `C:\Users\ronny\.claude\projects\E--Dev-Repos-Ronny-RetroCore\memory\membus_implementation_plan.md` — 7-phase plan with tasks, validation, MAME analysis
-4. **Current SystemBus:** `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\Chips\SystemBus.cs` — what we're replacing internally
-5. **MachineBuilder:** `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\Chips\ChipRegistry.cs` + `MemoryBuilder.cs` — fluent API that generates the bus
-6. **Working reference machine:** `E:\Dev\Repos\Ronny\RetroCore\Emulated.Machines\CPM\Tiki100\Tiki100Machine.cs` — first MachineBuilder machine, must keep working
-7. **Recovery guide:** `E:\Dev\Repos\Ronny\RetroCore\DOCS\TIKI100_MACHINEBUILDER_RECOVERY.md` — if Tiki breaks, how to fix it
-8. **Skill file:** `C:\Users\ronny\.claude\skills\retrocore-machine-integration\skill.md` — all learnings from the Tiki migration
+1. **Design document:** `~\Downloads\retrocore-membus.md` — comprehensive page table architecture with code examples for C64, NES, Game Boy, 68000
+2. **Architecture plan:** `~/.claude/projects/<this repository>/memory/membus_architecture_plan.md` — what to adopt, what to keep, key decisions
+3. **Implementation plan:** `~/.claude/projects/<this repository>/memory/membus_implementation_plan.md` — 7-phase plan with tasks, validation, MAME analysis
+4. **Current SystemBus:** `Emulated.HW\Common\Chips\SystemBus.cs` — what we're replacing internally
+5. **MachineBuilder:** `Emulated.HW\Common\Chips\ChipRegistry.cs` + `MemoryBuilder.cs` — fluent API that generates the bus
+6. **Working reference machine:** `Emulated.Machines\CPM\Tiki100\Tiki100Machine.cs` — first MachineBuilder machine, must keep working
+7. **Recovery guide:** `DOCS\TIKI100_MACHINEBUILDER_RECOVERY.md` — if Tiki breaks, how to fix it
+8. **Skill file:** `~\.claude\skills\retrocore-machine-integration\skill.md` — all learnings from the Tiki migration
 
 ## What we're doing
 

@@ -80,7 +80,7 @@ namespace RetroCore.Machines.PCXT.Tests
                 "MDA text screen (80x25 from 0xB0000):\n" + screen + "\n" +
                 "CPU trajectory:\n" + traj;
 
-            string outDir = @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Repos-Ronny-RetroCore-Nuget\09d3d533-e80e-4809-a1e3-e6387ea7bce6\scratchpad";
+            string outDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, "diagnostics");
             try
             {
                 Directory.CreateDirectory(outDir);
@@ -128,7 +128,7 @@ namespace RetroCore.Machines.PCXT.Tests
             }
 
             string screen = ReadMdaText(machine);
-            string outDir = @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Repos-Ronny-RetroCore-Nuget\09d3d533-e80e-4809-a1e3-e6387ea7bce6\scratchpad";
+            string outDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, "diagnostics");
             try { Directory.CreateDirectory(outDir); File.WriteAllText(Path.Combine(outDir, "floppy-boot.txt"), screen); } catch (IOException) { }
             TestContext.Progress.WriteLine(screen);
 
@@ -173,7 +173,7 @@ namespace RetroCore.Machines.PCXT.Tests
             RunFor(machine, 8_000_000);
 
             string screen = ReadMdaText(machine);
-            string outDir = @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Repos-Ronny-RetroCore-Nuget\09d3d533-e80e-4809-a1e3-e6387ea7bce6\scratchpad";
+            string outDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, "diagnostics");
             try { Directory.CreateDirectory(outDir); File.WriteAllText(Path.Combine(outDir, "keyboard-boot.txt"), screen); } catch (IOException) { }
             TestContext.Progress.WriteLine(screen);
 
@@ -216,7 +216,7 @@ namespace RetroCore.Machines.PCXT.Tests
             RunFor(machine, 12_000_000);
 
             string screen = ReadMdaText(machine);
-            string outDir = @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Repos-Ronny-RetroCore-Nuget\09d3d533-e80e-4809-a1e3-e6387ea7bce6\scratchpad";
+            string outDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, "diagnostics");
             try { Directory.CreateDirectory(outDir); File.WriteAllText(Path.Combine(outDir, "dir-command.txt"), screen); } catch (IOException) { }
             TestContext.Progress.WriteLine(screen);
 
@@ -270,7 +270,7 @@ namespace RetroCore.Machines.PCXT.Tests
             byte shiftFlag = machine.Bus.ReadMemory(0x00417u);
 
             string screen = ReadMdaText(machine);
-            string outDir = @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Repos-Ronny-RetroCore-Nuget\09d3d533-e80e-4809-a1e3-e6387ea7bce6\scratchpad";
+            string outDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, "diagnostics");
             try { Directory.CreateDirectory(outDir); File.WriteAllText(Path.Combine(outDir, "textinput-echo.txt"), "scancodes: " + stream + "\nBDA 40:17h=" + shiftFlag.ToString("X2") + "\n\n" + screen); } catch (IOException) { }
             TestContext.Progress.WriteLine("scancodes delivered: " + stream);
             TestContext.Progress.WriteLine("BDA 40:17h shift flag = 0x" + shiftFlag.ToString("X2"));
@@ -313,7 +313,7 @@ namespace RetroCore.Machines.PCXT.Tests
             byte[] raw = ReadMdaRawChars(machine);
             byte[] expected = { 0x91, 0x9B, 0x86 };
 
-            string outDir = @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Repos-Ronny-RetroCore-Nuget\09d3d533-e80e-4809-a1e3-e6387ea7bce6\scratchpad";
+            string outDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, "diagnostics");
             try { Directory.CreateDirectory(outDir); File.WriteAllText(Path.Combine(outDir, "nordic-keys.txt"), ReadMdaText(machine)); } catch (IOException) { }
 
             Assert.That(ContainsSequence(raw, expected), Is.True,
@@ -423,7 +423,7 @@ namespace RetroCore.Machines.PCXT.Tests
             // GLaBIOS renders its banner + detection block to the CGA text page at 0xB8000.
             string screen = ReadCgaText(machine);
 
-            string outDir = @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Repos-Ronny-RetroCore-Nuget\09d3d533-e80e-4809-a1e3-e6387ea7bce6\scratchpad";
+            string outDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, "diagnostics");
             try { Directory.CreateDirectory(outDir); File.WriteAllText(Path.Combine(outDir, "cga-boot.txt"), screen); } catch (IOException) { }
             TestContext.Progress.WriteLine(screen);
 

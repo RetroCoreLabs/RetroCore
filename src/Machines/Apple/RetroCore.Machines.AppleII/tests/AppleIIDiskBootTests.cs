@@ -32,13 +32,12 @@ namespace RetroCore.Machines.AppleII.Tests
     [TestFixture]
     public class AppleIIDiskBootTests
     {
-        private static readonly string DiskPath =
-            @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\AppleII\Media\Disks\Apple_DOS_v3.3_1980_Apple.do";
+        private static string DiskPath => AppleIIFiles.Dos33Disk;
 
         [Test]
         public void RealDisk_BootsDos33_ToGreetingBanner()
         {
-            if (!File.Exists(DiskPath)) Assert.Ignore($"DOS 3.3 disk image not present at {DiskPath}");
+            if (!File.Exists(DiskPath)) Assert.Ignore(AppleIIFiles.Missing(DiskPath));
 
             AppleIIPlusMachine machine = new AppleIIPlusMachine();
             machine.Cpu.TurboMode = true;

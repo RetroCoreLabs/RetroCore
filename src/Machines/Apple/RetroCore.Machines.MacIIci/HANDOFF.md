@@ -33,14 +33,14 @@ small, ship one commit per landed change, and update this file's
 
 ## Repo coordinates
 
-- Working tree: `E:\Dev\Repos\Ronny\RetroCore`
+- Working tree: `$RETROCORE_REPO`
 - Branch: `master` (user works directly on master)
 - Machine package: `src\Machines\Apple\RetroCore.Machines.MacIIci\`
 - RTC chip: `src\Chips\RetroCore.Chips.Apple\src\RTC\MacRTC.cs`
 - ADB Modem (NEW, ready to wire): `…\Chips.Apple\src\ADB\AppleADBModem.cs`
 - ADB Modem (OLD CUDA stub, currently wired): `…\Chips.Apple\src\ADB\ADBModem.cs`
 - Boot exploration tests: `…\Machines.MacIIci\tests\MacIIciBootExplorationTests.cs`
-- Real ROM (auto-skip if missing): `C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Macintosh\Roms`
+- Real ROM (auto-skip if missing): `$RETROCORE_HOME\Machines\Macintosh\Roms`
 - README (just created): `…\Machines.MacIIci\README.md`
 - TODO (canonical status + roadmap): `…\Machines.MacIIci\TODO.md`
 
@@ -92,7 +92,7 @@ and is what you should use iteratively.
 
 ## Hard rules — read these BEFORE touching code
 
-- `C:\Users\ronny\.claude\CLAUDE.md` and `E:\Dev\Repos\Ronny\RetroCore\CLAUDE.md` are LAW.
+- `~\.claude\CLAUDE.md` and `CLAUDE.md` are LAW.
 - **Absolute honesty.** "I don't know" beats a plausible guess.
 - **NO LINQ, NO `foreach`, NO `dynamic`, NO closures on hot paths.** Use index `for`, `Span<T>`, named delegates.
 - **NEVER patch the ROM** to skip past a failing test. Always find what
@@ -199,7 +199,7 @@ Before doing anything else, the takeover LLM should:
 
 ```powershell
 # verify the repo state matches this handoff
-cd E:\Dev\Repos\Ronny\RetroCore
+cd $env:RETROCORE_REPO
 git log --oneline -8
 # expected: 34b96be45 at top, then 46bc09d78, bd01ba3c8, 5332e10ea, 0318d3fe2, ...
 

@@ -14,7 +14,7 @@ Today's machine roster (all automatic — shown by `machine.list`):
 - **Tiki-100** — Norwegian Z80 machine, KONTIKI, 12×8 matrix keyboard with Nordic layout.
 
 All paths in this document are repository-relative. Run commands
-from the repo root (e.g. `E:\Dev\Repos\Ronny\RetroCore` on Windows).
+from the repo root.
 
 ## Table of contents
 
@@ -65,7 +65,7 @@ What you should see in the overlay after pressing F12 on first launch:
 
 ```
 RetroCoreLabs retrocore-cli — press F12 to toggle the CLI.
-Font: E:\Dev\Repos\Ronny\RetroCore\fonts\FiraMono-Regular.ttf
+Font: fonts\FiraMono-Regular.ttf
 Try: help, version, machine.list, machine.start {dragon32|applei|appleii|tiki100}, dap.status, exit.
 Apple II needs a ROM — drop apple.rom / APPLE2E.ROM into
   <RetroCore home>\Machines\AppleII\ROMs\  or pass

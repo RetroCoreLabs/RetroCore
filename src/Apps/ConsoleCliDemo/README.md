@@ -9,7 +9,7 @@ BuiltInCommands.
 ## Build + run
 
 ```powershell
-cd E:\Dev\Repos\Ronny\RetroCore\src\Apps\ConsoleCliDemo
+cd src\Apps\ConsoleCliDemo
 dotnet run
 ```
 

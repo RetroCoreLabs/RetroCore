@@ -800,9 +800,9 @@ The Phase 6c list below predates the SST/8088 conformance run that confirmed all
 > (item 3 below) was measured at **+18.5 % to +22.5 %** per dispatch in a
 > head-to-head microbenchmark on .NET 9 / RyuJIT. Findings, per-CPU TODO
 > blocks, caveats, and the explicit deferral decision live in
-> `E:\Dev\Repos\Ronny\RetroCore\src\docs\architecture\cpu-dispatch-perf-roadmap.md`
+> `src\docs\architecture\cpu-dispatch-perf-roadmap.md`
 > with the benchmark at
-> `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.Intelx86\tests\Perf\DispatchPatternBenchmark.cs`.
+> `src\CPU\RetroCore.CPU.Intelx86\tests\Perf\DispatchPatternBenchmark.cs`.
 > Status: **optional, deferred** — no CPU is currently perf-constrained in
 > real machine use. Pick up when needed; the roadmap doc has a
 > copy-pasteable per-CPU prompt for a future agent.

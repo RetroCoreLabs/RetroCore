@@ -19,7 +19,7 @@ namespace RetroCore.Machines.MacIIci.Tests
     /// green on CI / developer boxes without the firmware.
     ///
     /// <para>Source-of-truth path:
-    /// <c>C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Macintosh</c>
+    /// <c>Machines/Macintosh</c> in the user's data folder
     /// (the loader walks the <c>Roms</c> subfolder per the machine's
     /// <c>[MediaDirectory(MachineMediaType.Firmware, "ROMs")]</c>).</para>
     /// </summary>

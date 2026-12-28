@@ -40,8 +40,8 @@
 
 ## 0. Hard rules (CLAUDE.md — non-negotiable)
 
-Read `E:\Dev\Repos\Ronny\RetroCore\CLAUDE.md` and
-`C:\Users\ronny\.claude\CLAUDE.md` before touching anything.
+Read `CLAUDE.md` and
+`~\.claude\CLAUDE.md` before touching anything.
 Summary of the rules that bit the previous LLM most:
 
 - **Absolute honesty.** When you don't know something, say "I don't know"
@@ -71,9 +71,9 @@ Summary of the rules that bit the previous LLM most:
   declaring done.** Compilation success ≠ feature success.
 - **Always refresh the Sun-3 disk image before asking the user to test.**
   Copy from the read-only master at
-  `C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Sun3\Media\Disks\org\HD0.sun360.sunos-4-1-1.img`
+  `$RETROCORE_HOME\Machines\Sun3\Media\Disks\org\HD0.sun360.sunos-4-1-1.img`
   into the working copy at
-  `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img`.
+  `src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img`.
   **Never touch the `\org\` master — it is read-only and exists only to
   re-copy after working-copy corruption.** SCSI write path can corrupt
   the working copy.
@@ -152,11 +152,11 @@ are wrong. The empirical test refutes it. Re-read §2.
     `MachineCommandModule` with `IMachineRunControl` so
     `machine.create` actually pauses.
 - **Disk image**: 1 GiB working copy at
-  `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img`
+  `src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img`
   — read-only master at
-  `C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Sun3\Media\Disks\org\HD0.sun360.sunos-4-1-1.img`.
+  `$RETROCORE_HOME\Machines\Sun3\Media\Disks\org\HD0.sun360.sunos-4-1-1.img`.
 - **Working directory for the SDL runner**: it resolves relative paths
-  against `E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Cli`, **not**
+  against `src\Apps\RetroCore.Cli`, **not**
   against the machine package. Use absolute paths when mounting.
 
 ---
@@ -172,13 +172,13 @@ the working copy; a stale corrupted disk wastes Ronny's time.
 **Read-only master (NEVER write to this, NEVER mount this):**
 
 ```
-C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Sun3\Media\Disks\org\HD0.sun360.sunos-4-1-1.img
+$RETROCORE_HOME\Machines\Sun3\Media\Disks\org\HD0.sun360.sunos-4-1-1.img
 ```
 
 **Working copy (this is what gets mounted, this is what gets corrupted):**
 
 ```
-E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img
+src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img
 ```
 
 **PowerShell refresh command** (this is Windows; do not use bash `cp` — see
@@ -186,15 +186,15 @@ E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtu
 
 ```powershell
 Copy-Item -Force `
-  "C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Sun3\Media\Disks\org\HD0.sun360.sunos-4-1-1.img" `
-  "E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img"
+  "$env:RETROCORE_HOME\Machines\Sun3\Media\Disks\org\HD0.sun360.sunos-4-1-1.img" `
+  "src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img"
 ```
 
 If you have git-bash available and prefer it:
 
 ```bash
 cp -f \
-  "/c/Users/ronny/OneDrive/Documents/RetroCore/Machines/Sun3/Media/Disks/org/HD0.sun360.sunos-4-1-1.img" \
+  "$RETROCORE_HOME/Machines/Sun3/Media/Disks/org/HD0.sun360.sunos-4-1-1.img" \
   "/e/Dev/Repos/Ronny/RetroCore/src/Machines/Sun/RetroCore.Machines.Sun3/test-fixtures/HD0.sun360.sunos-4-1-1.img"
 ```
 
@@ -210,7 +210,7 @@ authoritative source.
 From an OS shell:
 
 ```powershell
-cd E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Cli
+cd src\Apps\RetroCore.Cli
 dotnet run
 ```
 
@@ -224,7 +224,7 @@ Press `F12` to open the CLI overlay, then **one** of these two flows:
 **Flow A — mount inline at start (one command):**
 
 ```text
-cli> machine.start sun3 --args "--hdd=0=E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img"
+cli> machine.start sun3 --args "--hdd=0=$RETROCORE_REPO\src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img"
 ```
 
 Important details:
@@ -243,7 +243,7 @@ Important details:
 
 ```text
 cli> machine.create sun3
-cli> machine.mount hdd E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img 0
+cli> machine.mount hdd $RETROCORE_REPO\src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img 0
 cli> machine.slots
 cli> machine.run
 ```
@@ -382,7 +382,7 @@ diagnostic test before patching.
 
 - **Add an NUnit test** if your hypothesis is testable headlessly. The
   fixture pattern is in
-  `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\tests\Sun3_60_ConsoleTtyaRxStormDiagnosticTests.cs`.
+  `src\Machines\Sun\RetroCore.Machines.Sun3\tests\Sun3_60_ConsoleTtyaRxStormDiagnosticTests.cs`.
   Boots to multi-user takes ~4.5 minutes.
 - **Run a single test**:
   ```
@@ -406,43 +406,43 @@ diagnostic test before patching.
 
 ### Host (retrocore-cli)
 
-- `E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Cli\Program.cs` —
+- `src\Apps\RetroCore.Cli\Program.cs` —
   SDL event loop, KEYDOWN / KEYUP / TEXTINPUT routing (lines 476-585),
   `Render()` (line 877+), per-frame `TickPaste` (line 764).
-- `E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Cli\ConsoleAutoAttach.cs`
+- `src\Apps\RetroCore.Cli\ConsoleAutoAttach.cs`
   — `OnMachineAttached`, `ShowConsole`, `HideConsole`,
   `AttachRenderer`, `DetachRenderer`, `TickPaste`.
-- `E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Cli\ConsoleCommandModule.cs`
+- `src\Apps\RetroCore.Cli\ConsoleCommandModule.cs`
   — the `console.show / hide / list / stats / paste / copy / attach / detach`
   commands.
 
 ### Chip + renderer
 
-- `E:\Dev\Repos\Ronny\RetroCore\src\Chips\RetroCore.Chips.Zilog\src\SCC\Z8530\Z8530SCC.cs`
-- `E:\Dev\Repos\Ronny\RetroCore\src\Chips\RetroCore.Chips.Zilog\src\SCC\Z8530\Channel.cs`
-- `E:\Dev\Repos\Ronny\RetroCore\src\Chips\RetroCore.Chips.Terminal\src\Renderers\Vt100Renderer.cs`
-- `E:\Dev\Repos\Ronny\RetroCore\src\Chips\RetroCore.Chips.Terminal\src\Terminals\TerminalDisplay.cs`
+- `src\Chips\RetroCore.Chips.Zilog\src\SCC\Z8530\Z8530SCC.cs`
+- `src\Chips\RetroCore.Chips.Zilog\src\SCC\Z8530\Channel.cs`
+- `src\Chips\RetroCore.Chips.Terminal\src\Renderers\Vt100Renderer.cs`
+- `src\Chips\RetroCore.Chips.Terminal\src\Terminals\TerminalDisplay.cs`
   (~2.5 MB ARGB buffer per renderer instance)
 
 ### Machine
 
-- `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\src\Sun3Machine.cs`
+- `src\Machines\Sun\RetroCore.Machines.Sun3\src\Sun3Machine.cs`
   — `KeyDown` / `KeyUp` (input path), `IConsoleHost.PrimaryConsole`
   (= `_ttya`), `Sun3InterruptRegister` aggregator wiring, IPL-6
   ACK path.
-- `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\src\Sun3InterruptRegister.cs`
+- `src\Machines\Sun\RetroCore.Machines.Sun3\src\Sun3InterruptRegister.cs`
   (or wherever the aggregator lives) — `SetSccKeyboardPending`,
   `SetSccConsolePending`, `OnIplChanged`, `NotifyCpuAcknowledged`.
 
 ### Reference
 
-- `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\tests\Sun3_60_ConsoleTtyaRxStormDiagnosticTests.cs`
+- `src\Machines\Sun\RetroCore.Machines.Sun3\tests\Sun3_60_ConsoleTtyaRxStormDiagnosticTests.cs`
   — the empirical test that ruled out the chip-storm hypothesis. Read
   it for the harness pattern.
-- `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\tests\Fixtures\Sun3TestFixtureFactory.cs`
+- `src\Machines\Sun\RetroCore.Machines.Sun3\tests\Fixtures\Sun3TestFixtureFactory.cs`
   — how the test boots the machine.
 - The legacy working emulator (do **not** modify it, only read for
-  comparison): `E:\Dev\Repos\Ronny\RetroCore\Emulated.Machines\68K\` and
+  comparison): `Emulated.Machines\68K\` and
   the Sun-3 host code path. Tells you what *should* happen.
 
 ---
@@ -485,7 +485,7 @@ They expose internal state through read-only properties — zero impact
 on the hot path, no allocations, no logging. Leave them in even after
 this bug is fixed.
 
-`E:\Dev\Repos\Ronny\RetroCore\src\Chips\RetroCore.Chips.Zilog\src\SCC\Z8530\Z8530SCC.cs`:
+`src\Chips\RetroCore.Chips.Zilog\src\SCC\Z8530\Z8530SCC.cs`:
 
 - `HasPendingInterrupt` (line ~1099) — current `CurrentIRQStatus`
 - `DiagInterruptPendingByte` (line ~1102) — RR3 bitmask as a byte
@@ -503,7 +503,7 @@ the same PR as the fix.**
 
 #### B1 — File-system logging in `Sun3Machine.cs`
 
-Path: `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\src\Sun3Machine.cs`
+Path: `src\Machines\Sun\RetroCore.Machines.Sun3\src\Sun3Machine.cs`
 
 Every `System.IO.File.AppendAllText(@"C:\temp\kbddiag.txt", …)` call
 (~lines 717, 776, 845-846, 855-856, 1649-1650, 1660-1661, 1678-1679)
@@ -532,7 +532,7 @@ together.
 
 #### B3 — Per-event counters in `Z8530SCC.cs`
 
-Path: `E:\Dev\Repos\Ronny\RetroCore\src\Chips\RetroCore.Chips.Zilog\src\SCC\Z8530\Z8530SCC.cs`
+Path: `src\Chips\RetroCore.Chips.Zilog\src\SCC\Z8530\Z8530SCC.cs`
 
 Public mutable fields and arrays (~lines 181-185, 916-920, 1105):
 

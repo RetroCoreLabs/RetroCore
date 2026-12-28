@@ -323,8 +323,8 @@ I shipped a redundant duplicate (`Common.SCSI` package, commit `0379d0ec8`) befo
 ## Am7990 LANCE
 
 **Files:**
-- Legacy: `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\AMD\LANCE\Am7990\Am2990Lance.cs` (1828) + `Enums.cs` (171) = 1999 total
-- NuGet: `E:\Dev\Repos\Ronny\RetroCore\src\Chips\RetroCore.Chips.Amd\src\Am7990Lance.cs` (1596) + `Am7990Enums.cs`
+- Legacy: `Emulated.HW\AMD\LANCE\Am7990\Am2990Lance.cs` (1828) + `Enums.cs` (171) = 1999 total
+- NuGet: `src\Chips\RetroCore.Chips.Amd\src\Am7990Lance.cs` (1596) + `Am7990Enums.cs`
 
 ### Findings
 

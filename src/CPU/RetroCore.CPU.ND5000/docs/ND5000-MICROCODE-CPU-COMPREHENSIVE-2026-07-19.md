@@ -2,7 +2,7 @@
 
 **Date:** 2026-07-19
 **Status:** All solo phases (P0–P3, P5, P6 core) demonstrated green — 56/56 tests.
-**Package:** `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.ND5000\`
+**Package:** `src\CPU\RetroCore.CPU.ND5000\`
 **Everything in this document was produced in one build campaign on 2026-07-19** (21
 loop iterations), executing the REAL, unmodified `MICRO-5800-B30.DATA` control-store
 image at microword level.
@@ -383,8 +383,8 @@ WIP elsewhere in the RetroCore repo).
 |---|---|
 | `docs\TICK-MODEL.md` (this package) | The flattened-pipeline contract with all calibration proofs — the engine's living spec |
 | `docs\DISPATCH-MAP.md` (this package) | The IMAP research report: mechanism, evidence chains, honesty boundaries |
-| `E:\Dev\Ronny\ND5000UC\docs\ND5000-MICROCODE-CPU-FEASIBILITY-2026-07-19.md` | The original feasibility assessment + P0-P7 plan and decisions |
-| `E:\Dev\Ronny\ND5000UC\manual\MICROCODE-FIELDS.md` | The decoded 128-bit field semantics (source of the JSON) |
-| `E:\Dev\Ronny\ND5000UC\microcode\MAILBOX-MICROCODE-PSEUDOCODE.md` | The decoded mailbox/MON/trap pseudo-C this engine now executes for real |
-| `E:\Dev\Ronny\ND5000UC\microcode\MICRO-5800-A30.md` / `B30.md` | The lossless listings (the campaign's constant companion) |
+| `$RETRO_REPOS\ND5000UC\docs\ND5000-MICROCODE-CPU-FEASIBILITY-2026-07-19.md` | The original feasibility assessment + P0-P7 plan and decisions |
+| `$RETRO_REPOS\ND5000UC\manual\MICROCODE-FIELDS.md` | The decoded 128-bit field semantics (source of the JSON) |
+| `$RETRO_REPOS\ND5000UC\microcode\MAILBOX-MICROCODE-PSEUDOCODE.md` | The decoded mailbox/MON/trap pseudo-C this engine now executes for real |
+| `$RETRO_REPOS\ND5000UC\microcode\MICRO-5800-A30.md` / `B30.md` | The lossless listings (the campaign's constant companion) |
 | ND-05.022.1 / ND-05.020.01 / ND-05.009.4 | The primary Norsk Data manuals |

@@ -36,7 +36,7 @@ load double interlocks is not in that guide, rd + 1 is charged as on the L64801)
 
 ### Performance improvement — PhysIndex branchless register access (planned, not started)
 
-**Plan:** `docs\perf-imporvement.md` (full path: `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.SPARC\docs\perf-imporvement.md`)
+**Plan:** `docs\perf-imporvement.md` (Path in the repository: `src\CPU\RetroCore.CPU.SPARC\docs\perf-imporvement.md`)
 
 Replaces the 3-branch + modulo `ReadReg` / `WriteReg` hot path with a precomputed `PhysIndex[32]` lookup table in `CpuState`. Table is rebuilt only on CWP change (already funnelled through `UpdateWindowBase` / `UpdateWindowBase64`). Expected gain **+10–15 %** on ALU-heavy workloads. Three phases: (0) add `TightLoopALU` perf benchmark + record baseline; (1) add `PhysIndex` field + rebuild plumbing (dead); (2) switch `ReadReg` / `WriteReg` to PhysIndex lookup. Each phase is a single commit. See plan §1 for ranked list of remaining performance levers (#1 PC/NPC reconciliation, #2 lazy PSR/ICC sync, #3 cached ASI, #5 predecoded basic-block cache).
 
@@ -44,7 +44,7 @@ Replaces the 3-branch + modulo `ReadReg` / `WriteReg` hot path with a precompute
 
 ### BCC bare-metal validation harness (planned, not started)
 
-**Plan:** `docs\sparc-validation.md` (full path: `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.SPARC\docs\sparc-validation.md`)
+**Plan:** `docs\sparc-validation.md` (Path in the repository: `src\CPU\RetroCore.CPU.SPARC\docs\sparc-validation.md`)
 
 Adds a second validation tier: compiler-built SPARC V8 bare-metal programs executed end-to-end on the emulator. Complements the existing 926 hand-written instruction tests by exercising compiler-emitted instruction sequences (delay slots, register-window pressure from real call/return chains, leaf-vs-non-leaf, etc.).
 

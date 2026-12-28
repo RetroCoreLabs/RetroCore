@@ -767,7 +767,7 @@ or down doesnt send anything"
 
 Settled against the manufacturer's own key table: layout code **129903**, in "Keyboard
 Layout-Definitions 961299 -3-.txt" beside the keyboard ROM in the TDV-2200 hardware archive at
-`E:\Dev\HW\Tandberg\TDV-2200\ROM-Files\TDV-2200 Keyboard 4076\`.
+`$RETRO_HARDWARE\Tandberg\TDV-2200\ROM-Files\TDV-2200 Keyboard 4076\`.
 
  - **Page Up / Page Down: FIXED.** Neither was in the table, because this keyboard has no Page
    keys. It has C47 ROLL UP (key code 0x0C) and C49 ROLL DOWN (0x17), and the firmware passes both

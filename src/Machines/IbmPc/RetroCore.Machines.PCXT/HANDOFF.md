@@ -14,7 +14,7 @@ below is current.** Before acting, verify:
 
 ```
 # 1. What landed since this doc's reference commit?
-git -C E:\Dev\Repos\Ronny\RetroCore log --oneline 73ac1b5de..HEAD -- src/Machines/IbmPc/RetroCore.Machines.PCXT src/CPU/RetroCore.CPU.Intelx86
+git -C $env:RETROCORE_REPO log --oneline 73ac1b5de..HEAD -- src/Machines/IbmPc/RetroCore.Machines.PCXT src/CPU/RetroCore.CPU.Intelx86
 
 # 2. Does it build? (run from the Nuget folder)
 dotnet build src/Machines/IbmPc/RetroCore.Machines.PCXT/src/RetroCore.Machines.PCXT.csproj -c Debug
@@ -157,5 +157,5 @@ and read the MDA text page (and raw video bytes for the Nordic test).
 
 - Reference emulator: **DOSBox-X** at `E:\Dev\Emulators\x86\dosbox-x`
   (`src/hardware/keyboard.cpp` = the keyboard model; note it's AT-oriented, see §6).
-- Memory file: `…\.claude\projects\E--Dev-Repos-Ronny-RetroCore\memory\project_generic8086_port.md`
+- Memory file: `…\.claude\projects\<this repository>\memory\project_generic8086_port.md`
   (full chronological detail — read it for the why behind each fix).

@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using RetroCore.Abstractions.Paths;
@@ -49,6 +50,29 @@ namespace RetroCore.Machines.PCAT.Tests
 
         /// <summary>The PC/AT ROMs folder in the user's media root.</summary>
         public static string RomsFolder => Path.Combine(RetroCorePaths.GetMachineHome(typeof(PcAt286Machine)), "ROMs");
+
+        /// <summary>Where a BIOS belongs, whether it is there or not.</summary>
+        /// <param name="bios">A file name in <see cref="RomsFolder"/>.</param>
+        /// <returns>The full path.</returns>
+        public static string Wanted(string bios) => Path.Combine(RomsFolder, bios);
+
+        /// <summary>
+        /// A system BIOS in a collection of BIOS files that has one folder for each board. The environment
+        /// variable PCAT_ROM_LIBRARY names the collection.
+        /// </summary>
+        /// <param name="board">The board's folder.</param>
+        /// <param name="file">The file in it.</param>
+        /// <returns>The full path; it does not exist when the variable is not set.</returns>
+        public static string InLibrary(string board, string file)
+        {
+            string? library = Environment.GetEnvironmentVariable("PCAT_ROM_LIBRARY");
+            return Path.Combine(string.IsNullOrWhiteSpace(library) ? "PCAT_ROM_LIBRARY-is-not-set" : library, board, file);
+        }
+
+        /// <summary>What a test says when a file it needs is not there.</summary>
+        /// <param name="path">Where the test looked.</param>
+        /// <returns>The text.</returns>
+        public static string Missing(string path) => "ROM not installed. Wanted: " + path + ". Put the file there to run this test.";
 
         /// <summary>Full path of a BIOS the test needs; fails the test when the file is not there.</summary>
         /// <param name="bios">A file name in <see cref="RomsFolder"/>, or a full path.</param>

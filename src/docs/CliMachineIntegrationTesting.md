@@ -11,7 +11,7 @@ machines (Apple II, Tiki-100, Sun-3, …) can drop in alongside without
 reinventing the wiring.
 
 > **Reference test**:
-> `E:\Dev\Repos\Ronny\RetroCore\src\tests\RetroCore.Cli.IntegrationTests\tests\MachineIntegration\Dragon32IntegrationTests.cs`
+> `src\tests\RetroCore.Cli.IntegrationTests\tests\MachineIntegration\Dragon32IntegrationTests.cs`
 
 ---
 

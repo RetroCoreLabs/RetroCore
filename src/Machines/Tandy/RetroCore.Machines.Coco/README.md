@@ -109,7 +109,7 @@ Western-Digital floppy core and the same DriveWire and 65SPI/SD card designs).
 
 Full design (packages, namespaces, tiers, verification gates) for the reusable
 ATA + DriveWire subsystems:
-`E:\Dev\Repos\Ronny\RetroCore\src\docs\architecture\coco-storage-expansion-plan.md`
+`src\docs\architecture\coco-storage-expansion-plan.md`
 (tracked as CoCo `TODO.md` Phases 8-9).
 
 Notes for the overlapping (Dragon) work:

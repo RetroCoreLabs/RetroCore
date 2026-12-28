@@ -2,7 +2,7 @@
 
 **Date written:** 2026-06-09
 **HEAD at handoff:** `e67889ecc` (master)
-**Package:** `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Apple\RetroCore.Machines.MacIIci`
+**Package:** `src\Machines\Apple\RetroCore.Machines.MacIIci`
 **Goal (unchanged):** boot the real IIci ROM (`368CADFE`) past the SCC "Test-Manager"
 serial monitor toward a Happy Mac / desktop — **no boot patches, no hacks**
 (`feedback_no_rom_bypass_hacks`).
@@ -64,7 +64,7 @@ earlier conditional branch whose input is a chip register WE return differently 
 **The plan — division of labor (agreed with the ROM-decode team):**
 
 - **ROM-decode team (owns the MAME diff):** they have the MAME 0.244 debugscript oracle
-  (`F:\Prog\Mame_0244`, see memory `reference_mame_maciici_oracle`) and the static ROM
+  (`$MAME_0244`, see memory `reference_mame_maciici_oracle`) and the static ROM
   decode. They capture our `[0x41202, 0x42E76]` branch + chip-read list, run the same window
   in MAME, and **diff to find the one branch that goes OS-path in MAME but Test-Manager in
   ours, and the chip address it reads.** The decisive single question for their script:
@@ -83,7 +83,7 @@ the diff (they have MAME); we supply live values + own the chip repair.
 
 ### Fast deterministic regression (no DAP, ~3 s)
 ```powershell
-cd E:\Dev\Repos\Ronny\RetroCore
+cd $env:RETROCORE_REPO
 dotnet test src\Machines\Apple\RetroCore.Machines.MacIIci\tests\RetroCore.Machines.MacIIci.Tests.csproj `
   -c Release --filter "Name=RealRom_DiagPOST_CheckpointTrace_ReportsExecutedTests"
 ```
@@ -93,7 +93,7 @@ Prints which DiagPOST checkpoints ran and the terminal marker
 
 ### Live DAP session (to inspect the divergence window)
 ```powershell
-cd E:\Dev\Repos\Ronny\RetroCore
+cd $env:RETROCORE_REPO
 dotnet run --project src\Apps\RetroCore.Cli -- --mcp --dap --machine macIIci
 # DAP on 4711, MCP on 46000.
 ```
@@ -129,12 +129,12 @@ debug_variables(...)   # read D2 (=USP), check bit 27 at 0x42E7C
 | RBV (correctness handoff, NOT boot) | `src\Chips\RetroCore.Chips.Apple\src\Video\RBV.cs` (`ReadPseudoVia` ~:591) |
 | Generic mirror infra | `src\Core\RetroCore.SystemBus\src\MirrorDecoder.cs` + `SystemBus.AttachMirroredMemoryDevice` |
 | Locked regression test | `tests\MacIIciBootExplorationTests.cs` → `RealRom_DiagPOST_CheckpointTrace_ReportsExecutedTests` |
-| Checkpoint map (source of truth) | `DOCS\MacIIci_POST_Checkpoints.md` (root: `E:\Dev\Repos\Ronny\RetroCore\DOCS\MacIIci_POST_Checkpoints.md`) |
-| VIA1 Port A/B reference | `E:\Dev\Repos\Ronny\RetroCore\DOCS\MacIIci_VIA1_PortAB.md` |
+| Checkpoint map (source of truth) | `DOCS\MacIIci_POST_Checkpoints.md` (root: `DOCS\MacIIci_POST_Checkpoints.md`) |
+| VIA1 Port A/B reference | `DOCS\MacIIci_VIA1_PortAB.md` |
 | ROM-decode briefing (for the ROM team) | `DOCS\ROM_Decode_Briefing.md` |
 | MAME branch-trace notes | `DOCS\mame_iici_branch_trace.md` |
 | MAME source (USE IT, don't ask) | `E:\Dev\Emulators\mame\src\mame\apple\maciici.cpp`, `rbv.cpp`, `pseudovia.cpp` |
-| MAME runnable oracle | `F:\Prog\Mame_0244` (memory `reference_mame_maciici_oracle`) |
+| MAME runnable oracle | `$MAME_0244` (memory `reference_mame_maciici_oracle`) |
 | Ghidra ROM (live in MCP) | `368CADFE - Mac IIci.ROM`, base `0x40000000` |
 
 **Anchor addresses (Ghidra / live):**

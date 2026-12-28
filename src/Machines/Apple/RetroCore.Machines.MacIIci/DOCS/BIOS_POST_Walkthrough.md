@@ -815,7 +815,7 @@ landmarks flip from `⏸` to `✅` and the test's `Assert` minimums get
 ratcheted forward.
 
 **Test method:** `RealRom_Boot_CompositeBootProgressLandmarks`
-**File:** `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Apple\RetroCore.Machines.MacIIci\tests\MacIIciBootExplorationTests.cs`
+**File:** `src\Machines\Apple\RetroCore.Machines.MacIIci\tests\MacIIciBootExplorationTests.cs`
 
 ### Behaviour
 

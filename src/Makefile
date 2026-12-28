@@ -1,6 +1,6 @@
 # =====================================================================
 #  RetroCore / Nuget — machine launcher Makefile
-#  Full path: E:\Dev\Repos\Ronny\RetroCore\src\Makefile
+#  In the repository: src/Makefile
 #
 #  See machine-run.md (next to this file) for the full architectural
 #  inventory of "how to start a machine".

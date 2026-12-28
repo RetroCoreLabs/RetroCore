@@ -7,7 +7,7 @@ gate, and the MMS. Per-instruction/opcode docs live elsewhere (`ORACLE-VALIDATIO
 `ORACLE-CORPUS-FINDINGS-2026-07-21.md`, nd500x `docs/instruction-reference/`).
 
 **Grading:** [MANUAL] ND-500 Ref Manual ND-05.009.4 / ND-5000 HW Desc ND-05.020.01 · [NDIX] real
-ND-500 Unix source (`E:\Dev\Ronny\NDIX-C\`, `verified-docs\*`) · [MICRO] B30 microcode decode ·
+ND-500 Unix source (`$RETRO_REPOS\NDIX-C\`, `verified-docs\*`) · [MICRO] B30 microcode decode ·
 [EMU] our code/tests. Facts below are agreed by ≥2 of these unless marked ⚠️.
 
 ---
@@ -158,9 +158,9 @@ but is not on the fetch/data path. I-space and D-space alias in the single flat 
 ## Sources
 - Code: `src/Registers.cs`, `src/MmsUnit.cs`, `src/OperandRouter.cs`; tests `MicrowordDecodeTests`
   (raw decode + DIT addressing), `SwapperStartDiagnosticTests` (DIT seed, stride probe).
-- NDIX: `E:\Dev\Ronny\NDIX-C\verified-docs\{VERIFIED_SOURCE_CODE_REFERENCE, CPU_REGISTERS_MMS_COMPLETE_REFERENCE, DIT_DETAILED_STRUCTURES_AND_USAGE, ND500_PCB_MMU_VERIFIED}.md`.
+- NDIX: `$RETRO_REPOS\NDIX-C\verified-docs\{VERIFIED_SOURCE_CODE_REFERENCE, CPU_REGISTERS_MMS_COMPLETE_REFERENCE, DIT_DETAILED_STRUCTURES_AND_USAGE, ND500_PCB_MMU_VERIFIED}.md`.
 - Synthesis: `NDInsight\SINTRAN\ND500\DOMAIN-INFORMATION-TABLE-SYNTHESIS-2026-07-23.md`,
   `CNTXT-BLOCK-DECODE-2026-07-17.md`.
-- Microcode: `E:\Dev\Ronny\ND5000UC\microcode\MICRO-5800-B30.md` (⚠️ ORCON/MARG render bug — trust raw
+- Microcode: `$RETRO_REPOS\ND5000UC\microcode\MICRO-5800-B30.md` (⚠️ ORCON/MARG render bug — trust raw
   `new Microword(cs.Hi[a],cs.Lo[a])`).
 - Manuals: ND-05.009.4 (Ref Table 6/7), ND-05.020.01 (HW Desc §4.3 Table 30).

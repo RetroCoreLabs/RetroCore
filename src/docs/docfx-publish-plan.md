@@ -1,6 +1,6 @@
 # DocFX → GitHub Pages Publishing — Plan
 
-**Full path:** `E:\Dev\Repos\Ronny\RetroCore\src\docs\docfx-publish-plan.md`
+**Path in the repository:** `src\docs\docfx-publish-plan.md`
 **Status:** PLAN — awaiting approval, no code written yet.
 **Related:** [`docfx.md`](docfx.md) (current local-build DocFX setup).
 

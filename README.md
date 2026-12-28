@@ -43,15 +43,24 @@ Each package contains: `src\`, `tests\`, `benchmarks\`, its own `.sln`, `LICENSE
 | **Machines Status** | [`MACHINES-STATUS.md`](MACHINES-STATUS.md) | In-flight machine work + boot anchors |
 | **Terminal-IO Roadmap** | [`TERMINAL-IO-ROADMAP.md`](TERMINAL-IO-ROADMAP.md) | Console + serial port migration plan |
 
-## Pre-GitHub-push TODO
+## Folders outside the repository
 
-Things to fix before this repo is mirrored to a public GitHub remote.
-Everything below works on the author's workstation but would break on
-CI / a fresh clone.
+Files in this repository name other files by their path from the repository's root. A folder that lies
+outside it has a name instead, and the names are the same in all documents. A name in **bold** is an
+environment variable that a program, a test or a script reads; the others only stand for a folder.
 
-| Item | Where | Owner action |
-|---|---|---|
-| Sun-3 disk-master path hardcoded to OneDrive | `src/eng/scripts/run-all-tests.ps1` — the `Machines.Sun3` precondition block, currently `C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Sun3\Media\Disks\org\HD0.sun360.sunos-4-1-1.img`. The runner logs `[pre] WARN: Sun-3 master not present` and continues when the path doesn't exist, so the affected Sun-3 boot tests either fail on a stale disk or `Assert.Ignore` — both look like noise in the run-all-tests output. | Read the master path from an env var (e.g. `RETROCORE_SUN3_DISK_MASTER`) with the current path as a fallback, OR move the disk refresh into `Sun3TestFixtureFactory.OneTimeSetUp` via `TestFixtureMediaHelper` so the fixture owns its precondition (matches the existing PROM-unpack pattern). |
+| Name | The folder |
+|---|---|
+| **`RETROCORE_HOME`** | The user's data folder: machines, ROMs, disks |
+| **`RETROCORE_TESTDATA`** | The files the tests read; without it, `TestData` in the data folder |
+| **`PCAT_ROM_LIBRARY`** | A collection of PC BIOS files with one folder for each board |
+| **`ND500_CORPUS`** | The ND-500 instruction tests that `build-coverage-matrix.ps1` reads |
+| `RETROCORE_REPO` | Your checkout of this repository |
+| `RETRO_REPOS` | The folder that holds the other repositories, such as `NDInsight` and `ND500UC` |
+| `RETRO_EMULATORS` | Other programs used for comparison |
+| `RETRO_DOCS`, `RETRO_HARDWARE` | Manuals, and files about real hardware |
+| `MAME_0244`, `VICE_35`, `GHIDRA_HOME` | Installed programs |
+| `RETROFS_HOME` | The data folder of RetroFS |
 
 ## Per-stack TODOs
 

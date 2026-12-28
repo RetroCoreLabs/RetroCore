@@ -31,7 +31,7 @@ namespace RetroCore.Chips.MOS.Tests
     /// </list>
     ///
     /// Reference oracles:
-    ///   Datasheet : E:\Dev\Emulators\Apple\docs\Rockwell_6522_VIA_datasheet.pdf
+    ///   Datasheet : $RETRO_EMULATORS\Apple\docs\Rockwell_6522_VIA_datasheet.pdf
     ///   MAME      : E:\Dev\Emulators\mame\src\devices\machine\6522via.cpp
     ///
     /// DATASHEET PCR table (CA2 control, PCR3:PCR1):

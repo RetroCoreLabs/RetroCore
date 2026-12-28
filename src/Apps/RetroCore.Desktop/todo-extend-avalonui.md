@@ -1,9 +1,9 @@
 # TODO — Extend the RetroCore Avalonia UI (legacy feature parity + pluggable model)
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Desktop\todo-extend-avalonui.md`
+Path in the repository: `src\Apps\RetroCore.Desktop\todo-extend-avalonui.md`
 
 This document inventories the functionality that exists in the **legacy** Avalonia app
-(`E:\Dev\Repos\Ronny\RetroCore\Emulated.UI.Avalon\`, ~43 windows) and is **not yet implemented**
+(`Emulated.UI.Avalon\`, ~43 windows) and is **not yet implemented**
 in the **new** NuGet-ecosystem app (`src\Apps\RetroCore.Desktop\`), and lays out how each
 feature maps onto the new architecture: **full MVVM** (CommunityToolkit.Mvvm) + **Dock.Model.Mvvm**
 dockable panels + **capability/config gating**.
@@ -415,8 +415,8 @@ engine's current machine without going through the command stack.
 
 ## 9. Reference file paths
 
-- Legacy app (analyse from here): `E:\Dev\Repos\Ronny\RetroCore\Emulated.UI.Avalon\` (Views/, ViewModels/, Services/, Models/).
-- New app: `E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Desktop\`.
+- Legacy app (analyse from here): `Emulated.UI.Avalon\` (Views/, ViewModels/, Services/, Models/).
+- New app: `src\Apps\RetroCore.Desktop\`.
 - MVVM foundation: `ViewModels\`, `Views\`, `ViewLocator.cs`, `Docking\DockFactory.cs` (this session).
 - Capability seams: `src\Hosting\RetroCore.Hosting.Machines\src\Bootstrap\{CapabilityTokens,MachineAttachmentInfo}.cs`; `Cli.Abstractions\src\Interfaces\IMachineAttachmentInfo.cs`.
 - Command gating: `Cli.Abstractions\src\Attributes\CommandModuleAttribute.cs`; `Cli.Core\src\Registry\{CommandRegistry,ModuleEntry}.cs`.
@@ -429,9 +429,9 @@ engine's current machine without going through the command stack.
 
 ## 10. RetroTerm visual parity (requested 2026-09-01)
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Desktop\todo-extend-avalonui.md`
+Path in the repository: `src\Apps\RetroCore.Desktop\todo-extend-avalonui.md`
 
-Reference app: `E:\Dev\Ronny\RetroTerm\src\RetroTerm.Desktop\`.
+Reference app: `$RETRO_REPOS\RetroTerm\src\RetroTerm.Desktop\`.
 
 **Done and removed from this list:** the toolbar / status-bar theming, the
 code-built tool windows, the debugger views and console panel, and
@@ -443,7 +443,7 @@ AXAML, so that class of defect cannot come back silently.
 
 Recorded so nobody opens this again.
 
-I raised this item assuming `E:\Dev\Ronny\RetroTerm\RETRO-FAMILY-UI-DESIGN-SYSTEM.md`
+I raised this item assuming `$RETRO_REPOS\RetroTerm\RETRO-FAMILY-UI-DESIGN-SYSTEM.md`
 was the standard and that RetroCore had matched only its colours. **Verified 2026-09-02:
 that assumption was wrong.** Our token block in `Debugger\Themes\FluentTheme.axaml` is
 BYTE-IDENTICAL to RetroTerm's `Styles\FluentTheme.axaml` (diffed, no differences):

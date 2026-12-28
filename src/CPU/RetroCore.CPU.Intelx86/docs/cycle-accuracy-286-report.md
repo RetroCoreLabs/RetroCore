@@ -151,7 +151,7 @@ That is the proof of concept that per-opcode timing + a BIU model converges.
 ## Reproduce
 
 ```powershell
-$proj="E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.Intelx86\tests\RetroCore.CPU.Intelx86.Tests.csproj"
+$proj="src\CPU\RetroCore.CPU.Intelx86\tests\RetroCore.CPU.Intelx86.Tests.csproj"
 $env:SSTEST_REPORT_FILE="<path>\cycle286.md"   # optional Markdown dump
 # optional: $env:SSTEST_OPCODE_FILTER="^C0\.|^C1\.|^C8$"   # focus a family
 dotnet test $proj -c Debug --filter "FullyQualifiedName~MooCycleAccuracy286" --no-build

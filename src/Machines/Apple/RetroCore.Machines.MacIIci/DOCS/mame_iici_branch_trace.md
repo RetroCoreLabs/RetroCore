@@ -4,7 +4,7 @@
 on — the PA0 gate at `0x408411B0` and the USP-bit27 gate at `0x40842E7C` — and
 whether MAME ever reaches the SCC monitor.
 
-**Oracle:** MAME 0.244 `maciici` at `F:\Prog\Mame_0244` with the `368CADFE` ROM
+**Oracle:** MAME 0.244 `maciici` at `$MAME_0244` with the `368CADFE` ROM
 split into its 4 chips (see the `reference_mame_maciici_oracle` note). The 68030
 executes in the upper ROM mirror, so the live PCs below match ours exactly
 (`0x408xxxxx`).

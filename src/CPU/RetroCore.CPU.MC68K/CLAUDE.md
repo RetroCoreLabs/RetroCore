@@ -85,13 +85,13 @@ cpu.CFlag = 0;
 
 ```
 REM All single-step tests:
-dotnet test F:\AI-DEV\RetroCore\src\CPU\RetroCore.CPU.MC68K\RetroCore.CPU.MC68K.sln --filter "FullyQualifiedName~SingleStep"
+dotnet test src\CPU\RetroCore.CPU.MC68K\RetroCore.CPU.MC68K.sln --filter "FullyQualifiedName~SingleStep"
 
 REM Specific instruction (e.g., ADD):
-dotnet test F:\AI-DEV\RetroCore\src\CPU\RetroCore.CPU.MC68K\RetroCore.CPU.MC68K.sln --filter "FullyQualifiedName~SingleStep.SingleStepTests.Test_ADD"
+dotnet test src\CPU\RetroCore.CPU.MC68K\RetroCore.CPU.MC68K.sln --filter "FullyQualifiedName~SingleStep.SingleStepTests.Test_ADD"
 ```
 
-Test data: `F:\AI-DEV\RetroCore\Emulated.Tests\test_data\68000\v1\{MNEMONIC}.{size}.json.gz`
+Test data: `Emulated.Tests\test_data\68000\v1\{MNEMONIC}.{size}.json.gz`
 Mapping: `tests\SingleStep\opcode-test-mapping.json`
 Missing test data files cause SKIPs (not failures) — that is OK.
 
@@ -179,14 +179,14 @@ MOVE destination EA uses reversed bit positions: mode in bits 8:6, register in b
 ## Mask/Match Reference
 
 Primary source: Musashi `E:\Dev\Emulators\68k\Musashi\m68k_in.c`
-Cross-reference: `F:\AI-DEV\RetroCore\Emulated.HW\Motorola\CPU\MC68K\Instructionset.cs`
+Cross-reference: `Emulated.HW\Motorola\CPU\MC68K\Instructionset.cs`
 
 ## Build & Test Commands
 
 ```
-dotnet build F:\AI-DEV\RetroCore\src\CPU\RetroCore.CPU.MC68K\RetroCore.CPU.MC68K.sln
-dotnet test F:\AI-DEV\RetroCore\src\CPU\RetroCore.CPU.MC68K\RetroCore.CPU.MC68K.sln
-dotnet build F:\AI-DEV\RetroCore\RetroCore.sln
+dotnet build src\CPU\RetroCore.CPU.MC68K\RetroCore.CPU.MC68K.sln
+dotnet test src\CPU\RetroCore.CPU.MC68K\RetroCore.CPU.MC68K.sln
+dotnet build RetroCore.sln
 ```
 
 ## Reference Files

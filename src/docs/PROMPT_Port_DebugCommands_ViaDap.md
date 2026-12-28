@@ -10,7 +10,7 @@ If you catch yourself writing `_cpu.Something(...)` or `machine.Bus.ReadMemory(.
 
 ### The legacy
 
-`E:/Dev/Repos/Ronny/RetroCore/Emulated.Debugger/` contains the legacy debugger's CLI. ~30 `DebugCommands.*.cs` files totalling ≈16 K lines, covering: memory dump & MMU-aware reads, disassembly, assembly, breakpoints (execution, data, conditional), watchpoints, registers, symbols, single-step / step-in / step-out / step-over / continue / reset, call-stack, instruction history, trace filters, script run/stop, emulation speed / turbo, hardware device info, machine-specific (ND100, ND500, PDP, C64) inspection commands.
+`Emulated.Debugger/` contains the legacy debugger's CLI. ~30 `DebugCommands.*.cs` files totalling ≈16 K lines, covering: memory dump & MMU-aware reads, disassembly, assembly, breakpoints (execution, data, conditional), watchpoints, registers, symbols, single-step / step-in / step-out / step-over / continue / reset, call-stack, instruction history, trace filters, script run/stop, emulation speed / turbo, hardware device info, machine-specific (ND100, ND500, PDP, C64) inspection commands.
 
 It was written **before** RetroCore had a DAP server. Commands call `cpu.SomeMethod(...)`, `machine.ReadMemory(...)`, `debugger.AddBreakpoint(...)` directly. That was the right call at the time — no alternative existed.
 

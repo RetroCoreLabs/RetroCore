@@ -10,14 +10,14 @@ them as a batch instead of chasing them one runtime trace at a time.
 
 Sources read in full (or in the cited line ranges):
 
-- `E:\Dev\Repos\Ronny\RetroCore\Emulated.Machines\Sun\Sun3\MachineSun3.cs` (610 LOC, full)
-- `E:\Dev\Repos\Ronny\RetroCore\Emulated.Machines\Sun\Sun3\MachineSun3Memory.cs` (2799 LOC, all relevant sections)
-- `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Sun\MMU\Sun3\Sun3MMU.cs` (394 LOC, full)
-- `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\src\Sun3Machine.cs` (1119 LOC, full)
-- `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\src\Mmu\*.cs` (8 chip wrappers + translator)
-- `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\src\Devices\*.cs` (2 OBIO chips)
-- `E:\Dev\Repos\Ronny\RetroCore\src\Chips\RetroCore.Chips.Sun\src\Sun3MMU.cs` (482 LOC, full)
-- `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.MC68K\src\MC68KCpu.cs` (interrupt accept path only)
+- `Emulated.Machines\Sun\Sun3\MachineSun3.cs` (610 LOC, full)
+- `Emulated.Machines\Sun\Sun3\MachineSun3Memory.cs` (2799 LOC, all relevant sections)
+- `Emulated.HW\Sun\MMU\Sun3\Sun3MMU.cs` (394 LOC, full)
+- `src\Machines\Sun\RetroCore.Machines.Sun3\src\Sun3Machine.cs` (1119 LOC, full)
+- `src\Machines\Sun\RetroCore.Machines.Sun3\src\Mmu\*.cs` (8 chip wrappers + translator)
+- `src\Machines\Sun\RetroCore.Machines.Sun3\src\Devices\*.cs` (2 OBIO chips)
+- `src\Chips\RetroCore.Chips.Sun\src\Sun3MMU.cs` (482 LOC, full)
+- `src\CPU\RetroCore.CPU.MC68K\src\MC68KCpu.cs` (interrupt accept path only)
 
 Constraint: legacy source NOT modified. No code changes anywhere this
 session — this is investigation-only output.
@@ -454,4 +454,4 @@ the stall.
 - No `git push` issued.
 
 Single artefact produced: this report at
-`E:\Dev\Repos\Ronny\RetroCore\DOCS\Worklogs\2026-05-17_Sun3_Legacy_vs_New_Diff.md`.
+`DOCS\Worklogs\2026-05-17_Sun3_Legacy_vs_New_Diff.md`.

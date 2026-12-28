@@ -209,7 +209,7 @@ than in one sweep.
 ---
 
 **Full path of this document:**
-`E:\Dev\Repos\Ronny\RetroCore\src\docs\architecture\machine-construction-and-clocking-uniformity.md`
+`src\docs\architecture\machine-construction-and-clocking-uniformity.md`
 
 ---
 

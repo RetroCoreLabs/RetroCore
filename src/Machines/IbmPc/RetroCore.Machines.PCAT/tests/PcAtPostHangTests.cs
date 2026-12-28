@@ -23,10 +23,8 @@ namespace RetroCore.Machines.PCAT.Tests
     [TestFixture]
     public class PcAtPostHangTests
     {
-        private const string Rom =
-            @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\sweep_award286.rom";
-        private const string ScratchDir =
-            @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Repos-Ronny-RetroCore-Nuget\0a31fdab-f6d4-4ab7-816a-9e99e32fd23c\scratchpad";
+        private static string Rom => PcAtTestBios.Wanted(PcAtTestBios.Award286);
+        private static string ScratchDir => Path.Combine(TestContext.CurrentContext.WorkDirectory, "diagnostics");
 
         private static string ReadScreen(PcAt286Machine m)
         {
@@ -109,7 +107,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Explicit("needs the staged Award 286 ROM")]
         public void Post_completes_without_hdd()
         {
-            if (!File.Exists(Rom)) Assert.Ignore("Award 286 ROM not staged.");
+            if (!File.Exists(Rom)) Assert.Ignore(PcAtTestBios.Missing(Rom));
             var r = BootAndTrace(withHdd: false, "nohdd");
             Assert.That(r.reached, Is.True, $"POST did not reach a boot anchor (no HDD); last POST=0x{r.lastPost}. See scratch pcat-posthang-nohdd.txt");
         }
@@ -118,7 +116,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Explicit("needs the staged Award 286 ROM")]
         public void Post_completes_with_hdd()
         {
-            if (!File.Exists(Rom)) Assert.Ignore("Award 286 ROM not staged.");
+            if (!File.Exists(Rom)) Assert.Ignore(PcAtTestBios.Missing(Rom));
             var r = BootAndTrace(withHdd: true, "hdd");
             Assert.That(r.reached, Is.True, $"POST did not reach a boot anchor (HDD mounted); last POST=0x{r.lastPost}. See scratch pcat-posthang-hdd.txt");
         }

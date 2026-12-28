@@ -4,8 +4,8 @@
 # flags) are left untouched - only the human/agent adjudication is merged in.
 
 param(
-  [string]$Matrix     = 'E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.ND5000\docs\COVERAGE-AUDIT-MATRIX.json',
-  [string]$PatchesDir = 'E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.ND5000\docs\coverage-patches'
+  [string]$Matrix     = (Join-Path $PSScriptRoot '..\docs\COVERAGE-AUDIT-MATRIX.json'),
+  [string]$PatchesDir = (Join-Path $PSScriptRoot '..\docs\coverage-patches')
 )
 
 $m = Get-Content $Matrix -Raw | ConvertFrom-Json

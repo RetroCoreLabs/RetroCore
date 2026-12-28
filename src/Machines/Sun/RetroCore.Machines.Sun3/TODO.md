@@ -154,7 +154,7 @@ generalisation is justified.
 
 ## Cross-references
 
-- Briefing: `E:\Dev\Repos\Ronny\RetroCore\src\docs\architecture\sun3-machine-port-briefing.md`
-- Master index: `E:\Dev\Repos\Ronny\RetroCore\src\PORT-STATUS.md`
-- Boot test: `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\tests\Sun3_60BootTests.cs`
-- Sister TODO (same blocker shape): `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun4c\TODO.md`
+- Briefing: `src\docs\architecture\sun3-machine-port-briefing.md`
+- Master index: `src\PORT-STATUS.md`
+- Boot test: `src\Machines\Sun\RetroCore.Machines.Sun3\tests\Sun3_60BootTests.cs`
+- Sister TODO (same blocker shape): `src\Machines\Sun\RetroCore.Machines.Sun4c\TODO.md`

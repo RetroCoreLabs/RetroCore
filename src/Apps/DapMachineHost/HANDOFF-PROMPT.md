@@ -4,11 +4,11 @@ Copy-paste this to start the next session.
 
 ---
 
-We're picking up the DAP-MCP integration demo from `E:\Dev\Repos\Ronny\RetroCore\src\Apps\DapMachineHost\HANDOFF.md`.
+We're picking up the DAP-MCP integration demo from `src\Apps\DapMachineHost\HANDOFF.md`.
 
 **State at handoff:**
 - `DapMachineHost` builds clean and runs on Windows.
-- libdap MCP server moved from WSL to Windows-native: `E:\Dev\Emulators\libdap\mcp-dap-server`, installed via `py -3.11 -m pip install -e .`, registered with `claude mcp add --scope user dap-debugger -- "C:\Users\ronny\AppData\Local\Programs\Python\Python311\python.exe" -m mcp_dap_server.server`. `claude mcp list` confirms `✓ Connected`.
+- libdap MCP server moved from WSL to Windows-native: `$RETRO_EMULATORS\libdap\mcp-dap-server`, installed via `py -3.11 -m pip install -e .`, registered with `claude mcp add --scope user dap-debugger -- "$LOCALAPPDATA\Programs\Python\Python311\python.exe" -m mcp_dap_server.server`. `claude mcp list` confirms `✓ Connected`.
 - Windows port `4711` is reserved; use `14711` instead.
 - Generic8080Machine got a true parameterless ctor for reflective instantiation.
 
@@ -17,7 +17,7 @@ We're picking up the DAP-MCP integration demo from `E:\Dev\Repos\Ronny\RetroCore
 1. Verify the new MCP `dap-debugger` tool surface is loaded in this session (the tool names start with `mcp__dap-debugger__`).
 2. Start the headless host in a background task:
    ```powershell
-   dotnet "E:\Dev\Repos\Ronny\RetroCore\src\Apps\DapMachineHost\bin\Release\net9.0\dapmachine.dll" --machine generic8080 --dap=14711 --wait --no-banner
+   dotnet "src\Apps\DapMachineHost\bin\Release\net9.0\dapmachine.dll" --machine generic8080 --dap=14711 --wait --no-banner
    ```
 3. Drive it end-to-end via the MCP tools:
    - `debug_connect host=127.0.0.1 port=14711`

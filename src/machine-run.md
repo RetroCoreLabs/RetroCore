@@ -8,7 +8,7 @@ front of the machine*.
 This document inventories every entry point, with full paths, so a porting
 agent (or `make`) can pick the right one.
 
-> Full path to this document: `E:\Dev\Repos\Ronny\RetroCore\src\machine-run.md`
+> Path in the repository: `src\machine-run.md`
 
 ---
 
@@ -42,13 +42,13 @@ These all use `CliIntegrationBootstrap` + `IMachineCatalogue` +
 
 | Host | Project path | Surface |
 |---|---|---|
-| **retrocore-cli** | `E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Cli\Program.cs` | SDL2 graphics window + F12 CLI overlay |
-| **ConsoleCliDemo** | `E:\Dev\Repos\Ronny\RetroCore\src\Apps\ConsoleCliDemo\Program.cs` | Pure text REPL, no graphics |
-| **MachineRunner** | `E:\Dev\Repos\Ronny\RetroCore\src\Apps\MachineRunner\Program.cs` | Generic runner; positional id-or-dll, optional REPL with `--cli` |
-| **DapMachineHost** | `E:\Dev\Repos\Ronny\RetroCore\src\Apps\DapMachineHost\Program.cs` | Headless + DAP server, REPL |
+| **retrocore-cli** | `src\Apps\RetroCore.Cli\Program.cs` | SDL2 graphics window + F12 CLI overlay |
+| **ConsoleCliDemo** | `src\Apps\ConsoleCliDemo\Program.cs` | Pure text REPL, no graphics |
+| **MachineRunner** | `src\Apps\MachineRunner\Program.cs` | Generic runner; positional id-or-dll, optional REPL with `--cli` |
+| **DapMachineHost** | `src\Apps\DapMachineHost\Program.cs` | Headless + DAP server, REPL |
 
 Shared command surface lives in
-`E:\Dev\Repos\Ronny\RetroCore\src\Commands\RetroCore.Commands.BuiltIn\src\Modules\MachineCommandModule.cs`.
+`src\Commands\RetroCore.Commands.BuiltIn\src\Modules\MachineCommandModule.cs`.
 
 ### Argument cheat-sheet
 
@@ -70,7 +70,7 @@ All target **net9.0**; invoke with `dotnet run --project <path> -- <args>`.
 
 ## 3. DLL-reflection runner (path 2)
 
-- **GraphicsMachineRunner** — `E:\Dev\Repos\Ronny\RetroCore\src\Apps\GraphicsMachineRunner\Program.cs`
+- **GraphicsMachineRunner** — `src\Apps\GraphicsMachineRunner\Program.cs`
   - `--dll <path>` is required.
   - `--machine <FolderName>` to disambiguate when a DLL contains multiple
     `[Machine]` classes (e.g. `Dragon` exposes both `dragon32` and
@@ -82,12 +82,12 @@ All target **net9.0**; invoke with `dotnet run --project <path> -- <args>`.
 
 ## 4. Hard-coded / single-machine runners (path 3)
 
-- **Cpm80Runner** — `E:\Dev\Repos\Ronny\RetroCore\src\Apps\Cpm80Runner\Program.cs`
+- **Cpm80Runner** — `src\Apps\Cpm80Runner\Program.cs`
   Directly `new CPM80Machine(...)`, wires the three console callbacks
   (blocking provider, non-blocking peek, idle yield) — the canonical
   CP/M wiring. Both args (`<directory> <COM-file>`) are required.
 
-- **DapSmokeRunner** — `E:\Dev\Repos\Ronny\RetroCore\src\Apps\DapSmokeRunner\Program.cs`
+- **DapSmokeRunner** — `src\Apps\DapSmokeRunner\Program.cs`
   Inline 8080-bus DAP smoke scenarios; no real machine, no catalogue.
 
 ---
@@ -95,7 +95,7 @@ All target **net9.0**; invoke with `dotnet run --project <path> -- <args>`.
 ## 5. Programmatic / library (path 3)
 
 - **MachineBuilder fluent API** —
-  `E:\Dev\Repos\Ronny\RetroCore\src\Core\RetroCore.SystemBus\src\MachineBuilder.cs`
+  `src\Core\RetroCore.SystemBus\src\MachineBuilder.cs`
 
   ```csharp
   var bus = new MachineBuilder()
@@ -116,7 +116,7 @@ All target **net9.0**; invoke with `dotnet run --project <path> -- <args>`.
 
 ## 6. Discovery plumbing (not an entry point)
 
-`E:\Dev\Repos\Ronny\RetroCore\src\Hosting\RetroCore.Hosting.Machines\src\Catalogue\MachineCatalogueScanner.cs`
+`src\Hosting\RetroCore.Hosting.Machines\src\Catalogue\MachineCatalogueScanner.cs`
 reflects loaded assemblies for `[Machine]` and populates
 `MachineCatalogueEntry` records consumed by every catalogue-aware host
 above. The catalogue is the single source of truth for machine `Id`s.
@@ -158,7 +158,7 @@ human-readable snapshot. Re-scan with `machine.list` inside any CLI host.
 ## 8. Makefile
 
 A convenience `Makefile` lives next to this document at
-`E:\Dev\Repos\Ronny\RetroCore\src\Makefile`. It wraps every runner
+`src\Makefile`. It wraps every runner
 above and exposes per-machine shortcut targets.
 
 ### Defaults

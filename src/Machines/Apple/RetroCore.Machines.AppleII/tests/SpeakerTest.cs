@@ -35,10 +35,10 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void MixerRender_ReturnsNonZeroAfterBellRun()
         {
-            string romPath = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\AppleII\ROMs\apple.rom";
+            string romPath = AppleIIFiles.Rom("apple.rom");
             if (!System.IO.File.Exists(romPath))
             {
-                Assert.Ignore($"ROM not at {romPath}");
+                Assert.Ignore(AppleIIFiles.Missing(romPath));
             }
 
             AppleIIMachine machine = new AppleIIMachine();
@@ -83,10 +83,10 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void BellCharacter_ViaKeyboardLatch_TriggersC030Clicks()
         {
-            string romPath = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\AppleII\ROMs\apple.rom";
+            string romPath = AppleIIFiles.Rom("apple.rom");
             if (!System.IO.File.Exists(romPath))
             {
-                Assert.Ignore($"ROM not at {romPath}");
+                Assert.Ignore(AppleIIFiles.Missing(romPath));
             }
 
             AppleIIMachine machine = new AppleIIMachine();

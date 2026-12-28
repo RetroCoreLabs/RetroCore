@@ -164,9 +164,9 @@ Line  Handler                       What it currently does
 ### A.3 — Inventory Mac IIci symbol sources
 
 The user noted: "we will need whatever Mac IIci formats are using, and we
-have some actual symbols for Mac machines somewhere in `E:\Dev\Ronny\MacTest`".
+have some actual symbols for Mac machines somewhere in `$RETRO_REPOS\MacTest`".
 
-- [x] (2026-05-29) **Survey `E:\Dev\Ronny\MacTest` for symbol artefacts.** Three sources found, all documented in §A.3.notes.
+- [x] (2026-05-29) **Survey `$RETRO_REPOS\MacTest` for symbol artefacts.** Three sources found, all documented in §A.3.notes.
 
 - [x] (2026-05-29) **Identify Mac ROM symbol formats.** ROOT SOURCE = Apple MPW 3.5 ROM Maps (`.lst` text format). MacTest has a Python `scripts/build-rom-symbols.py` that parses these into a custom `.symmap` binary format with a clean C# loader. **Adopt wholesale.**
 
@@ -174,15 +174,15 @@ have some actual symbols for Mac machines somewhere in `E:\Dev\Ronny\MacTest`".
 
 ### Three artefacts in MacTest (in order of "rawness")
 
-1. **`E:\Dev\Ronny\MacTest\Docs\rom-maps-mpw\ROM Maps\ROM.List\*.lst`** — Apple MPW 3.5 raw ROM symbol maps. 21 files, one per machine (`MacIIciROM.lst`, `MacIIfxROM.lst`, ...). Format: text record stream, `<name>\t<segment>\t<offset>\t\tEntry-marker?` style, multi-record per line. Sample line from `MacIIciROM.lst`:
+1. **`$RETRO_REPOS\MacTest\Docs\rom-maps-mpw\ROM Maps\ROM.List\*.lst`** — Apple MPW 3.5 raw ROM symbol maps. 21 files, one per machine (`MacIIciROM.lst`, `MacIIfxROM.lst`, ...). Format: text record stream, `<name>\t<segment>\t<offset>\t\tEntry-marker?` style, multi-record per line. Sample line from `MacIIciROM.lst`:
    ```
    seg Main 75   MYFIRSTPROC  Main  $75,$0  #BASEOFROM  Main  $75,$0  E   MYROM ...
    ```
    Authoritative format spec lives in `scripts/build-rom-symbols.py` header comments.
 
-2. **`E:\Dev\Ronny\MacTest\src\RetroCoreLabs.Tools.MacTestLib\Generated\RomSymbols\*.symmap`** — generated binary format (Magic `'MSYM'`, v1). 21 files, one per machine. Embedded as resources in MacTestLib.
+2. **`$RETRO_REPOS\MacTest\src\RetroCoreLabs.Tools.MacTestLib\Generated\RomSymbols\*.symmap`** — generated binary format (Magic `'MSYM'`, v1). 21 files, one per machine. Embedded as resources in MacTestLib.
 
-3. **`E:\Dev\Ronny\MacTest\Docs\rom-tm-symbols\*ROM.md`** — Markdown digests of *test-manager-handler candidates only* (curated subset for the TM dispatcher). NOT a primary source; ignore for symbol-provider purposes.
+3. **`$RETRO_REPOS\MacTest\Docs\rom-tm-symbols\*ROM.md`** — Markdown digests of *test-manager-handler candidates only* (curated subset for the TM dispatcher). NOT a primary source; ignore for symbol-provider purposes.
 
 ### The `.symmap` binary format (32-bit address, sorted, binary-searchable)
 
@@ -202,7 +202,7 @@ Records[N], each 9 bytes:
 NameBlob[M] — NUL-terminated UTF-8 strings.
 ```
 
-Source: `E:\Dev\Ronny\MacTest\src\RetroCoreLabs.Tools.MacTestLib\Trace\SymbolMap.cs:23-33`.
+Source: `$RETRO_REPOS\MacTest\src\RetroCoreLabs.Tools.MacTestLib\Trace\SymbolMap.cs:23-33`.
 
 ### The MacTest C# loader (~250 LOC total, perfect to adopt)
 
@@ -220,7 +220,7 @@ The Mac IIci ROM symbol provider is mostly a port of `SymbolMap.cs` + `SymbolMap
 
 ### A.4 — Sun-3 stabs validation target — get the data first
 
-- [x] (2026-05-29) **Locate vmunix candidate.** Sun-3 disk image lives at `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img`. vmunix is INSIDE the SunOS UFS filesystem on this image — extracting requires a UFS reader (WSL `bsdtar`, `mtools`, or kernel mount). **DEFERRED to integration time (A.8).** See §A.4.notes for the strategy.
+- [x] (2026-05-29) **Locate vmunix candidate.** Sun-3 disk image lives at `src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img`. vmunix is INSIDE the SunOS UFS filesystem on this image — extracting requires a UFS reader (WSL `bsdtar`, `mtools`, or kernel mount). **DEFERRED to integration time (A.8).** See §A.4.notes for the strategy.
 
 - [ ] **Manually parse a handful of symbols** (deferred — depends on vmunix extraction). Will be done at A.8 against real binary.
 
@@ -577,6 +577,6 @@ Brief one-liner per session that touched this plan, oldest at top.
 | 2026-05-29 | A.1-A.5 study + design complete. Discovery: ISymbolProvider contract + FrozenSymbolTable + Vice reader already exist. MacTest .symmap format adopted. A.6a (MacRom reader) implemented + tested (13 synth + 3 real-file tests green; 2081 symbols load from Mac IIci ROM map). | A.1-A.6a + Status |
 | 2026-05-29 | A.6c Mac IIci wiring + A.7 stack/symbolList complete. .symmap embedded as resource in Machines.MacIIci package (40919 bytes). Constructor loads, applies baseAddress=0x40000000, assigns to _cpu.SymbolProvider. 4 new tests confirm 2081 symbols load and GOOFYDOEJECT/GOTM/STARTTESTFLAGS resolve at expected absolute addresses. Discovery: HandleStackTrace + HandleSymbolList already consume cpu.SymbolProvider — they'll show ROM function names automatically with NO DapDebugSession.cs edits. 35/35 MacIIci non-boot tests green. | A.6c, A.7 (top 2 handlers), Status |
 | 2026-05-29 | A.6b BSD nm reader + shared base class. User pointed at WSL ~/repos/emulator-sun-2/sunos/ksym*.txt — two SunOS kernel symbol dumps. Format confirmed as standard BSD nm(1) output (address TYPE name, T/t=text, D/d=data, etc). Wrote NmSymbolReader + NmSymbolProvider; works for SunOS 2.0 (2957 symbols), SunOS 3.2 (3314), and by extension Sun-3 vmunix once extracted. ALSO refactored: extracted FrozenTableSymbolProviderBase shared by Vice + MacRom + Nm providers — zero code duplication, all 11 ISymbolProvider methods live in the base. MacIIci boot exploration tests updated with LabelPc() helper using the embedded symbol provider. 183/183 Debugger.Symbols tests green. | A.6b (Nm path), refactor (FrozenTableSymbolProviderBase), boot-exploration test labelling, Status |
-| 2026-05-29 | Sun-3 SunOS 4.1.1 vmunix fixture + sun-aout-nm.py extractor. User booted SunOS in the emulator, ran SunOS-native nm, gave us F:\vmunix.nm. Confirmed byte-for-byte identical to the Python extractor output after fixing the tie-break sort. 5981-symbol fixture committed; new real-file test asserts _start/_main/_trap at canonical addresses. | A.6b fixture + extractor tool, Status |
+| 2026-05-29 | Sun-3 SunOS 4.1.1 vmunix fixture + sun-aout-nm.py extractor. User booted SunOS in the emulator, ran SunOS-native nm, gave us vmunix.nm. Confirmed byte-for-byte identical to the Python extractor output after fixing the tie-break sort. 5981-symbol fixture committed; new real-file test asserts _start/_main/_trap at canonical addresses. | A.6b fixture + extractor tool, Status |
 | 2026-05-29 | Sun-3 wiring done (A.6c). Embedded sun3-sunos4.1.1.nm in Machines.Sun3 package; ctor loads it into _cpu.SymbolProvider. 4 new unit tests green. Same shape as Mac IIci. | A.6c, Status |
 | 2026-05-29 | Parallel agents finished tasks 2 + 3: setFunctionBreakpoints wired to ISymbolProvider in DapDebugSession (148 tests green) + CapabilityTokens collapsed from 5 prefixes to 3 (drops unused chip-part: and machine:). Live confirmation (A.8) done via retrocore-cli MCP — symbols visibly resolve in cpu.stack output on running Sun-3. Phase A officially complete; Phase B done. | A.7 (third handler), A.8, B, Status |

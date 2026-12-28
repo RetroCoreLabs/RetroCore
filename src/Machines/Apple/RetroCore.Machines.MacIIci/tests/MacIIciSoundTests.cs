@@ -268,7 +268,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             }
 
             // Write a 16-bit mono WAV so the chord can be listened to / inspected.
-            string wav = @"E:\Dev\Repos\Ronny\RetroCore\Nuget\_maciici_chord.wav";
+            string wav = Path.Combine(TestContext.CurrentContext.WorkDirectory, "_maciici_chord.wav");
             WriteWav16(wav, buf, n, 44100);
 
             TestContext.Out.WriteLine(
@@ -347,7 +347,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             for (int i = 0; i < renderedPos; i++) { float a = Math.Abs(rendered[i]); if (a > peak) peak = a; sumSq += rendered[i] * rendered[i]; }
             double rms = renderedPos > 0 ? Math.Sqrt(sumSq / renderedPos) : 0;
 
-            string wav = @"E:\Dev\Repos\Ronny\RetroCore\Nuget\_maciici_chord_mixed.wav";
+            string wav = Path.Combine(TestContext.CurrentContext.WorkDirectory, "_maciici_chord_mixed.wav");
             WriteWav16(wav, rendered, renderedPos, 44100);
 
             TestContext.Out.WriteLine(
@@ -370,9 +370,9 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Explicit("Compares our captured chord WAV against a real Mac II startup recording (frequency peaks).")]
         public void Compare_OurChord_Vs_RealMacII_Recording()
         {
-            string realPath = @"C:\Users\ronny\Downloads\StartupMacII.wav";
-            string oursPath = @"E:\Dev\Repos\Ronny\RetroCore\Nuget\_maciici_chord.wav";
-            if (!File.Exists(realPath)) { Assert.Ignore($"reference recording not found at {realPath}."); }
+            string realPath = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.GetTestDataRoot(), "MacII", "StartupMacII.wav");
+            string oursPath = Path.Combine(TestContext.CurrentContext.WorkDirectory, "_maciici_chord.wav");
+            if (!File.Exists(realPath)) { Assert.Ignore($"File not installed. Wanted: {realPath}. Put the recording there to run this test."); }
             if (!File.Exists(oursPath)) { Assert.Ignore($"our captured chord not found at {oursPath} — run RealRom_Boot_CaptureChordWav first."); }
 
             (float[] real, int realRate) = ReadWav16Mono(realPath);

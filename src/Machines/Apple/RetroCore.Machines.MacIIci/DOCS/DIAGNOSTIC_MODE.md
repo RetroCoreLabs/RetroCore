@@ -4,7 +4,7 @@ How to enter and drive the Mac IIci ROM's built-in serial **Test Manager**
 (diagnostic monitor) on this emulator. For the ROM-side disassembly of the
 monitor itself, see `SCC_DIAGNOSTIC_MONITOR.md`. The host-side protocol stack and
 the full command catalogue live in the **MacTest** project
-(`E:\Dev\Ronny\MacTest`, `Docs/PROTOCOL.md` + `Docs/SCC_DIAGNOSTIC_MONITOR.md`).
+(`$RETRO_REPOS\MacTest`, `Docs/PROTOCOL.md` + `Docs/SCC_DIAGNOSTIC_MONITOR.md`).
 
 ---
 

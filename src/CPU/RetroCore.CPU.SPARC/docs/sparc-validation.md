@@ -352,8 +352,8 @@ After full implementation:
 
 ## 15. File path summary
 
-- This document: `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.SPARC\docs\sparc-validation.md`
-- Approved plan file: `C:\Users\ronny\.claude\plans\we-need-to-port-mutable-seal.md`
-- Existing tests: `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.SPARC\tests\`
-- Existing TestBus to mirror: `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.SPARC\tests\TestBus.cs`
-- Existing CPU source: `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.SPARC\src\SPARCCpu.cs`
+- This document: `src\CPU\RetroCore.CPU.SPARC\docs\sparc-validation.md`
+- Approved plan file: `~\.claude\plans\we-need-to-port-mutable-seal.md`
+- Existing tests: `src\CPU\RetroCore.CPU.SPARC\tests\`
+- Existing TestBus to mirror: `src\CPU\RetroCore.CPU.SPARC\tests\TestBus.cs`
+- Existing CPU source: `src\CPU\RetroCore.CPU.SPARC\src\SPARCCpu.cs`

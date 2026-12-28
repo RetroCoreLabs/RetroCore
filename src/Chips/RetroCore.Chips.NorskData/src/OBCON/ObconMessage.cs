@@ -24,7 +24,7 @@
  * unaffected — it operates on the 8-bit information byte.
  *
  * Full working, including the capture this was checked against:
- *   E:\Dev\Ronny\NDInsight\SINTRAN\ND5000\OCTOBUS-OBCON-PROTOCOL-AND-ACCP-DRIVER-2026-07-27.md
+ *   $RETRO_REPOS\NDInsight\SINTRAN\ND5000\OCTOBUS-OBCON-PROTOCOL-AND-ACCP-DRIVER-2026-07-27.md
  *   sections 1a (information byte) and 1b (the captured scan, decoded).
  */
 

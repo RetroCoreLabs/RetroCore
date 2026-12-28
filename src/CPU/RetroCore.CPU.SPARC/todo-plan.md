@@ -3,7 +3,7 @@
 ## Phase 1: Research & Reference (COMPLETE)
 - [x] Read all TME SPARC source files (mb86900.c, cy7c601.c, stp103x.c, sparc-impl.h, sparc-auto.h, sparc-execute.c)
 - [x] Extract register definitions, instruction encoding, trap vectors, window mechanism
-- [x] Create reference document: `E:\Dev\Emulators\68k\SUN\docs\sparc_cpu_emulation_reference.md`
+- [x] Create reference document: `$RETRO_EMULATORS\68k\SUN\docs\sparc_cpu_emulation_reference.md`
 
 ## Phase 2: Scaffold & Core Infrastructure (COMPLETE)
 - [x] NuGet package structure (sln, csproj, global.json, nuget.config, Directory.Build.props)

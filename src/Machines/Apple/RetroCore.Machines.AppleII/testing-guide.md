@@ -6,7 +6,7 @@ codec, the real **DOS 3.3 Disk II boot**, and the **MOS6502** correctness/bus-cy
 validation that underpins the boot.
 
 > Platform note: commands are PowerShell (Windows). Run them from the repo's
-> `Nuget` folder: `E:\Dev\Repos\Ronny\RetroCore\Nuget`. `.NET 9 SDK` required.
+> `Nuget` folder: `Nuget`. `.NET 9 SDK` required.
 
 ---
 
@@ -88,7 +88,7 @@ dotnet test RetroCore.Machines.AppleII\tests\RetroCore.Machines.AppleII.Tests.cs
 
 The machine's ROM/disk root is `<MyDocuments>\RetroCore\Machines\AppleII\`
 (on this machine, OneDrive-redirected to
-`C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\AppleII\`):
+`$RETROCORE_HOME\Machines\AppleII\`):
 
 | File | Location | Purpose |
 |---|---|---|

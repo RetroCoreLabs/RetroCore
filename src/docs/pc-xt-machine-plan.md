@@ -123,7 +123,7 @@ Verified unless marked.
 
 Nothing downloaded was run. Every file sits in its own folder.
 
-### 3.1 Manuals - `C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCXT\Manuals`
+### 3.1 Manuals - `$RETROCORE_HOME\Machines\PCXT\Manuals`
 
 | File | Pages | SHA-256 | From |
 |---|---|---|---|
@@ -133,7 +133,7 @@ Nothing downloaded was run. Every file sits in its own folder.
 The 1983 edition has the options and adapters part (Fixed Disk Adapter, diskette adapter,
 display adapters) and Appendix A with the ROM listings.
 
-### 3.2 ROMs - `C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCXT\ROMs`
+### 3.2 ROMs - `$RETROCORE_HOME\Machines\PCXT\ROMs`
 
 All from minuszerodegrees.net (`/bios/BIOS_5160_*.zip`, `/rom/bin/`). The zip files were
 unpacked and deleted. The date and model byte were read from each image's last 16 bytes

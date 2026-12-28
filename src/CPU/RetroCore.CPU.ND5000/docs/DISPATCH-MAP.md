@@ -12,13 +12,13 @@ Sources:
 
 | Ref | File |
 |-----|------|
-| LABE | `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.ND5000\tests\MC\MICRO-5800-B30.LABE` |
-| LST | `E:\Dev\Ronny\ND5000UC\microcode\MICRO-5800-B30.md` (lossless disassembly, 16384 words) |
-| HWD | `E:\Dev\Ronny\ND5000UC\manual\ND-05.020.01 EN ND-5000 Hardware Description.md` |
-| MPG | `E:\Dev\Ronny\ND5000UC\manual\ND-05.022.1 EN ND-5000 Microprogram Guide.md` (chapter 12) |
-| REF | `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\ND\CPU\ND500\spec\instructions.md` (OCR of the ND-500 Reference Manual; per-instruction octal opcode tables in chapters 9/10) |
+| LABE | `src\CPU\RetroCore.CPU.ND5000\tests\MC\MICRO-5800-B30.LABE` |
+| LST | `$RETRO_REPOS\ND5000UC\microcode\MICRO-5800-B30.md` (lossless disassembly, 16384 words) |
+| HWD | `$RETRO_REPOS\ND5000UC\manual\ND-05.020.01 EN ND-5000 Hardware Description.md` |
+| MPG | `$RETRO_REPOS\ND5000UC\manual\ND-05.022.1 EN ND-5000 Microprogram Guide.md` (chapter 12) |
+| REF | `Emulated.HW\ND\CPU\ND500\spec\instructions.md` (OCR of the ND-500 Reference Manual; per-instruction octal opcode tables in chapters 9/10) |
 
-Machine-readable result: `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.ND5000\docs\dispatch-map-b30.json` (1020 opcode→entry records, see section 5).
+Machine-readable result: `src\CPU\RetroCore.CPU.ND5000\docs\dispatch-map-b30.json` (1020 opcode→entry records, see section 5).
 
 ---
 

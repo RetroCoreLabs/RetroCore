@@ -294,7 +294,7 @@ After every machine and chip is ported and every consumer migrated:
 - **Machine pattern**: `src/Machines/DragonData/RetroCore.Machines.Dragon/src/Dragon32Machine.cs`
   — the most-decorated reference machine (graphics + cartridge + cassette + sound).
 - **Standards**:
-  - `C:\Users\ronny\.claude\skills\retrocore-csharp\skill.md`
-  - `C:\Users\ronny\.claude\skills\retrocore-cpu-design\skill.md`
-- **Per-package porting recipe**: `~/.claude/projects/E--Dev-Repos-Ronny-RetroCore/memory/feedback_finish_cpu_before_next.md`
+  - `~\.claude\skills\retrocore-csharp\skill.md`
+  - `~\.claude\skills\retrocore-cpu-design\skill.md`
+- **Per-package porting recipe**: `~/.claude/projects/<this repository>/memory/feedback_finish_cpu_before_next.md`
   (don't start the next CPU/machine until the current one ticks every box).

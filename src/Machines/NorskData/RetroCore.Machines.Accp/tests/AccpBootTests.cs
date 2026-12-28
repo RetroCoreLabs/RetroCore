@@ -27,7 +27,7 @@ namespace RetroCore.Machines.Accp.Tests
     /// </para>
     /// <para>
     /// Evidence for every address:
-    /// <c>E:\Dev\Ronny\NDInsight\SINTRAN\ND5000\ACCP-COMPLETE-REFERENCE.md</c> part 1
+    /// <c>$RETRO_REPOS\NDInsight\SINTRAN\ND5000\ACCP-COMPLETE-REFERENCE.md</c> part 1
     /// </para>
     /// </remarks>
     [TestFixture]

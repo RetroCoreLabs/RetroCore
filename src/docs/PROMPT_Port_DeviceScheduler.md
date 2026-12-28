@@ -21,7 +21,7 @@ What's still missing: the **Device Scheduler** — the mechanism that makes peri
 
 ## 2. What the legacy code does
 
-All files under `E:/Dev/Repos/Ronny/RetroCore/Emulated.HW/Common/Scheduler/`:
+All files under `Emulated.HW/Common/Scheduler/`:
 
 | File | Lines | Role |
 |---|---|---|

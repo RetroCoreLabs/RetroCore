@@ -34,8 +34,7 @@ namespace RetroCore.Machines.PCAT.Tests
     [TestFixture]
     public class PcAtSeaBiosBootTests
     {
-        private const string ScratchDir =
-            @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Repos-Ronny-RetroCore-Nuget\72b53099-9b94-4e66-b8d8-0aad392ee7b8\scratchpad";
+        private static string ScratchDir => Path.Combine(TestContext.CurrentContext.WorkDirectory, "diagnostics");
 
         /// <summary>
         /// Boot regression: the 286 with a real AT BIOS (OpenAT) completes full POST —
@@ -50,8 +49,8 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test]
         public void Boot_286_completes_post_and_reaches_bootstrap()
         {
-            string rom = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\atbios.rom";
-            if (!File.Exists(rom)) Assert.Ignore("SysVue atbios.rom not staged in PCAT ROMs.");
+            string rom = PcAtTestBios.Wanted(PcAtTestBios.SysVue);
+            if (!File.Exists(rom)) Assert.Ignore(PcAtTestBios.Missing(rom));
             PcAt286Machine machine = PcAtTestBios.New286(rom);
             bool resolved = false;
             for (int i = 0; i < machine.RomReport.Count; i++)

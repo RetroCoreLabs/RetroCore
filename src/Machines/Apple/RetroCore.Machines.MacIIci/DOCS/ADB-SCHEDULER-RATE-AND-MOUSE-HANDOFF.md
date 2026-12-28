@@ -3,7 +3,7 @@
 **Date:** 2026-06-26
 **Commit:** `9c65da22d` — "MacIIci ADB: run the modem scheduler at the real PIC rate, not every CPU cycle"
 **Status:** Cursor tracks; boot + run are no longer "insane slow". One cosmetic open item (mouse jitter).
-**Full path:** `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Apple\RetroCore.Machines.MacIIci\DOCS\ADB-SCHEDULER-RATE-AND-MOUSE-HANDOFF.md`
+**Path in the repository:** `src\Machines\Apple\RetroCore.Machines.MacIIci\DOCS\ADB-SCHEDULER-RATE-AND-MOUSE-HANDOFF.md`
 
 Read this alongside `ADB-REALRATE-HANDOFF.md` (the ADB line-level / InitADB story). This file is
 specifically about the **host-side scheduling rate** of the ADB PIC modem and the **remaining mouse

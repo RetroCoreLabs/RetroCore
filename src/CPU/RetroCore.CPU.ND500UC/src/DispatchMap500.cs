@@ -633,7 +633,7 @@ namespace RetroCore.CPU.ND500UC
     /// <remarks>
     /// <para>
     /// Sources: the graded reconstruction
-    /// <c>E:\Dev\Ronny\ND500UC\docs\ND500-STANDARD-OPCODE-MAP-2026-08-11.md</c>
+    /// <c>$RETRO_REPOS\ND500UC\docs\ND500-STANDARD-OPCODE-MAP-2026-08-11.md</c>
     /// (semantic-verified rows quoted against the round-trip-proven
     /// CONT-STORE-10611.uc listing), the Micro Program Guide ch.16 user-area
     /// tables (manual-documented), and opcode octal values from ND-05.009.4.
@@ -3371,7 +3371,7 @@ namespace RetroCore.CPU.ND500UC
             // fraction (TAN), the pi / pi/2 / pi/4 quadrant offsets, the atan(k/8) table
             // and the both-zero trap (ATAN2; ATAN = ATAN2 with den 1.0), sqrt(1-x^2)
             // through the SQRT subroutines then the atan2 core (ASIN/ACOS). See
-            // E:\Dev\Ronny\ND500UC\docs\opcode-map-fill\G6-TRANSCEND-2026-09-04.md.
+            // $RETRO_REPOS\ND500UC\docs\opcode-map-fill\G6-TRANSCEND-2026-09-04.md.
             AddRange(TwoByte, 0x358, 0x35B, new MapRow(0x226, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, true,
                 false, false, false, 1, RowFlags.None));        // Fn SIN   (177530B+) -> 1046B   [row A1]
             AddRange(TwoByte, 0x384, 0x387, new MapRow(0x227, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, true,

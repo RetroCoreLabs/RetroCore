@@ -77,7 +77,7 @@ Create a new RetroCore package with the following details:
 - Tags: {TAGS}                (e.g., "emulation;cpu;zilog;z80;retro")
 
 Instructions:
-1. Read the package standard at: F:\AI-DEV\RetroCore\src\docs\PACKAGE-STANDARD.md
+1. Read the package standard at: src\docs\PACKAGE-STANDARD.md
 2. Copy _template\ to Nuget\RetroCore.{CATEGORY}.{NAME}\
 3. Replace ALL occurrences of "TEMPLATE" with "{CATEGORY}.{NAME}" in:
    - All folder names
@@ -90,12 +90,12 @@ Instructions:
 8. Generate new GUIDs for the .sln file
 9. Add any required ProjectReference entries to existing projects
 10. Build and verify: dotnet build, dotnet test
-11. Update F:\AI-DEV\RetroCore\src\docs\package-catalog.md
+11. Update src\docs\package-catalog.md
 
 Code standards (MANDATORY — read these files FIRST):
-- F:\AI-DEV\RetroCore\DOCS\CSharp_Coding_Standards.md (general C# rules)
-- F:\AI-DEV\RetroCore\DOCS\CpuEmulation_CodingStandards.md (CPU emulation rules, if Category=CPU)
-- F:\AI-DEV\RetroCore\src\docs\PACKAGE-STANDARD.md (package structure rules)
+- DOCS\CSharp_Coding_Standards.md (general C# rules)
+- DOCS\CpuEmulation_CodingStandards.md (CPU emulation rules, if Category=CPU)
+- src\docs\PACKAGE-STANDARD.md (package structure rules)
 
 Key rules:
 - Block-scoped namespaces (NOT file-scoped) — namespace Foo { ... }
@@ -173,19 +173,19 @@ When a package is mature enough to become its own repository:
 
 7. **Set up CI/CD** for automated NuGet publishing (GitHub Actions)
 
-8. **Update the package catalog** at `F:\AI-DEV\RetroCore\src\docs\package-catalog.md`
+8. **Update the package catalog** at `src\docs\package-catalog.md`
 
 ### LLM Prompt for Repo Extraction
 
 ```
 Extract the package RetroCore.{CATEGORY}.{NAME} from the RetroCore monorepo to its own GitHub repository.
 
-Source: F:\AI-DEV\RetroCore\Nuget\RetroCore.{CATEGORY}.{NAME}\
+Source: Nuget\RetroCore.{CATEGORY}.{NAME}\
 Target repo: github.com/RetroCoreLabs/Emulation.{CATEGORY}.{NAME}
 
 Instructions:
-1. Read the extraction guide at: F:\AI-DEV\RetroCore\src\docs\PACKAGE-STANDARD.md (section 9)
-2. Read the detailed extraction steps at: F:\AI-DEV\RetroCore\src\docs\getting-started.md
+1. Read the extraction guide at: src\docs\PACKAGE-STANDARD.md (section 9)
+2. Read the detailed extraction steps at: src\docs\getting-started.md
 3. Copy eng\build\* files into the package's own build\ folder
 4. Update Directory.Build.props to reference local build\ instead of ..\eng\build\
 5. Replace all ProjectReference entries with PackageReference to published NuGet packages

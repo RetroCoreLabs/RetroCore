@@ -9,8 +9,8 @@
 ## 0. Hard rules (CLAUDE.md — non-negotiable)
 
 These apply to every change you make and override any contradicting advice
-elsewhere. Read `E:\Dev\Repos\Ronny\RetroCore\CLAUDE.md` and
-`C:\Users\ronny\.claude\CLAUDE.md` in full before starting. Summary:
+elsewhere. Read `CLAUDE.md` and
+`~\.claude\CLAUDE.md` in full before starting. Summary:
 
 - **C# only. No LINQ. No `foreach`. No `async/await/Task/ValueTask`. No
   `Silk.NET`. No `Microsoft.Extensions.Logging`. Use the project's own
@@ -58,22 +58,22 @@ redesign is committed.
 
 ### 1.1 Core legacy abstractions
 
-- `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\Machine\MachineBase.cs`
+- `Emulated.HW\Common\Machine\MachineBase.cs`
   — focus on `AddController(controllerId, controller)` (line 150 area),
   storage attach paths, `ResolveBootDevice`,
   `AttachDeviceFilesFromConfig`, `AttachDeviceFile`.
-- `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\Machine\MachineStorageManager.cs`
+- `Emulated.HW\Common\Machine\MachineStorageManager.cs`
   — the legacy `StorageManager` lifecycle (mount, unmount, ReadBlock,
   WriteBlock, MountFromData).
-- `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\Machine\DeviceControllerBase.cs`
+- `Emulated.HW\Common\Machine\DeviceControllerBase.cs`
   — base class for controllers; note the callback contract
   (`BlockReadCallback`, `BlockWriteCallback`, `CharacterReadCallback`,
   `CharacterWriteCallback`, `BlockReadIntoCallback`, `DeviceInfoCallback`,
   `IsMountedCallback`) and how the machine wires them via `AddController`.
-- `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\Machine\ICharacterDevice.cs`
+- `Emulated.HW\Common\Machine\ICharacterDevice.cs`
   — the character-device side (for serial/terminal/tape character
   streaming).
-- `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\Machine\IStorageCallbackReceiver.cs`
+- `Emulated.HW\Common\Machine\IStorageCallbackReceiver.cs`
   — the contract a controller implements to receive storage callbacks.
 
 ### 1.2 Legacy controller examples (cross-bus reading)
@@ -81,17 +81,17 @@ redesign is committed.
 Read at least three concrete controllers to understand the full surface:
 
 - **SCSI (multi-media bus, heterogeneous targets):**
-  - `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\SCSI\SCSIFullDevice.cs`
-  - `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\SCSI\SCSIConfigurableHDD.cs`
-  - `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\SCSI\SCSICDROM.cs`
-  - `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Sun\SCSI\Sun3\Sun3SIBoard.cs`
-  - `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Sun\SCSI\Sun2\SCSIHostAdapter.cs`
+  - `Emulated.HW\Common\SCSI\SCSIFullDevice.cs`
+  - `Emulated.HW\Common\SCSI\SCSIConfigurableHDD.cs`
+  - `Emulated.HW\Common\SCSI\SCSICDROM.cs`
+  - `Emulated.HW\Sun\SCSI\Sun3\Sun3SIBoard.cs`
+  - `Emulated.HW\Sun\SCSI\Sun2\SCSIHostAdapter.cs`
 - **NDBus (mixed block + character + serial controllers):**
-  - `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\ND\CPU\NDBUS\NDBusDeviceBase.cs`
-  - `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\ND\CPU\NDBUS\NDBusDiscControllerSCSI.cs`
-  - `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\ND\CPU\NDBUS\NDBusTerminal.cs`
+  - `Emulated.HW\ND\CPU\NDBUS\NDBusDeviceBase.cs`
+  - `Emulated.HW\ND\CPU\NDBUS\NDBusDiscControllerSCSI.cs`
+  - `Emulated.HW\ND\CPU\NDBUS\NDBusTerminal.cs`
 - **UniBus (DEC PDP-11):**
-  - `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\DEC\UniBus\UniBusDeviceBase.cs`
+  - `Emulated.HW\DEC\UniBus\UniBusDeviceBase.cs`
 
 Goal: understand the legacy **conceptual layering**:
 
@@ -116,18 +116,18 @@ legacy "controllerId" naming convention** (e.g. `smd0`, `scsi0`, `term0`,
 
 ### 1.3 The NuGet "after" state — what we have now
 
-- `E:\Dev\Repos\Ronny\RetroCore\src\Core\RetroCore.Abstractions\src\Storage\StorageSlotDescriptor.cs`
-- `E:\Dev\Repos\Ronny\RetroCore\src\Core\RetroCore.Abstractions\src\Storage\IStorageMountable.cs`
-- `E:\Dev\Repos\Ronny\RetroCore\src\Core\RetroCore.Machines.Base\src\Storage\StorageSlotRegistry.cs`
+- `src\Core\RetroCore.Abstractions\src\Storage\StorageSlotDescriptor.cs`
+- `src\Core\RetroCore.Abstractions\src\Storage\IStorageMountable.cs`
+- `src\Core\RetroCore.Machines.Base\src\Storage\StorageSlotRegistry.cs`
   (and any other files in `src\Core\RetroCore.Machines.Base\src\Storage\`)
-- `E:\Dev\Repos\Ronny\RetroCore\src\docs\storage.md` — canonical
+- `src\docs\storage.md` — canonical
   StorageSlotRegistry storage contract (slot-ID naming, CLI args, fixed
   vs cartridge categories)
-- `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\src\Sun3Machine.cs`
+- `src\Machines\Sun\RetroCore.Machines.Sun3\src\Sun3Machine.cs`
   (`RegisterHddStorageSlot` ~line 943, `Sun3SIBoard` integration) — the
   poster-child for the limitation: one `hdd` slot, 7 units, all hard-coded
   to `MachineMediaType.HardDisks`.
-- `E:\Dev\Repos\Ronny\RetroCore\src\Commands\RetroCore.Commands.BuiltIn\src\Modules\MachineCommandModule.cs`
+- `src\Commands\RetroCore.Commands.BuiltIn\src\Modules\MachineCommandModule.cs`
   — the `machine.slots` / `machine.mount` / `machine.unmount` commands.
 - Other machines that register slots (search:
   `Storage.RegisterSlot(` across `Nuget\RetroCore.Machines.*\src\`).
@@ -135,7 +135,7 @@ legacy "controllerId" naming convention** (e.g. `smd0`, `scsi0`, `term0`,
 ### 1.4 Deliverable from step 1
 
 A markdown file at
-`E:\Dev\Repos\Ronny\RetroCore\src\docs\storage-port-gap-analysis.md`
+`src\docs\storage-port-gap-analysis.md`
 containing:
 
 1. **Legacy model** — diagram and ~½-page prose explanation of how

@@ -3,7 +3,7 @@
 How the browser (Blazor WebAssembly) front end gives the emulated machines their ROMs, disks, and
 other files — and where it can be improved.
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Desktop.Wasm\docs\WASM-ASSET-MODEL.md`
+Path in the repository: `src\Apps\RetroCore.Desktop.Wasm\docs\WASM-ASSET-MODEL.md`
 
 ---
 

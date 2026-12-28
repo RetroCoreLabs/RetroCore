@@ -8,7 +8,7 @@ serial bus. It contains the plan, the current state, the bit-level-bus investiga
 the C128 fast-serial spec, the broader family roadmap, and the commit hazards — all in one
 place. Read this first.
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\DOCS\Architecture\c64-loading-cartridge-iec-plan.md`
+Path in the repository: `DOCS\Architecture\c64-loading-cartridge-iec-plan.md`
 
 > Authoritative **broader** family master (C64→C128→VIC-20→LCD chip ports + CPU prereqs):
 > `DOCS\Architecture\commodore-family-port-plan.md`. This document is the C64
@@ -306,7 +306,7 @@ context isn't lost. **Nothing below is started except the C64 (this plan) and th
   (floooh/chips zlib lineage) + **complete its serial shift register** for burst (v2/v3
   abandoned). **Printers:** MPS-801/803 graphic + text → `.txt`/PDF. **Not in scope:** TED
   (Plus/4, C16).
-- **Clean-room/licensing:** RetroCore is MIT; MAME/VICE reference-only; `E:\Dev\RetroDocs`
+- **Clean-room/licensing:** RetroCore is MIT; MAME/VICE reference-only; `$RETRO_DOCS`
   datasheets are the authority (cite manual+section).
 
 ### CPU prerequisites (verified 2026-06-14)
@@ -362,7 +362,7 @@ Phase F  Commodore LCD
 Later    reSID re-port · LLE 1541/1571/1581 · CIA v2/v3 eval
 ```
 
-### Reference docs (authoritative — `E:\Dev\RetroDocs`, never guess)
+### Reference docs (authoritative — `$RETRO_DOCS`, never guess)
 6502/65C02 + NMOS-illegal-opcodes; 6526 CIA (+ **`C128-CIA1-SRQIN-CNT.png`** burst wiring);
 6567/6569 VIC-II; 6560/6561 VIC-I; 8563 VDC; 6581 SID; 8722 MMU; C64 + C128 Programmer's Ref
 Guides + schematics + memory maps; `c64_pla_dissected` (PLA); IEC `serial-bus.pdf` +

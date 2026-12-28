@@ -6,7 +6,7 @@
 **Goal**: boot the real `octo.bin` firmware, complete power-up MFbus discovery, and use the
 firmware's own console output as the test oracle.
 
-Firmware analysis lives in `E:\Dev\Ronny\NDInsight\SINTRAN\ND5000\` — this file is only the
+Firmware analysis lives in `$RETRO_REPOS\NDInsight\SINTRAN\ND5000\` — this file is only the
 RetroCore-side plan.
 
 ---

@@ -19,7 +19,7 @@ namespace RetroCore.Chips.MOS.Tests
     /// the implementation is wrong (and must be fixed), never that the test is wrong.
     ///
     /// References:
-    ///   • Rockwell R6522 datasheet (E:\Dev\Emulators\Apple\docs\Rockwell_6522_VIA_datasheet.pdf):
+    ///   • Rockwell R6522 datasheet ($RETRO_EMULATORS\Apple\docs\Rockwell_6522_VIA_datasheet.pdf):
     ///       - "Shift Register Control" table (ACR4 ACR3 ACR2):
     ///           000 Disabled
     ///           001 Shift in  under control of Timer 2

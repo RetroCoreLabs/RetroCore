@@ -7,7 +7,7 @@
 **Convention used throughout this doc:**
 - *"In Terminal A"* / *"host REPL"* = the PowerShell window where `dapmachine` is running. Its prompt is `cli>`.
 - *"In Terminal B"* / *"client"* = your DAP client (VS Code debug console, dap-debugger GUI command palette, MCP tool call, or C# harness — see §0.4).
-- All filesystem paths are Windows-style absolute paths rooted at `E:\Dev\Repos\Ronny\RetroCore`.
+- All filesystem paths are Windows-style paths from the repository's root.
 - All hex addresses are byte addresses (8080 has no alignment constraints — every address is byte-granular).
 
 **Companion documents:**
@@ -26,19 +26,19 @@
 
 | Thing | Path |
 |---|---|
-| Repository root (everywhere this doc says "from the repo root") | `E:\Dev\Repos\Ronny\RetroCore` |
-| Host project (the DAP server) | `E:\Dev\Repos\Ronny\RetroCore\src\Apps\DapMachineHost` |
-| Host executable (after build) | `E:\Dev\Repos\Ronny\RetroCore\src\Apps\DapMachineHost\bin\Debug\net9.0\dapmachine.exe` |
-| Per-CPU DAP doc (read first) | `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.Intel8080\DAP.md` |
-| Working folder for test binaries | `E:\Dev\Repos\Ronny\RetroCore\test-runs\manual-8080\` |
+| Repository root (everywhere this doc says "from the repo root") | the folder of your checkout, `$env:RETROCORE_REPO` in the commands |
+| Host project (the DAP server) | `src\Apps\DapMachineHost` |
+| Host executable (after build) | `src\Apps\DapMachineHost\bin\Debug\net9.0\dapmachine.exe` |
+| Per-CPU DAP doc (read first) | `src\CPU\RetroCore.CPU.Intel8080\DAP.md` |
+| Working folder for test binaries | `test-runs\manual-8080\` |
 | DAP listener port (default) | `localhost:4711` |
-| Auto-test report (parallel comparison) | `E:\Dev\Repos\Ronny\RetroCore\DOCS\DAP_Integration_Test_Report.md` |
+| Auto-test report (parallel comparison) | `DOCS\DAP_Integration_Test_Report.md` |
 
 Create the working folder once now and leave it alone for the duration of the test run:
 
 ```powershell
 # In any PowerShell window:
-New-Item -ItemType Directory -Force -Path E:\Dev\Repos\Ronny\RetroCore\test-runs\manual-8080 | Out-Null
+New-Item -ItemType Directory -Force -Path test-runs\manual-8080 | Out-Null
 ```
 
 All binaries you'll create live in that folder. Wipe it between major test passes if you want a clean slate.
@@ -49,7 +49,7 @@ The DAP host runs in the **foreground** and prints log lines as the CPU executes
 
 ```
 ┌─ Terminal A: host (PowerShell) ───┐    ┌─ Terminal B: client (anywhere) ──┐
-│ cd E:\Dev\Repos\Ronny\RetroCore   │    │ VS Code | dap-debugger GUI |    │
+│ cd $env:RETROCORE_REPO            │    │ VS Code | dap-debugger GUI |    │
 │ dotnet run --project …            │    │ DapClient harness | MCP tools    │
 │ [dap] listening on localhost:4711 │◄───┤ connect to localhost:4711       │
 │ Attached (paused): …              │    │                                  │
@@ -64,7 +64,7 @@ Recommended layout: VS Code split window — left pane for the host (integrated 
 Open **Terminal A** (PowerShell, not WSL):
 
 ```powershell
-cd E:\Dev\Repos\Ronny\RetroCore
+cd $env:RETROCORE_REPO
 dotnet build src\Apps\DapMachineHost\DapMachineHost.csproj -c Debug --nologo
 ```
 
@@ -74,14 +74,14 @@ dotnet build src\Apps\DapMachineHost\DapMachineHost.csproj -c Debug --nologo
 
 | Client | How to start it | Connection |
 |---|---|---|
-| **VS Code** (recommended for visual stepping) | Open `E:\Dev\Repos\Ronny\RetroCore` as a folder; create `.vscode\launch.json` per §0.5; press F5 | Auto via launch.json |
+| **VS Code** (recommended for visual stepping) | Open the repository's root as a folder; create `.vscode\launch.json` per §0.5; press F5 | Auto via launch.json |
 | **`dap-debugger` GUI** | `cd ~/repos/libdap/tools/dap-debugger && cargo run` | `localhost:4711` |
 | **MCP DAP tools** | In an LLM session that has `mcp__dap-debugger__*` tools | `mcp__dap-debugger__debug_connect host=localhost port=4711` |
 | **In-repo `DapClient`** | C# harness against `src/Debugger/RetroCore.Debugger.Dap.Client/` | TCP socket to 4711 |
 
 ### 0.5 — VS Code launch.json (if using VS Code as client)
 
-Save as `E:\Dev\Repos\Ronny\RetroCore\.vscode\launch.json`:
+Save as `.vscode\launch.json`:
 
 ```json
 {
@@ -100,12 +100,12 @@ Save as `E:\Dev\Repos\Ronny\RetroCore\.vscode\launch.json`:
 
 ### 0.6 — Checklist (tick before starting Section 1)
 
-- [ ] `E:\Dev\Repos\Ronny\RetroCore\test-runs\manual-8080\` exists.
+- [ ] `test-runs\manual-8080\` exists.
 - [ ] Section 0.3 build is green (0 errors / 0 warnings).
 - [ ] A DAP client is built and ready (one of the four in §0.4).
 - [ ] TCP port 4711 is free (`netstat -ano | findstr 4711` returns nothing).
 - [ ] You have read `src\CPU\RetroCore.CPU.Intel8080\DAP.md` §5 — Frame quadruple contract. The plan references `callerPc` / `targetPc` / `returnPc` throughout.
-- [ ] Two terminals are open: **Terminal A** sitting at `E:\Dev\Repos\Ronny\RetroCore` for the host, **Terminal B** for the client.
+- [ ] Two terminals are open: **Terminal A** sitting at `$RETROCORE_REPO` for the host, **Terminal B** for the client.
 
 > **WSL → Windows note:** if your DAP client is in WSL and the host runs on Windows, replace `localhost` with the Windows host's eth0 IP — `ip route show | grep default` from WSL gives it.
 
@@ -133,13 +133,13 @@ These shape every section below: §7 covers `RST` traps instead of A-line / F-li
 
 ## 1 — Launch & attach
 
-> **Reminder from §0.2:** every command labelled "**In Terminal A**" runs in the PowerShell window at `E:\Dev\Repos\Ronny\RetroCore`. Every command labelled "**In Terminal B / client**" runs against the connected DAP client.
+> **Reminder from §0.2:** every command labelled "**In Terminal A**" runs in the PowerShell window at `$RETROCORE_REPO`. Every command labelled "**In Terminal B / client**" runs against the connected DAP client.
 
 ### 1.1 — Materialise the smoke test files (Terminal A)
 
 ```powershell
-cd E:\Dev\Repos\Ronny\RetroCore
-$dir = "E:\Dev\Repos\Ronny\RetroCore\test-runs\manual-8080"
+cd $env:RETROCORE_REPO
+$dir = "test-runs\manual-8080"
 # Program at $0000:
 #   $0000  31 FF FF    LXI  SP,$FFFF       ; init stack
 #   $0003  3E 42       MVI  A,$42          ; MAIN
@@ -164,15 +164,15 @@ ls $dir
 ```powershell
 dotnet run --project src\Apps\DapMachineHost\DapMachineHost.csproj -- `
     --machine generic8080 `
-    --load E:\Dev\Repos\Ronny\RetroCore\test-runs\manual-8080\smoke.bin@0x0000 `
-    --symbols E:\Dev\Repos\Ronny\RetroCore\test-runs\manual-8080\smoke.sym `
+    --load test-runs\manual-8080\smoke.bin@0x0000 `
+    --symbols test-runs\manual-8080\smoke.sym `
     --dap --wait
 ```
 
 **Expected stdout (last five lines):**
 ```
-[host] loaded 18 bytes from 'E:\Dev\Repos\Ronny\RetroCore\test-runs\manual-8080\smoke.bin' at $0000
-[host] loaded 4 symbol(s) from 'E:\Dev\Repos\Ronny\RetroCore\test-runs\manual-8080\smoke.sym'
+[host] loaded 18 bytes from 'test-runs\manual-8080\smoke.bin' at $0000
+[host] loaded 4 symbol(s) from 'test-runs\manual-8080\smoke.sym'
 [dap] listening on 0.0.0.0 (all interfaces):4711  (will hold at entry until first continue)
 Attached (paused): Generic Intel 8080 (generic8080). …
 cli>
@@ -950,7 +950,7 @@ The host wrote stdout + stderr to the terminal. Capture and archive if you saw a
 ### 14.4 — Wipe the test directory (optional)
 
 ```powershell
-Remove-Item -Recurse -Force E:\Dev\Repos\Ronny\RetroCore\test-runs\manual-8080
+Remove-Item -Recurse -Force test-runs\manual-8080
 ```
 
 ### 14.5 — Report findings

@@ -7,12 +7,12 @@
 
 | Artifact | Path |
 |---|---|
-| This handoff | `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Apple\RetroCore.Machines.MacIIci\DOCS\HANDOFF.md` |
-| BIOS walkthrough | `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Apple\RetroCore.Machines.MacIIci\DOCS\BIOS_POST_Walkthrough.md` |
-| Walkthrough plan | `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Apple\RetroCore.Machines.MacIIci\DOCS\BIOS_POST_Walkthrough_PLAN.md` |
-| Machine class | `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Apple\RetroCore.Machines.MacIIci\src\MacIIciMachine.cs` |
-| Boot patches (DISABLED) | `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Apple\RetroCore.Machines.MacIIci\src\BootPatches\MacIIciBootPatches.cs` |
-| Exploration tests | `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Apple\RetroCore.Machines.MacIIci\tests\MacIIciBootExplorationTests.cs` |
+| This handoff | `src\Machines\Apple\RetroCore.Machines.MacIIci\DOCS\HANDOFF.md` |
+| BIOS walkthrough | `src\Machines\Apple\RetroCore.Machines.MacIIci\DOCS\BIOS_POST_Walkthrough.md` |
+| Walkthrough plan | `src\Machines\Apple\RetroCore.Machines.MacIIci\DOCS\BIOS_POST_Walkthrough_PLAN.md` |
+| Machine class | `src\Machines\Apple\RetroCore.Machines.MacIIci\src\MacIIciMachine.cs` |
+| Boot patches (DISABLED) | `src\Machines\Apple\RetroCore.Machines.MacIIci\src\BootPatches\MacIIciBootPatches.cs` |
+| Exploration tests | `src\Machines\Apple\RetroCore.Machines.MacIIci\tests\MacIIciBootExplorationTests.cs` |
 | macemu reference | `E:\Dev\Emulators\68k\macemu\docs\mac-memory-map-reference.md` |
 | MAME source | `E:\Dev\Emulators\mame\src\mame\apple\maciici.cpp` |
 | NetBSD mac68k | `E:\Dev\Emulators\os\netbsd\sys\arch\mac68k\` |
@@ -24,7 +24,7 @@
 
 ### Fix #1 — VIA1 Port A model-ID strap (commit `eda7c60fe`)
 
-**File:** `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Apple\RetroCore.Machines.MacIIci\src\MacIIciMachine.cs` (`Reset()` method, after `_via1.Reset()`)
+**File:** `src\Machines\Apple\RetroCore.Machines.MacIIci\src\MacIIciMachine.cs` (`Reset()` method, after `_via1.Reset()`)
 
 **Change:** added `_via1.SetPortAInput(0xC7)` so VIA1 Port A reads return the IIci's hardware-strap bits.
 
@@ -44,7 +44,7 @@ _via1.SetPortAInput(0xC7);
 
 ### Fix #2 — Boot patches disabled (commit `a284dd173`)
 
-**File:** `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Apple\RetroCore.Machines.MacIIci\src\MacIIciMachine.cs` (`Run()` method)
+**File:** `src\Machines\Apple\RetroCore.Machines.MacIIci\src\MacIIciMachine.cs` (`Run()` method)
 
 **Change:** the per-instruction `_bootPatches.Apply(_cpu)` call is commented out.
 
@@ -164,7 +164,7 @@ USP=0x00000000 SSP=0x003D7BEE
 2. **A-line trap dispatcher not properly initialised.** The trap might rely on a System Heap dispatch table that earlier ROM code should have built — and didn't, because some chip read returned the wrong value.
 3. **Memory Manager 24-bit/32-bit mode.** Less likely now (the value `0x000040A4` could just be where the System Heap allocator returned the handle), but worth ruling out — verify `MemSysLock` (low-mem `0x0B22`) bit 0 setting.
 
-**See full analysis in:** `C:\Users\ronny\.claude\projects\E--Dev-Repos-Ronny-RetroCore\memory\project_maciici_slotvinstall_handle.md`
+**See full analysis in:** `~/.claude/projects/<this repository>/memory/project_maciici_slotvinstall_handle.md`
 
 ---
 
@@ -210,7 +210,7 @@ After the fix, `RealRom_Boot_FindFirstNonRomPc` should report a NEW failure poin
 
 ## 6. Hard rules — do not violate
 
-From `C:\Users\ronny\.claude\projects\E--Dev-Repos-Ronny-RetroCore\memory\feedback_no_rom_bypass_hacks.md`:
+From `~/.claude/projects/<this repository>/memory/feedback_no_rom_bypass_hacks.md`:
 
 - **No boot patches.** The `MacIIciBootPatches.Apply()` call stays commented out forever. The class can stay in source for reference, but never re-enabled.
 - **No try/catch swallowing failures.**
@@ -220,7 +220,7 @@ From `C:\Users\ronny\.claude\projects\E--Dev-Repos-Ronny-RetroCore\memory\feedba
 - **No conditional code paths gated on env vars or feature flags to dodge known bugs.**
 - **Fix the producer, never the consumer's expectation.**
 
-Per `C:\Users\ronny\.claude\projects\E--Dev-Repos-Ronny-RetroCore\memory\feedback_xml_doc_comments_required.md`:
+Per `~/.claude/projects/<this repository>/memory/feedback_xml_doc_comments_required.md`:
 
 - **Always thorough XML doc comments** + inline `//` comments on non-obvious lines.
 - Every address constant cites its source.
@@ -256,7 +256,7 @@ b5c317664  MacIIci BIOS walkthrough: critical findings from macemu memory-map re
 Release-mode boot landmark test (≈2 sec, 200M instructions):
 
 ```pwsh
-dotnet test E:/Dev/Repos/Ronny/RetroCore/src/Machines/Apple/RetroCore.Machines.MacIIci/tests/RetroCore.Machines.MacIIci.Tests.csproj `
+dotnet test src/Machines/Apple/RetroCore.Machines.MacIIci/tests/RetroCore.Machines.MacIIci.Tests.csproj `
     --filter "FullyQualifiedName~RealRom_Boot_FindFirstNonRomPc" `
     --configuration Release --nologo --logger "console;verbosity=detailed"
 ```
@@ -264,7 +264,7 @@ dotnet test E:/Dev/Repos/Ronny/RetroCore/src/Machines/Apple/RetroCore.Machines.M
 Full composite landmark test:
 
 ```pwsh
-dotnet test E:/Dev/Repos/Ronny/RetroCore/src/Machines/Apple/RetroCore.Machines.MacIIci/tests/RetroCore.Machines.MacIIci.Tests.csproj `
+dotnet test src/Machines/Apple/RetroCore.Machines.MacIIci/tests/RetroCore.Machines.MacIIci.Tests.csproj `
     --filter "FullyQualifiedName~RealRom_Boot_CompositeBootProgressLandmarks" `
     --configuration Release --nologo --logger "console;verbosity=detailed"
 ```
@@ -272,21 +272,21 @@ dotnet test E:/Dev/Repos/Ronny/RetroCore/src/Machines/Apple/RetroCore.Machines.M
 All MacIIci tests (full suite):
 
 ```pwsh
-dotnet test E:/Dev/Repos/Ronny/RetroCore/src/Machines/Apple/RetroCore.Machines.MacIIci/tests/RetroCore.Machines.MacIIci.Tests.csproj `
+dotnet test src/Machines/Apple/RetroCore.Machines.MacIIci/tests/RetroCore.Machines.MacIIci.Tests.csproj `
     --configuration Release --nologo
 ```
 
 Port-status sync (mandatory after every Machines.* change):
 
 ```pwsh
-pwsh E:/Dev/Repos/Ronny/RetroCore/src/eng/scripts/sync-port-status.ps1
+pwsh src/eng/scripts/sync-port-status.ps1
 ```
 
 ---
 
 ## 9. Memory file index (RetroCore project memory)
 
-All in `C:\Users\ronny\.claude\projects\E--Dev-Repos-Ronny-RetroCore\memory\`:
+All in `~/.claude/projects/<this repository>/memory/`:
 
 - `project_maciici_scc_post_probe_hypothesis.md` — earlier session, now superseded but historical context
 - `project_maciici_slotvinstall_handle.md` — **current stall analysis (read this first)**

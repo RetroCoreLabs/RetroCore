@@ -113,5 +113,5 @@ In `AtariStGameBootPanicDiagnostic.cs`:
 - Hatari src: `E:\Dev\Emulators\68k\hatari\src` (stMemory.c, fdc.c, tos.c, memory.c)
 - MAME: `E:\Dev\Emulators\mame` (atari/stmmu.cpp, atarist.cpp)
 - EmuTOS src: `E:\Dev\Emulators\68k\emutos-src` (bdos/, bios/, emutos.ld, tosvars.ld)
-- ROMs: `C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\AtariST\ROMs\`
+- ROMs: `$RETROCORE_HOME\Machines\AtariST\ROMs\`
   (emutos.img, tos.img)

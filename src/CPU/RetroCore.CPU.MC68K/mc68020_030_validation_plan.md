@@ -4,7 +4,7 @@
 > **Status as of planning:** 68000 validated (SingleStepTests), 68010 validated indirectly (Sun-2 boot),
 > 68020 / 68030 implemented but insufficiently validated.
 >
-> **Repository:** `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.MC68K`
+> **Repository:** `src\CPU\RetroCore.CPU.MC68K`
 >
 > **Companion document:** `motorola_68k_020_030_reference.md` — full technical reference for
 > all new instructions, addressing modes, registers, and pin signals for 68020/030.
@@ -1255,7 +1255,7 @@ Motorola 68000 family (68000–68030) and C# test frameworks.
 ## Repository
 
 ```
-E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.MC68K
+src\CPU\RetroCore.CPU.MC68K
 ```
 
 ## Current Status

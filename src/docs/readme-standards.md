@@ -1,6 +1,6 @@
 # README + CHANGELOG Standards
 
-**Full path:** `E:\Dev\Repos\Ronny\RetroCore\src\docs\readme-standards.md`
+**Path in the repository:** `src\docs\readme-standards.md`
 **Related:** [`docfx.md`](docfx.md), [`docfx-publish-plan.md`](docfx-publish-plan.md).
 
 Every `RetroCoreLabs.*` package ships **ONE** `README.md` and **ONE**

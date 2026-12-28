@@ -8,6 +8,7 @@
 using System;
 using System.IO;
 using System.Text;
+using RetroCore.Abstractions.Paths;
 using RetroCore.CPU.Intelx86.Disassembler;
 using NUnit.Framework;
 
@@ -25,12 +26,11 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
     {
         private static readonly string[] RomCandidates =
         {
-            @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\sweep_award286.rom",
-            @"C:\Utils\86Box-Windows-64\roms\machines\award286\award.bin",
+            Path.Combine(RetroCorePaths.GetRoot(), "Machines", "PCAT", "ROMs", "sweep_award286.rom"),
+            Path.Combine(Environment.GetEnvironmentVariable("PCAT_ROM_LIBRARY") ?? "PCAT_ROM_LIBRARY-is-not-set", "award286", "award.bin"),
         };
 
-        private const string ScratchDir =
-            @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Repos-Ronny-RetroCore-Nuget\72b53099-9b94-4e66-b8d8-0aad392ee7b8\scratchpad";
+        private static string ScratchDir => Path.Combine(TestContext.CurrentContext.WorkDirectory, "diagnostics");
 
         [Test]
         [Explicit("needs the staged Award 286 ROM")]
@@ -39,7 +39,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
             string? rom = null;
             for (int i = 0; i < RomCandidates.Length; i++)
                 if (File.Exists(RomCandidates[i])) { rom = RomCandidates[i]; break; }
-            if (rom == null) Assert.Ignore("Award 286 ROM not staged.");
+            if (rom == null) Assert.Ignore("ROM not installed. Wanted: " + RomCandidates[0] + ". Put the file there to run this test.");
 
             byte[] image = File.ReadAllBytes(rom);
             TestBus bus = new TestBus();

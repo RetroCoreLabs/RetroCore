@@ -1,6 +1,6 @@
 # HANDOFF — DAP Debugger: TCP transport alongside the in-process backend
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Desktop\HANDOFF-debugger-tcp.md`
+Path in the repository: `src\Apps\RetroCore.Desktop\HANDOFF-debugger-tcp.md`
 
 This is the handoff for the remaining debugger work. The MVVM + Dock DAP debugger window is built,
 committed, and working on an **in-process** backend. The remaining task is **P9-TCP**: add a TCP DAP
@@ -199,7 +199,7 @@ already has an honest "not available" mode). **Document which you chose per requ
 
 ## 8. Key reference docs
 
-- UI / shell spec: `C:\Users\ronny\Downloads\DAP debugger Avalonia port\handoff\DAP_Debugger_Avalonia_UI_Spec.md` (+ 9 images).
+- UI / shell spec: `~\Downloads\DAP debugger Avalonia port\handoff\DAP_Debugger_Avalonia_UI_Spec.md` (+ 9 images).
 - Behaviour + DAP wire contract (source of truth): `\\wsl.localhost\Ubuntu\home\ronny\repos\libdap\tools\dap-debugger\AVALONIA_PORT_SPEC.md` (603 lines; §3 is the wire contract, §3.14 the deferred-refresh cascade).
 - This repo's plan + status: `src/Apps/RetroCore.Desktop/todo-debugger-window.md`.
 - Memory: `project_retrocore_mvvm_dock_foundation` (full build history + gotchas).

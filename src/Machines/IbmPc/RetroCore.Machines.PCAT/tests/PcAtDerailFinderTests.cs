@@ -24,8 +24,7 @@ namespace RetroCore.Machines.PCAT.Tests
     [TestFixture]
     public class PcAtDerailFinderTests
     {
-        private const string ScratchDir =
-            @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Repos-Ronny-RetroCore-Nuget\72b53099-9b94-4e66-b8d8-0aad392ee7b8\scratchpad";
+        private static string ScratchDir => Path.Combine(TestContext.CurrentContext.WorkDirectory, "diagnostics");
 
         [Test, Explicit]
         public void Find_where_POST_leaves_the_BIOS_segment()
@@ -494,14 +493,13 @@ namespace RetroCore.Machines.PCAT.Tests
             string img = PcDosFloppy.RequirePath();
             byte[] floppy = File.ReadAllBytes(img!);
 
-            string lib = @"C:\Utils\86Box-Windows-64\roms\machines";
             string[][] candidates =
             {
-                new[] { "Bochs-rombios",   @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\BIOS-bochs-latest.rom" },
-                new[] { "ACC386",          lib + @"\acc386\acc386.BIN" },
-                new[] { "ASUS-ISA-386C",   lib + @"\asus386\ASUS_ISA-386C_BIOS.bin" },
-                new[] { "DTK386",          lib + @"\dtk386\3cto001.bin" },
-                new[] { "Award386SX-OPTi", lib + @"\awardsx\Unknown 386SX OPTi291 - Award (original).BIN" },
+                new[] { "Bochs-rombios",   PcAtTestBios.Wanted(PcAtTestBios.Bochs) },
+                new[] { "ACC386",          PcAtTestBios.InLibrary("acc386", "acc386.BIN") },
+                new[] { "ASUS-ISA-386C",   PcAtTestBios.InLibrary("asus386", "ASUS_ISA-386C_BIOS.bin") },
+                new[] { "DTK386",          PcAtTestBios.InLibrary("dtk386", "3cto001.bin") },
+                new[] { "Award386SX-OPTi", PcAtTestBios.InLibrary("awardsx", "Unknown 386SX OPTi291 - Award (original).BIN") },
             };
 
             StringBuilder report = new StringBuilder("=== pcat386 real-BIOS boot sweep (PC-DOS 3.30 floppy) ===\n");
@@ -557,8 +555,8 @@ namespace RetroCore.Machines.PCAT.Tests
         [Test, Explicit]
         public void Trace_386_dtk_pit_accesses()
         {
-            string rom = @"C:\Utils\86Box-Windows-64\roms\machines\dtk386\3cto001.bin";
-            if (!File.Exists(rom)) Assert.Ignore("DTK386 ROM missing: " + rom);
+            string rom = PcAtTestBios.InLibrary("dtk386", "3cto001.bin");
+            if (!File.Exists(rom)) Assert.Ignore(PcAtTestBios.Missing(rom));
 
             byte[] floppy = File.ReadAllBytes(PcDosFloppy.RequirePath());
 

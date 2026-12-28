@@ -276,7 +276,7 @@ namespace RetroCore.CPU.ND5000
         //      CPU is driven over the octobus or the 3022 bus). The DIT ("Domain Information Table")
         //      IS the Process Control Block. Byte layout is byte-verified three ways that all agree:
         //      the ND-500 Reference Manual Table 6, NDIX's real ND-500 Unix `struct pcb`
-        //      (E:\Dev\Ronny\NDIX-C\kernel\MASTER\machine\pcb.h; 256 B, byte-packed, KDOM=domain 0),
+        //      ($RETRO_REPOS\NDIX-C\kernel\MASTER\machine\pcb.h; 256 B, byte-packed, KDOM=domain 0),
         //      and the B30 microcode's CNTXTLOAD/CED_TO_DIT/TRAPSET reads. Offsets below carry the
         //      NDIX field names so both CPU models and either transport reference ONE source of truth.
         //      DOMAIN-INFORMATION-TABLE-SYNTHESIS-2026-07-23.md. ------------------------------------

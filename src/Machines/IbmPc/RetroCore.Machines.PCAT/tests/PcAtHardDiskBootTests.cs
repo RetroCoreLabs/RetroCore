@@ -23,10 +23,8 @@ namespace RetroCore.Machines.PCAT.Tests
     [TestFixture]
     public class PcAtHardDiskBootTests
     {
-        private const string Rom =
-            @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\sweep_award286.rom";
-        private const string ScratchDir =
-            @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Repos-Ronny-RetroCore-Nuget\0a31fdab-f6d4-4ab7-816a-9e99e32fd23c\scratchpad";
+        private static string Rom => PcAtTestBios.Wanted(PcAtTestBios.Award286);
+        private static string ScratchDir => Path.Combine(TestContext.CurrentContext.WorkDirectory, "diagnostics");
 
 
         private static string ReadScreen(PcAt286Machine m)
@@ -48,7 +46,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Explicit("needs the staged Award 286 ROM + DOS floppy")]
         public void Boot_with_hdd_reaches_dos_prompt_without_dying()
         {
-            if (!File.Exists(Rom)) Assert.Ignore("Award 286 ROM not staged.");
+            if (!File.Exists(Rom)) Assert.Ignore(PcAtTestBios.Missing(Rom));
             string img = PcDosFloppy.RequirePath();
 
 
@@ -125,7 +123,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Explicit("needs the staged Award 286 ROM + DOS floppy")]
         public void Fdisk_reports_the_disk_without_dying()
         {
-            if (!File.Exists(Rom)) Assert.Ignore("Award 286 ROM not staged.");
+            if (!File.Exists(Rom)) Assert.Ignore(PcAtTestBios.Missing(Rom));
             string img = PcDosFloppy.RequirePath();
 
             PcAt286Machine m = PcAtTestBios.New286(Rom);

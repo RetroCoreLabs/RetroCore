@@ -1,6 +1,6 @@
 # ND-5000 transcendentals: COS fixed, EXP root-caused — handoff (2026-08-04)
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\src\docs\ND5000-TRANSCENDENTAL-COS-FIXED-EXP-HANDOFF-2026-08-04.md`
+Path in the repository: `src\docs\ND5000-TRANSCENDENTAL-COS-FIXED-EXP-HANDOFF-2026-08-04.md`
 
 Scope: the `CpuND5000` microword CPU's single-precision transcendentals
 (`FloatManualCoverageTests.Transcendental_Value_Manual_OPEN`, cases SIN/COS/EXP).
