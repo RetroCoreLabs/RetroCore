@@ -188,9 +188,16 @@ namespace RetroCore.SystemBus
         public bool TryReadBlock(uint address, out ulong low, out ulong high)
         {
             byte[]? cells = Find(ReadPages, _readBase, address & ~15u, 16, out int index);
-            low = cells != null ? BinaryPrimitives.ReadUInt64LittleEndian(cells.AsSpan(index, 8)) : 0ul;
-            high = cells != null ? BinaryPrimitives.ReadUInt64LittleEndian(cells.AsSpan(index + 8, 8)) : 0ul;
-            return cells != null;
+            if (cells == null)
+            {
+                low = 0ul;
+                high = 0ul;
+                return false;
+            }
+            ReadOnlySpan<byte> block = cells.AsSpan(index, 16);
+            low = BinaryPrimitives.ReadUInt64LittleEndian(block);
+            high = BinaryPrimitives.ReadUInt64LittleEndian(block.Slice(8));
+            return true;
         }
 
         /// <summary>

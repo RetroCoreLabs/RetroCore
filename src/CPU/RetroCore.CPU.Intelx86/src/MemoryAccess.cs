@@ -560,16 +560,20 @@ namespace RetroCore.CPU.Intelx86
             // (CS base) + EIP is the classic 20-bit address. Phase 1b: on
             // the 80386+ the CS base is the cached one (CodeLinear).
             uint linear = CodeLinear(ref s, s.EIP);
-            if (s.Level >= (byte)CpuLevel.Intel80486 && s.CS == s.CsShadowSelector) EnterCodeBlock(ref s, linear, 0);
+            if (s.Level >= (byte)CpuLevel.Intel80486 && s.CS == s.CsShadowSelector && EnterCodeBlock(ref s, linear, 0))
+            {
+                return (byte)HeldBytes(ref s, linear, 1);
+            }
             return ReadBus(ref s, linear);
         }
 
-        // The first byte of a 486 code block: the clocks of getting the block, and the block's other bytes.
+        // The first byte of a 486 code block: the clocks of getting the block, and the block's bytes. True when
+        // they are held, the first byte among them, so it needs no read of its own.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void EnterCodeBlock(ref CpuState8086 s, uint physical, int space)
+        private static bool EnterCodeBlock(ref CpuState8086 s, uint physical, int space)
         {
             s.MemoryClock?.EnterCodeBlock(ref s, physical, s.EIP == s.FetchBlockNextEip);
-            StartFetchBlock(ref s, physical, space);
+            return StartFetchBlock(ref s, physical, space);
         }
 
         // The accesses that go through the translator (protected mode, or a physical bus) are methods of
@@ -581,25 +585,41 @@ namespace RetroCore.CPU.Intelx86
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static byte FetchTranslated(ref CpuState8086 s, IAddressTranslator t)
         {
-            if (!t.Translate(s.EIP, AccessKind.InstructionFetch, Translation.SegmentRegisterIndex.Tag(s.CS, Translation.SegmentRegisterIndex.Cs),
-                             out uint pa, out int space, out TranslationFault fault))
+            uint pa;
+            int space;
+            TranslationFault fault;
+            bool translated = t is Translation.ProtectedModeSegmenter pm
+                ? pm.TranslateByte(ref s, s.EIP, AccessKind.InstructionFetch, Translation.SegmentRegisterIndex.Cs, out pa, out space, out fault)
+                : t.Translate(s.EIP, AccessKind.InstructionFetch, Translation.SegmentRegisterIndex.Tag(s.CS, Translation.SegmentRegisterIndex.Cs),
+                              out pa, out space, out fault);
+            if (!translated)
             {
                 RaiseInstructionFault(ref s, s.EIP, fault);
                 return 0;
             }
-            if (s.Level >= (byte)CpuLevel.Intel80486)
+            if (s.Level >= (byte)CpuLevel.Intel80486 && EnterCodeBlock(ref s, pa, space))
             {
-                EnterCodeBlock(ref s, pa, space);
+                return (byte)HeldBytes(ref s, pa, 1);
             }
             return s.PhysicalBus != null ? s.PhysicalBus.ReadPhysical(pa, space) : ReadBus(ref s, pa);
+        }
+
+        // A byte of the active segment through the translator. The protected-mode one is asked for by its
+        // type: it is nearly always that one, and the call then is no interface call and needs no side channel.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool TranslateActive(ref CpuState8086 s, IAddressTranslator t, uint offset, AccessKind kind,
+                                            out uint physical, out int space, out TranslationFault fault)
+        {
+            return t is Translation.ProtectedModeSegmenter pm
+                ? pm.TranslateByte(ref s, offset, kind, Translation.SegmentRegisterIndex.ActiveRegister(ref s), out physical, out space, out fault)
+                : t.Translate(offset, kind, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s), out physical, out space, out fault);
         }
 
         // A data byte of the active segment, at an offset of any width.
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static byte ReadTranslated(ref CpuState8086 s, IAddressTranslator t, uint offset)
         {
-            if (!t.Translate(offset, AccessKind.Read, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s),
-                             out uint pa, out int space, out TranslationFault fault))
+            if (!TranslateActive(ref s, t, offset, AccessKind.Read, out uint pa, out int space, out TranslationFault fault))
             {
                 RaiseDataFault(ref s, (ushort)offset, fault, isWrite: false);
                 return 0;
@@ -611,8 +631,7 @@ namespace RetroCore.CPU.Intelx86
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void WriteTranslated(ref CpuState8086 s, IAddressTranslator t, uint offset, byte value)
         {
-            if (!t.Translate(offset, AccessKind.Write, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s),
-                             out uint pa, out int space, out TranslationFault fault))
+            if (!TranslateActive(ref s, t, offset, AccessKind.Write, out uint pa, out int space, out TranslationFault fault))
             {
                 RaiseDataFault(ref s, (ushort)offset, fault, isWrite: true);
                 return;
@@ -646,12 +665,13 @@ namespace RetroCore.CPU.Intelx86
         // Starts the code block holding the byte just translated at physAddr: the bytes after it
         // up to the end of its aligned 16-byte block, and no further than the code segment limit.
         // An aligned 16-byte block never crosses a page, so its bytes are physically contiguous,
-        // and the A20 gate (bit 20) is the same for all of them.
-        private static void StartFetchBlock(ref CpuState8086 s, uint physAddr, int space)
+        // and the A20 gate (bit 20) is the same for all of them. Returns CpuState8086.FetchBlockIsHeld.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool StartFetchBlock(ref CpuState8086 s, uint physAddr, int space)
         {
             if ((s.CsAccess & 0x1Cu) == 0x14u)
             {
-                return;   // an expand-down data segment as CS: its limit means the other way round
+                return false;   // an expand-down data segment as CS: its limit means the other way round
             }
             uint linear = s.CsBase + s.EIP;
             uint after = 15u - (linear & 15u);              // bytes of the block after this one
@@ -665,9 +685,11 @@ namespace RetroCore.CPU.Intelx86
             s.FetchBlockSpace = space;
             s.FetchBlockCsBase = s.CsBase;
             s.FetchBlockBytesLeft = after;
-            s.FetchBlockIsHeld = s.PhysicalBus == null && s.PagedMemory != null
+            bool held = s.PhysicalBus == null && s.PagedMemory != null
                 && s.PagedMemory.TryReadBlock(physAddr, out s.FetchBlockLow, out s.FetchBlockHigh);
-            if (!s.FetchBlockIsHeld && s.PhysicalBus == null) PeekFetchBlock(ref s, physAddr);
+            s.FetchBlockIsHeld = held;
+            if (!held && s.PhysicalBus == null) PeekFetchBlock(ref s, physAddr);
+            return held;
         }
 
         /// <summary>
@@ -861,7 +883,7 @@ namespace RetroCore.CPU.Intelx86
         {
             if (s.Translator is Translation.ProtectedModeSegmenter pm
                 && (s.PhysicalBus != null || (s.CR0 & 0x1u) != 0)
-                && pm.TranslateSpan(offset, length, AccessKind.Read, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s),
+                && pm.TranslateSpan(offset, length, AccessKind.Read, Translation.SegmentRegisterIndex.ActiveRegister(ref s),
                                     out uint pa, out int space))
             {
                 s.MemoryClock?.Read(ref s, pa, length);
@@ -877,7 +899,7 @@ namespace RetroCore.CPU.Intelx86
         {
             if (s.Translator is Translation.ProtectedModeSegmenter pm
                 && (s.PhysicalBus != null || (s.CR0 & 0x1u) != 0)
-                && pm.TranslateSpan(offset, length, AccessKind.Write, Translation.SegmentRegisterIndex.ActiveSideChannel(ref s),
+                && pm.TranslateSpan(offset, length, AccessKind.Write, Translation.SegmentRegisterIndex.ActiveRegister(ref s),
                                     out uint pa, out int space))
             {
                 s.MemoryClock?.Write(ref s, pa, length);

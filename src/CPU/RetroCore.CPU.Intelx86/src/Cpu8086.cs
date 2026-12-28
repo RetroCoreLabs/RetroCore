@@ -984,6 +984,18 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
+        /// True when the CPU goes straight on with the next instruction: it is not halted, not shut down and
+        /// not in the middle of a repeated string instruction, no interrupt is waiting, and the last
+        /// instruction holds none off. One test for a machine's run loop, which looks closer only when it is
+        /// false.
+        /// </summary>
+        public bool IsBoundaryClear
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => _regs.State.BoundaryFields == 0;
+        }
+
+        /// <summary>
         /// Assert or release the maskable interrupt request (INTR) line. The
         /// machine wires its 8259 PIC's interrupt-line event here; the request
         /// is serviced before the next instruction when IF is set, dispatching
@@ -1009,11 +1021,49 @@ namespace RetroCore.CPU.Intelx86
         /// per-instruction handlers) lands in subsequent commits.
         /// </summary>
         /// <returns>Cycles consumed by this instruction — v1 always 1.</returns>
+        /// <remarks>
+        /// Almost every instruction follows the one before it with nothing in between: no interrupt, no
+        /// debugger, no trap. Those run here, in one straight piece, after three tests that say so; the
+        /// others go to <see cref="ExecuteWithBoundary"/>. Both are put together from the same parts.
+        /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int ExecuteOne()
         {
             ref CpuState8086 s = ref _regs.State;
+            if (s.BoundaryFields != 0 || s.TF || IsObserved)
+            {
+                return ExecuteWithBoundary(ref s);
+            }
+            try
+            {
+                byte defaultSize = BeginInstruction(ref s, continuing: false);
+                byte opcode = FetchOpcode(ref s, defaultSize);
+                s.CurrentOpcode = opcode;
+                int prefixes = (int)(s.EIP - s.InstructionStartEip) - 1;
+                Dispatch(ref s, opcode);
+                return FinishInstruction(ref s, opcode, prefixes, continuing: false);
+            }
+            catch (Cpu8086FaultException fault)
+            {
+                return FinishFaulted(ref s, fault);
+            }
+        }
 
+        // The end of an instruction that ExecuteOne ran and that faulted. The number of prefixes is not
+        // needed: ExtraClocks486.Add starts afresh after a fault.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private int FinishFaulted(ref CpuState8086 s, Cpu8086FaultException fault)
+        {
+            byte opcode = s.FirstOpcode;
+            AbandonInstruction(ref s, fault);
+            return FinishInstruction(ref s, opcode, prefixes: 0, continuing: false);
+        }
+
+        // ExecuteOne when something is to be done at the instruction boundary, when the single-step flag
+        // is set, and when a debugger or a tracer looks at every instruction.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private int ExecuteWithBoundary(ref CpuState8086 s)
+        {
             // ── Shutdown ────────────────────────────────────────────────────
             // A triple fault put the CPU in shutdown (Intel SDM Vol 3A §6.15
             // "#DF"): it fetches nothing and services nothing until RESET#.
@@ -1067,85 +1117,11 @@ namespace RetroCore.CPU.Intelx86
                 return 1;
             }
 
-            // Capture the logical instruction-start EIP (before the prefix loop
-            // advances it) so fault delivery can push the faulting-instruction
-            // address — x86 faults save the instruction that faulted, not the
-            // next one. Used by BOUND (#BR / register-form #UD), #UD, #DE and
-            // the RaiseFault rewind. Full 32 bits: InstructionStartIp is the
-            // low-half alias at the same offset.
-            s.InstructionStartEip = s.EIP;
-
-            // And the stack pointer: a fault in the middle of an instruction that has
-            // already moved ESP (PUSH, CALL, ENTER, PUSHA, ... whose stack write hits a
-            // read-only or absent page) must hand the handler the ESP the instruction
-            // started with, or the restart pushes a second time and the stack ends up
-            // 2 or 4 bytes lower. 80386 Programmer's Reference Manual (1986) §9.8: the
-            // saved CS:EIP of a fault names the faulting instruction so it can be
-            // restarted; §9.8.12: a stack fault is "restartable in all cases".
-            s.InstructionStartEsp = s.ESP;
-            // And every other general register and the flags, put back if the instruction
-            // faults (CpuState8086.RestartEax: i486 PRM 1992, section 9.2).
-            CpuState8086.SaveRestartState(ref s);
-
-            // Phase 2 (2026-09-06): no fault delivery is in progress at an
-            // instruction boundary — clear the Table 6-5 escalation latch so a
-            // fault left half-delivered by an earlier instruction can never
-            // turn this instruction's first fault into a #DF.
-            s.DeliveringFaultClass = CpuState8086.FaultClassNone;
-
-            // Reset per-instruction prefix state at the top of the decode
-            // loop so a previous instruction's REP / LOCK / segment-override
-            // / 0x66 / 0x67 never leaks forward.
-            // Not for the rest of a REP string instruction stopped between two repetitions
-            // (CpuState8086.RepContinuing): the processor does not fetch or decode it again,
-            // so its prefixes and sizes stay as its first call decoded them.
+            // The rest of a REP string instruction stopped between two repetitions
+            // (CpuState8086.RepContinuing): the processor does not fetch or decode it again.
             bool continuing = s.RepContinuing;
-            if (!continuing)
-            {
-                s.SegmentOverride = -1;
-                s.RepPrefix = 0;
-                s.LockPrefix = false;
-            }
-            // Phase 4 (mode-handling fix): the default operand / address size is
-            // driven by the current code segment's D/B bit (CsAccess high-byte
-            // bit 2 — set by the descriptor's flags G/D nibble). A 32-bit code
-            // segment in protected mode defaults to 32-bit operands + addresses;
-            // the 0x66 / 0x67 prefixes then flip away from that default. Real
-            // mode, 16-bit protected mode, and pre-386 silicon keep the 16-bit
-            // default — so the real-mode SingleStepTests are unaffected.
-            // dosbox-x: cpu.code.big = cs_desc.Big() on every CS load.
-            byte defaultSize = _defaultOperandSize;
-            uint eipMaskHigh = 0u;
-            if (s.Pmode && _level >= CpuLevel.Intel80386 && ((s.CsAccess >> 8) & 0x04) != 0)
-            {
-                defaultSize = 4;
-                eipMaskHigh = CpuState8086.EipMaskHigh32;
-            }
-            if (!continuing)
-            {
-                s.OperandSize = defaultSize;
-                s.AddressSize = defaultSize;
-            }
-            // 32-bit-EIP Phase 1: the EIP wrap mask is the same D-bit decision,
-            // so refresh it here for free (one store). SegmentLoader and
-            // OnCr0Changed also refresh it, but a test that pokes CsAccess
-            // straight into the shadow would otherwise run with a stale mask.
-            s.EipMaskHigh = eipMaskHigh;
-
-            // "Good-enough" timing accumulator + EA cost reset for this
-            // instruction. Handlers add their slot cost via Timing.Add/AddMem;
-            // the decoder sets EaCycles for memory operands. See
-            // docs/cycle-timing-good-enough.md.
-            s.Cycles = 0;
-            s.EaCycles = 0;
-            s.MemoryOperand = false;
-            s.BranchTaken = 0;
-            s.RepeatCount = 0;
-            // A REP string instruction going on after an earlier call stopped it between two
-            // repetitions (CpuState8086.RepPaused / RepContinuing): this call pays only for
-            // the repetitions it does, not the start cost again.
             s.RepContinuing = false;
-            s.RepPaused = false;
+            byte defaultSize = BeginInstruction(ref s, continuing);
 
             // 32-bit-EIP Phase 1 (2026-09-06): a code-fetch fault (#GP past the
             // CS limit, #PF on a not-present code page) now unwinds via
@@ -1181,7 +1157,6 @@ namespace RetroCore.CPU.Intelx86
             // section 11.3.1.4, 486prm.txt lines 12842-12845). See the delivery after the
             // instruction below.
             bool singleStep = s.TF;
-            s.FaultRaisedThisInstruction = false;
             // Primary opcode byte. Stays 0 when the opcode fetch itself faults
             // (the timing lookup below then charges the opcode-00 slot — a
             // harmless approximation for a fault-delivery step).
@@ -1201,7 +1176,7 @@ namespace RetroCore.CPU.Intelx86
                 }
                 else
                 {
-                    FetchOpcode(ref s, defaultSize, ref b);
+                    b = FetchOpcode(ref s, defaultSize);
                 }
 
                 s.CurrentOpcode = b;
@@ -1210,29 +1185,12 @@ namespace RetroCore.CPU.Intelx86
                 opcodeFetched = true;
                 if (trace) Trace(startLinear, b, opcodeFetched, CpuTraceStage.BeforeExecution);
 
-                // Dispatch. A mid-instruction CPU fault (e.g. a word operand that
-                // straddles the 64 KB segment limit on the 80286+) unwinds via
-                // Cpu8086FaultException so the partially-decoded instruction is
-                // abandoned BEFORE it mutates any register or memory; we then
-                // restore the instruction-start IP (faults save the faulting
-                // instruction's address, not the next one) and deliver the fault.
-                // LOCK-prefix validity (80286+). A LOCK on anything outside the
-                // documented lockable read-modify-write-to-memory set raises #UD
-                // before the instruction executes; checked centrally so the whole
-                // opcode space is covered (the ModR/M peek happens only on the rare
-                // locked-instruction path).
-                if (s.LockPrefix && s.LockUdChecks && !Insn.LockIsLegal(ref s, b))
-                {
-                    Insn.RaiseInvalidOpcode(ref s);
-                }
-                else
-                {
-                    _table.Primary[b](ref s);
-                }
+                Dispatch(ref s, b);
             }
             catch (Cpu8086FaultException fault)
             {
                 faulted = true;
+                if (!continuing) b = s.FirstOpcode;
                 AbandonInstruction(ref s, fault);
             }
 
@@ -1249,6 +1207,94 @@ namespace RetroCore.CPU.Intelx86
                 DeliverSingleStep(ref s, b);
             }
 
+            return FinishInstruction(ref s, b, prefixes, continuing);
+        }
+
+        // The start of an instruction: what a fault puts back is kept, and what the instruction before it
+        // left in the state is cleared. Returns the operand and address size of the code segment, 2 or 4.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private byte BeginInstruction(ref CpuState8086 s, bool continuing)
+        {
+            // Capture the logical instruction-start EIP (before the prefix loop
+            // advances it) so fault delivery can push the faulting-instruction
+            // address — x86 faults save the instruction that faulted, not the
+            // next one. Used by BOUND (#BR / register-form #UD), #UD, #DE and
+            // the RaiseFault rewind. Full 32 bits: InstructionStartIp is the
+            // low-half alias at the same offset.
+            s.InstructionStartEip = s.EIP;
+
+            // And the stack pointer: a fault in the middle of an instruction that has
+            // already moved ESP (PUSH, CALL, ENTER, PUSHA, ... whose stack write hits a
+            // read-only or absent page) must hand the handler the ESP the instruction
+            // started with, or the restart pushes a second time and the stack ends up
+            // 2 or 4 bytes lower. 80386 Programmer's Reference Manual (1986) §9.8: the
+            // saved CS:EIP of a fault names the faulting instruction so it can be
+            // restarted; §9.8.12: a stack fault is "restartable in all cases".
+            // And every other general register and the flags, put back if the instruction
+            // faults (CpuState8086.RestartEax: i486 PRM 1992, section 9.2). ESP is copied with them.
+            CpuState8086.SaveRestartState(ref s);
+
+            // Phase 4 (mode-handling fix): the default operand / address size is
+            // driven by the current code segment's D/B bit (CsAccess high-byte
+            // bit 2 — set by the descriptor's flags G/D nibble). A 32-bit code
+            // segment in protected mode defaults to 32-bit operands + addresses;
+            // the 0x66 / 0x67 prefixes then flip away from that default. Real
+            // mode, 16-bit protected mode, and pre-386 silicon keep the 16-bit
+            // default — so the real-mode SingleStepTests are unaffected.
+            byte defaultSize = _defaultOperandSize;
+            uint eipMaskHigh = 0u;
+            if (s.Pmode && _level >= CpuLevel.Intel80386 && ((s.CsAccess >> 8) & 0x04) != 0)
+            {
+                defaultSize = 4;
+                eipMaskHigh = CpuState8086.EipMaskHigh32;
+            }
+            // 32-bit-EIP Phase 1: the EIP wrap mask is the same D-bit decision,
+            // so refresh it here for free (one store). SegmentLoader and
+            // OnCr0Changed also refresh it, but a test that pokes CsAccess
+            // straight into the shadow would otherwise run with a stale mask.
+            s.EipMaskHigh = eipMaskHigh;
+
+            // No prefix of the instruction before (REP, LOCK, a segment, 66, 67) may count for this one, and
+            // the cost and form fields start at 0. The rest of a REP string instruction keeps the prefixes
+            // and sizes its first call decoded.
+            ulong fields = defaultSize == 4 ? CpuState8086.PrefixFields32 : CpuState8086.PrefixFields16;
+            s.PrefixFields = continuing ? s.PrefixFields & CpuState8086.PrefixFieldsKept : fields;
+            // Among them the class of the fault being delivered, or a fault left half-delivered by an
+            // earlier instruction would turn this one's first fault into a #DF (Table 6-5).
+            s.ProgressFields = 0;
+            s.RepeatCount = 0;
+            return defaultSize;
+        }
+
+        // Runs the handler of the opcode.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Dispatch(ref CpuState8086 s, byte b)
+        {
+            // Dispatch. A mid-instruction CPU fault (e.g. a word operand that
+            // straddles the 64 KB segment limit on the 80286+) unwinds via
+            // Cpu8086FaultException so the partially-decoded instruction is
+            // abandoned BEFORE it mutates any register or memory; we then
+            // restore the instruction-start IP (faults save the faulting
+            // instruction's address, not the next one) and deliver the fault.
+            // LOCK-prefix validity (80286+). A LOCK on anything outside the
+            // documented lockable read-modify-write-to-memory set raises #UD
+            // before the instruction executes; checked centrally so the whole
+            // opcode space is covered (the ModR/M peek happens only on the rare
+            // locked-instruction path).
+            if (s.LockPrefix && s.LockUdChecks && !Insn.LockIsLegal(ref s, b))
+            {
+                Insn.RaiseInvalidOpcode(ref s);
+            }
+            else
+            {
+                _table.Primary[b](ref s);
+            }
+        }
+
+        // The end of an instruction, finished or faulted: counts it, works out its clocks, and returns them.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private int FinishInstruction(ref CpuState8086 s, byte b, int prefixes, bool continuing)
+        {
             // A REP string instruction that stopped between repetitions is not retired yet.
             if (!s.RepPaused)
             {
@@ -1259,9 +1305,16 @@ namespace RetroCore.CPU.Intelx86
             // The handler's cost for the decoded operand form (s.MemoryOperand: a memory operand
             // was decoded; the reg-vs-mem DIRECTION is fixed by the opcode byte), plus the
             // effective-address cost for a memory operand, plus the segment-override cost.
+            // All of it for the opcode and the reg field stands in one entry of DispatchTable.Clocks; only a
+            // repeated string instruction is worked out from its repetitions.
             bool memoryOperand = s.MemoryOperand;
             DispatchTable table = s.DispatchTable!;
-            s.Cycles += InstructionCost(ref s, table, b, continuing);
+            int opcode = b == 0x0F ? DispatchTable.TwoByteOpcodes + s.CurrentOpcode : b;
+            ref readonly CycleTiming.InstructionClocks clocks = ref table.Clocks[(opcode << 3) | s.ModRmReg];
+            int cycles = s.Cycles;
+            if (s.RepPrefix != 0 || continuing) cycles += InstructionCost(ref s, table, b, continuing);
+            else if (s.BranchTaken != 0) cycles += clocks.Taken;
+            else cycles += memoryOperand ? clocks.Memory : clocks.Register;
             if (continuing && !s.FaultRaisedThisInstruction)
             {
                 // The rest of a REP string instruction: no address, prefix or fetch cost, the
@@ -1273,7 +1326,8 @@ namespace RetroCore.CPU.Intelx86
                     s.EIP = s.InstructionStartEip;
                     s.RepContinuing = true;
                 }
-                int partCycles = s.Cycles > 0 ? s.Cycles : 0;
+                s.Cycles = cycles;
+                int partCycles = cycles > 0 ? cycles : 0;
                 if (s.MemoryClock != null) partCycles += s.MemoryClock.TakeWaits();
                 // Only the part that finishes the string counts as a retired instruction.
                 if (s.RepPaused) AccountCycles(partCycles);
@@ -1282,11 +1336,11 @@ namespace RetroCore.CPU.Intelx86
             }
             if (memoryOperand)
             {
-                s.Cycles += s.EaCycles;
+                cycles += s.EaCycles;
             }
             if (s.SegmentOverride >= 0)
             {
-                s.Cycles += table.OverrideCost;
+                cycles += table.OverrideCost;
             }
 
             // Cheap prefetch / instruction-fetch correction (the "floor"),
@@ -1297,13 +1351,22 @@ namespace RetroCore.CPU.Intelx86
             // range deltas to a representative length so a taken branch doesn't
             // get a nonsense fetch cost. Approximation only (no BIU) — see
             // docs/cycle-timing-good-enough.md.
-            int codeBytes = (int)((s.EIP - s.InstructionStartEip) & (CpuState8086.EipMask16 | s.EipMaskHigh));
-            if (codeBytes < 1 || codeBytes > 10)
+            // None from the 80286 on (CycleTables.PrefetchBaseFor).
+            if (table.HasFetchCost)
             {
-                codeBytes = 3;   // IP redirected (branch/return/INT) — typical fetched length
+                int codeBytes = (int)((s.EIP - s.InstructionStartEip) & (CpuState8086.EipMask16 | s.EipMaskHigh));
+                if (codeBytes < 1 || codeBytes > 10)
+                {
+                    codeBytes = 3;   // IP redirected (branch/return/INT) — typical fetched length
+                }
+                cycles += table.PrefetchBase + codeBytes * table.PrefetchPerByte;
             }
-            s.Cycles += s.DispatchTable!.PrefetchBase + codeBytes * s.DispatchTable!.PrefetchPerByte;
-            if (table.OperandUses != null) CycleTiming.ExtraClocks486.Add(ref s, table.OperandUses, b, prefixes);
+            if (table.HasExtraClocks)
+            {
+                if (b == 0x0F) prefixes++;   // it takes a clock to decode, as a prefix does (ExtraClocks486.Add)
+                cycles = CycleTiming.ExtraClocks486.Add(ref s, clocks.Use, prefixes, cycles);
+            }
+            s.Cycles = cycles;
 
             // A REP string instruction that stopped between repetitions (CpuState8086.RepPaused):
             // EIP goes back on its first prefix byte, so the next boundary takes a pending
@@ -1317,7 +1380,7 @@ namespace RetroCore.CPU.Intelx86
                 s.RepContinuing = true;
             }
 
-            int cycles = s.Cycles > 0 ? s.Cycles : DefaultCycles;
+            if (cycles <= 0) cycles = DefaultCycles;
             if (s.MemoryClock != null) cycles += s.MemoryClock.TakeWaits();
             // A REP string instruction stopped between repetitions is not retired yet: its
             // cycles count, the instruction counts once, in the call that finishes it.
@@ -1377,14 +1440,15 @@ namespace RetroCore.CPU.Intelx86
         //     carries 67 67 2E FF A2 (jmp cs:[edx+...]); counting the
         //     prefixes as a toggle made it [bp+si+...] and a #GP.
         //   - REP / REPE / REPNE 0xF2 / 0xF3, LOCK 0xF0.
-        // Each byte goes into opcode as it is read: when the fetch after it faults, the cost of the
-        // step is looked up by the last byte that came.
+        // Each byte goes into CpuState8086.FirstOpcode as it is read: when the fetch after it faults, the
+        // cost of the step is looked up by the last byte that came.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void FetchOpcode(ref CpuState8086 s, byte defaultSize, ref byte opcode)
+        private byte FetchOpcode(ref CpuState8086 s, byte defaultSize)
         {
             while (true)
             {
-                opcode = MemoryAccess.FetchInstruction(ref s);
+                byte opcode = MemoryAccess.FetchInstruction(ref s);
+                s.FirstOpcode = opcode;
                 s.EIP = (s.EIP + 1u) & (CpuState8086.EipMask16 | s.EipMaskHigh);   // wrap per code-segment size (16 or 32-bit)
 
                 switch (opcode)
@@ -1430,7 +1494,7 @@ namespace RetroCore.CPU.Intelx86
                     case 0xF3: s.RepPrefix = 0xF3;    continue; // REP / REPE
                     default: break;
                 }
-                break;
+                return opcode;
             }
         }
 
@@ -1506,7 +1570,9 @@ namespace RetroCore.CPU.Intelx86
         // escape handler put it in CurrentOpcode); a group opcode (0x80-0x83, the shifts,
         // 0xF6, 0xF7, 0xFE, 0xFF, and 0F 00 / 0F 01 / 0F BA) by its ModR/M reg field. An
         // instruction without a label costs CycleLabels.FallbackCycles, already in the arrays.
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        // Only instructions with a repeat prefix come here; for the others the same choice was made once,
+        // when DispatchTable.Clocks was built.
+        [MethodImpl(MethodImplOptions.NoInlining)]
         private static int InstructionCost(ref CpuState8086 s, DispatchTable table, byte opcode, bool continuing)
         {
             bool memoryOperand = s.MemoryOperand;

@@ -190,11 +190,27 @@ namespace RetroCore.CPU.Intelx86
         public readonly int OverrideCost;
 
         /// <summary>
-        /// What each instruction does with its operands, for the 486's extra clocks
-        /// (<see cref="CycleTiming.ExtraClocks486"/>); null on the older processors, whose manuals
-        /// have no such rules.
+        /// The clocks of every opcode and what the 486's extra clocks depend on, all that the end of an
+        /// instruction looks up, in one place: indexed by the opcode (<see cref="TwoByteOpcodes"/> plus the
+        /// second byte of a two-byte opcode) times 8 plus the ModR/M reg field. Made from the arrays above.
         /// </summary>
-        internal readonly CycleTiming.OperandUse[]? OperandUses;
+        internal readonly CycleTiming.InstructionClocks[] Clocks;
+
+        /// <summary>
+        /// Added to the second byte of a two-byte opcode for its place in <see cref="Clocks"/>.
+        /// </summary>
+        internal const int TwoByteOpcodes = 256;
+
+        /// <summary>
+        /// True on the processors with the extra clocks of <see cref="CycleTiming.ExtraClocks486"/>; the
+        /// manuals of the older ones have no such rules.
+        /// </summary>
+        internal readonly bool HasExtraClocks;
+
+        /// <summary>
+        /// True when <see cref="PrefetchBase"/> or <see cref="PrefetchPerByte"/> is not 0.
+        /// </summary>
+        internal readonly bool HasFetchCost;
 
         /// <summary>
         /// The wired handlers with no cycle label for this CPU or an older one; each costs
@@ -264,10 +280,11 @@ namespace RetroCore.CPU.Intelx86
             Ea = CycleTiming.CycleTables.EaFor(level);
             PrefetchBase = CycleTiming.CycleTables.PrefetchBaseFor(level);
             PrefetchPerByte = CycleTiming.CycleTables.PrefetchPerByteFor(level);
+            HasFetchCost = PrefetchBase != 0 || PrefetchPerByte != 0;
             OpReg = CycleTiming.CycleTables.BuildOpSlotMap(memoryForm: false, level);
             OpMem = CycleTiming.CycleTables.BuildOpSlotMap(memoryForm: true, level);
             SecondaryEu = CycleTiming.CycleTables.SecondaryEuFor(level);
-            OperandUses = level >= CpuLevel.Intel80486 ? CycleTiming.ExtraClocks486.BuildUses() : null;
+            HasExtraClocks = level >= CpuLevel.Intel80486;
 
             // Default-fill every slot with OpInvalid so any opcode an agent
             // forgets to wire produces a clean trace-log entry instead of a
@@ -465,6 +482,7 @@ namespace RetroCore.CPU.Intelx86
             // flat array per instruction). Every handler without a label is logged.
             OverrideCost = CycleTiming.CycleTables.OverrideCostFor(level);
             MissingCycleLabels = CycleTiming.CycleLabels.Build(this, level);
+            Clocks = CycleTiming.InstructionClocks.Build(this);
             if (MissingCycleLabels.Length > 0)
             {
                 Logger.Log(

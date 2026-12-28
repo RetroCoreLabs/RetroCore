@@ -289,6 +289,17 @@ namespace RetroCore.CPU.Base
         }
 
         /// <summary>
+        /// True when something outside the CPU looks at every instruction: an armed register watch, a
+        /// debugger, a tracer or a call-stack tracker. While it is false a CPU can leave out
+        /// <see cref="CheckBreakpointAndHaltIfHit"/>, the trace calls and the call-stack reports.
+        /// </summary>
+        protected bool IsObserved
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => _registerWatchArmed || Debugger != null || Tracer != null || CallStack != null;
+        }
+
+        /// <summary>
         /// Move the next instruction to <paramref name="address"/>, given in the debugger's
         /// address space (<see cref="BreakpointAddress"/>): the DAP <c>goto</c> request.
         /// </summary>
@@ -944,6 +955,7 @@ namespace RetroCore.CPU.Base
         /// Increment the retired-instructions + cycles counters by the given amount.
         /// Concrete CPUs call this from their (non-virtual) ExecuteOne after dispatch.
         /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         protected void AccountInstruction(int cyclesConsumed)
         {
             TotalInstructionsExecuted++;

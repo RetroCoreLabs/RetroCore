@@ -38,53 +38,66 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
         internal const int MisalignedAccess = 3;
 
         /// <summary>
-        /// Adds the clocks of the address and the prefixes to <see cref="CpuState8086.Cycles"/>, which holds
-        /// all other clocks of the instruction, and keeps what the next instruction's clocks depend on.
+        /// Adds the clocks of the address and the prefixes to the other clocks of an instruction, and keeps
+        /// what the next instruction's clocks depend on.
         /// </summary>
         /// <param name="s">CPU state.</param>
-        /// <param name="uses">The table of <see cref="BuildUses"/>.</param>
-        /// <param name="opcode">First opcode byte.</param>
-        /// <param name="prefixes">Number of prefix bytes before it.</param>
-        internal static void Add(ref CpuState8086 s, OperandUse[] uses, byte opcode, int prefixes)
+        /// <param name="use">What the instruction does with its operands (<see cref="BuildUses"/>).</param>
+        /// <param name="prefixes">
+        /// Number of prefix bytes before the opcode, the 0F of a two-byte opcode counted as one: "all prefix
+        /// opcodes, including 0Fh, segment override, operand size/addressing, bus-lock, repeat, etc. require
+        /// an additional clock to decode" (PRM G.9).
+        /// </param>
+        /// <param name="cycles">All other clocks of the instruction.</param>
+        /// <returns>All its clocks.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static int Add(ref CpuState8086 s, OperandUse use, int prefixes, int cycles)
         {
             if (s.FaultRaisedThisInstruction)
             {
                 StartAfresh(ref s);
-                return;
+                return cycles;
             }
 
-            int index = opcode;
-            if (opcode == 0x0F)
+            // The registers the address was made from as a base, and the registers the instruction wrote, one
+            // bit each. PUSH and POP do not count as writing ESP: "Back-to-back PUSH and POP instructions are
+            // not affected by this rule" (EPD assumption 4).
+            int bases = (use & OperandUse.Stack) != 0 ? (int)OperandUse.Esp : 0;
+            int written = (int)(use & OperandUse.Registers);
+            AddressForm form = s.AddressForm;
+            if (s.MemoryOperand)
             {
-                // "all prefix opcodes, including 0Fh, segment override, operand size/addressing, bus-lock,
-                // repeat, etc. require an additional clock to decode" (PRM G.9)
-                index = 256 + s.CurrentOpcode;
-                prefixes++;
+                if ((form & AddressForm.Base) != 0) bases |= 1 << (int)(form & AddressForm.Register);
+                // "Having an index register and an immediate field with a memory offset field will only cost a
+                // one clock penalty" (PRM G.10)
+                if ((form & AddressForm.Index) != 0
+                    || ((form & AddressForm.Displacement) != 0 && (use & OperandUse.Immediate) != 0))
+                {
+                    cycles++;
+                }
             }
-            OperandUse use = uses[(index << 3) | s.ModRmReg];
+            else if ((use & OperandUse.WritesRm) != 0)
+            {
+                written |= Bit((int)form, use);
+            }
 
             // "This clock can be overlapped with the execution of the previous instruction if it takes more
             // than one clock to execute" (PRM G.9)
-            int decode = prefixes > s.SpareClocks ? prefixes - s.SpareClocks : 0;
+            int decode = prefixes - s.SpareClocks;
+            if (decode > 0)
+            {
+                cycles += decode;
+            }
             // "Having a prefix opcode and using the result register of the previous instruction as a base will
             // only cost a one clock penalty" (PRM G.10)
-            if (decode == 0 && s.WrittenRegisters != 0 && (BaseRegisters(ref s, use) & s.WrittenRegisters) != 0)
+            else if ((bases & s.WrittenRegisters) != 0)
             {
-                decode = 1;
-            }
-            s.Cycles += decode;
-
-            // "Having an index register and an immediate field with a memory offset field will only cost a
-            // one clock penalty" (PRM G.10)
-            if (s.MemoryOperand
-                && ((s.AddressForm & AddressForm.Index) != 0
-                    || ((s.AddressForm & AddressForm.Displacement) != 0 && (use & OperandUse.Immediate) != 0)))
-            {
-                s.Cycles++;
+                cycles++;
             }
 
-            s.WrittenRegisters = (byte)Written(ref s, use);
-            s.SpareClocks = (byte)Math.Min(s.Cycles - 1, byte.MaxValue);
+            s.WrittenRegisters = (byte)written;
+            s.SpareClocks = (byte)Math.Min(cycles - 1, byte.MaxValue);
+            return cycles;
         }
 
         /// <summary>
@@ -264,7 +277,7 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
             Set(t, Two + 0xC8, Two + 0xCF, Low3);                       // BSWAP
 
             // The reg field and the opcode are known here, so their registers are put in as if they were
-            // named; only the r/m field is left for Written.
+            // named; only the r/m field is left for Add.
             for (int i = 0; i < t.Length; i++)
             {
                 if ((t[i] & Reg) != 0) t[i] |= (OperandUse)Bit(i & 7, t[i]);
@@ -273,29 +286,8 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
             return t;
         }
 
-        // The registers the instruction makes its address from as a base, one bit each.
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static int BaseRegisters(ref CpuState8086 s, OperandUse use)
-        {
-            int registers = (use & OperandUse.Stack) != 0 ? (int)OperandUse.Esp : 0;
-            if (s.MemoryOperand && (s.AddressForm & AddressForm.Base) != 0)
-            {
-                registers |= 1 << (int)(s.AddressForm & AddressForm.Register);
-            }
-            return registers;
-        }
-
-        // The registers the instruction wrote, one bit each. PUSH and POP do not count as writing ESP:
-        // "Back-to-back PUSH and POP instructions are not affected by this rule" (EPD assumption 4).
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static int Written(ref CpuState8086 s, OperandUse use)
-        {
-            int registers = (int)(use & OperandUse.Registers);
-            if ((use & OperandUse.WritesRm) != 0 && !s.MemoryOperand) registers |= Bit((int)s.AddressForm, use);
-            return registers;
-        }
-
         // The bit of a register: the byte registers 4 to 7 are the high halves of 0 to 3.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static int Bit(int number, OperandUse use) => 1 << (number & ((use & OperandUse.Bytes) != 0 ? 3 : 7));
 
         private static void Set(OperandUse[] t, int first, int last, OperandUse use)

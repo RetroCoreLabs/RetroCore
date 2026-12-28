@@ -378,8 +378,8 @@ namespace RetroCore.CPU.Intelx86.Decode
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static DecodedModRm Decode32(ref CpuState8086 cpu)
         {
-            byte b = MemoryAccess.FetchByte(ref cpu);
-            byte mod = (byte)((b >> 6) & 0x3);
+            int b = MemoryAccess.FetchByte(ref cpu);
+            byte mod = (byte)(b >> 6);
             byte reg = (byte)((b >> 3) & 0x7);
             byte rm = (byte)(b & 0x7);
 
@@ -396,52 +396,24 @@ namespace RetroCore.CPU.Intelx86.Decode
                 return new DecodedModRm(mod, reg, rm, (uint)0, (ushort)0, isRegister: true, sib: default);
             }
 
-            // ── SIB byte? Required when mod != 3 AND rm == 4 ─────────────
-            DecodedSib sibStruct = default;
+            // The base is the r/m field. The number 4 there is no base but a SIB byte, which names the
+            // base and an index; index 4 is no index.
+            DecodedSib sib = default;
+            int baseRegister = rm;
+            uint indexTerm = 0;
+            int baseShift = 0;
+            AddressForm form = default;
             if (rm == 4)
             {
-                byte sibByte = MemoryAccess.FetchByte(ref cpu);
-                sibStruct = new DecodedSib(sibByte);
-            }
-
-            // The base is the r/m field, or that of the SIB byte; with mod 00 the number 5 is no base
-            // but a 32-bit displacement. Index 4 is no index.
-            int baseRegister = rm == 4 ? sibStruct.Base : rm;
-            AddressForm form = mod == 0b00 && baseRegister == 5
-                ? AddressForm.Displacement
-                : AddressForm.Base | (AddressForm)baseRegister;
-            if (mod != 0b00) form |= AddressForm.Displacement;
-            if (rm == 4 && sibStruct.Index != 4) form |= AddressForm.Index;
-            cpu.AddressForm = form;
-
-            // Compute the effective address per the 80386 32-bit table.
-            uint ea;
-            bool defaultsToSs;
-
-            if (rm == 4)
-            {
-                // SIB-driven EA: base + (index << scale) + disp.
-                // Special case: mod=0 + base=5 → use disp32 in place of base,
-                // optional scaled index still applies.
-                uint baseVal;
-                bool baseIsStackLike;
-                if (mod == 0b00 && sibStruct.Base == 5)
+                sib = new DecodedSib(MemoryAccess.FetchByte(ref cpu));
+                baseRegister = sib.Base;
+                if (sib.Index != 4)
                 {
-                    baseVal = 0;
-                    baseIsStackLike = false;     // [disp32] without base uses DS
+                    indexTerm = Operand.ReadReg32(in cpu, sib.Index) << sib.Scale;
+                    form = AddressForm.Index;
                 }
                 else
                 {
-                    baseVal = GetReg32(ref cpu, sibStruct.Base);
-                    baseIsStackLike = (sibStruct.Base == 4) || (sibStruct.Base == 5);
-                }
-
-                uint indexTerm;
-                if (sibStruct.Index == 4)
-                {
-                    // ESP-as-index is the "no index" encoding — suppressed.
-                    indexTerm = 0;
-
                     // The 80386 still applies the scale when there is no index: it
                     // shifts the BASE left by the scale bits. Table 17-4 of the 80386
                     // Programmer's Reference Manual (1986, page 245) lists the four
@@ -456,95 +428,49 @@ namespace RetroCore.CPU.Intelx86.Decode
                     // word at DS base + ESI * 8 - 772h). The corpus notes say the same:
                     // "the scale factor is applied to the base register in the absence
                     // of an index register". With mod=00 and base=101 there is no base
-                    // (disp32 only), baseVal is 0 and nothing changes. Kept to the
+                    // (disp32 only) and nothing changes. Kept to the
                     // 80386 level: the corpus is 80386EX silicon, and whether the
                     // 80486 does the same has not been checked, so the 80486 keeps the
                     // manual's "no index" reading. Not checked either: whether an
                     // 80386DX (the PC/AT 386) behaves like the 80386EX here.
                     if (cpu.Level == (byte)CpuLevel.Intel80386)
                     {
-                        baseVal <<= sibStruct.Scale;
+                        baseShift = sib.Scale;
                     }
                 }
-                else
-                {
-                    indexTerm = GetReg32(ref cpu, sibStruct.Index) << sibStruct.Scale;
-                }
-
-                ea = baseVal + indexTerm;
-                defaultsToSs = baseIsStackLike;
             }
-            else if (rm == 5 && mod == 0b00)
+
+            uint ea;
+            byte defaultSegment = Translation.SegmentRegisterIndex.Ds;
+            if (mod == 0b00 && baseRegister == 5)
             {
-                // [disp32] direct-addressing special case for RM=5 + MOD=0.
-                ea = MemoryAccess.FetchDword(ref cpu);
-                defaultsToSs = false;
+                // With mod 00 the number 5 is no base but a 32-bit displacement, from DS.
+                cpu.AddressForm = form | AddressForm.Displacement;
+                ea = indexTerm + MemoryAccess.FetchDword(ref cpu);
             }
             else
             {
-                // Plain register-direct EA (no SIB): rm selects EAX..EDI.
-                ea = GetReg32(ref cpu, rm);
-                // EBP (rm=5, mod != 0) defaults to SS — stack-frame addressing.
-                defaultsToSs = (rm == 5);
+                // ESP (4) and EBP (5) as the base address the stack segment.
+                if ((baseRegister & 0b110) == 4) defaultSegment = Translation.SegmentRegisterIndex.Ss;
+                form |= AddressForm.Base | (AddressForm)baseRegister;
+                ea = (Operand.ReadReg32(in cpu, baseRegister) << baseShift) + indexTerm;
+                if (mod == 0b00)
+                {
+                    cpu.AddressForm = form;
+                }
+                else
+                {
+                    cpu.AddressForm = form | AddressForm.Displacement;
+                    ea += mod == 0b01
+                        ? (uint)(sbyte)MemoryAccess.FetchByte(ref cpu)
+                        : MemoryAccess.FetchDword(ref cpu);
+                }
             }
 
-            // Apply mod=0/1/2 displacement (mod=0 special cases handled inline).
-            switch (mod)
-            {
-                case 0b00:
-                    // [disp32] for SIB.base=5 already fetched above; rm=5
-                    // direct case also fetched above. Plain register-only
-                    // EA on the remaining RM values uses no displacement.
-                    if (rm == 4 && sibStruct.Base == 5)
-                    {
-                        // Per Intel SDM: when SIB.base==5 and MOD==0, a
-                        // disp32 takes the place of the base. Fetch it now.
-                        ea += MemoryAccess.FetchDword(ref cpu);
-                    }
-                    break;
-                case 0b01:
-                    {
-                        // Signed 8-bit displacement, sign-extended to 32.
-                        sbyte d8 = (sbyte)MemoryAccess.FetchByte(ref cpu);
-                        ea = (uint)((int)ea + d8);
-                        break;
-                    }
-                case 0b10:
-                    {
-                        // 32-bit displacement.
-                        uint d32 = MemoryAccess.FetchDword(ref cpu);
-                        ea += d32;
-                        break;
-                    }
-            }
-
-            byte segReg = Translation.SegmentRegisterIndex.Resolve(in cpu,
-                defaultsToSs ? Translation.SegmentRegisterIndex.Ss : Translation.SegmentRegisterIndex.Ds);
+            byte segReg = Translation.SegmentRegisterIndex.Resolve(in cpu, defaultSegment);
             ushort seg = Translation.SegmentRegisterIndex.SelectorOf(ref cpu, segReg);
 
-            return new DecodedModRm(mod, reg, rm, ea, seg, isRegister: false, sib: sibStruct, segReg: segReg);
-        }
-
-        /// <summary>
-        /// Read a 32-bit GP register by SIB / RM index. Mirrors the legacy
-        /// <c>Registers.GetRegister32(int idx)</c> helper.
-        /// Index order matches Intel SDM Vol 2 Table 2-1: 0=EAX, 1=ECX,
-        /// 2=EDX, 3=EBX, 4=ESP, 5=EBP, 6=ESI, 7=EDI.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static uint GetReg32(ref CpuState8086 cpu, int idx)
-        {
-            switch (idx)
-            {
-                case 0: return cpu.EAX;
-                case 1: return cpu.ECX;
-                case 2: return cpu.EDX;
-                case 3: return cpu.EBX;
-                case 4: return cpu.ESP;
-                case 5: return cpu.EBP;
-                case 6: return cpu.ESI;
-                default: return cpu.EDI;
-            }
+            return new DecodedModRm(mod, reg, rm, ea, seg, isRegister: false, sib: sib, segReg: segReg);
         }
     }
 }

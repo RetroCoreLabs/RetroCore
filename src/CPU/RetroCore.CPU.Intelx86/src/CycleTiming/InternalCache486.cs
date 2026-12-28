@@ -6,7 +6,10 @@
 //
 
 using System;
+using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace RetroCore.CPU.Intelx86.CycleTiming
 {
@@ -31,6 +34,11 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
         private const int LowPairUsedLast = 1;
         private const int Way0UsedLast = 2;
         private const int Way2UsedLast = 4;
+
+        // What using a way does to the three bits, four bits for each way with way 0 lowest: the bit of the
+        // other pair is kept, and the bits on the way to this one are set or cleared.
+        private const int KeptBits = (Way2UsedLast << 0) | (Way2UsedLast << 4) | (Way0UsedLast << 8) | (Way0UsedLast << 12);
+        private const int SetBits = ((LowPairUsedLast | Way0UsedLast) << 0) | (LowPairUsedLast << 4) | (Way2UsedLast << 8);
 
         private readonly uint[] _lines = new uint[Sets * Ways];
         private readonly byte[] _lastUsed = new byte[Sets];
@@ -91,25 +99,20 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private int FindWay(int set, uint entry)
         {
-            ReadOnlySpan<uint> ways = _lines.AsSpan(set * Ways, Ways);
-            if (ways[0] == entry) return 0;
-            if (ways[1] == entry) return 1;
-            if (ways[2] == entry) return 2;
-            if (ways[3] == entry) return 3;
+            // All four at once: every memory access and every code block looks here. A set number is below
+            // Sets, so the four entries are inside the array.
+            Vector128<uint> ways = Vector128.LoadUnsafe(ref MemoryMarshal.GetArrayDataReference(_lines), (nuint)(set * Ways));
+            uint found = Vector128.Equals(ways, Vector128.Create(entry)).ExtractMostSignificantBits();
+            if (found != 0) return BitOperations.TrailingZeroCount(found);
             return -1;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void MarkUsed(int set, int way)
         {
-            int used = _lastUsed[set];
-            used = way switch
-            {
-                0 => used | LowPairUsedLast | Way0UsedLast,
-                1 => (used | LowPairUsedLast) & ~Way0UsedLast,
-                2 => (used & ~LowPairUsedLast) | Way2UsedLast,
-                _ => used & ~(LowPairUsedLast | Way2UsedLast),
-            };
+            int shift = way * 4;
+            int used = _lastUsed[set] & (KeptBits >> shift);
+            used |= (SetBits >> shift) & 0xF;
             _lastUsed[set] = (byte)used;
         }
     }

@@ -3470,6 +3470,9 @@ namespace RetroCore.Machines.PCAT
             EnterRunning();
             long executed = 0;
             long endTick = RunEndTick;
+            // Neither is replaced while the machine runs, so the loop keeps them at hand.
+            Cpu8086 cpu = _cpu;
+            RetroCore.Machines.Base.Scheduler.DeviceScheduler scheduler = DeviceScheduler!;
             try
             {
                 while (executed < maxInstructions && !StopRequested)
@@ -3481,7 +3484,7 @@ namespace RetroCore.Machines.PCAT
                         // between two repetitions, where the processor also takes interrupts (80386
                         // PRM, REP), and goes on in the next run. In the memory test of a BIOS one
                         // of them takes longer than a picture: 44 ms on the 286.
-                        if (DeviceScheduler!.CurrentTick >= endTick)
+                        if (scheduler.CurrentTick >= endTick)
                         {
                             return executed;
                         }
@@ -3498,22 +3501,22 @@ namespace RetroCore.Machines.PCAT
                         // cycles per Run unit), so a cycle-paced machine no longer over-runs the
                         // frame; that was the reason this loop used one tick per instruction
                         // before.
-                        int cycles = _cpu.ExecuteOne();
+                        int cycles = cpu.ExecuteOne();
 
                         // A debugger breakpoint (or register watch) stopped the CPU in front
                         // of an instruction: nothing ran, so the devices do not get a tick
                         // and the run ends here, the way the other machines' run loops end
                         // on CpuBase.StopMode. Without this the loop kept ticking the
                         // devices with the CPU standing still at the breakpoint.
-                        if (_cpu.StopMode != RetroCore.CPU.Base.StopMode.NONE)
+                        if (cpu.StopMode != RetroCore.CPU.Base.StopMode.NONE)
                         {
-                            EnterStoppedByCpu(_cpu.StopMode, _cpu.LastStopReason);
+                            EnterStoppedByCpu(cpu.StopMode, cpu.LastStopReason);
                             return executed;
                         }
 
                         // Clocks the two DMA controllers too — they are registered devices,
                         // last in registration order.
-                        DeviceScheduler!.ProcessTicks(cycles);
+                        scheduler.ProcessTicks(cycles);
 
                         // A port 92h reset on its way to the CPU (CS4031 board).
                         if (_pendingPort92ResetClocks >= 0)
@@ -3526,12 +3529,20 @@ namespace RetroCore.Machines.PCAT
                             }
                         }
 
+                        // The CPU goes straight on to its next instruction, as it nearly always does: this
+                        // one is finished, and there is no shutdown and no halt to look after below.
+                        if (cpu.IsBoundaryClear)
+                        {
+                            executed++;
+                            continue;
+                        }
+
                         // Count whole instructions only. A REP string instruction runs one repetition
                         // per ExecuteOne call so the chips move on and an interrupt can come between two
                         // repetitions (80386 PRM, REP); until it is finished the CPU sits on it with
                         // RepContinuing set, and the call that finishes it counts once. Counting every
                         // call made a long string eat the instruction budget (2026-11-20).
-                        if (!_cpu.Registers.State.RepContinuing)
+                        if (!cpu.Registers.State.RepContinuing)
                         {
                             executed++;
                         }
@@ -3543,7 +3554,7 @@ namespace RetroCore.Machines.PCAT
                         // instead of spinning on a core that retires nothing — or
                         // (b) a host forced the flag without the callback (a test):
                         // give that the same board reset.
-                        if (_cpu.Registers.State.Shutdown)
+                        if (cpu.Registers.State.Shutdown)
                         {
                             if (_shutdownResets > MaxShutdownResets)
                             {
@@ -3555,7 +3566,7 @@ namespace RetroCore.Machines.PCAT
                         }
 
                         // CLI; HLT handling.
-                        if (_cpu.Registers.State.Halted && !_cpu.Registers.State.IF)
+                        if (cpu.Registers.State.Halted && !cpu.Registers.State.IF)
                         {
                             // A halted CPU with interrupts off waits for NMI or RESET, in
                             // real and in protected mode alike. The board resets the CPU on

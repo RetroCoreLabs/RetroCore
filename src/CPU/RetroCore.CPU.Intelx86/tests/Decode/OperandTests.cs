@@ -109,6 +109,41 @@ namespace RetroCore.CPU.Intelx86.Tests.Decode
             Operand.WriteReg16(ref cpu, 7, 0x8888); Assert.That(cpu.DI, Is.EqualTo(0x8888));
         }
 
+        /// <summary>
+        /// The numbers 0 to 7 name EAX, ECX, EDX, EBX, ESP, EBP, ESI and EDI (80386 Programmer's Reference
+        /// Manual, table 17-3); a 16-bit write leaves the upper half of the register alone.
+        /// </summary>
+        [Test]
+        public void Reg32_AllEightIndices_ReadAndWriteTheirOwnRegister()
+        {
+            CpuState8086 cpu = new CpuState8086();
+            for (int i = 0; i < 8; i++) Operand.WriteReg32(ref cpu, i, 0x11110000u * (uint)(i + 1) + (uint)i);
+            uint[] held = { cpu.EAX, cpu.ECX, cpu.EDX, cpu.EBX, cpu.ESP, cpu.EBP, cpu.ESI, cpu.EDI };
+            for (int i = 0; i < 8; i++)
+            {
+                uint expected = 0x11110000u * (uint)(i + 1) + (uint)i;
+                Assert.That(held[i], Is.EqualTo(expected), $"register {i} written");
+                Assert.That(Operand.ReadReg32(in cpu, i), Is.EqualTo(expected), $"register {i} read");
+                Operand.WriteReg16(ref cpu, i, 0xBEEF);
+                Assert.That(Operand.ReadReg32(in cpu, i), Is.EqualTo((expected & 0xFFFF0000u) | 0xBEEFu), $"register {i} after a 16-bit write");
+            }
+            Assert.That(cpu.EIP, Is.EqualTo(0u), "nothing written behind the registers");
+        }
+
+        /// <summary>
+        /// The segment registers are numbered ES, CS, SS, DS, FS, GS (80386 Programmer's Reference Manual,
+        /// MOV to and from segment registers).
+        /// </summary>
+        [Test]
+        public void SelectorOf_AllSixIndices_ReadsTheirOwnRegister()
+        {
+            CpuState8086 cpu = new CpuState8086 { ES = 10, CS = 11, SS = 12, DS = 13, FS = 14, GS = 15 };
+            for (byte i = 0; i < 6; i++)
+            {
+                Assert.That(Translation.SegmentRegisterIndex.SelectorOf(ref cpu, i), Is.EqualTo(10 + i), $"segment register {i}");
+            }
+        }
+
         // ── Segment register access ──────────────────────────────────────
 
         [Test]
