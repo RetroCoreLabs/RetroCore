@@ -63,12 +63,8 @@ namespace RetroCore.Machines.Sun4m
         DisplayName = "Sun-4m with OpenBIOS (WIP)",
         Family = "SPARC",
         Vendor = "Sun Microsystems",
-        // Provisional 1024x768 — the dim our current bring-up reaches
-        // without faulting. The cgthree FCode accepts
-        // BOTH 1024x768 AND 1152x900, so 1152 is reachable in principle;
-        // see TODO.md "cgthree 1152x900 reachability" for the
-        // investigation queue. Until then, keep 1024x768 so window size
-        // matches what OpenBIOS actually paints to.
+        // OpenBIOS's own card driver maps 1024 x 768 bytes of video memory, so that is the size
+        // it can draw. Sun's card is 1152x900 (see SunCgThree).
         ScreenWidth = 1024,
         ScreenHeight = 768,
         XFactor = 1,
@@ -92,7 +88,7 @@ namespace RetroCore.Machines.Sun4m
         ValueDescriptions =
             "1024x768=Colour screen, 1024 by 768 pixels (Sun's cgthree colour card)." +
             "|off=No screen. The machine's text console runs on serial port A instead.",
-        Description = "Framebuffer resolution. '1024x768' = the size the cgthree FCode maps; '1152x900' is real-cgthree-native but blocked on FCode VRAM-map size (see TODO 'cgthree 1152x900 reachability'). 'off' forces FW_CFG_NOGRAPHIC so OpenBIOS routes output to ttya serial only.")]
+        Description = "Framebuffer resolution. '1024x768' = the size OpenBIOS's card driver maps; Sun's own card is 1152x900. 'off' forces FW_CFG_NOGRAPHIC so OpenBIOS routes output to ttya serial only.")]
     [MachineOption(Name = "ram", Default = "32", Values = "16|32|64|128|256",
         Description = "Main memory size in megabytes (FW_CFG_RAM_SIZE).")]
     [MachineOption(Tab = MachineOptionTab.Media, Name = "boot", Default = "disk", Values = "disk|disk:a|net|cdrom",
@@ -198,6 +194,8 @@ namespace RetroCore.Machines.Sun4m
         // PA[35:32] of the SBus slots on the SS10 / SS20: the sbus node's ranges in the SS20
         // prtconf (kernel.org prtconfs tree) map slot n to PA 0xE_(n * 0x10000000).
         private const int SuperSparcSbusSpace = 0xE;
+        // Slots 0 to 3 take the SBus cards (the "ranges" of the real machines' sbus node).
+        private const int SuperSparcCardSlotCount = 4;
 
         // SS10 / SS20: where the on-board DBRI is (the "SUNW,DBRIe" node of the real machines'
         // prtconfs): SBus slot 14 on the SS20; slot 15 on the SS10, REG0 at 0x08010000 and the ID
@@ -249,6 +247,10 @@ namespace RetroCore.Machines.Sun4m
         // The SS10 / SS20 cached load, store and fetch path over those caches (Viking manual 4.7,
         // 4.8, chapter 8); the CPU's memory path on those variants, null on the others.
         private readonly SuperSparcCachePath? _superSparcCachePath;
+
+        // True while the CPU reads the bus (ReadPhysicalSized): only then can a read time out into
+        // a trap.
+        private bool _superSparcCpuRead;
 
         // The SS10 / SS20 MBus-to-SBus bridge registers; null on the other variants.
         private readonly MbusSbusBridge? _bridge;
@@ -306,6 +308,13 @@ namespace RetroCore.Machines.Sun4m
 
         private const string Sun4mScsiControllerId = "scsi0";
         private readonly SunLance? _lance;
+        // The picture OpenBIOS's card driver maps: 0xC0000 bytes of video memory.
+        private const int OpenBiosWidth = 1024;
+        private const int OpenBiosHeight = 768;
+
+        private const string NoCardDriver = "The cgthree card has no ROM: QEMU,cgthree.bin is not in the Fcode folder.";
+        private readonly string? _missingScreenRom;
+
         private readonly IChip? _displayChip;
 
         private readonly byte[] _ramData;
@@ -461,6 +470,11 @@ namespace RetroCore.Machines.Sun4m
         /// </remarks>
         public IDisplayChip Display => (IDisplayChip)_displayChip!;
 
+        /// <summary>
+        /// The missing card ROM of the OpenBIOS board, without which OpenBIOS uses ttya.
+        /// </summary>
+        public override string? MissingScreenRom => _missingScreenRom;
+
         /// <summary>Resolved variant configuration.</summary>
         public Sun4mMachineConfig Config => _config;
 
@@ -532,6 +546,10 @@ namespace RetroCore.Machines.Sun4m
             if (resolved.RomsRoot != null)
             {
                 SetRomReport(new[] { PromSlotReport(GetType(), resolved.Prom, resolved.PromPath, resolved.RomsRoot) });
+                if (resolved.Config.Variant == Sun4mMachineVariant.OpenBios && resolved.Cg3Fcode == null)
+                {
+                    _missingScreenRom = NoCardDriver;
+                }
             }
         }
 
@@ -1457,7 +1475,7 @@ namespace RetroCore.Machines.Sun4m
             SeedNvram(nvram, config);
 
             // ── Framebuffer (TCX placeholder = cgthree) ─────────────────
-            SunCgThree fb = new SunCgThree("cgthree-tcx-placeholder");
+            SunCgThree fb = new SunCgThree("cgthree-tcx-placeholder", OpenBiosWidth, OpenBiosHeight);
             // The cgthree board lays out as:
             //   addr + 0x000000   FCode ROM    (sysbus_mmio 0)
             //   addr + 0x400000   DAC / Bt458  (sysbus_mmio 1)
@@ -1686,20 +1704,9 @@ namespace RetroCore.Machines.Sun4m
             // Construct fw_cfg here so the bus adapter can be installed
             // BEFORE the bus is built. Per-variant machine_id field is set
             // in the ctor body after BuildBundle returns.
-            // fw_cfg graphics defaults MUST match the framebuffer the
-            // machine actually installs. OpenBIOS reads FW_CFG_SUN4M_WIDTH
-            // / HEIGHT / DEPTH and feeds those values to the cgthree FCode
-            // ROM via the openbios-video-* device properties; the FCode
-            // program then programs the cgthree at those dimensions and
-            // OpenBIOS's banner-paint routine writes at those strides. If
-            // fw_cfg says 1024x768 but our SunCgThree silicon paints at
-            // 1152x900, every line wraps mid-screen and the banner shows
-            // up garbled (which is exactly what the user saw).
-            //
-            // The cgthree FCode supports
-            // 1024x768 OR 1152x900 — Sun's standard cgthree boards (the
-            // 501-1415) shipped 1152x900, so that's what our chip
-            // defaults to. fw_cfg has to agree.
+            // The size in fw_cfg MUST be the size of the SunCgThree built above: OpenBIOS reads
+            // it and draws lines of that length. With a different one every line wraps in the
+            // middle of the screen.
             Sun4mFwCfg fwCfg = new Sun4mFwCfg
             {
                 RamSize = config.RamSizeBytes,
@@ -1718,12 +1725,9 @@ namespace RetroCore.Machines.Sun4m
                 // -> halt at PC 0xFFD0C5B8 / FAV 0xFFEC4000 (which is
                 // exactly the 'first row past 0xC0000' offset). Must
                 // stay 1024x768x8 = 0xC0000 to fit inside the FCode-
-                // sized mapping. SunCgThree's 1152x900 native size
-                // stays correct internally; OpenBIOS just won't use
-                // the full resolution until the FCode ROM is replaced
-                // with one that maps more VRAM.
-                GraphicWidth = 1024,    // FCode-mapped VRAM = 1024*768*1B = 0xC0000
-                GraphicHeight = 768,
+                // sized mapping.
+                GraphicWidth = OpenBiosWidth,    // FCode-mapped VRAM = 1024*768*1B = 0xC0000
+                GraphicHeight = OpenBiosHeight,
                 GraphicDepth = 8,       // 8-bit indexed colour (Bt458 CMAP)
             };
             if (!superSparc)
@@ -1807,6 +1811,13 @@ namespace RetroCore.Machines.Sun4m
                 _lance?.Reset();
             }
             _displayChip?.Reset();
+            if (_displayChip is SunCgThree cgThree)
+            {
+                // After a reset the picture is off. Sun's own card ROM turns it on; the card driver
+                // of OpenBIOS writes only the colours, so this board starts with the picture on.
+                const SunS4VideoControlBits PictureOn = SunS4VideoControlBits.VideoEnable | SunS4VideoControlBits.TimingEnable;
+                cgThree.WriteByte(cgThree.StartAddress + (uint)SunCgThreeRegister.MasterControl, (byte)PictureOn);
+            }
 
             SeedNvram(_nvram, _config);
         }
@@ -2087,13 +2098,16 @@ namespace RetroCore.Machines.Sun4m
         private uint ReadPhysicalSized(uint pa, int space, int sizeBytes)
         {
             SystemBus.SystemBus bus = (SystemBus.SystemBus)Bus;
-            return sizeBytes switch
+            _superSparcCpuRead = true;
+            uint value = sizeBytes switch
             {
                 1 => bus.ReadPhysical(pa, space),
                 2 => bus.ReadPhysical16(pa, space),
                 4 => bus.ReadPhysical32(pa, space),
                 _ => throw new NotSupportedException($"SuperSPARC: a {sizeBytes}-byte physical load at PA 0x{space:X}_{pa:X8}."),
             };
+            _superSparcCpuRead = false;
+            return value;
         }
 
         // A 1-, 2- or 4-byte write of PA space:pa on the space-aware bus.
@@ -2211,11 +2225,22 @@ namespace RetroCore.Machines.Sun4m
             ResetChipState();
         }
 
-        // SS10 / SS20: an access to a physical address nothing is built at. On the real machine
-        // the device there answers, or the bus times out and the access takes a trap; neither is
-        // known here, so the run stops.
+        // SS10 / SS20: an access to a physical address nothing is built at. A read of an empty card
+        // slot times out: no slave answers, and the SBus controller ends the cycle with an Error
+        // Acknowledgment after 256 clocks (SBus Specification B.0, page 74; the wait itself is not
+        // counted here). ASSUMPTION: the MBus-to-SBus bridge passes that on as the MBus time-out
+        // answer, ERROR2; no document of the bridge was found, ERROR1 would set MFSR.BE instead of
+        // TO. Nor is it known whether the bridge notes a read in its AFSR; it does not here.
+        // Anywhere else, for a write, and for DVMA, what the real machine does is not known: the
+        // run stops.
         private void OnSuperSparcUnmapped(uint physicalAddress, int space, int widthBytes, bool isRead)
         {
+            int slot = (int)(physicalAddress / Sun4mSbus.SlotWindow);
+            if (_superSparcCpuRead && isRead && space == SuperSparcSbusSpace && slot < SuperSparcCardSlotCount && _sbus!.Slot(slot).Card == null)
+            {
+                _superSparcCachePath!.SignalReadTimeout();
+                return;
+            }
             throw new NotSupportedException(
                 $"{_config.ConfigId}: a {widthBytes}-byte {(isRead ? "read of" : "write to")} PA 0x{space:X}_{physicalAddress:X8} at PC 0x{_cpu.State.PC:X8}; nothing is built at that address yet.");
         }

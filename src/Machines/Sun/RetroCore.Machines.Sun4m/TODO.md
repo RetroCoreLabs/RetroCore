@@ -34,9 +34,9 @@ The machines must run as fast as the host allows (Ronny, 2026-11-03). Profile of
 ### Phase 3: SPARCstation 20 (SuperSPARC)
 
 1. [ ] Find the MXCC (TMS390Z55) and SPARCstation 10/20 board documents (the Viking TMS390Z50 manual, Sun 800-4510-02, is on disk; no MXCC or MBus-to-SBus bridge document was found on disk, on bitsavers or on the web, 2026-11-17).
-2. [ ] **Where both PROMs stop now** (BUGS.md rows "Sun-4m SS10 / SS20 on the real Sun PROM"): the SS10 reads the empty SBus slot 0 during its probe (the SBus timeout: the bridge's error acknowledge, AFSR, and the SuperSPARC data access error with its fault status registers, none of it built and no Sun document on disk); the SS20 stores 0xFFFFFFFF to the DBRI's REG0 (what the chip does with reserved bits is not in the data sheet); with a valid NVRAM configuration area both store to the processor counter of CPU 1 (obio 0x301000), and only CPU 0's counter is built.
+2. [ ] **SS10 and SS20 on their own PROMs** (BUGS.md rows "Sun-4m SS10 / SS20 on the real Sun PROM"): both reach their banner on ttya, test memory and wait for the network, and come to `ok` with L1-A, or with a BREAK once the console is on ttya; a second start with `diag-switch?` false does the same (2026-12-28). Open: the whole power-on self test, which runs with `diag-switch?` true (the first start sets it) or without a keyboard, needs the SuperSPARC's TLB diagnostic space (ASI 0x06) and what its later tests reach; writes to an empty SBus slot; which MBus error the bridge gives for an SBus time-out (ERROR2 assumed).
 3. [ ] Then, as the PROM reaches them: stores entering the store buffer when MCNTL.SB = 1 (4.12), DVMA to cached lines (Table 4-8; throws today), the rest of SUNW,sx (SS20; only its soft reset is built), the DMA2 and SLAVIO interrupts to the CPU on the SS20 interrupt levels, the memory controller fault address and diagnostic registers, 16 MB and 32 MB SIMMs, a VSIMM.
-4. [ ] PROM to `ok`, then SunOS to a login.
+4. [ ] SunOS to a login (the PROM comes to `ok`, 2026-12-28).
 5. [ ] SS10 / SS20 second CPU, last.
 
 ### Phase 4: Sun-4c (SS1, SS1+, SS2, IPX)
@@ -97,7 +97,7 @@ Work, in order. Every item is checked against the reference documents before it 
    - This is about the general `Sun4mMachine`. The NF measurement for item 1 runs on `Sun4mSs5Machine`, where the PROM reaches ok.
 5. **NVRAM.** CHRP checksum (`Chips.Sun` S2) and a default `boot-device` (S3). The real OBP keeps its own NVRAM layout, which differs from the OpenBIOS one; check what `Sun4mNvramLayout` writes when the real PROM boots.
 6. **Speed.** Four chips are ticked on every instruction (the SLAVIO timer is not one of them: it runs at 2 MHz and counts emulated nanoseconds). A SunOS boot at 4 M instr/s can take hours.
-7. **Framebuffer interrupt.** The cgthree raises no interrupt event, so its SBus level never reaches `SlavioIntCtl`. Find its SBus level and what raises it before adding one.
+7. **Framebuffer interrupt.** `SunCgThree.OnIRQ` is not connected to `SlavioIntCtl` on the OpenBIOS board. The Sun-4c connects it to level 7 (SBus line 5).
 8. **MMIO register writes read first.** `MmioRegisterAdapter.WriteByte` calls `ReadRegister` to fill the bytes a write keeps, so a write to a register with a read side effect fires that side effect. A write to the SLAVIO timer LIMIT register through the bus therefore also clears L and drops the timer line, which the data sheet does not say a write does.
 
 ### Shared chips (agreed with the Sun-4c session, 2026-10-29)
@@ -232,7 +232,6 @@ home per item. Sun4m's SunOS boot blocks on these:
 - SS10 / SS20 second CPU.
 - CS4231 audio.
 - i82077 floppy.
-- 1152×900 reachability (see open-investigation section below).
 - 2 fps interactive perf (see open-investigation section below).
 
 ## Chip-decoration audit (per `retrocore-chip-cli-decoration` skill)
@@ -310,39 +309,17 @@ To fix when picking this up:
 Diagnostic: `display.status` shows `Display.FrameCount` — divide by
 elapsed time to get real chip FPS rather than perception.
 
-## Open investigation — cgthree 1152x900 reachability
+## The cgthree under OpenBIOS stays 1024x768
 
-Real Sun cgthree silicon is **1152×900 @ 66 Hz 8-bit indexed**. The
-cgthree FCode accepts both `1024×768` AND `1152×900`, so the native
-resolution IS reachable, we just haven't traced the path. Today we
-force `fw_cfg = 1024×768` because feeding 1152×900 makes OpenBIOS's
-`video_fill_rect` walk past the cgthree FCode's mapped VRAM window
-(0xC0000) into unmapped VAs → data-access exception → halt at PC
-`0xFFD0C5B8` / FAV `0xFFEC4000`. Sub-agent traced
-`openbios/drivers/cgthree.fs:82` showing `/cg3-off-fb` hard-codes
-`0xC0000`; some dynamic-extension path hasn't been
-found yet (cgthree FCode dynamic claim? a separate `map-in-sbus`
-call after FCode finishes?).
+Sun's cgthree is 1152x900. The card driver of OpenBIOS (`openbios/drivers/cgthree.fs`, `/cg3-off-fb`)
+maps 0xC0000 bytes of video memory, which is 1024x768. A larger size in `fw_cfg` makes OpenBIOS draw
+past that and stop with a data access exception at PC `0xFFD0C5B8`. So this board builds its
+`SunCgThree` with 1024x768.
 
-What to investigate when picking this up:
-
-1. **Diff our cgthree FCode ROM against the upstream openbios build for sun4m.** Maybe the
-   version we copied is older than current; newer FCode may have the
-   dynamic extension.
-2. **Trace what the stock openbios-sparc32 binary does at 1152×900** —
-   run it with a 1152x900x8 framebuffer, attach a serial log,
-   compare the printk sequence around `setup_video` to ours.
-3. **Look for `dynamic-claim` / `realloc` / `extend-mapping` in
-   cgthree.fs / sbus.fs / iommu.c** — maybe the 0xC0000 constant is
-   a STARTING window the OS grows when `setup_video` overrides dims.
-4. **Check whether OpenBIOS reads `openbios-video-pixfreq` or another
-   property** that gets a different VRAM-size hint.
-
-When this lands, bump `Sun4mFwCfg.GraphicWidth/Height` and
-`[Machine].ScreenWidth/Height` and `SunCgThree.SCREEN_W/H` together.
-Diagnostic test `Sun4mDisplayDiagnosticTests` will catch a regression
-because it asserts `fwW * fwH * (fwD/8) <= 0xC0000` (relax that bound
-when the higher dim works).
+Sun's own card ROM (`sunw,501-1415.bin`, 1989) does not help: OpenBIOS starts it, reports
+"Non-implemented historical or pre-Open Firmware FCode occurred" and "ofmem_claim_io - out of space
+(failed request for 00100000 bytes)", draws nothing and uses ttya (tried 2026-12-28, 600 million
+instructions).
 
 ## Phase 1 — Scaffold (DONE)
 

@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+### Added: the SS10 and SS20 come to their `ok` prompt
+
+- L1-A stops the PROM's network start. With the console on ttya (`ttya io`) a BREAK does too: the serial
+  chip now has a break on its receive line (`Z8530SCC.SetReceiveBreak`).
+- The counters of processors 1 to 3 are there, as in the device trees of the real machines. A second start
+  with the saved settings and `diag-switch?` false comes to `ok`. With `diag-switch?` true, which the first
+  start sets, the power-on self test still stops at the SuperSPARC's TLB diagnostic space, which is not built.
+
+### Fixed: the SS10 and SS20 find their empty SBus slots and print their banner
+
+- A load from an empty card slot ends as an SBus time-out: the SuperSPARC takes a data access exception with
+  the TO bit in its fault status register. Before, the run stopped there. Both PROMs now print "Nothing there"
+  for slots 0 to 3, their banner on ttya, and test memory; then they wait for the network.
+- SS20: the PROM resets the DBRI by writing FFFFFFFF to its register 0. That is a soft reset, whatever the
+  reserved bits; before, the run stopped there.
+
+### Changed: the SS5 and SS4 count the microSPARC-II's own clocks
+
+- Every instruction cost one clock. Now the clocks come from Table 5 of the User's Manual, with folded
+  branches while the BF bit of the processor control register is on, the interlocks, and the waits on
+  the floating-point queue. Floating-point operations take the typical count of Table 7, an assumption.
+
+### Changed: the cgthree of the OpenBIOS board has Sun's registers
+
+- The board still draws 1024x768, the size the card driver of OpenBIOS maps, and starts with the
+  picture on, as that driver does not turn it on.
+
 ### Fixed: the chips and the program count the same time
 
 - LX, Classic, SS4 and SS5: the clocks the processor waits for the boot PROM and the counter/timers are

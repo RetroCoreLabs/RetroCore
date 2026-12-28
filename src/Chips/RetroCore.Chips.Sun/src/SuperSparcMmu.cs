@@ -89,6 +89,8 @@ namespace RetroCore.Chips.Sun
         private const int RegContextTablePointer = 0x01;
         private const int RegContext = 0x02;
         private const int RegFaultStatus = 0x03;
+        // MFSR.TO, "a time-out error occurred for a external bus transaction" (pages 102, 103).
+        private const uint MfsrTimeout = 1u << 11;
         private const int RegFaultAddress = 0x04;
 
         // ── ASI 0x38 breakpoint registers, Addr[9:8] (Table 4-17, page 125) ──
@@ -370,6 +372,31 @@ namespace RetroCore.Chips.Sun
                 default:
                     throw NotBuilt(virtualAddr, "load");
             }
+        }
+
+        /// <summary>
+        /// Records the MBus time-out answer (ERROR2) to a read the MMU translated: MFSR.TO, FT 5 and the address (pages 99 to 105 and 199).
+        /// </summary>
+        /// <param name="virtualAddr">
+        /// The virtual address of the read.
+        /// </param>
+        /// <param name="kind">
+        /// <see cref="AccessKind.Read"/> or <see cref="AccessKind.InstructionFetch"/>.
+        /// </param>
+        /// <param name="asi">
+        /// The ASI of the read.
+        /// </param>
+        /// <exception cref="NotSupportedException">
+        /// MCNTL.NF is set: the load then takes no trap and "will load indeterminate data" (page 65).
+        /// </exception>
+        public void RecordReadTimeout(uint virtualAddr, AccessKind kind, int asi)
+        {
+            if (_walker.NoFault)
+            {
+                throw new NotSupportedException(
+                    $"SuperSPARC: a bus time-out on a read of VA 0x{virtualAddr:X8} with MCNTL.NF = 1; the load then gets indeterminate data (Viking manual page 65), which is not modelled.");
+            }
+            _walker.RecordBusError(virtualAddr, kind, asi, MfsrTimeout);
         }
 
         /// <summary>

@@ -128,9 +128,8 @@ The diagnostic test that captures the byte stream is
   destination must land in the right CPU physical address (currently
   flat-bus; IOMMU translation path needs the ESP-side hook).
 - **TCX framebuffer FCode** — turn the cgthree placeholder into a
-  real graphics console so OBP can paint output to the screen at the
-  real Sun resolution (currently 1024×768 to match the
-  cgthree FCode VRAM-map; 1152×900 reachability queued).
+  real graphics console at the real Sun resolution (under OpenBIOS it is
+  1024×768, the size OpenBIOS's own card driver maps).
 - **NVRAM `output-device=screen` actually rendering OBP output to
   the framebuffer instead of `ttya`** (currently rendering on the
   framebuffer works for the banner; full FCode font-load may diverge).
@@ -146,9 +145,11 @@ The diagnostic test that captures the byte stream is
   confirmed by a Sun document; BUGS.md lists which), and so are the SBus in space 0xE and the
   on-board DBRI. The NVRAM keeps its contents between runs (`ss10-mk48t08.bin` /
   `ss20-mk48t08.bin` in the Sun4m Nvram folder), so "Incorrect configuration checksum" appears
-  only at the first power-on, as on a real machine with a new battery. Both PROMs turn their
-  caches on and probe the SBus, then stop (the SS10 at the empty slot 0, the SS20 at a DBRI
-  register store). See `Nuget/BUGS.md`, rows "Sun-4m SS10 / SS20 on the real Sun PROM", and
+  only at the first power-on, as on a real machine with a new battery. Both PROMs find
+  the SBus slots 0 to 3 empty, print their banner on ttya, test memory and then wait for the
+  network. L1-A (F11 and A) brings the `ok` prompt. The first start sets `diag-switch?` to true, and
+  then the next start stops the run in the PROM's full self test, which is not all built: type
+  `setenv diag-switch? false` at `ok` first. See `Nuget/BUGS.md`, rows "Sun-4m SS10 / SS20 on the real Sun PROM", and
   TODO.md Phase 3.
 
 ## Machine options (surfaced via `machine.info sun4m`)
@@ -248,8 +249,8 @@ them, and the code checks no checksum). PROMs are read from `Sun4m/ROMs`, frame 
 | `ss5.bin` | SPARCstation 5 (required) | 262,144 | `6364e9a6f5368e2ecc4e9c1d915a93ae` | `c44e1359b8cc9e01cbfc507c3d9d24fc821324b5` | the same | not known |
 | `sunw,501-2253.bin` | the TurboGX+ card in the SPARCstation 5, Sun 501-2253 (not required; without it the SS5 has no screen and uses ttya) | 32,768 | `6b43b40d94ea67ef39c2ef5b6ce6e5a7` | `721fc378d4b952b5cbb271e16bd67bc02439efdc` | see the Sun-4c package's `docs/PROM-IMAGES.md`; the same file goes in both machines' ROMs folders | not known |
 | `ss4.bin` | SPARCstation 4 (required) | 524,288 | `1e21573908f36f2318a0bc658bd920ca` | `469ed3e5692aa160bf09bb5fc7851df340353d0d` | the same (listed in NeXTSPARC `ROMs/SPARC/` at this size) | not known |
-| `ss20_v2.25_rom` | `prom`, the SPARCstation 20 (first choice since 2026-11-17; it does not boot yet, BUGS.md "Sun-4m SS20 on the real Sun PROM") | 524,288 | `910bd7306fcec38361fc4c3a2be50fa0` | `ee78312069522094950884d5bcb21f691eb6f31e` | the same | not known |
-| `ss10_v2.25_rom` | `prom`, the SPARCstation 10 (first choice since 2026-11-17; it does not boot yet, BUGS.md "Sun-4m SS10 on the real Sun PROM") | 524,288 | `6ff6507deb8badc25d54d76615e0b167` | `db13d85b02f181eb7fce4c38b11996ff64116619` | the same | not known |
+| `ss20_v2.25_rom` | `prom`, the SPARCstation 20 (first choice since 2026-11-17; it comes to its banner and the network start, BUGS.md "Sun-4m SS20 on the real Sun PROM") | 524,288 | `910bd7306fcec38361fc4c3a2be50fa0` | `ee78312069522094950884d5bcb21f691eb6f31e` | the same | not known |
+| `ss10_v2.25_rom` | `prom`, the SPARCstation 10 (first choice since 2026-11-17; it comes to its banner and the network start, BUGS.md "Sun-4m SS10 on the real Sun PROM") | 524,288 | `6ff6507deb8badc25d54d76615e0b167` | `db13d85b02f181eb7fce4c38b11996ff64116619` | the same | not known |
 | `classic.bin` | SPARCclassic (required) | 262,144 (801-3137-10: one 256 KB boot PROM) | - | - | **not found**; the machine does not start without it | - |
 | `openbios-sparc32` | the entry "Sun-4m with OpenBIOS" (required). Not used by the SS10 and SS20: since 2026-11-17 those boards have the SuperSPARC map that OpenBIOS was not built for, and their PROM slot is required and lists only the real Sun PROM, so without it they show the missing-ROM notice | 382,080 | `8f04b918cf639ee150dae47a231bc4ce` | `cd873f0073ba135a553af15ceb6b07837bf1661a` | downloaded 2026-05-17 from <https://raw.githubusercontent.com/qemu/qemu/master/pc-bios/openbios-sparc32> (recorded with this SHA-1 in the ROM sources list (kept outside this repository)) | GPL version 2 |
 | `QEMU,cgthree.bin` (or `cgthree-fcode.bin`) in `Fcode` | the cgthree frame buffer's FCode under OpenBIOS | 850 | `99133378a8a9e141e133773f6d2480b0` | `619b86fb02faf8f682474be3f0653b58015008ba` | **source not recorded** (checked the READMEs, `TODO.md`, `BUGS.md`, the shared docs and the code comments); a file of this name is in the same QEMU `pc-bios` folder, not compared | not known |

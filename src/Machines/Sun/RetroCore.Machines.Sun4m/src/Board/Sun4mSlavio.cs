@@ -64,6 +64,12 @@ namespace RetroCore.Machines.Sun4m
         private readonly SlavioIntCtlMasterBusAdapter _systemInterrupts;
         private readonly SlavioTimerBusAdapter _processorCounter;
         private readonly SlavioTimerBusAdapter _systemCounter;
+
+        // The counters of processors 1 and up, on a board that has them. ASSUMPTION: each has the
+        // registers and count of the 89C105's processor counter; no Sun document of the part with
+        // four of them was found. No such processor is built, so their level 14 requests go nowhere.
+        private readonly SlavioTimer[] _otherTimers;
+        private readonly SlavioTimerBusAdapter[] _otherProcessorCounters;
         private readonly SlavioMiscBusAdapter? _config;
         private readonly SlavioMiscBusAdapter _aux1;
         private readonly SlavioMiscBusAdapter? _aux2;
@@ -133,6 +139,9 @@ namespace RetroCore.Machines.Sun4m
         /// </summary>
         public const int IrqModuleError = 30;
 
+        // From one processor's counter registers to the next (Sun4mSlavioAddresses.ProcessorCounterCount).
+        private const uint ProcessorCounterStride = 0x1000;
+
         // The mouse sends a 5-byte packet at 1200 baud, about 24 packets a second.
         private const double MousePacketsPerSecond = 24.0;
 
@@ -184,6 +193,14 @@ namespace RetroCore.Machines.Sun4m
             _systemInterrupts = new SlavioIntCtlMasterBusAdapter(_intCtl, addresses.SystemInterrupt);
             _processorCounter = new SlavioTimerBusAdapter(_timer, channel: 1, addresses.ProcessorCounter);
             _systemCounter = new SlavioTimerBusAdapter(_timer, channel: 0, addresses.SystemCounter);
+            _otherTimers = new SlavioTimer[addresses.ProcessorCounterCount - 1];
+            _otherProcessorCounters = new SlavioTimerBusAdapter[_otherTimers.Length];
+            for (int i = 0; i < _otherTimers.Length; i++)
+            {
+                _otherTimers[i] = new SlavioTimer { Name = $"SlavioTimer CPU {i + 1}" };
+                _otherProcessorCounters[i] = new SlavioTimerBusAdapter(_otherTimers[i], channel: 1,
+                    addresses.ProcessorCounter + ((uint)(i + 1) * ProcessorCounterStride));
+            }
             if (addresses.Config is uint configBase)
             {
                 _config = new SlavioMiscBusAdapter("SLAVIO configuration",
@@ -331,6 +348,10 @@ namespace RetroCore.Machines.Sun4m
                 .Device(_systemInterrupts, "System interrupts")
                 .Device(_processorCounter, "Processor counter")
                 .Device(_systemCounter, "System counter");
+            for (int i = 0; i < _otherProcessorCounters.Length; i++)
+            {
+                space0.Device(_otherProcessorCounters[i], $"Processor counter, CPU {i + 1}");
+            }
             AddOptional(space0, _config, "SLAVIO configuration");
             space0.Device(_aux1, "SLAVIO auxiliary I");
             AddOptional(space0, _aux2, "SLAVIO auxiliary II");
@@ -361,6 +382,10 @@ namespace RetroCore.Machines.Sun4m
             machine.RegisterDeviceByFrequency(_sccKeyboard, ((IChip)_sccKeyboard).GetChipMetadata()!.Frequency, "Z8530 keyboard / mouse");
             machine.RegisterDeviceByFrequency(_mouse, MousePacketsPerSecond, "Sun serial mouse (SCC0 channel B, 1200 baud)");
             machine.RegisterDeviceByFrequency(_timer, SlavioTimer.CountRateHz, "SLAVIO counter/timers");
+            for (int i = 0; i < _otherTimers.Length; i++)
+            {
+                machine.RegisterDeviceByFrequency(_otherTimers[i], SlavioTimer.CountRateHz, $"SLAVIO counter, CPU {i + 1}");
+            }
             // The MK48T08's counter chain moves once a second of emulated time.
             machine.RegisterDeviceByFrequency(_nvram, Mostek48T02.UpdateRateHz, "MK48T08 time-of-day clock");
             // The 82077 counts emulated time for its step pulses and polling loop.
@@ -453,6 +478,10 @@ namespace RetroCore.Machines.Sun4m
             _moduleErrorRequest = false;
             _intCtl.Reset();
             _timer.Reset();
+            for (int i = 0; i < _otherTimers.Length; i++)
+            {
+                _otherTimers[i].Reset();
+            }
             _misc.Reset();
             _nvram.Reset();
             _sccSerial.Reset();

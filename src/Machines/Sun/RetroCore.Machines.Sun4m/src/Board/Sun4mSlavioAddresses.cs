@@ -74,6 +74,12 @@ namespace RetroCore.Machines.Sun4m
         public required uint ProcessorCounter { get; init; }
 
         /// <summary>
+        /// How many processors the board has a counter/timer for, one set of registers every
+        /// 0x1000 from <see cref="ProcessorCounter"/>.
+        /// </summary>
+        public int ProcessorCounterCount { get; init; } = 1;
+
+        /// <summary>
         /// The system counter/timer.
         /// </summary>
         public required uint SystemCounter { get; init; }
@@ -153,6 +159,10 @@ namespace RetroCore.Machines.Sun4m
             Diag = null,
             Modem = null,
             ProcessorCounter = 0xF130_0000u,
+            // The counter node's reg lists 0x300000, 0x301000, 0x302000 and 0x303000 in both
+            // prtconfs, the one of the SS20 with a single processor too: the counters are the
+            // board's, not the processor module's.
+            ProcessorCounterCount = 4,
             SystemCounter = 0xF131_0000u,
             ProcessorInterrupt = 0xF140_0000u,
             SystemInterrupt = 0xF141_0000u,
