@@ -1965,14 +1965,12 @@ namespace RetroCore.Machines.PCXT
 
         /// <summary>
         /// Reset the machine: reset the CPU (which comes up fetching from the x86
-        /// reset vector 0xFFFF0 = CS:IP F000:FFF0), reset the scheduler tick
-        /// counters, and clear the XT keyboard controller state. RAM and ROM
-        /// contents are preserved.
+        /// reset vector 0xFFFF0 = CS:IP F000:FFF0), and clear the XT keyboard
+        /// controller state. RAM and ROM contents are preserved, and time goes on.
         /// </summary>
         public override void Reset()
         {
             _cpu.Reset();
-            ResetDeviceScheduler();
 
             // Clear XT keyboard controller state.
             _kbClockLow = false;

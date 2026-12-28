@@ -650,6 +650,8 @@ namespace RetroCore.Machines.PCAT
                 // Every port access is an ISA bus cycle timed by index 05h-07h (data sheet p.73,
                 // p.31-32, p.69-71), and the CPU waits for it.
                 _cpu.IoBusTiming = new Cs4031IoBusTiming(_bus, _chipset);
+                // And index 10h times the DRAM, for which the CPU waits when its cache does not help.
+                _cpu.MemoryBusTiming = new Cs4031MemoryBusTiming(_chipset);
             }
             else
             {
@@ -1050,7 +1052,7 @@ namespace RetroCore.Machines.PCAT
         {
             // DMA1 (8-bit): 20-bit physical address = (page << 16) | 16-bit offset.
             _dma1.OnMemoryRead = offset => _bus.ReadMemory(GetDmaPhysicalAddress(_dma1.ActiveChannel, offset, word: false));
-            _dma1.OnMemoryWrite = (offset, data) => _bus.WriteMemory(GetDmaPhysicalAddress(_dma1.ActiveChannel, offset, word: false), data);
+            _dma1.OnMemoryWrite = (offset, data) => WriteDmaMemory(GetDmaPhysicalAddress(_dma1.ActiveChannel, offset, word: false), data);
             // The byte of each transfer goes to or comes from the device on that channel. A
             // channel with no device reads FFh (nothing drives the data bus) and drops writes.
             // Channel 2's device, the floppy controller, is put on by the disk adapter card.
@@ -1081,8 +1083,16 @@ namespace RetroCore.Machines.PCAT
             // PagePortForChannel. Without the +4, DMA2 ch5 (internal 1) wrongly grabbed DMA1's
             // ch1 page latch (0x83). Channel 4 (internal 0) is the cascade and never transfers.
             _dma2.OnMemoryRead = offset => _bus.ReadMemory(GetDmaPhysicalAddress(_dma2.ActiveChannel + 4, offset, word: true));
-            _dma2.OnMemoryWrite = (offset, data) => _bus.WriteMemory(GetDmaPhysicalAddress(_dma2.ActiveChannel + 4, offset, word: true), data);
+            _dma2.OnMemoryWrite = (offset, data) => WriteDmaMemory(GetDmaPhysicalAddress(_dma2.ActiveChannel + 4, offset, word: true), data);
             _dma2.OnHRQ = state => _dma2.SetHLDA(state);
+        }
+
+        // A DMA write goes past the CPU, so the board tells the 486 to drop the line from its cache
+        // (EADS#, CS4031 data sheet p.18: "Used to invalidate the 486 cache on DMA and ISA master cycles").
+        private void WriteDmaMemory(uint address, byte data)
+        {
+            _bus.WriteMemory(address, data);
+            _cpu.InvalidateCacheLine(address);
         }
 
         /// <summary>
@@ -3399,15 +3409,12 @@ namespace RetroCore.Machines.PCAT
 
         /// <summary>
         /// Reset the machine: reset the CPU (which comes up fetching from the x86 reset
-        /// vector), reset the scheduler tick counters, and clear the keyboard scan-code
-        /// buffer and the port latches. RAM and ROM contents are preserved.
+        /// vector), and clear the keyboard scan-code buffer and the port latches. RAM and ROM
+        /// contents are preserved, and time goes on.
         /// </summary>
         public override void Reset()
         {
             _cpu.Reset();
-            // The machine's time goes on over the reset (the game port's one-shots are not reset).
-            KeepMachineTimeOverReset();
-            ResetDeviceScheduler();
 
             _port61 = 0x00;
             _refreshToggle = false;
