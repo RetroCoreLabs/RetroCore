@@ -1,0 +1,247 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using RetroCore.Common;
+using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Debugger.Abstractions.Symbols;
+
+namespace RetroCore.Machines.ND100.Tests.Rebuilt
+{
+    /// <summary>
+    /// The symbol words of the old ND-100 debugger: <c>ADDSYM</c>, <c>CLEARSYM</c> and
+    /// <c>LISTSYM</c>. The ND-100 reads and shows numbers in octal: 1000 is 512.
+    /// </summary>
+    [TestFixture]
+    [NonParallelizable]
+    public sealed class ND100SymbolCommandTests
+    {
+        private const string Header = "Idx  Name                 Type         Value      Desc";
+        private const string Rule = "---  ----                 ----         -----      ----";
+
+        private ND100Machine _machine = null!;
+        private SetUpScriptRunner _run = null!;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _machine = new ND100Machine(MachineEnvironment.Test);
+            _run = new SetUpScriptRunner(_machine);
+        }
+
+        private void AddThree()
+        {
+            _run.RunText("addsym 1000 START");
+            _run.RunText("addsym 2000 LOOP");
+            _run.RunText("addsym 3000 AVERYLONGSYMBOLNAMEOVERTWENTY");
+            Assert.That(_run.Errors, Is.Empty);
+            _run.Clear();
+        }
+
+        // ── ADDSYM ───────────────────────────────────────────────
+
+        [Test]
+        public void AddSym_GivesTheAddressTheName()
+        {
+            _run.RunText("ADDSYM 1000 START");
+
+            Assert.That(_run.Errors, Is.Empty);
+            Assert.That(_run.Lines, Is.EqualTo(new[] { "Symbols at 00000001000 : START" }));
+            ISymbolProvider symbols = _machine.cpu.SymbolProvider!;
+            Assert.That(symbols.TryResolveExactAddress(512, out SymbolEntry entry), Is.True);
+            Assert.That(entry.Name, Is.EqualTo("START"));
+            Assert.That(symbols.EnumerateSymbols().Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void AddSym_WithoutAName_OrWithAnAddressThatIsNoNumber_IsAnError_AndAddsNothing()
+        {
+            _run.RunText("addsym 100");
+            Assert.That(_run.Errors, Is.EqualTo(new[] { "Usage: ADDSYM <address> <symbol>" }));
+
+            _run.Clear();
+            _run.RunText("addsym");
+            Assert.That(_run.Errors, Is.EqualTo(new[] { "Usage: ADDSYM <address> <symbol>" }));
+
+            _run.Clear();
+            _run.RunText("addsym FOO BAR");
+            Assert.That(_run.Errors, Is.EqualTo(new[] { "'FOO' is not a valid value for <address>" }));
+            Assert.That(_run.Lines, Is.Empty);
+
+            ISymbolProvider? symbols = _machine.cpu.SymbolProvider;
+            Assert.That(symbols == null || symbols.EnumerateSymbols().Count == 0, Is.True);
+        }
+
+        // ── CLEARSYM ─────────────────────────────────────────────
+
+        [Test]
+        public void ClearSym_ForgetsAllSymbols_AndSaysNothing()
+        {
+            AddThree();
+
+            _run.RunText("CLEARSYM");
+
+            Assert.That(_run.Errors, Is.Empty);
+            Assert.That(_run.Lines, Is.Empty);
+            Assert.That(_machine.cpu.SymbolProvider!.EnumerateSymbols().Count, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void ClearSym_OnAMachineWithNoSymbols_IsNoError()
+        {
+            _run.RunText("clearsym");
+
+            Assert.That(_run.Errors, Is.Empty);
+            Assert.That(_run.Lines, Is.Empty);
+        }
+
+        // ── LISTSYM ──────────────────────────────────────────────
+
+        [Test]
+        public void ListSym_WithNoSymbols_SaysSo()
+        {
+            _run.RunText("listsym");
+
+            Assert.That(_run.Errors, Is.Empty);
+            Assert.That(_run.Lines, Is.EqualTo(new[] { "=== SYMBOL TABLE ===", "(no symbols)", string.Empty }));
+        }
+
+        [Test]
+        public void ListSym_ListsAllSymbols_AndCutsALongNameAtTwentyLetters()
+        {
+            AddThree();
+
+            _run.RunText("LISTSYM");
+
+            Assert.That(_run.Errors, Is.Empty);
+            Assert.That(_run.Lines, Is.EqualTo(new[]
+            {
+                "=== SYMBOL TABLE ===",
+                "Total symbols: 3",
+                string.Empty,
+                Header,
+                Rule,
+                "0    START                LABEL        00000001000 0",
+                "1    LOOP                 LABEL        00000002000 0",
+                "2    AVERYLONGSYMBOLNAMEO LABEL        00000003000 0",
+                string.Empty,
+            }));
+        }
+
+        [Test]
+        public void ListSym_WithAnAddress_ShowsTheSymbolThere()
+        {
+            AddThree();
+
+            _run.RunText("listsym 2000");
+
+            Assert.That(_run.Lines, Is.EqualTo(new[]
+            {
+                "=== SYMBOL TABLE ===",
+                "Total symbols: 1",
+                string.Empty,
+                Header,
+                Rule,
+                "0    LOOP                 LABEL        00000002000 0",
+                string.Empty,
+            }));
+        }
+
+        [Test]
+        public void ListSym_WithAnAddressBetweenSymbols_ShowsTheNearestBelowAndAbove()
+        {
+            AddThree();
+            _run.RunText("addsym 2700 NEARER");
+            _run.RunText("addsym 2100 CLOSER");
+            _run.Clear();
+
+            _run.RunText("listsym 2500");
+
+            Assert.That(_run.Lines, Is.EqualTo(new[]
+            {
+                "No symbol exactly at 00000002500; nearest:",
+                "=== SYMBOL TABLE ===",
+                "Total symbols: 2",
+                string.Empty,
+                Header,
+                Rule,
+                "0    CLOSER               LABEL        00000002100 0",
+                "1    NEARER               LABEL        00000002700 0",
+                string.Empty,
+            }));
+        }
+
+        [Test]
+        public void ListSym_WithAnAddressBelowAllSymbols_ShowsOnlyTheOneAbove()
+        {
+            AddThree();
+
+            _run.RunText("listsym 7");
+
+            Assert.That(_run.Lines[0], Is.EqualTo("No symbol exactly at 00000000007; nearest:"));
+            Assert.That(_run.Lines[2], Is.EqualTo("Total symbols: 1"));
+            Assert.That(_run.Lines[6], Is.EqualTo("0    START                LABEL        00000001000 0"));
+            Assert.That(_run.Lines.Count, Is.EqualTo(8));
+        }
+
+        [Test]
+        public void ListSym_WithAPartOfAName_ShowsTheNamesThatHoldIt_BigOrSmallLetters()
+        {
+            AddThree();
+
+            _run.RunText("listsym oo");
+
+            Assert.That(_run.Lines, Is.EqualTo(new[]
+            {
+                "=== SYMBOL TABLE ===",
+                "Total symbols: 1",
+                string.Empty,
+                Header,
+                Rule,
+                "0    LOOP                 LABEL        00000002000 0",
+                string.Empty,
+            }));
+        }
+
+        [Test]
+        public void ListSym_ANameThatStartsWithADigit_IsANameNotAnAddress()
+        {
+            // With numbers shown in hex, "5B" alone can be read as a number, so only the rule
+            // "an address is all digits, or starts with $ or 0x" keeps it a part of a name.
+            Numeric.NumericPresentation saved = Numeric.currentNumericPresentation;
+            Numeric.currentNumericPresentation = Numeric.NumericPresentation.Hex;
+            try
+            {
+                _run.RunText("addsym 0x200 5BIT");
+                Assert.That(_run.Errors, Is.Empty);
+                _run.Clear();
+
+                _run.RunText("listsym 5B");
+
+                Assert.That(_run.Lines[1], Is.EqualTo("Total symbols: 1"));
+                Assert.That(_run.Lines[5], Does.StartWith("0    5BIT                 LABEL        "));
+            }
+            finally
+            {
+                Numeric.currentNumericPresentation = saved;
+            }
+        }
+
+        [Test]
+        public void ListSym_WithATextNoNameHolds_SaysHowManyAreLoaded()
+        {
+            AddThree();
+
+            _run.RunText("listsym zz");
+
+            Assert.That(_run.Errors, Is.Empty);
+            Assert.That(_run.Lines, Is.EqualTo(new[] { "No symbols matching 'zz' (of 3 loaded)", string.Empty }));
+        }
+    }
+}
