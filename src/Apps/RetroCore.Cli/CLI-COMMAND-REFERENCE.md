@@ -693,7 +693,7 @@ Echo text to the output.
 
 Arguments:
 
- - `text` (optional) — Text to echo
+ - `text` (optional) — Text to echo; all words up to the end of the line.
 
 ### `exit`
 
@@ -867,7 +867,6 @@ Aliases: `b`, `bp`
 Arguments:
 
  - `addr` (optional) — Break address — any Numeric-parseable form.
- - `word` (optional) — CLEAR takes the break point at that address away, the way the older debugger's 'BP <address> CLEAR' did.
 
 Options:
 
@@ -894,6 +893,7 @@ Options:
 
  - `--addr` — Start address — Numeric-parseable. Default: PC (via DAP Evaluate).
  - `--count` — Instruction count (default 10).
+ - `--file` — Write the lines to this file and not to the screen. A file that is there is replaced.
 
 ### `cpu.next`
 
@@ -942,6 +942,10 @@ Aliases: `regs`, `r`
 
 Reset the attached machine (DAP restart — clears breakpoints and call stack).
 
+Options:
+
+ - `--run` — Run on from the reset address, as the older debugger's ResetRun did.
+
 ### `cpu.stack`
 
 Show the current call stack (DAP stackTrace).
@@ -953,6 +957,10 @@ Aliases: `bt`, `where`
 Step one instruction, descending into calls (DAP stepIn).
 
 Aliases: `s`, `stepi`, `si`
+
+Arguments:
+
+ - `count` (optional) — How many instructions to step, ten-based (default 1).
 
 ### `cpu.stepout`
 
@@ -1106,9 +1114,13 @@ Options:
 
 ### `watch.clear`
 
-Clear every data breakpoint (watchpoint).
+Clear one (--addr X) or every data breakpoint (watchpoint).
 
 Aliases: `wc`
+
+Options:
+
+ - `--addr` — Address to remove. Omit to clear all.
 
 ### `watch.list`
 
@@ -1587,6 +1599,10 @@ its line goes after the card's.
 ### `machine.controllers`
 
 List storage controllers on the attached machine and their units / mount status.
+
+Arguments:
+
+ - `controller` (optional) — Show this controller only. Omit for all.
 
 ### `machine.create`
 

@@ -1805,9 +1805,12 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// (or <see cref="IStorageCallbackReceiver.StorageSlotCount"/>); when a
         /// controller declares neither, only mounted units are shown.
         /// </summary>
+        /// <param name="controller">The one controller to show. Omit for all.</param>
         /// <param name="ctx">Dispatch context.</param>
         [Command("machine.controllers", Description = "List storage controllers on the attached machine and their units / mount status.")]
-        public void Controllers(ICommandContext ctx)
+        public void Controllers(
+            [Arg(Name = "controller", Description = "Show this controller only. Omit for all.", Required = false)] string controller,
+            ICommandContext ctx)
         {
             if (!_session.IsAttached || _session.Current is not MachineBase machine)
             {
@@ -1822,10 +1825,14 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
 
+            bool onlyOne = !string.IsNullOrWhiteSpace(controller);
+            bool found = false;
             TableModel table = new TableModel("Controller", "Chip", "Unit", "State", "File", "Size");
             for (int i = 0; i < ids.Count; i++)
             {
                 string id = ids[i];
+                if (onlyOne && !string.Equals(id, controller.Trim(), StringComparison.OrdinalIgnoreCase)) continue;
+                found = true;
                 object? chip = machine.GetController(id);
                 string chipName = FormatController(chip);
 
@@ -1850,6 +1857,11 @@ namespace RetroCore.Commands.BuiltIn.Modules
                             AddControllerUnitRow(table, machine, id, mounted[m], m == 0 ? chipName : "");
                     }
                 }
+            }
+            if (!found)
+            {
+                ctx.Output.WriteError("No controller '" + controller + "'. The machine has: " + string.Join(", ", ids));
+                return;
             }
             ctx.Output.WriteTable(table);
         }

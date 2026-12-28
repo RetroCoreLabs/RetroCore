@@ -209,6 +209,8 @@ namespace RetroCore.CPU.Base
                             break;
                     }
 
+                    detail.registerDescription = registerAttr.Description ?? "";
+
                     // Apply the resolved width: the author's explicit BitWidth when they set one,
                     // otherwise the width auto-detected from the property's CLR type above. Re-reading
                     // registerAttr.BitWidth here (instead of the resolved local) is what used to throw

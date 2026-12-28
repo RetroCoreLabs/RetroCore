@@ -103,10 +103,21 @@ namespace RetroCore.Commands.BuiltIn.Modules
 
         /// <summary>Step one instruction, stepping into calls (DAP <c>stepIn</c>).</summary>
         [Command("cpu.step", Description = "Step one instruction, descending into calls (DAP stepIn).", Aliases = new[] { "s", "stepi", "si" }, RequiresMachineThread = true)]
-        public void CpuStep(ICommandContext ctx)
+        public void CpuStep(
+            [Arg(Name = "count", Description = "How many instructions to step, ten-based (default 1).", Required = false)] string count,
+            ICommandContext ctx)
         {
-            if (!SendOk(ctx, DapCommands.StepIn, new StepInRequest { ThreadId = MainThreadId }, "stepIn")) return;
-            ctx.Output.WriteLine("Stepped (in).");
+            uint steps = 1;
+            if (!string.IsNullOrWhiteSpace(count) && (!uint.TryParse(count, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out steps) || steps == 0))
+            {
+                ctx.Output.WriteError("cpu.step: not a number of instructions: " + count);
+                return;
+            }
+            for (uint i = 0; i < steps; i++)
+            {
+                if (!SendOk(ctx, DapCommands.StepIn, new StepInRequest { ThreadId = MainThreadId }, "stepIn")) return;
+            }
+            ctx.Output.WriteLine(steps == 1 ? "Stepped (in)." : "Stepped (in) " + steps + " instructions.");
         }
 
         /// <summary>Step one instruction, stepping over calls (DAP <c>next</c>).</summary>
@@ -127,10 +138,13 @@ namespace RetroCore.Commands.BuiltIn.Modules
 
         /// <summary>Reset the attached machine (DAP <c>restart</c>).</summary>
         [Command("cpu.reset", Description = "Reset the attached machine (DAP restart — clears breakpoints and call stack).", RequiresMachineThread = true)]
-        public void CpuReset(ICommandContext ctx)
+        public void CpuReset(
+            [Opt(Name = "run", Description = "Run on from the reset address, as the older debugger's ResetRun did.")] bool run,
+            ICommandContext ctx)
         {
             if (!SendOk(ctx, DapCommands.Restart, new RestartRequest(), "restart")) return;
-            ctx.Output.WriteLine("Reset.");
+            if (run && !SendOk(ctx, DapCommands.Continue, new ContinueRequest { ThreadId = MainThreadId }, "continue")) return;
+            ctx.Output.WriteLine(run ? "Reset and running." : "Reset.");
         }
 
         /// <summary>Show the call stack (DAP <c>stackTrace</c>).</summary>
@@ -169,11 +183,11 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 ctx.Output.WriteLine("(no registers reported)");
                 return;
             }
-            TableModel table = new TableModel("Name", "Value", "Type");
+            TableModel table = new TableModel("Name", "Value", "Type", "What it is");
             for (int i = 0; i < body.Variables.Count; i++)
             {
                 Variable v = body.Variables[i];
-                table.AddRow(v.Name ?? "", v.Value ?? "", v.Type ?? "");
+                table.AddRow(v.Name ?? "", v.Value ?? "", v.Type ?? "", v.Description ?? "");
             }
             ctx.Output.WriteTable(table);
         }
@@ -319,6 +333,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         public void CpuDisasm(
             [Opt(Name = "addr", Description = "Start address — Numeric-parseable. Default: PC (via DAP Evaluate).")] string addr,
             [Opt(Name = "count", Description = "Instruction count (default 10).")] string count,
+            [Opt(Name = "file", Description = "Write the lines to this file and not to the screen. A file that is there is replaced.")] string file,
             ICommandContext ctx)
         {
             uint start;
@@ -331,7 +346,8 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 ctx.Output.WriteError("Cannot parse address: " + addr);
                 return;
             }
-            int n = ClampCount(TryParseIntOr(count, 10), min: 1, max: 256);
+            // The screen gets 256 at most; a file can take a whole 64 K address space.
+            int n = ClampCount(TryParseIntOr(count, 10), min: 1, max: string.IsNullOrWhiteSpace(file) ? 256 : 65536);
 
             DisassembleRequest req = new DisassembleRequest
             {
@@ -345,6 +361,11 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 ctx.Output.WriteLine("(nothing disassembled)");
                 return;
             }
+            if (!string.IsNullOrWhiteSpace(file))
+            {
+                WriteDisassembly(ctx, file.Trim(), db.Instructions);
+                return;
+            }
             TableModel table = new TableModel("Addr", "Bytes", "Instruction");
             for (int i = 0; i < db.Instructions.Count; i++)
             {
@@ -354,24 +375,37 @@ namespace RetroCore.Commands.BuiltIn.Modules
             ctx.Output.WriteTable(table);
         }
 
+        // One line per instruction: address, bytes, instruction.
+        private static void WriteDisassembly(ICommandContext ctx, string file, List<DisassembledInstruction> instructions)
+        {
+            try
+            {
+                using System.IO.StreamWriter output = new System.IO.StreamWriter(file, false);
+                for (int i = 0; i < instructions.Count; i++)
+                {
+                    DisassembledInstruction ins = instructions[i];
+                    output.WriteLine((ins.Address ?? "").PadRight(12) + (ins.InstructionBytes ?? "").PadRight(24) + (ins.Instruction ?? ""));
+                }
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                ctx.Output.WriteError("cpu.disasm: cannot write '" + file + "': " + ex.Message);
+                return;
+            }
+            ctx.Output.WriteLine("Wrote " + instructions.Count + " instruction(s) to " + System.IO.Path.GetFullPath(file));
+        }
+
         // ── Breakpoints ──────────────────────────────────────────────────
 
         /// <summary>Set an instruction breakpoint (DAP <c>setInstructionBreakpoints</c>, merge with current list).</summary>
         [Command("break.set", Description = "Set an instruction breakpoint. Re-sends the full list to DAP (replace-semantics).", Aliases = new[] { "b", "bp" }, RequiresMachineThread = true)]
         public void BreakSet(
             [Arg(Name = "addr", Description = "Break address — any Numeric-parseable form.")] string addr,
-            [Arg(Name = "word", Description = "CLEAR takes the break point at that address away, the way the older debugger's 'BP <address> CLEAR' did.", Required = false)] string word,
             [Opt(Name = "if", Description = "Stop only when this holds, for example \"A == 5\".")] string condition,
             [Opt(Name = "hits", Description = "Stop by the count of arrivals: 3 (from the third), ==3, >3, %3 (every third).")] string hits,
             ICommandContext ctx)
         {
             if (!TryParseAddr(addr, out uint a)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
-            // "BP <address> CLEAR" of the older debugger: take the break point away.
-            if (string.Equals(word, "CLEAR", StringComparison.OrdinalIgnoreCase))
-            {
-                BreakClear(addr, ctx);
-                return;
-            }
             List<InstructionBreakpoint> current = ListInstructionBreakpointsOrEmpty();
             InstructionBreakpoint wanted = MakeInstructionBreakpoint(a);
             wanted.Condition = NullWhenEmpty(condition);
@@ -395,12 +429,6 @@ namespace RetroCore.Commands.BuiltIn.Modules
             if (!SendOk<SetBreakpointsResponseBody>(ctx, DapCommands.SetInstructionBreakpoints, new SetInstructionBreakpointsRequest { Breakpoints = current }, "setInstructionBreakpoints", out SetBreakpointsResponseBody? answer)) return;
             if (!LastWasTaken(ctx, answer)) return;
             ctx.Output.WriteLine("Breakpoint set at " + Numeric.Num2Str(a, 4, false) + DescribeRules(wanted.Condition, wanted.HitCondition));
-            // The older debugger took a second word that is not CLEAR as a description. The
-            // debugger server keeps none, and a word must not vanish without a word.
-            if (!string.IsNullOrWhiteSpace(word))
-            {
-                ctx.Output.WriteLine("The description '" + word + "' is not kept: the debugger server has no place for it.");
-            }
         }
 
         /// <summary>Clear one or all instruction breakpoints (DAP <c>setInstructionBreakpoints</c> with filtered list).</summary>
@@ -502,10 +530,30 @@ namespace RetroCore.Commands.BuiltIn.Modules
             ctx.Output.WriteLine("Watch set at " + Numeric.Num2Str(a, 4, false) + " (" + modeText + ")" + DescribeRules(condition, hits));
         }
 
-        /// <summary>Clear all watchpoints (DAP <c>setDataBreakpoints</c> with empty list).</summary>
-        [Command("watch.clear", Description = "Clear every data breakpoint (watchpoint).", Aliases = new[] { "wc" }, RequiresMachineThread = true)]
-        public void WatchClear(ICommandContext ctx)
+        /// <summary>Clear all watchpoints (DAP <c>setDataBreakpoints</c> with empty list), or those at one address.</summary>
+        [Command("watch.clear", Description = "Clear one (--addr X) or every data breakpoint (watchpoint).", Aliases = new[] { "wc" }, RequiresMachineThread = true)]
+        public void WatchClear(
+            [Opt(Name = "addr", Description = "Address to remove. Omit to clear all.")] string addr,
+            ICommandContext ctx)
         {
+            if (!string.IsNullOrWhiteSpace(addr))
+            {
+                if (!TryParseAddr(addr, out uint a)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
+                List<DataBreakpoint> kept = ListDataBreakpointsOrEmpty();
+                int before = kept.Count;
+                for (int i = kept.Count - 1; i >= 0; i--)
+                {
+                    if (TryParseAddr(kept[i].DataId ?? "", out uint at) && at == a) kept.RemoveAt(i);
+                }
+                if (kept.Count == before)
+                {
+                    ctx.Output.WriteLine("No watch at " + Numeric.Num2Str(a, 4, false));
+                    return;
+                }
+                if (!SendOk(ctx, DapCommands.SetDataBreakpoints, new SetDataBreakpointsRequest { Breakpoints = kept }, "setDataBreakpoints")) return;
+                ctx.Output.WriteLine("Cleared watch at " + Numeric.Num2Str(a, 4, false));
+                return;
+            }
             if (!SendOk(ctx, DapCommands.SetDataBreakpoints, new SetDataBreakpointsRequest { Breakpoints = new List<DataBreakpoint>() }, "setDataBreakpoints")) return;
             ctx.Output.WriteLine("Cleared all watchpoints.");
         }
@@ -1119,7 +1167,10 @@ namespace RetroCore.Commands.BuiltIn.Modules
         private bool TryGetPc(ICommandContext ctx, out uint pc)
         {
             pc = 0;
-            if (!SendOk<EvaluateResponseBody>(ctx, DapCommands.Evaluate, MakeEvaluate("PC"), "evaluate", out EvaluateResponseBody? body)) return false;
+            // Hex, whatever way of showing numbers the debugger is switched to: the answer is read back here.
+            EvaluateRequest ask = MakeEvaluate("PC");
+            ask.Format = new ValueFormat { Hex = true };
+            if (!SendOk<EvaluateResponseBody>(ctx, DapCommands.Evaluate, ask, "evaluate", out EvaluateResponseBody? body)) return false;
             if (body == null || !TryParseAddr(body.Result ?? "", out pc))
             {
                 ctx.Output.WriteError("Could not resolve PC from DAP evaluate.");
@@ -1350,8 +1401,25 @@ namespace RetroCore.Commands.BuiltIn.Modules
 
         // ── Parsing / formatting helpers ─────────────────────────────────
 
-        /// <summary>Parse an address or numeric literal via the shared <see cref="Numeric"/> parser.</summary>
-        private static bool TryParseAddr(string s, out uint value) => Numeric.TryParseUInt32(s, out value);
+        /// <summary>
+        /// Parse an address or numeric literal via the shared <see cref="Numeric"/> parser, or an
+        /// eight-based number with a <c>B</c> at the end (<c>1234B</c>). Where a bare number is
+        /// read as hex the <c>B</c> is a digit.
+        /// </summary>
+        private static bool TryParseAddr(string s, out uint value)
+        {
+            string text = (s ?? "").Trim();
+            bool bareIsHex = Numeric.currentNumericPresentation is Numeric.NumericPresentation.Hex or Numeric.NumericPresentation.CmbHex;
+            if (!bareIsHex && text.EndsWith("B", StringComparison.OrdinalIgnoreCase)
+                && !text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && !text.StartsWith('$'))
+            {
+                value = 0;
+                if (!NumberText.TryParse(text, false, out ulong eightBased) || eightBased > uint.MaxValue) return false;
+                value = (uint)eightBased;
+                return true;
+            }
+            return Numeric.TryParseUInt32(text, out value);
+        }
 
         /// <summary>
         /// What stands in front of a physical address in a DAP memory reference (see

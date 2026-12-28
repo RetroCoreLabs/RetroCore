@@ -228,6 +228,13 @@ namespace RetroCore.Debugger.Dap.Cli
                 : "(unknown)");
             table.AddRow("state", running ? "running" : ("halted (" + target.StopMode + ")"));
             table.AddRow("pc", "0x" + pc.ToString("X"));
+            // Why it stands still, as the older debugger's STATUS showed.
+            if (!running)
+            {
+                if (target.LastFaultingPC != 0) table.AddRow("faulting pc", "0x" + target.LastFaultingPC.ToString("X"));
+                table.AddRow("reason", string.IsNullOrEmpty(target.LastStopReason) ? "(not recorded)" : target.LastStopReason);
+            }
+            table.AddRow("instructions", target.TotalInstructionsExecuted.ToString(CultureInfo.InvariantCulture));
             ctx.Output.WriteTable(table);
         }
 

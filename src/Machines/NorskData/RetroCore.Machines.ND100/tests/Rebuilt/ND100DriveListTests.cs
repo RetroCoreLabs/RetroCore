@@ -128,6 +128,25 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             File.Delete(file); // no longer held open
         }
 
+        // The old "controller show <name>" and "mount show <name>".
+        [Test]
+        public void MachineControllers_WithAName_ShowsThatOneOnly()
+        {
+            _run.RunText("device.add SMD 0");
+            _run.RunText("device.add FX 0");
+            _run.Clear();
+
+            _run.RunText("machine.controllers SMD0");
+
+            Assert.That(_run.Errors, Is.Empty);
+            ITableModel table = _run.Tables[0];
+            Assert.That(table.RowCount, Is.EqualTo(4), "the four units of the one card");
+            Assert.That(table.Cell(0, 0), Is.EqualTo("smd0"));
+
+            _run.RunText("machine.controllers smd7");
+            Assert.That(string.Join("\n", _run.Errors), Does.Contain("smd7").And.Contains("floppy0"), "a wrong name is told, with the names there are");
+        }
+
         [Test]
         public void AReadOnlyMount_IsReadOnlyInTheDrive()
         {

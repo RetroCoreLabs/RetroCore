@@ -31,6 +31,14 @@ namespace RetroCore.Debugger.Dap.Protocol.Types
         [JsonPropertyName("type")]
         public string? Type { get; set; }
 
+        /// <summary>
+        /// What the variable is, in words; for a CPU register the text of its declaration. Not part of
+        /// the Debug Adapter Protocol: a client that does not know it passes over it.
+        /// </summary>
+        [JsonPropertyName("description")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Description { get; set; }
+
         /// <summary>Optional UI rendering hints.</summary>
         [JsonPropertyName("presentationHint")]
         public VariablePresentationHint? PresentationHint { get; set; }

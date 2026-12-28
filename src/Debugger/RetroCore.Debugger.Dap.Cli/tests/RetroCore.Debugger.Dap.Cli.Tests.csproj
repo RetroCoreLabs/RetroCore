@@ -5,5 +5,6 @@
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Debugger.Dap.Cli.csproj" />
     <ProjectReference Include="..\..\..\Commands\RetroCore.Commands\src\RetroCore.Commands.csproj" />
+    <ProjectReference Include="..\..\..\Machines\Generic\RetroCore.Machines.Generic8080\src\RetroCore.Machines.Generic8080.csproj" />
   </ItemGroup>
 </Project>

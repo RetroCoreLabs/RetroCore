@@ -11,6 +11,7 @@ using RetroCore.Commands.Abstractions;
 using RetroCore.Commands.BuiltIn.Modules;
 using RetroCore.Commands.Dispatch;
 using RetroCore.Commands.Registry;
+using RetroCore.Common;
 using RetroCore.Debugger.Dap.Protocol.Constants;
 using RetroCore.Debugger.Dap.Protocol.Messages;
 using RetroCore.Debugger.Dap.Protocol.Requests;
@@ -46,6 +47,29 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(req, Is.Not.Null);
             StepInRequest args = (StepInRequest)req!.Arguments!;
             Assert.That(args.ThreadId, Is.EqualTo(1));
+        }
+
+        [TestCase("cpu.step 5", 5)]
+        [TestCase("s 10", 10)]
+        [TestCase("cpu.step 0", 0)]
+        [TestCase("cpu.step many", 0)]
+        public void Step_WithACount_StepsThatManyInstructions(string line, int steps)
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            d.InvokeText(line, ctx);
+
+            Assert.That(sink.CountFor(DapCommands.StepIn), Is.EqualTo(steps));
+        }
+
+        [TestCase("cpu.reset", 0)]
+        [TestCase("cpu.reset --run", 1)]
+        public void Reset_RunsOnOnlyWhenAsked(string line, int continues)
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            d.InvokeText(line, ctx);
+
+            Assert.That(sink.CountFor(DapCommands.Restart), Is.EqualTo(1));
+            Assert.That(sink.CountFor(DapCommands.Continue), Is.EqualTo(continues));
         }
 
         [Test]
@@ -233,7 +257,7 @@ namespace RetroCore.Commands.BuiltIn.Tests
                 {
                     Variables = new List<Variable>
                     {
-                        new Variable { Name = "PC", Value = "0x1234", Type = "16-bit" },
+                        new Variable { Name = "PC", Value = "0x1234", Type = "16-bit", Description = "Program Counter" },
                         new Variable { Name = "A",  Value = "0xAA",   Type = "8-bit" },
                     }
                 }
@@ -247,6 +271,7 @@ namespace RetroCore.Commands.BuiltIn.Tests
             VariablesRequest args = (VariablesRequest)varReq!.Arguments!;
             Assert.That(args.VariablesReference, Is.EqualTo(42), "Must use the ref the server reported.");
             Assert.That(ctx.Sink.Tables, Has.Count.EqualTo(1));
+            Assert.That(ctx.Sink.Tables[0].Cell(0, 3), Is.EqualTo("Program Counter"));
         }
 
         [Test]
@@ -470,6 +495,40 @@ namespace RetroCore.Commands.BuiltIn.Tests
         // ── Disassembly ──────────────────────────────────────────────────
 
         [Test]
+        public void Disasm_WithAFile_WritesTheLinesThereAndNotToTheScreen()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.Disassemble] = _ => new DapResponse
+            {
+                Success = true,
+                Body = new DisassembleResponseBody
+                {
+                    Instructions = new List<DisassembledInstruction>
+                    {
+                        new DisassembledInstruction { Address = "0x8000", InstructionBytes = "A9 01", Instruction = "LDA #$01" },
+                        new DisassembledInstruction { Address = "0x8002", InstructionBytes = "60", Instruction = "RTS" }
+                    }
+                }
+            };
+            string file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "disasm-" + System.Guid.NewGuid().ToString("N") + ".txt");
+            try
+            {
+                d.InvokeText("cpu.disasm --addr=0x8000 --count=1000 --file=" + file, ctx);
+
+                string[] lines = System.IO.File.ReadAllLines(file);
+                Assert.That(lines, Has.Length.EqualTo(2));
+                Assert.That(lines[1], Does.StartWith("0x8002").And.Contain("60").And.EndWith("RTS"));
+                Assert.That(ctx.Sink.Tables, Is.Empty);
+                DisassembleRequest args = (DisassembleRequest)sink.FirstFor(DapCommands.Disassemble)!.Arguments!;
+                Assert.That(args.InstructionCount, Is.EqualTo(1000), "a file is not held to the screen's 256");
+            }
+            finally
+            {
+                System.IO.File.Delete(file);
+            }
+        }
+
+        [Test]
         public void Disasm_SendsDisassembleRequest_WithAddrAndCount()
         {
             (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
@@ -545,55 +604,20 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(args.Breakpoints![0].InstructionReference, Is.EqualTo("0xB000"));
         }
 
-        // "BP <address> CLEAR" of the older debugger takes the break point away. The word CLEAR
-        // used to be dropped, and the line SET a break point.
-        [TestCase("bp 0xA000 CLEAR")]
-        [TestCase("bp 0xA000 clear")]
-        [TestCase("break.set 0xA000 Clear")]
-        public void BreakSet_WithTheWordClear_RemovesThatBreakPoint(string line)
+        // The older debugger's "BP <address> CLEAR" and "BP <address> <description>" are not the
+        // layout of this command (Ronny, 2026-12-28): the line is refused, and no break point is set.
+        [TestCase("bp 0xA000 CLEAR", "'break.set' takes 1 word; 'CLEAR' is one too many")]
+        [TestCase("break.set 0xA000 startup", "'break.set' takes 1 word; 'startup' is one too many")]
+        public void BreakSet_WithASecondWord_IsRefused(string line, string message)
         {
             (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
-            sink.Handlers[DapCommands.ListInstructionBreakpoints] = _ => new DapResponse
-            {
-                Success = true,
-                Body = new ListInstructionBreakpointsResponseBody
-                {
-                    Breakpoints = new List<Breakpoint>
-                    {
-                        new Breakpoint { Id = 1, InstructionReference = "0xA000", Verified = true },
-                        new Breakpoint { Id = 2, InstructionReference = "0xB000", Verified = true },
-                    }
-                }
-            };
             sink.Handlers[DapCommands.SetInstructionBreakpoints] = _ => new DapResponse { Success = true };
 
-            d.InvokeText(line, ctx);
+            ICommandResult result = d.InvokeText(line, ctx);
 
-            Assert.That(sink.CountFor(DapCommands.SetInstructionBreakpoints), Is.EqualTo(1));
-            SetInstructionBreakpointsRequest args = (SetInstructionBreakpointsRequest)sink.FirstFor(DapCommands.SetInstructionBreakpoints)!.Arguments!;
-            Assert.That(args.Breakpoints, Has.Count.EqualTo(1));
-            Assert.That(args.Breakpoints![0].InstructionReference, Is.EqualTo("0xB000"));
-        }
-
-        // The older debugger took a second word that is not CLEAR as a description of the break
-        // point. The debugger server keeps no description, so the command says so.
-        [Test]
-        public void BreakSet_WithADescription_SetsTheBreakPoint_AndSaysTheDescriptionIsNotKept()
-        {
-            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
-            sink.Handlers[DapCommands.ListInstructionBreakpoints] = _ => new DapResponse
-            {
-                Success = true,
-                Body = new ListInstructionBreakpointsResponseBody()
-            };
-            sink.Handlers[DapCommands.SetInstructionBreakpoints] = _ => new DapResponse { Success = true };
-
-            d.InvokeText("bp 0xA000 startup", ctx);
-
-            SetInstructionBreakpointsRequest args = (SetInstructionBreakpointsRequest)sink.FirstFor(DapCommands.SetInstructionBreakpoints)!.Arguments!;
-            Assert.That(args.Breakpoints, Has.Count.EqualTo(1));
-            Assert.That(args.Breakpoints![0].InstructionReference, Is.EqualTo("0xA000"));
-            Assert.That(ctx.Sink.Lines, Does.Contain("The description 'startup' is not kept: the debugger server has no place for it."));
+            Assert.That(result.Success, Is.False);
+            Assert.That(result.ErrorMessage, Does.Contain(message));
+            Assert.That(sink.CountFor(DapCommands.SetInstructionBreakpoints), Is.EqualTo(0));
         }
 
         [Test]
@@ -663,6 +687,30 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(args.Breakpoints![0].AccessType, Is.EqualTo(RetroCore.Debugger.Dap.Protocol.Enums.DapDataAccessType.ReadWrite));
         }
 
+        // A B at the end means eight-based, but where a bare number is hex the B is a digit.
+        [TestCase("oct", "1234B", "0x29C")]
+        [TestCase("dec", "1234b", "0x29C")]
+        [TestCase("oct", "0x1B", "0x1B")]
+        [TestCase("hex", "12B", "0x12B")]
+        public void AnAddress_EndingInB_IsEightBased(string radix, string typed, string sent)
+        {
+            Numeric.NumericPresentation before = Numeric.currentNumericPresentation;
+            try
+            {
+                (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+                sink.Handlers[DapCommands.SetDataBreakpoints] = _ => new DapResponse { Success = true };
+                d.InvokeText(radix, ctx);
+                d.InvokeText("watch.set " + typed, ctx);
+
+                SetDataBreakpointsRequest args = (SetDataBreakpointsRequest)sink.FirstFor(DapCommands.SetDataBreakpoints)!.Arguments!;
+                Assert.That(args.Breakpoints![0].DataId, Is.EqualTo(sent));
+            }
+            finally
+            {
+                Numeric.currentNumericPresentation = before;
+            }
+        }
+
         [Test]
         public void WatchClear_SendsEmptyList()
         {
@@ -675,6 +723,27 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(req, Is.Not.Null);
             SetDataBreakpointsRequest args = (SetDataBreakpointsRequest)req!.Arguments!;
             Assert.That(args.Breakpoints, Has.Count.EqualTo(0));
+        }
+
+        [TestCase("0xC000", "0xD000")]
+        [TestCase("0xD000", "0xC000")]
+        [TestCase("0xE000", null)]
+        public void WatchClear_WithAnAddress_KeepsTheOthers(string address, string? left)
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            ListDataBreakpointsResponseBody watches = new ListDataBreakpointsResponseBody();
+            watches.Breakpoints.Add(new Breakpoint { Id = 1, InstructionReference = "0xC000" });
+            watches.Breakpoints.Add(new Breakpoint { Id = 2, InstructionReference = "0xD000" });
+            sink.Handlers[DapCommands.ListDataBreakpoints] = _ => new DapResponse { Success = true, Body = watches };
+            sink.Handlers[DapCommands.SetDataBreakpoints] = _ => new DapResponse { Success = true };
+
+            d.InvokeText("watch.clear --addr " + address, ctx);
+
+            DapRequest? req = sink.FirstFor(DapCommands.SetDataBreakpoints);
+            if (left == null) { Assert.That(req, Is.Null); return; }
+            SetDataBreakpointsRequest args = (SetDataBreakpointsRequest)req!.Arguments!;
+            Assert.That(args.Breakpoints, Has.Count.EqualTo(1));
+            Assert.That(args.Breakpoints![0].DataId, Is.EqualTo(left));
         }
 
         // ── Evaluate / inspection ────────────────────────────────────────

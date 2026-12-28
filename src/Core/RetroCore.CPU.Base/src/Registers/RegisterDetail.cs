@@ -22,6 +22,9 @@ namespace RetroCore.CPU.Base.Registers
         /// <summary>Is the register known under an alias, set it here</summary>
         public string registerAlias { get; set; }
 
+        /// <summary>What the register is, in words, from <c>[Register(Description)]</c>. Empty when it has none.</summary>
+        public string registerDescription { get; set; } = "";
+
         /// <summary>What is the size of the register (default 2 bytes)</summary>
         public byte registerSize { get; set; }
 

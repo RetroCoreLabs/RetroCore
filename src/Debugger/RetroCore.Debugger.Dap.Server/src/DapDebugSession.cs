@@ -2006,6 +2006,7 @@ namespace RetroCore.Debugger.Dap.Server
                     // — NOT a bit count. rd.registerBits does the correct mapping to 8/16/32.
                     // "string" for string-valued registers (mode enums, names).
                     Type = rd.IsStringValue ? "string" : (rd.registerBits + "-bit"),
+                    Description = rd.registerDescription.Length > 0 ? rd.registerDescription : null,
                     VariablesReference = 0,
                 });
             }
