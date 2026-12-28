@@ -39,7 +39,7 @@ Old numbers measured 2026-12-27, Debug build, .NET 10, in the old repository.
 | Test set | Old: passed / failed / skipped (total) | Here |
 |---|---|---|
 | Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **682 / 0 / 4 (686)**, 2 of them new tests. 63 of the 64 files compile; the one left tested the old debugger's address reader, and its checks are now in the shared debugger's test project (21 tests there, all pass) |
-| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **800 / 1 / 10 (811)**, 91 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
+| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **815 / 1 / 10 (826)**, 106 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
 | Card tests (old: `Emulated.Tests/NDBusDevices`) | 197 / 0 / 0 (197) | **197 / 0 / 0 - the same** (after hand edit 052; 194 / 3 before it) |
 | Ethernet card ROM test (old: `Emulated.Tests/Ethernet`) | 42 / 0 / 0 (42) for the whole old folder; the one Norsk Data file of it, `LancePROMInitTests.cs`, alone: 4 / 0 / 0 | **4 / 0 / 0 - the same** |
 | Telnet line tests (old: `Emulated.Tests/Telnet`) | without the speed measuring file: 29 / 0 / 0 | **29 / 0 / 0 - the same.** The speed measuring file is not in the build (it needs a package that is not here, question 38) |
@@ -116,8 +116,9 @@ sixteen-based or ten-based), question 43 (break points on a source line), questi
 debugger does to a running machine when a client joins or leaves), question 45 (which file types
 the ND-100 knows when a client launches with a program file), question 46 (a launch that names
 a program file on a machine that cannot load one), question 47 (whether a break point keeps
-its count and its off switch when the list of break points is sent again). They are the last six
-in this file. Each says what Claude built until it is answered.
+its count and its off switch when the list of break points is sent again), question 48 (three
+places where the new ND-100 set-up commands do not do what the old ones did). They are the last
+seven in this file. Each says what Claude built until it is answered.
 
 Answered by Ronny on 2026-12-27 and moved into the plan (section 9, decisions 8 to 11): the old
 helper parts with no twin are written new; the memory, level and I/O break points go this
@@ -1242,3 +1243,42 @@ point 1 off, add a second break point, and break point 1 is on again.
 
 Until answered: choice 2 stands as built, and the command-line commands for switching a break
 point off and on (plan row A16) wait for the answer.
+
+### Question 48 - three places where the new ND-100 set-up commands differ from the old ones
+
+**What it is about.** The lines of the old set-up files (`cpu config ...`, `device add ...`,
+`tcp start ...`, `tcp console ...`, `attach ...`, `boot ...`, `config ...`, `show config`) now
+run in this repository as they stand: the ND-100 machine brings its own commands, which call
+the same methods of the machine as the old commands did. Each also has a name of its own with
+the machine's name in front (`nd100.attach`, `nd100.device-add` ...). Three things are not as
+before:
+
+1. **`device add ETH 0 --net=select`.** The old program stopped in the middle of the set-up
+   file, showed a list of the PC's network cards and waited for a number. Built here: the line
+   is **refused** with a text that says to name the network in the file instead (for example
+   `--net=pcap:Ethernet`). A set-up file with `select` in it therefore stops at that line.
+2. **`boot HD0` typed by hand.** In a set-up file the old command loaded the boot program,
+   set the start address and left the starting to the program. Typed by hand it also ran the
+   machine at once. Built here: it never runs the machine itself; the machine is started by
+   the usual command (`machine.run`) or by the program after the set-up file.
+3. **`config <name> <value>` with a name the machine does not know.** The old command put it
+   in a general list of settings and said nothing. That list is not in this repository. Built
+   here: an **error** that says the ND-100 has no such setting.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Machines\NorskData\RetroCore.Machines.ND100\src\ND100CommandModule.cs`
+(`DeviceAdd`, `Boot`, `Config`), tests in
+`E:\Dev\RCL\RetroCore\src\Machines\NorskData\RetroCore.Machines.ND100\tests\Rebuilt\ND100CommandModuleTests.cs`.
+
+**Choices.**
+
+1. **Keep all three as built (Claude's recommendation).** A set-up file then never waits for
+   a person and never hides a misspelt setting. Cost: the old set-up files that use
+   `--net=select` must name their network card, and a `boot` typed by hand needs `machine.run`
+   after it.
+2. **Build the network card menu too.** Cost: it needs a way for a command to ask the person
+   at the keyboard a question; the command set here has none for that today, and the same
+   set-up file then cannot run unattended.
+3. **Make `boot` typed by hand start the machine as before.** Cost: the command must know
+   whether it was typed or read from a file, and the two cases behave differently again.
+
+Until answered: choice 1 stands as built.

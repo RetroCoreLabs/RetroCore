@@ -20,6 +20,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Machines.ND100.csproj" />
+    <ProjectReference Include="..\..\..\..\Commands\RetroCore.Commands\src\RetroCore.Commands.csproj" />
     <!-- The ND-500 assembler the tests write their ND-500 test programs with. -->
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.ND500.Assembler\src\RetroCore.CPU.ND500.Assembler.csproj" />
     <!-- The shared debugger and its client, for the tests that drive the ND-100 through a

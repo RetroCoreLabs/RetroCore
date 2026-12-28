@@ -1,9 +1,9 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 48 copied files hand-edited); two test projects run: 800 passed / 1 failed / 10 skipped (the one red test is new and named in `src/BUGS.md`: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
+STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 48 copied files hand-edited); two test projects run: 815 passed / 1 failed / 10 skipped (the one red test is new and named in `src/BUGS.md`: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** ND-100 part: the two test files that wait for the start-up script runner (step 6a, second half). Then the ND-500 tests and the microcode CPU tests (later work by the order of the job), and the rest of step 5a (the ND-500 microcode and swapper files into the media repository). Fetch from GitHub again before the next change to a shared file.
+**Next:** ND-100 part: the rest of the set-up file commands (end of section 8.1), then the two test files that wait for the start-up script runner (step 6a, second half). Then the ND-500 tests and the microcode CPU tests (later work by the order of the job), and the rest of step 5a (the ND-500 microcode and swapper files into the media repository). Fetch from GitHub again before the next change to a shared file.
 its own small machine (the card itself compiles now, untested; 24 errors left in the stand-alone test machine of the card, question 35), then the rest of the ND-500 files to compile only (24 errors, all in the stand-alone ND-500 machine class and its shell). Then the first test project. Edits 020 to 045 are in;
 the ND-100 machine's change of CPU type and memory size waits for question 29. Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
 the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
@@ -749,7 +749,7 @@ Order: A16 after the answer to question 47; A4 to A7 after the answer to questio
 
 | Test project | Here: passed / failed / skipped | Old |
 |---|---|---|
-| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 91 compile) | **800 / 1 / 10 (811)**, 91 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
+| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 91 compile) | **815 / 1 / 10 (826)**, 106 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
 | Second: `Buses/RetroCore.Buses.NDBus/tests/RetroCore.Buses.NDBus.Tests.csproj` (old card test project; 64 files, 63 compile) | **682 / 0 / 4 (686)**, 2 of them new tests | 703 / 0 / 4 (707) |
 
 **Red tests in a normal run: none.** The two tests that were red for the missing ND-5000 microcode image pass since the tests take that image, and the TPE test floppy, from the test data folder (decision 28).
@@ -863,7 +863,7 @@ All of this was read in the code or counted, none of it is taken from memory.
 | 5 | The microcode CPU test projects into the build. | BUGS.md row removed; both CPUs run tests here |
 | 5a | Microcode and swapper files into `retrocore-media` with a README; the installer program extended to put them in the ND-5000 and ND-500 machine folders. | the installer puts each file where the tests and machines read it; checked on a clean folder |
 | 6 | The machine in both host programs: SINTRAN III to the `@` prompt from a ready-made hard disk file, OPCOM on the console. | a test locks the boot in; `PORT-STATUS.md` says so |
-| 6a | The `.ini` files of the 17 set-up folders are read and their commands listed (section 8.1). Left: check each "nearest command here" really does the same, then build the missing ones. | every command in the old `.ini` files has its twin, by the list in 8.1 |
+| 6a | The `.ini` files of the 17 set-up folders are read and their commands listed (section 8.1); eight commands are built. Left: the commands named at the end of 8.1. | every command in the old `.ini` files has its twin, by the list in 8.1 |
 | 7 | Package cuts (7.2), one at a time. | after each: build, tests at the old numbers, checker clean |
 | 8 | The new set-up folders (decision 7): boot disks, `retrocore-cli.exe`, an `.ini` loaded automatically. Run every one. | each set-up reaches the same point its old twin reaches |
 
@@ -885,19 +885,19 @@ command or script word of that kind was found.
 |---|---|---|---|
 | `ND` / `ND <name>` (`ND-100`, `ND-100-L`, `ND-100-HDLC`, `ND-100-SCSI`, `ND-100-J`, `nd-100-eth`, `ND-500-TEST`) | picks the ND-100 machine, bare or as a named ready-made set-up | 15 | `machine.start <id>` with `--setup="NAME"` |
 | `ND500` + `pseg <file> <file>` | the stand-alone ND-500 with a program and data segment file | 1 (SCSI) | `nd500.domload` / `domload` (not the same file kind; to be read) |
-| `cpu config --cpu=.. --mms=.. --fpp=.. --memory=..` | CPU type (ND100CX, ND120CX), paging type, floating point type, memory size | 10 | none found; `machine.create` and the machine settings are the place to look |
-| `Config sintran K`, `Config sysno 100`, `Config` (commented out: `Config system_type`, `Config legal_users`) | the CPU's identity values that SINTRAN reads | 5 (the HDLC folders) | none found |
-| `device add FX|SMD|HD|SCSI|TERM|HDLC|ETH|ND500|ND5000 <n>` with `--port=`, `--listen=`, `--connect=`, `--serial=COMx`, `--net=tcp:..|udp|listen:..|pcap:..|select:..` | puts a card in the machine: floppy, the two disc kinds, SCSI, terminal lines (on a TCP port), HDLC lines (TCP listen, TCP dial, serial port), Ethernet (TCP, UDP, a real network card), the ND-500 and ND-5000 interface | 10 | none for cards; `net.link`, `net.pcap` for the Ethernet side; `port.mux` / `console.mux` for lines on TCP |
+| `cpu config --cpu=.. --mms=.. --fpp=.. --memory=..` | CPU type (ND100CX, ND120CX), paging type, floating point type, memory size | 10 | **built 2026-12-28:** `cpu config` runs as it stands (own name `nd100.cpu-config`) |
+| `Config sintran K`, `Config sysno 100`, `Config` (commented out: `Config system_type`, `Config legal_users`) | the CPU's identity values that SINTRAN reads | 5 (the HDLC folders) | **built 2026-12-28:** `config` runs as it stands (own name `nd100.config`); a name the machine does not know is an error (question 48) |
+| `device add FX|SMD|HD|SCSI|TERM|HDLC|ETH|ND500|ND5000 <n>` with `--port=`, `--listen=`, `--connect=`, `--serial=COMx`, `--net=tcp:..|udp|listen:..|pcap:..|select:..` | puts a card in the machine: floppy, the two disc kinds, SCSI, terminal lines (on a TCP port), HDLC lines (TCP listen, TCP dial, serial port), Ethernet (TCP, UDP, a real network card), the ND-500 and ND-5000 interface | 10 | **built 2026-12-28:** `device add` runs as it stands (own name `nd100.device-add`), all options but `--net=select`, which is refused (question 48). Not checked yet: `ND500` and `ND5000` as card types |
 | `Nd500 attach`, `Nd5000 attach`, with `--microword <file>` and `--accp` | joins the ND-500 or ND-5000 CPU to the ND-100, as the instruction-by-instruction CPU, the microcode CPU, or the microcode CPU with the real control processor | 2 (ND-500, ND-5000) | `nd500.status` exists; no attach found |
-| `tcp start <port>`, `tcp console <port>` | starts a TCP server for terminal lines; puts the console on a port | 10 | `console.mux.*`, `port.mux` |
+| `tcp start <port>`, `tcp console <port>` | starts a TCP server for terminal lines; puts the console on a port | 10 | **built 2026-12-28:** `tcp start` and `tcp console` run as they stand (own names `nd100.tcp-start`, `nd100.tcp-console`) |
 | `console log <file>`, `console autologin SYSTEM` | console text to a file; logs in when SINTRAN asks | 2 (HDLC1, ND-500) | `console.auto-reply`; `log.file` (for the program's log, not the console) |
-| `attach BD0|HD0|WD0|FD0|SI0|SMD0 <file>` | puts a disc or floppy file in a drive | 15 | `machine.mount` |
-| `boot BD0|HD0|WD0|FD0|SMD0|SI0` | boots from that drive | 15 | none found by that name; `machine.run` / `machine.load` to be read |
+| `attach BD0|HD0|WD0|FD0|SI0|SMD0 <file>` | puts a disc or floppy file in a drive | 15 | **built 2026-12-28:** `attach` runs as it stands (own name `nd100.attach`). Tested with the floppy; the other drive names go through the same method of the machine and are not tested one by one |
+| `boot BD0|HD0|WD0|FD0|SMD0|SI0` | boots from that drive | 15 | **built 2026-12-28:** `boot` runs as it stands (own name `nd100.boot`): loads the boot strap, sets the start address, takes the halt off; the machine is started by `machine.run` (question 48) |
 | `BPUN <file>` | loads a program in ND boot format from a file or a floppy file and starts it | 3 (SINTRAN-K, SINTRAN-M, SCSI) | `machine.load` |
 | `RUN` | starts the machine | 1 (SCSI) | `machine.run` |
 | `DAPSTART <port>` | starts the debugger server on a port | 9 | `dap.start` |
 | `SetLogID <n>` | a number in the log (what it is used for was not read) | 9 | none found (`log.*`) |
-| `show config` | prints the machine's cards and settings | 10 | `machine.info`, `machine.slots`, `machine.controllers` |
+| `show config` | prints the machine's cards and settings | 10 | **built 2026-12-28:** `show config` runs as it stands (own name `nd100.show-config`): CPU settings, TCP servers, cards, controllers. The list of files in the drives is not in it yet |
 | `DEBUGTRACE <a> <b>` | sets what the log shows (the two numbers were not read) | 3 (SINTRAN-K, SINTRAN-M, SCSI) | `log.level` |
 | `trace on <name>` | CPU trace on | 1 (SCSI) | `trace.on` |
 | `bp <address>` | break point | 1 (SCSI) | `break.set` (also `b`, `bp`) |
@@ -908,6 +908,20 @@ command or script word of that kind was found.
 | `MENUSTART title;default;seconds`, `MENUCHOICE key;label;text`, `MENUEND` | a start menu with a default and a time-out | 2 (ND-5000, SCSI) | the script reader has the three words; the argument layout is not compared |
 | `% text` | prints the text | 3 (SINTRAN-L, SINTRAN-M, SCSI) | the script reader prints lines starting with `@`; `%` is not one of its words |
 | `sun2`, `mac plus`, `68k`, `68000`, `ETH_II`, `ND3201`, `RISCV`, `graphics`, `terminal`, `tdv` | other machines and the old window mode, in the big collection file of the SCSI folder | 1 (SCSI) | not ND-100 work |
+
+**Second half, first part (2026-12-28).** The handlers of the old program were read for
+`cpu config`, `Config`, `device add`, `tcp start`, `tcp console`, `attach`, `boot`, `show config`,
+`DapStart`, `SetLogID` and `DebugTrace`. The first eight are built as the ND-100 machine's own
+command set (`ND100CommandModule` in the machine's project, found by the hosts in the machine's
+assembly the way the S/370 machine's commands are): each calls the same method of the machine as
+the old command and also answers to the old words, so a line of an old set-up file runs as it
+stands. 15 tests, each shown to fail (31 deliberate faults, all caught). The ND-100 is not in the
+host programs yet (decision 34), so the commands are tested through the command dispatcher, not
+in a running host. Still to read and build: `BPUN` (the old command has its own loader with a
+floppy-file form), `console log`, `console autologin`, `SetLogID` (sets a text in the log lines),
+`DEBUGTRACE` (log level and log destination as numbers), `loadsym`, `Nd500 attach` /
+`Nd5000 attach`, `ND` / `ND <name>`, `ND500` + `pseg`; and to compare with their twins here:
+`DAPSTART`, `RUN`, `bp`, `trace on`, the script words and the menu words.
 
 Paths in the old files are a mix of names beside the `.ini` and full paths on Ronny's PC; the new
 set-up folders of step 8 hold everything beside the `.ini`.
