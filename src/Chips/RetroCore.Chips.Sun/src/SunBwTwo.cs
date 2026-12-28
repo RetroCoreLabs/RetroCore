@@ -16,7 +16,7 @@
 //   OldOnboard (2)  — Sun-3 Carrera. CSR at offset 0x20000. FB at 0x00000.
 //   Onboard (3)     — Some Sun-2/3. No CSR. FB at 0x00000.
 //   P4 (4)          — Sun-3/50, Sun-3/60. P4 reg at 0x00000. FB at 0x100000.
-//   SBus (5)        — Sun-4, Ultra-1. S4 registers + Bt458. (future)
+//   SBus (5)        — Sun-4c. S4-Video registers at 0x400000. FB at 0x800000.
 //
 // The SCC (keyboard/mouse) is NOT part of the bwtwo. On Sun-2 it was
 // physically on the same PCB but logically a separate device on the bus.
@@ -40,7 +40,11 @@
 //   OldOnboard:  FB at base+0x00000 (128KB), CSR at base+0x20000 (16-bit)
 //   Onboard:     FB at base+0x00000 (128KB), no CSR
 //   P4:          P4 reg at base+0x00000 (32-bit), FB at base+0x100000 (128KB)
-//   SBus:        S4 regs at base+0x00000, FB at base+0x800000 (128KB)
+//   SBus:        S4-Video regs at base+0x400000 (32 bytes), FB at base+0x800000 (128KB).
+//                Source: the FCode driver of the "SUNW,501-1561" bwtwo that the boot PROM of
+//                the SPARCstation IPC carries (PROM offset 0x1C5C). It maps those two, reads the
+//                monitor sense at register 0x11 and writes registers 0x10 and 0x14-0x1F: the
+//                S4-Video chip's registers (SunS4Video).
 //
 // ──────────────────────────────────────────────────────────────────────
 // Port note (2026-05): lifted from Emulated.HW/Sun/Display/SunBwTwo.cs
@@ -109,11 +113,8 @@ namespace RetroCore.Chips.Sun
     // No [ChipRegisterMap] on purpose. What the register window holds
     // depends on the board variant picked in the constructor: a 32-bit P4
     // register (4 bytes) on P4 boards, a 16-bit CSR mirrored across 256
-    // bytes on Multibus / OldOnboard boards, and nothing at all on Onboard
-    // boards. On SBus boards (the Sun-4c SLC and the "display=bwtwo" option)
-    // the window is 256 bytes that read 0xFF and ignore writes, because the
-    // S4 registers of the SBus card are not modelled yet (the SBus line in
-    // the variant table at the top of this file says "future").
+    // bytes on Multibus / OldOnboard boards, nothing at all on Onboard
+    // boards, and the S4-Video registers on SBus boards.
     // An attribute is fixed per class, so one register table would
     // be wrong for most variants. A raw `chip.read BWTWO <offset>` works and
     // is side-effect free (ReadByte changes no state). On the Sun-3/60 the
@@ -195,6 +196,10 @@ namespace RetroCore.Chips.Sun
         private const uint P4_REG_SIZE = 4;                 // 32-bit P4 register
         private const uint CSR_MIRROR_SIZE = 0x100;         // 256-byte CSR mirror window
 
+        // What the MODE pins of the SBus board give in the status register. No source was found, and
+        // the driver in the IPC's boot PROM does not use it.
+        private const byte SbusMemoryType = 0;
+
         // ── Configuration ──
         private readonly BwTwoType _type;
 
@@ -211,6 +216,7 @@ namespace RetroCore.Chips.Sun
 
         // ── Chip state ──
         private bool _videoEnabled;
+        private readonly SunS4Video? _s4Video;  // SBus only
         private bool _intEnabled;
         private bool _intActive;
         private uint _p4Register;               // P4 only — 32-bit P4 register
@@ -258,6 +264,12 @@ namespace RetroCore.Chips.Sun
                 _p4Register = p4Id | P4_SIZE_1152x900 | P4_VIDEO_ENABLE;
                 _videoEnabled = true; // P4 starts with video enabled
                 _monitorSense = new MonitorSenseRegister($"{name}_MONSENSE");
+            }
+
+            if (type == BwTwoType.SBus)
+            {
+                _s4Video = new SunS4Video(SbusMemoryType);
+                _s4Video.OnInterrupt += state => OnIRQ?.Invoke(state);
             }
 
             _capabilities = new DisplayCapabilities
@@ -327,7 +339,7 @@ namespace RetroCore.Chips.Sun
             BwTwoType.P4 => P4_REG_SIZE,
             BwTwoType.Multibus => CSR_MIRROR_SIZE,
             BwTwoType.OldOnboard => CSR_MIRROR_SIZE,
-            BwTwoType.SBus => CSR_MIRROR_SIZE,
+            BwTwoType.SBus => SunS4Video.WindowSize,
             _ => 0, // Onboard has no register window
         };
 
@@ -365,6 +377,12 @@ namespace RetroCore.Chips.Sun
                 case BwTwoType.Onboard:
                     // No CSR — register reads return open-bus.
                     return 0xFF;
+
+                case BwTwoType.SBus:
+                    // Below the registers is the place of a RAMDAC, which this board has not.
+                    return offset >= SunS4Video.FirstRegister && offset < SunS4Video.WindowSize
+                        ? _s4Video!.Read(offset)
+                        : (byte)0xFF;
 
                 default:
                     return 0xFF;
@@ -423,6 +441,14 @@ namespace RetroCore.Chips.Sun
 
                 case BwTwoType.Onboard:
                     return; // No CSR — writes ignored.
+
+                case BwTwoType.SBus:
+                    if (offset >= SunS4Video.FirstRegister && offset < SunS4Video.WindowSize)
+                    {
+                        _s4Video!.Write(offset, value);
+                        _videoEnabled = _s4Video.VideoEnabled;
+                    }
+                    return;
             }
         }
 
@@ -522,6 +548,7 @@ namespace RetroCore.Chips.Sun
             _frameCount++;
             _hasNewFrame = true;
             OnVsync?.Invoke(true);
+            _s4Video?.VerticalBlank();
 
             // VSYNC interrupt — only if the chip's interrupt-enable bit is set.
             if (_intEnabled)
@@ -570,6 +597,7 @@ namespace RetroCore.Chips.Sun
             _fbWriteCount = 0;
             _frameCount = 0;
             _hasNewFrame = false;
+            _s4Video?.Reset();
 
             if (_type == BwTwoType.P4)
             {

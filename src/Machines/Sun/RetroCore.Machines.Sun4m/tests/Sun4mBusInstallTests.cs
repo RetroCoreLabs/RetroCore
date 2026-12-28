@@ -6,6 +6,7 @@
 //
 
 using NUnit.Framework;
+using RetroCore.Chips.Sun;
 
 namespace RetroCore.Machines.Sun4m.Tests
 {
@@ -18,6 +19,18 @@ namespace RetroCore.Machines.Sun4m.Tests
     [TestFixture]
     public class Sun4mBusInstallTests
     {
+        [Test]
+        public void Screen_IsTheSizeOpenBiosDraws_AndIsOnAfterAReset()
+        {
+            Sun4mMachine machine = new Sun4mMachine("openbios");
+            machine.Reset();
+
+            SunCgThree card = (SunCgThree)machine.Display;
+            Assert.That(card.VideoEnabled, Is.True, "the card driver of OpenBIOS does not turn the picture on");
+            Assert.That(card.Capabilities.Width, Is.EqualTo(machine.FwCfg.GraphicWidth));
+            Assert.That(card.Capabilities.Height, Is.EqualTo(machine.FwCfg.GraphicHeight));
+        }
+
         [Test]
         public void IommuControlReg_WriteThenRead_RoundTripsThroughBus()
         {

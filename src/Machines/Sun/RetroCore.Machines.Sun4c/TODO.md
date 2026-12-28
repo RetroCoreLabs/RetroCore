@@ -1,6 +1,6 @@
 # Sun-4c machine — plan
 
-**Next:** decode the SS2 POST test that prints "Incorrect Cache Data Compare, CDATA (90000000) Exp = 00040000, Obs = fedcba98" and fix what it finds (handoff: docs/HANDOFF-CACHE-2026-10-30.md); then the cgthree from its real FCode, so the SS1, SS1+, SS2 and IPC draw on their default card.
+**Next:** decode the SS2 POST test that prints "Incorrect Cache Data Compare, CDATA (90000000) Exp = 00040000, Obs = fedcba98" and fix what it finds (handoff: docs/HANDOFF-CACHE-2026-10-30.md).
 
 The spec every step is written against: `src/docs/architecture/sun4c-hardware-spec.md`.
 
@@ -9,7 +9,7 @@ package: RetroCore.Machines.Sun4c
 phase: 4 of 9 (clean-room rebuild; spec, MMU, precise SPARC traps and machine bus done)
 boots: SS1 OpenBoot 2.9 draws the banner and Sun logo on a TurboGX+ in slot 1, screenshot in screenshots/; SS2 POST passes the cache tag, fill and parity-fill tests and then fails a cache data compare (it goes on to probe the SBus), IPX not rerun; their screen tests are red; SS1+ PROM from reset passes POST, prints its banner on ttya and tries "Booting from: le(0,0,0)vmunix". No OS boots. Every model starts with its PROM in the RetroCore app
 tests: 233 passed, 1 failed of 234 (watched 2026-10-30); the failure, a CY7C601 cycle-table throw on the error-mode step, was fixed and its fixture rerun 19 passed; app tests Sun4cMachinesInTheHostTests 4 passed
-blocker: SS2 POST "Incorrect Cache Data Compare" (BUGS.md); default cgthree does not draw (wrong layout, BUGS.md); no RAM wait states
+blocker: SS2 POST "Incorrect Cache Data Compare" (BUGS.md); no RAM wait states
 note: no QEMU sun4c; MAME sun4_65 runs the same SS1+ PROM (SHA1 276EC5CA...) and is read as SPEC only
 ```
 
@@ -82,14 +82,14 @@ Read before the next Sun-4c change; nothing in this folder was touched.
 
 ### 4. Control space to spec
 
-- [ ] AMD 79C30A on the SS2, IPC, IPX, ELC and SLC: `HasAudio` is false there because nothing
+- [ ] AMD 79C30A on the SS2, IPX, ELC and SLC: `HasAudio` is false there because nothing
       checked yet says those boards have the chip at 0xF7201000. Find each board's document or PROM
-      test before turning it on.
+      test before turning it on. The IPC has it (2026-12-28).
+- [x] IPC network chip: `HasLance`, from the driver "le" in its PROM (offset 0x2D2C: slot 0 + 0xC00000,
+      4 bytes, level 5). With no network the PROM asks for its address until L1-A (2026-12-28).
 - [ ] AMD 79C30A parts not modelled: the LIU, MUX, MAP and DLC blocks, the D and B channel
       buffers, IR causes, active mode, and the reset values of every register except INIT. Each
       fails loudly now; add them from the data sheet as a PROM or OS reaches them.
-- [ ] What the rest of that boot reports: "Unknown device in Sbus slot#1" (the framebuffer card
-      has no FCode PROM, step 6).
 - [ ] Floppy drive: no drive is modelled, so `Intel82072.DriveResolver` is unset and every drive line
       reads inactive (a machine with the drive unplugged). A drive needs TRK0 / WP / step, AUXIO drive
       select (S) gating which unit answers (CS p21: the drive is unit 1 or 3), and the AUXIO density
@@ -133,9 +133,10 @@ Read before the next Sun-4c change; nothing in this folder was touched.
       (Nuget/BUGS.md "NCR 53C90 selection timeout"). The SS1+ PROM selects absent targets.
 - [ ] Memory wait states (MHOLD) on cache misses, EPROM fetches and OBIO accesses, from the S4-Cache
       and S4-MMU timing chapters (Nuget/BUGS.md "Sun-4c emulated time has no memory wait states").
-- [ ] Integer-unit cycle tables for the IPC, IPX, ELC and SLC: they run one cycle per
-      instruction until their data sheets are found. The SS1 can also carry a Fujitsu MB86901A;
-      whether its timing matches the L64801 is not checked.
+- [ ] Integer-unit cycle tables for the IPX and ELC: they run one cycle per instruction until
+      their data sheets are found.
+- [ ] Which integer unit the IPC and SLC carry. They run the L64801 table (2026-12-28); the Fujitsu
+      MB86901 has the same counts (Product Description 1988, Table 3.2, pages 20 and 21).
 - [ ] Soft-interrupt bits.
 - [ ] Tests: timer reaches limit → IPL 14 reaches the CPU when enabled, not when masked.
 
@@ -143,11 +144,9 @@ Read before the next Sun-4c change; nothing in this folder was touched.
 
 - [ ] cgsix video memory: the TurboGX+ FCode says 4 MB (`/vmsize 4`), `SunCgSix` holds 1 MB. Not
       reached yet.
-- [ ] cgthree from its own FCode (`sunw,501-1415.bin`, now in the media folder): DAC and control
-      window at 0x400000 (0x20 bytes), frame buffer at 0x800000, 1152x900, card PROM at 0. Decode
-      what its words write into 0x400010-0x40001F; `SunCgThree` is shared with the Sun-4m.
-- [ ] bwtwo card layout: registers at slot offset 0 and video memory at 0x400000, from no document;
-      no bwtwo card PROM found yet (docs/PROM-IMAGES.md).
+- [x] cgthree from Sun's data sheet with its own FCode PROM (2026-12-28).
+- [x] bwtwo layout, from the driver in the IPC's boot PROM (2026-12-28). No PROM of a bwtwo card was
+      found (docs/PROM-IMAGES.md), so a bwtwo in slot 1 is not drawn on.
 - [ ] cgsix with slot 1 and the IPX's own GX both fitted: the PROM writes its console on the slot 1
       card (measured), and the host shows only that one; the on-board screen is not shown.
 - [ ] SS1+ with a card: the TurboGX+ FCode uses token 0xCA, which ROM Rev. 1.3 does not have. An
@@ -169,7 +168,7 @@ Read before the next Sun-4c change; nothing in this folder was touched.
 - [ ] ELC and SLC in the RetroCore app: no PROM image for either is known, so neither has an entry.
 
 - [ ] LANCE ethernet at SBus slot 0 offset 0xC00000, PA 0xF8C00000 (Programmer's Model 4.2.2.1.3,
-      Am7990). Wired on the SS1, SS1+, SS2 and IPX (`HasLance`): `SunLance` in OBIO, INTR on level 5 (CS p27),
+      Am7990). Wired on the SS1, SS1+, SS2, IPC and IPX (`HasLance`): `SunLance` in OBIO, INTR on level 5 (CS p27),
       DVMA through the MMU in context 0 with the top 8 VA bits all ones (spec §10). Still open:
   - [ ] The other variants: find each board's document or PROM before turning `HasLance` on.
   - [ ] Access size: the documents say halfword; a byte or word access is not refused yet.

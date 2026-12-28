@@ -101,13 +101,13 @@ namespace RetroCore.Machines.Sun4c
         Description = "Keep the Windows mouse cursor visible over the Sun screen. Turn OFF when running SunView or OpenWindows, which draw their own arrow: the host hides its cursor over the display, and the first click holds the mouse for the machine (Ctrl+Alt+End gives it back).")]
     // The framebuffer card in SBus slot 1. Empty keeps the model's own card (Sun4cMachineConfig
     // DefaultDisplay). A card's FCode PROM is what lets the boot PROM recognise it and draw on
-    // it; only the cgsix has one on disk (TurboGX+, docs/PROM-IMAGES.md).
+    // it; docs/PROM-IMAGES.md lists them (the cgthree and the TurboGX+).
     [MachineOption(Name = "display", Default = "",
         Values = "cgthree|cgsix|bwtwo",
         ValueDescriptions =
-            "cgthree=8-bit colour card, 1152x900. No card PROM is known, so the boot PROM does not draw on it." +
+            "cgthree=8-bit colour card, 1152x900. Draws the boot screen when sunw,501-1415.bin is in Machines\\Sun4c\\ROMs." +
             "|cgsix=TurboGX+ accelerated 8-bit colour card, 1152x900. Draws the boot screen when sunw,501-2253.bin is in Machines\\Sun4c\\ROMs." +
-            "|bwtwo=Black-and-white card, 1152x900. No card PROM is known, so the boot PROM does not draw on it.",
+            "|bwtwo=Black-and-white card, 1152x900. No card PROM is known, so the boot PROM does not draw on it; the IPC has one on its board and draws on that.",
         Description = "Framebuffer card in SBus slot 1. Empty keeps the model's own card. The boot PROM draws only on a card whose FCode PROM is present; otherwise it reports \"Unknown device in Sbus slot#1\" and uses ttya.")]
     // Host networking for the "le" LANCE, the same two options the Sun-3 and the RISC-V machine
     // offer, read and applied by the shared HostNetworkOptions / EthernetManager code so a value
@@ -202,14 +202,12 @@ namespace RetroCore.Machines.Sun4c
         private const uint Sun4cLanceDvmaHigh = 0xFF00_0000;
 
         // The framebuffer is an SBus card. It sits in slot 1 here; a card's slot is
-        // the owner's choice, the PROM probes every slot. The cgsix has its layout from its own
-        // FCode (SunSbusFramebuffer). The bwtwo and cgthree use Sun4cFbRegBase / Sun4cFbVramBase,
-        // which no card document backs (TODO.md step 6).
+        // the owner's choice, the PROM probes every slot. SunSbusFramebuffer has the layout of each
+        // card with its source.
         private const uint Sun4cSbusSlot1Base = 0xFA00_0000;
-        private const uint Sun4cFbRegBase = Sun4cSbusSlot1Base;
-        private const uint Sun4cFbVramBase = Sun4cSbusSlot1Base + 0x0040_0000;
 
-        // SBus slot 3, where the IPX has its GX on the board (Sun4cMachineConfig.DisplayOnBoard).
+        // SBus slot 3, where the IPX has its GX and the IPC its bwtwo on the board
+        // (Sun4cMachineConfig.DisplayOnBoard).
         // The IPX boot PROM drives the THC at slot 3 + 0x301000, the same offset as the TurboGX+
         // card, so the on-board GX uses the same cgsix layout at this slot.
         private const uint Sun4cSbusSlot3Base = 0xFE00_0000;
@@ -224,10 +222,15 @@ namespace RetroCore.Machines.Sun4c
         // The display option as it arrives in ConfigureFromArgs (the Sun-3 option's form).
         private const string DisplayOptionPrefix = "--display=";
 
-        // Card PROM files for the cgsix, looked for in the machine's media folder. 501-2253 is the
-        // TurboGX+ (docs/PROM-IMAGES.md says where it comes from). No cgthree or bwtwo card PROM
-        // is on disk, so those cards stay without one.
+        // Card PROM files, looked for in the machine's media folder (docs/PROM-IMAGES.md says where
+        // they come from): 501-1415 is the cgthree, 501-2253 the TurboGX+. No bwtwo card PROM is on
+        // disk, so that card stays without one.
+        private static readonly string[] s_cgThreeCardPromFiles = { "sunw,501-1415.bin" };
         private static readonly string[] s_cgSixCardPromFiles = { "sunw,501-2253.bin" };
+
+        // What a host says when the card has no PROM.
+        private const string NoCgThreeProm = "The cgthree card has no ROM: sunw,501-1415.bin is not in the ROMs folder.";
+        private const string NoCgSixProm = "The TurboGX+ card has no ROM: sunw,501-2253.bin is not in the ROMs folder.";
 
         // RAM decode (spec §9, PDF p17-18): PA26:25 = 0 or 1 selects a controller, so
         // 0x00000000-0x03FFFFFF is the RAM range; a set with no SIMMs there is a hole.
@@ -585,6 +588,9 @@ namespace RetroCore.Machines.Sun4c
                 _audio.OnInterruptChanged += asserted => _intReg.SetAudioPending(asserted);
             }
 
+            ConnectFramebuffer(_displayCard);
+            ConnectFramebuffer(_onboardDisplay);
+
             // The LANCE is Ethernet, interrupt level 5 (spec §6). Its DVMA goes through the MMU
             // in context 0 like the ESP's, with the top 8 VA bits all ones (spec §10).
             if (_lance != null)
@@ -841,7 +847,26 @@ namespace RetroCore.Machines.Sun4c
         public IChip? DisplayChip => (_displayCard ?? _onboardDisplay)?.Chip;
 
         /// <summary>
-        /// The framebuffer on the board at SBus slot 3 (the IPX GX), or null on a model without one.
+        /// The missing FCode PROM of the card in slot 1, without which the boot PROM uses ttya.
+        /// </summary>
+        /// <remarks>
+        /// The bwtwo takes no PROM here (none is known), so it is not named. Nor is a card beside a
+        /// framebuffer on the board, which the boot PROM draws on by itself.
+        /// </remarks>
+        public override string? MissingScreenRom
+        {
+            get
+            {
+                if (_displayCard == null || _onboardDisplay != null || !_displayCard.NeedsProm)
+                {
+                    return null;
+                }
+                return _displayType == Sun4cDisplayType.CgThree ? NoCgThreeProm : NoCgSixProm;
+            }
+        }
+
+        /// <summary>
+        /// The framebuffer on the board at SBus slot 3 (the IPX GX, the IPC bwtwo), or null on a model without one.
         /// </summary>
         public IChip? OnboardDisplayChip => _onboardDisplay?.Chip;
 
@@ -1132,7 +1157,7 @@ namespace RetroCore.Machines.Sun4c
         /// </summary>
         /// <remarks>
         /// The old card comes off the bus with its video memory and card PROM. The new one goes on
-        /// at the same slot; a cgsix gets its card PROM from the media folder when one is there
+        /// at the same slot, with its card PROM from the media folder when one is there
         /// (<see cref="TryLoadRomFromDirectory"/> keeps the folder). The scheduler keeps ticking
         /// whichever card is fitted (<see cref="FramebufferVsync"/>). The host reads
         /// <see cref="Display"/> again afterwards. Asking for the card already fitted only resets.
@@ -1167,6 +1192,7 @@ namespace RetroCore.Machines.Sun4c
                 _bus.RegisterChip(fitted.Chip, DisplayDeviceName);
                 _displayCard = fitted;
                 _displayType = type;
+                ConnectFramebuffer(_displayCard);
                 InstallCardProm();
                 Logger.Log($"[Sun4c] {_config.DisplayName}: {card} fitted in SBus slot 1", Logger.LogLevel.Information);
             }
@@ -2393,9 +2419,9 @@ namespace RetroCore.Machines.Sun4c
             SunLance? lance = config.HasLance ? new SunLance(Sun4cLanceBase, Sun4cLanceRegLen, "lance") : null;
 
             // ── Framebuffer card ────────────────────────────────────────
-            // A model with its framebuffer on the board (the IPX GX) starts with slot 1 empty.
+            // A model with its framebuffer on the board (IPX, IPC) starts with slot 1 empty.
             SunSbusFramebuffer? displayCard = null;
-            SunSbusFramebuffer? onboardGx = null;
+            SunSbusFramebuffer? onboardDisplay = null;
             if (!config.DisplayOnBoard)
             {
                 displayCard = BuildDisplayCard(config.DefaultDisplay);
@@ -2404,12 +2430,17 @@ namespace RetroCore.Machines.Sun4c
             {
                 // ── On-board framebuffer at slot 3 (IPX GX) ─────────────
                 // Its driver is in the boot PROM, so it has no FCode PROM of its own.
-                onboardGx = SunSbusFramebuffer.CreateCgSix(Sun4cSbusSlot3Base, "cgsix (on board)", promSize: 0);
+                onboardDisplay = SunSbusFramebuffer.CreateCgSix(Sun4cSbusSlot3Base, "cgsix (on board)", promSize: 0);
+            }
+            else if (config.DefaultDisplay == Sun4cDisplayType.BwTwo)
+            {
+                // ── On-board framebuffer at slot 3 (IPC bwtwo) ──────────
+                onboardDisplay = SunSbusFramebuffer.CreateBwTwo(Sun4cSbusSlot3Base, "bwtwo (on board)");
             }
             else
             {
                 throw new NotSupportedException(
-                    "Sun4cMachine: no on-board " + config.DefaultDisplay + " framebuffer is modelled; only the IPX GX (cgsix).");
+                    "Sun4cMachine: no on-board " + config.DefaultDisplay + " framebuffer is modelled; only the IPX GX (cgsix) and the IPC bwtwo.");
             }
 
             // ── Bus: one space per PTE type (spec §3, §5) ───────────────
@@ -2459,10 +2490,10 @@ namespace RetroCore.Machines.Sun4c
                     .Device(displayCard.VideoMemory, DisplayVramDeviceName);
             }
 
-            if (onboardGx != null)
+            if (onboardDisplay != null)
             {
-                obio.Chip(onboardGx.Chip, OnboardDisplayDeviceName)
-                    .Device(onboardGx.VideoMemory, OnboardDisplayVramDeviceName);
+                obio.Chip(onboardDisplay.Chip, OnboardDisplayDeviceName)
+                    .Device(onboardDisplay.VideoMemory, OnboardDisplayVramDeviceName);
             }
 
             SystemBus.SystemBus bus = obio
@@ -2477,7 +2508,7 @@ namespace RetroCore.Machines.Sun4c
             SPARCCpu cpu = new SPARCCpu(bus, config.IsSparcV8 ? CpuLevel.CY7C601 : CpuLevel.MB86900);
             cpu.Timing = config.CpuTiming;
             cpu.Fpu = config.Fpu;
-            return new Sun4cBootBundle(bus, cpu, ramData, promData, eprom, esp, displayCard, onboardGx, sccConsole, sccKeyboard,
+            return new Sun4cBootBundle(bus, cpu, ramData, promData, eprom, esp, displayCard, onboardDisplay, sccConsole, sccKeyboard,
                                        nvram, intReg, auxio, counterTimer, parity, fdc, audio, lance,
                                        promLoaded: promImage != null && promImage.Length > 0);
         }
@@ -2496,19 +2527,9 @@ namespace RetroCore.Machines.Sun4c
             switch (type)
             {
                 case Sun4cDisplayType.BwTwo:
-                {
-                    SunBwTwo bw = new SunBwTwo(SunBwTwo.BwTwoType.SBus, name: "bwtwo");
-                    bw.SetRegisterBaseAddress(Sun4cFbRegBase);
-                    bw.SetVramBaseAddress(Sun4cFbVramBase);
-                    return new SunSbusFramebuffer(Sun4cSbusSlot1Base, bw, bw.Vram, promSize: 0);
-                }
+                    return SunSbusFramebuffer.CreateBwTwo(Sun4cSbusSlot1Base, "bwtwo");
                 case Sun4cDisplayType.CgThree:
-                {
-                    SunCgThree cg3 = new SunCgThree("cgthree");
-                    cg3.SetRegisterBaseAddress(Sun4cFbRegBase);
-                    cg3.SetVramBaseAddress(Sun4cFbVramBase);
-                    return new SunSbusFramebuffer(Sun4cSbusSlot1Base, cg3, cg3.Vram, promSize: 0);
-                }
+                    return SunSbusFramebuffer.CreateCgThree(Sun4cSbusSlot1Base, "cgthree", SunSbusFramebuffer.CgThreePromSize);
                 case Sun4cDisplayType.CgSix:
                     return SunSbusFramebuffer.CreateCgSix(Sun4cSbusSlot1Base, "cgsix", SunSbusFramebuffer.TurboGxPlusPromSize);
                 case Sun4cDisplayType.None:
@@ -2522,7 +2543,7 @@ namespace RetroCore.Machines.Sun4c
         /// media folder.
         /// </summary>
         /// <remarks>
-        /// Only the cgsix has a known card PROM (<see cref="s_cgSixCardPromFiles"/>). With no file, card
+        /// The cgthree and the cgsix have a known card PROM (<see cref="CardPromFiles"/>). With no file, card
         /// offset 0 stays unmapped and an access to it times out, as an SBus slot with nothing behind
         /// that address does; the boot PROM then reports the card as an unknown device. A file of
         /// the wrong size is refused rather than padded.
@@ -2533,17 +2554,69 @@ namespace RetroCore.Machines.Sun4c
         private void InstallCardProm()
         {
             if (_romsRoot == null || _displayCard == null || !_displayCard.NeedsProm) return;
-            if (!MachineBase.TryLoadFirmwareByFilename(typeof(Sun4cMachine), _romsRoot, s_cgSixCardPromFiles,
+            string card = _displayCard.Chip.Name;
+            string[] files = CardPromFiles(_displayType);
+            if (!MachineBase.TryLoadFirmwareByFilename(typeof(Sun4cMachine), _romsRoot, files,
                                                        out byte[] image, out string path))
             {
-                Logger.Log($"[Sun4c] {_config.DisplayName}: no cgsix card PROM ({s_cgSixCardPromFiles[0]}) in {_romsRoot}; "
+                Logger.Log($"[Sun4c] {_config.DisplayName}: no {card} card PROM ({files[0]}) in {_romsRoot}; "
                            + "the boot PROM will not recognise the card", Logger.LogLevel.Warning);
                 return;
             }
             _displayCard.FitProm(image, path);
             _bus.GetSpaceMapper((int)Sun4cMemorySpace.OBIO).InstallDevice(_displayCard.Prom!, CardPromDeviceName);
-            Logger.Log($"[Sun4c] {_config.DisplayName}: cgsix card PROM loaded from {path}", Logger.LogLevel.Information);
+            Logger.Log($"[Sun4c] {_config.DisplayName}: {card} card PROM loaded from {path}", Logger.LogLevel.Information);
         }
+
+        /// <summary>
+        /// The files a slot 1 card's FCode PROM can be in.
+        /// </summary>
+        /// <param name="type">
+        /// The card.
+        /// </param>
+        /// <returns>
+        /// The file names, the first choice first; empty when no PROM of the card is known.
+        /// </returns>
+        private static string[] CardPromFiles(Sun4cDisplayType type)
+        {
+            return type switch
+            {
+                Sun4cDisplayType.CgThree => s_cgThreeCardPromFiles,
+                Sun4cDisplayType.CgSix => s_cgSixCardPromFiles,
+                _ => Array.Empty<string>(),
+            };
+        }
+
+        /// <summary>
+        /// Connects a framebuffer's lines to the board: the interrupt of the cgthree and the bwtwo to
+        /// level 7, and the machine's time to the cgsix.
+        /// </summary>
+        /// <remarks>
+        /// The cgthree and the bwtwo have the S4-Video chip; no source was found for the interrupt
+        /// level of the cgsix. The cgsix counts its raster from the machine's time, so a program that
+        /// waits for the vertical sync in its THC sees it come and go. A card taken out of
+        /// its slot is not ticked any more, so its old connection cannot raise anything.
+        /// </remarks>
+        /// <param name="framebuffer">
+        /// The framebuffer, or null for none.
+        /// </param>
+        private void ConnectFramebuffer(SunSbusFramebuffer? framebuffer)
+        {
+            switch (framebuffer?.Chip)
+            {
+                case SunCgThree cgThree:
+                    cgThree.OnIRQ += _intReg.SetVideoPending;
+                    break;
+                case SunBwTwo bwTwo:
+                    bwTwo.OnIRQ += _intReg.SetVideoPending;
+                    break;
+                case SunCgSix cgSix:
+                    cgSix.TimeSource = ReadEmulatedNanoseconds;
+                    break;
+            }
+        }
+
+        private long ReadEmulatedNanoseconds() => DeviceScheduler?.CurrentTime.Nanoseconds ?? 0;
 
         /// <summary>
         /// Ticks whichever framebuffer card is in slot 1 at its vertical sync.

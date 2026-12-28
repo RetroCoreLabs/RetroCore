@@ -179,7 +179,7 @@ namespace RetroCore.Machines.Sun4m.Tests
 
             // ── Step 2: video-enable bit ──────────────────────────────
             TestContext.Out.WriteLine($"[display-diag] cgthree.VideoEnabled = {cg3.VideoEnabled}");
-            TestContext.Out.WriteLine($"[display-diag] cgthree.S4Register   = 0x{cg3.S4Register:X8}");
+            TestContext.Out.WriteLine($"[display-diag] cgthree.MasterControl = {cg3.MasterControl}");
 
             // ── Step 2a: fw_cfg vs chip dimensions ────────────────────
             // OpenBIOS reads FW_CFG_SUN4M_WIDTH/HEIGHT to size the display.

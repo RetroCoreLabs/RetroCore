@@ -35,6 +35,19 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         [Test]
+        public void CgThree_PutsItsPartsAtTheOffsetsOfTheDataSheet()
+        {
+            SunSbusFramebuffer card = SunSbusFramebuffer.CreateCgThree(Slot, "cgthree", SunSbusFramebuffer.CgThreePromSize);
+            Assert.That(card.NeedsProm, Is.True);
+            card.FitProm(new byte[SunSbusFramebuffer.CgThreePromSize], "test image");
+
+            Assert.That(card.Prom!.StartAddress, Is.EqualTo(Slot));
+            Assert.That(card.Prom.EndAddress, Is.EqualTo(Slot + 0x7FFu));
+            Assert.That(card.Registers.StartAddress, Is.EqualTo(Slot + 0x40_0000u), "video registers");
+            Assert.That(card.VideoMemory.StartAddress, Is.EqualTo(Slot + 0x80_0000u), "video RAM");
+        }
+
+        [Test]
         public void NoTwoPartsOfTheCard_AnswerAtTheSameAddress()
         {
             SunSbusFramebuffer card = NewTurboGxPlus();

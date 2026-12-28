@@ -162,6 +162,7 @@ namespace RetroCore.Chips.Sun
         private bool _irqFloppy;
         private bool _irqScsi;
         private bool _irqEthernet;
+        private bool _irqVideo;
         private bool _irqAsyncError;
 
         private int _highestIpl;
@@ -201,6 +202,7 @@ namespace RetroCore.Chips.Sun
             _irqFloppy = false;
             _irqScsi = false;
             _irqEthernet = false;
+            _irqVideo = false;
             _irqAsyncError = false;
             _highestIpl = 0;
         }
@@ -266,6 +268,23 @@ namespace RetroCore.Chips.Sun
         {
             if (_irqFloppy == asserted) return;
             _irqFloppy = asserted;
+            Recompute();
+        }
+
+        /// <summary>
+        /// Set or clear the frame buffer's interrupt, level 7. Not gated by the register.
+        /// </summary>
+        /// <remarks>
+        /// SPARCstation 1 Programmer's Model, section 5, page 19: level 7 is "Video, Sbus IRQ5". The
+        /// cgthree's own FCode asks for SBus interrupt 5.
+        /// </remarks>
+        /// <param name="asserted">
+        /// The level of the card's interrupt output.
+        /// </param>
+        public void SetVideoPending(bool asserted)
+        {
+            if (_irqVideo == asserted) return;
+            _irqVideo = asserted;
             Recompute();
         }
 
@@ -349,6 +368,7 @@ namespace RetroCore.Chips.Sun
             if (_irqScc && ipl < 12) ipl = 12;
             if (_irqFloppy && ipl < 11) ipl = 11;   // floppy, CS p27
             if (_irqCounter10 && (_reg & IR_ENA_CLK10) != 0 && ipl < 10) ipl = 10;
+            if (_irqVideo && ipl < 7) ipl = 7;   // video, Programmer's Model section 5
             if ((_reg & IR_SOFT_INT6) != 0 && ipl < 6) ipl = 6;
             if (_irqEthernet && ipl < 5) ipl = 5;   // Ethernet, CS p27
             if ((_reg & IR_SOFT_INT4) != 0 && ipl < 4) ipl = 4;

@@ -146,6 +146,27 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         [Test]
+        public void Video_IsLevel7_BetweenCounter0AndSoft6()
+        {
+            // SPARCstation 1 Programmer's Model, section 5: level 7 is "Video, Sbus IRQ5".
+            Sun4cInterruptRegister ir = new Sun4cInterruptRegister();
+            ir.Write(Sun4cInterruptRegister.IR_ENA_INT | Sun4cInterruptRegister.IR_SOFT_INT6 | Sun4cInterruptRegister.IR_ENA_CLK10);
+
+            ir.SetVideoPending(true);
+            Assert.That(ir.HighestIpl, Is.EqualTo(7));
+            ir.SetCounter10Pending(true);
+            Assert.That(ir.HighestIpl, Is.EqualTo(10));
+            ir.SetCounter10Pending(false);
+            ir.SetVideoPending(false);
+            Assert.That(ir.HighestIpl, Is.EqualTo(6));
+
+            ir.SetVideoPending(true);
+            ir.Reset();
+            ir.Write(Sun4cInterruptRegister.IR_ENA_INT);
+            Assert.That(ir.HighestIpl, Is.Zero, "a reset drops it");
+        }
+
+        [Test]
         public void Ethernet_IsLevel5_BetweenSoft6AndSoft4()
         {
             // S4 Chip Set CS p27: level 5 is Ethernet.

@@ -96,13 +96,13 @@ namespace RetroCore.Machines.Sun4c
     /// </summary>
     public enum Sun4cDisplayType
     {
-        /// <summary>cgthree — 8-bit color, Bt458 RAMDAC. Default for SS1 / SS1+ / SS2 / IPC / ELC.</summary>
+        /// <summary>cgthree — 8-bit color, Bt458 RAMDAC. Default for SS1 / SS1+ / SS2 / ELC.</summary>
         CgThree,
 
         /// <summary>cgsix — 8-bit accelerated color (GX), Bt458. On the IPX board at SBus slot 3.</summary>
         CgSix,
 
-        /// <summary>bwtwo — 1-bit monochrome, SBus variant. SLC only.</summary>
+        /// <summary>bwtwo — 1-bit monochrome, SBus variant. On the IPC board at SBus slot 3; the SLC's own.</summary>
         BwTwo,
 
         /// <summary>No framebuffer (headless / netboot). Construction-time only.</summary>
@@ -135,9 +135,12 @@ namespace RetroCore.Machines.Sun4c
         /// <see cref="SparcTimingModel.L64801"/> for the SPARCstation 1 and 1+: the SPARCstation 1
         /// Programmer's Model binds in the LSI L64801 data sheet.
         /// <see cref="SparcTimingModel.CY7C601"/> for the SPARCstation 2, from the Cypress SPARC
-        /// RISC User's Guide. Every other variant keeps
-        /// <see cref="SparcTimingModel.OneCyclePerInstruction"/> until its integer unit's cycle
-        /// table is found.
+        /// RISC User's Guide.
+        /// INFERRED for the IPC and the SLC: no document found names their integer unit. They get
+        /// the L64801 table, as the other integer unit of that time and speed, the Fujitsu MB86901,
+        /// has the same counts (MB86901 Product Description, 1988, Table 3.2, pages 20 and 21).
+        /// The IPX and the ELC keep <see cref="SparcTimingModel.OneCyclePerInstruction"/> until
+        /// their integer unit's cycle table is found.
         /// </remarks>
         public SparcTimingModel CpuTiming { get; init; }
 
@@ -171,7 +174,11 @@ namespace RetroCore.Machines.Sun4c
         ///    Microprocessor Report 7(9), 1993, "a SPARCstation 2 or IPX system". The SS2 Field
         ///    Service Manual (800-5166-10) names its chips as the S4 chip set (S4 Cache+, S4 MMU+,
         ///    S4 Buffer, S4 Clock); that the "+" parts keep the S4 EPROM byte cycle is NOT stated.
-        ///  - IPC, ELC, SLC: 0; no document on disk gives their bus clock or their chip set.
+        ///  - IPC: 25 MHz, the "clock-frequency" of the "sbus" node in the device tree of its boot PROM
+        ///    (<c>ipc.bin</c>, 0x017D7840 at offset 0x1EB1C). That its boot PROM takes the S4 byte
+        ///    cycle is NOT stated; without it the PROM's wait for a SCSI target that is not there
+        ///    ends before the 53C90's selection timeout.
+        ///  - ELC, SLC: 0; no document on disk gives their bus clock or their chip set.
         /// </remarks>
         public uint SbusClockHz { get; init; }
 
@@ -229,10 +236,13 @@ namespace RetroCore.Machines.Sun4c
         /// True when <see cref="DefaultDisplay"/> is built onto the board at SBus slot 3, leaving slot 1 empty.
         /// </summary>
         /// <remarks>
-        /// Only the IPX is known to be built so: its boot PROM carries the GX driver itself
+        /// The IPX and the IPC are known to be built so. The IPX's boot PROM carries the GX driver itself
         /// ("@(#)cg6.fth 3.4 91/01/08", "Testing cgsix"), probes slot 3 as "cgsix" without reading
         /// the slot, and drives the THC at slot 3 + 0x301000. So the IPX GX has no card PROM of its
-        /// own. It stays on the board whatever card the <c>display</c> option fits in slot 1.
+        /// own. The IPC's boot PROM carries the FCode driver of the bwtwo "SUNW,501-1561" and reads its
+        /// status register at slot 3 + 0x400011 without looking whether it is there; with nothing at
+        /// that address the PROM stops in "Data Access Exception". The framebuffer stays on the board
+        /// whatever card the <c>display</c> option fits in slot 1.
         /// </remarks>
         public bool DisplayOnBoard { get; init; }
 
@@ -293,8 +303,9 @@ namespace RetroCore.Machines.Sun4c
         /// True when the variant has the AMD 79C30A audio chip at OBIO 0xF7201000.
         /// </summary>
         /// <remarks>
-        /// Confirmed for the SPARCstation 1 by its Programmer's Model (section 4.2.1.9), and for the
-        /// SS1+ by its PROM, which tests the chip. Not yet checked for the other variants, so they
+        /// Confirmed for the SPARCstation 1 by its Programmer's Model (section 4.2.1.9), for the
+        /// SS1+ by its PROM, which tests the chip, and for the IPC by its PROM, which tests it and has
+        /// an "audio" node at 0xF7201000 with level 13 in its device tree. Not yet checked for the other variants, so they
         /// leave it out and an access to that address times out.
         /// </remarks>
         public bool HasAudio { get; init; }
@@ -306,8 +317,9 @@ namespace RetroCore.Machines.Sun4c
         /// Confirmed for the SPARCstation 1 by its Programmer's Model (section 4.2.2.1.3), and for
         /// the SS1+ by its PROM, which boots from it ("le(0,0,0)vmunix"). The SPARCstation 2 and
         /// IPX PROMs find it in slot 0 ("Probing /sbus@1,f8000000 at 0,0 dma esp sd st le") and
-        /// boot from "/sbus/le@0,c00000". Not yet checked for the other variants, so they leave it
-        /// out and an access to that address times out.
+        /// boot from "/sbus/le@0,c00000". The driver "le" in the IPC PROM (offset 0x2D2C) gives its
+        /// registers as offset 0xC00000, 4 bytes, and its interrupt as level 5. Not yet checked for
+        /// the ELC and SLC, so they leave it out and an access to that address times out.
         /// </remarks>
         public bool HasLance { get; init; }
 
@@ -483,14 +495,20 @@ namespace RetroCore.Machines.Sun4c
                     ConfigId = "ipc",
                     DisplayName = "Sun SPARCstation IPC (4/40)",
                     CpuClockHz = 25_000_000,
+                    SbusClockHz = 25_000_000,   // its boot PROM, see SbusClockHz
+                    CpuTiming = SparcTimingModel.L64801,   // inferred, see CpuTiming
                     RamSizeBytes = 16 * 1024 * 1024,
-                    DefaultDisplay = Sun4cDisplayType.CgThree,
+                    // The bwtwo is on the board at slot 3 (see DisplayOnBoard); slot 1 is empty.
+                    DefaultDisplay = Sun4cDisplayType.BwTwo,
+                    DisplayOnBoard = true,
                     IdpromMachineType = 0x52,   // the IPC PROM's IDPROM check
                     IsSparcV8 = false,
                     PmegCount = 128,
                     ContextCount = 8,
                     CacheLineBytes = 16,
                     HasScsi = true,
+                    HasAudio = true,
+                    HasLance = true,
                     PromSize = 128 * 1024,
                     // OpenBoot image naming itself "SPARCstation IPC", SHA1 277936D3...;
                     // source listed in docs/PROM-IMAGES.md.
@@ -548,6 +566,7 @@ namespace RetroCore.Machines.Sun4c
                     ConfigId = "slc",
                     DisplayName = "Sun SPARCstation SLC (4/20)",
                     CpuClockHz = 20_000_000,
+                    CpuTiming = SparcTimingModel.L64801,   // inferred, see CpuTiming
                     RamSizeBytes = 16 * 1024 * 1024,
                     DefaultDisplay = Sun4cDisplayType.BwTwo,
                     IdpromMachineType = 0x54,   // not verified

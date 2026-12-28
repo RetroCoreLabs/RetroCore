@@ -163,6 +163,7 @@ namespace RetroCore.Machines.Sun4c.Tests
         [TestCase(Sun4cMachineVariant.SS1, Sun4cDisplayType.CgThree)]
         [TestCase(Sun4cMachineVariant.SS2, Sun4cDisplayType.CgThree)]
         [TestCase(Sun4cMachineVariant.IPX, Sun4cDisplayType.CgSix)]
+        [TestCase(Sun4cMachineVariant.IPC, Sun4cDisplayType.BwTwo)]
         [TestCase(Sun4cMachineVariant.SLC, Sun4cDisplayType.BwTwo)]
         public void ForVariant_DefaultDisplayMatchesSilicon(Sun4cMachineVariant variant, Sun4cDisplayType expected)
         {
@@ -200,6 +201,9 @@ namespace RetroCore.Machines.Sun4c.Tests
         [TestCase("ss1",  RetroCore.CPU.SPARC.SparcTimingModel.L64801)]
         [TestCase("ss1+", RetroCore.CPU.SPARC.SparcTimingModel.L64801)]
         [TestCase("ss2",  RetroCore.CPU.SPARC.SparcTimingModel.CY7C601)]
+        [TestCase("ipc",  RetroCore.CPU.SPARC.SparcTimingModel.L64801)]
+        [TestCase("slc",  RetroCore.CPU.SPARC.SparcTimingModel.L64801)]
+        [TestCase("elc",  RetroCore.CPU.SPARC.SparcTimingModel.OneCyclePerInstruction)]
         [TestCase("ipx",  RetroCore.CPU.SPARC.SparcTimingModel.OneCyclePerInstruction)]
         public void Machine_UsesTheCycleTableOfItsIntegerUnit(string configId, RetroCore.CPU.SPARC.SparcTimingModel expected)
         {

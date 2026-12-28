@@ -43,10 +43,11 @@ namespace RetroCore.Machines.Sun4c.Tests
         public void Cleanup() => EthernetBackends.Clear();
 
         // Only the models whose configuration has the on-board LANCE (HasLance) are listed: the
-        // SPARCstation 1, 1+ and 2 and the IPX. The others leave it out until it is checked for them.
+        // SPARCstation 1, 1+ and 2, the IPC and the IPX. The others leave it out until it is checked for them.
         [TestCase("ss1")]
         [TestCase("ss1+")]
         [TestCase("ss2")]
+        [TestCase("ipc")]
         [TestCase("ipx")]
         public void Lance_IsOnTheEthernetManager_AndNetOptionsApply(string configId)
         {
@@ -54,7 +55,6 @@ namespace RetroCore.Machines.Sun4c.Tests
         }
 
         // A model without the LANCE has no card on the manager, and the options still parse.
-        [TestCase("ipc")]
         [TestCase("elc")]
         [TestCase("slc")]
         public void ModelWithoutLance_HasNoCard_AndNetOptionsStillApply(string configId)

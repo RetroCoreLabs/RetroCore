@@ -8,6 +8,7 @@
 using System;
 using System.IO;
 using System.Text;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Paths;
 using RetroCore.Chips.Sun;
@@ -31,6 +32,7 @@ namespace RetroCore.Machines.Sun4c.Tests
         private const uint Slot1 = 0xFA00_0000;
         private const int CardPromSize = 0x8000;
         private const string CardPromFile = "sunw,501-2253.bin";
+        private const string CgThreePromFile = "sunw,501-1415.bin";
 
         // Share of the screen that must differ from the background after an OpenBoot 2.9 boot.
         // The banner, the probe lines and the Sun logo light about 2.8% of 1152x900 (measured
@@ -97,6 +99,27 @@ namespace RetroCore.Machines.Sun4c.Tests
         }
 
         [Test]
+        public void CgThreeProm_FromTheMediaFolder_AnswersAtCardOffset0()
+        {
+            string root = NewMediaFolder(CardPromSize);
+            byte[] prom = new byte[SunSbusFramebuffer.CgThreePromSize];
+            prom[0] = 0xFD;
+            prom[3] = 0xE6;
+            File.WriteAllBytes(Path.Combine(root, "ROMs", CgThreePromFile), prom);
+            try
+            {
+                Sun4cMachine m = new Sun4cMachine("ss1");
+                m.TryLoadRomFromDirectory(root);
+
+                Assert.That(Phys(m).ReadPhysical32(Slot1, (int)Sun4cMemorySpace.OBIO), Is.EqualTo(0xFD00_00E6u));
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        [Test]
         public void CardProm_FromTheMediaFolder_AnswersAtCardOffset0_WhicheverComesFirst()
         {
             string root = NewMediaFolder(CardPromSize);
@@ -138,6 +161,37 @@ namespace RetroCore.Machines.Sun4c.Tests
             }
         }
 
+        // The host opens on the text when the card in slot 1 cannot draw, and says which file is missing.
+        [Test]
+        public void MissingScreenRom_NamesTheFileOfTheFittedCard_WhenItIsNotThere()
+        {
+            string root = NewMediaFolder(CardPromSize);
+            try
+            {
+                Sun4cMachine m = new Sun4cMachine("ss1+");
+                m.TryLoadRomFromDirectory(root);
+                Assert.That(m.MissingScreenRom, Does.Contain(CgThreePromFile));
+
+                m.ConfigureFromArgs(new[] { "--display=cgsix" });
+                Assert.That(m.MissingScreenRom, Is.Null, "the folder has the cgsix PROM");
+
+                Sun4cMachine without = new Sun4cMachine("ss1+");
+                without.ConfigureFromArgs(new[] { "--display=cgsix" });
+                Assert.That(without.MissingScreenRom, Does.Contain(CardPromFile));
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        [TestCase("ipc")]
+        [TestCase("ipx")]
+        public void MissingScreenRom_IsNull_WhenTheBoardHasAScreenOfItsOwn(string configId)
+        {
+            Assert.That(new Sun4cMachine(configId).MissingScreenRom, Is.Null);
+        }
+
         [Test]
         public void SwappingTheCardBack_TakesTheCardPromOff()
         {
@@ -159,6 +213,41 @@ namespace RetroCore.Machines.Sun4c.Tests
             {
                 Directory.Delete(root, recursive: true);
             }
+        }
+
+        // VSYNC_ is bit 8 of HCMISC, low during the vertical sync. The registers and their values for
+        // 1152x900 are those of SunCgSixTests.Thc_Vsync_IsLowOnLinesTwoToFive_At1152x900.
+        [TestCase("ipx", "")]
+        [TestCase("ss2", "cgsix")]
+        [TestCase("ss2", "cgsix cgthree cgsix")]
+        public void CgSix_VerticalSync_ComesAndGoesWithTheMachinesTime(string configId, string cards)
+        {
+            Sun4cMachine m = new Sun4cMachine(configId);
+            string[] fitted = cards.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < fitted.Length; i++)
+            {
+                m.ConfigureFromArgs(new[] { "--display=" + fitted[i] });
+            }
+
+            uint thc = (configId == "ipx" ? 0xFE00_0000u : Slot1) + 0x30_1000u;
+            const int Obio = (int)Sun4cMemorySpace.OBIO;
+            Phys(m).WritePhysical32(thc + 0x818, Obio, 0x0000_1000);
+            Phys(m).WritePhysical32(thc + 0x818, Obio, 0x0000_008F);
+            Phys(m).WritePhysical32(thc + 0x80C, Obio, 0x0001_0005);
+            Phys(m).WritePhysical32(thc + 0x808, Obio, 0x0015_005D);
+            Phys(m).WritePhysical32(thc + 0x810, Obio, 0x0024_03A8);
+
+            // One picture is 15.2 ms; look every 10 microseconds for 16 ms. The sync is 4 lines, 65 microseconds.
+            int low = 0;
+            int high = 0;
+            int clocks = (int)m.Config.CpuClockHz / 100_000;
+            for (int i = 0; i < 1600; i++)
+            {
+                m.DeviceScheduler!.ProcessTicks(clocks);
+                if ((Phys(m).ReadPhysical32(thc + 0x818, Obio) & 0x100) == 0) low++; else high++;
+            }
+            Assert.That(low, Is.InRange(5, 14));
+            Assert.That(high, Is.GreaterThan(1500));
         }
 
         [Test]
@@ -230,6 +319,63 @@ namespace RetroCore.Machines.Sun4c.Tests
                 screenshot: $"{model}-openboot29-turbogxplus");
         }
 
+        // The model as it is sold here: its own cgthree in slot 1, with the card's own PROM. The boot
+        // PROM finds it, runs its FCode and draws the banner on it.
+        [Explicit("Boots each PROM to the end of its power-on test (up to ten minutes each); run by name.")]
+        [TestCase("ss1", BootInstructions16MB)]
+        [TestCase("ss1plus", BootInstructions16MB)]
+        [TestCase("ss2", BootInstructions32MB)]
+        public void WithItsOwnCgThree_DrawsOnTheCard(string model, int instructions)
+        {
+            Sun4cMachine m = model switch
+            {
+                "ss1" => new Sun4cSS1Machine(),
+                "ss1plus" => new Sun4cSS1PlusMachine(),
+                _ => new Sun4cMachine(),
+            };
+            Assert.That(m.DisplayChip, Is.InstanceOf<SunCgThree>());
+            Assert.That(File.Exists(Path.Combine(RetroCorePaths.GetMachineHome("Sun4c"), "ROMs", CgThreePromFile)), Is.True,
+                $"ROM not installed: {CgThreePromFile}. {TestRoms.ClosingSentence}");
+
+            BootReport r = Boot(m, $"{model}-cgthree", turboGxInSlot1: false, instructions);
+
+            Assert.That(r.Fault, Is.Null, r.Text);
+            Assert.That(r.Ttya, Does.Not.Contain("Unknown device in Sbus slot#1"), r.Text);
+            FrameProof.AssertShowsSomething(m.Display, $"sun4c-{model}-cgthree", BannerShare, screenshot: $"{model}-cgthree");
+        }
+
+        [Test]
+        [Explicit("Boots the IPC PROM for 300 million instructions (about three minutes); run by name.")]
+        public void Ipc_WithSlot1Empty_DrawsOnItsOnBoardBwTwo()
+        {
+            Sun4cMachine m = new Sun4cIPCMachine();
+            BootReport r = Boot(m, "ipc-onboard", turboGxInSlot1: false, BootInstructions16MB);
+
+            Assert.That(r.Fault, Is.Null, r.Text);
+            Assert.That(r.Ttya, Does.Not.Contain("Data Access Exception"), r.Text);
+            Assert.That(r.Text, Does.Not.Contain("OBIO 0xF7201000"), "the PROM tests its sound chip");
+            Assert.That(m.Display, Is.SameAs(m.OnboardDisplayChip), "with slot 1 empty the host shows the on-board bwtwo");
+            FrameProof.AssertShowsSomething(m.Display, "sun4c-ipc-onboard-bwtwo", BannerShare, screenshot: "ipc-onboard-bwtwo");
+            Assert.That(r.Text, Does.Not.Contain("OBIO 0xF8C0000"), "the PROM starts from its network chip");
+
+            // Nobody answers on the network, and the PROM's loop (its offset 0x154D4) asks until it has
+            // an address, without a limit. L1-A (F11 and A) stops it at its ">" prompt, so no frame
+            // goes out any more; "n" and "banner" typed there draw the banner again.
+            Assert.That(m.Ethernet.TxFrames, Is.GreaterThan(0L), "the PROM asks for its address");
+            m.KeyDown(HostKey.F11);
+            for (int i = 0; i < KeyInstructions; i++) m.Step();
+            m.KeyDown(HostKey.A);
+            for (int i = 0; i < KeyInstructions; i++) m.Step();
+            m.KeyUp(HostKey.A);
+            m.KeyUp(HostKey.F11);
+            long framesAtTheStop = m.Ethernet.TxFrames;
+            for (int i = 0; i < TypedInstructions; i++) m.Step();
+            Type(m, "n\r");
+            Type(m, "banner\r");
+            Assert.That(m.Ethernet.TxFrames, Is.EqualTo(framesAtTheStop), "L1-A stops the network start");
+            FrameProof.AssertShowsSomething(m.Display, "sun4c-ipc-prompt", BannerShare, screenshot: "ipc-prompt");
+        }
+
         [Test]
         [Explicit("Boots the 32 MB IPX PROM for 1.5 billion instructions (about ten minutes); run by name.")]
         public void Ipx_WithSlot1Empty_DrawsOnItsOnBoardGx()
@@ -258,9 +404,9 @@ namespace RetroCore.Machines.Sun4c.Tests
             // The console takes typed input: "banner" and Return on the Sun keyboard, through the
             // same TextInput the host uses, makes the PROM draw its banner again under the first.
             SunCgSix gx = (SunCgSix)m.OnboardDisplayChip!;
-            int before = CountLit(gx);
+            int before = CountLit(gx.Vram);
             Type(m, "banner\r");
-            int after = CountLit(gx);
+            int after = CountLit(gx.Vram);
             TestContext.Out.WriteLine($"typed \"banner\": lit frame buffer bytes {before:N0} -> {after:N0}");
             FrameProof.AssertShowsSomething(m.Display, "sun4c-ipx-openboot29-onboard-gx-typed-banner", BannerShare,
                 screenshot: "ipx-openboot29-onboard-gx-typed-banner");
@@ -385,13 +531,18 @@ namespace RetroCore.Machines.Sun4c.Tests
 
             // DisplayChip is the slot 1 card when one is fitted, else the on-board GX; the on-board
             // GX is reported on its own line only when it is not the one already counted.
-            SunCgSix cg6 = (SunCgSix)m.DisplayChip!;
             SunCgSix? onboard = m.OnboardDisplayChip as SunCgSix;
-            if (ReferenceEquals(onboard, cg6)) onboard = null;
-            int lit = CountLit(cg6);
-            int onboardLit = onboard != null ? CountLit(onboard) : 0;
+            if (ReferenceEquals(onboard, m.DisplayChip)) onboard = null;
+            bool videoEnabled = m.DisplayChip switch
+            {
+                SunCgThree cgThree => cgThree.VideoEnabled,
+                SunBwTwo bwTwo => bwTwo.VideoEnabled,
+                _ => ((SunCgSix)m.DisplayChip!).IsVideoEnabled,
+            };
+            int lit = CountLit(VideoMemory(m));
+            int onboardLit = onboard != null ? CountLit(onboard.Vram) : 0;
             string text = $"{tag}: executed {executed:N0}\nfault: {(fault == null ? "none" : fault.GetType().Name + ": " + fault.Message)}\n"
-                          + $"PC 0x{m.Sparc.State.PC:X8}\nnon-zero frame buffer bytes: {lit:N0}\nvideo enabled: {cg6.IsVideoEnabled}\n"
+                          + $"PC 0x{m.Sparc.State.PC:X8}\nnon-zero frame buffer bytes: {lit:N0}\nvideo enabled: {videoEnabled}\n"
                           + (onboard != null ? $"on-board GX (slot 3): non-zero frame buffer bytes {onboardLit:N0}, video enabled {onboard.IsVideoEnabled}\n" : "")
                           + $"ttya:\n{ttya}\n";
             StringBuilder tail = new StringBuilder();
@@ -481,14 +632,25 @@ namespace RetroCore.Machines.Sun4c.Tests
         }
 
         // Frame buffer bytes that are not zero, over the visible 1152x900.
-        private static int CountLit(SunCgSix cg6)
+        private static int CountLit(IMemoryDevice videoMemory)
         {
             int lit = 0;
-            for (uint i = 0; i < 1152 * 900; i++)
+            uint size = Math.Min(1152 * 900, videoMemory.Size);
+            for (uint i = 0; i < size; i++)
             {
-                if (cg6.Vram.ReadByte(cg6.Vram.StartAddress + i) != 0) lit++;
+                if (videoMemory.ReadByte(videoMemory.StartAddress + i) != 0) lit++;
             }
             return lit;
+        }
+
+        private static IMemoryDevice VideoMemory(Sun4cMachine m)
+        {
+            return m.DisplayChip switch
+            {
+                SunCgThree cgThree => cgThree.Vram,
+                SunBwTwo bwTwo => bwTwo.Vram,
+                _ => ((SunCgSix)m.DisplayChip!).Vram,
+            };
         }
 
         private static SystemBus.SystemBus Phys(Sun4cMachine m) => (SystemBus.SystemBus)m.Bus;

@@ -170,8 +170,10 @@ namespace RetroCore.Machines.Sun4c.Tests
         [TestCase(0xF800_0000u, TestName = "Obio_SBusSlot0_Id")]
         [TestCase(0xF840_0000u, TestName = "Obio_SBusSlot0_Dma")]
         [TestCase(0xF880_0000u, TestName = "Obio_SBusSlot0_Esp")]
-        [TestCase(0xFA00_0000u, TestName = "Obio_SBusSlot1_FramebufferRegisters")]
-        [TestCase(0xFA40_0000u, TestName = "Obio_SBusSlot1_FramebufferVram")]
+        // The cgthree: its registers at slot + 0x400000 and its memory at slot + 0x800000 (S4 Chip
+        // Set, S4-Video). Slot + 0 is the card's PROM, which answers only when its ROM file is there.
+        [TestCase(0xFA40_0000u, TestName = "Obio_SBusSlot1_FramebufferRegisters")]
+        [TestCase(0xFA80_0000u, TestName = "Obio_SBusSlot1_FramebufferVram")]
         public void Obio_DeviceAnswersAtItsPhysicalAddress(uint pa)
         {
             Sun4cMachine m = new Sun4cMachine("ss2");
@@ -414,7 +416,9 @@ namespace RetroCore.Machines.Sun4c.Tests
         [TestCase("ss1+", true)]
         [TestCase("ss2", true)]
         [TestCase("ipx", true)]
-        [TestCase("ipc", false)]
+        [TestCase("ipc", true)]
+        [TestCase("elc", false)]
+        [TestCase("slc", false)]
         public void Lance_IsFittedOnlyWhereADocumentOrPromShowsIt(string configId, bool fitted)
         {
             Sun4cMachine m = new Sun4cMachine(configId);

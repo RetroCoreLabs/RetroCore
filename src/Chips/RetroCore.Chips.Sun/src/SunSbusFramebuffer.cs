@@ -49,6 +49,22 @@ namespace RetroCore.Chips.Sun
         /// </summary>
         public const uint CgSixVideoMemoryOffset = 0x0080_0000;
 
+        /// <summary>
+        /// The size of the cgthree FCode PROM (Sun 501-1415), from its image; the FCode in it is 0x6B3 bytes.
+        /// </summary>
+        public const int CgThreePromSize = 0x0800;
+
+        /// <summary>
+        /// Where the registers of the cgthree and the bwtwo start in the slot (S4-Video data sheet,
+        /// page 5; "s4video-map" in the cgthree's FCode; the bwtwo driver in the IPC's boot PROM).
+        /// </summary>
+        public const uint S4VideoRegisterOffset = 0x0040_0000;
+
+        /// <summary>
+        /// Where the video memory of the cgthree and the bwtwo starts in the slot (the same sources).
+        /// </summary>
+        public const uint S4VideoMemoryOffset = 0x0080_0000;
+
         private const uint DefaultVideoMemoryBytes = 0x0010_0000;
 
         private readonly uint _slotBase;
@@ -144,6 +160,50 @@ namespace RetroCore.Chips.Sun
             gx.SetRegisterBaseAddress(slotBase + CgSixRegisterOffset);
             gx.SetVramBaseAddress(slotBase + CgSixVideoMemoryOffset);
             return new SunSbusFramebuffer(slotBase, gx, gx.Vram, promSize);
+        }
+
+        /// <summary>
+        /// Builds a cgthree at the layout of Sun's S4-Video data sheet.
+        /// </summary>
+        /// <param name="slotBase">
+        /// The first physical address of the SBus slot.
+        /// </param>
+        /// <param name="name">
+        /// The chip's name.
+        /// </param>
+        /// <param name="promSize">
+        /// The size of the card's FCode PROM: <see cref="CgThreePromSize"/> for the real card.
+        /// </param>
+        /// <returns>
+        /// The card, without its PROM image.
+        /// </returns>
+        public static SunSbusFramebuffer CreateCgThree(uint slotBase, string name, int promSize)
+        {
+            SunCgThree cgThree = new SunCgThree(name);
+            cgThree.SetRegisterBaseAddress(slotBase + S4VideoRegisterOffset);
+            cgThree.SetVramBaseAddress(slotBase + S4VideoMemoryOffset);
+            return new SunSbusFramebuffer(slotBase, cgThree, cgThree.Vram, promSize);
+        }
+
+        /// <summary>
+        /// Builds a monochrome bwtwo at the layout of the driver in the IPC's boot PROM.
+        /// </summary>
+        /// <param name="slotBase">
+        /// The first physical address of the SBus slot.
+        /// </param>
+        /// <param name="name">
+        /// The chip's name.
+        /// </param>
+        /// <returns>
+        /// The card. It takes no PROM: on the IPC the driver is in the boot PROM, and no image of a
+        /// bwtwo card's PROM was found.
+        /// </returns>
+        public static SunSbusFramebuffer CreateBwTwo(uint slotBase, string name)
+        {
+            SunBwTwo bwTwo = new SunBwTwo(SunBwTwo.BwTwoType.SBus, name: name);
+            bwTwo.SetRegisterBaseAddress(slotBase + S4VideoRegisterOffset);
+            bwTwo.SetVramBaseAddress(slotBase + S4VideoMemoryOffset);
+            return new SunSbusFramebuffer(slotBase, bwTwo, bwTwo.Vram, promSize: 0);
         }
 
         /// <summary>

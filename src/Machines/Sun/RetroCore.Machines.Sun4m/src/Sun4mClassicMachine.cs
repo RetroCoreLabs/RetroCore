@@ -17,8 +17,8 @@ namespace RetroCore.Machines.Sun4m
     /// The board, from the SPARCclassic Engine OEM Technical Manual 801-3137-10, Part One, April 1993:
     ///  - the LX's microSPARC, 89C100, 89C105, memory banks and address map (chapters 4 and 5, Figures 6-2 to 6-4).
     ///  - SBus slots 0 and 1 take a card, slot 2 is not used (Table 5-1).
-    ///  - NOT BUILT: the CG3 video in slot 3 (Table 5-1), 1 MB, 1152 x 900. <c>SunCgThree</c> does not have the real
-    ///    card's registers (BUGS.md), so the slot is empty and the console is ttya.
+    ///  - NOT BUILT: the CG3 video in slot 3 (Table 5-1), 1 MB, 1152 x 900. <see cref="RetroCore.Chips.Sun.SunCgThree"/>
+    ///    is the chip for it; the slot is empty and the console is ttya.
     ///  - NOT BUILT: the Am79C30A audio chip at <c>0x71300000</c> (page 4-3 and Figure 6-3). The manual does not
     ///    say which interrupt it uses.
     /// There is no dump of its boot PROM (<c>classic.bin</c>) here, so nothing has run on this model.

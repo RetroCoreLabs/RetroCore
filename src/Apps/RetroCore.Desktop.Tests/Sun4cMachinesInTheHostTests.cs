@@ -89,7 +89,9 @@ namespace RetroCore.Desktop.Tests
             RetroCoreHost host = NewHost();
             try
             {
-                host.RunCommand("machine.start sun4c-ss1p");
+                // With its cgthree and that card's PROM the banner goes to the screen. No PROM of a
+                // bwtwo card exists here, so with that card the machine's console is ttya.
+                host.RunCommand("machine.start sun4c-ss1p --args \"--display=bwtwo\"");
                 const string Banner = "SPARCstation 1+, Type-4 Keyboard";
                 string text = "";
                 Stopwatch clock = Stopwatch.StartNew();
