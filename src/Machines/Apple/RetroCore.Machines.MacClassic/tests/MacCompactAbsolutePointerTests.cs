@@ -91,6 +91,7 @@ namespace RetroCore.Machines.MacClassic.Tests
             // from a 400K image through the IWM.
             bool chipOnly = configId == "128" || configId == "512";
             MacClassicMachine machine = new MacClassicMachine(configId, chipOnly ? MacFloppyMode.EmulatedChip : MacFloppyMode.PatchedRom);
+            if (configId == "SE" && !machine.TryLoadAdbFirmwareFromDirectory(RetroCorePaths.GetMachineHome("Macintosh"))) return null;
             if (!machine.LoadRom(rom)) return null;
             machine.Reset();
 
@@ -304,6 +305,40 @@ namespace RetroCore.Machines.MacClassic.Tests
             Assert.That(pointer.MovePointerAbsolute(100, 50, false, false), Is.False,
                 "a machine that has not run its ROM cannot own the cursor globals yet, so the "
                 + "position must be dropped rather than written over the ROM's own workspace.");
+        }
+
+        /// <summary>
+        /// The System takes the position over (Mouse, <c>$830</c>) before the mouse itself has sent
+        /// anything, and sees the button of a click there.
+        /// </summary>
+        /// <param name="configId">
+        /// The Macintosh.
+        /// </param>
+        [TestCase("Plus")]
+        [TestCase("SE")]
+        public void AClickInTheWindow_ReachesTheSystem(string configId)
+        {
+            MacClassicMachine? machine = Booted(configId);
+            if (machine == null) Assert.Ignore("ROM or boot floppy not installed.");
+
+            // MBState, the button as the System sees it: bit 7 is clear while it is down (measured).
+            const uint MBState = 0x172;
+            // Far apart, next to each other, and the corners; the same one twice.
+            int[,] places = { { 200, 100 }, { 201, 100 }, { 201, 101 }, { 201, 101 }, { 20, 330 }, { 0, 0 }, { 511, 341 }, { 0, 341 } };
+            for (int i = 0; i < places.GetLength(0); i++)
+            {
+                int x = places[i, 0], y = places[i, 1];
+                for (int press = 0; press < 3; press++)
+                {
+                    bool down = press == 1;
+                    Assert.That(machine!.MovePointerAbsolute(x, y, down, false), Is.True);
+                    machine.Run(100_000);
+                    int seenY = (machine.Bus.ReadMemory(0x830) << 8) | machine.Bus.ReadMemory(0x831);
+                    int seenX = (machine.Bus.ReadMemory(0x832) << 8) | machine.Bus.ReadMemory(0x833);
+                    Assert.That((seenX, seenY), Is.EqualTo((x, y)), "the System's own pointer position");
+                    Assert.That((machine.Bus.ReadMemory(MBState) & 0x80) == 0, Is.EqualTo(down), "the button at " + x + ", " + y);
+                }
+            }
         }
     }
 }
