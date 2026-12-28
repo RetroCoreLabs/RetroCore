@@ -74,6 +74,56 @@ namespace RetroCore.Machines.Dragon.Tests
         }
 
         /// <summary>
+        /// DSKINIT formats a disk full of other bytes, and a program can be saved on it.
+        /// </summary>
+        [Test]
+        public void DskInit_FormatsTheWholeDisk()
+        {
+            // One side of 40 tracks of 18 sectors of 256 bytes.
+            byte[] used = new byte[40 * 18 * 256];
+            Array.Fill(used, (byte)0x55);
+            string path = Path.Combine(Path.GetTempPath(), "dragon-" + Guid.NewGuid().ToString("N") + ".dsk");
+            File.WriteAllBytes(path, used);
+            try
+            {
+                Dragon32Machine machine = new Dragon32Machine();
+                machine.Cpu6809.TurboMode = true;
+                Assert.That(machine.MountFile("disk", 0, path, false), Is.True);
+                machine.ColdReset();
+                Assert.That(RunUntilScreenContains(machine, "OK", 0, 200), Is.GreaterThanOrEqualTo(0));
+
+                TypeText(machine, "DSKINIT\r");
+                int frames = RunUntilPromptAfter(machine, "DSKINIT", 6000);
+                Assert.That(frames, Is.GreaterThanOrEqualTo(0), "DSKINIT never came back to OK:\n" + ScreenText(machine));
+                TestContext.Out.WriteLine("Screen after DSKINIT (" + frames.ToString() + " fields):\n" + ScreenText(machine));
+                Assert.That(ScreenText(machine), Does.Not.Contain("ERROR"));
+                // Looked at before the save: the header of a DragonDOS file begins with 55h.
+                Assert.That(ReadShared(path).AsSpan().IndexOf((byte)0x55), Is.EqualTo(-1), "every sector is written");
+
+                TypeText(machine, "10 A=1\r");
+                TypeText(machine, "SAVE \"PROG\"\r");
+                Assert.That(RunUntilPromptAfter(machine, "SAVE \"PROG\"", 1500), Is.GreaterThanOrEqualTo(0));
+                Assert.That(ScreenText(machine), Does.Not.Contain("ERROR"));
+
+                Assert.That(machine.Unmount("disk", 0), Is.True);
+                Assert.That(File.ReadAllBytes(path).AsSpan().IndexOf("PROG"u8), Is.GreaterThan(0), "a program is saved on it");
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        // The machine has the file open for writing.
+        private static byte[] ReadShared(string path)
+        {
+            using FileStream file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            byte[] bytes = new byte[file.Length];
+            file.ReadExactly(bytes);
+            return bytes;
+        }
+
+        /// <summary>
         /// Boots WALKABOU.DSK under DragonDOS on a Dragon 32 and runs DIR.
         /// </summary>
         /// <remarks>

@@ -288,6 +288,31 @@ namespace RetroCore.Chips.WesternDigital.Tests
             Assert.That(tookUs, Is.InRange(512 * 32, 562 * 32), "the bytes go by at the speed of the disk");
         }
 
+        /// <summary>
+        /// Tandy's DSKINI sends Read Address to see whether a disk turns in the drive, takes none of the six
+        /// bytes and waits for BUSY to go. The chip looks once for each byte whether the last one was taken,
+        /// and ends by itself (FD179X data sheet, pages 15 and 16, the flow of Read Address).
+        /// </summary>
+        [Test]
+        public void ReadAddress_NoByteTaken_EndsWithLostData()
+        {
+            WD17XXFDC fdc = NewFdc(new byte[DiskBytes]);
+            fdc.LosesBytesNotTaken = true;
+            FloppyTimingHarness h = new FloppyTimingHarness(fdc);
+            SeekTo(h, 5);
+            h.ClearEdges();
+            h.Fdc.Write(0, 0xC0);
+
+            Assert.That(WaitNotBusy(h, 1000), Is.True, "the command ends by itself");
+            Assert.That(h.PeekStatus() & 0xFD, Is.EqualTo(0x04), "LOST DATA and no error");
+            Assert.That(h.SawAssert(InterruptType.Interrupt), Is.True, "/INTRQ at the end");
+
+            byte[] id = new byte[6];
+            Assert.That(ReadAddress(h, id), Is.EqualTo(6), "a program that takes them gets all six");
+            Assert.That(id[0], Is.EqualTo(5));
+            Assert.That(h.PeekStatus(), Is.Zero);
+        }
+
         /// <summary>A program that takes each byte in time gets all of them, and no LOST DATA.</summary>
         [Test]
         public void ReadSector_BytesTakenInTime_LosesNone()
@@ -355,6 +380,57 @@ namespace RetroCore.Chips.WesternDigital.Tests
             }
             Assert.That(disk[OffsetOf(5, 0, 10) + SectorSize - 1], Is.EqualTo(0xAA), "side 0 of the track is untouched");
             Assert.That(disk[OffsetOf(6, 0, 1)], Is.EqualTo(0xAA), "the next track is untouched");
+        }
+
+        /// <summary>
+        /// In single density a mark is one byte, FEh or FBh, with no F5h before it, and a turn of the disk holds
+        /// half as many bytes (FD179X data sheet, page 14, "Control bytes for initialization", and page 17, the
+        /// single density track). The disk of the BBC's DFS is written so.
+        /// </summary>
+        [Test]
+        public void WriteTrack_DecodedFormat_SingleDensity_StoresTheSectors()
+        {
+            const int sectorSize = 256;
+            const int sectors = 10;
+            byte[] disk = new byte[80 * sectors * sectorSize];
+            Array.Fill(disk, (byte)0xAA);
+            WD17XXFDC fdc = new WD17XXFDC(chip: FdcChipType.WD1770) { TimingMode = FdcTimingMode.Accurate, WriteTrackDecodesFormat = true };
+            fdc.Reset();
+            FloppyTestHarness.WireInMemory(fdc, disk, "dfs.ssd", false);
+            fdc.SetReady(true);
+            fdc.SetDoubleDensity(false);
+            FloppyTimingHarness h = new FloppyTimingHarness(fdc);
+            SeekTo(h, 5);
+
+            List<byte> track = new List<byte>();
+            Repeat(track, 0xFF, 16);
+            for (byte sector = 0; sector < sectors; sector++)
+            {
+                Repeat(track, 0x00, 6);
+                track.AddRange(new byte[] { 0xFE, 5, 0, sector, 1, 0xF7 });
+                Repeat(track, 0xFF, 11);
+                Repeat(track, 0x00, 6);
+                track.Add(0xFB);
+                Repeat(track, 0xE5, sectorSize);
+                track.Add(0xF7);
+                Repeat(track, 0xFF, 10);
+            }
+            Repeat(track, 0xFF, 1000);
+            long startNs = h.NowNs;
+            FeedTrack(h, track.ToArray());
+
+            Assert.That((h.NowNs - startNs) / FloppyTiming.Millisecond, Is.InRange(195, 215), "one turn of the disk");
+            Assert.That(fdc.LastFormatSectorsStored, Is.EqualTo(sectors));
+            Assert.That(fdc.LastFormatSectorsDropped, Is.Zero);
+            int trackAt = 5 * sectors * sectorSize;
+            Assert.That(disk.AsSpan(trackAt, sectors * sectorSize).IndexOfAnyExcept((byte)0xE5), Is.EqualTo(-1));
+            Assert.That(disk[trackAt - 1], Is.EqualTo(0xAA), "the track before is untouched");
+            Assert.That(disk[trackAt + sectors * sectorSize], Is.EqualTo(0xAA), "the track after is untouched");
+        }
+
+        private static void Repeat(List<byte> bytes, byte value, int count)
+        {
+            for (int i = 0; i < count; i++) bytes.Add(value);
         }
 
         [Test]

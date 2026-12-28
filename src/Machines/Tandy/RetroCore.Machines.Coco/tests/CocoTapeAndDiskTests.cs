@@ -107,6 +107,85 @@ namespace RetroCore.Machines.Coco.Tests
         }
 
         /// <summary>
+        /// DSKINI formats a disk full of other bytes: every sector gets FFh, and a program can be saved on it.
+        /// </summary>
+        [TestCase(typeof(Coco1Machine))]
+        [TestCase(typeof(Coco2Machine))]
+        [TestCase(typeof(Coco3Machine))]
+        public void DskIni_FormatsTheWholeDisk(Type model)
+        {
+            byte[] used = new byte[DiskBytes];
+            Array.Fill(used, (byte)0x55);
+            string path = Path.Combine(_folder, "used.dsk");
+            File.WriteAllBytes(path, used);
+
+            CocoMachineBase machine = Create(model);
+            Assert.That(machine.MountFile("disk", 0, path, false), Is.True);
+            Run(machine, 150);
+            Enter(machine, "DSKINI0\r");
+            for (int part = 0; part < 60 && ReadShared(path).AsSpan().IndexOfAnyExcept((byte)0xFF) >= 0; part++) Run(machine, 100);
+            Assert.That(ReadShared(path).AsSpan().IndexOfAnyExcept((byte)0xFF), Is.EqualTo(-1), "every sector is written");
+
+            // DSKINI reads all tracks again before it is ready for the next command.
+            Run(machine, 3000);
+            Enter(machine, "10 A=1\r");
+            Enter(machine, "SAVE \"PROG\"\r");
+            Run(machine, 600);
+            Assert.That(machine.Unmount("disk", 0), Is.True);
+            Assert.That(File.ReadAllBytes(path).AsSpan().IndexOf("PROG    BAS"u8), Is.GreaterThan(0), "a program is saved on it");
+        }
+
+        /// <summary>
+        /// A sector that a program writes through the IDE cartridge is in the file that was mounted through the slot.
+        /// </summary>
+        [Test]
+        public void SectorWrittenToTheIdeDisk_IsInTheFile()
+        {
+            const int sectorSize = 512;
+            const int sector = 3;
+            string path = Path.Combine(_folder, "hard.img");
+            File.WriteAllBytes(path, new byte[64 * sectorSize]);
+            CocoMachineBase machine = Create(typeof(Coco3Machine));
+            Assert.That(machine.MountFile("ide", 0, path, false), Is.True);
+            Run(machine, 150);
+
+            machine.Bus.WriteMemory(0xFF52, 1);      // one sector
+            machine.Bus.WriteMemory(0xFF53, sector);
+            machine.Bus.WriteMemory(0xFF54, 0);
+            machine.Bus.WriteMemory(0xFF55, 0);
+            machine.Bus.WriteMemory(0xFF56, 0x40);   // first drive, sectors counted through
+            machine.Bus.WriteMemory(0xFF57, 0x30);   // Write Sectors
+            for (int guard = 0; (machine.Bus.ReadMemory(0xFF57) & 0x88) != 0x08; guard++)
+            {
+                Assert.That(guard, Is.LessThan(100_000), "the drive asks for the data");
+                machine.Run(1);
+            }
+            for (int word = 0; word < sectorSize / 2; word++)
+            {
+                machine.Bus.WriteMemory(0xFF58, 0xB6);
+                machine.Bus.WriteMemory(0xFF50, 0xA7);
+            }
+            Run(machine, 2);
+            Assert.That(machine.Unmount("ide", 0), Is.True);
+
+            byte[] file = File.ReadAllBytes(path);
+            for (int i = 0; i < file.Length; i++)
+            {
+                byte expected = i / sectorSize != sector ? (byte)0 : i % 2 == 0 ? (byte)0xA7 : (byte)0xB6;
+                Assert.That(file[i], Is.EqualTo(expected), $"byte {i} of the file");
+            }
+        }
+
+        // The machine has the file open for writing.
+        private static byte[] ReadShared(string path)
+        {
+            using FileStream file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            byte[] bytes = new byte[file.Length];
+            file.ReadExactly(bytes);
+            return bytes;
+        }
+
+        /// <summary>
         /// A CoCo 1 or 2 without a disk has nothing in its cartridge port. The first disk brings the
         /// interface, and when the machine is already running the user is told to start it again.
         /// </summary>

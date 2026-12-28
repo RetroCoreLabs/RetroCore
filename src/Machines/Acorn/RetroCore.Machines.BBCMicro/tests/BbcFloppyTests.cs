@@ -179,6 +179,74 @@ namespace RetroCore.Machines.BBCMicro.Tests
                 "*CAT must read the Exile catalogue through DFS + the WD1770 (title 'EXILE')");
         }
 
+        /// <summary>
+        /// The format command of the DFS (*ENABLE, then *FORM) formats a disk full of other bytes, and a program
+        /// can be saved on it. The two machines have the chip at other addresses, with other control bits.
+        /// </summary>
+        [TestCase(typeof(BBCMicroMachine))]
+        [TestCase(typeof(BbcModelBPlus64Machine))]
+        [TestCase(typeof(BbcMaster128Machine))]
+        public void StarForm_FormatsTheWholeDisk(Type model)
+        {
+            RetroCore.Testing.TestRoms.Require(model);
+            RetroCore.Testing.TestRoms.Bytes(model, "dfs");
+            byte[] used = new byte[80 * SectorsPerTrack * SectorSize];
+            Array.Fill(used, (byte)0x55);
+            string path = Path.Combine(Path.GetTempPath(), "bbc-" + Guid.NewGuid().ToString("N") + ".ssd");
+            File.WriteAllBytes(path, used);
+            try
+            {
+                BBCMicroMachine m = model == typeof(BBCMicroMachine)
+                    ? new BBCMicroMachine("b")
+                    : (BBCMicroMachine)Activator.CreateInstance(model)!;
+                Assert.That(m.MountFile("disk", 0, path, false), Is.True);
+                m.ColdReset();
+                Run(m, 4);
+                Type(m, "*DISC\r*ENABLE\r*FORM 80 0\r");
+
+                // 80 tracks, each written in a turn of the disk and then read.
+                for (int part = 0; part < 60 && ReadShared(path).AsSpan().IndexOf((byte)0x55) >= 0; part++) Run(m, 2);
+                Assert.That(ReadShared(path).AsSpan().IndexOf((byte)0x55), Is.EqualTo(-1), "every sector is written");
+
+                Run(m, 5);
+                // The DFS formats with the memory a program lies in, so BASIC has to start afresh.
+                Type(m, "NEW\r10 A=1\r");
+                Type(m, "SAVE \"PROG\"\r");
+                Run(m, 5);
+                Assert.That(m.Unmount("disk", 0), Is.True);
+                Assert.That(File.ReadAllBytes(path).AsSpan(0, SectorSize).IndexOf("PROG   $"u8), Is.EqualTo(8), "a program is saved on it");
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        // The machine has the file open for writing.
+        private static byte[] ReadShared(string path)
+        {
+            using FileStream file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            byte[] bytes = new byte[file.Length];
+            file.ReadExactly(bytes);
+            return bytes;
+        }
+
+        private static void Type(BBCMicroMachine m, string text)
+        {
+            for (int i = 0; i < text.Length; i++)
+            {
+                ((IMatrixKeyboardMachine)m).QueueChar(text[i]);
+                Run(m, 0.2);
+            }
+        }
+
+        // Runs for a time of the machine's own clock.
+        private static void Run(BBCMicroMachine m, double seconds)
+        {
+            long end = m.DeviceScheduler!.CurrentTime.Nanoseconds + (long)(seconds * 1e9);
+            while (m.DeviceScheduler.CurrentTime.Nanoseconds < end) m.Run(5_000);
+        }
+
         private static string ScanMode7Text(BBCMicroMachine m)
         {
             System.Text.StringBuilder sb = new System.Text.StringBuilder();

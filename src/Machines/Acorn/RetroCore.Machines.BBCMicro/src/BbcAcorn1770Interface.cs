@@ -109,6 +109,8 @@ namespace RetroCore.Machines.BBCMicro
                 // the BBC NMI handler (no DMA) reads one byte per /DRQ. The machine
                 // advances the FDC by feeding emulated nanoseconds through Clock().
                 _drives[i].TimingMode = FdcTimingMode.Accurate;
+                // The format commands of the DFS and the ADFS write whole tracks.
+                _drives[i].WriteTrackDecodesFormat = true;
             }
             _currentDrive = _drives[0];
             Reset();
@@ -133,7 +135,11 @@ namespace RetroCore.Machines.BBCMicro
             // Power-on: reset both controllers, clear the latch + interrupt lines, and
             // select drive 0. The control latch is 0 at power-on, but reads of it still
             // return the floating-bus 0xFE (see ReadByte) — never this 0.
-            for (byte i = 0; i < MaxDrives; i++) _drives[i].Reset();
+            for (byte i = 0; i < MaxDrives; i++)
+            {
+                _drives[i].Reset();
+                _drives[i].SetDoubleDensity(true); // the bit is clear
+            }
             _controlLatch = 0;
             _sideSelect = false;
             _intrqLine = false;
@@ -228,6 +234,7 @@ namespace RetroCore.Machines.BBCMicro
 
             _sideSelect = (value & 0x10) != 0;          // bit 4 = side select on the Master
             _currentDrive.SetSide(_sideSelect ? 1 : 0);
+            _currentDrive.SetDoubleDensity((value & 0x20) == 0);
 
             // Switching the selected drive can change which /INTRQ + /DRQ feed the NMI.
             UpdateNmi();
@@ -276,6 +283,7 @@ namespace RetroCore.Machines.BBCMicro
             // the head side from $FE80 bit 2 (b-em wd1770.c: curside = (ctrl & 4) ? 1 : 0).
             // Forward it so double-sided images (.dsd / .adl) read + write the right side.
             _currentDrive.SetSide(_sideSelect ? 1 : 0);
+            _currentDrive.SetDoubleDensity((value & 0x08) == 0);
 
             // Switching the selected drive can change which /INTRQ + /DRQ feed the NMI.
             UpdateNmi();

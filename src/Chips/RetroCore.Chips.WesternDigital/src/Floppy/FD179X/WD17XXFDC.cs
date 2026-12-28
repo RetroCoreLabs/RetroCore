@@ -338,8 +338,8 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         }
 
         /// <summary>
-        /// When true, Read Sector goes on at the speed of the disk also when the host does not take its
-        /// bytes, and ends with LOST DATA, as the chip does. When false (the default) each byte waits for
+        /// When true, Read Sector and Read Address go on at the speed of the disk also when the host does not
+        /// take their bytes, and end with LOST DATA, as the chip does. When false (the default) each byte waits for
         /// the host. Only with <see cref="FdcTimingMode.Accurate"/>.
         /// </summary>
         public bool LosesBytesNotTaken
@@ -360,6 +360,14 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
 
         /// <summary>The track the head is on, counted from 0 (diagnostic and test access).</summary>
         public int HeadTrack => _floppyDriver.currentTrack;
+
+        /// <summary>
+        /// The /DDEN pin, which the board drives: true is double density (MFM), false is single density (FM).
+        /// It decides the time one byte takes and which bytes Write Track takes for marks. Double density when
+        /// the board never sets it.
+        /// </summary>
+        /// <param name="isDoubleDensity">True for double density.</param>
+        public void SetDoubleDensity(bool isDoubleDensity) => _floppyDriver.SetDoubleDensity(isDoubleDensity);
 
         /// <summary>
         /// Set the externally-driven head side (0 or 1) for boards that select the
