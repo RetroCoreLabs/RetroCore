@@ -100,8 +100,6 @@ namespace RetroCore.Desktop.Tests
         {
             if (width <= 0 || height <= 0) return;
 
-            Directory.CreateDirectory(Path.GetDirectoryName(DumpPath)!);
-
             using FileStream fs = File.Create(DumpPath);
 
             byte[] header = Encoding.ASCII.GetBytes("P6\n" + width + " " + height + "\n255\n");
