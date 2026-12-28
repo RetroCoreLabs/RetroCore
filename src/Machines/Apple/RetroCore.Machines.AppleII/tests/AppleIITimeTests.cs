@@ -68,6 +68,46 @@ namespace RetroCore.Machines.AppleII.Tests
         }
 
         /// <summary>
+        /// Bit 7 of $C019 of the IIe is low in the 70 blank lines of each picture and high in the 192 that
+        /// are shown (Apple IIe Technical Reference Manual, page 175: lines 192 to 261 are blank, and a
+        /// program changes the picture while the value is below 128). The picture is drawn when the blank
+        /// lines are over, so a change made in them is whole on the screen.
+        /// </summary>
+        [TestCase(AppleIIModel.AppleIIe)]
+        [TestCase(AppleIIModel.AppleIIeEnhanced)]
+        public void VerticalBlanking_IsLowInTheBlankLines(AppleIIModel model)
+        {
+            AppleIIMachine machine = Playing(model);
+            RunToBlanking(machine, true);
+            RunToBlanking(machine, false);
+            long start = machine.Cpu.TotalCycles;
+            long pictures = (long)machine.Video.GetDisplayStatistics().FrameCount;
+
+            RunToBlanking(machine, true);
+            long shown = machine.Cpu.TotalCycles - start;
+            Assert.That((long)machine.Video.GetDisplayStatistics().FrameCount, Is.EqualTo(pictures), "not drawn yet");
+            RunToBlanking(machine, false);
+            long blank = machine.Cpu.TotalCycles - start - shown;
+
+            // An instruction of the program takes up to 4 cycles.
+            Assert.That(shown, Is.EqualTo(192 * 65).Within(4), "cycles of the lines that are shown");
+            Assert.That(blank, Is.EqualTo(70 * 65).Within(4), "cycles of the blank lines");
+            Assert.That((long)machine.Video.GetDisplayStatistics().FrameCount, Is.EqualTo(pictures + 1), "drawn after the blank lines");
+        }
+
+        /// <summary>The Apple ][ and ][+ have no register at $C019.</summary>
+        [Test]
+        public void VerticalBlanking_IsNotReportedByTheAppleIIPlus()
+        {
+            AppleIIMachine machine = Playing(AppleIIModel.AppleIIPlus);
+            for (int i = 0; i < 8000; i++)
+            {
+                machine.Run(1);
+                Assert.That(machine.Bus.ReadMemory(0xC019), Is.Zero);
+            }
+        }
+
+        /// <summary>
         /// The speaker gives 44,100 samples a second, and a program that turns the cone over each 508 cycles
         /// makes a tone of 1,020,484 / 1016 = 1004 Hz.
         /// </summary>
@@ -142,6 +182,18 @@ namespace RetroCore.Machines.AppleII.Tests
             };
             for (int i = 0; i < code.Length; i++) machine.Bus.WriteMemory((uint)(Program + i), code[i]);
             machine.MOS6502.Registers.State.PC = Program;
+        }
+
+        // Runs an instruction at a time until $C019 says blanking or not. A picture is about 6800
+        // instructions of the program.
+        private static void RunToBlanking(AppleIIMachine machine, bool blanking)
+        {
+            for (int i = 0; i < 20_000; i++)
+            {
+                if ((machine.Bus.ReadMemory(0xC019) < 0x80) == blanking) return;
+                machine.Run(1);
+            }
+            Assert.Fail("$C019 did not change within two pictures");
         }
 
         private static long RunSeconds(AppleIIMachine machine, int seconds)

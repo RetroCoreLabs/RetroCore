@@ -65,6 +65,26 @@ namespace RetroCore.Machines.AppleII
         /// <inheritdoc/>
         public byte ReadByte(uint address) => Read(address);
 
+        /// <summary>
+        /// Reads a byte for a debugger and works no switch.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <returns>
+        /// The byte <see cref="ReadByte"/> would return.
+        /// </returns>
+        public byte PeekByte(uint address)
+        {
+            uint reg = address & 0x00FF;
+            if (reg >= 0x90) return SlotManager != null ? SlotManager.PeekDeviceIo(address) : (byte)0;
+
+            // $C011-$C01F and $C060-$C06F only report. Every other address of the page works a switch
+            // when it is read and gives 0 (see Read).
+            bool reports = (reg >= 0x11 && reg <= 0x1F) || (reg >= 0x60 && reg <= 0x6F);
+            return reports ? Read(address) : (byte)0;
+        }
+
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value) => Write(address, value);
 
@@ -158,6 +178,20 @@ namespace RetroCore.Machines.AppleII
         /// <summary>Wire the CPU cycle source used to time the paddle 558 one-shots. The machine sets this to <c>() =&gt; cpu.TotalCycles</c>.</summary>
         /// <param name="cycles">Delegate returning the CPU's running total cycle count.</param>
         public void SetCpuCycleSource(System.Func<long> cycles) => _cpuCycles = cycles;
+
+        /// <summary>
+        /// Tells whether the picture is in its blank lines.
+        /// </summary>
+        /// <returns>
+        /// True in the blank lines.
+        /// </returns>
+        public delegate bool VerticalBlankingState();
+
+        /// <summary>
+        /// Gets or sets where $C019 reads the vertical blanking from. The machine sets it; without it
+        /// the register says that the picture is being shown.
+        /// </summary>
+        public VerticalBlankingState? VerticalBlanking { get; set; }
 
         /// <summary>
         /// Gets the game I/O port as a controller port: a joystick on PDL0 (across) and PDL1 (up
@@ -492,7 +526,9 @@ namespace RetroCore.Machines.AppleII
                 0x16 => _altZp,
                 0x17 => _slotC3Rom,
                 0x18 => _store80,
-                0x19 => true,       // RDVBLBAR: bit 7 = 1 means NOT in vblank. We keep it always-not-in-VBL.
+
+                // RDVBLBAR: low in the blank lines (Apple IIe Technical Reference Manual, page 175).
+                0x19 => VerticalBlanking == null || !VerticalBlanking(),
                 0x1A => _textMode,
                 0x1B => _mixedMode,
                 0x1C => _page2,

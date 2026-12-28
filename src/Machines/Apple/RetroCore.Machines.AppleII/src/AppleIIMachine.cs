@@ -673,6 +673,10 @@ namespace RetroCore.Machines.AppleII
             // Game I/O: time the paddle 558 one-shots against real CPU cycles, and
             // route host joystick/gamepad input to the paddles + pushbuttons.
             _softSwitches.SetCpuCycleSource(ReadClock);
+
+            // The scheduler's own time, not ReadClock: the pictures start again with it at power-on.
+            _softSwitches.VerticalBlanking = () => AppleIIClock.IsVerticalBlanking(DeviceScheduler!.CurrentTick);
+
             // One game port: a joystick on two paddle inputs (PDL0 across, PDL1 up/down), each 0 to
             // 150K ohms (Apple IIe Technical Reference Manual, page 41), and the three pushbuttons.
             AddControllerPort(AppleIISoftSwitches.GamePort, OnGamePortChanged);

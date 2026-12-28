@@ -28,6 +28,11 @@ namespace RetroCore.Machines.AppleII
         public const int LinesPerPicture = 262;
 
         /// <summary>
+        /// Lines that are shown, the first ones of the picture; lines 192 to 261 are blank (the same, page 175).
+        /// </summary>
+        public const int ShownLines = 192;
+
+        /// <summary>
         /// The CPU's cycles in a second, 1,020,484.
         /// </summary>
         /// <remarks>
@@ -42,5 +47,18 @@ namespace RetroCore.Machines.AppleII
         /// Pictures in a second, 59.92.
         /// </summary>
         public const double PictureHz = CpuHz / (CyclesPerLine * LinesPerPicture);
+
+        /// <summary>
+        /// Tells whether the picture is in its blank lines.
+        /// </summary>
+        /// <param name="cycles">
+        /// CPU cycles since the power came on. Line 0 of the first picture is taken to start with them:
+        /// the manuals do not say where the counters stand at power-on.
+        /// </param>
+        /// <returns>
+        /// True in lines 192 to 261.
+        /// </returns>
+        public static bool IsVerticalBlanking(long cycles)
+            => cycles % (CyclesPerLine * LinesPerPicture) >= CyclesPerLine * ShownLines;
     }
 }
