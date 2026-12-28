@@ -278,52 +278,53 @@ namespace RetroCore.Chips.NationalSemi.Tests
         // ─────────────────────────────────────────────────────────────────────
 
         [Test]
-        public void Read_WithinTheRefreshClocks_KeepsTheLoadedCounters()
+        public void Read_AFewClocksAfterTheTimeIsSet_ShowsTheTimeSet()
         {
-            // Legacy behaviour: up to 1000 clocks, a read returns what was loaded.
             MM58167B rtc = new MM58167B();
             rtc.SetRTCClock(new DateTime(2001, 5, 15, 13, 27, 42, 0));
-            for (int i = 0; i < MM58167B.RefreshClocks; i++) rtc.Tick();
+            for (int i = 0; i < 1000; i++) rtc.Tick();
             Assert.That(rtc.Read(0x0E), Is.EqualTo((byte)0x05), "month still the loaded May");
             Assert.That(rtc.Read(0x04), Is.EqualTo((byte)0x42), "second still the loaded 42");
         }
 
         [Test]
-        public void Read_AfterMoreThanTheRefreshClocks_LoadsTheHostClock()
+        public void Read_TwoSecondsOfTheCrystalLater_CountsOnFromTheTimeSet()
         {
-            // Legacy behaviour: after more than 1000 clocks, the read sleeps 1 ms and loads the
-            // host clock. Set month 0, which the host clock can never give, then check the
-            // month read is the host's.
+            // The host's clock takes no part: the chip counts on from what it was set to.
             MM58167B rtc = new MM58167B();
-            rtc.Write(0x0E, 0x00);
-            Assert.That(rtc.Read(0x0E), Is.EqualTo((byte)0x00), "month 0 before the reload");
-            int hostMonthBefore = DateTime.Now.Month;
-            for (int i = 0; i <= MM58167B.RefreshClocks; i++) rtc.Tick();
-            byte month = rtc.Read(0x0E);
-            int hostMonthAfter = DateTime.Now.Month;
-            byte expectedBefore = rtc.ToBcd((byte)hostMonthBefore);
-            byte expectedAfter = rtc.ToBcd((byte)hostMonthAfter);
-            Assert.That(month == expectedBefore || month == expectedAfter, Is.True,
-                $"month read 0x{month:X2}, host month 0x{expectedBefore:X2}");
+            rtc.SetRTCClock(new DateTime(2001, 5, 31, 23, 59, 59, 0));
+            for (int i = 0; i < 2 * MM58167B.CrystalHz; i++) rtc.Tick();
+
+            Assert.That(rtc.Read(0x0E), Is.EqualTo((byte)0x06), "month June");
+            Assert.That(rtc.Read(0x0C), Is.EqualTo((byte)0x01), "day 1");
+            Assert.That(rtc.Read(0x08), Is.EqualTo((byte)0x00), "hour 0");
+            Assert.That(rtc.Read(0x04), Is.EqualTo((byte)0x01), "second 1");
         }
 
         [Test]
-        public void TwoReadsAcrossTheRefresh_SeeTheMillisecondCounterMove()
+        public void AWriteThatMakesNoDate_StandsUntilADateIsWritten()
+        {
+            MM58167B rtc = new MM58167B();
+            rtc.SetRTCClock(new DateTime(2001, 5, 15, 13, 27, 42, 0));
+            rtc.Write(0x0E, 0x00);
+            for (int i = 0; i < 2000; i++) rtc.Tick();
+            Assert.That(rtc.Read(0x0E), Is.EqualTo((byte)0x00), "month 0 stays, whatever the host's month is");
+            rtc.Write(0x0E, 0x09);
+            Assert.That(rtc.Read(0x0E), Is.EqualTo((byte)0x09));
+        }
+
+        [Test]
+        public void TwoReadsThreeMillisecondsApart_SeeTheMillisecondCounterMove()
         {
             // The SunOS tod0 probe: read the counter, run about 3000 instructions, read again,
-            // and accept the clock only if it moved. The 1 ms host sleep before each reload
-            // makes the second read differ from the first.
+            // and accept the clock only if it moved. 3 ms are 98 cycles of the crystal.
             MM58167B rtc = new MM58167B();
-            for (int i = 0; i <= MM58167B.RefreshClocks; i++) rtc.Tick();
+            rtc.SetRTCClock(new DateTime(2001, 5, 15, 13, 27, 42, 0));
             byte ms1 = rtc.Read(0x00);
-            byte sub1 = rtc.Read(0x02);
-            byte sec1 = rtc.Read(0x04);
-            for (int i = 0; i < 3000; i++) rtc.Tick();
-            byte ms2 = rtc.Read(0x00);
-            byte sub2 = rtc.Read(0x02);
-            byte sec2 = rtc.Read(0x04);
-            Assert.That(ms1 != ms2 || sub1 != sub2 || sec1 != sec2, Is.True,
-                "the counters did not move between the two reads");
+            for (int i = 0; i < 99; i++) rtc.Tick();
+
+            Assert.That(ms1, Is.EqualTo((byte)0x00));
+            Assert.That(rtc.Read(0x00), Is.EqualTo((byte)0x30), "the counter moved by 3 ms");
         }
 
         [Test]
@@ -375,7 +376,7 @@ namespace RetroCore.Chips.NationalSemi.Tests
             // The SunOS tod0 probe, with no host sleep to lean on: 3000 clocks at one million
             // per second are 3 ms, so the millisecond digit moves.
             MM58167B rtc = new MM58167B(clock: MM58167BClockSource.Machine(new DateTime(1989, 6, 1, 12, 0, 0), 1_000_000));
-            for (int i = 0; i <= MM58167B.RefreshClocks; i++) rtc.Tick();
+            for (int i = 0; i <= 1000; i++) rtc.Tick();
             byte ms1 = rtc.Read(0x00);
             for (int i = 0; i < 3000; i++) rtc.Tick();
             byte ms2 = rtc.Read(0x00);
@@ -406,7 +407,7 @@ namespace RetroCore.Chips.NationalSemi.Tests
         [Test]
         public void MachineClock_MovesBetweenReadsAMillisecondApart()
         {
-            // At the crystal's rate a millisecond is 33 clocks, far fewer than RefreshClocks.
+            // At the crystal's rate a millisecond is 33 clocks.
             MM58167B rtc = new MM58167B(clock: MM58167BClockSource.Machine(new DateTime(1989, 6, 1, 12, 0, 0), MM58167B.CrystalHz));
             byte before = rtc.Read(0x00);
             for (int i = 0; i < 33; i++) rtc.Tick();
@@ -416,11 +417,14 @@ namespace RetroCore.Chips.NationalSemi.Tests
         }
 
         [Test]
-        public void DefaultClockSource_IsTheHostClock()
+        public void DefaultClockSource_StartsAtTheHostsTime_AndRunsAtTheCrystal()
         {
+            DateTime before = DateTime.Now;
             MM58167B rtc = new MM58167B();
+            DateTime after = DateTime.Now;
 
-            Assert.That(rtc.ClockSource.FollowsHost, Is.True);
+            Assert.That(rtc.ClockSource.ClocksPerSecond, Is.EqualTo(MM58167B.CrystalHz));
+            Assert.That(rtc.ClockSource.Start, Is.InRange(before, after));
         }
 
         [Test]
@@ -434,9 +438,10 @@ namespace RetroCore.Chips.NationalSemi.Tests
         public void Peek_NeverReloadsTheCounters()
         {
             MM58167B rtc = new MM58167B(0x1000);
-            rtc.SetRTCClock(new DateTime(2001, 1, 1, 0, 0, 0, 0));
-            for (int i = 0; i <= MM58167B.RefreshClocks; i++) rtc.Tick();
+            rtc.SetRTCClock(new DateTime(2001, 1, 31, 23, 59, 59, 990));
+            for (int i = 0; i <= 1000; i++) rtc.Tick();
             Assert.That(rtc.PeekByte(0x1000 + 0x0E), Is.EqualTo((byte)0x01), "a debug peek shows the loaded January");
+            Assert.That(rtc.ReadByte(0x1000 + 0x0E), Is.EqualTo((byte)0x02), "a read loads February");
         }
 
         [Test]

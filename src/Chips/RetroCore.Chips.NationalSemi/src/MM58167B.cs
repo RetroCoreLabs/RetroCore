@@ -6,7 +6,6 @@
 //
 
 using System;
-using System.Threading;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
@@ -131,11 +130,9 @@ namespace RetroCore.Chips.NationalSemi
     ///
     /// The device occupies a 64-byte window: 32 registers on 16-bit lanes, register R at
     /// byte offset 2R. One chip clock is one cycle of the 32.768 kHz crystal
-    /// (<see cref="CrystalHz"/>). With a machine source (<see cref="MM58167BClockSource.Machine"/>)
-    /// the eight BCD counters start at a given time, or at the time the guest writes into them,
-    /// and move only with these clocks. With the host source they are loaded from the host's
-    /// clock on a read once more than <see cref="RefreshClocks"/> clocks have passed, as the
-    /// legacy chip did. The alarm RAM, interrupt
+    /// (<see cref="CrystalHz"/>). The eight BCD counters start at a given time
+    /// (<see cref="MM58167BClockSource"/>), or at the time the guest writes into them, and move
+    /// only with these clocks. The alarm RAM, interrupt
     /// status / control, GO command, standby-interrupt and test-mode registers
     /// are stored verbatim but not yet acted upon.
     ///
@@ -198,8 +195,8 @@ namespace RetroCore.Chips.NationalSemi
         /// Human-readable instance label exposed via <see cref="ChipBase.Name"/>.
         /// </param>
         /// <param name="clock">
-        /// Where the counters take their time; null means <see cref="MM58167BClockSource.Host"/>,
-        /// the host's wall clock. See <see cref="SetClockSource"/>.
+        /// The time the counters start at and the chip's clock rate; null means the host's time at
+        /// this moment and <see cref="CrystalHz"/>. See <see cref="SetClockSource"/>.
         /// </param>
         public MM58167B(uint startAddress = 0, uint length = Window, string name = "RTC MM58167B",
             MM58167BClockSource? clock = null)
@@ -213,50 +210,44 @@ namespace RetroCore.Chips.NationalSemi
             Array.Fill<byte>(_rtcCounter, 0);
             Array.Fill<byte>(_regs, 0);
 
-            SetClockSource(clock ?? MM58167BClockSource.Host);
+            _clockSource = clock ?? MM58167BClockSource.Machine(DateTime.Now, CrystalHz);
+            SetRTCClock(_clockSource.Start);
         }
 
         /// <summary>
-        /// Where the counters take their time.
+        /// The time the counters started at and the chip's clock rate.
         /// </summary>
         public MM58167BClockSource ClockSource => _clockSource;
 
         /// <summary>
-        /// Chooses where the counters take their time, and loads them from it now.
+        /// Gives the chip a new start time and clock rate, and loads the counters with that time.
         /// </summary>
         /// <param name="clock">
-        /// <see cref="MM58167BClockSource.Host"/> for the host's wall clock (the legacy behaviour),
-        /// or <see cref="MM58167BClockSource.Machine"/> for a time that moves only with the machine.
+        /// The start time and the rate.
         /// </param>
         /// <remarks>
-        /// A machine source starts counting from its start time at this call: the clocks counted
-        /// before it do not count.
+        /// The chip counts from the start time at this call: the clocks counted before it do not
+        /// count.
         /// </remarks>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="clock"/> is null.
+        /// </exception>
         public void SetClockSource(MM58167BClockSource clock)
         {
-            _wake?.Invoke();
-            _clockSource = clock ?? MM58167BClockSource.Host;
-            _setTime = _clockSource.Start;
-            _countersHoldATime = true;
-            _machineClocks = 0;
-            _clockCount = 0;
-            SetRTCClock(CurrentTime());
+            ArgumentNullException.ThrowIfNull(clock);
+            _clockSource = clock;
+            SetRTCClock(clock.Start);
         }
 
         /// <summary>
-        /// The time the counters should show now, from the chosen source.
+        /// The time the counters should show now.
         /// </summary>
         /// <returns>
-        /// The host's wall clock, or the time the counters were last set to (a machine source's
-        /// start, or what the guest wrote) plus the clocks counted since.
+        /// The time the counters were last set to (the start, or what the guest wrote) plus the
+        /// clocks counted since.
         /// </returns>
         private DateTime CurrentTime()
         {
-            if (_clockSource.FollowsHost)
-            {
-                return DateTime.Now;
-            }
-
             // Whole seconds and the remainder separately, so a long run cannot overflow the
             // multiplication into 100 ns ticks.
             long perSecond = _clockSource.ClocksPerSecond;
@@ -267,13 +258,27 @@ namespace RetroCore.Chips.NationalSemi
         }
 
         /// <summary>
-        /// Refresh the BCD counter snapshot from a host <see cref="DateTime"/>.
+        /// Sets the clock: the counters show this time and count on from it.
         /// </summary>
         /// <param name="dateTime">
-        /// Source of the year/month/day/hour/minute/second/millisecond fields
-        /// that are encoded into the counter registers.
+        /// The time. The counters have no year; it is kept for the length of February.
         /// </param>
         public void SetRTCClock(DateTime dateTime)
+        {
+            _wake?.Invoke();
+            _setTime = dateTime;
+            _countersHoldATime = true;
+            _machineClocks = 0;
+            LoadCounters(dateTime);
+        }
+
+        /// <summary>
+        /// Puts a time in the counter registers.
+        /// </summary>
+        /// <param name="dateTime">
+        /// The time.
+        /// </param>
+        private void LoadCounters(DateTime dateTime)
         {
             // Return the current date and time as BCD encoded values
             _rtcCounter[0] = (byte)((dateTime.Millisecond % 10) << 4); // Extract the last digit (0-9), then shift it to the upper nibble (D4-D7)
@@ -319,19 +324,10 @@ namespace RetroCore.Chips.NationalSemi
         {
         }
 
-        /// <summary>
-        /// Clocks a counter refresh is held back for: the next counter read after more than
-        /// this many clocks reloads the counters from the host clock.
-        /// </summary>
-        public const int RefreshClocks = 1000;
-
-        /// <summary>Clocks since the counters were last loaded from the clock source.</summary>
-        private int _clockCount;
-
-        /// <summary>Clocks since <see cref="_setTime"/>; the time of a machine source.</summary>
+        /// <summary>Clocks since <see cref="_setTime"/>.</summary>
         private long _machineClocks;
 
-        /// <summary>The time a machine source's counters were last set to.</summary>
+        /// <summary>The time the counters were last set to.</summary>
         private DateTime _setTime;
 
         /// <summary>
@@ -344,8 +340,8 @@ namespace RetroCore.Chips.NationalSemi
         /// <summary>Brings the chip up to the present clock; it sleeps between register accesses.</summary>
         private DeviceWake? _wake;
 
-        /// <summary>Where the counters take their time.</summary>
-        private MM58167BClockSource _clockSource = MM58167BClockSource.Host;
+        /// <summary>The start time and the clock rate.</summary>
+        private MM58167BClockSource _clockSource;
 
         /// <summary>
         /// One cycle of the chip's crystal: it only counts. A read works out the time.
@@ -357,7 +353,7 @@ namespace RetroCore.Chips.NationalSemi
         /// </remarks>
         public override void Tick()
         {
-            CountClocks(1);
+            _machineClocks++;
         }
 
         /// <summary>
@@ -368,7 +364,7 @@ namespace RetroCore.Chips.NationalSemi
         /// </param>
         public override void Clock(in SchedulerTick tick)
         {
-            CountClocks(tick.Clocks);
+            _machineClocks += tick.Clocks;
         }
 
         /// <inheritdoc/>
@@ -385,14 +381,6 @@ namespace RetroCore.Chips.NationalSemi
         /// Always <see cref="IWakeableDevice.NoWorkUntilWoken"/>.
         /// </returns>
         public long ClocksUntilWork() => IWakeableDevice.NoWorkUntilWoken;
-
-        private void CountClocks(long clocks)
-        {
-            // Only "more than RefreshClocks" matters, so the count stops there instead of
-            // overflowing on a long sleep.
-            _clockCount = (int)Math.Min(_clockCount + clocks, RefreshClocks + 1L);
-            _machineClocks += clocks;
-        }
 
         /// <summary>
         /// Read a register from the chip-local 5-bit address space.
@@ -430,7 +418,7 @@ namespace RetroCore.Chips.NationalSemi
             // 0x10-0x1E) read back the counters.
             address = (address >> 1) & AddressMask;
 
-            // A debug peek never sleeps, wakes or reloads.
+            // A debug peek never wakes the chip or loads the counters.
             if (!peek) BringCountersUpToDate();
 
             RTCAddress r = (RTCAddress)address;
@@ -485,37 +473,19 @@ namespace RetroCore.Chips.NationalSemi
         }
 
         /// <summary>
-        /// Loads the counters with the time it is now.
+        /// Loads the counters with the time it is now: the time set plus the clocks counted.
         /// </summary>
-        /// <remarks>
-        /// Machine source: the time set plus the clocks counted, so the result does not depend on
-        /// the host. Host source, the legacy behaviour ported as it was: after more than
-        /// <see cref="RefreshClocks"/> clocks, sleep one millisecond on the host and load its
-        /// wall clock.
-        /// </remarks>
         private void BringCountersUpToDate()
         {
             _wake?.Invoke();
-            if (_clockSource.FollowsHost)
-            {
-                if (_clockCount <= RefreshClocks) return;
-                Thread.Sleep(1);
-            }
-            else if (!_countersHoldATime)
-            {
-                return;
-            }
-
-            SetRTCClock(CurrentTime());
-            _clockCount = 0;
+            if (_countersHoldATime) LoadCounters(CurrentTime());
         }
 
         /// <summary>
         /// Takes a counter the guest wrote as the time to count on from.
         /// </summary>
         /// <remarks>
-        /// The counters are loaded from the clock source on every read, so a time the guest set
-        /// was lost again at the next one. The chip has no year; the source's year stays.
+        /// The chip has no year; the year of the start time stays.
         /// The day of the week is not kept: it follows from the date.
         /// </remarks>
         private void CountOnFromTheCounters()
@@ -590,11 +560,6 @@ namespace RetroCore.Chips.NationalSemi
                 case RTCAddress.CounterDayOfWeek:
                 case RTCAddress.CounterDayOfMonth:
                 case RTCAddress.CounterMonth:
-                    if (_clockSource.FollowsHost)
-                    {
-                        _rtcCounter[address] = (byte)(value & CounterBits[address]);
-                        break;
-                    }
                     BringCountersUpToDate();
                     _rtcCounter[address] = (byte)(value & CounterBits[address]);
                     CountOnFromTheCounters();
@@ -815,15 +780,9 @@ namespace RetroCore.Chips.NationalSemi
 //    the register. Both now decode register = (offset >> 1) & 0x1F, so the alarm RAM
 //    reads back what was written and a counter write sets the counter.
 //
-// 2. PORTED AS LEGACY (2026-10-24, the owner's decision): Tick() counts machine clocks and
-//    Read() sleeps 1 ms and reloads the counters from the host clock after more than 1000
-//    of them, exactly as the legacy chip did. A 1 kHz counting chain was tried first; the
-//    SunOS tod0 probe could not see it move and reported "no TOD clock". The counters show
-//    host time; a counter write lasts only until the next reload, as in legacy.
-//    2026-10-28: the host clock made Sun-2 boots differ from run to run (one run reached
-//    login, the next stopped in fsck, same build). The time source is now a parameter
-//    (MM58167BClockSource): Host keeps this legacy behaviour and stays the default; Machine
-//    starts at a given time and moves only with Tick(), for runs that must repeat exactly.
+// 2. FIXED: a read slept 1 ms on the host and loaded the host's clock. The counters now start
+//    at a given time (the host's, unless the machine gives one) and move only with the chip's
+//    own clocks. The SunOS tod0 probe sees them move at the crystal's 32.768 kHz.
 //
 // 3. SetRTCClock day-of-week formula is ((int)dateTime.DayOfWeek + 1) % 7,
 //    which produces 0..6 instead of the datasheet's documented 1..7. Tests
