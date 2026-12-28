@@ -10,6 +10,7 @@ using RetroCore.Commands.Abstractions;
 using RetroCore.Commands.Abstractions.Models;
 using RetroCore.Commands.Help;
 using RetroCore.Commands.Registry;
+using RetroCore.Commands.Parsing;
 
 namespace RetroCore.Commands.BuiltIn.Modules
 {
@@ -138,10 +139,12 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="ctx">Context.</param>
         [Command("echo", Description = "Echo text to the output.")]
         public void Echo(
-            [Arg(Name = "text", Description = "Text to echo")] string text,
+            [Arg(Name = "text", Description = "Text to echo; all words up to the end of the line.", Rest = true)] string text,
             ICommandContext ctx)
         {
-            ctx.Output.WriteLine(text ?? string.Empty);
+            // The rest of the line comes as typed. One text in quotes is shown without its quotes.
+            ParsedLine line = new CommandTextParser().Parse(text ?? string.Empty);
+            ctx.Output.WriteLine(line.Tokens.Count == 1 && line.Tokens[0].Kind == TokenKind.Word ? line.Tokens[0].Text : text ?? string.Empty);
         }
 
         /// <summary>Clear the screen. No-op when output is redirected.</summary>

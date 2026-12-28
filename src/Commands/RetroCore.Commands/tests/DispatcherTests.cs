@@ -49,6 +49,27 @@ namespace RetroCore.Commands.Tests
             Assert.That(_module.LastString, Is.EqualTo("hello world"));
         }
 
+        [TestCase("echo hello world", "'echo' takes 1 word; 'world' is one too many")]
+        [TestCase("add 5 7 9", "'add' takes 2 words; '9' is one too many")]
+        [TestCase("add 5 7 -9", "'add' takes 2 words; '-9' is one too many")]
+        [TestCase("throws now", "'throws' takes no words; 'now' is one too many")]
+        [TestCase("disk.mount hd 0 --readonli", "'disk.mount' takes 2 words; '--readonli' is one too many (it has no such option)")]
+        public void Text_Dispatch_AWordTooMany_IsAnError_AndTheCommandDoesNotRun(string line, string message)
+        {
+            ICommandResult r = _dispatcher.InvokeText(line, _ctx);
+
+            Assert.That(r.Success, Is.False);
+            Assert.That(r.ErrorMessage, Is.EqualTo(message));
+            Assert.That(_module.LastCalled, Is.Null.Or.Empty, "the command did not run");
+        }
+
+        [TestCase("say one two  \"three\"")]
+        [TestCase("disk.mount hd 0 --readonly")]
+        public void Text_Dispatch_TheRestOfTheLineAndOptions_AreNotWordsTooMany(string line)
+        {
+            Assert.That(_dispatcher.InvokeText(line, _ctx).Success, Is.True);
+        }
+
         [Test]
         public void Text_Dispatch_Invokes_With_Integer_Arguments()
         {

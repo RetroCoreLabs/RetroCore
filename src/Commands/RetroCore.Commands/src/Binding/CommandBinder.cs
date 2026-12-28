@@ -68,6 +68,13 @@ namespace RetroCore.Commands.Binding
             if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
             if (invocation == null) throw new ArgumentNullException(nameof(invocation));
 
+            // A word beyond what the command takes stops it: a misspelt option, or a word in the
+            // wrong place, must not be dropped without anybody noticing (Ronny, 2026-12-28).
+            if (invocation.Arguments.Count > descriptor.Parameters.Count)
+            {
+                return BindResult.Fail(TooManyWords(descriptor, invocation));
+            }
+
             int paramCount = descriptor.Parameters.Count + descriptor.Options.Count + (expectsContext ? 1 : 0);
             object?[] args = new object?[paramCount];
             int cursor = 0;
@@ -156,6 +163,20 @@ namespace RetroCore.Commands.Binding
             }
 
             return BindResult.Ok(args);
+        }
+
+        /// <summary>The message for a word the command does not take.</summary>
+        /// <param name="descriptor">The command.</param>
+        /// <param name="invocation">The words given.</param>
+        private static string TooManyWords(ICommandDescriptor descriptor, ICommandInvocation invocation)
+        {
+            int takes = descriptor.Parameters.Count;
+            string word = invocation.Arguments[takes]?.ToString() ?? string.Empty;
+            string count = takes == 0
+                ? "takes no words"
+                : "takes " + takes.ToString(System.Globalization.CultureInfo.InvariantCulture) + (takes == 1 ? " word" : " words");
+            string kind = word.Length > 1 && word[0] == '-' && (word[1] == '-' || char.IsLetter(word[1])) ? " (it has no such option)" : string.Empty;
+            return "'" + descriptor.Path + "' " + count + "; '" + word + "' is one too many" + kind;
         }
 
         private bool TryConvert(object? raw, ParameterType pt, Type clrType, out object? converted, out string? error)

@@ -100,7 +100,7 @@ namespace RetroCore.Desktop.Tests
                 Assert.That(lines, Does.Contain(loaded), script + ": " + string.Join(" | ", lines));
 
                 lines.Clear();
-                Assert.That(host.RunCommand("mem.dump 0x" + address.ToString("X") + " 8"), Is.True, script + ": mem.dump failed");
+                Assert.That(host.RunCommand("mem.dump 0x" + address.ToString("X") + " --count 8"), Is.True, script + ": mem.dump failed");
                 StringBuilder want = new StringBuilder();
                 for (int b = 0; b < 8; b++)
                 {

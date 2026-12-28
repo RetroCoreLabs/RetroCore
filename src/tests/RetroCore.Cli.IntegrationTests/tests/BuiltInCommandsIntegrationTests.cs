@@ -81,9 +81,8 @@ public sealed class BuiltInCommandsIntegrationTests
         var h = new IntegrationHarness();
         ICommandResult r = h.Dispatch("echo hello there");
         Assert.That(r.Success, Is.True);
-        // Positional arg "text" is single-word; "hello" binds, "there" is a stray — parser treats both as separate tokens.
-        // Assert the first word made it through.
-        Assert.That(h.Sink.Lines, Does.Contain("hello"));
+        // "text" takes the rest of the line, so both words come out.
+        Assert.That(h.Sink.Lines, Does.Contain("hello there"));
     }
 
     [Test]
