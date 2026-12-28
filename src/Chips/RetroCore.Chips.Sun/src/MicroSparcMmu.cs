@@ -114,6 +114,10 @@ namespace RetroCore.Chips.Sun
         private readonly HitMemoEntry[] _hitMemo = new HitMemoEntry[HitMemoEntries];
         private uint _tlbGeneration = 1;
 
+        // The whole result of a translation the TLB answered, by kind of access and page (see
+        // TranslateAndRemember). Host-side only, like the search memo above and stale with it.
+        private readonly PageMemoEntry[] _pageMemo = new PageMemoEntry[4 << PageMemoIndexBits];
+
         // The last access the CPU translated. A bus timeout or error acknowledge is reported by
         // the bus with the physical address only, and the SFSR AT field and the SFAR need the
         // access and its virtual address (Table 10.1: "save iu_dva in SFAR").
@@ -126,8 +130,17 @@ namespace RetroCore.Chips.Sun
 
         // The memory traffic of the last RequestRecordCount instructions, for the memory fault
         // registers (see RecentRequest). An entry is started by each instruction fetch.
+        private const uint FetchBlockMask = 31;               // an instruction cache line
         private readonly RequestRecord[] _requests = new RequestRecord[RequestRecordCount];
         private long _fetchCount;
+
+        // Fetches the CPU took from its window do not come here. They are added to the record, all
+        // at once, before the next access or before somebody reads it (TakeWindowFetches).
+        private long _windowFetchesTaken;
+        private uint _windowVirtualBlock;
+        private uint _windowPhysicalBlock;
+        private int _windowAsi;
+        private int _windowInfo;
 
         // Set by TranslateCore for the access just translated: its PTE, when one took part, and
         // whether a table walk ran. RecordRequest copies them into the record.
@@ -195,6 +208,7 @@ namespace RetroCore.Chips.Sun
         /// the access is a fetch or data, and whether the caches take it (5.0.10, 6.0.8). The
         /// side-effect-free lookups (<see cref="TestAddress"/>, <see cref="TranslateAtContext"/>)
         /// keep space 0, so a debugger read never fills a cache line.
+        /// Set it before the first translation: the page memo holds the space it gave.
         /// </remarks>
         public bool SplitMemoryBusSpaces;
 
@@ -231,6 +245,8 @@ namespace RetroCore.Chips.Sun
         private const uint MemorySpaceEnd = 0x1000_0000u;   // physical address space 0, main memory (7.0.2.1)
         private const uint PteCacheableBit = 1u << 7;       // C (Figure 4.4)
         private const int HitMemoEntries = 64;            // direct-mapped by VA[17:12]
+        private const int PageMemoIndexBits = 6;          // direct-mapped by VA[17:12], one set per AccessKind
+        private const int PageMemoPages = 1 << PageMemoIndexBits;
 
         // Figure 4.10.
         private const uint PcrImplVer = 0x4100_0000u;     // IMPL 4, VER 1
@@ -440,7 +456,50 @@ namespace RetroCore.Chips.Sun
         /// <summary>
         /// The number of instruction fetches translated since power-on: one per instruction started.
         /// </summary>
-        public long FetchCount => _fetchCount;
+        public long FetchCount
+        {
+            get
+            {
+                TakeWindowFetches();
+                return _fetchCount;
+            }
+        }
+
+        /// <summary>
+        /// The CPU's window on the block it fetches from.
+        /// </summary>
+        public InstructionWindow FetchWindow { get; } = new InstructionWindow();
+
+        /// <summary>
+        /// Lets the CPU take the next instructions of a block itself, after a fetch from it that the
+        /// instruction cache answered.
+        /// </summary>
+        /// <param name="virtualAddr">
+        /// The virtual address of the fetch, the last access translated.
+        /// </param>
+        /// <param name="asi">
+        /// Its ASI, 0x08 or 0x09.
+        /// </param>
+        /// <param name="words">
+        /// The instruction cache's data array.
+        /// </param>
+        /// <param name="first">
+        /// The index of the block's first word.
+        /// </param>
+        public void OpenFetchWindow(uint virtualAddr, int asi, uint[] words, int first)
+        {
+            ref RequestRecord e = ref _requests[(int)(_fetchCount & (RequestRecordCount - 1))];
+            if ((e.FetchInfo & (RequestRecord.InfoWalked | RequestRecord.InfoPteKnown)) != RequestRecord.InfoPteKnown)
+            {
+                // The table walk is part of the record, and the next fetch will not walk.
+                return;
+            }
+            _windowVirtualBlock = virtualAddr & ~FetchBlockMask;
+            _windowPhysicalBlock = e.FetchAddress & ~FetchBlockMask;
+            _windowAsi = asi;
+            _windowInfo = e.FetchInfo;
+            FetchWindow.Open(virtualAddr, (uint)asi & 1u, words, first);
+        }
 
         /// <summary>
         /// Current value of the TLB Replacement Counter (TRC, TRCR bits 4:0).
@@ -469,6 +528,8 @@ namespace RetroCore.Chips.Sun
         /// </remarks>
         public void Reset()
         {
+            FetchWindow.Close();
+            _windowFetchesTaken = FetchWindow.Fetches;
             ProcessorControl = PcrBootMode;
             SuppressedFaults = 0;
             _parityCheckingEverEnabled = false;
@@ -492,6 +553,8 @@ namespace RetroCore.Chips.Sun
         /// </summary>
         public void ResetPreservingState()
         {
+            TakeWindowFetches();
+            FetchWindow.Close();
             ProcessorControl = (ProcessorControl | PcrBootMode) & ~(PcrInstructionCache | PcrDataCache | PcrEnable);
         }
 
@@ -510,6 +573,7 @@ namespace RetroCore.Chips.Sun
         /// </remarks>
         public void RecordBusError(bool timeout)
         {
+            TakeWindowFetches();
             int faultClass = _lastKind == AccessKind.InstructionFetch ? FaultClassInstruction : FaultClassData;
             RecordFault(FtAccessBus, 0, AccessType(_lastKind, _lastAsi), _lastVa, faultClass);
             if (_faultClass == faultClass)
@@ -544,13 +608,49 @@ namespace RetroCore.Chips.Sun
             uint virtualAddr, AccessKind kind, int sideChannel,
             out uint physicalAddr, out int space, out TranslationFault fault)
         {
+            TakeWindowFetches();
             _lastVa = virtualAddr;
             _lastKind = kind;
             _lastAsi = sideChannel;
+            ref PageMemoEntry memo = ref _pageMemo[(((int)kind & 3) << PageMemoIndexBits) | (int)((virtualAddr >> 12) & (PageMemoPages - 1))];
+            if (memo.Key == PageMemoKey(virtualAddr, sideChannel)
+                && memo.Generation == _tlbGeneration
+                && memo.ProcessorControl == ProcessorControl)
+            {
+                if (kind == AccessKind.InstructionFetch)
+                {
+                    _itbr = memo.Entry;
+                }
+                physicalAddr = memo.PhysicalPage | (virtualAddr & 0xFFFu);
+                space = memo.Space;
+                fault = TranslationFault.None;
+                RecordRequest(kind, physicalAddr, memo.RequestInfo);
+                return true;
+            }
+            return TranslateAndRemember(virtualAddr, kind, sideChannel, ref memo, out physicalAddr, out space, out fault);
+        }
+
+        // The key of a page in the page memo: the page, the context and the ASI, which picks the
+        // supervisor bit and the access type. The context is six bits (Figure 4.12) and so is the
+        // ASI (Table 11.1), so the three do not overlap.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private uint PageMemoKey(uint virtualAddr, int asi)
+            => (virtualAddr & TagVaMask) | (ContextNumber << TagContextShift) | (uint)asi;
+
+        // A translation the page memo does not hold. One that the TLB answered is remembered: until
+        // a TLB entry, the PCR, the context or the ASI changes, every address of the page gives the
+        // same entry, the same access check and the same bus space. One that took a table walk is
+        // not, so that the walk's own effects are never skipped.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool TranslateAndRemember(
+            uint virtualAddr, AccessKind kind, int sideChannel, ref PageMemoEntry memo,
+            out uint physicalAddr, out int space, out TranslationFault fault)
+        {
             _walked = false;
             bool ok = TranslateCore(virtualAddr, kind, sideChannel, (int)ContextNumber, live: true,
                 out physicalAddr, out space, out fault);
-            RecordRequest(kind, sideChannel, ok, physicalAddr);
+            int info = RequestInfo(sideChannel, ok);
+            RecordRequest(kind, physicalAddr, info);
             if (!ok && NoFault && (sideChannel == AsiSupervisorData || sideChannel == AsiSupervisorInstruction))
             {
                 // NF (4.0.5.1): "the supervisor accesses which cause exceptions will not be
@@ -566,6 +666,16 @@ namespace RetroCore.Chips.Sun
             if (ok && SplitMemoryBusSpaces && physicalAddr < MemorySpaceEnd)
             {
                 space = MemoryBusSpace(kind == AccessKind.InstructionFetch);
+            }
+            if (ok && _translatedPteKnown && !_walked)
+            {
+                memo.Key = PageMemoKey(virtualAddr, sideChannel);
+                memo.Generation = _tlbGeneration;
+                memo.ProcessorControl = ProcessorControl;
+                memo.PhysicalPage = physicalAddr & ~0xFFFu;
+                memo.Space = space;
+                memo.RequestInfo = info;
+                memo.Entry = kind == AccessKind.InstructionFetch ? _itbr : default;
             }
             return ok;
         }
@@ -626,6 +736,7 @@ namespace RetroCore.Chips.Sun
         /// </returns>
         public bool RecentRequest(int instructionsBack, out RequestRecord record)
         {
+            TakeWindowFetches();
             if (instructionsBack < 0 || instructionsBack >= RequestRecordCount || instructionsBack >= _fetchCount)
             {
                 record = default;
@@ -883,6 +994,9 @@ namespace RetroCore.Chips.Sun
         /// </remarks>
         public void WriteRegister(uint virtualAddr, uint value)
         {
+            // A record holds the PCR its fetch ran with; the PCR and the context decide over the next.
+            TakeWindowFetches();
+            FetchWindow.Close();
             switch ((virtualAddr >> 8) & 0x1Fu)
             {
                 case 0x00:
@@ -990,11 +1104,13 @@ namespace RetroCore.Chips.Sun
             }
             if (virtualAddr == DiagItbrData)
             {
+                FetchWindow.Close();     // the next fetch loads the ITBR again
                 _itbr.Data = value & 0x007F_FF9Cu;
                 return true;
             }
             if (virtualAddr == DiagItbrTag)
             {
+                FetchWindow.Close();
                 _itbr.Tag = value & ~7u;
                 return true;
             }
@@ -1478,10 +1594,12 @@ namespace RetroCore.Chips.Sun
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void TlbChanged()
         {
+            FetchWindow.Close();
             if (++_tlbGeneration == 0)
             {
                 // After 2^32 changes an old memo could carry the new generation; start clean.
                 Array.Clear(_hitMemo, 0, _hitMemo.Length);
+                Array.Clear(_pageMemo, 0, _pageMemo.Length);
                 _tlbGeneration = 1;
             }
         }
@@ -1546,12 +1664,8 @@ namespace RetroCore.Chips.Sun
         /// turns them into <see cref="RequestFlags"/> when asked.
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void RecordRequest(AccessKind kind, int asi, bool translated, uint physicalAddr)
+        private void RecordRequest(AccessKind kind, uint physicalAddr, int info)
         {
-            int info = asi
-                | (translated ? RequestRecord.InfoTranslated : 0)
-                | (_translatedPteKnown ? RequestRecord.InfoPteKnown | ((int)((_translatedPte >> 7) & 1u) << RequestRecord.InfoCacheableShift) : 0)
-                | (_walked ? RequestRecord.InfoWalked : 0);
             if (kind == AccessKind.InstructionFetch)
             {
                 _fetchCount++;
@@ -1564,6 +1678,43 @@ namespace RetroCore.Chips.Sun
                 return;
             }
             AddData(physicalAddr, kind, info);
+        }
+
+        // Adds the fetches the CPU took from its window since the last call.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void TakeWindowFetches()
+        {
+            if (FetchWindow.Fetches != _windowFetchesTaken)
+            {
+                RecordWindowFetches();
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void RecordWindowFetches()
+        {
+            long fetches = FetchWindow.Fetches - _windowFetchesTaken;
+            _windowFetchesTaken = FetchWindow.Fetches;
+            // The record only holds the last ones.
+            int recorded = (int)Math.Min(fetches, RequestRecordCount);
+            _fetchCount += fetches - recorded;
+            uint words = FetchWindow.RecentWords;
+            for (int i = recorded - 1; i >= 0; i--)
+            {
+                RecordRequest(AccessKind.InstructionFetch, _windowPhysicalBlock | (((words >> (i * 3)) & 7u) << 2), _windowInfo);
+            }
+            _lastVa = _windowVirtualBlock | ((words & 7u) << 2);
+            _lastKind = AccessKind.InstructionFetch;
+            _lastAsi = _windowAsi;
+        }
+
+        // What the request record keeps of the access TranslateCore just made.
+        private int RequestInfo(int asi, bool translated)
+        {
+            return asi
+                | (translated ? RequestRecord.InfoTranslated : 0)
+                | (_translatedPteKnown ? RequestRecord.InfoPteKnown | ((int)((_translatedPte >> 7) & 1u) << RequestRecord.InfoCacheableShift) : 0)
+                | (_walked ? RequestRecord.InfoWalked : 0);
         }
 
         /// <summary>
@@ -1746,6 +1897,18 @@ namespace RetroCore.Chips.Sun
         {
             public uint Tag;
             public uint Data;
+        }
+
+        private struct PageMemoEntry
+        {
+            public uint Key;
+            public uint Generation;
+            public uint ProcessorControl;
+            public uint PhysicalPage;
+            public int Space;
+            public int RequestInfo;
+            // The TLB entry, for the instruction translation buffer register.
+            public TlbEntry Entry;
         }
 
         /// <summary>

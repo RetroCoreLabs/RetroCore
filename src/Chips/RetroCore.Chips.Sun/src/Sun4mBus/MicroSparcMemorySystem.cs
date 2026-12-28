@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Runtime.CompilerServices;
 using System.Buffers.Binary;
 
 namespace RetroCore.Chips.Sun.Sun4mBus
@@ -313,6 +314,54 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         }
 
         /// <summary>
+        /// Reads an instruction the cache holds. A hit asks no memory, so it adds no wait clocks.
+        /// </summary>
+        /// <param name="physicalAddress">
+        /// The physical address, below <see cref="MemorySpaceEnd"/>, aligned to <paramref name="widthBytes"/>.
+        /// </param>
+        /// <param name="widthBytes">
+        /// The width of the access; only a whole word is answered here.
+        /// </param>
+        /// <param name="word">
+        /// The instruction word.
+        /// </param>
+        /// <returns>
+        /// <c>false</c> when <see cref="ReadInstruction(uint, int, bool)"/> must answer.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public bool TryReadCachedInstruction(uint physicalAddress, int widthBytes, out uint word)
+        {
+            if (widthBytes != 4 || !_caches.InstructionHit(physicalAddress))
+            {
+                word = 0;
+                return false;
+            }
+            word = _caches.ReadInstructionWord(physicalAddress);
+            return true;
+        }
+
+        /// <summary>
+        /// Opens the CPU's fetch window on the instruction cache line of a fetch that hit.
+        /// </summary>
+        /// <param name="mmu">
+        /// The MMU that translated the fetch.
+        /// </param>
+        /// <param name="virtualAddress">
+        /// The virtual address of the fetch.
+        /// </param>
+        /// <param name="asi">
+        /// Its ASI.
+        /// </param>
+        /// <param name="physicalAddress">
+        /// The physical address it was translated to.
+        /// </param>
+        public void OpenFetchWindow(MicroSparcMmu mmu, uint virtualAddress, int asi, uint physicalAddress)
+        {
+            uint[] words = _caches.InstructionWords;
+            mmu.OpenFetchWindow(virtualAddress, asi, words, (int)((physicalAddress >> 2) & (uint)(words.Length - 1) & ~7u));
+        }
+
+        /// <summary>
         /// Reads a halfword or word of a load as one access.
         /// </summary>
         /// <param name="physicalAddress">
@@ -337,12 +386,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
             {
                 FillDataLine(physicalAddress);
             }
-            uint value = 0;
-            for (uint i = 0; i < (uint)widthBytes; i++)
-            {
-                value = (value << 8) | _caches.ReadDataByte(physicalAddress + i);
-            }
-            return value;
+            return _caches.ReadDataWide(physicalAddress, widthBytes);
         }
 
         /// <summary>
@@ -368,6 +412,59 @@ namespace RetroCore.Chips.Sun.Sun4mBus
                 _caches.WriteDataByte(physicalAddress, value);
             }
             WriteByteReadModifyWrite(physicalAddress, value);
+        }
+
+        /// <summary>
+        /// Writes a halfword or word of a store: through to memory, and into the data cache on a hit.
+        /// </summary>
+        /// <remarks>
+        /// Ends exactly as the store handed over byte by byte: every byte's read-modify-write puts
+        /// the whole word on the bus, so after the last one the lanes hold the word as it now is.
+        /// An empty bank, and a word a parity check would refuse, go byte by byte.
+        /// </remarks>
+        /// <param name="physicalAddress">
+        /// The physical address, below <see cref="MemorySpaceEnd"/>, aligned to the access.
+        /// </param>
+        /// <param name="widthBytes">
+        /// 2 or 4.
+        /// </param>
+        /// <param name="value">
+        /// The data, right-aligned.
+        /// </param>
+        /// <param name="cached">
+        /// Whether the MMU found the store cacheable (5.0.10).
+        /// </param>
+        public void WriteData(uint physicalAddress, int widthBytes, uint value, bool cached)
+        {
+            byte[]? bank = _banks[(physicalAddress >> BankShift) & (BankCount - 1)];
+            if (bank == null || MayFailCheck(physicalAddress))
+            {
+                for (int i = 0; i < widthBytes; i++)
+                {
+                    WriteData(physicalAddress + (uint)i, (byte)(value >> (8 * (widthBytes - 1 - i))), cached);
+                }
+                return;
+            }
+            NoteRequest(physicalAddress);
+            if (cached && _caches.DataHit(physicalAddress))
+            {
+                for (int i = 0; i < widthBytes; i++)
+                {
+                    _caches.WriteDataByte(physicalAddress + (uint)i, (byte)(value >> (8 * (widthBytes - 1 - i))));
+                }
+            }
+            uint offset = (physicalAddress & BankOffsetMask) & (uint)(bank.Length - 1);
+            Span<byte> word = bank.AsSpan((int)(offset & ~3u), 4);
+            if (widthBytes == 4)
+            {
+                BinaryPrimitives.WriteUInt32BigEndian(word, value);
+            }
+            else
+            {
+                BinaryPrimitives.WriteUInt16BigEndian(word.Slice((int)(offset & 2u), 2), (ushort)value);
+            }
+            MarkWritten(physicalAddress);
+            _dataBus.DriveOnlyWord(physicalAddress, word);
         }
 
         /// <summary>
@@ -595,12 +692,12 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         /// </summary>
         /// <remarks>
         /// The same eight byte reads <see cref="ReadMemoryByte"/> makes, in one step: the bank of a
-        /// doubleword is one bank, and while any word may fail a parity check every byte still
-        /// goes through the byte path and its check, in order.
+        /// doubleword is one bank, and a doubleword that a parity check would refuse still goes
+        /// through the byte path and its check, in order.
         /// </remarks>
         private ulong ReadMemoryDoubleword(uint doubleword)
         {
-            if (_badWords != 0)
+            if (MayFailCheck(doubleword) || MayFailCheck(doubleword + 4))
             {
                 ulong slow = 0;
                 for (uint i = 0; i < 8; i++)
@@ -623,12 +720,18 @@ namespace RetroCore.Chips.Sun.Sun4mBus
             ChargeRead(physicalAddress);
             uint line = physicalAddress & ~(DataLineBytes - 1);
             uint first = physicalAddress & 8u;
+            bool empty = IsEmptyBank(physicalAddress);
             for (uint d = 0; d < 2; d++)
             {
                 uint doubleword = line + ((first + 8 * d) & (DataLineBytes - 1));
+                if (!empty)
+                {
+                    _caches.WriteDataDoubleword(doubleword, ReadMemoryDoubleword(doubleword));
+                    continue;
+                }
                 for (uint i = 0; i < 8; i++)
                 {
-                    _caches.WriteDataByte(doubleword + i, ReadMemoryByte(doubleword + i));
+                    _caches.WriteDataByte(doubleword + i, ReadHeld(doubleword + i));
                 }
             }
             _caches.SetDataLineValid(physicalAddress);
@@ -643,15 +746,23 @@ namespace RetroCore.Chips.Sun.Sun4mBus
             ChargeRead(physicalAddress);
             uint line = physicalAddress & ~(InstructionLineBytes - 1);
             uint first = physicalAddress & 0x18u;
+            bool empty = IsEmptyBank(physicalAddress);
             for (uint d = 0; d < 4; d++)
             {
                 uint doubleword = line + ((first + 8 * d) & (InstructionLineBytes - 1));
+                if (!empty)
+                {
+                    ulong both = ReadMemoryDoubleword(doubleword);
+                    _caches.WriteInstructionWord(doubleword, (uint)(both >> 32));
+                    _caches.WriteInstructionWord(doubleword + 4, (uint)both);
+                    continue;
+                }
                 for (uint w = 0; w < 8; w += 4)
                 {
                     uint word = 0;
                     for (uint i = 0; i < 4; i++)
                     {
-                        word = (word << 8) | ReadMemoryByte(doubleword + w + i);
+                        word = (word << 8) | ReadHeld(doubleword + w + i);
                     }
                     _caches.WriteInstructionWord(doubleword + w, word);
                 }
@@ -812,6 +923,12 @@ namespace RetroCore.Chips.Sun.Sun4mBus
                 $"SBus DMA write of PA 0x{physicalAddress:X8}, and the word {why}: the guide does not say what size of write " +
                 "a DMA byte belongs to, or whether PE gates its check.");
         }
+
+        // True when a parity check is made now and the word of this address (in a populated bank)
+        // would fail it. While no word is bad, which is the usual state once the PROM has written
+        // all memory, this is one test.
+        private bool MayFailCheck(uint physicalAddress)
+            => _badWords != 0 && (_parityCheck || _dmaInProgress) && BadParity(physicalAddress) != null;
 
         // Why the word of this address would fail a parity check now, or null when it would not.
         private string? BadParity(uint physicalAddress)

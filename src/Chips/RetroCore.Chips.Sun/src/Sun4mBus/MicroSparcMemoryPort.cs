@@ -186,6 +186,42 @@ namespace RetroCore.Chips.Sun.Sun4mBus
             }
         }
 
+        /// <inheritdoc/>
+        public void Write16(uint address, ushort value, bool bigEndian)
+        {
+            if (!bigEndian || (address & 1) != 0)
+            {
+                WriteByte(address, (byte)(bigEndian ? value >> 8 : value));
+                WriteByte(address + 1, (byte)(bigEndian ? value : value >> 8));
+                return;
+            }
+            WriteAligned(address, 2, value);
+        }
+
+        /// <inheritdoc/>
+        public void Write32(uint address, uint value, bool bigEndian)
+        {
+            if (!bigEndian || (address & 3) != 0)
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    WriteByte(address + (uint)i, (byte)(value >> (bigEndian ? 24 - 8 * i : 8 * i)));
+                }
+                return;
+            }
+            WriteAligned(address, 4, value);
+        }
+
+        // A big-endian store of 2 or 4 bytes at an address aligned to its size.
+        private void WriteAligned(uint address, int widthBytes, uint value)
+        {
+            if (_access != MicroSparcMemoryAccess.Data && _access != MicroSparcMemoryAccess.DataCached)
+            {
+                throw new InvalidOperationException($"{Name}: a write at PA 0x{address:X8} on the instruction fetch path.");
+            }
+            _memory.WriteData(address, widthBytes, value, cached: _access == MicroSparcMemoryAccess.DataCached);
+        }
+
         // A big-endian access of 2 or 4 bytes at an address aligned to its size.
         private uint ReadAligned(uint address, int widthBytes)
         {

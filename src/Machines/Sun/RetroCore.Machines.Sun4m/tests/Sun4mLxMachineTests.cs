@@ -9,7 +9,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using RetroCore.Abstractions.Memory;
 using RetroCore.Abstractions.Cpu;
+using RetroCore.Abstractions.Diagnostics;
 using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Machines.Console;
 using RetroCore.Buses.SCSI;
@@ -2490,6 +2492,83 @@ namespace RetroCore.Machines.Sun4m.Tests
         {
             uint pte = ((pa >> 12) << 8) | (cacheable ? 1u << 7 : 0u) | (3u << 2) | 2u;
             bus.WritePhysical32(level3Table + ((va >> 12) & 0x3Fu) * 4u, 0, pte);
+        }
+
+        // The machine hands the CPU's accesses to main memory straight to the memory system while
+        // nobody listens on the bus, and over the bus while a streamer does. Both must leave the
+        // same registers, clocks and memory, and the listener must see the accesses to memory.
+        [Test]
+        public void MemoryAccesses_AreTheSameWithAndWithoutAListenerOnTheBus()
+        {
+            uint[] code =
+            {
+                Sethi(L0, 0x0000_4000u),
+                Sethi(L1, 0x89AB_CC00u),
+                OrImmediate(L2, 0x123),
+                Load(0x04, L1, L0, 0x10),     // st
+                Load(0x06, L2, L0, 0x16),     // sth
+                Load(0x05, L2, L0, 0x19),     // stb
+                Load(0x04, L1, L0, 0x18),     // st
+                Load(0x05, L2, L0, 0x1B),     // stb
+                Load(0x00, L3, L0, 0x10),     // ld
+                Load(0x02, L4, L0, 0x18),     // lduh
+                Load(0x01, L5, L0, 0x1B),     // ldub
+                Load(0x00, L6, L0, 0x18),     // ld
+                0x0100_0000u,
+            };
+            Sun4mLxMachine straight = new Sun4mLxMachine(MakeProm(code));
+            Sun4mLxMachine heard = new Sun4mLxMachine(MakeProm(code));
+            CountingStreamer listener = new CountingStreamer();
+            ((SystemBus.SystemBus)heard.Bus).MemoryStreamer = listener;
+
+            StepTimes(straight, code.Length);
+            StepTimes(heard, code.Length);
+
+            Assert.That(listener.MemoryWrites, Is.EqualTo(5), "stores heard");
+            Assert.That(listener.MemoryReads, Is.EqualTo(4), "loads heard");
+            Assert.That(straight.Sparc.Registers.L6, Is.EqualTo(0x89AB_CC23u), "the last word loaded");
+            uint[] a = new uint[32];
+            uint[] b = new uint[32];
+            SnapshotRegisters(straight, a);
+            SnapshotRegisters(heard, b);
+            Assert.That(b, Is.EqualTo(a), "registers");
+            Assert.That(heard.DeviceScheduler!.CurrentTick, Is.EqualTo(straight.DeviceScheduler!.CurrentTick), "clocks");
+            for (uint pa = 0x4010u; pa < 0x4020u; pa++)
+            {
+                Assert.That(heard.Bus.ReadMemory(pa), Is.EqualTo(straight.Bus.ReadMemory(pa)), $"memory at 0x{pa:X}");
+            }
+        }
+
+        // A load or store of format 3 with an immediate offset.
+        private static uint Load(int op3, int rd, int rs1, int offset)
+            => (3u << 30) | ((uint)rd << 25) | ((uint)op3 << 19) | ((uint)rs1 << 14) | (1u << 13) | (uint)offset;
+
+        // Counts the accesses below 256 MB, which is main memory (TMS390S10 guide 7.0.2.1).
+        private sealed class CountingStreamer : IMemoryStreamer
+        {
+            public int MemoryReads;
+            public int MemoryWrites;
+
+            public bool IsEnabled => true;
+
+            public void RecordMemoryAccess(uint address, uint value, MemoryAccessType accessType)
+                => RecordMemoryAccess(address, value, accessType, 0);
+
+            public void RecordMemoryAccess(uint address, uint value, MemoryAccessType accessType, int space)
+            {
+                if (address >= 0x1000_0000u)
+                {
+                    return;
+                }
+                if (accessType == MemoryAccessType.Write)
+                {
+                    MemoryWrites++;
+                }
+                else
+                {
+                    MemoryReads++;
+                }
+            }
         }
 
         private static void StepTimes(Sun4mLxMachine machine, int count)
