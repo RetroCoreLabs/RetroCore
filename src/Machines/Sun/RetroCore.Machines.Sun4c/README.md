@@ -51,8 +51,8 @@ variant the legacy emulator reaches `post_main_init` on).
 | `ss2`   | CY7C601 v8    | 40 MHz | 32 MB | 0x55 | cgthree | **SPARCstation 2 (4/75) — default** |
 | `ipc`   | MB86900 v7    | 25 MHz | 16 MB | 0x52 | bwtwo, on the board at slot 3 | SPARCstation IPC (4/40); slot 1 empty |
 | `ipx`   | microSPARC v8 | 40 MHz | 32 MB | 0x57 | cgsix, on the board at slot 3 | SPARCstation IPX (4/50); slot 1 empty |
-| `elc`   | microSPARC v8 | 33 MHz | 16 MB | 0x56 | cgthree | SPARCstation ELC (4/25), diskless |
-| `slc`   | MB86900 v7    | 20 MHz | 16 MB | 0x54 | bwtwo   | SPARCstation SLC (4/20), diskless, mono |
+| `elc`   | microSPARC v8 | 33 MHz | 16 MB | 0x56 | cgthree | SPARCstation ELC (4/25), diskless. **Not tested yet, no boot ROM found** |
+| `slc`   | MB86900 v7    | 20 MHz | 16 MB | 0x54 | bwtwo   | SPARCstation SLC (4/20), diskless, mono. **Not tested yet, no boot ROM found** |
 
 The IDPROM values are `Sun4cMachineConfig.IdpromMachineType`, which `Sun4cMachineConfigTests`
 checks. The `display` option (`--display=cgsix|cgthree|bwtwo`) fits a card in slot 1; the IPX
