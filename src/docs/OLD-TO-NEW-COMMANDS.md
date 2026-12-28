@@ -265,10 +265,10 @@ Things that catch people out:
 |---|---|---|---|---|
 | `DepositOut` |  | Create Deposit from memory DepositOut <start> <end> | no new command found |  |
 | `MP` |  | DUMP program memory [start] [len] - uses program MMU (PC) MP [address] [length] Dumps memory via PROGRAM MMU ( | no new command found |  |
-| `M` |  | DUMP memory information [start] [count] M [address] [count] | mem.dump <addr> --count N (aliases m, dm) | Old went on from the last address when none was given; new needs an address. New shows bytes (hex + text). |
-| `Deposit` |  | Deposit code to memory Deposit <address> <byte1> [byte2] [byte3] ... | mem.write <addr> <hexbytes> | Old wrote one 16-bit word and stepped the address by one for the next Deposit; new writes a list of bytes at the address given. |
+| `M` |  | DUMP memory information [start] [count] M [address] [count] | mem.dump <addr> --count N [--words] (aliases m, dm) | Old went on from the last address when none was given; new needs an address. New shows bytes (hex + text), or with --words 16-bit words. |
+| `Deposit` |  | Deposit code to memory Deposit <address> <byte1> [byte2] [byte3] ... | mem.write <addr> <hexbytes>, or mem.write --words <addr> <word> <word> ... | Old wrote one 16-bit word and stepped the address by one for the next Deposit; new writes all the bytes or words given, one after the other. |
 | `MAP` |  | Show memory map [<addr>/MEMORY/IO/CHIPS/BANKS/BANK <n>/ALL/HELP] MAP [option] | not checked (looks related: mmu.map / bus.list) | Not read. |
-| `M!` |  | DUMP physical memory [start] [len] - bypasses MMU M! [address] [length] Dumps PHYSICAL memory contents bypassi | not checked (looks related: mmu.translate / mem.dump) | Physical memory dump; the mmu.* commands were not read. |
+| `M!` |  | DUMP physical memory [start] [len] - bypasses MMU M! [address] [length] Dumps PHYSICAL memory contents bypassi | mem.dump --physical <addr> --count N [--words] | The address form phys:<addr> does the same. |
 
 ## Registers
 
@@ -327,16 +327,16 @@ Things that catch people out:
 
 | Old command | Alias of | What the old one did | New command | Differences / note |
 |---|---|---|---|---|
-| `REGBP` |  | Advanced register watchpoints (deprecated: use WR) REGBP <ADD/LIST/REMOVE/CLEAR> [options] DEPRECATED: Use 'WR | no new command found | No register watch command in the new set (watch.* takes memory addresses only). |
-| `RegisterBreakpoint` |  | Set register breakpoint (deprecated: use WR) RBP RBP <register> [CLEAR / READ/WRITE/READWRITE] [description] D | no new command found | No register watch command in the new set (watch.* takes memory addresses only). |
-| `RemoveRegisterBreakpoint` |  | Remove register breakpoint (deprecated: use WR <reg> CLEAR) RemoveRegisterBreakpoint <register> [type] DEPRECA | no new command found | No register watch command in the new set (watch.* takes memory addresses only). |
-| `WatchRegister` |  | Set register watchpoint WR WR <register> [READ/WRITE/RW/CHANGE] [description] | no new command found | No register watch command in the new set (watch.* takes memory addresses only). |
-| `RBP` | yes |  | no new command found | No register watch command in the new set (watch.* takes memory addresses only). |
-| `WR` | yes |  | no new command found | No register watch command in the new set (watch.* takes memory addresses only). |
+| `REGBP` |  | Advanced register watchpoints (deprecated: use WR) REGBP <ADD/LIST/REMOVE/CLEAR> [options] DEPRECATED: Use 'WR | watch.reg.set, watch.reg.list, watch.reg.clear | A stop on a register being read is refused: the value is looked at between instructions. |
+| `RegisterBreakpoint` |  | Set register breakpoint (deprecated: use WR) RBP RBP <register> [CLEAR / READ/WRITE/READWRITE] [description] D | watch.reg.set, watch.reg.list, watch.reg.clear | A stop on a register being read is refused: the value is looked at between instructions. |
+| `RemoveRegisterBreakpoint` |  | Remove register breakpoint (deprecated: use WR <reg> CLEAR) RemoveRegisterBreakpoint <register> [type] DEPRECA | watch.reg.set, watch.reg.list, watch.reg.clear | A stop on a register being read is refused: the value is looked at between instructions. |
+| `WatchRegister` |  | Set register watchpoint WR WR <register> [READ/WRITE/RW/CHANGE] [description] | watch.reg.set, watch.reg.list, watch.reg.clear | A stop on a register being read is refused: the value is looked at between instructions. |
+| `RBP` | yes |  | watch.reg.set, watch.reg.list, watch.reg.clear | A stop on a register being read is refused: the value is looked at between instructions. |
+| `WR` | yes |  | watch.reg.set, watch.reg.list, watch.reg.clear | A stop on a register being read is refused: the value is looked at between instructions. |
 | `Watchpoints` |  | List or clear all watchpoints WPS WPS [CLEAR] Lists or clears all watchpoints (memory and register).  Paramete | watch.list (alias wl) | Old also listed register watches; "WPS CLEAR" is watch.clear in new. |
 | `WPS` | yes |  | watch.list (alias wl) | Old also listed register watches; "WPS CLEAR" is watch.clear in new. |
 | `DataBreakpoint` |  | Set data breakpoint (deprecated: use WP) DBP DBP <address> [type] [condition] [hitCondition] DEPRECATED: Use ' | watch.set (see WP) | Old printed "deprecated, use WP" and then ran WP. |
 | `DBP` | yes |  | watch.set (see WP) | Old printed "deprecated, use WP" and then ran WP. |
 | `MEMBP` |  | Advanced memory watchpoints (deprecated: use WP) MEMBP <ADD/LIST/REMOVE/CLEAR> [options] DEPRECATED: Use 'WP'  | not checked (looks related: watch.set / watch.list / watch.clear) | Old ran its own memory-breakpoint handler, which was not read. |
-| `Watch` |  | Set memory watchpoint (read/write/readwrite) WP WP <address> [READ/WRITE/RW] [condition] [hitCondition] Sets a | watch.set <addr> --mode read\|write\|readwrite (aliases w, wp) | Old also took a condition, a hit count, and sub-words ADD/LIST/REMOVE/CLEAR; new takes address and mode only. Clear all with watch.clear. |
-| `WP` | yes |  | watch.set <addr> --mode read\|write\|readwrite (aliases w, wp) | Old also took a condition, a hit count, and sub-words ADD/LIST/REMOVE/CLEAR; new takes address and mode only. Clear all with watch.clear. |
+| `Watch` |  | Set memory watchpoint (read/write/readwrite) WP WP <address> [READ/WRITE/RW] [condition] [hitCondition] Sets a | watch.set <addr> --mode read\|write\|readwrite (aliases w, wp) | Old also took a condition, a hit count, and sub-words ADD/LIST/REMOVE/CLEAR; new takes the address, --mode, --if and --hits. Clear all with watch.clear. |
+| `WP` | yes |  | watch.set <addr> --mode read\|write\|readwrite (aliases w, wp) | Old also took a condition, a hit count, and sub-words ADD/LIST/REMOVE/CLEAR; new takes the address, --mode, --if and --hits. Clear all with watch.clear. |

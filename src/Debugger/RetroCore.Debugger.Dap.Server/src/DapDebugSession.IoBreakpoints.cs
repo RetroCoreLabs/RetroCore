@@ -110,6 +110,7 @@ namespace RetroCore.Debugger.Dap.Server
                 });
                 _watchpointUses.TryGetValue(kv.Key, out DapBreakpointUse? use);
                 FillBreakpointUse(list[list.Count - 1], use);
+                list[list.Count - 1].DataBreakpoint = DataBreakpointAsSent(kv.Key);
             }
         }
 

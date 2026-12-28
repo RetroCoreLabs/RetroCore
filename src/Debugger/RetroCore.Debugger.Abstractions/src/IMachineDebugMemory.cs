@@ -92,6 +92,12 @@ namespace RetroCore.Debugger.Abstractions
     /// </remarks>
     public interface IMachineDebugMemory
     {
+        /// <summary>
+        /// How many bytes one address holds: 1 on most machines, 2 on a machine whose addresses
+        /// count 16-bit words (the ND-100).
+        /// </summary>
+        int BytesPerAddress => 1;
+
         /// <summary>Read memory through the requested address space / program level.</summary>
         /// <param name="reference">Decoded memory reference (space, program level, address).</param>
         /// <param name="byteCount">Bytes requested by the client.</param>

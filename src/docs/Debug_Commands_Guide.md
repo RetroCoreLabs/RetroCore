@@ -53,12 +53,13 @@ quiescent before the read happens.
 | Command                                  | Aliases       | DAP request    | What it does                                              |
 |------------------------------------------|---------------|----------------|-----------------------------------------------------------|
 | `mem.read <addr> [--count=N]`            | —             | `readMemory`   | Read raw bytes — output is base64 + length.               |
-| `mem.write <addr> <hex>`                 | —             | `writeMemory`  | Write raw bytes. `<hex>` is `0AFF01` or `0A,FF,01`.       |
-| `mem.dump <addr> [--count=N]`            | `m`, `dm`     | `readMemory`   | Hex + ASCII side-by-side. Best for human reading.         |
+| `mem.write [--physical] [--words] <addr> <hex>` | —      | `writeMemory`  | Write raw bytes. `<hex>` is `0AFF01`, `0A,FF,01` or `0A FF 01`. With `--words`: 16-bit words in the number base that is set. The options go before the values. |
+| `mem.dump <addr> [--count=N] [--physical] [--words] [--as write]` | `m`, `dm` | `readMemory` | Hex + ASCII side-by-side. Best for human reading. `--words`: 16-bit words, eight a line, and the count is words. `--as write`: `mem.write` lines that put the memory back. |
 
 The address is the one the program uses: on a processor with address translation it goes through the
 page tables, and a page that is not there shows `FF`. `phys:` in front of the address (`mem.dump phys:0x5000`)
-reads physical memory instead. Only the x86 processors can do that today; the others refuse it.
+reads physical memory instead, and so does `--physical`. The x86 processors and the ND-100 can do that today; the others refuse it.
+The address at the start of each `mem.dump` line counts as the processor does: on the ND-100 one address is a 16-bit word.
 
 ### Disassembly
 
@@ -70,17 +71,22 @@ reads physical memory instead. Only the x86 processors can do that today; the ot
 
 | Command                       | Aliases       | DAP request                       | What it does                                              |
 |-------------------------------|---------------|-----------------------------------|-----------------------------------------------------------|
-| `break.set <addr> [CLEAR]`    | `b`, `bp`     | `setInstructionBreakpoints`       | Add an instruction breakpoint. With the word `CLEAR` it takes the one at that address away. |
+| `break.set <addr> [CLEAR] [--if=EXPR] [--hits=N]` | `b`, `bp` | `setInstructionBreakpoints` | Add an instruction breakpoint. With the word `CLEAR` it takes the one at that address away. `--if "A == 5"` stops only when that holds; `--hits 3` from the third arrival (`==3`, `>3`, `%3` also work). |
 | `break.clear [--addr=X]`      | `bc`          | `setInstructionBreakpoints`       | Remove one (`--addr`) or all breakpoints.                |
-| `break.list`                  | `bl`          | `listInstructionBreakpoints`      | List currently-installed breakpoints (authoritative).    |
+| `break.list`                  | `bl`          | `listInstructionBreakpoints`      | List currently-installed breakpoints (authoritative), with on or off, how often each was reached, and its condition. |
+| `break.off <n>`, `break.on <n>` | -           | `setBreakpointEnabled`            | Switch one breakpoint off and on again by its number in the list. It keeps its number, count and switch when others are set or cleared. |
 
 ### Watchpoints (data breakpoints)
 
 | Command                                   | Aliases       | DAP request                | What it does                                              |
 |-------------------------------------------|---------------|----------------------------|-----------------------------------------------------------|
-| `watch.set <addr> [--mode=read\|write\|readwrite]` | `w`, `wp`     | `setDataBreakpoints`       | Add a watchpoint.  Default mode: `readwrite`.            |
+| `watch.set <addr> [--mode=read\|write\|readwrite] [--if=EXPR] [--hits=N]` | `w`, `wp` | `setDataBreakpoints` | Add a watchpoint.  Default mode: `readwrite`. `--if "VALUE == 5"` and `--hits` as for `break.set`. |
 | `watch.clear`                             | `wc`          | `setDataBreakpoints`       | Clear every watchpoint.                                  |
 | `watch.list`                              | `wl`          | `listDataBreakpoints`      | List currently-installed watchpoints.                    |
+| `watch.off <n>`, `watch.on <n>`           | -             | `setBreakpointEnabled`     | Switch one watchpoint on memory or an I/O port off and on again by its number in the list. |
+| `watch.reg.set <reg> [condition] [value]` | -             | `setDataBreakpoints`       | Stop when a CPU register changes, or comes to meet a condition: `watch.reg.set A`, `watch.reg.set A > 100`, `watch.reg.set A bitset 0x40`. |
+| `watch.reg.list`                          | -             | `listDataBreakpoints`      | List the stops on registers. |
+| `watch.reg.clear [reg] [--id=N]`          | -             | `setDataBreakpoints`       | Take away the stops on one register, one stop by its number, or all of them. Watchpoints on memory stay. |
 
 ### Inspection
 

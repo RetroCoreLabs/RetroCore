@@ -222,7 +222,7 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Breakpoints
         }
 
         [Test]
-        public void SettingTheListAnew_MakesNewBreakPoints_OnAndNotReached()
+        public void SettingTheListAnew_KeepsAnUnchangedBreakPoint_WithItsNumberCountAndSwitch()
         {
             int id = SetInstruction("0x200");
             ComeTo(0x200);
@@ -230,10 +230,104 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Breakpoints
 
             int again = SetInstruction("0x200");
 
+            Assert.That(again, Is.EqualTo(id));
+            Breakpoint line = InstructionLine(again);
+            Assert.That(line.Enabled, Is.False);
+            Assert.That(line.HitCount, Is.EqualTo(1));
+            Assert.That(ComeTo(0x200), Is.False);
+        }
+
+        [Test]
+        public void SettingTheListAnew_WithAnotherCondition_MakesANewBreakPoint_OnAndNotReached()
+        {
+            int id = SetInstruction("0x200");
+            ComeTo(0x200);
+            _client.SetBreakpointEnabled(id, enabled: false);
+
+            int again = SetInstruction("0x200", condition: "1");
+
+            Assert.That(again, Is.Not.EqualTo(id));
             Breakpoint line = InstructionLine(again);
             Assert.That(line.Enabled, Is.True);
             Assert.That(line.HitCount, Is.EqualTo(0));
             Assert.That(ComeTo(0x200), Is.True);
+        }
+
+        [Test]
+        public void ABreakPointLeftOutOfTheNewList_IsGone_AndStartsAnewWhenItComesBack()
+        {
+            int id = SetInstruction("0x200");
+            ComeTo(0x200);
+            _client.SetInstructionBreakpoints(new InstructionBreakpoint { InstructionReference = "0x100" });
+            Assert.That(ComeTo(0x200), Is.False);
+
+            int again = SetInstruction("0x200");
+
+            Assert.That(again, Is.Not.EqualTo(id));
+            Assert.That(InstructionLine(again).HitCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void TheList_SaysHowToSendEachBreakPointAgain()
+        {
+            _client.SetInstructionBreakpoints(new InstructionBreakpoint { InstructionReference = "0x200", Condition = "PC == 0x200", HitCondition = ">2", LogMessage = "here" });
+            int id = DapClient.DeserializeBody<ListInstructionBreakpointsResponseBody>(_client.SendRequest(DapCommands.ListInstructionBreakpoints, new { })).Breakpoints[0].Id!.Value;
+
+            InstructionBreakpoint sent = InstructionLine(id).InstructionBreakpoint!;
+            Assert.That(sent.InstructionReference, Is.EqualTo("0x200"));
+            Assert.That(sent.Condition, Is.EqualTo("PC == 0x200"));
+            Assert.That(sent.HitCondition, Is.EqualTo(">2"));
+            Assert.That(sent.LogMessage, Is.EqualTo("here"));
+        }
+
+        /// <summary>One of each kind, and then the list as the list answer gives it, with one more.</summary>
+        [Test]
+        public void ADataListSentBackWithOneMore_KeepsTheOthers()
+        {
+            _client.SetDataBreakpoints(
+                new DataBreakpoint { DataId = "io:0x1C", AccessType = DapDataAccessType.Write },
+                new DataBreakpoint { DataId = "phys:0x40", AccessType = DapDataAccessType.Write, Condition = "VALUE == 7" },
+                new DataBreakpoint { DataId = "reg:PC", Condition = "== 0x1234" });
+            List<Breakpoint> before = DataList();
+            Assert.That(before, Has.Count.EqualTo(3));
+            Assert.That(WriteTheCell(), Is.True);
+            Assert.That(WriteThePort(), Is.True);
+
+            DataBreakpoint[] again = new DataBreakpoint[4];
+            for (int i = 0; i < 3; i++) again[i] = before[i].DataBreakpoint!;
+            again[3] = new DataBreakpoint { DataId = "phys:0x50", AccessType = DapDataAccessType.Read };
+            SetBreakpointsResponseBody answer = _client.SetDataBreakpoints(again);
+
+            for (int i = 0; i < 3; i++) Assert.That(answer.Breakpoints[i].Id, Is.EqualTo(before[i].Id), before[i].InstructionReference);
+            Assert.That(answer.Breakpoints[3].Verified, Is.True);
+            List<Breakpoint> after = DataList();
+            Assert.That(after, Has.Count.EqualTo(4));
+            int counted = 0;
+            for (int i = 0; i < after.Count; i++) if (after[i].HitCount == 1) counted++;
+            Assert.That(counted, Is.EqualTo(2), "the port and the cell were each reached once");
+            Assert.That(_machine.MockCpu.GetArmedRegisterWatches(), Has.Length.EqualTo(1));
+
+            _client.SetDataBreakpoints(after[0].DataBreakpoint!);
+            Assert.That(DataList(), Has.Count.EqualTo(1));
+            Assert.That(_machine.MockCpu.GetArmedRegisterWatches(), Is.Empty);
+        }
+
+        /// <summary>A register stop somebody else took off the CPU is set again, not taken as still there.</summary>
+        [Test]
+        public void ARegisterStopThatIsNoLongerOnTheCpu_IsSetAgain()
+        {
+            DataBreakpoint stop = new DataBreakpoint { DataId = "reg:PC" };
+            _client.SetDataBreakpoints(stop);
+            _machine.MockCpu.ClearRegisterWatches();
+
+            _client.SetDataBreakpoints(stop);
+
+            Assert.That(_machine.MockCpu.GetArmedRegisterWatches(), Has.Length.EqualTo(1));
+        }
+
+        private List<Breakpoint> DataList()
+        {
+            return DapClient.DeserializeBody<ListDataBreakpointsResponseBody>(_client.SendRequest(DapCommands.ListDataBreakpoints, new { })).Breakpoints;
         }
 
         // ── break points on data ────────────────────────────────────────────

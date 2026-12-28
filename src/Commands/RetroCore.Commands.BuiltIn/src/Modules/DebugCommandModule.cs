@@ -240,18 +240,34 @@ namespace RetroCore.Commands.BuiltIn.Modules
         }
 
         /// <summary>Write raw memory (DAP <c>writeMemory</c>). Input is a hex byte stream — spaces and 0x prefixes ignored.</summary>
-        [Command("mem.write", Description = "Write raw bytes to memory (DAP writeMemory). <bytes> is hex — '0AFF01' or '0A,FF,01' (quote it if spaces).", RequiresMachineThread = true)]
+        /// <remarks>
+        /// With <c>--words</c> the values are 16-bit words in the number base that is set, one after
+        /// the other, laid down in the machine's own byte order.
+        /// </remarks>
+        [Command("mem.write", Description = "Write raw bytes to memory (DAP writeMemory). <bytes> is hex — '0AFF01' or '0A FF 01'. With --words: 16-bit words in the current number base. Options go before the values.", RequiresMachineThread = true)]
         public void MemWrite(
-            [Arg(Name = "addr", Description = "Start address — any Numeric-parseable form.")] string addr,
-            [Arg(Name = "bytes", Description = "Hex byte stream — '0AFF01' or '0A,FF,01' (quote if using spaces).")] string bytes,
+            [Arg(Name = "addr", Description = "Start address — any Numeric-parseable form; 'phys:' in front writes past the address translation.")] string addr,
+            [Arg(Name = "bytes", Description = "Hex byte stream — '0AFF01', '0A,FF,01' or '0A FF 01'; with --words the words, e.g. '044004 134004'.", Rest = true)] string bytes,
+            [Opt(Name = "physical", Description = "Write physical memory, past the address translation (as 'phys:' in front of the address).")] bool physical,
+            [Opt(Name = "words", Description = "The values are 16-bit words in the current number base, not hex bytes.")] bool words,
             ICommandContext ctx)
         {
-            if (!TryParseAddr(addr, out uint start)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
-            if (string.IsNullOrWhiteSpace(bytes)) { ctx.Output.WriteError("mem.write requires a hex byte stream."); return; }
-            if (!TryParseHexBytes(bytes, out byte[] payload)) { ctx.Output.WriteError("Cannot parse hex stream: " + bytes); return; }
+            if (!TryParseReadAddr(addr, out uint start, out bool physicalPrefix)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
+            if (string.IsNullOrWhiteSpace(bytes)) { ctx.Output.WriteError(words ? "mem.write --words requires one or more words." : "mem.write requires a hex byte stream."); return; }
+            // The values are the rest of the line as it was typed, the quotes too.
+            bytes = bytes.Trim().Trim('"', '\'');
+            string place = (physical || physicalPrefix ? PhysicalPrefix : "") + FormatAddr(start);
+            byte[] payload;
+            if (words)
+            {
+                // The machine says which byte of a word comes first.
+                if (!SendOk<ReadMemoryResponseBody>(ctx, DapCommands.ReadMemory, new ReadMemoryRequest { MemoryReference = place, Count = 2 }, "readMemory", out ReadMemoryResponseBody? there)) return;
+                if (!TryParseWords(bytes, there?.BigEndian ?? false, out payload, out string badWord)) { ctx.Output.WriteError("Not a 16-bit word: " + badWord); return; }
+            }
+            else if (!TryParseHexBytes(bytes, out payload)) { ctx.Output.WriteError("Cannot parse hex stream: " + bytes); return; }
             WriteMemoryRequest req = new WriteMemoryRequest
             {
-                MemoryReference = FormatAddr(start),
+                MemoryReference = place,
                 Data = Convert.ToBase64String(payload),
             };
             if (!SendOk<WriteMemoryResponseBody>(ctx, DapCommands.WriteMemory, req, "writeMemory", out WriteMemoryResponseBody? body)) return;
@@ -259,17 +275,41 @@ namespace RetroCore.Commands.BuiltIn.Modules
         }
 
         /// <summary>Dump memory as hex + ASCII (DAP <c>readMemory</c> + client-side formatter).</summary>
-        [Command("mem.dump", Description = "Dump bytes of memory — hex + ASCII side-by-side.", Aliases = new[] { "m", "dm" }, RequiresMachineThread = true)]
+        /// <remarks>
+        /// The address at the start of a line counts as the machine does: on a machine whose
+        /// addresses are words (the ND-100) 16 bytes are 8 addresses.
+        /// </remarks>
+        [Command("mem.dump", Description = "Dump bytes of memory — hex + ASCII side-by-side. --words shows 16-bit words, --as write prints mem.write lines to run again.", Aliases = new[] { "m", "dm" }, RequiresMachineThread = true)]
         public void MemDump(
             [Arg(Name = "addr", Description = "Start address — any Numeric-parseable form; 'phys:' in front reads past the address translation.")] string addr,
-            [Opt(Name = "count", Description = "Byte count (default 64).")] string count,
+            [Opt(Name = "count", Description = "Byte count, or with --words the word count (default 64).")] string count,
+            [Opt(Name = "physical", Description = "Read physical memory, past the address translation (as 'phys:' in front of the address).")] bool physicalOption,
+            [Opt(Name = "words", Description = "Show 16-bit words in the current number base, eight a line.")] bool words,
+            [Opt(Name = "as", Description = "write: print mem.write lines that can be run again, not a dump.")] string form,
             ICommandContext ctx)
         {
             if (!TryParseReadAddr(addr, out uint start, out bool physical)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
+            physical |= physicalOption;
+            bool asWrite = string.Equals(form, "write", StringComparison.OrdinalIgnoreCase);
+            if (!asWrite && !string.IsNullOrWhiteSpace(form)) { ctx.Output.WriteError("mem.dump --as takes 'write', not '" + form + "'."); return; }
             int n = ClampCount(TryParseIntOr(count, 64), min: 1, max: 4096);
+            if (words) n *= 2;
             if (!SendOk<ReadMemoryResponseBody>(ctx, DapCommands.ReadMemory, MakeReadMemory(start, n, physical), "readMemory", out ReadMemoryResponseBody? body)) return;
             byte[] data = DecodeBase64(body?.Data);
-            RenderHexDump(ctx, start, data);
+            int bytesPerAddress = body?.BytesPerAddress ?? 1;
+            bool bigEndian = body?.BigEndian ?? false;
+            // Bytes the machine could not read (a page that is not there) come as zeros. They are not
+            // what is in memory, so say it, and make no lines that would write them.
+            int unreadable = body?.UnreadableBytes ?? 0;
+            if (unreadable > 0)
+            {
+                string told = unreadable.ToString(System.Globalization.CultureInfo.InvariantCulture) + " of " + n.ToString(System.Globalization.CultureInfo.InvariantCulture) + " bytes could not be read";
+                if (asWrite) { ctx.Output.WriteError("mem.dump --as write: " + told + ", so no lines were made."); return; }
+                ctx.Output.WriteLine(told + "; they are shown as 0.");
+            }
+            if (asWrite) RenderWriteLines(ctx, start, data, bytesPerAddress, bigEndian, physical, words);
+            else if (words) RenderWordDump(ctx, start, data, bytesPerAddress, bigEndian);
+            else RenderHexDump(ctx, start, data, bytesPerAddress);
         }
 
         // ── Disassembly ──────────────────────────────────────────────────
@@ -321,6 +361,8 @@ namespace RetroCore.Commands.BuiltIn.Modules
         public void BreakSet(
             [Arg(Name = "addr", Description = "Break address — any Numeric-parseable form.")] string addr,
             [Arg(Name = "word", Description = "CLEAR takes the break point at that address away, the way the older debugger's 'BP <address> CLEAR' did.", Required = false)] string word,
+            [Opt(Name = "if", Description = "Stop only when this holds, for example \"A == 5\".")] string condition,
+            [Opt(Name = "hits", Description = "Stop by the count of arrivals: 3 (from the third), ==3, >3, %3 (every third).")] string hits,
             ICommandContext ctx)
         {
             if (!TryParseAddr(addr, out uint a)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
@@ -331,17 +373,28 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
             List<InstructionBreakpoint> current = ListInstructionBreakpointsOrEmpty();
+            InstructionBreakpoint wanted = MakeInstructionBreakpoint(a);
+            wanted.Condition = NullWhenEmpty(condition);
+            wanted.HitCondition = NullWhenEmpty(hits);
             for (int i = 0; i < current.Count; i++)
             {
                 if (TryParseAddr(current[i].InstructionReference ?? "", out uint existing) && existing == a)
                 {
+                    // Another condition or count at the same address takes the place of the old one.
+                    if ((wanted.Condition != null || wanted.HitCondition != null)
+                        && (NullWhenEmpty(current[i].Condition) != wanted.Condition || NullWhenEmpty(current[i].HitCondition) != wanted.HitCondition))
+                    {
+                        current.RemoveAt(i);
+                        break;
+                    }
                     ctx.Output.WriteLine("Breakpoint already set at " + Numeric.Num2Str(a, 4, false));
                     return;
                 }
             }
-            current.Add(MakeInstructionBreakpoint(a));
-            if (!SendOk(ctx, DapCommands.SetInstructionBreakpoints, new SetInstructionBreakpointsRequest { Breakpoints = current }, "setInstructionBreakpoints")) return;
-            ctx.Output.WriteLine("Breakpoint set at " + Numeric.Num2Str(a, 4, false));
+            current.Add(wanted);
+            if (!SendOk<SetBreakpointsResponseBody>(ctx, DapCommands.SetInstructionBreakpoints, new SetInstructionBreakpointsRequest { Breakpoints = current }, "setInstructionBreakpoints", out SetBreakpointsResponseBody? answer)) return;
+            if (!LastWasTaken(ctx, answer)) return;
+            ctx.Output.WriteLine("Breakpoint set at " + Numeric.Num2Str(a, 4, false) + DescribeRules(wanted.Condition, wanted.HitCondition));
             // The older debugger took a second word that is not CLEAR as a description. The
             // debugger server keeps none, and a word must not vanish without a word.
             if (!string.IsNullOrWhiteSpace(word))
@@ -388,6 +441,36 @@ namespace RetroCore.Commands.BuiltIn.Modules
             RenderBreakpointTable(ctx, body?.Breakpoints);
         }
 
+        /// <summary>Switch one instruction breakpoint off; it stays in the list (DAP <c>setBreakpointEnabled</c>).</summary>
+        [Command("break.off", Description = "Switch one instruction breakpoint off by its number in break.list. It stays in the list and keeps its count.", RequiresMachineThread = true)]
+        public void BreakOff(
+            [Arg(Name = "number", Description = "The number break.list shows.")] string number,
+            ICommandContext ctx) => SwitchBreakpoint(ctx, "break.off", number, data: false, enabled: false);
+
+        /// <summary>Switch one instruction breakpoint on again (DAP <c>setBreakpointEnabled</c>).</summary>
+        [Command("break.on", Description = "Switch one instruction breakpoint on again by its number in break.list.", RequiresMachineThread = true)]
+        public void BreakOn(
+            [Arg(Name = "number", Description = "The number break.list shows.")] string number,
+            ICommandContext ctx) => SwitchBreakpoint(ctx, "break.on", number, data: false, enabled: true);
+
+        // Switches one break point off or on by its number.
+        private void SwitchBreakpoint(ICommandContext ctx, string command, string number, bool data, bool enabled)
+        {
+            if (!int.TryParse(number, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int id))
+            {
+                ctx.Output.WriteError(command + ": not a breakpoint number: " + number);
+                return;
+            }
+            SetBreakpointEnabledRequest request = new SetBreakpointEnabledRequest
+            {
+                Kind = data ? SetBreakpointEnabledRequest.DataKind : SetBreakpointEnabledRequest.InstructionKind,
+                BreakpointId = id,
+                Enabled = enabled,
+            };
+            if (!SendOk(ctx, DapCommands.SetBreakpointEnabled, request, "setBreakpointEnabled")) return;
+            ctx.Output.WriteLine((data ? "Watch " : "Breakpoint ") + number + (enabled ? " is on." : " is off."));
+        }
+
         // ── Watchpoints (data breakpoints) ───────────────────────────────
 
         /// <summary>Set a data breakpoint / watchpoint (DAP <c>setDataBreakpoints</c>, merge with current list).</summary>
@@ -395,6 +478,8 @@ namespace RetroCore.Commands.BuiltIn.Modules
         public void WatchSet(
             [Arg(Name = "addr", Description = "Watch address — any Numeric-parseable form.")] string addr,
             [Opt(Name = "mode", Description = "read | write | readwrite (default: readwrite).")] string mode,
+            [Opt(Name = "if", Description = "Stop only when this holds, for example \"VALUE == 5\".")] string condition,
+            [Opt(Name = "hits", Description = "Stop by the count of accesses: 3 (from the third), ==3, >3, %3 (every third).")] string hits,
             ICommandContext ctx)
         {
             if (!TryParseAddr(addr, out uint a)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
@@ -409,9 +494,12 @@ namespace RetroCore.Commands.BuiltIn.Modules
             {
                 DataId = FormatAddr(a),
                 AccessType = at,
+                Condition = NullWhenEmpty(condition),
+                HitCondition = NullWhenEmpty(hits),
             });
-            if (!SendOk(ctx, DapCommands.SetDataBreakpoints, new SetDataBreakpointsRequest { Breakpoints = existing }, "setDataBreakpoints")) return;
-            ctx.Output.WriteLine("Watch set at " + Numeric.Num2Str(a, 4, false) + " (" + modeText + ")");
+            if (!SendOk<SetBreakpointsResponseBody>(ctx, DapCommands.SetDataBreakpoints, new SetDataBreakpointsRequest { Breakpoints = existing }, "setDataBreakpoints", out SetBreakpointsResponseBody? answer)) return;
+            if (!LastWasTaken(ctx, answer)) return;
+            ctx.Output.WriteLine("Watch set at " + Numeric.Num2Str(a, 4, false) + " (" + modeText + ")" + DescribeRules(condition, hits));
         }
 
         /// <summary>Clear all watchpoints (DAP <c>setDataBreakpoints</c> with empty list).</summary>
@@ -433,16 +521,181 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 ctx.Output.WriteLine("(no watchpoints)");
                 return;
             }
-            TableModel table = new TableModel("Id", "Address", "Mode");
+            TableModel table = new TableModel("Id", "Address", "Mode", "On", "Reached", "Condition");
             for (int i = 0; i < bps.Count; i++)
             {
                 Breakpoint bp = bps[i];
                 table.AddRow(
                     bp.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "",
                     bp.InstructionReference ?? "",
-                    bp.Message ?? "");
+                    bp.Message ?? "",
+                    OnText(bp),
+                    ReachedText(bp),
+                    RulesText(bp.DataBreakpoint?.Condition, bp.DataBreakpoint?.HitCondition));
             }
             ctx.Output.WriteTable(table);
+        }
+
+        /// <summary>Switch one watchpoint off; it stays in the list (DAP <c>setBreakpointEnabled</c>).</summary>
+        [Command("watch.off", Description = "Switch one watchpoint on memory or on an I/O port off by its number in watch.list. It stays in the list and keeps its count.", RequiresMachineThread = true)]
+        public void WatchOff(
+            [Arg(Name = "number", Description = "The number watch.list shows.")] string number,
+            ICommandContext ctx) => SwitchBreakpoint(ctx, "watch.off", number, data: true, enabled: false);
+
+        /// <summary>Switch one watchpoint on again (DAP <c>setBreakpointEnabled</c>).</summary>
+        [Command("watch.on", Description = "Switch one watchpoint on again by its number in watch.list.", RequiresMachineThread = true)]
+        public void WatchOn(
+            [Arg(Name = "number", Description = "The number watch.list shows.")] string number,
+            ICommandContext ctx) => SwitchBreakpoint(ctx, "watch.on", number, data: true, enabled: true);
+
+        // ── Stops on a CPU register (data breakpoints whose id is reg:NAME) ──
+
+        /// <summary>Stop when a CPU register changes or comes to meet a condition (DAP <c>setDataBreakpoints</c>).</summary>
+        [Command("watch.reg.set", Description = "Stop when a CPU register changes, or comes to meet a condition: 'watch.reg.set A', 'watch.reg.set A > 100', 'watch.reg.set A bitset 0x40'.", RequiresMachineThread = true)]
+        public void WatchRegSet(
+            [Arg(Name = "register", Description = "The register's name.")] string register,
+            [Arg(Name = "condition", Description = "change (the default), ==, !=, <, >, <=, >=, bitset (one of the mask's bits is 1) or bitclear (all of them are 0).", Required = false)] string condition,
+            [Arg(Name = "value", Description = "The value or mask, in the radix numbers are typed in.", Required = false)] string value,
+            ICommandContext ctx)
+        {
+            if (!TryMakeRegisterCondition(condition, value, out string? rule, out string error))
+            {
+                ctx.Output.WriteError("watch.reg.set: " + error);
+                return;
+            }
+            string name = register.Trim().ToUpperInvariant();
+            List<DataBreakpoint> list = ListDataBreakpointsOrEmpty();
+            list.Add(new DataBreakpoint { DataId = DataBreakpoint.RegisterPrefix + name, AccessType = DapDataAccessType.Write, Condition = rule });
+            if (!SendOk<SetBreakpointsResponseBody>(ctx, DapCommands.SetDataBreakpoints, new SetDataBreakpointsRequest { Breakpoints = list }, "setDataBreakpoints", out SetBreakpointsResponseBody? answer)) return;
+            if (!LastWasTaken(ctx, answer)) return;
+            int number = RegisterStopNumber(answer!.Breakpoints[answer.Breakpoints.Count - 1]);
+            ctx.Output.WriteLine("Register stop " + number.ToString(System.Globalization.CultureInfo.InvariantCulture) + ": " + name + " " + (rule ?? "changes"));
+        }
+
+        /// <summary>List the stops on CPU registers (DAP <c>listDataBreakpoints</c>).</summary>
+        [Command("watch.reg.list", Description = "List the stops on CPU registers.", RequiresMachineThread = true)]
+        public void WatchRegList(ICommandContext ctx)
+        {
+            if (!SendOk<ListDataBreakpointsResponseBody>(ctx, DapCommands.ListDataBreakpoints, new ListDataBreakpointsRequest(), "listDataBreakpoints", out ListDataBreakpointsResponseBody? body)) return;
+            TableModel table = new TableModel("Id", "Register", "Stops when");
+            int shown = 0;
+            int count = body?.Breakpoints == null ? 0 : body.Breakpoints.Count;
+            for (int i = 0; i < count; i++)
+            {
+                Breakpoint bp = body!.Breakpoints[i];
+                if (!IsRegisterStop(bp)) continue;
+                shown++;
+                table.AddRow(
+                    RegisterStopNumber(bp).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    bp.InstructionReference!.Substring(DataBreakpoint.RegisterPrefix.Length),
+                    bp.DataBreakpoint == null ? bp.Message ?? "" : NullWhenEmpty(bp.DataBreakpoint.Condition) ?? "it changes");
+            }
+            if (shown == 0)
+            {
+                ctx.Output.WriteLine("(no register stops)");
+                return;
+            }
+            ctx.Output.WriteTable(table);
+        }
+
+        /// <summary>Take away the stops on one register, one stop by its number, or all of them (DAP <c>setDataBreakpoints</c> with the rest of the list).</summary>
+        [Command("watch.reg.clear", Description = "Take away the stops on one register, one stop by its number (--id), or all register stops. Watchpoints on memory stay.", RequiresMachineThread = true)]
+        public void WatchRegClear(
+            [Arg(Name = "register", Description = "The register whose stops go; all registers when left out.", Required = false)] string register,
+            [Opt(Name = "id", Description = "The number watch.reg.list shows: only that stop goes.")] string id,
+            ICommandContext ctx)
+        {
+            int number = 0;
+            if (!string.IsNullOrWhiteSpace(id) && !int.TryParse(id, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out number))
+            {
+                ctx.Output.WriteError("watch.reg.clear: not a number: " + id);
+                return;
+            }
+            if (!SendOk<ListDataBreakpointsResponseBody>(ctx, DapCommands.ListDataBreakpoints, new ListDataBreakpointsRequest(), "listDataBreakpoints", out ListDataBreakpointsResponseBody? body)) return;
+
+            List<DataBreakpoint> rest = new List<DataBreakpoint>();
+            int cleared = 0;
+            int count = body?.Breakpoints == null ? 0 : body.Breakpoints.Count;
+            for (int i = 0; i < count; i++)
+            {
+                Breakpoint bp = body!.Breakpoints[i];
+                if (IsRegisterStop(bp)
+                    && (string.IsNullOrWhiteSpace(register) || string.Equals(bp.InstructionReference!.Substring(DataBreakpoint.RegisterPrefix.Length), register.Trim(), StringComparison.OrdinalIgnoreCase))
+                    && (string.IsNullOrWhiteSpace(id) || RegisterStopNumber(bp) == number))
+                {
+                    cleared++;
+                    continue;
+                }
+                AddAsSent(rest, bp);
+            }
+            if (cleared == 0)
+            {
+                ctx.Output.WriteLine("No such register stop.");
+                return;
+            }
+            if (!SendOk(ctx, DapCommands.SetDataBreakpoints, new SetDataBreakpointsRequest { Breakpoints = rest }, "setDataBreakpoints")) return;
+            ctx.Output.WriteLine("Cleared " + cleared.ToString(System.Globalization.CultureInfo.InvariantCulture) + " register stop(s).");
+        }
+
+        private static bool IsRegisterStop(Breakpoint bp)
+        {
+            return bp.InstructionReference != null && bp.InstructionReference.StartsWith(DataBreakpoint.RegisterPrefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // The number to show and type: the debugger server's own number is this one plus a large
+        // constant that keeps it apart from the numbers of the other break points.
+        private static int RegisterStopNumber(Breakpoint bp)
+        {
+            int id = bp.Id ?? 0;
+            return id > DataBreakpoint.RegisterNumberBase ? id - DataBreakpoint.RegisterNumberBase : id;
+        }
+
+        // Turns the typed condition into the debugger server's text. The value is read here, in
+        // the radix numbers are typed in, and sent as hex.
+        private static bool TryMakeRegisterCondition(string? word, string? value, out string? rule, out string error)
+        {
+            rule = null;
+            error = "";
+            string condition = string.IsNullOrWhiteSpace(word) ? "CHANGE" : word.Trim().ToUpperInvariant();
+            string before;
+            string after = "";
+            switch (condition)
+            {
+                case "CHANGE":
+                case "WRITE":
+                    if (string.IsNullOrWhiteSpace(value)) return true;
+                    error = "'" + word + "' takes no value: " + value;
+                    return false;
+                case "READ":
+                    error = "a register being read cannot be seen: its value is looked at between instructions. Use change.";
+                    return false;
+                case "=":
+                case "==":
+                case "VALUE": before = "== "; break;
+                case "!=":
+                case "<>": before = "!= "; break;
+                case "<": before = "< "; break;
+                case ">": before = "> "; break;
+                case "<=": before = "<= "; break;
+                case ">=": before = ">= "; break;
+                case "BITSET": before = "& "; after = " != 0x0"; break;
+                case "BITCLEAR": before = "& "; after = " == 0x0"; break;
+                default:
+                    error = "unknown condition '" + word + "': use change, ==, !=, <, >, <=, >=, bitset or bitclear.";
+                    return false;
+            }
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                error = "'" + word + "' needs a value.";
+                return false;
+            }
+            if (!Numeric.TryParseUInt32(value, out uint number))
+            {
+                error = "cannot read the value: " + value;
+                return false;
+            }
+            rule = before + "0x" + number.ToString("X", System.Globalization.CultureInfo.InvariantCulture) + after;
+            return true;
         }
 
         // ── Evaluate / inspection ────────────────────────────────────────
@@ -892,11 +1145,65 @@ namespace RetroCore.Commands.BuiltIn.Modules
             for (int i = 0; i < body.Breakpoints.Count; i++)
             {
                 Breakpoint bp = body.Breakpoints[i];
+                if (bp.InstructionBreakpoint != null)
+                {
+                    list.Add(bp.InstructionBreakpoint);
+                    continue;
+                }
                 if (!TryParseAddr(bp.InstructionReference ?? "", out uint addr)) continue;
                 list.Add(MakeInstructionBreakpoint(addr));
             }
             return list;
         }
+
+        // Adds one line of the data breakpoint list the way it has to be sent again to stay. An
+        // adapter that does not say how gives an address and a mode only.
+        private static void AddAsSent(List<DataBreakpoint> list, Breakpoint bp)
+        {
+            if (bp.DataBreakpoint != null)
+            {
+                list.Add(bp.DataBreakpoint);
+                return;
+            }
+            if (!TryParseAddr(bp.InstructionReference ?? "", out uint exAddr)) return;
+            list.Add(new DataBreakpoint
+            {
+                DataId = FormatAddr(exAddr),
+                AccessType = ParseAccessFromMessage(bp.Message ?? ""),
+            });
+        }
+
+        // The new breakpoint is the last one sent. The server refuses one it cannot set (an
+        // unknown register, a condition it cannot read) and says why; the others are set.
+        private static bool LastWasTaken(ICommandContext ctx, SetBreakpointsResponseBody? answer)
+        {
+            if (answer?.Breakpoints == null || answer.Breakpoints.Count == 0) return true;
+            Breakpoint last = answer.Breakpoints[answer.Breakpoints.Count - 1];
+            if (last.Verified) return true;
+            ctx.Output.WriteError("Not set: " + (string.IsNullOrEmpty(last.Message) ? "the debugger server refused it" : last.Message));
+            return false;
+        }
+
+        private static string? NullWhenEmpty(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+        // Condition and hit count for a list, and for the line that says what was set.
+        private static string RulesText(string? condition, string? hits)
+        {
+            string text = NullWhenEmpty(condition) ?? "";
+            string? count = NullWhenEmpty(hits);
+            if (count == null) return text;
+            return text.Length == 0 ? "hits " + count : text + ", hits " + count;
+        }
+
+        private static string DescribeRules(string? condition, string? hits)
+        {
+            string text = RulesText(condition, hits);
+            return text.Length == 0 ? "" : " when " + text;
+        }
+
+        private static string OnText(Breakpoint bp) => bp.Enabled.HasValue ? (bp.Enabled.Value ? "on" : "off") : "";
+
+        private static string ReachedText(Breakpoint bp) => bp.HitCount.HasValue ? bp.HitCount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
 
         /// <summary>
         /// Fetch the authoritative data-breakpoint list via the RetroCore
@@ -912,13 +1219,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             if (body?.Breakpoints == null) return list;
             for (int i = 0; i < body.Breakpoints.Count; i++)
             {
-                Breakpoint bp = body.Breakpoints[i];
-                if (!TryParseAddr(bp.InstructionReference ?? "", out uint exAddr)) continue;
-                list.Add(new DataBreakpoint
-                {
-                    DataId = FormatAddr(exAddr),
-                    AccessType = ParseAccessFromMessage(bp.Message ?? ""),
-                });
+                AddAsSent(list, body.Breakpoints[i]);
             }
             return list;
         }
@@ -931,20 +1232,23 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 ctx.Output.WriteLine("(no breakpoints)");
                 return;
             }
-            TableModel table = new TableModel("Id", "Address", "Verified");
+            TableModel table = new TableModel("Id", "Address", "Verified", "On", "Reached", "Condition");
             for (int i = 0; i < bps.Count; i++)
             {
                 Breakpoint bp = bps[i];
                 table.AddRow(
                     bp.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "",
                     bp.InstructionReference ?? "",
-                    bp.Verified ? "yes" : "no");
+                    bp.Verified ? "yes" : "no",
+                    OnText(bp),
+                    ReachedText(bp),
+                    RulesText(bp.InstructionBreakpoint?.Condition, bp.InstructionBreakpoint?.HitCondition));
             }
             ctx.Output.WriteTable(table);
         }
 
         /// <summary>Render a classic 16-bytes-per-line hex dump with ASCII side column.</summary>
-        private static void RenderHexDump(ICommandContext ctx, uint startAddr, byte[] data)
+        private static void RenderHexDump(ICommandContext ctx, uint startAddr, byte[] data, int bytesPerAddress)
         {
             StringBuilder line = new StringBuilder(96);
             StringBuilder ascii = new StringBuilder(16);
@@ -952,7 +1256,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             {
                 line.Clear();
                 ascii.Clear();
-                line.Append(Numeric.Num2Str((uint)(startAddr + i), 4, false)).Append("  ");
+                line.Append(Numeric.Num2Str((uint)(startAddr + (i / bytesPerAddress)), 4, false)).Append("  ");
                 for (int j = 0; j < 16; j++)
                 {
                     int idx = i + j;
@@ -971,6 +1275,77 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 line.Append(' ').Append(ascii);
                 ctx.Output.WriteLine(line.ToString());
             }
+        }
+
+        // Sixteen-bit words, eight a line, with their characters in memory order.
+        private static void RenderWordDump(ICommandContext ctx, uint startAddr, byte[] data, int bytesPerAddress, bool bigEndian)
+        {
+            StringBuilder line = new StringBuilder(96);
+            StringBuilder ascii = new StringBuilder(16);
+            int width = Numeric.Num2Str((ushort)0xFFFF, 2, false).Length;
+            for (int i = 0; i < data.Length; i += 16)
+            {
+                line.Clear();
+                ascii.Clear();
+                line.Append(Numeric.Num2Str((uint)(startAddr + (i / bytesPerAddress)), 4, false)).Append("  ");
+                for (int at = i; at < i + 16; at += 2)
+                {
+                    if (at + 1 >= data.Length)
+                    {
+                        line.Append(' ', width + 1);
+                        continue;
+                    }
+                    line.Append(Numeric.Num2Str(WordAt(data, at, bigEndian), 2, false).PadLeft(width)).Append(' ');
+                    ascii.Append(Printable(data[at])).Append(Printable(data[at + 1]));
+                }
+                ctx.Output.WriteLine(line.Append(' ').Append(ascii).ToString());
+            }
+        }
+
+        // mem.write lines that put back what was read.
+        private static void RenderWriteLines(ICommandContext ctx, uint startAddr, byte[] data, int bytesPerAddress, bool bigEndian, bool physical, bool words)
+        {
+            StringBuilder line = new StringBuilder(128);
+            for (int i = 0; i < data.Length; i += 16)
+            {
+                line.Clear();
+                line.Append("mem.write ");
+                if (physical) line.Append("--physical ");
+                if (words) line.Append("--words ");
+                line.Append(FormatAddr((uint)(startAddr + (i / bytesPerAddress))));
+                for (int at = i; at < i + 16 && at < data.Length; at += words ? 2 : 1)
+                {
+                    // Marked as hex, so the line means the same whatever number base is set when it is run.
+                    line.Append(' ').Append(words
+                        ? "0x" + WordAt(data, at, bigEndian).ToString("X4", System.Globalization.CultureInfo.InvariantCulture)
+                        : data[at].ToString("X2", System.Globalization.CultureInfo.InvariantCulture));
+                }
+                ctx.Output.WriteLine(line.ToString());
+            }
+        }
+
+        private static ushort WordAt(byte[] data, int at, bool bigEndian)
+            => bigEndian ? (ushort)((data[at] << 8) | data[at + 1]) : (ushort)((data[at + 1] << 8) | data[at]);
+
+        private static char Printable(byte b) => b >= 0x20 && b < 0x7F ? (char)b : '.';
+
+        // Words with blanks or commas between them, in the number base that is set.
+        private static bool TryParseWords(string text, bool bigEndian, out byte[] bytes, out string bad)
+        {
+            string[] parts = text.Split(new[] { ' ', ',', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            bytes = new byte[parts.Length * 2];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (!Numeric.TryParseUInt32(parts[i], out uint value) || value > 0xFFFF)
+                {
+                    bad = parts[i];
+                    return false;
+                }
+                bytes[i * 2] = (byte)(bigEndian ? value >> 8 : value);
+                bytes[(i * 2) + 1] = (byte)(bigEndian ? value : value >> 8);
+            }
+            bad = "";
+            return parts.Length > 0;
         }
 
         // ── Parsing / formatting helpers ─────────────────────────────────

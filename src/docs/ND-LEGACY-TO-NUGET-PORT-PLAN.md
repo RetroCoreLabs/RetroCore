@@ -3,7 +3,7 @@ STATUS: open - the Norsk Data package is on `main` and in the solution (56 copie
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** the other ND-100 commands in the new structure (`docs/ND100-COMMAND-STRUCTURE.md`), first the stops on registers (`watch.reg.set`, `.list`, `.clear`), then the drives of the ND-100 in the list `machine.mount` uses; HDLC and Ethernet cards into the TPE run (Ronny: later); the floppy's LOAD in the card itself (row in `src/BUGS.md`). (The year 1998 on the console in 2026 is on purpose, from the old code: the operator panel's clock is set 28 years back because SINTRAN without patches does not take years from 2000 on; `src/CPU/RetroCore.CPU.ND100/src/ControlPanel.cs`, `UpdateMachineTime`. 28 years back keeps the weekdays right.) THEN: The old command table (section 8.2): the list of commands that do part of the job (68 rows left of 70), row by row, each checked against the code first. (The list for any machine with no command here is done but for 10 rows: `GDB` goes and eight are looked at after the move by decision 57; `LOADKSYM` follows decision 56.) Own piece of work: stop the clock card's stopwatch where the machine really stops (`src/BUGS.md`, two red tests). Questions 42 to 53 are answered (decisions 47 to 58, 2026-12-28); the work they open, small ones first: `dump` name without the dot (55), break point keeps count and switch, then the off/on commands (52), symbol kind and several names, then `LOADKSYM` (56), the network card menu and the analysis of `boot` (53), a word too many is an error (54), numbers in three radixes (47), the debugger by Microsoft's standard (49); own jobs after the move: the shared program loaders with source line break points (50, 48), real register READ and WRITE stops (58), the look at the eight commands not about the ND-100 (57). The host programs come with decision 34. Then: the ND-500 tests and the microcode CPU tests, and the rest of step 5a. Fetch from GitHub again before the next change to a shared file.
+**Next:** decision 56 (a kind for each symbol, and several names at one address), then 53, 54, 47 and 49. The ND-100 commands of `docs/ND100-COMMAND-STRUCTURE.md` are built, but for loading a program file (`machine.load`, with decision 50); HDLC and Ethernet cards into the TPE run (Ronny: later); the floppy's LOAD in the card itself (row in `src/BUGS.md`). (The year 1998 on the console in 2026 is on purpose, from the old code: the operator panel's clock is set 28 years back because SINTRAN without patches does not take years from 2000 on; `src/CPU/RetroCore.CPU.ND100/src/ControlPanel.cs`, `UpdateMachineTime`. 28 years back keeps the weekdays right.) THEN: The old command table (section 8.2): the list of commands that do part of the job (66 rows left of 70), row by row, each checked against the code first. (The list for any machine with no command here is done but for 10 rows: `GDB` goes and eight are looked at after the move by decision 57; `LOADKSYM` follows decision 56.) Own piece of work: stop the clock card's stopwatch where the machine really stops (`src/BUGS.md`, two red tests). Questions 42 to 53 are answered (decisions 47 to 58, 2026-12-28); the work they open, small ones first: `dump` name without the dot (55), break point keeps count and switch, then the off/on commands (52), symbol kind and several names, then `LOADKSYM` (56), the network card menu and the analysis of `boot` (53), a word too many is an error (54), numbers in three radixes (47), the debugger by Microsoft's standard (49); own jobs after the move: the shared program loaders with source line break points (50, 48), real register READ and WRITE stops (58), the look at the eight commands not about the ND-100 (57). The host programs come with decision 34. Then: the ND-500 tests and the microcode CPU tests, and the rest of step 5a. Fetch from GitHub again before the next change to a shared file.
 its own small machine (the card itself compiles now, untested; 24 errors left in the stand-alone test machine of the card, question 35), then the rest of the ND-500 files to compile only (24 errors, all in the stand-alone ND-500 machine class and its shell). Then the first test project. Edits 020 to 045 are in;
 the ND-100 machine's change of CPU type and memory size waits for question 29. Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
 the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
@@ -625,7 +625,6 @@ Worked in the old debugger, missing here:
 | A6 | Terminate: stops, leaves the CPU paused, sends "terminated" | answers yes and does nothing. Waits for question 44 (see the finding about the stop button there) |
 | A7 | Restart: reset, then paused, break points kept | reset, not paused, instruction break points dropped. Waits for question 44 |
 | A11 | A number without `0x` was read as hexadecimal; address prefixes in any letter case | decimal; exact case (question 42) |
-| A16 | A command-line command that switches one break point off and on by its number. Waits for the answer to question 47: today every `break.set` sends the whole list again, and that puts a switched-off break point back on | the request `setBreakpointEnabled` does it for a client program |
 
 In the old debugger's interface but never worked there, and missing here (built properly here,
 not copied):
@@ -743,7 +742,7 @@ Known limits, not built:
 - A stop at a one-time stop of step over or step out is reported to the client as "breakpoint",
   not as "step".
 
-Order: A16 after the answer to question 47; A4 to A7 after the answer to question 44; the rest of A1 after question 45. Each part gets tests in the shared debugger's test project, shown to fail first.
+Order: A4 to A7 after the answer to question 44; the rest of A1 after question 45. Each part gets tests in the shared debugger's test project, shown to fail first.
 
 ### 7.12 The copied tests: what runs, what is left (measured 2026-12-27)
 
@@ -957,7 +956,7 @@ Section 8.1 only compared the words the old set-up files use. Decision 35 asks f
 | `ETH_II` | Starts the ND Ethernet II card (68000) as a machine of its own. Read 2026-12-28: the old command only makes the old machine class `NDEthernetMachine`; no such machine class is in this repository. A machine here is started by its name in the host programs, so this is "bring that machine over and give it a name", not a command to write. With the host programs (decision 34) | `DebugCommands.cs:1324`, `Initialize68000_ND_ETHII` |
 | `ND3201` | Starts the ND 3201 SCSI controller card (Z80) as a machine of its own. Read 2026-12-28: as `ETH_II` - the old machine class `ND3201Machine` is not in this repository. With the host programs (decision 34) | `DebugCommands.cs:1340`, `InitializeZ80_ND3201` |
 
-Built and out of this list: `CHARSET`, `device types`, `device remove`, `rtc status`, `rtc reset`, `PROG`, `DIR`, `DUMP` (own names `nd100.console.charset`, `nd100.device-types`, `nd100.device-remove`, `nd100.rtc.status`, `nd100.rtc.reset`, `nd100.prog`, `nd100.dir`, `nd100.dump`; the old words run as they stand, with the old lines).
+Built and out of this list: `CHARSET`, `device types`, `device remove`, `rtc status`, `rtc reset`, `PROG`, `DIR`, `DUMP` (own names `nd100.console.charset`, `nd100.device-types`, `nd100.device-remove`, `nd100.rtc.status`, `nd100.rtc.reset`, `nd100.prog`, `nd100.dir`, `nd100.file.lookat`; the old words run as they stand, with the old lines).
 
 **An old test folder the move did not know (found 2026-12-28):** `Emulated.Tests/Debugger` in the old repository, five files, 789 lines, not copied and in no list of this plan until now. They test old debugger commands through the old command reader, so they come over together with the command they test, refitted to the commands here (what they check stays):
 
@@ -988,7 +987,7 @@ Built and out of this list: `CHARSET`, `device types`, `device remove`, `rtc sta
 | `scsi config` | Shows or sets key=value settings of a SCSI unit. NOT ABOUT THE ND-100: waits for question 52. Checked in the old code: only Sun and Macintosh controllers take these settings, no ND card does, so on an ND-100 the old command always answered "is not a SCSI host adapter". | `DebugCommands.cs:893` |
 | `scsi presets` | Lists the named drive models. NOT ABOUT THE ND-100: waits for question 52; the list of drive models is in this repository (`SCSIDevicePresets`), no command shows it. | `DebugCommands.cs:907` |
 
-**Commands with a command here that does part of the job (68 left of 70), the helper's reading.** Built since and out of the list (2026-12-28): `device list` and `tcp status` as commands of their own with the old lines (`nd100.device-list`, `nd100.tcp-status`, in `ND100CommandModule.Devices.cs`); 4 tests in `tests/Rebuilt/ND100DeviceListCommandTests.cs`, 7 faults put in on purpose all caught. `show config` now prints the old output whole (ruler lines, the lines count of each TCP server, the mounted files with size and write state, the count of mounted files per controller); 6 tests more in the same file, 10 faults all caught.
+**Commands with a command here that does part of the job (66 left of 70), the helper's reading.** Built since and out of the list (2026-12-28): `device list` and `tcp status` as commands of their own with the old lines (`nd100.device-list`, `nd100.tcp-status`, in `ND100CommandModule.Devices.cs`); 4 tests in `tests/Rebuilt/ND100DeviceListCommandTests.cs`, 7 faults put in on purpose all caught. `show config` now prints the old output whole (ruler lines, the lines count of each TCP server, the mounted files with size and write state, the count of mounted files per controller); 6 tests more in the same file, 10 faults all caught.
 
 | Old command | Command here | What is missing or different |
 |---|---|---|
@@ -1015,11 +1014,10 @@ Built and out of this list: `CHARSET`, `device types`, `device remove`, `rtc sta
 | `cpu info` | `nd100.config.set` | Works only when an ND-100 is the running machine; the old command worked on any machine. Typed with no words. The new cpu.info shows something else (name, type, clock, state, PC). |
 | `D` | `cpu.disasm` | Address and count are --addr and --count; count is instructions; cannot write to a file. |
 | `DapList` | `dap.history` | Count and filter are --count and --filter options, not plain words. |
-| `DataBreakpoint` | `watch.set` | As for Watch: no condition, no hit count. |
-| `DBP` | `watch.set` | As for Watch: no condition, no hit count. |
+| `DataBreakpoint` | `watch.set` | Condition and hit count: `--if` and `--hits`, built 2026-12-28. No removing of one watch by its address or number (`watch.clear` removes all; `watch.off` switches one off). |
+| `DBP` | `watch.set` | Condition and hit count: `--if` and `--hits`, built 2026-12-28. No removing of one watch by its address or number (`watch.clear` removes all; `watch.off` switches one off). |
 | `DebugLog` | `log.on` | Level is the --level option (or log.level). |
 | `DebugTrace` | `nd100.debug-trace` | Works only when an ND-100 is the running machine; the old command worked on any machine. For any machine: log.dest and log.level. |
-| `Deposit` | `mem.write`; on the ND-100 also `nd100.deposit` (short `deposit`) | `mem.write` takes hex bytes, not words, and does not move to the next address. On the ND-100 the old command is built whole (2026-12-28): a word at a word address, and one number alone goes to the address after the last. |
 | `EMU` | `machine.start` | No numbered pick list at the prompt: the id is typed (machine.list prints the ids; its method body NOT CHECKED). |
 | `GOSUB` | `GOSUB (script word)` | Only inside a script run with script.run; not a command at the prompt. |
 | `GOTO` | `GOTO (script word)` | Only inside a script run with script.run; not a command at the prompt. |
@@ -1027,9 +1025,8 @@ Built and out of this list: `CHARSET`, `device types`, `device remove`, `rtc sta
 | `HELP` | `help` | HELP ALL is not a special word; help with a word lists commands that start with it. |
 | `Launch` | `machine.load` | No new command sends a DAP launch; machine.load has no stop at entry and does nothing on the ND machines (they have no loader of their own). |
 | `LOADSYM` | `symbol.load` | Works only when an ND-100 is the running machine; the old command worked on any machine. |
-| `M` | `mem.dump`; on the ND-100 also `nd100.mem` | `mem.dump`: address must be given; shows bytes only; length is --count (most 4096); does not go on from the last address. The short name `m` belongs to `mem.dump`, so the old ND-100 word dump is built under its own name `nd100.mem` (2026-12-28): words, eight a line, goes on from the last dump. Checked in the old code: on an ND-100 the old `M` read words but counted bytes for the address of each line and for where the next dump goes on; the new one counts words. |
 | `MAP` | `chip.list` | Lists chips with their address window only; no I/O port list, no bank state or bank switch, no look-up of one address. bus.list NOT CHECKED. |
-| `MEMBP` | `watch.set` | No value conditions and no remove by number; listing and clearing are watch.list and watch.clear. |
+| `MEMBP` | `watch.set` | Condition and hit count: `--if` and `--hits`, built 2026-12-28. No removing of one watch by its address or number (`watch.clear` removes all; `watch.off` switches one off). |
 | `MENU` | `MENU (script word)` | Only inside a script run with script.run; not a command at the prompt. Needs a menu name; with no name it reports that no menu name was given. |
 | `mount` | `machine.mount` | Words differ: slot, path, --unit, --readonly, --type, --model. |
 | `mount show` | `machine.controllers` | Shows all controllers; cannot pick one. |
@@ -1054,9 +1051,9 @@ Built and out of this list: `CHARSET`, `device types`, `device remove`, `rtc sta
 | `tcp start` | `connection.serve` | Works only when an ND-100 is the running machine; the old command worked on any machine. |
 | `Trace` | `trace` | Split into trace, trace.on, trace.off, trace.filter, trace.file. |
 | `VAR` | `script.set` | At the prompt split into script.vars (list) and script.set; VAR itself is a script word. |
-| `Watch` | `watch.set` | Mode only (default read and write; old default was write); no condition, no hit count, no removing of one address (watch.clear removes all). |
+| `Watch` | `watch.set` | Condition and hit count: `--if` and `--hits`, built 2026-12-28. No removing of one watch by its address or number (`watch.clear` removes all; `watch.off` switches one off). |
 | `Watchpoints` | `watch.list` | Memory watches only; clearing is its own command: watch.clear. |
-| `WP` | `watch.set` | Mode only (default read and write; old default was write); no condition, no hit count, no removing of one address (watch.clear removes all). |
+| `WP` | `watch.set` | Condition and hit count: `--if` and `--hits`, built 2026-12-28. No removing of one watch by its address or number (`watch.clear` removes all; `watch.off` switches one off). |
 | `WPS` | `watch.list` | Memory watches only; clearing is its own command: watch.clear. |
 
 Order: the ND-100 list first; then the two lists for any machine, row by row (check, then build or write down why not); the ND-500 list with the ND-500 part.
@@ -1290,9 +1287,6 @@ Not asked, left as they are: the emptied import lines (question 6), CodeQL not u
    `LOADS` is the first piece.
 51. **A launch that names a program file on a machine that cannot load one is refused, as
    built** (question 46).
-52. **A break point that is in the new list at the same address with the same condition keeps
-   its count and its off switch** (question 47). The prompt commands that switch one break point
-   off and on (row A16) are built after it.
 53. **Set-up commands** (question 48): the network card menu (`--net=select`) IS built. The
    boot command is analysed and asked again: a set-up file must say which device to boot from,
    and the machine must know it too. Unknown setting name: not answered, stays an error until

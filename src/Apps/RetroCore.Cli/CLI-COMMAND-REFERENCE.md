@@ -842,6 +842,22 @@ List currently-installed instruction breakpoints (authoritative DAP query).
 
 Aliases: `bl`
 
+### `break.off`
+
+Switch one instruction breakpoint off by its number in break.list. It stays in the list and keeps its count.
+
+Arguments:
+
+ - `number` (optional) — The number break.list shows.
+
+### `break.on`
+
+Switch one instruction breakpoint on again by its number in break.list.
+
+Arguments:
+
+ - `number` (optional) — The number break.list shows.
+
 ### `break.set`
 
 Set an instruction breakpoint. Re-sends the full list to DAP (replace-semantics).
@@ -852,6 +868,11 @@ Arguments:
 
  - `addr` (optional) — Break address — any Numeric-parseable form.
  - `word` (optional) — CLEAR takes the break point at that address away, the way the older debugger's 'BP <address> CLEAR' did.
+
+Options:
+
+ - `--if` — Stop only when this holds, for example "A == 5".
+ - `--hits` — Stop by the count of arrivals: 3 (from the third), ==3, >3, %3 (every third).
 
 ### `cpu.continue`
 
@@ -976,7 +997,7 @@ Shorthand: set radix to hex.
 
 ### `mem.dump`
 
-Dump bytes of memory — hex + ASCII side-by-side.
+Dump bytes of memory — hex + ASCII side-by-side. --words shows 16-bit words, --as write prints mem.write lines to run again.
 
 Aliases: `m`, `dm`
 
@@ -986,7 +1007,10 @@ Arguments:
 
 Options:
 
- - `--count` — Byte count (default 64).
+ - `--count` — Byte count, or with --words the word count (default 64).
+ - `--physical` — Read physical memory, past the address translation (as 'phys:' in front of the address).
+ - `--words` — Show 16-bit words in the current number base, eight a line.
+ - `--as` — write: print mem.write lines that can be run again, not a dump.
 
 ### `mem.read`
 
@@ -1002,12 +1026,17 @@ Options:
 
 ### `mem.write`
 
-Write raw bytes to memory (DAP writeMemory). <bytes> is hex — '0AFF01' or '0A,FF,01' (quote it if spaces).
+Write raw bytes to memory (DAP writeMemory). <bytes> is hex — '0AFF01' or '0A FF 01'. With --words: 16-bit words in the current number base. Options go before the values.
 
 Arguments:
 
- - `addr` (optional) — Start address — any Numeric-parseable form.
- - `bytes` (optional) — Hex byte stream — '0AFF01' or '0A,FF,01' (quote if using spaces).
+ - `addr` (optional) — Start address — any Numeric-parseable form; 'phys:' in front writes past the address translation.
+ - `bytes` (optional) — Hex byte stream — '0AFF01', '0A,FF,01' or '0A FF 01'; with --words the words, e.g. '044004 134004'.
+
+Options:
+
+ - `--physical` — Write physical memory, past the address translation (as 'phys:' in front of the address).
+ - `--words` — The values are 16-bit words in the current number base, not hex bytes.
 
 ### `modules`
 
@@ -1087,6 +1116,48 @@ List currently-installed data breakpoints (watchpoints).
 
 Aliases: `wl`
 
+### `watch.off`
+
+Switch one watchpoint on memory or on an I/O port off by its number in watch.list. It stays in the list and keeps its count.
+
+Arguments:
+
+ - `number` (optional) — The number watch.list shows.
+
+### `watch.on`
+
+Switch one watchpoint on again by its number in watch.list.
+
+Arguments:
+
+ - `number` (optional) — The number watch.list shows.
+
+### `watch.reg.clear`
+
+Take away the stops on one register, one stop by its number (--id), or all register stops. Watchpoints on memory stay.
+
+Arguments:
+
+ - `register` (optional) — The register whose stops go; all registers when left out.
+
+Options:
+
+ - `--id` — The number watch.reg.list shows: only that stop goes.
+
+### `watch.reg.list`
+
+List the stops on CPU registers.
+
+### `watch.reg.set`
+
+Stop when a CPU register changes, or comes to meet a condition: 'watch.reg.set A', 'watch.reg.set A > 100', 'watch.reg.set A bitset 0x40'.
+
+Arguments:
+
+ - `register` (optional) — The register's name.
+ - `condition` (optional) — change (the default), ==, !=, <, >, <=, >=, bitset (one of the mask's bits is 1) or bitclear (all of them are 0).
+ - `value` (optional) — The value or mask, in the radix numbers are typed in.
+
 ### `watch.set`
 
 Set a data breakpoint (watchpoint). --mode read|write|readwrite (default: readwrite).
@@ -1100,6 +1171,8 @@ Arguments:
 Options:
 
  - `--mode` — read | write | readwrite (default: readwrite).
+ - `--if` — Stop only when this holds, for example "VALUE == 5".
+ - `--hits` — Stop by the count of accesses: 3 (from the third), ==3, >3, %3 (every third).
 
 ## diag
 
@@ -1145,12 +1218,12 @@ Options:
 
 ### `disk.dir`
 
-List a folder of a disk image (the root folder when none is given): names, sizes, folders.
+List a folder of a disk image (the root folder when none is given): names, sizes, folders. On a Norsk Data disk the folders are its users.
 
 Arguments:
 
  - `image` (optional) — The disk image file.
- - `folder` (optional) — The folder on the image, such as \WINDOWS. Omit for the root folder.
+ - `folder` (optional) — The folder on the image, such as \WINDOWS, or a user of a Norsk Data disk. Omit for the root folder.
 
 Options:
 
@@ -1163,7 +1236,7 @@ Copy a file off a disk image to a new host file (an existing host file is not ov
 Arguments:
 
  - `image` (optional) — The disk image file.
- - `path` (optional) — The file on the image, such as \CONFIG.SYS.
+ - `path` (optional) — The file on the image, such as \CONFIG.SYS, or (USER)NAME:TYPE on a Norsk Data disk.
  - `file` (optional) — The host file to make.
 
 Options:
@@ -1392,6 +1465,14 @@ Set the file the 'file' log destination writes to; no path shows the current one
 Options:
 
  - `--path` — The log file. Omit to show the current file.
+
+### `log.id`
+
+Set the text that stands in front of every emulator log line as [ID:text], so the logs of two machines can be told apart. Use 'off' to take it away.
+
+Arguments:
+
+ - `id` (optional) — The text, put in capitals; or 'off'.
 
 ### `log.level`
 

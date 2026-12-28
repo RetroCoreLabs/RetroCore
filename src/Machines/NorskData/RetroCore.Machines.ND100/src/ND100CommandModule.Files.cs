@@ -137,7 +137,7 @@ namespace RetroCore.Machines.ND100
 
         /// <summary>
         /// Writes a file as the text SINTRAN's LOOK-AT MEMORY takes, word by word, ended with
-        /// the DUMP command that saves it under the file's name. Command: dump FILE [OUTFILE]
+        /// the DUMP command that saves it under the file's name. Command: nd100.file.lookat FILE [OUTFILE]
         /// </summary>
         /// <param name="file">The file to read.</param>
         /// <param name="outfile">The text file to write; without it the text is printed.</param>
@@ -148,7 +148,7 @@ namespace RetroCore.Machines.ND100
         /// there), and it wrote over the front of a file that was there before and left the
         /// rest of it; here the text is printed, and the file holds the new text only.
         /// </remarks>
-        [Command("nd100.dump", Description = "Write a file as the text SINTRAN's LOOK-AT MEMORY takes, to a text file or to the screen.", Aliases = new[] { "dump" })]
+        [Command("nd100.file.lookat", Description = "Write a file as the text SINTRAN's LOOK-AT MEMORY takes, to a text file or to the screen.")]
         public void Dump(
             [Arg(Name = "file", Description = "The file to read.", Required = false)] string? file,
             [Arg(Name = "outfile", Description = "The text file to write. Without it the text is printed.", Required = false)] string? outfile,
@@ -157,7 +157,7 @@ namespace RetroCore.Machines.ND100
             string fname = Unquote(file);
             if (fname.Length == 0)
             {
-                ctx.Output.WriteError("Usage: 'dump' [fileName] {outfile}");
+                ctx.Output.WriteError("Usage: nd100.file.lookat <file> [outfile]");
                 return;
             }
 

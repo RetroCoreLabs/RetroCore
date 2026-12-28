@@ -41,6 +41,11 @@ Paths are from the repository root. "Old:" means a path in the old repository (A
 | Desktop program | the ND-100 is in its machine list. The program with the ND-100 in it was not started by hand | the tests that check every machine: 127 passed, 1 failed (Sun-2/50, not about the ND-100) |
 | Web page | not in it (question 57) | - |
 | Console commands for every machine | `console.wait`, `console.tail`, `console.log`, and the tool `console_wait` for programs that drive RetroCore; `console.queue` now also types ESC (`\e`) | 10 new tests; in the real `retrocore-cli` SINTRAN was started, logged in and logged to a file with these alone, 22 seconds |
+| Stops on registers, and one stop switched off (decision 52) | `watch.reg.set`, `.list`, `.clear`, `break.off`, `break.on`, `watch.off`, `watch.on`, `--if` and `--hits` on `break.set` and `watch.set`: for every machine. A stop that is sent again unchanged keeps its number, count and switch. **A fault found on the way: `watch.set` took every stop on a register and every condition away without a word; mended** | 34 new ND-100 tests and 6 more in the debugger server, shown to fail with the code broken |
+| The ND-100's drives in the shared list | `machine.slots`, `machine.mount` and `machine.unmount` reach the same drives as `device.attach`; `machine.slots` has a new last column with the drive's name (`BD0`) | 16 new tests |
+| Memory commands for every machine | `mem.dump` and `mem.write` have `--physical` and `--words`; `mem.dump --as write` prints lines that put the memory back. **A fault found on the way: on the ND-100 every line of `mem.dump` after the first showed the wrong address (it counted bytes, an ND-100 address is a word); mended** | 13 new tests |
+| ND disks in the shared disk commands | `disk.dir` and `disk.get` read SINTRAN disks (they cannot change them) | 10 new tests, one with the TPE floppy |
+| Disk commands and the virus scanner | a disk file that was just written is tried again for up to 2 seconds before the command says it is in use; without that a test failed now and then | 1 new test |
 | ND-500 machine | in the same package, but hidden from the lists: no host can make it before it is fitted | same tests |
 | Merge with the 101 commits from GitHub | committed locally, not pushed. ND-100 tests on the merged code: 1143 / 4 / 10, bus cards 682 / 0 / 4, the same as before it. Two new ND-100 tests after that: 2 / 0 | each run's last line read |
 | All other test projects on the merged code (134) | red tests with a cause in the code or in the test are mended: 68901 memory use, the debugger's refusal text, Atari ST (7) and CoCo (5) disk files still in the drive, the Sun-2 SunOS keyboard test (measured in instructions, not in time), a README check. Still red, each named in `src/BUGS.md`: 62 Commodore drive tests (files not on this PC, question 58), Sun-2/50 (no disk controller), two Sun4m tests (ROM files `QEMU,cgthree.bin` and `classic.bin` missing) | the full run read, then each mended test run again |
@@ -1223,6 +1228,8 @@ Until answered: choice 1 stands as built.
 
 ### Question 47 - does a break point keep its count and its off switch when the list is sent again
 
+**Answered (decision 52: choice 1) and built 2026-12-28.**
+
 **What it is about.** The shared debugger now lets one break point be switched off and on by
 its number, and counts how many times the machine came to each break point. A debugger client
 never adds one break point: each time it sends the **whole list again**, and the server makes
@@ -1617,9 +1624,19 @@ the commands from line 56 on.
 (`ND100CommandModule.Devices.cs`, line 105, about 28 lines), and `nd100.debug-trace` does what
 `log.level` and `log.dest` do (`ND100CommandModule.Debug.cs`, line 42, about 35 lines).
 
+**Six more for memory and disk files** (added 2026-12-28): `nd100.mem`, `nd100.mem-physical`,
+`nd100.mem-program`, `nd100.deposit` and `nd100.deposit-out` are now `mem.dump` and `mem.write` (with `--physical`), and
+`nd100.dir` is now `disk.dir` and `disk.get`. One difference: `nd100.mem` and `nd100.deposit` go on
+from the last address when none is given; the shared ones want an address.
+
+**And four commands for a stop on a register** (added 2026-12-28): `nd100.watch-register`,
+`nd100.register-breakpoint`, `nd100.regbp` and `nd100.remove-register-breakpoint`, the whole file
+`ND100CommandModule.RegisterWatch.cs` (594 lines) with its tests. `watch.reg.set`, `watch.reg.list` and
+`watch.reg.clear` do the job for every machine now, and the same stops were tested through them.
+
 **Choices.**
 
-1. **Take these six out; their tests run the shared commands instead (Claude's recommendation).** One
+1. **Take these sixteen out; their tests run the shared commands instead (Claude's recommendation).** One
    command for one job, as decision 60 says. The SINTRAN login command stays. Cost: old set-up files that
    say `console send` must say `console.queue`.
 2. **Keep both.** Cost: two commands for each job, and the ND-100 one for waiting refuses in the host

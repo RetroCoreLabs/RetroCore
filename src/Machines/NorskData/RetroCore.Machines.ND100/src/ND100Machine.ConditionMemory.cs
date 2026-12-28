@@ -15,6 +15,9 @@ namespace RetroCore.Machines.ND100
     /// </summary>
     public partial class ND100Machine : IMachineDebugMemoryCell
     {
+        /// <summary>An ND-100 address is the address of a 16-bit word.</summary>
+        int IMachineDebugMemory.BytesPerAddress => 2;
+
         /// <summary>
         /// Gives the word at a 16-bit address, read the way the debugger's memory view reads an
         /// address written without a prefix: through the page table of the running program

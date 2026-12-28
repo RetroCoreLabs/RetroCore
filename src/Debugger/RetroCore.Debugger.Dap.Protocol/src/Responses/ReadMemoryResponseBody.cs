@@ -25,5 +25,20 @@ namespace RetroCore.Debugger.Dap.Protocol.Responses
         /// <summary>Base64-encoded bytes.</summary>
         [JsonPropertyName("data")]
         public string? Data { get; set; }
+
+        /// <summary>
+        /// How many bytes one address holds, when that is not one (RetroCore extension; a standard
+        /// client ignores it). An ND-100 address holds a word of two bytes, so the byte after the
+        /// first two is at the next address. <c>null</c>: one byte.
+        /// </summary>
+        [JsonPropertyName("bytesPerAddress")]
+        public int? BytesPerAddress { get; set; }
+
+        /// <summary>
+        /// Whether the first byte of a word is its high byte on this machine (RetroCore extension).
+        /// <c>null</c>: not said.
+        /// </summary>
+        [JsonPropertyName("bigEndian")]
+        public bool? BigEndian { get; set; }
     }
 }

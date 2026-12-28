@@ -355,6 +355,98 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(joined, Does.Contain("Hi!."));
         }
 
+        // On a machine whose addresses are words, 16 bytes are 8 addresses.
+        [TestCase(null, "00001010")]
+        [TestCase(2, "00001008")]
+        public void MemDump_TheSecondLine_HasTheAddressOfItsFirstByte(int? bytesPerAddress, string second)
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            AnswerRead(sink, new byte[32], bytesPerAddress, bigEndian: true);
+
+            d.InvokeText("mem.dump 0x1000 --count=32", ctx);
+
+            Assert.That(ctx.Sink.Lines[1].Replace("0x", ""), Does.StartWith(second));
+        }
+
+        [TestCase(true, "1234 5678 ")]
+        [TestCase(false, "3412 7856 ")]
+        public void MemDump_Words_ReadsTheBytesInTheMachinesOrder(bool bigEndian, string shown)
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            AnswerRead(sink, new byte[] { 0x12, 0x34, 0x56, 0x78 }, null, bigEndian);
+
+            d.InvokeText("mem.dump 0x1000 --words --count=2 --physical", ctx);
+
+            Assert.That(ctx.Sink.Lines[0].Replace("0x", ""), Does.Contain(shown).And.EndsWith(".4Vx"));
+            ReadMemoryRequest args = (ReadMemoryRequest)sink.FirstFor(DapCommands.ReadMemory)!.Arguments!;
+            Assert.That(args.Count, Is.EqualTo(4), "two words");
+            Assert.That(args.MemoryReference, Is.EqualTo("phys:0x1000"));
+        }
+
+        [Test]
+        public void MemDump_BytesThatCannotBeRead_AreTold_AndNeverMadeIntoWriteLines()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.ReadMemory] = _ => new DapResponse
+            {
+                Success = true,
+                Body = new ReadMemoryResponseBody { Address = "0x1000", Data = Convert.ToBase64String(new byte[16]), UnreadableBytes = 6 }
+            };
+
+            d.InvokeText("mem.dump 0x1000 --count=16", ctx);
+
+            Assert.That(ctx.Sink.Lines[0], Is.EqualTo("6 of 16 bytes could not be read; they are shown as 0."));
+            Assert.That(ctx.Sink.Lines, Has.Count.EqualTo(2));
+
+            d.InvokeText("mem.dump 0x1000 --count=16 --as write", ctx);
+
+            Assert.That(ctx.Sink.Errors, Has.Count.EqualTo(1));
+            Assert.That(ctx.Sink.Lines, Has.Count.EqualTo(2), "no mem.write line");
+        }
+
+        [Test]
+        public void MemDump_AsAnotherForm_IsAnError()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+
+            d.InvokeText("mem.dump 0x1000 --as deposit", ctx);
+
+            Assert.That(ctx.Sink.Errors, Has.Count.EqualTo(1));
+            Assert.That(sink.FirstFor(DapCommands.ReadMemory), Is.Null);
+        }
+
+        [TestCase("mem.write 0x1000 0A FF 01")]
+        [TestCase("mem.write 0x1000 \"0A FF 01\"")]
+        public void MemWrite_BytesWithBlanks_NeedNoQuotes(string line)
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.WriteMemory] = _ => new DapResponse { Success = true, Body = new WriteMemoryResponseBody { BytesWritten = 3 } };
+
+            d.InvokeText(line, ctx);
+
+            WriteMemoryRequest args = (WriteMemoryRequest)sink.FirstFor(DapCommands.WriteMemory)!.Arguments!;
+            Assert.That(Convert.FromBase64String(args.Data ?? ""), Is.EqualTo(new byte[] { 0x0A, 0xFF, 0x01 }));
+        }
+
+        [Test]
+        public void MemWrite_AWordThatIsTooLarge_IsAnError_AndNothingIsWritten()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            AnswerRead(sink, new byte[2], null, bigEndian: false);
+
+            d.InvokeText("mem.write --words 0x1000 0x1234 0x12345", ctx);
+
+            Assert.That(ctx.Sink.Errors[0], Does.Contain("0x12345"));
+            Assert.That(sink.FirstFor(DapCommands.WriteMemory), Is.Null);
+        }
+
+        private static void AnswerRead(FakeDapSink sink, byte[] data, int? bytesPerAddress, bool bigEndian)
+            => sink.Handlers[DapCommands.ReadMemory] = _ => new DapResponse
+            {
+                Success = true,
+                Body = new ReadMemoryResponseBody { Address = "0x1000", Data = Convert.ToBase64String(data), BytesPerAddress = bytesPerAddress, BigEndian = bigEndian }
+            };
+
         [Test]
         public void MemWrite_SendsWriteMemoryRequest_WithBase64Payload()
         {

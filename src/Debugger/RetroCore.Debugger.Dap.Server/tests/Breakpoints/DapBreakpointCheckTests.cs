@@ -141,9 +141,20 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Breakpoints
         }
 
         [Test]
-        public void SettingTheBreakPointAgain_StartsTheCountAgain()
+        public void SettingTheBreakPointAgainUnchanged_KeepsTheCount()
         {
             SetOne(null, "==2");
+            Assert.That(_session.ShouldBreak(0x100), Is.False);
+
+            SetOne(null, "==2");
+
+            Assert.That(_session.ShouldBreak(0x100), Is.True, "the second arrival, although the list was sent again in between");
+        }
+
+        [Test]
+        public void SettingTheBreakPointAgainWithAnotherRule_StartsTheCountAgain()
+        {
+            SetOne(null, ">=2");
             Assert.That(_session.ShouldBreak(0x100), Is.False);
 
             SetOne(null, "==2");

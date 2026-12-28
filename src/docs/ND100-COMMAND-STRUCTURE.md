@@ -34,24 +34,26 @@ Make the machine with `machine.create`; `machine.start` runs it at once, with no
 
 | Now | New | Note |
 |---|---|---|
-| `device.attach` only | `machine.mount` reaches the same drives | the ND-100 has to list its drives for it |
-| `nd100.dir` | `disk.dir`, `disk.get` | the shared commands know PC disks today; they would learn the ND file system |
+| `device.attach` only | `machine.slots`, `machine.mount smd0 <file> [--unit n] [--readonly true]`, `machine.unmount` reach the same drives | built: one slot for each disk, floppy, SCSI and paper tape card, and `machine.slots` shows the ND names (`BD0`) beside the unit numbers |
+| `nd100.dir` | `disk.dir <image> [user]`, `disk.get <image> <file> <newfile>` | built, shared. On an ND disk the folders are the users; a file is `\USER\NAME:TYPE` or `(USER)NAME:TYPE`. ND disks are read, not changed |
 
 ## Loading programs and memory
 
 | Now | New | Note |
 |---|---|---|
 | `nd100.bpun`, `nd100.prog`, `nd100.load-srecord`, `nd100.load` | `machine.load <file> [--address, --length, --offset]` | shared; goes with the shared program loaders (decision 50) |
-| `nd100.mem`, `nd100.mem-physical`, `nd100.mem-program` | `mem.dump [--physical] [--words]` | shared; the two options are new |
-| `nd100.deposit` | `mem.write [--physical] [--words]` | shared; "the address after the last one" needs a place |
-| `nd100.deposit-out` | `mem.dump --as deposit` | |
-| `nd100.dump` | `nd100.file.lookat <file>` | writes text for SINTRAN's LOOK-AT MEMORY |
+| `nd100.mem`, `nd100.mem-physical`, `nd100.mem-program` | `mem.dump <address> [--count n] [--physical] [--words]` | built, shared: `--physical` is `phys:` in front of the address; `--words` shows 16-bit words, eight a line, in the number base that is set, and counts words. The address at the start of each line counts as the machine does (an ND-100 address is a word) |
+| `nd100.deposit` | `mem.write [--physical] [--words] <address> <values ...>` | built, shared. With `--words` the values are 16-bit words in the number base that is set. Several values go to the addresses that follow, so "the address after the last one" needs no memory of its own: `mem.write --physical --words 1000 044004 134004 124376` |
+| `nd100.deposit-out` | `mem.dump <address> --as write` | built, shared: prints `mem.write` lines that can be run again |
+| `nd100.dump` | `nd100.file.lookat <file> [outfile]` | built; writes text for SINTRAN's LOOK-AT MEMORY |
 
 ## Stops, symbols and analysis
 
 | Now | New | Note |
 |---|---|---|
-| `nd100.watch-register`, `nd100.regbp`, `nd100.register-breakpoint`, `nd100.remove-register-breakpoint` | `watch.reg.set`, `watch.reg.list`, `watch.reg.clear` | four old commands for one job become one group |
+| `nd100.watch-register`, `nd100.regbp`, `nd100.register-breakpoint`, `nd100.remove-register-breakpoint` | `watch.reg.set <register> [change, ==, !=, <, >, <=, >=, bitset, bitclear] [value]`, `watch.reg.list`, `watch.reg.clear [register] [--id n]` | built, shared: every machine has them. A stop on a register being read is refused, because the value is looked at between instructions. The four old commands are still there until question 59 is answered |
+| - | `break.off <n>`, `break.on <n>`, `watch.off <n>`, `watch.on <n>` | built, shared: switch one stop off and on by the number in the list |
+| - | `break.set`, `watch.set` with `--if <condition>` and `--hits <count>` | built, shared: the old `WP` and `MEMBP` took a condition and a hit count |
 | `nd100.add-symbol`, `nd100.list-symbols`, `nd100.load-symbols`, `nd100.clear-symbols` | `symbol.add`, `symbol.list`, `symbol.load`, `symbol.clear` | built on the ND-100; useful for every machine |
 | `nd100.analyze`, `nd100.analyze-hybrid` | `analysis.run <start> <end> [--execute] [--max n]` | built on the ND-100 |
 | `nd100.analysis-...` (ten) | `analysis.blocks`, `.flow`, `.coverage`, `.deadcode`, `.hotspots`, `.indirect`, `.options`, `.strings`, `.symbols`, `.xref` | built on the ND-100 |

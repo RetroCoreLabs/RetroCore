@@ -213,7 +213,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             string file = FileWith("FIVE.BIN", FiveBytes);
 
-            _run.RunText("dump " + file);
+            _run.RunText("nd100.file.lookat " + file);
 
             Assert.That(_run.Errors, Is.Empty);
             Assert.That(_run.Lines, Is.EqualTo(new[]
@@ -235,7 +235,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             string text = Path.Combine(_folder, "five.txt");
             File.WriteAllText(text, new string('x', 500));
 
-            _run.RunText("dump " + file + " " + text);
+            _run.RunText("nd100.file.lookat " + file + " " + text);
 
             Assert.That(_run.Errors, Is.Empty);
             Assert.That(File.ReadAllText(text), Is.EqualTo("MEMORY 0 5\r\nLOOK MEMORY 0/1\r\n177777\r\n.\r\n\r\n@DUMP \"FIVE:BIN\" 0 1"));
@@ -245,7 +245,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void Dump_OfAFileThatIsNotThere_IsAnError()
         {
-            _run.RunText("dump " + Path.Combine(_folder, "NOT-THERE.BIN"));
+            _run.RunText("nd100.file.lookat " + Path.Combine(_folder, "NOT-THERE.BIN"));
 
             Assert.That(_run.Errors, Has.Count.EqualTo(1));
             Assert.That(_run.Errors[0], Does.StartWith("Failed: "));

@@ -112,8 +112,9 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         /// <param name="condition">The condition text as the client sent it, for listings.</param>
         /// <param name="hitCondition">The hit count rule text as the client sent it, for listings.</param>
         /// <param name="check">The two texts read and ready to be asked; null when the break point stops every time.</param>
+        /// <param name="logMessage">The message text as the client sent it, for listings.</param>
         /// <returns>The number of the new break point.</returns>
-        public int Add(uint address, string? condition = null, string? hitCondition = null, DapBreakpointCheck? check = null)
+        public int Add(uint address, string? condition = null, string? hitCondition = null, DapBreakpointCheck? check = null, string? logMessage = null)
         {
             // Replace if already present at this address — DAP semantics: a new set replaces the old.
             if (_byAddress.TryGetValue(address, out BreakpointEntry existing))
@@ -125,13 +126,39 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
             // A new break point is switched on and has not been reached.
             _uses.Remove(address);
             int id = _nextId++;
-            BreakpointEntry entry = new BreakpointEntry(id, address, condition, hitCondition, isOneShot: false);
+            BreakpointEntry entry = new BreakpointEntry(id, address, condition, hitCondition, isOneShot: false, logMessage);
             _byAddress[address] = entry;
             if (check != null) _checks[address] = check;
             else _checks.Remove(address);
             _byId[id] = address;
             return id;
         }
+
+        /// <summary>
+        /// Finds a client's break point that is the same as one the client asks for: the same
+        /// address, condition, hit count and message. It then stays as it is, with its number,
+        /// its count and its switch.
+        /// </summary>
+        /// <param name="address">The address.</param>
+        /// <param name="condition">The condition text.</param>
+        /// <param name="hitCondition">The hit count rule text.</param>
+        /// <param name="logMessage">The message text.</param>
+        /// <param name="id">The number of the break point that is there.</param>
+        /// <returns>False when there is none, or it differs.</returns>
+        public bool TryFindSame(uint address, string? condition, string? hitCondition, string? logMessage, out int id)
+        {
+            id = 0;
+            if (!_byAddress.TryGetValue(address, out BreakpointEntry e) || e.IsOneShot) return false;
+            if (!SameText(e.Condition, condition) || !SameText(e.HitCondition, hitCondition) || !SameText(e.LogMessage, logMessage)) return false;
+            id = e.Id;
+            return true;
+        }
+
+        /// <summary>Compares two texts of a break point; one left out is the same as an empty one.</summary>
+        /// <param name="a">One text.</param>
+        /// <param name="b">The other.</param>
+        /// <returns>True when they are the same.</returns>
+        internal static bool SameText(string? a, string? b) => string.Equals(a ?? "", b ?? "", System.StringComparison.Ordinal);
 
         /// <summary>
         /// Install a one-shot breakpoint at <paramref name="address"/> — the
@@ -299,9 +326,13 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
             /// <summary>True when the entry should be auto-removed on its first hit (stepOut, step-over).</summary>
             public bool IsOneShot { get; }
 
+            /// <summary>The message to write instead of stopping, as the client sent it.</summary>
+            public string? LogMessage { get; }
+
             /// <summary>Construct a new breakpoint record.</summary>
-            public BreakpointEntry(int id, uint address, string? condition, string? hitCondition, bool isOneShot = false)
+            public BreakpointEntry(int id, uint address, string? condition, string? hitCondition, bool isOneShot = false, string? logMessage = null)
             {
+                LogMessage = logMessage;
                 Id = id;
                 Address = address;
                 Condition = condition;

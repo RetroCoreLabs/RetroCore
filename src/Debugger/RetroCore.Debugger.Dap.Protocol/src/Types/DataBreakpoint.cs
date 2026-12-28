@@ -19,6 +19,15 @@ namespace RetroCore.Debugger.Dap.Protocol.Types
     [DapWireType("Type")]
     public class DataBreakpoint
     {
+        /// <summary>The start of a <see cref="DataId"/> that names a CPU register: <c>reg:A</c>.</summary>
+        public const string RegisterPrefix = "reg:";
+
+        /// <summary>
+        /// Added to the number of a break point on a register, so that it is never the number of
+        /// a break point on memory or on an instruction. A client may show the number without it.
+        /// </summary>
+        public const int RegisterNumberBase = 0x40000000;
+
         /// <summary>Opaque data identifier returned by <c>dataBreakpointInfo</c>.</summary>
         [JsonPropertyName("dataId")]
         public string DataId { get; set; } = "";

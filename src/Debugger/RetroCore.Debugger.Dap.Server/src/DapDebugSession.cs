@@ -1005,7 +1005,8 @@ namespace RetroCore.Debugger.Dap.Server
                 if (!entry.IsOneShot) previousIds.Add(entry.Id);
             }
 
-            _breakpoints.ClearLasting();
+            // A break point that is in the new list unchanged stays as it is.
+            HashSet<int> kept = new HashSet<int>();
             List<Protocol.Types.Breakpoint> result = new List<Protocol.Types.Breakpoint>();
             List<Protocol.Types.Breakpoint> added = new List<Protocol.Types.Breakpoint>();
             if (args?.Breakpoints != null)
@@ -1037,7 +1038,9 @@ namespace RetroCore.Debugger.Dap.Server
                         });
                         continue;
                     }
-                    int id = _breakpoints.Add(finalAddr, bp.Condition, bp.HitCondition, check);
+                    bool same = _breakpoints.TryFindSame(finalAddr, bp.Condition, bp.HitCondition, bp.LogMessage, out int id);
+                    if (!same) id = _breakpoints.Add(finalAddr, bp.Condition, bp.HitCondition, check, bp.LogMessage);
+                    kept.Add(id);
                     Protocol.Types.Breakpoint resolved = new Protocol.Types.Breakpoint
                     {
                         Id = id,
@@ -1046,9 +1049,21 @@ namespace RetroCore.Debugger.Dap.Server
                         Offset = 0,
                     };
                     result.Add(resolved);
-                    added.Add(resolved);
+                    if (!same) added.Add(resolved);
                 }
             }
+
+            // The rest of the old list goes: what is not in the new one, and what was replaced at
+            // its address. A one-time stop that lies on top of one of them stays.
+            int gone = 0;
+            for (int i = 0; i < previousIds.Count; i++)
+            {
+                int id = previousIds[i];
+                if (kept.Contains(id) && _breakpoints.TryGetAddress(id, out _)) continue;
+                _breakpoints.Remove(id);
+                previousIds[gone++] = id;
+            }
+            previousIds.RemoveRange(gone, previousIds.Count - gone);
             resp.Success = true;
             resp.Body = new Protocol.Responses.SetBreakpointsResponseBody { Breakpoints = result };
 
@@ -1324,12 +1339,11 @@ namespace RetroCore.Debugger.Dap.Server
             for (int i = 0; i < previousAddrs.Length; i++)
             {
                 int id = _breakpoints.GetId(previousAddrs[i]);
-                if (id != 0)
-                {
-                    removedIds.Add(id);
-                    _breakpoints.Remove(id);
-                }
+                if (id != 0) removedIds.Add(id);
             }
+            // A break point that is in the new list unchanged stays as it is; the others of the
+            // old list are taken away below, when the new list has been read.
+            HashSet<int> kept = new HashSet<int>();
 
             List<Protocol.Types.Breakpoint> result = new List<Protocol.Types.Breakpoint>();
             List<Protocol.Types.Breakpoint> added = new List<Protocol.Types.Breakpoint>();
@@ -1379,7 +1393,9 @@ namespace RetroCore.Debugger.Dap.Server
                         });
                         continue;
                     }
-                    int id = _breakpoints.Add(addr, bp.Condition, bp.HitCondition, check);
+                    bool same = _breakpoints.TryFindSame(addr, bp.Condition, bp.HitCondition, bp.LogMessage, out int id);
+                    if (!same) id = _breakpoints.Add(addr, bp.Condition, bp.HitCondition, check, bp.LogMessage);
+                    kept.Add(id);
                     _functionBreakpointAddresses.Add(addr);
                     Protocol.Types.Breakpoint resolved = new Protocol.Types.Breakpoint
                     {
@@ -1389,9 +1405,19 @@ namespace RetroCore.Debugger.Dap.Server
                         Offset = 0,
                     };
                     result.Add(resolved);
-                    added.Add(resolved);
+                    if (!same) added.Add(resolved);
                 }
             }
+
+            int gone = 0;
+            for (int i = 0; i < removedIds.Count; i++)
+            {
+                int id = removedIds[i];
+                if (kept.Contains(id) && _breakpoints.TryGetAddress(id, out _)) continue;
+                _breakpoints.Remove(id);
+                removedIds[gone++] = id;
+            }
+            removedIds.RemoveRange(gone, removedIds.Count - gone);
 
             resp.Success = true;
             resp.Body = new Protocol.Responses.SetBreakpointsResponseBody { Breakpoints = result };
@@ -1453,11 +1479,12 @@ namespace RetroCore.Debugger.Dap.Server
         {
             Protocol.Requests.SetDataBreakpointsRequest? args = DeserialiseArgs<Protocol.Requests.SetDataBreakpointsRequest>(req.Arguments);
             IWatchpointManager wm = this;
-            wm.Clear();
+            // DAP wire contract: the request is the complete list. What is in it unchanged stays
+            // as it is, with its number, count and switch; everything else of the old list goes.
             // Register watches are armed on the CPU, not in the memory-watchpoint
-            // table — clear them here too so each setDataBreakpoints request fully
-            // re-arms the set (DAP wire contract: the request is the complete list).
-            DebugCpu?.ClearRegisterWatches();
+            // table — those not in the new list are cleared here too.
+            int[] same = FindSameDataBreakpoints(args?.Breakpoints);
+            RemoveDataBreakpointsExcept(same);
 
             // A machine that knows its own break points on memory (address unit, address spaces,
             // program level, change of program level). Its level break points are part of the
@@ -1470,6 +1497,12 @@ namespace RetroCore.Debugger.Dap.Server
                 for (int i = 0; i < args.Breakpoints.Count; i++)
                 {
                     Protocol.Types.DataBreakpoint bp = args.Breakpoints[i];
+
+                    if (same[i] != 0)
+                    {
+                        result.Add(new Protocol.Types.Breakpoint { Id = same[i], Verified = true });
+                        continue;
+                    }
 
                     // Register watch (reg:NAME) — arm a CPU register watch instead of a
                     // memory watchpoint. Checked BEFORE TryParseMemoryReference because a
@@ -1577,6 +1610,12 @@ namespace RetroCore.Debugger.Dap.Server
                     }
                     if (check != null) _watchpointChecks[id] = check;
                     result.Add(new Protocol.Types.Breakpoint { Id = id, Verified = true });
+                }
+
+                // Each break point that was taken, as it was sent (one answer for each).
+                for (int i = 0; i < result.Count; i++)
+                {
+                    if (result[i].Verified && result[i].Id.HasValue) _dataBreakpointsAsSent[result[i].Id!.Value] = args.Breakpoints[i];
                 }
             }
             resp.Success = true;
@@ -2253,6 +2292,8 @@ namespace RetroCore.Debugger.Dap.Server
                     Address = reference.ToString(),
                     Data = Convert.ToBase64String(spaceData),
                     UnreadableBytes = unreadable,
+                    BytesPerAddress = spaceReader.BytesPerAddress == 1 ? null : spaceReader.BytesPerAddress,
+                    BigEndian = DebugCpu!.Endian == Endian.BigEndian,
                 };
                 return;
             }
@@ -2275,6 +2316,7 @@ namespace RetroCore.Debugger.Dap.Server
             {
                 Address = "0x" + start.ToString("X"),
                 Data = Convert.ToBase64String(data),
+                BigEndian = DebugCpu!.Endian == Endian.BigEndian,
             };
         }
 
@@ -2705,6 +2747,14 @@ namespace RetroCore.Debugger.Dap.Server
                 {
                     _breakpoints.TryGetUse(entry.Address, out DapBreakpointUse? use);
                     FillBreakpointUse(list[list.Count - 1], use);
+                    list[list.Count - 1].InstructionBreakpoint = new Protocol.Types.InstructionBreakpoint
+                    {
+                        InstructionReference = "0x" + entry.Address.ToString("X"),
+                        Offset = 0,
+                        Condition = entry.Condition,
+                        HitCondition = entry.HitCondition,
+                        LogMessage = entry.LogMessage,
+                    };
                 }
             }
             resp.Success = true;
@@ -2736,7 +2786,9 @@ namespace RetroCore.Debugger.Dap.Server
                 });
                 _watchpointUses.TryGetValue(kv.Key, out DapBreakpointUse? use);
                 FillBreakpointUse(list[list.Count - 1], use);
+                list[list.Count - 1].DataBreakpoint = DataBreakpointAsSent(kv.Key);
             }
+            AddLevelBreakpointsToList(list);
             // Armed CPU register watches live outside the memory-watchpoint table — append them.
             AppendArmedRegisterWatches(list);
             resp.Success = true;
@@ -3562,6 +3614,7 @@ namespace RetroCore.Debugger.Dap.Server
             if (_ioBreakpoints.Remove(watchpointId)) removed = true;
             _watchpointChecks.Remove(watchpointId);
             _watchpointUses.Remove(watchpointId);
+            _dataBreakpointsAsSent.Remove(watchpointId);
             RefreshBusWatch();
             return removed;
         }
@@ -3574,6 +3627,7 @@ namespace RetroCore.Debugger.Dap.Server
             // The checks of the I/O break points are in the same list, so those go too.
             _ioBreakpoints.Clear();
             _watchpointUses.Clear();
+            _dataBreakpointsAsSent.Clear();
             RefreshBusWatch();
         }
 

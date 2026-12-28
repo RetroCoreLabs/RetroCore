@@ -80,5 +80,21 @@ namespace RetroCore.Debugger.Dap.Protocol.Types
         /// </summary>
         [JsonPropertyName("lastHitTime")]
         public string? LastHitTime { get; set; }
+
+        /// <summary>
+        /// RetroCore-custom, in the answer of <c>listInstructionBreakpoints</c>: the break point
+        /// as it has to be sent again to stay, with its condition, hit count and message. A list
+        /// that is set anew is the complete list, so a client that adds one break point sends
+        /// the others back with it. Left out for the one-time stop of a step.
+        /// </summary>
+        [JsonPropertyName("instructionBreakpoint")]
+        public InstructionBreakpoint? InstructionBreakpoint { get; set; }
+
+        /// <summary>
+        /// The same in the answer of <c>listDataBreakpoints</c>: a break point on memory, on an
+        /// I/O port, on a register or on a change of level.
+        /// </summary>
+        [JsonPropertyName("dataBreakpoint")]
+        public DataBreakpoint? DataBreakpoint { get; set; }
     }
 }

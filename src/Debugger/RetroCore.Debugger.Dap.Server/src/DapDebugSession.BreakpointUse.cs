@@ -17,8 +17,9 @@ namespace RetroCore.Debugger.Dap.Server
     // A break point that is switched off stays in its list, is not counted and never stops the
     // machine. The count says how many times the machine came to the break point while it was
     // on - whether it stopped there or not. Both lists show the three values
-    // (listInstructionBreakpoints, listDataBreakpoints). They start again when a client sets
-    // its list anew, because that makes new break points with new numbers.
+    // (listInstructionBreakpoints, listDataBreakpoints). A client that sets its list anew keeps
+    // the number, the count and the switch of every break point that is in the new list
+    // unchanged; one that differs in address, condition, hit count or message is a new one.
     //
     // Break points on instructions and break points on data are numbered apart, so the request
     // says which list its number is from. Of the data break points, those on memory and on an

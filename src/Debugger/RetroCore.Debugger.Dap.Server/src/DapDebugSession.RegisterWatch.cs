@@ -29,14 +29,14 @@ namespace RetroCore.Debugger.Dap.Server
     public sealed partial class DapDebugSession
     {
         /// <summary>Prefix that marks a data breakpoint's dataId as a CPU register watch.</summary>
-        private const string RegisterWatchDataIdPrefix = "reg:";
+        private const string RegisterWatchDataIdPrefix = Protocol.Types.DataBreakpoint.RegisterPrefix;
 
         /// <summary>
         /// Wire-id offset applied to register-watch ids so they never collide with memory
         /// watchpoint ids or PC-breakpoint ids in the same <c>setDataBreakpoints</c> response
         /// or <c>stopped</c> event. The raw arm id (1, 2, …) lives in the low bits.
         /// </summary>
-        private const int RegisterWatchWireIdBase = 0x40000000;
+        private const int RegisterWatchWireIdBase = Protocol.Types.DataBreakpoint.RegisterNumberBase;
 
         /// <summary>
         /// True when the given dataId names a CPU register watch (<c>reg:NAME</c>) rather than
@@ -133,6 +133,7 @@ namespace RetroCore.Debugger.Dap.Server
                     Verified = true,
                     InstructionReference = RegisterWatchDataIdPrefix + w.RegisterName,
                     Message = DescribeRegisterWatch(in w),
+                    DataBreakpoint = DataBreakpointAsSent(RegisterWatchWireIdBase + w.Id),
                 });
             }
         }
