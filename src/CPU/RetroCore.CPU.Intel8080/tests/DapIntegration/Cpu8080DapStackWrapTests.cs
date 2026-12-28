@@ -110,6 +110,8 @@ namespace RetroCore.CPU.Intel8080.Tests.DapIntegration
                 machine.Intel8080.ExecuteOne();
                 if (machine.Intel8080.Registers.stopMode != StopMode.NONE) break;
             }
+            Assert.That(machine.Intel8080.Registers.stopMode, Is.Not.EqualTo(StopMode.NONE),
+                "the program must come to its HLT within 10 instructions");
 
             DapTestReporter.EndTest(Fixture,
                 "PUSH at SP=$0001 wrapped to $FFFF cleanly ✅, no exception ✅, DAP stackTrace responsive ✅");

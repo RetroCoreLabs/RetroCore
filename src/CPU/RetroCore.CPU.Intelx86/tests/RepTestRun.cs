@@ -5,6 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using NUnit.Framework;
+
 namespace RetroCore.CPU.Intelx86.Tests
 {
     /// <summary>
@@ -19,18 +21,18 @@ namespace RetroCore.CPU.Intelx86.Tests
     /// </remarks>
     internal static class RepTestRun
     {
+        // A count in CX is at most 65,535. The tests with a count in ECX use small ones.
+        private const int MostRepetitions = 10_000_000;
+
         /// <summary>Run calls until the instruction is finished; returns the sum of their clock counts.</summary>
         /// <param name="cpu">The CPU.</param>
         /// <returns>The clock cycles of the whole instruction.</returns>
         public static int RunWhole(Cpu8086 cpu)
         {
             int total = cpu.ExecuteOne();
-            int guard = 0;
-            while (cpu.Registers.State.RepContinuing && guard < 10_000_000)
-            {
-                total += cpu.ExecuteOne();
-                guard++;
-            }
+            for (int i = 0; i < MostRepetitions && cpu.Registers.State.RepContinuing; i++) total += cpu.ExecuteOne();
+            Assert.That(cpu.Registers.State.RepContinuing, Is.False,
+                "the REP instruction must be finished within " + MostRepetitions + " repetitions");
             return total;
         }
     }

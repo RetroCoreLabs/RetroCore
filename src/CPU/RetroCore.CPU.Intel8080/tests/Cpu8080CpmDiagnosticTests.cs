@@ -49,10 +49,9 @@ namespace RetroCore.CPU.Intel8080.Tests
         private const byte BdosPrintString = 0x09;
         private const byte StringTerminator = (byte)'$';
 
-        // Upper-bound on instructions per diagnostic. CPUTEST and 8080EXM both
-        // need ~hundreds of millions; this cap is generous (1G) so the slowest
-        // finishes.
-        private const long MaxInstructions = 1_000_000_000L;
+        // Most instructions a program may take. 8080EXM needs 2,919,050,143, CPUTEST 33,970,946,
+        // 8080PRE 1,058 and TST8080 646 (measured). A program that is cut off fails its test.
+        private const long MaxInstructions = 3_000_000_000L;
 
         /// <summary>
         /// The folder of the CP/M test programs under <c>TestData</c> in the data folder
@@ -76,7 +75,7 @@ namespace RetroCore.CPU.Intel8080.Tests
             string output = RunDiagnostic("8080PRE.COM");
             Assert.That(output, Does.Not.Contain("FAILED").IgnoreCase,
                 "8080PRE printed FAILED. Output:\n" + output);
-            Assert.That(output.Length, Is.GreaterThan(0), "8080PRE produced no output.");
+            Assert.That(output, Does.Contain("8080 Preliminary tests complete"), "8080PRE did not print its last line. Output:\n" + output);
         }
 
         [Test]
@@ -96,6 +95,7 @@ namespace RetroCore.CPU.Intel8080.Tests
             string output = RunDiagnostic("8080EXM.COM");
             Assert.That(output, Does.Not.Contain("ERROR").IgnoreCase.And.Not.Contain("FAILED").IgnoreCase,
                 "8080EXM reported a failing instruction group. Output:\n" + output);
+            Assert.That(output, Does.Contain("Tests complete"), "8080EXM did not print its last line. Output:\n" + output);
         }
 
         // ── Harness ───────────────────────────────────────────────────────────
@@ -123,20 +123,26 @@ namespace RetroCore.CPU.Intel8080.Tests
 
             StringBuilder output = new StringBuilder();
             long executed = 0;
+            bool ended = false;
 
-            while (executed < MaxInstructions)
+            while (!ended && executed < MaxInstructions)
             {
                 ushort pc = (ushort)machine.Intel8080.Registers.State.PC;
 
                 if (pc == WarmBoot)
                 {
-                    break;
+                    ended = true;
+                    continue;
                 }
 
                 if (pc == BdosEntry)
                 {
                     byte fn = machine.Intel8080.Registers.State.C;
-                    if (fn == BdosExit) break;
+                    if (fn == BdosExit)
+                    {
+                        ended = true;
+                        continue;
+                    }
                     if (fn == BdosPrintChar)
                     {
                         output.Append((char)machine.Intel8080.Registers.State.E);
@@ -167,6 +173,8 @@ namespace RetroCore.CPU.Intel8080.Tests
             }
 
             string captured = output.ToString();
+            Assert.That(ended, Is.True, comFileName + " did not come to its end within " + MaxInstructions.ToString("N0")
+                + " instructions. Output so far:\n" + captured);
 
             // Mirror the diagnostic ROM's print buffer to the NUnit test
             // log so `dotnet test --logger "console;verbosity=detailed"` shows

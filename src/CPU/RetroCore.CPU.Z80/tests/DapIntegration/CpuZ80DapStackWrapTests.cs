@@ -103,6 +103,8 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
                 machine.Z80.ExecuteOne();
                 if (machine.Z80.Registers.stopMode != StopMode.NONE) break;
             }
+            Assert.That(machine.Z80.Registers.stopMode, Is.Not.EqualTo(StopMode.NONE),
+                "the program must come to its HALT within 10 instructions");
 
             DapTestReporter.EndTest(Fixture,
                 "PUSH at SP=$0001 wrapped to $FFFF cleanly ✅, no exception ✅, DAP stackTrace responsive ✅");

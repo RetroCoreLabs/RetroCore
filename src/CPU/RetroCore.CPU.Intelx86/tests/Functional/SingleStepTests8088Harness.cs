@@ -345,6 +345,10 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
         ///   <item><description><c>SSTEST_FAIL_SAMPLES</c> — int; the report gets a line for each of the first N failing cases of a group.</description></item>
         /// </list>
         /// </summary>
+        /// <remarks>
+        /// Every case of every group must pass, but for the groups with a threshold, which must meet it.
+        /// The report is written before the check, so a red run has it too.
+        /// </remarks>
         [Test]
         public void RunAllOpcodes_ReportPassFailRate()
         {
@@ -373,6 +377,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
             ConfigureUndefinedFlagRules();
 
             var report = new System.Text.StringBuilder();
+            var problems = new System.Text.StringBuilder();
 
             int totalPass = 0;
             int totalFail = 0;
@@ -399,9 +404,14 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
                     string line = $"[{opcodeGroup}] load failed: {ex.Message}";
                     TestContext.Out.WriteLine(line);
                     report.AppendLine(line);
+                    problems.AppendLine(line);
                     continue;
                 }
-                if (cases == null) continue;
+                if (cases == null)
+                {
+                    problems.AppendLine($"[{opcodeGroup}] holds no list of cases");
+                    continue;
+                }
 
                 int seen = 0;
                 foreach (var tc in cases)
@@ -436,8 +446,14 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
                     double rate = (pass + fail) > 0 ? (double)pass / (pass + fail) : 0.0;
                     bool met = rate >= threshold;
                     if (met) totalThresholdMet++; else totalThresholdMiss++;
+                    if (!met) problems.AppendLine($"[{opcodeGroup}] {rate:P1} pass, at least {threshold:P0} must. First: {firstFail}");
                     thresholdNote = $"  threshold={threshold:P0} rate={rate:P1} {(met ? "MET" : "MISS")}";
                 }
+                else if (fail > 0)
+                {
+                    problems.AppendLine($"[{opcodeGroup}] {fail} of {pass + fail} fail. First: {firstFail}");
+                }
+                if (pass + fail == 0) problems.AppendLine($"[{opcodeGroup}] no case was run");
                 string row = $"  {opcodeGroup}: pass={pass} fail={fail}{thresholdNote}" + (firstFailDetail && firstFail.Length > 0 ? $"  firstFail={firstFail}" : string.Empty);
                 TestContext.Out.WriteLine(row);
                 report.AppendLine(row);
@@ -451,11 +467,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
             {
                 try { File.WriteAllText(reportFile, report.ToString()); } catch { /* best-effort */ }
             }
-            // The fixture is non-failing — it is informational; the totals
-            // print in the test output for the operator to inspect. When
-            // every group passes we still report success; when none do, we
-            // also report success (because this fixture is explicit and
-            // intended for incremental pass-rate tracking).
+            Assert.That(totalPass + totalFail, Is.GreaterThan(0), "no case was run; the filter SSTEST_OPCODE_FILTER is \"" + filter + "\"");
+            Assert.That(problems.ToString(), Is.Empty, total);
         }
 
         /// <summary>

@@ -7,7 +7,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.IO;
 using NUnit.Framework;
 
 namespace RetroCore.CPU.PIC16C5x.Tests
@@ -139,11 +138,8 @@ namespace RetroCore.CPU.PIC16C5x.Tests
             // and it then polls PORTA (00E MOVF PORTA, W). This proves executed
             // instructions reach the output hook with the right values and that the
             // input hook is consulted while running the genuine firmware.
-            string rom = Environment.GetEnvironmentVariable("PIC1654S_ROM") ?? @"C:\Users\ronny\Downloads\adb\342s0440-b.bin";
-            if (!File.Exists(rom)) { Assert.Ignore("342s0440-b.bin not present (set PIC1654S_ROM)."); return; }
-
             Pic16C5xCpu fw = new Pic16C5xCpu(new NullBus(), Pic16C5xVariant.Pic1654S);
-            fw.LoadProgram(File.ReadAllBytes(rom));
+            fw.LoadProgram(AdbFirmware.Bytes());
 
             List<(int step, Pic16C5xPort port, byte value, byte tris)> writes = new List<(int, Pic16C5xPort, byte, byte)>();
             int[] reads = new int[4];

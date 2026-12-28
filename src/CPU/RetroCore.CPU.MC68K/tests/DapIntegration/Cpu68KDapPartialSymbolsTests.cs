@@ -193,6 +193,7 @@ namespace RetroCore.CPU.MC68K.Tests.DapIntegration
                 machine.MC68K.ExecuteOneSafe();
                 if (machine.MC68K.Registers.PC == stopAtPc) break;
             }
+            Assert.That(machine.MC68K.Registers.PC, Is.EqualTo(stopAtPc), "the program must get to the stop address within 50 instructions");
             return (machine, session, client, tracker);
         }
     }

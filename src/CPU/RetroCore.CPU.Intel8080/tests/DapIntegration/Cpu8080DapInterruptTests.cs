@@ -138,6 +138,9 @@ namespace RetroCore.CPU.Intel8080.Tests.DapIntegration
                 machine.Intel8080.ExecuteOne();
                 if (machine.Intel8080.Registers.stopMode != StopMode.NONE) break;
             }
+            Assert.That(machine.Intel8080.Registers.stopMode, Is.Not.EqualTo(StopMode.NONE),
+                "the program must come to its HLT within 10 instructions");
+            Assert.That(tracker.Depth, Is.EqualTo(0), "no frame may be left at the HLT");
 
             DapTestReporter.RecordStep(Fixture, machine,
                 "After TRAPH's RET + HLT — tracker depth = " + tracker.Depth + " (interrupt unwound cleanly)");
