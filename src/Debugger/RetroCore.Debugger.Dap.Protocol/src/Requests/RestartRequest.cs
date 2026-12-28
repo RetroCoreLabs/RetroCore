@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Text.Json.Serialization;
 using RetroCore.Debugger.Dap.Protocol.Serialization;
 
 namespace RetroCore.Debugger.Dap.Protocol.Requests
@@ -13,5 +14,8 @@ namespace RetroCore.Debugger.Dap.Protocol.Requests
     [DapWireType("Request")]
     public class RestartRequest
     {
+        /// <summary>The latest launch or attach settings of the client.</summary>
+        [JsonPropertyName("arguments")]
+        public LaunchRequest? Arguments { get; set; }
     }
 }

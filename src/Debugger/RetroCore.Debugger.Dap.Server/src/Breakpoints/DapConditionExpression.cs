@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using RetroCore.Common;
 
 namespace RetroCore.Debugger.Dap.Server.Breakpoints
 {
@@ -42,8 +43,8 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
     /// <c>&lt;</c>, <c>&gt;</c>, <c>&lt;=</c>, <c>&gt;=</c>; <c>+</c> and <c>-</c>; <c>*</c>,
     /// <c>/</c> and <c>%</c>; then the one-sided <c>!</c> or <c>not</c>, <c>~</c> and
     /// <c>-</c>. A single <c>=</c> compares; nothing is ever assigned. Brackets group.</para>
-    /// <para>A value is a number (<c>123</c> ten-based, <c>0777</c> eight-based with a leading
-    /// zero, <c>0xFF</c> sixteen-based), a register name, or <c>[expression]</c>: what stands in
+    /// <para>A value is a number (<c>123</c> or <c>D123</c> ten-based, <c>777B</c> eight-based,
+    /// <c>0xFF</c> sixteen-based, and <c>0777</c> eight-based on a machine that counts in eights), a register name, or <c>[expression]</c>: what stands in
     /// memory at that address. The words <c>and</c>, <c>or</c> and <c>not</c> may be written in
     /// capital or small letters.</para>
     /// <para>The text is turned into a list of steps once (operands first, then the
@@ -99,7 +100,23 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         /// <param name="expression">Receives the condition, ready to be worked out.</param>
         /// <param name="error">Receives what is wrong with the text, in plain words.</param>
         /// <returns><see langword="false"/> when the text is not a condition.</returns>
+        /// <remarks>A zero in front makes a number eight-based here, as in nd100x's debugger.</remarks>
         public static bool TryParse(string? text, out DapConditionExpression? expression, out string error)
+        {
+            return TryParse(text, true, null, out expression, out error);
+        }
+
+        /// <summary>Reads a condition for one machine.</summary>
+        /// <param name="text">The condition as written.</param>
+        /// <param name="countsInEights">True on a machine where a zero in front makes a number eight-based.</param>
+        /// <param name="registers">
+        /// Knows the register names, or null. A word such as <c>D7</c> is a register when the CPU has
+        /// one of that name, and otherwise the ten-based number 7; with null it is always a name.
+        /// </param>
+        /// <param name="expression">Receives the condition, ready to be worked out.</param>
+        /// <param name="error">Receives what is wrong with the text, in plain words.</param>
+        /// <returns><see langword="false"/> when the text is not a condition.</returns>
+        public static bool TryParse(string? text, bool countsInEights, IConditionValues? registers, out DapConditionExpression? expression, out string error)
         {
             expression = null;
             error = "";
@@ -109,7 +126,7 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
                 return false;
             }
 
-            Parser parser = new Parser(text);
+            Parser parser = new Parser(text, countsInEights, registers);
             if (!parser.ParseWhole(out error))
             {
                 return false;
@@ -252,9 +269,14 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
             // opening brackets from using up the program's stack.
             private const int MaxNesting = 64;
 
-            public Parser(string text)
+            private readonly bool _countsInEights;
+            private readonly IConditionValues? _registers;
+
+            public Parser(string text, bool countsInEights, IConditionValues? registers)
             {
                 _text = text;
+                _countsInEights = countsInEights;
+                _registers = registers;
             }
 
             public bool ParseWhole(out string error)
@@ -532,7 +554,15 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
                     {
                         _position++;
                     }
-                    Emit(Step.Register, 0, _text.Substring(start, _position - start), 1);
+                    string name = _text.Substring(start, _position - start);
+                    if (_registers != null && (c == 'D' || c == 'd')
+                        && !_registers.TryGetRegister(name, out _)
+                        && NumberText.TryParse(name, _countsInEights, out ulong tenBased) && tenBased <= long.MaxValue)
+                    {
+                        Emit(Step.Number, (long)tenBased, null, 1);
+                        return true;
+                    }
+                    Emit(Step.Register, 0, name, 1);
                     return true;
                 }
 
@@ -548,48 +578,15 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
                 }
                 ReadOnlySpan<char> digits = _text.AsSpan(start, _position - start);
 
-                long number;
-                bool ok;
-                if (digits.Length > 2 && digits[0] == '0' && (digits[1] == 'x' || digits[1] == 'X'))
-                {
-                    ok = long.TryParse(digits.Slice(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out number);
-                }
-                else if (digits.Length > 1 && digits[0] == '0')
-                {
-                    ok = TryParseOctal(digits.Slice(1), out number);
-                }
-                else
-                {
-                    ok = long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out number);
-                }
-
-                if (!ok)
+                // A number written with 0x may use all 64 bits; the others stop where the sign begins.
+                bool sixteenBased = digits.Length > 1 && (digits[1] == 'x' || digits[1] == 'X');
+                if (!NumberText.TryParse(digits, _countsInEights, out ulong number) || (!sixteenBased && number > long.MaxValue))
                 {
                     _position = start;
-                    return Fail("'" + digits.ToString() + "' is not a number (123 ten-based, 0777 eight-based, 0xFF sixteen-based).");
+                    return Fail("'" + digits.ToString() + "' is not a number (123 or D123 ten-based, 777B eight-based, 0xFF sixteen-based).");
                 }
 
-                Emit(Step.Number, number, null, 1);
-                return true;
-            }
-
-            private static bool TryParseOctal(ReadOnlySpan<char> digits, out long number)
-            {
-                number = 0;
-                for (int i = 0; i < digits.Length; i++)
-                {
-                    char c = digits[i];
-                    if (c < '0' || c > '7')
-                    {
-                        return false;
-                    }
-                    // 21 octal digits fill 63 bits; one more would spill into the sign.
-                    if ((number >> 60) != 0)
-                    {
-                        return false;
-                    }
-                    number = (number << 3) | (long)(c - '0');
-                }
+                Emit(Step.Number, unchecked((long)number), null, 1);
                 return true;
             }
         }

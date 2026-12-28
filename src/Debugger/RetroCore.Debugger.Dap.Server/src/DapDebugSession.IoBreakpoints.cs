@@ -11,6 +11,7 @@ using System.Globalization;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Bus;
 using RetroCore.CPU.Base;
+using RetroCore.Common;
 using RetroCore.Debugger.Abstractions;
 using RetroCore.Debugger.Dap.Protocol.Constants;
 using RetroCore.Debugger.Dap.Protocol.Enums;
@@ -59,17 +60,7 @@ namespace RetroCore.Debugger.Dap.Server
         private Protocol.Types.Breakpoint AddIoBreakpoint(Protocol.Types.DataBreakpoint bp)
         {
             ReadOnlySpan<char> text = bp.DataId.AsSpan(IoDataIdPrefix.Length).Trim();
-            bool read;
-            uint port;
-            if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-            {
-                read = uint.TryParse(text.Slice(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out port);
-            }
-            else
-            {
-                read = uint.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out port);
-            }
-            if (!read)
+            if (!TryParseAddress(text, CountsInEights, out uint port))
             {
                 return new Protocol.Types.Breakpoint { Verified = false, Message = "Bad dataId: " + bp.DataId + ". Expected io:PORT, the port as a number (io:448) or with 0x in front (io:0x1C0)" };
             }

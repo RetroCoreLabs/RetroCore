@@ -50,5 +50,9 @@ namespace RetroCore.Debugger.Dap.Protocol.Requests
         /// <summary>Hex-formatted start address of the .text segment (for raw binaries).</summary>
         [JsonPropertyName("textStart")]
         public string? TextStart { get; set; }
+
+        /// <summary>The number base values are shown in: <c>octal</c>, <c>decimal</c> or <c>hex</c> (libdap-custom).</summary>
+        [JsonPropertyName("radix")]
+        public string? Radix { get; set; }
     }
 }

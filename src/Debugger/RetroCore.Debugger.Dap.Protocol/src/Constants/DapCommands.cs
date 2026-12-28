@@ -232,6 +232,9 @@ namespace RetroCore.Debugger.Dap.Protocol.Constants
         /// <summary>Switch one break point off or on by its number, without taking it out of the list (RetroCore-custom).</summary>
         public const string SetBreakpointEnabled = "setBreakpointEnabled";
 
+        /// <summary>Switch the number base values are shown in: octal, decimal or hex (libdap-custom).</summary>
+        public const string SetRadix = "setRadix";
+
         /// <summary>Enable or disable CPU execution tracing, optionally allocating a ring buffer (RetroCore-custom).</summary>
         public const string SetCpuTracing = "setCpuTracing";
 

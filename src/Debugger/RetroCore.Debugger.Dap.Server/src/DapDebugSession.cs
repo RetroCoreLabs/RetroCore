@@ -16,6 +16,7 @@ using RetroCore.Abstractions.Cpu;
 using RetroCore.Abstractions.Memory;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.Base.Registers;
+using RetroCore.Common;
 using RetroCore.Debugger.Abstractions;
 using RetroCore.Debugger.Abstractions.Symbols;
 using RetroCore.Debugger.Dap.Protocol.Constants;
@@ -666,10 +667,10 @@ namespace RetroCore.Debugger.Dap.Server
                     HandleDisconnect(request, resp);
                     return;
                 case DapCommands.Terminate:
-                    resp.Success = true;
+                    HandleTerminate(resp);
                     return;
                 case DapCommands.Restart:
-                    HandleRestart(resp);
+                    HandleRestart(request, resp);
                     return;
                 case DapCommands.Threads:
                     HandleThreads(resp);
@@ -799,6 +800,9 @@ namespace RetroCore.Debugger.Dap.Server
                 case DapCommands.ListDataBreakpoints:
                     HandleListDataBreakpoints(resp);
                     return;
+                case DapCommands.SetRadix:
+                    HandleSetRadix(request, resp);
+                    return;
                 case DapCommands.SetCpuTracing:
                     HandleSetCpuTracing(request, resp);
                     return;
@@ -827,6 +831,7 @@ namespace RetroCore.Debugger.Dap.Server
         private void HandleLaunch(DapRequest req, DapResponse resp)
         {
             Protocol.Requests.LaunchRequest? launch = DeserialiseArgs<Protocol.Requests.LaunchRequest>(req.Arguments);
+            if (!TryTakeRadixArgument(launch?.Radix, resp)) return;
             // A program file named in the launch is handed to the machine first; a launch whose
             // program cannot be loaded is refused and changes nothing.
             bool programLoaded = false;
@@ -841,6 +846,7 @@ namespace RetroCore.Debugger.Dap.Server
                 programLoaded = true;
             }
             resp.Success = true;
+            _startedByLaunch = true;
             // In-proc launch has no debuggee to spawn — the machine is already running in the host process.
             // Fire process event so clients get a populated threads view.
             EmitEvent(new DapEvent
@@ -872,9 +878,11 @@ namespace RetroCore.Debugger.Dap.Server
                 resp.Message = "No machine attached — call Attach() before requests.";
                 return;
             }
+            Protocol.Requests.AttachRequest? args = DeserialiseArgs<Protocol.Requests.AttachRequest>(req.Arguments);
+            if (!TryTakeRadixArgument(args?.Radix, resp)) return;
+            _startedByLaunch = false;
             if (!EmitWaitForClientStoppedIfRequested())
             {
-                Protocol.Requests.AttachRequest? args = DeserialiseArgs<Protocol.Requests.AttachRequest>(req.Arguments);
                 if (args != null && (args.Stop == true || args.StopOnEntry == true)) PauseForJoiningClient();
             }
         }
@@ -1014,7 +1022,7 @@ namespace RetroCore.Debugger.Dap.Server
                 for (int i = 0; i < args.Breakpoints.Count; i++)
                 {
                     Protocol.Types.InstructionBreakpoint bp = args.Breakpoints[i];
-                    if (!TryParseInstructionReference(bp.InstructionReference, out uint addr))
+                    if (!TryParseInstructionReference(bp.InstructionReference, CountsInEights, out uint addr))
                     {
                         result.Add(new Protocol.Types.Breakpoint
                         {
@@ -1101,9 +1109,10 @@ namespace RetroCore.Debugger.Dap.Server
             {
                 // The client may ask for the machine to be left stopped when it goes ("end the
                 // machine" or "leave it suspended": for an emulated machine both mean stopped
-                // and kept). Without that wish the machine runs on, as before.
+                // and kept). Without a wish the Debug Adapter Protocol decides by how the session
+                // began: what a launch started is ended, what was attached to runs on.
                 Protocol.Requests.DisconnectRequest? args = DeserialiseArgs<Protocol.Requests.DisconnectRequest>(req.Arguments);
-                if (args != null && (args.TerminateDebuggee == true || args.SuspendDebuggee == true))
+                if (LeavingEndsTheMachine(args))
                 {
                     LeaveMachineStoppedForLeavingClient();
                 }
@@ -1139,7 +1148,7 @@ namespace RetroCore.Debugger.Dap.Server
             });
         }
 
-        private void HandleRestart(DapResponse resp)
+        private void HandleRestart(DapRequest req, DapResponse resp)
         {
             MachineBase? m = _machine;
             if (m == null)
@@ -1152,6 +1161,9 @@ namespace RetroCore.Debugger.Dap.Server
             _breakpoints.Clear();
             _callStack.Clear();
             resp.Success = true;
+            // The client sends its launch or attach settings again; "stop at entry" among them counts.
+            Protocol.Requests.RestartRequest? args = DeserialiseArgs<Protocol.Requests.RestartRequest>(req.Arguments);
+            if (args?.Arguments?.StopOnEntry == true) StopAtEntryForClient();
         }
 
         /// <summary>
@@ -1531,7 +1543,7 @@ namespace RetroCore.Debugger.Dap.Server
                     // libdap-aligned parse: pulls (addr, space, pil) from the dataId
                     // string. Structured fields on the DataBreakpoint then take
                     // priority when present (non-default).
-                    if (!TryParseMemoryReference(bp.DataId, out uint addr, out var parsedSpace, out sbyte parsedPil))
+                    if (!TryParseMemoryReference(bp.DataId, out uint addr, out var parsedSpace, out sbyte parsedPil, CountsInEights))
                     {
                         result.Add(new Protocol.Types.Breakpoint { Verified = false, Message = "Bad dataId: " + bp.DataId });
                         continue;
@@ -1763,7 +1775,7 @@ namespace RetroCore.Debugger.Dap.Server
                 frames.Add(new Protocol.Types.StackFrame
                 {
                     Id = idx,
-                    Name = RenderFrameName(pc, sp),
+                    Name = RenderFrameName(pc, sp, _shownBase),
                     Line = 0,
                     Column = 0,
                     InstructionPointerReference = "0x" + pc.ToString("X"),
@@ -1789,8 +1801,8 @@ namespace RetroCore.Debugger.Dap.Server
         /// </summary>
         private const uint MaxRenderedSymbolOffset = 0x10000u;
 
-        /// <summary>Render a stack-frame label — symbol+offset if a symbol resolves within <see cref="MaxRenderedSymbolOffset"/> of the PC, raw hex otherwise.</summary>
-        private static string RenderFrameName(uint pc, ISymbolProvider? symbols)
+        /// <summary>Render a stack-frame label — symbol+offset if a symbol resolves within <see cref="MaxRenderedSymbolOffset"/> of the PC, the bare address otherwise.</summary>
+        private static string RenderFrameName(uint pc, ISymbolProvider? symbols, NumberBase shown)
         {
             if (symbols != null && symbols.HasSymbols
                 && symbols.TryResolveAddress(pc, out SymbolEntry entry))
@@ -1798,11 +1810,11 @@ namespace RetroCore.Debugger.Dap.Server
                 uint offset = pc - entry.Address;
                 if (offset == 0) return entry.Name;
                 if (offset <= MaxRenderedSymbolOffset)
-                    return entry.Name + "+0x" + offset.ToString("X") + " (0x" + pc.ToString("X") + ")";
+                    return entry.Name + "+" + NumberText.Format(offset, shown) + " (" + NumberText.Format(pc, shown) + ")";
                 // Cap exceeded — the resolved symbol is too far away to
                 // be a meaningful annotation. Fall through to raw hex.
             }
-            return "0x" + pc.ToString("X");
+            return NumberText.Format(pc, shown);
         }
 
         /// <summary>The names at a symbol's address for a disassembly line: the main name first, then the others after commas.</summary>
@@ -1927,7 +1939,7 @@ namespace RetroCore.Debugger.Dap.Server
             {
                 if (reference == VariablesRefRegisters)
                 {
-                    EmitRegisterVariables(vars, _machine);
+                    EmitRegisterVariables(vars, _machine, BaseFor(args?.Format));
                 }
                 else if (reference == VariablesRefMemorySpaces)
                 {
@@ -1975,7 +1987,7 @@ namespace RetroCore.Debugger.Dap.Server
         }
 
         /// <summary>Emit CPU registers as Variables. Extracted from <see cref="HandleVariables"/> so the dispatch above stays a clean switch.</summary>
-        private void EmitRegisterVariables(List<Protocol.Types.Variable> vars, MachineBase machine)
+        private void EmitRegisterVariables(List<Protocol.Types.Variable> vars, MachineBase machine, NumberBase shown)
         {
             RegistersBase? regs = DebugCpu!.CpuRegisters;
             if (regs == null) return;
@@ -1988,7 +2000,7 @@ namespace RetroCore.Debugger.Dap.Server
                 vars.Add(new Protocol.Types.Variable
                 {
                     Name = rd.registerName,
-                    Value = rd.IsStringValue ? rd.registerStringValue : ("0x" + rd.registerValue.ToString("X")),
+                    Value = rd.IsStringValue ? rd.registerStringValue : NumberText.Format(rd.registerValue, shown, rd.registerBits),
                     // rd.registerSize is an internal storage-code (1=bool, 2=byte, 4=ushort, 8=int)
                     // — NOT a bit count. rd.registerBits does the correct mapping to 8/16/32.
                     // "string" for string-valued registers (mode enums, names).
@@ -2115,7 +2127,7 @@ namespace RetroCore.Debugger.Dap.Server
             resp.Success = true;
             resp.Body = new Protocol.Responses.SetVariableResponseBody
             {
-                Value = "0x" + parsed.ToString("X"),
+                Value = NumberText.Format(parsed, BaseFor(args.Format)),
                 VariablesReference = 0,
             };
 
@@ -2142,7 +2154,7 @@ namespace RetroCore.Debugger.Dap.Server
             });
         }
 
-        private static bool TryParseNumericLiteral(string? s, out uint value)
+        private bool TryParseNumericLiteral(string? s, out uint value)
         {
             // Delegate to the 64-bit parser (TryParseNumericLiteralU64, defined in the
             // register-watch partial) so there is one literal-parsing implementation. Reject
@@ -2162,6 +2174,8 @@ namespace RetroCore.Debugger.Dap.Server
                 resp.Message = "Missing expression.";
                 return;
             }
+            if (TryRadixConsoleCommand(args, resp)) return;
+            NumberBase shown = BaseFor(args.Format);
             // Minimal evaluator: register names and numeric literals only. Adapters that want a
             // real expression evaluator override the handler.
             RegistersBase? regs = DebugCpu?.CpuRegisters;
@@ -2174,7 +2188,7 @@ namespace RetroCore.Debugger.Dap.Server
                     resp.Success = true;
                     resp.Body = new Protocol.Responses.EvaluateResponseBody
                     {
-                        Result = detail.IsStringValue ? detail.registerStringValue : ("0x" + detail.registerValue.ToString("X")),
+                        Result = detail.IsStringValue ? detail.registerStringValue : NumberText.Format(detail.registerValue, shown, detail.registerBits),
                         // See HandleVariables for why this uses registerBits, not registerSize.
                         Type = detail.IsStringValue ? "string" : (detail.registerBits + "-bit"),
                         VariablesReference = 0,
@@ -2187,7 +2201,7 @@ namespace RetroCore.Debugger.Dap.Server
                 resp.Success = true;
                 resp.Body = new Protocol.Responses.EvaluateResponseBody
                 {
-                    Result = "0x" + literal.ToString("X"),
+                    Result = NumberText.Format(literal, shown),
                     VariablesReference = 0,
                 };
                 return;
@@ -2195,16 +2209,14 @@ namespace RetroCore.Debugger.Dap.Server
             // Anything more than one name or one number is worked out in the language of break
             // point conditions: registers, numbers, [address] for memory, arithmetic,
             // comparisons. So "[0xE780]" shows a memory cell and "A + 1" a sum.
-            if (DebugCpu != null && DapConditionExpression.TryParse(args.Expression, out DapConditionExpression? expression, out string parseError))
+            if (DebugCpu != null && DapConditionExpression.TryParse(args.Expression, CountsInEights, this, out DapConditionExpression? expression, out string parseError))
             {
                 if (expression!.TryEvaluate(this, out long value, out string problem))
                 {
                     resp.Success = true;
                     resp.Body = new Protocol.Responses.EvaluateResponseBody
                     {
-                        Result = value < 0
-                            ? value.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                            : "0x" + value.ToString("X"),
+                        Result = ShowSigned(value, shown),
                         VariablesReference = 0,
                     };
                     return;
@@ -2240,7 +2252,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             reference = default;
             reference.Pil = -1;
-            if (!TryParseMemoryReference(memoryReference, out uint address, out Protocol.Enums.DapDataAddressSpace space, out sbyte pil))
+            if (!TryParseMemoryReference(memoryReference, out uint address, out Protocol.Enums.DapDataAddressSpace space, out sbyte pil, CountsInEights))
             {
                 resp.Success = false;
                 resp.Message = "Unparseable memoryReference: " + memoryReference + ". Expected [phys:|ispace:|dspace:]ADDRESS[@PIL]";
@@ -3150,16 +3162,18 @@ namespace RetroCore.Debugger.Dap.Server
             return JsonSerializer.Deserialize<T>(utf8, DapJsonOptions.Default);
         }
 
-        private static bool TryParseInstructionReference(string? s, out uint addr)
+        private static bool TryParseInstructionReference(string? s, bool countsInEights, out uint addr)
+        {
+            return TryParseAddress(s.AsSpan(), countsInEights, out addr);
+        }
+
+        /// <summary>Reads an address in any of the forms of <see cref="NumberText"/>; one that needs more than 32 bits is refused.</summary>
+        private static bool TryParseAddress(ReadOnlySpan<char> text, bool countsInEights, out uint addr)
         {
             addr = 0;
-            if (string.IsNullOrEmpty(s)) return false;
-            ReadOnlySpan<char> span = s.AsSpan();
-            if (span.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-            {
-                return uint.TryParse(span.Slice(2), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out addr);
-            }
-            return uint.TryParse(span, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out addr);
+            if (!NumberText.TryParse(text, countsInEights, out ulong value) || value > uint.MaxValue) return false;
+            addr = (uint)value;
+            return true;
         }
 
         /// <summary>
@@ -3180,7 +3194,8 @@ namespace RetroCore.Debugger.Dap.Server
             string? s,
             out uint addr,
             out Protocol.Enums.DapDataAddressSpace space,
-            out sbyte pil)
+            out sbyte pil,
+            bool countsInEights = false)
         {
             addr = 0;
             space = Protocol.Enums.DapDataAddressSpace.Virtual;
@@ -3200,12 +3215,7 @@ namespace RetroCore.Debugger.Dap.Server
             int at = rest.IndexOf('@');
             ReadOnlySpan<char> addrSpan = at < 0 ? rest : rest.Slice(0, at);
 
-            bool ok;
-            if (addrSpan.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-                ok = uint.TryParse(addrSpan.Slice(2), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out addr);
-            else
-                ok = uint.TryParse(addrSpan, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out addr);
-            if (!ok) return false;
+            if (!TryParseAddress(addrSpan, countsInEights, out addr)) return false;
 
             if (at >= 0)
             {

@@ -92,17 +92,19 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         /// <returns><see langword="false"/> when a text cannot be read.</returns>
         public static bool TryCreate(string? condition, string? hitCondition, out DapBreakpointCheck? check, out string error)
         {
-            return TryCreate(condition, hitCondition, null, out check, out error);
+            return TryCreate(condition, hitCondition, null, true, null, out check, out error);
         }
 
         /// <summary>Reads the condition, the hit count rule and the log message of one break point.</summary>
         /// <param name="condition">The condition text, or null or empty for none.</param>
         /// <param name="hitCondition">The hit count rule text, or null or empty for none.</param>
         /// <param name="logMessage">The line to write instead of stopping, or null or empty for a break point that stops.</param>
+        /// <param name="countsInEights">True on a machine where a zero in front makes a number eight-based.</param>
+        /// <param name="registers">Knows the register names, or null; see <see cref="DapConditionExpression.TryParse(string?, bool, IConditionValues?, out DapConditionExpression?, out string)"/>.</param>
         /// <param name="check">Receives the check; null when the break point has none of the three.</param>
         /// <param name="error">Receives what is wrong with one of the texts.</param>
         /// <returns><see langword="false"/> when a text cannot be read.</returns>
-        public static bool TryCreate(string? condition, string? hitCondition, string? logMessage, out DapBreakpointCheck? check, out string error)
+        public static bool TryCreate(string? condition, string? hitCondition, string? logMessage, bool countsInEights, IConditionValues? registers, out DapBreakpointCheck? check, out string error)
         {
             check = null;
             error = "";
@@ -110,7 +112,7 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
             DapLogMessage? message = null;
             if (!string.IsNullOrEmpty(logMessage))
             {
-                if (!DapLogMessage.TryParse(logMessage, out message, out error))
+                if (!DapLogMessage.TryParse(logMessage, countsInEights, registers, out message, out error))
                 {
                     error = "Bad log message: " + error;
                     return false;
@@ -120,7 +122,7 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
             DapConditionExpression? expression = null;
             if (!string.IsNullOrWhiteSpace(condition))
             {
-                if (!DapConditionExpression.TryParse(condition, out expression, out error))
+                if (!DapConditionExpression.TryParse(condition, countsInEights, registers, out expression, out error))
                 {
                     error = "Bad condition: " + error;
                     return false;

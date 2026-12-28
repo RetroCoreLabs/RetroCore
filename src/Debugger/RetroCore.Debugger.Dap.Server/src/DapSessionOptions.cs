@@ -32,6 +32,8 @@ namespace RetroCore.Debugger.Dap.Server
             {
                 SupportsConfigurationDoneRequest = true,
                 SupportsTerminateRequest = true,
+                SupportTerminateDebuggee = true,
+                SupportSuspendDebuggee = true,
                 SupportsRestartRequest = true,
                 SupportsInstructionBreakpoints = true,
                 SupportsDataBreakpoints = true,

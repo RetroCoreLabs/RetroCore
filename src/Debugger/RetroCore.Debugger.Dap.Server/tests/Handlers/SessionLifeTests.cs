@@ -13,6 +13,7 @@ using RetroCore.Debugger.Dap.Client.Transport;
 using RetroCore.Debugger.Dap.Protocol.Constants;
 using RetroCore.Debugger.Dap.Protocol.Enums;
 using RetroCore.Debugger.Dap.Protocol.Events;
+using RetroCore.Debugger.Dap.Protocol.Requests;
 using RetroCore.Debugger.Dap.Server.Tests.Fakes;
 using NUnit.Framework;
 
@@ -200,6 +201,43 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             Assert.That(_machine.MockCpu.StopMode, Is.EqualTo(StopMode.PAUSED));
             Assert.That(_machine.MockCpu.LastStopReason, Is.EqualTo("stopped on disconnect"));
             Assert.That(_pauseRequests, Is.EqualTo(1));
+        }
+
+        // What the Debug Adapter Protocol says about disconnect without a wish: end what a launch
+        // started, leave running what was attached to.
+        [TestCase(DapCommands.Launch, null, null, false)]
+        [TestCase(DapCommands.Attach, null, null, true)]
+        [TestCase(DapCommands.Launch, false, null, true)]
+        [TestCase(DapCommands.Launch, null, true, true)]
+        public void Disconnect_WithoutAWish_GoesByHowTheSessionBegan(string began, bool? terminate, bool? restart, bool runsOn)
+        {
+            Assert.That(_client.SendRequest(began, new { }).Success, Is.True);
+
+            _client.SendRequest(DapCommands.Disconnect, new DisconnectRequest { TerminateDebuggee = terminate, Restart = restart });
+
+            Assert.That(Running, Is.EqualTo(runsOn));
+        }
+
+        [Test]
+        public void Terminate_StopsTheMachine_AndTellsTheClients()
+        {
+            using System.Threading.ManualResetEventSlim told = new System.Threading.ManualResetEventSlim(false);
+            _client.Terminated += _ => told.Set();
+
+            Assert.That(_client.SendRequest(DapCommands.Terminate, new { }).Success, Is.True);
+
+            Assert.That(told.Wait(2000), Is.True);
+            Assert.That(_machine.MockCpu.LastStopReason, Is.EqualTo("terminated"));
+            Assert.That(_pauseRequests, Is.EqualTo(1));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Restart_StopsAtEntryOnlyWhenTheClientsSettingsSaySo(bool stopOnEntry)
+        {
+            _client.SendRequest(DapCommands.Restart, new { arguments = new { stopOnEntry } });
+
+            Assert.That(Running, Is.EqualTo(!stopOnEntry));
         }
 
         [Test]

@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using RetroCore.CPU.Base;
+using RetroCore.Common;
 
 namespace RetroCore.Debugger.Dap.Server
 {
@@ -204,7 +205,7 @@ namespace RetroCore.Debugger.Dap.Server
         /// <param name="target">Resulting target value (value-match only).</param>
         /// <param name="error">On failure, a human-readable reason.</param>
         /// <returns><see langword="true"/> when the condition parsed successfully.</returns>
-        private static bool TryParseRegisterCondition(string? condition, int bitWidth,
+        private bool TryParseRegisterCondition(string? condition, int bitWidth,
             out RegisterWatchMode mode, out RegisterWatchOp op, out ulong mask, out ulong target, out string error)
         {
             mode = RegisterWatchMode.AnyChange;
@@ -307,7 +308,7 @@ namespace RetroCore.Debugger.Dap.Server
         /// <summary>
         /// Parse a leading comparison operator and trailing numeric value (e.g. <c>"== 0x42"</c>).
         /// </summary>
-        private static bool TryParseOpAndValue(string s, out RegisterWatchOp op, out ulong value, out string error)
+        private bool TryParseOpAndValue(string s, out RegisterWatchOp op, out ulong value, out string error)
         {
             op = RegisterWatchOp.Eq;
             value = 0;
@@ -343,20 +344,13 @@ namespace RetroCore.Debugger.Dap.Server
         }
 
         /// <summary>
-        /// Parse a <c>0x</c>-hex or decimal numeric literal into a 64-bit unsigned value.
+        /// Parse a numeric literal, in any of the forms of <see cref="NumberText"/>, into a 64-bit unsigned value.
         /// The 64-bit sibling of <c>TryParseNumericLiteral</c> so conditions can target
         /// full-width registers and high bit indices.
         /// </summary>
-        private static bool TryParseNumericLiteralU64(string? s, out ulong value)
+        private bool TryParseNumericLiteralU64(string? s, out ulong value)
         {
-            value = 0;
-            if (string.IsNullOrEmpty(s)) return false;
-            ReadOnlySpan<char> span = s.AsSpan().Trim();
-            if (span.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-            {
-                return ulong.TryParse(span.Slice(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value);
-            }
-            return ulong.TryParse(span, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+            return NumberText.TryParse(s.AsSpan(), CountsInEights, out value);
         }
     }
 }

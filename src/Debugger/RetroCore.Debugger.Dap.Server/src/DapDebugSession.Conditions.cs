@@ -7,6 +7,7 @@
 
 using System.Collections.Generic;
 using RetroCore.CPU.Base;
+using RetroCore.Common;
 using RetroCore.Debugger.Abstractions;
 using RetroCore.Debugger.Dap.Server.Breakpoints;
 
@@ -53,7 +54,7 @@ namespace RetroCore.Debugger.Dap.Server
                 Body = new Protocol.Events.OutputEventBody
                 {
                     Category = Protocol.Enums.DapOutputCategory.Console,
-                    Output = message.Format(this) + "\n",
+                    Output = message.Format(this, _shownBase) + "\n",
                 }
             });
         }
@@ -71,7 +72,7 @@ namespace RetroCore.Debugger.Dap.Server
         /// <returns><see langword="false"/> when the break point must be refused.</returns>
         private bool TryReadBreakpointCheck(string? condition, string? hitCondition, out DapBreakpointCheck? check, out string error, bool onMemory = false, string? logMessage = null)
         {
-            if (!DapBreakpointCheck.TryCreate(condition, hitCondition, logMessage, out check, out error))
+            if (!DapBreakpointCheck.TryCreate(condition, hitCondition, logMessage, CountsInEights, this, out check, out error))
             {
                 return false;
             }

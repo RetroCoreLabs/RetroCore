@@ -15,8 +15,9 @@ using RetroCore.Machines.Base;
 namespace RetroCore.Debugger.Dap.Server
 {
     // What a client can ask the session to do with the machine when it joins and when it goes.
-    // Without a wish from the client nothing here runs: joining never pauses a running machine,
-    // and leaving lets it run on.
+    // Without a wish from the client the Debug Adapter Protocol's text for disconnect holds: joining
+    // never pauses a running machine, leaving after "attach" lets it run on, and leaving after
+    // "launch" ends it. An emulated machine is ended by stopping it; its state is kept.
     public sealed partial class DapDebugSession
     {
         /// <summary>The stop reason text of a stop a client asked for with "stop at entry".</summary>
@@ -27,6 +28,40 @@ namespace RetroCore.Debugger.Dap.Server
 
         /// <summary>The stop reason text of a machine left stopped by a client that went.</summary>
         internal const string StoppedOnDisconnectReason = "stopped on disconnect";
+
+        /// <summary>The stop reason text of a machine a client ended with "terminate".</summary>
+        internal const string TerminatedReason = "terminated";
+
+        // True when the last client to join did so with "launch", false after "attach".
+        private bool _startedByLaunch;
+
+        // What "disconnect" does to the machine. A disconnect that is the first half of a restart
+        // leaves it running: the launch that follows finds the machine as it was.
+        private bool LeavingEndsTheMachine(Protocol.Requests.DisconnectRequest? args)
+        {
+            if (args?.SuspendDebuggee == true || args?.TerminateDebuggee == true) return true;
+            if (args?.TerminateDebuggee == false || args?.Restart == true) return false;
+            return _startedByLaunch;
+        }
+
+        // "terminate": the machine is stopped and the clients are told that debugging is over. The
+        // session itself goes on, so a client can still look at registers and memory.
+        private void HandleTerminate(DapResponse resp)
+        {
+            if (_machine == null)
+            {
+                resp.Success = false;
+                resp.Message = "No machine attached.";
+                return;
+            }
+            if (DebugCpu!.StopMode == StopMode.NONE)
+            {
+                DebugCpu!.EnterStopMode(StopMode.PAUSED, TerminatedReason);
+                PauseRequested?.Invoke();
+            }
+            resp.Success = true;
+            EmitEvent(new DapEvent { Event = DapEventNames.Terminated, Body = new TerminatedEventBody() });
+        }
 
         // The client launched with "stop at entry": the machine is paused and the client is
         // told it stands at entry. A machine that stands still already is only reported.

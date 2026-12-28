@@ -34,5 +34,9 @@ namespace RetroCore.Debugger.Dap.Protocol.Requests
         /// <summary>The same wish as <see cref="Stop"/> under the name <c>launch</c> uses.</summary>
         [JsonPropertyName("stopOnEntry")]
         public bool? StopOnEntry { get; set; }
+
+        /// <summary>The number base values are shown in: <c>octal</c>, <c>decimal</c> or <c>hex</c> (libdap-custom).</summary>
+        [JsonPropertyName("radix")]
+        public string? Radix { get; set; }
     }
 }
