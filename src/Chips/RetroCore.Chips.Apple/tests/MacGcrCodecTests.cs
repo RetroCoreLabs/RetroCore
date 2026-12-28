@@ -168,8 +168,9 @@ namespace RetroCore.Chips.Apple.Tests
             int pos = 0;
             byte[] tagsBack = new byte[MacGcrCodec.TagBytes];
             byte[] dataBack = new byte[MacGcrCodec.SectorBytes];
-            for (int s = 0; s < sectors; s++)
+            for (int place = 0; place < sectors; place++)
             {
+                int s = MacGcrCodec.SectorAt(place, sectors);
                 for (int i = 0; i < MacGcrCodec.SyncBytesBeforeMark; i++) Assert.That(trackBytes[pos++], Is.EqualTo(0xFF), "self-sync before the address mark");
                 Assert.That((trackBytes[pos], trackBytes[pos + 1], trackBytes[pos + 2]), Is.EqualTo(((byte)0xD5, (byte)0xAA, (byte)0x96)), "address mark");
                 pos += 3;
@@ -190,6 +191,32 @@ namespace RetroCore.Chips.Apple.Tests
             }
             Assert.That(pos, Is.EqualTo(written));
             Assert.That(MacGcrCodec.TrackBytes(1), Is.EqualTo(794), "one sector slot is 794 bytes, so a zone's track time matches the drive's rotation");
+        }
+
+        /// <summary>
+        /// The order in which the ROMs of the Macintosh Plus, SE and IIci write the sectors when they format a disk
+        /// (measured from their Disk Driver's format call, all 80 tracks and both sides).
+        /// </summary>
+        /// <param name="track">A track of the speed zone.</param>
+        /// <param name="order">The sector numbers as they come under the head.</param>
+        [TestCase(0, "0 6 1 7 2 8 3 9 4 10 5 11")]
+        [TestCase(16, "0 6 1 7 2 8 3 9 4 10 5")]
+        [TestCase(32, "0 5 1 6 2 7 3 8 4 9")]
+        [TestCase(48, "0 5 1 6 2 7 3 8 4")]
+        [TestCase(64, "0 4 1 5 2 6 3 7")]
+        public void BuildTrack_HasTheSectorsInTheOrderTheRomFormats(int track, string order)
+        {
+            int sectors = MacGcrCodec.SectorsPerTrack(track);
+            byte[] trackBytes = new byte[MacGcrCodec.TrackBytes(sectors)];
+            MacGcrCodec.BuildTrack(track, 0, MacGcrCodec.FormatTwoSided, new byte[sectors * MacGcrCodec.TagBytes], new byte[sectors * MacGcrCodec.SectorBytes], trackBytes);
+
+            int[] found = new int[sectors];
+            for (int place = 0; place < sectors; place++)
+            {
+                int address = MacGcrCodec.TrackBytes(place) + MacGcrCodec.SyncBytesBeforeMark + 3;
+                Assert.That(MacGcrCodec.DecodeAddressField(trackBytes.AsSpan(address, 5), out _, out found[place], out _, out _), Is.True);
+            }
+            Assert.That(string.Join(" ", found), Is.EqualTo(order));
         }
 
         private static int CountPairs(string bits)

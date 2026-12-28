@@ -1430,6 +1430,95 @@ namespace RetroCore.Chips.Apple.Tests
             Assert.That(ReadSonySense(swim), Is.False, "13 ms later the head has settled: ready");
         }
 
+        /// <summary>
+        /// The disk keeps turning while a sector is written: the one behind it on the track comes next, not
+        /// the first of the track. A sector that is formatted stands where the head was, so what comes next
+        /// is the one behind that sector: the ROM's driver starts a track anywhere, and wants sector 0
+        /// after the last one.
+        /// </summary>
+        /// <param name="isFormatted">Whether the sector is written with its address field.</param>
+        /// <param name="written">The sector that is written.</param>
+        /// <param name="next">The one behind it, in the order of a track with 12 sectors.</param>
+        [TestCase(false, 5, 11)]
+        [TestCase(true, 11, 0)]
+        [TestCase(true, 3, 9)]
+        public void AfterASectorIsWritten_TheOneBehindItComes(bool isFormatted, int written, int next)
+        {
+            byte[] image = new byte[819200];
+            SWIM1Controller swim = CreateSWIM1();
+            swim.IsMountedCallback = (c, u) => u == 0;
+            swim.BlockReadCallback = (c, u, position, count) => image.AsSpan((int)position, count).ToArray();
+            swim.BlockWriteCallback = (c, u, position, bytes) => bytes.CopyTo(image, (int)position);
+            EnterDataMode(swim);
+            while (ReadAddressField(swim) != 5) { }
+
+            byte[] data = new byte[MacGcrCodec.SectorBytes];
+            Array.Fill(data, (byte)0x5A);
+            WriteToDisk(swim, SectorFields(written, data, isFormatted));
+
+            Assert.That(image.AsSpan(written * MacGcrCodec.SectorBytes, MacGcrCodec.SectorBytes).ToArray(), Is.EqualTo(data), "the sector is on the disk");
+            Assert.That(ReadAddressField(swim), Is.EqualTo(next));
+        }
+
+        // Reads up to the end of the next address field and gives its sector.
+        private static int ReadAddressField(SWIM1Controller swim)
+        {
+            byte[] last = new byte[8];
+            for (int n = 0; n < 12_000; n++)
+            {
+                Array.Copy(last, 1, last, 0, 7);
+                last[7] = ReadGcrByteTimed(swim);
+                if (last[0] == MacGcrCodec.Mark1 && last[1] == MacGcrCodec.Mark2 && last[2] == MacGcrCodec.AddressMark3
+                    && MacGcrCodec.DecodeAddressField(last.AsSpan(3), out _, out int sector, out _, out _)) return sector;
+            }
+            Assert.Fail("no address field in more than a rotation");
+            return -1;
+        }
+
+        // The bytes of a sector's data field, and of the address field in front of it when it is formatted.
+        private static byte[] SectorFields(int sector, byte[] data, bool isFormatted)
+        {
+            const int AddressBytes = MacGcrCodec.SyncBytesBeforeMark + 3 + 5 + 2;
+            byte[] bytes = new byte[(isFormatted ? AddressBytes : 0) + MacGcrCodec.SyncBytesBeforeMark + 4 + MacGcrCodec.DataFieldNibbles + 2];
+            Array.Fill(bytes, MacGcrCodec.SyncByte);
+            int at = MacGcrCodec.SyncBytesBeforeMark;
+            if (isFormatted)
+            {
+                bytes[at++] = MacGcrCodec.Mark1;
+                bytes[at++] = MacGcrCodec.Mark2;
+                bytes[at++] = MacGcrCodec.AddressMark3;
+                MacGcrCodec.EncodeAddressField(0, sector, 0, MacGcrCodec.FormatTwoSided, bytes.AsSpan(at, 5));
+                at += 5;
+                bytes[at++] = MacGcrCodec.BitSlip1;
+                bytes[at++] = MacGcrCodec.BitSlip2;
+                at += MacGcrCodec.SyncBytesBeforeMark;
+            }
+            bytes[at++] = MacGcrCodec.Mark1;
+            bytes[at++] = MacGcrCodec.Mark2;
+            bytes[at++] = MacGcrCodec.DataMark3;
+            bytes[at++] = MacGcrCodec.Encode6(sector);
+            MacGcrCodec.EncodeDataField(new byte[MacGcrCodec.TagBytes], data, bytes.AsSpan(at, MacGcrCodec.DataFieldNibbles));
+            at += MacGcrCodec.DataFieldNibbles;
+            bytes[at++] = MacGcrCodec.BitSlip1;
+            bytes[at] = MacGcrCodec.BitSlip2;
+            return bytes;
+        }
+
+        // Writes as the ROM's driver does: L6 and L7 on for a byte, L6 off to see whether the chip wants the
+        // next (bit 7 of the handshake register).
+        private static void WriteToDisk(SWIM1Controller swim, byte[] bytes)
+        {
+            swim.ReadByte(REG13_CTRL);
+            swim.WriteByte(REG15_CTRL, bytes[0]);
+            for (int i = 1; i < bytes.Length; i++)
+            {
+                while ((swim.ReadByte(BASE + 0x1800) & 0x80) == 0) swim.Tick();
+                swim.WriteByte(REG13_CTRL, bytes[i]);
+            }
+            while ((swim.ReadByte(BASE + 0x1800) & 0x80) == 0) swim.Tick();
+            swim.ReadByte(REG14_CTRL);
+        }
+
         [Test]
         public void BiosSonyWrite_StepMovesHeadOffTrackZero()
         {

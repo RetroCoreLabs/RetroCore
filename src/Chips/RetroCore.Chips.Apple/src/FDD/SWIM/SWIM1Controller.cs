@@ -1594,14 +1594,14 @@ namespace RetroCore.Chips.Apple.FDD.SWIM
             {
                 int track = _writeAddressTrack >= 0 ? _writeAddressTrack : drive.Track;
                 int side = _writeAddressTrack >= 0 ? _writeAddressSide : drive.Head;
-                StoreSector(drive, track, side, sectorNibble, data);
+                StoreSector(drive, track, side, sectorNibble, data, isFormatted: _writeAddressTrack >= 0);
             }
             _writeStreamLength = 0;
             _writeAddressTrack = -1;
             _writeAddressSector = -1;
         }
 
-        private void StoreSector(SonyDrive drive, int track, int side, int sector, ReadOnlySpan<byte> data)
+        private void StoreSector(SonyDrive drive, int track, int side, int sector, ReadOnlySpan<byte> data, bool isFormatted)
         {
             if (BlockWriteCallback == null || IsWriteProtected(drive)) return;
             if (track < 0 || track >= MacGcrCodec.TracksPerSide) return;
@@ -1610,7 +1610,11 @@ namespace RetroCore.Chips.Apple.FDD.SWIM
             if (side >= sides) return;
             long position = ((long)MacGcrCodec.SectorsBefore(track, side, sides) + sector) * MacGcrCodec.SectorBytes;
             BlockWriteCallback(ControllerId, drive.StorageUnit, position, data.ToArray());
-            drive.ForgetStream();                        // the cached track is stale now
+            drive.MarkStreamStale();
+            // A sector written with its own address field stands where the head is now, whatever was there
+            // before. The ROM's driver starts to format a track anywhere, and then wants the first sector to
+            // follow the last one it wrote.
+            if (isFormatted) drive.StreamPosition = MacGcrCodec.LastDataNibble(track, sector);
         }
 
         private int ImageSides(SonyDrive drive)
@@ -1709,6 +1713,15 @@ namespace RetroCore.Chips.Apple.FDD.SWIM
                 StreamSide = -1;
                 StreamHead = -1;
                 StreamPosition = 0;
+            }
+
+            /// <summary>
+            /// Has the track built again from the image before its next byte is read, because a sector of it
+            /// was written. The disk keeps turning meanwhile, so the head stays where it is on the track.
+            /// </summary>
+            public void MarkStreamStale()
+            {
+                StreamTrack = -1;
             }
 
             public void Advance(long ns, SonyDriveKind kind)
