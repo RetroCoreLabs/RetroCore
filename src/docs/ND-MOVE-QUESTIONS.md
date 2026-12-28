@@ -43,7 +43,14 @@ Paths are from the repository root. "Old:" means a path in the old repository (A
 | Console commands for every machine | `console.wait`, `console.tail`, `console.log`, and the tool `console_wait` for programs that drive RetroCore; `console.queue` now also types ESC (`\e`) | 10 new tests; in the real `retrocore-cli` SINTRAN was started, logged in and logged to a file with these alone, 22 seconds |
 | Stops on registers, and one stop switched off (decision 52) | `watch.reg.set`, `.list`, `.clear`, `break.off`, `break.on`, `watch.off`, `watch.on`, `--if` and `--hits` on `break.set` and `watch.set`: for every machine. A stop that is sent again unchanged keeps its number, count and switch. **A fault found on the way: `watch.set` took every stop on a register and every condition away without a word; mended** | 34 new ND-100 tests and 6 more in the debugger server, shown to fail with the code broken |
 | The ND-100's drives in the shared list | `machine.slots`, `machine.mount` and `machine.unmount` reach the same drives as `device.attach`; `machine.slots` has a new last column with the drive's name (`BD0`) | 16 new tests |
+| Network card menu (decision 53) | `device.add ETH 0 --net=select` lists the network cards of the PC and asks which one; `--net=select:192.168.1` starts on the card on that network. Works in a set-up file too | 7 new tests, 4 of them shown to fail with the code broken on purpose; tried by hand in the real `retrocore-cli` |
 | Symbols (decision 56) | the shared symbol table keeps a kind for each symbol and several names at one address; `symbol.add --kind`, and `symbol.load --kernel` for the old `LOADKSYM`. A disassembly line shows all the names, a stack frame shows one, as before | 9 new or changed tests, each group shown to fail with the code broken on purpose |
+| A word too many is an error (decision 54) | for every command of every machine; `echo` shows the whole line | tests shown to fail with the code broken on purpose |
+| Numbers in three bases (decision 47) | in the debugger, for every machine: `0x`, a `B` at the end, a `D` in front, a zero in front on machines that count in eights; the shown base can be switched | same |
+| Join, leave, restart, end (decision 49) | the debugger follows Microsoft's standard | same |
+| Old commands | `cpu.step 5`, `cpu.reset --run`, `watch.clear --addr`, `cpu.regs` says what each register is, `cpu.disasm --file`, `machine.controllers <name>`; 20 of 70 rows of the old table left | same |
+| The clock while the machine stands still | time at a break, a break point or after a step is no longer counted as clock pulses owed | the two red tests are green |
+| The debugger and the page tables | at the top of the address space the debugger now reads and writes the page tables, as the CPU does | the red test is green, 1 new |
 | Memory commands for every machine | `mem.dump` and `mem.write` have `--physical` and `--words`; `mem.dump --as write` prints lines that put the memory back. **A fault found on the way: on the ND-100 every line of `mem.dump` after the first showed the wrong address (it counted bytes, an ND-100 address is a word); mended** | 13 new tests |
 | ND disks in the shared disk commands | `disk.dir` and `disk.get` read SINTRAN disks (they cannot change them) | 10 new tests, one with the TPE floppy |
 | Disk commands and the virus scanner | a disk file that was just written is tried again for up to 2 seconds before the command says it is in use; without that a test failed now and then | 1 new test |
@@ -58,7 +65,7 @@ Old numbers measured 2026-12-27, Debug build, .NET 10, in the old repository.
 | Test set | Old: passed / failed / skipped (total) | Here |
 |---|---|---|
 | Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **682 / 0 / 4 (686)**, 2 of them new tests. 63 of the 64 files compile; the one left tested the old debugger's address reader, and its checks are now in the shared debugger's test project (21 tests there, all pass) |
-| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **1203 / 4 / 10 (1217)** (1143 / 4 / 10 at the merge) (854 / 1 / 10 before the 95 tests of the device manager file came into the build), 145 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
+| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **1215 / 1 / 10 (1226)** (1143 / 4 / 10 at the merge) (854 / 1 / 10 before the 95 tests of the device manager file came into the build), 145 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
 | Card tests (old: `Emulated.Tests/NDBusDevices`) | 197 / 0 / 0 (197) | **197 / 0 / 0 - the same** (after hand edit 052; 194 / 3 before it) |
 | Ethernet card ROM test (old: `Emulated.Tests/Ethernet`) | 42 / 0 / 0 (42) for the whole old folder; the one Norsk Data file of it, `LancePROMInitTests.cs`, alone: 4 / 0 / 0 | **4 / 0 / 0 - the same** |
 | Telnet line tests (old: `Emulated.Tests/Telnet`) | without the speed measuring file: 29 / 0 / 0 | **29 / 0 / 0 - the same.** The speed measuring file is not in the build (it needs a package that is not here, question 38) |
@@ -1301,7 +1308,9 @@ before:
 3. **Make `boot` typed by hand start the machine as before.** Cost: the command must know
    whether it was typed or read from a file, and the two cases behave differently again.
 
-Until answered: choice 1 stands as built.
+**Answered by Ronny (decisions 53 and 59): the menu is wanted, and boot goes like the LOAD button.**
+Both are built. Point 3 stays an error: nothing on the old ND-100 read the general list, so such a
+line did nothing there.
 
 ### Question 49 - what a command should do with words it does not take
 
@@ -1643,3 +1652,57 @@ from the last address when none is given; the shared ones want an address.
    say `console send` must say `console.queue`.
 2. **Keep both.** Cost: two commands for each job, and the ND-100 one for waiting refuses in the host
    programs.
+
+### Question 60 - how a typed command reads a number with no mark
+
+**What it is about.** The debugger window (VS Code and the like) now reads a number with no mark as
+ten-based, on every machine: `100` is one hundred. The commands typed at the RetroCore prompt
+(`mem.dump 100`) read it in the base chosen with the command `radix`: hex to begin with, eight-based
+once an ND-100 has been made. A zero in front makes it eight-based at the prompt on EVERY machine
+today, so `mem.dump 0400` on a C64 looks at address 256 and not at 0x400. Ronny's rule says a zero in
+front means eight-based only on machines that count in eights.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Commands\RetroCore.Commands.BuiltIn\src\Modules\DebugCommandModule.cs`
+(`TryParseAddr`) and `E:\Dev\RCL\RetroCore\src\Core\RetroCore.Common\src\Numeric.cs`, line 98.
+
+**Choices.**
+
+1. **Keep the base of `radix` at the prompt, and let a zero in front mean eight-based only on machines
+   that count in eights (Claude's recommendation).** `mem.dump D012` keeps working on a C64. Cost: the
+   same bare number can mean two things, one in the debugger window and one at the prompt.
+2. **Ten-based everywhere.** One rule. Cost: every script and habit that types hex addresses without
+   `0x` in front gets another address, with no error.
+
+### Question 61 - which base the debugger shows numbers in for an ND-100
+
+**What it is about.** The debugger shows registers and addresses in hex on every machine until
+somebody switches it with `radix octal`. nd100x, the other ND-100 emulator, shows eight-based numbers
+from the start.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Debugger\RetroCore.Debugger.Dap.Server\src\DapDebugSession.NumberBase.cs`,
+the field `_shownBase`.
+
+**Choices.**
+
+1. **Eight-based from the start on machines that count in eights (Claude's recommendation).** The same
+   as nd100x and as the ND manuals. Cost: a script that reads the shown text as hex must ask for hex.
+2. **Hex for all machines, as built.** Cost: on an ND-100 `radix octal` has to be typed each time.
+
+### Question 62 - should the word `radix` typed at the prompt also change what a joined debugger shows
+
+**What it is about.** At the RetroCore prompt, `radix oct` changes how the prompt reads and shows
+addresses. The registers of `cpu.regs` come from the debugger part, which has its own setting, so they
+stay hex. An older test says on purpose that `radix` at the prompt leaves the debugger alone. Ronny
+wants to be able to switch how numbers are shown (decision 47).
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Commands\RetroCore.Commands.BuiltIn\src\Modules\DebugCommandModule.cs`,
+line 1043, and the test `Radix_Hex_SetsNumericPresentation_DoesNotCallDap` in
+`E:\Dev\RCL\RetroCore\src\Commands\RetroCore.Commands.BuiltIn\tests\DebugCommandModuleTests.cs`.
+
+**Choices.**
+
+1. **One switch for both (Claude's recommendation).** `radix oct` also makes `cpu.regs` show eight-based
+   numbers. Cost: an editor such as VS Code that is joined to the same machine changes at the same
+   moment, and that one line of the older test is turned round.
+2. **Two switches, as built.** The prompt and the debugger are set apart from each other. Cost:
+   `radix oct` leaves `cpu.regs` in hex, which looks like a fault.

@@ -52,7 +52,7 @@ Things that catch people out:
 | `AOUT500` |  | Load A.OUT file ND500 AOUT500 <filename> | no new command found |  |
 | `BPUN` |  | Load BPUN file ND100 ND110 | no new command found |  |
 | `CHARSET` |  | CHARSET [off/no/se/de] - Local console national char set ND100 CHARSET [off/no/se/de] | `nd100.console.charset` | With an ND-100 attached. |
-| `DIR` |  | DIR | no new command found |  |
+| `DIR` |  | DIR | `disk.dir`, `disk.get` | Reads Norsk Data disks too; works on a file, no machine needed. |
 | `DOMAIN` |  | Domain management (list/switch/symbols) ND500 DOMAIN [n/SWITCH n/SYMBOLS n] Unified domain management for ND-5 | no new command found |  |
 | `DOMLOAD` |  | DOMLOAD <file> [domain] [autostart] [-v] - Load DOM file ND500 DOMLOAD <filepath> [domain] [autostart] [-v/--v | no new command found |  |
 | `DUMP` |  | DUMP file | `nd100.file.lookat` | With an ND-100 attached. Writes text for SINTRAN's LOOK-AT MEMORY. |
@@ -163,13 +163,13 @@ Things that catch people out:
 | `S#` | yes | SYNC: STEP cpu 1 opcode and compare, repeat S# | no new command found |  |
 | `syncstep` | yes | STEP cpu's and compare | no new command found |  |
 | `Run` |  | Run code {address / default current address} G RUN [address] Begins or continues program execution. If address | no new command found | No command runs from a given address. Careful: "run" in new is an alias of cpu.continue. Nearest: cpu.reg.set PC <addr>, then cpu.continue. |
-| `ResetRun` |  | Reset and run code from resetvector RESETRUN Resets the CPU and immediately begins execution from the reset ve | no new command found | No single command. Nearest: cpu.reset, then cpu.continue (old did these two steps). |
+| `ResetRun` |  | Reset and run code from resetvector RESETRUN Resets the CPU and immediately begins execution from the reset ve | `cpu.reset --run` | Same job in one line. |
 | `C` |  | Continue execution (alias for CONT) | cpu.continue (aliases c, cont, g, run) | Old CONT also handed the console keyboard and screen back to the running machine; new only resumes the CPU. |
 | `CONT` |  | Continue execution after breakpoint or HALT CONT / C Continues execution from the current PC after a breakpoin | cpu.continue (aliases c, cont, g, run) | Old CONT also handed the console keyboard and screen back to the running machine; new only resumes the CPU. |
 | `Reset` |  | Reset CPU and Mem RESET Resets the CPU and memory to initial state. All registers are cleared and program coun | cpu.reset | Same job: both send a debugger restart. (machine.reset also exists; it calls the machine's own Reset.) |
-| `Step` |  | Step CPU {number of opcodes / default 1} S STEP [count] Executes one or more CPU instructions in single-step m | cpu.step (aliases s, stepi, si) | Old took a step count (S 10); new steps one instruction per command. |
-| `S` | yes |  | cpu.step (aliases s, stepi, si) | Old took a step count (S 10); new steps one instruction per command. |
-| `STATUS` |  | Show CPU stop status and reason ? STATUS Shows the current CPU status including:    - Stop mode (NONE, CRASHED | not checked (looks related: machine.current / cpu.regs) | Not read. |
+| `Step` |  | Step CPU {number of opcodes / default 1} S STEP [count] Executes one or more CPU instructions in single-step m | `cpu.step [count]` (aliases s, stepi, si) | The count is ten-based. |
+| `S` | yes |  | `cpu.step [count]` (aliases s, stepi, si) | The count is ten-based. |
+| `STATUS` |  | Show CPU stop status and reason ? STATUS Shows the current CPU status including:    - Stop mode (NONE, CRASHED | `cpu.info` | Also shows name, type and clock. |
 | `Launch` |  | Launch program {filename} [stopOnEntry] LAUNCH <filename> [stopOnEntry] Loads and executes a program file. If  | not checked (looks related: machine.load <path>) | Old used the debugger "launch" request with a stop-on-entry choice; machine.load body was only partly read. |
 
 ## FileOperations
@@ -264,7 +264,7 @@ Things that catch people out:
 | Old command | Alias of | What the old one did | New command | Differences / note |
 |---|---|---|---|---|
 | `DepositOut` |  | Create Deposit from memory DepositOut <start> <end> | `mem.dump <address> --as write` | Prints `mem.write` lines that can be run again. |
-| `MP` |  | DUMP program memory [start] [len] - uses program MMU (PC) MP [address] [length] Dumps memory via PROGRAM MMU ( | no new command found |  |
+| `MP` |  | DUMP program memory [start] [len] - uses program MMU (PC) MP [address] [length] Dumps memory via PROGRAM MMU ( | `mem.dump ADDR --physical` | Options `--count`, `--words`. |
 | `M` |  | DUMP memory information [start] [count] M [address] [count] | mem.dump <addr> --count N [--words] (aliases m, dm) | Old went on from the last address when none was given; new needs an address. New shows bytes (hex + text), or with --words 16-bit words. |
 | `Deposit` |  | Deposit code to memory Deposit <address> <byte1> [byte2] [byte3] ... | mem.write <addr> <hexbytes>, or mem.write --words <addr> <word> <word> ... | Old wrote one 16-bit word and stepped the address by one for the next Deposit; new writes all the bytes or words given, one after the other. |
 | `MAP` |  | Show memory map [<addr>/MEMORY/IO/CHIPS/BANKS/BANK <n>/ALL/HELP] MAP [option] | not checked (looks related: mmu.map / bus.list) | Not read. |
@@ -305,7 +305,7 @@ Things that catch people out:
 | Old command | Alias of | What the old one did | New command | Differences / note |
 |---|---|---|---|---|
 | `-` |  | SIMH passthrough | no new command found |  |
-| `GDB` |  | Start GDB Server | no new command found |  |
+| `GDB` |  | Start GDB Server | goes; use `dap.start` | The debugger server that VS Code and other programs can join. |
 | `HISTORY` |  | Display and manage command history HISTORY [N / CLEAR / DELETE <N> / SEARCH <pattern> / SAVE] | no new command found |  |
 | `SimhStart` |  | Start SIMH listener | no new command found |  |
 | `SYNC` |  | SIMH SYNC | no new command found |  |
@@ -338,5 +338,5 @@ Things that catch people out:
 | `DataBreakpoint` |  | Set data breakpoint (deprecated: use WP) DBP DBP <address> [type] [condition] [hitCondition] DEPRECATED: Use ' | watch.set (see WP) | Old printed "deprecated, use WP" and then ran WP. |
 | `DBP` | yes |  | watch.set (see WP) | Old printed "deprecated, use WP" and then ran WP. |
 | `MEMBP` |  | Advanced memory watchpoints (deprecated: use WP) MEMBP <ADD/LIST/REMOVE/CLEAR> [options] DEPRECATED: Use 'WP'  | not checked (looks related: watch.set / watch.list / watch.clear) | Old ran its own memory-breakpoint handler, which was not read. |
-| `Watch` |  | Set memory watchpoint (read/write/readwrite) WP WP <address> [READ/WRITE/RW] [condition] [hitCondition] Sets a | watch.set <addr> --mode read\|write\|readwrite (aliases w, wp) | Old also took a condition, a hit count, and sub-words ADD/LIST/REMOVE/CLEAR; new takes the address, --mode, --if and --hits. Clear all with watch.clear. |
-| `WP` | yes |  | watch.set <addr> --mode read\|write\|readwrite (aliases w, wp) | Old also took a condition, a hit count, and sub-words ADD/LIST/REMOVE/CLEAR; new takes the address, --mode, --if and --hits. Clear all with watch.clear. |
+| `Watch` |  | Set memory watchpoint (read/write/readwrite) WP WP <address> [READ/WRITE/RW] [condition] [hitCondition] Sets a | watch.set <addr> --mode read\|write\|readwrite (aliases w, wp) | Old also took a condition, a hit count, and sub-words ADD/LIST/REMOVE/CLEAR; new takes the address, --mode, --if and --hits. `watch.clear --addr X` clears one, watch.clear clears all. |
+| `WP` | yes |  | watch.set <addr> --mode read\|write\|readwrite (aliases w, wp) | Old also took a condition, a hit count, and sub-words ADD/LIST/REMOVE/CLEAR; new takes the address, --mode, --if and --hits. `watch.clear --addr X` clears one, watch.clear clears all. |

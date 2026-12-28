@@ -29,6 +29,9 @@ device.attach BD0 disk.img
 device.boot BD0
 ```
 
+`device.add ETH 0 --net=select` lists the network cards of this computer and asks which one to use;
+`--net=select:192.168.1` takes the card on that network without asking. Both work in a set-up file.
+
 `device.boot` refuses when the ND-100 is running, the card is missing or no file is in the drive.
 Make the machine with `machine.create`; `machine.start` runs it at once, with nothing to run.
 
