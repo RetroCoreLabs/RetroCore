@@ -52,6 +52,7 @@
 
             // Read extension word
             ushort extWord = MemoryAccess.FetchWord(ref cpu);
+            cpu.InstructionDetail = extWord;
             bool isAddrReg = (extWord & 0x8000) != 0;
             int regNum = (extWord >> 12) & 7;
             bool toEA = (extWord & 0x0800) != 0;

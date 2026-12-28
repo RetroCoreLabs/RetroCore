@@ -49,6 +49,7 @@
             else
             {
                 // Not equal: load dest into Dc
+                cpu.InstructionDetail = 1;
                 RegisterAccess.WriteD(ref cpu, dc, dest, OperationSize.Byte);
             }
 
@@ -85,6 +86,8 @@
             }
             else
             {
+                // Not equal: load dest into Dc
+                cpu.InstructionDetail = 1;
                 RegisterAccess.WriteD(ref cpu, dc, dest, OperationSize.Word);
             }
 
@@ -122,6 +125,8 @@
             }
             else
             {
+                // Not equal: load dest into Dc
+                cpu.InstructionDetail = 1;
                 RegisterAccess.WriteD(ref cpu, dc, dest, OperationSize.Long);
             }
 

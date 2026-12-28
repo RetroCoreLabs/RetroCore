@@ -39,6 +39,7 @@
         {
             // Fetch extension word first
             ushort ext = MemoryAccess.FetchWord(ref cpu);
+            cpu.InstructionDetail = ext;
 
             // Read divisor from EA (32-bit long)
             AddressingMode eaMode = EADecoder.GetMode(opcode);

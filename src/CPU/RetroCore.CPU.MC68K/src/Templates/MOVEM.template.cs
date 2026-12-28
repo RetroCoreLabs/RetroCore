@@ -61,6 +61,7 @@
 
 #if CYCLE_ACCURATE
             cpu.Cycles += 8 + count * 4;
+            cpu.InstructionDetail = (uint)count;
 #endif
         }
 
@@ -90,6 +91,7 @@
             // EA address calculation overhead: displacement/index/absolute add extra cycles
             int eaOverhead = EACycles.GetCycles(mode, reg, OperationSize.Word) - 4;
             cpu.Cycles += 8 + eaOverhead + count * 4;
+            cpu.InstructionDetail = (uint)count;
 #endif
         }
 
@@ -116,6 +118,7 @@
 
 #if CYCLE_ACCURATE
             cpu.Cycles += 8 + count * 8;
+            cpu.InstructionDetail = (uint)count;
 #endif
         }
 
@@ -145,6 +148,7 @@
             // EA address calculation overhead (same as word — address calc is size-independent)
             int eaOverhead = EACycles.GetCycles(mode, reg, OperationSize.Word) - 4;
             cpu.Cycles += 8 + eaOverhead + count * 8;
+            cpu.InstructionDetail = (uint)count;
 #endif
         }
 
@@ -173,6 +177,7 @@
 
 #if CYCLE_ACCURATE
             cpu.Cycles += 12 + count * 4;
+            cpu.InstructionDetail = (uint)count;
 #endif
         }
 
@@ -202,6 +207,7 @@
             // EA address calculation overhead: displacement/index/absolute add extra cycles
             int eaOverhead = EACycles.GetCycles(mode, reg, OperationSize.Word) - 4;
             cpu.Cycles += 12 + eaOverhead + count * 4;
+            cpu.InstructionDetail = (uint)count;
 #endif
         }
 
@@ -228,6 +234,7 @@
 
 #if CYCLE_ACCURATE
             cpu.Cycles += 12 + count * 8;
+            cpu.InstructionDetail = (uint)count;
 #endif
         }
 
@@ -257,6 +264,7 @@
             // EA address calculation overhead (same as word — address calc is size-independent)
             int eaOverhead = EACycles.GetCycles(mode, reg, OperationSize.Word) - 4;
             cpu.Cycles += 12 + eaOverhead + count * 8;
+            cpu.InstructionDetail = (uint)count;
 #endif
         }
 

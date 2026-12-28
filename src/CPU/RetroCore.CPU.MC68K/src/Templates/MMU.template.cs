@@ -37,6 +37,7 @@
             }
 
             ushort ext = MemoryAccess.FetchWord(ref cpu);
+            cpu.InstructionDetail = ext;
 
             AddressingMode eaMode = EADecoder.GetMode(opcode);
             int eaReg = EADecoder.GetRegister(opcode);
@@ -176,6 +177,7 @@
                         uint tc = MemoryAccess.ReadLong(ref cpu, ea);
                         cpu.TC = tc;
                         cpu.MmuEnabled = (tc & 0x80000000) != 0 ? 1 : 0;
+                        if (cpu.MmuEnabled != 0) cpu.InstructionDetail |= Mc68030Clocks.TranslationOn;
                     }
                     break;
                 case 0x12: // SRP — Supervisor Root Pointer (64-bit: limit/DT long then aptr long)

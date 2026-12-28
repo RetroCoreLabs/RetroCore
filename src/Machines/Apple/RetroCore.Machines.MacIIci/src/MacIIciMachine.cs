@@ -249,36 +249,11 @@ namespace RetroCore.Machines.MacIIci
         // The 68030 runs at 25 MHz (MAME: M68030(config, m_maincpu, 25000000)).
         private const double NominalCpuClockHz = 25_000_000.0;
 
-        /// <summary>
-        /// Clock cycles the 68030 spends on an average instruction.
-        /// </summary>
-        /// <remarks>
-        /// The CPU core reports ONE tick per instruction, not a cycle count. Feeding the device
-        /// scheduler the 25 MHz cycle clock therefore tells it a frame is 25,000,000/60.15 =
-        /// 415,628 INSTRUCTIONS, when a real IIci gets through a frame in roughly a quarter of
-        /// that. The machine then needs about ten times the instructions per frame that a compact
-        /// Macintosh needs, on a core that runs at the same speed — measured 2026-09-09, the IIci
-        /// managed 0.17x real time while a 512K on the same box managed 1.2x to 1.9x.
-        ///
-        /// <para>The compact Macintosh states the same figure for its 68000 (8 clocks, see
-        /// <c>MacClassicMachine.AverageCyclesPerInstruction</c>). A 68030 with its caches on gets
-        /// through an instruction in about half that, which puts this machine near the 6 MIPS a
-        /// real IIci delivers. The value is load-bearing for the floppy: the ROM's GCR read loop
-        /// must take each byte from the IWM data register within the 16 us before the next one
-        /// lands, and at 8 clocks per instruction (tried 2026-11-01) it fell behind and lost every
-        /// second byte of the address field, so no sector ever matched.</para>
-        ///
-        /// <para>This is NOT cycle counting: no instruction is measured and nothing is counted per
-        /// opcode. It states, once, what a tick from this CPU is worth, so every device on the
-        /// scheduler keeps its correct rate relative to the guest's own clock.</para>
-        /// </remarks>
-        private const double AverageCyclesPerInstruction = 4.0;
+        // The processor's clock is also the device scheduler's tick: every instruction moves the chips by the
+        // clocks it takes (MC68KCpu.CountsMc68030Clocks, from the MC68030 manual's tables). Those are for
+        // code in the instruction cache and memory without wait states, so the machine is as fast as a
+        // IIci can be, and faster than a real one where it misses the cache (BUGS.md, "68030 memory timing").
 
-        /// <summary>
-        /// The timebase handed to the device scheduler: ticks the CPU actually delivers per second
-        /// of guest time.
-        /// </summary>
-        private const double SchedulerTimebaseHz = NominalCpuClockHz / AverageCyclesPerInstruction;
         // VIA1 (R65NC22) is clocked at C7M/10 = 31.3344 MHz / 4 / 10 = 783.36 kHz
         // (MAME: R65NC22(config, m_via1, C7M / 10), apple/maciici.cpp:557),
         // ASYNCHRONOUS to the CPU. The DeviceScheduler ticks it once every
@@ -291,8 +266,8 @@ namespace RetroCore.Machines.MacIIci
         // E-clock edge — ~NominalCpuClockHz/Via1ClockHz ≈ 32 cycles at 25 MHz / 783 kHz. The ROM times delays
         // (e.g. the startup-chord duration at ROM+0x7116, and many POST waits) by polling the VIA in a
         // tight loop and relies on this stall; without it those loops run ~stall-x too fast (the chord
-        // played ~0.17 s instead of ~0.7 s). Charged as extra scheduler ticks per VIA access in Run().
-        private const int Via1EclockAccessCycles = (int)(NominalCpuClockHz / Via1ClockHz); // ≈ 32
+        // played ~0.17 s instead of ~0.7 s). Charged as extra clocks per VIA access in Run().
+        private const int Via1EclockAccessCycles = (int)(NominalCpuClockHz / Via1ClockHz); // 31
         // C7M = 31.3344 MHz / 4 = 7.8336 MHz — the SCC (SCC85C30) and ADB modem clock
         // (MAME: SCC85C30(config, m_scc, C7M); ADBMODEM(config, m_adbmodem, C7M)).
         private const double C7MHz = 31_334_400.0 / 4.0;
@@ -989,6 +964,7 @@ namespace RetroCore.Machines.MacIIci
             // DECLARES its hardware clock, which is what CpuClockHz is for.
             CpuClockHz = NominalCpuClockHz;
             _cpu.ClockSpeed = 0;
+            _cpu.CountsMc68030Clocks = true;
 
             // Attach the 68882 FPU AFTER ctor wiring so the CPU sees its state.
             _fpu.AttachTo(_cpu);
@@ -1008,14 +984,10 @@ namespace RetroCore.Machines.MacIIci
             // ── Device scheduler ──────────────────────────────────────────────
             // Clock VIA1 at its real asynchronous rate (783.36 kHz) instead of once
             // per CPU instruction. The DeviceScheduler fires _via1.Clock() (== Tick())
-            // every ~32 CPU cycles; the Run loop drives ProcessTick once per cycle
-            // (CYCLE_ACCURATE build => ExecuteOneSafe returns the cycle count). This is
+            // every ~32 CPU cycles; the Run loop moves the scheduler by the clocks of each
+            // instruction. This is
             // the fix for the spurious VIA1 Timer-2 interrupt that derailed the boot.
-            // The scheduler is driven one tick per INSTRUCTION, so it is told the rate the CPU
-            // actually delivers ticks at, not the 25 MHz cycle clock. Everything registered by
-            // frequency below keeps its correct rate relative to guest time, because the scheduler
-            // derives each interval from this figure. See AverageCyclesPerInstruction.
-            EnableDeviceScheduler(SchedulerTimebaseHz);
+            EnableDeviceScheduler(NominalCpuClockHz);
             RegisterDeviceByFrequency(_via1, Via1ClockHz, "VIA1 (R65NC22 @ C7M/10 = 783.36 kHz)");
 
             // ── RBV (built-in video + pseudo-VIA) — VSYNC / live two-phase VBL ────────
@@ -1344,7 +1316,7 @@ namespace RetroCore.Machines.MacIIci
                 // still pass AdbPicInstrPerHostTick (e.g. 4.0) to force the old over-tick for comparison tests.
                 double picRate = config.AdbPicInstrPerHostTick > 0.0
                     ? config.AdbPicInstrPerHostTick
-                    : (AdbPicInstrHz / SchedulerTimebaseHz);
+                    : (AdbPicInstrHz / NominalCpuClockHz);
                 adbModem = new AppleADBModemPic(picBus, adbBus, config.AdbPicFirmware!,
                     picInstrPerHostTick: picRate, name: "AppleADBModemPic");
             }
@@ -1607,7 +1579,7 @@ namespace RetroCore.Machines.MacIIci
             // Real 921.6 kHz silicon rate (InitADB completes at the real rate now — see the build-time
             // construction site for the full explanation of the shift-out-window fix).
             AppleADBModemPic pic = new AppleADBModemPic(picBus, _adbBus, firmware,
-                picInstrPerHostTick: AdbPicInstrHz / SchedulerTimebaseHz, name: "AppleADBModemPic");
+                picInstrPerHostTick: AdbPicInstrHz / NominalCpuClockHz, name: "AppleADBModemPic");
 
             // Re-subscribe the modem→host events (the host→modem direction auto-routes via the field).
             // Faithful bit-level shift (see the build-time wiring): each CB1 edge shifts one CB2 bit into
@@ -2034,22 +2006,8 @@ namespace RetroCore.Machines.MacIIci
                         // ROM uses Line-A traps (opcode 0xAxxx) extensively to
                         // call Toolbox routines via vector #10 — without Safe
                         // execution, the trap bubbles out of Run() and aborts boot.
-                        // The core's cycle counts are 68000 timings only; the 68030 has its own
-                        // tables (MC68030 User's Manual section 11) and none are built. So the IIci
-                        // charges every instruction one scheduler tick, worth
-                        // AverageCyclesPerInstruction cycles of its 25 MHz clock, whichever way the
-                        // core is built (BUGS.md, "68030 instruction timing").
-                        _cpu.ExecuteOneSafe();
-                        int cycles = 1;
+                        int cycles = _cpu.ExecuteOneSafe();
                         executed++;
-
-                        // Advance the device scheduler one tick per CPU CYCLE (the
-                        // CYCLE_ACCURATE build returns the instruction's cycle count), so
-                        // scheduled chips run at their real asynchronous clock. VIA1 is
-                        // registered at 783.36 kHz and so ticks every ~32 CPU cycles —
-                        // matching MAME, instead of once per instruction (which made its
-                        // Timer 2 underflow ~32x too fast into a spurious interrupt).
-                        if (cycles < 1) cycles = 1;
 
                         // VIA1 E-clock access penalty: if this instruction touched the VIA, the real
                         // hardware stalled the CPU to sync with the 783 kHz E-clock — charge those extra
@@ -2062,9 +2020,7 @@ namespace RetroCore.Machines.MacIIci
                             _lastVia1AccessCount = viaNow;
                         }
 
-                        DeviceScheduler? sched = DeviceScheduler;
-                        if (sched != null)
-                            for (int c = 0; c < cycles; c++) sched.ProcessTick();
+                        DeviceScheduler?.ProcessTicks(cycles);
 
                         // Boot overlay disable is driven by RomBootOverlayTrigger
                         // (subscribed via DisableBootOverlay) — fires on the FIRST
@@ -2225,16 +2181,6 @@ namespace RetroCore.Machines.MacIIci
         /// Always available: the path writes the System's own cursor globals, which the IIci's
         /// 68k ROM keeps at the same low-memory addresses as every other classic Mac.
         /// </remarks>
-        /// <inheritdoc/>
-        /// <remarks>
-        /// The same figure the device scheduler is given; see
-        /// <see cref="AverageCyclesPerInstruction"/> for where it comes from.
-        /// </remarks>
-        public override double CpuCyclesPerInstruction
-        {
-            get { return AverageCyclesPerInstruction; }
-        }
-
         /// <inheritdoc/>
         public bool AbsolutePointerSupported => true;
 

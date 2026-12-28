@@ -85,6 +85,7 @@
             }
             else
             {
+                cpu.InstructionDetail = 1;
                 RegisterAccess.WriteD(ref cpu, dy, 0, OperationSize.{{SIZE}});
                 cpu.XFlag = cpu.CFlag = 0;
                 cpu.NFlag = 0;

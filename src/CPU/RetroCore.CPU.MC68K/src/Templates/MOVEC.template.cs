@@ -67,6 +67,7 @@
 
             // Read extension word: A/D|Register|ControlRegisterCode
             ushort extWord = MemoryAccess.FetchWord(ref cpu);
+            cpu.InstructionDetail = extWord;
             int regNum = (extWord >> 12) & 0xF;
             int crCode = extWord & 0xFFF;
 

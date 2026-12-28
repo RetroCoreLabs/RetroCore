@@ -51,6 +51,7 @@
                 // Read format nibble from stacked format/vector word
                 ushort formatWord = PopWord(ref cpu);
                 int format = (formatWord >> 12) & 0xF;
+                cpu.InstructionDetail |= (uint)format;
 
                 switch (format)
                 {
@@ -61,6 +62,7 @@
                         // SR was read, PC and format discarded
                         // Set SR and process next frame
                         SRHelpers.SetSR(ref cpu, newSR);
+                        cpu.InstructionDetail = 0x10;   // this frame, besides the next
                         // Recursive: process next frame
                         OpRTE(ref cpu, opcode);
                         return;

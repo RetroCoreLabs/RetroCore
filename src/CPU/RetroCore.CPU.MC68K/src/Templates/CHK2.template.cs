@@ -26,6 +26,7 @@
         internal static void OpCHK2_Byte(ref CpuState cpu, ushort opcode)
         {
             ushort ext = MemoryAccess.FetchWord(ref cpu);
+            cpu.InstructionDetail = ext;
             int regIdx = (ext >> 12) & 0xF;
             bool isChk2 = (ext & 0x0800) != 0;
 
@@ -77,6 +78,7 @@
         internal static void OpCHK2_Word(ref CpuState cpu, ushort opcode)
         {
             ushort ext = MemoryAccess.FetchWord(ref cpu);
+            cpu.InstructionDetail = ext;
             int regIdx = (ext >> 12) & 0xF;
             bool isChk2 = (ext & 0x0800) != 0;
 
@@ -122,6 +124,7 @@
         internal static void OpCHK2_Long(ref CpuState cpu, ushort opcode)
         {
             ushort ext = MemoryAccess.FetchWord(ref cpu);
+            cpu.InstructionDetail = ext;
             int regIdx = (ext >> 12) & 0xF;
             bool isChk2 = (ext & 0x0800) != 0;
 

@@ -424,6 +424,19 @@ namespace RetroCore.Machines.MacIIci.Tests
             Assert.That(fLines, Is.EqualTo(0), "no F-line exception: SANE runs on the FPU without a bad instruction");
             Assert.That(welcomeAt, Is.GreaterThan(0), $"the Installer's welcome dialog did not appear within {Budget / 1_000_000}M instructions. See {bmp}.");
             Assert.That(machine.Iwm.DiagServedCount, Is.GreaterThan(300_000), "System 7 and the Installer came off the floppy through the IWM data register");
+
+            // The mouse over the ADB: the System's RawMouse follows the hand to the right and down.
+            const uint RawMouse = 0x082C;
+            uint rested = MacIIciMouseBringupTests.ReadLongCpuVisibleLocal(machine, RawMouse);
+            for (int move = 0; move < 100; move++)
+            {
+                machine.MovePointer(3, 2, button1: false, button2: false);
+                machine.Run(50_000);
+            }
+            uint moved = MacIIciMouseBringupTests.ReadLongCpuVisibleLocal(machine, RawMouse);
+            TestContext.Out.WriteLine($"RawMouse 0x{rested:X8} -> 0x{moved:X8}; mouse packets {machine.AdbBus.DbgMouseTalks}");
+            Assert.That(moved >> 16, Is.GreaterThan(rested >> 16), "the pointer moved down");
+            Assert.That(moved & 0xFFFF, Is.GreaterThan(rested & 0xFFFF), "the pointer moved right");
         }
 
         // Dark pixels inside the dialog area (rows 30 to 300, columns 20 to 430): the welcome text and
