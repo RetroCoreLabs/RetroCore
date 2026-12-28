@@ -149,7 +149,6 @@ namespace RetroCore.Machines.Sun4m.Tests
 
         [TestCase("ss10")]
         [TestCase("ss20")]
-        [TestCase("classic")]
         public void OnTheSunsWithASlavioPart_TtybsChannelReachesThePrinter(string configId)
         {
             // Chip level: no guest program runs here (the SS10 and SS20 real-PROM work is parked), so
@@ -162,6 +161,22 @@ namespace RetroCore.Machines.Sun4m.Tests
             scc.WriteByte(scc.StartAddress, 0x68);
             scc.WriteByte(scc.StartAddress + 2, (byte)'O');
             scc.WriteByte(scc.StartAddress + 2, (byte)'K');
+            Ttyb(machine.PrinterPorts)!.Flush();
+
+            Assert.That(Ttyb(machine.PrinterPorts)!.GetText(), Does.Contain("OK"));
+        }
+
+        [Test]
+        public void OnTheClassic_BytesStoredToTtybReachThePrinter()
+        {
+            Sun4mClassicMachine machine = new Sun4mClassicMachine(new byte[0x1000]);
+            machine.ConfigureFromArgs(new[] { "--ttyb=printer" });
+            SystemBus.SystemBus bus = (SystemBus.SystemBus)machine.Bus;
+
+            bus.WritePhysical(TtybControl, 0, 5);
+            bus.WritePhysical(TtybControl, 0, 0x68);
+            bus.WritePhysical(TtybData, 0, (byte)'O');
+            bus.WritePhysical(TtybData, 0, (byte)'K');
             Ttyb(machine.PrinterPorts)!.Flush();
 
             Assert.That(Ttyb(machine.PrinterPorts)!.GetText(), Does.Contain("OK"));

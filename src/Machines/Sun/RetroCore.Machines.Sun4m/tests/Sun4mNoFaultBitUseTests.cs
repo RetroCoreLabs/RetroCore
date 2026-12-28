@@ -9,6 +9,7 @@ using System;
 using System.IO;
 using System.Text;
 using NUnit.Framework;
+using RetroCore.Machines.Base;
 
 namespace RetroCore.Machines.Sun4m.Tests
 {
@@ -32,8 +33,6 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void SS5_SunPromToOk_NeverSetsNoFault()
         {
-            // The SS5 board model with its microSPARC-II. Sun4mMachine's general "ss5" set-up has a
-            // microSPARC-I style MMU, on which this PROM halts after 92 instructions.
             Sun4mSs5Machine machine = new Sun4mSs5Machine();
             new Sun4mSs5PromRun(machine, "ss5").RunToOk();
 
@@ -55,22 +54,40 @@ namespace RetroCore.Machines.Sun4m.Tests
                 RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
                 "Machines", "Sun4m", "ROMs", promFile);
             byte[] prom = File.ReadAllBytes(promPath);
-            Sun4mMachine machine = new Sun4mMachine(configId, prom);
+            MachineBase machine = configId switch
+            {
+                "ss5" => new Sun4mSs5Machine(prom),
+                "lx" => new Sun4mLxMachine(prom),
+                "ss20" => new Sun4mMachine(configId, prom),
+                _ => throw new ArgumentException(configId),
+            };
+            RetroCore.CPU.SPARC.SPARCCpu cpu = (RetroCore.CPU.SPARC.SPARCCpu)machine.Cpu;
             machine.Reset();
 
-            for (int i = 0; i < 400 && machine.Sparc.State.HaltedFlag == 0; i++)
+            for (int i = 0; i < 400 && cpu.State.HaltedFlag == 0; i++)
             {
-                uint pc = machine.Sparc.State.PC;
-                uint off = pc - 0xFFD0_0000u;
+                uint pc = cpu.State.PC;
+                uint off = pc & ((uint)prom.Length - 1);   // the PROM runs at 0 in boot mode and at 0xFFD00000 after
                 uint word = off + 3 < (uint)prom.Length
                     ? (uint)((prom[off] << 24) | (prom[off + 1] << 16) | (prom[off + 2] << 8) | prom[off + 3])
                     : 0xDEADBEEFu;
                 string text = RetroCore.CPU.SPARC.InstructionFormatter.Disassemble(pc, word);
-                machine.Step();
+                machine.Run(1);
                 TestContext.Out.WriteLine(
-                    $"{i,3} {pc:X8} {word:X8} {text,-36} -> PC {machine.Sparc.State.PC:X8} PSR {machine.Sparc.State.PSR:X8} " +
-                    $"TBR {machine.Sparc.State.TBR:X8} MMU {machine.Mmu.ControlRegister:X8} FSR {machine.Mmu.FaultStatus:X8} FAR {machine.Mmu.FaultAddress:X8}");
+                    $"{i,3} {pc:X8} {word:X8} {text,-36} -> PC {cpu.State.PC:X8} PSR {cpu.State.PSR:X8} " +
+                    $"TBR {cpu.State.TBR:X8} " + MmuText(machine));
             }
+        }
+
+        private static string MmuText(MachineBase machine)
+        {
+            return machine switch
+            {
+                Sun4mMicroSparc2Machine ss5 => $"MMU {ss5.Mmu.ProcessorControl:X8}",
+                Sun4mLxMachine lx => $"MMU {lx.Mmu.ProcessorControl:X8} FSR {lx.Mmu.FaultStatus:X8} FAR {lx.Mmu.FaultAddress:X8}",
+                Sun4mMachine general => $"MMU {general.Mmu.ControlRegister:X8} FSR {general.Mmu.FaultStatus:X8} FAR {general.Mmu.FaultAddress:X8}",
+                _ => string.Empty,
+            };
         }
 
         /// <summary>

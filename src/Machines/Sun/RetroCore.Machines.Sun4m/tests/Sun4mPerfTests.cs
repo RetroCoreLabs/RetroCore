@@ -65,15 +65,14 @@ namespace RetroCore.Machines.Sun4m.Tests
                 return;
             }
 
-            // OpenBIOS by NAME, so the throughput history keeps measuring the same boot. With the
-            // real Sun PROM (ss5.bin) in the ROMs folder FromRomDirectory would load that instead.
+            // The throughput history measures the OpenBIOS boot.
             string loadedPath = Path.Combine(romsRoot, "ROMs", "openbios-sparc32");
             if (!File.Exists(loadedPath))
             {
                 Assert.Inconclusive($"OpenBIOS PROM not at {loadedPath}.");
                 return;
             }
-            Sun4mMachine machine = new Sun4mMachine("ss5", File.ReadAllBytes(loadedPath));
+            Sun4mMachine machine = new Sun4mMachine("openbios", File.ReadAllBytes(loadedPath));
             // Opt into the SRMMU TLB for the perf measurement. Default
             // boot path runs with TLB off (correctness-safe) until the
             // 601 M-instr halt at PC 0x65E4 is rooted out.
@@ -153,15 +152,14 @@ namespace RetroCore.Machines.Sun4m.Tests
                 return;
             }
 
-            // OpenBIOS by NAME, so the throughput history keeps measuring the same boot. With the
-            // real Sun PROM (ss5.bin) in the ROMs folder FromRomDirectory would load that instead.
+            // The throughput history measures the OpenBIOS boot.
             string loadedPath = Path.Combine(romsRoot, "ROMs", "openbios-sparc32");
             if (!File.Exists(loadedPath))
             {
                 Assert.Inconclusive($"OpenBIOS PROM not at {loadedPath}.");
                 return;
             }
-            Sun4mMachine machine = new Sun4mMachine("ss5", File.ReadAllBytes(loadedPath));
+            Sun4mMachine machine = new Sun4mMachine("openbios", File.ReadAllBytes(loadedPath));
             machine.Mmu.TlbEnabled = true;
             machine.Reset();
 

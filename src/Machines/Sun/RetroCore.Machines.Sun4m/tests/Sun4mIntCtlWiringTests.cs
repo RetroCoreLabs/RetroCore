@@ -17,19 +17,21 @@ namespace RetroCore.Machines.Sun4m.Tests
     [TestFixture]
     public class Sun4mIntCtlWiringTests
     {
-        [Test]
-        public void Construct_AllocatesIntCtl()
+        [TestCase("openbios")]
+        [TestCase("ss10")]
+        public void Construct_AllocatesIntCtl(string configId)
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine(configId);
             Assert.That(machine.InterruptController, Is.Not.Null);
             Assert.That(machine.InterruptController.ComputeCurrentIpl(), Is.EqualTo(0),
                 "No IRQ pending right after construction (MASTER_DISABLE on)");
         }
 
-        [Test]
-        public void SetIrq_AfterEnable_DrivesSparcPendingIpl()
+        [TestCase("openbios")]
+        [TestCase("ss10")]
+        public void SetIrq_AfterEnable_DrivesSparcPendingIpl(string configId)
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine(configId);
 
             // Mirror what PROM does: clear Mask All and source 14's mask bit by writing
             // the mask-clear register (offset 8 = idx 2). Reset sets every mask bit
@@ -43,10 +45,11 @@ namespace RetroCore.Machines.Sun4m.Tests
                 "SLAVIO IRQ 14 must drive the SPARC's pending IPL to 12");
         }
 
-        [Test]
-        public void ClearIrq_DropsSparcPendingIplToZero()
+        [TestCase("openbios")]
+        [TestCase("ss10")]
+        public void ClearIrq_DropsSparcPendingIplToZero(string configId)
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine(configId);
             machine.InterruptController.WriteMasterRegister(offset: 8, value: 0x80000000u | (1u << 14));
 
             machine.InterruptController.SetIrq(irq: 14, asserted: true);
@@ -58,10 +61,11 @@ namespace RetroCore.Machines.Sun4m.Tests
                 "Clearing the IRQ must drop the SPARC's pending IPL");
         }
 
-        [Test]
-        public void Reset_ClearsIntCtlAndCpuPendingIpl()
+        [TestCase("openbios")]
+        [TestCase("ss10")]
+        public void Reset_ClearsIntCtlAndCpuPendingIpl(string configId)
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine(configId);
             machine.InterruptController.WriteMasterRegister(offset: 8, value: 0x80000000u | (1u << 14));
             machine.InterruptController.SetIrq(irq: 14, asserted: true);
             Assume.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(12));

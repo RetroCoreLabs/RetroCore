@@ -18,17 +18,19 @@ namespace RetroCore.Machines.Sun4m.Tests
     [TestFixture]
     public class Sun4mTimerWiringTests
     {
-        [Test]
-        public void Construct_AllocatesTimer()
+        [TestCase("openbios")]
+        [TestCase("ss10")]
+        public void Construct_AllocatesTimer(string configId)
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine(configId);
             Assert.That(machine.Timer, Is.Not.Null);
         }
 
-        [Test]
-        public void Tick_LimitReached_DrivesSparcIplTo14()
+        [TestCase("openbios")]
+        [TestCase("ss10")]
+        public void Tick_LimitReached_DrivesSparcIplTo14(string configId)
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine(configId);
 
             // Unmask the SLAVIO master + drop MASTER_DISABLE so the timer
             // IPL-14 can propagate to the CPU.
@@ -45,10 +47,11 @@ namespace RetroCore.Machines.Sun4m.Tests
                 "SLAVIO CPU0 timer limit-reached must drive the SPARC CPU's pending IPL to 14");
         }
 
-        [Test]
-        public void ReadLimit_AfterFire_ClearsCpuPendingIpl()
+        [TestCase("openbios")]
+        [TestCase("ss10")]
+        public void ReadLimit_AfterFire_ClearsCpuPendingIpl(string configId)
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine(configId);
             machine.InterruptController.WriteMasterRegister(offset: 8, value: 0x80000000u);
             machine.Timer.WriteChannelRegister(channel: 1, offset: 0, value: 0x1000u);
             machine.Timer.WriteChannelRegister(channel: 1, offset: 12, value: 1u);

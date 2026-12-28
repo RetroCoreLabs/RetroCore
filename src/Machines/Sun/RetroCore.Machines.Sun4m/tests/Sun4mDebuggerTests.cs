@@ -68,7 +68,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [TestCase("ss4")]
         public void TheMmuScope_ShowsTheMapAndTheFaultRegisters_AndChangesNothing(string model)
         {
-            Sun4mSs5Machine machine = (Sun4mSs5Machine)MachineOfNops(model);
+            Sun4mMicroSparc2Machine machine = (Sun4mMicroSparc2Machine)MachineOfNops(model);
             using DapDebugSession session = new DapDebugSession();
             using DapClient client = Connect(session, machine);
             machine.Mmu.FaultStatus = 0x0000_0126u;
@@ -181,7 +181,8 @@ namespace RetroCore.Machines.Sun4m.Tests
                 "ss5" => new Sun4mSs5Machine(prom.AsSpan(0, 256 * 1024).ToArray()),
                 "ss4" => new Sun4mSS4Machine(prom),
                 "lx" => new Sun4mLxMachine(prom.AsSpan(0, 256 * 1024).ToArray()),
-                "ss10" or "ss20" or "classic" => new Sun4mMachine(model, prom),
+                "classic" => new Sun4mClassicMachine(prom.AsSpan(0, 256 * 1024).ToArray()),
+                "ss10" or "ss20" => new Sun4mMachine(model, prom),
                 _ => throw new ArgumentException(model),
             };
         }
@@ -189,12 +190,12 @@ namespace RetroCore.Machines.Sun4m.Tests
         // Sets the MMU registers without a guest store; the MMU is on.
         private static void SetMmu(MachineBase machine, uint contextTable, uint faultStatus, uint faultAddress)
         {
-            if (machine is Sun4mLxMachine lx)
+            if (machine is Sun4mMicroSparcMachine board)
             {
-                lx.Mmu.ProcessorControl = 1;
-                lx.Mmu.ContextTablePointer = contextTable;
-                lx.Mmu.FaultStatus = faultStatus;
-                lx.Mmu.FaultAddress = faultAddress;
+                board.Mmu.ProcessorControl = 1;
+                board.Mmu.ContextTablePointer = contextTable;
+                board.Mmu.FaultStatus = faultStatus;
+                board.Mmu.FaultAddress = faultAddress;
                 return;
             }
             Srmmu mmu = ((Sun4mMachine)machine).Mmu;

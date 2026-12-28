@@ -25,10 +25,11 @@ namespace RetroCore.Machines.Sun4m.Tests
     [TestFixture]
     public class Sun4mScsiStorageTests
     {
-        [Test]
-        public void Scsi0_Slot_IsRegistered_AndReportsExpectedDescriptor()
+        [TestCase("openbios")]
+        [TestCase("ss10")]
+        public void Scsi0_Slot_IsRegistered_AndReportsExpectedDescriptor(string configId)
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine(configId);
             var slots = machine.GetStorageSlots();
             bool found = false;
             for (int i = 0; i < slots.Count; i++)
@@ -45,27 +46,30 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That(found, Is.True, "Sun4m must register a 'scsi0' storage slot for the ESP controller (legacy controller-id convention)");
         }
 
-        [Test]
-        public void GetController_OnScsi0_ReturnsTheEspBoardSingleton()
+        [TestCase("openbios")]
+        [TestCase("ss10")]
+        public void GetController_OnScsi0_ReturnsTheEspBoardSingleton(string configId)
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine(configId);
             object? ctrl = machine.GetController("scsi0");
             Assert.That(ctrl, Is.Not.Null, "GetController('scsi0') must return the ESP chip behind the slot");
             Assert.That(ReferenceEquals(ctrl, machine.EspBoard), Is.True,
                 "GetController must return the SAME ESP instance the machine exposes via EspBoard, not a wrapper");
         }
 
-        [Test]
-        public void GetController_OnUnknownSlot_ReturnsNull()
+        [TestCase("openbios")]
+        [TestCase("ss10")]
+        public void GetController_OnUnknownSlot_ReturnsNull(string configId)
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine(configId);
             Assert.That(machine.GetController("does-not-exist"), Is.Null);
         }
 
-        [Test]
-        public void Mount_StreamAtUnit0_CreatesScsiTarget_AndBlocksAreReadable()
+        [TestCase("openbios")]
+        [TestCase("ss10")]
+        public void Mount_StreamAtUnit0_CreatesScsiTarget_AndBlocksAreReadable(string configId)
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine(configId);
             Assert.That(machine.EspBoard, Is.Not.Null, "ESP must be present for this test");
 
             // Synthetic 1 KB disk image with a recognisable byte at sector 0
@@ -85,8 +89,9 @@ namespace RetroCore.Machines.Sun4m.Tests
                 "no device at target 1 (not mounted)");
         }
 
-        [Test]
-        public void Mount_File_AtUnit0_OpensSunOsImage_AndReportsCorrectSize()
+        [TestCase("openbios")]
+        [TestCase("ss10")]
+        public void Mount_File_AtUnit0_OpensSunOsImage_AndReportsCorrectSize(string configId)
         {
             // A 2 GB SunOS 4.1.4 disk image, not kept in the repository. Skipped when the file is
             // not installed. Mounted read-only, so the kept file itself is opened.
@@ -97,7 +102,7 @@ namespace RetroCore.Machines.Sun4m.Tests
                 return;
             }
 
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine(configId);
             bool mounted = machine.MountFile("scsi0", 0, imgPath, readOnly: true);
             Assert.That(mounted, Is.True);
             Assert.That(machine.IsMounted("scsi0", 0), Is.True);

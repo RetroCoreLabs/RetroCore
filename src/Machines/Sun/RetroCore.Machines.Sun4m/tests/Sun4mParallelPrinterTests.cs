@@ -126,11 +126,12 @@ namespace RetroCore.Machines.Sun4m.Tests
         }
 
         [Test]
-        public void TheClassicModel_HasNoParallelPort_ItHasNoDma2Part()
+        public void TheClassic_HasTheParallelPortOfItsDma2()
         {
-            Sun4mMachine machine = new Sun4mMachine("classic", new byte[0x1000]);
-            Assert.That(machine.ParallelPort, Is.Null);
-            Assert.That(machine.PrinterPorts.Count, Is.EqualTo(0));
+            // 801-3137-10 Part One, page 5-8: the parallel port "operations are handled through the DMA2".
+            Sun4mClassicMachine machine = new Sun4mClassicMachine(new byte[0x1000]);
+            Assert.That(machine.PrinterPorts.Count, Is.EqualTo(1));
+            Assert.That(Parallel(machine.PrinterPorts), Is.Not.Null);
         }
 
         /// <summary>

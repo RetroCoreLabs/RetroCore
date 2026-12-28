@@ -54,9 +54,7 @@ namespace RetroCore.Machines.Sun4m.Tests
                 return;
             }
 
-            // OpenBIOS by NAME: with the real Sun PROM (ss5.bin) in the ROMs folder the
-            // parameterless ctor would boot that instead, and this test follows OpenBIOS's path.
-            Sun4mMachine machine = new Sun4mMachine("ss5", File.ReadAllBytes(promPath), File.ReadAllBytes(fcodePath));
+            Sun4mMachine machine = new Sun4mMachine("openbios", File.ReadAllBytes(promPath), File.ReadAllBytes(fcodePath));
             // TLB on: verify the writes-bypass-TLB fix lets graphics boot
             // complete cleanly. With reads via TLB + writes via walker,
             // the Modified bit stays consistent between cached entries

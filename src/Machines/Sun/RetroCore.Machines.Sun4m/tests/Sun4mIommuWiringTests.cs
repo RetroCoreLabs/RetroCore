@@ -21,7 +21,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void Construct_AllocatesIommu()
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine("openbios");
 
             Assert.That(machine.Iommu, Is.Not.Null,
                 "Sun4mMachine must own a Sun4mIommu instance");
@@ -32,7 +32,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void Reset_ClearsIommuRegisters()
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine("openbios");
             machine.Iommu.WriteRegister(offset: 0, value: 0xFFFF_FFFFu);
             machine.Iommu.WriteRegister(offset: 4, value: 0x07FF_FC00u);
 
@@ -45,7 +45,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void EspDma_WhenIommuDisabled_PassesThroughToFlatBus()
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine("openbios");
             Assert.That(machine.EspBoard, Is.Not.Null);
 
             // Seed RAM byte at PA 0x100 and read it via ESP DMA (which is

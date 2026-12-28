@@ -10,13 +10,14 @@
 > see [`TODO.md`](./TODO.md).
 
 Sun-4m family emulator covering SPARCstation 5 / 4 / 10 / 20 / LX /
-Classic. Single `[Machine]` class covers all six variants via
-constructor `configId`.
+Classic. The LX and the Classic share the microSPARC board (`Sun4mMicroSparcMachine`), the
+SS5 and SS4 the microSPARC-II board (`Sun4mMicroSparc2Machine`); `Sun4mMachine` covers the SS10 and the
+SS20, and by itself "Sun-4m with OpenBIOS" (id `sun4m`), a board of no real Sun that OpenBIOS needs. The Classic needs its own boot PROM, which
+has not been found: without it the machine shows the missing-ROM notice, and it has no screen yet.
 
 ## What works today
 
-- Every variant constructs cleanly via
-  `new Sun4mMachine("ss5" | "ss4" | "ss10" | "ss20" | "lx" | "classic")`.
+- Every model constructs cleanly.
 - Canonical bus composition through `MachineBuilder`: SPARC v8 CPU,
   RAM, OpenBIOS PROM (loaded via `ElfReader` from
   `pc-bios/openbios-sparc32`), Z8530 SCCs (one keyboard/mouse +
@@ -42,7 +43,7 @@ constructor `configId`.
   `scsi0` carries the `SunESPBoard` controller back-reference so
   `machine.GetController("scsi0")` returns the chip (legacy parity
   with `Emulated.HW.MachineBase.GetController`).
-- **Printer port** (2026-11-18): the LX, SS-5, SS-10 and SS-20 have a Centronics printer on
+- **Printer port** (2026-11-18): the LX, Classic, SS-5, SS-10 and SS-20 have a Centronics printer on
   the parallel port of the DMA2 chip, fed by DMA and by programmed I/O; it is port `parallel` on
   the Printers tab, before ttyb (which can also be set to printer, or to `shared` for the machine's shared serial server). DMA to memory, the P-FIFO
   prefetch and memory clear are not built and fail loudly.
@@ -55,7 +56,12 @@ measures it, and copies it into [`screenshots/`](./screenshots) only when it pas
 blank or one-colour screen fails and leaves the old picture in place. Run the test again and
 the picture is updated.
 
-**SPARCstation 5, OpenBIOS, at the `0 >` prompt** - written by
+**SPARCstation 5 on its own PROM, at `ok` on the TurboGX+ card** - written by
+`Sun4mSs5CardTests.SunProm_DrawsOnTheCard_AndTakesTypedTextAtOk` (run by name, about four minutes):
+
+![SPARCstation 5 at ok on the TurboGX+ card](./screenshots/ss5-turbogxplus-ok.png)
+
+**OpenBIOS, at the `0 >` prompt** - written by
 `Sun4mDisplayDiagnosticTests.SS5_FullDisplayChain_FromBootToHostFramebuffer`:
 
 ![SPARCstation 5 OpenBIOS boot screen](./screenshots/ss5-openbios-boot.png)
@@ -92,7 +98,7 @@ machine.start sun4m --args "scsi0=…/HD0_SunOS-4-1-4.img"
 (In progress — runtime arg routing wires the existing
 `IConfigurableMachine` plumbing.)
 
-## Boot progress (SS-5, MMU on, NVRAM seeded, keyboard input live)
+## Boot progress (OpenBIOS, MMU on, NVRAM seeded, keyboard input live)
 
 ```
 Configuration device id QEMU version 1 machine id 32
@@ -239,12 +245,13 @@ them, and the code checks no checksum). PROMs are read from `Sun4m/ROMs`, frame 
 | File | Used by | Size | MD5 | SHA-1 | Where it came from | Licence |
 |---|---|---|---|---|---|---|
 | `lx.bin` | SPARCstation LX (required) | 262,144 | `3e25c8dd05581324492e0b9c128435b6` | `1e7df33ead69120c3dde6cc97a790f990c748df7` | the two GitHub repositories above | not known (NeXTSPARC states "other", the second none) |
-| `ss5.bin` | SPARCstation 5 (required); also the Classic and the default model | 262,144 | `6364e9a6f5368e2ecc4e9c1d915a93ae` | `c44e1359b8cc9e01cbfc507c3d9d24fc821324b5` | the same | not known |
+| `ss5.bin` | SPARCstation 5 (required) | 262,144 | `6364e9a6f5368e2ecc4e9c1d915a93ae` | `c44e1359b8cc9e01cbfc507c3d9d24fc821324b5` | the same | not known |
+| `sunw,501-2253.bin` | the TurboGX+ card in the SPARCstation 5, Sun 501-2253 (not required; without it the SS5 has no screen and uses ttya) | 32,768 | `6b43b40d94ea67ef39c2ef5b6ce6e5a7` | `721fc378d4b952b5cbb271e16bd67bc02439efdc` | see the Sun-4c package's `docs/PROM-IMAGES.md`; the same file goes in both machines' ROMs folders | not known |
 | `ss4.bin` | SPARCstation 4 (required) | 524,288 | `1e21573908f36f2318a0bc658bd920ca` | `469ed3e5692aa160bf09bb5fc7851df340353d0d` | the same (listed in NeXTSPARC `ROMs/SPARC/` at this size) | not known |
 | `ss20_v2.25_rom` | `prom`, the SPARCstation 20 (first choice since 2026-11-17; it does not boot yet, BUGS.md "Sun-4m SS20 on the real Sun PROM") | 524,288 | `910bd7306fcec38361fc4c3a2be50fa0` | `ee78312069522094950884d5bcb21f691eb6f31e` | the same | not known |
 | `ss10_v2.25_rom` | `prom`, the SPARCstation 10 (first choice since 2026-11-17; it does not boot yet, BUGS.md "Sun-4m SS10 on the real Sun PROM") | 524,288 | `6ff6507deb8badc25d54d76615e0b167` | `db13d85b02f181eb7fce4c38b11996ff64116619` | the same | not known |
-| `classic.bin` | SPARCclassic | - | - | - | **not present**; the Classic uses `ss5.bin` instead | - |
-| `openbios-sparc32` | the fallback for the Classic and default model. Not used by the SS10 and SS20: since 2026-11-17 those boards have the SuperSPARC map that OpenBIOS was not built for, and their PROM slot is required and lists only the real Sun PROM, so without it they show the missing-ROM notice | 382,080 | `8f04b918cf639ee150dae47a231bc4ce` | `cd873f0073ba135a553af15ceb6b07837bf1661a` | downloaded 2026-05-17 from <https://raw.githubusercontent.com/qemu/qemu/master/pc-bios/openbios-sparc32> (recorded with this SHA-1 in the ROM sources list (kept outside this repository)) | GPL version 2 |
+| `classic.bin` | SPARCclassic (required) | 262,144 (801-3137-10: one 256 KB boot PROM) | - | - | **not found**; the machine does not start without it | - |
+| `openbios-sparc32` | the entry "Sun-4m with OpenBIOS" (required). Not used by the SS10 and SS20: since 2026-11-17 those boards have the SuperSPARC map that OpenBIOS was not built for, and their PROM slot is required and lists only the real Sun PROM, so without it they show the missing-ROM notice | 382,080 | `8f04b918cf639ee150dae47a231bc4ce` | `cd873f0073ba135a553af15ceb6b07837bf1661a` | downloaded 2026-05-17 from <https://raw.githubusercontent.com/qemu/qemu/master/pc-bios/openbios-sparc32> (recorded with this SHA-1 in the ROM sources list (kept outside this repository)) | GPL version 2 |
 | `QEMU,cgthree.bin` (or `cgthree-fcode.bin`) in `Fcode` | the cgthree frame buffer's FCode under OpenBIOS | 850 | `99133378a8a9e141e133773f6d2480b0` | `619b86fb02faf8f682474be3f0653b58015008ba` | **source not recorded** (checked the READMEs, `TODO.md`, `BUGS.md`, the shared docs and the code comments); a file of this name is in the same QEMU `pc-bios` folder, not compared | not known |
 | `QEMU,tcx.bin` in `Fcode` | nothing loads it today | 1,402 | `cc4d512c65fb42a0ac5d0fa38747d310` | `5f1792a73ee47d78b2160191ecb2c92f353f93ad` | source not recorded; the same name is in QEMU `pc-bios`, not compared | not known |
 
@@ -265,7 +272,12 @@ model reads them. The ID PROM is not a file: `Sun4mNvramLayout.Seed` writes it i
 
 ```
 src/
-    Sun4mMachine.cs           single [Machine] class
+    Sun4mMicroSparcMachine.cs board of the LX and the Classic (microSPARC-I)
+    Sun4mLxMachine.cs         LX: its GX and DBRI cards
+    Sun4mClassicMachine.cs    Classic
+    Sun4mMicroSparc2Machine.cs  board of the SS5 and SS4 (microSPARC-II)
+    Sun4mSs5Machine.cs        the SS5, with its TurboGX+ card
+    Sun4mMachine.cs           SS10, SS20, and the board for OpenBIOS
     Sun4mMachineConfig.cs     variant table + parser
 tests/
     Sun4mMachineConfigTests.cs

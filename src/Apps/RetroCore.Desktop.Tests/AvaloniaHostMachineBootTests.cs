@@ -758,9 +758,9 @@ namespace RetroCore.Desktop.Tests
         public void Sun4m_DrawsThroughTheAvaloniaHost()
         {
             AssertDraws("sun4m",
-                "KNOWN BLOCKED: publishes 786 432-pixel frames that are entirely black. Unlike the "
-                + "Sun-4c the frames DO arrive, so the publish path works and the machine is not "
-                + "drawing.");
+                "KNOWN BLOCKED: this entry runs OpenBIOS, which draws only when the cgthree FCode ROM "
+                + "(QEMU,cgthree.bin in the Fcode folder) is there; without it the console is ttya and "
+                + "the frames stay black.");
         }
 
         [Test]

@@ -21,13 +21,12 @@ namespace RetroCore.Machines.Sun4m.Tests
     public class Sun4mInterruptWiringTests
     {
         private const uint MaskAll = 0x80000000u;
-        private const uint Scc0Base = 0x71000000u;   // keyboard / mouse
-        private const uint Scc1Base = 0x71100000u;   // serial ports
 
-        [Test]
-        public void SystemCounter_LimitReached_ReachesTheCpuAtLevel10()
+        [TestCase("openbios")]
+        [TestCase("ss10")]
+        public void SystemCounter_LimitReached_ReachesTheCpuAtLevel10(string configId)
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine(configId);
             Unmask(machine, 19);
 
             machine.Timer.WriteChannelRegister(channel: 0, offset: 0, value: 0x1000u);
@@ -40,10 +39,11 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(0), "Reading the system limit register clears it");
         }
 
-        [Test]
-        public void SystemCounter_IsClockedByTheMachineScheduler()
+        [TestCase("openbios")]
+        [TestCase("ss10")]
+        public void SystemCounter_IsClockedByTheMachineScheduler(string configId)
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine(configId);
             Unmask(machine, 19);
             machine.Timer.WriteChannelRegister(channel: 0, offset: 0, value: 0x1000u);   // 3.5 us period
 
@@ -57,13 +57,14 @@ namespace RetroCore.Machines.Sun4m.Tests
                 "Without the timer on the scheduler nothing ever counts and SunOS never gets a clock tick");
         }
 
-        [Test]
-        public void SerialScc_ReceiveInterrupt_ReachesTheCpuAtLevel12()
+        [TestCase("openbios")]
+        [TestCase("ss10")]
+        public void SerialScc_ReceiveInterrupt_ReachesTheCpuAtLevel12(string configId)
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine(configId);
             Unmask(machine, 15);
 
-            ArmReceiveInterrupt(machine.SccConsole, Scc1Base);
+            ArmReceiveInterrupt(machine.SccConsole);
             machine.SccConsole.QueueReceiveData(channelA: true, data: 0x41);
             TickUntilPending(machine);
 
@@ -71,13 +72,14 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(12));
         }
 
-        [Test]
-        public void KeyboardScc_ReceiveInterrupt_ReachesTheCpuAtLevel12()
+        [TestCase("openbios")]
+        [TestCase("ss10")]
+        public void KeyboardScc_ReceiveInterrupt_ReachesTheCpuAtLevel12(string configId)
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine(configId);
             Unmask(machine, 14);
 
-            ArmReceiveInterrupt(machine.SccKeyboard, Scc0Base);
+            ArmReceiveInterrupt(machine.SccKeyboard);
             machine.SccKeyboard.QueueReceiveData(channelA: true, data: 0x41);
             TickUntilPending(machine);
 
@@ -85,10 +87,11 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(12));
         }
 
-        [Test]
-        public void Esp_BusResetInterrupt_ReachesTheCpuAtLevel4()
+        [TestCase("openbios")]
+        [TestCase("ss10")]
+        public void Esp_BusResetInterrupt_ReachesTheCpuAtLevel4(string configId)
         {
-            Sun4mMachine machine = new Sun4mMachine("ss5");
+            Sun4mMachine machine = new Sun4mMachine(configId);
             Assume.That(machine.EspBoard, Is.Not.Null);
             Unmask(machine, 18);
 
@@ -113,9 +116,9 @@ namespace RetroCore.Machines.Sun4m.Tests
         /// (Rx interrupt on all characters), WR9 = 0x08 (master interrupt enable).
         /// Channel A control is at base + 4 (address bit 2 selects the channel).
         /// </summary>
-        private static void ArmReceiveInterrupt(RetroCore.Chips.Zilog.SCC.Z8530.Z8530SCC scc, uint baseAddress)
+        private static void ArmReceiveInterrupt(RetroCore.Chips.Zilog.SCC.Z8530.Z8530SCC scc)
         {
-            uint controlA = baseAddress + 4;
+            uint controlA = scc.StartAddress + 4;
             scc.WriteByte(controlA, 0x01);
             scc.WriteByte(controlA, 0x10);
             scc.WriteByte(controlA, 0x09);

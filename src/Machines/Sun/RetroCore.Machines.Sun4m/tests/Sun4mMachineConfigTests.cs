@@ -55,6 +55,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [TestCase("4/30", Sun4mMachineVariant.LX)]
         [TestCase("classic", Sun4mMachineVariant.Classic)]
         [TestCase("scls", Sun4mMachineVariant.Classic)]
+        [TestCase("openbios", Sun4mMachineVariant.OpenBios)]
         public void ParseConfigId_ResolvesEverySun4mId(string configId, Sun4mMachineVariant expected)
         {
             Assert.That(Sun4mMachineConfig.ParseConfigId(configId), Is.EqualTo(expected));
