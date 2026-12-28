@@ -39,7 +39,7 @@ Old numbers measured 2026-12-27, Debug build, .NET 10, in the old repository.
 | Test set | Old: passed / failed / skipped (total) | Here |
 |---|---|---|
 | Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **682 / 0 / 4 (686)**, 2 of them new tests. 63 of the 64 files compile; the one left tested the old debugger's address reader, and its checks are now in the shared debugger's test project (21 tests there, all pass) |
-| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **795 / 1 / 10 (806)**, 86 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
+| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **797 / 1 / 10 (808)**, 88 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
 | Card tests (old: `Emulated.Tests/NDBusDevices`) | 197 / 0 / 0 (197) | **197 / 0 / 0 - the same** (after hand edit 052; 194 / 3 before it) |
 | Ethernet card ROM test (old: `Emulated.Tests/Ethernet`) | 42 / 0 / 0 (42) for the whole old folder; the one Norsk Data file of it, `LancePROMInitTests.cs`, alone: 4 / 0 / 0 | **4 / 0 / 0 - the same** |
 | Telnet line tests (old: `Emulated.Tests/Telnet`) | without the speed measuring file: 29 / 0 / 0 | **29 / 0 / 0 - the same.** The speed measuring file is not in the build (it needs a package that is not here, question 38) |
@@ -69,7 +69,7 @@ The six tests that fail in the old repository, by name:
 | SCSI bus package (`src/Buses/RetroCore.Buses.SCSI`) | early end of a data phase; a call to the target on bus reset; the trace switch | 153 passed, 0 failed (after the merge; SCSI device package before it: 190 passed, 0 failed) |
 | 68000 CPU (`src/CPU/RetroCore.CPU.MC68K`) | a call that asks the hardware for the interrupt vector when the interrupt is taken | 1 478 passed, 0 failed (after the merge) |
 | Machine base (`src/Core/RetroCore.Machines.Base`) | a machine may replace its bus and CPU; the debug bus list can replace a bus | 500 passed, 0 failed (after the merge) |
-| Debugger session (`src/Debugger/RetroCore.Debugger.Dap.Server`) | follows a machine to its new CPU; shows views a machine hands in; reads a machine's console and types at it; hands memory read, write and disassembly to a machine with several address spaces, and refuses an address space or level for any other machine; break points on memory by the machine's own address unit, address space and program level, and on a change of level; one stop message per stop; step out for every machine whose CPU reports its calls; a condition and a hit count on an instruction break point and on a memory break point; the written word in the stop message and in conditions; "evaluate" for whole expressions; a log message instead of a stop; a client's wishes at joining and leaving (question 44); one-time stops of step over and step out that end with the step; break points on an I/O port (`io:PORT`), on the ND-100 through the bus's 16-bit word ports (2026-12-28) | 403 passed, 0 failed on 2026-12-28 (protocol package 329, client package 73, measured 2026-12-27). The debugger tests of the 8080, 6809, 68000, 8051, 6502, S/370, Z80, C128, RISC-V and Dragon 32 and the parity tests were run after the change: all passed |
+| Debugger session (`src/Debugger/RetroCore.Debugger.Dap.Server`) | follows a machine to its new CPU; shows views a machine hands in; reads a machine's console and types at it; hands memory read, write and disassembly to a machine with several address spaces, and refuses an address space or level for any other machine; break points on memory by the machine's own address unit, address space and program level, and on a change of level; one stop message per stop; step out for every machine whose CPU reports its calls; a condition and a hit count on an instruction break point and on a memory break point; the written word in the stop message and in conditions; "evaluate" for whole expressions; a log message instead of a stop; a client's wishes at joining and leaving (question 44); one-time stops of step over and step out that end with the step; break points on an I/O port (`io:PORT`), on the ND-100 through the bus's 16-bit word ports; a launch hands a program file to the machine (2026-12-28) | 409 passed, 0 failed on 2026-12-28 (protocol package 329, client package 73, measured 2026-12-27). The debugger tests of the 8080, 6809, 68000, 8051, 6502, S/370, Z80, C128, RISC-V and Dragon 32 and the parity tests were run after the change: all passed |
 | Bus (`src/Core/RetroCore.SystemBus`), earlier | two small widenings (hand edits 029 and 038) | 153 passed, 0 failed |
 | Bus (`src/Core/RetroCore.SystemBus`), 2026-12-28 | tells about each 16-bit word I/O access that reaches a card, so the debugger can stop on an ND-100 I/O port | 178 passed, 0 failed |
 
@@ -110,6 +110,13 @@ Media: the ND-5000 microcode image and the TPE test floppy are in `E:\Dev\RCL\re
 ---
 
 ## 4. Questions
+
+**Open, waiting for Ronny (2026-12-28):** question 42 (a number without `0x` in the debugger:
+sixteen-based or ten-based), question 43 (break points on a source line), question 44 (what the
+debugger does to a running machine when a client joins or leaves), question 45 (which file types
+the ND-100 knows when a client launches with a program file), question 46 (a launch that names
+a program file on a machine that cannot load one). They are the last five in this file. Each
+says what Claude built until it is answered.
 
 Answered by Ronny on 2026-12-27 and moved into the plan (section 9, decisions 8 to 11): the old
 helper parts with no twin are written new; the memory, level and I/O break points go this
@@ -1143,3 +1150,62 @@ and third points for every machine (they are tidy-ups nobody is hurt by: break p
 that are all gone stop nothing any more; a restart that keeps break points is what a person
 expects), and make "terminate" real for every machine too, because a stop button that does
 nothing is a fault - but only on Ronny's word.
+
+### Question 45 - which file types the ND-100 should know when a debugger client launches with a program file
+
+**What it is about.** A debugger client can name a file when it starts a session ("launch" with
+a program). The old debugger looked at the file's ending. For a few endings it put the file
+into a drive and started from it; a file with any other ending was copied straight into memory
+from address 0, and the program counter set to 0. But the list of endings was Commodore's
+(.d64, .d71, .d81 as floppy; .tap, .t64 as tape; .crt; .prg), and on the ND-100 the endings
+.img, .dsk, .rom and .bin were refused, because the ND-100 has no drive called "disk" or "rom".
+So for an ND-100 the only thing that really worked was "any other file goes into memory from
+address 0".
+
+**Built now (2026-12-28).** The debugger hands the file to the machine. The ND-100 copies every
+file into memory from address 0 and sets the program counter to 0 - the one old path that
+worked on it. The Commodore list was not brought along.
+
+**Where.** Old: `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\Machine\MachineBaseDAP.cs`, lines 1034
+to 1125. Here: `E:\Dev\RCL\RetroCore\src\Machines\NorskData\RetroCore.Machines.ND100\src\ND100Machine.ProgramLoad.cs`
+and `E:\Dev\RCL\RetroCore\src\Debugger\RetroCore.Debugger.Dap.Server\src\DapDebugSession.SessionLife.cs`
+(`TryLoadLaunchProgram`).
+
+**Choices.**
+
+1. **ND file types (Claude's recommendation).** A file in the ND program format (BPUN, the
+   format of the files in `D:\ND\BPUN`) is loaded by the machine's own loader for that format,
+   which takes the load address and the start address from the file. A floppy image is put
+   into floppy unit 0 and the machine starts from it. Any other file goes into memory from
+   address 0 as now. Cost: Claude must first find out how to tell a BPUN file and a floppy
+   image from other files (by ending or by content), and it is more than the old debugger did.
+2. **As built: every file into memory from address 0.** Cost: a floppy image or a BPUN file
+   named in a launch ends up as raw bytes in memory, which is of no use.
+3. **The old list as it was, Commodore endings included.** Cost: endings that mean nothing on
+   an ND-100 come into the ND-100 machine, and .img is refused as before.
+
+Until answered: choice 2 stands as built.
+
+### Question 46 - a launch that names a program file on a machine that cannot load one
+
+**What it is about.** This is about the shared debugger, so it reaches every machine, not only
+the ND-100. Until now a file named in a launch was ignored by all machines. Now the file is
+handed to the machine. Some machines can take a program file (C64, C128, RISC-V, S/370, and
+now the ND-100); the others cannot. For those the launch is now **refused** with "This machine
+cannot load a program file". The old ND debugger also refused a launch whose file it could not
+load. A client that always sends a file name (Visual Studio Code setups often do) would get a
+refusal on such a machine where it got a yes before. Claude did not check what any client
+outside this repository sends.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Debugger\RetroCore.Debugger.Dap.Server\src\DapDebugSession.cs`
+(`HandleLaunch`), test `E:\Dev\RCL\RetroCore\src\Debugger\RetroCore.Debugger.Dap.Server\tests\Handlers\LaunchProgramTests.cs`.
+
+**Choices.**
+
+1. **Refuse, as built (Claude's recommendation).** The client is told the truth: nothing was
+   loaded. Cost: a client that sends a file name out of habit must stop doing so for those
+   machines.
+2. **Say yes and load nothing, with a line of text to the client that the file was not
+   loaded.** Cost: a client program that only looks at yes or no believes the file is loaded.
+
+Until answered: choice 1 stands as built.

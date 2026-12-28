@@ -795,6 +795,20 @@ namespace RetroCore.Debugger.Dap.Server
 
         private void HandleLaunch(DapRequest req, DapResponse resp)
         {
+            Protocol.Requests.LaunchRequest? launch = DeserialiseArgs<Protocol.Requests.LaunchRequest>(req.Arguments);
+            // A program file named in the launch is handed to the machine first; a launch whose
+            // program cannot be loaded is refused and changes nothing.
+            bool programLoaded = false;
+            if (launch != null && !string.IsNullOrEmpty(launch.Program))
+            {
+                if (!TryLoadLaunchProgram(launch.Program, launch.StopOnEntry, out string loadProblem))
+                {
+                    resp.Success = false;
+                    resp.Message = loadProblem;
+                    return;
+                }
+                programLoaded = true;
+            }
             resp.Success = true;
             // In-proc launch has no debuggee to spawn — the machine is already running in the host process.
             // Fire process event so clients get a populated threads view.
@@ -812,8 +826,10 @@ namespace RetroCore.Debugger.Dap.Server
             // the client's own wish to stop at entry is carried out.
             if (!EmitWaitForClientStoppedIfRequested())
             {
-                Protocol.Requests.LaunchRequest? args = DeserialiseArgs<Protocol.Requests.LaunchRequest>(req.Arguments);
-                if (args != null && args.StopOnEntry) StopAtEntryForClient();
+                if (launch != null && launch.StopOnEntry) StopAtEntryForClient();
+                // A program that was loaded is started, as the client asked by not asking for a
+                // stop at entry: a machine that stood paused runs on.
+                else if (programLoaded) StartLaunchedProgram();
             }
         }
 

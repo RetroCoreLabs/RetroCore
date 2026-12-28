@@ -1,5 +1,5 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 48 copied files hand-edited); two test projects run: 795 passed / 1 failed / 10 skipped (the one red test is new and named in `src/BUGS.md`: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
+STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package compiles (0 errors; 48 copied files hand-edited); two test projects run: 797 passed / 1 failed / 10 skipped (the one red test is new and named in `src/BUGS.md`: the debugger reads RAM where the CPU sees the page tables), and 682 passed / 0 failed / 4 skipped; the TPE test floppy boots and the instruction check passes, SINTRAN III boots from disk on three CPU types; 11 copied test files of these two projects are not in the build yet
 
 # Norsk Data code: move from the old repository into this one
 
@@ -613,7 +613,7 @@ Worked in the old debugger, missing here:
 
 | # | Old function | Here today |
 |---|---|---|
-| A1 | Launch with a program file: a known file type is attached as a device and booted, any other file is loaded into memory at address 0 and the program counter set there | launch loads nothing |
+| A1 | Launch with a program file, the part "a known file type is attached as a device and booted" | not built: the old list of file endings was Commodore's and refused .img on the ND-100. Waits for question 45 |
 | A4 | Disconnect: removes the break points the client set, starts the machine again only if the debugger paused it, safe to call twice | starts the machine unless the client asks to have it left stopped (built 2026-12-28); removes nothing. Waits for question 44: the session cannot tell its clients apart, and the break point list is one list for all of them |
 | A5 | The same tidy-up when the connection drops without a disconnect | not built: a connection that closes tells the session nothing. Waits for question 44 |
 | A6 | Terminate: stops, leaves the CPU paused, sends "terminated" | answers yes and does nothing. Waits for question 44 (see the finding about the stop button there) |
@@ -676,6 +676,16 @@ stops the machine after that instruction with "I/O port 0xC5: write 0x0041". Not
 operator monitor does through the old port object (decision 36) is not seen by the debugger, and
 an access to a port no card answers is not reported.
 
+Launch with a program file (A1), built 2026-12-28: the session hands the file to the machine
+through the interface the host already uses for a file dropped on the window
+(`IProgramLoadable`), asks for the program to be started unless the client wants to stand at
+entry, and lets a paused machine run on after a load. A machine that cannot take a program file,
+or says no to this one, makes the launch fail with the reason (question 46: before, every
+machine ignored the file). The ND-100 copies the file into memory from address 0 and sets the
+program counter to 0, the one old path that worked on it (own file
+`ND100Machine.ProgramLoad.cs`); it names no file ending, so the host does not take a dropped
+file for an ND-100 program.
+
 Known limits, not built:
 
 - The call stack is one list for all 16 interrupt levels, so a call on one level and a return on
@@ -685,7 +695,7 @@ Known limits, not built:
 - A stop at a one-time stop of step over or step out is reported to the client as "breakpoint",
   not as "step".
 
-Order: A1 - A8 to A15; A4 to A7 after the answer to question 44. Each part gets tests in the shared debugger's test project, shown to fail first.
+Order: A8 to A15; A4 to A7 after the answer to question 44; the rest of A1 after question 45. Each part gets tests in the shared debugger's test project, shown to fail first.
 
 ### 7.12 The copied tests: what runs, what is left (measured 2026-12-27)
 
@@ -697,7 +707,7 @@ Order: A1 - A8 to A15; A4 to A7 after the answer to question 44. Each part gets 
 
 | Test project | Here: passed / failed / skipped | Old |
 |---|---|---|
-| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 91 compile) | **795 / 1 / 10 (806)**, 86 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
+| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 91 compile) | **797 / 1 / 10 (808)**, 88 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
 | Second: `Buses/RetroCore.Buses.NDBus/tests/RetroCore.Buses.NDBus.Tests.csproj` (old card test project; 64 files, 63 compile) | **682 / 0 / 4 (686)**, 2 of them new tests | 703 / 0 / 4 (707) |
 
 **Red tests in a normal run: none.** The two tests that were red for the missing ND-5000 microcode image pass since the tests take that image, and the TPE test floppy, from the test data folder (decision 28).

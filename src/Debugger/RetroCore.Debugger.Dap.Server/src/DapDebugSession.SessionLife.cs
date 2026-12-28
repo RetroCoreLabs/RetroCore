@@ -10,6 +10,7 @@ using RetroCore.Debugger.Dap.Protocol.Enums;
 using RetroCore.Debugger.Dap.Protocol.Events;
 using RetroCore.Debugger.Dap.Protocol.Messages;
 using RetroCore.Debugger.Dap.Protocol.Constants;
+using RetroCore.Machines.Base;
 
 namespace RetroCore.Debugger.Dap.Server
 {
@@ -68,6 +69,34 @@ namespace RetroCore.Debugger.Dap.Server
             if (DebugCpu!.StopMode != StopMode.NONE) return;
             DebugCpu!.EnterStopMode(StopMode.PAUSED, StoppedOnDisconnectReason);
             PauseRequested?.Invoke();
+        }
+
+        // "launch" names a program file: the machine loads it its own way (IProgramLoadable -
+        // the same door the host uses for a file dropped on the window). It is asked to start
+        // the program unless the client wants to stand at entry. False, with the reason, when
+        // the machine cannot take a program file or says no to this one.
+        private bool TryLoadLaunchProgram(string program, bool stopOnEntry, out string problem)
+        {
+            problem = "";
+            if (_machine is not IProgramLoadable loadable)
+            {
+                problem = "This machine cannot load a program file: " + program;
+                return false;
+            }
+            if (!loadable.LoadProgramFile(program, !stopOnEntry))
+            {
+                problem = "Failed to load program: " + program;
+                return false;
+            }
+            return true;
+        }
+
+        // The launch loaded a program and the client did not ask to stand at entry: a machine
+        // that stood paused runs on, and the clients are told.
+        private void StartLaunchedProgram()
+        {
+            if (DebugCpu!.StopMode != StopMode.PAUSED) return;
+            Continue();
         }
     }
 }

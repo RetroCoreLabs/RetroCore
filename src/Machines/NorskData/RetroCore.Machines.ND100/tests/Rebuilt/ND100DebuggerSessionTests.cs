@@ -465,6 +465,52 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         }
 
         [Test]
+        public void LaunchWithAProgramFile_PutsItsBytesInMemoryFromAddressZero_AndTheProgramCounterThere()
+        {
+            // SAA 101, then JMP * (stay): the two words 0xF141 and 0xA800, high byte first.
+            byte[] content = { 0xF1, 0x41, 0xA8, 0x00 };
+            string file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "nd100-launch-" + System.Guid.NewGuid().ToString("N") + ".raw");
+            System.IO.File.WriteAllBytes(file, content);
+            try
+            {
+                RetroCore.Debugger.Dap.Protocol.Messages.DapResponse answer = _client.SendRequest(
+                    RetroCore.Debugger.Dap.Protocol.Constants.DapCommands.Launch,
+                    new RetroCore.Debugger.Dap.Protocol.Requests.LaunchRequest { Program = file, StopOnEntry = true });
+
+                Assert.That(answer.Success, Is.True, answer.Message);
+                for (uint i = 0; i < content.Length; i++)
+                {
+                    Assert.That(_machine.Bus.ReadMemory(i), Is.EqualTo(content[i]), "byte " + i);
+                }
+                Assert.That(_regs.currentRegisters.P, Is.EqualTo(0));
+                Assert.That(_cpu.StopMode, Is.EqualTo(StopMode.PAUSED), "stopped at entry");
+
+                // The loaded program runs: one instruction puts 0x41 into A.
+                _cpu.ClearStopMode();
+                _machine.Run(1);
+                Assert.That(_regs.currentRegisters.A, Is.EqualTo(0x41));
+            }
+            finally
+            {
+                System.IO.File.Delete(file);
+            }
+        }
+
+        [Test]
+        public void LaunchWithAProgramFileThatIsNotThere_IsRefused_AndChangesNothing()
+        {
+            string file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "nd100-launch-" + System.Guid.NewGuid().ToString("N") + ".raw");
+
+            RetroCore.Debugger.Dap.Protocol.Messages.DapResponse answer = _client.SendRequest(
+                RetroCore.Debugger.Dap.Protocol.Constants.DapCommands.Launch,
+                new RetroCore.Debugger.Dap.Protocol.Requests.LaunchRequest { Program = file });
+
+            Assert.That(answer.Success, Is.False);
+            Assert.That(answer.Message, Is.EqualTo("Failed to load program: " + file));
+            Assert.That(_regs.currentRegisters.P, Is.EqualTo(Start));
+        }
+
+        [Test]
         public void AConditionOnTheValue_OnABreakPointOnAnInstruction_IsRefused()
         {
             Breakpoint answer = SetBreakPoint(LoopHead, "VALUE == 5");
