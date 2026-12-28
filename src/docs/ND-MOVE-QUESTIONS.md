@@ -103,6 +103,7 @@ Media: the ND-5000 microcode image and the TPE test floppy are in `E:\Dev\RCL\re
 
 ## 3. What was not started
 
+- **The old debugger's whole command table (decision 35).** Read on 2026-12-28: 236 commands. 52 are for other machines. Of the other 184, 23 have a command here that does the same; 9 ND-100 commands have none (`rtc status`, `rtc reset`, `device types`, `device remove`, `PROG`, `DIR`, `DUMP`, `ETH_II`, `ND3201`), 49 commands for any machine have none, 70 have a command that does part of the job, 27 belong to the ND-500 part, 6 to the remote ND-110 check that stays out. The lists are in the plan, section 8.2. Only seven rows are checked by hand so far; the rest is a helper's reading.
 - The two console break tests (`Nd100TcpConsoleBreakTests.cs`): Ctrl-E on the operator console's TCP line stops the machine here, but the command console that the old program then served on that line is not built. It belongs in the host program, which runs and restarts the machine here; it is built when the ND machines go into the host programs (decision 34).
 - ND-500 instruction tests, the two ND-500 boot harness files, the microcode CPU tests (later work by the order of the job).
 - The ND-500 microcode and swapper files into the media repository (rest of plan step 5a).

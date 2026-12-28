@@ -3,7 +3,7 @@ STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package co
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** The ND-100 part is as far as it goes without answers (questions 42 to 49) and without the host programs. Then: the ND-500 tests and the microcode CPU tests (later work by the order of the job), and the rest of step 5a (the ND-500 microcode and swapper files into the media repository). Fetch from GitHub again before the next change to a shared file.
+**Next:** The old command table (section 8.2): build the nine ND-100 commands that have no command here (`rtc status`, `rtc reset`, `device types`, `device remove`, `PROG`, `DIR`, `DUMP`, `ETH_II`, `ND3201`), then check and work through the two lists for any machine. The rest of the ND-100 part waits for answers (questions 42 to 49) and for the host programs. Then: the ND-500 tests and the microcode CPU tests, and the rest of step 5a. Fetch from GitHub again before the next change to a shared file.
 its own small machine (the card itself compiles now, untested; 24 errors left in the stand-alone test machine of the card, question 35), then the rest of the ND-500 files to compile only (24 errors, all in the stand-alone ND-500 machine class and its shell). Then the first test project. Edits 020 to 045 are in;
 the ND-100 machine's change of CPU type and memory size waits for question 29. Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
 the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
@@ -937,6 +937,163 @@ The microcode tests that import nothing old (100 of 103 and 134 of 158 files) co
 before the rest, if they build without the 27 files that do. Not tried.
 
 ---
+
+### 8.2 The whole old command table against the commands here (read 2026-12-28)
+
+Section 8.1 only compared the words the old set-up files use. Decision 35 asks for everything the old ND-100 debugger could do, so the whole table of the old program was read: 236 command names (`AddCommand` lines in the old `Emulated.Debugger/DebugCommands*.cs`). 52 start or serve machines that are not Norsk Data and are outside this job. Of the other 184, 23 have a command here that does the same job; those are not listed.
+
+**How far this is checked.** The table was read by a helper, each row from the old handler and from the command here. Checked again by hand so far: the seven ND-100 names marked "checked" below (no command of that name or job in the Norsk Data, command, host and debugger packages). Every other row is the helper's reading and is checked against the code before it is built or struck.
+
+**ND-100 commands with no command here - to build (decision 35):**
+
+| Old command | What it does | Old place |
+|---|---|---|
+| `device remove` (checked) | Prints that removing a card is not made yet; does nothing. | `DebugCommands.cs:978`, `DeviceRemove` |
+| `device types` (checked) | Prints the list of ND-100 card types that device add takes. | `DebugCommands.cs:971`, `DeviceTypes` |
+| `DIR` (checked) | Lists the files in an ND file system image, or copies one file out (to a fixed folder in the old code). | `DebugCommands.cs:382`, `LoadDIR` |
+| `DUMP` (checked) | Turns a binary file into the octal text SINTRAN LOOK-AT MEMORY takes, plus a DUMP line. | `DebugCommands.cs:383`, `DumpOct` |
+| `PROG` (checked) | ND-100: loads a SINTRAN PROG file into memory and sets the PC. | `DebugCommands.cs:376`, `LoadProg` |
+| `rtc reset` (checked) | ND-100: sets the pulse counters of the real-time clock card to zero. | `DebugCommands.cs:949`, `RtcReset` |
+| `rtc status` (checked) | ND-100: shows the pulse counters of the real-time clock card. | `DebugCommands.cs:942`, `RtcStatus` |
+| `ETH_II` | Starts the ND Ethernet II card (68000) as a machine of its own. | `DebugCommands.cs:1324`, `Initialize68000_ND_ETHII` |
+| `ND3201` | Starts the ND 3201 SCSI controller card (Z80) as a machine of its own. | `DebugCommands.cs:1340`, `InitializeZ80_ND3201` |
+
+`CHARSET` was the tenth; it is built (section 8.1).
+
+**The remote ND-110 check - stays out (decision 25):** `NDConnect`, `RR`, `WRM`, `S!`, `S#`, `SYNC`.
+
+**ND-500 and ND-5000 commands with no command here - with the ND-500 part (27):** `AOUT500`, `DOMAIN`, `DOMLOAD`, `DUMPPT`, `FILE`, `FILES`, `HEAP`, `LISTPCB`, `LISTPST`, `MEMMAP`, `MMU`, `MMUSETUP`, `MON`, `Nd500 attach`, `Nd5000`, `NDSHELL`, `PHYLADR`, `PSEG`, `SF`, `SHOWCAP`, `SHOWMMU`, `SHOWPAGES`, `SHOWPCB`, `SHOWPST`, `STACKFRAME`, `UNLOAD`, `USER`.
+
+**Commands for any machine with no command here (49), the helper's reading:**
+
+| Old command | What it does | Old place |
+|---|---|---|
+| `A` | Assembles one statement and prints the bytes. | `DebugCommands.cs:205` |
+| `ADDSYM` | Adds one symbol: an address and a name. (A second ADDSYM at DebugCommands.CodeAnalysis.cs:93 is inside #if false and not compiled.) | `DebugCommands.cs:262` |
+| `AH` | As ANALYZE, but also runs the code for a set number of instructions to find more of it. | `DebugCommands.CodeAnalysis.cs:58` |
+| `ANALYZE` | Reads the code in an address range without running it and builds a picture of it (blocks, jumps, symbols) for ND-100, ND-500, x86, Z80, 68K, 8080, 6809 and 6502. | `DebugCommands.CodeAnalysis.cs:51` |
+| `ANALYZEH` | As ANALYZE, but also runs the code for a set number of instructions to find more of it. | `DebugCommands.CodeAnalysis.cs:56` |
+| `AOPTS` | Shows the state of the code analysis and which CPUs it can read. | `DebugCommands.CodeAnalysis.cs:100` |
+| `ASM` | Assembles a source file and loads the result into memory. | `DebugCommands.cs:212` |
+| `ASM!` | Assembles a source file to check it, without loading. | `DebugCommands.cs:218` |
+| `AZ` | Reads the code in an address range without running it and builds a picture of it (blocks, jumps, symbols) for ND-100, ND-500, x86, Z80, 68K, 8080, 6809 and 6502. | `DebugCommands.CodeAnalysis.cs:53` |
+| `BLOCKS` | Lists the code blocks found by the last analysis. Needs ANALYZE to have been run first. | `DebugCommands.CodeAnalysis.cs:88` |
+| `CFG` | Shows the flow of control between code blocks found by the last analysis. Needs ANALYZE to have been run first. | `DebugCommands.CodeAnalysis.cs:62` |
+| `CLEARSYM` | Forgets all loaded symbols. | `DebugCommands.cs:256` |
+| `conn drop` | Closes one terminal connection by force. | `DebugCommands.cs:1042` |
+| `conn list` | Lists the terminal connections of the machine with their counters. | `DebugCommands.cs:1016` |
+| `conn trace` | Shows the bytes of one connection live in hex. | `DebugCommands.cs:1055` |
+| `connection drop` | Closes one terminal connection by force. | `DebugCommands.cs:1034` |
+| `connection list` | Lists the terminal connections of the machine with their counters. | `DebugCommands.cs:1008` |
+| `connection trace` | Shows the bytes of one connection live in hex. | `DebugCommands.cs:1047` |
+| `controller add` | Adds a storage controller of a given type and id to the machine. | `DebugCommands.cs:871` |
+| `controller remove` | Removes a storage controller. | `DebugCommands.cs:878` |
+| `COVERAGE` | Shows how much of the analysed range was reached. Needs ANALYZE to have been run first. | `DebugCommands.CodeAnalysis.cs:73` |
+| `DEADCODE` | Lists code that nothing reaches. Needs ANALYZE to have been run first. | `DebugCommands.CodeAnalysis.cs:82` |
+| `DELSYM` | Would delete an analysis symbol; the line sits inside #if false in the old source, so it was not compiled in. | `DebugCommands.CodeAnalysis.cs:96` |
+| `DepositOut` | Prints a memory range as DEPOSIT lines that can be typed back in. | `DebugCommands.cs:696` |
+| `GDB` | Starts a GDB server (port 1234 unless given) and stays in it. | `DebugCommands.cs:129` |
+| `GRAPHICS` | Turns graphics ON or OFF for machines started after it. | `DebugCommands.cs:565` |
+| `HISTORY` | Shows the typed commands; can clear, delete one, search and save them. | `DebugCommands.cs:634` |
+| `HOTSPOTS` | Shows the most often run places from the last analysis. Needs ANALYZE to have been run first. | `DebugCommands.CodeAnalysis.cs:76` |
+| `INDIRECT` | Tries to work out where indirect jumps and calls go. Needs ANALYZE to have been run first. | `DebugCommands.CodeAnalysis.cs:79` |
+| `LABELS` | Lists the labels of the active script. | `DebugCommands.cs:1387` |
+| `LISTSYM` | Lists symbols, with a filter on address or name. | `DebugCommands.cs:268` |
+| `LOAD` | Loads the raw bytes of a file into memory at an address (default 0x400), with length and offset. | `DebugCommands.cs:226` |
+| `LOADKSYM` | Loads symbols from a Linux kallsyms file (address, type, name). | `DebugCommands.cs:249` |
+| `LOADS` | Loads a Motorola S-record file into memory and sets the PC. | `DebugCommands.cs:234` |
+| `M!` | Dumps memory straight from the bus, without address translation. | `DebugCommands.cs:174` |
+| `MP` | Dumps memory through the ND-500 program address translation; on other CPUs a plain dump. | `DebugCommands.cs:182` |
+| `Opcodes` | Lists every opcode the CPU knows. | `DebugCommands.cs:307` |
+| `RBP` | Old name for register stops: add (change, value, greater, less, bit set, bit clear, read, write), list, remove, clear. | `DebugCommands.cs:1238` |
+| `REGBP` | Old name for register stops: add (change, value, greater, less, bit set, bit clear, read, write), list, remove, clear. | `DebugCommands.cs:1247` |
+| `RegisterBreakpoint` | Old name for register stops: add (change, value, greater, less, bit set, bit clear, read, write), list, remove, clear. | `DebugCommands.cs:1231` |
+| `RemoveRegisterBreakpoint` | Removes a register stop. | `DebugCommands.cs:1240` |
+| `scsi config` | Shows or sets key=value settings of a SCSI unit. | `DebugCommands.cs:893` |
+| `scsi presets` | Lists the named drive models. | `DebugCommands.cs:907` |
+| `STRINGS` | Lists text strings found in the analysed range. Needs ANALYZE to have been run first. | `DebugCommands.CodeAnalysis.cs:85` |
+| `SYM` | Lists the symbols the last analysis found. Needs ANALYZE to have been run first. | `DebugCommands.CodeAnalysis.cs:70` |
+| `SYMBOLS` | Lists the symbols the last analysis found. Needs ANALYZE to have been run first. | `DebugCommands.CodeAnalysis.cs:68` |
+| `WatchRegister` | Stops when a register changes or meets a condition. | `DebugCommands.cs:1203` |
+| `WR` | Stops when a register changes or meets a condition. | `DebugCommands.cs:1210` |
+| `XREF` | Shows which places refer to an address, from the last analysis. Needs ANALYZE to have been run first. | `DebugCommands.CodeAnalysis.cs:65` |
+
+**Commands with a command here that does part of the job (70), the helper's reading:**
+
+| Old command | Command here | What is missing or different |
+|---|---|---|
+| `device add` | `nd100.device-add` | --net=select (pick from a menu) is refused. |
+| `device list` | `nd100.show-config` | No own command; the cards are one part of the nd100.show-config output. |
+| `ND` | `machine.start` | Typed as machine.start ND100. A set-up id word and --charset= on the start line: no ND-100 code taking start words found (NOT CHECKED in full); nd100.charset sets the character set afterwards. |
+| `ND100` | `machine.start` | Typed as machine.start ND100. A set-up id word and --charset= on the start line: no ND-100 code taking start words found (NOT CHECKED in full); nd100.charset sets the character set afterwards. |
+| `ND500` | `machine.start` | Typed as machine.start ND500. No --tcp and no --root; no command starts the SINTRAN shell. |
+| `TDV` | `machine.start` | Typed as machine.start tdv2215. Start options of old against new: NOT CHECKED. |
+| `TDV2215` | `machine.start` | Typed as machine.start tdv2215. Start options of old against new: NOT CHECKED. |
+| `.` | `cpu.reg.set` | Typed as cpu.reg.set PC value. The new word pc (cpu.pc) only shows the PC. |
+| `?` | `help` | ? is now an alias of eval (work out an expression), not of help. |
+| `@` | `echo` | At the prompt the word is echo; in a script the @ form is read by the script reader. |
+| `Attach` | `nd100.attach` | Works only when an ND-100 is the running machine; the old command worked on any machine. |
+| `Boot` | `nd100.boot` | Works only when an ND-100 is the running machine; the old command worked on any machine. Does not start the CPU; machine.run does that. |
+| `BP` | `break.set` | The description is not kept. |
+| `BPS` | `break.list` | Clearing is its own command: break.clear. |
+| `Breakpoint` | `break.set` | The description is not kept. |
+| `Breakpoints` | `break.list` | Clearing is its own command: break.clear. |
+| `CLEAR` | `machine.stop` | Different word: the new clear clears the screen. |
+| `Config` | `nd100.config` | Works only when an ND-100 is the running machine; the old command worked on any machine. CPU setting keys only; no general machine settings. |
+| `conn servers` | `nd100.show-config` | Works only when an ND-100 is the running machine; the old command worked on any machine. No own command; TCP servers are one part of the output. |
+| `connection servers` | `nd100.show-config` | Works only when an ND-100 is the running machine; the old command worked on any machine. No own command; TCP servers are one part of the output. |
+| `console` | `nd100.console` | Works only when an ND-100 is the running machine; the old command worked on any machine. The parts are own commands: nd100.console-send, -wait, -tail, -log, -autologin. |
+| `controller show` | `machine.controllers` | Shows all controllers; no detail view of one. |
+| `cpu config` | `nd100.cpu-config` | Works only when an ND-100 is the running machine; the old command worked on any machine. |
+| `cpu info` | `nd100.cpu-config` | Works only when an ND-100 is the running machine; the old command worked on any machine. Typed with no words. The new cpu.info shows something else (name, type, clock, state, PC). |
+| `D` | `cpu.disasm` | Address and count are --addr and --count; count is instructions; cannot write to a file. |
+| `DapList` | `dap.history` | Count and filter are --count and --filter options, not plain words. |
+| `DataBreakpoint` | `watch.set` | As for Watch: no condition, no hit count. |
+| `DBP` | `watch.set` | As for Watch: no condition, no hit count. |
+| `DebugLog` | `log.on` | Level is the --level option (or log.level). |
+| `DebugTrace` | `nd100.debug-trace` | Works only when an ND-100 is the running machine; the old command worked on any machine. For any machine: log.dest and log.level. |
+| `Deposit` | `mem.write` | Takes hex bytes, not words; no move to the next address. |
+| `EMU` | `machine.start` | No numbered pick list at the prompt: the id is typed (machine.list prints the ids; its method body NOT CHECKED). |
+| `GOSUB` | `GOSUB (script word)` | Only inside a script run with script.run; not a command at the prompt. |
+| `GOTO` | `GOTO (script word)` | Only inside a script run with script.run; not a command at the prompt. |
+| `H` | `help` | The short word h is not an alias of help. |
+| `HELP` | `help` | HELP ALL is not a special word; help with a word lists commands that start with it. |
+| `Launch` | `machine.load` | No new command sends a DAP launch; machine.load has no stop at entry and does nothing on the ND machines (they have no loader of their own). |
+| `LOADSYM` | `nd100.load-symbols` | Works only when an ND-100 is the running machine; the old command worked on any machine. |
+| `M` | `mem.dump` | Address must be given; shows bytes only; length is --count (most 4096); does not go on from the last address. How ND-100 word addresses are handled: NOT CHECKED. |
+| `MAP` | `chip.list` | Lists chips with their address window only; no I/O port list, no bank state or bank switch, no look-up of one address. bus.list NOT CHECKED. |
+| `MEMBP` | `watch.set` | No value conditions and no remove by number; listing and clearing are watch.list and watch.clear. |
+| `MENU` | `MENU (script word)` | Only inside a script run with script.run; not a command at the prompt. Needs a menu name; with no name it reports that no menu name was given. |
+| `mount` | `machine.mount` | Words differ: slot, path, --unit, --readonly, --type, --model. |
+| `mount show` | `machine.controllers` | Shows all controllers; cannot pick one. |
+| `mouse` | `mouse.status` | Shows state only; no command sets mouse speed. |
+| `net` | `net.status` | Split into net.devices, net.pcap, net.nat, net.link, net.off, net.status, net.forward. The new net commands work on the machine's shared Ethernet manager; the ND-100 Ethernet II card keeps its own link and is tied to the host with --net on nd100.device-add when the card is made. Whether net.* reaches that card: NOT CHECKED. No twin for net dump (last frames). |
+| `PC` | `cpu.reg.set` | Typed as cpu.reg.set PC value. The new word pc (cpu.pc) only shows the PC. |
+| `Regs` | `cpu.regs` | Shows name, value and type; no description text. |
+| `RemoveBreakpoint` | `break.clear` | Typed as break.clear --addr. |
+| `ResetRun` | `cpu.reset` | No single command: cpu.reset and then cpu.continue. |
+| `Run` | `cpu.continue` | Does not take the program name word. |
+| `Run400` | `cpu.continue` | No own command: type cpu.continue with the address. |
+| `S` | `cpu.step` | One instruction per call; no count. |
+| `scsi create` | `machine.mount` | Only as part of mounting an image: --type and --unit; no empty unit. |
+| `scsi list` | `machine.slots` | Lists storage slots of all kinds; a SCSI-only view with the same fields: NOT CHECKED. |
+| `scsi preset` | `machine.mount` | Only when mounting: --model on machine.mount; no change of a unit already there. |
+| `scsi remove` | `machine.unmount` | Takes the image out; whether the unit itself goes away: NOT CHECKED. |
+| `SetLogID` | `nd100.log-id` | Works only when an ND-100 is the running machine; the old command worked on any machine. |
+| `show config` | `nd100.show-config` | Works only when an ND-100 is the running machine; the old command worked on any machine. No mounted media part (machine.slots shows that). |
+| `SHOWMENU` | `SHOWMENU (script word)` | Only inside a script run with script.run; not a command at the prompt. Listing the menus with no name: NOT CHECKED. |
+| `STATUS` | `cpu.info` | Shows name, type, clock, running or halted with stop mode, and PC; no stop reason text and no instruction count. |
+| `Step` | `cpu.step` | One instruction per call; no count. |
+| `tcp start` | `nd100.tcp-start` | Works only when an ND-100 is the running machine; the old command worked on any machine. |
+| `tcp status` | `nd100.show-config` | Works only when an ND-100 is the running machine; the old command worked on any machine. No own command; TCP servers are one part of the output. |
+| `Trace` | `trace` | Split into trace, trace.on, trace.off, trace.filter, trace.file. |
+| `VAR` | `script.set` | At the prompt split into script.vars (list) and script.set; VAR itself is a script word. |
+| `Watch` | `watch.set` | Mode only (default read and write; old default was write); no condition, no hit count, no removing of one address (watch.clear removes all). |
+| `Watchpoints` | `watch.list` | Memory watches only; clearing is its own command: watch.clear. |
+| `WP` | `watch.set` | Mode only (default read and write; old default was write); no condition, no hit count, no removing of one address (watch.clear removes all). |
+| `WPS` | `watch.list` | Memory watches only; clearing is its own command: watch.clear. |
+
+Order: the ND-100 list first; then the two lists for any machine, row by row (check, then build or write down why not); the ND-500 list with the ND-500 part.
 
 ## 9. Decisions (all answered by Ronny, 2026-12-27)
 
