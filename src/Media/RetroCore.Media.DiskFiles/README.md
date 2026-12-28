@@ -21,6 +21,10 @@ turns RetroIO's errors into one exception with a reason.
   changed.
 - `DiskImageFilesException` with a `DiskImageProblem`: the reason, by name.
 
+A Norsk Data (SINTRAN) disk opens the same way, for reading only: `List` of the root gives the
+users of the disk, `List` of a user gives that user's files, and a file is
+`\USER\NAME:TYPE` or `(USER)NAME:TYPE`. RetroIO's `RetroIO.Storage.Ndfs` reads it.
+
 ## What is refused, and how
 
 | Case | Problem | What happens |
@@ -32,6 +36,7 @@ turns RetroIO's errors into one exception with a reason.
 | The file does not fit | `Refused` ("Disk full") | nothing written; a file being overwritten stays whole |
 | A name that is not 8.3 | `BadName` | nothing written |
 | A change on an image opened for reading | `ReadOnly` | nothing written |
+| A Norsk Data disk opened for changes | `ReadOnly` | not opened |
 
 A floppy is read into memory when a machine mounts it, so no file lock shows it is in use;
 the `disk.*` commands also check the attached machine's mounted disks by file name.

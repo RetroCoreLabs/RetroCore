@@ -71,6 +71,33 @@ namespace RetroCore.Commands.BuiltIn.Tests
         }
 
         /// <summary>
+        /// The files of a Norsk Data floppy are listed under its user and copied off, by the name
+        /// SINTRAN gives them; a change is refused.
+        /// </summary>
+        [Test]
+        public void NorskDataDisk_IsListed_AndAFileIsCopiedOff()
+        {
+            string image = RetroCore.Testing.TestDataFiles.Require("NdFloppies", "Nd-210523I01-XX-01D.img");
+            string copy = Path.Combine(_folder, "tpe-mon.bpun");
+            Harness h = Setup(new FakeSession());
+
+            h.Run("disk.dir " + Quote(image));
+            h.Run("disk.dir " + Quote(image) + " FLOPPY-USER");
+            h.Run("disk.get " + Quote(image) + " (FLOPPY-USER)TPE-MON-100-B01:BPUN " + Quote(copy));
+
+            Assert.That(h.Ctx.Sink.Errors, Is.Empty);
+            Assert.That(h.Ctx.Sink.Tables[0].Cell(0, 0), Is.EqualTo("FLOPPY-USER"));
+            Assert.That(h.Ctx.Sink.Tables[0].Cell(0, 1), Is.EqualTo("<folder>"));
+            Assert.That(h.Ctx.Sink.Tables[1].Cell(0, 0), Is.EqualTo("TPE-MON-100-B01:BPUN"));
+            Assert.That(h.Ctx.Sink.Tables[1].Cell(0, 1), Is.EqualTo("56182"));
+            Assert.That(new FileInfo(copy).Length, Is.EqualTo(56182));
+
+            h.Run("disk.del " + Quote(image) + " (FLOPPY-USER)TPE-MON-100-B01:BPUN");
+            Assert.That(h.Ctx.Sink.Errors, Has.Count.EqualTo(1));
+            Assert.That(h.Ctx.Sink.Errors[0], Does.Contain("not changed"));
+        }
+
+        /// <summary>
         /// A host file put into a new folder is listed there and comes back off the image with the
         /// same bytes; then it is deleted.
         /// </summary>

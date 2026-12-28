@@ -35,7 +35,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// example <c>disk.put hd.img DRIVER.SYS \DRIVERS --part=0</c> before the machine mounts
     /// <c>hd.img</c>.</para>
     /// </remarks>
-    [CommandModule(Name = "disk", Description = "Files on disk image files: list partitions and folders, put files on, get files off, delete files, make folders (floppy images and FAT partitions of hard-disk images, raw or fixed VHD); convert a hard-disk image between raw and fixed VHD.")]
+    [CommandModule(Name = "disk", Description = "Files on disk image files: list partitions and folders, put files on, get files off, delete files, make folders (floppy images and FAT partitions of hard-disk images, raw or fixed VHD); convert a hard-disk image between raw and fixed VHD. Norsk Data disks: list and get.")]
     public sealed class DiskFilesCommandModule
     {
         private readonly IMachineSession? _session;
@@ -129,10 +129,10 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="ctx">
         /// Dispatch context.
         /// </param>
-        [Command("disk.dir", Description = "List a folder of a disk image (the root folder when none is given): names, sizes, folders.")]
+        [Command("disk.dir", Description = "List a folder of a disk image (the root folder when none is given): names, sizes, folders. On a Norsk Data disk the folders are its users.")]
         public void Dir(
             [Arg(Name = "image", Description = "The disk image file.")] string image,
-            [Arg(Name = "folder", Description = "The folder on the image, such as \\WINDOWS. Omit for the root folder.", Required = false)] string folder,
+            [Arg(Name = "folder", Description = "The folder on the image, such as \\WINDOWS, or a user of a Norsk Data disk. Omit for the root folder.", Required = false)] string folder,
             [Opt(Name = "part", Description = PartHelp)] string part,
             ICommandContext ctx)
         {
@@ -245,7 +245,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         [Command("disk.get", Description = "Copy a file off a disk image to a new host file (an existing host file is not overwritten).")]
         public void Get(
             [Arg(Name = "image", Description = "The disk image file.")] string image,
-            [Arg(Name = "path", Description = "The file on the image, such as \\CONFIG.SYS.")] string path,
+            [Arg(Name = "path", Description = "The file on the image, such as \\CONFIG.SYS, or (USER)NAME:TYPE on a Norsk Data disk.")] string path,
             [Arg(Name = "file", Description = "The host file to make.")] string file,
             [Opt(Name = "part", Description = PartHelp)] string part,
             ICommandContext ctx)

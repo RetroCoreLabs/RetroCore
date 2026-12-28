@@ -2,7 +2,7 @@
   <PropertyGroup>
     <PackageId>RetroCore.Media.DiskFiles</PackageId>
     <RootNamespace>RetroCore.Media.DiskFiles</RootNamespace>
-    <Description>Puts files onto disk images and reads them back, for tests and for the disk.* commands of the RetroCore hosts: floppy images and FAT partitions of PC hard-disk images with an MBR partition table. The FAT code is RetroIO's (RetroIO.Storage.Local).</Description>
+    <Description>Puts files onto disk images and reads them back, for tests and for the disk.* commands of the RetroCore hosts: floppy images and FAT partitions of PC hard-disk images with an MBR partition table. Norsk Data (SINTRAN) disks can be read. The FAT and Norsk Data code is RetroIO's (RetroIO.Storage.Local, RetroIO.Storage.Ndfs).</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;disk-image;fat;fat12;fat16;mbr;floppy;hard-disk;retro</PackageTags>
   </PropertyGroup>
@@ -12,6 +12,7 @@
   <ItemGroup>
     <PackageReference Include="RetroIO.Storage.Core" />
     <PackageReference Include="RetroIO.Storage.Local" />
+    <PackageReference Include="RetroIO.Storage.Ndfs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />

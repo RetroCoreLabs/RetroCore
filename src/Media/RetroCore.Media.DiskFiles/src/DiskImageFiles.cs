@@ -14,6 +14,7 @@ using RetroIO.Storage.Core;
 using RetroIO.Storage.Local.Drivers;
 using RetroIO.Storage.Local.Images;
 using RetroIO.Storage.Local.MBR.Structures;
+using RetroIO.Storage.Ndfs.Drivers;
 
 namespace RetroCore.Media.DiskFiles
 {
@@ -37,16 +38,20 @@ namespace RetroCore.Media.DiskFiles
     /// (EBh or E9h) and has a valid bytes-per-sector, sectors-per-cluster, reserved-sector and
     /// FAT count is a FAT boot sector (Microsoft FAT specification 1.03, "Boot Sector and BPB");
     /// otherwise the 55h AAh signature at byte 510 marks a partition table.</para>
+    /// <para>A Norsk Data (SINTRAN) disk is read too, not changed. It has no partition table; it is
+    /// known by the master block in its first 2048-byte page. Its folders are the disk's users,
+    /// and a file is NAME:TYPE in one of them: <c>\FLOPPY-USER\TPE-MON:BPUN</c>, or in SINTRAN's
+    /// own form <c>(FLOPPY-USER)TPE-MON:BPUN</c>.</para>
     /// </remarks>
     public sealed class DiskImageFiles : IDisposable
     {
         private readonly Stream _file;
-        private readonly PcFloppyDriver _driver;
+        private readonly IFileSystemDriver _driver;
         private readonly bool _writable;
         private readonly string _imagePath;
         private bool _disposed;
 
-        private DiskImageFiles(string imagePath, Stream file, PcFloppyDriver driver, bool writable, int? partition)
+        private DiskImageFiles(string imagePath, Stream file, IFileSystemDriver driver, bool writable, int? partition)
         {
             _imagePath = imagePath;
             _file = file;
@@ -62,7 +67,7 @@ namespace RetroCore.Media.DiskFiles
         public int? Partition { get; }
 
         /// <summary>
-        /// Gets the file system kind, such as <c>FAT16</c>.
+        /// Gets the file system kind, such as <c>FAT16</c>, or <c>NDFS</c> for a Norsk Data disk.
         /// </summary>
         public string FileSystemType => _driver.FileSystemType;
 
@@ -102,6 +107,10 @@ namespace RetroCore.Media.DiskFiles
                 }
                 file.ReadExactly(sector0);
                 file.Position = 0;
+                if (IsNorskDataDisk(file, sector0))
+                {
+                    return OpenNorskDataDisk(imagePath, file, writable, partition);
+                }
                 int? chosen = ChoosePartition(imagePath, sector0, partition);
 
                 PcFloppyDriver driver = new PcFloppyDriver();
@@ -224,6 +233,11 @@ namespace RetroCore.Media.DiskFiles
         public IReadOnlyList<DiskImageEntry> List(string folder)
         {
             string path = Normalise(folder);
+            if (IsNorskData && path != "/" && !(Find(path)?.IsFolder ?? false))
+            {
+                // The driver answers an unknown user with an empty list.
+                throw new DiskImageFilesException(DiskImageProblem.NotFound, "there is no user '" + path.Substring(1) + "' on " + Describe() + ".");
+            }
             DirectoryEntry[] raw;
             try
             {
@@ -448,6 +462,54 @@ namespace RetroCore.Media.DiskFiles
 
         // ---------------------------------------------------------------- helpers
 
+        private bool IsNorskData => _driver is NdfsDriver;
+
+        // The page size of a Norsk Data disk; the master block is in the first page.
+        private const int NorskDataPageSize = 2048;
+
+        // The score from which RetroIO's detection counts as this file system.
+        private const float DetectedScore = 0.5f;
+
+        // Whether the image is a Norsk Data disk. The file's name is not given to the detection:
+        // what is on the disk decides. The stream is left at its start.
+        private static bool IsNorskDataDisk(Stream file, byte[] sector0)
+        {
+            if (LooksLikeFatBootSector(sector0) || file.Length < NorskDataPageSize)
+            {
+                return false;
+            }
+            byte[] page = new byte[NorskDataPageSize];
+            file.ReadExactly(page);
+            file.Position = 0;
+            return new NdfsDriverProvider().DetectConfidence(new DetectionHints { FileSize = file.Length, HeaderBytes = page }) >= DetectedScore;
+        }
+
+        private static DiskImageFiles OpenNorskDataDisk(string imagePath, Stream file, bool writable, int? partition)
+        {
+            if (partition.HasValue)
+            {
+                throw new DiskImageFilesException(DiskImageProblem.NoSuchPartition,
+                    "'" + imagePath + "' is a Norsk Data disk. It has no partition table, so there is no partition " + partition.Value + ".");
+            }
+            if (writable)
+            {
+                throw new DiskImageFilesException(DiskImageProblem.ReadOnly,
+                    "'" + imagePath + "' is a Norsk Data disk; its files can be listed and copied off, not changed.");
+            }
+            NdfsDriver driver = new NdfsDriver();
+            try
+            {
+                driver.Mount(file, true);
+            }
+            catch (Exception ex) when (ex is InvalidDataException || ex is ArgumentException || ex is IOException || ex is InvalidOperationException)
+            {
+                driver.Dispose();
+                throw new DiskImageFilesException(DiskImageProblem.NoFileSystem,
+                    "'" + imagePath + "' looks like a Norsk Data disk, but its file system cannot be read: " + ex.Message, ex);
+            }
+            return new DiskImageFiles(imagePath, file, driver, false, null);
+        }
+
         // Linux: the share mode is not a lock between programs, and retrocore-cli turns .NET's own
         // file lock off (System.IO.DisableFileLocking, see RetroCore.Cli.csproj), so a writer here
         // takes the same whole-file record lock a machine's writable mount takes
@@ -470,6 +532,30 @@ namespace RetroCore.Media.DiskFiles
             }
         }
 
+        private const int HeldFileWaitMilliseconds = 2000;
+        private const int HeldFileRetryMilliseconds = 20;
+
+        // On Windows a file that was just written is often held for a moment by the virus scanner or
+        // the search indexer, and an open that shares nothing fails then. So a held file is tried
+        // again for up to two seconds; after that the error goes on unchanged.
+        private static FileStream OpenWhenLetGo(string imagePath, bool writable)
+        {
+            long deadline = Environment.TickCount64 + HeldFileWaitMilliseconds;
+            while (true)
+            {
+                try
+                {
+                    return writable
+                        ? new FileStream(imagePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
+                        : new FileStream(imagePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                }
+                catch (IOException ex) when (HeldFile.IsHeldByAnother(ex) && Environment.TickCount64 < deadline)
+                {
+                    System.Threading.Thread.Sleep(HeldFileRetryMilliseconds);
+                }
+            }
+        }
+
         // Opens the image file; a sharing violation becomes InUse. A fixed VHD is handed back
         // without its 512-byte footer (RetroIO's DiskImageFile finds it by the footer, not the
         // name), so FAT code never sees the footer and no write can change it; a VHD that cannot
@@ -483,9 +569,7 @@ namespace RetroCore.Media.DiskFiles
             FileStream file;
             try
             {
-                file = writable
-                    ? new FileStream(imagePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
-                    : new FileStream(imagePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                file = OpenWhenLetGo(imagePath, writable);
             }
             catch (IOException ex) when (HeldFile.IsHeldByAnother(ex))
             {
@@ -584,10 +668,16 @@ namespace RetroCore.Media.DiskFiles
             return bpsOk && spcOk && reserved >= 1 && fats >= 1 && fats <= 4;
         }
 
-        // RetroIO paths start with / and use / between parts; DOS names are upper case.
+        // RetroIO paths start with / and use / between parts; DOS names are upper case, and so are
+        // SINTRAN's. SINTRAN writes (USER)FILE:TYPE; no DOS name has a bracket in it.
         private static string Normalise(string? path)
         {
             string p = (path ?? string.Empty).Replace('\\', '/').Trim().ToUpperInvariant();
+            int bracket = p.StartsWith('(') ? p.IndexOf(')') : -1;
+            if (bracket > 0)
+            {
+                p = "/" + p.Substring(1, bracket - 1) + "/" + p.Substring(bracket + 1);
+            }
             while (p.Contains("//", StringComparison.Ordinal))
             {
                 p = p.Replace("//", "/", StringComparison.Ordinal);
@@ -621,7 +711,7 @@ namespace RetroCore.Media.DiskFiles
             }
             if (ex is ArgumentException)
             {
-                return new DiskImageFilesException(DiskImageProblem.BadName, "'" + path + "' is not a valid DOS path: " + ex.Message, ex);
+                return new DiskImageFilesException(DiskImageProblem.BadName, "'" + path + "' is not a valid " + (IsNorskData ? "path: " : "DOS path: ") + ex.Message, ex);
             }
             return new DiskImageFilesException(DiskImageProblem.Refused, "'" + path + "' on " + Describe() + ": " + ex.Message, ex);
         }

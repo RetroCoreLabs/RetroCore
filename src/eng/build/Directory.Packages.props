@@ -103,6 +103,8 @@
          VersionOverride lines of the S/370 device projects and the IBM 3705 tests. -->
     <PackageVersion Include="RetroIO.Storage.Core" Version="0.1.0-alpha.12" />
     <PackageVersion Include="RetroIO.Storage.Local" Version="0.1.0-alpha.12" />
+    <!-- The Norsk Data (SINTRAN) file system, read by the disk.dir and disk.get commands. -->
+    <PackageVersion Include="RetroIO.Storage.Ndfs" Version="0.1.0-alpha.12" />
     <!-- RetroIO's SLIP line protocol, used by RetroCore.Network.DialUp (the emulated ISP of
          Nuget/TODO.md item 18). Same local folder and floating version as above. -->
     <PackageVersion Include="RetroIO.Protocols.Slip" Version="0.1.0-alpha.12" />

@@ -236,6 +236,21 @@ namespace RetroCore.Media.DiskFiles.Tests
         }
 
         /// <summary>
+        /// A virus scanner holds a new file for a moment; the open waits for it.
+        /// </summary>
+        [Test]
+        public void ImageHeldForAMoment_IsOpenedWhenItIsLetGo()
+        {
+            string disk = NewHardDisk();
+            FileStream scanner = new FileStream(disk, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using System.Threading.Timer letGo = new System.Threading.Timer(_ => scanner.Dispose(), null, 200, System.Threading.Timeout.Infinite);
+
+            using DiskImageFiles files = DiskImageFiles.Open(disk, true, null);
+
+            Assert.That(files.FileSystemType, Is.EqualTo("FAT16"));
+        }
+
+        /// <summary>
         /// An image another program holds open (as a running machine's disk does) is not opened
         /// for writing, whether the machine mounted it writable or read-only. The two opens are the
         /// ones the machine storage registry makes: writable with others allowed to read only, and
