@@ -104,12 +104,24 @@ namespace RetroCore.Machines.MacClassic.Tests
             WriteWord(machine, Program + 14, 0x4E71);
             WriteWord(machine, ProgramEnd, 0x60FE);
             machine.Cpu68000.State.PC = Program;
-            for (int i = 0; i < 400 && machine.Cpu68000.State.PC != ProgramEnd; i++) machine.Run(500_000);
+            // Short slices: the disk turns on after the call, and the next call may need to know where it is.
+            for (int i = 0; i < 20_000 && machine.Cpu68000.State.PC != ProgramEnd; i++) machine.Run(10_000);
             // An interrupt may be running at the moment the slice ends.
             for (int i = 0; i < 100_000 && machine.Cpu68000.State.PC != ProgramEnd; i++) machine.Run(1);
             Assert.That(machine.Cpu68000.State.PC, Is.EqualTo(ProgramEnd), "the call came back");
             Assert.That((short)machine.Cpu68000.State.D0, Is.EqualTo((short)ReadWord(machine, ParameterBlock + IoResult)), "D0 is ioResult");
             return (short)machine.Cpu68000.State.D0;
+        }
+
+        // Writes blocks 10 and 11 with the tags $10-$1B and $1C-$27; the tag buffer is set already.
+        private static short WriteTwoBlocksWithTags(MacClassicMachine machine)
+        {
+            // The ROM's driver writes the first wanted sector that comes under the head, and low memory keeps
+            // the tags of the sector written last (measured). Block 0 is read first, so that the head stands
+            // behind sector 0 and block 10 comes before block 11.
+            Assert.That(Transfer(machine, Read, 1, 512, 0), Is.Zero);
+            for (uint i = 0; i < 24; i++) machine.Bus.WriteMemory(TagBuffer + i, (byte)(0x10 + i));
+            return Transfer(machine, Write, 1, 1024, 5120);
         }
 
         private static uint DeviceControlEntry(MacClassicMachine machine)
@@ -187,8 +199,7 @@ namespace RetroCore.Machines.MacClassic.Tests
             Answered("unknown control call", Call(m, Control, 1, 99));
             Answered("unknown status call", Call(m, Status, 1, 99));
             Answered("set the tag buffer", Call(m, Control, 1, 8, TagBuffer));
-            for (uint i = 0; i < 24; i++) m.Bus.WriteMemory(TagBuffer + i, (byte)(0x10 + i));
-            Moved("write with tags", Transfer(m, Write, 1, 1024, 5120));
+            Moved("write with tags", WriteTwoBlocksWithTags(m));
             log.AppendLine("  file tags " + Bytes(m, 0x2FC, 12));
             Answered("no tag buffer", Call(m, Control, 1, 8));
             Answered("eject, no such drive", Call(m, Control, 9, 7));
@@ -278,6 +289,64 @@ namespace RetroCore.Machines.MacClassic.Tests
             Assert.That(task, Is.Not.Zero, "a task is there");
             Assert.That(ReadLong(machine, task), Is.Zero, "it is the only one");
             Assert.That(ReadLong(machine, task + 10), Is.Zero, "its time is not running");
+        }
+
+        /// <summary>
+        /// The file tags the ROM's driver leaves are those of the last block, wherever the disk stands when
+        /// the comparison with the host's driver comes to this write.
+        /// </summary>
+        /// <param name="kilobytes">Size of the disk.</param>
+        [TestCase(800)]
+        [TestCase(400)]
+        public void WriteWithTags_LeavesTheTagsOfTheLastBlock_WhereverTheDiskStands(int kilobytes)
+        {
+            // 16 steps of about 10 ms are more than one turn of track 0 (152 ms).
+            const int Steps = 16, StepClocks = 80_000;
+            MacClassicMachine machine = Start(MacFloppyMode.EmulatedChip, PatternDisk(kilobytes));
+            Assert.That(Call(machine, Control, 1, 8, TagBuffer), Is.Zero);
+            StringBuilder tags = new StringBuilder(), expected = new StringBuilder();
+            for (int step = 0; step < Steps; step++)
+            {
+                Assert.That(Transfer(machine, Read, 1, 512, 0), Is.Zero);
+                machine.Run(step * StepClocks);
+                Assert.That(WriteTwoBlocksWithTags(machine), Is.Zero);
+                tags.AppendLine($"{step}: {Bytes(machine, 0x2FC, 12)}");
+                expected.AppendLine($"{step}: 1C1D1E1F2021222324252627");
+            }
+            Assert.That(tags.ToString(), Is.EqualTo(expected.ToString()));
+        }
+
+        /// <summary>
+        /// The ROM's driver formats a disk, writes every block and reads it: each one is in its own place in
+        /// the image, for all speed zones and both sides.
+        /// </summary>
+        /// <param name="kilobytes">Size of the disk.</param>
+        [TestCase(800)]
+        [TestCase(400)]
+        public void FormattedAndWritten_EveryBlockIsInItsPlaceInTheImage(int kilobytes)
+        {
+            const int Blocks = 40, FormatDisk = 6;
+            byte[] pattern = PatternDisk(kilobytes);
+            MacClassicMachine machine = Start(MacFloppyMode.EmulatedChip, pattern);
+            byte[] Image() => machine.StorageManager.ReadBlock(machine.Swim.ControllerId, 0, 0, pattern.Length);
+            Assert.That(Call(machine, Control, 1, FormatDisk, kilobytes == 800 ? 0x0002_0000u : 0x0001_0000u), Is.Zero, "format");
+            Assert.That(Image().AsSpan().SequenceEqual(pattern), Is.False, "the old contents are gone");
+
+            for (int at = 0; at < pattern.Length; at += Blocks * 512)
+            {
+                for (int i = 0; i < Blocks * 512; i++) machine.Bus.WriteMemory(Buffer + (uint)i, pattern[at + i]);
+                Assert.That(Transfer(machine, Write, 1, Blocks * 512, (uint)at), Is.Zero, $"write at {at}");
+            }
+            Assert.That(Image().AsSpan().SequenceEqual(pattern), Is.True, "the whole image");
+
+            for (int at = 0; at < pattern.Length; at += Blocks * 512)
+            {
+                Assert.That(Transfer(machine, Read, 1, Blocks * 512, (uint)at), Is.Zero, $"read at {at}");
+                for (int i = 0; i < Blocks * 512; i++)
+                {
+                    if (machine.Bus.ReadMemory(Buffer + (uint)i) != pattern[at + i]) Assert.Fail($"byte {at + i} read back");
+                }
+            }
         }
 
         /// <summary>
