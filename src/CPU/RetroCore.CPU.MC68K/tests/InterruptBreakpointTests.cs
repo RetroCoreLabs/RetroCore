@@ -47,6 +47,37 @@ namespace RetroCore.CPU.MC68K.Tests
             Assert.That(cpu.State.PC, Is.EqualTo(0x2002u), "that instruction ran");
         }
 
+        /// <summary>
+        /// After STOP the PC stands on the next instruction while the CPU waits. A breakpoint there stops
+        /// when that instruction is about to run: after the handler returned.
+        /// </summary>
+        [Test]
+        public void BreakpointAfterStop_WaitsForTheHandlerToReturn()
+        {
+            MockSystemBus bus = new MockSystemBus();
+            bus.WriteLong(0x000000, 0x00010000);
+            bus.WriteLong(0x000004, 0x00001000);
+            bus.WriteLong((24 + 4) * 4, 0x00002000);
+            bus.WriteWord(0x1000, 0x4E72);                        // STOP #$2000
+            bus.WriteWord(0x1002, 0x2000);
+            bus.WriteWord(0x1004, 0x4E71);                        // NOP
+            bus.WriteWord(0x2000, 0x4E73);                        // RTE
+            MC68KCpu cpu = new MC68KCpu(bus);
+            cpu.Reset();
+            cpu.Debugger = new OneBreakpoint(0x1004);
+
+            for (int i = 0; i < 6; i++) cpu.ExecuteOne();
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.NONE), "waiting, not stopped by the debugger");
+            Assert.That(cpu.State.PC, Is.EqualTo(0x1004u));
+
+            cpu.PendingInterruptLevel = 4;
+            cpu.ExecuteOne();
+            Assert.That(cpu.State.PC, Is.EqualTo(0x2000u), "in the handler");
+            for (int i = 0; i < 3 && cpu.StopMode == StopMode.NONE; i++) cpu.ExecuteOne();
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.PAUSED));
+            Assert.That(cpu.State.PC, Is.EqualTo(0x1004u));
+        }
+
         // A debugger with one breakpoint.
         private sealed class OneBreakpoint : IDebuggerHost
         {

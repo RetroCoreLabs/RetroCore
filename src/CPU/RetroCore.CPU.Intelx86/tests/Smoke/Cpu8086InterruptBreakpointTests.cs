@@ -57,6 +57,49 @@ namespace RetroCore.CPU.Intelx86.Tests.Smoke
             Assert.That(cpu.BreakpointAddress, Is.EqualTo(0x30001u), "that instruction ran");
         }
 
+        /// <summary>
+        /// After HLT the CPU waits with CS:EIP on the next instruction. A breakpoint there stops when that
+        /// instruction is about to run: after the handler returned.
+        /// </summary>
+        [TestCase(CpuLevel.Intel8086)]
+        [TestCase(CpuLevel.Intel80386)]
+        [TestCase(CpuLevel.Intel80486)]
+        public void BreakpointAfterHlt_WaitsForTheHandlerToReturn(CpuLevel level)
+        {
+            TestBus bus = new TestBus();
+            System.Array.Fill<byte>(bus.Memory, 0x90);       // NOP
+            bus.Memory[8 * 4] = 0x00;                        // the handler at 3000:0000
+            bus.Memory[8 * 4 + 1] = 0x00;
+            bus.Memory[8 * 4 + 2] = 0x00;
+            bus.Memory[8 * 4 + 3] = 0x30;
+            bus.Memory[0x10000] = 0xF4;                      // HLT
+            bus.Memory[0x30000] = 0xCF;                      // IRET
+            Cpu8086 cpu = new Cpu8086(bus, level);
+            cpu.Reset();
+            cpu.Registers.State.CS = 0x1000;
+            cpu.Registers.State.EIP = 0;
+            cpu.Registers.State.SS = 0x2000;
+            cpu.Registers.State.ESP = 0x0800;
+            cpu.Registers.State.IF = true;
+            cpu.OnInterruptAcknowledge = () =>
+            {
+                cpu.SetInterruptLine(false);
+                return 8;
+            };
+            cpu.Debugger = new OneBreakpoint(0x10001);
+
+            for (int i = 0; i < 6; i++) cpu.ExecuteOne();
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.NONE), "waiting, not stopped by the debugger");
+            Assert.That(cpu.BreakpointAddress, Is.EqualTo(0x10001u));
+
+            cpu.SetInterruptLine(true);
+            cpu.ExecuteOne();
+            Assert.That(cpu.BreakpointAddress, Is.EqualTo(0x30000u), "in the handler");
+            for (int i = 0; i < 3 && cpu.StopMode == StopMode.NONE; i++) cpu.ExecuteOne();
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.PAUSED));
+            Assert.That(cpu.BreakpointAddress, Is.EqualTo(0x10001u));
+        }
+
         // A debugger with one breakpoint.
         private sealed class OneBreakpoint : IDebuggerHost
         {

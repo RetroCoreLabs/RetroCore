@@ -145,6 +145,10 @@ namespace RetroCore.CPU.Intelx86
         // reset zeroes the state's reference fields. Null when none is fitted.
         private MathUnit.X87MathUnit? _mathUnit;
 
+        // The 486's cache and write buffers (MemoryBusTiming); kept here because a reset clears the state.
+        private IMemoryBusTiming? _memoryBusTiming;
+        private CycleTiming.MemoryClock486? _memoryClock;
+
         // Per-instance dispatch table populated for the requested CpuLevel
         // at construction. Wave 4.5b.1 moved this off a shared static so
         // 8086 keeps POP CS at 0x0F while 80286+ gets OpTwoByteEscape, and
@@ -205,6 +209,34 @@ namespace RetroCore.CPU.Intelx86
         /// keeps it. See <see cref="IIoBusTiming"/>.
         /// </summary>
         public IIoBusTiming? IoBusTiming { get; set; }
+
+        /// <summary>
+        /// The board's memory timing: the clocks of a read and of a write on the 486's bus. Null (the
+        /// default) when the board does not say: every access then takes what Intel's clock count holds
+        /// for a cache hit. Only the 80486 uses it. See <see cref="IMemoryBusTiming"/>.
+        /// </summary>
+        public IMemoryBusTiming? MemoryBusTiming
+        {
+            get => _memoryBusTiming;
+            set
+            {
+                _memoryBusTiming = value;
+                _memoryClock = value != null && _level >= CpuLevel.Intel80486
+                    ? new CycleTiming.MemoryClock486(this, value)
+                    : null;
+                _regs.State.MemoryClock = _memoryClock;
+            }
+        }
+
+        /// <summary>
+        /// Another bus master, such as a DMA controller, writes to memory: the board drives EADS# and the
+        /// 486 drops that line from its cache.
+        /// </summary>
+        /// <param name="address">Physical address written.</param>
+        public void InvalidateCacheLine(uint address)
+        {
+            _memoryClock?.InvalidateLine(address);
+        }
 
         /// <summary>
         /// TEMPORARY DIAGNOSTIC — fired with every vector dispatched through
@@ -508,6 +540,51 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
+        /// Reads the byte the program sees at a LINEAR address, for the debugger: through the page tables
+        /// when paging is on, 0xFF on a page that is not present.
+        /// </summary>
+        /// <remarks>
+        /// The linear address (segment base plus offset, before paging) is also what
+        /// <see cref="BreakpointAddress"/> and the disassembly use. The look changes nothing: see
+        /// <see cref="ProtectedModeSegmenter.PeekLinearForDebugger"/>.
+        /// </remarks>
+        /// <param name="address">The linear address.</param>
+        /// <returns>The byte.</returns>
+        public override byte ReadByteForDebugger(uint address) => ProtectedSegmenter.PeekLinearByteForDebugger(address);
+
+        /// <summary>
+        /// Reads the byte at a PHYSICAL address for the debugger, whatever the page tables say.
+        /// </summary>
+        /// <param name="address">The physical address.</param>
+        /// <param name="value">The byte there.</param>
+        /// <returns>Always true.</returns>
+        public override bool TryReadPhysicalByteForDebugger(uint address, out byte value)
+        {
+            value = MemoryAccess.PeekBus(ref _regs.State, address);
+            return true;
+        }
+
+        /// <summary>
+        /// Writes a byte for the debugger, and drops the code block the 486 is executing, so a byte patched
+        /// into it is seen at the next instruction.
+        /// </summary>
+        /// <remarks>
+        /// A write by the program or by DMA into that block is not seen before the next jump, as on the chip;
+        /// a person who patches a stopped program means the next instruction.
+        /// </remarks>
+        /// <param name="address">
+        /// The linear address, taken through the page tables as in <see cref="ReadByteForDebugger"/>; the write
+        /// is dropped on a page that is not present.
+        /// </param>
+        /// <param name="value">The byte to store.</param>
+        public override void WriteByteForDebugger(uint address, byte value)
+        {
+            if (!ProtectedSegmenter.PeekLinearForDebugger(address, out uint physical)) return;
+            base.WriteByteForDebugger(physical, value);
+            MemoryAccess.DropFetchBlock(ref _regs.State);
+        }
+
+        /// <summary>
         /// The floating-point unit fitted to this processor, or null when there is none.
         /// </summary>
         public MathUnit.X87MathUnit? FloatUnit => _mathUnit;
@@ -744,8 +821,11 @@ namespace RetroCore.CPU.Intelx86
         {
             base.Reset();
             _regs.ResetRegs();
+            CycleTiming.ExtraClocks486.StartAfresh(ref _regs.State);
             _regs.State.Bus = Bus;
             _regs.State.PagedMemory = _pagedMemory;
+            _regs.State.MemoryClock = _memoryClock;
+            _memoryClock?.Reset();
             // The math unit is reset with the processor (RESET reaches both on the i486 DX).
             _regs.State.FloatUnit = _mathUnit;
             _mathUnit?.Reset();
@@ -818,9 +898,8 @@ namespace RetroCore.CPU.Intelx86
             // every other bit 0, so 60000010h. The 386 manual (Figure 10-2) leaves bits 5 to 30
             // UNDEFINED, which is why the 286-style image above stays on the 386: real BIOS code
             // tells the two apart by it (the AMI 11/11/92 BIOS for the CS4031 board runs SMSW AX
-            // and takes AH zero as a 486; with FFF0h it named the 486 "80386DX"). CD and NW change
-            // nothing here, as no cache is modelled (BUGS.md "Intel x86, instruction fetch, bus
-            // wait states and the 486 cache are not modelled").
+            // and takes AH zero as a 486; with FFF0h it named the 486 "80386DX"). CD and NW
+            // switch the cache of CycleTiming.MemoryClock486 off.
             if (_level >= CpuLevel.Intel80486)
             {
                 _regs.State.CR0 = 0x60000010u;
@@ -957,7 +1036,9 @@ namespace RetroCore.CPU.Intelx86
             // The address compared is BreakpointAddress (the linear CS:EIP).
             // Not between two repetitions of a REP string instruction (CpuState8086.RepPaused):
             // the instruction has already started, so its address was already checked.
-            if (!s.RepContinuing && CheckBreakpointAndHaltIfHit()) return 0;
+            // Not while the CPU waits after HLT: CS:EIP then stands on the next instruction,
+            // which runs only when an interrupt handler returns to it.
+            if (!s.RepContinuing && !s.Halted && CheckBreakpointAndHaltIfHit()) return 0;
 
             // ── Hardware interrupt servicing ────────────────────────────────
             // Deliver a pending NMI, or an IF-enabled maskable IRQ, before
@@ -1105,6 +1186,7 @@ namespace RetroCore.CPU.Intelx86
             // (the timing lookup below then charges the opcode-00 slot — a
             // harmless approximation for a fault-delivery step).
             byte b = 0;
+            int prefixes = 0;
             try
             {
                 // The rest of a REP string instruction (continuing above): its bytes are not
@@ -1123,6 +1205,7 @@ namespace RetroCore.CPU.Intelx86
                 }
 
                 s.CurrentOpcode = b;
+                prefixes = (int)(s.EIP - s.InstructionStartEip) - 1;
 
                 opcodeFetched = true;
                 if (trace) Trace(startLinear, b, opcodeFetched, CpuTraceStage.BeforeExecution);
@@ -1191,6 +1274,7 @@ namespace RetroCore.CPU.Intelx86
                     s.RepContinuing = true;
                 }
                 int partCycles = s.Cycles > 0 ? s.Cycles : 0;
+                if (s.MemoryClock != null) partCycles += s.MemoryClock.TakeWaits();
                 // Only the part that finishes the string counts as a retired instruction.
                 if (s.RepPaused) AccountCycles(partCycles);
                 else AccountInstruction(partCycles);
@@ -1219,6 +1303,7 @@ namespace RetroCore.CPU.Intelx86
                 codeBytes = 3;   // IP redirected (branch/return/INT) — typical fetched length
             }
             s.Cycles += s.DispatchTable!.PrefetchBase + codeBytes * s.DispatchTable!.PrefetchPerByte;
+            if (table.OperandUses != null) CycleTiming.ExtraClocks486.Add(ref s, table.OperandUses, b, prefixes);
 
             // A REP string instruction that stopped between repetitions (CpuState8086.RepPaused):
             // EIP goes back on its first prefix byte, so the next boundary takes a pending
@@ -1233,6 +1318,7 @@ namespace RetroCore.CPU.Intelx86
             }
 
             int cycles = s.Cycles > 0 ? s.Cycles : DefaultCycles;
+            if (s.MemoryClock != null) cycles += s.MemoryClock.TakeWaits();
             // A REP string instruction stopped between repetitions is not retired yet: its
             // cycles count, the instruction counts once, in the call that finishes it.
             if (s.RepPaused) AccountCycles(cycles);
@@ -1255,6 +1341,7 @@ namespace RetroCore.CPU.Intelx86
                 s.RepContinuing = false;
                 s.DeliveringFaultClass = CpuState8086.FaultClassNone;
                 DeliverExternal(ref s, 2);
+                CycleTiming.ExtraClocks486.StartAfresh(ref s);
                 return true;
             }
             if (s.IntrPending && s.IF && !holdOff)
@@ -1264,6 +1351,7 @@ namespace RetroCore.CPU.Intelx86
                 s.DeliveringFaultClass = CpuState8086.FaultClassNone;
                 byte vector = OnInterruptAcknowledge != null ? OnInterruptAcknowledge() : (byte)0xFF;
                 DeliverExternal(ref s, vector);
+                CycleTiming.ExtraClocks486.StartAfresh(ref s);
                 return true;
             }
 
