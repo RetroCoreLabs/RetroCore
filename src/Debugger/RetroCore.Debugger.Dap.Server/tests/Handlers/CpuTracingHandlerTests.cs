@@ -182,7 +182,7 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
                 string text = ReadWhenFree(path);
                 Assert.That(text, Does.Contain("PC=1000").And.Contain("PC=1002"));
             }
-            finally { System.IO.File.Delete(path); }
+            finally { CloseAndDelete(path); }
         }
 
         [Test]
@@ -200,7 +200,7 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
                 Assert.That(body.Path, Is.Null);
                 Assert.That(_machine.MockCpu.TraceFileEnabled, Is.False);
             }
-            finally { System.IO.File.Delete(path); }
+            finally { CloseAndDelete(path); }
         }
 
         [Test]
@@ -220,11 +220,7 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
                 Assert.That(body.Path, Is.EqualTo(path));
                 Assert.That(_machine.MockCpu.TraceFileEnabled, Is.True, "asking must not close the file");
             }
-            finally
-            {
-                _machine.MockCpu.DisableTraceFile();
-                System.IO.File.Delete(path);
-            }
+            finally { CloseAndDelete(path); }
         }
 
         [TestCase(true, "kept\r\n")]
@@ -242,7 +238,7 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
 
                 Assert.That(ReadWhenFree(path), Is.EqualTo(expectedStart));
             }
-            finally { System.IO.File.Delete(path); }
+            finally { CloseAndDelete(path); }
         }
 
         [Test]
@@ -271,7 +267,7 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
                 Assert.That(_machine.MockCpu.TraceFileEnabled, Is.False);
                 Assert.That(System.IO.File.Exists(path), Is.False);
             }
-            finally { System.IO.File.Delete(path); }
+            finally { CloseAndDelete(path); }
         }
 
         [Test]
@@ -287,7 +283,7 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
 
                 Assert.That(_machine.MockCpu.TracePcFilter, Is.EqualTo(0x4000u));
             }
-            finally { System.IO.File.Delete(path); }
+            finally { CloseAndDelete(path); }
         }
 
         [Test]
@@ -299,6 +295,16 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
 
             Assert.That(resp.Success, Is.False);
             Assert.That(resp.Message, Is.EqualTo("No machine attached."));
+        }
+
+        /// <summary>
+        /// Closes the CPU's trace file, if the test left one open, and removes the test's file.
+        /// A test that fails half way then leaves nothing in the temporary folder.
+        /// </summary>
+        private void CloseAndDelete(string path)
+        {
+            _machine.MockCpu.DisableTraceFile();
+            System.IO.File.Delete(path);
         }
 
         /// <summary>A file name of this test's own in the temporary folder; the file is not made.</summary>
