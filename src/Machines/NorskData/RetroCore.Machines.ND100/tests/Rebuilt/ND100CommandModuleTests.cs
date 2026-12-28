@@ -641,6 +641,88 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             }
         }
 
+        // ---- charset: the national letters of the local console ----
+        // The old CHARSET command. Norwegian is NS 4551: the positions of [ \ ] { | } carry
+        // the letters Æ Ø Å æ ø å.
+
+        [Test]
+        public void Charset_WithNoWord_ShowsTheVariantAndTheLettersItPutsInPlaceOfAsciiSigns()
+        {
+            Assert.That(_machine.ConsoleCharset, Is.EqualTo(Nd100Charset.Norwegian), "a new machine stands on Norwegian");
+
+            Assert.That(Run("charset"), Is.True, LastError);
+
+            Assert.That(_ctx.Sink.Lines[0], Is.EqualTo("ND-100 local console character set: Norwegian"));
+            Assert.That(_ctx.Sink.Lines[1], Is.EqualTo("  (local screen + keyboard only — telnet/TCP stays raw 7-bit)"));
+            Assert.That(_ctx.Sink.Lines[2], Is.EqualTo("   7-bit  glyph  letter"));
+            Assert.That(_ctx.Sink.Lines, Does.Contain("    0x5B    [      Æ"));
+            Assert.That(_ctx.Sink.Lines, Does.Contain("    0x5C    \\      Ø"));
+            Assert.That(_ctx.Sink.Lines, Does.Contain("    0x5D    ]      Å"));
+            Assert.That(_ctx.Sink.Lines, Does.Contain("    0x7B    {      æ"));
+            Assert.That(_ctx.Sink.Lines, Does.Contain("    0x7C    |      ø"));
+            Assert.That(_ctx.Sink.Lines, Does.Contain("    0x7D    }      å"));
+
+            // One line for each position the variant changes, and no line for any other.
+            int changed = 0;
+            for (int b = 0; b < 0x80; b++)
+            {
+                if (Nd100NationalCharset.SevenBitToDisplay((char)b, Nd100Charset.Norwegian) != (char)b) changed++;
+            }
+
+            Assert.That(_ctx.Sink.Lines.Count, Is.EqualTo(3 + changed));
+            Assert.That(_machine.ConsoleCharset, Is.EqualTo(Nd100Charset.Norwegian), "asking changes nothing");
+        }
+
+        [TestCase("charset se", Nd100Charset.Swedish, "Swedish")]
+        [TestCase("charset SE", Nd100Charset.Swedish, "Swedish")]
+        [TestCase("charset swedish", Nd100Charset.Swedish, "Swedish")]
+        [TestCase("charset de", Nd100Charset.German, "German")]
+        [TestCase("charset off", Nd100Charset.Off, "Off")]
+        [TestCase("charset ascii", Nd100Charset.Off, "Off")]
+        [TestCase("nd100.charset de", Nd100Charset.German, "German")]
+        public void Charset_WithAWord_SelectsThatVariantAndShowsIt(string line, Nd100Charset expected, string name)
+        {
+            Assert.That(Run(line), Is.True, LastError);
+
+            Assert.That(_machine.ConsoleCharset, Is.EqualTo(expected));
+            Assert.That(_ctx.Sink.Lines[0], Is.EqualTo("Local console character set = " + name));
+            Assert.That(_ctx.Sink.Lines[1], Is.EqualTo("ND-100 local console character set: " + name));
+        }
+
+        [Test]
+        public void Charset_No_AfterAnother_GoesBackToNorwegian()
+        {
+            Assert.That(Run("charset de"), Is.True, LastError);
+            Assert.That(Run("charset no"), Is.True, LastError);
+
+            Assert.That(_machine.ConsoleCharset, Is.EqualTo(Nd100Charset.Norwegian));
+        }
+
+        [Test]
+        public void Charset_Off_SaysTheSignsStayAsTheyAre_AndShowsNoTable()
+        {
+            Assert.That(Run("charset off"), Is.True, LastError);
+
+            Assert.That(_ctx.Sink.Lines, Does.Contain("  ASCII passthrough — '[ \\ ] ^ { | } ~ @' stay literal."));
+            Assert.That(_ctx.Sink.Lines, Does.Not.Contain("   7-bit  glyph  letter"));
+            Assert.That(_ctx.Sink.Lines.Count, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void Charset_WithAWordThatIsNoVariant_IsAnError_AndChangesNothing()
+        {
+            Assert.That(Run("charset klingon"), Is.False);
+
+            Assert.That(_ctx.Sink.Errors, Is.EqualTo(new[]
+            {
+                "charset: unknown character set 'klingon'",
+                "Valid: off (none/ascii), no (norwegian/norsk/dk/danish),",
+                "       se (swedish/fi/finnish), de (german)",
+            }));
+            Assert.That(_ctx.Sink.Lines, Is.Empty);
+            Assert.That(_machine.ConsoleCharset, Is.EqualTo(Nd100Charset.Norwegian));
+        }
+
         [Test]
         public void SetLogId_PutsTheTextInCapitalsInFrontOfEveryLogLine()
         {
