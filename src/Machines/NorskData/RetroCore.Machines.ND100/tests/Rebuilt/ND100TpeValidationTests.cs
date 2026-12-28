@@ -78,6 +78,8 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             _machine.CreateAndRegisterDevice("TERM", 6);
             _machine.CreateAndRegisterDevice("SMD", 0);
             _machine.CreateAndRegisterDevice("HD", 0);
+            _machine.CreateAndRegisterDevice("HDLC", 1); // no line; the test program uses the card's own loop
+            _machine.CreateAndRegisterDevice("ETH", 0);  // no network; the test program loads its own 68000 code
             _machine.ConnectionManager.OnActiveConsoleOutput += OnConsoleChar;
 
             // Mounted from a byte copy, so the file in the test data folder stays as it is.
@@ -203,6 +205,61 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             }
 
             Assert.That(said, Is.EqualTo(1), "PAGING test " + number + " printed one line");
+        }
+
+        [Test]
+        public void Ethernet_TheProgramFindsTheCard()
+        {
+            LoadProgram("PIOC-ETHER-B01", "PIOC-ETHERNET - Version");
+            int at = Type("LIST-DEVICES-PRESENT");
+            Assert.That(RunUntil(at, 120_000, false, "TPE>"), Is.EqualTo(0), "the list came back to the prompt");
+            string text = ConsoleText().Substring(at);
+            Assert.That(text, Does.Not.Contain("No PIOC or ETHERNET devices present"));
+            Assert.That(text, Does.Contain("ETHERNET"));
+        }
+
+        // The tests that the program's own help text marks for the Ethernet card (9, 10 and 30 to 32
+        // are for the PIOC card only).
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(4)]
+        [TestCase(5)]
+        [TestCase(6)]
+        [TestCase(7)]
+        [TestCase(8)]
+        [TestCase(11)]
+        [TestCase(12)]
+        [TestCase(20)]
+        [TestCase(21)]
+        [TestCase(22)]
+        [TestCase(23)]
+        [TestCase(24)]
+        [TestCase(25)]
+        [TestCase(26)]
+        [TestCase(27)]
+        [TestCase(28)]
+        [TestCase(33)]
+        public void Ethernet_EachTestEnds(int number)
+        {
+            LoadProgram("PIOC-ETHER-B01", "PIOC-ETHERNET - Version");
+
+            // The manual (ND-830005.3, chapter 14) says to run the basic tests first, so that the
+            // card is set up. Tests 1 to 8 are the basic tests that need nothing else.
+            if (number > 8)
+            {
+                int before = Type("RUN 1:8");
+                Assert.That(RunUntil(before, 120_000, false, "TPE>"), Is.EqualTo(0), "the basic tests came back to the prompt");
+                Assert.That(ConsoleText().Substring(before), Does.Not.Contain("ERROR"), "the basic tests");
+            }
+
+            int at = Type("RUN " + number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            int done = RunUntil(at, 900_000, false, "TPE>");
+            string text = ConsoleText().Substring(at);
+            Assert.That(done, Is.EqualTo(0), "Ethernet test " + number + " came back to the prompt");
+            Assert.That(text, Does.Not.Contain("ERROR"));
+            Assert.That(text, Does.Not.Contain("ABORTED"));
+            Assert.That(text, Does.Match(@"\n\s+" + number + @"\. .+ - End of test -"), "the line of Ethernet test " + number);
         }
 
         private void LoadProgram(string name, string banner)

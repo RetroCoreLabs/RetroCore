@@ -1706,3 +1706,23 @@ line 1043, and the test `Radix_Hex_SetsNumericPresentation_DoesNotCallDap` in
    moment, and that one line of the older test is turned round.
 2. **Two switches, as built.** The prompt and the debugger are set apart from each other. Cost:
    `radix oct` leaves `cpu.regs` in hex, which looks like a fault.
+
+### Question 63 - the merge of GitHub's newer commits is held up by a file of another session
+
+**What it is about.** GitHub has 17 commits this computer does not have (452 files, nearly all outside
+the Norsk Data work). They cannot be merged while a file they change also has changes here that are
+not committed. There is one such file: the description of the on-screen keyboard. Another session added
+three lines to it on 27 December (a link to the plan for the keyboard's look). Eleven more files changed
+on both sides and must be settled by hand: ten documents and scripts of the ND-5000 microcode processor,
+and the Ethernet chip used by the Sun and the ND card.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\docs\virtual-keyboard-architecture.md`, line 5, and the file it
+points to, `E:\Dev\RCL\RetroCore\src\docs\virtual-keyboard-look-plan.md`, which is not committed either.
+
+**Choices.**
+
+1. **Claude commits those two keyboard documents as they are, then merges (Claude's recommendation).**
+   Both are documents only. Cost: the plan for the keyboard's look is then in the history before Ronny
+   has said "go" to it.
+2. **The merge waits until the keyboard session commits its own files.** Cost: the two sides grow
+   further apart, and nothing can be pushed until it is done.
