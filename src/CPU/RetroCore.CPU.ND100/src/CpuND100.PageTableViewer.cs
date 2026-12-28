@@ -386,7 +386,7 @@ namespace RetroCore.CPU.ND100
             byte ring = (byte)(pcr & 0x03);
 
             // Ring 3 sees page-table RAM in the shadow of normal RAM; the physical accessor handles it.
-            if ((ring == 3) && IsAddressShadowMemory(virtualAddress, false))
+            if ((ring == 3) && mmu.IsAddressShadowMemory(virtualAddress, pcr, false))
                 return (int)virtualAddress;
 
             // Paging off: physical == virtual.
@@ -425,6 +425,9 @@ namespace RetroCore.CPU.ND100
         {
             int phys = Dbg_MapVirtualToPhysical(virtualAddress, useAPT, pil);
             if (phys < 0) return null;
+            // The page tables themselves, where the CPU's own read finds them (ReadPhysicalMemory).
+            if (Dbg_IsPageTableMemory((uint)phys, pil))
+                return regs.pagingTables.Read((uint)phys, regs.SEXI);
             return ReadPhysicalWordSafe((uint)phys);
         }
 
@@ -441,7 +444,23 @@ namespace RetroCore.CPU.ND100
         {
             int phys = Dbg_MapVirtualToPhysical(virtualAddress, useAPT, pil);
             if (phys < 0) return false;
+            // The page tables themselves, where the CPU's own write puts the word (WritePhysicalMemory).
+            if (Dbg_IsPageTableMemory((uint)phys, pil))
+            {
+                regs.pagingTables.Write((uint)phys, value, regs.SEXI);
+                return true;
+            }
             return Dbg_WritePhysicalWord((uint)phys, value);
+        }
+
+        /// <summary>
+        /// True when a program on this level that reads the address gets a word of the page tables and
+        /// not of main memory: with paging off, or in ring 3, at the top of the 16-bit address space.
+        /// </summary>
+        private bool Dbg_IsPageTableMemory(uint physicalAddress, int pil)
+        {
+            int level = (pil >= 0 && pil <= 15) ? pil : regs.PIL;
+            return mmu.IsAddressShadowMemory(physicalAddress, regs.PCR[level], false);
         }
 
         /// <summary>

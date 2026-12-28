@@ -121,6 +121,20 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         }
 
         [Test]
+        public void DebuggerWrite_AtTheTopOfTheAddressSpace_GoesWhereTheCpuReads()
+        {
+            // Paging is off, so 0xFFFE is a word of the page tables and not of main memory.
+            uint underneath = 0xFFFE;
+            ushort ramBefore = _cpu.ReadPhysicalWordSafe(underneath)!.Value;
+
+            Assert.That(_cpu.Dbg_WriteVirtualWord(underneath, 0x1234, useAPT: false, pil: -1), Is.True);
+
+            Assert.That(_cpu.ReadPhysicalMemory(underneath), Is.EqualTo(0x1234), "what the CPU reads there");
+            Assert.That(_cpu.Dbg_ReadVirtualWord(underneath, useAPT: false, pil: -1), Is.EqualTo((ushort)0x1234));
+            Assert.That(_cpu.ReadPhysicalWordSafe(underneath), Is.EqualTo(ramBefore), "main memory under it is not touched");
+        }
+
+        [Test]
         public void AskingTheQuestion_ChangesNoRegister()
         {
             PutInstructionAtP(ProgramAddress, JplRelative);
