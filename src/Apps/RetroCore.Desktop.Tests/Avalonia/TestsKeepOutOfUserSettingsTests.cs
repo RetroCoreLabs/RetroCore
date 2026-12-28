@@ -21,7 +21,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
     /// <summary>
     /// No test reads or writes the user's own settings folder (Documents\RetroCore): a settings
     /// service or main window built with no root of its own uses the test run's temporary folder,
-    /// and settings in the user's folder are refused (TestAssemblySetup).
+    /// and settings in the user's folder are refused (TestSettingsFolder).
     /// </summary>
     /// <remarks>
     /// On 2026-11-18 the main-window tests, run without a temporary root, made setups for three

@@ -1,0 +1,23 @@
+<Project>
+  <!-- Keeps test runs from writing settings into the user's data folder. Decided from the
+       references MSBuild has resolved, so a project gets it whether its folder is named tests or
+       not and whether the reference is its own or comes through another package.
+
+       eng/test-helpers/TestBatteryFiles.cs: every test project that uses NUnit and
+       RetroCore.Machines.Base. No machine reads or writes the user's battery files.
+       eng/test-helpers/TestSettingsFolder.cs: every test project that uses
+       RetroCore.Hosting.Machines. Machine settings go to a temporary folder. -->
+  <Target Name="AddTestDataFolderGuard" AfterTargets="ResolveAssemblyReferences" Condition="'$(IsTestProject)' == 'true'">
+    <ItemGroup>
+      <_GuardMachinesBaseReference Include="@(ReferencePath)" Condition="'%(Filename)' == 'RetroCore.Machines.Base'" />
+      <_GuardHostingMachinesReference Include="@(ReferencePath)" Condition="'%(Filename)' == 'RetroCore.Hosting.Machines'" />
+      <_GuardNUnitReference Include="@(ReferencePath)" Condition="'%(Filename)' == 'nunit.framework'" />
+    </ItemGroup>
+    <ItemGroup Condition="'@(_GuardMachinesBaseReference)' != '' and '@(_GuardNUnitReference)' != ''">
+      <Compile Include="$(MSBuildThisFileDirectory)..\test-helpers\TestBatteryFiles.cs" Link="Shared\TestBatteryFiles.cs" />
+    </ItemGroup>
+    <ItemGroup Condition="'@(_GuardHostingMachinesReference)' != '' and '@(_GuardNUnitReference)' != ''">
+      <Compile Include="$(MSBuildThisFileDirectory)..\test-helpers\TestSettingsFolder.cs" Link="Shared\TestSettingsFolder.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -55,25 +55,13 @@ public sealed class OsSetupsTests
     [OneTimeSetUp]
     public void KeepOutOfTheUserSettings()
     {
-        MachineBase.NoBatteryInThisProcess = true;
-        _root = Path.Combine(Path.GetTempPath(), "RetroCoreOsSetupsTests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_root);
-        MachineConfigStore.RootForThisProcess = _root;
-        MachineConfigStore.RefuseUserSettingsFolder = true;
+        _root = RetroCore.Testing.TestSettingsFolder.UseNew(nameof(OsSetupsTests));
     }
 
     [OneTimeTearDown]
     public void PutSettingsBack()
     {
-        MachineBase.NvramDirectoryForProgram = null;
-        MachineConfigStore.RefuseUserSettingsFolder = false;
-        MachineConfigStore.RootForThisProcess = null;
-        MachineBase.NoBatteryInThisProcess = false;
-        string parent = Path.Combine(Path.GetTempPath(), "RetroCoreOsSetupsTests");
-        if (Directory.Exists(parent))
-        {
-            DeleteFolder(parent);
-        }
+        RetroCore.Testing.TestSettingsFolder.PutBack();
     }
 
     /// <summary>

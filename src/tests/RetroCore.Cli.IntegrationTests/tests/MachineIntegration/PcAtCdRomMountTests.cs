@@ -42,24 +42,13 @@ public sealed class PcAtCdRomMountTests
     [OneTimeSetUp]
     public void KeepOutOfTheUserSettings()
     {
-        MachineBase.NoBatteryInThisProcess = true;
-        _settingsRoot = Path.Combine(Path.GetTempPath(), "RetroCorePcAtCdRomMountTests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_settingsRoot);
-        MachineConfigStore.RootForThisProcess = _settingsRoot;
-        MachineConfigStore.RefuseUserSettingsFolder = true;
+        _settingsRoot = RetroCore.Testing.TestSettingsFolder.UseNew(nameof(PcAtCdRomMountTests));
     }
 
     [OneTimeTearDown]
     public void PutSettingsBack()
     {
-        MachineConfigStore.RefuseUserSettingsFolder = false;
-        MachineConfigStore.RootForThisProcess = null;
-        MachineBase.NoBatteryInThisProcess = false;
-        string parent = Path.Combine(Path.GetTempPath(), "RetroCorePcAtCdRomMountTests");
-        if (Directory.Exists(parent))
-        {
-            Directory.Delete(parent, recursive: true);
-        }
+        RetroCore.Testing.TestSettingsFolder.PutBack();
     }
 
     [SetUp]

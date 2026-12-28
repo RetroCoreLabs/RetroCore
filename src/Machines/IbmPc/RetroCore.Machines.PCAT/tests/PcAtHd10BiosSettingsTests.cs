@@ -42,7 +42,7 @@ namespace RetroCore.Machines.PCAT.Tests
             {
                 Assert.That(machine.MountHardDiskFile(0, copy), Is.True, "mount a copy of unittest-hd10.img as C:");
                 // The test machines run with no coin cell, so the CMOS is the machine's own and the
-                // mount writes the type; PreparedBoard's unmount had cleared it (PcAtTestAssemblySetup).
+                // mount writes the type; PreparedBoard's unmount had cleared it (TestBatteryFiles).
                 Assert.That(machine.Rtc.ReadRegisterDirect(0x12) >> 4, Is.EqualTo(1), "Hard Disk C: is type 1");
                 machine.Reset();
                 string screen = AmiCs4031Setup.RunUntil(machine, "Enter new date", 300);

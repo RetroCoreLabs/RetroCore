@@ -314,6 +314,13 @@ namespace RetroCore.Media.Catalogue
         }
 
         /// <summary>
+        /// Gets or sets the index cache folder for this process when no folders were given to
+        /// <see cref="RetroCorePaths.UseFolders"/>, or null for the user's own. A test run sets it to
+        /// a temporary folder, so no test deletes or writes the indexes the user's program keeps.
+        /// </summary>
+        public static string? CacheDirectoryForThisProcess { get; set; }
+
+        /// <summary>
         /// The default index cache folder: <c>Cache/MediaCatalogue</c> in RetroCore's data root
         /// (<see cref="RetroCorePaths.GetCacheRoot"/>), where it always was: house UI guide section 17
         /// as settled on 2026-12-04 keeps everything RetroCore keeps in the data root, Cache too; only
@@ -322,6 +329,10 @@ namespace RetroCore.Media.Catalogue
         /// <returns>The absolute path; not created here.</returns>
         public static string DefaultCacheDirectory()
         {
+            if (!RetroCorePaths.HasGivenFolders && CacheDirectoryForThisProcess != null)
+            {
+                return CacheDirectoryForThisProcess;
+            }
             return Path.Combine(RetroCorePaths.GetCacheRoot(), CacheSubfolderName);
         }
 

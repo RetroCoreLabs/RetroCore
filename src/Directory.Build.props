@@ -30,6 +30,8 @@
   <Import Project="$(MSBuildThisFileDirectory)eng\build\RepoFolders.targets" />
   <!-- Every test project that can look a machine's ROMs up gets the one shared ROM helper. -->
   <Import Project="$(MSBuildThisFileDirectory)eng\build\TestRoms.targets" />
+  <!-- No test run writes settings (battery files, setups) into the user's data folder. -->
+  <Import Project="$(MSBuildThisFileDirectory)eng\build\TestDataFolderGuard.targets" />
   <!-- Every test project that can find the data folder gets the one shared helper for test data
        files that are not kept in the source code (<data folder>/TestData/<area>/<file>). -->
   <Import Project="$(MSBuildThisFileDirectory)eng\build\TestDataFiles.targets" />
