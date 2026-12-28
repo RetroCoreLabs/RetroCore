@@ -8,7 +8,9 @@
 // FILE: ND100TpeValidationTests.cs
 // PURPOSE: Proves the ND-100 machine with Norsk Data's own test programs. Boots the TPE
 //          test floppy (ND-210523 I01) on the machine as it is made (ND-100/CX) and runs
-//          the four programs CONFIG, INSTRUCTION, MEM and PAGING to their end. A program
+//          the four programs CONFIG, INSTRUCTION, MEM and PAGING to their end, and the
+//          Ethernet II card's program PIOC-ETHER-B01. An HDLC card is in the machine too;
+//          its own program is run by HdlcTpeBootHarnessTests. A program
 //          must print its own "end of test" text for every part; a part that is silent,
 //          or that prints an error, fails the test.
 //
@@ -31,7 +33,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 {
     [TestFixture]
     [NonParallelizable] // boots a whole machine
-    [Explicit("Long-running: boots the TPE test floppy and runs CONFIG, INSTRUCTION, MEM and PAGING to their end")]
+    [Explicit("Long-running: boots the TPE test floppy and runs CONFIG, INSTRUCTION, MEM, PAGING and PIOC-ETHER to their end")]
     public sealed class ND100TpeValidationTests
     {
         private const string FloppyImageName = "Nd-210523I01-XX-01D.img";
@@ -218,48 +220,44 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(text, Does.Contain("ETHERNET"));
         }
 
-        // The tests that the program's own help text marks for the Ethernet card (9, 10 and 30 to 32
-        // are for the PIOC card only).
-        [TestCase(1)]
-        [TestCase(2)]
-        [TestCase(3)]
-        [TestCase(4)]
-        [TestCase(5)]
-        [TestCase(6)]
-        [TestCase(7)]
-        [TestCase(8)]
-        [TestCase(11)]
-        [TestCase(12)]
-        [TestCase(20)]
-        [TestCase(21)]
-        [TestCase(22)]
-        [TestCase(23)]
-        [TestCase(24)]
-        [TestCase(25)]
-        [TestCase(26)]
-        [TestCase(27)]
-        [TestCase(28)]
-        [TestCase(33)]
-        public void Ethernet_EachTestEnds(int number)
+        [Test]
+        public void Ethernet_AllTestsInOrder_EndWithoutError()
         {
+            // The order of the run on a real ND-110 (its output is at the end of NDBusEthernetII.cs):
+            // one run, from test 1 up. Test 33 takes 5 to 15 minutes and has its own test below.
             LoadProgram("PIOC-ETHER-B01", "PIOC-ETHERNET - Version");
+            int at = Type("RUN 1:28");
+            Assert.That(RunUntil(at, 900_000, false, "TPE>"), Is.EqualTo(0), "the program came back to the prompt");
+            string text = ConsoleText().Substring(at);
+            Assert.That(text, Does.Not.Contain("ABORTED"));
 
+            int[] numbers = { 1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 20, 21, 22, 23, 24, 25, 26, 27, 28 };
+            Assert.Multiple(() =>
+            {
+                for (int i = 0; i < numbers.Length; i++)
+                {
+                    Assert.That(text, Does.Match(@"\n\s+" + numbers[i] + @"\. .+ - End of test -"),
+                        "Ethernet test " + numbers[i] + " ends without an error");
+                }
+            });
+        }
+
+        [Test]
+        public void Ethernet_MemoryAndDmaTest_EndsWithoutError()
+        {
             // The manual (ND-830005.3, chapter 14) says to run the basic tests first, so that the
             // card is set up. Tests 1 to 8 are the basic tests that need nothing else.
-            if (number > 8)
-            {
-                int before = Type("RUN 1:8");
-                Assert.That(RunUntil(before, 120_000, false, "TPE>"), Is.EqualTo(0), "the basic tests came back to the prompt");
-                Assert.That(ConsoleText().Substring(before), Does.Not.Contain("ERROR"), "the basic tests");
-            }
+            LoadProgram("PIOC-ETHER-B01", "PIOC-ETHERNET - Version");
+            int before = Type("RUN 1:8");
+            Assert.That(RunUntil(before, 120_000, false, "TPE>"), Is.EqualTo(0), "the basic tests came back to the prompt");
+            Assert.That(ConsoleText().Substring(before), Does.Not.Contain("ERROR"), "the basic tests");
 
-            int at = Type("RUN " + number.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            int done = RunUntil(at, 900_000, false, "TPE>");
+            int at = Type("RUN 33");
+            Assert.That(RunUntil(at, 900_000, false, "TPE>"), Is.EqualTo(0), "Ethernet test 33 came back to the prompt");
             string text = ConsoleText().Substring(at);
-            Assert.That(done, Is.EqualTo(0), "Ethernet test " + number + " came back to the prompt");
             Assert.That(text, Does.Not.Contain("ERROR"));
             Assert.That(text, Does.Not.Contain("ABORTED"));
-            Assert.That(text, Does.Match(@"\n\s+" + number + @"\. .+ - End of test -"), "the line of Ethernet test " + number);
+            Assert.That(text, Does.Match(@"\n\s+33\. .+ - End of test -"), "the line of Ethernet test 33");
         }
 
         private void LoadProgram(string name, string banner)

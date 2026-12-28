@@ -675,7 +675,22 @@ namespace RetroCore.Buses.NDBus
             // the MFP. Calling ResetPeripherals() wipes MFP registers (VR, IER, IMR all → 0x00)
             // and the firmware's subsequent reinit at 0x3338 fails to restore them properly,
             // leaving all interrupts disabled (IPL=7, MFP dead).
+            // 2026-12-28: the note above is about an earlier state of this code. The drawing of the
+            // card (ND-324534 print G, sheet 1, D5) shows the 68000's RESET pin on net RESET0, and
+            // RESET0 through buffer 2B (pin 11 to 10) as PMCL0, the 68901's RESET pin (sheet 3).
+            // Sheet 5: RESET0 also resets the LANCE (gate 31D). Without it Timer C's mask, opened by
+            // one test of PIOC-ETHER-B01, was still open in a later one.
+            cpu.OnReset += Cpu_OnResetLine;
             _trace?.M68k("RESET", ""); cpu.SetIrqFlag(IrqType.RESET);
+        }
+
+        /// <summary>
+        /// The 68000 pulls its RESET line: the RESET instruction, or the start after a card reset.
+        /// </summary>
+        private void Cpu_OnResetLine()
+        {
+            memoryMap.ResetLineFromCpu();
+            CpuSetIrq(3, false); // the 68901 lets go of its interrupt line
         }
 
         /// <summary>
@@ -3465,6 +3480,61 @@ namespace RetroCore.Buses.NDBus
         }
 
         /// <summary>
+        /// The RESET line of the card, pulled by the 68000: resets the 68901 and the LANCE.
+        /// Source: ND-324534 print G, sheet 1 D5 (RESET0 to PMCL0), sheet 3 (68901 pin 21),
+        /// sheet 5 (LANCE pin 23). The protect table and the "protection off" bit have no reset
+        /// input (sheet 1 11D, sheet 3 9F) and keep their contents.
+        /// </summary>
+        internal void ResetLineFromCpu()
+        {
+            mfp.Reset();
+            // The three lines into the 68901 are driven from outside it, and rest high.
+            mfp.GPIO_5 = true;  // /LANERROR
+            mfp.GPIO_6 = true;  // /NCINT
+            mfp.GPIO_7 = true;  // /WRIV
+            lance.Reset();
+        }
+
+        // The protect table: a 1024 x 1 bit memory (93425A, 11D), one bit for each 512 bytes of
+        // address, addressed by A09 to A18. 1 = open, 0 = protected.
+        private readonly bool[] _protectOpen = new bool[1024];
+
+        // Net PROFF1: "protection off", written at EF0010.
+        private bool _protectionOff;
+
+        /// <summary>
+        /// Looks at one access of the 68000 the way the card's protect logic does, and stops it with
+        /// a bus error when it is not allowed.
+        /// </summary>
+        /// <remarks>
+        /// Gate 25G (sheet 1 B1): PROTA1 = not (NGACK1 or PRI1 or OPA1 or PROFF1), that is: the
+        /// ND-100 is not on the bus, the 68000 is not privileged, the table's bit is 0 and
+        /// protection is not off. There is no read/write input: a read is stopped too. PROTA1
+        /// with the address strobe is WRIV0, the 68901's input 7 (sheet 3 E1). The memory cycle
+        /// does not start (gate 25G, CYC1), so the 68000 gets a bus error from the time limit (12B).
+        /// </remarks>
+        /// <returns>True when the access was stopped.</returns>
+        private bool StoppedByProtection(uint address, bool isRead)
+        {
+            int functionCode = TraceFunctionCode();
+            bool userAccess = functionCode == 1 || functionCode == 2;
+            if (!userAccess || _protectionOff || _protectOpen[(address >> 9) & 0x3FF])
+                return false;
+
+            // The line goes low for the length of the bus cycle.
+            mfp.GPIO_7 = false;
+            mfp.GPIO_7 = true;
+
+            bool isDram = address >= 0xF8_0000 || address < 0x80_0000;
+            if (!isDram)
+                return false; // only the memory's cycle is held back
+
+            MemoryUnavailable = true;
+            OnBusError?.Invoke(address, isRead);
+            return true;
+        }
+
+        /// <summary>
         /// Handle 68K CPU RESET instruction output (legacy partial reset).
         /// No longer used — cpu.OnReset now calls ResetPeripherals() directly.
         /// Kept for reference.
@@ -3648,6 +3718,8 @@ namespace RetroCore.Buses.NDBus
 
         public byte ReadMemory(uint address)
         {
+            if (StoppedByProtection(address, isRead: true))
+                return 0xFF;
             byte v = ReadMemoryUntraced(address);
             Trace?.M68k("R8", $"a={address:x} v={v:x} fc={TraceFunctionCode():x}");
             return v;
@@ -3656,6 +3728,18 @@ namespace RetroCore.Buses.NDBus
         public void WriteMemory(uint address, byte value)
         {
             Trace?.M68k("W8", $"a={address:x} v={value:x} fc={TraceFunctionCode():x}");
+            if (StoppedByProtection(address, isRead: false))
+                return;
+            // The protect table takes the low data byte (WLB1, sheet 1 B1), which is the odd address.
+            if (address >= 0xF0_0000 && address <= 0xF7_FFFF)
+            {
+                if ((address & 1) != 0)
+                    _protectOpen[(address >> 9) & 0x3FF] = (value & 1) != 0;
+                return;
+            }
+            // "Protection off", EF0010 to EF001F and its mirror at EF0110.
+            if ((address & 0xFF_FEF0) == 0xEF_0010)
+                _protectionOff = (value & 1) != 0;
             WriteMemoryUntraced(address, value);
         }
 

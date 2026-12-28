@@ -51,6 +51,7 @@ Paths are from the repository root. "Old:" means a path in the old repository (A
 | Old commands | `cpu.step 5`, `cpu.reset --run`, `watch.clear --addr`, `cpu.regs` says what each register is, `cpu.disasm --file`, `machine.controllers <name>`; 20 of 70 rows of the old table left | same |
 | The clock while the machine stands still | time at a break, a break point or after a step is no longer counted as clock pulses owed | the two red tests are green |
 | The debugger and the page tables | at the top of the address space the debugger now reads and writes the page tables, as the CPU does | the red test is green, 1 new |
+| Ethernet II card (Norsk Data's own test program on the TPE floppy, tests 1 to 28 in one run) | 14 of 19 tests end without an error. New: the card's processor can reset the card's timer chip and network chip, and the card's protect table stops a program that touches protected memory. Five still fail: 12 and 22 (the card's processor runs too slowly, own job after the move), 24 and 25 (no parity errors yet), 26 (question 64) | 7 new tests, 3 of them shown to fail on the old code; the program's own printout read |
 | Memory commands for every machine | `mem.dump` and `mem.write` have `--physical` and `--words`; `mem.dump --as write` prints lines that put the memory back. **A fault found on the way: on the ND-100 every line of `mem.dump` after the first showed the wrong address (it counted bytes, an ND-100 address is a word); mended** | 13 new tests |
 | ND disks in the shared disk commands | `disk.dir` and `disk.get` read SINTRAN disks (they cannot change them) | 10 new tests, one with the TPE floppy |
 | Disk commands and the virus scanner | a disk file that was just written is tried again for up to 2 seconds before the command says it is in use; without that a test failed now and then | 1 new test |
@@ -65,7 +66,7 @@ Old numbers measured 2026-12-27, Debug build, .NET 10, in the old repository.
 | Test set | Old: passed / failed / skipped (total) | Here |
 |---|---|---|
 | Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **682 / 0 / 4 (686)**, 2 of them new tests. 63 of the 64 files compile; the one left tested the old debugger's address reader, and its checks are now in the shared debugger's test project (21 tests there, all pass) |
-| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **1215 / 1 / 10 (1226)** (1143 / 4 / 10 at the merge) (854 / 1 / 10 before the 95 tests of the device manager file came into the build), 145 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
+| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **1222 / 1 / 10 (1233)** (1143 / 4 / 10 at the merge) (854 / 1 / 10 before the 95 tests of the device manager file came into the build), 145 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
 | Card tests (old: `Emulated.Tests/NDBusDevices`) | 197 / 0 / 0 (197) | **197 / 0 / 0 - the same** (after hand edit 052; 194 / 3 before it) |
 | Ethernet card ROM test (old: `Emulated.Tests/Ethernet`) | 42 / 0 / 0 (42) for the whole old folder; the one Norsk Data file of it, `LancePROMInitTests.cs`, alone: 4 / 0 / 0 | **4 / 0 / 0 - the same** |
 | Telnet line tests (old: `Emulated.Tests/Telnet`) | without the speed measuring file: 29 / 0 / 0 | **29 / 0 / 0 - the same.** The speed measuring file is not in the build (it needs a package that is not here, question 38) |
@@ -1726,3 +1727,32 @@ points to, `E:\Dev\RCL\RetroCore\src\docs\virtual-keyboard-look-plan.md`, which 
    has said "go" to it.
 2. **The merge waits until the keyboard session commits its own files.** Cost: the two sides grow
    further apart, and nothing can be pushed until it is done.
+
+### Question 64 - the shared 68000 processor returns to the wrong place after a memory fault
+
+**What it is about.** When a program touches memory that does not answer, the 68000 processor saves where
+it was and jumps to a fault routine. Motorola's manual for the plain 68000 says that the saved address is
+2 to 10 bytes past the start of the instruction. RetroCore's 68000 saves the start of the instruction. If
+the fault routine just returns, the same instruction runs and fails again, without end. That is what
+happens in test 26 of Norsk Data's own test of the Ethernet card. Later models (68010 and up) are not part
+of this: there the start of the instruction is right.
+
+The code is shared with the Atari ST, the Amiga and the first Macintosh. Four of the 68000's own tests ask
+for the start of the instruction, also on the plain 68000. They give no source for it. The rule of this
+move is that what a test checks stays, so Claude has not changed them.
+
+**Tried and taken out again.** With the manual's rule, test 26 passes, the four tests fail, and the other
+1591 tests of the 68000 pass. Amiga 271 passed, 0 failed; the two small 68000 machines 13 passed, 0 failed.
+Not known: the exact number of bytes in each case, because the manual only gives the range.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\CPU\RetroCore.CPU.MC68K\src\ExceptionHandling.cs`, line 230. The tests:
+`E:\Dev\RCL\RetroCore\src\CPU\RetroCore.CPU.MC68K\tests\ExceptionFrameTests.cs`, lines 588, 699 and 1239,
+and `E:\Dev\RCL\RetroCore\src\CPU\RetroCore.CPU.MC68K\tests\BusErrorFrame020Tests.cs`, line 772.
+
+**Choices.**
+
+1. **Follow Motorola's manual for the plain 68000, and change the four tests to match (Claude's
+   recommendation).** The Ethernet card's test 26 passes. Cost: a shared processor changes, so the Atari
+   ST, Amiga and Macintosh tests must be run again.
+2. **Leave it.** Nothing changes for the other machines. Cost: test 26 stays red, and any 68000 program
+   whose fault routine just returns hangs.
