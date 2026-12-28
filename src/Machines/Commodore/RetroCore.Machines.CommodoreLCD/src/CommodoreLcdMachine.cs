@@ -387,8 +387,10 @@ namespace RetroCore.Machines.CommodoreLCD
 
             // The MSM58321 RTC has no address bus — it is driven entirely over VIA1 port A (PA0-3 =
             // data, PA4-6 = READ / WRITE / ADDRESS-WRITE strobes, PA7 = BUSY input) with CS1 tied high
-            // and CS2 on VIA0 PA1. It reports the live host clock so the picker shows the real time.
+            // and CS2 on VIA0 PA1. It starts at the host's time and counts its own crystal from
+            // there, so the picker shows the real time.
             _rtc = new MSM58321();
+            RegisterDeviceByFrequency(_rtc, MSM58321.CrystalHz, "MSM58321 (clock, 32.768 kHz crystal)");
             // The RTC's D0-3 are an OPEN-DRAIN bus on VIA1 Port A: the KERNAL reads the clock while
             // PA0-3 are still configured as OUTPUTS (it never flips DDRA), so the RTC must be able to
             // pull those driven-high lines low. Model that with the VIA's wired-AND Port A read.

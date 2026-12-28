@@ -34,13 +34,14 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
         [Test]
         public void ColdBoot_PickerClockShowsTheInjectedDateAndTime()
         {
-            // A FIXED instant injected into the RTC so the assertions are deterministic (no wall-clock
-            // boundary flakiness): Friday 14 March 2025, 15:09 = 03:09 PM.
-            DateTime when = new DateTime(2025, 3, 14, 15, 9, 26, DateTimeKind.Local);
+            // A FIXED start time for the RTC, so every run sees the same times: Friday 14 March 2025,
+            // 15:09:26 = 03:09:26 PM. From there the clock moves with the machine's time.
+            DateTime start = new DateTime(2025, 3, 14, 15, 9, 26, DateTimeKind.Local);
 
             CommodoreLcdMachine machine = new CommodoreLcdMachine();
-            machine.Rtc.SetTimeProvider(() => when);
+            machine.Rtc.SetTimeProvider(() => start);
             machine.Run(30_000_000);
+            DateTime when = start.AddTicks(machine.DeviceScheduler!.CurrentTime.Nanoseconds / 100);
 
             string row0 = DecodeRow(machine, 0);
             string row1 = DecodeRow(machine, 1);
@@ -48,12 +49,15 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
             // Row 0: "03:09:26 PM FRIDAY ..." — weekday, AM/PM and the 12-hour HH:MM the RTC fed it.
             string weekday = when.DayOfWeek.ToString().ToUpperInvariant();   // FRIDAY
             string ampm = when.Hour < 12 ? "AM" : "PM";                      // PM
-            int hour12 = when.Hour % 12; if (hour12 == 0) hour12 = 12;       // 3
-            string hhmm = hour12.ToString("D2", CultureInfo.InvariantCulture) + ":" +
-                          when.Minute.ToString("D2", CultureInfo.InvariantCulture);  // 03:09
             Assert.That(row0, Does.Contain(weekday), $"Row 0 should show the weekday.\nrow0=\"{row0}\"");
             Assert.That(row0, Does.Contain(ampm), $"Row 0 should show AM/PM.\nrow0=\"{row0}\"");
-            Assert.That(row0, Does.Contain(hhmm), $"Row 0 should show the time ({hhmm}).\nrow0=\"{row0}\"");
+            // The picker draws the clock now and then, so the time on the screen may be up to two
+            // seconds old. It is never ahead of the machine.
+            bool read = DateTime.TryParseExact(row0.TrimStart().Substring(0, 8), "hh:mm:ss",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime shown);
+            Assert.That(read, Is.True, $"Row 0 should start with the time.\nrow0=\"{row0}\"");
+            double age = (when.TimeOfDay - shown.TimeOfDay).TotalSeconds % (12 * 3600);
+            Assert.That(age, Is.InRange(0.0, 2.0), $"Row 0 should show the machine's time {when:HH:mm:ss}.\nrow0=\"{row0}\"");
 
             // Row 1: "MARCH 14,2025" — check components, robust to the separator glyph.
             string month = when.ToString("MMMM", CultureInfo.InvariantCulture).ToUpperInvariant(); // MARCH
