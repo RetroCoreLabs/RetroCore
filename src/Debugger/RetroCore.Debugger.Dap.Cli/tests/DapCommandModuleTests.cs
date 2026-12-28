@@ -158,6 +158,139 @@ namespace RetroCore.Debugger.Dap.Cli.Tests
             finally { m.Dispose(); }
         }
 
+        // ── dap.monitor: the debugger server's traffic, line by line as it happens ──
+        // (the older debugger's DapMonitor)
+
+        [TestCase("dap.monitor on")]
+        [TestCase("DapMonitor on")]
+        [TestCase("dapmonitor START")]
+        [TestCase("dapmonitor")]
+        public void Monitor_TurnedOn_SaysSo_AndThenShowsEachNewLine(string line)
+        {
+            (CommandDispatcher d, RecordingContext ctx, _, DapCommandModule m) = Setup();
+
+            try
+            {
+                d.InvokeText(line, ctx);
+
+                Assert.That(ctx.Sink.Lines, Is.EqualTo(new[]
+                {
+                    "DAP monitor active. Live activity will be displayed.",
+                    "Use 'DapMonitor off' to stop.",
+                }));
+
+                ctx.Sink.Lines.Clear();
+                m.Session.ActivityLog.AddRequest("threads");
+
+                Assert.That(ctx.Sink.Lines, Has.Count.EqualTo(1));
+                Assert.That(ctx.Sink.Lines[0], Does.StartWith("[DAP] ").And.Contain("threads"));
+            }
+            finally { m.Dispose(); }
+        }
+
+        [TestCase("dap.monitor off")]
+        [TestCase("dapmonitor STOP")]
+        [TestCase("dapmonitor")]
+        public void Monitor_TurnedOff_SaysSo_AndShowsNoMoreLines(string line)
+        {
+            (CommandDispatcher d, RecordingContext ctx, _, DapCommandModule m) = Setup();
+
+            try
+            {
+                d.InvokeText("dapmonitor on", ctx);
+                ctx.Sink.Lines.Clear();
+
+                d.InvokeText(line, ctx);
+                m.Session.ActivityLog.AddRequest("threads");
+
+                Assert.That(ctx.Sink.Lines, Is.EqualTo(new[] { "DAP monitor stopped." }));
+            }
+            finally { m.Dispose(); }
+        }
+
+        [Test]
+        public void Monitor_TurnedOnTwice_SaysItIsOnAlready_AndALineIsStillShownOnce()
+        {
+            (CommandDispatcher d, RecordingContext ctx, _, DapCommandModule m) = Setup();
+
+            try
+            {
+                d.InvokeText("dapmonitor on", ctx);
+                ctx.Sink.Lines.Clear();
+
+                d.InvokeText("dapmonitor on", ctx);
+
+                Assert.That(ctx.Sink.Lines, Is.EqualTo(new[] { "DAP monitor is already active." }));
+
+                ctx.Sink.Lines.Clear();
+                m.Session.ActivityLog.AddRequest("threads");
+                Assert.That(ctx.Sink.Lines, Has.Count.EqualTo(1));
+            }
+            finally { m.Dispose(); }
+        }
+
+        [Test]
+        public void Monitor_TurnedOffWhenItIsOff_SaysSo()
+        {
+            (CommandDispatcher d, RecordingContext ctx, _, DapCommandModule m) = Setup();
+
+            try
+            {
+                d.InvokeText("dapmonitor off", ctx);
+
+                Assert.That(ctx.Sink.Lines, Is.EqualTo(new[] { "DAP monitor is not active." }));
+            }
+            finally { m.Dispose(); }
+        }
+
+        [Test]
+        public void Monitor_WithAWordItDoesNotKnow_IsAnError_AndStaysAsItWas()
+        {
+            (CommandDispatcher d, RecordingContext ctx, _, DapCommandModule m) = Setup();
+
+            try
+            {
+                d.InvokeText("dapmonitor sideways", ctx);
+                m.Session.ActivityLog.AddRequest("threads");
+
+                Assert.That(ctx.Sink.Errors, Is.EqualTo(new[] { "dap.monitor: say on or off, not 'sideways'" }));
+                Assert.That(ctx.Sink.Lines, Is.Empty);
+            }
+            finally { m.Dispose(); }
+        }
+
+        [Test]
+        public void Monitor_TurnedOnWhileTheTcpPortIsOpen_TellsThePort_AndThatNobodyIsConnected()
+        {
+            (CommandDispatcher d, RecordingContext ctx, _, DapCommandModule m) = Setup();
+
+            try
+            {
+                d.InvokeText("dap.start --port 0", ctx);
+                ctx.Sink.Lines.Clear();
+
+                d.InvokeText("dapmonitor on", ctx);
+
+                Assert.That(ctx.Sink.Lines, Has.Count.EqualTo(3));
+                Assert.That(ctx.Sink.Lines[2], Is.EqualTo("Server: port "
+                    + m.Session.TcpPort.ToString(System.Globalization.CultureInfo.InvariantCulture) + " | Connected: False"));
+            }
+            finally { m.Dispose(); }
+        }
+
+        [Test]
+        public void Monitor_IsOff_OnceTheModuleIsDisposed()
+        {
+            (CommandDispatcher d, RecordingContext ctx, _, DapCommandModule m) = Setup();
+            d.InvokeText("dapmonitor on", ctx);
+            ctx.Sink.Lines.Clear();
+
+            m.Dispose();
+            m.Session.ActivityLog.AddRequest("threads");
+
+            Assert.That(ctx.Sink.Lines, Is.Empty);
+        }
+
         [Test]
         public void Dispose_Releases_Transports_And_Unsubscribes()
         {

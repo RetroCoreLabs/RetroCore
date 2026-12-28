@@ -10,6 +10,7 @@ using RetroCore.Commands.Abstractions;
 using RetroCore.Commands.Abstractions.Models;
 using RetroCore.Hosting.Abstractions;
 using RetroCore.Debugger.Dap.Server;
+using RetroCore.Debugger.Dap.Server.Monitoring;
 using RetroCore.Machines.Base;
 
 namespace RetroCore.Debugger.Dap.Cli
@@ -38,6 +39,8 @@ namespace RetroCore.Debugger.Dap.Cli
         private readonly IMachineSession _session;
         private readonly DapDebugSession _dap;
         private bool _disposed;
+        private readonly object _monitorLock = new object();
+        private DapActivityMonitor? _monitor;
 
         /// <summary>Construct the module. Host's <see cref="IMachineSession"/> is injected via the service container.</summary>
         /// <param name="session">Machine session. DAP auto-attaches/detaches as the session's machine changes.</param>
@@ -172,11 +175,107 @@ namespace RetroCore.Debugger.Dap.Cli
             ctx.Output.WriteTable(table);
         }
 
+        /// <summary>
+        /// Turn the live view of the debugger server's traffic on or off: while it is on, every
+        /// request, answer and event is written as it happens, and the first register group when
+        /// the CPU stops. This is the older debugger's <c>DapMonitor</c>.
+        /// </summary>
+        /// <param name="word"><c>on</c> / <c>start</c>, <c>off</c> / <c>stop</c>, or nothing to switch over.</param>
+        /// <param name="ctx">Context. Its output takes the lines for as long as the view is on.</param>
+        [Command("dap.monitor", Description = "Show the debugger server's traffic line by line as it happens: 'dap.monitor on' / 'off', or no word to switch over.", Aliases = new[] { "dapmonitor" })]
+        public void Monitor(
+            [Arg(Name = "switch", Description = "on (or start), off (or stop). Omit to switch over.", Required = false)] string word,
+            ICommandContext ctx)
+        {
+            bool turnOn;
+            if (string.IsNullOrWhiteSpace(word))
+            {
+                // Toggle
+                lock (_monitorLock) { turnOn = _monitor == null; }
+            }
+            else if (word.Equals("ON", StringComparison.OrdinalIgnoreCase) || word.Equals("START", StringComparison.OrdinalIgnoreCase))
+            {
+                turnOn = true;
+            }
+            else if (word.Equals("OFF", StringComparison.OrdinalIgnoreCase) || word.Equals("STOP", StringComparison.OrdinalIgnoreCase))
+            {
+                turnOn = false;
+            }
+            else
+            {
+                // The older debugger switched over on any other word. A word must not vanish.
+                ctx.Output.WriteError("dap.monitor: say on or off, not '" + word + "'");
+                return;
+            }
+
+            if (turnOn) StartMonitor(ctx);
+            else StopMonitor(ctx);
+        }
+
+        private void StartMonitor(ICommandContext ctx)
+        {
+            DapActivityMonitor monitor;
+            lock (_monitorLock)
+            {
+                if (_monitor != null)
+                {
+                    ctx.Output.WriteLine("DAP monitor is already active.");
+                    return;
+                }
+                ICommandOutputSink output = ctx.Output;
+                monitor = new DapActivityMonitor(_dap.ActivityLog, output.WriteLine, MonitorRegisters);
+                _monitor = monitor;
+            }
+
+            ctx.Output.WriteLine("DAP monitor active. Live activity will be displayed.");
+            ctx.Output.WriteLine("Use 'DapMonitor off' to stop.");
+
+            // Show current state
+            if (_dap.TcpPort > 0)
+            {
+                bool connected = _dap.Statistics.ActiveConnections > 0;
+                ctx.Output.WriteLine("Server: port " + _dap.TcpPort.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + " | Connected: " + (connected ? "True" : "False"));
+            }
+
+            // Show current registers
+            monitor.WriteRegisters();
+            monitor.Start();
+        }
+
+        private void StopMonitor(ICommandContext ctx)
+        {
+            DapActivityMonitor? monitor;
+            lock (_monitorLock)
+            {
+                monitor = _monitor;
+                _monitor = null;
+            }
+            if (monitor == null)
+            {
+                ctx.Output.WriteLine("DAP monitor is not active.");
+                return;
+            }
+            monitor.Dispose();
+            ctx.Output.WriteLine("DAP monitor stopped.");
+        }
+
+        /// <summary>The registers of the CPU being debugged, for the live view's register line.</summary>
+        private RetroCore.CPU.Base.RegistersBase? MonitorRegisters()
+        {
+            return _dap.DebugCpu?.CpuRegisters;
+        }
+
         /// <summary>Detach the DAP session from its current machine (if any) and release transports.</summary>
         public void Dispose()
         {
             if (_disposed) return;
             _disposed = true;
+            lock (_monitorLock)
+            {
+                _monitor?.Dispose();
+                _monitor = null;
+            }
             if (_session != null)
             {
                 _session.OnAttached -= HandleMachineAttached;
