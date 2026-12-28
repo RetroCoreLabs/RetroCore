@@ -794,7 +794,8 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
             {
                 InterruptVectorNumber ivn = (InterruptVectorNumber)(1 << ch);
 
-                if (regs.imr.HasFlag(ivn) && regs.ipr.HasFlag(ivn))
+                // Bit tests, not HasFlag: that one makes two objects per call in a debug build.
+                if ((regs.imr & ivn) != 0 && (regs.ipr & ivn) != 0)
                 {
                     // ISR priority blocking: don't service if higher-priority interrupt is in-service
                     ushort higherPriorityMask = (ushort)~(((1 << ch) << 1) - 1);
@@ -875,7 +876,8 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
             for (int ch = 15; ch >= 0; ch--)
             {
                 InterruptVectorNumber ivn = (InterruptVectorNumber)(1 << ch);
-                if (regs.imr.HasFlag(ivn) && regs.ipr.HasFlag(ivn))
+                // Bit tests, not HasFlag: that one makes two objects per call in a debug build.
+                if ((regs.imr & ivn) != 0 && (regs.ipr & ivn) != 0)
                 {
                     // ISR priority blocking: a higher-priority in-service interrupt
                     // suppresses this one (same rule as get_vector).
@@ -985,7 +987,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         /// <param name="interruptVectorNumber"></param>
         void tryTakeInterrupt(InterruptVectorNumber interruptVectorNumber)
         {
-            if (regs.ier.HasFlag(interruptVectorNumber))
+            if ((regs.ier & interruptVectorNumber) != 0)
             {
                 take_interrupt(interruptVectorNumber);
             }
