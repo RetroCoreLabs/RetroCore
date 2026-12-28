@@ -619,8 +619,7 @@ Worked in the old debugger, missing here:
 | A6 | Terminate: stops, leaves the CPU paused, sends "terminated" | answers yes and does nothing. Waits for question 44 (see the finding about the stop button there) |
 | A7 | Restart: reset, then paused, break points kept | reset, not paused, instruction break points dropped. Waits for question 44 |
 | A11 | A number without `0x` was read as hexadecimal; address prefixes in any letter case | decimal; exact case (question 42) |
-| A16 | Command-line commands for what A8 and A13 to A15 built: switch a break point off and on by number; list the last requests (the old `DapList [count] [filter]`); show the server counts. The command module here talks to the debugger through requests only, so each needs a request of its own | the values can only be read by a host program from the session object |
-| A17 | The old server also kept the size in bytes of each of the last 20 messages | the activity log has the messages, without their size |
+| A16 | A command-line command that switches one break point off and on by its number. Waits for the answer to question 47: today every `break.set` sends the whole list again, and that puts a switched-off break point back on | the request `setBreakpointEnabled` does it for a client program |
 
 In the old debugger's interface but never worked there, and missing here (built properly here,
 not copied):
@@ -717,6 +716,18 @@ counted. The TCP server now tells when a client comes and goes - the hook that A
 Fault found on the way and fixed: the TCP server hooked a connection's "closed" notice after its
 reading had started, so a client that left at once could stay in the server's list.
 
+Reading them from outside, and the size of each message (the rest of A16, and A17), built
+2026-12-28. Two new requests: `getServerHistory` (optional `maxEntries` for the newest lines and
+`filter` on name or error message, capital and small letters the same; answers the lines, how
+many passed the filter, and the sums) and `getServerStatistics` (TCP port, when it was opened,
+every client connection with its counts, and the last 20 messages over TCP with direction, kind,
+name, size in bytes and whether an answer went well - the old server's list). The two requests
+are not noted in the history or the activity log themselves, so a window that asks every second
+does not fill the lists with its own questions. Two command-line commands: `dap.history
+[--count N] [--filter TEXT]` (old name `daplist`; 20 lines unless told otherwise, with the old
+header of sums) and `dap.stats`. A message is now counted just before it is written to the
+client, not after, so a client that has the answer in hand finds it counted.
+
 Known limits, not built:
 
 - The call stack is one list for all 16 interrupt levels, so a call on one level and a return on
@@ -726,7 +737,7 @@ Known limits, not built:
 - A stop at a one-time stop of step over or step out is reported to the client as "breakpoint",
   not as "step".
 
-Order: A16, A17; A4 to A7 after the answer to question 44; the rest of A1 after question 45. Each part gets tests in the shared debugger's test project, shown to fail first.
+Order: A16 after the answer to question 47; A4 to A7 after the answer to question 44; the rest of A1 after question 45. Each part gets tests in the shared debugger's test project, shown to fail first.
 
 ### 7.12 The copied tests: what runs, what is left (measured 2026-12-27)
 

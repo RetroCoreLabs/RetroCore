@@ -200,6 +200,12 @@ namespace RetroCore.Debugger.Dap.Protocol.Constants
         /// <summary>Fetch every currently-installed data breakpoint / watchpoint (RetroCore-custom).</summary>
         public const string ListDataBreakpoints = "listDataBreakpoints";
 
+        /// <summary>Fetch the server's list of the last requests, answers and events (RetroCore-custom).</summary>
+        public const string GetServerHistory = "getServerHistory";
+
+        /// <summary>Fetch the server's counts: its TCP port, its client connections and what went each way (RetroCore-custom).</summary>
+        public const string GetServerStatistics = "getServerStatistics";
+
         // ── The old spellings ─────────────────────────────────────────────
         // The debugger server these machines had before took five requests under a second
         // name each. Clients written for it still send those, so the server takes both and

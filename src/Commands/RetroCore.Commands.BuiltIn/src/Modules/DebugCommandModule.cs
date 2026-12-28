@@ -544,6 +544,92 @@ namespace RetroCore.Commands.BuiltIn.Modules
             for (int i = 0; i < body.Entries.Count; i++) ctx.Output.WriteLine(body.Entries[i].Text);
         }
 
+        // ── The debugger server itself: its last requests, its clients ──
+
+        /// <summary>List the last requests, answers and events of the debugger server (DAP <c>getServerHistory</c>, RetroCore extension).</summary>
+        [Command("dap.history", Description = "List the debugger server's last requests, answers and events. --count N (default 20), --filter TEXT to show only lines whose name or error message holds TEXT.", Aliases = new[] { "daplist" })]
+        public void DapHistory(
+            [Opt(Name = "count", Description = "How many of the newest lines to show (default 20).")] string count,
+            [Opt(Name = "filter", Description = "Show only lines whose name or error message holds this text.")] string filter,
+            ICommandContext ctx)
+        {
+            int n = TryParseIntOr(count, 20);
+            GetServerHistoryRequest request = new GetServerHistoryRequest { MaxEntries = n, Filter = string.IsNullOrWhiteSpace(filter) ? null : filter };
+            if (!SendOk<GetServerHistoryResponseBody>(ctx, DapCommands.GetServerHistory, request, "getServerHistory", out GetServerHistoryResponseBody? body)) return;
+            if (body == null || body.TotalEntries == 0)
+            {
+                ctx.Output.WriteLine("(no requests yet)");
+                return;
+            }
+            ctx.Output.WriteLine("Total: " + body.TotalEntries + " | Req: " + body.RequestCount + " | Resp: " + body.ResponseCount + " | Events: " + body.EventCount);
+            ctx.Output.WriteLine("Success: " + body.SuccessfulResponses + " | Failed: " + body.FailedResponses
+                + " | Avg Response: " + body.AverageResponseTimeMs.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + "ms");
+            if (body.Entries.Count == 0)
+            {
+                ctx.Output.WriteLine("No lines hold '" + filter + "'.");
+                return;
+            }
+            TableModel table = new TableModel("Time", "Kind", "Name", "Status", "ms", "Message");
+            for (int i = 0; i < body.Entries.Count; i++)
+            {
+                ServerHistoryLine line = body.Entries[i];
+                string time = line.Timestamp;
+                if (DateTime.TryParse(line.Timestamp, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out DateTime when))
+                {
+                    time = when.ToLocalTime().ToString("HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture);
+                }
+                string status = line.Success.HasValue ? (line.Success.Value ? "OK" : "FAIL") : "";
+                string ms = line.DurationMs.HasValue ? line.DurationMs.Value.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) : "";
+                table.AddRow(time, line.Kind, line.Command, status, ms, line.Message ?? "");
+            }
+            ctx.Output.WriteTable(table);
+            ctx.Output.WriteLine("Showing " + body.Entries.Count + " of " + body.MatchingEntries + " (held: " + body.TotalEntries + ")");
+        }
+
+        /// <summary>Show the debugger server's TCP port, its clients and what went each way (DAP <c>getServerStatistics</c>, RetroCore extension).</summary>
+        [Command("dap.stats", Description = "Show the debugger server's TCP port, its client connections with bytes and message counts, and the last 20 messages with their size.")]
+        public void DapStats(ICommandContext ctx)
+        {
+            if (!SendOk<GetServerStatisticsResponseBody>(ctx, DapCommands.GetServerStatistics, new GetServerStatisticsRequest(), "getServerStatistics", out GetServerStatisticsResponseBody? body)) return;
+            if (body == null) return;
+            if (body.ServerPort == 0)
+            {
+                ctx.Output.WriteLine("The debugger server has no TCP port open.");
+                return;
+            }
+            ctx.Output.WriteLine("Listening on:      Port " + body.ServerPort);
+            ctx.Output.WriteLine("Server started:    " + (body.ServerStartedAt ?? ""));
+            ctx.Output.WriteLine("Total connections: " + body.TotalConnections + " (" + body.ActiveConnections + " now)");
+            ctx.Output.WriteLine("Bytes received:    " + body.TotalBytesReceived);
+            ctx.Output.WriteLine("Bytes sent:        " + body.TotalBytesSent);
+            if (body.Connections.Count > 0)
+            {
+                TableModel clients = new TableModel("Client", "Connected", "Gone", "Bytes in", "Bytes out", "Requests", "Answers", "Events");
+                for (int i = 0; i < body.Connections.Count; i++)
+                {
+                    ServerConnectionLine c = body.Connections[i];
+                    clients.AddRow(c.ClientAddress + ":" + c.ClientPort, c.ConnectedAt, c.DisconnectedAt ?? "",
+                        c.BytesReceived.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        c.BytesSent.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        c.RequestsReceived.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        c.ResponsesSent.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        c.EventsSent.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                }
+                ctx.Output.WriteTable(clients);
+            }
+            if (body.RecentMessages.Count > 0)
+            {
+                TableModel recent = new TableModel("Time", "Dir", "Kind", "Name", "Bytes", "Status");
+                for (int i = 0; i < body.RecentMessages.Count; i++)
+                {
+                    ServerMessageLine m = body.RecentMessages[i];
+                    recent.AddRow(m.Timestamp, m.Direction, m.Kind, m.Command,
+                        m.Bytes.ToString(System.Globalization.CultureInfo.InvariantCulture), m.Success ? "OK" : "ERROR");
+                }
+                ctx.Output.WriteTable(recent);
+            }
+        }
+
         // ── Local: radix (host-local, does NOT touch DAP) ────────────────
 
         /// <summary>Set or show the CLI's number-display radix (host-local — does not go through DAP).</summary>

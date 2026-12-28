@@ -52,6 +52,23 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Monitoring
         }
 
         [Test]
+        public void TheServerKeepsTheLast20Messages_OldestFirst()
+        {
+            DapServerStatistics statistics = new DapServerStatistics();
+
+            for (int i = 1; i <= 23; i++)
+            {
+                statistics.RecordMessage(new DapCommunicationEvent(DapMessageDirection.Received, DapServerHistoryKind.Request, "r" + i, i, true));
+            }
+
+            DapCommunicationEvent[] recent = statistics.GetRecentMessages();
+            Assert.That(recent.Length, Is.EqualTo(20));
+            Assert.That(recent[0].Command, Is.EqualTo("r4"));
+            Assert.That(recent[0].Bytes, Is.EqualTo(4));
+            Assert.That(recent[19].Command, Is.EqualTo("r23"));
+        }
+
+        [Test]
         public void TheTimeItWasThere_StopsWhenItWent()
         {
             DapClientConnectionInfo info = new DapClientConnectionInfo("127.0.0.1", 5000);

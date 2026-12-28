@@ -69,7 +69,7 @@ The six tests that fail in the old repository, by name:
 | SCSI bus package (`src/Buses/RetroCore.Buses.SCSI`) | early end of a data phase; a call to the target on bus reset; the trace switch | 153 passed, 0 failed (after the merge; SCSI device package before it: 190 passed, 0 failed) |
 | 68000 CPU (`src/CPU/RetroCore.CPU.MC68K`) | a call that asks the hardware for the interrupt vector when the interrupt is taken | 1 478 passed, 0 failed (after the merge) |
 | Machine base (`src/Core/RetroCore.Machines.Base`) | a machine may replace its bus and CPU; the debug bus list can replace a bus | 500 passed, 0 failed (after the merge) |
-| Debugger session (`src/Debugger/RetroCore.Debugger.Dap.Server`) | follows a machine to its new CPU; shows views a machine hands in; reads a machine's console and types at it; hands memory read, write and disassembly to a machine with several address spaces, and refuses an address space or level for any other machine; break points on memory by the machine's own address unit, address space and program level, and on a change of level; one stop message per stop; step out for every machine whose CPU reports its calls; a condition and a hit count on an instruction break point and on a memory break point; the written word in the stop message and in conditions; "evaluate" for whole expressions; a log message instead of a stop; a client's wishes at joining and leaving (question 44); one-time stops of step over and step out that end with the step; break points on an I/O port (`io:PORT`), on the ND-100 through the bus's 16-bit word ports; a launch hands a program file to the machine; one break point off and on with count and last time; the "Memory" view; the five old request spellings; the last 100 requests with the time each took, an activity log and counts per TCP client (2026-12-28) | 463 passed, 0 failed on 2026-12-28 (protocol package 331, client package 73, measured 2026-12-27). The debugger tests of the 8080, 6809, 68000, 8051, 6502, S/370, Z80, C128, RISC-V and Dragon 32 and the parity tests were run after the change: all passed |
+| Debugger session (`src/Debugger/RetroCore.Debugger.Dap.Server`) | follows a machine to its new CPU; shows views a machine hands in; reads a machine's console and types at it; hands memory read, write and disassembly to a machine with several address spaces, and refuses an address space or level for any other machine; break points on memory by the machine's own address unit, address space and program level, and on a change of level; one stop message per stop; step out for every machine whose CPU reports its calls; a condition and a hit count on an instruction break point and on a memory break point; the written word in the stop message and in conditions; "evaluate" for whole expressions; a log message instead of a stop; a client's wishes at joining and leaving (question 44); one-time stops of step over and step out that end with the step; break points on an I/O port (`io:PORT`), on the ND-100 through the bus's 16-bit word ports; a launch hands a program file to the machine; one break point off and on with count and last time; the "Memory" view; the five old request spellings; the last 100 requests with the time each took, an activity log and counts per TCP client; two requests and two command-line commands (`dap.history`, `dap.stats`) that show them, with the size of each of the last 20 messages (2026-12-28) | 469 passed, 0 failed on 2026-12-28 (protocol package 345, client package 73, command line 296, same day). The debugger tests of the 8080, 6809, 68000, 8051, 6502, S/370, Z80, C128, RISC-V and Dragon 32 and the parity tests were run after the change: all passed |
 | Bus (`src/Core/RetroCore.SystemBus`), earlier | two small widenings (hand edits 029 and 038) | 153 passed, 0 failed |
 | Bus (`src/Core/RetroCore.SystemBus`), 2026-12-28 | tells about each 16-bit word I/O access that reaches a card, so the debugger can stop on an ND-100 I/O port | 178 passed, 0 failed |
 
@@ -115,8 +115,9 @@ Media: the ND-5000 microcode image and the TPE test floppy are in `E:\Dev\RCL\re
 sixteen-based or ten-based), question 43 (break points on a source line), question 44 (what the
 debugger does to a running machine when a client joins or leaves), question 45 (which file types
 the ND-100 knows when a client launches with a program file), question 46 (a launch that names
-a program file on a machine that cannot load one). They are the last five in this file. Each
-says what Claude built until it is answered.
+a program file on a machine that cannot load one), question 47 (whether a break point keeps
+its count and its off switch when the list of break points is sent again). They are the last six
+in this file. Each says what Claude built until it is answered.
 
 Answered by Ronny on 2026-12-27 and moved into the plan (section 9, decisions 8 to 11): the old
 helper parts with no twin are written new; the memory, level and I/O break points go this
@@ -1209,3 +1210,35 @@ outside this repository sends.
    loaded.** Cost: a client program that only looks at yes or no believes the file is loaded.
 
 Until answered: choice 1 stands as built.
+
+### Question 47 - does a break point keep its count and its off switch when the list is sent again
+
+**What it is about.** The shared debugger now lets one break point be switched off and on by
+its number, and counts how many times the machine came to each break point. A debugger client
+never adds one break point: each time it sends the **whole list again**, and the server makes
+all break points new. So after any change to the list every count is back at zero and every
+break point that was switched off is on again. The old ND debugger did the same when a client
+sent a list (read in `Emulated.HW/Common/CPU/BreakpointManager.cs`, `SetDapInstructionBreakpoints`),
+but its own command line added break points one at a time, so there the counts were kept.
+The command line here also sends the whole list for each `break.set`, so today: switch break
+point 1 off, add a second break point, and break point 1 is on again.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Debugger\RetroCore.Debugger.Dap.Server\src\Breakpoints\DapBreakpointTable.cs`
+(`Add`), `E:\Dev\RCL\RetroCore\src\Commands\RetroCore.Commands.BuiltIn\src\Modules\DebugCommandModule.cs`
+(`BreakSet`), test `E:\Dev\RCL\RetroCore\src\Debugger\RetroCore.Debugger.Dap.Server\tests\Breakpoints\DapBreakpointUseTests.cs`
+(`SettingTheListAnew_MakesNewBreakPoints_OnAndNotReached`).
+
+**Choices.**
+
+1. **A break point that is in the new list at the same address with the same condition keeps
+   its count and its off switch (Claude's recommendation).** A break point that is new, or
+   whose condition changed, starts at zero and on. Cost: a change of behaviour against the old
+   debugger for clients that send lists; one test changes what it checks, with this answer as
+   the reason. The "stop on the Nth time" counter of a break point would be kept the same way,
+   so the two counts never disagree.
+2. **As built: every list makes all break points new.** Cost: the off switch and the counts
+   are lost on every change to the list, so the command-line commands to switch a break point
+   off are of little use until the command line stops sending whole lists.
+
+Until answered: choice 2 stands as built, and the command-line commands for switching a break
+point off and on (plan row A16) wait for the answer.

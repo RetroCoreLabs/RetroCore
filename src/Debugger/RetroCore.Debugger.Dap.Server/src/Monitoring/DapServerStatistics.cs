@@ -123,9 +123,57 @@ namespace RetroCore.Debugger.Dap.Server.Monitoring
         }
     }
 
+    /// <summary>Which way a message went, seen from the server.</summary>
+    public enum DapMessageDirection
+    {
+        /// <summary>From a client to the server.</summary>
+        Received,
+
+        /// <summary>From the server to a client.</summary>
+        Sent,
+    }
+
+    /// <summary>One message that went over a TCP connection, with its size.</summary>
+    public sealed class DapCommunicationEvent
+    {
+        /// <summary>Makes the record of one message.</summary>
+        /// <param name="direction">Which way it went.</param>
+        /// <param name="kind">Request, answer or event.</param>
+        /// <param name="command">The request's or event's name.</param>
+        /// <param name="bytes">The size of the message body.</param>
+        /// <param name="success">For an answer: whether the request went well. True otherwise.</param>
+        public DapCommunicationEvent(DapMessageDirection direction, DapServerHistoryKind kind, string command, int bytes, bool success)
+        {
+            TimestampUtc = DateTime.UtcNow;
+            Direction = direction;
+            Kind = kind;
+            Command = command ?? string.Empty;
+            Bytes = bytes;
+            Success = success;
+        }
+
+        /// <summary>When (UTC, the host's clock).</summary>
+        public DateTime TimestampUtc { get; }
+
+        /// <summary>Which way it went.</summary>
+        public DapMessageDirection Direction { get; }
+
+        /// <summary>Request, answer or event.</summary>
+        public DapServerHistoryKind Kind { get; }
+
+        /// <summary>The request's or event's name.</summary>
+        public string Command { get; }
+
+        /// <summary>The size of the message body in bytes.</summary>
+        public int Bytes { get; }
+
+        /// <summary>For an answer: whether the request went well. True otherwise.</summary>
+        public bool Success { get; }
+    }
+
     /// <summary>
-    /// The server's counts: when its TCP port was opened, and every client connection it has
-    /// had with what went each way.
+    /// The server's counts: when its TCP port was opened, every client connection it has
+    /// had with what went each way, and the last 20 messages with their size.
     /// </summary>
     /// <remarks>
     /// Only connections over TCP are counted, as in the old server. Safe to use from several
@@ -137,6 +185,42 @@ namespace RetroCore.Debugger.Dap.Server.Monitoring
         private readonly List<DapClientConnectionInfo> _connections = new List<DapClientConnectionInfo>();
         private DateTime? _serverStartedAtUtc;
         private int _serverPort;
+
+        /// <summary>How many of the last messages are kept.</summary>
+        public const int MaxRecentEvents = 20;
+
+        private readonly DapCommunicationEvent[] _recent = new DapCommunicationEvent[MaxRecentEvents];
+        private int _recentHead;
+        private int _recentCount;
+
+        /// <summary>Notes one message that went over a TCP connection.</summary>
+        /// <param name="message">The record of it.</param>
+        public void RecordMessage(DapCommunicationEvent message)
+        {
+            if (message == null) return;
+            lock (_lock)
+            {
+                _recent[_recentHead] = message;
+                _recentHead = (_recentHead + 1) % _recent.Length;
+                if (_recentCount < _recent.Length) _recentCount++;
+            }
+        }
+
+        /// <summary>A copy of the last messages, oldest first.</summary>
+        /// <returns>At most <see cref="MaxRecentEvents"/> records.</returns>
+        public DapCommunicationEvent[] GetRecentMessages()
+        {
+            lock (_lock)
+            {
+                DapCommunicationEvent[] result = new DapCommunicationEvent[_recentCount];
+                int start = (_recentHead - _recentCount + _recent.Length) % _recent.Length;
+                for (int i = 0; i < _recentCount; i++)
+                {
+                    result[i] = _recent[(start + i) % _recent.Length];
+                }
+                return result;
+            }
+        }
 
         /// <summary>When the TCP port was opened (UTC), or null while it has not been.</summary>
         public DateTime? ServerStartedAtUtc { get { lock (_lock) { return _serverStartedAtUtc; } } }

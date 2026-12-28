@@ -43,6 +43,9 @@ namespace RetroCore.Debugger.Dap.Server.Transport
         /// <summary>Raised once when a client has gone, whether it left or the server closed.</summary>
         public event DapClientDisconnectedHandler? ClientDisconnected;
 
+        /// <summary>Raised for each message that has gone over any client connection, with its size.</summary>
+        public event DapMessageTransferredHandler? MessageTransferred;
+
         /// <summary>Port the listener bound to. Zero means "not yet started"; set after <see cref="Start"/>.</summary>
         public int ActualPort { get; private set; }
 
@@ -132,6 +135,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
                     TcpServerConnection conn = new TcpServerConnection(accepted, onRequest, startReading: false);
                     TcpServerConnection pinned = conn;
                     pinned.Closed += reason => RemoveConnection(pinned, reason);
+                    pinned.MessageTransferred += message => MessageTransferred?.Invoke(message);
                     lock (_connectionsLock)
                     {
                         _connections.Add(conn);

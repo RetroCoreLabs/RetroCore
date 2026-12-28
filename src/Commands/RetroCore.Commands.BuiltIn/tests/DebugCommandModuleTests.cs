@@ -481,6 +481,125 @@ namespace RetroCore.Commands.BuiltIn.Tests
 
         // ── Tracing ──────────────────────────────────────────────────────
 
+        // ── dap.history / dap.stats ────────────────────────────────────────
+
+        private static GetServerHistoryResponseBody TwoHistoryLines()
+        {
+            GetServerHistoryResponseBody body = new GetServerHistoryResponseBody
+            {
+                TotalEntries = 6, MatchingEntries = 4, RequestCount = 3, ResponseCount = 3, EventCount = 0,
+                SuccessfulResponses = 2, FailedResponses = 1, AverageResponseTimeMs = 1.26,
+            };
+            body.Entries.Add(new ServerHistoryLine { Timestamp = "2026-12-28T01:02:03.0040000Z", Kind = "request", Command = "goto", RequestSeq = 9 });
+            body.Entries.Add(new ServerHistoryLine { Timestamp = "2026-12-28T01:02:03.0050000Z", Kind = "response", Command = "goto", RequestSeq = 9, Success = false, Message = "no such line", DurationMs = 1.26 });
+            return body;
+        }
+
+        [Test]
+        public void DapHistory_AsksForTheLast20Lines_AndShowsThemWithTheSums()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.GetServerHistory] = _ => new DapResponse { Success = true, Body = TwoHistoryLines() };
+
+            d.InvokeText("dap.history", ctx);
+
+            GetServerHistoryRequest args = (GetServerHistoryRequest)sink.FirstFor(DapCommands.GetServerHistory)!.Arguments!;
+            Assert.That(args.MaxEntries, Is.EqualTo(20));
+            Assert.That(args.Filter, Is.Null);
+            Assert.That(ctx.Sink.Errors, Is.Empty);
+            Assert.That(ctx.Sink.Lines[0], Is.EqualTo("Total: 6 | Req: 3 | Resp: 3 | Events: 0"));
+            Assert.That(ctx.Sink.Lines[1], Is.EqualTo("Success: 2 | Failed: 1 | Avg Response: 1.3ms"));
+            Assert.That(ctx.Sink.Lines[2], Is.EqualTo("Showing 2 of 4 (held: 6)"));
+            Assert.That(ctx.Sink.Tables.Count, Is.EqualTo(1));
+            Assert.That(ctx.Sink.Tables[0].RowCount, Is.EqualTo(2));
+            Assert.That(ctx.Sink.Tables[0].Cell(1, 2), Is.EqualTo("goto"));
+            Assert.That(ctx.Sink.Tables[0].Cell(1, 3), Is.EqualTo("FAIL"));
+            Assert.That(ctx.Sink.Tables[0].Cell(1, 4), Is.EqualTo("1.3"));
+            Assert.That(ctx.Sink.Tables[0].Cell(1, 5), Is.EqualTo("no such line"));
+            Assert.That(ctx.Sink.Tables[0].Cell(0, 3), Is.EqualTo(""), "a request has no status");
+        }
+
+        [Test]
+        public void DapHistory_PassesTheCountAndTheFilterOn()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.GetServerHistory] = _ => new DapResponse { Success = true, Body = TwoHistoryLines() };
+
+            d.InvokeText("dap.history --count=50 --filter=goto", ctx);
+
+            GetServerHistoryRequest args = (GetServerHistoryRequest)sink.FirstFor(DapCommands.GetServerHistory)!.Arguments!;
+            Assert.That(args.MaxEntries, Is.EqualTo(50));
+            Assert.That(args.Filter, Is.EqualTo("goto"));
+        }
+
+        [Test]
+        public void DapHistory_UnderItsOldName_IsTheSameCommand()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.GetServerHistory] = _ => new DapResponse { Success = true, Body = TwoHistoryLines() };
+
+            d.InvokeText("daplist", ctx);
+
+            Assert.That(sink.CountFor(DapCommands.GetServerHistory), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void DapHistory_WithNothingHeld_SaysSo()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.GetServerHistory] = _ => new DapResponse { Success = true, Body = new GetServerHistoryResponseBody() };
+
+            d.InvokeText("dap.history", ctx);
+
+            Assert.That(ctx.Sink.Lines, Is.EqualTo(new[] { "(no requests yet)" }));
+            Assert.That(ctx.Sink.Tables, Is.Empty);
+        }
+
+        [Test]
+        public void DapStats_ShowsThePort_TheClients_AndTheLastMessages()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            GetServerStatisticsResponseBody body = new GetServerStatisticsResponseBody
+            {
+                ServerPort = 4712, ServerStartedAt = "2026-12-28T01:00:00.0000000Z",
+                TotalConnections = 2, ActiveConnections = 1, TotalBytesReceived = 300, TotalBytesSent = 900,
+            };
+            body.Connections.Add(new ServerConnectionLine
+            {
+                ClientAddress = "127.0.0.1", ClientPort = 50123, ConnectedAt = "2026-12-28T01:00:05.0000000Z",
+                BytesReceived = 300, BytesSent = 900, RequestsReceived = 4, ResponsesSent = 4, EventsSent = 2,
+            });
+            body.RecentMessages.Add(new ServerMessageLine { Timestamp = "2026-12-28T01:00:06.0000000Z", Direction = "sent", Kind = "response", Command = "goto", Bytes = 77, Success = false });
+            sink.Handlers[DapCommands.GetServerStatistics] = _ => new DapResponse { Success = true, Body = body };
+
+            d.InvokeText("dap.stats", ctx);
+
+            Assert.That(ctx.Sink.Errors, Is.Empty);
+            Assert.That(ctx.Sink.Lines[0], Is.EqualTo("Listening on:      Port 4712"));
+            Assert.That(ctx.Sink.Lines[2], Is.EqualTo("Total connections: 2 (1 now)"));
+            Assert.That(ctx.Sink.Lines[3], Is.EqualTo("Bytes received:    300"));
+            Assert.That(ctx.Sink.Lines[4], Is.EqualTo("Bytes sent:        900"));
+            Assert.That(ctx.Sink.Tables.Count, Is.EqualTo(2));
+            Assert.That(ctx.Sink.Tables[0].Cell(0, 0), Is.EqualTo("127.0.0.1:50123"));
+            Assert.That(ctx.Sink.Tables[0].Cell(0, 3), Is.EqualTo("300"));
+            Assert.That(ctx.Sink.Tables[0].Cell(0, 4), Is.EqualTo("900"));
+            Assert.That(ctx.Sink.Tables[0].Cell(0, 7), Is.EqualTo("2"));
+            Assert.That(ctx.Sink.Tables[1].Cell(0, 3), Is.EqualTo("goto"));
+            Assert.That(ctx.Sink.Tables[1].Cell(0, 4), Is.EqualTo("77"));
+            Assert.That(ctx.Sink.Tables[1].Cell(0, 5), Is.EqualTo("ERROR"));
+        }
+
+        [Test]
+        public void DapStats_WithoutATcpPort_SaysSo()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.GetServerStatistics] = _ => new DapResponse { Success = true, Body = new GetServerStatisticsResponseBody() };
+
+            d.InvokeText("dap.stats", ctx);
+
+            Assert.That(ctx.Sink.Lines, Is.EqualTo(new[] { "The debugger server has no TCP port open." }));
+        }
+
         [Test]
         public void TraceOn_SendsSetCpuTracing_WithEnabledTrue()
         {

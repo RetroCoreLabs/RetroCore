@@ -12,6 +12,7 @@ using RetroCore.Debugger.Dap.Client.Transport;
 using RetroCore.Debugger.Dap.Protocol.Constants;
 using RetroCore.Debugger.Dap.Protocol.Messages;
 using RetroCore.Debugger.Dap.Protocol.Requests;
+using RetroCore.Debugger.Dap.Protocol.Responses;
 using RetroCore.Debugger.Dap.Server.Monitoring;
 using RetroCore.Debugger.Dap.Server.Tests.Fakes;
 using NUnit.Framework;
@@ -119,6 +120,74 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Monitoring
             Assert.That(log.Length, Is.EqualTo(1));
             Assert.That(log[0].Direction, Is.EqualTo(DapActivityDirection.Event));
             Assert.That(log[0].Command, Is.EqualTo("stopped"));
+        }
+
+        // ── the request that reads the history ──────────────────────────────
+
+        private GetServerHistoryResponseBody AskForHistory(int? maxEntries = null, string? filter = null)
+        {
+            DapResponse answer = _client.SendRequest(DapCommands.GetServerHistory, new GetServerHistoryRequest { MaxEntries = maxEntries, Filter = filter });
+            Assert.That(answer.Success, Is.True, answer.Message);
+            return DapClient.DeserializeBody<GetServerHistoryResponseBody>(answer);
+        }
+
+        [Test]
+        public void AskingForTheHistory_GivesTheLinesAndTheSums_AndIsNotNotedItself()
+        {
+            _client.SendRequest(DapCommands.Threads, new { });
+            _client.SendRequest("noSuchRequest", new { });
+
+            GetServerHistoryResponseBody body = AskForHistory();
+            GetServerHistoryResponseBody again = AskForHistory();
+
+            Assert.That(body.Entries.Count, Is.EqualTo(4));
+            Assert.That(body.Entries[0].Kind, Is.EqualTo("request"));
+            Assert.That(body.Entries[0].Command, Is.EqualTo("threads"));
+            Assert.That(body.Entries[1].Kind, Is.EqualTo("response"));
+            Assert.That(body.Entries[1].Success, Is.True);
+            Assert.That(body.Entries[1].DurationMs, Is.Not.Null);
+            Assert.That(body.Entries[1].RequestSeq, Is.EqualTo(body.Entries[0].RequestSeq));
+            Assert.That(body.Entries[3].Success, Is.False);
+            Assert.That(body.Entries[3].Message, Is.EqualTo("Command not supported: noSuchRequest"));
+            Assert.That(System.DateTime.Parse(body.Entries[0].Timestamp, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind).Kind, Is.EqualTo(System.DateTimeKind.Utc));
+            Assert.That(body.TotalEntries, Is.EqualTo(4));
+            Assert.That(body.MatchingEntries, Is.EqualTo(4));
+            Assert.That(body.RequestCount, Is.EqualTo(2));
+            Assert.That(body.ResponseCount, Is.EqualTo(2));
+            Assert.That(body.SuccessfulResponses, Is.EqualTo(1));
+            Assert.That(body.FailedResponses, Is.EqualTo(1));
+            Assert.That(again.TotalEntries, Is.EqualTo(4), "asking is not noted in the history");
+            Assert.That(_session.ActivityLog.Count, Is.EqualTo(4), "nor in the activity log");
+        }
+
+        [Test]
+        public void TheFilter_LooksAtTheNameAndTheErrorMessage_WhateverTheCase()
+        {
+            _client.SendRequest(DapCommands.Threads, new { });
+            _client.SendRequest("noSuchRequest", new { });
+            _session.EmitEvent(new DapEvent { Event = "stopped" });
+
+            Assert.That(AskForHistory(filter: "THREAD").Entries.Count, Is.EqualTo(2), "by name");
+            Assert.That(AskForHistory(filter: "not supported").Entries.Count, Is.EqualTo(1), "by error message");
+            Assert.That(AskForHistory(filter: "stopped").Entries[0].Kind, Is.EqualTo("event"));
+            GetServerHistoryResponseBody none = AskForHistory(filter: "zebra");
+            Assert.That(none.Entries.Count, Is.EqualTo(0));
+            Assert.That(none.TotalEntries, Is.EqualTo(5));
+        }
+
+        [Test]
+        public void TheCount_GivesTheNewestLines_AndSaysHowManyThereWere()
+        {
+            _client.SendRequest(DapCommands.Threads, new { });
+            _client.SendRequest("noSuchRequest", new { });
+
+            GetServerHistoryResponseBody body = AskForHistory(maxEntries: 1);
+
+            Assert.That(body.Entries.Count, Is.EqualTo(1));
+            Assert.That(body.Entries[0].Kind, Is.EqualTo("response"));
+            Assert.That(body.Entries[0].Command, Is.EqualTo("noSuchRequest"));
+            Assert.That(body.MatchingEntries, Is.EqualTo(4));
         }
 
         [Test]

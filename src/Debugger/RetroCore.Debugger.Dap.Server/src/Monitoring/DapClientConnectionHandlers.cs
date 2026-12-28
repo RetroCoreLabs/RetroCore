@@ -15,4 +15,8 @@ namespace RetroCore.Debugger.Dap.Server.Monitoring
     /// <param name="connection">The record of the connection, with its final counts.</param>
     /// <param name="reason">Why it ended, in a few words.</param>
     public delegate void DapClientDisconnectedHandler(DapClientConnectionInfo connection, string reason);
+
+    /// <summary>Told about each message that has gone over a client connection, with its size.</summary>
+    /// <param name="message">The record of the message.</param>
+    public delegate void DapMessageTransferredHandler(DapCommunicationEvent message);
 }

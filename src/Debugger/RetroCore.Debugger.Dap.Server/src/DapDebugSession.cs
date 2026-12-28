@@ -417,6 +417,7 @@ namespace RetroCore.Debugger.Dap.Server
             TcpServerTransport tcp = new TcpServerTransport(address, port);
             tcp.ClientConnected += OnTcpClientConnected;
             tcp.ClientDisconnected += OnTcpClientDisconnected;
+            tcp.MessageTransferred += Statistics.RecordMessage;
             tcp.Start((req, writer) =>
             {
                 DapResponse resp = SendRequest(req);
@@ -535,7 +536,10 @@ namespace RetroCore.Debugger.Dap.Server
 
             // Every request and its answer go into the history and the activity log, with the
             // time the request took (the host's clock - it is the person at the debugger who waits).
-            NoteRequestIn(request);
+            // The two requests that read those lists are not noted in them: a window that asks
+            // once a second would fill the lists with its own questions.
+            bool noted = request.Command != DapCommands.GetServerHistory && request.Command != DapCommands.GetServerStatistics;
+            if (noted) NoteRequestIn(request);
             long started = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
@@ -547,7 +551,7 @@ namespace RetroCore.Debugger.Dap.Server
                 resp.Message = ex.Message;
                 resp.Body = null;
             }
-            NoteAnswerOut(resp, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            if (noted) NoteAnswerOut(resp, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             return resp;
         }
 
@@ -781,6 +785,12 @@ namespace RetroCore.Debugger.Dap.Server
                     return;
                 case DapCommands.ListInstructionBreakpoints:
                     HandleListInstructionBreakpoints(resp);
+                    return;
+                case DapCommands.GetServerHistory:
+                    HandleGetServerHistory(request, resp);
+                    return;
+                case DapCommands.GetServerStatistics:
+                    HandleGetServerStatistics(resp);
                     return;
                 case DapCommands.SetBreakpointEnabled:
                     HandleSetBreakpointEnabled(request, resp);

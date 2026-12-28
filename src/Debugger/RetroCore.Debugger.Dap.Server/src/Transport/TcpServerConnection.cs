@@ -36,6 +36,9 @@ namespace RetroCore.Debugger.Dap.Server.Transport
         /// <summary>Fires exactly once when the connection closes.</summary>
         public event DapTransportClosedHandler? Closed;
 
+        /// <summary>Raised for each request that has come in and each answer and event that has gone out, with its size.</summary>
+        public event DapMessageTransferredHandler? MessageTransferred;
+
         /// <summary>Who the client is, when it came, and what has gone each way.</summary>
         public DapClientConnectionInfo Info { get; }
 
@@ -85,12 +88,22 @@ namespace RetroCore.Debugger.Dap.Server.Transport
             {
                 try
                 {
+                    // Counted by what it is, before it goes out: a client that has the answer
+                    // in hand then finds it counted. If the write fails the client is gone and
+                    // its connection is closed by the reader.
+                    if (message is DapResponse response)
+                    {
+                        Info.NoteResponseSent(body.Length);
+                        MessageTransferred?.Invoke(new DapCommunicationEvent(DapMessageDirection.Sent, DapServerHistoryKind.Response, response.Command, body.Length, response.Success));
+                    }
+                    else if (message is DapEvent evt)
+                    {
+                        Info.NoteEventSent(body.Length);
+                        MessageTransferred?.Invoke(new DapCommunicationEvent(DapMessageDirection.Sent, DapServerHistoryKind.Event, evt.Event, body.Length, true));
+                    }
+                    else Info.NoteOtherSent(body.Length);
                     ContentLengthWriter.Write(_stream, body);
                     _stream.Flush();
-                    // Counted when it has gone out, by what it is.
-                    if (message is DapResponse) Info.NoteResponseSent(body.Length);
-                    else if (message is DapEvent) Info.NoteEventSent(body.Length);
-                    else Info.NoteOtherSent(body.Length);
                 }
                 catch
                 {
@@ -122,6 +135,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
                     Info.NoteReceived(body.Length, msg is DapRequest);
                     if (msg is DapRequest req)
                     {
+                        MessageTransferred?.Invoke(new DapCommunicationEvent(DapMessageDirection.Received, DapServerHistoryKind.Request, req.Command, body.Length, true));
                         _onRequest(req, this);
                     }
                     // Client never sends events/responses from the client side under normal DAP flow;

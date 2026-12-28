@@ -115,6 +115,65 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Monitoring
         }
 
         [Test]
+        public void AskingForTheCounts_GivesThePort_TheClient_AndTheLastMessagesWithTheirSize()
+        {
+            using TcpClient client = Connect();
+            NetworkStream stream = client.GetStream();
+            byte[] request = Encoding.UTF8.GetBytes("{\"seq\":1,\"type\":\"request\",\"command\":\"noSuchRequest\"}");
+            ContentLengthWriter.Write(stream, request);
+            stream.Flush();
+            byte[] answer = ContentLengthReader.Read(stream);
+
+            // Asked inside the process, so the question itself goes over no TCP connection.
+            DapResponse resp = _session.SendRequest(new DapRequest { Command = "getServerStatistics" });
+
+            Assert.That(resp.Success, Is.True, resp.Message);
+            RetroCore.Debugger.Dap.Protocol.Responses.GetServerStatisticsResponseBody body =
+                (RetroCore.Debugger.Dap.Protocol.Responses.GetServerStatisticsResponseBody)resp.Body!;
+            Assert.That(body.ServerPort, Is.EqualTo(_session.TcpPort));
+            Assert.That(body.ServerStartedAt, Is.Not.Null);
+            Assert.That(body.TotalConnections, Is.EqualTo(1));
+            Assert.That(body.ActiveConnections, Is.EqualTo(1));
+            Assert.That(body.TotalBytesReceived, Is.EqualTo(request.Length));
+            Assert.That(body.TotalBytesSent, Is.EqualTo(answer.Length));
+            Assert.That(body.Connections.Count, Is.EqualTo(1));
+            Assert.That(body.Connections[0].ClientAddress, Is.EqualTo("127.0.0.1"));
+            Assert.That(body.Connections[0].ClientPort, Is.EqualTo(((System.Net.IPEndPoint)client.Client.LocalEndPoint!).Port));
+            Assert.That(body.Connections[0].DisconnectedAt, Is.Null);
+            Assert.That(body.Connections[0].RequestsReceived, Is.EqualTo(1));
+            Assert.That(body.Connections[0].ResponsesSent, Is.EqualTo(1));
+            Assert.That(body.Connections[0].BytesReceived, Is.EqualTo(request.Length));
+            Assert.That(body.Connections[0].BytesSent, Is.EqualTo(answer.Length));
+            Assert.That(body.RecentMessages.Count, Is.EqualTo(2));
+            Assert.That(body.RecentMessages[0].Direction, Is.EqualTo("received"));
+            Assert.That(body.RecentMessages[0].Kind, Is.EqualTo("request"));
+            Assert.That(body.RecentMessages[0].Command, Is.EqualTo("noSuchRequest"));
+            Assert.That(body.RecentMessages[0].Bytes, Is.EqualTo(request.Length));
+            Assert.That(body.RecentMessages[0].Success, Is.True);
+            Assert.That(body.RecentMessages[1].Direction, Is.EqualTo("sent"));
+            Assert.That(body.RecentMessages[1].Kind, Is.EqualTo("response"));
+            Assert.That(body.RecentMessages[1].Bytes, Is.EqualTo(answer.Length));
+            Assert.That(body.RecentMessages[1].Success, Is.False);
+        }
+
+        [Test]
+        public void AnEventOverTcp_IsInTheLastMessages_WithItsSize()
+        {
+            using TcpClient client = Connect();
+            NetworkStream stream = client.GetStream();
+
+            _session.EmitEvent(new DapEvent { Event = "stopped" });
+            byte[] evt = ContentLengthReader.Read(stream);
+
+            DapCommunicationEvent[] recent = _session.Statistics.GetRecentMessages();
+            Assert.That(recent.Length, Is.EqualTo(1));
+            Assert.That(recent[0].Direction, Is.EqualTo(DapMessageDirection.Sent));
+            Assert.That(recent[0].Kind, Is.EqualTo(DapServerHistoryKind.Event));
+            Assert.That(recent[0].Command, Is.EqualTo("stopped"));
+            Assert.That(recent[0].Bytes, Is.EqualTo(evt.Length));
+        }
+
+        [Test]
         public void AnEvent_IsCountedAsAnEvent_WithItsBytes()
         {
             using TcpClient client = Connect();
