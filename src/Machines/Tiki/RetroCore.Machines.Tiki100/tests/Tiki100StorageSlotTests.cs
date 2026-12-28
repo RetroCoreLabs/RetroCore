@@ -66,7 +66,7 @@ namespace RetroCore.Machines.Tiki100.Tests
             Tiki100Machine machine = new Tiki100Machine();
             try
             {
-                Assert.That(machine.MountFloppy(0, path), Is.True);
+                Assert.That(machine.MountFile("floppy", 0, path, false), Is.True);
                 FormatTrack(machine, track, sectors, sectorSize);
                 machine.StorageManager.Unmount("floppy0", 0);
                 image = File.ReadAllBytes(path);
@@ -177,6 +177,46 @@ namespace RetroCore.Machines.Tiki100.Tests
 
             Assert.That(mountable.Unmount("hdd", 0), Is.True, "unmount failed");
             Assert.That(mountable.IsMounted("hdd", 0), Is.False, "hard disk still mounted after eject");
+        }
+
+        /// <summary>
+        /// A sector that a program writes through the controller's ports is in the file that was mounted
+        /// through the slot, at once and after the disk is taken out.
+        /// </summary>
+        [Test]
+        public void SectorWrittenToTheHardDisk_IsInTheFile()
+        {
+            const int sectorSize = 512;
+            const int track = 3;
+            const int sector = 5; // counted from 1
+            const int sectorsPerTrack = 32; // two heads of 16
+            string path = Path.Combine(Path.GetTempPath(), "retrocore-tiki-" + System.Guid.NewGuid().ToString("N") + ".img");
+            File.WriteAllBytes(path, new byte[8 * sectorsPerTrack * sectorSize]);
+            Tiki100Machine machine = new Tiki100Machine();
+            try
+            {
+                Assert.That(machine.MountFile("hdd", 0, path, false), Is.True);
+                machine.Bus.WriteIO(0x26, 0x00); // first drive, head 0
+                machine.Bus.WriteIO(0x24, track);
+                machine.Bus.WriteIO(0x25, 0);
+                machine.Bus.WriteIO(0x23, sector);
+                machine.Bus.WriteIO(0x27, 0x30); // Write Sector
+                for (int i = 0; i < sectorSize; i++) machine.Bus.WriteIO(0x20, 0xA7);
+                Assert.That(machine.Unmount("hdd", 0), Is.True);
+
+                byte[] file = File.ReadAllBytes(path);
+                int start = (track * sectorsPerTrack + sector - 1) * sectorSize;
+                for (int i = 0; i < file.Length; i++)
+                {
+                    bool written = i >= start && i < start + sectorSize;
+                    Assert.That(file[i], Is.EqualTo(written ? 0xA7 : 0), $"byte {i} of the file");
+                }
+            }
+            finally
+            {
+                machine.StorageManager.Unmount("hdd0", 0);
+                File.Delete(path);
+            }
         }
 
         /// <summary>
