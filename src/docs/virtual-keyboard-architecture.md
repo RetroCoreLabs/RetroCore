@@ -2,6 +2,9 @@
 
 Full path: `E:\Dev\Repos\Ronny\RetroCore\src\docs\virtual-keyboard-architecture.md`
 
+Planned next: real keyboard colours and better drawing, see
+[virtual-keyboard-look-plan.md](virtual-keyboard-look-plan.md).
+
 ## Goal
 
 ONE reusable way to define a machine's keyboard — for **matrix** machines (Dragon, Tiki-100)
