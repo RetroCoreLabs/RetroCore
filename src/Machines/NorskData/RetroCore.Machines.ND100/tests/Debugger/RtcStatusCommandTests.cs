@@ -382,9 +382,14 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
             NDBusRTC rtc = FindRtc(nd100);
 
             // (old: parser.ParseCommand("step 1") - the old debugger's step, which ran the machine
-            // for one instruction and came back to the prompt. Here: the machine is run for one
-            // instruction and comes back.)
-            nd100.Run(1);
+            // for one instruction and came back to the prompt. Here: the shared debugger's step.)
+            using RetroCore.Debugger.Dap.Server.DapDebugSession debugger = new RetroCore.Debugger.Dap.Server.DapDebugSession();
+            debugger.Attach(nd100);
+            Assert.That(debugger.SendRequest(new RetroCore.Debugger.Dap.Protocol.Messages.DapRequest
+            {
+                Command = RetroCore.Debugger.Dap.Protocol.Constants.DapCommands.StepIn,
+                Arguments = new RetroCore.Debugger.Dap.Protocol.Requests.StepInRequest { ThreadId = 1 },
+            }).Success, Is.True);
 
             AssertNoPulsesOwedAfterWaitingAtThePrompt(rtc);
         }

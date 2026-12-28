@@ -2327,6 +2327,16 @@ namespace RetroCore.Machines.Base
         }
 
         /// <summary>
+        /// The debugger has run one instruction for a step, and the machine now waits for the next
+        /// request. A CPU that was stepped is not in a stop mode, so this is how a machine with a
+        /// part that follows the clock of this computer learns that it stands still. The base
+        /// does nothing.
+        /// </summary>
+        public virtual void OnDebuggerStepDone()
+        {
+        }
+
+        /// <summary>
         /// Reverse <see cref="AttachDebugger"/>: unsubscribe the bus watchpoint
         /// handler (if any), clear the CPU's tracer and debugger fields, and null
         /// out <see cref="Debugger"/>. Safe to call when no debugger is attached.

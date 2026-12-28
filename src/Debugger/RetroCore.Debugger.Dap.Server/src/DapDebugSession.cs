@@ -1289,6 +1289,7 @@ namespace RetroCore.Debugger.Dap.Server
                 resp.Message = "Step failed: " + ex.Message;
                 return;
             }
+            m.OnDebuggerStepDone();
 
             resp.Success = true;
             EmitEvent(new DapEvent

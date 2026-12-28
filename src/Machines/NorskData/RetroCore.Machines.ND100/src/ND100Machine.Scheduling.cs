@@ -62,6 +62,7 @@ namespace RetroCore.Machines.ND100
         private void RegisterScheduledDevices()
         {
             EnableDeviceScheduler(DeviceTicksPerSecond);
+            FollowStopsOfCpu();
 
             // Clock ConnectionManager for TCP server polling
             RegisterDeviceByFrequency(new ConnectionManagerClock(ConnectionManager), DeviceTicksPerSecond, "Terminal and data lines");
@@ -148,6 +149,7 @@ namespace RetroCore.Machines.ND100
         public override long Run(int maxInstructions)
         {
             EnterRunning();                       // also clears StopRequested
+            ReleaseClock();                       // held since the CPU stopped or the debugger's step
             long executed = 0;
             try
             {
