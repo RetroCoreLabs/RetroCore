@@ -305,6 +305,38 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             Assert.That(resp.Success, Is.False);
         }
 
+        [Test]
+        public void Evaluate_MemoryInSquareBrackets_GivesWhatStandsThere()
+        {
+            _machine.Bus.WriteMemory(0x2000, 0x5A);
+
+            EvaluateResponseBody body = _client.Evaluate("[0x2000]");
+
+            Assert.That(body.Result, Is.EqualTo("0x5A"));
+        }
+
+        [Test]
+        public void Evaluate_ASum_IsWorkedOut()
+        {
+            // A is 0x42 in this fixture.
+            Assert.That(_client.Evaluate("A + 1").Result, Is.EqualTo("0x43"));
+            Assert.That(_client.Evaluate("(A & 0xF0) == 0x40").Result, Is.EqualTo("0x1"));
+            Assert.That(_client.Evaluate("1 - 2").Result, Is.EqualTo("-1"));
+        }
+
+        [Test]
+        public void Evaluate_AnExpressionThatCannotBeWorkedOut_FailsAndSaysWhy()
+        {
+            var resp = _client.SendRequest(Protocol.Constants.DapCommands.Evaluate, new Protocol.Requests.EvaluateRequest
+            {
+                Expression = "A / 0",
+                Context = DapEvaluationContext.Repl,
+            });
+
+            Assert.That(resp.Success, Is.False);
+            Assert.That(resp.Message, Does.Contain("Division by zero"));
+        }
+
         // ── exceptionInfo ────────────────────────────────────────────────
         [Test]
         public void ExceptionInfo_ReportsLastStopReason()

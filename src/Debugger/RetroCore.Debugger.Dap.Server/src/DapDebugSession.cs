@@ -1984,6 +1984,27 @@ namespace RetroCore.Debugger.Dap.Server
                 };
                 return;
             }
+            // Anything more than one name or one number is worked out in the language of break
+            // point conditions: registers, numbers, [address] for memory, arithmetic,
+            // comparisons. So "[0xE780]" shows a memory cell and "A + 1" a sum.
+            if (DebugCpu != null && DapConditionExpression.TryParse(args.Expression, out DapConditionExpression? expression, out string parseError))
+            {
+                if (expression!.TryEvaluate(this, out long value, out string problem))
+                {
+                    resp.Success = true;
+                    resp.Body = new Protocol.Responses.EvaluateResponseBody
+                    {
+                        Result = value < 0
+                            ? value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                            : "0x" + value.ToString("X"),
+                        VariablesReference = 0,
+                    };
+                    return;
+                }
+                resp.Success = false;
+                resp.Message = "Cannot evaluate: " + args.Expression + " (" + problem + ")";
+                return;
+            }
             resp.Success = false;
             resp.Message = "Cannot evaluate: " + args.Expression;
         }

@@ -620,7 +620,6 @@ Worked in the old debugger, missing here:
 | A7 | Restart: reset, then paused, break points kept | reset, not paused, instruction break points dropped |
 | A8 | One break point switched off and on by its number; a hit counter and last-hit time per break point | a list only |
 | A9 | The "Memory" view (it showed the memory size) | gone |
-| A10 | Evaluate `[address]`: the content of memory | register name and number only |
 | A11 | A number without `0x` was read as hexadecimal; address prefixes in any letter case | decimal; exact case (question 42) |
 | A12 | The command spellings `$console/enable`, `$console/read`, `$console/write`, `$symbols/list`, `stepOver` | only the plain names |
 | A13 | The last 100 requests and answers with the time each took | only in the client package |
@@ -645,7 +644,8 @@ Built 2026-12-28 and taken off the list above: step over a call and step out (sh
 runs through a debugger session on the ND-100 machine), a condition and a hit count on an
 instruction break point, and the same two on a break point on memory (two accesses inside one
 instruction count as one, because a 16-bit access reaches the debugger as two byte accesses; so
-a block move over a watched range inside one instruction also counts once). The condition language is the one of the
+a block move over a watched range inside one instruction also counts once). "Evaluate" works
+out the same language, so `[0xE780]` shows a memory cell and `A + 1` a sum. The condition language is the one of the
 nd100x debugger: registers by name, numbers (`123`, `0777` eight-based, `0xFF`), `[address]` for
 memory (on the ND-100 the 16-bit word), comparisons, `and` / `or` / `not`, arithmetic and bit
 operators. A text that cannot be read, or a register the CPU does not have, is refused when the
@@ -662,7 +662,7 @@ Known limits, not built:
 - A stop at a one-time stop of step over or step out is reported to the client as "breakpoint",
   not as "step".
 
-Order: B8 and the whole word in the stop message - A10 - A3, A4, A6, A7 (session life) - B5, B6 - A1, A2 -
+Order: B8 and the whole word in the stop message - A3, A4, A6, A7 (session life) - B5, B6 - A1, A2 -
 A8 to A15. Each part gets tests in the shared debugger's test project, shown to fail first.
 
 ### 7.12 The copied tests: what runs, what is left (measured 2026-12-27)
