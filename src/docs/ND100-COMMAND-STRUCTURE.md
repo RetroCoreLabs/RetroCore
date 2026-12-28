@@ -62,10 +62,10 @@ Make the machine with `machine.create`; `machine.start` runs it at once, with no
 | Now | New | Note |
 |---|---|---|
 | `nd100.console` | goes; `help console` lists them | |
-| `nd100.console-send` | `console.send [console] "text"` | shared, for every machine with a console; types through the console port |
-| `nd100.console-wait` | `console.wait [console] "text" [--timeout ms]` | shared, made like `bus.wait`: it does not wait on the machine's own thread, because the machine stands still there. In a set-up file `console.auto-reply` does "wait for this, then type that" |
-| `nd100.console-tail` | `console.tail [console] [--count n]` | shared; the console ports of the hosts already keep the last 262,144 bytes (`console.stats`), so nothing is lost before the first command as it is today |
-| `nd100.console-log` | `console.log [console] <file>` or `off` | shared; each line with the host's time |
+| `nd100.console-send` | `console.queue "text"` (also `console.type`) | built: the shared command was there before, for the console that is shown; it now also knows `\e` for ESC |
+| `nd100.console-wait` | `console.wait [--console name] [--timeout ms] [--new] text`, MCP tool `console_wait` | built, shared, made like `bus.wait`: it does not wait on the machine's own thread, because the machine stands still there. In a set-up file `console.auto-reply` does "wait for this, then type that" |
+| `nd100.console-tail` | `console.tail [--console name] [count]` | built, shared; the console ports of the hosts already keep the last 262,144 bytes (`console.stats`), so nothing is lost before the first command as it is today |
+| `nd100.console-log` | `console.log [--console name] <file>` or `off` | built, shared; each line with the host's time |
 | `nd100.console-autologin` | `nd100.console.autologin [user]` | stays an ND-100 command: ESC, the name and the empty password, and `SET-AVAILABLE` are SINTRAN's own |
 | `nd100.connection-list`, `-servers`, `-drop`, `-trace` | `connection.list`, `connection.servers`, `connection.drop`, `connection.trace` | |
 | `nd100.tcp-start`, `nd100.tcp-status`, `nd100.tcp-console` | `connection.serve <port>`, `connection.servers`, `console.serve <port>` | status and servers show nearly the same |

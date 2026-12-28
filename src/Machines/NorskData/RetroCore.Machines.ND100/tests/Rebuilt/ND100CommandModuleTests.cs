@@ -438,14 +438,14 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void ConsoleTail_ShowsWhatTheConsolePrinted_SinceTheFirstConsoleCommand()
         {
-            Assert.That(Run("console tail"), Is.True, LastError);
+            Assert.That(Run("nd100.console-tail"), Is.True, LastError);
             Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console tail: nothing recorded yet (recording starts at the first console command)."));
 
             ConsolePrints("TPE>HELLO");
 
-            Assert.That(Run("console tail"), Is.True, LastError);
+            Assert.That(Run("nd100.console-tail"), Is.True, LastError);
             Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("TPE>HELLO"));
-            Assert.That(Run("console tail 5"), Is.True, LastError);
+            Assert.That(Run("nd100.console-tail 5"), Is.True, LastError);
             Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("HELLO"));
         }
 
@@ -453,24 +453,24 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         public void ConsoleWait_SeesATextTheConsolePrinted_AndSaysWhatWasThereWhenTheTimeIsUp()
         {
             _ctx.OnMachineThread = false;
-            Assert.That(Run("console tail"), Is.True, LastError);
+            Assert.That(Run("nd100.console-tail"), Is.True, LastError);
             ConsolePrints("SINTRAN III RUNNING\r\n");
 
-            Assert.That(Run("console wait sintran iii running 30000"), Is.True, LastError);
+            Assert.That(Run("nd100.console-wait sintran iii running 30000"), Is.True, LastError);
             Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console wait: saw sintran iii running"));
 
-            Assert.That(Run("console wait \"ENTER\" 30"), Is.False);
+            Assert.That(Run("nd100.console-wait \"ENTER\" 30"), Is.False);
             Assert.That(LastError, Is.EqualTo("console wait: TIMED OUT after 30 ms waiting for ENTER"));
             Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console tail: SINTRAN III RUNNING<CR>\n"));
 
-            Assert.That(Run("console wait"), Is.False);
+            Assert.That(Run("nd100.console-wait"), Is.False);
             Assert.That(LastError, Is.EqualTo("console wait: no text to wait for."));
         }
 
         [Test]
         public void ConsoleWait_OnTheMachinesOwnThread_IsRefused()
         {
-            Assert.That(Run("console wait TPE> 30"), Is.False);
+            Assert.That(Run("nd100.console-wait TPE> 30"), Is.False);
 
             Assert.That(LastError, Is.EqualTo("console wait cannot wait here: the machine stands still until this command is done."));
         }
@@ -481,18 +481,18 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             string file = Path.Combine(TestContext.CurrentContext.WorkDirectory, "nd100-console-cmd-" + Guid.NewGuid().ToString("N") + ".log");
             try
             {
-                Assert.That(Run("console log"), Is.True, LastError);
+                Assert.That(Run("nd100.console-log"), Is.True, LastError);
                 Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console log: off. Use 'console log FILE' to start."));
-                Assert.That(Run("console log off"), Is.True, LastError);
+                Assert.That(Run("nd100.console-log off"), Is.True, LastError);
                 Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console log: was not on."));
 
-                Assert.That(Run("console log " + file), Is.True, LastError);
+                Assert.That(Run("nd100.console-log " + file), Is.True, LastError);
                 Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console log: writing console output to " + file));
-                Assert.That(Run("console log"), Is.True, LastError);
+                Assert.That(Run("nd100.console-log"), Is.True, LastError);
                 Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console log: writing to " + file));
 
                 ConsolePrints("TPE>\r\n");
-                Assert.That(Run("console log OFF"), Is.True, LastError);
+                Assert.That(Run("nd100.console-log OFF"), Is.True, LastError);
                 Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console log: closed " + file));
                 ConsolePrints("NOT IN THE FILE\r\n");
 
@@ -514,7 +514,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             string file = Path.Combine(TestContext.CurrentContext.WorkDirectory, "no-such-folder-" + Guid.NewGuid().ToString("N"), "console.log");
 
-            Assert.That(Run("console log " + file), Is.False);
+            Assert.That(Run("nd100.console-log " + file), Is.False);
 
             Assert.That(LastError, Does.StartWith("console log: cannot open " + file + ": "));
             Assert.That(ND100CommandModule.ConsoleRecorderOf(_machine).LogPath, Is.Null);
@@ -528,7 +528,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             const string Sent = "console autologin: SET-AVAILABLE sent - telnet terminals should now accept logins.";
             NDBusTerminal console = _machine.mem.DefaultConsoleTerminal;
-            Assert.That(Run("console tail"), Is.True, LastError);
+            Assert.That(Run("nd100.console-tail"), Is.True, LastError);
             ConsolePrints("SINTRAN III RUNNING\r\nENTER \r\n@");
             long before = console.DiagKeysQueuedTotal;
 

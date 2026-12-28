@@ -100,10 +100,10 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
             ND100Machine nd100 = NewNd100();
             SetUpScriptRunner parser = new SetUpScriptRunner(nd100);
 
-            parser.RunText("console log " + _file);
+            parser.RunText("nd100.console-log " + _file);
             PrintOnConsole(nd100, "1998-09-27 18:28:34 047301B: TCPP0-TCP      Invalid argument\r\n");
             PrintOnConsole(nd100, "         Information: 047303B:  Operation not supported on socket\r\n");
-            parser.RunText("console log off");
+            parser.RunText("nd100.console-log off");
 
             string[] lines = ReadLines(_file);
             Assert.That(lines.Length, Is.EqualTo(4), "start marker, two console lines, stop marker");
@@ -124,9 +124,9 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
             ND100Machine nd100 = NewNd100();
             SetUpScriptRunner parser = new SetUpScriptRunner(nd100);
 
-            parser.RunText("console log " + _file);
+            parser.RunText("nd100.console-log " + _file);
             PrintOnConsole(nd100, "BEFORE\r\n");
-            parser.RunText("console log off");
+            parser.RunText("nd100.console-log off");
             PrintOnConsole(nd100, "AFTER\r\n");
 
             string all = string.Join("\n", ReadLines(_file));
@@ -152,7 +152,7 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
             SetUpScriptRunner parser = new SetUpScriptRunner(nd100);
 
             PrintOnConsole(nd100, "FROM THE FLAG\r\n");
-            parser.RunText("console log off");
+            parser.RunText("nd100.console-log off");
 
             string all = string.Join("\n", ReadLines(_file));
             Assert.That(all, Does.Contain("] FROM THE FLAG"));
@@ -167,13 +167,13 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
             SetUpScriptRunner first = new SetUpScriptRunner(NewNd100());
             // Hook the FIRST machine's console. The old code kept a bool "hooked" and never
             // re-hooked, so everything after this went to the first machine and the log was empty.
-            first.RunText("console tail");
+            first.RunText("nd100.console-tail");
             ND100Machine second = NewNd100();
             SetUpScriptRunner parser = new SetUpScriptRunner(second);
 
-            parser.RunText("console log " + _file);
+            parser.RunText("nd100.console-log " + _file);
             PrintOnConsole(second, "SECOND MACHINE\r\n");
-            parser.RunText("console log off");
+            parser.RunText("nd100.console-log off");
 
             string all = string.Join("\n", ReadLines(_file));
             Assert.That(all, Does.Contain("] SECOND MACHINE"));

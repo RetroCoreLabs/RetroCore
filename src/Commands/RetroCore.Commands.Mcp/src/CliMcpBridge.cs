@@ -413,6 +413,12 @@ namespace RetroCore.Commands.Mcp
                 BusWait));
 
             server.AddTool(new McpTool(
+                "console_wait",
+                "Wait until a machine console prints a text, such as a login prompt; the machine runs on meanwhile and the call answers when the text comes or the time is up, then with the end of what was printed. Give 'command' to run a command line once the waiting has begun (for example console.queue, to type the line that is answered), so the answer cannot be missed. Wraps 'console.wait'.",
+                "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"The text to wait for; upper and lower case count as the same.\"},\"console\":{\"type\":\"string\",\"description\":\"A name from console.list; omit for the machine's main console.\"},\"timeoutMs\":{\"type\":\"integer\",\"description\":\"The longest time to wait, in milliseconds of real time (default 60000, most 600000).\"},\"new\":{\"type\":\"boolean\",\"description\":\"True to count only what is printed from now on; else text printed before counts too.\"},\"command\":{\"type\":\"string\",\"description\":\"A command line to run once the waiting has begun.\"}},\"required\":[\"text\"]}",
+                ConsoleWait));
+
+            server.AddTool(new McpTool(
                 "bus_stop",
                 "Stop the machine each time something happens on a bus, as a breakpoint does; the machine is paused and the reason says what came. The bus's trace must be on. Wraps 'bus.stop'.",
                 "{\"type\":\"object\",\"properties\":{" + busArgument + "," + eventArgument + "},\"required\":[\"bus\",\"event\"]}",
@@ -491,6 +497,21 @@ namespace RetroCore.Commands.Mcp
             if (!string.IsNullOrWhiteSpace(command)) cmd.Append(" --run=").Append(CommandLineText.Quote(command!));
             cmd.Append(JsonFlag(arguments)).Append(' ').Append(bus).Append(' ').Append(CommandLineText.OneLine(GetString(arguments, "event")));
             return RunWaitingCommandLine(cmd.ToString());
+        }
+
+        private McpToolResult ConsoleWait(JsonElement arguments)
+        {
+            string text = CommandLineText.OneLine(GetString(arguments, "text"));
+            if (string.IsNullOrWhiteSpace(text)) return McpToolResult.Error("console_wait needs 'text', the text to wait for.");
+            StringBuilder cmd = new StringBuilder("console.wait");
+            string? console = GetOptionalString(arguments, "console");
+            if (!string.IsNullOrWhiteSpace(console)) cmd.Append(" --console=").Append(CommandLineText.Quote(console!));
+            int? timeout = GetOptionalIntOrNull(arguments, "timeoutMs");
+            if (timeout.HasValue) cmd.Append(" --timeout=").Append(timeout.Value.ToString(CultureInfo.InvariantCulture));
+            if (GetOptionalBool(arguments, "new")) cmd.Append(" --new");
+            string? command = GetOptionalString(arguments, "command");
+            if (!string.IsNullOrWhiteSpace(command)) cmd.Append(" --run=").Append(CommandLineText.Quote(command!));
+            return RunWaitingCommandLine(cmd.Append(' ').Append(text).ToString());
         }
 
         private McpToolResult BusStop(JsonElement arguments)

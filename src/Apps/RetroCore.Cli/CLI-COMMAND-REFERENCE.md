@@ -492,7 +492,7 @@ Paste the host clipboard into the active console (drip-fed).
 
 ### `console.queue`
 
-Queue a text string into the active console port (drip-fed). Supports \r \n \t \\ escapes.
+Queue a text string into the active console port (drip-fed). Supports \r \n \t \e (ESC) \\ escapes.
 
 Aliases: `console.type`
 
@@ -535,6 +535,47 @@ Arguments:
  - `option1` (optional) — add: once (default) or always, delay=<ms>, eol=cr|lf|crlf|none.
  - `option2` (optional) — add: another option.
  - `option3` (optional) — add: another option.
+
+## console.text
+
+### `console.log`
+
+Copy what a console prints to a file, each line with the host's time: console.log boot.txt. 'off' stops it; without a file it tells which logs are on. The options go before the file. The log ends when the machine is taken away.
+
+Arguments:
+
+ - `file` (optional) — The file to add to, or 'off'.
+
+Options:
+
+ - `--console` — The console, a name from console.list (default: the machine's main one).
+
+### `console.tail`
+
+Show the last characters a console printed (400 when no number is given).
+
+Arguments:
+
+ - `count` (optional) — How many characters.
+
+Options:
+
+ - `--console` — The console, a name from console.list (default: the machine's main one).
+
+### `console.wait`
+
+Wait until a console prints a text: console.wait --timeout 30000 ENTER. The machine runs on. Options go before the text. Upper and lower case count as the same. Text the console printed before counts too, unless --new is given. In a script use console.auto-reply: the machine stands still while a script's line runs.
+
+Arguments:
+
+ - `text` (optional) — The text to wait for.
+
+Options:
+
+ - `--console` — The console, a name from console.list (default: the machine's main one).
+ - `--timeout` — The longest time to wait, in milliseconds of real time (default 60000).
+ - `--new` — Count only what is printed from now on.
+ - `--run` — A command to run once the waiting has begun, such as typing the line that is answered. For the MCP tool.
 
 ## controller
 
@@ -707,9 +748,25 @@ Show the version and the build date and time.
 
 ## dap
 
+### `dap.monitor`
+
+Show the debugger server's traffic line by line as it happens: 'dap.monitor on' / 'off', or no word to switch over.
+
+Aliases: `dapmonitor`
+
+Arguments:
+
+ - `switch` (optional) — on (or start), off (or stop). Omit to switch over.
+
 ### `dap.start`
 
-Bind a TCP listener for DAP clients.
+Bind a TCP listener for DAP clients. The port may be given as a plain word: 'dap.start 5566'.
+
+Aliases: `dapstart`
+
+Arguments:
+
+ - `port-number` (optional) — TCP port as a plain word. 0 = OS-assigned.
 
 Options:
 
@@ -722,6 +779,8 @@ Show DAP attach state and listener port.
 ### `dap.stop`
 
 Tear down every DAP transport.
+
+Aliases: `dapstop`
 
 ## dapcpu
 
@@ -792,12 +851,17 @@ Aliases: `b`, `bp`
 Arguments:
 
  - `addr` (optional) — Break address — any Numeric-parseable form.
+ - `word` (optional) — CLEAR takes the break point at that address away, the way the older debugger's 'BP <address> CLEAR' did.
 
 ### `cpu.continue`
 
 Resume CPU execution (DAP continue).
 
 Aliases: `c`, `g`, `run`, `cont`
+
+Arguments:
+
+ - `addr` (optional) — Address to start at, the way the older debugger took it: 'run 1000'. Omit to go on from where the CPU stands.
 
 ### `cpu.disasm`
 
@@ -874,6 +938,23 @@ Aliases: `s`, `stepi`, `si`
 Run until the current stack frame returns (DAP stepOut).
 
 Aliases: `so`
+
+### `dap.history`
+
+List the debugger server's last requests, answers and events. --count N (default 20), --filter TEXT to show only lines whose name or error message holds TEXT.
+
+Aliases: `daplist`
+
+Options:
+
+ - `--count` — How many of the newest lines to show (default 20).
+ - `--filter` — Show only lines whose name or error message holds this text.
+
+### `dap.stats`
+
+Show the debugger server's TCP port, its client connections with bytes and message counts, and the last 20 messages with their size.
+
+Aliases: `dapstat`
 
 ### `dec`
 
@@ -952,9 +1033,22 @@ List loaded source files (DAP loadedSources).
 
 Dump the CPU trace ring buffer.  --count N to limit.
 
+Arguments:
+
+ - `lines` (optional) — Max entries to show as a plain word, the way the older debugger took it: 'trace d20' (Numeric-parseable). --count wins when both are given.
+
 Options:
 
  - `--count` — Max entries to show (default: all).
+
+### `trace.file`
+
+Write every CPU trace line to a file: 'trace.file <name> [append]'. 'trace.file off' closes it; no word tells whether one is open. Lines are written while tracing is on (trace.on).
+
+Arguments:
+
+ - `name` (optional) — File to write to, or 'off' to close the open one. Omit to ask how things stand.
+ - `mode` (optional) — 'append' adds to the end of the file; without it the file is emptied first.
 
 ### `trace.filter`
 
@@ -971,6 +1065,10 @@ Disable CPU execution tracing.
 ### `trace.on`
 
 Enable CPU execution tracing. --ring N to (re-)allocate the ring buffer (default 1024). --pc ADDR to trace only that PC; omit --pc to clear the filter.
+
+Arguments:
+
+ - `size` (optional) — Ring-buffer capacity as a plain word, the way older set-up files write it: 'trace on d100' (Numeric-parseable). --ring wins when both are given.
 
 Options:
 

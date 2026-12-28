@@ -883,7 +883,7 @@ namespace RetroCore.Hosting.Machines.Console
         /// </summary>
         /// <param name="text">Text to queue.</param>
         /// <param name="ctx">Cli context.</param>
-        [Command("console.queue", Description = "Queue a text string into the active console port (drip-fed). Supports \\r \\n \\t \\\\ escapes.",
+        [Command("console.queue", Description = "Queue a text string into the active console port (drip-fed). Supports \\r \\n \\t \\e (ESC) \\\\ escapes.",
             Aliases = new[] { "console.type" })]
         public void Queue(
             [Arg(Name = "text", Description = "Text to queue. Wrap in quotes if it contains spaces. Embed \\r for ENTER.")] string text,
@@ -929,6 +929,7 @@ namespace RetroCore.Hosting.Machines.Console
                         case '\\': sb.Append('\\'); i += 2; continue;
                         case '"': sb.Append('"'); i += 2; continue;
                         case '0': sb.Append('\0'); i += 2; continue;
+                        case 'e': sb.Append('\x1B'); i += 2; continue;
                         default: sb.Append(c); i++; continue;
                     }
                 }

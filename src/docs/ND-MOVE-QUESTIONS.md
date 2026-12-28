@@ -40,6 +40,7 @@ Paths are from the repository root. "Old:" means a path in the old repository (A
 | `retrocore-cli` | the ND-100 is in the machine list. `machine.create nd100`, `device.add`, `device.attach`, `device.boot BD0`: SINTRAN III version L starts, SYSTEM logs in, WHO-IS-ON answers | done in the real program with a scratch copy of `D:\BIGDISK0-L.IMG`; also with one command line and a script, 29 seconds at full speed |
 | Desktop program | the ND-100 is in its machine list. The program with the ND-100 in it was not started by hand | the tests that check every machine: 127 passed, 1 failed (Sun-2/50, not about the ND-100) |
 | Web page | not in it (question 57) | - |
+| Console commands for every machine | `console.wait`, `console.tail`, `console.log`, and the tool `console_wait` for programs that drive RetroCore; `console.queue` now also types ESC (`\e`) | 10 new tests; in the real `retrocore-cli` SINTRAN was started, logged in and logged to a file with these alone, 22 seconds |
 | ND-500 machine | in the same package, but hidden from the lists: no host can make it before it is fitted | same tests |
 | Merge with the 101 commits from GitHub | committed locally, not pushed. ND-100 tests on the merged code: 1143 / 4 / 10, bus cards 682 / 0 / 4, the same as before it. Two new ND-100 tests after that: 2 / 0 | each run's last line read |
 | All other test projects on the merged code (134) | red tests with a cause in the code or in the test are mended: 68901 memory use, the debugger's refusal text, Atari ST (7) and CoCo (5) disk files still in the drive, the Sun-2 SunOS keyboard test (measured in instructions, not in time), a README check. Still red, each named in `src/BUGS.md`: 62 Commodore drive tests (files not on this PC, question 58), Sun-2/50 (no disk controller), two Sun4m tests (ROM files `QEMU,cgthree.bin` and `classic.bin` missing) | the full run read, then each mended test run again |
@@ -1601,3 +1602,21 @@ Ronny's own and is copied to OneDrive.
 1. **Claude copies the four files in (Claude's recommendation).** The 62 tests then test the drives
    here, and the emulator can use the real drives. Cost: four small files more in the OneDrive folder.
 2. **Leave it.** Cost: the 62 tests stay red on this PC and say nothing about the drives.
+
+### Question 59 - take out the ND-100's own console commands that now exist for every machine
+
+**What it is about.** Waiting for a text, showing the last text, copying the console to a file and typing
+at the console are now shared commands for all machines: `console.wait`, `console.tail`, `console.log`,
+`console.queue`. The ND-100 still has its own four, written during the move, with nearly the same
+names (`nd100.console-wait` and so on). Taking them out deletes about 200 lines, so Claude asks first.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Machines\NorskData\RetroCore.Machines.ND100\src\ND100CommandModule.Console.cs`,
+the commands from line 56 on.
+
+**Choices.**
+
+1. **Take the four out; their tests run the shared commands instead (Claude's recommendation).** One
+   command for one job, as decision 60 says. The SINTRAN login command stays. Cost: old set-up files that
+   say `console send` must say `console.queue`.
+2. **Keep both.** Cost: two commands for each job, and the ND-100 one for waiting refuses in the host
+   programs.

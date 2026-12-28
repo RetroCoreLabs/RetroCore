@@ -144,6 +144,8 @@ namespace RetroCore.Commands.Mcp.Tests
         /// <param name="line">The command line.</param>
         [TestCase("bus_read", "{\"bus\":\"iec\",\"after\":3000000000,\"count\":5,\"json\":true}", "bus.read iec --after=3000000000 --count=5 --json")]
         [TestCase("bus_wait", "{\"bus\":\"iec\",\"event\":\"text:\\\"READ ERROR\\\" device:8\",\"timeoutMs\":500,\"command\":\"kb.queue LOAD\\\"A\\\"\"}", "bus.wait --timeout=500 --run=\"kb.queue LOAD\\\"A\\\"\" iec text:\"READ ERROR\" device:8")]
+        [TestCase("console_wait", "{\"text\":\"login:\"}", "console.wait login:")]
+        [TestCase("console_wait", "{\"text\":\"READY >\",\"console\":\"ttya\",\"timeoutMs\":500,\"new\":true,\"command\":\"console.queue A\"}", "console.wait --console=\"ttya\" --timeout=500 --new --run=\"console.queue A\" READY >")]
         [TestCase("bus_stop", "{\"bus\":\"iec\",\"event\":\"error\"}", "bus.stop iec error")]
         [TestCase("bus_stop_list", "{}", "bus.stop.list")]
         [TestCase("bus_stop_clear", "{\"number\":2}", "bus.stop.clear 2")]

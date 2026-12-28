@@ -372,6 +372,11 @@ namespace RetroCore.Hosting.Machines.Bootstrap
             registry.AddModule(new Console.ConsoleAutoReplyCommandModule(session));
             scanSkip.Add(Console.ConsoleAutoReplyCommandModule.ModuleName);
 
+            // console.wait, console.tail, console.log — what a machine console printed, as text. The
+            // console is the attached machine's, so the module needs the session.
+            registry.AddModule(new Console.ConsoleTextCommandModule(session));
+            scanSkip.Add(Console.ConsoleTextCommandModule.ModuleName);
+
             // controller.* — the game pads the program sees and the virtual pads scripts, tests and
             // MCP drive. The virtual pads write into the program's own pad inbox, so the host puts
             // its VirtualGamepads in ExtraServices; without one the module says it has no inbox.

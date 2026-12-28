@@ -84,7 +84,7 @@ namespace RetroCore.Machines.ND100
         /// <summary>Waits until a text shows in the console's output, or the time is up.</summary>
         /// <param name="text">The text, and as an optional last word the longest wait in milliseconds.</param>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.console-wait", Description = "Wait until a text shows in the console's output. A number as the last word is the longest wait in milliseconds of real time (default 60000).", Aliases = new[] { "console.wait" })]
+        [Command("nd100.console-wait", Description = "Wait until a text shows in the console's output. A number as the last word is the longest wait in milliseconds of real time (default 60000).")]
         public void ConsoleWait(
             [Arg(Name = "text", Description = "The text to wait for, then optionally the longest wait in milliseconds.", Rest = true)] string? text,
             ICommandContext ctx)
@@ -131,7 +131,7 @@ namespace RetroCore.Machines.ND100
         /// <summary>Shows the last characters the console printed.</summary>
         /// <param name="count">How many characters; 400 when left out.</param>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.console-tail", Description = "Show the last characters the console printed (400 when no number is given).", Aliases = new[] { "console.tail" }, RequiresMachineThread = true)]
+        [Command("nd100.console-tail", Description = "Show the last characters the console printed (400 when no number is given).", RequiresMachineThread = true)]
         public void ConsoleTail(
             [Arg(Name = "count", Description = "How many characters.")] string? count,
             ICommandContext ctx)
@@ -154,7 +154,7 @@ namespace RetroCore.Machines.ND100
         /// <summary>Starts or stops the copy of console output to a file, or tells whether it is on.</summary>
         /// <param name="file">The file, or <c>off</c>; nothing to ask.</param>
         /// <param name="ctx">Context.</param>
-        [Command("nd100.console-log", Description = "Copy all console output to a file, each line stamped with the host's time. 'off' stops it; no word tells whether it is on.", Aliases = new[] { "console.log" }, RequiresMachineThread = true)]
+        [Command("nd100.console-log", Description = "Copy all console output to a file, each line stamped with the host's time. 'off' stops it; no word tells whether it is on.", RequiresMachineThread = true)]
         public void ConsoleLog(
             [Arg(Name = "file", Description = "The file to add to, or 'off'.", Rest = true)] string? file,
             ICommandContext ctx)

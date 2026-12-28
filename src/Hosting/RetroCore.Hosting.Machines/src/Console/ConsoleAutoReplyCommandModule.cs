@@ -186,7 +186,7 @@ namespace RetroCore.Hosting.Machines.Console
         // (the machine's history-buffered port), else the machine's own port of that name. retrocore-cli
         // does not run MachineBase.InitializeActivity, so there the character devices can be empty
         // while the machine's ports are there; both objects announce the same output.
-        private static IMachineConsole? FindConsole(MachineBase machine, string name)
+        internal static IMachineConsole? FindConsole(MachineBase machine, string name)
         {
             IMachineConsole? device = machine.CharacterDevices.FindDevice(name);
             if (device != null) return device;
