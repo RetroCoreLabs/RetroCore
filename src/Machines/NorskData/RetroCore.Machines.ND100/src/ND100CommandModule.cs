@@ -175,11 +175,12 @@ namespace RetroCore.Machines.ND100
         /// <param name="options">The card's options.</param>
         /// <param name="ctx">Context.</param>
         /// <remarks>
-        /// <c>--net=select</c> of the old command (a menu of the host's network cards, shown in
-        /// the middle of the set-up file) is not here: it is refused with a text that says what
-        /// to write instead.
+        /// <c>--net=select</c> shows a menu of the host's network cards, also in the middle of a
+        /// set-up file, and <c>--net=select:192.168.1</c> takes the card on that network when only
+        /// Enter is pressed. The question is asked before the work goes to the machine's thread, so
+        /// the machine does not stand still while the menu waits.
         /// </remarks>
-        [Command("device.add", Description = "Put a card in the ND-100: device.add TERM 8 --port=9000 | HDLC 1 --listen=1360 | HDLC 2 --connect=host:4000 | HDLC 1 --serial=COM10[:baud] | SYNCMODEM 0 --listen=2780 --bitrate=4800 | ETH 0 --net=... | SMD 0 | FX 0 | HD 0 | SCSI 0. TERM also takes --baud= --txfifo= --rxfifo=.", RequiresMachineThread = true)]
+        [Command("device.add", Description = "Put a card in the ND-100: device.add TERM 8 --port=9000 | HDLC 1 --listen=1360 | HDLC 2 --connect=host:4000 | HDLC 1 --serial=COM10[:baud] | SYNCMODEM 0 --listen=2780 --bitrate=4800 | ETH 0 --net=... | SMD 0 | FX 0 | HD 0 | SCSI 0. TERM also takes --baud= --txfifo= --rxfifo=. ETH --net=select shows a menu of the network cards.")]
         public void DeviceAdd(
             [Arg(Name = "type", Description = "Card type: TERM, HDLC, SYNCMODEM, SMD, HD, FX, SCSI, ETH and the others the machine knows.", Required = true)] string type,
             [Arg(Name = "number", Description = "The card's number (which one of its kind).", Required = true)] string number,
@@ -311,10 +312,31 @@ namespace RetroCore.Machines.ND100
 
             if (!string.IsNullOrEmpty(netSpec) && netSpec.StartsWith("select", StringComparison.OrdinalIgnoreCase))
             {
-                ctx.Output.WriteError("--net=select (a menu of the host's network cards) is not in this program. Name the network: " + LanceHostLink.SpecHelp);
-                return;
+                if (!TryChooseNetwork(netSpec, ctx, out netSpec)) return;
             }
 
+            // The machine's own thread puts the card in; a fault there is told by the dispatcher here.
+            Exception? fault = null;
+            MachineThreadAction add = () =>
+            {
+                try
+                {
+                    AddCard(machine, deviceType, deviceParam, tcpPort, listenPort, connectEndpoint, netSpec, serialSpec, lineBitRate, termBaud, termTxFifo, termRxFifo, ctx);
+                }
+                catch (Exception ex)
+                {
+                    fault = ex;
+                }
+            };
+            if (ctx.IsOnMachineThread) add();
+            else ctx.InvokeOnMachineThread(add);
+            if (fault != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(fault);
+        }
+
+        /// <summary>The part of <c>device.add</c> that runs on the machine's thread: makes the card and tells what was added.</summary>
+        private static void AddCard(ND100Machine machine, string deviceType, byte deviceParam, int tcpPort, int listenPort, string? connectEndpoint,
+            string? netSpec, string? serialSpec, int lineBitRate, int termBaud, int termTxFifo, int termRxFifo, ICommandContext ctx)
+        {
             NDBusDeviceBase? device = machine.CreateAndRegisterDevice(deviceType, deviceParam, tcpPort, listenPort, connectEndpoint, netSpec, serialSpec, lineBitRate);
             if (device == null)
             {
