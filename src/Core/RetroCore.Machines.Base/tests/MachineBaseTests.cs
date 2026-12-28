@@ -81,7 +81,10 @@ namespace RetroCore.Machines.Base.Tests
         public void Stop_FromAnotherThread_InterruptsRun()
         {
             NullBus bus = new NullBus();
-            CountingCpu cpu = new CountingCpu(bus);
+            // The CPU stands in its first instruction until Stop was called: ten million empty steps can be over
+            // before the other thread gets its turn.
+            using System.Threading.ManualResetEventSlim stopped = new System.Threading.ManualResetEventSlim(false);
+            CountingCpu cpu = new CountingCpu(bus, () => stopped.Wait(System.TimeSpan.FromSeconds(30)));
             ToyMachine machine = new ToyMachine(bus, cpu);
             machine.Reset();
 
@@ -103,6 +106,7 @@ namespace RetroCore.Machines.Base.Tests
             {
                 waitFired = machine.WaitForRunStarted(System.TimeSpan.FromSeconds(30));
                 if (waitFired) machine.Stop();
+                stopped.Set();
             });
             stopper.Start();
 
@@ -152,17 +156,21 @@ namespace RetroCore.Machines.Base.Tests
             // rearm worked); a 5 s timeout caps the wait so a stuck signal
             // produces a clear failure rather than a hang.
             NullBus bus = new NullBus();
-            CountingCpu cpu = new CountingCpu(bus);
+            // As above: the CPU waits for the other thread.
+            using System.Threading.ManualResetEventSlim stopped = new System.Threading.ManualResetEventSlim(false);
+            CountingCpu cpu = new CountingCpu(bus, () => stopped.Wait(System.TimeSpan.FromSeconds(30)));
             ToyMachine machine = new ToyMachine(bus, cpu);
             machine.Reset();
 
             for (int i = 0; i < 3; i++)
             {
                 bool waitFired = false;
+                stopped.Reset();
                 System.Threading.Thread stopper = new System.Threading.Thread(() =>
                 {
                     waitFired = machine.WaitForRunStarted(System.TimeSpan.FromSeconds(30));
                     if (waitFired) machine.Stop();
+                    stopped.Set();
                 });
                 stopper.Start();
                 long executed = machine.Run(maxInstructions: 10_000_000);

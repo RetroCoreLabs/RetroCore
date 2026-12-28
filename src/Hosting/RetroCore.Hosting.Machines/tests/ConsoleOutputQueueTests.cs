@@ -76,6 +76,8 @@ namespace RetroCore.Hosting.Machines.Tests
             output.Hold();
 
             outWriter.Write("a");
+            // The queue's thread is now stuck with "a", so the rest waits together: "c" and "d" become one write.
+            Assert.That(output.WaitUntilHeldInsideAWrite(5000), Is.True);
             errorWriter.Write("b");
             outWriter.Write("c");
             outWriter.Write("d");
