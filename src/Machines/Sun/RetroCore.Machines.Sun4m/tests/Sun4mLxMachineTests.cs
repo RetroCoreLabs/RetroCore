@@ -173,8 +173,8 @@ namespace RetroCore.Machines.Sun4m.Tests
 
         // The TLB Replacement Counter counts CPU clocks modulo 32 (TMS390S10 guide 4.0.2.1,
         // 4.0.5.6), and a clock the CPU waits is a CPU clock too. A loop run from the boot PROM
-        // waits 22 clocks for each PROM byte cycle, which the CPU's own cycle count leaves out;
-        // the counter must move by the clocks that passed, as the scheduler counts them.
+        // waits 22 clocks for each PROM byte cycle, which are in the CPU's cycle count and in the
+        // scheduler's; the counter must move by the clocks that passed.
         [Test]
         public void TlbReplacementCounter_CountsTheClocksTheCpuWaits()
         {
@@ -189,9 +189,10 @@ namespace RetroCore.Machines.Sun4m.Tests
             long passed = machine.DeviceScheduler.CurrentTick - clock;
             long counted = machine.Sparc.State.TotalCycles - cpuCycles;
 
-            Assert.That(passed, Is.GreaterThan(counted), "the PROM fetches made the CPU wait");
+            Assert.That(passed, Is.GreaterThan(1001 * 4 * 22), "the PROM fetches made the CPU wait");
+            Assert.That(counted, Is.EqualTo(passed), "the CPU counts its waits");
             Assert.That((machine.Mmu.ReplacementCounter - counter) & 31u, Is.EqualTo((uint)(passed & 31)),
-                $"{passed:N0} clocks passed ({counted:N0} of them the CPU's own)");
+                $"{passed:N0} clocks passed");
         }
 
         // The LX PROM gives the ESP's clock as 40 MHz (clock-frequency 0x02625A00 of
@@ -217,8 +218,8 @@ namespace RetroCore.Machines.Sun4m.Tests
             {
                 esp.WriteEspRegister(2, 0);
             }
-            // Emulated time is the scheduler's count of CPU clocks, which takes in the waits
-            // (the boot PROM fetches here) that the CPU's own cycle count leaves out.
+            // Emulated time is the scheduler's count of CPU clocks, the waits for the boot PROM
+            // fetches included.
             long start = machine.DeviceScheduler!.CurrentTick;
             // Select without ATN steps, no DMA.
             esp.WriteEspRegister(3, 0x41);

@@ -5,6 +5,10 @@
     <OsTestReportMachine>Sun4m</OsTestReportMachine>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\..\..\eng\test-helpers\SunChipRates.cs" Link="Helpers\SunChipRates.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Machines.Sun4m.csproj" />
     <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
     <!-- Direct references for Sun4mDebuggerTests: the machines driven over the debug protocol. -->

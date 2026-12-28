@@ -5,6 +5,10 @@
     <OsTestReportMachine>Sun4c</OsTestReportMachine>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\..\..\eng\test-helpers\SunChipRates.cs" Link="Helpers\SunChipRates.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Machines.Sun4c.csproj" />
     <!-- PerfHarness + PerfRecorder for the per-machine perf gate. -->
     <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
