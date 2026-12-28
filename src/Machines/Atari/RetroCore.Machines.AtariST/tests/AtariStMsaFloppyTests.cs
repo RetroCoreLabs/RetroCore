@@ -100,6 +100,64 @@ namespace RetroCore.Machines.AtariST.Tests
             Assert.That(machine.IsMounted("floppy0", 0), Is.False, "a refused image must not look mounted");
         }
 
+        /// <summary>
+        /// A sector written the way TOS does it, through the DMA chip's registers at $FF8604-$FF860D with the
+        /// drive and side chosen at the sound chip, is in the image file.
+        /// </summary>
+        [TestCase("work.st")]
+        [TestCase("work.msa")]
+        public void SectorWrittenThroughTheDmaChip_IsInTheFile(string name)
+        {
+            uint buffer = 0x20000;
+            const int track = 40;
+            const int sector = 3;
+            byte[] sectors = Sectors();
+            string path = Save(name, name.EndsWith(".msa") ? MsaFile() : sectors);
+            AtariSTMachine machine = new AtariSTMachine();
+            Assert.That(machine.MountFile("floppy0", 0, path, readOnly: false), Is.True);
+
+            for (int i = 0; i < 512; i++)
+            {
+                byte value = (byte)(i * 13 + (i >> 8));
+                Put(machine, buffer + (uint)i, value);
+                Assert.That(((SystemBus.SystemBus)machine.Bus).ReadPhysical(buffer + (uint)i, (int)AtariSTSpace.Physical), Is.EqualTo(value), "the RAM answers");
+                sectors[(track * Sides + 1) * TrackBytes + (sector - 1) * 512 + i] = value;
+            }
+
+            // Port A of the sound chip: drive A (bit 1 low), side 1 (bit 0 low).
+            Put(machine, 0xFF8800, 7);
+            Put(machine, 0xFF8802, 0xC0);
+            Put(machine, 0xFF8800, 14);
+            Put(machine, 0xFF8802, 0x04);
+
+            DmaWord(machine, 0xFF8606, 0x086);
+            DmaWord(machine, 0xFF8604, track);
+            DmaWord(machine, 0xFF8606, 0x080);
+            DmaWord(machine, 0xFF8604, 0x10); // Seek
+            Put(machine, 0xFF860D, (byte)buffer);
+            Put(machine, 0xFF860B, (byte)(buffer >> 8));
+            Put(machine, 0xFF8609, (byte)(buffer >> 16));
+            DmaWord(machine, 0xFF8606, 0x090); // the direction bit goes over and back: the FIFO is empty
+            DmaWord(machine, 0xFF8606, 0x190);
+            DmaWord(machine, 0xFF8604, 1);     // one sector
+            DmaWord(machine, 0xFF8606, 0x184);
+            DmaWord(machine, 0xFF8604, sector);
+            DmaWord(machine, 0xFF8606, 0x180);
+            DmaWord(machine, 0xFF8604, 0xA0);  // Write Sector
+
+            Assert.That(ReadDisk(path), Is.EqualTo(sectors));
+        }
+
+        // Past the processor's address translation, as the DMA chip itself reads the RAM.
+        private static void Put(AtariSTMachine machine, uint address, byte value)
+            => ((SystemBus.SystemBus)machine.Bus).WritePhysical(address, (int)AtariSTSpace.Physical, value);
+
+        private static void DmaWord(AtariSTMachine machine, uint address, int value)
+        {
+            Put(machine, address, (byte)(value >> 8));
+            Put(machine, address + 1, (byte)value);
+        }
+
         /// <summary>What a program writes is in the file at once, and in the disk when it is put in again.</summary>
         [TestCase("work.st")]
         [TestCase("work.msa")]

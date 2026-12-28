@@ -190,6 +190,12 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// <param name="nowNs">Current emulated time in nanoseconds.</param>
         private void ServicePending(long nowNs)
         {
+            if (LosesBytesNotTaken && !_drqPending && currentFloppyCommand == ExecutingCommand.ReadSector
+                && nowNs >= _drqDueNs + FloppyTiming.ByteTransferNs(doubleDensityActivated))
+            {
+                LoseReadByte();
+            }
+
             // Per-byte /DRQ cadence (Accurate Type II read): assert the next byte's
             // /DRQ once its scheduled time arrives. This is the fresh edge that
             // wakes a guest blocked on the WD2797 data-request line (DragonDOS's
@@ -766,7 +772,8 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                         }
                         else
                         {
-                            StatusRegister = 0x00; // Instant: legacy behaviour (no completion /INTRQ).
+                            StatusRegister = 0x00;
+                            SetIntrq();
                         }
                     }
                     else if (TimingMode == FdcTimingMode.Accurate)
@@ -777,6 +784,12 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                         // blocks then wakes on a fresh CB1 edge to supply the next byte.
                         _drqPending = true;
                         _drqDueNs = _nowNs + FloppyTiming.ByteTransferNs(doubleDensityActivated);
+                    }
+                    else
+                    {
+                        // Instant: ready for the next byte at once. A host that looks for the request before
+                        // each byte (the Tiki-100's system) would wait for ever without this.
+                        SetDRQ();
                     }
                     break;
 
@@ -858,7 +871,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                             // guest's post-last-byte SYNC blocks first and is then
                             // broken by the NMI (rather than a same-cycle race).
                             _drqPending = false;
-                            _pendingFinalStatus = 0x00;
+                            _pendingFinalStatus = _lostData ? (byte)StatusForType23Commands.LOST_DATA : (byte)0;
                             _intrqDueNs = _nowNs + FloppyTiming.ByteTransferNs(doubleDensityActivated);
                             _intrqPending = true;
                             currentFloppyCommand = ExecutingCommand.NoActiveCommand;
@@ -879,7 +892,9 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                         // tight poller can read back-to-back with no latency.)
                         ResetDRQ();
                         _drqPending = true;
-                        _drqDueNs = _nowNs + FloppyTiming.ByteTransferNs(doubleDensityActivated);
+                        // A disk that does not wait for the host has its next byte ready a byte time after this
+                        // one was, not after the host took it.
+                        _drqDueNs = (LosesBytesNotTaken ? _drqDueNs : _nowNs) + FloppyTiming.ByteTransferNs(doubleDensityActivated);
                     }
                     break;
 
@@ -1467,7 +1482,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             if (TimingMode == FdcTimingMode.Accurate)
             {
                 _drqPending = true;
-                _drqDueNs = _nowNs + FloppyTiming.ByteTransferNs(doubleDensityActivated);
+                _drqDueNs = _nowNs + FirstReadByteNs;
             }
             else
             {
@@ -1480,6 +1495,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         {
             DebugCommand("II", "ExecuteReadSector");
             if (!initCommand(2, ExecutingCommand.ReadSector)) return;
+            _lostData = false;
 
             // Instant: load the sector data from the mounted unit now. Accurate: the chip
             // reads the data field from the disk only after it has found the sector's ID
@@ -1518,7 +1534,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                 // /DRQ level-high instead would give only ONE CB1 edge and hang the
                 // guest's SYNC loop after the first byte.
                 _drqPending = true;
-                _drqDueNs = _nowNs + FloppyTiming.ByteTransferNs(doubleDensityActivated);
+                _drqDueNs = _nowNs + FirstReadByteNs;
             }
             else
             {
@@ -1596,7 +1612,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             else
             {
                 // Instant: byte requested immediately, no per-byte latency.
-                StatusRegister = 0;
+                StatusRegister = (byte)StatusForType23Commands.BUSY;
                 SetDRQ();
             }
         }
@@ -1898,6 +1914,27 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
 
         /// <summary>Sectors the last decoded Write Track described but the image has no place for.</summary>
         internal int LastFormatSectorsDropped { get; private set; }
+
+        /// <summary>See <see cref="WD17XXFDC.LosesBytesNotTaken"/>.</summary>
+        internal bool LosesBytesNotTaken;
+
+        // The Read Sector in progress has lost a byte.
+        private bool _lostData;
+
+        // From the Read Sector command to the first byte: at the least the ID field (three A1h, the mark, four
+        // bytes, CRC) and the gap up to the data mark (22 and 12 bytes, three A1h, the mark) go by. The wait
+        // for the sector to come round is not modelled. A chip that waits for its host needs only one byte.
+        private long FirstReadByteNs =>
+            (LosesBytesNotTaken ? 48 : 1) * FloppyTiming.ByteTransferNs(doubleDensityActivated);
+
+        // The next byte of the data field is in the chip and the host has not taken the one before: "that
+        // character is lost and the Lost Data Status bit is set" (FD179X data sheet, page 12).
+        private void LoseReadByte()
+        {
+            _lostData = true;
+            StatusRegister |= (byte)StatusForType23Commands.LOST_DATA;
+            ReadDataRegister();
+        }
 
         // The bytes the host wrote to the data register during the Write Track in progress.
         private byte[] _formatStream = Array.Empty<byte>();

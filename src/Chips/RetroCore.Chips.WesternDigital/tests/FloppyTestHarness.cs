@@ -116,6 +116,16 @@ namespace RetroCore.Chips.WesternDigital.Tests
                 return null;
             }
 
+            /// <summary>True if a falling edge for <paramref name="line"/> was ever recorded.</summary>
+            internal bool SawRelease(InterruptType line)
+            {
+                for (int i = 0; i < _events.Count; i++)
+                {
+                    if (_events[i].Line == line && !_events[i].Level) return true;
+                }
+                return false;
+            }
+
             /// <summary>True if a rising edge for <paramref name="line"/> was ever recorded.</summary>
             internal bool SawAssert(InterruptType line)
             {

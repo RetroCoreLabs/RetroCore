@@ -149,6 +149,40 @@ namespace RetroCore.Chips.WesternDigital.Tests
             Assert.That(h.PeekStatus() & 0x10, Is.EqualTo(0), "no seek error");
         }
 
+        /// <summary>
+        /// Without timing, Write Sector also shows BUSY and asks for each byte of the sector, and ends with
+        /// /INTRQ after the last.
+        /// </summary>
+        /// <remarks>
+        /// The system of the Tiki-100 (TIKO 2.08r, at 0xF6AE) looks for DRQ before each byte it writes and for
+        /// an error, but not for BUSY; with one request for the whole sector it waited for ever.
+        /// </remarks>
+        [Test]
+        public void WriteSector_WithoutTiming_AsksForEveryByteAndEndsWithIntrq()
+        {
+            byte[] disk = new byte[DiskBytes];
+            WD17XXFDC fdc = NewFdc(disk);
+            fdc.TimingMode = FdcTimingMode.Instant;
+            FloppyTestHarness.IrqRecorder irq = new FloppyTestHarness.IrqRecorder(fdc);
+
+            fdc.Write(2, 2);
+            fdc.Write(0, CmdWriteSector);
+            for (int i = 0; i < SectorSize; i++)
+            {
+                Assert.That(fdc.Read(0) & (StatusBusy | StatusDrq), Is.EqualTo(StatusBusy | StatusDrq), $"before byte {i}");
+                Assert.That(irq.SawAssert(InterruptType.Interrupt), Is.False, $"/INTRQ before byte {i}");
+                fdc.Write(3, (byte)(i * 7));
+            }
+
+            Assert.That(irq.SawAssert(InterruptType.Interrupt), Is.True, "/INTRQ after the last byte");
+            Assert.That(irq.LastLevel(InterruptType.DataRequest), Is.False, "/DRQ after the last byte");
+            Assert.That(fdc.Read(0), Is.EqualTo(0), "status after the last byte");
+            for (int i = 0; i < SectorSize; i++)
+            {
+                Assert.That(disk[OffsetOf(0, 0, 2) + i], Is.EqualTo((byte)(i * 7)), $"byte {i} in the image");
+            }
+        }
+
         [Test]
         public void WriteSector_WriteProtected_ShowsBusyThenWriteProtect()
         {
@@ -226,6 +260,64 @@ namespace RetroCore.Chips.WesternDigital.Tests
             {
                 s.WriteByte(value);
             }
+        }
+
+        /// <summary>
+        /// A program that only wants to know whether a sector can be read (the format program of the
+        /// Tiki-100) takes none of its bytes and waits for BUSY to go. "If the Computer has not read the
+        /// previous contents of the DR before a new character is transferred that character is lost and
+        /// the Lost Data Status bit is set. This sequence continues until the complete data field has been
+        /// inputted" (FD179X data sheet, Read Sector, page 12).
+        /// </summary>
+        [Test]
+        public void ReadSector_NoByteTaken_EndsWithLostData()
+        {
+            WD17XXFDC fdc = NewFdc(new byte[DiskBytes]);
+            fdc.LosesBytesNotTaken = true;
+            FloppyTimingHarness h = new FloppyTimingHarness(fdc);
+            SeekTo(h, 5);
+            h.Fdc.Write(2, 1);
+            h.ClearEdges();
+            long startNs = h.NowNs;
+            h.Fdc.Write(0, 0x88);
+
+            Assert.That(WaitNotBusy(h, 1000), Is.True, "the command ends by itself");
+            Assert.That(h.PeekStatus() & 0xFD, Is.EqualTo(0x04), "LOST DATA and no error");
+            Assert.That(h.SawAssert(InterruptType.Interrupt), Is.True, "/INTRQ at the end");
+            long tookUs = (h.NowNs - startNs) / FloppyTiming.Microsecond;
+            Assert.That(tookUs, Is.InRange(512 * 32, 562 * 32), "the bytes go by at the speed of the disk");
+        }
+
+        /// <summary>A program that takes each byte in time gets all of them, and no LOST DATA.</summary>
+        [Test]
+        public void ReadSector_BytesTakenInTime_LosesNone()
+        {
+            byte[] disk = new byte[DiskBytes];
+            for (int i = 0; i < SectorSize; i++) disk[OffsetOf(5, 0, 1) + i] = (byte)(i * 3 + (i >> 8));
+            WD17XXFDC fdc = NewFdc(disk);
+            fdc.LosesBytesNotTaken = true;
+            FloppyTimingHarness h = new FloppyTimingHarness(fdc);
+            SeekTo(h, 5);
+            h.Fdc.Write(2, 1);
+            h.Fdc.Write(0, 0x88);
+
+            int got = 0;
+            byte status;
+            while (((status = h.Fdc.Read(0)) & StatusBusy) != 0)
+            {
+                if ((status & StatusDrq) != 0)
+                {
+                    h.AdvanceUs(24); // a slow program, but inside the 32 us
+                    Assert.That(h.Fdc.Read(3), Is.EqualTo(disk[OffsetOf(5, 0, 1) + got]), $"byte {got}");
+                    got++;
+                }
+                else
+                {
+                    h.AdvanceUs(4);
+                }
+            }
+            Assert.That(got, Is.EqualTo(SectorSize));
+            Assert.That(status, Is.Zero);
         }
 
         [Test]
