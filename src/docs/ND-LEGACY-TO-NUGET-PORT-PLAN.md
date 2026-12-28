@@ -3,7 +3,7 @@ STATUS: open - code copied on the branch `nd100-move`; the Norsk Data package co
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** The old command table (section 8.2): build the seven ND-100 commands that still have no command here (`rtc status`, `rtc reset`, `PROG`, `DIR`, `DUMP`, `ETH_II`, `ND3201`), then check and work through the two lists for any machine. The rest of the ND-100 part waits for answers (questions 42 to 49) and for the host programs. Then: the ND-500 tests and the microcode CPU tests, and the rest of step 5a. Fetch from GitHub again before the next change to a shared file.
+**Next:** The old command table (section 8.2). First `rtc status` and `rtc reset`, with their old test file `Emulated.Tests/Debugger/RtcStatusCommandTests.cs` brought over and refitted (the old formatting method is `FormatRtcStatus` in the old `Emulated.Debugger/DebugCommands.Devices.cs`; the clock card here has all the counters). Then read the other four files of that old test folder, then `PROG`, `DIR`, `DUMP`, `ETH_II`, `ND3201`, then the two lists for any machine. The rest of the ND-100 part waits for answers (questions 42 to 49) and for the host programs. Then: the ND-500 tests and the microcode CPU tests, and the rest of step 5a. Fetch from GitHub again before the next change to a shared file.
 its own small machine (the card itself compiles now, untested; 24 errors left in the stand-alone test machine of the card, question 35), then the rest of the ND-500 files to compile only (24 errors, all in the stand-alone ND-500 machine class and its shell). Then the first test project. Edits 020 to 045 are in;
 the ND-100 machine's change of CPU type and memory size waits for question 29. Waiting for answers: the ND-100 CPU's last places (questions 20 to 23),
 the clock card (24), the SCSI card (25), the test set-up (19), and Ronny's yes or no to the
@@ -957,6 +957,16 @@ Section 8.1 only compared the words the old set-up files use. Decision 35 asks f
 | `ND3201` | Starts the ND 3201 SCSI controller card (Z80) as a machine of its own. | `DebugCommands.cs:1340`, `InitializeZ80_ND3201` |
 
 Built and out of this list: `CHARSET`, `device types`, `device remove` (own names `nd100.charset`, `nd100.device-types`, `nd100.device-remove`; the old words run as they stand, with the old lines).
+
+**An old test folder the move did not know (found 2026-12-28):** `Emulated.Tests/Debugger` in the old repository, five files, 789 lines, not copied and in no list of this plan until now. They test old debugger commands through the old command reader, so they come over together with the command they test, refitted to the commands here (what they check stays):
+
+| Old test file | Lines | Tests | Comes over with |
+|---|---|---|---|
+| `RtcStatusCommandTests.cs` | 361 | `rtc status`, `rtc reset`: every counter line and the last line that keeps lost and late pulses apart; and that time spent stopped at the prompt is not counted as pulses the clock owes | the two `rtc` commands (next) |
+| `ConsoleLogCommandTests.cs` | 170 | not read yet | the command it tests |
+| `DebugTraceFileCloseTests.cs` | 88 | not read yet | `trace.file` (built) - to be read against its tests |
+| `CommandTableBuildsTests.cs` | 78 | not read yet | to be read |
+| `Nd5000AttachMicrowordCommandTests.cs` | 92 | not read yet | `Nd5000` attach, with the ND-500 part |
 
 **The remote ND-110 check - stays out (decision 25):** `NDConnect`, `RR`, `WRM`, `S!`, `S#`, `SYNC`.
 
