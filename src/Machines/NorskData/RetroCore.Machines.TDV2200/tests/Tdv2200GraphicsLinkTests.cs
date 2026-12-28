@@ -180,7 +180,8 @@ namespace RetroCore.Machines.TDV2200.Tests
 
         /// <summary>
         /// The picture the hosts show: text from the host and a Tektronix vector, both on screen
-        /// (overlaid). Saves the frame to the package's screenshots folder.
+        /// (overlaid). Saves the frame beside the test's output, for a person to look at; the picture in
+        /// the package's screenshots folder is put there by hand.
         /// </summary>
         [Test]
         public void TextAndAVector_AreBothOnTheCombinedPicture()
@@ -199,9 +200,7 @@ namespace RetroCore.Machines.TDV2200.Tests
             uint[] frame = screen.GetDisplayBuffer()!;
             int width = Tdv2200CombinedDisplay.PixelWidth;
             int height = Tdv2200CombinedDisplay.PixelHeight;
-            string folder = Path.Combine(PackageFolder(), "screenshots");
-            Directory.CreateDirectory(folder);
-            string path = Path.Combine(folder, "tdv2200-text-and-vector.png");
+            string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "tdv2200-text-and-vector.png");
             RetroCore.Desktop.Tests.ScreenPng.Write(path, frame, width, height);
             TestContext.Out.WriteLine("frame: " + path);
             TestContext.Out.WriteLine(Screen(machine));
