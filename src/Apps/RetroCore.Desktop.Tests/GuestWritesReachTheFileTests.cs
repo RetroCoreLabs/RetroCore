@@ -49,6 +49,8 @@ namespace RetroCore.Desktop.Tests
             new object[] { typeof(RetroCore.Machines.Tiki100.Tiki100Machine), "hdd", 1, "hdd0", 1, "work.img", 1048576 },
             new object[] { typeof(RetroCore.Machines.Coco.Coco3Machine), "ide", 1, "coco-ide1", 0, "work.img", 1048576 },
             new object[] { typeof(RetroCore.Machines.Coco.Coco3Machine), "disk", 3, "coco-floppy3", 0, "work.dsk", 161280 },
+            new object[] { typeof(RetroCore.Machines.MacClassic.MacClassicMachine), "floppy", 0, "floppy0", 0, "work.img", 819200 },
+            new object[] { typeof(RetroCore.Machines.MacClassic.MacClassicMachine), "floppy", 1, "floppy0", 1, "work.img", 819200 },
         };
 
         /// <summary>

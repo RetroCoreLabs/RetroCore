@@ -15,6 +15,7 @@ using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Machines.Console;
 using RetroCore.Abstractions.Memory;
 using RetroCore.Abstractions.Printing;
+using RetroCore.Abstractions.Storage;
 using RetroCore.Adapters.Console.Zilog;
 using RetroCore.Buses.SCSI;
 using RetroCore.Chips.Apple.ADB;
@@ -34,6 +35,7 @@ using RetroCore.Devices.SCSI;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Apple;
 using RetroCore.Machines.Base.Console;
+using RetroCore.Machines.Base.Storage;
 using RetroCore.Machines.MacClassic.Sound;
 using RetroCore.SystemBus;
 
@@ -848,7 +850,7 @@ namespace RetroCore.Machines.MacClassic
         // (.dsk / .img) — DiskCopy (.dc42) and 2IMG (.2mg) carry headers neither
         // path strips. The mount target depends on the floppy mode:
         //   chip path   -> StorageManager ("floppy0"); SWIM1 GCR-encodes it on the fly.
-        //   patched-ROM -> HostFloppyDriver, which holds the raw image and HLE-serves the .Sony driver.
+        //   patched-ROM -> HostFloppyDriver, which does the .Sony driver's work on the image.
         private void RegisterStorageSlots()
         {
             Storage.RegisterSlot(
@@ -856,6 +858,7 @@ namespace RetroCore.Machines.MacClassic
                     FLOPPY_SLOT_ID, RetroCore.Abstractions.Machines.MachineMediaType.Disks,
                     _hostFloppyDriver.DriveCount, "Sony 3.5\" floppy (unit 0 = internal, 1 = external)", new[] { ".dsk", ".img" }),
                 mountHandler: MountFloppyStream,
+                mountFileHandler: MountFloppyFile,
                 unmountHandler: UnmountFloppy,
                 // Tells a mount dialog up front which images this model's drive can read, so an
                 // 800K disk is marked and refused in the dialog rather than mounted and then
@@ -865,6 +868,9 @@ namespace RetroCore.Machines.MacClassic
                 // than trust its own bookkeeping — otherwise the host view keeps showing a disk
                 // the Finder dragged to the Trash.
                 isMountedHandler: IsFloppyMounted);
+            Storage.SetMountNote(FLOPPY_SLOT_ID, unit => _floppyMode == MacFloppyMode.PatchedRom
+                ? DriveFile.WriteProtectNote(StorageManager, HostFloppyControllerId(unit), 0)
+                : DriveFile.WriteProtectNote(StorageManager, FLOPPY_CONTROLLER_ID, unit));
 
             // SCSI hard-disk slot — Plus / SE only (the 128/512 have no SCSI).
             // Each mount puts a full SCSI hard-disk device on the shared bus at
@@ -894,7 +900,7 @@ namespace RetroCore.Machines.MacClassic
         // Mount a floppy image. Routes to the active floppy back-end:
         //   chip path   -> StorageManager keyed ("floppy0", unit); SWIM1 reads it via
         //             its BlockReadCallback and GCR-encodes each track on demand.
-        //   patched-ROM -> HostFloppyDriver, which keeps the raw image and HLE-serves the .Sony driver.
+        //   patched-ROM -> HostFloppyDriver, which does the .Sony driver's work on the image.
         // A mount on a unit that already holds a disk is a swap: the old disk comes out and the
         // new one goes in, and the drive sees both transitions.
         /// <summary>Bytes of a 400K single-sided disk image, the largest a 128K/512K drive reads.</summary>
@@ -929,8 +935,45 @@ namespace RetroCore.Machines.MacClassic
                 return true;
             }
 
+            StorageManager.Unmount(HostFloppyControllerId(unit), 0);   // a file that was in this drive
             _hostFloppyDriver.LoadFloppyImage(unit, bytes, readOnly);
             return true;
+        }
+
+        // The storage manager's name for a drive of HostFloppyDriver; the disk is its device 0. The
+        // chip path has its own name, so the emulated chip never sees these disks.
+        private static string HostFloppyControllerId(int unit) => "hostfloppy" + unit;
+
+        // A floppy from a file: what the Macintosh writes goes into the file at once, on both paths.
+        private bool MountFloppyFile(int unit, string path, bool readOnly)
+        {
+            if (unit < 0 || unit >= _hostFloppyDriver.DriveCount || !System.IO.File.Exists(path)) return false;
+            string? problem = FloppyMediaProblem(unit, path);
+            if (problem != null)
+            {
+                Logger.Log("[MacClassic] " + problem, Logger.LogLevel.Error);
+                return false;
+            }
+
+            if (_floppyMode == MacFloppyMode.PatchedRom)
+            {
+                return DriveFile.Mount(StorageManager, HostFloppyControllerId(unit), 0, path, readOnly,
+                    isProtected => InsertHostFloppy(unit, isProtected), () => _hostFloppyDriver.EjectFloppy(unit));
+            }
+
+            bool mounted = DriveFile.Mount(StorageManager, FLOPPY_CONTROLLER_ID, unit, path, readOnly, insert: null, remove: null);
+            _swim!.NotifyMediaChanged(unit);
+            return mounted;
+        }
+
+        // Puts the disk the storage manager holds for this drive into the host-served drive.
+        private bool InsertHostFloppy(int unit, bool isProtected)
+        {
+            string controller = HostFloppyControllerId(unit);
+            return StorageManager.GetDeviceInfo(controller, 0) is DeviceInfo disk
+                && _hostFloppyDriver.InsertDisk(unit, disk.Size, isProtected,
+                    (position, block) => StorageManager.ReadBlockInto(controller, 0, position, block, 0, block.Length),
+                    (position, block) => StorageManager.WriteBlock(controller, 0, position, block));
         }
 
         /// <summary>
@@ -1009,7 +1052,7 @@ namespace RetroCore.Machines.MacClassic
                 }
                 return removed;
             }
-            _hostFloppyDriver.EjectFloppy(unit);
+            DriveFile.Eject(StorageManager, HostFloppyControllerId(unit), 0, () => _hostFloppyDriver.EjectFloppy(unit));
             return true;
         }
 
@@ -1148,7 +1191,7 @@ namespace RetroCore.Machines.MacClassic
             return _scsiTargets[unit];
         }
 
-        // Read a mount stream fully into a byte array (HostFloppyDriver holds the whole image).
+        // Read a mount stream fully into a byte array.
         private static byte[] ReadAllBytes(System.IO.Stream stream)
         {
             if (stream is System.IO.MemoryStream ms)
@@ -1507,6 +1550,12 @@ namespace RetroCore.Machines.MacClassic
 
         private void WireVia()
         {
+            // The SCC's request line rests high; low means "a character was received" (Inside Macintosh
+            // III-39). The SCC does not model its request function, so the line never goes low. Left
+            // low, the ROM's disk driver put a byte on the stack in every turn of its wait for a
+            // sector, and the stack grew into the heap: System 7.0 stopped with "address error".
+            _via.SetPortAInput(PA_SCC_WAIT_REQUEST);
+
             // VIA Port A — overlay (PA4 on the 128/512/Plus), alt video page (PA6), SCC W/REQ (PA7).
             _via.OnPortAOutput += (data, mask) =>
             {
@@ -1893,11 +1942,12 @@ namespace RetroCore.Machines.MacClassic
         /// <remarks>
         /// The BUTTON still goes through the quadrature path, because a button is not a
         /// coordinate and VIA PB3 is the only way the ROM learns about it. Only the position
-        /// takes the short cut.
+        /// takes the short cut. The Mac SE learns about the button from a packet of its ADB mouse.
         /// </remarks>
         public bool MovePointerAbsolute(int x, int y, bool button1, bool button2)
         {
             _mouseButtonPressed = button1;
+            _adbBus?.SetMouseDelta(0, 0, button1, button2);   // the button, no movement
 
             if (!_absolutePointerEnabled) return false;
 
@@ -1923,8 +1973,20 @@ namespace RetroCore.Machines.MacClassic
             // machine HAS taken responsibility for the pointer, there was simply nothing to write.
             if (!_absolutePointer.GuestHasStarted(width, height)) return false;
 
-            _absolutePointer.Deliver(x, y, width, height);
+            if (_absolutePointer.Deliver(x, y, width, height) && _adbBus != null) MakeSeSeeTheNewPosition(x);
             return true;
+        }
+
+        // The SE ROM's cursor routine ($418FB8) does nothing when the new position (MTemp, $828) and the
+        // raw one (RawMouse, $82C) are the same, as they are after an absolute position; the routine of
+        // the Plus ($401E86) goes on. One pixel between them makes the SE's routine move the pointer that
+        // pixel, onto the new position.
+        private void MakeSeSeeTheNewPosition(int x)
+        {
+            const uint RawMouseHorizontal = MacLowMemoryPointer.RawMouseAddress + 2;
+            int beside = x == 0 ? 1 : x - 1;
+            Bus.WriteMemory(RawMouseHorizontal, (byte)(beside >> 8));
+            Bus.WriteMemory(RawMouseHorizontal + 1, (byte)beside);
         }
 
         #endregion Absolute pointer (IAbsolutePointerMachine)
