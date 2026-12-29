@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>RetroCore.Machines.AtariST.Tests</RootNamespace>
-    <!-- Every [Explicit] OS/screen test writes Machines/AtariST/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <!-- Every [Explicit] OS/screen test writes RetroCoreTestReports/AtariST/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
     <OsTestReportMachine>AtariST</OsTestReportMachine>
   </PropertyGroup>
   <ItemGroup>

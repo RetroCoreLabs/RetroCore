@@ -338,7 +338,7 @@ namespace RetroCore.Machines.PCAT.Tests
                 // folder's Recordings (same place as the Windows tests); a recording that fails a
                 // check is saved as os2-sb20-start-RED.wav, so a red run never leaves something
                 // else under the good name.
-                string wavFolder = Path.Combine(RetroCorePaths.GetMachineHome(typeof(PcAt386Machine)), "Recordings");
+                string wavFolder = Path.Combine(OsTestReport.FolderFor(typeof(PcAt386Machine)), "Recordings");
                 Directory.CreateDirectory(wavFolder);
                 string wav = Path.Combine(wavFolder, rateRight && samplesRight ? "os2-sb20-start.wav" : "os2-sb20-start-RED.wav");
                 capture.WriteWav(wav, Math.Max(before, playStart - SoundCapture.Rate / 10), Math.Min(capture.Count, playEnd + SoundCapture.Rate / 10));

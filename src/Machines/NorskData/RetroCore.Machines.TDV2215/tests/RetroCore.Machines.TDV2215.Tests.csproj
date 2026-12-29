@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>RetroCore.Machines.TDV2215.Tests</RootNamespace>
-    <!-- Every [Explicit] OS/screen test writes Machines/TDV2215/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <!-- Every [Explicit] OS/screen test writes RetroCoreTestReports/TDV2215/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
     <OsTestReportMachine>TDV2215</OsTestReportMachine>
   </PropertyGroup>
   <ItemGroup>

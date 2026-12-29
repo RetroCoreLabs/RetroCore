@@ -63,10 +63,10 @@ namespace RetroCore.Machines.PCAT.Tests
 
         /// <summary>
         /// Gets the folder the frames of a run go to: <c>Screenshots/os2-warp3-cirrus</c> in the
-        /// PC/AT media folder (beside its <c>Media</c> folder), where they can be looked at.
+        /// PC/AT report folder (<see cref="OsTestReport.FolderFor(string)"/>), where they can be looked at.
         /// </summary>
         public static string OutputFolder => Path.Combine(
-            Path.GetDirectoryName(RetroCorePaths.GetMachineMediaRoot(typeof(PcAt386Machine)).TrimEnd('\\', '/'))!,
+            OsTestReport.FolderFor(typeof(PcAt386Machine)),
             "Screenshots", "os2-warp3-cirrus");
 
         // ── Public methods ──

@@ -19,8 +19,8 @@ builds are tested here, both on the PC/XT (machine `pcxt`) with its default IBM 
 | PC build, 160 KB | green 2026-11-21 (33 s): boots to `A>`, `DIR`, `STAT` (0k free: the system disk is full) | `XtCpm86Tests.Cpm86_Pc160k_Boots_ListsTheDisk_AndShowsFreeSpace` |
 
 Both tests are Explicit (an OS boot runs for minutes); run them by name. The run report of each
-is written to `Machines\PCXT\Reports\` and its pictures and `steps.gif` to
-`Machines\PCXT\Screenshots\`.
+is written to `RetroCoreTestReports\PCXT\Reports\` in the computer's temporary folder, and its
+pictures and `steps.gif` to `Screenshots\` beside it.
 
 What the tests do, on the rendered screen:
 

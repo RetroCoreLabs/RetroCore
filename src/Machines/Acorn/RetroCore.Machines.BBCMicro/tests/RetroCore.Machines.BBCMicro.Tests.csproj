@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>RetroCore.Machines.BBCMicro.Tests</RootNamespace>
-    <!-- Every [Explicit] OS/screen test writes Machines/BBCMicro/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <!-- Every [Explicit] OS/screen test writes RetroCoreTestReports/BBCMicro/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
     <OsTestReportMachine>BBCMicro</OsTestReportMachine>
   </PropertyGroup>
   <ItemGroup>

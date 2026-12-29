@@ -32,10 +32,10 @@ tried. Test names are written `Class.Method`; every one is an `[Explicit]` test 
 `tests/` and runs only when asked for by name.
 
 Each of these tests writes a Markdown report of its last run, passed or failed, to
-`Machines\PCAT\Reports\<test name>.md` in the RetroCore media folder: the board, BIOS and
+`RetroCoreTestReports\PCAT\Reports\<test name>.md` in the computer's temporary folder: the board, BIOS and
 cards, the disk images, each step with what was typed and a picture, every measurement with
 its expected value, the reason it passed or failed, and links to the pictures and GIF films
-(`Machines\PCAT\Screenshots\`), the sound recordings (`Machines\PCAT\Recordings\`, a failed
+(`Screenshots\` beside `Reports\`), the sound recordings (`Recordings\` beside it, a failed
 check saves `...-RED.wav`) and the run's logs. See
 [OS-Test-Reports.md](../../../../docs/OS-Test-Reports.md).
 

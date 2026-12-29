@@ -29,7 +29,7 @@ namespace RetroCore.Machines.C128.Tests
     /// only: it takes the built-in drive 8 off the bus, adds the 1581, turns the KERNAL trap
     /// off, and for burst does what <c>C128Machine.WireLleBurst</c> does for the 1571.</para>
     /// <para>Long tests on a booted system: run by hand, they write a report and pictures
-    /// under <c>Machines/C128/Reports</c> in the data folder.</para>
+    /// in <see cref="OsTestReport.FolderFor(string)"/>.</para>
     /// </remarks>
     [TestFixture]
     public class C128RealRom1581Tests

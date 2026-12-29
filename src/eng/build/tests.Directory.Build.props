@@ -22,8 +22,8 @@
   <!-- The Markdown report of the long OS/screen tests (one shared copy of the code). A test
        project that boots or installs a real system sets <UseOsTestReport>true</UseOsTestReport>
        and puts [assembly: RetroCore.Testing.OsTestReport(typeof(SomeMachine))] in one test file;
-       every [Explicit] test then writes Machines\<machine>\Reports\<test>.md. The project must
-       reference RetroCore.Abstractions (every machine package does). Item
+       every [Explicit] test then writes RetroCoreTestReports\<machine>\Reports\<test>.md in the
+       computer's temporary folder. The project must reference RetroCore.Abstractions (every machine package does). Item
        conditions are read after all properties, so the property set in the .csproj counts. -->
   <ItemGroup Condition="'$(UseOsTestReport)' == 'true' or '$(OsTestReportMachine)' != ''">
     <Compile Include="$(MSBuildThisFileDirectory)..\test-helpers\OsTestReport.cs" Link="Shared\OsTestReport.cs" />

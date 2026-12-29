@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>RetroCore.Machines.Coco.Tests</RootNamespace>
-    <!-- Every [Explicit] OS/screen test writes Machines/Coco/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <!-- Every [Explicit] OS/screen test writes RetroCoreTestReports/Coco/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
     <OsTestReportMachine>Coco</OsTestReportMachine>
   </PropertyGroup>
   <ItemGroup>

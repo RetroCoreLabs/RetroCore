@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>RetroCore.Machines.Accp.Tests</RootNamespace>
-    <!-- Every [Explicit] OS/screen test writes Machines/Accp/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <!-- Every [Explicit] OS/screen test writes RetroCoreTestReports/Accp/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
     <OsTestReportMachine>Accp</OsTestReportMachine>
   </PropertyGroup>
   <ItemGroup>

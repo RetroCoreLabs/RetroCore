@@ -16,7 +16,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
     /// The window app with the IBM System/370 (<c>s370-generic</c>), checked as a person sees it: the
     /// console screen, a guest program's output, typing, the drawn operator panel, the toolbar and
     /// the log window. The checks are in <see cref="S370UiChecks"/>; each test writes
-    /// <c>Machines\S370\Reports\&lt;test&gt;.md</c> and its pictures under <c>Machines\S370\Screenshots</c>.
+    /// <c>RetroCoreTestReports\S370\Reports\&lt;test&gt;.md</c> in the computer's temporary folder, and its
+    /// pictures under <c>Screenshots</c> beside it.
     /// </summary>
     [TestFixture]
     [NonParallelizable]

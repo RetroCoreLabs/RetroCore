@@ -27,6 +27,13 @@ namespace RetroCore.Desktop.Debugger.Services
         public string Preset { get; set; } = "source";
 
         /// <summary>
+        /// Gets or sets the folder this process keeps the debugger's settings and saved layouts in, or
+        /// <c>null</c> for the user's own. A test run gives a temporary one: every debugger window writes
+        /// its settings when it closes, whoever opened it.
+        /// </summary>
+        public static string? DirectoryForThisProcess { get; set; }
+
+        /// <summary>
         /// Loads the saved preferences from the user's app-data folder, or defaults when none exist
         /// or the file is unreadable.
         /// </summary>
@@ -94,14 +101,15 @@ namespace RetroCore.Desktop.Debugger.Services
         }
 
         /// <summary>
-        /// The debugger's folder under the user's app-data folder.
+        /// The debugger's folder: <see cref="DirectoryForThisProcess"/> when one is given, else the one
+        /// under the user's app-data folder.
         /// </summary>
         /// <returns>
         /// <c>{ApplicationData}/RetroCore/Debugger</c>.
         /// </returns>
         public static string DefaultDirectory()
         {
-            return Path.Combine(
+            return DirectoryForThisProcess ?? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 "RetroCore",
                 "Debugger");

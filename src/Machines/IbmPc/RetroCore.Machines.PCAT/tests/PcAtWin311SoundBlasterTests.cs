@@ -45,7 +45,7 @@ namespace RetroCore.Machines.PCAT.Tests
         /// Gets the folder the frames of a run go to: under <c>Screenshots</c> in the PC/AT machine
         /// folder, where they survive the run.
         /// </summary>
-        public static string OutputFolder => Path.Combine(RetroCorePaths.GetMachineHome(typeof(PcAt386Machine)), "Screenshots", "win311-sound");
+        public static string OutputFolder => Path.Combine(OsTestReport.FolderFor(typeof(PcAt386Machine)), "Screenshots", "win311-sound");
 
         // ── Public methods ──
 
@@ -235,7 +235,7 @@ namespace RetroCore.Machines.PCAT.Tests
                 // The recording is saved under the chimes' name only when every check below
                 // passes; otherwise as win311-sb20-chimes-RED.wav, so a red run never leaves
                 // something else under the good name.
-                string wavFolder = Path.Combine(RetroCorePaths.GetMachineHome(typeof(PcAt386Machine)), "Recordings");
+                string wavFolder = Path.Combine(OsTestReport.FolderFor(typeof(PcAt386Machine)), "Recordings");
                 Directory.CreateDirectory(wavFolder);
                 string wav = Path.Combine(wavFolder, rateRight && lengthRight && loudEnough ? "win311-sb20-chimes.wav" : "win311-sb20-chimes-RED.wav");
                 capture.WriteWav(wav, from, to);

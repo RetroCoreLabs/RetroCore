@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>RetroCore.Machines.Sun4c.Tests</RootNamespace>
-    <!-- Every [Explicit] OS/screen test writes Machines/Sun4c/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <!-- Every [Explicit] OS/screen test writes RetroCoreTestReports/Sun4c/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
     <OsTestReportMachine>Sun4c</OsTestReportMachine>
   </PropertyGroup>
   <ItemGroup>
