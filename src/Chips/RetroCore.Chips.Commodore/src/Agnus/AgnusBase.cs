@@ -72,6 +72,7 @@ namespace RetroCore.Chips.Commodore.Agnus
 
         private readonly AgnusModel _model;
         private readonly RegisterWriter _write;
+        private readonly ChipMemory _memory;
         private readonly Copper _copper;
         private readonly Blitter _blitter;
         private readonly BitplaneFetch _bitplanes;
@@ -121,7 +122,7 @@ namespace RetroCore.Chips.Commodore.Agnus
             Name = name;
             _model = model;
             _write = registerBus ?? throw new System.ArgumentNullException(nameof(registerBus));
-            ChipMemory memory = new ChipMemory(chipRam, model.PointerMask, DataLines);
+            ChipMemory memory = _memory = new ChipMemory(chipRam, model.PointerMask, DataLines);
             Beam = new AmigaBeam();
             _blitter = new Blitter(memory, model.Enhanced);
             _blitter.OnFinished += () => OnBlitterFinished?.Invoke();
@@ -142,6 +143,15 @@ namespace RetroCore.Chips.Commodore.Agnus
         /// The data lines of the chip memory.
         /// </summary>
         public AmigaDataLines DataLines { get; } = new AmigaDataLines();
+
+        /// <summary>
+        /// Puts other chip memory in place of the memory the chip has now. The chip must be reset afterwards.
+        /// </summary>
+        /// <param name="chipRam">
+        /// The new memory, shared with the processor. A power of two in size. With more than the real chip reaches, its
+        /// pointers get the address bits for it, which no real chip has.
+        /// </param>
+        public void FitChipMemory(byte[] chipRam) => _memory.Fit(chipRam);
 
         /// <summary>
         /// Connects the lines on which Paula asks for disk and sound words.

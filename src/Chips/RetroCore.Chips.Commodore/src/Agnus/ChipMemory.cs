@@ -13,22 +13,30 @@ namespace RetroCore.Chips.Commodore.Agnus
     // Chip memory as Agnus sees it: big-endian words at even addresses.
     internal sealed class ChipMemory
     {
-        private readonly byte[] _ram;
-        private readonly uint _mask;
         private readonly AmigaDataLines _lines;
+        private readonly uint _pointerMask;
+        private byte[] _ram = Array.Empty<byte>();
+        private uint _mask;
 
         public ChipMemory(byte[] ram, uint addressMask, AmigaDataLines lines)
+        {
+            _lines = lines ?? throw new ArgumentNullException(nameof(lines));
+            _pointerMask = addressMask & ~1u;
+            Fit(ram);
+        }
+
+        // The address bits the pointer registers have. More memory than the real chip reaches gives them the
+        // bits for it.
+        public uint AddressMask { get; private set; }
+
+        public void Fit(byte[] ram)
         {
             if (ram == null) throw new ArgumentNullException(nameof(ram));
             if (ram.Length == 0 || (ram.Length & (ram.Length - 1)) != 0) throw new ArgumentException("Chip memory must be a power of two in size.", nameof(ram));
             _ram = ram;
-            _lines = lines ?? throw new ArgumentNullException(nameof(lines));
-            AddressMask = addressMask & ~1u;
             _mask = (uint)(ram.Length - 1) & ~1u;
+            AddressMask = _pointerMask | _mask;
         }
-
-        // The address bits the pointer registers have.
-        public uint AddressMask { get; }
 
         public ushort Read(uint address)
         {

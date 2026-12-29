@@ -26,6 +26,9 @@ namespace RetroCore.Machines.Amiga.Board
         private const int LateEnd = 4;
         private const int ClocksBeforeData = 2;
 
+        // The ROM covers $000000-$1FFFFF after a reset.
+        private const uint RomBanks = 0x20;
+
         private readonly DeviceScheduler _scheduler;
         private readonly AgnusBase _agnus;
         private readonly bool _is32Bits;
@@ -48,6 +51,9 @@ namespace RetroCore.Machines.Amiga.Board
 
         // While the ROM covers the low addresses they do not go through Agnus.
         public bool RomAtZero { get; set; }
+
+        // How many times 64 KB of chip memory there are from address 0, with its repeats.
+        public uint ChipRamBanks { get; set; } = RomBanks;
 
         public void Reset()
         {
@@ -74,7 +80,7 @@ namespace RetroCore.Machines.Amiga.Board
                 return wait;
             }
             uint bank = (address >> 16) & 0xFF;
-            if (bank < 0x20) return RomAtZero ? 0 : WaitForSlot();
+            if (bank < ChipRamBanks) return RomAtZero && bank < RomBanks ? 0 : WaitForSlot();
             if (_is32Bits)
             {
                 if (bank == 0xBF) return WaitForCia();
