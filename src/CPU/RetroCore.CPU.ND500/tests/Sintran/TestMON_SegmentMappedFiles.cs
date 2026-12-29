@@ -113,10 +113,11 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			// handler uses (SintranPath maps "SEGTEST" + "DATA" to <base>\<user>\SEGTEST.DATA).
 			// Do NOT hand-build that path: SintranPath.CurrentUser is STATIC and another fixture can
 			// leave it set to something else, and then the file sits where nobody looks.
+			// (Since 29 December 2026 the user belongs to one processor and starts as GUEST.)
 			//
 			// Pre-created with content because AccessType 0 at connect time means "file contains
 			// initial data" - an empty file would be a different case from the one under test.
-			string hostPath = SintranPath.TranslateToHost("SEGTEST", "DATA", _tempRoot);
+			string hostPath = SintranPath.TranslateToHost("SEGTEST", "DATA", _tempRoot, SintranPath.DefaultUser);
 			SintranPath.EnsureParentDirectory(hostPath);
 			File.WriteAllBytes(hostPath, new byte[2048]);
 

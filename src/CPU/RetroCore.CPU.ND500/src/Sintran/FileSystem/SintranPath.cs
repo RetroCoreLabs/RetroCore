@@ -37,7 +37,12 @@ public static class SintranPath
     /// Current SINTRAN user for paths without explicit user.
     /// Default: "GUEST"
     /// </summary>
-    public static string CurrentUser { get; set; } = "GUEST";
+    /// <remarks>
+    /// This is the default only. Which user is logged in belongs to one processor's SINTRAN state
+    /// (<see cref="OpenFileTable.CurrentUser"/>) and is given to the methods below. It was one value
+    /// for the whole program: a login on one machine changed the file area of every other.
+    /// </remarks>
+    public const string DefaultUser = "GUEST";
 
     /// <summary>
     /// Parse SINTRAN filename into components.
@@ -132,8 +137,9 @@ public static class SintranPath
     /// <param name="sintranName">SINTRAN filename (may include (USER) prefix)</param>
     /// <param name="sintranType">SINTRAN file type/extension (can be null)</param>
     /// <param name="baseDirectory">Base directory for SINTRAN files</param>
+    /// <param name="currentUser">The user whose files are meant when the name has no (USER)</param>
     /// <returns>Host filesystem path</returns>
-    public static string TranslateToHost(string sintranName, string? sintranType, string baseDirectory)
+    public static string TranslateToHost(string sintranName, string? sintranType, string baseDirectory, string currentUser)
     {
         if (string.IsNullOrEmpty(sintranName))
         {
@@ -157,7 +163,7 @@ public static class SintranPath
         // Use current user if not specified
         if (string.IsNullOrEmpty(user))
         {
-            user = CurrentUser;
+            user = string.IsNullOrEmpty(currentUser) ? DefaultUser : currentUser;
         }
 
         // Ensure base directory
@@ -186,6 +192,7 @@ public static class SintranPath
     /// <param name="sintranName">SINTRAN file name, possibly with a (USER) prefix and :TYPE.</param>
     /// <param name="sintranType">Default type when the name carries none.</param>
     /// <param name="baseDirectory">Root of the user areas.</param>
+    /// <param name="currentUser">The caller's own user.</param>
     /// <returns>
     /// The path in the own/named directory when the file is there, the (SYSTEM) path when it is
     /// there instead, and the own-directory path otherwise so the caller reports a sensible error.
@@ -224,9 +231,9 @@ public static class SintranPath
     /// reads with no output at all.
     /// </para>
     /// </remarks>
-    public static string TranslateToHostForLookup(string sintranName, string? sintranType, string baseDirectory)
+    public static string TranslateToHostForLookup(string sintranName, string? sintranType, string baseDirectory, string currentUser)
     {
-        string ownPath = TranslateToHost(sintranName, sintranType, baseDirectory);
+        string ownPath = TranslateToHost(sintranName, sintranType, baseDirectory, currentUser);
 
         if (File.Exists(ownPath))
         {
@@ -248,7 +255,7 @@ public static class SintranPath
         }
 
         string typeForSystem = !string.IsNullOrEmpty(ext) ? ext : sintranType;
-        string systemPath = TranslateToHost($"(SYSTEM){name}", typeForSystem, baseDirectory);
+        string systemPath = TranslateToHost($"(SYSTEM){name}", typeForSystem, baseDirectory, currentUser);
 
         if (File.Exists(systemPath))
         {

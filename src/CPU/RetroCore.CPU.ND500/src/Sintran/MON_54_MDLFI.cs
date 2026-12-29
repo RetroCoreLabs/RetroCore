@@ -84,7 +84,7 @@ namespace RetroCore.CPU.ND500.Sintran
             string hostPath;
             try
             {
-                hostPath = SintranPath.TranslateToHost(filename, null, _openFileTable.BaseDirectory ?? ".");
+                hostPath = SintranPath.TranslateToHost(filename, null, _openFileTable.BaseDirectory ?? ".", CurrentUser);
             }
             catch (ArgumentException ex)
             {

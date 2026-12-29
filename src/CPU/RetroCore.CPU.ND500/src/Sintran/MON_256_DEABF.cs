@@ -136,12 +136,12 @@ namespace RetroCore.CPU.ND500.Sintran
             // is kept when the file is found in neither, so the not-found (create) path is
             // unchanged.
             string sintranForXlate = !string.IsNullOrEmpty(parsedUser) ? $"({parsedUser}){name}" : name;
-            string hostPath = SintranPath.TranslateToHost(sintranForXlate, useType, FileBaseDirectory);
+            string hostPath = SintranPath.TranslateToHost(sintranForXlate, useType, FileBaseDirectory, CurrentUser);
             bool exists = File.Exists(hostPath);
 
             if (!exists && string.IsNullOrEmpty(parsedUser))
             {
-                string systemPath = SintranPath.TranslateToHost($"(SYSTEM){name}", useType, FileBaseDirectory);
+                string systemPath = SintranPath.TranslateToHost($"(SYSTEM){name}", useType, FileBaseDirectory, CurrentUser);
                 if (File.Exists(systemPath))
                 {
                     hostPath = systemPath;

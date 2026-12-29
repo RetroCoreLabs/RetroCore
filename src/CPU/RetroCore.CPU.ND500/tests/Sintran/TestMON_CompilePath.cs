@@ -183,7 +183,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			// oracle md5s), so pin it. Without this the fixture is order-dependent in the full
 			// suite: PopulateScratchTree copies the SYSTEM dir as "the user tree" and the first
 			// assert fails with "COMPILE-HELLO:MODE must be in the scratch tree". [2026-08-09]
-			SintranPath.CurrentUser = "GUEST";
+			// (Since 29 December 2026 the user belongs to one processor; the fixture still says which.)
+			_cpu.SintranEmulation.CurrentUser = SintranPath.DefaultUser;
 
 			// Pin the SINTRAN clock to the agreed cross-emulator instant (nd500x mon_clock.h
 			// MON_CLOCK_PINNED_EPOCH_DEFAULT = 1990-01-01 12:00:00 UTC, "shared with the RetroCore
@@ -196,7 +197,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			// The chain WRITES: HELLO:CAT, HELLO:LIST, HELLO:NRF, HELLO:DOM. None of that may touch
 			// the user's real SINTRAN area, so everything happens in a private scratch tree.
 			_scratchRoot = Path.Combine(Path.GetTempPath(), "RetroCoreCompilePath_" + TestContext.CurrentContext.Test.ID);
-			Directory.CreateDirectory(Path.Combine(_scratchRoot, SintranPath.CurrentUser));
+			Directory.CreateDirectory(Path.Combine(_scratchRoot, SintranPath.DefaultUser));
 			Directory.CreateDirectory(Path.Combine(_scratchRoot, "SYSTEM"));
 
 			PopulateScratchTree();
@@ -253,7 +254,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		private void PopulateScratchTree()
 		{
 			CopyTree("SYSTEM", copyDomains: false);
-			CopyTree(SintranPath.CurrentUser, copyDomains: false);
+			CopyTree(SintranPath.DefaultUser, copyDomains: false);
 
 			CopyOneDomain("NC-A06.DOM");
 			CopyOneDomain("LINKER-B01.DOM");
@@ -350,7 +351,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		{
 			ScriptedTerminal term = new ScriptedTerminal(
 				_consoleOutput,
-				"LOGIN " + SintranPath.CurrentUser,
+				"LOGIN " + SintranPath.DefaultUser,
 				"MODE " + modeName,
 				"EXIT");
 
@@ -379,7 +380,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 
 		private string GuestFile(string name)
 		{
-			return Path.Combine(_scratchRoot, SintranPath.CurrentUser, name);
+			return Path.Combine(_scratchRoot, SintranPath.DefaultUser, name);
 		}
 
 		/// <summary>

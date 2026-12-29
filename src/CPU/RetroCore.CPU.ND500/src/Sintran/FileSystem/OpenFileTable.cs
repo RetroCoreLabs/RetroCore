@@ -240,6 +240,12 @@ namespace RetroCore.CPU.ND500.Sintran.FileSystem
         public string BaseDirectory { get; set; }
 
         /// <summary>
+        /// The SINTRAN user whose files are meant when a name has no (USER) in front. One per table,
+        /// so one per processor.
+        /// </summary>
+        public string CurrentUser { get; set; } = SintranPath.DefaultUser;
+
+        /// <summary>
         /// Initialize the open file table.
         /// </summary>
         public OpenFileTable()
@@ -520,8 +526,8 @@ namespace RetroCore.CPU.ND500.Sintran.FileSystem
             // quoted name, or a scratch :TYPE) stays put, so a new file is never shadowed by a
             // same-named SYSTEM file. Same split as the C (mon_file_table.c:577-583).
             string hostPath = (quotedCreate || isScratch)
-                ? SintranPath.TranslateToHost(effectiveFilename, effectiveFiletype, BaseDirectory ?? ".")
-                : SintranPath.TranslateToHostForLookup(effectiveFilename, effectiveFiletype, BaseDirectory ?? ".");
+                ? SintranPath.TranslateToHost(effectiveFilename, effectiveFiletype, BaseDirectory ?? ".", CurrentUser)
+                : SintranPath.TranslateToHostForLookup(effectiveFilename, effectiveFiletype, BaseDirectory ?? ".", CurrentUser);
 
             // Ensure parent directory exists for scratch files
             if (isScratch)

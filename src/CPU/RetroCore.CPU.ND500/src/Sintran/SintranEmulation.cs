@@ -297,8 +297,9 @@ namespace RetroCore.CPU.ND500.Sintran
         /// </summary>
         public string CurrentUser
         {
-            get => FileSystem.SintranPath.CurrentUser;
-            set => FileSystem.SintranPath.CurrentUser = value ?? "GUEST";
+            // (The value now lives in this processor's own file table, see SintranPath.DefaultUser.)
+            get => _openFileTable.CurrentUser;
+            set => _openFileTable.CurrentUser = value ?? FileSystem.SintranPath.DefaultUser;
         }
 
         /// <summary>

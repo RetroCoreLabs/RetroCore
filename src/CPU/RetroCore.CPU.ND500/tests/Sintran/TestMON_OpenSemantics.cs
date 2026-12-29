@@ -62,7 +62,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		public void Setup()
 		{
 			_root = Path.Combine(Path.GetTempPath(), "RetroCoreOpenSem_" + TestContext.CurrentContext.Test.ID);
-			Directory.CreateDirectory(Path.Combine(_root, SintranPath.CurrentUser));
+			Directory.CreateDirectory(Path.Combine(_root, SintranPath.DefaultUser));
 			Directory.CreateDirectory(Path.Combine(_root, "SYSTEM"));
 
 			_table = new OpenFileTable();
@@ -87,7 +87,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		/// <summary>Write a file into the caller's own user directory.</summary>
 		private string GiveOwnFile(string name, string type, byte[] contents)
 		{
-			string path = SintranPath.TranslateToHost(name, type, _root);
+			string path = SintranPath.TranslateToHost(name, type, _root, SintranPath.DefaultUser);
 			SintranPath.EnsureParentDirectory(path);
 			File.WriteAllBytes(path, contents);
 			return path;
@@ -123,7 +123,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 
 			Assert.That(result, Is.EqualTo(ErrNoSuchFileName),
 				$"A write-open ({mode}) of a missing UNQUOTED name must report 056B, not create the file");
-			Assert.That(File.Exists(SintranPath.TranslateToHost("NOSUCH", "DATA", _root)), Is.False,
+			Assert.That(File.Exists(SintranPath.TranslateToHost("NOSUCH", "DATA", _root, SintranPath.DefaultUser)), Is.False,
 				"Nothing may be created: SINTRAN III has no write-open-creates");
 		}
 
@@ -151,7 +151,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void QuotedOpen_OfAMissingFile_CreatesIt()
 		{
-			string path = SintranPath.TranslateToHost("MADE", "DATA", _root);
+			string path = SintranPath.TranslateToHost("MADE", "DATA", _root, SintranPath.DefaultUser);
 			Assert.That(File.Exists(path), Is.False, "Setup check: the file must not exist yet");
 
 			int result = _table.Open("\"MADE\"", "DATA", FileAccessMode.SequentialWrite, 0);

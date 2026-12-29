@@ -130,6 +130,15 @@ namespace RetroCore.Machines.ND500.Shell
             }
         }
 
+        /// <summary>The programs of this shell's processor, and of no other, run as the new user.</summary>
+        protected override void OnUserChanged()
+        {
+            if (_cpu.SintranEmulation != null)
+            {
+                _cpu.SintranEmulation.CurrentUser = CurrentUser;
+            }
+        }
+
         /// <summary>
         /// Resolve a domain name to a host path, honouring SINTRAN abbreviation.
         /// </summary>

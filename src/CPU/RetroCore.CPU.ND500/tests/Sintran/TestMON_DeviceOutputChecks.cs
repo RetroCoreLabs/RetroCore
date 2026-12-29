@@ -119,10 +119,11 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			// handler uses. Do NOT hand-build <base>\GUEST\OUTTEST.DATA: SintranPath.CurrentUser is
 			// STATIC and another fixture can leave it set to something else, and then this file sits
 			// in a directory nobody opens - which is precisely what happened first time round.
+			// (Since 29 December 2026 the user belongs to one processor and starts as GUEST.)
 			//
 			// The read-only tests need it to exist: access code 1 does not create anything (only the
 			// writable modes retry with create).
-			string hostPath = SintranPath.TranslateToHost("OUTTEST", "DATA", _tempRoot);
+			string hostPath = SintranPath.TranslateToHost("OUTTEST", "DATA", _tempRoot, SintranPath.DefaultUser);
 			SintranPath.EnsureParentDirectory(hostPath);
 			File.WriteAllBytes(hostPath, new byte[512]);
 

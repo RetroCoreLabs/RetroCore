@@ -149,7 +149,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			_savedBehavior = SintranEmulation.UnimplBehavior;
 			SintranEmulation.UnimplBehavior = MonUnimplBehavior.Halt;
 			// The current user is one for the whole program, and the shell tests log in as SYSTEM.
-			SintranPath.CurrentUser = "GUEST";
+			// (Since 29 December 2026 it belongs to one processor; the fixture still says which.)
+			_cpu.SintranEmulation.CurrentUser = SintranPath.DefaultUser;
 			SintranEmulation.ResetUnimplementedMonReport();
 
 			// Programs WRITE. HELLO-P2 creates RESULT:DATA, and a test must never do that to the
@@ -157,7 +158,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			// is still loaded by absolute path from the real area, because LoadDOMFile does not go
 			// through the file base.
 			_scratchRoot = Path.Combine(Path.GetTempPath(), "RetroCoreRealRun_" + TestContext.CurrentContext.Test.ID);
-			Directory.CreateDirectory(Path.Combine(_scratchRoot, SintranPath.CurrentUser));
+			Directory.CreateDirectory(Path.Combine(_scratchRoot, SintranPath.DefaultUser));
 
 			CopySystemDataFiles();
 
@@ -311,8 +312,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 
 			bool sawFinished = _consoleOutput.ToString().Contains("Finished");
 			bool sawMon0B = _monCalls.Exists(c => c.StartsWith("0B "));
-			string outGuest = SintranPath.TranslateToHost("WPD-CONV", "DOM", _scratchRoot);
-			string outSystem = SintranPath.TranslateToHost("(SYSTEM)WPD-CONV", "DOM", _scratchRoot);
+			string outGuest = SintranPath.TranslateToHost("WPD-CONV", "DOM", _scratchRoot, SintranPath.DefaultUser);
+			string outSystem = SintranPath.TranslateToHost("(SYSTEM)WPD-CONV", "DOM", _scratchRoot, SintranPath.DefaultUser);
 			string outPath = File.Exists(outGuest) ? outGuest : outSystem;
 			TestContext.WriteLine($"[emulation-lane] output GUEST={outGuest} exists={File.Exists(outGuest)}; SYSTEM={outSystem} exists={File.Exists(outSystem)}");
 			long outLen = File.Exists(outPath) ? new FileInfo(outPath).Length : -1;
@@ -382,8 +383,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 
 			// The output must NOT exist before the convert runs, so a pass proves the convert
 			// created it (not that it was staged).
-			string outGuest = SintranPath.TranslateToHost("LED-NEW", "DOM", _scratchRoot);
-			string outSystem = SintranPath.TranslateToHost("(SYSTEM)LED-NEW", "DOM", _scratchRoot);
+			string outGuest = SintranPath.TranslateToHost("LED-NEW", "DOM", _scratchRoot, SintranPath.DefaultUser);
+			string outSystem = SintranPath.TranslateToHost("(SYSTEM)LED-NEW", "DOM", _scratchRoot, SintranPath.DefaultUser);
 			foreach (string p in new[] { outGuest, outSystem })
 				if (File.Exists(p)) File.Delete(p);
 			Assert.That(File.Exists(outGuest) || File.Exists(outSystem), Is.False,
@@ -612,7 +613,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		{
 			// Nothing is pre-created. PLANC opens the name IN QUOTES ('"RESULT"'), which is SINTRAN's
 			// own instruction to create the file if it does not exist (ND-60.128.5).
-			string resultPath = SintranPath.TranslateToHost("RESULT", "DATA", _scratchRoot);
+			string resultPath = SintranPath.TranslateToHost("RESULT", "DATA", _scratchRoot, SintranPath.DefaultUser);
 			Assert.That(File.Exists(resultPath), Is.False, "Setup check: the file must NOT exist before the run");
 
 			StopMode stop;

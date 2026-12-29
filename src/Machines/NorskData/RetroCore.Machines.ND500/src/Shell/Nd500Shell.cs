@@ -353,6 +353,12 @@ namespace RetroCore.Machines.ND500.Shell
             _terminal.WriteLine("Type a domain name to run it. Commands may be abbreviated.");
         }
 
+        /// <summary>
+        /// Called when a login or a logout changed <see cref="CurrentUser"/>. This shell runs no
+        /// programs, so there is nobody to tell.
+        /// </summary>
+        protected virtual void OnUserChanged() { }
+
         private void CmdLogin(string[] args)
         {
             string user = args.Length >= 2 ? args[1] : "SYSTEM";
@@ -361,7 +367,7 @@ namespace RetroCore.Machines.ND500.Shell
 
             // Keep the monitor-call layer's notion of the current user in step: it is what
             // resolves (USER)NAME for every file call the running program makes.
-            RetroCore.CPU.ND500.Sintran.FileSystem.SintranPath.CurrentUser = _currentUser;
+            OnUserChanged();
 
             // The terminal-type table is looked up in the CURRENT user's directory first, so a
             // login can legitimately change which VTM applies. Drop the cache.
@@ -374,7 +380,7 @@ namespace RetroCore.Machines.ND500.Shell
         {
             _loggedIn = false;
             _currentUser = "SYSTEM";
-            RetroCore.CPU.ND500.Sintran.FileSystem.SintranPath.CurrentUser = _currentUser;
+            OnUserChanged();
             VtmInvalidate();   // see CmdLogin - the searched directory changes with the user
             _terminal.WriteLine("-- EXIT --");
         }
