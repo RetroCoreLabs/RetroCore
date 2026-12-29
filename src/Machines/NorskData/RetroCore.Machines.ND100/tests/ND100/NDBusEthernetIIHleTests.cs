@@ -263,7 +263,8 @@ namespace RetroCore.Machines.ND100.Tests
             Assert.That(cardA.SubmitTransmitFrame(tx, tx.Length), Is.True, "TX submit should accept the DIX frame");
             for (int i = 0; i < 4; i++) cardA.Clock();
             cardB.PollNetwork(); // the frame waits in B's endpoint until B polls (its Clock does it every LanceHostLink.PollIntervalClocks)
-            for (int i = 0; i < 4; i++) cardB.Clock();
+            // 64 card clocks: the frame has passed on the cable (784 clocks of the 10 MHz chip, 40 of the card).
+            for (int i = 0; i < 64; i++) cardB.Clock();
 
             string diag1 = $"A.Tx={cardA.TxPackets} B.Rx={cardB.RxPackets} lenMismatch={cardB.DebugPeekDramWord(STAT_RX_8023_LEN_MISMATCH)}";
             Assert.That(delivered, Is.Null, "while the mode word is SET a DIX frame must be DROPPED, not delivered. " + diag1);
@@ -275,7 +276,8 @@ namespace RetroCore.Machines.ND100.Tests
             Assert.That(cardA.SubmitTransmitFrame(tx, tx.Length), Is.True, "TX submit should accept the DIX frame again");
             for (int i = 0; i < 4; i++) cardA.Clock();
             cardB.PollNetwork(); // the frame waits in B's endpoint until B polls (its Clock does it every LanceHostLink.PollIntervalClocks)
-            for (int i = 0; i < 4; i++) cardB.Clock();
+            // 64 card clocks: the frame has passed on the cable (784 clocks of the 10 MHz chip, 40 of the card).
+            for (int i = 0; i < 64; i++) cardB.Clock();
 
             string diag2 = $"A.Tx={cardA.TxPackets} B.Rx={cardB.RxPackets} lenMismatch={cardB.DebugPeekDramWord(STAT_RX_8023_LEN_MISMATCH)}";
             Assert.That(delivered, Is.Not.Null, "once the mode word is CLEARED the DIX/IPv4 frame must be delivered. " + diag2);

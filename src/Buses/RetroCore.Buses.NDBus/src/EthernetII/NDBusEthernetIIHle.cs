@@ -664,6 +664,7 @@ namespace RetroCore.Buses.NDBus
         // State
         // ===========================================================================================
         private readonly Am7990Lance _lance;
+        private readonly RetroCore.Buses.NDBus.Network.LanceClock _lanceClock;
         private readonly InterruptInfo _lanceIrqInfo = new InterruptInfo();
 
         private readonly byte[] _stationMac = new byte[6];
@@ -871,6 +872,7 @@ namespace RetroCore.Buses.NDBus
             // carries it, without the 4-byte FCS (the copied chip model handed it over so; the
             // shared chip does when this is off).
             _lance.TransmitEventIncludesFcs = false;
+            _lanceClock = new RetroCore.Buses.NDBus.Network.LanceClock(_lance);
 
             // DMA into the card DRAM (24-bit master; a DMA outside the 512 KB aborts with MERR). The
             // LANCE addresses DRAM 0-based (68K offsets); DeviceRam is 0-based via ReadZ/WriteZ.
@@ -2155,7 +2157,8 @@ namespace RetroCore.Buses.NDBus
             // our RX ring for freshly delivered frames and reclaim completed TX descriptors.
             // (old: _lance.Clock(_lanceIrqInfo) - the old chip base class's clock call; the LANCE never
             // used the interrupt record. The shared chip's clock call is Tick.)
-            _lance.Tick();
+            // The chip gets its own 10 MHz here, not one clock for each call of the card.
+            _lanceClock.Clock();
             PollReceiveRing();
         }
 

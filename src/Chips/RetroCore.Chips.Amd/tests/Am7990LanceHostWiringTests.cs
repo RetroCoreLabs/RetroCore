@@ -329,29 +329,40 @@ namespace RetroCore.Chips.Amd.Tests
 
             // Receiver off: the chip is stopped.
             _lance.EnqueueReceivedPacket(FrameTo(mac, 60), 60);
-            _lance.Tick();
+            TakeOneFrame();
             Assert.That(_lance.RxDroppedRxOff, Is.EqualTo(1), "receiver off");
 
             BringUpRxTx(mac);
 
             // For this station, and the one receive descriptor is the chip's: accepted.
             _lance.EnqueueReceivedPacket(FrameTo(mac, 60), 60);
-            _lance.Tick();
+            TakeOneFrame();
             Assert.That(_lance.RxAccepted, Is.EqualTo(1), "accepted");
 
             // For another station: filtered out.
             _lance.EnqueueReceivedPacket(FrameTo(other, 60), 60);
-            _lance.Tick();
+            TakeOneFrame();
             Assert.That(_lance.RxFiltered, Is.EqualTo(1), "filtered");
 
             // For this station again, but the one descriptor now belongs to the host: missed.
             _lance.EnqueueReceivedPacket(FrameTo(mac, 60), 60);
-            _lance.Tick();
+            TakeOneFrame();
             Assert.That(_lance.RxMissed, Is.EqualTo(1), "missed");
 
             Assert.That(_lance.RxDroppedRxOff, Is.EqualTo(1));
             Assert.That(_lance.RxAccepted, Is.EqualTo(1));
             Assert.That(_lance.RxFiltered, Is.EqualTo(1));
+        }
+
+        // The chip takes the waiting frame on the first clock. The next one waits until this one has
+        // passed on the cable: 8 bytes of preamble, its 60 bytes, 4 check bytes, and 96 clocks of space.
+        private void TakeOneFrame()
+        {
+            const int ClocksPerFrame = ((8 + 60 + 4) * 8) + 96;
+            for (int i = 0; i < ClocksPerFrame; i++)
+            {
+                _lance.Tick();
+            }
         }
     }
 }
