@@ -363,6 +363,7 @@ namespace RetroCore.Desktop.Hosting
             if (!SuppressBackgroundServices)
             {
                 _engine.FullSpeed = Themes.ThemeManager.Instance.FullSpeed || Program.FullSpeedRequested;
+                _engine.MachineMayStartAtFullSpeed = Program.SpeedPercentRequested <= 0; // --speed holds every machine
                 _engine.SpeedPercent = Program.SpeedPercentRequested > 0
                     ? Program.SpeedPercentRequested
                     : Themes.ThemeManager.Instance.SpeedPercent;

@@ -59,6 +59,12 @@ namespace RetroCore.Machines.ND100
                 return false;
             }
 
+            if (unit != 0)
+            {
+                problem = "the ND-100 always starts from drive 0 of a card, and '" + drive + "' is drive " + unit.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                return false;
+            }
+
             if (!StorageManager.IsMounted(controllerId, unit))
             {
                 problem = "no file is attached to '" + drive + "' (attach one with device.attach first)";
@@ -66,12 +72,12 @@ namespace RetroCore.Machines.ND100
             }
 
             object card = GetController(controllerId);
-            if (unit == 0 && card is NDBusDeviceBase disk && disk.IOBase <= LoadCodeAddressMask
+            if (card is NDBusDeviceBase disk && disk.IOBase <= LoadCodeAddressMask
                 && (card is NDBusDiscControllerSMD || card is NDBusDiscControllerWinchester))
             {
                 NDcpu.PressLoad((ushort)(LoadCodeMassStorage | disk.IOBase));
             }
-            else if (unit == 0 && card is NDBusFloppyDMA floppy && floppy.IOBase <= LoadCodeAddressMask)
+            else if (card is NDBusFloppyDMA floppy && floppy.IOBase <= LoadCodeAddressMask)
             {
                 NDcpu.PressLoad((ushort)floppy.IOBase);
             }

@@ -36,6 +36,9 @@ namespace RetroCore.Machines.ND100
         /// <summary>Why the last attach of a disk or tape file failed, or null. This class: 6 uses; tests: 22.</summary>
         public string? LastAttachError { get; protected set; }
 
+        /// <summary>Why the last card could not be added (<see cref="CreateAndRegisterDevice"/>), or null.</summary>
+        public string? LastAddError { get; private set; }
+
         /// <summary>
         /// One card or controller in the machine, for a list of the hardware. Copied word for word
         /// from the old machine base class. This class: 4 uses; tests: 12.

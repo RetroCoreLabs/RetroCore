@@ -345,6 +345,10 @@ namespace RetroCore.Hosting
         /// </summary>
         private volatile bool _fullSpeed;
 
+        // What was asked for through FullSpeed. A machine that starts at full speed by itself sets only
+        // _fullSpeed, so the next machine gets this choice back.
+        private volatile bool _fullSpeedChosen;
+
         /// <summary>
         /// The speed setting in percent of the rated clock (see <see cref="SpeedPercent"/>).
         /// </summary>
@@ -1040,10 +1044,18 @@ namespace RetroCore.Hosting
             get { return _fullSpeed; }
             set
             {
+                _fullSpeedChosen = value;
                 _fullSpeed = value;
                 PushRunSpeedToMachine();
             }
         }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether a machine that says so
+        /// (<see cref="Abstractions.Machines.MachineAttribute.StartsAtFullSpeed"/>) is attached at full speed.
+        /// </summary>
+        /// <value><see langword="true"/> from the start. A host switches it off when the user gave a speed to hold.</value>
+        public bool MachineMayStartAtFullSpeed { get; set; } = true;
 
         /// <summary>
         /// Gets or sets how fast the machine runs when not at <see cref="FullSpeed"/>, in percent
@@ -1193,6 +1205,12 @@ namespace RetroCore.Hosting
 
                 _machine = machine;
 
+                Abstractions.Machines.MachineAttribute? machineAttr =
+                    (Abstractions.Machines.MachineAttribute?)System.Attribute.GetCustomAttribute(
+                        machine.GetType(), typeof(Abstractions.Machines.MachineAttribute));
+                _fullSpeed = _fullSpeedChosen
+                    || (MachineMayStartAtFullSpeed && machineAttr != null && machineAttr.StartsAtFullSpeed);
+
                 // The machine's own CPU throttle follows the host's speed setting.
                 machine.ApplyRunSpeed(_speedPercent / 100.0, _fullSpeed);
 
@@ -1206,9 +1224,6 @@ namespace RetroCore.Hosting
 
                 // Cache the static [Machine] pixel-aspect factors as the fallback for any display
                 // whose runtime Capabilities leave XFactor/YFactor at 0 ("not provided").
-                Abstractions.Machines.MachineAttribute? machineAttr =
-                    (Abstractions.Machines.MachineAttribute?)System.Attribute.GetCustomAttribute(
-                        machine.GetType(), typeof(Abstractions.Machines.MachineAttribute));
                 _machineXFactor = machineAttr != null && machineAttr.XFactor > 0 ? machineAttr.XFactor : 1;
                 _machineYFactor = machineAttr != null && machineAttr.YFactor > 0 ? machineAttr.YFactor : 1;
 
@@ -3257,7 +3272,7 @@ namespace RetroCore.Hosting
 
             // The network cables come out with the machine: an open port or adapter would stay
             // taken until the program ends, and the next machine could not have it.
-            _machine.Ethernet.CloseAll();
+            _machine.ReleaseHostResources();
 
             // Whoever runs the machine after this gets it with its own throttle back.
             _machine.SetHostPaces(false);

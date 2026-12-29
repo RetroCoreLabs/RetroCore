@@ -1259,6 +1259,21 @@ namespace RetroCore.Machines.Base
         }
 
         /// <summary>
+        /// Gives back what the machine has taken from the host computer: its network lines, as when
+        /// the cables are pulled out, and threads of its own. Called by the host when it lets the
+        /// machine go; the machine must not be running. Without it a port stays taken until the
+        /// program ends, and the next machine cannot have it.
+        /// </summary>
+        /// <remarks>
+        /// The base closes the network cards' connections (<see cref="Ethernet"/>). A machine with
+        /// other lines to the host, or with threads, overrides this and calls the base.
+        /// </remarks>
+        public virtual void ReleaseHostResources()
+        {
+            Ethernet.CloseAll();
+        }
+
+        /// <summary>
         /// Attempt to load <paramref name="path"/> in a machine-specific way.
         /// Called by runners when the user drops a file onto the window, runs
         /// <c>machine.load PATH</c>, or similar. The base implementation

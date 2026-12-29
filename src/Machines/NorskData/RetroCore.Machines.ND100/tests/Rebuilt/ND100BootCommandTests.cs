@@ -50,20 +50,34 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(_machine.mem.ReadMemoryW(MarkWord << 1), Is.EqualTo((ushort)mark));
         }
 
-        // Drives 1 to 3 of a card: the LOAD button only reaches drive 0.
-        [TestCase("BD0", 0x1000)]
-        [TestCase("BD1", 0x1001)]
-        [TestCase("BD2", 0x1002)]
-        public void Boot_PicksOneOfSeveralDrivesWithAFile(string drive, int mark)
+        [Test]
+        public void Boot_WithSeveralDrives_StartsDrive0()
         {
             _run.RunText("device.add SMD 0");
             for (int i = 0; i < 3; i++) Attach("BD" + i, (ushort)(0x1000 + i));
 
-            _run.RunText("device.boot " + drive);
+            _run.RunText("device.boot BD0");
 
             Assert.That(_run.Errors, Is.Empty);
             RunUntilStarted();
-            Assert.That(_machine.mem.ReadMemoryW(MarkWord << 1), Is.EqualTo((ushort)mark));
+            Assert.That(_machine.mem.ReadMemoryW(MarkWord << 1), Is.EqualTo((ushort)0x1000));
+        }
+
+        // The ND-100 always starts from drive 0 of a card.
+        [TestCase("BD1")]
+        [TestCase("BD2")]
+        public void Boot_OfAnotherDriveThan0_IsRefused(string drive)
+        {
+            _run.RunText("device.add SMD 0");
+            Attach("BD0", 0x1000);
+            Attach(drive, 0x1001);
+            Registers.STATE before = _machine.Dbg_Cpu.regs.runState;
+
+            _run.RunText("device.boot " + drive);
+
+            Assert.That(_run.Errors, Has.Some.Contains("always starts from drive 0"));
+            Assert.That(_run.HostToldToRun, Is.False);
+            Assert.That(_machine.Dbg_Cpu.regs.runState, Is.EqualTo(before));
         }
 
         [Test]
@@ -112,13 +126,14 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         public void Boot_AfterAReset_IsPossibleAgain()
         {
             _run.RunText("device.add SMD 0");
+            _run.RunText("device.add HD 0");
             Attach("BD0", 0x1000);
-            Attach("BD1", 0x1001);
+            Attach("HD0", 0x1001);
             _run.RunText("device.boot BD0");
             RunUntilStarted();
 
             _machine.Reset();
-            _run.RunText("device.boot BD1");
+            _run.RunText("device.boot HD0");
 
             Assert.That(_run.Errors, Is.Empty);
             RunUntilStarted();

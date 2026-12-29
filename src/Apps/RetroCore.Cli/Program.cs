@@ -409,6 +409,7 @@ RetroCore.Hosting.EmulationEngine engine = new RetroCore.Hosting.EmulationEngine
 // The saved speed choice (appSettings, above) when --speed / --full-speed are not given, as the
 // window app does.
 engine.FullSpeed = fullSpeedArg || appSettings.SavedFullSpeed();
+engine.MachineMayStartAtFullSpeed = startOptions.SpeedPercent <= 0; // --speed holds every machine
 {
     int savedSpeed = appSettings.SavedSpeedPercent();
     engine.SpeedPercent = startOptions.SpeedPercent > 0 ? startOptions.SpeedPercent

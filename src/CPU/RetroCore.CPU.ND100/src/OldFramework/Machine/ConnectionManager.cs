@@ -527,6 +527,11 @@ namespace RetroCore.CPU.ND100.OldFramework.Machine
             }
 
             NetworkServer server = new NetworkServer();
+            if (!server.StartServer("", port, maxConnections))
+            {
+                Logger.Log($"[ConnMgr] TCP port {port} could not be opened", Logger.LogLevel.Error);
+                return false;
+            }
 
             if (!string.IsNullOrEmpty(helloMessage))
                 server.SetHelloMessage(helloMessage);
@@ -550,8 +555,6 @@ namespace RetroCore.CPU.ND100.OldFramework.Machine
             _tcpServers[_tcpServerCount] = slot;
             _tcpServerCount++;
 
-            server.StartServer("", port, maxConnections);
-
             Logger.Log($"[ConnMgr] Started TCP server on port {port}: {slot.Name}", Logger.LogLevel.Device);
 
             OnTcpServerStarted?.Invoke(port, slot.Name);
@@ -570,6 +573,7 @@ namespace RetroCore.CPU.ND100.OldFramework.Machine
                 if (_tcpServers[i].Port == port)
                 {
                     string name = _tcpServers[i].Name;
+                    _tcpServers[i].Server.StopServer();
 
                     // Disconnect all devices on this server
                     for (int d = 0; d < _tcpServers[i].AssignedCount; d++)
@@ -597,6 +601,26 @@ namespace RetroCore.CPU.ND100.OldFramework.Machine
                 }
             }
             return false;
+        }
+
+        /// <summary>
+        /// Hangs up every line and closes every port: the TCP servers, and the modems of the HDLC and
+        /// sync modem cards. For when the machine is put away; it must not be running.
+        /// </summary>
+        public void CloseAll()
+        {
+            while (_tcpServerCount > 0)
+            {
+                StopTcpServer(_tcpServers[_tcpServerCount - 1].Port);
+            }
+
+            for (int i = 0; i < _streamDeviceCount; i++)
+            {
+                _streamDevices[i].Device.DetachModem();
+                _streamDevices[i].Modem.Dispose();
+                _streamDevices[i] = null;
+            }
+            _streamDeviceCount = 0;
         }
 
         #endregion

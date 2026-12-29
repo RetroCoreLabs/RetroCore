@@ -194,6 +194,27 @@ namespace RetroCore.Hosting.Tests
             }
         }
 
+        /// <summary>
+        /// A machine marked with <c>StartsAtFullSpeed</c> is attached at full speed; the next machine
+        /// is not, and a user who asked for a speed to hold gets it.
+        /// </summary>
+        [Test]
+        public void AMachineThatStartsAtFullSpeed_DoesSo_AndTheNextOneDoesNot()
+        {
+            using EmulationEngine engine = new EmulationEngine();
+            engine.AttachMachine(new FreeRunningMachine());
+            Assert.That(engine.FullSpeed, Is.True);
+
+            CountingMachine next = new CountingMachine();
+            engine.AttachMachine(next);
+            Assert.That(engine.FullSpeed, Is.False);
+            Assert.That(next.Cpu.TurboMode, Is.False);
+
+            engine.MachineMayStartAtFullSpeed = false;
+            engine.AttachMachine(new FreeRunningMachine());
+            Assert.That(engine.FullSpeed, Is.False);
+        }
+
         /// <summary>Runs the fake machine in the engine for <see cref="RunMs"/>.</summary>
         /// <param name="fullSpeed">The engine's speed setting.</param>
         /// <param name="ratedHz">The machine's rated clock.</param>
@@ -218,10 +239,16 @@ namespace RetroCore.Hosting.Tests
             return machine.Cpu.TotalCycles;
         }
 
+        /// <summary>The same machine, marked as one that starts at full speed.</summary>
+        [RetroCore.Abstractions.Machines.Machine(Id = "free-running-test", DisplayName = "Free running test machine", StartsAtFullSpeed = true)]
+        private sealed class FreeRunningMachine : CountingMachine
+        {
+        }
+
         /// <summary>
         /// A machine whose Run retires the asked-for instructions at once, one cycle each.
         /// </summary>
-        private sealed class CountingMachine : MachineBase
+        private class CountingMachine : MachineBase
         {
             /// <summary>The CPU whose cycle counter the machine advances.</summary>
             private readonly CountingCpu _cpu;

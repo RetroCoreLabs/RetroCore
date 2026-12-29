@@ -180,11 +180,11 @@ namespace RetroCore.Machines.ND100
         /// Enter is pressed. The question is asked before the work goes to the machine's thread, so
         /// the machine does not stand still while the menu waits.
         /// </remarks>
-        [Command("device.add", Description = "Put a card in the ND-100: device.add TERM 8 --port=9000 | HDLC 1 --listen=1360 | HDLC 2 --connect=host:4000 | HDLC 1 --serial=COM10[:baud] | SYNCMODEM 0 --listen=2780 --bitrate=4800 | ETH 0 --net=... | SMD 0 | FX 0 | HD 0 | SCSI 0. TERM also takes --baud= --txfifo= --rxfifo=. ETH --net=select shows a menu of the network cards.")]
+        [Command("device.add", Description = "Put a card in the ND-100: device.add TERM 8 --port=9000 | HDLC 1 --listen=1360 | HDLC 2 --connect=host:4000 | HDLC 1 --serial=COM10[:baud] | SYNCMODEM 0 --listen=2780 --bitrate=4800 | ETH 0 --net=... | SMD 0 | FX 0 | HD 0 | SCSI 0 | ND5000 0 --cpus=1 | ND500 0 --cpus=1. TERM also takes --baud= --txfifo= --rxfifo=. ETH --net=select shows a menu of the network cards.")]
         public void DeviceAdd(
-            [Arg(Name = "type", Description = "Card type: TERM, HDLC, SYNCMODEM, SMD, HD, FX, SCSI, ETH and the others the machine knows.", Required = true)] string type,
+            [Arg(Name = "type", Description = "Card type: TERM, HDLC, SYNCMODEM, SMD, HD, FX, SCSI, ETH, ND500, ND5000 and the others the machine knows.", Required = true)] string type,
             [Arg(Name = "number", Description = "The card's number (which one of its kind).", Required = true)] string number,
-            [Arg(Name = "options", Description = "--port= --listen= --connect= --serial= --net= --bitrate= --baud= --txfifo= --rxfifo=", Required = false, Rest = true)] string options,
+            [Arg(Name = "options", Description = "--port= --listen= --connect= --serial= --net= --bitrate= --baud= --txfifo= --rxfifo= --cpus= --microcode= --accp", Required = false, Rest = true)] string options,
             ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);
@@ -212,6 +212,7 @@ namespace RetroCore.Machines.ND100
             int termBaud = 0;
             int termTxFifo = -1;
             int termRxFifo = -1;
+            Nd500ProcessorChoice processors = default;
 
             List<string> words = SplitWords(options);
             for (int i = 0; i < words.Count; i++)
@@ -245,6 +246,30 @@ namespace RetroCore.Machines.ND100
                     {
                         termRxFifo = size;
                     }
+                }
+                else if (word.StartsWith("--cpus=", StringComparison.OrdinalIgnoreCase))
+                {
+                    // ND5000 / ND500: how many processors stand behind the card
+                    string countStr = word.Substring(7);
+                    if (!int.TryParse(countStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out processors.Count) || processors.Count < 0 || processors.Count > 4)
+                    {
+                        ctx.Output.WriteError("Invalid number of processors '" + countStr + "' (expected 0 to 4)");
+                        return;
+                    }
+                }
+                else if (word.StartsWith("--microcode=", StringComparison.OrdinalIgnoreCase))
+                {
+                    // The processor runs the real control store in this file, one microword at a time
+                    processors.MicrocodeFile = word.Substring(12);
+                    if (!File.Exists(processors.MicrocodeFile))
+                    {
+                        ctx.Output.WriteError("Microcode file not found: " + processors.MicrocodeFile);
+                        return;
+                    }
+                }
+                else if (word.Equals("--accp", StringComparison.OrdinalIgnoreCase))
+                {
+                    processors.RealControlProcessor = true;
                 }
                 else if (word.StartsWith("--bitrate=", StringComparison.OrdinalIgnoreCase))
                 {
@@ -315,13 +340,20 @@ namespace RetroCore.Machines.ND100
                 if (!TryChooseNetwork(netSpec, ctx, out netSpec)) return;
             }
 
+            string? refusal = processors.RefusalFor(deviceType);
+            if (refusal != null)
+            {
+                ctx.Output.WriteError(refusal);
+                return;
+            }
+
             // The machine's own thread puts the card in; a fault there is told by the dispatcher here.
             Exception? fault = null;
             MachineThreadAction add = () =>
             {
                 try
                 {
-                    AddCard(machine, deviceType, deviceParam, tcpPort, listenPort, connectEndpoint, netSpec, serialSpec, lineBitRate, termBaud, termTxFifo, termRxFifo, ctx);
+                    AddCard(machine, deviceType, deviceParam, tcpPort, listenPort, connectEndpoint, netSpec, serialSpec, lineBitRate, termBaud, termTxFifo, termRxFifo, processors, ctx);
                 }
                 catch (Exception ex)
                 {
@@ -335,12 +367,12 @@ namespace RetroCore.Machines.ND100
 
         /// <summary>The part of <c>device.add</c> that runs on the machine's thread: makes the card and tells what was added.</summary>
         private static void AddCard(ND100Machine machine, string deviceType, byte deviceParam, int tcpPort, int listenPort, string? connectEndpoint,
-            string? netSpec, string? serialSpec, int lineBitRate, int termBaud, int termTxFifo, int termRxFifo, ICommandContext ctx)
+            string? netSpec, string? serialSpec, int lineBitRate, int termBaud, int termTxFifo, int termRxFifo, Nd500ProcessorChoice processors, ICommandContext ctx)
         {
             NDBusDeviceBase? device = machine.CreateAndRegisterDevice(deviceType, deviceParam, tcpPort, listenPort, connectEndpoint, netSpec, serialSpec, lineBitRate);
             if (device == null)
             {
-                ctx.Output.WriteError("Unknown device type '" + deviceType + "'");
+                ctx.Output.WriteError(machine.LastAddError ?? "The card could not be made");
                 return;
             }
 
@@ -377,8 +409,29 @@ namespace RetroCore.Machines.ND100
                 connectionInfo = " port=" + tcpPort.ToString(CultureInfo.InvariantCulture);
             }
 
+            if (device is NDBusTerminal && tcpPort > 0 && !HasTcpServer(machine, tcpPort))
+            {
+                ctx.Output.WriteError("nothing serves TCP port " + tcpPort.ToString(CultureInfo.InvariantCulture)
+                    + ": the terminal is added without a line. Type 'connection.serve <port>' before adding terminals to the port");
+                connectionInfo = string.Empty;
+            }
+
             ctx.Output.WriteLine("Added: " + device.Name + " (addr=" + Numeric.Num2Str((uint)device.NDBusAddressBase)
                 + ", IRQ=" + device.InterruptLevel.ToString(CultureInfo.InvariantCulture) + connectionInfo + ")");
+
+            if (processors.Count > 0) AttachProcessors(machine, device, processors, ctx);
+        }
+
+        /// <summary>Tells whether one of the machine's TCP servers has this port.</summary>
+        private static bool HasTcpServer(ND100Machine machine, int port)
+        {
+            RetroCore.CPU.ND100.OldFramework.Machine.TcpServerInfo[] servers = machine.ConnectionManager.GetTcpServers();
+            for (int i = 0; i < servers.Length; i++)
+            {
+                if (servers[i].Port == port) return true;
+            }
+
+            return false;
         }
 
         /// <summary>Starts a TCP server that terminal lines can be put on.</summary>
@@ -408,7 +461,7 @@ namespace RetroCore.Machines.ND100
             }
             else
             {
-                ctx.Output.WriteError("Failed to start TCP server on port " + tcpPort.ToString(CultureInfo.InvariantCulture) + " (already running?)");
+                ctx.Output.WriteError("Failed to start TCP server on port " + tcpPort.ToString(CultureInfo.InvariantCulture) + " (already running here, or another program has the port)");
             }
         }
 

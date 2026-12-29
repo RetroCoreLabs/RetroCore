@@ -486,6 +486,7 @@ namespace RetroCore.Buses.NDBus.Tests.Helpers
         {
             if (!disposed)
             {
+                IModem? line = HdlcController?.Modem;
                 if (HdlcController != null)
                 {
                     HdlcController.Reset();
@@ -493,6 +494,7 @@ namespace RetroCore.Buses.NDBus.Tests.Helpers
                 }
 
                 //Modem?.Dispose();
+                line?.Dispose(); // its thread and its port would live on after the test
                 serialModem?.Dispose();
                 serialModem = null;
                 Memory?.Clear();

@@ -271,6 +271,7 @@ namespace RetroCore.Machines.ND100.Tests
         private readonly object _consoleLock = new object();
         private int _bootAddress;
         private bool _pumpedOnce;
+        private Rebuilt.WriteWatchRam _watchRam = null!; // the card's shared memory, see Setup
 
         private static string? EnsureWorkingCopy()
         {
@@ -379,8 +380,15 @@ namespace RetroCore.Machines.ND100.Tests
             // preserves a crash breadcrumb so a runaway still yields a finding, not a silent
             // black hole. If it runs away here, that is itself the result: the functional CPU
             // cannot execute the 128-bit CS and Track B (real CpuND5000UC) is required.
-            var nd5000mem = new GenericMachineMemory(Nd5000LocalMemBytes);
-            _nd5000cpu = new CpuND500(new Registers(), new SystemBusAdapter(nd5000mem));
+            // (old: a bus adapter around the old plain memory class. Here the bus builder makes the same:
+            // one bus with this RAM and nothing else on it.)
+            var nd5000mem = new RetroCore.SystemBus.MachineBuilder().Memory().Ram(0, Nd5000LocalMemBytes - 1, "RAM").Build();
+            _nd5000cpu = new CpuND500(new Registers(), nd5000mem);
+
+            // The shared memory with the write watch in it, in place before a processor is attached
+            // (0x04 = MPM5, as the card itself marks it).
+            _watchRam = new Rebuilt.WriteWatchRam(MpmStart, MpmSize, "Octobus_SharedRAM") { MemoryType = 0x04 };
+            _octobus.DeviceRAM = _watchRam;
             // Opt into the runaway guard: with the run thread ON, a fetch attempted while the
             // program MMU is disabled means the CPU was woken without valid context - trap it
             // (fatal PGF -> stop + report) instead of decoding physical zeros forever.
@@ -1462,7 +1470,7 @@ namespace RetroCore.Machines.ND100.Tests
                 uint ramWatchAddr = string.IsNullOrWhiteSpace(ramWatchEnv)
                     ? 0x428DBAu
                     : Convert.ToUInt32(ramWatchEnv.Trim().Replace("0x", string.Empty), 16);
-                uint armed = _octobus.DeviceRAM.WatchWriteAtMachineAddress(ramWatchAddr);
+                uint armed = _watchRam.WatchWriteAtMachineAddress(ramWatchAddr);
 
                 // ND-500-SIDE WATCH on the swapper's SWPINFO variable, physical 0x0004D8B4.
                 // Standoff 254: the answer writes 0x00008E30 there, it reads back correctly by
@@ -1486,7 +1494,7 @@ namespace RetroCore.Machines.ND100.Tests
                 if (!string.IsNullOrWhiteSpace(nd500WatchEnv))
                     RetroCore.CPU.ND500.CpuND500.Nd500PhysWatchMax = 200;
                 RetroCore.CPU.ND500.CpuND500.Nd500PhysWatchLog.Clear();
-                _octobus.DeviceRAM.WatchWriteSpan = 4;   // widen: silence at one offset is a claim about the offset
+                _watchRam.WatchWriteSpan = 4;   // widen: silence at one offset is a claim about the offset
                 // RETROCORE_ND5000_RAMWATCHNZ=1 drops writes of zero and raises the cap. The log
                 // holds a stack trace per entry, so a bulk memory-clear over the watched cell
                 // fills the default 40 with `:= 0x00` and truncates before anything else -
@@ -1500,11 +1508,11 @@ namespace RetroCore.Machines.ND100.Tests
                 // included is the measurement that says when it is lost, and 40 entries cannot
                 // hold it.
                 bool ramWatchNonZero = Environment.GetEnvironmentVariable("RETROCORE_ND5000_RAMWATCHNZ") == "1";
-                _octobus.DeviceRAM.WatchWriteNonZeroOnly = ramWatchNonZero;
-                _octobus.DeviceRAM.WatchWriteMax =
+                _watchRam.WatchWriteNonZeroOnly = ramWatchNonZero;
+                _watchRam.WatchWriteMax =
                     string.IsNullOrWhiteSpace(ramWatchEnv) ? 40 : 400;
                 TestContext.Out.WriteLine(
-                    $"----- RAM watch armed on bank #{_octobus.DeviceRAM.InstanceId} "
+                    $"----- RAM watch armed on bank #{_watchRam.InstanceId} "
                     + $"machine 0x{ramWatchAddr:X8} -> folded offset 0x{armed:X6} span 4 -----");
             }
             _octobus.PortAWriteCaptureEnabled = true;
@@ -2445,7 +2453,7 @@ namespace RetroCore.Machines.ND100.Tests
                         _hangNd5000PcSamples.TryGetValue(pc5, out seen5);
                         _hangNd5000PcSamples[pc5] = seen5 + 1;
 
-                        string sm = n5.stopMode.ToString();
+                        string sm = _att!.Cpu.StopMode.ToString();
                         int seenSm;
                         _hangNd5000StopModes.TryGetValue(sm, out seenSm);
                         _hangNd5000StopModes[sm] = seenSm + 1;
@@ -4257,7 +4265,7 @@ namespace RetroCore.Machines.ND100.Tests
             {
                 var rr = _att.Cpu.CpuRegisters;
                 pcText = $"0x{(uint)rr.PC:X8}";
-                stopText = rr.stopMode.ToString();
+                stopText = _att.Cpu.StopMode.ToString();
             }
             else if (_hwAtt != null)
             {
@@ -4694,7 +4702,7 @@ namespace RetroCore.Machines.ND100.Tests
                         for (int i = 0; i < top.Count && i < 5; i++)
                             sb.Append($" pil{top[i].Key >> 16}:{System.Convert.ToString(top[i].Key & 0xFFFF, 8)}B x{top[i].Value}");
                         var r5 = _att?.Cpu?.CpuRegisters;
-                        string n5 = r5 != null ? $" | ND-5000 PC=0x{(uint)r5.PC:X8} stop={r5.stopMode}" : "";
+                        string n5 = r5 != null ? $" | ND-5000 PC=0x{(uint)r5.PC:X8} stop={_att!.Cpu.StopMode}" : "";
                         string gap = $"           GAP of {quiet} ticks = {quiet / MonTicksPerRtcPulse * 0.020:F2} emulated s"
                                    + $" ({gapPcs.Count} distinct ND-100 PIL:PC samples; top:{sb}){n5}";
                         lock (_monTimeline) _monTimeline.Insert(lastTimelineCount, gap);
@@ -7617,7 +7625,7 @@ namespace RetroCore.Machines.ND100.Tests
             // -> WriteEL -> WritePhysicalMemory, so these are GUEST INSTRUCTIONS and not our
             // C# clearing a message block - which was a live suspicion until the stacks
             // settled it, and is now dropped.
-            var ramw = _octobus.DeviceRAM?.WatchWriteLog;
+            var ramw = _watchRam?.WatchWriteLog;
             TestContext.Out.WriteLine($"----- RAM-OBJECT writers of offset 0x8DBA (all ports): {ramw?.Count ?? 0} -----");
             if (ramw != null) { for (int ri = 0; ri < ramw.Count; ri++) { TestContext.Out.WriteLine($"--- ram writer #{ri + 1} ---"); TestContext.Out.WriteLine(ramw[ri]); } }
             // B11/B21 TRAP-HANDLER PROBE (2026-09-06). PLANC prints "ND 500 TRAP NO. 7634B" for
@@ -7946,7 +7954,7 @@ namespace RetroCore.Machines.ND100.Tests
             int exits;
             svc.MonCallsByNumber.TryGetValue(0, out exits);          // MON 0B ExitFromProgram
             bool exited = exits > 0;
-            var stop = _att.Cpu.CpuRegisters?.stopMode;
+            var stop = _att.Cpu.StopMode;
             bool parked = stop == StopMode.WAIT;
             uint ps = _att.Cpu.regs.PS;
             // PS AT END OF RUN IS A SAMPLE, NOT A STATE - and reading it as a state produced two
@@ -10111,7 +10119,7 @@ namespace RetroCore.Machines.ND100.Tests
                     // recorded, and printed nothing again - taxonomy #31/#33, a round-specific
                     // guard swallowing a diagnostic. This watch is the one that sees BOTH ports and
                     // carries a stack trace, so it is the one that has to be visible on every bed.
-                    var ramWatch = _octobus.DeviceRAM?.WatchWriteLog;
+                    var ramWatch = _watchRam?.WatchWriteLog;
                     TestContext.Out.WriteLine(
                         $"----- RAM-OBJECT writers of the watched cell, ALL PORTS ({tag}): {ramWatch?.Count ?? 0} -----");
                     if (ramWatch != null)

@@ -863,13 +863,11 @@ namespace RetroCore.Buses.NDBus.Network
 
             Logger.Dbg($"Network server listening on local address and port : {localEP.ToString()}");
 
-            StartListen();
-
-
-            return true;
+            // False when the port could not be opened (another program has it).
+            return StartListen();
         }
 
-        void StartListen()
+        bool StartListen()
         {
             try
             {
@@ -878,11 +876,14 @@ namespace RetroCore.Buses.NDBus.Network
                 listener.NoDelay = true;
                 listener.Bind(localEP);
                 listener.Listen(10);
+                return true;
             }
             catch (Exception e)
             {
 
                 Logger.Dbg($"StartListen, exception {e.ToString()}");
+                StopListening();
+                return false;
             }
         }
 
@@ -903,6 +904,18 @@ namespace RetroCore.Buses.NDBus.Network
             }
         }
 
+
+        /// <summary>
+        /// Hangs up every client and closes the port. Call it when nobody is in <see cref="ClockTick"/>.
+        /// </summary>
+        public void StopServer()
+        {
+            StopListening();
+            for (int i = 0; i < maxConnections; i++)
+            {
+                DisconnectConnection(i);
+            }
+        }
 
         /// <summary>
         /// Scan existsing connections and look for an empty spot.

@@ -46,7 +46,6 @@
   <ItemGroup>
     <!-- Miss old helper classes or old members; what and the way forward for each is in the
          plan, section 7.12. -->
-    <Compile Remove="ND100\Nd100SintranNd5000OctobusBootHarnessTests.cs" />
     <Compile Remove="ND100\Nd100SintranNd500BootHarnessTests.cs" />
     <Compile Remove="ND100\Nd100TcpConsoleBreakTests.cs" />
     <!-- Tests of old debugger commands (plan section 8.2): each comes into the build with the

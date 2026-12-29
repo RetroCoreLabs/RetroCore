@@ -91,6 +91,17 @@ namespace RetroCore.Abstractions.Machines
         public double CpuClockHz { get; set; }
 
         /// <summary>
+        /// The machine starts at full speed (as fast as the PC can) instead of being held at its
+        /// rated clock. For a machine whose clocks follow the PC's own time, so that its programs keep
+        /// the right time at any speed.
+        /// </summary>
+        /// <remarks>
+        /// Only where the machine starts: the user's own choice (the <c>--speed</c> start option, the
+        /// <c>machine.speed</c> command, the speed window) comes before it.
+        /// </remarks>
+        public bool StartsAtFullSpeed { get; set; }
+
+        /// <summary>
         /// Keep this machine OUT of the host machine catalogue. It stays fully constructible in
         /// code and in tests; it is simply not offered as something a user can pick and boot.
         /// </summary>

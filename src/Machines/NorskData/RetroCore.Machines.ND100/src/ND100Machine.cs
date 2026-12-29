@@ -47,6 +47,7 @@ namespace RetroCore.Machines.ND100
         Family = "ND-100",
         Tags = new[] { "minicomputer", "nd", "norsk-data", "nd100", "sintran", "16-bit" },
         CpuClockHz = DeviceTicksPerSecond, // the host counts what the CPU counts: instructions
+        StartsAtFullSpeed = true, // as the old program and nd100x; the clock card follows the PC's clock at any speed
         FolderName = "ND100",
         WindowTitle = "ND-100 Emulator",
         ScreenWidth = 640,
@@ -448,12 +449,14 @@ namespace RetroCore.Machines.ND100
         {
             NDBusDeviceBase device = null;
             string busDeviceType = "";
+            LastAddError = null;
 
             switch (deviceType.Trim().ToUpper())
             {
                 case "TERM":
                 {
                     var term = new NDBusTerminal(deviceParam);
+                    if (IsIoAddressTaken(term, deviceType, deviceParam)) return null;
 
                     if (tcpPort > 0)
                     {
@@ -474,6 +477,7 @@ namespace RetroCore.Machines.ND100
                 case "ETH":
                 {
                     var eth = new NDBusEthernetII(deviceParam);
+                    if (IsIoAddressTaken(eth, deviceType, deviceParam)) return null;
 
                     // --net=<spec>: bridge the card onto the host network through the shared host
                     // path (NAT, a host NIC, or a link to other emulators), so its frames leave the box.
@@ -495,6 +499,7 @@ namespace RetroCore.Machines.ND100
                     // the nd100x C-port target. Same bus address / IDENT / level as "ETH"; a machine
                     // boots one or the other at a given thumbwheel slot.
                     var ethHle = new NDBusEthernetIIHle(deviceParam);
+                    if (IsIoAddressTaken(ethHle, deviceType, deviceParam)) return null;
 
                     if (!string.IsNullOrEmpty(netSpec))
                     {
@@ -511,6 +516,7 @@ namespace RetroCore.Machines.ND100
                 case "HDLC":
                 {
                     var hdlc = new NDBusHDLC(deviceParam, "", enableDMA: true);
+                    if (IsIoAddressTaken(hdlc, deviceType, deviceParam)) return null;
 
                     if (!string.IsNullOrEmpty(serialSpec))
                     {
@@ -569,6 +575,7 @@ namespace RetroCore.Machines.ND100
                     // card only runs in its test mode (ICW bit 3). With one, the TCP modem the
                     // HDLC card also uses becomes the line, clocked at --bitrate= (SyncModemStreamLine).
                     var syncModem = new NDBusSyncModem(deviceParam);
+                    if (IsIoAddressTaken(syncModem, deviceType, deviceParam)) return null;
                     if (lineBitRate > 0)
                         syncModem.LineBitRate = lineBitRate;
 
@@ -648,6 +655,7 @@ namespace RetroCore.Machines.ND100
                     break;
 
                 default:
+                    LastAddError = "Unknown device type '" + deviceType + "'";
                     return null;
             }
 
@@ -658,6 +666,21 @@ namespace RetroCore.Machines.ND100
             // address ranges overlap cannot coexist on the bus - the IOX decode, IDENT and the
             // interrupt all collide, and the device appears to "never answer". Only the FIRST
             // controller is kept; the duplicate is reported LOUDLY and not registered.
+            if (IsIoAddressTaken(device, deviceType, deviceParam)) return null;
+
+            mem.RegisterIODevice(device, busDeviceType);
+            RefreshDeviceCache();
+
+            return device;
+        }
+
+        /// <summary>
+        /// Tells whether another card already answers on the I/O addresses of <paramref name="device"/>,
+        /// and if so says it in the log and in <see cref="LastAddError"/>. Asked for a card with a line or
+        /// a network BEFORE the line is connected: a refused card must not keep a port or a place on a server.
+        /// </summary>
+        private bool IsIoAddressTaken(NDBusDeviceBase device, string deviceType, byte deviceParam)
+        {
             NDBusDeviceBase clash = FindIoAddressClash(device);
             if (clash != null)
             {
@@ -668,13 +691,11 @@ namespace RetroCore.Machines.ND100
                 Logger.Log($"  Each controller needs a UNIQUE device number. The FIRST controller is kept;", Logger.LogLevel.Error);
                 Logger.Log($"  this duplicate is IGNORED. Remove the extra 'device add {deviceType} {deviceParam}' from your config.", Logger.LogLevel.Error);
                 Logger.Log("=======================================================================", Logger.LogLevel.Error);
-                return null;
+                LastAddError = $"{deviceType} {deviceParam} is not added: its I/O address {Numeric.Num2Str((uint)device.NDBusAddressBase)} is already used by '{clash.Name}'";
+                return true;
             }
 
-            mem.RegisterIODevice(device, busDeviceType);
-            RefreshDeviceCache();
-
-            return device;
+            return false;
         }
 
         /// <summary>

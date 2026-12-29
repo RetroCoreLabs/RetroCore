@@ -1048,7 +1048,9 @@ namespace RetroCore.CPU.ND100
                 if (regNum >= 0)
                 {
                     registerID = regNum;
-                    registerLevel = hasOctalInput ? octalNumber : 0;
+                    // Four bits of level: the microcode puts the register's digit behind the level (OCDIX
+                    // from REGXX) and takes bits 3-6 as the level (mask 170 octal in IRWRD).
+                    registerLevel = hasOctalInput ? (octalNumber & 0xF) : 0;
                     int regVal = ReadRegistryValue();
                     if (regVal >= 0)
                     {
@@ -2325,7 +2327,7 @@ namespace RetroCore.CPU.ND100
             // Level comes from digits typed before letters
             if (rIndex == 0)
             {
-                registerLevel = hasOctalInput ? octalNumber : 0;
+                registerLevel = hasOctalInput ? (octalNumber & 0xF) : 0; // four bits of level
             }
             else
             {
@@ -2335,7 +2337,16 @@ namespace RetroCore.CPU.ND100
 
             // Register ID comes from text after R
             string regPart = letterBuffer.Substring(rIndex + 1);
-            if (regPart.Length == 0) return false;
+            if (regPart.Length == 0)
+            {
+                // Digits never go among the letters: "7R2/" gives the letter R and the one number 72
+                // (microcode OCDIG gathers all digits in OCTNR, and RXX hands that number on as it is).
+                // Its last digit is the register, the four bits above it the level (IRWRD, mask 170 octal).
+                int number = hasOctalInput ? octalNumber : 0;
+                registerLevel = (number >> 3) & 0xF;
+                registerID = number & 7;
+                return true;
+            }
 
             registerID = Numeric.ParseIntValue("o" + regPart); // octal; a name such as D is not a number
             if (registerID < 0)

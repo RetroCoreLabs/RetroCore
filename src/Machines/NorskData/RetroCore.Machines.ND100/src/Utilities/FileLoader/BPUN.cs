@@ -102,7 +102,7 @@ namespace RetroCore.Machines.ND100.Utilities.FileLoader
             }
 
 
-            FileStream fs = new FileStream(fileName, FileMode.Open, FileAccess.Read);
+            using FileStream fs = new FileStream(fileName, FileMode.Open, FileAccess.Read);
 
             return LoadStream(fs);
 

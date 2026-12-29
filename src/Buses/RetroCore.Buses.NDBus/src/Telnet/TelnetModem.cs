@@ -521,7 +521,8 @@ namespace RetroCore.Buses.NDBus.Telnet
 
         public void Start()
         {
-            workerTask = Task.Run(() => Run(), cancellationToken);
+            // Without the token: a worker cancelled before it began would never do the cleanup in Run.
+            workerTask = Task.Run(() => Run());
         }
 
         public void WakeUp()
@@ -553,13 +554,19 @@ namespace RetroCore.Buses.NDBus.Telnet
             if (isServer)
             {
                 if (server != null)
+                {
                     server.OnReceivedData -= Server_OnReceivedData;
+                    server.StopServer(); // hang up, and give the port back
+                }
                 server = null;
             }
             else
             {
                 if (client != null)
+                {
                     client.OnReceivedData -= Client_OnReceivedData;
+                    client.Dispose(); // hang up
+                }
                 client = null;
             }
 
