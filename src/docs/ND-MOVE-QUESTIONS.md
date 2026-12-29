@@ -59,6 +59,10 @@ Paths are from the repository root. "Old:" means a path in the old repository (A
 | Start from the floppy as the real card does (LOAD) | the floppy card hands the start-up program to the CPU byte by byte, in the steps and times of the program in the card's ROM (the ROM itself is not run); before, it was copied into memory. SINTRAN, INSTRUCTION, PAGING and the Ethernet program start that way | TPE floppy: SINTRAN 3 of 3 CPU types, PAGING 11 of 11, INSTRUCTION passed |
 | The ND-100's double commands (your answer to question 59) | sixteen commands that every machine has now are taken out of the ND-100. `src/docs/OLD-TO-NEW-COMMANDS.md` has a table that turns each line of an old set-up file into the new line. Found on the way: the old program never used the name after `ND` (`ND ND-100-HDLC` was the same as `ND`) | ND-100 tests 1153 / 0 / 10 (95 tests of the old commands gone, 3 new; 2 more on the shared disk commands); every new line run in the real `retrocore-cli` |
 | The network belongs to the card (your answer to question 67) | each network card of every machine has its own connection. `net.nat`, `net.link` and the others take `--card=1` or the card's name; with one card nothing is named. They now reach the ND-100's Ethernet cards too. Found and fixed on the way: a network port stayed taken after `machine.stop` until the program was closed | ND-100 tests 1155 / 0 / 10, cards 707 / 0 / 4, machine base 510 / 0, commands 372 / 0, engine 160 / 0, PC/AT 407 / 0, PC/XT 54 / 0, network tests of Sun-3, Sun-4c, Sun-4m and RISC-V 0 failed; DOS pings through the NE1000 and NE2000; every command run in the real `retrocore-cli` |
+| ND-5000 and ND-500 (decision 76) | the ND-5000 set-up of the old program, copied and turned into a new set-up file, starts SINTRAN and logs in by itself. The program `CPU-STAT` runs with 1, 2 and 4 ND-5000 processors, on the ND-500, and on the ND-500 with its real microcode. With 0 processors SINTRAN says that there is no CPU. The ND-5000 with its real microcode stops with "ADDRESS OUTSIDE DATA SEGMENT", at the same address as in the old program. The set-up with the real control processor card starts and reaches the ND-500 monitor; no program was run on it | the real `retrocore-cli`, once for each; `ND100SintranNd5000Tests` 5 / 0 |
+| Speed and boot (your answers to questions 55 and 56) | the ND-100 runs at full speed from the start and boots from unit 0 of a card. SINTRAN is up after 8.6 seconds in the Release build, 16.8 in the Debug build | timed in the real `retrocore-cli` |
+| Ports | `machine.stop` lets go of all TCP ports of the ND-100; a port that another program has is reported | new tests; done in the real program |
+| 68000 memory fault (your answer to question 64) | the plain 68000 saves the address that Motorola's manual gives | 68000 tests 1595 / 0 |
 | Numbers typed at the prompt (your answer to question 60) | they follow `radix` on every machine; a zero in front is always eight-based | command tests 371 / 0, debugger server 521 / 0 |
 | Numbers that must be octal | card addresses, monitor call numbers and the operator console no longer change with the number base the program is set to | 30 new tests, shown to fail with the old code |
 | `--console-log <file>` | a start option of both programs: the machine's console goes to a file from its first line | in the real `retrocore-cli`: the whole SINTRAN start is in the file |
@@ -72,8 +76,8 @@ Old numbers measured 2026-12-27, Debug build, .NET 10, in the old repository.
 
 | Test set | Old: passed / failed / skipped (total) | Here |
 |---|---|---|
-| Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **707 / 0 / 4 (711)**, 27 of them new tests. 63 of the 64 files compile; the one left tested the old debugger's address reader, and its checks are now in the shared debugger's test project (21 tests there, all pass) |
-| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **1245 / 0 / 10 (1255)** (1143 / 4 / 10 at the merge) (854 / 1 / 10 before the 95 tests of the device manager file came into the build), 145 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
+| Card tests, own project (old: `Emulated.Tests.ND100`) | 703 / 0 / 4 (707) | **708 / 0 / 4 (712)**, 27 of them new tests. 63 of the 64 files compile; the one left tested the old debugger's address reader, and its checks are now in the shared debugger's test project (21 tests there, all pass) |
+| ND-100 CPU and boot tests, cards, Telnet, the Ethernet ROM file - the whole first test project (old folders `Emulated.Tests/ND100`, `ND110`, `NDBusDevices`, `Telnet`, one file of `Ethernet`) | ND100 folder 569 / 0 / 10 (579); the others in the rows below | **1185 / 0 / 10 (1195)** (1143 / 4 / 10 at the merge) (854 / 1 / 10 before the 95 tests of the device manager file came into the build), 145 of them new tests for rebuilt parts. The one red test is new, not copied: `ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero` - the debugger reads RAM where the CPU sees the page tables (row in `E:\Dev\RCL\RetroCore\src\BUGS.md`). 91 of the 101 files compile |
 | Card tests (old: `Emulated.Tests/NDBusDevices`) | 197 / 0 / 0 (197) | **197 / 0 / 0 - the same** (after hand edit 052; 194 / 3 before it) |
 | Ethernet card ROM test (old: `Emulated.Tests/Ethernet`) | 42 / 0 / 0 (42) for the whole old folder; the one Norsk Data file of it, `LancePROMInitTests.cs`, alone: 4 / 0 / 0 | **4 / 0 / 0 - the same** |
 | Telnet line tests (old: `Emulated.Tests/Telnet`) | without the speed measuring file: 29 / 0 / 0 | **29 / 0 / 0 - the same.** The speed measuring file is not in the build (it needs a package that is not here, question 38) |
@@ -115,7 +119,7 @@ reasoning, not a test run.
 
 ## 2. What is red, and why
 
-The Norsk Data package compiles: 0 errors. **A normal run of both test projects is green (2026-12-29): ND-100 1245 / 0 / 10, cards 707 / 0 / 4.** Of the tests that run only on request, two of the TPE floppy are red: CONFIGURATION (one error, on the HDLC card, question 65) and the Ethernet program (its tests 12, 22 and 26). Its MEMORY program is not run unless Ronny asks: five of six parts end without an error, the sixth had not ended after 30 minutes. Each is named in `src/BUGS.md`.
+The Norsk Data package compiles: 0 errors. **A normal run of both test projects is green (2026-12-29): ND-100 1185 / 0 / 10, cards 708 / 0 / 4.** Of the tests that run only on request, two of the TPE floppy are red: CONFIGURATION (one error, on the HDLC card, left out by decision 72) and the Ethernet program (its tests 12, 22 and 26). Its MEMORY program is not run unless Ronny asks: five of six parts end without an error, the sixth had not ended after 30 minutes. Each is named in `src/BUGS.md`.
 
 Red only among the tests that run on request, and **red the same way in the old repository** (run there the same day). So these are not faults of the move; their cause is not found. All eight are named in `src/BUGS.md`:
 
@@ -1552,172 +1556,27 @@ again".
 Built the same day as `device.boot`. SINTRAN III boots from `BIGDISK0-L.IMG` that way, with a login
 and three commands after it.
 
-### Question 55 - booting from a SCSI disk or from a second drive (built; yes or no wanted)
+### Question 55 - ANSWERED 2026-12-29: booting from a SCSI disk or from a second drive; plan section 9, decision 66
 
-**What it is about.** The real ND-100's LOAD button always reads drive 0 of a disk card, and it can
-only name cards with a short address. The SCSI cards have long addresses (144300 octal and up). So
-the button cannot start a SCSI disk, and cannot start the second, third or fourth disk of a card.
-Ronny's rule is that boot picks one of several drives, so `device.boot` has to do something for them.
+### Question 56 - ANSWERED 2026-12-29: how fast the ND-100 runs in the host programs; plan section 9, decision 67
 
-**Where.** `E:\Dev\RCL\RetroCore\src\Machines\NorskData\RetroCore.Machines.ND100\src\ND100Machine.Boot.cs`,
-the method `BootFromDrive`.
+### Question 57 - ANSWERED 2026-12-29: the ND-100 on the web page; plan section 9, decision 68
 
-**Choices.**
-
-1. **Read the start block straight from the disk's image file into memory, for these drives only
-   (Claude's recommendation; this is how it is built).** `device.boot SI0` and `device.boot BD1`
-   work, as in the old program. Cost: the start block does not pass through the emulated disk card,
-   so a fault in the card is not seen until the started program uses it.
-2. **Refuse, and say that the real machine cannot do it.** True to the hardware. Cost: a set-up that
-   booted a SCSI disk or a second drive in the old program no longer does.
-3. **Type in what an operator would have done:** a small loader program for the SCSI card, put in
-   memory and started. True to the hardware. Cost: a loader has to be found in Norsk Data's own
-   material first; Claude has not looked for one.
-
-### Question 56 - how fast the ND-100 runs in the host programs
-
-**What it is about.** The host programs hold every machine at its rated speed. For the ND-100 that is
-507,500 instructions a second, the old emulator's own figure for its clock card; it is not from a
-Norsk Data manual. The old program did not hold the ND-100 back at all. Measured in `retrocore-cli`
-with the SINTRAN disk: at the rated speed no text had come after about a minute; at full speed the
-start text is there after 29 seconds. The clock card follows the PC's clock at both speeds.
-
-**Where.** `E:\Dev\RCL\RetroCore\src\Machines\NorskData\RetroCore.Machines.ND100\src\ND100Machine.cs`,
-the line `CpuClockHz` above the class. Today: rated speed, and `--full-speed` or `machine.speed full`
-lets it run free.
-
-**Choices.**
-
-1. **Rated speed, and the user asks for full speed (Claude's recommendation; this is how it is
-   built).** The same rule as every other machine. Cost: SINTRAN starts slowly for a user who does
-   not know the switch.
-2. **Full speed from the start for this machine only.** As the old program. Cost: one processor core
-   is always busy, and a new kind of setting is needed, because no machine can ask for this today.
-3. **Find the real speed of the ND-100/CX first and use that.** Closest to the machine. Cost: a search
-   in Norsk Data's manuals, and the cards' delays, which count in the same unit, must be looked at again.
-
-### Question 57 - the ND-100 on the web page
-
-**What it is about.** RetroCore also runs in a web browser, with 16 of the machine packages. The ND-100
-package carries things a browser does not have: reading the PC's network card, serial ports, and
-servers that other programs connect to. Not tried; Claude has only read what the package uses.
-
-**Where.** `E:\Dev\RCL\RetroCore\src\Apps\RetroCore.Web\Program.cs`, the list of packages, and
-`E:\Dev\RCL\RetroCore\src\Machines\NorskData\RetroCore.Machines.ND100\src\RetroCore.Machines.ND100.csproj`.
-
-**Choices.**
-
-1. **Leave it out until the package is split (Claude's recommendation).** The plan already splits it
-   later, so the network and serial cards end up on their own. Cost: no ND-100 in the browser until then.
-2. **Try it now as it is.** Cost: a large download for the page, and cards that cannot work there.
-
-### Question 58 - the Commodore drive files on this PC
-
-**What it is about.** 62 tests of the Commodore disk drives stop because four files are not in the
-RetroCore data folder of this PC: the ROMs of the 1541, the 1581 and the CMD hard disk, and the GEOS 128
-disk. All four are in the media repository. Claude has not put them there, because that folder is
-Ronny's own and is copied to OneDrive.
-
-**Where.** From `E:\Dev\RCL\retrocore-media\Commodore\drives` and
-`E:\Dev\RCL\retrocore-media\Commodore\software\geos-128\GEOS128.D64` to
-`C:\Users\ronny\OneDrive\Documents\RetroCore\Drives` and
-`C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\C128\Disks\GEOS128`.
-
-**Choices.**
-
-1. **Claude copies the four files in (Claude's recommendation).** The 62 tests then test the drives
-   here, and the emulator can use the real drives. Cost: four small files more in the OneDrive folder.
-2. **Leave it.** Cost: the 62 tests stay red on this PC and say nothing about the drives.
+### Question 58 - ANSWERED 2026-12-29: the Commodore drive files on this PC; plan section 9, decision 69
 
 ### Question 59 - ANSWERED 2026-12-29: taken out, with a translation document for old set-up files; plan section 9, decision 63
 
 ### Question 60 - ANSWERED 2026-12-29: a bare number follows `radix`, a zero in front is eight-based on every machine; plan section 9, decision 65
 
-### Question 61 - which base the debugger shows numbers in for an ND-100
+### Question 61 - ANSWERED 2026-12-29: which base the debugger shows numbers in for an ND-100; plan section 9, decision 70
 
-**What it is about.** The debugger shows registers and addresses in hex on every machine until
-somebody switches it with `radix octal`. nd100x, the other ND-100 emulator, shows eight-based numbers
-from the start.
-
-**Where.** `E:\Dev\RCL\RetroCore\src\Debugger\RetroCore.Debugger.Dap.Server\src\DapDebugSession.NumberBase.cs`,
-the field `_shownBase`.
-
-**Choices.**
-
-1. **Eight-based from the start on machines that count in eights (Claude's recommendation).** The same
-   as nd100x and as the ND manuals. Cost: a script that reads the shown text as hex must ask for hex.
-2. **Hex for all machines, as built.** Cost: on an ND-100 `radix octal` has to be typed each time.
-
-### Question 62 - should the word `radix` typed at the prompt also change what a joined debugger shows
-
-**What it is about.** At the RetroCore prompt, `radix oct` changes how the prompt reads and shows
-addresses. The registers of `cpu.regs` come from the debugger part, which has its own setting, so they
-stay hex. An older test says on purpose that `radix` at the prompt leaves the debugger alone. Ronny
-wants to be able to switch how numbers are shown (decision 47).
-
-**Where.** `E:\Dev\RCL\RetroCore\src\Commands\RetroCore.Commands.BuiltIn\src\Modules\DebugCommandModule.cs`,
-line 1043, and the test `Radix_Hex_SetsNumericPresentation_DoesNotCallDap` in
-`E:\Dev\RCL\RetroCore\src\Commands\RetroCore.Commands.BuiltIn\tests\DebugCommandModuleTests.cs`.
-
-**Choices.**
-
-1. **One switch for both (Claude's recommendation).** `radix oct` also makes `cpu.regs` show eight-based
-   numbers. Cost: an editor such as VS Code that is joined to the same machine changes at the same
-   moment, and that one line of the older test is turned round.
-2. **Two switches, as built.** The prompt and the debugger are set apart from each other. Cost:
-   `radix oct` leaves `cpu.regs` in hex, which looks like a fault.
+### Question 62 - ANSWERED 2026-12-29: should the word `radix` typed at the prompt also change what a joined debugger shows; plan section 9, decision 70
 
 ### Question 63 - ANSWERED 2026-12-29: the two keyboard documents are committed; plan section 9, decision 62.
 
-### Question 64 - the shared 68000 processor returns to the wrong place after a memory fault
+### Question 64 - ANSWERED 2026-12-29: the shared 68000 processor returns to the wrong place after a memory fault; plan section 9, decision 71
 
-**What it is about.** When a program touches memory that does not answer, the 68000 processor saves where
-it was and jumps to a fault routine. Motorola's manual for the plain 68000 says that the saved address is
-2 to 10 bytes past the start of the instruction. RetroCore's 68000 saves the start of the instruction. If
-the fault routine just returns, the same instruction runs and fails again, without end. That is what
-happens in test 26 of Norsk Data's own test of the Ethernet card. Later models (68010 and up) are not part
-of this: there the start of the instruction is right.
-
-The code is shared with the Atari ST, the Amiga and the first Macintosh. Four of the 68000's own tests ask
-for the start of the instruction, also on the plain 68000. They give no source for it. The rule of this
-move is that what a test checks stays, so Claude has not changed them.
-
-**Tried and taken out again.** With the manual's rule, test 26 passes, the four tests fail, and the other
-1591 tests of the 68000 pass. Amiga 271 passed, 0 failed; Macintosh 179 / 0; Atari ST 140 / 0; the two small 68000 machines 13 / 0.
-Not known: the exact number of bytes in each case, because the manual only gives the range.
-
-**Where.** `E:\Dev\RCL\RetroCore\src\CPU\RetroCore.CPU.MC68K\src\ExceptionHandling.cs`, line 230. The tests:
-`E:\Dev\RCL\RetroCore\src\CPU\RetroCore.CPU.MC68K\tests\ExceptionFrameTests.cs`, lines 588, 699 and 1239,
-and `E:\Dev\RCL\RetroCore\src\CPU\RetroCore.CPU.MC68K\tests\BusErrorFrame020Tests.cs`, line 772.
-
-**Choices.**
-
-1. **Follow Motorola's manual for the plain 68000, and change the four tests to match (Claude's
-   recommendation).** The Ethernet card's test 26 passes. Cost: a shared processor changes; the Atari
-   ST, Amiga and Macintosh tests have been run with it and pass.
-2. **Leave it.** Nothing changes for the other machines. Cost: test 26 stays red, and any 68000 program
-   whose fault routine just returns hangs.
-
-### Question 65 - shall the HDLC card (the synchronous line card) send single bytes again?
-
-**What it is about.** A program can send on this card in two ways: hand it a whole message in memory, or
-write one byte at a time to a register. SINTRAN uses the first way, and that works. In December Ronny
-decided to take the full model of the card's serial chip out of the card, and the plan for that said that
-the second way stops working, on purpose. Norsk Data's CONFIGURATION program, which lists the hardware and
-tries each card, uses the second way for its one test byte. So it now prints an error for this card every
-time, although nothing is wrong for SINTRAN.
-
-**Where.** `E:\Dev\RCL\RetroCore\src\Buses\RetroCore.Buses.NDBus\src\HDLC\HdlcSignals.cs`, method `WriteTxData`.
-The decision: `E:\Dev\Repos\Ronny\RetroCore\DOCS\ND_HDLC_COM5025_REMOVAL_PLAN_2026-12-20.md`, line 46.
-
-**Choices.**
-
-1. **Build the byte way into the card's own small signal part, after the move (Claude's recommendation).**
-   The card's sender and receiver for single bytes are written from the chip's data sheet. CONFIGURATION and
-   the byte test of Norsk Data's HDLC program can then pass. Cost: a job of its own, with a clock for the line.
-2. **Leave it as decided in December.** Nothing to do. Cost: CONFIGURATION always shows an error for this card,
-   and one test stays red; or the test runs CONFIGURATION without the card.
-3. **Put the full chip model back in the card.** Cost: undoes December's work; 3475 lines come back.
+### Question 65 - ANSWERED 2026-12-29: shall the HDLC card (the synchronous line card) send single bytes again?; plan section 9, decision 72
 
 ### Question 66 - may the floppy card's old way of loading go?
 
@@ -1732,6 +1591,14 @@ address 0; the real card's own program puts it at 6001 octal.
 `E:\Dev\RCL\RetroCore\src\Buses\RetroCore.Buses.NDBus\tests\ControllerFloppyDMA\TestNDBusFloppyDMA.cs`,
 from line 245.
 
+**Ronny asked, 2026-12-29:** "why would you want to send byte by byte instead ofa "dma/copy" direct to
+memory ?" **Answer:** because the real floppy card does it so for this one job. On LOAD the ND-100 has no
+program yet that could tell the card where in memory to put anything. So the card's own program (ROM addresses
+1AE8 to 1C04 hexadecimal) puts one byte at a time in its data register, and the ND-100's microcode reads them
+and stores them. Everything after that, all normal reading and writing on the floppy, is copied straight to
+memory (DMA) and stays so. The disk cards use DMA for LOAD too. The start program is short, so the byte way
+costs no time that can be noticed.
+
 **Choices.**
 
 1. **Take the old way out, and let the six tests check the new way (Claude's recommendation).** One way of
@@ -1743,21 +1610,4 @@ from line 245.
 
 ### Question 68 - SETTLED 2026-12-29: another session on this PC committed the line and merged GitHub's commits (`90d93337`)
 
-### Question 69 - a machine with two network cards on two different networks, saved from the settings window
-
-**What it is about.** Each network card has its own network now. A PC can have two cards. The settings
-window has one set of network settings and a new field that says which card they are for. The other card
-gets its network from a line in the start script (`net.nat --card=2`). So two cards on two different
-networks work, but the settings window alone cannot save that. If no card is named, both cards get the
-same kind of network, each its own.
-
-**Where.** `E:\Dev\RCL\RetroCore\src\Core\RetroCore.Machines.Base\src\Network\HostNetworkOptions.cs`, `NetCard`;
-the settings window is in `E:\Dev\RCL\RetroCore\src\Apps\RetroCore.Desktop`.
-
-**Choices.**
-
-1. **Leave it as built (Claude's recommendation).** Nothing to do. Cost: two different networks need one
-   line in a start script.
-2. **Put the network settings on each card in the window's card list**, beside its address and interrupt.
-   Cleaner to look at. Cost: a new kind of setting in the card list and in the saved files, on both PCs,
-   and the old saved files must still be read.
+### Question 69 - ANSWERED 2026-12-29: a machine with two network cards on two different networks, saved from the settings window; plan section 9, decision 73

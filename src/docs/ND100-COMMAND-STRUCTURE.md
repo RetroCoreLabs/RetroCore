@@ -36,12 +36,23 @@ Afterwards the network of the card is changed with the commands every machine ha
 `net.nat`, `net.pcap`, `net.link`, `net.forward`, `net.off`. With two Ethernet cards add `--card=1` or
 the card's name, `--card=ethernet0`.
 
+`device.add ND5000 0 --cpus=2` puts in the Octobus card with two ND-5000 processors behind it, 0 to
+4; without `--cpus` it is the card alone. `device.add ND500 0 --cpus=1` puts in the older ND-500
+interface card (3022) with its one processor. The processors run ND-500 programs directly.
+`--microcode=<file>` makes the one processor run the real microcode in the file instead, and
+`--accp` (ND5000 with `--microcode`) also puts in the real control processor card. `nd100.nd500.status`
+tells what each processor is doing.
+
+`device.boot` always starts from unit 0 of a card (`BD0`, `FD0`, `HD0`). The ND-100 runs at full speed from
+the start; `machine.speed normal` gives the real speed.
+
 `device.boot` refuses when the ND-100 is running, the card is missing or no file is in the drive.
 Make the machine with `machine.create`; `machine.start` runs it at once, with nothing to run.
 
 | Now | New | Note |
 |---|---|---|
 | `device.attach` only | `machine.slots`, `machine.mount smd0 <file> [--unit n] [--readonly true]`, `machine.unmount` reach the same drives | built: one slot for each disk, floppy, SCSI and paper tape card, and `machine.slots` shows the ND names (`BD0`) beside the unit numbers |
+| old `Nd5000 attach`, `Nd500 attach`, `nd5000 status` | `--cpus`, `--microcode`, `--accp` on `device.add`; `nd100.nd500.status` | built; the processors come with the card. The old `--norunthread` (a processor that never runs, for fault finding) is not ported |
 | `nd100.dir` | `disk.dir <image> [user]`, `disk.get <image> <file> <newfile>` | built, shared. On an ND disk the folders are the users; a file is `\USER\NAME:TYPE` or `(USER)NAME:TYPE`. ND disks are read, not changed |
 
 ## Loading programs and memory

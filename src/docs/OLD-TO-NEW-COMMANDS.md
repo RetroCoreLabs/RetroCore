@@ -27,6 +27,11 @@ not in this table (`GOTO`, `GOSUB`, `RETURN`, `VAR`, `UNSET`, `IF`, `INCLUDE`, `
 | `Config sintran K` | `nd100.config.set sintran K` | |
 | `show config` | `nd100.config.show --all` | |
 | `device add FX 0` | `device.add FX 0` | the options are the same |
+| `device add ND5000 0` and then `Nd5000 attach` | `device.add ND5000 0 --cpus=1` | one line; 1 to 4 processors in place of `Nd5000 attach --cpu=2` and so on |
+| `device add ND500 0` and then `Nd500 attach` | `device.add ND500 0 --cpus=1` | one line |
+| `Nd5000 attach --microword <file> --accp` | `device.add ND5000 0 --cpus=1 --microcode=<file> --accp` | `Nd500 attach --microword <file>` in the same way; the file is always given |
+| `nd5000 status` | `nd100.nd500.status` | |
+| `attach SMD0 disk.img`, `boot SMD0` | `device.attach BD0 disk.img`, `device.boot BD0` | |
 | `device types`, `device list`, `device remove` | `device.types`, `device.list`, `device.remove` | |
 | `attach BD0 disk.img` | `device.attach BD0 disk.img` | |
 | `MOUNT floppy0 0 disk.img` | `machine.mount floppy0 disk.img --unit 0` | `machine.slots` shows the names |

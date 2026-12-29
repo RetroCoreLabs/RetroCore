@@ -108,9 +108,5 @@ Read in the code, not fixed, and not seen to fail. Also listed in `Nuget/BUGS.md
 - **`TelnetModemV2.SendByte` / `SendBytes`:** when the send queue is full they start a `Task.Run`
   to send later. Two such tasks can finish in either order, so buffers can go out reordered.
 - **`TelnetServerV2`:** never closes the socket of a client it has accepted.
-- **`HDLCTestMachine.Dispose`** (`Emulated.Tests.ND100/Helpers`): never stops the card's TCP modem,
-  so its threads and port live on after the test.
-- **`HDLCBidirectionalTestHelper`:** its default port 9951 is the same as the first port
-  `HDLCTests` uses. Two tests that run at the same time can meet on it.
 - **`DMA_BLAST_MultiBuffer_LargeTransfer(TCP_LEGACY)`:** uses a fixed tick budget for a transfer
   that goes over TCP (same kind of fault as entry 6). It passed in 20 of 20 runs; not changed.

@@ -1,9 +1,9 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - the Norsk Data package is on `main` and in the solution (64 copied files hand-edited, checker 0 errors); GitHub's commits up to `f25d714f` are merged locally, nothing is pushed. ND-100 tests 1155 passed / 0 failed / 10 skipped, bus card tests 707 / 0 / 4 (2026-12-29). SINTRAN III boots from an SMD image in `retrocore-cli`, on three CPU types in the tests. 11 copied test files of these two projects are not in the build yet
+STATUS: open - the Norsk Data package is on `main` and in the solution (70 copied files hand-edited, checker 0 errors); GitHub's commits up to `f25d714f` are merged locally, nothing is pushed. ND-100 tests 1185 passed / 0 failed / 10 skipped, bus card tests 708 / 0 / 4 (2026-12-29). SINTRAN III boots from an SMD image in `retrocore-cli`, on three CPU types in the tests, and runs a program on an ND-5000 with 1, 2 or 4 processors on the Octobus and on an ND-500. 10 copied test files of these two projects are not in the build yet
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** the long Ethernet memory test in its new form. Waiting for Ronny's answers: questions 55 to 58, 61, 62, 64 to 66 and 69. Own jobs after the move: the shared program loaders with source line break points (50, 48), real register READ and WRITE stops (58), the look at the eight commands not about the ND-100 (57), the ND-500 tests, the microcode CPU tests, the rest of step 5a. Fetch from GitHub again before the next change to a shared file. (The year 1998 on the console in 2026 is on purpose, from the old code: the operator panel's clock is set 28 years back because SINTRAN without patches does not take years from 2000 on; `src/CPU/RetroCore.CPU.ND100/src/ControlPanel.cs`, `UpdateMachineTime`. 28 years back keeps the weekdays right.)
+**Next:** decisions 74, 75 and 73. Waiting for Ronny's answers: question 66 (the question why a start program is sent byte by byte is answered there; nothing is removed). Own jobs after the move: the shared program loaders with source line break points (50, 48), real register READ and WRITE stops (58), the look at the eight commands not about the ND-100 (57), the ND-500 tests, the microcode CPU tests, the rest of step 5a. Fetch from GitHub again before the next change to a shared file. (The year 1998 on the console in 2026 is on purpose, from the old code: the operator panel's clock is set 28 years back because SINTRAN without patches does not take years from 2000 on; `src/CPU/RetroCore.CPU.ND100/src/ControlPanel.cs`, `UpdateMachineTime`. 28 years back keeps the weekdays right.)
 
 Rewritten 2026-12-27. It replaces the plan of 2026-09-09, which was written before this repository
 existed in its present form. Every number here was measured on 2026-12-27 on the old repository
@@ -406,6 +406,13 @@ compiler's count.
 | 100 | the ND bus cards (SMD, Winchester, floppy, tape, ND-500 interface, Octobus, terminals): addresses and ident codes are read as octal, whatever number base the program is set to. The tape cards get ident codes 3 and 7 (they had "8", which is no octal number). Source: ND-06.015.02, the magtape switch table |
 | 101 | `OpCom.cs`, `SintranLayer.cs`: register numbers at the operator console and monitor call numbers are read as octal, whatever number base the program is set to |
 | 102 | `ConsoleLogCommandTests.cs`: the test of the start flag `--console-log` starts this repository's host program with the flag; what it checks is unchanged |
+| 104, 105 | the Ethernet card's name for its network connection, and its place in the machine's list of cards |
+| 106 | `OpCom.cs`: the operator console takes a register by its number, as the microcode does |
+| 107 | `NetworkServer.cs`, `ConnectionManager.cs`, `ND100Machine.cs`: the machine lets go of its TCP ports when it is stopped, and a port that is taken is reported |
+| 108, 111 | `TelnetModem.cs`, `HDLCTestMachine.cs`: the HDLC line closes its thread and its port, also when it is closed before the thread has begun |
+| 109 | `BPUN.cs`: the boot file is closed after reading |
+| 110 | `ND100Machine.cs`: full speed from the start (decision 67) |
+| 112 | `Nd100SintranNd5000OctobusBootHarnessTests.cs`: fitted and taken into the build; its write watch lies in the card's memory (`tests/Rebuilt/WriteWatchRam.cs`) |
 | 103 | `OpCom.cs`, `PrintOctal`: the operator console prints a value as the microcode does, six octal digits, whatever number base the program is set to (with hex it printed `0x35` for 055065) |
 | 079 | Section 8.2. The three copied code analysis files that did not compile as copied (all in `src/CPU/RetroCore.CPU.ND100/src/OldFramework/CPU`). `CodeAnalyzer.cs`: the disassembler type of this repository, and the ND-100 machine where the old machine base class stood. `MemoryStreamAnalyzer.cs`: one using line. `ControlledExecutionAnalyzer.cs`: the ND-100 machine; the cycle total of the CPU base here; the memory recorder taken from the bus; and the analysis' own stop addresses kept in a small debugger host of its own, which sits in front of the debugger attached before and is taken away again after the run (the old code put temporary entries into the break point manager, which is not in this repository). No comment removed (checker: 0 errors). |
 | (no hand edit) | Section 8.2. `PROG`, `DUMP` and `DIR` are written new in `ND100CommandModule.Files.cs` with the old lines; 15 tests in `tests/Rebuilt/ND100FileCommandTests.cs` (the two-bank test turns paging on with two different page tables; `DIR` runs against the TPE test floppy of the test data folder). Where they differ from the old commands, on purpose: `PROG` stops with an error when the file ends inside the second bank (the old one wrote 177777 for each missing word); `DUMP` without a file to write prints the text (the old one always failed there, it read a word that was not given) and a file it writes holds the new text only; `DIR` takes the file to write a copy to (the old one wrote into one fixed folder of one PC) and opens the image for reading only. Question 50 asks about one old oddity kept in `DUMP` |
@@ -772,7 +779,7 @@ Order: A4 to A7 after the answer to question 44; the rest of A1 after question 4
 
 | File | Misses | Way forward |
 |---|---|---|
-| `ND100/Nd100SintranNd500BootHarnessTests.cs` (46), `ND100/Nd100SintranNd5000OctobusBootHarnessTests.cs` (13) | write-watch members and an instance number on the old RAM class; the old plain memory class; stop state, instruction count, last fault address as members of the register set; CPU trace file range and trace header; `cpu.SystemBus` | these are ND-500 boot harnesses (SINTRAN with the ND-500 monitor): with the ND-500 work, later. Then: read each against this repository's bus (it has a memory write watch of its own) and plan 7.7 |
+| `ND100/Nd100SintranNd500BootHarnessTests.cs` (46) | write-watch members and an instance number on the old RAM class; the old plain memory class; stop state, instruction count, last fault address as members of the register set; CPU trace file range and trace header; `cpu.SystemBus` | this is an ND-500 boot harness (SINTRAN with the ND-500 monitor): with the ND-500 work, later. Then: read each against this repository's bus (it has a memory write watch of its own) and plan 7.7 |
 | `ND100/Nd100TcpConsoleBreakTests.cs` (4) | the old program's command console on the operator console's TCP line: Ctrl-E there stops the machine, command lines typed on that line are run, `CONT` runs the machine again (old class `ConsoleBreakSession`, 119 lines, in the old folder `Emulated.Debugger`, not copied). The part that sees Ctrl-E on the line (`ConsoleBreakLine`) is here and the machine stops on it. What is missing is the part that reads command lines from the line and runs them; in the old program `CONT` ran the machine on the same thread until the next Ctrl-E, here the host program runs the machine and starts it again (its debug gate), so the session has to be built in the host | built together with putting the ND machines into the host programs (decision 34, when the branch is merged; part of decision 35). The two tests then run against the host's command runner |
 | `ND110/MicrocodeGenerator/OpcodeMicrocodeGenerator.cs`, `ND110/ND110_CompareOpcodes.cs`, `ND110/ND110_CompareProgOpcodes.cs`, `ND110/ND110_FloatingPoint32.cs`, `ND110/ND110_GroupVectorTests.cs` | the old ND-110 test helper and its client for the remote ND-110 check (old folder `Emulated.Debugger`, not copied) | stays out (decision 25); named in `src/BUGS.md` |
 | `ND100/Nd100FlomonAutostartTests.cs` | the ND file system package of RetroIO | stays out (decision 24); named in `src/BUGS.md` |
@@ -1291,6 +1298,36 @@ Not asked, left as they are: the emptied import lines (question 6), CodeQL not u
    "follow radix, and always be octal when a leading 0 - not only for special mahcines. i change my
    mind from what i said earlier". Built 2026-12-29: `NumberText.TryParseTyped` for the prompt and the
    MMU window, `NumberText.TryParse` for the debugger.
+
+Answers of 2026-12-29, second round:
+
+66. **Boot always starts from device 0 of a card** (question 55): "there is ALWAYS device 0 that boots".
+67. **The ND-100 runs at full speed from the start** (question 56): "Full speed".
+68. **The ND-100 on the web page comes after the package is split** (question 57).
+69. **The four Commodore drive files are copied into the RetroCore data folder** (question 58). Done.
+70. **The debugger follows the DAP standard for number bases** (questions 61 and 62): "DAP uses a defined
+   radix. it doesnt change as far as i knw. follow DAP standard". It is so already: a request that asks
+   for hex gets hex, and `radix` typed at the prompt does not change what a joined debugger gets.
+71. **The plain 68000 follows Motorola's manual after a memory fault** (question 64): "do #1 and add
+   description and link to manual". The four older tests are changed to match.
+72. **The HDLC card stays without single-byte sending** (question 65): "hdlc we simplify -only send dma no
+   io single byte. sintran doesnt do single byte [...] so for now it stays pout, if need arise we may put
+   it back in".
+73. **Each network card has its own network settings in the settings window** (question 69): "do #2, but
+   only ask about network for network controllers".
+74. **The ND-100's console works as text and as a TDV 2200** (2026-12-29): "nd-100 must work from
+   retrocore-cli also, as console TEXT not graphics. bit also as console graphics aka TDV 2200 both in
+   retrocore-cli and full retrocore".
+75. **The TCP port of the console and of every terminal can be set** (2026-12-29): "and console and
+   terminals must be configurable for what TCP port they are connected to".
+76. **An ND-100 with 0 to 4 high-level ND-500 processors on the Octobus works, as an ND-5000** (2026-12-29):
+   "nd-100 with 0 to 4 ND-500 jhigh level CPU's in a 5000 machine config with Octobus must work". Built
+   2026-12-29: `--cpus`, `--microcode` and `--accp` on `device.add`. Checked in the real `retrocore-cli`
+   with a copy of the old ND-5000 set-up and its `.ini` file turned into a new set-up file: SINTRAN starts
+   and logs in by itself; `CPU-STAT` runs with 1, 2 and 4 processors, on the ND-500, and on the ND-500
+ " "    with its real microcode; with 0 SINTRAN says that there is no CPU. SINTRAN used processor 1 only: a
+   program running on processors 2 to 4 has not been seen. Red: the ND-5000 with its real microcode
+   (`src/BUGS.md`, the same in the old program).
 
 ## 10. Not known yet
 
