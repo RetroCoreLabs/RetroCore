@@ -1,6 +1,6 @@
 # IBM System/360 and System/370 operator panels - research
 
-Written 2026-12-02 as research. The panels are built since: the generic System/370 panel and
+The generic System/370 panel and
 the Model 50 and Model 65 panels are drawn by `RetroCore.Machines.S370` (setting `panel`; see its
 README), from section 8 of this page.
 
