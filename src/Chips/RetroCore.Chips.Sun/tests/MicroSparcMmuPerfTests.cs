@@ -69,7 +69,7 @@ namespace RetroCore.Chips.Sun.Tests
                 instructionCount: IterationCount);
 
             ReportOutcome("TlbHitRead", outcome, perfFolder);
-            Assert.That(outcome.Result.InstructionsPerSecond, Is.GreaterThan(AbsoluteFloor),
+            Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(AbsoluteFloor),
                 "MicroSparcMmu must sustain more than 10,000,000 TLB-hit translations per second.");
         }
 
@@ -94,7 +94,7 @@ namespace RetroCore.Chips.Sun.Tests
                 instructionCount: IterationCount);
 
             ReportOutcome("TlbHitFetch", outcome, perfFolder);
-            Assert.That(outcome.Result.InstructionsPerSecond, Is.GreaterThan(AbsoluteFloor),
+            Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(AbsoluteFloor),
                 "MicroSparcMmu must sustain more than 10,000,000 TLB-hit fetch translations per second.");
         }
 

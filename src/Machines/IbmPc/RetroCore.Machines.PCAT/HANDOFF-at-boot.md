@@ -141,7 +141,7 @@ All in `src/Machines/IbmPc/RetroCore.Machines.PCAT/tests/PcAtFloppyBootTests.cs`
 - `Award286_passes_device_POST_through_protected_mode` — the non-Explicit regression anchor.
 
 **ROM override mechanism:** write `roms.override.json` (`{ "bios": "<forward/slash/path>" }`)
-into the machine home `C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\`. Staged
+into the machine home `$RETROCORE_HOME\Machines\PCAT\`. Staged
 sweep ROMs (`sweep_award286.rom` etc.) live there; the genuine Award 286 BIOS is a file of
 65,536 bytes with SHA-1 `c40a15c2636cf734e83ddf22213f637766f6456e`. `pcdos330.img` goes in
 `Machines/PCAT/Media/Disks/` of the data folder; it is not in this repository

@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Cpu;
 using RetroCore.Abstractions.Input;
@@ -149,7 +150,7 @@ namespace RetroCore.Machines.Sun4m
         ValueCheck = typeof(ModemPhoneBookEntryCheck),
         Description = ModemPhoneBookOptions.Help)]
     public abstract class Sun4mMicroSparcMachine : MachineBase, IConsoleHost, IInputMachine, IPointerInputMachine, IDeferredRomMachine, IConfigurableMachine,
-        IPrinterMachine, IPrinterPortMachine, IDisposable
+        IPrinterMachine, IPrinterPortMachine, IDisposable, ISparcMemoryPath
     {
         private readonly Sun4mMachineConfig _config;
         private readonly SPARCCpu _cpu;
@@ -199,6 +200,11 @@ namespace RetroCore.Machines.Sun4m
         private readonly MicroSparcMemoryDataBus _dataBus;
         private readonly MicroSparcMemorySystem _memory;
         private readonly byte[] _promData;
+        // The mappers of the four memory bus spaces, asked only whether their access event is on.
+        private readonly SystemBus.MemoryMapper _fetchMapper;
+        private readonly SystemBus.MemoryMapper _fetchCachedMapper;
+        private readonly SystemBus.MemoryMapper _dataMapper;
+        private readonly SystemBus.MemoryMapper _dataCachedMapper;
 
         // True once a real PROM image is in place: the bytes constructor, or TryLoadRomFromDirectory.
         private bool _promLoaded;
@@ -436,6 +442,15 @@ namespace RetroCore.Machines.Sun4m
             _mmu.SplitMemoryBusSpaces = true;
             _cpu.State.Translator = _mmu;
             _cpu.State.PhysicalBus = _bus;
+            // The machine takes the CPU's fetches, loads and stores whole, so that those of main
+            // memory reach MicroSparcMemorySystem without the search for a device on the bus.
+            _cpu.State.MemoryPath = this;
+            _cpu.State.FetchWindow = _mmu.FetchWindow;
+            _caches.FetchWindow = _mmu.FetchWindow;
+            _fetchMapper = _bus.GetSpaceMapper(MicroSparcMmu.BusSpaceFetch);
+            _fetchCachedMapper = _bus.GetSpaceMapper(MicroSparcMmu.BusSpaceFetchCached);
+            _dataMapper = _bus.GetSpaceMapper(MicroSparcMmu.BusSpaceData);
+            _dataCachedMapper = _bus.GetSpaceMapper(MicroSparcMmu.BusSpaceDataCached);
             _cpu.State.AsiRead = ReadAlternate;
             _cpu.State.AsiWrite = WriteAlternate;
             // FLUSH clears the instruction cache line at VA 11:5, whatever its tag (6.0.7).
@@ -738,6 +753,8 @@ namespace RetroCore.Machines.Sun4m
         /// </returns>
         public override long Run(int maxInstructions)
         {
+            // A listener may have been put on the bus since the last run: it must hear every fetch.
+            _mmu.FetchWindow.Close();
             return RunScheduled(new BoardStep(this), maxInstructions);
         }
 
@@ -745,6 +762,7 @@ namespace RetroCore.Machines.Sun4m
         /// Runs one instruction and advances the device scheduler by its cycles: one iteration of
         /// the <see cref="Run"/> loop.
         /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Step()
         {
             // Emulated time moves by the instruction's cycles (MicroSparcTiming), plus its waits:
@@ -756,8 +774,11 @@ namespace RetroCore.Machines.Sun4m
                 return;
             }
             int waits = TakeWaitClocks();
-            _cpu.AddWaitClocks(waits);     // a host sizes a frame by the CPU's count
-            cycles += waits;
+            if (waits != 0)
+            {
+                _cpu.AddWaitClocks(waits);     // a host sizes a frame by the CPU's count
+                cycles += waits;
+            }
             if (_softwareResetPending)
             {
                 DoSoftwareReset();
@@ -765,12 +786,67 @@ namespace RetroCore.Machines.Sun4m
             DeviceScheduler?.ProcessTicks(cycles);
         }
 
+        // ── ISparcMemoryPath ─────────────────────────────────────────────
+
+        /// <inheritdoc/>
+        bool ISparcMemoryPath.Read(uint virtualAddress, AccessKind kind, int asi, int sizeBytes, out uint value, out TranslationFault fault)
+        {
+            if (!_mmu.Translate(virtualAddress, kind, asi, out uint pa, out int space, out fault))
+            {
+                value = 0;
+                return false;
+            }
+            // Most fetches: a word the instruction cache holds, and nobody listening on the bus.
+            if (space == MicroSparcMmu.BusSpaceFetchCached
+                && GoesStraightToMemory(space, pa, sizeBytes)
+                && _memory.TryReadCachedInstruction(pa, sizeBytes, out value))
+            {
+                _memory.OpenFetchWindow(_mmu, virtualAddress, asi, pa);
+                return true;
+            }
+            value = ReadPhysical(pa, space, sizeBytes);
+            return true;
+        }
+
+        /// <inheritdoc/>
+        bool ISparcMemoryPath.Write(uint virtualAddress, int asi, int sizeBytes, uint value, out TranslationFault fault)
+        {
+            if (!_mmu.Translate(virtualAddress, AccessKind.Write, asi, out uint pa, out int space, out fault))
+            {
+                return false;
+            }
+            WritePhysical(pa, space, sizeBytes, value);
+            return true;
+        }
+
         // ── Private methods ──────────────────────────────────────────────
+
+        // True for an aligned access in one of the four memory bus spaces while nobody listens on
+        // the bus. Each of those spaces holds one port, which hands the access to
+        // MicroSparcMemorySystem, so the machine can do that itself. With a memory streamer or a
+        // mapper's access event on, the access goes over the bus, which reports it.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private bool GoesStraightToMemory(int space, uint physicalAddress, int sizeBytes)
+        {
+            if ((physicalAddress & (uint)(sizeBytes - 1)) != 0 || _bus.MemoryStreamer != null)
+            {
+                return false;
+            }
+            return space switch
+            {
+                MicroSparcMmu.BusSpaceFetch => !_fetchMapper.DebuggingEnabled,
+                MicroSparcMmu.BusSpaceFetchCached => !_fetchCachedMapper.DebuggingEnabled,
+                MicroSparcMmu.BusSpaceData => !_dataMapper.DebuggingEnabled,
+                MicroSparcMmu.BusSpaceDataCached => !_dataCachedMapper.DebuggingEnabled,
+                _ => false,
+            };
+        }
 
         // CPU clocks the last instruction waited: on the SBus, its boot PROM byte cycles (its own
         // fetch included) and its counter/timer reads; on main memory, the reads the caches did
         // not answer (MicroSparcMemorySystem, "Read time"). Every count is taken, so each is
         // charged once.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private int TakeWaitClocks()
         {
             int wait = _memory.PendingReadWaitClocks != 0 ? _memory.TakeReadWaitClocks() : 0;
@@ -1723,7 +1799,24 @@ namespace RetroCore.Machines.Sun4m
             }
         }
 
+        // The CPU's read of a translated address: from the memory system itself, or over the bus.
         private uint ReadPhysical(uint pa, int space, int sizeBytes)
+        {
+            if (GoesStraightToMemory(space, pa, sizeBytes))
+            {
+                if (space <= MicroSparcMmu.BusSpaceFetchCached)
+                {
+                    return _memory.ReadInstruction(pa, sizeBytes, cached: space == MicroSparcMmu.BusSpaceFetchCached);
+                }
+                bool cached = space == MicroSparcMmu.BusSpaceDataCached;
+                return sizeBytes == 1 ? _memory.ReadData(pa, cached) : _memory.ReadData(pa, sizeBytes, cached);
+            }
+            return ReadPhysicalOverTheBus(pa, space, sizeBytes);
+        }
+
+        // Out of ReadPhysical, so that its stack room is not cleared for every access.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private uint ReadPhysicalOverTheBus(uint pa, int space, int sizeBytes)
         {
             return sizeBytes switch
             {
@@ -1733,7 +1826,28 @@ namespace RetroCore.Machines.Sun4m
             };
         }
 
+        // The CPU's store to a translated address: to the memory system itself, or over the bus.
         private void WritePhysical(uint pa, int space, int sizeBytes, uint value)
+        {
+            // A store is never in a fetch space (MicroSparcMmu.MemoryBusSpace).
+            if (GoesStraightToMemory(space, pa, sizeBytes))
+            {
+                bool cached = space == MicroSparcMmu.BusSpaceDataCached;
+                if (sizeBytes == 1)
+                {
+                    _memory.WriteData(pa, (byte)value, cached);
+                }
+                else
+                {
+                    _memory.WriteData(pa, sizeBytes, value, cached);
+                }
+                return;
+            }
+            WritePhysicalOverTheBus(pa, space, sizeBytes, value);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void WritePhysicalOverTheBus(uint pa, int space, int sizeBytes, uint value)
         {
             switch (sizeBytes)
             {
@@ -1797,6 +1911,7 @@ namespace RetroCore.Machines.Sun4m
 
             public BoardStep(Sun4mMicroSparcMachine machine) => _machine = machine;
 
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public void Execute() => _machine.Step();
         }
     }

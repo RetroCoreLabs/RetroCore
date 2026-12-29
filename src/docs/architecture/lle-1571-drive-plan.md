@@ -143,9 +143,14 @@ device-side line handling driven by the ROM**, and the **burst fast-serial**.
     and run with M-E (through the job queue, and with the register sequence of the GEOS
     disk drivers), all with the real ROMs over the serial bus, each checked in the image
     file after the disk is taken out.
-  - **Not done.** MFM writes through the WD1770 (CP/M disks). Tracks that do not hold
-    standard sectors (copy protection) cannot be stored in a `.d64`/`.d71`; a `.g64` writer
-    would be the place for them.
+  - **Later (decided 2026-12-28): MFM disks in the 1571.** The drive's WD1770 is there but never
+    gets a disk, so MFM disks can be neither read nor formatted. The ROM's MFM format (command `U0`
+    with the byte `$06` and a mode byte with bit 7 set) sends the WD1770 the Write Track command
+    `$F8`, which the chip refuses; BASIC then shows `4 READ ERROR 0 0` and the disk file does not
+    change. What needs it: the kinds `FORMAT` of CP/M 3 offers beside the Commodore ones: IBM single
+    and double sided, KayPro II/IV, Epson QX10 and Osborne DD.
+  - **Not done.** Tracks that do not hold standard sectors (copy protection) cannot be stored
+    in a `.d64`/`.d71`; a `.g64` writer would be the place for them.
 
 - **1541 ✅ (2026-12-26).** `Lle1541Drive`: 6502, 2 KB RAM, VIA1 `$1800`, VIA2 `$1C00`, the
   16 KB ROM `1541-II.251968-03.bin` at `$C000`, found under `Drives/1541/ROMs` through
@@ -172,4 +177,4 @@ strictly required for the first sign-on.
 - Clean-room reference: VICE `src/drive/` (the LLE drive cores) + MAME — read
   behaviour, cite, never copy/name. See `[[reference_vice_mame_c64_c128_source]]`.
 - Drive datasheets (6502/6522/WD1770) + the 1571 User's/Service guide via
-  `E:\Dev\RetroDocs` (`[[reference_retrodocs_library]]`).
+  `$RETRO_DOCS` (`[[reference_retrodocs_library]]`).

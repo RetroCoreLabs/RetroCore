@@ -20,7 +20,7 @@ The running processes must be on the freshly-built code, or these tests give fal
 
 1. **RetroCore host** — start with MCP + DAP, building Release so it loads fresh NuGet code:
    ```
-   cd E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Cli
+   cd src\Apps\RetroCore.Cli
    dotnet run -c Release --mcp --dap
    ```
    (If an unrelated machine fails to build, e.g. MacIIci, use `--no-build` to reuse the last

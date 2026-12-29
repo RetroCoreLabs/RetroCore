@@ -160,7 +160,6 @@ namespace RetroCore.Machines.Coco.Floppy
                 // DSKINI writes whole tracks. Before that it sends Read Address, takes none of the bytes and
                 // waits for BUSY to go.
                 _drives[i].LosesBytesNotTaken = true;
-                _drives[i].WriteTrackDecodesFormat = true;
                 // The head side comes from DSKREG bit 6 on the drive cable, not from
                 // the controller chip (see WriteDskReg).
                 _drives[i].UseBoardSideSelect();

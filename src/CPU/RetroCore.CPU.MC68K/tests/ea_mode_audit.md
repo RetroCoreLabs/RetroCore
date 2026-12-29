@@ -2,7 +2,7 @@
 
 Audit date: 2026-03-22
 Source of truth: `E:\Dev\Emulators\68k\Musashi\m68k_in.c` (TABLE_BODY, lines 382-899)
-RetroCore templates: `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.MC68K\src\Templates\`
+RetroCore templates: `src\CPU\RetroCore.CPU.MC68K\src\Templates\`
 
 ## Musashi EA Column Legend
 

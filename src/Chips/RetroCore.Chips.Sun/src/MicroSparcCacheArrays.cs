@@ -5,6 +5,10 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
+using System.Buffers.Binary;
+using RetroCore.Abstractions.Cpu;
+
 namespace RetroCore.Chips.Sun
 {
     /// <summary>
@@ -37,6 +41,17 @@ namespace RetroCore.Chips.Sun
         private readonly uint[] _instructionArray = new uint[InstructionCacheBytes / 4];
         private readonly uint[] _instructionTags = new uint[LineCount];
 
+        /// <summary>
+        /// The CPU's window on a line of the instruction cache, or null. A change to any instruction
+        /// tag closes it.
+        /// </summary>
+        public InstructionWindow? FetchWindow;
+
+        /// <summary>
+        /// The instruction cache's words, for <see cref="FetchWindow"/>.
+        /// </summary>
+        internal uint[] InstructionWords => _instructionArray;
+
         private const int DataCacheBytes = 2048;
         private const int InstructionCacheBytes = 4096;
         private const int LineCount = 128;
@@ -65,6 +80,38 @@ namespace RetroCore.Chips.Sun
         /// The byte to store.
         /// </param>
         public void WriteDataByte(uint virtualAddress, byte value) => _dataArray[virtualAddress & (DataCacheBytes - 1)] = value;
+
+        /// <summary>
+        /// Reads a halfword or word of the data cache data array in one step.
+        /// </summary>
+        /// <param name="virtualAddress">
+        /// The address of the access, aligned to its size; bits 10:0 are used.
+        /// </param>
+        /// <param name="widthBytes">
+        /// 2 or 4.
+        /// </param>
+        /// <returns>
+        /// The bytes, the first one most significant.
+        /// </returns>
+        public uint ReadDataWide(uint virtualAddress, int widthBytes)
+        {
+            ReadOnlySpan<byte> bytes = _dataArray.AsSpan((int)(virtualAddress & (DataCacheBytes - 1)), widthBytes);
+            return widthBytes == 4 ? BinaryPrimitives.ReadUInt32BigEndian(bytes) : BinaryPrimitives.ReadUInt16BigEndian(bytes);
+        }
+
+        /// <summary>
+        /// Writes one doubleword of a line fill into the data cache data array.
+        /// </summary>
+        /// <param name="virtualAddress">
+        /// The doubleword's address; bits 10:3 are used.
+        /// </param>
+        /// <param name="value">
+        /// The eight bytes, the first one most significant.
+        /// </param>
+        public void WriteDataDoubleword(uint virtualAddress, ulong value)
+        {
+            BinaryPrimitives.WriteUInt64BigEndian(_dataArray.AsSpan((int)(virtualAddress & (DataCacheBytes - 8)), 8), value);
+        }
 
         /// <summary>
         /// Reads a data cache tag (ASI 0xE).
@@ -130,7 +177,11 @@ namespace RetroCore.Chips.Sun
         /// <param name="value">
         /// The tag; only the implemented bits are kept.
         /// </param>
-        public void WriteInstructionTag(uint virtualAddress, uint value) => _instructionTags[(virtualAddress >> 5) & (LineCount - 1)] = value & InstructionTagMask;
+        public void WriteInstructionTag(uint virtualAddress, uint value)
+        {
+            FetchWindow?.Close();
+            _instructionTags[(virtualAddress >> 5) & (LineCount - 1)] = value & InstructionTagMask;
+        }
 
         /// <summary>
         /// Says whether the data cache holds the line of a physical address.
@@ -181,6 +232,7 @@ namespace RetroCore.Chips.Sun
         /// </param>
         public void SetInstructionLineValid(uint physicalAddress)
         {
+            FetchWindow?.Close();
             _instructionTags[(physicalAddress >> 5) & (LineCount - 1)] = (physicalAddress & InstructionTagMask & ~ValidBit) | ValidBit;
         }
 
@@ -192,6 +244,7 @@ namespace RetroCore.Chips.Sun
         /// </param>
         public void FlushInstructionLine(uint virtualAddress)
         {
+            FetchWindow?.Close();
             _instructionTags[(virtualAddress >> 5) & (LineCount - 1)] &= ~ValidBit;
         }
 
@@ -200,6 +253,7 @@ namespace RetroCore.Chips.Sun
         /// </summary>
         public void FlashClearInstruction()
         {
+            FetchWindow?.Close();
             for (int i = 0; i < LineCount; i++)
             {
                 _instructionTags[i] &= ~ValidBit;

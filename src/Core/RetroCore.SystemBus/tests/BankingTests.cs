@@ -60,6 +60,62 @@ namespace RetroCore.SystemBus.Tests
             Assert.That(paged.ReadByte(0xC005), Is.EqualTo((byte)0x05));
         }
 
+        /// <summary>
+        /// A look through the mapper asks each device for its look, at an I/O device of every kind, and leaves
+        /// what the processor's last access said about missing memory.
+        /// </summary>
+        [Test]
+        public void PagedMapper_ALook_ReadsNoDevice()
+        {
+            CountingDevice always = new CountingDevice(0xFF10, 0xFF1F);
+            CountingDevice windowed = new CountingDevice(0x0000, 0xFFFF);
+            CountingDevice gated = new CountingDevice(0xD000, 0xDFFF);
+            PagedMemoryMapper paged = new PagedMemoryMapper();
+            RAM ram = new RAM(0, 0x8000, "RAM");
+            ram.WriteByte(0x1234, 0x56);
+            paged.SetBaseRAM(ram);
+            paged.AddIODevice(always);
+            paged.AddWindowedIODevice(windowed, 0x0000, 0x0001);
+            paged.AddGatedIODevice(gated, new AlwaysVisible(), "IO");
+            paged.ReadByte(0x9000);
+            Assert.That(paged.MemoryUnavailable, Is.True, "precondition: nothing is at $9000");
+            IMemoryDevice mapper = paged;
+
+            Assert.That(mapper.PeekByte(0xFF10), Is.EqualTo(CountingDevice.Looked));
+            Assert.That(mapper.PeekByte(0x0001), Is.EqualTo(CountingDevice.Looked));
+            Assert.That(mapper.PeekByte(0xD000), Is.EqualTo(CountingDevice.Looked));
+            Assert.That(mapper.PeekByte(0x1234), Is.EqualTo((byte)0x56), "RAM");
+            Assert.That(always.Reads + windowed.Reads + gated.Reads, Is.Zero, "a look reads no device");
+            Assert.That(paged.MemoryUnavailable, Is.True, "as the last read left it");
+            Assert.That(mapper.ReadByte(0xD000), Is.EqualTo(CountingDevice.Read));
+        }
+
+        private sealed class AlwaysVisible : IIoVisibilityController
+        {
+            public bool IsIoVisible(string regionName) => true;
+        }
+
+        /// <summary>A device that counts its reads and tells a look from a read by the value.</summary>
+        private sealed class CountingDevice(uint start, uint end) : IMemoryDevice
+        {
+            public const byte Looked = 0x40, Read = 0x80;
+
+            public int Reads;
+
+            public string Name => "counting device";
+            public string ChipType => "counting device";
+            public bool IsEnabled { get; set; } = true;
+            public uint StartAddress => start;
+            public uint EndAddress => end;
+            public uint Size => end - start + 1;
+            public ushort MemoryType { get; set; }
+            public bool IsMappedAddress(uint address) => address >= start && address <= end;
+            public byte ReadByte(uint address) { Reads++; return Read; }
+            public byte PeekByte(uint address) => Looked;
+            public void WriteByte(uint address, byte value) { }
+            public void Reset() { }
+        }
+
         [Test]
         public void MachineBuilder_WithBankController_WiresRomBanking()
         {

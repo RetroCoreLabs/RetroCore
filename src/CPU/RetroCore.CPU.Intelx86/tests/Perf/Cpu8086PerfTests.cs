@@ -6,7 +6,6 @@
 //
 
 using System;
-using System.Diagnostics;
 using System.IO;
 using RetroCore.CPU.Base.Perf;
 using NUnit.Framework;
@@ -54,42 +53,18 @@ namespace RetroCore.CPU.Intelx86.Tests.Perf
             // courtesy of the 16-bit IP increment.
             for (int i = 0; i < 0x10000; i++) bus.Memory[i] = 0x90;
 
-            // Direct (delegate-free) measurement first — this is the gating value.
-            // Warmup so JIT / branch predictor settle before timing.
-            for (int i = 0; i < WarmupIterations; i++) cpu.ExecuteOne();
-            cpu.Registers.IP = 0x0000;
+            PerfRunOutcome outcome = PerfHarness.RunAndRecord(
+                cpuPackage: "RetroCore.CPU.Intelx86",
+                cpuLevel: "Intel8086",
+                benchmarkName: "TightLoopNOP",
+                perfFolder: ResolvePerfFolder(),
+                runner: new Cpu8086Runner(cpu),
+                instructionCount: InstructionCount,
+                warmupIterations: WarmupIterations);
+            TestContext.Out.WriteLine($"Cpu8086 tight-NOP throughput: {outcome.MiddlePerSecond:N0} instr/sec ({outcome.Result.ElapsedMilliseconds:F0} ms for all)");
 
-            var sw = Stopwatch.StartNew();
-            for (int i = 0; i < InstructionCount; i++) cpu.ExecuteOne();
-            sw.Stop();
-
-            double ips = InstructionCount / sw.Elapsed.TotalSeconds;
-            TestContext.Out.WriteLine($"Cpu8086 tight-NOP throughput: {ips:N0} instr/sec ({sw.ElapsedMilliseconds} ms)");
-
-            Assert.That(ips, Is.GreaterThan(1_000_000.0),
+            Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(1_000_000.0),
                 "Cpu8086 floor: > 1 M instr/sec on tight NOP loop");
-
-            // Record to the per-package JSONL history via the shared
-            // PerfHarness recorder using the generic struct-runner overload
-            // (no delegate indirection — see class remarks).
-            try
-            {
-                cpu.Registers.IP = 0x0000;
-                string perfFolder = ResolvePerfFolder();
-                PerfHarness.RunAndRecord(
-                    cpuPackage: "RetroCore.CPU.Intelx86",
-                    cpuLevel: "Intel8086",
-                    benchmarkName: "TightLoopNOP",
-                    perfFolder: perfFolder,
-                    runner: new Cpu8086Runner(cpu),
-                    instructionCount: InstructionCount,
-                    warmupIterations: WarmupIterations);
-            }
-            catch
-            {
-                // Don't fail the perf test on JSONL append issues — the
-                // measurement itself is the gate; history is bookkeeping.
-            }
         }
 
         /// <summary>
@@ -118,36 +93,18 @@ namespace RetroCore.CPU.Intelx86.Tests.Perf
             bus.Memory[3] = 0x05; bus.Memory[4] = 0x78; bus.Memory[5] = 0x56;
             bus.Memory[6] = 0xEB; bus.Memory[7] = 0xF8;
 
-            for (int i = 0; i < WarmupIterations; i++) cpu.ExecuteOne();
-            cpu.Registers.IP = 0x0000;
+            PerfRunOutcome outcome = PerfHarness.RunAndRecord(
+                cpuPackage: "RetroCore.CPU.Intelx86",
+                cpuLevel: "Intel8086",
+                benchmarkName: "MixedMovAddJmp",
+                perfFolder: ResolvePerfFolder(),
+                runner: new Cpu8086Runner(cpu),
+                instructionCount: InstructionCount,
+                warmupIterations: WarmupIterations);
+            TestContext.Out.WriteLine($"Cpu8086 mixed-MOV/ADD/JMP throughput: {outcome.MiddlePerSecond:N0} instr/sec ({outcome.Result.ElapsedMilliseconds:F0} ms for all)");
 
-            var sw = Stopwatch.StartNew();
-            for (int i = 0; i < InstructionCount; i++) cpu.ExecuteOne();
-            sw.Stop();
-
-            double ips = InstructionCount / sw.Elapsed.TotalSeconds;
-            TestContext.Out.WriteLine($"Cpu8086 mixed-MOV/ADD/JMP throughput: {ips:N0} instr/sec ({sw.ElapsedMilliseconds} ms)");
-
-            Assert.That(ips, Is.GreaterThan(1_000_000.0),
+            Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(1_000_000.0),
                 "Cpu8086 floor: > 1 M instr/sec on mixed loop");
-
-            try
-            {
-                cpu.Registers.IP = 0x0000;
-                string perfFolder = ResolvePerfFolder();
-                PerfHarness.RunAndRecord(
-                    cpuPackage: "RetroCore.CPU.Intelx86",
-                    cpuLevel: "Intel8086",
-                    benchmarkName: "MixedMovAddJmp",
-                    perfFolder: perfFolder,
-                    runner: new Cpu8086Runner(cpu),
-                    instructionCount: InstructionCount,
-                    warmupIterations: WarmupIterations);
-            }
-            catch
-            {
-                // History append failures are non-fatal — gate is the assertion above.
-            }
         }
 
         /// <summary>

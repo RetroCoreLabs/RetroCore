@@ -12,7 +12,7 @@
 
 1. **EmuTOS 1.4 256 KB `$E00000` ROM obtained and placed.** `etos256uk.img`
    (English **PAL**, matching our 50 Hz / 313-line PAL timing) is installed as
-   `C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\AtariST\ROMs\emutos.img`.
+   `$RETROCORE_HOME\Machines\AtariST\ROMs\emutos.img`.
    The NTSC English variant is also placed as `emutos-us.img`. The existing
    copyrighted `tos.img` (TOS 2.06) was left untouched.
 
@@ -137,7 +137,7 @@ boot.
 ### Files placed (existing `tos.img` untouched)
 
 ```
-C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\AtariST\ROMs\
+$RETROCORE_HOME\Machines\AtariST\ROMs\
     tos.img        262144   (UNCHANGED — copyrighted Atari TOS 2.06)
     emutos.img     262144   (NEW — copied from etos256uk.img, English PAL)
     emutos-us.img  262144   (NEW — copied from etos256us.img, English NTSC)
@@ -145,7 +145,7 @@ C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\AtariST\ROMs\
 
 ### Diagnostic test added
 
-`E:\Dev\Repos\Ronny\RetroCore\src\Machines\Atari\RetroCore.Machines.AtariST\tests\AtariSTEmuTosBootDiagnostic.cs`
+`src\Machines\Atari\RetroCore.Machines.AtariST\tests\AtariSTEmuTosBootDiagnostic.cs`
 
 - `[TestFixture, Explicit]` — not part of the normal suite; run on demand.
 - Does **not** edit any production code. It reads the EmuTOS image directly from
@@ -390,8 +390,8 @@ curl -L -o emutos-256k-1.4.zip \
 unzip emutos-256k-1.4.zip
 
 # Place (PowerShell):
-Copy-Item etos256uk.img "C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\AtariST\ROMs\emutos.img"
-Copy-Item etos256us.img "C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\AtariST\ROMs\emutos-us.img"
+Copy-Item etos256uk.img "$env:RETROCORE_HOME\Machines\AtariST\ROMs\emutos.img"
+Copy-Item etos256us.img "$env:RETROCORE_HOME\Machines\AtariST\ROMs\emutos-us.img"
 
 # Source:
 git clone --depth 1 --branch VERSION_1_4 https://github.com/emutos/emutos

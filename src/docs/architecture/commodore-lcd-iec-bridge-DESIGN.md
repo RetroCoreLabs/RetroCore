@@ -1,6 +1,6 @@
 # Commodore LCD — IEC bridge design / handoff (2026-07-02)
 
-**Full path:** `E:\Dev\Repos\Ronny\RetroCore\src\docs\architecture\commodore-lcd-iec-bridge-DESIGN.md`
+**Path in the repository:** `src\docs\architecture\commodore-lcd-iec-bridge-DESIGN.md`
 
 Status: **IMPLEMENTED + VERIFIED (2026-07-02).** The CLCD now loads a disk over the
 authentic bit-level IEC serial bus. This note is kept for the hardware reference below;

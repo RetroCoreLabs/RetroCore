@@ -33,10 +33,10 @@ namespace RetroCore.Machines.Sun4m.Tests
             machine.Timer.Tick(7 * 500);
 
             Assert.That((machine.InterruptController.MasterPending >> 19) & 1u, Is.EqualTo(1u), "Master source T is bit 19");
-            Assert.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(10));
+            Assert.That(machine.InterruptLevelAfterThreeClocks(), Is.EqualTo(10));
 
             machine.Timer.ReadChannelRegister(channel: 0, offset: 0);
-            Assert.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(0), "Reading the system limit register clears it");
+            Assert.That(machine.InterruptLevelAfterThreeClocks(), Is.EqualTo(0), "Reading the system limit register clears it");
         }
 
         [TestCase("openbios")]
@@ -53,7 +53,7 @@ namespace RetroCore.Machines.Sun4m.Tests
                 machine.DeviceScheduler!.ProcessTick();
             }
 
-            Assert.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(10),
+            Assert.That(machine.InterruptLevelAfterThreeClocks(), Is.EqualTo(10),
                 "Without the timer on the scheduler nothing ever counts and SunOS never gets a clock tick");
         }
 
@@ -69,7 +69,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             TickUntilPending(machine);
 
             Assert.That((machine.InterruptController.MasterPending >> 15) & 1u, Is.EqualTo(1u), "Master source S is bit 15");
-            Assert.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(12));
+            Assert.That(machine.InterruptLevelAfterThreeClocks(), Is.EqualTo(12));
         }
 
         [TestCase("openbios")]
@@ -84,7 +84,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             TickUntilPending(machine);
 
             Assert.That((machine.InterruptController.MasterPending >> 14) & 1u, Is.EqualTo(1u), "Master source K is bit 14");
-            Assert.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(12));
+            Assert.That(machine.InterruptLevelAfterThreeClocks(), Is.EqualTo(12));
         }
 
         [TestCase("openbios")]
@@ -100,7 +100,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             TickUntilPending(machine);
 
             Assert.That((machine.InterruptController.MasterPending >> 18) & 1u, Is.EqualTo(1u), "Master source SC is bit 18");
-            Assert.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(4));
+            Assert.That(machine.InterruptLevelAfterThreeClocks(), Is.EqualTo(4));
         }
 
         /// <summary>

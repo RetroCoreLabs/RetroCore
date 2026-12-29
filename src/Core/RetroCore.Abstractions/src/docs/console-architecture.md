@@ -1,6 +1,6 @@
 # Console / Serial / Modem Architecture
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\src\Core\RetroCore.Abstractions\src\docs\console-architecture.md`
+Path in the repository: `src\Core\RetroCore.Abstractions\src\docs\console-architecture.md`
 
 ## Problem
 

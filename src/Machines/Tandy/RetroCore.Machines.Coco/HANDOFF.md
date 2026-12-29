@@ -2,7 +2,7 @@
 
 **Date:** 2026-06-18
 **Audience:** a fresh LLM (or human) picking up the CoCo 3 GIME / NitrOS-9 work.
-**Full path of this file:** `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Tandy\RetroCore.Machines.Coco\HANDOFF.md`
+**Path in the repository:** `src\Machines\Tandy\RetroCore.Machines.Coco\HANDOFF.md`
 **Supersedes:** `HANDOFF-gshell-video.md` (its "renders blank" blocker is now FIXED — kept for history).
 
 ---
@@ -98,7 +98,7 @@ the PA read path could resolve both (Phase 11b live verification is tied to this
 
 ## How to run it
 
-`E:\Dev\Repos\Ronny\RetroCore\src\UI\RetroCore.UI.Sdl2\start-coco3.bat`
+`src\UI\RetroCore.UI.Sdl2\start-coco3.bat`
 (Release build + boot from the Glenside IDE `68IDE.VHD`; `--mcp` on). Launch it from a **Windows**
 shell (cmd/PowerShell), **not** Git Bash — the bat's `reg query ... | find` hits Git Bash's Unix
 `find` and resolves the wrong Documents folder (media lives under the OneDrive Documents).

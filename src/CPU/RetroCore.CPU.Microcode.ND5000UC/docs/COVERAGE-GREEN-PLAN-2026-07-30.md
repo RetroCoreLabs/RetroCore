@@ -1,6 +1,6 @@
 # ND-5000 Coverage — Plan to 100% Green (2026-07-30)
 
-**Full path:** `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.Microcode.ND5000UC\docs\COVERAGE-GREEN-PLAN-2026-07-30.md`
+**Path in the repository:** `src\CPU\RetroCore.CPU.Microcode.ND5000UC\docs\COVERAGE-GREEN-PLAN-2026-07-30.md`
 
 Goal: every `tests\*ManualCoverageTests.cs` case GREEN, the `Sweep_NoRegressionsAgainstBaseline`
 gate GREEN, and `scripts\validate-coverage-matrix.ps1` GREEN — with NO skips (a red only ever

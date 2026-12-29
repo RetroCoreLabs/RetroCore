@@ -43,9 +43,9 @@ same number of machines in the green runs as it did in the crashing one.
 What actually turned up, from `Win32_Process` while the suite was running:
 
 ```
-testhost 84824  E:\Dev\Ronny\RetroFS\tests\RetroFS.Tests\...          09:09:35
+testhost 84824  $RETRO_REPOS\RetroFS\tests\RetroFS.Tests\...          09:09:35
 testhost 66644  ...\Machines.Accp\tests\...   (parent 49088 ALIVE)    09:09:59
-testhost 54048  E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests.ND500\...09:11:08
+testhost 54048  Emulated.Tests.ND500\...09:11:08
 ```
 
 **Three test hosts from three different projects were live at once, one of them a second,
@@ -214,7 +214,7 @@ time". Most of that work was already done — on the *other* side of the link.
 
 ### 16 of the 46 already have names, from an independent source
 
-`E:\Dev\Ronny\NDInsight\SINTRAN\ND5000\CARVE-ANSWER-OCTOBUS-CSLOAD-MICROSTART-2026-07-18.md`
+`$RETRO_REPOS\NDInsight\SINTRAN\ND5000\CARVE-ANSWER-OCTOBUS-CSLOAD-MICROSTART-2026-07-18.md`
 carries a command table drawn from SINTRAN's own `N500-SYMBOLS.SYMB` symbols and printed
 manual ND-05.020.01 §5.3 — the ND-100 side, not the 68000 ROM:
 

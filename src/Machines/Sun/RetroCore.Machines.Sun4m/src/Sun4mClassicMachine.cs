@@ -31,7 +31,7 @@ namespace RetroCore.Machines.Sun4m
         CpuClockHz = 50_000_000,
         FolderName = "Sun4m",
         WindowTitle = "SPARCclassic Emulator (WIP)",
-        Description = "Sun SPARCclassic, Sun-4m: 50 MHz microSPARC-I with its own MMU, 32 MB RAM. Needs the real Sun boot PROM (classic.bin), which has not been found yet; without it the machine shows the missing-ROM notice. WORK IN PROGRESS: no screen yet, the console is ttya. See TODO.md.",
+        Description = "Sun SPARCclassic, Sun-4m: 50 MHz microSPARC-I with its own MMU, 32 MB RAM. Not tested yet, no boot ROM found: it needs the real Sun boot PROM (classic.bin), and without it shows the missing-ROM notice. No screen yet, the console is ttya. See TODO.md.",
         Id = "sun4m-classic",
         DisplayName = "Sun SPARCclassic (WIP)",
         Family = "SPARC",

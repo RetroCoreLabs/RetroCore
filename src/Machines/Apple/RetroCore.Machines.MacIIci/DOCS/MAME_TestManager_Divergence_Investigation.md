@@ -8,9 +8,9 @@ monitor at ROM+0x42AA4 (~14.4M instructions), with `D7=0x01020104`, `D6=0x00007F
 A real IIci (and MAME 0.244 `maciici`, which boots our byte-identical ROM) does NOT do this.
 
 **Full file paths:**
-- This doc: `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Apple\RetroCore.Machines.MacIIci\DOCS\MAME_TestManager_Divergence_Investigation.md`
-- ROM-decode briefing (USP bit-27 lead): `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Apple\RetroCore.Machines.MacIIci\DOCS\ROM_Decode_Briefing.md`
-- MAME oracle how-to: memory `reference_mame_maciici_oracle` (MAME 0.244 at `F:\Prog\Mame_0244`).
+- This doc: `src\Machines\Apple\RetroCore.Machines.MacIIci\DOCS\MAME_TestManager_Divergence_Investigation.md`
+- ROM-decode briefing (USP bit-27 lead): `src\Machines\Apple\RetroCore.Machines.MacIIci\DOCS\ROM_Decode_Briefing.md`
+- MAME oracle how-to: memory `reference_mame_maciici_oracle` (MAME 0.244 at `$MAME_0244`).
 
 > **Address convention.** ROM offsets are written `ROM+0xNNNNN` or bare `0xNNNNN`
 > (offset within the 512 KB image). At run-time the IIci ROM executes from the
@@ -190,7 +190,7 @@ or a decision input (mechanism 2). Do not guess.
 
 ---
 
-## 7. Reusable MAME probes (in `F:\Prog\Mame_0244`)
+## 7. Reusable MAME probes (in `$MAME_0244`)
 
 - `probe_44690.txt`, `probe_411b0.txt`, `probe_allforms.txt` — marker-file path probes.
 - `probe_usp.txt` — captures USP/D2/A2 at the dispatcher (fired zero markers: MAME never

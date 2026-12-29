@@ -1,6 +1,6 @@
 # Mac IIci — ADB Real-Rate Boot Fix — HANDOFF
 
-**Full path:** `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Apple\RetroCore.Machines.MacIIci\DOCS\ADB-REALRATE-HANDOFF.md`
+**Path in the repository:** `src\Machines\Apple\RetroCore.Machines.MacIIci\DOCS\ADB-REALRATE-HANDOFF.md`
 
 This is a self-contained handoff so a fresh LLM can resume the Mac IIci ADB real-rate fix cold,
 without re-deriving anything. Read this top-to-bottom first; the package `TODO.md`
@@ -252,7 +252,7 @@ content or threshold problem.
 **EXACT NEXT STEP (MAME oracle now genuinely needed):** on real hardware these DO overlap (it boots). So the
 window sizing is the question: does the host hold the VIA in shift-out until the firmware signals it read the
 byte (the SR interrupt the firmware raises by clocking 8 CB1 edges), or does the timed delay (a5dc–a5ea,
-`*(0xcea)>>4` iterations) span long enough for the firmware? Capture in MAME 0.244 (`F:\Prog\Mame_0244`):
+`*(0xcea)>>4` iterations) span long enough for the firmware? Capture in MAME 0.244 (`$MAME_0244`):
 (a) how long the VIA stays in ACR=shift-out (0x1C) per command, vs how long the firmware takes to reach +
 finish `function_011`; (b) whether MAME's firmware actually reads inside that window. Candidate fixes to weigh
 once the MAME timing is known: the host's VIA-access E-clock penalty (which paces a5dc–a5ea) may be undercharged
@@ -289,7 +289,7 @@ Instrument the real-rate run to find **which spin loop the state handler 0xA5AA 
    stuck at, what VIA1 IFR/IER/SR/ACR state is at that moment).
 3. Compare against what the **PIC firmware** is delivering per bit at that instant (the modem's
    `DbgCb1Rising`, the VIA SR `_data`/`_extBitCount`, the firmware PC). The mismatch IS the bug.
-4. **MAME oracle** (strongly recommended): MAME 0.244 (staged at `F:\Prog\Mame_0244`) runs this exact
+4. **MAME oracle** (strongly recommended): MAME 0.244 (staged at `$MAME_0244`) runs this exact
    firmware at the real rate and BOOTS. Breakpoint the same ROM addresses there
    (`bp 4080A5AA`, `bp 4080A8E6`, watch `(0x163)`/`(0x15D)`) and diff the per-bit VIA/SR sequence vs ours.
    MAME wires the modem CB1/CB2 straight to the VIA (`via_clock/data_callback → write_cb1/cb2`) and the
@@ -301,7 +301,7 @@ Instrument the real-rate run to find **which spin loop the state handler 0xA5AA 
 
 Run any with (replace the test name):
 ```
-dotnet test E:/Dev/Repos/Ronny/RetroCore/src/Machines/Apple/RetroCore.Machines.MacIIci/tests/RetroCore.Machines.MacIIci.Tests.csproj --filter "FullyQualifiedName~<TestName>" --configuration Release --nologo --logger "console;verbosity=detailed"
+dotnet test src/Machines/Apple/RetroCore.Machines.MacIIci/tests/RetroCore.Machines.MacIIci.Tests.csproj --filter "FullyQualifiedName~<TestName>" --configuration Release --nologo --logger "console;verbosity=detailed"
 ```
 - `RealRom_Boot_LleAdbRealRate_InitAdbStall_Diagnostic` — over-tick vs real-rate bridge counters + RA2 edges.
 - `RealRom_Boot_PicPcHistogram_WhileLineLow_Diagnostic` — proves the over-tick "attention" is an idle artifact.
@@ -330,11 +330,11 @@ regressions — always run the full-boot validator after ADB changes.
 
 - **Ghidra MCP** — DB `368CADFE - Mac IIci.ROM` is open and annotated at ROM+0xA3DC, 0xA5AA, 0xA984, 0xA96E.
   Base 0x40000000; the running ROM mirror is 0x40800000 (mask offsets with `& 0x7FFFF`).
-- **PIC firmware** — `E:\Dev\Repos\Ronny\RetroCore\src\Chips\RetroCore.Chips.Apple\tests\Harness\Firmware\342s0440-b.bin`;
-  annotated disassembly (macseadb88) at `C:\Users\ronny\Downloads\adb\342s0440-b.s`.
+- **PIC firmware** — `src\Chips\RetroCore.Chips.Apple\tests\Harness\Firmware\342s0440-b.bin`;
+  annotated disassembly (macseadb88) at `~\Downloads\adb\342s0440-b.s`.
 - **MAME** — `E:\Dev\Emulators\mame\src\mame\apple\maciici.cpp` + `adbmodem.cpp` (the `set_via_data` race-fix
-  comment is the key clue); oracle build staged at `F:\Prog\Mame_0244`.
-- **ROMs** — `C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Macintosh\Roms`.
+  comment is the key clue); oracle build staged at `$MAME_0244`.
+- **ROMs** — `$RETROCORE_HOME\Machines\Macintosh\Roms`.
 - **CPU register read** in tests: `machine.Cpu68030.State.A0/.A1/.A3/.PC`; CPU-visible byte read:
   `machine.Cpu68030.ReadByteForDebugger(addr)` (NOTE: low-mem logical reads can hit fill RAM — the live CPU
   register is the source of truth, as for A1=*(0x5F0)).

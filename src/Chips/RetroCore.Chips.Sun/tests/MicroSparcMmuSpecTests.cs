@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using System.Collections.Generic;
 using RetroCore.Abstractions.Cpu;
 using NUnit.Framework;
@@ -510,6 +511,100 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(Space(mmu, 0x7000_0000u, AccessKind.Read, AsiSupervisorData), Is.EqualTo(0), "PA space 7 is not memory");
             Assert.That(mmu.TestAddress(0x1000u, AccessKind.Read, AsiSupervisorData, out _, out int space, out _), Is.True);
             Assert.That(space, Is.EqualTo(0), "a side-effect-free lookup keeps space 0");
+        }
+
+        // Translate remembers whole pages the TLB answered. TestAddress does not, and changes
+        // nothing, so it says what every translation must give, whatever changed since the last
+        // one: TLB entries by table walk, flush or ASI 6, the context, the PCR, the page tables.
+        [Test]
+        public void Translate_AgreesWithTheLookupThatRemembersNothing_AfterEveryKindOfChange()
+        {
+            MicroSparcMmu mmu = NewMmu();
+            mmu.SplitMemoryBusSpaces = true;
+            const uint Pages = 40;   // more than the TLB holds
+            const uint Cacheable = 1u << 7;
+            Random random = new Random(20);
+            for (uint n = 0; n < Pages; n++)
+            {
+                BuildTables(mmu, 0x0040_0000u + (n << 12), ((0x300u + n) << 8) | (n % 3 == 0 ? Cacheable : 0u) | ((n % 8) << 2) | 2u);
+            }
+            _mem[0x1004u] = _mem[0x1000u];   // context 1 uses the same tables
+            mmu.WriteRegister(0x000u, 1u);
+            int agreed = 0;
+
+            for (int step = 0; step < 60_000; step++)
+            {
+                _clock += random.Next(1, 7);
+                uint va = 0x0040_0000u + ((uint)random.Next(random.Next(4) == 0 ? (int)Pages : 5) << 12) + (uint)random.Next(4096);
+                switch (random.Next(60))
+                {
+                    case 0:
+                        // PTE changed in memory; the TLB may still hold the old one.
+                        _mem[0x2000u + ((va >> 12) & 0x3Fu) * 4u] = ((0x300u + (uint)random.Next(64)) << 8) | ((uint)random.Next(2) << 7) | ((uint)random.Next(8) << 2) | 2u;
+                        break;
+                    case 1:
+                        mmu.Flush(va & 0xFFFF_F000u);
+                        break;
+                    case 2:
+                        mmu.WriteRegister(0x200u, (uint)random.Next(2));
+                        break;
+                    case 3:
+                        // IE, DE, BM and, one time in four, EN clear.
+                        mmu.WriteRegister(0x000u, ((uint)random.Next(4) << 8) | ((uint)random.Next(2) << 14) | (random.Next(4) == 0 ? 0u : 1u));
+                        break;
+                    case 4:
+                        // One page entry's data into another. Tag bit 0 marks an entry that holds a
+                        // table pointer (Figure 4.28); spoiling one would end every later walk.
+                        uint to = (uint)random.Next(32) * 8;
+                        uint from = (uint)random.Next(32) * 8;
+                        if (((Read(mmu, to + 4) | Read(mmu, from + 4)) & 1u) == 0)
+                        {
+                            mmu.WriteDiagnostic(to, Read(mmu, from));
+                        }
+                        break;
+                    default:
+                        break;
+                }
+                AccessKind kind = random.Next(3) switch { 0 => AccessKind.Read, 1 => AccessKind.Write, _ => AccessKind.InstructionFetch };
+                bool supervisor = random.Next(4) != 0;
+                int asi = (kind == AccessKind.InstructionFetch ? 0x08 : AsiUserData) | (supervisor ? 1 : 0);
+
+                bool expectedOk = mmu.TestAddress(va, kind, asi, out uint expectedPa, out _, out TranslationFault expectedFault);
+                bool enabled = mmu.IsEnabled;
+                bool ok = mmu.Translate(va, kind, asi, out uint pa, out int space, out TranslationFault fault);
+
+                string what = $"step {step}: {kind} of 0x{va:X8} with ASI 0x{asi:X2}";
+                Assert.That(ok, Is.EqualTo(expectedOk), what);
+                Assert.That(fault, Is.EqualTo(expectedFault), what);
+                if (!ok)
+                {
+                    continue;
+                }
+                Assert.That(pa, Is.EqualTo(expectedPa), what);
+                Assert.That(mmu.RecentRequest(0, out MicroSparcMmu.RequestRecord record), Is.EqualTo(mmu.FetchCount > 0), what);
+                if (kind == AccessKind.InstructionFetch)
+                {
+                    Assert.That(record.FetchAddress, Is.EqualTo(pa), what);
+                }
+                if (!enabled || pa >= 0x1000_0000u)
+                {
+                    continue;
+                }
+                Assert.That(mmu.TestPte(va, asi, out uint pte), Is.True, what);
+                uint pcr = mmu.ProcessorControl;
+                bool cached = (pte & Cacheable) != 0 && (pcr & (1u << 14)) == 0
+                    && (pcr & (kind == AccessKind.InstructionFetch ? 1u << 9 : 1u << 8)) != 0;
+                int expectedSpace = kind == AccessKind.InstructionFetch
+                    ? (cached ? MicroSparcMmu.BusSpaceFetchCached : MicroSparcMmu.BusSpaceFetch)
+                    : (cached ? MicroSparcMmu.BusSpaceDataCached : MicroSparcMmu.BusSpaceData);
+                Assert.That(space, Is.EqualTo(expectedSpace), what);
+                if (kind == AccessKind.InstructionFetch)
+                {
+                    Assert.That(Read(mmu, 0x800u) & 0x007F_FF9Cu, Is.EqualTo(pte & 0x007F_FF9Cu), what + ": ITBR (4.0.10)");
+                }
+                agreed++;
+            }
+            Assert.That(agreed, Is.GreaterThan(20_000), "translations compared");
         }
 
         private static int Space(MicroSparcMmu mmu, uint va, AccessKind kind, int asi)

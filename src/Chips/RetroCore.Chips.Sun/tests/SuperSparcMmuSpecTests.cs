@@ -128,6 +128,52 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(mmu.ReadBreakpointRegister(0x304), Is.EqualTo(0u));
         }
 
+        // Table 4-9 (page 96): the fault registers at 0x1300 and 0x1400 take stores, which the ones at
+        // 0x300 and 0x400 ignore (pages 101 and 105). MFSR has bits 17:0 (page 102); a read clears it.
+        [Test]
+        public void FaultRegisters_TakeStoresAtTheirSecondAddress()
+        {
+            SuperSparcMmu mmu = NewReset();
+            mmu.WriteRegister(0x1300, 0xFFFF_FFFFu);
+            mmu.WriteRegister(0x1400, 0x1234_5678u);
+            mmu.WriteRegister(0x300, 0);
+            mmu.WriteRegister(0x400, 0);
+            Assert.That(mmu.ReadRegister(0x1400), Is.EqualTo(0x1234_5678u));
+            Assert.That(mmu.ReadRegister(0x400), Is.EqualTo(0x1234_5678u));
+            Assert.That(mmu.ReadRegister(0x1300), Is.EqualTo(0x3_FFFFu));
+            Assert.That(mmu.ReadRegister(0x1300), Is.EqualTo(0u));
+            mmu.WriteRegister(0x1300, 0x8000u);
+            Assert.That(mmu.ReadRegister(0x300), Is.EqualTo(0x8000u));
+        }
+
+        // Page 101: MFSR.SB stays when another error comes; a store of 0 at 0x1300 clears it. Page 110: the
+        // store buffer switches itself off, and with NF set no trap comes.
+        [Test]
+        public void StoreBufferError_StaysInMfsr_AndSwitchesTheBufferOff()
+        {
+            SuperSparcMmu mmu = NewReset();
+            mmu.WriteRegister(0, 0x400u);
+            Assert.That(mmu.RecordStoreBufferTimeout(), Is.True);
+            Assert.That(mmu.StoreBufferEnabled, Is.False);
+            mmu.RecordControlSpaceError(0x44, 0x39, isStore: false);
+            Assert.That(mmu.ReadRegister(0x300), Is.EqualTo(0x1_8022u), "CS, SB, AT 1, FAV");
+
+            mmu.WriteRegister(0, 0x402u);
+            Assert.That(mmu.RecordStoreBufferTimeout(), Is.False);
+            mmu.WriteRegister(0x1300, 0);
+            Assert.That(mmu.ReadRegister(0x300), Is.EqualTo(0u));
+        }
+
+        // Page 106: the shadow register is written in Emulation mode only, which is not built.
+        [Test]
+        public void ShadowFaultStatus_ReadsZero_AndIgnoresStores()
+        {
+            SuperSparcMmu mmu = NewReset();
+            mmu.WriteRegister(0x1500, 0xFFFF_FFFFu);
+            Assert.That(mmu.ReadRegister(0x1500), Is.EqualTo(0u));
+            Assert.That(mmu.ReadRegister(0x300), Is.EqualTo(0u));
+        }
+
         // Breakpoint matching is not built: switching one on must stop the run.
         [Test]
         public void BreakpointControl_EnablingThrows()

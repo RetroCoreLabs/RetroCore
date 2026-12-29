@@ -21,10 +21,10 @@ namespace RetroCore.Machines.AppleII.Tests
         [Explicit("Diagnostic — run manually when triaging boot hangs.")]
         public void Trace_AppleIIPlus_AppleRom()
         {
-            string romPath = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\AppleII\ROMs\apple.rom";
+            string romPath = AppleIIFiles.Rom("apple.rom");
             if (!File.Exists(romPath))
             {
-                Assert.Ignore($"ROM not at {romPath}");
+                Assert.Ignore(AppleIIFiles.Missing(romPath));
             }
 
             AppleIIMachine machine = new AppleIIMachine();
@@ -73,10 +73,10 @@ namespace RetroCore.Machines.AppleII.Tests
         [Explicit("Diagnostic — trace Apple IIe 32KB ROM boot to find where the hang happens.")]
         public void Trace_AppleIIe_32kRom()
         {
-            string romPath = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\AppleII\ROMs\APPLE2E.ROM";
+            string romPath = AppleIIFiles.Rom("APPLE2E.ROM");
             if (!File.Exists(romPath))
             {
-                Assert.Ignore($"ROM not at {romPath}");
+                Assert.Ignore(AppleIIFiles.Missing(romPath));
             }
 
             AppleIIMachine machine = new AppleIIMachine();
@@ -124,10 +124,10 @@ namespace RetroCore.Machines.AppleII.Tests
         [Explicit("Diagnostic — mimics the graphics-runner's machine.Run(N) loop to check for discrepancy with direct ExecuteOne.")]
         public void Trace_AppleIIPlus_ViaRun()
         {
-            string romPath = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\AppleII\ROMs\apple.rom";
+            string romPath = AppleIIFiles.Rom("apple.rom");
             if (!File.Exists(romPath))
             {
-                Assert.Ignore($"ROM not at {romPath}");
+                Assert.Ignore(AppleIIFiles.Missing(romPath));
             }
 
             AppleIIMachine machine = new AppleIIMachine();
@@ -147,10 +147,10 @@ namespace RetroCore.Machines.AppleII.Tests
         [Explicit("Diagnostic — run APPLE2E.ROM via machine.Run(N) to see if it progresses past $C3FA.")]
         public void Trace_AppleIIe_ViaRun()
         {
-            string romPath = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\AppleII\ROMs\APPLE2E.ROM";
+            string romPath = AppleIIFiles.Rom("APPLE2E.ROM");
             if (!File.Exists(romPath))
             {
-                Assert.Ignore($"ROM not at {romPath}");
+                Assert.Ignore(AppleIIFiles.Missing(romPath));
             }
 
             AppleIIMachine machine = new AppleIIMachine();
@@ -183,10 +183,10 @@ namespace RetroCore.Machines.AppleII.Tests
         [Explicit("Diagnostic — disassemble the 80-col firmware around $C3FA and trace the first 200 instructions from $C3FA.")]
         public void Trace_AppleIIe_C3FA_Loop()
         {
-            string romPath = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\AppleII\ROMs\APPLE2E.ROM";
+            string romPath = AppleIIFiles.Rom("APPLE2E.ROM");
             if (!File.Exists(romPath))
             {
-                Assert.Ignore($"ROM not at {romPath}");
+                Assert.Ignore(AppleIIFiles.Missing(romPath));
             }
 
             AppleIIMachine machine = new AppleIIMachine();
@@ -227,8 +227,8 @@ namespace RetroCore.Machines.AppleII.Tests
         [Explicit("Diagnostic — boot the real DOS 3.3 floppy through the Disk II card and dump the text screen.")]
         public void Diag_BootDos33_DiskII()
         {
-            string disk = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\AppleII\Media\Disks\Apple_DOS_v3.3_1980_Apple.do";
-            if (!File.Exists(disk)) { Assert.Ignore($"disk not at {disk}"); }
+            string disk = AppleIIFiles.Dos33Disk;
+            if (!File.Exists(disk)) { Assert.Ignore(AppleIIFiles.Missing(disk)); }
 
             AppleIIPlusMachine machine = new AppleIIPlusMachine();
             bool mounted = machine.LoadDisk(File.ReadAllBytes(disk), prodosOrder: false);
@@ -376,8 +376,8 @@ namespace RetroCore.Machines.AppleII.Tests
         [Explicit("Diagnostic — contiguous instruction trace of boot0's boot1→RWTS hand-off.")]
         public void Diag_BootDos33_Handoff()
         {
-            string disk = @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\AppleII\Media\Disks\Apple_DOS_v3.3_1980_Apple.do";
-            if (!File.Exists(disk)) { Assert.Ignore($"disk not at {disk}"); }
+            string disk = AppleIIFiles.Dos33Disk;
+            if (!File.Exists(disk)) { Assert.Ignore(AppleIIFiles.Missing(disk)); }
 
             AppleIIPlusMachine machine = new AppleIIPlusMachine();
 

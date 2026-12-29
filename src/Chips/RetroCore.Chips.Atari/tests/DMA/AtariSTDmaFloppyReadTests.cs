@@ -152,7 +152,6 @@ namespace RetroCore.Chips.Atari.Tests.DMA
             byte[] expected = (byte[])_disk.Clone();
             for (int sector = 1; sector <= 9; sector++) Array.Fill(expected, (byte)(0xC0 + sector), (sector - 1) * Bps, Bps);
 
-            _fdc.WriteTrackDecodesFormat = true;
             _fdc.Write(0, 0x08);     // Restore
             ProgramDmaWrite(0, count: 0x1F);
             _fdc.Write(0, 0xF0);     // Write Track

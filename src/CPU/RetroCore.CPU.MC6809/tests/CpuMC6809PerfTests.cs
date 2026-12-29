@@ -62,7 +62,7 @@ namespace RetroCore.CPU.MC6809.Tests
 
             ReportOutcome("TightLoopNOP", outcome, perfFolder);
 
-            Assert.That(outcome.Result.InstructionsPerSecond, Is.GreaterThan(AbsoluteFloor),
+            Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(AbsoluteFloor),
                 "MC6809 CPU must sustain > 1,000,000 instructions per second on commodity hardware. " +
                 "A regression here usually means a virtual dispatch snuck into the hot path.");
         }
@@ -94,7 +94,7 @@ namespace RetroCore.CPU.MC6809.Tests
 
             ReportOutcome("MixedInstructionLoop", outcome, perfFolder);
 
-            Assert.That(outcome.Result.InstructionsPerSecond, Is.GreaterThan(AbsoluteFloor),
+            Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(AbsoluteFloor),
                 "MC6809 mixed-handler perf regression — expected > 1M instr/sec.");
         }
 

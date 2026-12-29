@@ -87,7 +87,7 @@ namespace RetroCore.Chips.Sun
         public bool TryTranslateForDebug(ulong logicalAddress, out MmuTranslationResult result)
         {
             if (!Walk((uint)logicalAddress, AccessKind.Read, AsiSupervisorData, (int)ContextNumber, live: false,
-                out uint low, out int space, out TranslationFault fault, out _, out uint pte))
+                out uint low, out int space, out TranslationFault fault, out _, out uint pte, out _))
             {
                 result = new MmuTranslationResult(false, 0, "fault", "supervisor load: " + fault);
                 return false;

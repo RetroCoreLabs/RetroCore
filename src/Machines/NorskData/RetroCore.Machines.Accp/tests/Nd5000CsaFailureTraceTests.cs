@@ -28,7 +28,7 @@ namespace RetroCore.Machines.Accp.Tests
     /// fragment at ROM <c>0xC0AE</c> reads that cell as a FORMAT/WIDTH selector (it is scaled
     /// <c>+0x20</c> then doubled to index a table), and the number it prints is the frame local at
     /// <c>(0x20,A6)</c> loaded immediately before <c>jsr 0x474C</c>. See
-    /// <c>E:\Dev\Ronny\NDInsight\SINTRAN\ND5000\HANDOFF-ACCP-LINK-SEAM-CONTRACT-2026-08-04.md</c>.
+    /// <c>$RETRO_REPOS\NDInsight\SINTRAN\ND5000\HANDOFF-ACCP-LINK-SEAM-CONTRACT-2026-08-04.md</c>.
     /// </para>
     /// <para>
     /// <b>This fixture REPORTS.</b> It asserts only what is independently known - that the run

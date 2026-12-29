@@ -104,7 +104,7 @@ public class OneMillionInstructionsPerfTests
 
         // Only the machine-agnostic floor is a hard gate. Machine-local regression
         // is informational — too noisy to fail CI on a single unlucky sample.
-        Assert.That(outcome.Result.InstructionsPerSecond, Is.GreaterThan(AbsoluteFloor),
+        Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(AbsoluteFloor),
             "PowerPC CPU must sustain > 1,000,000 instructions per second on commodity hardware. " +
             "A regression here usually means a virtual dispatch snuck into the hot path " +
             "(ExecuteOne, FetchInstruction, or a dispatch handler).");

@@ -101,9 +101,9 @@ namespace RetroCore.CPU.Z80
             AddED(0x65, "RETN", OpRETN, cycles: 14);
             AddED(0x75, "RETN", OpRETN, cycles: 14);
             AddED(0x4D, "RETI", OpRETI, cycles: 14);
-            AddED(0x5D, "RETI", OpRETI, cycles: 14); // undoc
-            AddED(0x6D, "RETI", OpRETI, cycles: 14);
-            AddED(0x7D, "RETI", OpRETI, cycles: 14);
+            AddED(0x5D, "RETI", ReturnFromInterrupt, cycles: 14); // undoc; the peripheral chips look for 4D only
+            AddED(0x6D, "RETI", ReturnFromInterrupt, cycles: 14);
+            AddED(0x7D, "RETI", ReturnFromInterrupt, cycles: 14);
 
             // ── Block ops: LDI/LDD/LDIR/LDDR, CPI/CPD/CPIR/CPDR ──
             AddED(0xA0, "LDI",  () => DoBlockLd(increment: true,  repeat: false), cycles: 16);
@@ -260,10 +260,13 @@ namespace RetroCore.CPU.Z80
 
         private void OpRETI()
         {
+            ReturnFromInterrupt();
+            _cpu.TellReturnFromInterrupt();
+        }
+
+        private void ReturnFromInterrupt()
+        {
             _regs.State.PC = PopWord();
-            // On real hardware the peripheral chip watches the bus for this
-            // sequence to clear its interrupt-in-service flag. Emulation-wise
-            // the CPU just pops PC — peripheral notification can hook here.
             _cpu.CallStack?.OnReturn(_regs.State.PC);
         }
 

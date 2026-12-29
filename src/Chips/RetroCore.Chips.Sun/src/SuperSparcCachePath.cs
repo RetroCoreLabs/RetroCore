@@ -107,14 +107,33 @@ namespace RetroCore.Chips.Sun
     {
         private const int HalfLineBytes = 32;
         private const int WordsPerHalfLine = 8;
+        private const int AsiSupervisorData = 0x0B;
 
         private readonly SuperSparcMmu _mmu;
         private readonly SuperSparcCaches _caches;
         private readonly PhysicalReader _read;
         private readonly PhysicalWriter _write;
 
-        // Set by SignalReadTimeout, from inside the physical read in progress.
-        private bool _readTimedOut;
+        // The MFSR bit of an MBus error answer, set by the Signal calls from inside the physical
+        // access in progress; 0 for none.
+        private uint _busError;
+
+        // The state of the translations and of the TLB that the remembered lines belong to
+        // (SuperSparcCaches, RememberFetch and on).
+        private int _readTranslations;
+        private int _storeTranslations;
+        private int _storeTlb;
+
+        /// <summary>
+        /// The block of the last fetch, for the CPU to take the next instructions from itself.
+        /// </summary>
+        public InstructionWindow FetchWindow => _caches.FetchWindow;
+
+        /// <summary>
+        /// False looks up every access in the TLB and the tags. The answers and the state after each
+        /// access are the same either way; a test compares the two.
+        /// </summary>
+        internal bool RemembersLines = true;
 
         /// <summary>
         /// Reads main memory or a device at a 36-bit physical address.
@@ -179,6 +198,7 @@ namespace RetroCore.Chips.Sun
                 throw new NotSupportedException(
                     "SuperSPARC in CC mode (MCNTL.MB = 0): the data cache then writes through to an MXCC (Viking manual 4.8.1), which is not built.");
             }
+            _caches.FetchWindow = mmu.Walker.FetchWindow;
         }
 
         /// <summary>
@@ -209,6 +229,24 @@ namespace RetroCore.Chips.Sun
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Read(uint virtualAddr, AccessKind kind, int asi, int sizeBytes, out uint value, out TranslationFault fault)
         {
+            // Most accesses hit the line the last access to the same block hit. Looking it up again
+            // would give the same line, set the same history bits and mark nothing in the TLB.
+            if (_readTranslations == _mmu.TranslationGeneration
+                && (kind == AccessKind.InstructionFetch
+                    ? _caches.TryRememberedFetch(virtualAddr, asi, out uint word)
+                    : _caches.TryRememberedLoad(virtualAddr, asi, out word)))
+            {
+                _mmu.CountRememberedRead();
+                value = Extract(word, virtualAddr, sizeBytes);
+                fault = TranslationFault.None;
+                return true;
+            }
+            return LookUpRead(virtualAddr, kind, asi, sizeBytes, out value, out fault);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool LookUpRead(uint virtualAddr, AccessKind kind, int asi, int sizeBytes, out uint value, out TranslationFault fault)
+        {
             if (!_mmu.TranslateCacheable(virtualAddr, kind, asi, out uint pa, out int space, out bool cacheable, out fault))
             {
                 value = 0;
@@ -218,19 +256,27 @@ namespace RetroCore.Chips.Sun
             {
                 if (cacheable && _mmu.InstructionCacheEnabled)
                 {
-                    value = Extract(FetchCached(pa, space), pa, sizeBytes);
-                    return true;
+                    value = Extract(FetchCached(pa, space, out int fetchLine), pa, sizeBytes);
+                    if (fetchLine >= 0 && MayRememberRead())
+                    {
+                        _caches.RememberFetch(virtualAddr, asi, fetchLine);
+                    }
+                    return _busError == 0 || TakeBusError(virtualAddr, kind, asi, ref value, out fault);
                 }
                 value = _read(pa, space, sizeBytes);
-                return !_readTimedOut || TakeReadTimeout(virtualAddr, kind, asi, out value, out fault);
+                return _busError == 0 || TakeBusError(virtualAddr, kind, asi, ref value, out fault);
             }
             if (cacheable && _mmu.DataCacheEnabled)
             {
-                value = Extract(LoadCached(pa, space), pa, sizeBytes);
-                return true;
+                value = Extract(LoadCached(pa, space, out int loadLine), pa, sizeBytes);
+                if (loadLine >= 0 && MayRememberRead())
+                {
+                    _caches.RememberLoad(virtualAddr, asi, loadLine);
+                }
+                return _busError == 0 || TakeBusError(virtualAddr, kind, asi, ref value, out fault);
             }
             value = _read(pa, space, sizeBytes);
-            return !_readTimedOut || TakeReadTimeout(virtualAddr, kind, asi, out value, out fault);
+            return _busError == 0 || TakeBusError(virtualAddr, kind, asi, ref value, out fault);
         }
 
         /// <summary>
@@ -243,8 +289,48 @@ namespace RetroCore.Chips.Sun
         /// </remarks>
         public void SignalReadTimeout()
         {
-            _readTimedOut = true;
+            _busError = SuperSparcMmu.MfsrTimeout;
         }
+
+        /// <summary>
+        /// Called by the physical reader, from inside a read, when the MBus answers it with ERROR3 (uncorrectable).
+        /// </summary>
+        /// <remarks>
+        /// As <see cref="SignalReadTimeout"/>, with MFSR.UC (page 103).
+        /// </remarks>
+        public void SignalUncorrectableRead()
+        {
+            _busError = SuperSparcMmu.MfsrUncorrectable;
+        }
+
+        /// <summary>
+        /// Called by the physical reader, from inside a read, when the MBus answers it with ERROR1 (bus error).
+        /// </summary>
+        /// <remarks>
+        /// As <see cref="SignalReadTimeout"/>, with MFSR.BE (page 103).
+        /// </remarks>
+        public void SignalReadBusError()
+        {
+            _busError = SuperSparcMmu.MfsrBusError;
+        }
+
+        /// <summary>
+        /// Called by the physical writer, from inside a store, when the MBus answers it with ERROR2 (time-out).
+        /// </summary>
+        /// <remarks>
+        /// For a store the store buffer does not take: it then ends in a data access exception. One
+        /// that went through the buffer is a data store error instead (trap 0x2B, 4.12.5, page 110),
+        /// and the caller does not call this.
+        /// </remarks>
+        public void SignalStoreTimeout()
+        {
+            _busError = SuperSparcMmu.MfsrTimeout;
+        }
+
+        /// <summary>
+        /// True while a whole cache line goes to or comes from memory, so the physical reader and writer can tell its words from single accesses.
+        /// </summary>
+        public bool InLineTransfer { get; private set; }
 
         /// <summary>
         /// A store in ASI 0x08 to 0x0B.
@@ -270,19 +356,51 @@ namespace RetroCore.Chips.Sun
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Write(uint virtualAddr, int asi, int sizeBytes, uint value, out TranslationFault fault)
         {
+            if (_storeTranslations == _mmu.TranslationGeneration && _storeTlb == _mmu.TlbGeneration)
+            {
+                int wordIndex = _caches.FindRememberedStore(virtualAddr, asi);
+                if (wordIndex >= 0)
+                {
+                    _mmu.CountRememberedStore();
+                    ref uint word = ref _caches.RememberedWord(wordIndex);
+                    word = Merge(word, virtualAddr, sizeBytes, value);
+                    fault = TranslationFault.None;
+                    return true;
+                }
+            }
+            return LookUpWrite(virtualAddr, asi, sizeBytes, value, out fault);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool LookUpWrite(uint virtualAddr, int asi, int sizeBytes, uint value, out TranslationFault fault)
+        {
+            int translations = _mmu.TranslationGeneration;
+            int tlb = _mmu.TlbGeneration;
             if (!_mmu.TranslateCacheable(virtualAddr, AccessKind.Write, asi, out uint pa, out int space, out bool cacheable, out fault))
             {
                 return false;
             }
             if (cacheable && _mmu.DataCacheEnabled)
             {
-                StoreCached(pa, space, sizeBytes, value);
+                int line = StoreCached(pa, space, sizeBytes, value);
+                // Only a store whose translation changed nothing will change nothing the next time.
+                if (line >= 0 && RemembersLines && _mmu.TranslationEnabled
+                    && translations == _mmu.TranslationGeneration && tlb == _mmu.TlbGeneration)
+                {
+                    if (_storeTranslations != translations || _storeTlb != tlb)
+                    {
+                        _caches.ForgetStoreLines();
+                        _storeTranslations = translations;
+                        _storeTlb = tlb;
+                    }
+                    _caches.RememberStore(virtualAddr, asi, line);
+                }
             }
             else
             {
                 _write(pa, space, sizeBytes, value);
             }
-            return true;
+            return _busError == 0 || TakeBusError(virtualAddr, AccessKind.Write, asi, ref value, out fault);
         }
 
         /// <summary>
@@ -298,18 +416,22 @@ namespace RetroCore.Chips.Sun
         /// <param name="sizeBytes">
         /// 1, 2 or 4.
         /// </param>
-        /// <returns>
+        /// <param name="value">
         /// The data, right-aligned.
+        /// </param>
+        /// <returns>
+        /// <c>false</c> when the bus answered with an error and the load traps; "bus error on ASI
+        /// 0x20-0x2f" is noted as an ordinary one (page 102).
         /// </returns>
-        public uint ReadPhysical(uint physicalAddress, int space, int sizeBytes)
+        public bool TryReadPhysical(uint physicalAddress, int space, int sizeBytes, out uint value)
         {
             if (_mmu.AlternateCacheable && _mmu.DataCacheEnabled)
             {
-                return Extract(LoadCached(physicalAddress, space), physicalAddress, sizeBytes);
+                value = Extract(LoadCached(physicalAddress, space, out _), physicalAddress, sizeBytes);
+                return _busError == 0 || TakeBusError(physicalAddress, AccessKind.Read, AsiSupervisorData, ref value, out _);
             }
-            uint value = _read(physicalAddress, space, sizeBytes);
-            ThrowIfReadTimedOut(physicalAddress, space, "a bypass load (ASI 0x20 to 0x2F)");
-            return value;
+            value = _read(physicalAddress, space, sizeBytes);
+            return _busError == 0 || TakeBusError(physicalAddress, AccessKind.Read, AsiSupervisorData, ref value, out _);
         }
 
         /// <summary>
@@ -327,14 +449,20 @@ namespace RetroCore.Chips.Sun
         /// <param name="value">
         /// The data, right-aligned.
         /// </param>
-        public void WritePhysical(uint physicalAddress, int space, int sizeBytes, uint value)
+        /// <returns>
+        /// <c>false</c> when the bus answered with an error and the store traps.
+        /// </returns>
+        public bool TryWritePhysical(uint physicalAddress, int space, int sizeBytes, uint value)
         {
             if (_mmu.AlternateCacheable && _mmu.DataCacheEnabled)
             {
                 StoreCached(physicalAddress, space, sizeBytes, value);
-                return;
             }
-            _write(physicalAddress, space, sizeBytes, value);
+            else
+            {
+                _write(physicalAddress, space, sizeBytes, value);
+            }
+            return _busError == 0 || TakeBusError(physicalAddress, AccessKind.Write, AsiSupervisorData, ref value, out _);
         }
 
         /// <summary>
@@ -375,6 +503,22 @@ namespace RetroCore.Chips.Sun
             }
         }
 
+        // Whether the line of a fetch or load may be remembered; those of older translations go first.
+        private bool MayRememberRead()
+        {
+            if (!RemembersLines || !_mmu.TranslationEnabled)
+            {
+                return false;
+            }
+            int translations = _mmu.TranslationGeneration;
+            if (_readTranslations != translations)
+            {
+                _caches.ForgetReadLines();
+                _readTranslations = translations;
+            }
+            return true;
+        }
+
         // PA[35:12], the Ptag Paddr (pages 73 and 78).
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static uint Tag(uint pa, int space)
@@ -404,26 +548,27 @@ namespace RetroCore.Chips.Sun
             return (int)((pa >> 5) & 1);
         }
 
-        // An instruction fetch the instruction cache takes.
+        // An instruction fetch the instruction cache takes. Gives the line, or -1 when the bus
+        // answered with an error.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private uint FetchCached(uint pa, int space)
+        private uint FetchCached(uint pa, int space, out int index)
         {
             uint tag = Tag(pa, space);
-            int index = _caches.FindInstructionLine(InstructionSet(pa), tag);
+            index = _caches.FindInstructionLine(InstructionSet(pa), tag);
             int half = Half(pa);
             if (index >= 0 && _caches.InstructionHalfValid(index, half))
             {
                 _caches.TouchInstruction(index);
                 return _caches.InstructionWordAt(index, (int)((pa >> 2) & 15));
             }
-            return FetchMiss(pa, space, tag, index, half);
+            return FetchMiss(pa, space, tag, ref index, half);
         }
 
         // An instruction cache miss: a CR for the 32-byte half-line (Figure 8-2), which the data
         // cache snoops; the half goes into the line that already has this tag (its other half
         // valid), or into the line the replacement rule picks.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private uint FetchMiss(uint pa, int space, uint tag, int index, int half)
+        private uint FetchMiss(uint pa, int space, uint tag, ref int index, int half)
         {
             Span<uint> words = stackalloc uint[WordsPerHalfLine];
             uint lineAddr = pa & ~(uint)(HalfLineBytes - 1);
@@ -441,6 +586,12 @@ namespace RetroCore.Chips.Sun
             else
             {
                 ReadBlock(lineAddr, space, pa, words);
+                if (_busError != 0)
+                {
+                    // "the internal cache will not be validated" (8.9.1, page 198).
+                    index = -1;
+                    return 0;
+                }
             }
             if (dLine >= 0)
             {
@@ -459,12 +610,12 @@ namespace RetroCore.Chips.Sun
             return words[(int)((pa >> 2) & 7)];
         }
 
-        // A load the data cache takes.
+        // A load the data cache takes. Gives the line, or -1 when the bus answered with an error.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private uint LoadCached(uint pa, int space)
+        private uint LoadCached(uint pa, int space, out int index)
         {
             uint tag = Tag(pa, space);
-            int index = _caches.FindDataLine(DataSet(pa), tag);
+            index = _caches.FindDataLine(DataSet(pa), tag);
             if (index >= 0)
             {
                 _caches.TouchData(index);
@@ -472,14 +623,19 @@ namespace RetroCore.Chips.Sun
             else
             {
                 index = Allocate(pa, space, tag, forStore: false);
+                if (index < 0)
+                {
+                    return 0;
+                }
                 // The load now hits the line it filled, which sets its history bit (errata, page 75).
                 _caches.TouchData(index);
             }
             return _caches.DataWordAt(index, (int)((pa >> 2) & 7));
         }
 
-        // A store the data cache takes (MBus mode: copy-back, write allocate).
-        private void StoreCached(uint pa, int space, int sizeBytes, uint value)
+        // A store the data cache takes (MBus mode: copy-back, write allocate). Gives the line, now
+        // Owned Exclusive, or -1 when the bus answered with an error.
+        private int StoreCached(uint pa, int space, int sizeBytes, uint value)
         {
             uint tag = Tag(pa, space);
             int index = _caches.FindDataLine(DataSet(pa), tag);
@@ -487,6 +643,10 @@ namespace RetroCore.Chips.Sun
             {
                 // Write miss: allocate with a CRI, then the store hits an Owned Exclusive line.
                 index = Allocate(pa, space, tag, forStore: true);
+                if (index < 0)
+                {
+                    return -1;
+                }
             }
             else if (_caches.DataShared(index))
             {
@@ -503,10 +663,12 @@ namespace RetroCore.Chips.Sun
             }
             int word = (int)((pa >> 2) & 7);
             _caches.SetDataWordAt(index, word, Merge(_caches.DataWordAt(index, word), pa, sizeBytes, value));
+            return index;
         }
 
         // A data cache miss: replace a line (writing it back first when it is owned), then read
-        // the line with a CR (a load) or a CRI (a store), which the instruction cache snoops.
+        // the line with a CR (a load) or a CRI (a store), which the instruction cache snoops. Gives
+        // -1 when the bus answered with an error: the line then stays invalid (8.9.1, page 198).
         [MethodImpl(MethodImplOptions.NoInlining)]
         private int Allocate(uint pa, int space, uint tag, bool forStore)
         {
@@ -519,6 +681,11 @@ namespace RetroCore.Chips.Sun
 
             Span<uint> words = stackalloc uint[WordsPerHalfLine];
             ReadBlock(pa & ~(uint)(HalfLineBytes - 1), space, pa, words);
+            if (_busError != 0)
+            {
+                _caches.InvalidateDataLine(index);
+                return -1;
+            }
             bool shared = false;
             if (forStore)
             {
@@ -547,10 +714,12 @@ namespace RetroCore.Chips.Sun
             uint oldTag = _caches.DataTagOf(index);
             int oldSpace = (int)(oldTag >> 20);
             uint oldPa = ((oldTag & 0xF_FFFFu) << 12) | ((uint)set << 5);
+            InLineTransfer = true;
             for (int i = 0; i < WordsPerHalfLine; i++)
             {
                 _write(oldPa + (uint)(i * 4), oldSpace, 4, _caches.DataWordAt(index, i));
             }
+            InLineTransfer = false;
         }
 
         // Whether the instruction cache holds the half-line, when snooping is on.
@@ -586,6 +755,7 @@ namespace RetroCore.Chips.Sun
         // address order in 'words'.
         private void ReadBlock(uint lineAddr, int space, uint pa, Span<uint> words)
         {
+            InLineTransfer = true;
             int firstDouble = (int)((pa >> 3) & 3);
             for (int d = 0; d < 4; d++)
             {
@@ -594,29 +764,22 @@ namespace RetroCore.Chips.Sun
                 words[dw * 2] = _read(a, space, 4);
                 words[(dw * 2) + 1] = _read(a + 4, space, 4);
             }
-            ThrowIfReadTimedOut(lineAddr, space, "a cache line fill");
+            InLineTransfer = false;
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private bool TakeReadTimeout(uint virtualAddr, AccessKind kind, int asi, out uint value, out TranslationFault fault)
+        private bool TakeBusError(uint virtualAddr, AccessKind kind, int asi, ref uint value, out TranslationFault fault)
         {
-            _readTimedOut = false;
-            _mmu.RecordReadTimeout(virtualAddr, kind, asi);
+            uint error = _busError;
+            _busError = 0;
+            if (!_mmu.RecordAccessError(virtualAddr, kind, asi, error))
+            {
+                fault = TranslationFault.None;
+                return true;
+            }
             value = 0;
             fault = TranslationFault.BusError;
             return false;
-        }
-
-        // A time-out on a read that has no path to the trap yet stops the run.
-        private void ThrowIfReadTimedOut(uint pa, int space, string what)
-        {
-            if (!_readTimedOut)
-            {
-                return;
-            }
-            _readTimedOut = false;
-            throw new NotSupportedException(
-                $"SuperSPARC: a bus time-out in {what} at PA 0x{space:X}_{pa:X8}; the trap for it is not raised here.");
         }
 
         // Big endian: byte 0 of the word is bits 31:24.

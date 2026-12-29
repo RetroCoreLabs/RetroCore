@@ -1,10 +1,10 @@
 # PowerPC CPU Emulator - Implementation Plan
 
 **Package:** `RetroCore.CPU.PowerPC`
-**Location:** `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.PowerPC\`
+**Location:** `src\CPU\RetroCore.CPU.PowerPC\`
 **Architecture:** NuGet Pattern B (ref CpuState struct, two-level dispatch, [Opcode] attributes)
 **Reference:** `E:\Dev\Emulators\68k\macemu_new\docs\powerpc_cpu_emulation_reference.md`
-**Design Skill:** `retrocore-cpu-design` (see `C:\Users\ronny\.claude\skills\retrocore-cpu-design\skill.md`)
+**Design Skill:** `retrocore-cpu-design` (see `~\.claude\skills\retrocore-cpu-design\skill.md`)
 
 ## Current Stats (2026-03-23)
 - **182 unique instruction mnemonics** implemented

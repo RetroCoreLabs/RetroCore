@@ -93,6 +93,25 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         }
 
         /// <summary>
+        /// Records the four bytes of a word operation and makes the other word's lanes unknown.
+        /// </summary>
+        /// <param name="physicalAddress">
+        /// An address in the word; bit 2 picks its four lanes.
+        /// </param>
+        /// <param name="bytes">
+        /// The word's four bytes, lowest address first.
+        /// </param>
+        /// <remarks>
+        /// The same as four calls of <see cref="Drive"/> and one of <see cref="ForgetOtherWord"/>.
+        /// </remarks>
+        public void DriveOnlyWord(uint physicalAddress, ReadOnlySpan<byte> bytes)
+        {
+            int first = (int)(physicalAddress & 4u);
+            bytes.Slice(0, 4).CopyTo(_lanes.AsSpan(first, 4));
+            _known = (byte)(0x0F << first);
+        }
+
+        /// <summary>
         /// Makes the four lanes of the other word of the bus unknown.
         /// </summary>
         /// <param name="physicalAddress">

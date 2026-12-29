@@ -3,17 +3,17 @@
 ---
 
 You are taking over work on the **Macintosh IIci NuGet machine port**
-in the RetroCore C# emulator at `E:\Dev\Repos\Ronny\RetroCore`. The
+in the RetroCore C# emulator at `$RETROCORE_REPO`. The
 previous session ended with the RTC chip newly working, an
 `AppleADBModem` class built and tested, and a full handoff document
 prepared for you.
 
 **Before doing anything else, read in this order:**
 
-1. `C:\Users\ronny\.claude\CLAUDE.md` (global user rules — absolute honesty, no LINQ, no `foreach`, no AI attribution in commits, PowerShell on Windows, member ordering, etc.)
-2. `E:\Dev\Repos\Ronny\RetroCore\CLAUDE.md` (project rules — no Claude in commits, PORT-STATUS sync after TODO changes, never mark "Done" without a verified boot anchor)
-3. `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Apple\RetroCore.Machines.MacIIci\HANDOFF.md` (the full handoff — current state, last 5 commits, what's done, what's left, coding constraints, files to read, next-task definition-of-done)
-4. `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Apple\RetroCore.Machines.MacIIci\TODO.md` (canonical status fence + 9-item roadmap)
+1. `~\.claude\CLAUDE.md` (global user rules — absolute honesty, no LINQ, no `foreach`, no AI attribution in commits, PowerShell on Windows, member ordering, etc.)
+2. `CLAUDE.md` (project rules — no Claude in commits, PORT-STATUS sync after TODO changes, never mark "Done" without a verified boot anchor)
+3. `src\Machines\Apple\RetroCore.Machines.MacIIci\HANDOFF.md` (the full handoff — current state, last 5 commits, what's done, what's left, coding constraints, files to read, next-task definition-of-done)
+4. `src\Machines\Apple\RetroCore.Machines.MacIIci\TODO.md` (canonical status fence + 9-item roadmap)
 
 **Your task this session: land item #1 from the TODO roadmap — wire
 `AppleADBModem` into `MacIIciMachine`** in place of the stub `ADBModem`

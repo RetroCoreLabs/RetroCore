@@ -9,7 +9,7 @@
 > state — the prerequisites (display, scheduler, MMU, disk) come first.
 
 Full path of this file:
-`E:\Dev\Repos\Ronny\RetroCore\src\TERMINAL-IO-ROADMAP.md`
+`src\TERMINAL-IO-ROADMAP.md`
 
 ## Why this is one subsystem, not per-machine
 

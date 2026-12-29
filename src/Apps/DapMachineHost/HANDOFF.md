@@ -11,18 +11,18 @@
 ### ✓ Done
 
 1. **DapMachineHost** built and verified
-   - Path: `E:\Dev\Repos\Ronny\RetroCore\src\Apps\DapMachineHost\`
-   - Built DLL: `E:\Dev\Repos\Ronny\RetroCore\src\Apps\DapMachineHost\bin\Release\net9.0\dapmachine.dll`
+   - Path: `src\Apps\DapMachineHost\`
+   - Built DLL: `src\Apps\DapMachineHost\bin\Release\net9.0\dapmachine.dll`
    - Smoke run: `--machine generic8080 --dap=14711 --wait --no-banner` listens on `localhost:14711`, paused at entry.
 
 2. **Generic8080Machine parameterless ctor**
-   - File: `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Generic\RetroCore.Machines.Generic8080\src\Generic8080Machine.cs`
+   - File: `src\Machines\Generic\RetroCore.Machines.Generic8080\src\Generic8080Machine.cs`
    - Reflective `Activator.CreateInstance(Type)` now works (default-param ctor wasn't enough).
 
 3. **libdap MCP server — migrated WSL → Windows native**
    - Removed: `wsl -- bash -c "cd ~/repos/libdap/mcp-dap-server && python3 -m mcp_dap_server.server"`
-   - Installed: `py -3.11 -m pip install -e E:\Dev\Emulators\libdap\mcp-dap-server`
-   - Registered: `claude mcp add --scope user dap-debugger -- "C:\Users\ronny\AppData\Local\Programs\Python\Python311\python.exe" -m mcp_dap_server.server`
+   - Installed: `py -3.11 -m pip install -e $RETRO_EMULATORS\libdap\mcp-dap-server`
+   - Registered: `claude mcp add --scope user dap-debugger -- "$LOCALAPPDATA\Programs\Python\Python311\python.exe" -m mcp_dap_server.server`
    - **Verified:** `claude mcp list` → `dap-debugger: ✓ Connected`
    - **Why:** WSL `127.0.0.1` is a separate loopback from Windows. DAP server binds to `IPAddress.Loopback` (`src\Debugger\RetroCore.Debugger.Dap.Server\src\DapDebugSession.cs:185`), so the WSL-hosted client could not reach Windows port 14711.
 
@@ -54,7 +54,7 @@
 ### Start the host (paused at entry, waiting for DAP client)
 
 ```powershell
-dotnet "E:\Dev\Repos\Ronny\RetroCore\src\Apps\DapMachineHost\bin\Release\net9.0\dapmachine.dll" `
+dotnet "src\Apps\DapMachineHost\bin\Release\net9.0\dapmachine.dll" `
     --machine generic8080 --dap=14711 --wait --no-banner
 ```
 
@@ -81,7 +81,7 @@ mcp__dap-debugger__debug_disconnect terminate=true
 ```powershell
 claude mcp list
 ```
-Expected line: `dap-debugger: C:\Users\ronny\AppData\Local\Programs\Python\Python311\python.exe -m mcp_dap_server.server - ✓ Connected`
+Expected line: `dap-debugger: $LOCALAPPDATA\Programs\Python\Python311\python.exe -m mcp_dap_server.server - ✓ Connected`
 
 ---
 
@@ -97,8 +97,8 @@ If `debug_connect` still fails with connection-refused after a session restart, 
 
 ## Doc paths (full)
 
-- This handoff: `E:\Dev\Repos\Ronny\RetroCore\src\Apps\DapMachineHost\HANDOFF.md`
-- Continuation prompt: `E:\Dev\Repos\Ronny\RetroCore\src\Apps\DapMachineHost\HANDOFF-PROMPT.md`
-- DAP-MCP design doc: `E:\Dev\Repos\Ronny\RetroCore\src\tools\Docs\DAP-MCP.md`
-- Debugger phased plan: `E:\Dev\Repos\Ronny\RetroCore\src\docs\RetroCore.Debugger.TODO.md`
-- Symbol-provider design (deferred Phase D): `E:\Dev\Repos\Ronny\RetroCore\src\docs\symbol-provider.md`
+- This handoff: `src\Apps\DapMachineHost\HANDOFF.md`
+- Continuation prompt: `src\Apps\DapMachineHost\HANDOFF-PROMPT.md`
+- DAP-MCP design doc: `src\tools\Docs\DAP-MCP.md`
+- Debugger phased plan: `src\docs\RetroCore.Debugger.TODO.md`
+- Symbol-provider design (deferred Phase D): `src\docs\symbol-provider.md`

@@ -53,7 +53,7 @@
 
 ## Package Locations
 
-- **Monorepo root:** `E:\Dev\Repos\Ronny\RetroCore\Nuget\`
-- **Shared build config:** `E:\Dev\Repos\Ronny\RetroCore\Nuget\_shared\`
-- **Package template:** `E:\Dev\Repos\Ronny\RetroCore\src\eng\_template\`
-- **Package standard:** `E:\Dev\Repos\Ronny\RetroCore\src\docs\PACKAGE-STANDARD.md`
+- **Monorepo root:** `Nuget\`
+- **Shared build config:** `Nuget\_shared\`
+- **Package template:** `src\eng\_template\`
+- **Package standard:** `src\docs\PACKAGE-STANDARD.md`

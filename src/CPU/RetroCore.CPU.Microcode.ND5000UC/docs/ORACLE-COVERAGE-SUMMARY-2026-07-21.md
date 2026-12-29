@@ -1,6 +1,6 @@
 # ND-5000 macro-instruction oracle — coverage summary (2026-07-21)
 
-**Full path:** `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.Microcode.ND5000UC\docs\ORACLE-COVERAGE-SUMMARY-2026-07-21.md`
+**Path in the repository:** `src\CPU\RetroCore.CPU.Microcode.ND5000UC\docs\ORACLE-COVERAGE-SUMMARY-2026-07-21.md`
 
 One-page status of the axis-B macro-instruction oracle: cross-check the microword `CpuND5000UC`
 (real `MICRO-5800-B30` control store, ground truth) against the functional `CpuND500` interpreter,

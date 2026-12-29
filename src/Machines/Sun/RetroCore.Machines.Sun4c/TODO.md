@@ -165,7 +165,7 @@ Read before the next Sun-4c change; nothing in this folder was touched.
 - [ ] Test: a key typed at `ok` echoes (needs step 7).
 - [ ] Keyboard reset while a host key is held: the keyboard specification answers with that key's
       make code in place of 0x7F; the machine always answers 0x7F.
-- [ ] ELC and SLC in the RetroCore app: no PROM image for either is known, so neither has an entry.
+- [ ] ELC and SLC: not tested yet, no boot ROM found. SKIPPED until one is found (Ronny, 28 December 2026). Neither has an entry in the RetroCore app.
 
 - [ ] LANCE ethernet at SBus slot 0 offset 0xC00000, PA 0xF8C00000 (Programmer's Model 4.2.2.1.3,
       Am7990). Wired on the SS1, SS1+, SS2, IPC and IPX (`HasLance`): `SunLance` in OBIO, INTR on level 5 (CS p27),

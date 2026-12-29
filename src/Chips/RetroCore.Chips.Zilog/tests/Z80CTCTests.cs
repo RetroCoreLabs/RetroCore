@@ -108,18 +108,19 @@ namespace RetroCore.Chips.Zilog.Tests
             Assert.That(count, Is.EqualTo(0));
         }
 
+        /// <summary>
+        /// A read gives "the number of counts-to-zero" of the down-counter (UM008101-0601 p. 6). A timer's
+        /// down-counter goes down once in 16 clocks here.
+        /// </summary>
         [Test]
-        public void ReadChannel_ReturnsCurrentCountDividedByDivisor()
+        public void ReadChannel_GivesTheDownCounter()
         {
             Z80CTC ctc = new Z80CTC(0x20, "CTC0");
-            // Program channel 0 with prescaler /16, TC 4 → cntOut = 64.
-            ctc.WriteChannel(0, 0x05);   // timer, /16, TC follows, enable
+            ctc.WriteChannel(0, 0x05);
             ctc.WriteChannel(0, 4);
-            // When Use4MHz is true CntIn is 0 after RecalculateCascade except for cascade channels.
-            // For primary channel 0 the divisor is effectively "1" (Use4MHz path uses TimeConst*Scale*1).
-            // ReadChannel divides by CntIn which is 0 for channel 0 → returns 0 guard.
-            byte value = ctc.ReadChannel(0);
-            Assert.That(value, Is.EqualTo((byte)0));
+            Assert.That(ctc.ReadChannel(0), Is.EqualTo((byte)4));
+            ctc.Tick(16);
+            Assert.That(ctc.ReadChannel(0), Is.EqualTo((byte)3));
         }
 
         [Test]
@@ -135,6 +136,222 @@ namespace RetroCore.Chips.Zilog.Tests
             ctc.WritePort(0x23, 1);      // TC = 1, Use4MHz path → cntOut = 1 * 16 * 1 = 16
             ctc.Tick(16);
             Assert.That(raisedVector, Is.EqualTo((byte)0x16));
+        }
+
+        // Timer, prescaler 16, interrupt on, time constant follows.
+        private const byte TimerWithInterrupt = 0x85;
+
+        private static Z80CTC WithTimers(params byte[] constants)
+        {
+            Z80CTC ctc = new Z80CTC(0x20, "CTC0");
+            for (byte channel = 0; channel < constants.Length; channel++)
+            {
+                if (constants[channel] == 0) continue;
+                ctc.WriteChannel(channel, TimerWithInterrupt);
+                ctc.WriteChannel(channel, constants[channel]);
+            }
+
+            return ctc;
+        }
+
+        /// <summary>
+        /// Two channels that reach zero together: channel 0 first, and channel 3 waits until the program has ended
+        /// the first with RETI (Zilog UM008101-0601 p. 7 and 30).
+        /// </summary>
+        [Test]
+        public void TwoRequests_ComeOneAfterTheOther_ChannelZeroFirst()
+        {
+            Z80CTC ctc = WithTimers(4, 0, 0, 4);
+            ctc.Tick(64);
+
+            Assert.That(ctc.InterruptLine, Is.True, "both ask");
+            Assert.That(ctc.AcknowledgeInterrupt(), Is.EqualTo((byte)0x10), "channel 0");
+            Assert.That(ctc.InterruptLine, Is.False, "channel 3 must wait for channel 0");
+            ctc.ReturnFromInterrupt();
+            Assert.That(ctc.InterruptLine, Is.True, "RETI lets channel 3 ask");
+            Assert.That(ctc.AcknowledgeInterrupt(), Is.EqualTo((byte)0x16), "channel 3");
+            ctc.ReturnFromInterrupt();
+            Assert.That(ctc.InterruptLine, Is.False);
+        }
+
+        /// <summary>
+        /// The nested example of UM008101-0601 Figure 14: channel 1 interrupts the service of channel 2; the first
+        /// RETI ends channel 1, the second channel 2.
+        /// </summary>
+        [Test]
+        public void AHigherChannel_InterruptsALowerOne_AndEachRetiEndsTheHighest()
+        {
+            Z80CTC ctc = WithTimers(0, 3, 2);
+            ctc.Tick(32);
+            Assert.That(ctc.AcknowledgeInterrupt(), Is.EqualTo((byte)0x14), "channel 2");
+            ctc.Tick(16);
+            Assert.That(ctc.InterruptLine, Is.True, "channel 1 may interrupt channel 2");
+            Assert.That(ctc.AcknowledgeInterrupt(), Is.EqualTo((byte)0x12), "channel 1");
+            ctc.Tick(16);
+            Assert.That(ctc.InterruptLine, Is.False, "channel 2 asks again, below channel 1");
+            ctc.ReturnFromInterrupt();
+            Assert.That(ctc.InterruptLine, Is.False, "channel 2 is still in service");
+            ctc.ReturnFromInterrupt();
+            Assert.That(ctc.InterruptLine, Is.True, "now channel 2 may ask again");
+        }
+
+        /// <summary>
+        /// A reset drops the request; so does a control word that turns the channel's interrupts off, and turning
+        /// them on again does not bring it back (UM008101-0601 p. 15 and 20).
+        /// </summary>
+        /// <param name="reset">
+        /// True for the reset, false for the control words.
+        /// </param>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ARequest_IsDropped(bool reset)
+        {
+            Z80CTC ctc = WithTimers(4);
+            ctc.Tick(64);
+            Assert.That(ctc.InterruptLine, Is.True, "precondition");
+
+            if (reset)
+            {
+                ctc.Reset();
+            }
+            else
+            {
+                ctc.WriteChannel(0, 0x01);
+                Assert.That(ctc.InterruptLine, Is.False, "interrupts off");
+                ctc.WriteChannel(0, 0x81);
+            }
+
+            Assert.That(ctc.InterruptLine, Is.False);
+        }
+
+        /// <summary>
+        /// A byte with bit 0 clear, written to channel 0, is the vector for all channels: its five high bits
+        /// (UM008101-0601 p. 8 and 22). It leaves the channel as it was.
+        /// </summary>
+        [Test]
+        public void AVectorWrittenToChannelZero_IsUsedByAllChannels()
+        {
+            Z80CTC ctc = WithTimers(4, 0, 0, 4);
+            ctc.WriteChannel(0, 0xE6);
+            ctc.Tick(64);
+
+            Assert.That(ctc.AcknowledgeInterrupt(), Is.EqualTo((byte)0xE0));
+            ctc.ReturnFromInterrupt();
+            Assert.That(ctc.AcknowledgeInterrupt(), Is.EqualTo((byte)0xE6));
+        }
+
+        /// <summary>
+        /// A channel does not run before it has a time constant (UM008101-0601 p. 21), so it does not ask either.
+        /// </summary>
+        [Test]
+        public void AChannelWithoutATimeConstant_AsksForNothing()
+        {
+            Z80CTC ctc = new Z80CTC(0x20, "CTC0");
+            ctc.WriteChannel(0, 0x81);
+            ctc.Tick(1000);
+
+            Assert.That(ctc.InterruptLine, Is.False);
+        }
+
+        // Ticks until the channel's request comes, at most limit (else -1); the request is then taken and ended.
+        private static int TicksToRequest(Z80CTC ctc, int limit)
+        {
+            for (int ticks = 1; ticks <= limit; ticks++)
+            {
+                ctc.Tick(1);
+                if (!ctc.InterruptLine) continue;
+                ctc.AcknowledgeInterrupt();
+                ctc.ReturnFromInterrupt();
+                return ticks;
+            }
+
+            return -1;
+        }
+
+        /// <summary>
+        /// A channel that runs goes on with its count when an other channel is programmed: each channel has its own
+        /// down-counter (UM008101-0601 Figure 2), and a write goes to the one channel the two select pins name (p. 4).
+        /// </summary>
+        [Test]
+        public void AWriteToOneChannel_LeavesTheCountOfTheOthers()
+        {
+            Z80CTC ctc = WithTimers(4);
+            ctc.Tick(40);
+            ctc.WriteChannel(3, 0x05);
+            ctc.WriteChannel(3, 200);
+
+            Assert.That(TicksToRequest(ctc, 100), Is.EqualTo(24), "64 ticks in all, 40 of them gone");
+        }
+
+        /// <summary>
+        /// A new time constant for a running channel: "the down-counter continues decrementing to zero before the
+        /// new time constant is loaded" (UM008101-0601 p. 21 and 22).
+        /// </summary>
+        [Test]
+        public void ANewTimeConstant_IsLoadedAfterTheCountThatRuns()
+        {
+            Z80CTC ctc = WithTimers(4);
+            ctc.Tick(40);
+            ctc.WriteChannel(0, TimerWithInterrupt);
+            ctc.WriteChannel(0, 2);
+
+            Assert.That(TicksToRequest(ctc, 100), Is.EqualTo(24), "the count that ran");
+            Assert.That(TicksToRequest(ctc, 100), Is.EqualTo(32), "the new constant");
+        }
+
+        /// <summary>
+        /// A control word without a time constant and without the reset bit leaves the count alone ("Channel
+        /// continues current operation", UM008101-0601 p. 21).
+        /// </summary>
+        [Test]
+        public void AControlWordAlone_LeavesTheCount()
+        {
+            Z80CTC ctc = WithTimers(4);
+            ctc.Tick(40);
+            ctc.WriteChannel(0, 0x81);
+
+            Assert.That(TicksToRequest(ctc, 100), Is.EqualTo(24));
+        }
+
+        /// <summary>
+        /// The reset bit ends the count; the channel starts again when a time constant is loaded and not before
+        /// (UM008101-0601 p. 21).
+        /// </summary>
+        [Test]
+        public void ASoftwareReset_StopsTheChannel_UntilATimeConstantIsLoaded()
+        {
+            Z80CTC ctc = WithTimers(4);
+            ctc.Tick(40);
+            ctc.WriteChannel(0, 0x83);
+            ctc.WriteChannel(0, 0x81);
+            Assert.That(TicksToRequest(ctc, 200), Is.EqualTo(-1), "stopped");
+
+            ctc.WriteChannel(0, 0x87);
+            Assert.That(TicksToRequest(ctc, 200), Is.EqualTo(-1), "waits for the time constant");
+            ctc.WriteChannel(0, 4);
+            Assert.That(TicksToRequest(ctc, 200), Is.EqualTo(64), "a full count");
+        }
+
+        /// <summary>
+        /// Channel 2 counts the zero counts of channel 0, as the Tiki-100 wires them. So a new time constant of
+        /// channel 0 changes how fast channel 2 counts, not where it stands.
+        /// </summary>
+        [Test]
+        public void ACounterChannel_CountsTheZeroCountsOfItsSource()
+        {
+            Z80CTC ctc = new Z80CTC(0x20, "CTC0");
+            ctc.WriteChannel(2, 0xC5);  // counter, interrupt, time constant follows
+            ctc.WriteChannel(2, 3);
+            ctc.WriteChannel(0, 0x05);  // timer / 16
+            ctc.WriteChannel(0, 2);     // a zero count each 32 ticks
+            Assert.That(ctc.ReadChannel(2), Is.EqualTo((byte)3));
+            ctc.Tick(40);
+            Assert.That(ctc.ReadChannel(2), Is.EqualTo((byte)2), "one zero count seen");
+
+            ctc.WriteChannel(0, 0x05);
+            ctc.WriteChannel(0, 4);     // each 64 ticks, after the count that runs
+            Assert.That(TicksToRequest(ctc, 500), Is.EqualTo(24 + 64));
+            Assert.That(ctc.ReadChannel(2), Is.EqualTo((byte)3), "loaded again");
         }
 
         [Test]

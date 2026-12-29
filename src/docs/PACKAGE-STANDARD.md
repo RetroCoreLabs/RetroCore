@@ -1,6 +1,6 @@
 # RetroCore NuGet Package Standard
 
-**Authoritative document.** Every package under `E:\Dev\Repos\Ronny\RetroCore\Nuget\RetroCore.*\` must conform to this standard. Reviewers reject PRs that violate it.
+**Authoritative document.** Every package under `Nuget\RetroCore.*\` must conform to this standard. Reviewers reject PRs that violate it.
 
 This standard codifies:
 - How a package is named, laid out, and built.
@@ -9,8 +9,8 @@ This standard codifies:
 - The mechanical checklist for porting code from `Emulated.HW` / `Emulated.Lib` into a new NuGet package.
 
 Full C# rules and CPU-specific rules live in:
-- `E:\Dev\Repos\Ronny\RetroCore\DOCS\CSharp_Coding_Standards.md`
-- `E:\Dev\Repos\Ronny\RetroCore\DOCS\CpuEmulation_CodingStandards.md`
+- `DOCS\CSharp_Coding_Standards.md`
+- `DOCS\CpuEmulation_CodingStandards.md`
 
 The load-bearing rules are reproduced inline here so a reviewer can enforce without jumping files.
 
@@ -222,7 +222,7 @@ Use explicit `new TypeName()`, not target-typed `new()`.
 
 - 4 spaces, Allman braces.
 - Block-scoped namespaces only.
-- `.editorconfig` at repo root (`E:\Dev\Repos\Ronny\RetroCore\.editorconfig`) is the single authoritative config. No per-package `.editorconfig`.
+- `.editorconfig` at repo root is the single authoritative config. No per-package `.editorconfig`.
 - `dotnet format` before every commit.
 
 ### 5.7 Nullable reference types
@@ -647,6 +647,8 @@ public class OneMillionInstructionsPerfTests
 
 The `>1M instr/sec` assertion is the **only** failing assertion — it is machine-agnostic (every commodity PC exceeds it by ≥50×). Machine-local regression is reported via `TestContext.Out` but does NOT fail the test; perf data is noisy and hard-failing on one unlucky sample creates flaky gates. **Absolute-number `perf-baseline.json` files are forbidden** — they false-fail on slower CI runners.
 
+`PerfHarness` measures five windows and gives the middle one as `PerfRunOutcome.MiddlePerSecond`, by the processor time of the thread; the assertion uses that figure, so time in which another program had the processor does not count. The history keeps the wall-clock figure of the whole run. Where the processor time of a thread cannot be read (neither Linux nor Windows), the wall clock is used.
+
 The real gate is `PerfHarness.RunAndRecord(...)`, which:
 1. Appends the run to `<package>/perf/perf-history.jsonl` (committed — enables cross-commit regression detection across the whole CPU matrix).
 2. Computes a **processor-local median** over the last N matching entries in the same file (matched by `processorId` + `cpuPackage` + `cpuLevel` + `benchmark`). Falls back to `InsufficientHistory` when <3 matching entries exist for the current processor.
@@ -728,7 +730,7 @@ Every migration from `Emulated.HW` into a new NuGet package follows this checkli
 9. **Fill in** `src\docs\README.md` (description + install command) and `src\docs\CHANGELOG.md` (`[0.1.0] - Unreleased`) describing the base-class inheritance and register wiring.
 7. **Build and verify** (PowerShell):
    ```powershell
-   cd E:\Dev\Repos\Ronny\RetroCore\Nuget\RetroCore.{Category}.{Name}
+   cd Nuget\RetroCore.{Category}.{Name}
    dotnet build
    dotnet test
    dotnet format --verify-no-changes

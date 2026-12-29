@@ -29,6 +29,7 @@ internal static class ExceptionHandling
     public const byte TT_TAG_OVERFLOW = 0x0A;
     public const byte TT_INSTRUCTION_ACCESS_ERROR = 0x21;   // V8 Table 7-1, priority 3
     public const byte TT_DATA_ACCESS_ERROR = 0x29;          // V8 Table 7-1, priority 12
+    public const byte TT_DATA_STORE_ERROR = 0x2B;           // V8 Table 7-1, priority 2
     public const byte TT_CP_DISABLED = 0x24;
     public const byte TT_DIVISION_BY_ZERO = 0x2A;
 

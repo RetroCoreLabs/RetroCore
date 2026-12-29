@@ -15,7 +15,7 @@ using **AUN** (Acorn Universal Networking, UDP).
   spec extracted into this briefing (below) and the chip's code comments.
 - **Econet bus:** MAME `src/devices/bus/econet/econet.cpp` (wired-AND CLK/DATA),
   `bus/acorn/system/econet.cpp` (ADLC↔bus wiring; registers at the machine's SHEILA).
-- **AUN / protocol:** `E:\Dev\RetroDocs\Internal\RetroFS-planning\BBC-Econet-AUN-Technical-Specification.md`
+- **AUN / protocol:** `$RETRO_DOCS\Internal\RetroFS-planning\BBC-Econet-AUN-Technical-Specification.md`
   (AUN packet format, station↔IP map, four-way handshake, a C# skeleton) +
   `BBC-Echonet.md`.
 - **In-repo template:** `src\Buses\RetroCore.Buses.IEC\` — the Econet bus

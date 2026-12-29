@@ -919,22 +919,22 @@ should follow.
 Plan: diff our SRQ/DATA/CIA timing against MAME running the SAME C128 + 1571 ROMs to find the
 cycle where the bit-level fast-serial handshake diverges. Progress + the one blocker:
 
-- MAME binary: `E:\Dev\Emulators\mame\mame.exe` (c128 + c1571 drivers present).
+- MAME binary: `$RETRO_EMULATORS\mame\mame.exe` (c128 + c1571 drivers present).
 - ROM identity verified (SHA-1): our `basic-4000-lo-part.bin`/`basic-8000-hi-part.bin` == MAME
   `318018-04`/`318019-04`; our `1571-rom.310654-05.bin` == MAME `310654-05.u2`. KERNAL/chargen/
   C64-part are a Norwegian variant (wrong-checksum vs MAME stock — MAME only WARNS on those, not fatal).
-- Romsets assembled into `E:\Dev\Emulators\mame\roms\c128.zip` + `c1571.zip` (our dumps under MAME
+- Romsets assembled into `$RETRO_EMULATORS\mame\roms\c128.zip` + `c1571.zip` (our dumps under MAME
   filenames).
 - **BLOCKER RESOLVED (2026-06-25):** the 8721 PLA came from the MAME `C128p` romset
   (`https://wiki.mamedev.org/images/1/1b/C128p.7z`) — `8721r3.u11` SHA-1 `ccadcdb1…` (matches MAME
-  stock). Full stock c128 romset assembled into `E:\Dev\Emulators\mame\roms\c128.zip` (+ `c1571.zip`
+  stock). Full stock c128 romset assembled into `$RETRO_EMULATORS\mame\roms\c128.zip` (+ `c1571.zip`
   with our `310654-05`). **MAME now boots c128+1571** (only warning = the BAD_DUMP PLA "needs redump").
 - **Device tags:** host 8502 = `:u6`; host CIAs = `:u1` (CIA1) / `:u4` (CIA2); Z80 = `:u10`;
   1571 6502 = `:iec8:c1571:u1`; 1571 CIA = `:iec8:c1571:u20`.
 - **Trace capture (works):** `mame c128 -iec8 c1571 -debug -debugscript rc_trace.txt
   -autoboot_delay 2 -autoboot_command 'load"$",8`n' -seconds_to_run 6 -nothrottle -window`, where
   `rc_trace.txt` = `trace rc_d1571.tr,":iec8:c1571:u1"` + `trace rc_host.tr,":u6"` + `go`.
-  Produces both CPU PC+disasm traces in `E:\Dev\Emulators\mame\`.
+  Produces both CPU PC+disasm traces in `$RETRO_EMULATORS\mame\`.
 - **REFERENCE RESULT — confirms the bug is OURS:** in MAME the host passes through `$E4F5` only
   TWICE (clean TALK turnaround) and the LOAD proceeds; in RetroCore the host loops `$E4F5` forever.
   Both use the same 1571 routines ($92xx/$9Dxx/$9E1x), so MAME takes a command-phase branch we don't.

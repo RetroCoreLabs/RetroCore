@@ -1,7 +1,7 @@
 # DAP Protocol Extensions — gaps surfaced by the legacy-CLI port
 
 This document tracks every debugger feature the legacy `DebugCommands.*` CLI
-(at `E:\Dev\Repos\Ronny\RetroCore\Emulated.Debugger\`) exposes today but the
+(at `Emulated.Debugger\`) exposes today but the
 NuGet `Dap.Protocol` / `Dap.Server` pair does not yet cover.
 
 Golden rule: CLI / UI clients never reach past DAP into CPU or Machine code.

@@ -1,6 +1,6 @@
 # Multi-CPU DAP debugging + CLI CPU selection
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\src\docs\multi-cpu-dap-debugging.md`
+Path in the repository: `src\docs\multi-cpu-dap-debugging.md`
 
 Some RetroCore machines contain **more than one CPU**, and an attached peripheral can
 add yet another. The Commodore 128 is the canonical case:

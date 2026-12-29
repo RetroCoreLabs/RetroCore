@@ -39,7 +39,7 @@ Everything in this section was read from the repo in this session. Items marked
 
 ### 1.2 Legacy code (port source, for behaviour not yet carried over)
 
-`E:\Dev\Repos\Ronny\RetroCore\Emulated.Machines\Atari\AtariST\`:
+`Emulated.Machines\Atari\AtariST\`:
 `AtariSTMachine.cs` (21.6 KB), `AtariSTMemory.cs` (35.2 KB), `AtariSTDMA.cs`,
 `AtariSTVideo.cs`, `AtariSTShifterDisplayChip.cs`, `IKBDController.cs`.
 
@@ -52,8 +52,8 @@ The legacy memory class implements things the NuGet port **lost**:
 
 | Asset | Path | Verified facts |
 |---|---|---|
-| TOS ROM | `C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\AtariST\ROMs\tos.img` | 262 144 bytes (256 KB), version word at offset 2 = **0x0206 (TOS 2.06)**, ROM base `$E00000`, reset PC `$E00030` |
-| TOS 2.06 distribution floppy | `C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\AtariST\Media\Disks\tos206uk-english-disk-10-01-1991-…` | present; geometry/format to verify in Phase 5 |
+| TOS ROM | `$RETROCORE_HOME\Machines\AtariST\ROMs\tos.img` | 262 144 bytes (256 KB), version word at offset 2 = **0x0206 (TOS 2.06)**, ROM base `$E00000`, reset PC `$E00030` |
+| TOS 2.06 distribution floppy | `$RETROCORE_HOME\Machines\AtariST\Media\Disks\tos206uk-english-disk-10-01-1991-…` | present; geometry/format to verify in Phase 5 |
 
 No Atari hard-disk image, no hard-disk driver software, no TOS 1.x / 3.x / 4.x ROMs
 are present. See §3 acquisitions.
@@ -99,7 +99,7 @@ are present. See §3 acquisitions.
 12. **No ACSI hard-disk device anywhere** in the Nuget tree.
 13. **No `IAudioMachine`**, no joystick (documented in package TODO), no RTC.
 14. `PORT-STATUS.md` lists `Machines.AtariST` in **Already done** — must be corrected
-    (Phase 0) per the PORT-STATUS rules in `E:\Dev\Repos\Ronny\RetroCore\CLAUDE.md`.
+    (Phase 0) per the PORT-STATUS rules in `CLAUDE.md`.
 
 ---
 
@@ -144,7 +144,7 @@ are present. See §3 acquisitions.
 | TOS 1.04 ROM (192 KB, base `$FC0000`) | optional, Phase 7 | Broadens boot matrix (TOS 1.x vector mirror path `LoadTosRom` already supports). Not a blocker — TOS 2.06 is the primary target. |
 | TOS 3.0x ROM | Phase 10 (TT) | TT-only TOS line. |
 | TOS 4.0x ROM | Phase 11 (Falcon) | Falcon-only TOS line. |
-| Chip datasheets for citation: MC68901, MC6850, YM2149, WD1772, HD6301 IKBD protocol, Atari ACSI/DMA spec | Phase 2+ | If a local PDF library is assembled (like the Mac one at `E:\Dev\Emulators\Apple\docs`), store under `E:\Dev\Emulators\Atari\docs` and record in memory. |
+| Chip datasheets for citation: MC68901, MC6850, YM2149, WD1772, HD6301 IKBD protocol, Atari ACSI/DMA spec | Phase 2+ | If a local PDF library is assembled (like the Mac one at `$RETRO_EMULATORS\Apple\docs`), store under `$RETRO_EMULATORS\Atari\docs` and record in memory. |
 
 ---
 

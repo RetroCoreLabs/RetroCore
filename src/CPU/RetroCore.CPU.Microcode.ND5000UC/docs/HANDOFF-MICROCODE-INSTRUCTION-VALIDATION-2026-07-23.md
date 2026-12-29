@@ -3,7 +3,7 @@
 **Date:** 2026-07-23
 **From:** octobus/context lane session (now focusing on CPU/ACCP/octobus)
 **To:** the LLM taking over microword instruction/opcode bring-up
-**Repo/branch:** `E:\Dev\Repos\Ronny\RetroCore`, branch `ethernet-ii-controller-fixes`
+**Branch:** `ethernet-ii-controller-fixes`
 **Lane boundary:** this handoff is the **macro-instruction axis** (Axis B). It does NOT include the
 mailbox/MICFU axis (Axis A) or the octobus/ACCP transport — those stay with other sessions.
 
@@ -95,7 +95,7 @@ From the 2026-07-21 sweep baseline:
    citation; escalate the genuinely ambiguous ones to Ronny. Don't auto-trust either engine.
 2. **Verify every opcode/dispatch change against ground truth BEFORE landing it:**
    - the real microcode listing `microcode/MICRO-5800-B30.md` and labels
-     `docs/MC/MICRO-5800-B30.LABE` (in the ND5000UC repo: `E:\Dev\Ronny\ND5000UC\`), AND
+     `docs/MC/MICRO-5800-B30.LABE` (in the ND5000UC repo: `$RETRO_REPOS\ND5000UC\`), AND
    - the functional decoder's own opcode math (`CpuND500.Fetch.DetermineDataType`: datatype =
      opcode `variantNumber` indexed into `[BY,H,W,F,D]`), AND
    - the ND-500 manual.
@@ -148,7 +148,7 @@ and the findings docs for the blow-by-blow.
 - Findings: `docs/ORACLE-CORPUS-FINDINGS-2026-07-21.md`, `docs/dispatch-map-b30.json`
 - Sweep: `tests/JsonVectorSweepTests.cs`; Oracle: `tests/MacroInstructionOracle*.cs`,
   `tests/MacroOracle*CorpusTests.cs`; raw decode: `tests/MicrowordDecodeTests.cs`
-- Microcode ground truth (ND5000UC repo): `E:\Dev\Ronny\ND5000UC\microcode\MICRO-5800-B30.md`,
+- Microcode ground truth (ND5000UC repo): `$RETRO_REPOS\ND5000UC\microcode\MICRO-5800-B30.md`,
   `docs/MC/MICRO-5800-B30.LABE`
 
 ## Coordination

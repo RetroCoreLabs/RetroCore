@@ -184,8 +184,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         {
             string[] candidates =
             {
-                @"C:\Users\ronny\Downloads\adb\342s0440-b.bin",
-                @"C:\Users\ronny\Downloads\342s0440-b.bin",
+                Path.Combine(RomRoot, "ROMs", "342s0440-b.bin"),
                 Path.Combine(AppContext.BaseDirectory, "342s0440-b.bin"),
                 Path.Combine(AppContext.BaseDirectory, "Firmware", "342s0440-b.bin"),
                 // The Chips.Apple test harness keeps a local copy here.

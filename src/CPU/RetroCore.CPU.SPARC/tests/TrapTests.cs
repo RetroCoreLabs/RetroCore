@@ -46,6 +46,19 @@ public class TrapTests
         Assert.That((_cpu.State.TBR >> 4) & 0xFF, Is.EqualTo(0x80)); // TT = 0x80 (trap_instruction(0))
     }
 
+    // Two machines in one program: a CPU keeps the instructions of its own level. The table was once
+    // shared, so that a v9 CPU made after this one gave it the v9 instructions.
+    [Test]
+    public void ACpuOfAnotherLevel_DoesNotChangeTheInstructionsOfThisOne()
+    {
+        _ = new SPARCCpu(new TestBus(0x1000), CpuLevel.STP1030);
+
+        // MOVcc (op=10, op3=0x2C) is a v9 instruction (SPARC V9 manual, appendix A.34): illegal here.
+        Execute((2u << 30) | (0x2Cu << 19) | (1u << 13));
+
+        Assert.That((_cpu.State.TBR >> 4) & 0xFF, Is.EqualTo(0x02), "illegal_instruction");
+    }
+
     [Test]
     public void Ticc_TN_NeverTraps()
     {

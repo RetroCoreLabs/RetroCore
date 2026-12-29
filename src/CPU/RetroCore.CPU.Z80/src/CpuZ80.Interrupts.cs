@@ -10,8 +10,36 @@ using RetroCore.CPU.Base;
 
 namespace RetroCore.CPU.Z80
 {
+    /// <summary>
+    /// The interrupt acknowledge cycle, for the device that asked.
+    /// </summary>
+    /// <returns>
+    /// The byte the device puts on the data bus.
+    /// </returns>
+    public delegate byte InterruptAcknowledgeHandler();
+
+    /// <summary>
+    /// Tells that the CPU ran RETI.
+    /// </summary>
+    public delegate void ReturnFromInterruptHandler();
+
     public partial class CpuZ80
     {
+        /// <summary>
+        /// Asked for the byte on the data bus when the CPU takes a maskable interrupt, for a device that chooses
+        /// its vector then, such as the Z80 CTC. When null, the byte given to <see cref="SetINT"/> or
+        /// <see cref="SetIntLine"/> is used.
+        /// </summary>
+        public InterruptAcknowledgeHandler? InterruptAcknowledge { get; set; }
+
+        /// <summary>
+        /// Raised by RETI (ED 4D), which the Z80 peripheral chips look for on the bus to end the interrupt in
+        /// service (Zilog UM008101-0601 p. 29).
+        /// </summary>
+        public event ReturnFromInterruptHandler? OnReturnFromInterrupt;
+
+        internal void TellReturnFromInterrupt() => OnReturnFromInterrupt?.Invoke();
+
         /// <summary>
         /// Check for pending interrupts and deliver the highest-priority one
         /// that's currently serviceable. Called by <see cref="ExecuteOne"/>
@@ -96,6 +124,10 @@ namespace RetroCore.CPU.Z80
             _regs.State.IntPending = false;
             _regs.State.IFF1 = false;
             _regs.State.IFF2 = false;
+            if (InterruptAcknowledge != null)
+            {
+                _regs.State.IntDataBus = InterruptAcknowledge();
+            }
 
             ushort intReturnPc = (ushort)_regs.State.PC;
             ushort intCallerPc = intReturnPc;
@@ -170,7 +202,7 @@ namespace RetroCore.CPU.Z80
         /// <summary>
         /// Leave one interrupt request with an optional data-bus byte (used by IM 0 and IM 2). The
         /// request waits until the CPU accepts it: right for a device that holds the line until
-        /// the acknowledge cycle, such as the Z80 CTC. A device that lets go of the line by itself
+        /// the acknowledge cycle. A device that lets go of the line by itself
         /// uses <see cref="SetIntLine"/>.
         /// </summary>
         /// <param name="dataBus">Byte the interrupt controller puts on the data bus. IM 1 ignores; IM 0 executes it; IM 2 uses it as the low byte of the vector-table index.</param>

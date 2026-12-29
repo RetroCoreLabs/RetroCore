@@ -12,8 +12,9 @@
 Sun-4m family emulator covering SPARCstation 5 / 4 / 10 / 20 / LX /
 Classic. The LX and the Classic share the microSPARC board (`Sun4mMicroSparcMachine`), the
 SS5 and SS4 the microSPARC-II board (`Sun4mMicroSparc2Machine`); `Sun4mMachine` covers the SS10 and the
-SS20, and by itself "Sun-4m with OpenBIOS" (id `sun4m`), a board of no real Sun that OpenBIOS needs. The Classic needs its own boot PROM, which
-has not been found: without it the machine shows the missing-ROM notice, and it has no screen yet.
+SS20, and by itself "Sun-4m with OpenBIOS" (id `sun4m`), a board of no real Sun that OpenBIOS needs. The Classic is
+not tested yet, no boot ROM found: without its own PROM (`classic.bin`) the machine shows the missing-ROM
+notice. It has no screen yet.
 
 ## What works today
 
@@ -147,9 +148,9 @@ The diagnostic test that captures the byte stream is
   `ss20-mk48t08.bin` in the Sun4m Nvram folder), so "Incorrect configuration checksum" appears
   only at the first power-on, as on a real machine with a new battery. Both PROMs find
   the SBus slots 0 to 3 empty, print their banner on ttya, test memory and then wait for the
-  network. L1-A (F11 and A) brings the `ok` prompt. The first start sets `diag-switch?` to true, and
-  then the next start stops the run in the PROM's full self test, which is not all built: type
-  `setenv diag-switch? false` at `ok` first. See `Nuget/BUGS.md`, rows "Sun-4m SS10 / SS20 on the real Sun PROM", and
+  network. L1-A (F11 and A) brings the `ok` prompt. The first start sets `diag-switch?` to true, as
+  a real machine with an empty NVRAM does, so the next starts run the PROM's whole self test first, which
+  passes. `setenv diag-switch? false` at `ok` leaves it out. See `Nuget/BUGS.md`, rows "Sun-4m SS10 / SS20 on the real Sun PROM", and
   TODO.md Phase 3.
 
 ## Machine options (surfaced via `machine.info sun4m`)
@@ -251,7 +252,7 @@ them, and the code checks no checksum). PROMs are read from `Sun4m/ROMs`, frame 
 | `ss4.bin` | SPARCstation 4 (required) | 524,288 | `1e21573908f36f2318a0bc658bd920ca` | `469ed3e5692aa160bf09bb5fc7851df340353d0d` | the same (listed in NeXTSPARC `ROMs/SPARC/` at this size) | not known |
 | `ss20_v2.25_rom` | `prom`, the SPARCstation 20 (first choice since 2026-11-17; it comes to its banner and the network start, BUGS.md "Sun-4m SS20 on the real Sun PROM") | 524,288 | `910bd7306fcec38361fc4c3a2be50fa0` | `ee78312069522094950884d5bcb21f691eb6f31e` | the same | not known |
 | `ss10_v2.25_rom` | `prom`, the SPARCstation 10 (first choice since 2026-11-17; it comes to its banner and the network start, BUGS.md "Sun-4m SS10 on the real Sun PROM") | 524,288 | `6ff6507deb8badc25d54d76615e0b167` | `db13d85b02f181eb7fce4c38b11996ff64116619` | the same | not known |
-| `classic.bin` | SPARCclassic (required) | 262,144 (801-3137-10: one 256 KB boot PROM) | - | - | **not found**; the machine does not start without it | - |
+| `classic.bin` | SPARCclassic (required) | 262,144 (801-3137-10: one 256 KB boot PROM) | - | - | **not found**; the machine is not tested yet and does not start without it | - |
 | `openbios-sparc32` | the entry "Sun-4m with OpenBIOS" (required). Not used by the SS10 and SS20: since 2026-11-17 those boards have the SuperSPARC map that OpenBIOS was not built for, and their PROM slot is required and lists only the real Sun PROM, so without it they show the missing-ROM notice | 382,080 | `8f04b918cf639ee150dae47a231bc4ce` | `cd873f0073ba135a553af15ceb6b07837bf1661a` | downloaded 2026-05-17 from <https://raw.githubusercontent.com/qemu/qemu/master/pc-bios/openbios-sparc32> (recorded with this SHA-1 in the ROM sources list (kept outside this repository)) | GPL version 2 |
 | `QEMU,cgthree.bin` (or `cgthree-fcode.bin`) in `Fcode` | the cgthree frame buffer's FCode under OpenBIOS | 850 | `99133378a8a9e141e133773f6d2480b0` | `619b86fb02faf8f682474be3f0653b58015008ba` | **source not recorded** (checked the READMEs, `TODO.md`, `BUGS.md`, the shared docs and the code comments); a file of this name is in the same QEMU `pc-bios` folder, not compared | not known |
 | `QEMU,tcx.bin` in `Fcode` | nothing loads it today | 1,402 | `cc4d512c65fb42a0ac5d0fa38747d310` | `5f1792a73ee47d78b2160191ecb2c92f353f93ad` | source not recorded; the same name is in QEMU `pc-bios`, not compared | not known |

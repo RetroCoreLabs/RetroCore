@@ -63,7 +63,7 @@ Strongest points:
 
 ---
 
-## In-tree legacy — `E:\Dev\Repos\Ronny\RetroCore\Emulated.Machines\Sun\Sun4\`
+## In-tree legacy — `Emulated.Machines\Sun\Sun4\`
 
 Our own pre-NuGet Sun-4 implementation. Status per the file headers:
 
@@ -85,7 +85,7 @@ When starting a new chip port:
 3. Build the chip in `Chips.Sun` (Sun-vendor) or `Chips.<Vendor>` (third-party silicon).
 4. Add golden-vector unit tests against the reference's formula — copy the QEMU/TME walk math verbatim into the test as `# expected = …`.
 5. Wire into the machine via the existing dispatcher pattern (Sun-4c `Sun4cReadControlSpace` / Sun-4m `_cpu.State.AsiRead`).
-6. Update the package's `TODO.md` status block in the **same commit** as the code; mirror to `src/PORT-STATUS.md`. See [feedback_todo_in_same_commit](../../../../.claude/projects/E--Dev-Repos-Ronny-RetroCore/memory/feedback_todo_in_same_commit.md).
+6. Update the package's `TODO.md` status block in the **same commit** as the code; mirror to `src/PORT-STATUS.md`. See [feedback_todo_in_same_commit](../../../../.claude/projects/<this repository>/memory/feedback_todo_in_same_commit.md).
 
 When validating existing chip behaviour:
 

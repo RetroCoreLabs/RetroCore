@@ -147,6 +147,45 @@ namespace RetroCore.CPU.Z80.Tests
             Assert.That(pushed, Is.EqualTo((ushort)0x2000));
         }
 
+        /// <summary>
+        /// The device gives its vector in the acknowledge cycle, not when it asks, and hears RETI (ED 4D). RETN and
+        /// RET are not for it (Zilog UM008101-0601 p. 28-29).
+        /// </summary>
+        [Test]
+        public void ADevice_GivesItsVectorWhenAsked_AndHearsReti()
+        {
+            cpu.Registers.I = 0x30;
+            cpu.Registers.IFF1 = true;
+            cpu.Registers.InterruptMode = InterruptMode.Mode2;
+            cpu.Registers.PC = 0x2000;
+            cpu.Registers.SP = 0xFF00;
+            bus.Memory[0x3006] = 0x00;
+            bus.Memory[0x3007] = 0x80;
+            byte[] routine = { 0xED, 0x45, 0xC9, 0xED, 0x4D };   // RETN; RET; RETI
+            routine.CopyTo(bus.Memory, 0x8000);
+            int acknowledged = 0, returned = 0;
+            cpu.InterruptAcknowledge = () =>
+            {
+                acknowledged++;
+                cpu.SetIntLine(active: false);
+                return 0x06;
+            };
+            cpu.OnReturnFromInterrupt += () => returned++;
+
+            cpu.SetIntLine(active: true);
+            cpu.ExecuteOne();
+            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x8000));
+            Assert.That(acknowledged, Is.EqualTo(1));
+            cpu.ExecuteOne();
+            cpu.Registers.PC = 0x8002;
+            cpu.ExecuteOne();
+            Assert.That(returned, Is.Zero, "RETN and RET");
+            cpu.Registers.PC = 0x8003;
+            cpu.ExecuteOne();
+            Assert.That(returned, Is.EqualTo(1), "RETI");
+            Assert.That(acknowledged, Is.EqualTo(1), "no second interrupt");
+        }
+
         // ─── HALT wake ─────────────────────────────────────────────────────
 
         [Test]

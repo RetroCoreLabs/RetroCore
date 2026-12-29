@@ -1,6 +1,6 @@
 # DocFX — Per-Package API Documentation
 
-**Full path:** `E:\Dev\Repos\Ronny\RetroCore\src\docs\docfx.md`
+**Path in the repository:** `src\docs\docfx.md`
 
 Every `RetroCoreLabs.*` package in this folder ships a self-contained
 [DocFX](https://dotnet.github.io/docfx/) site under `<pkg>/docfx/` that

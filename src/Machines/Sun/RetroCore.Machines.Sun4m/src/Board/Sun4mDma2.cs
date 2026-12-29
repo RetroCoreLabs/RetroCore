@@ -42,6 +42,7 @@ namespace RetroCore.Machines.Sun4m
         private readonly SunLance _lance;
         private readonly Dma2EthernetChannel _enet;
         private readonly Dma2ParallelPort _parallel;
+        private readonly Dma2IdRegister? _id;
         private readonly Sun4mParallelPrinter _parallelPrinter;
         private readonly Sun4mDma2Addresses _addresses;
         private SlavioIntCtl? _intCtl;
@@ -100,6 +101,7 @@ namespace RetroCore.Machines.Sun4m
             _lance = new SunLance(startAddress: addresses.Lance, length: 0x20, name: "lance");
             _enet = new Dma2EthernetChannel(addresses.EnetChannel);
             _parallel = new Dma2ParallelPort(addresses.ParallelPort);
+            _id = addresses.Id is uint id ? new Dma2IdRegister(id) : null;
             _parallelPrinter = new Sun4mParallelPrinter(_parallel);
 
             _lance.OnInterrupt += _enet.SetEnetInterrupt;
@@ -108,6 +110,7 @@ namespace RetroCore.Machines.Sun4m
             _lance.Chip.DmaHoldEnd = _enet.EndEnetHold;
             _lance.Chip.DmaIn = _enet.EnetRead16;
             _lance.Chip.DmaOut = _enet.EnetWrite16;
+            _enet.ReadyWithheld = _lance.Chip.ReadyTimedOut;
         }
 
         /// <summary>
@@ -222,6 +225,10 @@ namespace RetroCore.Machines.Sun4m
                 // on those accesses (NCR89C100 pages 3-14, 3-15).
                 .Device(_enet.WrapEnetRegisters(_lance), "LANCE Ethernet (through DMA2)")
                 .Chip(_parallel, "DMA2 parallel port");
+            if (_id != null)
+            {
+                space0.Device(_id, "DMA2 ID");
+            }
         }
 
         /// <summary>

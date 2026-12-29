@@ -217,7 +217,7 @@ needs first.
 ### 4.1 Reference sources for the CIA (clean-room — reference only, never copied)
 
 **Licensing reality (verified 2026-06-14):** RetroCore ships under **MIT**
-(`E:\Dev\Repos\Ronny\RetroCore\LICENSE`). Therefore:
+(`LICENSE`). Therefore:
 
 - **Our CIA code stays the floooh/chips-derived C# v1** — its lineage is **zlib**,
   which is MIT-compatible. That attribution is legitimate and stays in the header.
@@ -373,7 +373,7 @@ Later (queued, not this pass):
 
 ---
 
-## 7a. Reference documentation (authoritative — `E:\Dev\RetroDocs`)
+## 7a. Reference documentation (authoritative — `$RETRO_DOCS`)
 
 Primary datasheets / programmer's manuals live in the local RetroDocs library
 (organised by chip under `…\Public\docs\reference\chips\` and by machine under

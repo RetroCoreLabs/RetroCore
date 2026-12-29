@@ -325,19 +325,6 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         }
 
         /// <summary>
-        /// When true, Write Track takes the byte stream of one turn of the disk, finds the
-        /// sectors in it (ID field and data field as the WD177x data sheet's format bytes
-        /// 0xF5, 0xFE, 0xFB, 0xF7 write them) and stores them in the image; BUSY reads 1 for
-        /// the whole turn and the command ends by itself. Default false: Write Track keeps
-        /// its old behaviour. The exact rules are on <c>FloppyDriver.WriteTrackDecodesFormat</c>.
-        /// </summary>
-        public bool WriteTrackDecodesFormat
-        {
-            get => _floppyDriver.WriteTrackDecodesFormat;
-            set => _floppyDriver.WriteTrackDecodesFormat = value;
-        }
-
-        /// <summary>
         /// When true, Read Sector and Read Address go on at the speed of the disk also when the host does not
         /// take their bytes, and end with LOST DATA, as the chip does. When false (the default) each byte waits for
         /// the host. Only with <see cref="FdcTimingMode.Accurate"/>.
@@ -348,11 +335,11 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             set => _floppyDriver.LosesBytesNotTaken = value;
         }
 
-        /// <summary>Sectors the last decoded Write Track stored in the image (see <see cref="WriteTrackDecodesFormat"/>).</summary>
+        /// <summary>Sectors the last Write Track stored in the image.</summary>
         public int LastFormatSectorsStored => _floppyDriver.LastFormatSectorsStored;
 
         /// <summary>
-        /// Sectors the last decoded Write Track described that the image has no place for
+        /// Sectors the last Write Track described that the image has no place for
         /// (another track number, a sector number or size the image does not have, or a data
         /// field without its CRC byte).
         /// </summary>

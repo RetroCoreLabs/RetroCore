@@ -281,7 +281,7 @@ namespace RetroCore.Media.Catalogue.Tests
         private string BuildBbcZip(string? extraDisk)
         {
             string zip = Path.Combine(_temp, ZipName);
-            string table = File.ReadAllText(Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", "archive-bbcmicro-index-excerpt.html"));
+            string table = File.ReadAllText(SavedPages.Require("archive-bbcmicro-index-excerpt.html"));
             using (ZipArchive z = ZipFile.Open(zip, ZipArchiveMode.Create))
             {
                 for (int i = 0; i < s_disks.Length; i++)

@@ -2,7 +2,7 @@
 
 **Date:** 2026-06-17
 **Audience:** a fresh LLM picking up the CoCo 3 GIME work.
-**Full path of this file:** `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Tandy\RetroCore.Machines.Coco\HANDOFF-gshell-video.md`
+**Path in the repository:** `src\Machines\Tandy\RetroCore.Machines.Coco\HANDOFF-gshell-video.md`
 
 ---
 
@@ -24,7 +24,7 @@ have content.
 
 1. Start the host (it serves an MCP on :46000 and DAP on :4711):
    ```
-   cmd /c "E:\Dev\Repos\Ronny\RetroCore\src\UI\RetroCore.UI.Sdl2\start-coco3.bat --dap"
+   cmd /c "src\UI\RetroCore.UI.Sdl2\start-coco3.bat --dap"
    ```
    The batch file applies `machine.rom disk hdblba.rom` + `machine.mount ide 68IDE.VHD` and stops
    at the BASIC "OK" prompt. **Host build is sometimes blocked by unrelated uncommitted C64 /
@@ -133,7 +133,7 @@ Two agents are resumable if deeper digging is wanted (display `a2a5099760785a9b8
    (`hdblba.rom` + `68IDE.VHD`). The user wants us to also boot the floppy + SDC images. This needs a
    **CoCo SDC** device (we don't have one). IDE (`68IDE.VHD`) and SDC (`68SDC.VHD`) are different
    controllers. Reference SDC sim is in VCC. Files in
-   `C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Coco\Media\` (Disks\68EMU.dsk,
+   `$RETROCORE_HOME\Machines\Coco\Media\` (Disks\68EMU.dsk,
    HardDisks\68SDC.VHD, HardDisks\68IDE.VHD).
 3. **Comprehensive code comments** from the user's NitrOS-9 docs — but **do NOT mention VCC, MAME, or
    any other emulator by name in source comments** (hard rule).

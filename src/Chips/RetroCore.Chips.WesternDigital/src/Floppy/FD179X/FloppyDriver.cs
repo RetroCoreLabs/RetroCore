@@ -379,19 +379,13 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// </summary>
         byte[] sectorData = Array.Empty<byte>();
 
-        /// <summary>
-        /// Buffer to hold enough data for ONE track. Used bye read/write track logic
-        /// Automatically Allocated when disk is inserted
-        /// </summary>
-        byte[] trackData = Array.Empty<byte>();
-
         /// <summary>The 6-byte ID field a Read Address command streams (track, side, sector, size, CRC-hi, CRC-lo).</summary>
         private readonly byte[] _idField = new byte[6];
 
         /// <summary>Round-robin cursor so successive Read Address commands return each sector ID on the track.</summary>
         private int _readAddrCursor;
 
-        /// <summary>Synthesised raw MFM track for Read Track (gaps + per-sector IDAM/DAM + CRCs), distinct from <see cref="trackData"/> (which Write Track uses).</summary>
+        /// <summary>Synthesised raw MFM track for Read Track (gaps + per-sector IDAM/DAM + CRCs).</summary>
         private byte[] _rawTrack = Array.Empty<byte>();
 
         /// <summary>Number of valid bytes in <see cref="_rawTrack"/>.</summary>
@@ -719,7 +713,6 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             {
                 insertedFloppy = floppy;
                 sectorData = new byte[insertedFloppy.actualSectorSize];
-                trackData = new byte[insertedFloppy.actualSectorSize * insertedFloppy.actualTracks];
 
                 return true;
             }
@@ -738,7 +731,6 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             insertedFloppy = null!;
 
             sectorData = Array.Empty<byte>();
-            trackData = Array.Empty<byte>();
         }
         #endregion
 
@@ -795,23 +787,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                     break;
 
                 case ExecutingCommand.WriteTrack:
-                    if (WriteTrackDecodesFormat)
-                    {
-                        TakeFormatStreamByte(DataRegister);
-                        break;
-                    }
-                    trackData[dataPointer++] = DataRegister;
-                    if (dataPointer >= (insertedFloppy.actualSectorSize * insertedFloppy.actualSectors))
-                    {
-                        // Flush the track to the offset the write command computed.
-                        // Preserve the original byte count (sectors, not tracks).
-                        int trackWriteLen = insertedFloppy.actualSectorSize * insertedFloppy.actualSectors;
-                        byte[] trackOut = trackData.Length == trackWriteLen ? trackData : trackData[..trackWriteLen];
-                        insertedFloppy.WriteAt(_writeOffset, trackOut);
-
-                        currentFloppyCommand = ExecutingCommand.NoActiveCommand;
-                        StatusRegister = 0x00;
-                    }
+                    TakeFormatStreamByte(DataRegister);
                     break;
 
                 default:
@@ -1850,28 +1826,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
 
             if (!initCommand(3, ExecutingCommand.WriteTrack)) return;
 
-            if (WriteTrackDecodesFormat)
-            {
-                StartFormatStream();
-                return;
-            }
-
-
-            // TODO:TEST!
-
-            long offset = calculateSectorStartOffset(false);
-
-            if (offset + (insertedFloppy.actualSectorSize * insertedFloppy.actualSectors) > insertedFloppy.fileSize)
-            {
-                StatusRegister = (byte)StatusForType23Commands.RECORD_NOT_FOUND;
-                currentFloppyCommand = ExecutingCommand.NoActiveCommand;
-                return;
-            }
-
-            _writeOffset = offset;
-            dataPointer = 0;
-            StatusRegister = 0;
-            SetDRQ();
+            StartFormatStream();
         }
         /// <summary>
         /// Ends a write command on a write protected disk: status WRITE PROTECT and /INTRQ, a
@@ -1891,12 +1846,11 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                 FloppyTiming.ByteTransferNs(doubleDensityActivated));
         }
 
-        // ── Write Track read as a format (opt-in, WriteTrackDecodesFormat) ──────────────
+        // ── Write Track ──────────────
 
         /// <summary>
-        /// When true, Write Track takes the byte stream of one turn of the disk and stores
-        /// the sectors it describes in the image. When false (the default) Write Track keeps
-        /// its old behaviour for the machines that rely on it.
+        /// Starts Write Track, which takes the byte stream of one turn of the disk and stores the sectors it
+        /// describes in the image: BUSY, and a request for the first byte.
         /// </summary>
         /// <remarks>
         /// What is taken from the stream, byte values as the host writes them to the data
@@ -1918,13 +1872,30 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// <see cref="LastFormatSectorsDropped"/>; a sector of the image that the stream does
         /// not name keeps its old bytes, because the image cannot say "this sector is not
         /// there". Gaps, the index mark and the data mark type (0xF8 deleted) are not stored.
+        ///
+        /// The real chip waits for the index pulse before it writes and stops at the next
+        /// one. The wait for the first index pulse (up to one turn) is not modelled: the
+        /// stream starts at once and lasts one turn, <see cref="FormatTrackCells"/> byte cells.
         /// </remarks>
-        internal bool WriteTrackDecodesFormat;
+        private void StartFormatStream()
+        {
+            if (_formatStream.Length < FloppyTiming.TrackBytesStandardDD)
+            {
+                _formatStream = new byte[FloppyTiming.TrackBytesStandardDD];
+            }
+            _formatStreamLength = 0;
+            _formatCells = 0;
+            _formatDoubleDensity = doubleDensityActivated;
+            LastFormatSectorsStored = 0;
+            LastFormatSectorsDropped = 0;
+            StatusRegister = (byte)StatusForType23Commands.BUSY;
+            RequestFormatStreamByte(1);
+        }
 
-        /// <summary>Sectors the last decoded Write Track stored in the image.</summary>
+        /// <summary>Sectors the last Write Track stored in the image.</summary>
         internal int LastFormatSectorsStored { get; private set; }
 
-        /// <summary>Sectors the last decoded Write Track described but the image has no place for.</summary>
+        /// <summary>Sectors the last Write Track described but the image has no place for.</summary>
         internal int LastFormatSectorsDropped { get; private set; }
 
         /// <summary>See <see cref="WD17XXFDC.LosesBytesNotTaken"/>.</summary>
@@ -1993,29 +1964,6 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         private const byte FormatDeletedDataMark = 0xF8;
         private const int FormatSyncBytesNeeded = 3;
 
-        /// <summary>
-        /// Starts a decoded Write Track: BUSY, and a request for the first byte.
-        /// </summary>
-        /// <remarks>
-        /// The real chip waits for the index pulse before it writes and stops at the next
-        /// one. The wait for the first index pulse (up to one turn) is not modelled: the
-        /// stream starts at once and lasts one turn, <see cref="FormatTrackCells"/> byte cells.
-        /// </remarks>
-        private void StartFormatStream()
-        {
-            if (_formatStream.Length < FloppyTiming.TrackBytesStandardDD)
-            {
-                _formatStream = new byte[FloppyTiming.TrackBytesStandardDD];
-            }
-            _formatStreamLength = 0;
-            _formatCells = 0;
-            _formatDoubleDensity = doubleDensityActivated;
-            LastFormatSectorsStored = 0;
-            LastFormatSectorsDropped = 0;
-            StatusRegister = (byte)StatusForType23Commands.BUSY;
-            RequestFormatStreamByte(1);
-        }
-
         // Asks the host for the next byte of the track, the given number of byte cells from now.
         private void RequestFormatStreamByte(int cells)
         {
@@ -2064,7 +2012,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             }
         }
 
-        // Finds the sectors in the collected stream (see WriteTrackDecodesFormat for the
+        // Finds the sectors in the collected stream (see StartFormatStream for the
         // rules) and writes the ones the image has a place for.
         private void StoreFormatStreamSectors()
         {

@@ -13,7 +13,7 @@ using NUnit.Framework;
 namespace RetroCore.Chips.Sun.Tests
 {
     /// <summary>
-    /// A halfword or word fetch or load handed to <see cref="MicroSparcMemoryPort"/> as one access
+    /// A halfword or word fetch, load or store handed to <see cref="MicroSparcMemoryPort"/> as one access
     /// ends with the same value, cache contents and data-bus lanes as the same access handed over
     /// byte by byte.
     /// </summary>
@@ -80,6 +80,89 @@ namespace RetroCore.Chips.Sun.Tests
             }
         }
 
+        [TestCase(MicroSparcMemoryAccess.Data, false)]
+        [TestCase(MicroSparcMemoryAccess.Data, true)]
+        [TestCase(MicroSparcMemoryAccess.DataCached, false)]
+        [TestCase(MicroSparcMemoryAccess.DataCached, true)]
+        public void OneStore_EndsLikeItsBytes(MicroSparcMemoryAccess access, bool parityCheck)
+        {
+            Side bytes = new Side(access);
+            Side wide = new Side(access);
+            // The empty bank is stored to only without a parity check: with one its loads throw.
+            uint[] lines = { 0x0000u, 0x0020u, 0x0400u, 0x8000u, 0x8800u, parityCheck ? 0x0040u : EmptyBank };
+            for (uint a = 0; a < BankBytes; a += 4)
+            {
+                // Every word written once, so that a parity check has nothing to refuse.
+                bytes.Store(a, 4, a * 0x01010101u);
+                ((IMemoryDevice)wide.Port).Write32(a, a * 0x01010101u, bigEndian: true);
+            }
+            Random random = new Random(4321);
+            for (int step = 0; step < 4000; step++)
+            {
+                if (step % 500 == 0)
+                {
+                    // The sense changes with every word bad in the new one until it is stored.
+                    bytes.Memory.SetParityControl(checkParity: false, oddParity: step % 1000 == 0);
+                    wide.Memory.SetParityControl(checkParity: false, oddParity: step % 1000 == 0);
+                }
+                else if (parityCheck && step % 500 == 1)
+                {
+                    for (uint a = 0; a < BankBytes; a += 4)
+                    {
+                        bytes.Store(a, 4, a);
+                        ((IMemoryDevice)wide.Port).Write32(a, a, bigEndian: true);
+                    }
+                    bytes.Memory.SetParityControl(checkParity: true, oddParity: step % 1000 == 1);
+                    wide.Memory.SetParityControl(checkParity: true, oddParity: step % 1000 == 1);
+                }
+                uint pa = lines[random.Next(lines.Length)] + (uint)random.Next(32);
+                uint value = (uint)random.Next();
+                switch (random.Next(3))
+                {
+                    case 0:
+                        pa &= ~3u;
+                        bytes.Store(pa, 4, value);
+                        ((IMemoryDevice)wide.Port).Write32(pa, value, bigEndian: true);
+                        break;
+                    case 1:
+                        pa &= ~1u;
+                        bytes.Store(pa, 2, value & 0xFFFFu);
+                        ((IMemoryDevice)wide.Port).Write16(pa, (ushort)value, bigEndian: true);
+                        break;
+                    default:
+                        if (pa < EmptyBank)
+                        {
+                            Assert.That(wide.Port.ReadByte(pa), Is.EqualTo(bytes.Port.ReadByte(pa)), $"step {step}: byte at PA 0x{pa:X8}");
+                        }
+                        break;
+                }
+                for (uint lane = 0; lane < 8; lane++)
+                {
+                    bool heldBytes = bytes.DataBus.TryReadHeld(lane, out byte b);
+                    bool heldWide = wide.DataBus.TryReadHeld(lane, out byte w);
+                    Assert.That(heldWide, Is.EqualTo(heldBytes), $"step {step}: lane {lane} held");
+                    Assert.That(!heldWide || w == b, Is.True, $"step {step}: lane {lane}");
+                }
+                Assert.That(wide.Memory.BadParityWords, Is.EqualTo(bytes.Memory.BadParityWords), $"step {step}: words with bad parity");
+            }
+
+            Assert.That(wide.Bank, Is.EqualTo(bytes.Bank), "memory");
+            for (uint a = 0; a < 2048; a++)
+            {
+                Assert.That(wide.Caches.ReadDataByte(a), Is.EqualTo(bytes.Caches.ReadDataByte(a)), $"data cache byte {a}");
+            }
+        }
+
+        [Test]
+        public void HalfwordStoreToAWordWithBadParity_IsRefused()
+        {
+            Side side = new Side(MicroSparcMemoryAccess.Data);
+            side.Memory.CpuStoreBytes = () => 2;
+            side.Memory.SetParityControl(checkParity: true, oddParity: false);
+            Assert.That(() => ((IMemoryDevice)side.Port).Write16(0x100u, 1, bigEndian: true), Throws.TypeOf<NotSupportedException>(),
+                "the word was never written, and the store's read half checks it (7.0.4)");
+        }
+
         [TestCase(MicroSparcMemoryAccess.InstructionFetch)]
         [TestCase(MicroSparcMemoryAccess.Data)]
         public void UncachedWordOfAnEmptyBank_IsWhatTheLanesHold(MicroSparcMemoryAccess access)
@@ -106,6 +189,7 @@ namespace RetroCore.Chips.Sun.Tests
             public readonly byte[] Bank;
             public readonly MicroSparcCacheArrays Caches;
             public readonly MicroSparcMemoryDataBus DataBus;
+            public readonly MicroSparcMemorySystem Memory;
             public readonly MicroSparcMemoryPort Port;
 
             public Side(MicroSparcMemoryAccess access)
@@ -117,8 +201,17 @@ namespace RetroCore.Chips.Sun.Tests
                 }
                 Caches = new MicroSparcCacheArrays();
                 DataBus = new MicroSparcMemoryDataBus();
-                MicroSparcMemorySystem memory = new MicroSparcMemorySystem(new byte[]?[] { Bank, null, null, null }, Caches, DataBus);
-                Port = new MicroSparcMemoryPort(memory, access);
+                Memory = new MicroSparcMemorySystem(new byte[]?[] { Bank, null, null, null }, Caches, DataBus);
+                Port = new MicroSparcMemoryPort(Memory, access);
+            }
+
+            // A store as the bus hands it over byte by byte.
+            public void Store(uint pa, int width, uint value)
+            {
+                for (int i = 0; i < width; i++)
+                {
+                    Port.WriteByte(pa + (uint)i, (byte)(value >> (8 * (width - 1 - i))));
+                }
             }
 
             // The access as the bus handed it over before it had wide accesses: byte by byte.

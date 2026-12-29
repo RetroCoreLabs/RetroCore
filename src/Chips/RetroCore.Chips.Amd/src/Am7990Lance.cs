@@ -229,8 +229,12 @@ namespace RetroCore.Chips.Amd
         private const int TxPollIntervalTicks = 16_000;
 
         // The scheduler's wake: the chip sleeps while it is stopped, and between transmit polls
-        // while only the transmitter is on (ClocksUntilWork).
+        // (ClocksUntilWork).
         private DeviceWake? _wake;
+
+        // The scheduler's wake for the host network's thread, called when a frame is queued. Null
+        // when the chip is clocked by something that gives none.
+        private DeviceWake? _hostWake;
 
         // Thread-safe RX queue — pcap capture thread enqueues, Clock() dequeues
         // This prevents concurrent access to chip state from two threads.
@@ -274,6 +278,7 @@ namespace RetroCore.Chips.Amd
 
         // Interrupt handling
         private bool _irqAsserted; // Track interrupt line state for edge detection
+        private bool _busTimedOut; // READY did not come (ReadyTimedOut); no more DMA until the chip is stopped
 
         /// <summary>
         /// Raised when the LANCE interrupt line transitions (assert OR
@@ -496,6 +501,7 @@ namespace RetroCore.Chips.Amd
             // not, and this makes that true.
             bool wasAsserted = _irqAsserted;
             _irqAsserted = false;
+            _busTimedOut = false;
             if (wasAsserted)
             {
                 OnLANCEIRQ?.Invoke();
@@ -543,23 +549,26 @@ namespace RetroCore.Chips.Amd
         /// <inheritdoc/>
         public void AttachWake(DeviceWake wake, double clockHz) => _wake = wake;
 
+        /// <inheritdoc/>
+        public void AttachHostWake(DeviceWake hostWake) => _hostWake = hostWake;
+
         /// <summary>
         /// The chip clocks before the next one with work.
         /// </summary>
         /// <remarks>
-        /// With the receiver on, a frame the host network queued from its own thread must be
-        /// taken on the next clock, and that thread cannot wake the scheduler, so the chip stays
-        /// on its clock. With only the transmitter on, nothing happens before the next 1.6 ms
-        /// transmit poll. A stopped chip has no work until the CPU writes to it. A frame queued
+        /// The receiver works only when the host network has queued a frame, and queueing one wakes
+        /// the chip (<see cref="AttachHostWake"/>). Without that call the chip stays on its clock
+        /// while the receiver is on. With the transmitter on, nothing happens before the next
+        /// 1.6 ms transmit poll. A stopped chip has no work until the CPU writes to it. A frame queued
         /// while the receiver is off is dropped on the next call, as it is on the next clock.
         /// </remarks>
         /// <returns>
-        /// 0 while the receiver is on or a frame or a demand waits; the clocks to the next poll
-        /// while only the transmitter is on; otherwise <see cref="IWakeableDevice.NoWorkUntilWoken"/>.
+        /// 0 while a frame or a demand waits, or the receiver is on and no host wake is attached;
+        /// the clocks to the next poll while the transmitter is on; otherwise <see cref="IWakeableDevice.NoWorkUntilWoken"/>.
         /// </returns>
         public long ClocksUntilWork()
         {
-            if (receiverEnabled || _txPollPending || Volatile.Read(ref _rxQueueCount) != 0) return 0;
+            if ((receiverEnabled && _hostWake == null) || _txPollPending || Volatile.Read(ref _rxQueueCount) != 0) return 0;
             if (transmitterEnabled) return _txPollCountdown <= 1 ? 0 : _txPollCountdown - 1;
             return IWakeableDevice.NoWorkUntilWoken;
         }
@@ -922,6 +931,15 @@ namespace RetroCore.Chips.Amd
             for (int i = 0; i < 12; i++)
                 initBlock[i] = DmaReadWord(initAddr + (uint)(i * 2));
 
+            if (_busTimedOut)
+            {
+                // INIT clears STOP; without the whole block the parameters are not taken and IDON,
+                // "the C-LANCE has read the Initialization Block", does not come (17881B pages 21, 22).
+                csr[0] |= (ushort)CSR0Flags.INIT;
+                csr[0] &= unchecked((ushort)~(ushort)CSR0Flags.STOP);
+                return;
+            }
+
             // Word 0: Mode register
             mode = (ModeFlags)initBlock[0];
 
@@ -1180,6 +1198,12 @@ namespace RetroCore.Chips.Amd
                 }
             }
 
+            if (_busTimedOut)
+            {
+                // The transmitter is off: nothing goes on the wire and the ring stays where it is.
+                return;
+            }
+
             // Check for babble (>1518 bytes)
             if (length > 1518)
                 csr[0] |= (ushort)(CSR0Flags.ERR | CSR0Flags.BABL);
@@ -1274,6 +1298,10 @@ namespace RetroCore.Chips.Amd
 
             // Update the final descriptor
             DmaWriteWord(ringAddr | 2, txMd[1]);
+            if (_busTimedOut)
+            {
+                return;
+            }
 
             // Advance ring
             txRingPos = (byte)((txRingPos + 1) & txRingMask);
@@ -1334,6 +1362,10 @@ namespace RetroCore.Chips.Amd
             // Read receive descriptor RMD1
             uint ringAddr = (rxRingBase + ((uint)rxRingPos << 3)) & 0xFFFFF8;
             rxMd[1] = DmaReadWord(ringAddr | 2);
+            if (_busTimedOut)
+            {
+                return -1;
+            }
 
             if (LogOn) Logger.Log($"LANCE RX: ring[{rxRingPos}] addr=0x{ringAddr:X6} rmd1=0x{rxMd[1]:X4} OWN={(rxMd[1] & 0x8000) != 0}", Logger.LogLevel.Device);
 
@@ -1392,6 +1424,11 @@ namespace RetroCore.Chips.Amd
                         break;
                     }
                 }
+            }
+
+            if (_busTimedOut)
+            {
+                return -1;
             }
 
             // CRC verification disabled — emulated network backends typically don't include
@@ -1459,6 +1496,10 @@ namespace RetroCore.Chips.Amd
                 DmaWriteWord(ringAddr | 6, (ushort)(result & (ushort)RMD3Flags.MCNT));
             else
                 DmaWriteWord(ringAddr | 6, 0);
+            if (_busTimedOut)
+            {
+                return;
+            }
 
             // Advance ring
             rxRingPos = (byte)((rxRingPos + 1) & rxRingMask);
@@ -1535,9 +1576,14 @@ namespace RetroCore.Chips.Amd
             CheckInterrupts();
         }
 
+        // "When a Memory Error is detected, the receiver and transmitter are turned off (CSR0,
+        // TXON = 0, RXON = 0) and an interrupt is generated if INEA = 1" (17881B page 21).
         private void SetMemoryError()
         {
-            csr[0] |= (ushort)CSR0Flags.MERR;
+            csr[0] |= (ushort)(CSR0Flags.MERR | CSR0Flags.ERR);
+            csr[0] &= unchecked((ushort)~(ushort)(CSR0Flags.RXON | CSR0Flags.TXON));
+            receiverEnabled = false;
+            transmitterEnabled = false;
             CheckInterrupts();
         }
 
@@ -1587,6 +1633,22 @@ namespace RetroCore.Chips.Amd
                 _irqAsserted = shouldInterrupt;
                 OnLANCEIRQ?.Invoke();
             }
+        }
+
+        /// <summary>
+        /// Called by the board from inside <see cref="DmaIn"/> or <see cref="DmaOut"/> when READY does not come for that word.
+        /// </summary>
+        /// <remarks>
+        /// Am79C90 data sheet 17881B, page 21, MERR: set "when the C-LANCE is the Bus Master and has
+        /// not received READY within 25.6 us after asserting the address"; the receiver and the
+        /// transmitter go off and an interrupt comes if INEA is set. The work in progress ends there:
+        /// no further word is moved until the chip is stopped and initialized again. The 25.6 us
+        /// are not counted: MERR is set at once.
+        /// </remarks>
+        public void ReadyTimedOut()
+        {
+            _busTimedOut = true;
+            SetMemoryError();
         }
 
         // Public methods for testing and simulation
@@ -1731,6 +1793,9 @@ namespace RetroCore.Chips.Amd
                 _rxQueueHead = (_rxQueueHead + 1) & (_rxQueue.Length - 1);
                 _rxQueueCount++;
             }
+            // After the count: the chip, once awake, must find the frame.
+            _hostWake?.Invoke();
+
             // Debug/decode hook: raw inbound frame (fired outside the lock).
             OnPacketReceive?.Invoke(data, length);
         }
@@ -1746,6 +1811,10 @@ namespace RetroCore.Chips.Amd
         // Transfer"): the initialization block and the descriptor rings.
         private ushort DmaReadWord(uint address)
         {
+            if (_busTimedOut)
+            {
+                return 0;
+            }
             DmaHoldBegin?.Invoke();
             ushort word = DmaIn!(address);
             DmaHoldEnd?.Invoke();
@@ -1754,6 +1823,10 @@ namespace RetroCore.Chips.Amd
 
         private void DmaWriteWord(uint address, ushort data)
         {
+            if (_busTimedOut)
+            {
+                return;
+            }
             DmaHoldBegin?.Invoke();
             DmaOut!(address, data);
             DmaHoldEnd?.Invoke();
@@ -1858,6 +1931,10 @@ namespace RetroCore.Chips.Amd
 
         private ushort BurstRead(uint address, ref int burst)
         {
+            if (_busTimedOut)
+            {
+                return 0;
+            }
             if (burst == 0)
             {
                 DmaHoldBegin?.Invoke();
@@ -1872,6 +1949,10 @@ namespace RetroCore.Chips.Amd
 
         private void BurstWrite(uint address, ushort data, ref int burst)
         {
+            if (_busTimedOut)
+            {
+                return;
+            }
             if (burst == 0)
             {
                 DmaHoldBegin?.Invoke();

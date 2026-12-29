@@ -10,10 +10,10 @@ directly" for MMU machines.
 
 - **Golden rule wording exists and is explicit.** "NEVER subclass `ISystemBus`" and "If
   the builder cannot express what the machine needs, **extend the builder**" — verified at
-  `C:\Users\ronny\.claude\skills\retrocore-machine-integration\skill.md:18-27` and again at
+  `~\.claude\skills\retrocore-machine-integration\skill.md:18-27` and again at
   the DO-NOT summary `skill.md:282`.
 - **Pattern B is documented in the same file as a "VALID IMPLEMENTATION".** Verified at
-  `C:\Users\ronny\.claude\skills\retrocore-machine-integration\skill.md:636-661`,
+  `~\.claude\skills\retrocore-machine-integration\skill.md:636-661`,
   describing `public partial class MyMachineMemory : MachineMemory, ISystemBus` and naming
   Sun-2 and ND-100 as canonical examples.
 - **MachineBuilder already supports memory-spaces.** Verified at

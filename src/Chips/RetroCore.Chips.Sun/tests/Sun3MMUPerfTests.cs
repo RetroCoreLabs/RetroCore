@@ -93,7 +93,7 @@ namespace RetroCore.Chips.Sun.Tests
 
             ReportOutcome("TightTranslate", outcome, perfFolder);
 
-            Assert.That(outcome.Result.InstructionsPerSecond, Is.GreaterThan(AbsoluteFloor),
+            Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(AbsoluteFloor),
                 "Sun3MMU must sustain > 10,000,000 translations per second on commodity hardware "
                 + "(< 100 ns/translate). A regression here usually means an interface dispatch "
                 + "snuck back into the hot path — verify Sun3MMU is still `sealed` and that "

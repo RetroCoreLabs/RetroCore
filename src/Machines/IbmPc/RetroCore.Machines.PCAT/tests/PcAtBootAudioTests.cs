@@ -24,10 +24,8 @@ namespace RetroCore.Machines.PCAT.Tests
     [TestFixture]
     public class PcAtBootAudioTests
     {
-        private const string Rom =
-            @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\sweep_award286.rom";
-        private const string ScratchDir =
-            @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Repos-Ronny-RetroCore-Nuget\0a31fdab-f6d4-4ab7-816a-9e99e32fd23c\scratchpad";
+        private static string Rom => PcAtTestBios.Wanted(PcAtTestBios.Award286);
+        private static string ScratchDir => Path.Combine(TestContext.CurrentContext.WorkDirectory, "diagnostics");
 
         private sealed class CapturingMixer : ISoundMixer
         {
@@ -41,7 +39,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Explicit("needs the staged Award 286 ROM")]
         public void Capture_boot_audio_and_measure_noise_floor()
         {
-            if (!File.Exists(Rom)) Assert.Ignore("Award 286 ROM not staged.");
+            if (!File.Exists(Rom)) Assert.Ignore(PcAtTestBios.Missing(Rom));
 
             PcAt286Machine m = PcAtTestBios.New286(Rom);
             CapturingMixer cap = new CapturingMixer();

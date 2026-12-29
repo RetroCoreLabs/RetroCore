@@ -40,8 +40,21 @@ namespace RetroCore.Chips.Sun
                 No event can happen here: a breakpoint that is switched on throws (below), and the
                 event counters (ASIs 0x49 to 0x4B) are not built.
 
+          - The TLB (SuperSparcTlb), its diagnostic space ASI 0x06, probe and demap (4.11.7, 4.11.12).
+
+          - The read/write addresses of MFSR and MFAR, index 0x13 and 0x14 (Table 4-9, page 96;
+            pages 101 and 105). A read at 0x13 clears MFSR as one at index 3 does: the SB bit "will
+            be cleared on any read of the MFSR" (page 101); that the other bits go too is READ from
+            that sentence.
+          - The shadow MFSR, index 0x15 (page 106). It "is used to record memory system errors while
+            in Emulation mode", which is not built, so it stays 0; its value after a reset is
+            "Uninitialized" (Table 4-1). "Identical to the FSR": a store to it is ignored.
+          - Store buffer errors in MFSR.SB (page 100) and the store buffer switching itself off
+            (4.12.5, page 110).
+          - The self test registers of ASI 0x39 (4.3.5.5, page 56): the status. The signature is
+            "not yet known for this revision" of the manual (page 55), so reading it throws.
+
         What is NOT built, and throws when used:
-          - The registers at ASI 4 index 0x13, 0x14 and 0x15 (Table 4-9, page 96).
           - A breakpoint that is switched on (any of CBKEN, DBREN, DBWEN in MDIAG_BKC).
           - The Viking context table pointer layout (Figure 4-7, page 98) for context numbers of
             more than 10 bits: the Srmmu walk adds context * 4 to the pointer, which is the same
@@ -90,8 +103,29 @@ namespace RetroCore.Chips.Sun
         private const int RegContext = 0x02;
         private const int RegFaultStatus = 0x03;
         // MFSR.TO, "a time-out error occurred for a external bus transaction" (pages 102, 103).
-        private const uint MfsrTimeout = 1u << 11;
+        internal const uint MfsrTimeout = 1u << 11;
+        // MFSR.BE, a bus error, ERROR1 (page 103).
+        internal const uint MfsrBusError = 1u << 10;
+        // MFSR.UC, "an uncorrectable error" on the bus, ERROR3 (page 103).
+        internal const uint MfsrUncorrectable = 1u << 12;
+        // MFSR.CS, an illegal access to an alternate space (pages 100, 102, 103).
+        private const uint MfsrControlSpace = 1u << 16;
         private const int RegFaultAddress = 0x04;
+        private const int RegFaultStatusReadWrite = 0x13;
+        private const int RegFaultAddressReadWrite = 0x14;
+        private const int RegShadowFaultStatus = 0x15;
+        // MFSR bits 31:18 are "read-only zeroes" (page 102).
+        private const uint MfsrMask = 0x0003_FFFFu;
+
+        // ── ASI 0x39 self test registers (Tables 4-2 and 4-3, page 56) ──
+        private const uint BistShort = 0x000;
+        private const uint BistLong = 0x100;
+
+        // The last demap and probe type that is not reserved (pages 91-92).
+        private const int TypeEntire = 4;
+
+        // Probe types 8 to 15 are the types 0 to 7 (page 92).
+        private const uint ProbeTypeHighBit = 1u << 11;
 
         // ── ASI 0x38 breakpoint registers, Addr[9:8] (Table 4-17, page 125) ──
         private const int BreakpointValue = 0;
@@ -106,9 +140,11 @@ namespace RetroCore.Chips.Sun
         private const uint ActionMask = 0x1FFFu;               // MIX 12, BCIPL 11:8, STEN 7:4, IEN 3:0
 
         private readonly Srmmu _walker;
+        private readonly SuperSparcTlb _tlb = new SuperSparcTlb();
         private readonly bool _mbusMode;
         private uint _control;
         private uint _action;
+        private uint _bistStatus;
 
         // MDIAG registers as two 32-bit halves each: [2n] = bits 63:32, [2n + 1] = bits 31:0.
         private readonly uint[] _breakpoint = new uint[8];
@@ -136,6 +172,7 @@ namespace RetroCore.Chips.Sun
         {
             _walker = walker ?? throw new ArgumentNullException(nameof(walker));
             _mbusMode = mbusMode;
+            _walker.DescriptorCache = _tlb;
             Reset();
         }
 
@@ -196,12 +233,79 @@ namespace RetroCore.Chips.Sun
         public void Reset()
         {
             _walker.Reset();
+            _tlb.Reset();
             _control = McntlBootMode;
+            _walker.TranslationsChanged();
             _walker.ControlRegister = 0;
             _breakpoint[(BreakpointControl * 2) + 1] = 0;
             _breakpoint[(BreakpointStatus * 2) + 1] = 0;
             // Table 4-1: ACTION.MIX = 0; page 129: BCIPL, STEN and IEN are cleared at reset.
             _action = 0;
+            _bistStatus = 0;
+        }
+
+        /// <summary>
+        /// A word load from ASI 0x39, the built-in self test registers (4.3.5.5, page 56).
+        /// </summary>
+        /// <param name="address">
+        /// 0 for the signature, 0x100 for the status.
+        /// </param>
+        /// <param name="value">
+        /// The status: 0 no test run, 1 the short one, 2 the long one.
+        /// </param>
+        /// <returns>
+        /// False for any other address, which is a data_access_exception.
+        /// </returns>
+        /// <exception cref="NotSupportedException">
+        /// The signature: its value is not known (page 55).
+        /// </exception>
+        public bool TryReadSelfTest(uint address, out uint value)
+        {
+            value = _bistStatus;
+            if (address == BistShort)
+            {
+                throw new NotSupportedException(
+                    "SuperSPARC ASI 0x39 address 0: the signature of the built-in self test is not known (Viking manual 4.3.5.3, page 55).");
+            }
+            return address == BistLong;
+        }
+
+        /// <summary>
+        /// A word store to ASI 0x39: starts the built-in self test (4.3.5.4, page 56), which ends at once here with the internal reset of the MMU.
+        /// </summary>
+        /// <param name="address">
+        /// 0 for the short test, 0x100 for the long one; the data does not matter.
+        /// </param>
+        /// <returns>
+        /// False for any other address, which is a data_access_exception. After true the caller
+        /// resets the rest of the processor.
+        /// </returns>
+        /// <remarks>
+        /// The status is what is left of the test after that reset; only the reset pin clears it.
+        /// </remarks>
+        public bool TryRunSelfTest(uint address)
+        {
+            if (address != BistShort && address != BistLong)
+            {
+                return false;
+            }
+            Reset();
+            _bistStatus = address == BistShort ? 1u : 2u;
+            return true;
+        }
+
+        /// <summary>
+        /// A buffered store failed on the bus: MFSR.SB is set and the store buffer switches itself off (4.11.11.3 page 100, 4.12.5 page 110).
+        /// </summary>
+        /// <returns>
+        /// True when the processor takes a data_store_error for it: "the MFSR.NF bit should be
+        /// deasserted" (page 110; NF is in MCNTL).
+        /// </returns>
+        public bool RecordStoreBufferTimeout()
+        {
+            _walker.RecordStoreBufferError(MfsrTimeout);
+            _control &= ~McntlStoreBuffer;
+            return !_walker.NoFault;
         }
 
         /// <summary>
@@ -338,6 +442,107 @@ namespace RetroCore.Chips.Sun
             return _walker.TestAddress(virtualAddr, kind, sideChannel, out physicalAddr, out space, out fault);
         }
 
+        /// <summary>
+        /// A demap, a store to ASI 0x03 (4.11.7.2, pages 92-93).
+        /// </summary>
+        /// <param name="address">
+        /// The store address: the virtual address in bits 31:12, the type in bits 10:8.
+        /// </param>
+        /// <returns>
+        /// <c>false</c> for the reserved types 5 to 7; nothing is demapped then.
+        /// </returns>
+        public bool Demap(uint address)
+        {
+            int type = (int)((address >> 8) & 7);
+            if (type > TypeEntire)
+            {
+                return false;
+            }
+            _tlb.Demap(address, _walker.ContextNumber, type);
+            _walker.Flush(FlushScope.All, 0, 0);
+            return true;
+        }
+
+        /// <summary>
+        /// A probe, a load from ASI 0x03 (4.11.7.1, pages 90-92): the TLB first, then the tables.
+        /// </summary>
+        /// <param name="address">
+        /// The load address: the virtual address in bits 31:12, the type in bits 10:8.
+        /// </param>
+        /// <param name="value">
+        /// The table entry found, or 0.
+        /// </param>
+        /// <returns>
+        /// <c>false</c> for the reserved types 5 to 7, which take a data_access_exception.
+        /// </returns>
+        public bool TryProbe(uint address, out uint value)
+        {
+            int type = (int)((address >> 8) & 7);
+            if (type > TypeEntire)
+            {
+                value = 0;
+                return false;
+            }
+            value = _tlb.Probe(address, _walker.ContextNumber, type);
+            if (value == 0)
+            {
+                value = _walker.Probe(address & ~ProbeTypeHighBit);
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// A word load from ASI 0x06, the TLB's diagnostic space (4.11.12, pages 106-109).
+        /// </summary>
+        /// <param name="address">
+        /// The load address.
+        /// </param>
+        /// <param name="value">
+        /// What the load gives.
+        /// </param>
+        /// <returns>
+        /// <c>false</c> for the one selection the manual does not describe.
+        /// </returns>
+        public bool TryReadTlb(uint address, out uint value)
+        {
+            return _tlb.TryReadDiagnostic(address, out value);
+        }
+
+        /// <summary>
+        /// A word store to ASI 0x06, the TLB's diagnostic space (4.11.12, pages 106-109).
+        /// </summary>
+        /// <param name="address">
+        /// The store address.
+        /// </param>
+        /// <param name="value">
+        /// The value stored.
+        /// </param>
+        /// <returns>
+        /// <c>false</c> for the one selection the manual does not describe.
+        /// </returns>
+        public bool TryWriteTlb(uint address, uint value)
+        {
+            _walker.Flush(FlushScope.All, 0, 0);
+            return _tlb.TryWriteDiagnostic(address, value);
+        }
+
+        /// <summary>
+        /// Notes an illegal alternate space access in the fault registers: MFSR.CS and the address (pages 100, 102, 103).
+        /// </summary>
+        /// <param name="address">
+        /// The address of the access.
+        /// </param>
+        /// <param name="asi">
+        /// Its ASI.
+        /// </param>
+        /// <param name="isStore">
+        /// Whether it was a store.
+        /// </param>
+        public void RecordControlSpaceError(uint address, int asi, bool isStore)
+        {
+            _walker.RecordControlSpaceError(address, isStore, MfsrControlSpace);
+        }
+
         /// <inheritdoc/>
         public void Flush(FlushScope scope, int context, uint virtualAddr)
         {
@@ -354,8 +559,8 @@ namespace RetroCore.Chips.Sun
         /// The register value.
         /// </returns>
         /// <exception cref="NotSupportedException">
-        /// Index 0x13, 0x14 or 0x15 (not built), or an index Table 4-9 does not list, which
-        /// takes a data_access_exception on the chip (page 95) that is not raised here.
+        /// An index Table 4-9 does not list, which takes a data_access_exception on the chip
+        /// (page 95) that is not raised here.
         /// </exception>
         public uint ReadRegister(uint virtualAddr)
         {
@@ -369,13 +574,19 @@ namespace RetroCore.Chips.Sun
                 case RegFaultStatus:
                 case RegFaultAddress:
                     return _walker.ReadControlRegister((uint)index << 8);
+                case RegFaultStatusReadWrite:
+                    return _walker.ReadControlRegister(RegFaultStatus << 8);
+                case RegFaultAddressReadWrite:
+                    return _walker.FaultAddress;
+                case RegShadowFaultStatus:
+                    return 0;
                 default:
                     throw NotBuilt(virtualAddr, "load");
             }
         }
 
         /// <summary>
-        /// Records the MBus time-out answer (ERROR2) to a read the MMU translated: MFSR.TO, FT 5 and the address (pages 99 to 105 and 199).
+        /// Records an MBus error answer to a read or a store: the MFSR bit of the answer, FT 5 and the address (pages 99 to 105 and 199).
         /// </summary>
         /// <param name="virtualAddr">
         /// The virtual address of the read.
@@ -386,17 +597,17 @@ namespace RetroCore.Chips.Sun
         /// <param name="asi">
         /// The ASI of the read.
         /// </param>
-        /// <exception cref="NotSupportedException">
-        /// MCNTL.NF is set: the load then takes no trap and "will load indeterminate data" (page 65).
-        /// </exception>
-        public void RecordReadTimeout(uint virtualAddr, AccessKind kind, int asi)
+        /// <param name="errorBit">
+        /// TO for ERROR2 (time-out), UC for ERROR3 (uncorrectable).
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when the access traps. With MCNTL.NF set it does not: a load "will load
+        /// indeterminate data" (page 65); a fetch and ASI 9 trap all the same (page 95).
+        /// </returns>
+        public bool RecordAccessError(uint virtualAddr, AccessKind kind, int asi, uint errorBit)
         {
-            if (_walker.NoFault)
-            {
-                throw new NotSupportedException(
-                    $"SuperSPARC: a bus time-out on a read of VA 0x{virtualAddr:X8} with MCNTL.NF = 1; the load then gets indeterminate data (Viking manual page 65), which is not modelled.");
-            }
-            _walker.RecordBusError(virtualAddr, kind, asi, MfsrTimeout);
+            _walker.RecordBusError(virtualAddr, kind, asi, errorBit);
+            return !_walker.NoFault || kind == AccessKind.InstructionFetch || asi == AsiSupervisorInstruction;
         }
 
         /// <summary>
@@ -409,7 +620,7 @@ namespace RetroCore.Chips.Sun
         /// The value stored.
         /// </param>
         /// <exception cref="NotSupportedException">
-        /// Index 0x13, 0x14 or 0x15 (not built), or an index Table 4-9 does not list.
+        /// An index Table 4-9 does not list.
         /// </exception>
         public void WriteRegister(uint virtualAddr, uint value)
         {
@@ -418,13 +629,26 @@ namespace RetroCore.Chips.Sun
             {
                 case RegControl:
                     _control = value & McntlWritable;
+                    // Boot mode and the cache enables decide over fetches and loads as well.
+                    _walker.TranslationsChanged();
                     _walker.WriteControlRegister(0, _control & (McntlEnable | McntlNoFault));
                     return;
                 case RegContextTablePointer:
                 case RegContext:
+                    _tlb.DropPointers();
+                    _walker.WriteControlRegister((uint)index << 8, value);
+                    return;
                 case RegFaultStatus:
                 case RegFaultAddress:
                     _walker.WriteControlRegister((uint)index << 8, value);
+                    return;
+                case RegFaultStatusReadWrite:
+                    _walker.SetFaultStatus(value & MfsrMask);
+                    return;
+                case RegFaultAddressReadWrite:
+                    _walker.FaultAddress = value;
+                    return;
+                case RegShadowFaultStatus:
                     return;
                 default:
                     throw NotBuilt(virtualAddr, "store");
@@ -495,6 +719,42 @@ namespace RetroCore.Chips.Sun
                 kept = high ? 0u : value & 0xFu;
             }
             _breakpoint[slot] = kept;
+        }
+
+        /// <summary>
+        /// The changes that can give a fetch or a load another translation, or take it past its
+        /// cache: a new translation kept in place of an old one, a demap, a write to the control
+        /// register or a reset.
+        /// </summary>
+        internal int TranslationGeneration => _walker.TranslationGeneration;
+
+        /// <summary>
+        /// True while MCNTL.EN is set: only then are translations kept.
+        /// </summary>
+        internal bool TranslationEnabled => (_control & McntlEnable) != 0;
+
+        /// <summary>
+        /// The changes to the TLB itself, used marks included. A store looks the TLB up each time,
+        /// so what is remembered of a store also ends with these.
+        /// </summary>
+        internal int TlbGeneration => _tlb.Generation;
+
+        /// <summary>
+        /// Counts a fetch or load that a remembered line answered, as the look-up it saves would.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal void CountRememberedRead()
+        {
+            _walker._tlbHits++;
+        }
+
+        /// <summary>
+        /// Counts a store that a remembered line answered, as the look-up it saves would.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal void CountRememberedStore()
+        {
+            _walker.TlbMisses++;
         }
 
         // Boot mode covers instruction fetches and the alternate space references through ASIs

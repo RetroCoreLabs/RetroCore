@@ -40,9 +40,8 @@ namespace RetroCore.Machines.PCXT.Tests
         // The XT-IDE command-block base port (PC/XT HDD convention).
         private const int XtIdeBase = 0x300;
 
-        // Scratchpad for the temp ROM image + boot-screen dumps (session-isolated).
-        private const string Scratchpad =
-            @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Repos-Ronny-RetroCore-Nuget\09d3d533-e80e-4809-a1e3-e6387ea7bce6\scratchpad";
+        // The temp ROM image and the boot-screen dumps.
+        private static string Scratchpad => Path.Combine(TestContext.CurrentContext.WorkDirectory, "diagnostics");
 
         // ── Wiring tests (deterministic, no boot, CI-safe) ──────────────────
 

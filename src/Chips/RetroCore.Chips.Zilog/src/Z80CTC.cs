@@ -25,21 +25,40 @@ namespace RetroCore.Chips.Zilog
     public delegate void InterruptRaisedHandler(byte vectorByte);
 
     /// <summary>
+    /// Tells that a chip's interrupt line changed.
+    /// </summary>
+    /// <param name="active">
+    /// True when the chip now asks for an interrupt.
+    /// </param>
+    public delegate void InterruptLineChangedHandler(bool active);
+
+    /// <summary>
     /// Per-channel CTC programming state.
     /// </summary>
     internal class CtcChannel
     {
+        // The down-counter runs.
         public bool Enable;
         public bool Interrupt;
+
+        // Input clocks for one step of the down-counter: the prescaler (16 or 256) of a timer, 1 for a counter.
         public int Scale;
+
+        // True: a timer, which counts the system clock. False: a counter, which counts its CLK/TRG input.
         public bool Use4MHz;
         public int TimeConst;
         public bool WriteTk;
-        public int Count;
-        public int CntOut;
-        public int CntIn;
 
-        public CtcChannel(bool enable, bool interrupt, int scale, bool use4MHz, int timeConst, bool writeTk, int count, int cntOut)
+        // Input clocks left until the zero count: down-counter and prescaler in one number.
+        public int Count;
+
+        // The channel asked for an interrupt and the CPU has not taken it yet.
+        public bool Pending;
+
+        // The CPU took the interrupt and the program has not ended it with RETI yet.
+        public bool InService;
+
+        public CtcChannel(bool enable, bool interrupt, int scale, bool use4MHz, int timeConst, bool writeTk, int count)
         {
             Enable = enable;
             Interrupt = interrupt;
@@ -48,8 +67,6 @@ namespace RetroCore.Chips.Zilog
             TimeConst = timeConst;
             WriteTk = writeTk;
             Count = count;
-            CntOut = cntOut;
-            CntIn = 0;
         }
     }
 
@@ -63,13 +80,15 @@ namespace RetroCore.Chips.Zilog
     /// <para><b>Used by:</b> Tiki-100, Amstrad CPC, MSX Turbo-R, Spectrum+3
     /// and countless CP/M machines.</para>
     ///
-    /// <para><b>Interrupt wiring:</b> The CTC does not know about the CPU —
-    /// it raises <see cref="OnInterruptRaised"/> when a channel expires with
-    /// the interrupt bit set. The machine subscribes this to its CPU's IM 2
-    /// entry point:</para>
+    /// <para><b>Interrupts</b> (Zilog UM008101-0601 p. 7-8 and 27-30): each channel keeps its own request until
+    /// the CPU takes it. Channel 0 comes first, channel 3 last. While a channel is served, it and the channels
+    /// below it wait; a higher one may interrupt. RETI ends the highest channel in service. The machine connects
+    /// the line, the acknowledge cycle and RETI:</para>
     ///
     /// <code>
-    /// ctc.OnInterruptRaised += vec => cpu.SetINT(vec);
+    /// ctc.OnInterruptLineChanged += active => cpu.SetIntLine(active);
+    /// cpu.InterruptAcknowledge = ctc.AcknowledgeInterrupt;
+    /// cpu.OnReturnFromInterrupt += ctc.ReturnFromInterrupt;
     /// </code>
     /// </summary>
     [Chip(4_000_000,
@@ -90,8 +109,17 @@ namespace RetroCore.Chips.Zilog
         private readonly uint _endPort;
         private byte _vectorBase;
 
-        /// <summary>Raised when any enabled channel with the interrupt bit set rolls over. <see cref="Tick"/> drives this.</summary>
+        /// <summary>
+        /// Raised when a channel with the interrupt bit set reaches zero, with its vector. For tests and debuggers
+        /// that count requests; the CPU is connected to <see cref="OnInterruptLineChanged"/>.
+        /// </summary>
         public event InterruptRaisedHandler? OnInterruptRaised;
+
+        /// <summary>Raised when <see cref="InterruptLine"/> changes.</summary>
+        public event InterruptLineChangedHandler? OnInterruptLineChanged;
+
+        /// <summary>True while the chip asks for an interrupt (the /INT pin is low).</summary>
+        public bool InterruptLine { get; private set; }
 
         /// <inheritdoc/>
         public uint StartPort => _startPort;
@@ -114,10 +142,10 @@ namespace RetroCore.Chips.Zilog
             _endPort = startPort + 3;
             _vectorBase = vectorBase;
 
-            _channels[0] = new CtcChannel(false, false, 2, false, 0, false, 0, 0);
-            _channels[1] = new CtcChannel(false, false, 2, false, 0, false, 0, 0);
-            _channels[2] = new CtcChannel(false, false, 1, false, 0, false, 0, 0);
-            _channels[3] = new CtcChannel(false, false, 1, false, 0, false, 0, 0);
+            _channels[0] = new CtcChannel(false, false, 2, false, 0, false, 0);
+            _channels[1] = new CtcChannel(false, false, 2, false, 0, false, 0);
+            _channels[2] = new CtcChannel(false, false, 1, false, 0, false, 0);
+            _channels[3] = new CtcChannel(false, false, 1, false, 0, false, 0);
         }
 
         /// <inheritdoc/>
@@ -129,13 +157,76 @@ namespace RetroCore.Chips.Zilog
                 _channels[i].Interrupt = false;
                 _channels[i].TimeConst = 0;
                 _channels[i].Count = 0;
-                _channels[i].CntOut = 0;
-                _channels[i].CntIn = 0;
                 _channels[i].WriteTk = false;
+                _channels[i].Pending = false;
+                _channels[i].InService = false;
+            }
+
+            UpdateInterruptLine();
+        }
+
+        /// <summary>
+        /// The CPU's interrupt acknowledge cycle: the highest channel that may interrupt goes from waiting to in
+        /// service.
+        /// </summary>
+        /// <returns>
+        /// The vector of that channel; <c>0xFF</c> when none asks (the chip then leaves the data bus alone).
+        /// </returns>
+        public byte AcknowledgeInterrupt()
+        {
+            int channel = HighestAllowedRequest();
+            if (channel < 0) return 0xFF;
+            _channels[channel].Pending = false;
+            _channels[channel].InService = true;
+            UpdateInterruptLine();
+            return VectorOf(channel);
+        }
+
+        /// <summary>
+        /// The CPU ran RETI: the highest channel in service is done, and a request that waited for it may ask.
+        /// </summary>
+        public void ReturnFromInterrupt()
+        {
+            for (int i = 0; i < MaxChannels; i++)
+            {
+                if (!_channels[i].InService) continue;
+                _channels[i].InService = false;
+                UpdateInterruptLine();
+                return;
             }
         }
 
-        /// <summary>Write a control byte or time-constant byte to the given channel. First write after control with <c>bit2=1</c> selects time-constant follow-up; otherwise the byte is interpreted as a fresh control register.</summary>
+        private byte VectorOf(int channel) => (byte)(_vectorBase + (channel * 2));
+
+        // A channel in service holds back itself and all channels below it. -1 when none may ask.
+        private int HighestAllowedRequest()
+        {
+            for (int i = 0; i < MaxChannels; i++)
+            {
+                if (_channels[i].InService) return -1;
+                if (_channels[i].Pending) return i;
+            }
+
+            return -1;
+        }
+
+        private void UpdateInterruptLine()
+        {
+            bool active = HighestAllowedRequest() >= 0;
+            if (active == InterruptLine) return;
+            InterruptLine = active;
+            OnInterruptLineChanged?.Invoke(active);
+        }
+
+        /// <summary>
+        /// Write a control byte, a time constant or the vector. The first write after a control byte with
+        /// <c>bit2=1</c> is the time constant. Else a byte with bit 0 clear, to channel 0, is the vector: its five
+        /// high bits serve all channels. (What the chip does with such a byte on channels 1-3 the manual does not
+        /// say; it is taken as a control byte here.)
+        ///
+        /// <para>A write touches the one channel it is for. When that channel runs, its count goes on to zero
+        /// before a new time constant is loaded; only the software reset (bit 1) stops it (UM008101-0601 p. 21-22).</para>
+        /// </summary>
         public void WriteChannel(byte channel, byte value)
         {
             if (channel >= MaxChannels) return;
@@ -145,56 +236,98 @@ namespace RetroCore.Chips.Zilog
             {
                 p.WriteTk = false;
                 p.TimeConst = value == 0 ? 256 : value;
-                p.Enable = true;
+                if (!p.Enable)
+                {
+                    p.Enable = true;
+                    p.Count = p.TimeConst * p.Scale;
+                }
+            }
+            else if (channel == 0 && (value & 0x01) == 0)
+            {
+                _vectorBase = (byte)(value & 0xF8);
+                return;
             }
             else
             {
                 p.Interrupt = (value & 0x80) != 0;
-                if ((value & 0x40) != 0)
+                if (!p.Interrupt)
                 {
-                    p.Use4MHz = false;
-                    p.Scale = 1;
+                    // Turning them on again "is not retroactive to a preceding zero-count condition" (p. 20).
+                    p.Pending = false;
+                    UpdateInterruptLine();
                 }
-                else
-                {
-                    p.Use4MHz = true;
-                    p.Scale = (value & 0x20) != 0 ? 256 : 16;
-                }
-                p.WriteTk = (value & 0x04) != 0;
-                p.Enable = (value & 0x02) == 0;
-            }
 
-            RecalculateCascade();
+                p.Use4MHz = (value & 0x40) == 0;
+                int scale = !p.Use4MHz ? 1 : (value & 0x20) != 0 ? 256 : 16;
+                if (scale != p.Scale)
+                {
+                    // The down-counter keeps its value when a running channel gets an other prescaler. Where the
+                    // prescaler then stands the manual does not say; a full step is taken here.
+                    p.Count = DownCounter(p) * scale;
+                    p.Scale = scale;
+                }
+
+                p.WriteTk = (value & 0x04) != 0;
+                if ((value & 0x02) != 0) p.Enable = false;
+            }
         }
 
-        /// <summary>Read the current counter value for the given channel — returns <c>count / cntin</c> to model the down-counter's display.</summary>
+        // The down-counter: the steps to zero, the one that is under way counted in.
+        private static int DownCounter(CtcChannel p) => (p.Count + p.Scale - 1) / p.Scale;
+
+        /// <summary>
+        /// Read the down-counter of a channel: "the number of counts-to-zero" (UM008101-0601 p. 6). 256 reads as 0.
+        /// </summary>
         public byte ReadChannel(byte channel)
         {
             if (channel >= MaxChannels) return 0x00;
-            int divisor = _channels[channel].CntIn;
-            if (divisor == 0) return 0x00;
-            return (byte)(_channels[channel].Count / divisor);
+            return (byte)DownCounter(_channels[channel]);
         }
 
-        /// <summary>Advance every enabled channel by <paramref name="cycles"/> ticks.  Raises <see cref="OnInterruptRaised"/> for any channel whose counter rolls over and has the interrupt bit set.  Matches the reference TIKI-100 TikiCtc.updateCTC behaviour exactly — the enable flag gates the decrement but the overflow check + fire runs unconditionally.  The guest's BIOS is responsible for only setting the interrupt bit on channels it has actually programmed with a valid time constant; attempts to "helpfully" skip unconfigured channels broke drive detection on the TIKI ROM so we intentionally mirror the minimal original.</summary>
+        /// <summary>
+        /// Advance the system clock by <paramref name="cycles"/>: every running timer counts it. A channel that
+        /// reaches zero with the interrupt bit set asks for an interrupt. A channel without a time constant does
+        /// not run (UM008101-0601 p. 21).
+        /// </summary>
+        /// <param name="cycles">
+        /// Clocks that went by.
+        /// </param>
         public void Tick(int cycles)
         {
             for (int i = 0; i < MaxChannels; i++)
             {
                 CtcChannel p = _channels[i];
-
-                if (p.Enable) p.Count -= cycles;
-
-                if (p.Count <= 0)
-                {
-                    p.Count += p.CntOut;
-                    if (p.Interrupt)
-                    {
-                        byte vec = (byte)(_vectorBase + (i * 2));
-                        OnInterruptRaised?.Invoke(vec);
-                    }
-                }
+                if (p.Enable && p.Use4MHz) CountDown(i, cycles);
             }
+        }
+
+        // Count input clocks of a running channel. At zero the down-counter is loaded again from the time constant
+        // register and the ZC/TO output gives a pulse (UM008101-0601 p. 6 and 17).
+        private void CountDown(int channel, int clocks)
+        {
+            CtcChannel p = _channels[channel];
+            p.Count -= clocks;
+            while (p.Count <= 0)
+            {
+                p.Count += p.TimeConst * p.Scale;
+                if (p.Interrupt)
+                {
+                    p.Pending = true;
+                    OnInterruptRaised?.Invoke(VectorOf(channel));
+                    UpdateInterruptLine();
+                }
+
+                PulseNextChannel(channel);
+            }
+        }
+
+        // The TIKI-100 wires the output of channel 0 to the input of channel 2, and that of channel 2 to channel 3.
+        private void PulseNextChannel(int channel)
+        {
+            int next = channel == 0 ? 2 : channel == 2 ? 3 : -1;
+            if (next < 0) return;
+            CtcChannel p = _channels[next];
+            if (p.Enable && !p.Use4MHz) CountDown(next, 1);
         }
 
         /// <summary>
@@ -210,22 +343,29 @@ namespace RetroCore.Chips.Zilog
         /// counters would stop dead, the timer interrupt would never fire, and there would be
         /// no error of any kind to show for it — the machine would simply appear to hang.
         ///
-        /// Per-cycle stepping is also the more faithful behaviour: <see cref="Tick(int)"/>
-        /// subtracts the whole batch and then checks for rollover ONCE, so a batch larger than
-        /// a channel's <c>cntOut</c> would drop pulses. Stepping by one cannot. In practice the
-        /// two agree, because the old caller passed one instruction's cycles (a few tens at
-        /// most) against a <c>cntOut</c> of ~80000 for the TIKI-100's 50 Hz timer.
+        /// Stepping by one also gives the program each zero count at its own clock, where a batch gives them all at
+        /// its end.
         /// </remarks>
         /// <param name="tick">
         /// Scheduler timing payload; unused — every tick is one cycle.
         /// </param>
         public override void Clock(in SchedulerTick tick) => Tick(1);
 
-        /// <summary>Current configured <c>cntOut</c> for the channel — how many ticks between pulses.</summary>
+        /// <summary>
+        /// System clocks between two zero counts of the channel, as it is programmed now.
+        /// </summary>
+        /// <param name="channel">
+        /// Channel number, 0-3.
+        /// </param>
+        /// <returns>
+        /// The clocks; 0 for a channel without a time constant and for a counter nothing is wired to.
+        /// </returns>
         public int GetChannelCountOut(byte channel)
         {
             if (channel >= MaxChannels) return 0;
-            return _channels[channel].CntOut;
+            CtcChannel p = _channels[channel];
+            int input = p.Use4MHz ? 1 : channel == 2 ? GetChannelCountOut(0) : channel == 3 ? GetChannelCountOut(2) : 0;
+            return p.TimeConst * p.Scale * input;
         }
 
         // ── IIODevice ──────────────────────────────────────────────────────
@@ -238,19 +378,5 @@ namespace RetroCore.Chips.Zilog
 
         /// <inheritdoc/>
         public void WritePort(uint port, byte value) => WriteChannel((byte)(port - _startPort), value);
-
-        private void RecalculateCascade()
-        {
-            // TIKI-100 cascade: channel 2 clocked by channel 0, channel 3 clocked by channel 2.
-            _channels[2].CntIn = _channels[0].CntOut;
-            _channels[3].CntIn = _channels[2].CntOut;
-
-            for (int i = 0; i < MaxChannels; i++)
-            {
-                CtcChannel p = _channels[i];
-                p.CntOut = p.TimeConst * p.Scale * (p.Use4MHz ? 1 : p.CntIn);
-                p.Count = p.CntOut;
-            }
-        }
     }
 }

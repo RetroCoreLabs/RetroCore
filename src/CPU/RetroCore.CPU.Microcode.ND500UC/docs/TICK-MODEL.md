@@ -69,16 +69,16 @@ replayed through the real microcode. See the 3c section at the end.
 
 Sources of truth:
 - Bit positions: `ND500Fields.cs` (ND110Compile, round-trip proven) -> `MicroField.cs`.
-- Numeric codes: Appendix A of ND-30.013.02 (`E:\Dev\Ronny\ND500UC\docs\ND500-MNEMONIC-VALUES.md`,
-  machine-readable in `E:\Dev\Repos\Ronny\ND110Compile\ND110Compile\ND500Tokens.cs`).
+- Numeric codes: Appendix A of ND-30.013.02 (`$RETRO_REPOS\ND500UC\docs\ND500-MNEMONIC-VALUES.md`,
+  machine-readable in `$RETRO_REPOS\ND110Compile\ND110Compile\ND500Tokens.cs`).
 - Semantics: ND-05.012.01 Micro Program Guide ch. 8 (sequencing), ch. 9 (conditions);
-  `E:\Dev\Ronny\ND500UC\docs\FIELD-EXTRACTION-NOTES.md`;
-  `E:\Dev\Ronny\ND500UC\docs\ND500-CPU-DEEP-DIVE-2026-08-10.md` sections 1-2.
-- The executed path itself: `E:\Dev\Repos\Ronny\ND110Compile\ND110Compile\uCode\CONT-STORE-10611.uc`.
+  `$RETRO_REPOS\ND500UC\docs\FIELD-EXTRACTION-NOTES.md`;
+  `$RETRO_REPOS\ND500UC\docs\ND500-CPU-DEEP-DIVE-2026-08-10.md` sections 1-2.
+- The executed path itself: `$RETRO_REPOS\ND110Compile\ND110Compile\uCode\CONT-STORE-10611.uc`.
 - The mailbox protocol oracle (milestone 2):
-  `E:\Dev\Ronny\ND500UC\docs\ND500-5015-MICROCODE-INTEGRATION.md` sections 3-9 (TAG-OUT
+  `$RETRO_REPOS\ND500UC\docs\ND500-5015-MICROCODE-INTEGRATION.md` sections 3-9 (TAG-OUT
   codes, STATUS bits, the carved activate flow) and the P5 conformance table in
-  `E:\Dev\Ronny\ND500UC\docs\ND500-CPU-DEEP-DIVE-2026-08-10.md`; message word offsets
+  `$RETRO_REPOS\ND500UC\docs\ND500-CPU-DEEP-DIVE-2026-08-10.md`; message word offsets
   from `N5MailboxProtocol.cs` (swapper N500-SYMBOLS.SYMB grade).
 
 ## Tick order
@@ -684,7 +684,7 @@ The engine now runs behind the real emulated bus interface. The adapter lives
 in the RetroCore tree, NOT in this package (the package stays free of
 Emulated.HW dependencies - the acyclic rule the ND5000 package established):
 
-- `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\ND\CPU\ND500\CpuND500UCAdapter.cs` -
+- `Emulated.HW\ND\CPU\ND500\CpuND500UCAdapter.cs` -
   implements this package's `ITagOutSink` against the REAL 3022
   (`NDBusND500IF`) registers and its ND-100 memory path, plus an
   `IMicroMemory` backed by the shared MPM RAM (ND-500 byte address 0 = the
@@ -695,7 +695,7 @@ Emulated.HW dependencies - the acyclic rule the ND5000 package established):
   entirely: the REAL microcode does the busy OR-in, message fetch, answer,
   177777 marker and the two-write exit through TAG-OUT strobes.
 - Integration tests:
-  `E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests.ND500\nd500if\Nd500UCAdapterTests.cs`
+  `Emulated.Tests.ND500\nd500if\Nd500UCAdapterTests.cs`
   (8 tests: power-on gate, the full carved 3RMICV order at the IOX register
   level including level-12 + TERM5, unknown-MICFU status 4, no-int-enable
   gating, the 5CLOST CS-load window gate + RETG5 micro-start, MCLR5 restart,
@@ -927,7 +927,7 @@ It was pinned from the sources FIRST; the engine implements exactly this.
 
 ### Sources
 
-- **NEC-01 ND-500 course** §3.17.4-3.17.8 (`E:\Dev\Ronny\NDInsight\Reference-Manuals\500\NEC-01 - ND-500 course.md`
+- **NEC-01 ND-500 course** §3.17.4-3.17.8 (`$RETRO_REPOS\NDInsight\Reference-Manuals\500\NEC-01 - ND-500 course.md`
   lines 2821-3115): DSTS0/1/2 + ISTS0/1/2 bit tables, MMOD bits, IMSTS/DMSTS bit
   table, scratch files, IPROCC/DPROCC, DOMR/ADOM/CSEG/ASEG, ITSB/DTSB, the TSB
   hash, IMCNTR/DMCNTR. This is the register-level authority for the 5012/5013
@@ -1375,7 +1375,7 @@ AM#15 unconditionally, so I-side ALT does not exist in this microcode).
 ## Milestone 7 - K FLAG + the SINGLE-FLOAT family + golden regeneration (2026-08-11)
 
 Implements the survey doc
-`E:\Dev\Ronny\ND500UC\docs\ND500UC-LEARNINGS-FROM-ND5000-AND-FUNCTIONAL-2026-08-11.md`.
+`$RETRO_REPOS\ND500UC\docs\ND500UC-LEARNINGS-FROM-ND5000-AND-FUNCTIONAL-2026-08-11.md`.
 
 ### The K flag lives in S1 bit 8 (PINNED - survey §2.1)
 
@@ -2143,7 +2143,7 @@ CONSTANT (descriptor 317B) - R is the intake buffer ADDRESS, and
 `by1 laddr r.20` (record-short, word-scaled) makes the worker's record
 base intake+16 = SWMSG halfword 8. There is NO record pointer in the
 message. Full protocol carve:
-`E:\Dev\Ronny\NDInsight\SINTRAN\ND500\CARVE-ANSWER-N5SWAP-FUNCTION-VOCABULARY-2026-08-17.md`.
+`$RETRO_REPOS\NDInsight\SINTRAN\ND500\CARVE-ANSWER-N5SWAP-FUNCTION-VOCABULARY-2026-08-17.md`.
 
 **Engine fix this half required (RIOM per-operand types)**: the manual's
 own format line (ND-05.009.4 §16.23) types RIOM's operands explicitly -
@@ -2629,7 +2629,7 @@ with the state-1 early exit) and `set1 [0x14CFC]; ret` - back to the
 MAIN-LOOP announce with NO completion MON (there is none on the success
 path). No mid-worker announce fires; the harness now treats one as
 TERMINAL (see the protocol result below). Carve provenance:
-`E:\Dev\Ronny\NDInsight\SINTRAN\ND500\FN5-COMPLETION-STAGING-CARVE-RELAY-2026-08-17.md`
+`$RETRO_REPOS\NDInsight\SINTRAN\ND500\FN5-COMPLETION-STAGING-CARVE-RELAY-2026-08-17.md`
 + the dated addenda in `CARVE-ANSWER-N5SWAP-FN5-SWAP-IN-2026-08-17.md`.
 
 **Execution-forced carve corrections** (doc-recorded): the 71273 loop
@@ -2777,7 +2777,7 @@ write-back vs the SwapperAttemptTests harness replies.
   `set-avail` - AND in pure servicer mode with NO adapter attached,
   which is exactly the July known-good configuration. Not one 3022
   register access is emitted in any run.
-- The D:\BIGDISK0-L.IMG file was rewritten 2026-08-03, after the July
+- The BIGDISK0-L.IMG file was rewritten 2026-08-03, after the July
   captures that reached N500:.
 
 **Verdict: gate 1 BLOCKED UPSTREAM of the interface** on the D:\ packs.
@@ -2786,13 +2786,13 @@ captured operator sequence (login -> [set-avail] -> nd-500); the
 microword seam is not the cause (servicer mode fails identically).
 
 **RESOLVED 2026-08-18 (task P6v2, filesystem-verified with ndtool):**
-`NO SUCH FILE NAME` was LITERALLY true - neither D:\BIGDISK0-L.IMG
-(post-08-03) nor D:\BIGDISK0-L2-100.IMG carries the ND-500 subsystem
+`NO SUCH FILE NAME` was LITERALLY true - neither BIGDISK0-L.IMG
+(post-08-03) nor BIGDISK0-L2-100.IMG carries the ND-500 subsystem
 at all (only (SYSTEM)N500-SYMBOLS:SYMB). The July known-good pack
-lives at `F:\ND\SINTRAN-L - 2026\HDD\BIGDISK0-L.IMG` (2026-07-30) with
+lives at `BIGDISK0-L.IMG` (2026-07-30) with
 (SYSTEM)ND-500-MON-J:PROG, SWAPPER-K:PSEG/:DSEG and
 (SYSTEM)CONTROL-STORE:DATA all present; a copy at
-D:\BIGDISK0-L-JULY.IMG reaches `N500:` (ND-500/5000 MONITOR J04) in
+BIGDISK0-L-JULY.IMG reaches `N500:` (ND-500/5000 MONITOR J04) in
 ~1 minute and `status` runs the REAL 5015 download ("> Loading Control
 Store", WA/BREAK/CNTCLK strobes arriving at the part store).
 
@@ -3467,7 +3467,7 @@ the two engines AGREE on the instruction at the heart of item 90.
 
 Companion write-up (evidence tables, the full instruction traces, the handed-back
 corrections):
-`E:\Dev\Ronny\ND500UC\docs\CARVE-ANSWER-ITEMS-89-90-ADJUDICATION-2026-08-18.md`
+`$RETRO_REPOS\ND500UC\docs\CARVE-ANSWER-ITEMS-89-90-ADJUDICATION-2026-08-18.md`
 
 ### Item 90 - RETIRED, REFUTED. The engine was right; the carve misread one byte.
 
@@ -3539,9 +3539,9 @@ engine bug that zeroed everything would still go red.
 ### Item 89 - PARTLY RETIRED. One element PROVEN against the real machine; the staged VALUES stay UNKNOWN.
 
 **What the real traffic gives** (measured 2026-08-18 on real SINTRAN III VSX/500 L
-off `D:\BIGDISK0-L-JULY.IMG` with CONT-STORE-10611 installed, CpuND500UC behind
+off `BIGDISK0-L-JULY.IMG` with CONT-STORE-10611 installed, CpuND500UC behind
 the 3022; two reproducing runs - see
-`E:\Dev\Ronny\ND500UC\docs\CARVE-ANSWER-REAL-SINTRAN-VS-HARNESS-REPLIES-2026-08-18.md`
+`$RETRO_REPOS\ND500UC\docs\CARVE-ANSWER-REAL-SINTRAN-VS-HARNESS-REPLIES-2026-08-18.md`
 §1.5 / §2.1):
 
 - SINTRAN's ENTIRE pre-3START delivery through the mailbox is 8 x 13B RESIRD,
@@ -3715,7 +3715,7 @@ identical zeroed `Q[]` cells, **156,327 instructions in both**. The two
   finding, not a regression.
 - **Handed back, not edited here**: (a) the wrong "identity PTE" chain
   requirement in
-  `E:\Dev\Ronny\NDInsight\SINTRAN\ND500\FN5-COMPLETION-STAGING-CARVE-RELAY-2026-08-17.md`
+  `$RETRO_REPOS\NDInsight\SINTRAN\ND500\FN5-COMPLETION-STAGING-CARVE-RELAY-2026-08-17.md`
   (ITEM 1, the "66411 ORDERING" steps 3/5, and the knock-on chain list);
   (b) the ND-500 physical-memory write-watch in the NDBUS/boot lane needed to
   close caveat 4 above; (c) the re-run of the real SINTRAN gate-2/3 boot now
@@ -3830,7 +3830,7 @@ grade **OracleVerified**.
 
 ### How much further the swapper got - measured A/B on the real boot
 
-Same fixture, same pack (`D:\BIGDISK0-L-JULY.IMG`), the only difference being
+Same fixture, same pack (`BIGDISK0-L-JULY.IMG`), the only difference being
 whether `TwoByte[0x14A]` exists:
 
 | | ticks at `[after start-swapper]` | P | console |
@@ -3940,7 +3940,7 @@ The swapper's work-request announce is the argc-4 MON 377B at PSEG
 1000101077. SINTRAN replies to it **only** through 5ACTSWAPPER - "here is a new
 work order", KFLIP = 0, NUMPA = 6 - carved from the NPL nucleus
 (MP-P2-N500.NPL:2884; see
-`E:\Dev\Ronny\NDInsight\SINTRAN\ND500\CARVE-ANSWER-N5SWAP-FN5-SWAP-IN-2026-08-17.md`,
+`$RETRO_REPOS\NDInsight\SINTRAN\ND500\CARVE-ANSWER-N5SWAP-FN5-SWAP-IN-2026-08-17.md`,
 addendum "the ND-100 reply protocol RESOLVED"). No ND-500 process means no work
 order means no reply, by design. So "the engine keeps ticking on its own" was
 never the right gate.

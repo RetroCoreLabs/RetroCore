@@ -1562,7 +1562,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             // ── WHY cpu-stat stops, measured 2026-08-20 (the probe that
             // established it has been removed; the finding is written up in
-            // E:\Dev\Ronny\ND500UC\docs\CPU-STAT-B-REGISTER-ZERO-2026-08-20.md).
+            // $RETRO_REPOS\ND500UC\docs\CPU-STAT-B-REGISTER-ZERO-2026-08-20.md).
             //
             // The program dies on its THIRD instruction, `w1 =: b.0xC` at
             // 0x08000010, with B = 0, so the store goes to logical 0x0000000C.

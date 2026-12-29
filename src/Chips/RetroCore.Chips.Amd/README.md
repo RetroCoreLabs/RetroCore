@@ -34,7 +34,7 @@ M-section.
 ## Standards
 
 - No LINQ / `foreach` / closures on hot paths
-  (`E:\Dev\Repos\Ronny\RetroCore\DOCS\CSharp_Coding_Standards.md`).
+  (`DOCS\CSharp_Coding_Standards.md`).
 - Chip metadata follows the `retrocore-chip-cli-decoration` skill.
 
 The package has no boot-blocking gaps today.

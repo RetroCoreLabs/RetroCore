@@ -5,5 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.CPU.Intelx86.csproj" />
+    <!-- The data folder (RetroCorePaths), where a test looks for a ROM that is not in the repository. -->
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
   </ItemGroup>
 </Project>

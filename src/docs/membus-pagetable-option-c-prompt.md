@@ -8,16 +8,16 @@
 
 ## 0. Read these first (in order)
 
-1. **Source design doc** — `C:\Users\ronny\Downloads\retrocore-membus.md`
+1. **Source design doc** — `~\Downloads\retrocore-membus.md`
    (~84 KB, comprehensive, with C64 / NES / Game Boy / 68000 worked
    examples). This is the authoritative design. Everything below is the
    *integration contract* with the existing RetroCore code; the source doc
    is the *mechanism*.
-2. **Project coding standards** — `E:\Dev\Repos\Ronny\RetroCore\DOCS\CSharp_Coding_Standards.md`
-   and `E:\Dev\Repos\Ronny\RetroCore\DOCS\CpuEmulation_CodingStandards.md`.
+2. **Project coding standards** — `DOCS\CSharp_Coding_Standards.md`
+   and `DOCS\CpuEmulation_CodingStandards.md`.
    Skill `retrocore-csharp` restates the hot-path rules. **Non-negotiable.**
-3. **Project CLAUDE.md** — `E:\Dev\Repos\Ronny\RetroCore\CLAUDE.md`
-   and the user global `C:\Users\ronny\.claude\CLAUDE.md`.
+3. **Project CLAUDE.md** — `CLAUDE.md`
+   and the user global `~\.claude\CLAUDE.md`.
 
 ---
 
@@ -27,7 +27,7 @@ The current `SystemBus` resolves every memory access by **linear scan**.
 I verified the exact paths (anchors are current as of 2026-05-27):
 
 - **Flat fast path** — `SystemBus.ReadMemory` /
-  `E:\Dev\Repos\Ronny\RetroCore\src\Core\RetroCore.SystemBus\src\SystemBus.cs:220`:
+  `src\Core\RetroCore.SystemBus\src\SystemBus.cs:220`:
   overlay loop, then a linear scan over `FastMemoryRange[]`
   (`_fastRanges`, `:239`), then `_memoryMapper.Read`.
 - **Per-space fast path** — `SystemBus.ReadPhysical(addr, space)` `:798`:
@@ -35,7 +35,7 @@ I verified the exact paths (anchors are current as of 2026-05-27):
   passed in by the MMU, never searched**), then a linear scan of that
   space's `FastMemoryRange[]`, then `ReadPhysicalSlowPath`.
 - **Slow path** — `MemoryMapper.TryRead` /
-  `E:\Dev\Repos\Ronny\RetroCore\src\Core\RetroCore.SystemBus\src\MemoryMapper.cs:86`:
+  `src\Core\RetroCore.SystemBus\src\MemoryMapper.cs:86`:
   linear scan of a `List<IMemoryDevice>` calling a **virtual
   `IsMappedAddress(addr)` on every candidate** until one claims it, then a
   virtual `ReadByte`.
@@ -109,7 +109,7 @@ Each `MemorySpace` owns:
 The `chip.list` **Space column** then falls out for free: expose
 `bus.GetDeviceSpace(device)` / enumerable spaces, and update the discovery
 code in
-`E:\Dev\Repos\Ronny\RetroCore\src\Hosting\RetroCore.Hosting.Machines\src\Bootstrap\MachineAttachmentInfo.cs`
+`src\Hosting\RetroCore.Hosting.Machines\src\Bootstrap\MachineAttachmentInfo.cs`
 (`Refresh(machine)`) to walk all spaces instead of only the default
 `GetMemoryDevices()`. **This Space column is the originating user request —
 do not lose it.** It must be a cold-path by-product of the page-table bake,

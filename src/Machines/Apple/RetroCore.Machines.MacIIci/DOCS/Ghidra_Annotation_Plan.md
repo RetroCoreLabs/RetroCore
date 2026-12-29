@@ -50,6 +50,6 @@ asserting behaviour; cite file:line / the investigation doc.
    Manager init stubs; cross-name against Inside Macintosh trap names where obvious.
 
 ## How to verify a renaming/comment before committing it
-Run the relevant MAME 0.244 probe (`F:\Prog\Mame_0244`, see investigation doc §7) or the
+Run the relevant MAME 0.244 probe (`$MAME_0244`, see investigation doc §7) or the
 NUnit boot-exploration tests; never assert a behaviour you haven't observed in MAME or our
 trace.

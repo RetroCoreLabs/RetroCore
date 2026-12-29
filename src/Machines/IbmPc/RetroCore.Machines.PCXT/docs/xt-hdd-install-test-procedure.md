@@ -12,7 +12,7 @@ disk. Uses the default HLE hard-disk BIOS (`--hdd-bios=hle`).
 ## 0. One-time prerequisites (files on the host)
 
 All paths are under your machine home `…\RetroCore\Machines\PCXT\`
-(on this PC: `C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCXT\`).
+(on this PC: `$RETROCORE_HOME\Machines\PCXT\`).
 
 | File | Location (folder) | Notes |
 | --- | --- | --- |

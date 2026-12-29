@@ -1,6 +1,6 @@
 # Modem transport — session handoff
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\src\Hosting\RetroCore.Transports.Modem\HANDOFF.md`
+Path in the repository: `src\Hosting\RetroCore.Transports.Modem\HANDOFF.md`
 
 Last touched: 2026-05-19
 
@@ -120,8 +120,8 @@ the modem should:
 
 ```powershell
 # From repo root
-dotnet build "E:\Dev\Repos\Ronny\RetroCore\src\Hosting\RetroCore.Transports.Modem\src\RetroCore.Transports.Modem.csproj" -c Release --nologo
-dotnet test  "E:\Dev\Repos\Ronny\RetroCore\src\Hosting\RetroCore.Transports.Modem\tests\RetroCore.Transports.Modem.Tests.csproj" -c Release --nologo
+dotnet build "src\Hosting\RetroCore.Transports.Modem\src\RetroCore.Transports.Modem.csproj" -c Release --nologo
+dotnet test  "src\Hosting\RetroCore.Transports.Modem\tests\RetroCore.Transports.Modem.Tests.csproj" -c Release --nologo
 ```
 
 Expected: `Passed!  - Failed: 0, Passed: 26`.

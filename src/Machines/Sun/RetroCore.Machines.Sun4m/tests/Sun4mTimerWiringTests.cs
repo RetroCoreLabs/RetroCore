@@ -43,7 +43,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             // Tick enough periods to reach the limit.
             machine.Timer.Tick(nanoseconds: 0x2000 * 500);
 
-            Assert.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(14),
+            Assert.That(machine.InterruptLevelAfterThreeClocks(), Is.EqualTo(14),
                 "SLAVIO CPU0 timer limit-reached must drive the SPARC CPU's pending IPL to 14");
         }
 
@@ -56,12 +56,12 @@ namespace RetroCore.Machines.Sun4m.Tests
             machine.Timer.WriteChannelRegister(channel: 1, offset: 0, value: 0x1000u);
             machine.Timer.WriteChannelRegister(channel: 1, offset: 12, value: 1u);
             machine.Timer.Tick(nanoseconds: 0x2000 * 500);
-            Assume.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(14));
+            Assume.That(machine.InterruptLevelAfterThreeClocks(), Is.EqualTo(14));
 
             // OS acks the timer interrupt by reading the LIMIT register.
             machine.Timer.ReadChannelRegister(channel: 1, offset: 0);
 
-            Assert.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(0),
+            Assert.That(machine.InterruptLevelAfterThreeClocks(), Is.EqualTo(0),
                 "LIMIT-register read must lower the timer IRQ and drop the CPU's pending IPL");
         }
     }

@@ -180,7 +180,12 @@ namespace RetroCore.Machines.Sun4m.Tests
             const int Setup = 97;
             const int Strobe = 100;
             const int Bytes = 101;
-            double sbusClockHz = board == "ss5" || board == "ss4" ? 21_250_000.0 : 25_000_000.0;
+            double sbusClockHz = board switch
+            {
+                "ss5" or "ss4" => 21_250_000.0,
+                "ss10" => 20_000_000.0,                     // clock-frequency 01312d00 of its sbus node
+                _ => 25_000_000.0,
+            };
             MachineBase machine = CreateLoop(board);
             Dma2ParallelPort port = Chip<Dma2ParallelPort>(machine);
             uint at = Dma2(board).ParallelPort;

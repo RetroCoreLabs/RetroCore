@@ -1,6 +1,6 @@
 # Atari ST — session handoff (2026-06-18)
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Atari\RetroCore.Machines.AtariST\docs\atarist-session-2026-06-18-handoff.md`
+Path in the repository: `src\Machines\Atari\RetroCore.Machines.AtariST\docs\atarist-session-2026-06-18-handoff.md`
 
 Theme of the session: **make Atari ST disks/games actually usable** — always-present
 drives, fix the game-launch panic, add `.stx` (PASTI) copy-protection support, and a

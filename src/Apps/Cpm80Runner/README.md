@@ -4,7 +4,7 @@
 
 A small console app that wires `RetroCore.Machines.CPM80` to the host terminal (stdin / stdout) so you can run real CP/M `.COM` programs interactively — text adventures, command-line utilities, compilers, anything that speaks the CP/M 2.2 BDOS.
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\src\Apps\Cpm80Runner\`.
+Path in the repository: `src\Apps\Cpm80Runner\`.
 
 ## Prerequisites
 
@@ -14,7 +14,7 @@ Full path: `E:\Dev\Repos\Ronny\RetroCore\src\Apps\Cpm80Runner\`.
 ## Usage
 
 ```powershell
-cd E:\Dev\Repos\Ronny\RetroCore\src\Apps\Cpm80Runner
+cd src\Apps\Cpm80Runner
 dotnet run -c Release -- <directory> <COM-file>
 ```
 

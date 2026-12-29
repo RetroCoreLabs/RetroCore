@@ -116,7 +116,7 @@ swapped), data = `dst,dstnet,src,srcnet,…`.
 ## 5. Running the live test / a real session
 
 - **RetroFS** must be up on `127.0.0.1:32768` (user SYST / mypassword). Source at
-  `E:\Dev\Ronny\RetroFS`. Override target via `ECONET_FS_HOST/PORT/USER/PASS`.
+  `$RETRO_REPOS\RetroFS`. Override target via `ECONET_FS_HOST/PORT/USER/PASS`.
 - Run the test:
   `dotnet test src\Machines\Acorn\RetroCore.Machines.BBCMicro\tests\...csproj --filter RealBbc_DnfsIAm_ReachesTheRealFileServer`
 - Interactive (SDL2 host): `src\UI\RetroCore.UI.Sdl2\start-bbc.bat [variant] [fs-host]`
@@ -151,4 +151,4 @@ swapped), data = `dst,dstnet,src,srcnet,…`.
 - BeebEm reference (authoritative, clean-room): `E:\Dev\Emulators\6502\beebem-windows\Src\Econet.cpp`
   (CTS @2194-2227, TDRA @2243-2283, idle @2104-2116/2306-2314, PSE @2338-2388, IRQ @2397-2485) and
   `Documents\SHEILA_and_Econet.md` (§2.2 the 128-cycle `TimeBetweenBytes` poll).
-- This doc: `E:\Dev\Repos\Ronny\RetroCore\src\docs\architecture\bbcmicro-econet-dnfs-fileserver-HANDOFF-2026-06-27.md`
+- This doc: `src\docs\architecture\bbcmicro-econet-dnfs-fileserver-HANDOFF-2026-06-27.md`

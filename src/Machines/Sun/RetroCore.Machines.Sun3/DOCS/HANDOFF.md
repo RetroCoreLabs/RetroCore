@@ -1,7 +1,7 @@
 # Sun-3 — Handoff for the next session
 
 **As of:** 2026-05-19
-**Package:** `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\`
+**Package:** `src\Machines\Sun\RetroCore.Machines.Sun3\`
 **Tests:** 224 / 224 passing
 **Build:** clean
 **Boot status:** Sun-3/60 v3.0.1 PROM cold boot complete — reaches `Enable=0xA8` (NOTBOOT | SDVMA | VIDEO), monitor heartbeat LED, framebuffer drawing pixels, monitor prompt active.
@@ -59,9 +59,9 @@ Once `init` runs you can claim SunOS-boot done. Success criterion: a regression 
 ## Files and tests that matter
 
 **Machine class (all paths absolute):**
-- `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\src\Sun3Machine.cs` — the bus composition, chip wiring, capability surfaces, EEPROM patching.
-- `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\src\Devices\Sun3ObioPromMirror.cs` — VA-indexed PROM mirror. **Do not "fix" the back-reference to `Sun3MMU.LastTranslatedVA`** until Option B (BusAccessContext side-channel) lands — see TODO.md "OBIO PROM mirror — refactor to side-channel VA (deferred, Option B)" for the full rationale and migration plan.
-- `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\src\Devices\Sun3BwTwoWindowAbsorb.cs` — claims the 2MB BWTWO window so reads return 0xFF instead of bus-erroring during the PROM's display probe.
+- `src\Machines\Sun\RetroCore.Machines.Sun3\src\Sun3Machine.cs` — the bus composition, chip wiring, capability surfaces, EEPROM patching.
+- `src\Machines\Sun\RetroCore.Machines.Sun3\src\Devices\Sun3ObioPromMirror.cs` — VA-indexed PROM mirror. **Do not "fix" the back-reference to `Sun3MMU.LastTranslatedVA`** until Option B (BusAccessContext side-channel) lands — see TODO.md "OBIO PROM mirror — refactor to side-channel VA (deferred, Option B)" for the full rationale and migration plan.
+- `src\Machines\Sun\RetroCore.Machines.Sun3\src\Devices\Sun3BwTwoWindowAbsorb.cs` — claims the 2MB BWTWO window so reads return 0xFF instead of bus-erroring during the PROM's display probe.
 
 **Chips already in `RetroCore.Chips.Sun`:**
 - `Sun3MMU`, `SunBwTwo`, `SunKeyboardMapper`, `SunSerialMouse`, `Sun3SIBoard` (NCR5380), `SunLance` (Am7990), `Sun3EnableRegister`, `Sun3ContextRegister`, `Sun3SegmapRegister`, `Sun3PagemapRegister`, `Sun3IdpromChip`.
@@ -96,7 +96,7 @@ Once `init` runs you can claim SunOS-boot done. Success criterion: a regression 
 ## How to run it locally
 
 ```text
-cd E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Cli
+cd src\Apps\RetroCore.Cli
 dotnet run -c Release
 
 cli> machine.start sun3
@@ -142,7 +142,7 @@ cecb0caa6  Sun3 README: refresh after typewriter mode — Quickstart + Cli --arg
 ## When you start: a 60-second sanity check
 
 ```text
-cd E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\tests
+cd src\Machines\Sun\RetroCore.Machines.Sun3\tests
 dotnet test -c Release --nologo
 ```
 

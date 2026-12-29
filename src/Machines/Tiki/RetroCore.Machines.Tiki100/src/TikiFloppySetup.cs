@@ -76,7 +76,6 @@ namespace RetroCore.Machines.Tiki100
                 // without taking a byte and waits for the command to end, so the disk has to go on by itself.
                 floppyControllers[controllerID].TimingMode = FdcTimingMode.Accurate;
                 floppyControllers[controllerID].LosesBytesNotTaken = true;
-                floppyControllers[controllerID].WriteTrackDecodesFormat = true;
             }
 
             currentFloppyID = controllerID;

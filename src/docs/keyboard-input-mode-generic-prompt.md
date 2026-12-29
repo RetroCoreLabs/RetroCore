@@ -1,6 +1,6 @@
 # Prompt: Make keyboard/console text input generic + ASCII-default across ALL machines
 
-> Read `E:\Dev\Repos\Ronny\RetroCore\CLAUDE.md` and `C:\Users\ronny\.claude\CLAUDE.md`
+> Read `CLAUDE.md` and `~\.claude\CLAUDE.md`
 > first. Hard rules that bite here: **no LINQ, no `foreach`, no `async/await`,
 > no `event Action<>` (use named delegates), full XML doc comments, full file
 > paths in all reports, NEVER modify a unit test to make code pass, run

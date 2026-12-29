@@ -35,7 +35,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             machine.Misc.WriteCfg(0x08);     // PWRINTEN
             machine.Misc.SetPowerFail(true);
 
-            Assert.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(15),
+            Assert.That(machine.InterruptLevelAfterThreeClocks(), Is.EqualTo(15),
                 "Power-fail with PWRINTEN must reach the SPARC CPU as NMI (IPL 15) via IntCtl IRQ 30");
         }
 
@@ -47,12 +47,12 @@ namespace RetroCore.Machines.Sun4m.Tests
             machine.InterruptController.WriteMasterRegister(offset: 8, value: 0x80000000u);
             machine.Misc.WriteCfg(0x08);
             machine.Misc.SetPowerFail(true);
-            Assume.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(15));
+            Assume.That(machine.InterruptLevelAfterThreeClocks(), Is.EqualTo(15));
 
             // OS acks via AUX2 PWRINTCLR.
             machine.Misc.WriteAux2(0x02);
 
-            Assert.That(machine.Sparc.PendingInterruptLevel, Is.EqualTo(0));
+            Assert.That(machine.InterruptLevelAfterThreeClocks(), Is.EqualTo(0));
         }
     }
 }

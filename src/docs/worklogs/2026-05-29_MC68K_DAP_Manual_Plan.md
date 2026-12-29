@@ -52,7 +52,7 @@ End-to-end smoke (`dotnet run -- --machine generic68k --load vec.bin@0x0 --load 
 
 ### Manual test plan (2026-05-27 — commits `5f3622627` + `5d68e5411`)
 
-**File**: `E:\Dev\Repos\Ronny\RetroCore\DOCS\DAP_Manual_Test_Plan_MC68K.md` (1233 lines, ~80 steps).
+**File**: `DOCS\DAP_Manual_Test_Plan_MC68K.md` (1233 lines, ~80 steps).
 
 Layout:
 

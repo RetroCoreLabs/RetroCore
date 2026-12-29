@@ -1,6 +1,6 @@
 # RetroCore WASM — running & deploying
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Desktop.Wasm\DEPLOY.md`
+Path in the repository: `src\Apps\RetroCore.Desktop.Wasm\DEPLOY.md`
 
 ## Local development (fast iteration, slow emulation)
 

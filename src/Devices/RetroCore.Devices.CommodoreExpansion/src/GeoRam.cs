@@ -109,6 +109,10 @@ namespace RetroCore.Devices.CommodoreExpansion
         }
 
         /// <inheritdoc/>
+        /// <remarks>A read changes nothing in the unit.</remarks>
+        public override byte PeekIo(uint address) => ReadIo(address);
+
+        /// <inheritdoc/>
         /// <remarks>
         /// Only <c>$DFFE</c> and <c>$DFFF</c> are taken as the registers. Whether a real unit
         /// answers other addresses in <c>$DF00-$DFFD</c> as copies of them is unknown (OTHER

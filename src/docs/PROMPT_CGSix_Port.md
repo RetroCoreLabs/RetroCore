@@ -36,10 +36,10 @@ E:\Dev\Emulators\68k\SUN\tme-0.8\machine\sun\sun-fb.h       — framebuffer stru
 
 ### 3. Existing RetroCore Code (AUTHORITATIVE for patterns)
 ```
-E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Sun\Display\SunCgFour.cs     — CG4 Type B (similar RAMDAC, overlay/enable/color model)
-E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Sun\Display\SunBwTwo.cs      — bwtwo mono (P4 register pattern, video enable)
-E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Sun\Display\SunCgTwoBoard.cs — CG2 color (different architecture)
-E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\DisplayChips\DisplayChipBase.cs — base class for all displays
+Emulated.HW\Sun\Display\SunCgFour.cs     — CG4 Type B (similar RAMDAC, overlay/enable/color model)
+Emulated.HW\Sun\Display\SunBwTwo.cs      — bwtwo mono (P4 register pattern, video enable)
+Emulated.HW\Sun\Display\SunCgTwoBoard.cs — CG2 color (different architecture)
+Emulated.HW\Common\DisplayChips\DisplayChipBase.cs — base class for all displays
 ```
 
 ## What the CGSix IS

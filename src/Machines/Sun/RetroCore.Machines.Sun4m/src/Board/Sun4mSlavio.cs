@@ -70,6 +70,11 @@ namespace RetroCore.Machines.Sun4m
         // four of them was found. No such processor is built, so their level 14 requests go nowhere.
         private readonly SlavioTimer[] _otherTimers;
         private readonly SlavioTimerBusAdapter[] _otherProcessorCounters;
+
+        // The interrupt registers of those processors: they hold software interrupts, and no
+        // device interrupt is sent to a processor that is not built.
+        private readonly SlavioIntCtl[] _otherIntCtls;
+        private readonly SlavioIntCtlCpuBusAdapter[] _otherProcessorInterrupts;
         private readonly SlavioMiscBusAdapter? _config;
         private readonly SlavioMiscBusAdapter _aux1;
         private readonly SlavioMiscBusAdapter? _aux2;
@@ -139,8 +144,18 @@ namespace RetroCore.Machines.Sun4m
         /// </summary>
         public const int IrqModuleError = 30;
 
-        // From one processor's counter registers to the next (Sun4mSlavioAddresses.ProcessorCounterCount).
-        private const uint ProcessorCounterStride = 0x1000;
+        /// <summary>
+        /// Master interrupt source bit I: the MBus-to-SBus bridge, level 15.
+        /// </summary>
+        public const int IrqMbusSbusBridge = 29;
+
+        /// <summary>
+        /// Master interrupt source bit M: the ECC memory controller, level 15.
+        /// </summary>
+        public const int IrqMemoryController = 28;
+
+        // From one processor's registers to the next (Sun4mSlavioAddresses.ProcessorCount).
+        private const uint ProcessorStride = 0x1000;
 
         // The mouse sends a 5-byte packet at 1200 baud, about 24 packets a second.
         private const double MousePacketsPerSecond = 24.0;
@@ -184,7 +199,7 @@ namespace RetroCore.Machines.Sun4m
             byte[] idprom = SunIdpromBlob.Format(idpromMachineType);
             Array.Copy(idprom, 0, _nvram.NvramData, IdpromOffset, idprom.Length);
             _fdc = new Intel82077AA(addresses.Floppy);
-            _intCtl = new SlavioIntCtl();
+            _intCtl = new SlavioIntCtl(addresses.InterruptMaskBits);
             _timer = new SlavioTimer();
             _misc = new SlavioMisc();
 
@@ -193,14 +208,20 @@ namespace RetroCore.Machines.Sun4m
             _systemInterrupts = new SlavioIntCtlMasterBusAdapter(_intCtl, addresses.SystemInterrupt);
             _processorCounter = new SlavioTimerBusAdapter(_timer, channel: 1, addresses.ProcessorCounter);
             _systemCounter = new SlavioTimerBusAdapter(_timer, channel: 0, addresses.SystemCounter);
-            _otherTimers = new SlavioTimer[addresses.ProcessorCounterCount - 1];
+            _otherTimers = new SlavioTimer[addresses.ProcessorCount - 1];
             _otherProcessorCounters = new SlavioTimerBusAdapter[_otherTimers.Length];
+            _otherIntCtls = new SlavioIntCtl[_otherTimers.Length];
+            _otherProcessorInterrupts = new SlavioIntCtlCpuBusAdapter[_otherTimers.Length];
             for (int i = 0; i < _otherTimers.Length; i++)
             {
                 _otherTimers[i] = new SlavioTimer { Name = $"SlavioTimer CPU {i + 1}" };
                 _otherProcessorCounters[i] = new SlavioTimerBusAdapter(_otherTimers[i], channel: 1,
-                    addresses.ProcessorCounter + ((uint)(i + 1) * ProcessorCounterStride));
+                    addresses.ProcessorCounter + ((uint)(i + 1) * ProcessorStride));
+                _otherIntCtls[i] = new SlavioIntCtl { Name = $"SlavioIntCtl CPU {i + 1}" };
+                _otherProcessorInterrupts[i] = new SlavioIntCtlCpuBusAdapter(_otherIntCtls[i],
+                    addresses.ProcessorInterrupt + ((uint)(i + 1) * ProcessorStride));
             }
+            _timer.AttachOtherProcessors(_otherTimers);
             if (addresses.Config is uint configBase)
             {
                 _config = new SlavioMiscBusAdapter("SLAVIO configuration",
@@ -351,6 +372,7 @@ namespace RetroCore.Machines.Sun4m
             for (int i = 0; i < _otherProcessorCounters.Length; i++)
             {
                 space0.Device(_otherProcessorCounters[i], $"Processor counter, CPU {i + 1}");
+                space0.Device(_otherProcessorInterrupts[i], $"Processor interrupts, CPU {i + 1}");
             }
             AddOptional(space0, _config, "SLAVIO configuration");
             space0.Device(_aux1, "SLAVIO auxiliary I");
@@ -363,6 +385,21 @@ namespace RetroCore.Machines.Sun4m
                 .Chip(_sccSerial, "SCC serial ports")
                 .Chip(_nvram, "NVRAM and clock")
                 .Chip(_fdc, "82077 floppy controller");
+        }
+
+        /// <summary>
+        /// Sets where every counter of the part gets the time a read of it samples the count.
+        /// </summary>
+        /// <param name="provider">
+        /// The provider (<see cref="SlavioTimer.ReadSampleTime"/>).
+        /// </param>
+        public void SetCounterReadSampleTime(SlavioTimer.ReadSampleTimeProvider provider)
+        {
+            _timer.ReadSampleTime = provider;
+            for (int i = 0; i < _otherTimers.Length; i++)
+            {
+                _otherTimers[i].ReadSampleTime = provider;
+            }
         }
 
         /// <summary>
@@ -467,6 +504,22 @@ namespace RetroCore.Machines.Sun4m
         }
 
         /// <summary>
+        /// The interrupt request of the MBus-to-SBus bridge, the driver of I (bit 29).
+        /// </summary>
+        /// <param name="asserted">
+        /// True while the bridge requests the level 15 interrupt.
+        /// </param>
+        public void SetBridgeError(bool asserted) => _intCtl.SetIrq(IrqMbusSbusBridge, asserted);
+
+        /// <summary>
+        /// The interrupt request of the ECC memory controller, the driver of M (bit 28).
+        /// </summary>
+        /// <param name="asserted">
+        /// True while the memory controller requests the level 15 interrupt.
+        /// </param>
+        public void SetMemoryError(bool asserted) => _intCtl.SetIrq(IrqMemoryController, asserted);
+
+        /// <summary>
         /// Power-on reset of the 89C105 and its devices.
         /// </summary>
         /// <remarks>
@@ -481,6 +534,7 @@ namespace RetroCore.Machines.Sun4m
             for (int i = 0; i < _otherTimers.Length; i++)
             {
                 _otherTimers[i].Reset();
+                _otherIntCtls[i].Reset();
             }
             _misc.Reset();
             _nvram.Reset();

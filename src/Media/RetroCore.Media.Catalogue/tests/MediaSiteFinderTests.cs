@@ -174,7 +174,7 @@ namespace RetroCore.Media.Catalogue.Tests
 
         private void Serve(string url, string fixture)
         {
-            _transport.OnGet(url, Encoding.UTF8.GetBytes(File.ReadAllText(Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", fixture))));
+            _transport.OnGet(url, Encoding.UTF8.GetBytes(File.ReadAllText(SavedPages.Require(fixture))));
         }
     }
 }

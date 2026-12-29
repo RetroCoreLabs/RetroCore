@@ -105,7 +105,9 @@ namespace RetroCore.Chips.Apple.Video
         Year = 1989)]
     [ChipRegisterMap(typeof(RbvRamdacRegister), Stride = 4, RegionName = "BT478 RAMDAC")]
     [ChipRegisterMap(typeof(RbvPseudoViaRegister), BaseOffset = 0x2000, RegionName = "pseudo-VIA")]
-    public class RBV : DisplayChipBase, IWakeableDevice
+    // IMemoryDevice is named here, though the base class has it: else a caller that holds the chip as an
+    // IMemoryDevice gets the interface's own PeekByte, which is a read and moves the palette's R/G/B step.
+    public class RBV : DisplayChipBase, IMemoryDevice, IWakeableDevice
     {
         #region Fields
 

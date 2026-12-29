@@ -106,11 +106,11 @@ namespace RetroCore.Machines.C64.Cartridges
         }
 
         /// <inheritdoc/>
-        internal override bool TryReadIo(uint address, out byte value, out bool changed)
+        internal override bool TryReadIo(uint address, bool peek, out byte value, out bool changed)
         {
             value = 0x00;
-            changed = WriteIo(address, 0);
-            return changed;
+            changed = !peek && WriteIo(address, 0);
+            return IsIo1(address);
         }
     }
 
@@ -128,10 +128,10 @@ namespace RetroCore.Machines.C64.Cartridges
         internal override string TypeName => "Dinamic";
 
         /// <inheritdoc/>
-        internal override bool TryReadIo(uint address, out byte value, out bool changed)
+        internal override bool TryReadIo(uint address, bool peek, out byte value, out bool changed)
         {
             value = 0x00;
-            changed = IsIo1(address) && address <= LastBankAddress;
+            changed = !peek && IsIo1(address) && address <= LastBankAddress;
             if (changed)
             {
                 ShowRomBank((int)(address & 0x0F));

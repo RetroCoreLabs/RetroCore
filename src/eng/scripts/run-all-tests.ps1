@@ -102,7 +102,9 @@ foreach ($csproj in $ordered) {
     # Refresh from the read-only master before the suite runs.
     # See feedback_always_refresh_sun3_disk_before_test in memory.
     if ($shortName -eq 'Machines.Sun3') {
-        $sun3Master = 'C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Sun3\Media\HardDisks\org\HD0.sun360.sunos-4-1-1.img'
+        # The user's data folder: RETROCORE_HOME, else RetroCore in the documents folder.
+        $dataHome = if ($env:RETROCORE_HOME) { $env:RETROCORE_HOME } else { Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'RetroCore' }
+        $sun3Master = Join-Path $dataHome 'Machines\Sun3\Media\HardDisks\org\HD0.sun360.sunos-4-1-1.img'
         $sun3Working = Join-Path $repoRoot 'src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img'
         if (Test-Path $sun3Master) {
             try {

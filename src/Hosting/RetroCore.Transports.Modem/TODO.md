@@ -1,6 +1,6 @@
 # RetroCore.Transports.Modem — TODO
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\src\Hosting\RetroCore.Transports.Modem\TODO.md`
+Path in the repository: `src\Hosting\RetroCore.Transports.Modem\TODO.md`
 
 ## Phase 1 — DONE (Wave 1 scaffolding)
 
@@ -83,7 +83,7 @@ deferred — 1. AT+SERVER".
 - TIKI-100 driver header: `~/repos/tiki100/src/devices/serial/serial_net.h`.
 - ND-100 HDLC modem (queue + worker thread + reconnect backoff):
   `~/repos/nd100x/src/devices/hdlc/modem.c` / `modem.h`.
-- Architecture: `E:\Dev\Repos\Ronny\RetroCore\src\Core\RetroCore.Abstractions\src\docs\console-architecture.md`.
+- Architecture: `src\Core\RetroCore.Abstractions\src\docs\console-architecture.md`.
 - Interfaces:
-  `E:\Dev\Repos\Ronny\RetroCore\src\Core\RetroCore.Abstractions\src\Machines\Console\IConsoleTransport.cs`,
+  `src\Core\RetroCore.Abstractions\src\Machines\Console\IConsoleTransport.cs`,
   `IMachineConsole.cs`.

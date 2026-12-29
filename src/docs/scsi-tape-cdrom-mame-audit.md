@@ -4,12 +4,12 @@ Read-only audit. Compares RetroCore's ported SCSI tape and CD-ROM device
 emulation against the MAME reference sources from which they were ported.
 
 Reference files:
-- RetroCore tape: `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\SCSI\SCSITape.cs`
-- RetroCore tape image: `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\SCSI\SCSITapeFile.cs`
-- RetroCore CD-ROM: `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\SCSI\SCSICDROM.cs`
-- RetroCore base: `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\SCSI\SCSIFullDevice.cs`
-- RetroCore enums: `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\SCSI\SCSIEnums.cs`
-- RetroCore config: `E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Common\SCSI\SCSIDeviceConfig.cs`
+- RetroCore tape: `Emulated.HW\Common\SCSI\SCSITape.cs`
+- RetroCore tape image: `Emulated.HW\Common\SCSI\SCSITapeFile.cs`
+- RetroCore CD-ROM: `Emulated.HW\Common\SCSI\SCSICDROM.cs`
+- RetroCore base: `Emulated.HW\Common\SCSI\SCSIFullDevice.cs`
+- RetroCore enums: `Emulated.HW\Common\SCSI\SCSIEnums.cs`
+- RetroCore config: `Emulated.HW\Common\SCSI\SCSIDeviceConfig.cs`
 - MAME tape: `E:\Dev\Emulators\mame\src\devices\bus\nscsi\tape.cpp` / `tape.h`
 - MAME CD-ROM: `E:\Dev\Emulators\mame\src\devices\bus\nscsi\cd.cpp` / `cd.h`
 - MAME shared: `E:\Dev\Emulators\mame\src\devices\machine\nscsi_hle.cpp`

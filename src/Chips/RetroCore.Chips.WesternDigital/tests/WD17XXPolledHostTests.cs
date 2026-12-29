@@ -354,7 +354,6 @@ namespace RetroCore.Chips.WesternDigital.Tests
                 disk[i] = 0xAA;
             }
             WD17XXFDC fdc = NewFdc(disk);
-            fdc.WriteTrackDecodesFormat = true;
             FloppyTimingHarness h = new FloppyTimingHarness(fdc);
             SeekTo(h, 5);
             fdc.SetSide(1);
@@ -394,7 +393,7 @@ namespace RetroCore.Chips.WesternDigital.Tests
             const int sectors = 10;
             byte[] disk = new byte[80 * sectors * sectorSize];
             Array.Fill(disk, (byte)0xAA);
-            WD17XXFDC fdc = new WD17XXFDC(chip: FdcChipType.WD1770) { TimingMode = FdcTimingMode.Accurate, WriteTrackDecodesFormat = true };
+            WD17XXFDC fdc = new WD17XXFDC(chip: FdcChipType.WD1770) { TimingMode = FdcTimingMode.Accurate };
             fdc.Reset();
             FloppyTestHarness.WireInMemory(fdc, disk, "dfs.ssd", false);
             fdc.SetReady(true);
@@ -444,7 +443,6 @@ namespace RetroCore.Chips.WesternDigital.Tests
                 disk[i] = 0xAA;
             }
             WD17XXFDC fdc = NewFdc(disk);
-            fdc.WriteTrackDecodesFormat = true;
             FloppyTimingHarness h = new FloppyTimingHarness(fdc);
             SeekTo(h, 2);
             fdc.SetSide(0);
@@ -474,7 +472,6 @@ namespace RetroCore.Chips.WesternDigital.Tests
         {
             byte[] disk = new byte[DiskBytes];
             WD17XXFDC fdc = NewFdc(disk);
-            fdc.WriteTrackDecodesFormat = true;
             fdc.SetWriteProtect(true);
             FloppyTimingHarness h = new FloppyTimingHarness(fdc);
 

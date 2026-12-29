@@ -4,7 +4,7 @@
 **Purpose:** Authoritative per-bit meaning of the two 8-bit GPIO ports on VIA1,
 how the Mac IIci ROM drives them, and the reference sources.
 
-> Full path: `E:\Dev\Repos\Ronny\RetroCore\DOCS\MacIIci_VIA1_PortAB.md`
+> Path in the repository: `DOCS\MacIIci_VIA1_PortAB.md`
 
 ## Sources (cross-referenced, in priority order)
 

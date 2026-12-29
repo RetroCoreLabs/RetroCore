@@ -7,7 +7,7 @@
 **Convention used throughout this doc:**
 - *"In Terminal A"* / *"host REPL"* = the PowerShell window where `dapmachine` is running. Its prompt is `cli>`.
 - *"In Terminal B"* / *"client"* = your DAP client (VS Code debug console, dap-debugger GUI command palette, MCP tool call, or C# harness — see §0.4).
-- All filesystem paths are Windows-style absolute paths rooted at `E:\Dev\Repos\Ronny\RetroCore`.
+- All filesystem paths are Windows-style paths from the repository's root.
 - All hex addresses are byte addresses unless noted.
 
 **Companion documents:**
@@ -25,19 +25,19 @@
 
 | Thing | Path |
 |---|---|
-| Repository root (everywhere this doc says "from the repo root") | `E:\Dev\Repos\Ronny\RetroCore` |
-| Host project (the DAP server) | `E:\Dev\Repos\Ronny\RetroCore\src\Apps\DapMachineHost` |
-| Host executable (after build) | `E:\Dev\Repos\Ronny\RetroCore\src\Apps\DapMachineHost\bin\Debug\net9.0\dapmachine.exe` |
-| Per-CPU DAP doc (read first) | `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.MC68K\DAP.md` |
-| Working folder for test binaries (this doc creates them here) | `E:\Dev\Repos\Ronny\RetroCore\test-runs\manual-mc68k\` |
+| Repository root (everywhere this doc says "from the repo root") | the folder of your checkout, `$env:RETROCORE_REPO` in the commands |
+| Host project (the DAP server) | `src\Apps\DapMachineHost` |
+| Host executable (after build) | `src\Apps\DapMachineHost\bin\Debug\net9.0\dapmachine.exe` |
+| Per-CPU DAP doc (read first) | `src\CPU\RetroCore.CPU.MC68K\DAP.md` |
+| Working folder for test binaries (this doc creates them here) | `test-runs\manual-mc68k\` |
 | DAP listener port (default) | `localhost:4711` |
-| Auto-test report (the parallel comparison) | `E:\Dev\Repos\Ronny\RetroCore\DOCS\DAP_Integration_Test_Report.md` |
+| Auto-test report (the parallel comparison) | `DOCS\DAP_Integration_Test_Report.md` |
 
 Create the working folder once now and leave it alone for the duration of the test run:
 
 ```powershell
 # In any PowerShell window:
-New-Item -ItemType Directory -Force -Path E:\Dev\Repos\Ronny\RetroCore\test-runs\manual-mc68k | Out-Null
+New-Item -ItemType Directory -Force -Path test-runs\manual-mc68k | Out-Null
 ```
 
 All binaries you'll create live in that folder. Wipe it between major test passes if you want a clean slate.
@@ -48,7 +48,7 @@ The DAP host runs in the **foreground** and prints log lines as the CPU executes
 
 ```
 ┌─ Terminal A: host (PowerShell) ───┐    ┌─ Terminal B: client (anywhere) ──┐
-│ cd E:\Dev\Repos\Ronny\RetroCore   │    │ VS Code | dap-debugger GUI |    │
+│ cd $env:RETROCORE_REPO            │    │ VS Code | dap-debugger GUI |    │
 │ dotnet run --project …            │    │ DapClient harness | MCP tools    │
 │ [dap] listening on localhost:4711 │◄───┤ connect to localhost:4711       │
 │ Attached (paused): …              │    │                                  │
@@ -63,7 +63,7 @@ Recommended layout: VS Code split window — left pane for the host (integrated 
 Open **Terminal A** (PowerShell, not WSL — the build is faster on native Windows):
 
 ```powershell
-cd E:\Dev\Repos\Ronny\RetroCore
+cd $env:RETROCORE_REPO
 dotnet build src\Apps\DapMachineHost\DapMachineHost.csproj -c Debug --nologo
 ```
 
@@ -73,14 +73,14 @@ dotnet build src\Apps\DapMachineHost\DapMachineHost.csproj -c Debug --nologo
 
 | Client | How to start it | Connection |
 |---|---|---|
-| **VS Code** (recommended for visual stepping) | Open `E:\Dev\Repos\Ronny\RetroCore` as a folder; create `.vscode\launch.json` per §0.5; press F5 | Auto via launch.json |
+| **VS Code** (recommended for visual stepping) | Open the repository's root as a folder; create `.vscode\launch.json` per §0.5; press F5 | Auto via launch.json |
 | **`dap-debugger` GUI** | `cd ~/repos/libdap/tools/dap-debugger && cargo run` (per `DOCS/DAP_Smoke_Test_Procedure.md`) | `localhost:4711` |
 | **MCP DAP tools** | In an LLM session that has `mcp__dap-debugger__*` tools | `mcp__dap-debugger__debug_connect host=localhost port=4711` |
 | **In-repo `DapClient`** | Write a 10-line C# harness — see `src/Debugger/RetroCore.Debugger.Dap.Client/` for the API | TCP socket to 4711 |
 
 ### 0.5 — VS Code launch.json (if using VS Code as client)
 
-Save as `E:\Dev\Repos\Ronny\RetroCore\.vscode\launch.json`:
+Save as `.vscode\launch.json`:
 
 ```json
 {
@@ -101,12 +101,12 @@ The `type` value (`debugger-adapter`) is just a label your client extension reco
 
 ### 0.6 — Checklist (tick before starting Section 1)
 
-- [ ] `E:\Dev\Repos\Ronny\RetroCore\test-runs\manual-mc68k\` exists.
+- [ ] `test-runs\manual-mc68k\` exists.
 - [ ] Section 0.3 build is green (0 errors / 0 warnings).
 - [ ] A DAP client is built and ready (one of the four in §0.4).
 - [ ] TCP port 4711 is free (`netstat -ano | findstr 4711` returns nothing).
 - [ ] You have read `src\CPU\RetroCore.CPU.MC68K\DAP.md` §5 — Frame quadruple contract. The plan references `callSitePc` / `returnPc` / `currentPc` throughout.
-- [ ] Two terminals are open: **Terminal A** sitting at `E:\Dev\Repos\Ronny\RetroCore` for the host, **Terminal B** for the client (or VS Code with launch.json ready).
+- [ ] Two terminals are open: **Terminal A** sitting at `$RETROCORE_REPO` for the host, **Terminal B** for the client (or VS Code with launch.json ready).
 
 > **WSL → Windows note:** if your DAP client is in WSL and the host runs on Windows, replace `localhost` with the Windows host's eth0 IP — `ip route show | grep default` from WSL gives it.
 
@@ -114,13 +114,13 @@ The `type` value (`debugger-adapter`) is just a label your client extension reco
 
 ## 1 — Launch & attach
 
-> **Reminder from §0.2:** every command labelled "**In Terminal A**" runs in the PowerShell window at `E:\Dev\Repos\Ronny\RetroCore`. Every command labelled "**In Terminal B / client**" runs against the connected DAP client (VS Code's debug console, the GUI's command palette, the MCP tool, or your C# harness).
+> **Reminder from §0.2:** every command labelled "**In Terminal A**" runs in the PowerShell window at `$RETROCORE_REPO`. Every command labelled "**In Terminal B / client**" runs against the connected DAP client (VS Code's debug console, the GUI's command palette, the MCP tool, or your C# harness).
 
 ### 1.1 — Materialise the smoke test files (Terminal A)
 
 ```powershell
-cd E:\Dev\Repos\Ronny\RetroCore
-$dir = "E:\Dev\Repos\Ronny\RetroCore\test-runs\manual-mc68k"
+cd $env:RETROCORE_REPO
+$dir = "test-runs\manual-mc68k"
 $prog = [byte[]](0x4E,0x71, 0x4E,0x71, 0x60,0xFE)          # NOP NOP BRA *
 $vec  = [byte[]](0x00,0x0F,0xFF,0xFC, 0x00,0x00,0x10,0x00) # SSP=$000FFFFC, PC=$00001000
 $sym  = "0x1000 MAIN`n0x1004 IDLE`n"
@@ -134,22 +134,22 @@ ls $dir
 
 ### 1.2 — Launch the host (Terminal A)
 
-Still in `E:\Dev\Repos\Ronny\RetroCore`:
+Still in `$RETROCORE_REPO`:
 
 ```powershell
 dotnet run --project src\Apps\DapMachineHost\DapMachineHost.csproj -- `
     --machine generic68k `
-    --load E:\Dev\Repos\Ronny\RetroCore\test-runs\manual-mc68k\smoke.vec@0x0 `
-    --load E:\Dev\Repos\Ronny\RetroCore\test-runs\manual-mc68k\smoke.bin@0x1000 `
-    --symbols E:\Dev\Repos\Ronny\RetroCore\test-runs\manual-mc68k\smoke.sym `
+    --load test-runs\manual-mc68k\smoke.vec@0x0 `
+    --load test-runs\manual-mc68k\smoke.bin@0x1000 `
+    --symbols test-runs\manual-mc68k\smoke.sym `
     --dap --wait
 ```
 
 **Expected stdout (last six lines):**
 ```
-[host] loaded 8 bytes from 'E:\Dev\Repos\Ronny\RetroCore\test-runs\manual-mc68k\smoke.vec' at $00000000
-[host] loaded 6 bytes from 'E:\Dev\Repos\Ronny\RetroCore\test-runs\manual-mc68k\smoke.bin' at $00001000
-[host] loaded 2 symbol(s) from 'E:\Dev\Repos\Ronny\RetroCore\test-runs\manual-mc68k\smoke.sym'
+[host] loaded 8 bytes from 'test-runs\manual-mc68k\smoke.vec' at $00000000
+[host] loaded 6 bytes from 'test-runs\manual-mc68k\smoke.bin' at $00001000
+[host] loaded 2 symbol(s) from 'test-runs\manual-mc68k\smoke.sym'
 [dap] listening on 0.0.0.0 (all interfaces):4711  (will hold at entry until first continue)
 Attached (paused): Generic Motorola MC68000 (generic68k). …
 cli>
@@ -164,7 +164,7 @@ cli>
 Pick **one** of the four clients from §0.4. Do NOT mix.
 
 **If using VS Code:**
-1. In a fresh window, `File → Open Folder…` → `E:\Dev\Repos\Ronny\RetroCore`.
+1. In a fresh window, `File → Open Folder…` → `$RETROCORE_REPO`.
 2. Ensure `.vscode\launch.json` from §0.5 exists.
 3. `Run → Start Debugging` (F5). Select the "Attach to dapmachine" config.
 4. The Run/Debug panel should show the call stack with 1 frame, and the Variables panel populated with D0…D7, A0…A6, etc.

@@ -207,6 +207,7 @@ namespace RetroCore.Machines.C64
             // ── Clocks and interrupt lines, as written in C64Board ──
             ConnectBoard();
             _cpu.AttachBusClock(ClockChips);
+            board.Keyboard.MachineTicks = () => DeviceScheduler!.CurrentTick;
 
             // ── Control ports ──
             // The shared controller code puts the host's joysticks and keys on them.

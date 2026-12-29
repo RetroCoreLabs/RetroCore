@@ -305,6 +305,32 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(irq, Is.True);
         }
 
+        // Page 3-15, "Memory Errors": e_rdy is withheld for the word that failed and for every one after
+        // it, until E_ERR_PEND is cleared.
+        [Test]
+        public void MemoryError_WithholdsReady_UntilItIsCleared()
+        {
+            Dma2EthernetChannel e = Make();
+            int withheld = 0;
+            e.ReadyWithheld = () => withheld++;
+            _failAt = 0xFF00_0A00;
+            e.BeginEnetHold();
+            e.EnetRead16(0xA00);
+            Assert.That(withheld, Is.EqualTo(1));
+            _failAt = 0xFFFF_FFFF;
+            int reads = _reads;
+            e.EnetRead16(0xA20);
+            e.EnetWrite16(0xA40, 0x1234);
+            e.EndEnetHold();
+            Assert.That(withheld, Is.EqualTo(3));
+            Assert.That(_reads, Is.EqualTo(reads), "no SBus access while the error is pending");
+            WriteCsrLow(e, (byte)Dma2EthernetChannel.E_INVALIDATE);
+            e.BeginEnetHold();
+            e.EnetRead16(0xA20);
+            Assert.That(withheld, Is.EqualTo(3));
+            Assert.That(_reads, Is.GreaterThan(reads));
+        }
+
         [Test]
         public void Invalidate_ClearsErrPend()
         {

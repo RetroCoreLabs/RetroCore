@@ -24,7 +24,7 @@ namespace RetroCore.Media.Catalogue.Tests
     /// <remarks>
     /// Ronny, 2026-10-31, on LaunchBox ratings: "either autodownload or skip". The fake transport
     /// answers the download link with a zip of the real LaunchBox excerpt in
-    /// <c>Fixtures/launchbox-metadata-excerpt.xml</c>.
+    /// <c>launchbox-metadata-excerpt.xml</c> (see <see cref="SavedPages"/>).
     /// </remarks>
     [TestFixture]
     public sealed class MediaRatingsFetchTests
@@ -244,7 +244,7 @@ namespace RetroCore.Media.Catalogue.Tests
 
         private FakeTransport Transport()
         {
-            string xml = Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", "launchbox-metadata-excerpt.xml");
+            string xml = SavedPages.Require("launchbox-metadata-excerpt.xml");
             string zip = Path.Combine(_home, "fixture.zip");
             using (System.IO.Compression.ZipArchive z = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
             {

@@ -41,7 +41,9 @@ namespace RetroCore.Chips.Sun
           - one 4-byte IOPTE per 4 KB page, in order from the window base (iommu.c indexes the
             table with atop(va - dvmabase));
           - IOPTE: PPN bits 31:8 = PA[35:12], C bit 7, W bit 2, V bit 1, WAZ bit 0.
-        What the bridge does in the cases no source covers throws, so the run stops there:
+        In the cases no source covers the bridge refuses the access (DvmaRefusal) and the master
+        gets an SBus error, the answer SBus Specification B.0 (page 74) has for an access that
+        cannot be done. ASSUMPTION for each of these; the machine's log names the case:
           - DMA while ME is 0 (whether the address passes through untranslated is not known);
           - an SBus address below the window, an IOPTE with V = 0, a write through an IOPTE
             with W = 0 (what the bridge answers the master with is not known);
@@ -50,37 +52,72 @@ namespace RetroCore.Chips.Sun
             that chip's IOMMU, is not known for this one);
           - an IOPTE with C = 1 is translated the same way; no cache is built on these
             machines, so cacheability changes nothing here.
-        No IOMMU TLB is built: every translation reads the table.
+        Every translation reads the table; the IOMMU TLB is only seen through its diagnostic
+        registers (MbusSbusBridge.Errors.cs).
 
         The M-to-S asynchronous fault status register (AFSR, 0x1000) and fault address register
         (AFAR, 0x1004). Their bits come from Sun's SunOS 4.1.3 sys/sun4m/async.h (MTSAFSR_ERR
         31, LE 30, TO 29, BERR 28, SIZ 27:25, S 24, MID 23:20, ME 19, SA 16:12, SSIZ 11:9, PA
-        3:0) and NetBSD sbusreg.h (the same, plus RD 18 and FAV 17). This model never records an
-        asynchronous fault: every case where the real bridge would (a CPU write that the SBus
-        times out or refuses) stops the run instead. So ERR, LE, TO, BERR and ME stay 0, and a
-        write that sets one of them throws (whether a write clears bits or stores them is not
-        known). NOT confirmed by a Sun document, taken from another emulator's model of these
-        machines read as a description of the hardware: after reset the AFSR reads 0x00800000
-        (MID field 8) and the AFAR 0; a write stores the other AFSR bits, MID always reading 8,
-        and stores the AFAR.
+        3:0) and NetBSD sbusreg.h (the same, plus RD 18 and FAV 17). What sets and clears them is
+        in MbusSbusBridge.Errors.cs. NOT confirmed by a Sun document: after reset the AFSR reads
+        0x00800000 (MID field 8) and the AFAR 0; a write stores the other AFSR bits, MID always
+        reading 8, and stores the AFAR.
+
+        The slot configuration registers (0x1010 to 0x101C, one for each slot): the PROM's test
+        (offset 0xE4F0) stores patterns and compares bits 17:15 and 3:0, so those are kept; the
+        other bits read 0 here, which is NOT confirmed. What the bits do is not built.
 
         The TLB flush registers (NetBSD iommureg.h: io_flashclear at 0x14, "Flush all TLB
         entries", written with 0 by IOMMU_FLUSHALL; io_flushpage at 0x18, "Flush page from TLB",
-        written with the DVMA address, bits 31:12). No IOMMU TLB is built (every translation
-        reads the table), so a flush finds no entry to drop: after a flush the real bridge also
-        translates from the table. What a read of either register returns is not known; it
+        written with the DVMA address, bits 31:12). Every translation reads the table, so a flush
+        only changes what the diagnostic registers show (MbusSbusBridge.Errors.cs). What a read of either register returns is not known; it
         throws.
 
-        Not built, and every access throws: everything else in the window, among it the slot
-        configuration registers (0x1010 on) and a store to 0x2000.
+        Not built, and every access throws: everything else in the window, among it a store to 0x2000.
     */
+
+    /// <summary>
+    /// Why the MBus-to-SBus bridge did not translate a DVMA address.
+    /// </summary>
+    public enum DvmaRefusal
+    {
+        /// <summary>
+        /// It was translated.
+        /// </summary>
+        None,
+
+        /// <summary>
+        /// The IOMMU is off (ME = 0).
+        /// </summary>
+        TranslationOff,
+
+        /// <summary>
+        /// The address is below the DVMA window.
+        /// </summary>
+        BelowWindow,
+
+        /// <summary>
+        /// The IOMMU table does not start at a multiple of its size.
+        /// </summary>
+        TableNotAligned,
+
+        /// <summary>
+        /// The table entry is not valid (V = 0).
+        /// </summary>
+        InvalidEntry,
+
+        /// <summary>
+        /// A write through an entry with W = 0.
+        /// </summary>
+        ReadOnlyPage,
+    }
 
     /// <summary>
     /// The register window of the SPARCstation 10 / 20 MBus-to-SBus bridge at PA 0xF_E0000000:
     /// the IOMMU control and base registers, the SBus Arbiter Enable register and the module ID
     /// register. See the file comment for the sources and the assumptions.
     /// </summary>
-    public sealed class MbusSbusBridge
+    public sealed partial class MbusSbusBridge
     {
         // Byte offsets in the window.
         private const uint OffIommuControl = 0x0000;
@@ -90,6 +127,9 @@ namespace RetroCore.Chips.Sun
         private const uint OffAsyncFaultStatus = 0x1000;
         private const uint OffAsyncFaultAddress = 0x1004;
         private const uint OffArbiterEnable = 0x1008;
+        private const uint OffSlotConfiguration = 0x1010;
+        private const int SlotCount = 4;
+        private const uint SlotConfigurationWritable = 0x0003_800Fu;
         private const uint OffModuleId = 0x2000;
 
         // NetBSD iommureg.h: RANGE 4:2, DE 1, ME 0; IBA 31:10.
@@ -122,6 +162,7 @@ namespace RetroCore.Chips.Sun
         private uint _iommuControl;
         private uint _iommuBase;
         private uint _arbiterEnable;
+        private readonly uint[] _slotConfiguration = new uint[SlotCount];
         private uint _asyncFaultStatus = AfsrResetValue;
         private uint _asyncFaultAddress;
 
@@ -190,8 +231,8 @@ namespace RetroCore.Chips.Sun
             _iommuControl = 0;
             _iommuBase = 0;
             _arbiterEnable = 0;
-            _asyncFaultStatus = AfsrResetValue;
-            _asyncFaultAddress = 0;
+            System.Array.Clear(_slotConfiguration);
+            ResetErrors();
         }
 
         /// <summary>
@@ -229,6 +270,14 @@ namespace RetroCore.Chips.Sun
                 case OffModuleId:
                     return _moduleId;
                 default:
+                    if (offset - OffSlotConfiguration < SlotCount * 4)
+                    {
+                        return _slotConfiguration[(offset - OffSlotConfiguration) >> 2];
+                    }
+                    if (TryReadTlb(offset, out uint tlb))
+                    {
+                        return tlb;
+                    }
                     throw NotBuilt(offset, "read");
             }
         }
@@ -256,16 +305,13 @@ namespace RetroCore.Chips.Sun
                     _iommuBase = value & IommuBaseWritable;
                     return;
                 case OffFlushAll:
+                    FlushTlb(all: true, 0);
+                    return;
                 case OffFlushPage:
-                    // No IOMMU TLB is built, so there is no entry to drop (see the file comment).
+                    FlushTlb(all: false, value);
                     return;
                 case OffAsyncFaultStatus:
-                    if ((value & AfsrErrorBits) != 0)
-                    {
-                        throw new NotSupportedException(
-                            $"MBus-to-SBus bridge: 0x{value:X8} written to the AFSR (PA 0xF_E0001000) with an error bit set; whether a write clears or sets those bits is not known.");
-                    }
-                    _asyncFaultStatus = (value & ~AfsrMidMask) | AfsrResetValue;
+                    WriteAsyncFaultStatus(value);
                     return;
                 case OffAsyncFaultAddress:
                     _asyncFaultAddress = value;
@@ -274,6 +320,15 @@ namespace RetroCore.Chips.Sun
                     _arbiterEnable = value & ArbiterWritable;
                     return;
                 default:
+                    if (offset - OffSlotConfiguration < SlotCount * 4)
+                    {
+                        _slotConfiguration[(offset - OffSlotConfiguration) >> 2] = value & SlotConfigurationWritable;
+                        return;
+                    }
+                    if (TryWriteTlb(offset, value))
+                    {
+                        return;
+                    }
                     throw NotBuilt(offset, "write");
             }
         }
@@ -294,19 +349,19 @@ namespace RetroCore.Chips.Sun
         /// <param name="space">
         /// PA[35:32].
         /// </param>
-        /// <exception cref="NotSupportedException">
-        /// A case no source covers: translation off, an address below the window, an invalid or
-        /// read-only IOPTE for a write, or a table base not aligned to the table size.
-        /// </exception>
+        /// <returns>
+        /// <see cref="DvmaRefusal.None"/>, or why the address was not translated.
+        /// </returns>
         /// <exception cref="InvalidOperationException">
         /// <see cref="PhysicalRead"/> is not set.
         /// </exception>
-        public void TranslateDvma(uint dvma, bool isWrite, out uint physicalAddress, out int space)
+        public DvmaRefusal TranslateDvma(uint dvma, bool isWrite, out uint physicalAddress, out int space)
         {
+            physicalAddress = 0;
+            space = 0;
             if ((_iommuControl & IommuEnable) == 0)
             {
-                throw new NotSupportedException(
-                    $"MBus-to-SBus bridge: DVMA {(isWrite ? "write" : "read")} of 0x{dvma:X8} with the IOMMU off (ME = 0); whether the address passes through untranslated is not known.");
+                return DvmaRefusal.TranslationOff;
             }
             PhysicalWordReader read = PhysicalRead
                 ?? throw new InvalidOperationException("MBus-to-SBus bridge: no physical memory reader for the IOMMU table walk.");
@@ -316,8 +371,7 @@ namespace RetroCore.Chips.Sun
             uint windowBase = (uint)(0x1_0000_0000UL - window);
             if (dvma < windowBase)
             {
-                throw new NotSupportedException(
-                    $"MBus-to-SBus bridge: DVMA {(isWrite ? "write" : "read")} of 0x{dvma:X8}, below the DVMA window at 0x{windowBase:X8} (RANGE {range}); what the bridge answers is not known.");
+                return DvmaRefusal.BelowWindow;
             }
 
             // Base register = table PA >> 4, so the table starts at PA[35:14] = IBA.
@@ -325,26 +379,24 @@ namespace RetroCore.Chips.Sun
             ulong tableSize = window >> (IoPageShift - 2);   // 4 bytes per 4 KB page
             if ((tableAddress & (tableSize - 1)) != 0)
             {
-                throw new NotSupportedException(
-                    $"MBus-to-SBus bridge: IOMMU table at PA 0x{tableAddress:X9} is not aligned to its size 0x{tableSize:X}; whether the bridge adds the index to the base or replaces its low bits is not known.");
+                return DvmaRefusal.TableNotAligned;
             }
             ulong iopteAddress = tableAddress + ((ulong)((dvma - windowBase) >> IoPageShift) << 2);
             uint iopte = read((uint)iopteAddress, (int)(iopteAddress >> 32));
             if ((iopte & IopteValid) == 0)
             {
-                throw new NotSupportedException(
-                    $"MBus-to-SBus bridge: DVMA {(isWrite ? "write" : "read")} of 0x{dvma:X8} through the invalid IOPTE 0x{iopte:X8} at PA 0x{iopteAddress:X9}; what the bridge answers is not known.");
+                return DvmaRefusal.InvalidEntry;
             }
             if (isWrite && (iopte & IopteWritable) == 0)
             {
-                throw new NotSupportedException(
-                    $"MBus-to-SBus bridge: DVMA write of 0x{dvma:X8} through the read-only IOPTE 0x{iopte:X8} at PA 0x{iopteAddress:X9}; what the bridge answers is not known.");
+                return DvmaRefusal.ReadOnlyPage;
             }
 
             // PPN bits 31:8 = PA[35:12].
             ulong pa = ((ulong)(iopte & IoptePpnMask) << 4) | (dvma & IoPageOffsetMask);
             physicalAddress = (uint)pa;
             space = (int)(pa >> 32);
+            return DvmaRefusal.None;
         }
 
         private static NotSupportedException NotBuilt(uint offset, string what)

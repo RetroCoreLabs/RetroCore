@@ -159,6 +159,11 @@ namespace RetroCore.Chips.Sun
         private const uint FsrFaultAddressValid = 0x2u; // FAV = bit 1
         private const uint FsrOverwrite = 0x1u;       // OW = bit 0
 
+        // SB, bit 15, of the SuperSPARC only, which sets it (RecordStoreBufferError): no other error
+        // takes it away, only a read of the register or a store to its read/write address (Sun
+        // 800-4510-02, page 101).
+        internal const uint FsrStoreBufferError = 1u << 15;
+
         // FT values (H.5).
         private const int FtNone = 0;
         private const int FtInvalidAddress = 1;
@@ -273,8 +278,16 @@ namespace RetroCore.Chips.Sun
 
         private readonly TlbEntry[] _tlb = new TlbEntry[TlbSize];
 
+        // The TLB of a processor that shows it to software, or null. The array above is then only a
+        // faster way to it and is emptied whenever software changes it (SuperSparcMmu).
+        internal SuperSparcTlb? DescriptorCache;
+
         /// <summary>Diagnostic counters. Reset on <see cref="Reset"/>. Reads are cheap field accesses, not properties.</summary>
-        public long TlbHits;
+        public long TlbHits => _tlbHits + FetchWindow.Fetches;
+
+        // Without the fetches the CPU took from its window, which it counts itself.
+        internal long _tlbHits;
+
         /// <summary>Number of full page-table walks performed (TLB miss path).</summary>
         public long TlbMisses;
         /// <summary>Number of TLB flushes issued by the OS via ASI 0x05 / Flush().</summary>
@@ -339,7 +352,7 @@ namespace RetroCore.Chips.Sun
             uint pageBase = address & ~0xFFFu;
             if (_ptPages.Contains(pageBase))
             {
-                Array.Clear(_tlb, 0, _tlb.Length);
+                ForgetTranslations();
                 TlbSnoopFlushes++;
             }
         }
@@ -376,9 +389,10 @@ namespace RetroCore.Chips.Sun
             FaultStatus = 0;
             FaultAddress = 0;
             _faultClass = FaultClassNone;
-            Array.Clear(_tlb, 0, _tlb.Length);
+            ForgetTranslations();
             _ptPages.Clear();
-            TlbHits = 0;
+            _tlbHits = 0;
+            FetchWindow.Fetches = 0;
             TlbMisses = 0;
             TlbFlushes = 0;
             TlbSnoopFlushes = 0;
@@ -397,7 +411,37 @@ namespace RetroCore.Chips.Sun
         /// the 601 M-instr halt is rooted out (see investigation notes
         /// in the Sun-4m <c>docs</c> folder).
         /// </summary>
-        public bool TlbEnabled = true;
+        public bool TlbEnabled
+        {
+            get => _tlbEnabled;
+            set
+            {
+                _tlbEnabled = value;
+                TranslationsChanged();
+            }
+        }
+
+        private bool _tlbEnabled = true;
+
+        /// <summary>
+        /// Counts the changes to the translations kept for reads and fetches. While it stands still,
+        /// a read or fetch that was translated from them gets the same answer again.
+        /// </summary>
+        internal int TranslationGeneration;
+
+        /// <summary>
+        /// The CPU's window on the block it fetches from (<see cref="SuperSparcCachePath"/> opens it).
+        /// </summary>
+        internal readonly InstructionWindow FetchWindow = new InstructionWindow();
+
+        /// <summary>
+        /// Ends everything remembered of the translations for reads and fetches.
+        /// </summary>
+        internal void TranslationsChanged()
+        {
+            TranslationGeneration++;
+            FetchWindow.Close();
+        }
 
         /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -490,14 +534,17 @@ namespace RetroCore.Chips.Sun
                     space = e.Space;
                     cacheable = e.Cacheable;
                     fault = TranslationFault.None;
-                    TlbHits++;
+                    _tlbHits++;
                     return true;
                 }
             }
 
             TlbMisses++;
-            bool ok = Walk(virtualAddr, kind, sideChannel, (int)ContextNumber, live: true,
-                out physicalAddr, out space, out fault, out int acc, out uint pte);
+            bool ok = DescriptorCache != null && IsEnabled
+                ? TranslateThroughDescriptorCache(DescriptorCache, virtualAddr, kind, sideChannel,
+                    out physicalAddr, out space, out fault, out int acc, out uint pte)
+                : Walk(virtualAddr, kind, sideChannel, (int)ContextNumber, live: true,
+                    out physicalAddr, out space, out fault, out acc, out pte, out _);
             cacheable = (pte & PteCacheableBit) != 0;
 
             // Cache successful translations. Only when MMU is enabled —
@@ -508,14 +555,27 @@ namespace RetroCore.Chips.Sun
                 uint vpn = virtualAddr >> 12;
                 int idx = (int)(vpn & TlbIndexMask);
                 ref TlbEntry e = ref _tlb[idx];
-                e.Vpn = vpn;
-                e.PaPage = physicalAddr & ~0xFFFu;
-                e.Space = space;
-                e.Kind = 1;
-                e.Acc = acc;
-                e.Cacheable = cacheable;
+                uint paPage = physicalAddr & ~0xFFFu;
+                // Every store comes here, mostly with the translation already kept: only another
+                // one ends what is remembered of it.
+                if (e.Vpn != vpn || e.Kind != 1 || e.PaPage != paPage || e.Space != space || e.Acc != acc || e.Cacheable != cacheable)
+                {
+                    TranslationsChanged();
+                    e.Vpn = vpn;
+                    e.PaPage = paPage;
+                    e.Space = space;
+                    e.Kind = 1;
+                    e.Acc = acc;
+                    e.Cacheable = cacheable;
+                }
             }
             return ok;
+        }
+
+        private void ForgetTranslations()
+        {
+            Array.Clear(_tlb, 0, _tlb.Length);
+            TranslationsChanged();
         }
 
         /// <inheritdoc/>
@@ -529,7 +589,7 @@ namespace RetroCore.Chips.Sun
         {
             int ctx = contextOverride < 0 ? (int)ContextNumber : contextOverride;
             return Walk(virtualAddr, kind, sideChannel, ctx, live: false,
-                out physicalAddr, out space, out fault, out _, out _);
+                out physicalAddr, out space, out fault, out _, out _, out _);
         }
 
         /// <inheritdoc/>
@@ -542,7 +602,7 @@ namespace RetroCore.Chips.Sun
             out uint physicalAddr, out int space, out TranslationFault fault)
         {
             return Walk(virtualAddr, kind, sideChannel, (int)ContextNumber, live: false,
-                out physicalAddr, out space, out fault, out _, out _);
+                out physicalAddr, out space, out fault, out _, out _, out _);
         }
 
         /// <summary>
@@ -643,7 +703,7 @@ namespace RetroCore.Chips.Sun
             TlbFlushes++;
             if (scope == FlushScope.All)
             {
-                Array.Clear(_tlb, 0, _tlb.Length);
+                ForgetTranslations();
                 return;
             }
             // Page-granular flush: just invalidate the single bucket the
@@ -653,6 +713,7 @@ namespace RetroCore.Chips.Sun
             uint vpn = virtualAddr >> 12;
             int idx = (int)(vpn & TlbIndexMask);
             _tlb[idx].Kind = 0;
+            TranslationsChanged();
         }
 
         // ── ASI 0x04 control-space dispatch helpers ──────────────────────
@@ -716,7 +777,7 @@ namespace RetroCore.Chips.Sun
                     // observable mapping — invalidate every TLB entry to
                     // be safe. (Cheap: 256 entries × 16 bytes = 4 KB
                     // memset, amortised over many subsequent accesses.)
-                    if (ControlRegister != value) { Array.Clear(_tlb, 0, _tlb.Length); TlbFlushes++; }
+                    if (ControlRegister != value) { ForgetTranslations(); TlbFlushes++; }
                     ControlRegister = value;
                     if ((value & ControlNoFaultBit) != 0)
                     {
@@ -727,14 +788,14 @@ namespace RetroCore.Chips.Sun
                     // Context-table pointer: changing it means the entire
                     // VA space's root moves to a different RAM location —
                     // every cached translation is now wrong.
-                    if (ContextTablePointer != value) { Array.Clear(_tlb, 0, _tlb.Length); TlbFlushes++; }
+                    if (ContextTablePointer != value) { ForgetTranslations(); TlbFlushes++; }
                     ContextTablePointer = value;
                     break;
                 case 2:
                     // Context-number: switching to a different process
                     // context is a full TLB flush. SunOS does this on
                     // every context switch.
-                    if (ContextNumber != value) { Array.Clear(_tlb, 0, _tlb.Length); TlbFlushes++; }
+                    if (ContextNumber != value) { ForgetTranslations(); TlbFlushes++; }
                     ContextNumber = value;
                     break;
                 case 3:     // FSR: "Writes to the Fault Status Register are ignored." (H.5)
@@ -794,13 +855,14 @@ namespace RetroCore.Chips.Sun
 
         private bool Walk(
             uint virtualAddr, AccessKind kind, int sideChannel, int context, bool live,
-            out uint physicalAddr, out int space, out TranslationFault fault, out int acc, out uint leafPte)
+            out uint physicalAddr, out int space, out TranslationFault fault, out int acc, out uint leafPte, out int leafLevel)
         {
             physicalAddr = 0;
             space = 0;
             fault = TranslationFault.None;
             acc = 0;
             leafPte = 0;
+            leafLevel = -1;
 
             // ASI 0x03 (flush/probe) and 0x04 (MMU registers) never reach the
             // walk: the machine's ASI dispatcher handles both. There is no
@@ -829,7 +891,6 @@ namespace RetroCore.Chips.Sun
             // the entry for a context is at (base << 4) + context * 4.
             uint entryPa = (ContextTablePointer << 4) + ((uint)context << 2);
             uint pte = 0;
-            int leafLevel = -1;
 
             for (int level = 0; level <= 3; level++)
             {
@@ -849,6 +910,10 @@ namespace RetroCore.Chips.Sun
                         if (level == 3)
                         {
                             return Fail(FtTranslation, level, accessType, virtualAddr, kind, live, out fault);
+                        }
+                        if (live && DescriptorCache != null)
+                        {
+                            KeepTablePointer(DescriptorCache, level, virtualAddr, entry);
                         }
                         entryPa = NextEntryAddress(entry, virtualAddr, level + 1);
                         continue;
@@ -894,6 +959,12 @@ namespace RetroCore.Chips.Sun
                 }
             }
 
+            ComposeAddress(pte, leafLevel, virtualAddr, out physicalAddr, out space);
+            return true;
+        }
+
+        private static void ComposeAddress(uint pte, int leafLevel, uint virtualAddr, out uint physicalAddr, out int space)
+        {
             // Physical address reconstruction. SRMMU PTE bits 31:8 hold a
             // 24-bit page-frame number; shifted left 4 (per spec) it becomes
             // PA bits 35:12. Result is a 36-bit physical address — wider
@@ -918,7 +989,56 @@ namespace RetroCore.Chips.Sun
 
             physicalAddr = (uint)(pa36 & 0xFFFF_FFFFu);
             space = (int)((pa36 >> 32) & 0xFu);
-            return true;
+        }
+
+        // A processor whose TLB can be seen and written by software (SuperSparcTlb): its entries come
+        // before the tables. A store to an entry with M = 0 walks the tables, which sets M in memory
+        // and in the entry (Sun 800-4510-02, 4.11.3).
+        private bool TranslateThroughDescriptorCache(
+            SuperSparcTlb cache, uint virtualAddr, AccessKind kind, int sideChannel,
+            out uint physicalAddr, out int space, out TranslationFault fault, out int acc, out uint pte)
+        {
+            int entry = cache.Find(virtualAddr, ContextNumber);
+            if (entry >= 0)
+            {
+                pte = cache.CachedPte(entry);
+                if (kind != AccessKind.Write || (pte & PteModifiedBit) != 0)
+                {
+                    int level = (int)(pte & EntryTypeMask);
+                    acc = (int)((pte >> PteAccessShift) & 7u);
+                    int accessType = AccessType(kind, sideChannel);
+                    int ft = s_faultTypeByAccess[(accessType << 3) | acc];
+                    if (ft != FtNone)
+                    {
+                        physicalAddr = 0;
+                        space = 0;
+                        return Fail(ft, level, accessType, virtualAddr, kind, live: true, out fault);
+                    }
+                    fault = TranslationFault.None;
+                    ComposeAddress(pte, level, virtualAddr, out physicalAddr, out space);
+                    return true;
+                }
+            }
+
+            bool ok = Walk(virtualAddr, kind, sideChannel, (int)ContextNumber, live: true,
+                out physicalAddr, out space, out fault, out acc, out pte, out int leafLevel);
+            if (ok)
+            {
+                cache.Fill(virtualAddr, ContextNumber, kind == AccessKind.Write ? pte | PteModifiedBit : pte, leafLevel);
+            }
+            return ok;
+        }
+
+        private static void KeepTablePointer(SuperSparcTlb cache, int level, uint virtualAddr, uint pointer)
+        {
+            if (level == 0)
+            {
+                cache.KeepRootPointer(pointer);
+            }
+            else if (level == 2)
+            {
+                cache.KeepLevel2Pointer(virtualAddr, pointer);
+            }
         }
 
         /// <summary>
@@ -990,7 +1110,8 @@ namespace RetroCore.Chips.Sun
                         | ((uint)FtAccessBus << FsrFaultTypeShift)
                         | errorBits
                         | (isFetch ? 0u : FsrFaultAddressValid)
-                        | overwrite;
+                        | overwrite
+                        | (FaultStatus & FsrStoreBufferError);
             if (!isFetch)
             {
                 FaultAddress = va;
@@ -1009,6 +1130,19 @@ namespace RetroCore.Chips.Sun
         ///    overwrite bit (OW) is cleared."
         /// FAV is always set: the full address is latched for both classes.
         /// </remarks>
+        // A SuperSPARC control space error: the CS bit and the address; the other fields are not
+        // described for it. AT is the supervisor data load or store it was: an alternate space
+        // instruction is privileged.
+        internal void RecordControlSpaceError(uint va, bool isStore, uint errorBits)
+        {
+            uint overwrite = _faultClass == FaultClassData ? FsrOverwrite : 0u;
+            AccessKind kind = isStore ? AccessKind.Write : AccessKind.Read;
+            FaultStatus = ((uint)AccessType(kind, AsiSupervisorData) << FsrAccessTypeShift) | errorBits | FsrFaultAddressValid | overwrite
+                        | (FaultStatus & FsrStoreBufferError);
+            FaultAddress = va;
+            _faultClass = FaultClassData;
+        }
+
         private void RecordFault(int ft, int level, int accessType, uint va, bool isInstruction)
         {
             int faultClass = isInstruction ? FaultClassInstruction : FaultClassData;
@@ -1025,9 +1159,39 @@ namespace RetroCore.Chips.Sun
                         | ((uint)accessType << FsrAccessTypeShift)
                         | ((uint)ft << FsrFaultTypeShift)
                         | FsrFaultAddressValid
-                        | overwrite;
+                        | overwrite
+                        | (FaultStatus & FsrStoreBufferError);
             FaultAddress = va;
             _faultClass = faultClass;
+        }
+
+        /// <summary>
+        /// Notes a failed buffered store of the SuperSPARC in the FSR.
+        /// </summary>
+        /// <param name="errorBits">
+        /// The kind of bus error, kept only when no other fault is waiting to be read.
+        /// </param>
+        /// <remarks>
+        /// The FAR and FAV stay: the processor has only the physical address of such a store.
+        /// </remarks>
+        internal void RecordStoreBufferError(uint errorBits)
+        {
+            FaultStatus |= FsrStoreBufferError | (FaultStatus == 0 ? errorBits : 0u);
+        }
+
+        /// <summary>
+        /// Stores a value in the FSR, for the SuperSPARC's read/write address of it.
+        /// </summary>
+        /// <param name="value">
+        /// The value, as the register shows it.
+        /// </param>
+        internal void SetFaultStatus(uint value)
+        {
+            FaultStatus = value;
+            uint accessType = (value >> FsrAccessTypeShift) & 7;
+            bool isInstruction = accessType == 2 || accessType == 3;
+            bool holdsFault = (value & ~FsrStoreBufferError) != 0;
+            _faultClass = !holdsFault ? FaultClassNone : isInstruction ? FaultClassInstruction : FaultClassData;
         }
     }
 }

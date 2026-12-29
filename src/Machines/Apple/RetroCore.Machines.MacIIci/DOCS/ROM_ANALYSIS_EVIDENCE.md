@@ -90,7 +90,7 @@ Listing repaired: `0x41758`–`0x417D6`, `0x41820`–`0x41868`, `0x4186A` (`U_SC
 | `0x411F8` | Plate: JMP **STARTUPROMTEST** (not chip-init dispatcher) |
 | `0x41202` | Plate: chip-init LEA+JMP chain |
 
-Doc sync: `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Apple\RetroCore.Machines.MacIIci\DOCS\BIOS_POST_Walkthrough.md` Phase 4 table corrected.
+Doc sync: `src\Machines\Apple\RetroCore.Machines.MacIIci\DOCS\BIOS_POST_Walkthrough.md` Phase 4 table corrected.
 
 ## Early-ROM jump-table / reloc cluster (2026-05-19)
 

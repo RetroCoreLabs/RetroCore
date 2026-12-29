@@ -245,7 +245,7 @@ bus-cycle state machine. Score by mean |Δ| / within-±N%, not exact-%.
 
 ## How to run / measure
 ```powershell
-$proj="E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.Intelx86\tests\RetroCore.CPU.Intelx86.Tests.csproj"
+$proj="src\CPU\RetroCore.CPU.Intelx86\tests\RetroCore.CPU.Intelx86.Tests.csproj"
 dotnet build $proj -c Debug -v minimal
 
 # Focused conformance iteration (regex on the file stem = prefixes + opcode):
@@ -268,7 +268,7 @@ oracle; iterate against them.
 Reference data (clean-room — cite as DATA, never copy code): dosbox-x
 `E:\Dev\Emulators\x86\dosbox-x\src\cpu\` (mode/privilege), MAME
 `E:\Dev\Emulators\mame\src\devices\cpu\{i86,i286,i386}` (timing + behaviour),
-MartyPC (cycle-exact 8088 BIU design), Intel SDM + datasheets in `E:\Dev\RetroDocs`.
+MartyPC (cycle-exact 8088 BIU design), Intel SDM + datasheets in `$RETRO_DOCS`.
 
 ## Standards / do-not-regress
 NO LINQ, NO `foreach`, named delegates only, KEEP comments, `csharp-xml-comments`

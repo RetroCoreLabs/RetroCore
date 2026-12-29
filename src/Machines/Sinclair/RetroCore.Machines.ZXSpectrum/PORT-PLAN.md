@@ -1,6 +1,6 @@
 # ZX Spectrum NuGet Port — Implementation Plan
 
-**Plan file:** `E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sinclair\RetroCore.Machines.ZXSpectrum\PORT-PLAN.md`
+**Plan file:** `src\Machines\Sinclair\RetroCore.Machines.ZXSpectrum\PORT-PLAN.md`
 **Author:** porting agent (grounded against verified source + APIs, 2026-06-15)
 **Source of truth:** `src\docs\architecture\zxspectrum-machine-port-briefing.md` (1100 lines). Where this plan differs from the briefing, a **[DISCREPANCY]** note explains why — those are verified-against-code corrections, not assumptions.
 

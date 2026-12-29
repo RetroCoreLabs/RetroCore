@@ -38,7 +38,7 @@ MMU/register cross-check vs the nd500x C emulator: `docs\MMU-REGISTER-CROSSCHECK
 register coverage table, MMS-latch-to-MMU mapping, and the translation-walk gap list.
 
 Feasibility assessment and phase plan (P0–P7):
-`E:\Dev\Ronny\ND5000UC\docs\ND5000-MICROCODE-CPU-FEASIBILITY-2026-07-19.md`
+`$RETRO_REPOS\ND5000UC\docs\ND5000-MICROCODE-CPU-FEASIBILITY-2026-07-19.md`
 
 ## Layout
 

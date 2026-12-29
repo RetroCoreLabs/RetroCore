@@ -58,7 +58,7 @@ namespace RetroCore.CPU.MOS6502.Tests
 
             ReportOutcome("TightLoopNOP", outcome, perfFolder);
 
-            Assert.That(outcome.Result.InstructionsPerSecond, Is.GreaterThan(AbsoluteFloor),
+            Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(AbsoluteFloor),
                 "6502 CPU must sustain at least 1M instr/sec — machine-agnostic floor.");
         }
 

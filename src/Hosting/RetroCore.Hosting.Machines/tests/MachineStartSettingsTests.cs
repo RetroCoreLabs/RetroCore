@@ -67,6 +67,8 @@ namespace RetroCore.Hosting.Machines.Tests
             _oldResolver = MachineBase.NvramDirectoryForProgram;
             string loose = Path.Combine(_root, "loose-nvram");
             MachineBase.NvramDirectoryForProgram = _ => loose;
+            // These tests are about the saving: the test run otherwise has no battery (TestBatteryFiles).
+            MachineBase.NoBatteryInThisProcess = false;
         }
 
         /// <summary>
@@ -82,6 +84,7 @@ namespace RetroCore.Hosting.Machines.Tests
                 _stacks[i].Boot.Dispatcher.InvokeText("machine.stop", _stacks[i].Boot.Context);
             }
             _stacks.Clear();
+            MachineBase.NoBatteryInThisProcess = true;
             MachineBase.NvramDirectoryForProgram = _oldResolver;
             MachineConfigStore.RefuseUserSettingsFolder = _oldRefuse;
             if (Directory.Exists(_root))

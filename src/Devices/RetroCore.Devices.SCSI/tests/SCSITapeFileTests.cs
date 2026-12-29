@@ -602,10 +602,10 @@ namespace RetroCore.Devices.SCSI.Tests
         [OneTimeSetUp]
         public void OneTimeSetUp()
         {
-            _realCptpFile = @"F:\ROMS\Sun\Soupwizard SunOS Sun2 Archive\tapes\sunos_4.0.3_sun3x\sunos_4.0.3_sun3x\sunos403-1";
+            _realCptpFile = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.GetTestDataRoot(), "SunTape", "sunos403-1");
 
             if (!File.Exists(_realCptpFile))
-                Assert.Ignore($"Real CPTP tape not found: {_realCptpFile}");
+                Assert.Ignore($"File not installed. Wanted: {_realCptpFile}. Put the SunOS 4.0.3 sun3x tape there to run these tests.");
         }
 
         [Test]

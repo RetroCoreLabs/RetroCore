@@ -1,6 +1,6 @@
 # SESSION HANDOFF — IEC device-slots + printer shipped; Thread A disassembly captured (2026-07-02)
 
-**Full path:** `E:\Dev\Repos\Ronny\RetroCore\src\docs\architecture\SESSION-HANDOFF-2026-07-02.md`
+**Path in the repository:** `src\docs\architecture\SESSION-HANDOFF-2026-07-02.md`
 
 Single entry point for the next session. Two things happened this session:
 - **Thread B (IEC device slots) + a machine-agnostic printer feature: DONE, tested, live-verified, committed to master.**
@@ -102,10 +102,10 @@ An NUnit test in `RetroCore.CPU.MOS6502/tests` extending `Cpu6502TestFixture`: r
 ---
 
 ## Key paths / artifacts
-- C128 KERNAL: `E:\Dev\Repos\Ronny\RetroCore\Emulated.Machines\ROMS\C128Roms\kernal.bin` (16 KB, `$C000-$FFFF`). Stall = `$E3E6-$E55F` (offset `$23E6-$2560`).
-- 1571 ROM: `C:\Users\ronny\OneDrive\Documents\RetroCore\Drives\1571\ROMs\1571-rom.310654-05.bin` (32 KB). `Lle1571Drive.ResolveDefaultRom()` resolves it.
-- CP/M disk: `C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\C128\Disks\cpm.system.622-3282252.d64`.
-- RetroCore config root: `C:\Users\ronny\OneDrive\Documents\RetroCore\` (`config.json` global; `Machines/<Folder>/config.json` per machine — the IEC map persists in the `State` section).
+- C128 KERNAL: `Emulated.Machines\ROMS\C128Roms\kernal.bin` (16 KB, `$C000-$FFFF`). Stall = `$E3E6-$E55F` (offset `$23E6-$2560`).
+- 1571 ROM: `$RETROCORE_HOME\Drives\1571\ROMs\1571-rom.310654-05.bin` (32 KB). `Lle1571Drive.ResolveDefaultRom()` resolves it.
+- CP/M disk: `$RETROCORE_HOME\Machines\C128\Disks\cpm.system.622-3282252.d64`.
+- RetroCore config root: `$RETROCORE_HOME\` (`config.json` global; `Machines/<Folder>/config.json` per machine — the IEC map persists in the `State` section).
 - The only working CP/M wiring harness: `RetroCore.Devices.IEC/tests/Lle1571IecTests.cs` → `Diag_C128_CpmAutoBoot_RealDisk`.
 - Prior handoff (full Thread-A context + burst round log): `c128-cpm-and-iec-slots-HANDOFF-2026-06-27.md`, `c128-lle1571-HANDOFF.md`; design: `iec-device-slots-design.md`.
 - The Avalonia app assembly is `retrocore.exe` (window title "RetroCore") at `RetroCore.Desktop\bin\Debug\net9.0\retrocore.exe`; it boots `config.Global.LastMachineId` (default `appleii`).

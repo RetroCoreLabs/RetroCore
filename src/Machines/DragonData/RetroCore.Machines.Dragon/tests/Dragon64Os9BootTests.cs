@@ -57,8 +57,7 @@ namespace RetroCore.Machines.Dragon.Tests
         }
 
         // Machine-specific media location (the user's NitrOS-9 download target).
-        private const string DiskDir =
-            @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\Dragon64\Media\Disks\Drives";
+        private static string DiskDir => Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome(typeof(Dragon64Machine)), "Media", "Disks", "Drives");
         private const string BootDisk = "nos96809l1v030300d64_40s_1.dsk";
 
         // One emulated "frame" of MC6809 instructions, matching the runner cadence
@@ -70,7 +69,7 @@ namespace RetroCore.Machines.Dragon.Tests
         {
             string diskPath = Path.Combine(DiskDir, BootDisk);
             if (!File.Exists(diskPath))
-                Assert.Ignore($"NitrOS-9 boot disk not present at {diskPath} — skipping (machine-specific media).");
+                Assert.Ignore($"Disk not installed. Wanted: {diskPath}. Put the NitrOS-9 boot disk there to run this test.");
 
             Dragon64Machine machine = new Dragon64Machine();
 

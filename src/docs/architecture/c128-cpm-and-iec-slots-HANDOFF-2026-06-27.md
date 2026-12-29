@@ -1,6 +1,6 @@
 # HANDOFF — C128 CP/M boot + IEC device-slots design (2026-06-27)
 
-**Full path:** `E:\Dev\Repos\Ronny\RetroCore\src\docs\architecture\c128-cpm-and-iec-slots-HANDOFF-2026-06-27.md`
+**Path in the repository:** `src\docs\architecture\c128-cpm-and-iec-slots-HANDOFF-2026-06-27.md`
 
 This is the single entry point for the next LLM. There are **two interleaved threads**:
 
@@ -208,14 +208,14 @@ The crash is real emulation (not the dump code) but UNDIAGNOSED — likely tied 
 continuous-I/O loop. To investigate: bump iters + `--blame-crash-dump-type full`, read the stack.
 
 ### Key paths / artifacts (Thread A)
-- 1571 ROM: `C:\Users\ronny\OneDrive\Documents\RetroCore\Drives\1571\ROMs\1571-rom.310654-05.bin`
+- 1571 ROM: `$RETROCORE_HOME\Drives\1571\ROMs\1571-rom.310654-05.bin`
   ($8000-$FFFF, 32 KB).
-- z80bios: `E:\Dev\Repos\Ronny\RetroCore\Emulated.Machines\ROMS\C128Roms\z80bios.bin` (4 KB,
+- z80bios: `Emulated.Machines\ROMS\C128Roms\z80bios.bin` (4 KB,
   $0000-$0FFF). VDC wait-ready-then-write routine at `$0945-$0952`.
 - C128 KERNAL: `…\C128Roms\kernal.bin` (16 KB, $C000-$FFFF). The stuck loop = `$E3E6-$E55F`
   (offset `$23E6-$2560`). **Disassemble this region to see exactly what flag the 8502 polls** —
   that is the single most informative next artifact.
-- CP/M disk: `C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\C128\Disks\cpm.system.622-3282252.d64`
+- CP/M disk: `$RETROCORE_HOME\Machines\C128\Disks\cpm.system.622-3282252.d64`
   (174848 bytes, 35-track SS, disk ID `36 35`).
 - VICE reference (read-only, clean-room): `E:\Dev\Emulators\C64\vice-emu-code\vice`
   (`c128/z80mem.c`, `c128mmu.c`, `c128fastiec.c`). MAME: `E:\Dev\Emulators\mame`.
@@ -292,7 +292,7 @@ Thread-A burst + `Z80FirstBoot` wiring, active only when that kind is attached �
 ## Deliverables already on disk this session
 - `iec-device-slots-design.md` (**v2**, authoritative design).
 - This handoff.
-- `E:\Dev\Repos\Ronny\RetroCore\src\UI\RetroCore.UI.Sdl2\start-128.bat` — plain C128
+- `src\UI\RetroCore.UI.Sdl2\start-128.bat` — plain C128
   boot, four HLE drives, live `machine.mount drive <path>`. **Works today.** (HLE path does NOT
   boot CP/M.)
 - `start-c128cpm.bat` — **intentionally NOT created**; it cannot reach `A>` until Thread B step 4-6

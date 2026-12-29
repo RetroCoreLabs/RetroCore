@@ -1,6 +1,6 @@
 # CPU Execution Tracing (trace ring buffer)
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\src\tools\Docs\CPU-Tracing.md`
+Path in the repository: `src\tools\Docs\CPU-Tracing.md`
 
 Every RetroCore CPU can record the **last N retired instructions** into a circular
 ring buffer. After a breakpoint or crash, a debugger / DAP client reads the ring
@@ -71,7 +71,7 @@ each entry is `{ pc, opCode, opCodeName, text }`, oldest-first.
 
 ## 4. MCP surface
 
-The `dap-debugger` MCP server (`E:\Dev\Emulators\libdap\mcp-dap-server`) exposes
+The `dap-debugger` MCP server (`$RETRO_EMULATORS\libdap\mcp-dap-server`) exposes
 thin forwarders:
 
 | MCP tool | DAP command | Args |

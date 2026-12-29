@@ -177,8 +177,8 @@ namespace RetroCore.Chips.Sun.Tests
         public void StoreBufferControl_AfterReset()
         {
             SuperSparcStoreBuffer buffer = new SuperSparcStoreBuffer();
-            Assert.That(buffer.ReadControl(false), Is.EqualTo(0x80u));
-            Assert.That(buffer.ReadControl(true), Is.EqualTo(0x180u));
+            Assert.That(buffer.ReadControl(false, false), Is.EqualTo(0x80u));
+            Assert.That(buffer.ReadControl(true, false), Is.EqualTo(0x180u));
         }
 
         // 4.12.9: Dptr and Fptr are written, SE, EM and ER are read-only; a hardware reset puts
@@ -188,9 +188,9 @@ namespace RetroCore.Chips.Sun.Tests
         {
             SuperSparcStoreBuffer buffer = new SuperSparcStoreBuffer();
             buffer.WriteControl(0xFFFF_FE2Du);
-            Assert.That(buffer.ReadControl(false), Is.EqualTo(0xADu));
+            Assert.That(buffer.ReadControl(false, false), Is.EqualTo(0xADu));
             buffer.HardwareReset();
-            Assert.That(buffer.ReadControl(false), Is.EqualTo(0x80u));
+            Assert.That(buffer.ReadControl(false, false), Is.EqualTo(0x80u));
             Assert.Throws<NotSupportedException>(() => buffer.WriteControl(0x01u));
         }
 
@@ -220,9 +220,9 @@ namespace RetroCore.Chips.Sun.Tests
             SuperSparcStoreBuffer buffer = new SuperSparcStoreBuffer();
             buffer.OnStoreBufferEnable(true);
             buffer.OnStoreBufferEnable(false);
-            Assert.Throws<NotSupportedException>(() => buffer.ReadControl(false));
+            Assert.Throws<NotSupportedException>(() => buffer.ReadControl(false, false));
             buffer.HardwareReset();
-            Assert.That(buffer.ReadControl(false), Is.EqualTo(0x80u));
+            Assert.That(buffer.ReadControl(false, false), Is.EqualTo(0x80u));
         }
 
         // 4.14.4.5 (page 129): ACTION keeps bits 12:0 and is 0 after reset.

@@ -235,11 +235,11 @@ persistence — with what each test checks and how to run the `[Explicit]` diagn
 Boot regression tests (Release mode, ~2 sec each, 200M instruction budget):
 
 ```pwsh
-dotnet test E:/Dev/Repos/Ronny/RetroCore/src/Machines/Apple/RetroCore.Machines.MacIIci/tests/RetroCore.Machines.MacIIci.Tests.csproj `
+dotnet test src/Machines/Apple/RetroCore.Machines.MacIIci/tests/RetroCore.Machines.MacIIci.Tests.csproj `
     --filter "FullyQualifiedName~RealRom_Boot_FindFirstNonRomPc" `
     --configuration Release --nologo --logger "console;verbosity=detailed"
 
-dotnet test E:/Dev/Repos/Ronny/RetroCore/src/Machines/Apple/RetroCore.Machines.MacIIci/tests/RetroCore.Machines.MacIIci.Tests.csproj `
+dotnet test src/Machines/Apple/RetroCore.Machines.MacIIci/tests/RetroCore.Machines.MacIIci.Tests.csproj `
     --filter "FullyQualifiedName~RealRom_Boot_CompositeBootProgressLandmarks" `
     --configuration Release --nologo --logger "console;verbosity=detailed"
 ```

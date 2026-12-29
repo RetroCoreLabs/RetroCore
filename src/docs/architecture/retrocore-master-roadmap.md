@@ -12,11 +12,11 @@
 
 | Source doc | What it holds | Status here |
 |---|---|---|
-| `E:\Dev\Repos\Ronny\RetroCore\PORT-PRI.MD` | 12 legacy `Emulated.*` → NuGet port tasks (delegation catalogue) | Folded into Phases 2–4 below |
-| `E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Desktop\todo-extend-avalonui.md` | UI.RetroCore feature roadmap (P0–P4) | Folded into Phases 1 & 5 |
-| `E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Desktop\HANDOFF-debugger-tcp.md` | TCP DAP additive to in-process backend | Phase 5 (debugger cluster) |
-| `E:\Dev\Repos\Ronny\RetroCore\DOCS\Architecture\bus-debug-window-ui-prompt.md` | Bus-debug window build brief | Phase 5 (debugger cluster) |
-| `E:\Dev\Repos\Ronny\RetroCore\TODO-PRIO.md` (Avalonia section) | Avalonia host port — now **realized** as `UI.RetroCore` | Done; see that file |
+| `PORT-PRI.MD` | 12 legacy `Emulated.*` → NuGet port tasks (delegation catalogue) | Folded into Phases 2–4 below |
+| `src\Apps\RetroCore.Desktop\todo-extend-avalonui.md` | UI.RetroCore feature roadmap (P0–P4) | Folded into Phases 1 & 5 |
+| `src\Apps\RetroCore.Desktop\HANDOFF-debugger-tcp.md` | TCP DAP additive to in-process backend | Phase 5 (debugger cluster) |
+| `DOCS\Architecture\bus-debug-window-ui-prompt.md` | Bus-debug window build brief | Phase 5 (debugger cluster) |
+| `TODO-PRIO.md` (Avalonia section) | Avalonia host port — now **realized** as `UI.RetroCore` | Done; see that file |
 
 The **Avalonia host is `RetroCore.Desktop`** (the empty
 `Cli.Hosts.Avalonia` scaffold was removed 2026-06-25). All host work below

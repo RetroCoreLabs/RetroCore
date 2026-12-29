@@ -1,6 +1,6 @@
 # ND-500/5000 Outstanding Fixes — /loop targets (2026-07-30)
 
-**Full path:** `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.Microcode.ND5000UC\docs\OUTSTANDING-2026-07-30.md`
+**Path in the repository:** `src\CPU\RetroCore.CPU.Microcode.ND5000UC\docs\OUTSTANDING-2026-07-30.md`
 
 State (2026-07-30, after the A1-A3/B1/C1/E/D1 loop): manual coverage **205 pass / 24 fail**;
 sweep **21,753 match / 1,636 diverge** (gate green). ENTS false-ISE + the fault-abort bug class are

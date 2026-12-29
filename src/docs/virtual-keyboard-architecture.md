@@ -1,6 +1,6 @@
 # RetroCore Universal Virtual-Keyboard Architecture
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\src\docs\virtual-keyboard-architecture.md`
+Path in the repository: `src\docs\virtual-keyboard-architecture.md`
 
 Planned next: real keyboard colours and better drawing, see
 [virtual-keyboard-look-plan.md](virtual-keyboard-look-plan.md).
@@ -13,7 +13,7 @@ ONE reusable way to define a machine's keyboard — for **matrix** machines (Dra
 Blazor later) and a single input controller. Visual theming (colours, key shapes) layers on top
 later; the **layout** always comes from the definition, never hand-tuned pixels.
 
-Reference studied: the RetroTerm app (`E:\Dev\Ronny\RetroTerm`) — proven multi-legend keyboard.
+Reference studied: the RetroTerm app (`$RETRO_REPOS\RetroTerm`) — proven multi-legend keyboard.
 We adopt its **patterns** (decouple geometry/style from legends from send-behaviour; render-mode
 dispatch; renderer decoupled from input), not its TDV-specific types.
 

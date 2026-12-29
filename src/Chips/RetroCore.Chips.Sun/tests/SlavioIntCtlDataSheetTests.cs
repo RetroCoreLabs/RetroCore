@@ -108,5 +108,29 @@ namespace RetroCore.Chips.Sun.Tests
             ic.SetIrq(moduleError, true);
             Assert.That(ic.ComputeCurrentIpl(), Is.EqualTo(15), "the next error");
         }
+
+        // The power-on test in the boot PROM of the SPARCstation 10 and 20 (OBP 2.25, offset 0xD338)
+        // sets every mask bit and expects F87FFFFF. A reset masks them all.
+        [Test]
+        public void MaskRegister_OfTheSuperSparcBoards_HoldsTheirBits()
+        {
+            SlavioIntCtl ic = new SlavioIntCtl(SlavioIntCtl.SuperSparcBoardMaskBits);
+            Assert.That(ic.ReadMasterRegister(0x4), Is.EqualTo(0xF87F_FFFFu), "after a reset");
+            ic.WriteMasterRegister(0x8, 0xFFFF_FFFFu);
+            Assert.That(ic.ReadMasterRegister(0x4), Is.EqualTo(0u), "all cleared");
+            ic.WriteMasterRegister(0xC, 0xFFFF_FFFFu);
+            Assert.That(ic.ReadMasterRegister(0x4), Is.EqualTo(0xF87F_FFFFu), "all set");
+        }
+
+        // The memory controller (bit 28) and the bridge (bit 29) come in at level 15.
+        [TestCase(28)]
+        [TestCase(29)]
+        public void TheErrorsOfTheSuperSparcBoards_AreLevel15(int source)
+        {
+            SlavioIntCtl ic = new SlavioIntCtl(SlavioIntCtl.SuperSparcBoardMaskBits);
+            ic.WriteMasterRegister(0x8, 0xFFFF_FFFFu);
+            ic.SetIrq(source, true);
+            Assert.That(ic.ComputeCurrentIpl(), Is.EqualTo(15));
+        }
     }
 }

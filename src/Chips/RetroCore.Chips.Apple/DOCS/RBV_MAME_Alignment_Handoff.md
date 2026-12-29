@@ -161,4 +161,4 @@ dotnet test src\Machines\Apple\RetroCore.Machines.MacIIci\tests\RetroCore.Machin
 
 After any change touching `Machines.*`, also run
 `pwsh src\eng\scripts\sync-port-status.ps1`. Commit code + tests together, no Claude
-attribution (`E:\Dev\Repos\Ronny\RetroCore\CLAUDE.md`).
+attribution (`CLAUDE.md`).

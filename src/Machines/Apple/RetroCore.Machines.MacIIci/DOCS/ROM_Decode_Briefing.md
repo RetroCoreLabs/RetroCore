@@ -385,7 +385,7 @@ ROM checksum @0x411FC: D6 = 0x00000000 → PASS → continue normally at 0x41202
 / descriptor thread is *not* the boot blocker. Next: PC-trace from `0x41202`
 forward to the first instruction whose behaviour depends on a chip read we get
 wrong, comparing branch-for-branch against the MAME 0.244 IIci oracle
-(`F:\Prog\Mame_0244`, `-debug -debugscript`; same `368CADFE` ROM).
+(`$MAME_0244`, `-debug -debugscript`; same `368CADFE` ROM).
 
 ### 9.5 LIVE: monitor entry is the `0x42E76` USP-bit27-CLEAR gate (after checksum passes)
 

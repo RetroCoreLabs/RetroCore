@@ -43,7 +43,7 @@ Two equivalent ways:
 **A. Mount inline at start, via `machine.start --args "..."`:**
 
 ```text
-cli> machine.start sun3 --args "--hdd=0=E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img"
+cli> machine.start sun3 --args "--hdd=0=$RETROCORE_REPO\src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img"
 ```
 
 Storage flags **must** live inside the quoted `--args` string —
@@ -55,7 +55,7 @@ command line is silently dropped. Legacy form is `--hdd=UNIT=path`
 
 ```text
 cli> machine.create sun3
-cli> machine.mount hdd E:\Dev\Repos\Ronny\RetroCore\src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img 0
+cli> machine.mount hdd $RETROCORE_REPO\src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img 0
 cli> machine.slots                                                  # verify
 cli> machine.run                                                    # boot
 ```

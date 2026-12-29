@@ -6,12 +6,12 @@ unit test (or a live debugger) can answer, **after the machine ends up in the
 serial-port diagnostic monitor**, *exactly which self-tests ran, which one
 failed, and therefore which tests never executed.*
 
-> Full path: `E:\Dev\Repos\Ronny\RetroCore\DOCS\MacIIci_POST_Checkpoints.md`
+> Path in the repository: `DOCS\MacIIci_POST_Checkpoints.md`
 
 Companion documents (background, not progress markers):
-- `E:\Dev\Repos\Ronny\RetroCore\DOCS\MacIIci_BIOS_POST_Analysis.md` — early POST + routing.
-- `E:\Dev\Repos\Ronny\RetroCore\DOCS\MacIIci_DiagPOST_Analysis.md` — per-test deep analysis.
-- `E:\Dev\Repos\Ronny\RetroCore\DOCS\MacIIci_post.md` — full boot reference.
+- `DOCS\MacIIci_BIOS_POST_Analysis.md` — early POST + routing.
+- `DOCS\MacIIci_DiagPOST_Analysis.md` — per-test deep analysis.
+- `DOCS\MacIIci_post.md` — full boot reference.
 
 ---
 

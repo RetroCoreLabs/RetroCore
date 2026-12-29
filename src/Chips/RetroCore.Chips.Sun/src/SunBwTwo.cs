@@ -8,7 +8,7 @@
 // Sun bwtwo monochrome framebuffer — all variants.
 //
 // Reference: TME tme-0.8/machine/sun/sun-bwtwo.c
-// See also: E:\Dev\Repos\Ronny\RetroCore\docs\Sun_Framebuffers.md
+// See also: docs\Sun_Framebuffers.md
 //
 // Five hardware variants, one class with a type parameter (same pattern as TME):
 //

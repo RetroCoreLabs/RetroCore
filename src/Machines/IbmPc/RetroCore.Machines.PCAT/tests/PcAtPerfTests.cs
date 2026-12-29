@@ -23,8 +23,7 @@ namespace RetroCore.Machines.PCAT.Tests
     [TestFixture]
     public class PcAtPerfTests
     {
-        private const string Rom =
-            @"C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\PCAT\ROMs\sweep_award286.rom";
+        private static string Rom => PcAtTestBios.Wanted(PcAtTestBios.Award286);
 
         /// <summary>Nominal 286 AT clock (matches PcAtMachineBase).</summary>
         private const double NominalHz = 6_000_000.0;
@@ -33,7 +32,7 @@ namespace RetroCore.Machines.PCAT.Tests
         [Explicit("benchmark — needs the staged Award 286 ROM")]
         public void Raw_286_emulation_throughput_vs_realtime()
         {
-            if (!File.Exists(Rom)) Assert.Ignore("Award 286 ROM not staged.");
+            if (!File.Exists(Rom)) Assert.Ignore(PcAtTestBios.Missing(Rom));
 
             PcAt286Machine machine = PcAtTestBios.New286(Rom);
             machine.Reset();

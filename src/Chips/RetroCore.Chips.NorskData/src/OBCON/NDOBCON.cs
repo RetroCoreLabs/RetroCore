@@ -12,7 +12,7 @@
  *   ND-14001-1-EN DOMINO Standard Hardware Description, chapter 4
  *   "The OCTObus Adapter (OBA)"
  * Register-level behaviour carved from the Samson ACCP firmware:
- *   E:\Dev\Ronny\NDInsight\Installation\Communication\OctobusAccp\eprom\octo.bin
+ *   $RETRO_REPOS\NDInsight\Installation\Communication\OctobusAccp\eprom\octo.bin
  *
  * The manual settles the naming: "An OCTObus Adapter (OBA) is implemented on the
  * DIOC. Its design is centred upon the OBCON gate array chip." So OBCON, not

@@ -227,17 +227,25 @@ namespace RetroCore.Devices.CommodoreExpansion
         /// </remarks>
         public override byte ReadIo(uint address)
         {
+            byte value = PeekIo(address);
+            if ((address & 0xFF00) == RegisterBase && (address & RegisterSelectMask) == RegStatus)
+            {
+                _status &= unchecked((byte)~(StatusInterruptPending | StatusEndOfBlock | StatusVerifyFault));
+                Port?.SetIrq(false);
+            }
+            return value;
+        }
+
+        /// <inheritdoc/>
+        public override byte PeekIo(uint address)
+        {
             if ((address & 0xFF00) != RegisterBase)
             {
                 return CommodoreExpansionIo.OpenBus;
             }
             switch ((int)(address & RegisterSelectMask))
             {
-                case RegStatus:
-                    byte status = _status;
-                    _status &= unchecked((byte)~(StatusInterruptPending | StatusEndOfBlock | StatusVerifyFault));
-                    Port?.SetIrq(false);
-                    return status;
+                case RegStatus: return _status;
                 case RegCommand: return _command;
                 case RegComputerLow: return (byte)_computerAddress;
                 case RegComputerHigh: return (byte)(_computerAddress >> 8);

@@ -291,10 +291,10 @@ Add tests to `Emulated.Tests.Chips/Am7990LanceTests.cs` and `Emulated.Tests/Ethe
 - Use `Logger.Log()`, never `Console.WriteLine()`
 - **NEVER modify existing unit tests** — if they fail after your code changes, your CODE is wrong
 - **NEVER use FluentAssertions** — use NUnit `Assert.That()` only
-- Always verify builds compile: `powershell -Command "cd E:\Dev\Repos\Ronny\RetroCore; dotnet build"`
-- Always run tests: `powershell -Command "cd E:\Dev\Repos\Ronny\RetroCore; dotnet test --filter Category=LANCE"`
+- Always verify builds compile: `powershell -Command "cd $env:RETROCORE_REPO; dotnet build"`
+- Always run tests: `powershell -Command "cd $env:RETROCORE_REPO; dotnet test --filter Category=LANCE"`
 - Use PowerShell for all build/test commands (Windows environment)
-- Read the full coding standards: `E:\Dev\Repos\Ronny\RetroCore\DOCS\CSharp_Coding_Standards.md`
+- Read the full coding standards: `DOCS\CSharp_Coding_Standards.md`
 
 ---
 

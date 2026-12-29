@@ -119,7 +119,7 @@ namespace RetroCore.Machines.TDV2200.Tests
             Directory.CreateDirectory(folder);
             string png = Path.Combine(folder, setupName + "-" + caseName + ".png");
             RetroCore.Desktop.Tests.ScreenPng.Write(png, frame, Tdv2200CombinedDisplay.PixelWidth, Tdv2200CombinedDisplay.PixelHeight);
-            text.Append("frame: ").Append(png).Append("\n\n");
+            text.Append("frame: ").Append(Path.GetFileName(png)).Append("\n\n");
             File.WriteAllText(Path.ChangeExtension(png, ".txt"), text.ToString());
             Tdv2200SpecRig.RemoveFolder(s_nvramScratch);
             Assert.That(frame.Length, Is.GreaterThan(0));

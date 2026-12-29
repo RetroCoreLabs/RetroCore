@@ -1,6 +1,6 @@
 # Intel x86 Protected Mode — Architecture Overview
 
-Full absolute path: `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.Intelx86\docs\protected-mode.md`
+Path in the repository: `src\CPU\RetroCore.CPU.Intelx86\docs\protected-mode.md`
 
 This document describes the protected-mode subsystem of the
 `RetroCore.CPU.Intelx86` NuGet package. It is the

@@ -1,4 +1,4 @@
-Test run for E:\Dev\Repos\Ronny\RetroCore\src\Machines\Atari\RetroCore.Machines.AtariST\tests\bin\Release\net9.0\RetroCore.Machines.AtariST.Tests.dll (.NETCoreApp,Version=v9.0)
+Test run for src\Machines\Atari\RetroCore.Machines.AtariST\tests\bin\Release\net9.0\RetroCore.Machines.AtariST.Tests.dll (.NETCoreApp,Version=v9.0)
 A total of 1 test files matched the specified pattern.
 [ADDR-SET] dma=0x000004 (mid=0x00 low=0x04) mode=0x0080 sc=0
 [ADDR-SET] dma=0x001004 (mid=0x10 low=0x04) mode=0x0080 sc=0

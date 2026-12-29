@@ -94,12 +94,12 @@ alias writes the raw byte; VICE masks colour-RAM writes to 4 bits (`& 0x0F`) —
 To land the fix you must diff our CPU-switch, instruction-by-instruction, against a **real C128
 running the identical command sequence** (`c1571`↵ then `dir`↵ ; or `screen40 on`↵). Every oracle
 path fought both prior agents AND this session:
-- **MAME 0.244** (`F:\Prog\Mame_0244\mame.exe`, verified c128+c1571 ROMs) boots CP/M and can Z80-tap
+- **MAME 0.244** (`$MAME_0244\mame.exe`, verified c128+c1571 ROMs) boots CP/M and can Z80-tap
   (`:u10`), BUT: (a) typing a command into CP/M is unreliable — `natkeyboard:post` and
   `-autoboot_command "cmd\r"` do not reliably reach CP/M's own matrix scan; (b) reading the 80-col
   VDC console back is unreliable — the CPU-side register read (`$D600/$D601` reg 18/19 + reg 31) at
   `register_stop` returned garbage (base `$C9C9`). Attempt is in scratchpad `vdcread.lua`.
-- **VICE 3.5** (`F:\Prog\GTK3VICE-3.5-win64\bin\x128.exe`) — memory reads work (remote monitor,
+- **VICE 3.5** (`$VICE_35\bin\x128.exe`) — memory reads work (remote monitor,
   bank-aware `bank ram00/ram01`) but it CANNOT step the Z80.
 
 **Highest-value unlock:** get a reference to run a typed command in CP/M. Ideas not yet tried:
@@ -125,7 +125,7 @@ pointers on the reference at the switch, and compare to ours.
   Z80 `IN/OUT (C)` to ports `$0000-$0FFF` in bank 0 must translate to the RAM UNDER the I/O block at
   `$D000|(port&$0FFF)` — VICE `z80mem.c` `z80_io_ram_bank0_read/store`; our handler wrote the port
   address directly (a low-memory-corruption class). Sits in worktree
-  `E:\Dev\Repos\Ronny\RetroCore\.claude\worktrees\agent-abfb5292ec4b0b189` (suite-green). Worth
+  `.claude\worktrees\agent-abfb5292ec4b0b189` (suite-green). Worth
   merging on its own merits; re-verify it doesn't regress the keyboard.
 
 ---

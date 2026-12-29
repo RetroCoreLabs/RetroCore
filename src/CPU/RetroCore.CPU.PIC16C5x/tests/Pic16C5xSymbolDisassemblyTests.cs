@@ -86,11 +86,12 @@ namespace RetroCore.CPU.PIC16C5x.Tests
         [Test]
         public void Firmware_Disassembly_UsesLoadedLabels()
         {
-            string rom = Environment.GetEnvironmentVariable("PIC1654S_ROM") ?? @"C:\Users\ronny\Downloads\adb\342s0440-b.bin";
-            string src = @"C:\Users\ronny\Downloads\adb\342s0440-b.s";
+            string rom = AdbFirmware.Wanted();
+            string src = Path.ChangeExtension(rom, ".s");
             if (!File.Exists(rom) || !File.Exists(src))
             {
-                Assert.Ignore("Firmware .bin/.s not present; set PIC1654S_ROM and place the .s alongside it.");
+                Assert.Ignore("File not installed. Wanted: " + (File.Exists(rom) ? src : rom)
+                    + ". Put the listing beside the program to run this test, or name the program with PIC1654S_ROM.");
                 return;
             }
 

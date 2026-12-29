@@ -1,13 +1,13 @@
 # TASK: Atari ST port — execute the phase plan, starting at Phase 0
 
-You are continuing work in the RetroCore repo at `E:\Dev\Repos\Ronny\RetroCore`.
-Working directory: `E:\Dev\Repos\Ronny\RetroCore\Nuget`. Platform: Windows / PowerShell.
+You are continuing work in the RetroCore repo at `$RETROCORE_REPO`.
+Working directory: `Nuget`. Platform: Windows / PowerShell.
 
 ## Read these BEFORE writing any code
 
 1. **The authoritative plan** (read it completely — it contains the verified audit,
    the phase list, the I/O map, and the test policy):
-   `E:\Dev\Repos\Ronny\RetroCore\DOCS\Architecture\atarist-machine-port-briefing.md`
+   `DOCS\Architecture\atarist-machine-port-briefing.md`
 2. Skills (invoke them): `/retrocore-csharp`, `/csharp-xml-comments`,
    `/retrocore-machine-integration`. Load `/retrocore-chip-cli-decoration` when touching
    chips and `/retrocore-keyboard-input` when touching input.
@@ -48,7 +48,7 @@ Working directory: `E:\Dev\Repos\Ronny\RetroCore\Nuget`. Platform: Windows / Pow
 
 ## Verified facts you can rely on (audited 2026-06-12 — details in the briefing §1)
 
-- TOS ROM: `C:\Users\ronny\OneDrive\Documents\RetroCore\Machines\AtariST\ROMs\tos.img`
+- TOS ROM: `$RETROCORE_HOME\Machines\AtariST\ROMs\tos.img`
   = TOS 2.06, 256 KB, base `$E00000`, reset PC `$E00030`.
 - The machine is already attached to `src\Apps\RetroCore.Cli` (uncommitted csproj
   change) and `machine.start atarist` attaches.

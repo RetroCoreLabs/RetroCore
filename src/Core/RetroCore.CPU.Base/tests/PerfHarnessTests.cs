@@ -6,6 +6,8 @@
 //
 
 using System;
+using System.Diagnostics;
+using System.Threading;
 using System.IO;
 using RetroCore.CPU.Base.Perf;
 using NUnit.Framework;
@@ -192,6 +194,57 @@ namespace RetroCore.CPU.Base.Tests
             TestContext.Out.WriteLine($"[ProcessorInfo] identifier on this host: {id1}");
         }
 
+        /// <summary>
+        /// Time in which the thread did not have the processor does not count in the figure for the floor,
+        /// and does count in the history's wall clock figure.
+        /// </summary>
+        [Test]
+        public void PerfHarness_MiddlePerSecond_LeavesOutTimeWithoutTheProcessor()
+        {
+            if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())
+            {
+                Assert.Pass("The processor time of a thread is not read on this system; the wall clock is used.");
+            }
+            PerfRunOutcome outcome = RunSteps(100, () => Thread.Sleep(2));
+            Assert.That(outcome.Result.InstructionsPerSecond, Is.LessThanOrEqualTo(500), "the wall clock has the sleep");
+            Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(outcome.Result.InstructionsPerSecond * 3));
+        }
+
+        /// <summary>
+        /// Two slow windows of five do not change the figure for the floor, and neither do two fast ones:
+        /// it is the middle, not the best and not the mean.
+        /// </summary>
+        [Test]
+        public void PerfHarness_MiddlePerSecond_IsTheMiddleOfFiveWindows()
+        {
+            int[] spinMs = { 400, 20, 200, 20, 400 };
+            int step = 0;
+            PerfRunOutcome outcome = RunSteps(5, () =>
+            {
+                long start = Stopwatch.GetTimestamp();
+                int ms = spinMs[step++ % spinMs.Length];
+                while (Stopwatch.GetElapsedTime(start).TotalMilliseconds < ms)
+                {
+                }
+            });
+            // The middle window is the one of 200 ms, 5 steps a second. The processor may have been away for
+            // some of a window, never the other way round, so the figure can only be higher.
+            Assert.That(outcome.MiddlePerSecond, Is.GreaterThanOrEqualTo(4.5).And.LessThan(25));
+        }
+
+        private static PerfRunOutcome RunSteps(int count, Action step)
+        {
+            string tmp = Path.Combine(Path.GetTempPath(), "retrocorelabs-perf-tests-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                return PerfHarness.RunAndRecord("Pkg", "Lvl", "Bench", tmp, step, instructionCount: count, warmupIterations: 0);
+            }
+            finally
+            {
+                if (Directory.Exists(tmp)) Directory.Delete(tmp, recursive: true);
+            }
+        }
+
         [Test]
         public void PerfHarness_RunAndRecord_CountsInstructionsAndRecordsResult()
         {
@@ -210,7 +263,9 @@ namespace RetroCore.CPU.Base.Tests
                     instructionCount: 10_000,
                     warmupIterations: 100);
 
-                Assert.That(executeCalls, Is.EqualTo(10_100), "warm-up + measured iterations both invoke executeOne");
+                // Windows counts a thread's time in coarse steps, so the harness does more of the same work there.
+                Assert.That(executeCalls, OperatingSystem.IsWindows() ? Is.AtLeast(10_100) : Is.EqualTo(10_100),
+                    "warm-up + measured iterations both invoke executeOne");
                 Assert.That(outcome.Result.InstructionCount, Is.EqualTo(10_000));
                 Assert.That(outcome.Result.InstructionsPerSecond, Is.GreaterThan(0));
                 // First run — insufficient history by design.

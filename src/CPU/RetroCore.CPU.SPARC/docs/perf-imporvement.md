@@ -1,6 +1,6 @@
 # SPARC CPU — Performance Improvement Plan
 
-**Full path:** `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.SPARC\docs\perf-imporvement.md`
+**Path in the repository:** `src\CPU\RetroCore.CPU.SPARC\docs\perf-imporvement.md`
 
 **Status:** Plan — not yet started. Awaiting go-ahead before implementation.
 **Last update:** 2026-05-19

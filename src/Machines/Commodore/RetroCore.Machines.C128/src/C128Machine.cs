@@ -277,6 +277,7 @@ namespace RetroCore.Machines.C128
         // the active CPU.
         private byte _lastCpuSelectBit;
 
+        private byte _keyboardColumns;              // what CIA1 port A drives onto the key columns (0 = selected)
         private readonly Mos6510CpuPort _cpuPort;   // the 8502 $00/$01 on-chip port
         private readonly C128ProcessorPortWindow _cpuPortWindow;   // that port for the 8502, RAM for the Z80
         private bool _capsLockKeyDown;              // the CAPS LOCK key (8502 port bit 6 reads 0 while down)
@@ -803,6 +804,7 @@ namespace RetroCore.Machines.C128
                 if (port == PortType.PORT_A)
                 {
                     _keyboard.SetKeyboardColumn(value);
+                    _keyboardColumns = value;
                     // The same port A pins 6 and 7 choose which control port's paddle lines
                     // reach the SID (CommodorePaddleSwitch has the schematic reference).
                     _paddles.SetSelectLines(value);
@@ -810,16 +812,22 @@ namespace RetroCore.Machines.C128
             };
             _cia1.OnPortRead += (PortType pt, ref byte value) =>
             {
-                if (pt == PortType.PORT_B)
+                if (pt == PortType.PORT_B && _cia1.IsPeeking)
+                {
+                    // A read counts as a scan and moves the queue of typed keys on; a look must not.
+                    value &= _keyboard.PeekRows(_keyboardColumns);
+                }
+                else if (pt == PortType.PORT_B)
                 {
                     // AND the matrix row sense in so a held key pulls its row bit low,
                     // while any line the editor is not strobing (and any joystick mask
                     // the CIA already applied) stays as the port would otherwise read.
                     value &= _keyboard.ReadKeyboardRow();
                     // The KERNAL scans the keys with its own ROM switched in: bits 4 and 5 of the MMU's
-                    // configuration register are 0. In C64 mode that register is pinned and says nothing.
+                    // configuration register are 0. In C64 mode the HIRAM line of the 8502's port says it.
                     _keyboard.ReadByKernalRom = _mode == C128Mode.C64
-                        || (!_z80Active && (_mmu.ConfigurationRegister() & 0x30) == 0);
+                        ? _cpuPort.Hiram
+                        : (!_z80Active && (_mmu.ConfigurationRegister() & 0x30) == 0);
                 }
             };
 

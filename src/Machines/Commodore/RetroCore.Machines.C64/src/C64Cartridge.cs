@@ -105,6 +105,7 @@ namespace RetroCore.Machines.C64
             _board.ConnectWindows(RomLow, RomHigh);
             _ioBlock.OnExpansionWrite = WriteIo;
             _ioBlock.OnExpansionRead = ReadIo;
+            _ioBlock.Expansion.OnExpansionPeek = PeekIo;
             Reset();
         }
 
@@ -125,6 +126,7 @@ namespace RetroCore.Machines.C64
             _save = null;
             _ioBlock.OnExpansionWrite = null;
             _ioBlock.OnExpansionRead = null;
+            _ioBlock.Expansion.OnExpansionPeek = null;
             Array.Clear(RomLow);
             Array.Clear(RomHigh);
             LinesChanged?.Invoke();
@@ -253,12 +255,16 @@ namespace RetroCore.Machines.C64
         // is still on the bus.
         private byte ReadIo(uint address)
         {
-            bool answered = _board!.TryReadIo(address, out byte value, out bool changed);
+            bool answered = _board!.TryReadIo(address, peek: false, out byte value, out bool changed);
             if (changed)
             {
                 LinesChanged?.Invoke();
             }
             return answered ? value : _ioBlock.ReadOpenBus();
         }
+
+        // The debugger looks at $DE00-$DFFF: the same byte, and no bank is switched.
+        private byte PeekIo(uint address)
+            => _board!.TryReadIo(address, peek: true, out byte value, out _) ? value : _ioBlock.ReadOpenBus();
     }
 }

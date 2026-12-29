@@ -85,13 +85,81 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(b.ReadRegister(0x1000), Is.EqualTo(0x0080_0000u));
         }
 
-        // An AFSR write with an error bit set (ERR, LE, TO, BERR, ME): what it does is not known.
+        // A store to the AFSR with an error bit (ERR, LE, TO, BERR, ME) records no error; it used to
+        // stop the run, because nothing recorded errors then.
         [Test]
-        public void AsyncFaultStatus_WriteWithErrorBits_Throws()
+        public void AsyncFaultStatus_WriteWithErrorBits_SetsNoError()
         {
             MbusSbusBridge b = new MbusSbusBridge(1, 3, 8);
-            Assert.Throws<NotSupportedException>(() => b.WriteRegister(0x1000, 0x8000_0000u));
-            Assert.Throws<NotSupportedException>(() => b.WriteRegister(0x1000, 0x0008_0000u));
+            b.WriteRegister(0x1000, 0xF008_0000u);
+            Assert.That(b.ReadRegister(0x1000), Is.EqualTo(0x0080_0000u));
+        }
+
+        // The PROM's self test (OBP 2.25, SS10), a store nothing answers: offset 0xFAD8 a word on the
+        // EBus, 0xFCD8 a byte in an empty SBus slot, 0x7374 on and 0x8180 on a byte in a DMA2 register,
+        // which gives an SBus error (NCR89C100, page 3-11). All in supervisor mode, by module 8.
+        [TestCase(0xF110_0060u, 0xF, false, 4, 0x9580_000Fu)]
+        [TestCase(0x0000_0E00u, 0xE, true, 1, 0xA180_020Eu)]
+        [TestCase(0xF040_0004u, 0xE, false, 1, 0x9180_420Eu)]
+        [TestCase(0xF480_0010u, 0xE, false, 1, 0x9181_020Eu)]
+        [TestCase(0xF480_0012u, 0xE, false, 1, 0x9181_220Eu)]
+        public void AFailedStore_IsRecorded_AndRequestsTheInterrupt(uint address, int space, bool timedOut, int size, uint expected)
+        {
+            MbusSbusBridge b = new MbusSbusBridge(0, 3, 8);
+            bool active = false;
+            b.InterruptChanged += on => active = on;
+
+            b.RecordFailedStore(address, space, timedOut, size, supervisor: true);
+
+            Assert.That(b.ReadRegister(0x1000), Is.EqualTo(expected));
+            Assert.That(b.ReadRegister(0x1004), Is.EqualTo(address));
+            Assert.That(active, Is.True);
+
+            b.RecordFailedStore(0x10u, 0xE, timedOut: true, 4, supervisor: false);
+            Assert.That(b.ReadRegister(0x1000), Is.EqualTo(expected | 0x0008_0000u), "ME, and the first error stays");
+            Assert.That(b.ReadRegister(0x1004), Is.EqualTo(address));
+
+            b.WriteRegister(0x1000, 0);
+            Assert.That(b.ReadRegister(0x1000), Is.EqualTo(0x0080_0000u));
+            Assert.That(active, Is.False);
+        }
+
+        // The IOMMU TLB in the diagnostic registers (PROM offsets 0xE058 to 0xE354).
+        [Test]
+        public void IommuTlb_KeepsTagsAndData_ComparesAndFlushes()
+        {
+            MbusSbusBridge b = new MbusSbusBridge(0, 3, 8);
+            for (uint i = 0; i < 16; i++)
+            {
+                b.WriteRegister(0x100 + (i * 4), i << 12);
+                b.WriteRegister(0x200 + (i * 4), 0xFFFF_FFFFu);
+            }
+            Assert.That(b.ReadRegister(0x10C), Is.EqualTo(0x3000u));
+            Assert.That(b.ReadRegister(0x20C), Is.EqualTo(0xFFFF_FF86u));
+
+            b.WriteRegister(0x140, 0x5000u);
+            Assert.That(b.ReadRegister(0x150), Is.EqualTo(1u << 5), "only entry 5 is equal");
+
+            b.WriteRegister(0x18, 0x5000u);
+            Assert.That(b.ReadRegister(0x214), Is.EqualTo(0xFFFF_FF84u), "page flush: V of entry 5");
+            Assert.That(b.ReadRegister(0x218), Is.EqualTo(0xFFFF_FF86u), "and of no other");
+            b.WriteRegister(0x14, 0);
+            Assert.That(b.ReadRegister(0x218), Is.EqualTo(0xFFFF_FF84u));
+        }
+
+        // Slot configuration (PROM offset 0xE4F0): bits 17:15 and 3:0 of each of the four.
+        [Test]
+        public void SlotConfiguration_KeepsItsBits_EachSlotItsOwn()
+        {
+            MbusSbusBridge b = new MbusSbusBridge(0, 3, 8);
+            for (uint slot = 0; slot < 4; slot++)
+            {
+                b.WriteRegister(0x1010 + (slot * 4), 0xFFFF_FFF0u | slot);
+            }
+            for (uint slot = 0; slot < 4; slot++)
+            {
+                Assert.That(b.ReadRegister(0x1010 + (slot * 4)), Is.EqualTo(0x0003_8000u | slot));
+            }
         }
 
         // AFAR at 0x1004 reads 0 after reset and keeps what is written.
@@ -172,22 +240,23 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(space, Is.EqualTo(0xE));
         }
 
-        // The cases no source covers stop the run.
+        // The cases no source covers are refused, each with its own reason; they do not stop the run.
         [Test]
-        public void TranslateDvma_UnknownCases_Throw()
+        public void TranslateDvma_UnknownCases_AreRefused()
         {
             MbusSbusBridge b = NewTranslatingBridge(
                 new[] { TableAddress, TableAddress + 4 },
                 new[] { 0x0000_1000u, 0x0000_1002u });   // invalid; valid but read only
-            Assert.Throws<NotSupportedException>(() => b.TranslateDvma(0xFC00_0000u, false, out _, out _), "invalid IOPTE");
-            Assert.Throws<NotSupportedException>(() => b.TranslateDvma(0xFC00_1000u, true, out _, out _), "write through a read-only IOPTE");
-            Assert.Throws<NotSupportedException>(() => b.TranslateDvma(0xFB00_0000u, false, out _, out _), "below the window");
+            Assert.That(b.TranslateDvma(0xFC00_0000u, false, out _, out _), Is.EqualTo(DvmaRefusal.InvalidEntry));
+            Assert.That(b.TranslateDvma(0xFC00_1000u, true, out _, out _), Is.EqualTo(DvmaRefusal.ReadOnlyPage));
+            Assert.That(b.TranslateDvma(0xFC00_1000u, false, out _, out _), Is.EqualTo(DvmaRefusal.None), "a read of that page");
+            Assert.That(b.TranslateDvma(0xFB00_0000u, false, out _, out _), Is.EqualTo(DvmaRefusal.BelowWindow));
 
             b.WriteRegister(0x0004, (TableAddress + 0x4000u) >> 4);
-            Assert.Throws<NotSupportedException>(() => b.TranslateDvma(0xFC00_1000u, false, out _, out _), "table not aligned to its size");
+            Assert.That(b.TranslateDvma(0xFC00_1000u, false, out _, out _), Is.EqualTo(DvmaRefusal.TableNotAligned));
 
             b.WriteRegister(0x0000, ControlRange64MbOn & ~1u);
-            Assert.Throws<NotSupportedException>(() => b.TranslateDvma(0xFC00_1000u, false, out _, out _), "translation off");
+            Assert.That(b.TranslateDvma(0xFC00_1000u, false, out _, out _), Is.EqualTo(DvmaRefusal.TranslationOff));
         }
     }
 }

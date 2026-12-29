@@ -39,28 +39,13 @@ public sealed class PcXtStartTests
     [OneTimeSetUp]
     public void KeepOutOfTheUserSettings()
     {
-        MachineBase.NoBatteryInThisProcess = true;
-        _settingsRoot = Path.Combine(Path.GetTempPath(), "RetroCorePcXtStartTests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_settingsRoot);
-        MachineConfigStore.RootForThisProcess = _settingsRoot;
-        MachineConfigStore.RefuseUserSettingsFolder = true;
+        _settingsRoot = RetroCore.Testing.TestSettingsFolder.UseNew(nameof(PcXtStartTests));
     }
 
     [OneTimeTearDown]
     public void PutSettingsBack()
     {
-        MachineConfigStore.RefuseUserSettingsFolder = false;
-        MachineConfigStore.RootForThisProcess = null;
-        MachineBase.NoBatteryInThisProcess = false;
-        if (_settingsRoot != null && Directory.Exists(_settingsRoot))
-        {
-            Directory.Delete(_settingsRoot, recursive: true);
-        }
-        string parent = Path.Combine(Path.GetTempPath(), "RetroCorePcXtStartTests");
-        if (Directory.Exists(parent) && Directory.GetFileSystemEntries(parent).Length == 0)
-        {
-            Directory.Delete(parent);
-        }
+        RetroCore.Testing.TestSettingsFolder.PutBack();
     }
 
     [Test]

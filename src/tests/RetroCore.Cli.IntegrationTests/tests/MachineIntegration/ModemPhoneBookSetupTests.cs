@@ -41,24 +41,13 @@ public sealed class ModemPhoneBookSetupTests
     [OneTimeSetUp]
     public void KeepOutOfTheUserSettings()
     {
-        MachineBase.NoBatteryInThisProcess = true;
-        _root = Path.Combine(Path.GetTempPath(), "RetroCorePhoneBookTests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_root);
-        MachineConfigStore.RootForThisProcess = _root;
-        MachineConfigStore.RefuseUserSettingsFolder = true;
+        _root = RetroCore.Testing.TestSettingsFolder.UseNew(nameof(ModemPhoneBookSetupTests));
     }
 
     [OneTimeTearDown]
     public void PutSettingsBack()
     {
-        MachineConfigStore.RefuseUserSettingsFolder = false;
-        MachineConfigStore.RootForThisProcess = null;
-        MachineBase.NoBatteryInThisProcess = false;
-        string parent = Path.Combine(Path.GetTempPath(), "RetroCorePhoneBookTests");
-        if (Directory.Exists(parent))
-        {
-            Directory.Delete(parent, true);
-        }
+        RetroCore.Testing.TestSettingsFolder.PutBack();
     }
 
     /// <summary>

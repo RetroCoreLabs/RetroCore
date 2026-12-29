@@ -1,6 +1,6 @@
 # improve-6809.md — MC6809 hot-path optimisation plan
 
-> After approval, this file should be moved to `E:\Dev\Repos\Ronny\RetroCore\DOCS\improve-6809.md` (plan-mode restriction keeps it here for now).
+> After approval, this file should be moved to `DOCS\improve-6809.md` (plan-mode restriction keeps it here for now).
 
 ## 0. Context
 
@@ -253,7 +253,7 @@ Full `src\Machines\DragonData\RetroCore.Machines.Dragon32` port — not part of 
 **Deliverable**: a Markdown table comparing Phase-0 baseline vs. post-Phase-2 throughput for both MC6809 benchmarks + all sibling CPUs (unchanged).
 
 ```
-dotnet run --project src\tools\PerfReport -- --output=E:\Dev\Repos\Ronny\RetroCore\DOCS\improve-6809-before-after.md
+dotnet run --project src\tools\PerfReport -- --output=DOCS\improve-6809-before-after.md
 ```
 
 The table must include:

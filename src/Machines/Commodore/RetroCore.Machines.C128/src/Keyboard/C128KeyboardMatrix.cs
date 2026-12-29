@@ -8,6 +8,7 @@
 using System.Collections.Generic;
 using RetroCore.Abstractions.Input;
 using RetroCore.Chips.Base;
+using RetroCore.Chips.MOS.CIA.MOS6526;
 
 namespace RetroCore.Machines.C128.Keyboard
 {
@@ -91,7 +92,7 @@ namespace RetroCore.Machines.C128.Keyboard
     /// therefore every other matrix machine — completely untouched.
     /// </para>
     /// </remarks>
-    public sealed class C128KeyboardMatrix : MatrixKeyboardBase
+    public sealed class C128KeyboardMatrix : CommodoreKeyboardMatrix
     {
         // C128 character ROM (uppercase/graphics charset in the first 2 KB), used to
         // draw the PETSCII graphic symbols on the front of the letter keys. Null
@@ -136,42 +137,12 @@ namespace RetroCore.Machines.C128.Keyboard
         /// glyph legends.
         /// </param>
         public C128KeyboardMatrix(byte[]? charGen = null)
-            : base(columns: 8, rows: 8)
         {
             Name = "C128 Keyboard";
             _charGen = charGen;
 
-            // The native-mode editor scans all 8 columns in one rapid IRQ burst
-            // (8+ CIA1 Port B reads back-to-back), then idles ~1/60 s — the same
-            // scan shape as the C64 KERNAL's SCNKEY. The per-column observation gate
-            // is the WRONG model here: it releases a queued key inside the very
-            // NotifyScanned that satisfies it — before that same read returns the row —
-            // so the editor can miss the key on the exact scan it would have registered
-            // it. Instead hold each queued key by raw scan count across ~2 whole scan
-            // frames (≈9 reads/frame), guaranteeing the editor reads its column while
-            // pressed. Held only ~2 frames so the ~0.5 s auto-repeat never trips.
-            // (Tuning carried over verbatim from the C64 — the C128 editor scans the
-            // standard matrix identically.)
-            OwnColumnObservationsRequired = 0;
-            ScansPerQueuedKey = 20;
-            // The next key waits until the editor has read all columns with every key up; 24 reads is the
-            // longest wait. Without it the second of two like keys was lost (see KeyUpNeedsAllColumnRead).
-            KeyUpNeedsAllColumnRead = true;
-            IdleScansBetweenPresses = 24;
-            // SHIFT and CTRL first. CP/M 3.0 never reads all columns together: its pass is one read for each
-            // of the eight columns and K0-K2, and it took a key from the first pass that had it, 8 for (.
-            // Longer than the longest pass, which is BASIC's with a key down: 27 reads. (11 and 27 measured
-            // on this machine with CP/M of 28 May 1987 and the KERNAL 318020-05.)
-            ModifierLeadScans = 28;
-            // Down for three PAL frames and up for three (19656 clocks of the machine a frame).
-            // GEOS scans once a frame and takes a key only when two scans in a row read its column the same
-            // (GEOS source, _DoKeyboardScan). Works when the machine gives MachineTicks.
-            QueuedKeyTicks = 3 * 19_656;
-
-            // The electrical matrix scrambles the physical key arrangement (matrix
-            // row PB0 is DEL/3/5/7/9/+/£/1), so render the on-screen keyboard from
-            // each key's physical DisplayRow / DisplayColumn instead.
-            LayoutByDisplayCoordinates = true;
+            // The time holds from the first key on, before the first scan.
+            ReadByKernalRom = true;
 
             PopulateMatrix();
             PopulateExtendedMatrix();
@@ -188,17 +159,9 @@ namespace RetroCore.Machines.C128.Keyboard
         }
 
         /// <summary>
-        /// Whether the last scan of the keys was done by the KERNAL in ROM, as in BASIC. False when a system with
-        /// a table of the keys of its own did it: CP/M on the Z80, GEOS from RAM. The machine sets it at each scan.
+        /// The C128 holds a queued key for three PAL frames in BASIC too, 19656 clocks of the machine a frame.
         /// </summary>
-        public bool ReadByKernalRom { get; set; } = true;
-
-        /// <summary>
-        /// The tables of CP/M and GEOS have the small letters without SHIFT and the capitals with it; BASIC's
-        /// screen has its capitals without.
-        /// </summary>
-        protected override bool QueuedCharNeedsShift(char c, bool shiftedOnKey)
-            => shiftedOnKey || (c >= 'A' && c <= 'Z' && !ReadByKernalRom);
+        protected override long KernalKeyTicks => 3 * 19_656;
 
         private void PopulateMatrix()
         {
@@ -477,9 +440,14 @@ namespace RetroCore.Machines.C128.Keyboard
         /// </remarks>
         /// <returns>The combined, inverted PB row byte.</returns>
         public override byte ReadKeyboardRow()
-        {
-            byte standard = base.ReadKeyboardRow();
+            // Clear (pull low) every row bit an extended key is pressing.
+            => (byte)(base.ReadKeyboardRow() & ~ExtendedRowsDown());
 
+        /// <inheritdoc/>
+        public override byte PeekRows(byte columnMask) => (byte)(base.PeekRows(columnMask) & ~ExtendedRowsDown());
+
+        private byte ExtendedRowsDown()
+        {
             // OR together the pressed-row bits of every K-line the guest is strobing
             // (its select bit is 0 in $D02F). Positive logic here: bit set = key down.
             byte extendedPressed = 0;
@@ -501,8 +469,7 @@ namespace RetroCore.Machines.C128.Keyboard
                 }
             }
 
-            // Clear (pull low) every row bit an extended key is pressing.
-            return (byte)(standard & ~extendedPressed);
+            return extendedPressed;
         }
 
         /// <summary>

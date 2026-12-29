@@ -296,7 +296,7 @@ translator, verify against this checklist:
 ## Cross-references
 
 - **Design review** that established Option E: `DOCS/Architecture/mmu-bus-pattern-review.md`
-- **Architecture skill** (the prescriptive spec): `C:\Users\ronny\.claude\skills\retrocore-cpu-mmu\skill.md`
-- **DAP / watchpoint skill** (debugger side): `C:\Users\ronny\.claude\skills\retrocore-debugger-spaces\skill.md`
+- **Architecture skill** (the prescriptive spec): `~\.claude\skills\retrocore-cpu-mmu\skill.md`
+- **DAP / watchpoint skill** (debugger side): `~\.claude\skills\retrocore-debugger-spaces\skill.md`
 - **libdap reference** (C, WSL): `~/repos/libdap/libdap/include/dap_types.h`, `~/repos/libdap/libdap/src/dap_server_cmds.c`
-- **Machine-side rules** (canonical bus + builder): `C:\Users\ronny\.claude\skills\retrocore-machine-integration\skill.md`
+- **Machine-side rules** (canonical bus + builder): `~\.claude\skills\retrocore-machine-integration\skill.md`

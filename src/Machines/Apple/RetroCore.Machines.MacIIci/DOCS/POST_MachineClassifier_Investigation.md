@@ -36,7 +36,7 @@ so the boot lands in the SCC serial test-manager loop and never reaches the OS.
 
 **This is confirmed to be OUR bug, not a ROM quirk:** MAME 0.244 with the *byte-identical*
 ROM boots normally to the gray "?" floppy-disk insert screen
-(`F:\Prog\Mame_0244\snap\maciici\0000.png`). POST passes on real hardware / MAME; it must
+(`$MAME_0244\snap\maciici\0000.png`). POST passes on real hardware / MAME; it must
 pass on ours.
 
 ---

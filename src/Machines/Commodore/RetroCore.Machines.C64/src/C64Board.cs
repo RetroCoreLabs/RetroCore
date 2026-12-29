@@ -251,7 +251,15 @@ namespace RetroCore.Machines.C64
                 if (port == PortType.PORT_B)
                 {
                     // A read counts as a scan and moves the queue of typed keys on; a peek must not.
-                    value = Cia1.IsPeeking ? Keyboard.PeekRows(_keyboardColumns) : Keyboard.ReadKeyboardRow();
+                    if (Cia1.IsPeeking)
+                    {
+                        value = Keyboard.PeekRows(_keyboardColumns);
+                        return;
+                    }
+
+                    value = Keyboard.ReadKeyboardRow();
+                    // The KERNAL scans the keys with its ROM in the map, which HIRAM says.
+                    Keyboard.ReadByKernalRom = CpuPort.Hiram;
                 }
             };
         }

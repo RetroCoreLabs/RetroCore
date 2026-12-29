@@ -1,6 +1,6 @@
 # Macro-instruction oracle — first corpus findings (2026-07-21)
 
-**Full path:** `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.Microcode.ND5000UC\docs\ORACLE-CORPUS-FINDINGS-2026-07-21.md`
+**Path in the repository:** `src\CPU\RetroCore.CPU.Microcode.ND5000UC\docs\ORACLE-CORPUS-FINDINGS-2026-07-21.md`
 
 > ## 🟢 FLOAT ARITHMETIC LANDED (2026-07-21) — AAP coprocessor + dispatch fix, oracle-validated
 > The float (single-precision) ADD/SUB/MUL family now runs on the microword CpuND5000UC and

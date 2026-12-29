@@ -2,7 +2,7 @@
 
 > See [`src/machine-run.md`](../../machine-run.md) for the full inventory of machine-launch entry points, and the `src/Makefile` for `make graphics` / `make graphics-<id>` shortcuts (auto-builds the machine package first).
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\src\Apps\GraphicsMachineRunner\`
+Path in the repository: `src\Apps\GraphicsMachineRunner\`
 
 SDL2-based graphical front-end for the new NuGet Tiki100 machine.  Generic enough to be reused for future graphical machines (C64, Spectrum, Dragon 32, etc.) by swapping the machine type and the native resolution constants.
 
@@ -16,7 +16,7 @@ SDL2-based graphical front-end for the new NuGet Tiki100 machine.  Generic enoug
 From the repo root:
 
 ```bat
-cd E:\Dev\Repos\Ronny\RetroCore\src\Apps\GraphicsMachineRunner
+cd src\Apps\GraphicsMachineRunner
 dotnet run -- [--dir PATH] [--floppy=N=image.dsk] [--hdd=N=disk.img]
 ```
 

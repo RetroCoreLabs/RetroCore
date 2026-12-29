@@ -1,7 +1,7 @@
 # Critical Review Report: RetroCoreLabs MC68K Emulator vs. Hatari
 
 **Document:** HATARI_CRITICAL_REVIEW_REPORT.md  
-**Full path:** `E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.MC68K\doc\HATARI_CRITICAL_REVIEW_REPORT.md`  
+**Path in the repository:** `src\CPU\RetroCore.CPU.MC68K\doc\HATARI_CRITICAL_REVIEW_REPORT.md`  
 **Date:** 2025-03-20  
 **Reference:** Hatari emulator (WinUAE CPU core), cycle-accurate 68000–68060
 

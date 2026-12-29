@@ -273,9 +273,31 @@ namespace RetroCore.SystemBus.Paging
             return ReadByteSlow(address);
         }
 
+        /// <summary>
+        /// Reads a byte for a debugger, by the same map as <see cref="ReadByte"/>. A device is asked for its own
+        /// peek, so a look clears no interrupt flag, and <see cref="MemoryUnavailable"/> stays as the last access
+        /// of the processor left it.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <returns>
+        /// The byte <see cref="ReadByte"/> would return.
+        /// </returns>
+        public byte PeekByte(uint address)
+        {
+            bool unavailable = MemoryUnavailable;
+            byte value = ReadByteSlow(address, peek: true);
+            MemoryUnavailable = unavailable;
+            return value;
+        }
+
+        private static byte ReadDevice(IMemoryDevice device, uint address, bool peek)
+            => peek ? device.PeekByte(address) : device.ReadByte(address);
+
         // The historical priority-based scan — used as the fallback for "slow" pages
         // and as the authority the page-table rebuild consults to resolve each page.
-        private byte ReadByteSlow(uint address)
+        private byte ReadByteSlow(uint address, bool peek = false)
         {
             MemoryUnavailable = false;
 
@@ -286,7 +308,7 @@ namespace RetroCore.SystemBus.Paging
                 WindowedIoDevice win = _windowedIoDevices[i];
                 if (address >= win.Start && address <= win.End)
                 {
-                    return win.Device.ReadByte(address);
+                    return ReadDevice(win.Device, address, peek);
                 }
             }
 
@@ -298,7 +320,7 @@ namespace RetroCore.SystemBus.Paging
                     IMemoryDevice device = _ioDevices[i];
                     if (device.IsMappedAddress(address))
                     {
-                        return device.ReadByte(address);
+                        return ReadDevice(device, address, peek);
                     }
                 }
             }
@@ -309,7 +331,7 @@ namespace RetroCore.SystemBus.Paging
                 GatedIoDevice gated = _gatedIoDevices[i];
                 if (gated.Device.IsMappedAddress(address) && gated.Controller.IsIoVisible(gated.RegionName))
                 {
-                    return gated.Device.ReadByte(address);
+                    return ReadDevice(gated.Device, address, peek);
                 }
             }
 
@@ -327,7 +349,7 @@ namespace RetroCore.SystemBus.Paging
                 uint physical = ResolveRamAddress(address);
                 if (_baseRAM.IsMappedAddress(physical))
                 {
-                    return _baseRAM.ReadByte(physical);
+                    return ReadDevice(_baseRAM, physical, peek);
                 }
             }
 

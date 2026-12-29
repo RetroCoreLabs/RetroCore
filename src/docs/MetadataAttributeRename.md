@@ -1,6 +1,6 @@
 # Metadata Attribute Rename — 2026-04-17
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\DOCS\MetadataAttributeRename.md`
+Path in the repository: `DOCS\MetadataAttributeRename.md`
 
 All NuGet metadata attributes moved to `RetroCore.Abstractions` and renamed to a consistent **noun-based** standard. This document is the authoritative migration mapping — anyone porting a chip/machine/tool from the legacy `Emulated.HW` layout should consult this for correct attribute names.
 

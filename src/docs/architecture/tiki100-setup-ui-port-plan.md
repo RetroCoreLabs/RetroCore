@@ -285,4 +285,4 @@ Sun3, Sun4m, TDV2215, ZXSpectrum. Tiki100 is not among them.
   need it (Ronny, 2026-09-03).
 
 **Full path of this document:**
-`E:\Dev\Repos\Ronny\RetroCore\src\docs\architecture\tiki100-setup-ui-port-plan.md`
+`src\docs\architecture\tiki100-setup-ui-port-plan.md`

@@ -87,8 +87,9 @@
 #     python mcp-stdio-bridge.py [host] [port]
 #     # or set RETROCORE_MCP_HOST / RETROCORE_MCP_PORT
 #
-# Register with Claude Code (user/global scope -- works from any directory):
-#     claude mcp add --transport stdio --scope user retrocore -- python E:\Dev\Repos\Ronny\RetroCore\src\Commands\RetroCore.Commands.Mcp\tools\mcp-stdio-bridge.py 127.0.0.1 46000
+# Register with Claude Code (user/global scope -- works from any directory). RETROCORE_REPO is the
+# folder of your checkout:
+#     claude mcp add --transport stdio --scope user retrocore -- python %RETROCORE_REPO%\src\Commands\RetroCore.Commands.Mcp\tools\mcp-stdio-bridge.py 127.0.0.1 46000
 #
 # The C# CLI host must listen on the same port -- `mcp.start --port N` or the
 # host's --mcp=N launch flag.

@@ -1,5 +1,5 @@
 default-sgr, ESC 1, 60..6A (host bytes 1B31606162636465666768696A)
 row 0 cells 0-15: 05/40 61/00 62/00 63/00 64/00 65/00 66/00 67/00 68/00 69/00 6A/00 00/00 00/00 00/00 00/00 00/00
 cursor row 0 column 11, host replied: ''
-frame: E:\Dev\Repos\Ronny\RetroCore\src\Machines\NorskData\RetroCore.Machines.TDV2200\screenshots\box-drawing\default-sgr-esc1.png
+frame: default-sgr-esc1.png
 

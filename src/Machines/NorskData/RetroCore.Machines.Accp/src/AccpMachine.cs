@@ -40,9 +40,9 @@ namespace RetroCore.Machines.Accp
     /// <para>
     /// <b>Everything here is derived from the firmware image</b>, not from a
     /// schematic. See
-    /// <c>E:\Dev\Ronny\NDInsight\SINTRAN\ND5000\ACCP-COMPLETE-REFERENCE.md</c> part 1
+    /// <c>$RETRO_REPOS\NDInsight\SINTRAN\ND5000\ACCP-COMPLETE-REFERENCE.md</c> part 1
     /// for the evidence behind each address, and the companion
-    /// <c>E:\Dev\Ronny\NDInsight\SINTRAN\ND5000\ACCP-EMULATION-STATUS-AND-HANDOFF.md</c>
+    /// <c>$RETRO_REPOS\NDInsight\SINTRAN\ND5000\ACCP-EMULATION-STATUS-AND-HANDOFF.md</c>
     /// part 2 for the build plan. The ROM base address is the one INFERENCE in the map (standard
     /// 68000 arrangement; the reset vectors point at low offsets and read correctly).
     /// </para>

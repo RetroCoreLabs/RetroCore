@@ -11,7 +11,7 @@ now a single `dotnet test` target away.
 ## Run
 
 ```powershell
-cd E:\Dev\Repos\Ronny\RetroCore\src\tests\RetroCore.Cli.IntegrationTests\tests
+cd src\tests\RetroCore.Cli.IntegrationTests\tests
 dotnet test -c Release
 ```
 

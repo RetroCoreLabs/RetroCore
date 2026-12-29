@@ -218,7 +218,7 @@ nd100x uses `"function"`, `"label"`, `"variable"`. `sourcePath` and
 
 ### 2.3 VS Code client behaviour
 
-`E:\Dev\Repos\Ronny\NDGen\extensions\nd100-dev\src\debugger.ts` only
+`$RETRO_REPOS\NDGen\extensions\nd100-dev\src\debugger.ts` only
 shows configuration plumbing (`sourceFile`, `sourcePaths`, lines 54-163).
 It does **not** call `symbolList` directly — that surface is consumed
 through the MCP bridge described in `src\tools\Docs\DAP-MCP.md` and by

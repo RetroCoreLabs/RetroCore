@@ -64,7 +64,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             TestContext.Out.WriteLine(
                 $"[ZX Spectrum perf] history: {Path.Combine(perfFolder, PerfRecorder.HistoryFileName)}");
 
-            Assert.That(outcome.Result.InstructionsPerSecond, Is.GreaterThan(AbsoluteFloor),
+            Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(AbsoluteFloor),
                 "ZX Spectrum 48K must sustain > 5,000,000 Z80 instructions per second on commodity hardware.");
         }
 

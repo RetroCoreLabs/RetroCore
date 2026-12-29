@@ -28,7 +28,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// The VIC fetches its own video memory through the
     /// <see cref="SetMemoryFetcher"/> callback, not through the bus.
     /// </remarks>
-    public abstract class Vic2Base : DisplayChipBase, IInterruptSource
+    public abstract class Vic2Base : DisplayChipBase, IMemoryDevice, IInterruptSource
     {
         /// <summary>
         /// Per-register writable-bit masks. Unused bits read back as 1 (pulled

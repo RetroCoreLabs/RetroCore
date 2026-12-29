@@ -29,9 +29,15 @@ namespace RetroCore.Chips.Sun
         of the store buffer entries change at a hardware reset; Table 4-1 is the more specific of
         the two and is followed for the valid bits.
 
-        What this model does NOT do: no store ever enters the buffer. Every store reaches memory
+        A store that fails stays in the buffer (4.12.5, page 110): its entry is at the drain pointer
+        with V = 1, and the diagnostic spaces show that entry, the pointers, EM = 0 and ER. Where the
+        bytes of a store smaller than a doubleword sit in the data is READ as their own place in the
+        doubleword; the other bytes read 0, which is not said. Entries left valid when software
+        switches the buffer on again are dropped here; the real buffer would send them again.
+
+        What this model does NOT do: no other store enters the buffer. Every store reaches memory
         before the next instruction, as a buffer that drains at once would leave it, so EM reads
-        1 and ER reads 0 (a data store error cannot be deferred). That is exact while MCNTL.SB = 0
+        1, and the pointers do not move with each store. That is exact while MCNTL.SB = 0
         (the buffer disabled: "all stores are synchronous", 4.12.6). Once SB has been set, a real
         buffer fills and drains entries and moves both pointers with every store, and how the
         entries look after a drain is not described; so after SB has been set the diagnostic
@@ -59,6 +65,7 @@ namespace RetroCore.Chips.Sun
         // Control register (page 113).
         private const uint ControlStoreBufferEnabled = 1u << 8;   // SE
         private const uint ControlEmpty = 1u << 7;                // EM
+        private const uint ControlErrorPending = 1u << 6;         // ER
         private const int DrainPointerShift = 3;
 
         private readonly uint[] _tagHigh = new uint[Entries];
@@ -70,6 +77,10 @@ namespace RetroCore.Chips.Sun
         private int _drainPointer;
         private int _fillPointer;
         private bool _enabledSinceReset;
+
+        // The entry of a failed store, or -1, and whether the second word of an STD is still to come.
+        private int _failedEntry = -1;
+        private bool _lowHalfToCome;
 
         /// <summary>
         /// Creates the store buffer in its power-on state.
@@ -105,6 +116,8 @@ namespace RetroCore.Chips.Sun
             _drainPointer = 0;
             _fillPointer = 0;
             _enabledSinceReset = false;
+            _failedEntry = -1;
+            _lowHalfToCome = false;
         }
 
         /// <summary>
@@ -118,7 +131,86 @@ namespace RetroCore.Chips.Sun
             if (enabled)
             {
                 _enabledSinceReset = true;
+                if (_failedEntry >= 0)
+                {
+                    _tagHigh[_failedEntry] &= ~TagValidHigh;
+                    _failedEntry = -1;
+                }
             }
+        }
+
+        /// <summary>
+        /// Keeps a store the bus answered with an error (4.12.5, page 110; the tag is Table 4.12.7, pages 111-112).
+        /// </summary>
+        /// <param name="address">
+        /// PA bits 31:0 of the store.
+        /// </param>
+        /// <param name="space">
+        /// PA bits 35:32.
+        /// </param>
+        /// <param name="sizeBytes">
+        /// 1, 2, 4 or 8; the second word of an 8-byte store comes with <see cref="TryKeepLowHalf"/>.
+        /// </param>
+        /// <param name="value">
+        /// The data, right-aligned; the word at the lower address for 8 bytes.
+        /// </param>
+        /// <param name="supervisor">
+        /// PSR.S, the S bit of the tag.
+        /// </param>
+        public void KeepFailedStore(uint address, int space, int sizeBytes, uint value, bool supervisor)
+        {
+            int entry = _drainPointer;
+            uint sizeCode = sizeBytes switch { 1 => 0u, 2 => 1u, 4 => 2u, _ => 3u };
+            _tagHigh[entry] = TagValidHigh | (supervisor ? 1u << 7 : 0u) | (sizeCode << 4) | (uint)space;
+            _tagLow[entry] = address;
+            _tagHighKnown[entry] = true;
+            _tagLowKnown[entry] = true;
+            int word = (entry * 2) + (int)((address >> 2) & 1);
+            _data[entry * 2] = 0;
+            _data[(entry * 2) + 1] = 0;
+            _dataKnown[entry * 2] = true;
+            _dataKnown[(entry * 2) + 1] = true;
+            _data[word] = sizeBytes >= 4 ? value : value << ((4 - sizeBytes - (int)(address & 3)) * 8);
+            _fillPointer = (entry + 1) % Entries;
+            _failedEntry = entry;
+            _lowHalfToCome = sizeBytes == 8;
+        }
+
+        /// <summary>
+        /// Whether a word is the second one of the doubleword store that just failed.
+        /// </summary>
+        /// <param name="address">
+        /// PA bits 31:0 of the word.
+        /// </param>
+        /// <returns>
+        /// True when it is.
+        /// </returns>
+        public bool WaitsForLowHalf(uint address)
+        {
+            return _lowHalfToCome && address == (_tagLow[_failedEntry] | 4u);
+        }
+
+        /// <summary>
+        /// Takes the second word of the doubleword store that failed.
+        /// </summary>
+        /// <param name="address">
+        /// PA bits 31:0 of the word.
+        /// </param>
+        /// <param name="value">
+        /// The word.
+        /// </param>
+        /// <returns>
+        /// False when no such word is waited for.
+        /// </returns>
+        public bool TryKeepLowHalf(uint address, uint value)
+        {
+            if (!WaitsForLowHalf(address))
+            {
+                return false;
+            }
+            _data[(_failedEntry * 2) + 1] = value;
+            _lowHalfToCome = false;
+            return true;
         }
 
         /// <summary>
@@ -127,17 +219,25 @@ namespace RetroCore.Chips.Sun
         /// <param name="storeBufferEnabled">
         /// MCNTL.SB, which SE shows.
         /// </param>
+        /// <param name="errorPending">
+        /// Whether a data_store_error waits for PSR.ET, which ER shows.
+        /// </param>
         /// <returns>
-        /// SE, EM = 1, ER = 0, Dptr and Fptr.
+        /// SE, EM, ER, Dptr and Fptr.
         /// </returns>
         /// <exception cref="NotSupportedException">
-        /// MCNTL.SB has been set since the last reset (see the file comment).
+        /// MCNTL.SB has been set since the last reset and no store has failed (see the file comment).
         /// </exception>
-        public uint ReadControl(bool storeBufferEnabled)
+        public uint ReadControl(bool storeBufferEnabled, bool errorPending)
         {
-            RequireNeverEnabled(0x32, 0);
+            if (_failedEntry < 0)
+            {
+                RequireNeverEnabled(0x32, 0);
+            }
+            bool empty = _failedEntry < 0 || (_tagHigh[_failedEntry] & TagValidHigh) == 0;
             return (storeBufferEnabled ? ControlStoreBufferEnabled : 0u)
-                | ControlEmpty
+                | (empty ? ControlEmpty : 0u)
+                | (errorPending ? ControlErrorPending : 0u)
                 | ((uint)_drainPointer << DrainPointerShift)
                 | (uint)_fillPointer;
         }
@@ -176,12 +276,16 @@ namespace RetroCore.Chips.Sun
         /// That half of the tag.
         /// </returns>
         /// <exception cref="NotSupportedException">
-        /// MCNTL.SB has been set since the last reset, or the half is undefined.
+        /// MCNTL.SB has been set since the last reset and it is not the entry of a failed store, or
+        /// the half is undefined.
         /// </exception>
         public uint ReadTag(uint address)
         {
-            RequireNeverEnabled(0x30, address);
             int entry = (int)((address >> 3) & 7);
+            if (entry != _failedEntry)
+            {
+                RequireNeverEnabled(0x30, address);
+            }
             if ((address & 4) != 0)
             {
                 if (!_tagLowKnown[entry])
@@ -238,11 +342,15 @@ namespace RetroCore.Chips.Sun
         /// That half of the data.
         /// </returns>
         /// <exception cref="NotSupportedException">
-        /// MCNTL.SB has been set since the last reset, or the half is undefined.
+        /// MCNTL.SB has been set since the last reset and it is not the entry of a failed store, or
+        /// the half is undefined.
         /// </exception>
         public uint ReadData(uint address)
         {
-            RequireNeverEnabled(0x31, address);
+            if ((int)((address >> 3) & 7) != _failedEntry)
+            {
+                RequireNeverEnabled(0x31, address);
+            }
             int word = (int)((address >> 2) & 0xF);
             if (!_dataKnown[word])
             {

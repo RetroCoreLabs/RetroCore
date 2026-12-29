@@ -43,11 +43,7 @@ public sealed class NetForwardSetupTests
     [OneTimeSetUp]
     public void KeepOutOfTheUserSettings()
     {
-        MachineBase.NoBatteryInThisProcess = true;
-        _root = Path.Combine(Path.GetTempPath(), "RetroCoreNetForwardTests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_root);
-        MachineConfigStore.RootForThisProcess = _root;
-        MachineConfigStore.RefuseUserSettingsFolder = true;
+        _root = RetroCore.Testing.TestSettingsFolder.UseNew(nameof(NetForwardSetupTests));
         // retrocore-cli registers the NAT at start (Program.cs); the bootstrap alone does not.
         RetroIO.Network.Nat.NatEthernetBackend.RegisterFactory();
     }
@@ -55,14 +51,7 @@ public sealed class NetForwardSetupTests
     [OneTimeTearDown]
     public void PutSettingsBack()
     {
-        MachineConfigStore.RefuseUserSettingsFolder = false;
-        MachineConfigStore.RootForThisProcess = null;
-        MachineBase.NoBatteryInThisProcess = false;
-        string parent = Path.Combine(Path.GetTempPath(), "RetroCoreNetForwardTests");
-        if (Directory.Exists(parent))
-        {
-            Directory.Delete(parent, true);
-        }
+        RetroCore.Testing.TestSettingsFolder.PutBack();
     }
 
     /// <summary>

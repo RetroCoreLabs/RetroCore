@@ -60,7 +60,7 @@ Refined through follow-ups into these hard requirements:
 4. **Reuse the existing DAP evaluation code** for parsing conditions / resolving register
    names — do not write a parallel evaluator.
 5. Support must reach **three** codebases:
-   - the **C# emulator** (the DAP *server*) — `E:\Dev\Repos\Ronny\RetroCore\Nuget`
+   - the **C# emulator** (the DAP *server*) — `Nuget`
    - the **libdap** C library + CLI text debugger — WSL `~/repos/libdap`
    - the **SDL2/ImGui GUI** client ("dap2") — WSL `~/repos/libdap/tools/dap-debugger`
 
@@ -102,7 +102,7 @@ mask=all special cases. One comparison path covers value, masked-value, and bit 
 
 ## 2. Codebase reconnaissance (verified facts + exact locations)
 
-### 2A. C# emulator — `E:\Dev\Repos\Ronny\RetroCore\Nuget`
+### 2A. C# emulator — `Nuget`
 
 **Registers model**
 - `RetroCore.CPU.Base\src\RegistersBase.cs` — abstract base. Registers are
@@ -370,8 +370,8 @@ File: `src/Debugger/RetroCore.Debugger.Dap.Server/src/DapDebugSession.cs`.
   nested types.
 
 ## 6. Pointers
-- Old working plan (this handoff supersedes it): `C:\Users\ronny\.claude\plans\i-wonder-if-its-happy-trinket.md`
-- Memory index: `C:\Users\ronny\.claude\projects\E--Dev-Repos-Ronny-RetroCore\memory\MEMORY.md`
+- Old working plan (this handoff supersedes it): `~\.claude\plans\i-wonder-if-its-happy-trinket.md`
+- Memory index: `~/.claude/projects/<this repository>/memory/MEMORY.md`
   (see the DAP / debugger entries: `nuget_debugger_architecture.md`, the
   `retrocore-debugger-spaces` / `retrocore-dap-mcp` skills).
 - Reconnaissance above was verified by reading the named files; line numbers are from the state

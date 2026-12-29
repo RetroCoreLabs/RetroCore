@@ -1,11 +1,11 @@
 # TODO — DAP Debugger Window (MVVM + Dock) implementation plan
 
-Full path: `E:\Dev\Repos\Ronny\RetroCore\src\Apps\RetroCore.Desktop\todo-debugger-window.md`
+Path in the repository: `src\Apps\RetroCore.Desktop\todo-debugger-window.md`
 
 Replace the current monolithic `DebuggerWindow.cs` with the full **MVVM + Dock.Avalonia** DAP debugger
 described in the handoff:
 
-- **UI / shell spec:** `C:\Users\ronny\Downloads\DAP debugger Avalonia port\handoff\DAP_Debugger_Avalonia_UI_Spec.md` (+ 9 reference images = the visual contract).
+- **UI / shell spec:** `~\Downloads\DAP debugger Avalonia port\handoff\DAP_Debugger_Avalonia_UI_Spec.md` (+ 9 reference images = the visual contract).
 - **Behaviour / DAP-wire spec (source of truth for data):** `\\wsl.localhost\Ubuntu\home\ronny\repos\libdap\tools\dap-debugger\AVALONIA_PORT_SPEC.md`.
 
 > The `feedback_defer_debugger_window` gate is now **lifted** — this is the complete spec it was waiting for.

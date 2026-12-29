@@ -116,8 +116,7 @@ namespace RetroCore.Devices.IEC.Lle
     ///    still low means "no disk" (<c>msub.src</c> <c>wait_mtr</c>). When the line goes
     ///    low and how soon after the step it rises are not in any source read: our choice.
     ///  - Write protect follows the image: a read-only image file is a protected disk.
-    ///  - The WD1772 is the shared <see cref="WD17XXFDC"/> in accurate timing, with Write
-    ///    Track decoded as a format (<see cref="WD17XXFDC.WriteTrackDecodesFormat"/>). Sector
+    ///  - The WD1772 is the shared <see cref="WD17XXFDC"/> in accurate timing. Sector
     ///    data comes from and goes to the image by position; where a sector is on the turn of
     ///    the disk is not modelled (a read starts one byte time after the command).
     ///
@@ -290,7 +289,6 @@ namespace RetroCore.Devices.IEC.Lle
             _fdc.MinType1BusyHoldNs = FdcShortestBusyNs;
             // The stepper works with no disk in; the ROM steps to clear /DISK CHANGE.
             _fdc.SetAllowEmptyDrivePresent(true);
-            _fdc.WriteTrackDecodesFormat = true;
             _fdc.WireStorageCallbacks(StorageId, ReadDiskBlock, WriteDiskBlock, IsDiskMounted, DescribeDisk);
             _fdc.OnCommandTrace += OnFdcCommand;
             _fdcWindow = new LleFdcMemoryWindow(_fdc, FdcBase, FdcEnd, "1581-WD1772-window");

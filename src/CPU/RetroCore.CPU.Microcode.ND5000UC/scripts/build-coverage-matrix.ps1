@@ -4,9 +4,11 @@
 #   whether memory operands are exercised, whether registers are seeded before, and whether any
 #   negative/trap case is present. Output: a JSON the agent phase fills in with manual-adjudication.
 
+# The corpus is not in this repository. The environment variable ND500_CORPUS, or -CorpusDir, names
+# its folder; without them it is looked for under the current folder.
 param(
-  [string]$CorpusDir = 'E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests.ND500\TestData\JsonTests\Comprehensive',
-  [string]$OutJson   = 'E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.Microcode.ND5000UC\docs\COVERAGE-AUDIT-MATRIX.json'
+  [string]$CorpusDir = $(if ($env:ND500_CORPUS) { $env:ND500_CORPUS } else { 'Emulated.Tests.ND500\TestData\JsonTests\Comprehensive' }),
+  [string]$OutJson   = (Join-Path $PSScriptRoot '..\docs\COVERAGE-AUDIT-MATRIX.json')
 )
 
 # Status bit positions in ND-500 ST word (Registers.ST): Z=5 C=6 S=7 O=9.

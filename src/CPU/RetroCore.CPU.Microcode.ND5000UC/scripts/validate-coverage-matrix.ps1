@@ -7,9 +7,9 @@
 # Usage: pwsh scripts\validate-coverage-matrix.ps1   (exit 0 = clean, 1 = drift/lie)
 
 param(
-  [string]$Matrix   = 'E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.Microcode.ND5000UC\docs\COVERAGE-AUDIT-MATRIX.json',
-  [string]$TestsDir = 'E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.Microcode.ND5000UC\tests',
-  [string]$Builder  = 'E:\Dev\Repos\Ronny\RetroCore\src\CPU\RetroCore.CPU.Microcode.ND5000UC\scripts\build-coverage-matrix.ps1'
+  [string]$Matrix   = (Join-Path $PSScriptRoot '..\docs\COVERAGE-AUDIT-MATRIX.json'),
+  [string]$TestsDir = (Join-Path $PSScriptRoot '..\tests'),
+  [string]$Builder  = (Join-Path $PSScriptRoot 'build-coverage-matrix.ps1')
 )
 
 $fail = 0

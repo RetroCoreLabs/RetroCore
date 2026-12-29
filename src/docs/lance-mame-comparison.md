@@ -1,6 +1,6 @@
 # Am7990 LANCE — RetroCore vs MAME functional-correctness audit
 
-**Full path:** `E:\Dev\Repos\Ronny\RetroCore\src\docs\lance-mame-comparison.md`
+**Path in the repository:** `src\docs\lance-mame-comparison.md`
 **Date:** 2026-05-27
 **Our impl:** `src\Chips\RetroCore.Chips.Amd\src\Am7990Lance.cs` (+ `Am7990Enums.cs`)
 **MAME reference:** `E:\Dev\Emulators\mame\src\devices\machine\am79c90.cpp` / `.h` (`am7990_device_base`)

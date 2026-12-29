@@ -7,7 +7,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
     //
     // EVERY bit description in this file is copied from the manual, not inferred:
     //
-    //   E:\Dev\Ronny\ND500UC\manuals\NEC-01 - ND-500 course.md
+    //   $RETRO_REPOS\ND500UC\manuals\NEC-01 - ND-500 course.md
     //   section 3.17.x, "A short list of registers, IOX instructions etc."
     //
     // The section and the .md line number are given on each enum so the table can

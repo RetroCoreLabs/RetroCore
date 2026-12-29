@@ -53,6 +53,16 @@ internal static class Ieee754
     public const int FlagUnderflow = 0x04;
 
     /// <summary>
+    /// Not an exception: comes with <see cref="FlagUnderflow"/> when the result, rounded with an
+    /// exponent of any size, is no longer below the smallest normal number.
+    /// </summary>
+    /// <remarks>
+    /// An FPU that looks for underflow after rounding (IEEE 754-1985, 7.4 allows both) raises none
+    /// then. <see cref="SparcFpu"/> takes the bit out before the flags go into the FSR.
+    /// </remarks>
+    public const int FlagNormalAfterRounding = 0x20;
+
+    /// <summary>
     /// The division-by-zero exception (dz), FSR cexc bit 1.
     /// </summary>
     public const int FlagDivideByZero = 0x02;
@@ -240,6 +250,10 @@ internal static class Ieee754
             if (inexact || underflowTrapEnabled)
             {
                 flags |= FlagUnderflow;
+                if (exp == emin - 1 && RoundsUpToNextExponent(sig, sign, shift, rd))
+                {
+                    flags |= FlagNormalAfterRounding;
+                }
             }
             // mant is at most 2^fracBits here; that value is the smallest normal number,
             // whose exponent field (1) is exactly where bit fracBits lands.
@@ -259,6 +273,24 @@ internal static class Ieee754
         }
 
         return signBit | ((ulong)(exp + bias) << fracBits) | (mant & ((1UL << fracBits) - 1));
+    }
+
+    // Whether a significand (bit 63 set) rounds up to the next power of two at full precision.
+    private static bool RoundsUpToNextExponent(ulong sig, int sign, int shift, int rd)
+    {
+        ulong dropped = (1UL << shift) - 1;
+        if ((sig | dropped) != ulong.MaxValue)
+        {
+            return false;
+        }
+        ulong rem = sig & dropped;
+        return rd switch
+        {
+            RoundNearest => rem >= 1UL << (shift - 1), // the last kept bit is 1, so a tie goes up
+            RoundToZero => false,
+            RoundUp => rem != 0 && sign == 0,
+            _ => rem != 0 && sign != 0,
+        };
     }
 
     /// <summary>

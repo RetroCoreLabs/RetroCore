@@ -13,7 +13,7 @@ Re-run after any touch to `IInputMachine` / `PasteQueue` / `MachineInputHelper` 
 
 ## Setup (do this once)
 
-1. Open a PowerShell terminal at `E:\Dev\Repos\Ronny\RetroCore\Nuget`.
+1. Open a PowerShell terminal at `Nuget`.
 2. Build the runner Release:
 
    ```powershell

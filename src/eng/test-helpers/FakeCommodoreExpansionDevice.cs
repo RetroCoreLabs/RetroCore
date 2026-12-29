@@ -61,6 +61,9 @@ namespace RetroCore.Testing
         }
 
         /// <inheritdoc/>
+        public byte PeekIo(uint address) => ReadIo(address);
+
+        /// <inheritdoc/>
         public byte ReadIo(uint address)
         {
             switch (address)
