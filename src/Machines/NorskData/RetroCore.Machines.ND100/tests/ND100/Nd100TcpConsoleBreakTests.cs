@@ -36,9 +36,8 @@ namespace RetroCore.Machines.ND100.Tests
         public void CtrlE_OnTcpConsole_RunsCommandsThere_ContResumes()
         {
             Numeric.currentNumericPresentation = Numeric.NumericPresentation.Octal;
-            var machine = new ND100Machine(MachineEnvironment.Test);
-            var parser = new CommandParser();
-            parser.machine = machine;
+            using ND100InHost host = new ND100InHost();
+            ND100Machine machine = host.Machine;
 
             // A loop the CPU runs at 100 octal (64): AAA 1 (172401 octal = 62721), JMP *-1 (124377 octal = 43263).
             Assert.That(machine.Dbg_Cpu.Dbg_WritePhysicalWord(64, 62721), Is.True);
@@ -48,30 +47,22 @@ namespace RetroCore.Machines.ND100.Tests
             Assert.That(machine.ConnectionManager.StartTcpServer(port), Is.True, "tcp start");
             Assert.That(machine.AttachConsoleToTcp(port), Is.True, "tcp console");
 
-            bool exitAsked = true;
-            var cpuThread = new Thread(() =>
-            {
-                machine.Run(64u, -1);
-                exitAsked = ConsoleBreakSession.ServeIfRequested(machine, line =>
-                {
-                    parser.ParseCommand(line);
-                    return false;
-                });
-            });
-            cpuThread.IsBackground = true;
-            cpuThread.Start();
+            // The program's own run loop, on its machine thread (old: a thread that called
+            // machine.Run and then ConsoleBreakSession.ServeIfRequested).
+            host.Run(64u);
 
             using var client = new TcpClient();
             client.Connect(IPAddress.Loopback, port);
             NetworkStream stream = client.GetStream();
             var received = new StringBuilder();
 
-            Thread.Sleep(300); // let the CPU start; nothing is asserted on timing
+            ushort aAtStart = machine.Dbg_Cpu.regs.currentRegisters.A; // let the CPU start; nothing is asserted on timing
+            Assert.That(SpinWait.SpinUntil(() => machine.Dbg_Cpu.regs.currentRegisters.A != aAtStart, 10_000), Is.True, "the CPU runs");
             Send(stream, "\u0005");
-            Assert.That(ReadUntil(stream, received, "Type CONT", 10_000), Is.True, "command console opened: " + received);
+            Assert.That(ReadUntil(stream, received, "'cont' runs it", 10_000), Is.True, "command console opened: " + received);
 
-            Send(stream, "help tcp console\r");
-            Assert.That(ReadUntil(stream, received, "is always on", 10_000), Is.True, "help output came back: " + received);
+            Send(stream, "help console.serve\r");
+            Assert.That(ReadUntil(stream, received, "reachable on a TCP port", 10_000), Is.True, "help output came back: " + received);
 
             ushort aBefore = machine.Dbg_Cpu.regs.currentRegisters.A;
             Send(stream, "cont\r");
@@ -88,8 +79,8 @@ namespace RetroCore.Machines.ND100.Tests
             Assert.That(ReadUntilCount(stream, received, "> ", promptsBefore + 1, 10_000), Is.True, "second Ctrl-E gives the prompt again: " + received);
 
             client.Close();
-            Assert.That(cpuThread.Join(10_000), Is.True, "closing the connection ends the session");
-            Assert.That(exitAsked, Is.False);
+            Assert.That(SpinWait.SpinUntil(() => !machine.ConnectionManager.ConsoleBreak!.InCommandMode, 10_000), Is.True, "closing the connection ends the session");
+            Assert.That(host.ExitAsked, Is.False);
         }
 
         /// <summary>
@@ -101,9 +92,8 @@ namespace RetroCore.Machines.ND100.Tests
         public void AfterCont_MachineOutput_ArrivesOnceOnTheLine()
         {
             Numeric.currentNumericPresentation = Numeric.NumericPresentation.Octal;
-            var machine = new ND100Machine(MachineEnvironment.Test);
-            var parser = new CommandParser();
-            parser.machine = machine;
+            using ND100InHost host = new ND100InHost();
+            ND100Machine machine = host.Machine;
 
             // At 100 octal (64): LDA *4 (044004) / JAZ *-1 (131377) / IOX 305 (164305, console output)
             // / JMP * (124000) / data word, 0 until the test stores the character to print.
@@ -115,28 +105,17 @@ namespace RetroCore.Machines.ND100.Tests
             Assert.That(machine.ConnectionManager.StartTcpServer(port), Is.True, "tcp start");
             Assert.That(machine.AttachConsoleToTcp(port), Is.True, "tcp console");
 
-            var cpuThread = new Thread(() =>
-            {
-                machine.Run(64u, -1);
-                ConsoleBreakSession.ServeIfRequested(machine, line =>
-                {
-                    parser.ParseCommand(line);
-                    return false;
-                });
-            });
-            cpuThread.IsBackground = true;
-            cpuThread.Start();
+            host.Run(64u);
 
             using var client = new TcpClient();
             client.Connect(IPAddress.Loopback, port);
             NetworkStream stream = client.GetStream();
             var received = new StringBuilder();
 
-            Thread.Sleep(300);
             Send(stream, "\u0005");
-            Assert.That(ReadUntil(stream, received, "Type CONT", 10_000), Is.True, "command console opened: " + received);
+            Assert.That(ReadUntil(stream, received, "'cont' runs it", 10_000), Is.True, "command console opened: " + received);
             Send(stream, "cont\r");
-            Assert.That(ReadUntil(stream, received, "cont\r\n", 10_000), Is.True, "cont echoed: " + received);
+            Assert.That(ReadUntil(stream, received, "Continuing.\r\n", 10_000), Is.True, "cont echoed: " + received);
             int afterCont = received.Length;
 
             Assert.That(machine.Dbg_Cpu.Dbg_WritePhysicalWord(68, 0x7E), Is.True); // '~'
@@ -149,7 +128,7 @@ namespace RetroCore.Machines.ND100.Tests
             Send(stream, "\u0005");
             Assert.That(ReadUntilCount(stream, received, "> ", prompts + 1, 10_000), Is.True, "stopped again");
             client.Close();
-            Assert.That(cpuThread.Join(10_000), Is.True, "closing the connection ends the session");
+            Assert.That(SpinWait.SpinUntil(() => !machine.ConnectionManager.ConsoleBreak!.InCommandMode, 10_000), Is.True, "closing the connection ends the session");
         }
 
         private static int FreePort()

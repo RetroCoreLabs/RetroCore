@@ -569,14 +569,6 @@ if (memoryGuard != null)
     memoryGuard.Start();
 }
 
-// Wire the DAP session's run-control events to the engine's auto-run
-// flag. Without this, an IDE's "continue" would clear the CPU's
-// StopMode but the engine would still not run the machine, because
-// machine.create (or the WaitForClient pause on attach) left auto-run
-// off. Symmetric for "pause".
-dapSession.RunRequested += () => runControl.SetAutoRun(true);
-dapSession.PauseRequested += () => runControl.SetAutoRun(false);
-
 // --dap: bind the TCP listener now so a debugger can connect before
 // (or instead of) anyone typing `dap.start` interactively. When the
 // user also passed --machine, flip the session into wait-for-client

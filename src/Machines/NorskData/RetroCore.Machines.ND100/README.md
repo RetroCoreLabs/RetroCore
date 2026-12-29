@@ -42,6 +42,8 @@ console.terminal tdv2200
 This needs the ROM files of the TDV 2200 in that machine's `ROMs` folder. `console.show` brings the text
 screen back in front, `console.terminal text` takes the terminal away. The setting `console-terminal`
 does the same each time the machine starts. `console.serve 9001` puts the console on a TCP port as well.
+Ctrl-E on that line stops the machine; what is typed there then is taken as RetroCore commands, until
+`cont` runs the machine again.
 
 ## Disk images and programs
 

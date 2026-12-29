@@ -29,6 +29,7 @@
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.ND500.Assembler\src\RetroCore.CPU.ND500.Assembler.csproj" />
     <!-- The shared debugger and its client, for the tests that drive the ND-100 through a
          debugger session (break points with conditions, step over, step out). -->
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Cli\src\RetroCore.Debugger.Dap.Cli.csproj" />
     <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Client\src\RetroCore.Debugger.Dap.Client.csproj" />
     <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
     <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Protocol\src\RetroCore.Debugger.Dap.Protocol.csproj" />
@@ -47,7 +48,6 @@
     <!-- Miss old helper classes or old members; what and the way forward for each is in the
          plan, section 7.12. -->
     <Compile Remove="ND100\Nd100SintranNd500BootHarnessTests.cs" />
-    <Compile Remove="ND100\Nd100TcpConsoleBreakTests.cs" />
     <!-- Tests of old debugger commands (plan section 8.2): each comes into the build with the
          command it tests. -->
     <Compile Remove="Debugger\CommandTableBuildsTests.cs" />

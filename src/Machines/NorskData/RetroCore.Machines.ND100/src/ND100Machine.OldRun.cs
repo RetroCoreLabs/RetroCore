@@ -73,7 +73,9 @@ namespace RetroCore.Machines.ND100
 
             // Entering Run() IS the resume, so clear the stop markers that a prior break left behind:
             // CRASHED/HALT (the run-exit flags). PAUSED and WAIT stay, as in the old loop.
+            // A user's break is a PAUSED of its own (RequestUserBreak) and ends here too.
             StopMode kept = NDcpu.StopMode & ~(StopMode.CRASHED | StopMode.HALT);
+            if (_userBreakRequested) kept &= ~StopMode.PAUSED;
             if (kept != NDcpu.StopMode)
             {
                 if (kept == StopMode.NONE) NDcpu.ClearStopMode();
@@ -175,7 +177,9 @@ namespace RetroCore.Machines.ND100
             // base class, where the stop flag alone was seen to get lost before the loop read it.
             _userBreakRequested = true;
 
-            StopCpu(reason);
+            // PAUSED, not the CRASHED the old class used for every stop: here a host does not run a
+            // crashed machine again before a reset, and the user must be able to go on.
+            NDcpu.EnterStopMode(NDcpu.StopMode | StopMode.PAUSED, reason);
         }
     }
 }

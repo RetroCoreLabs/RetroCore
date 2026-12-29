@@ -237,6 +237,23 @@ namespace RetroCore.CPU.ND100.OldFramework.Machine
         }
 
         /// <summary>
+        /// Takes the next command line typed in command mode, without waiting.
+        /// </summary>
+        /// <param name="line">The line, or null when the client went away; command mode has ended then.</param>
+        /// <returns>False when no line is complete yet.</returns>
+        public bool TryReadLine(out string? line)
+        {
+            lock (_lock)
+            {
+                if (_lines.TryDequeue(out line)) return true;
+                if (!_hungUp) return false;
+                _hungUp = false;
+                _commandMode = false;
+                return true;
+            }
+        }
+
+        /// <summary>
         /// Put the line in command mode (typed bytes go to the command loop).
         /// </summary>
         public void EnterCommandMode()

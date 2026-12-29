@@ -3,7 +3,7 @@ STATUS: open - the Norsk Data package is on `main` and in the solution (70 copie
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** decision 73. Waiting for Ronny's answers: question 66 (the question why a start program is sent byte by byte is answered there; nothing is removed). Own jobs after the move: the shared program loaders with source line break points (50, 48), real register READ and WRITE stops (58), the look at the eight commands not about the ND-100 (57), the ND-500 tests, the microcode CPU tests, the rest of step 5a. Fetch from GitHub again before the next change to a shared file. (The year 1998 on the console in 2026 is on purpose, from the old code: the operator panel's clock is set 28 years back because SINTRAN without patches does not take years from 2000 on; `src/CPU/RetroCore.CPU.ND100/src/ControlPanel.cs`, `UpdateMachineTime`. 28 years back keeps the weekdays right.)
+**Next:** the open rows of `src/BUGS.md` about the ND-100. Waiting for Ronny's answers: question 66 (the question why a start program is sent byte by byte is answered there; nothing is removed). Own jobs after the move: the shared program loaders with source line break points (50, 48), real register READ and WRITE stops (58), the look at the eight commands not about the ND-100 (57), the ND-500 tests, the microcode CPU tests, the rest of step 5a. Fetch from GitHub again before the next change to a shared file. (The year 1998 on the console in 2026 is on purpose, from the old code: the operator panel's clock is set 28 years back because SINTRAN without patches does not take years from 2000 on; `src/CPU/RetroCore.CPU.ND100/src/ControlPanel.cs`, `UpdateMachineTime`. 28 years back keeps the weekdays right.)
 
 Rewritten 2026-12-27. It replaces the plan of 2026-09-09, which was written before this repository
 existed in its present form. Every number here was measured on 2026-12-27 on the old repository
@@ -634,19 +634,14 @@ Worked in the old debugger, missing here:
 
 | # | Old function | Here today |
 |---|---|---|
-| A1 | Launch with a program file, the part "a known file type is attached as a device and booted" | not built: the old list of file endings was Commodore's and refused .img on the ND-100. Waits for question 45 |
-| A4 | Disconnect: removes the break points the client set, starts the machine again only if the debugger paused it, safe to call twice | starts the machine unless the client asks to have it left stopped (built 2026-12-28); removes nothing. Waits for question 44: the session cannot tell its clients apart, and the break point list is one list for all of them |
-| A5 | The same tidy-up when the connection drops without a disconnect | not built: a connection that closes tells the session nothing. Waits for question 44 |
-| A6 | Terminate: stops, leaves the CPU paused, sends "terminated" | answers yes and does nothing. Waits for question 44 (see the finding about the stop button there) |
-| A7 | Restart: reset, then paused, break points kept | reset, not paused, instruction break points dropped. Waits for question 44 |
-| A11 | A number without `0x` was read as hexadecimal; address prefixes in any letter case | decimal; exact case (question 42) |
+| A1 | Launch with a program file, the part "a known file type is attached as a device and booted" | not built: the old list of file endings was Commodore's and refused .img on the ND-100. Own job after the move (decision 50) |
 
 In the old debugger's interface but never worked there, and missing here (built properly here,
 not copied):
 
 | # | Old function | Why it did nothing in the old code |
 |---|---|---|
-| B9 | Break point on a source line | the address was made up (`0x1000 + line`); needs a line-to-address list (question 43) |
+| B9 | Break point on a source line | the address was made up (`0x1000 + line`); needs a line-to-address list; own job after the move (decision 48) |
 
 Seen on the way, to fix with the rows above: a physical memory break point's stop message shows a
 byte address and one byte, not the 16-bit word (the bus reports bytes; the whole word is shown
@@ -757,7 +752,7 @@ Known limits, not built:
 - A stop at a one-time stop of step over or step out is reported to the client as "breakpoint",
   not as "step".
 
-Order: A4 to A7 after the answer to question 44; the rest of A1 after question 45. Each part gets tests in the shared debugger's test project, shown to fail first.
+Each part gets tests in the shared debugger's test project, shown to fail first.
 
 ### 7.12 The copied tests: what runs, what is left (measured 2026-12-27)
 
@@ -776,12 +771,11 @@ Order: A4 to A7 after the answer to question 44; the rest of A1 after question 4
 
 **Boot tests that run only on request**, all run here by name on 2026-12-27, the same sets run in the old repository the same day. The same here and there: the ND-110 instruction check from the TPE floppy as ND-110CX and ND-120CX, 3 of 3; paging and memory diagnostics, 8 of 8; the HDLC card's maintenance loop, 1 of 1; three more that boot the floppy to its prompt and list its programs. SINTRAN III from the BIGDISK0-L disk image as ND-100CX, ND-110CX and ND-120CX, 3 of 3 here (run from a scratch copy; not run in the old repository). SINTRAN with XMSG on the Ethernet II card: 2 pass; `Boot_Login_ModeTcpBoot_MustNotHalt` fails here and in the old repository with SINTRAN's answer `NO SUCH FILE NAME` - the command file is not on the disk image. **Seven fail here and fail the same way in the old repository** (in `src/BUGS.md`): `OctobusTpeBootHarnessTests`: `Diagnose_ListHardwareConfig_HowStationNumberIsRead`, `Diagnose_OctobusTest4_CaptureDeviceTrace`, `OctobusAllTests_NoErrors_Station10AnswersEveryProtocol`, `OctobusTest4_CheckConfiguration_Station10_GetsAnswer` (the floppy's `OCTOBUS` program does not load within 30 seconds); `EthernetIITpeBootHarnessTests`: `Diagnose_Test6_CaptureRealCommandSequence`, `RunAllTests_WithTrace` (the floppy's `PIOC-ETHER` program does not load within 30 seconds); `SyncModemTpeBootHarnessTests.SyncModem_MaintenanceMode_AllFourTestsPass` (the floppy's program reports an unexpected internal interrupt at IDENT PL12 and `wrong ident code`). The SINTRAN floppy boot test skips itself here and there: its floppy image is not found.
 
-**The 10 files not in the build, by what they miss** (the compiler's messages, read 2026-12-27):
+**The 9 files not in the build, by what they miss** (the compiler's messages, read 2026-12-27):
 
 | File | Misses | Way forward |
 |---|---|---|
 | `ND100/Nd100SintranNd500BootHarnessTests.cs` (46) | write-watch members and an instance number on the old RAM class; the old plain memory class; stop state, instruction count, last fault address as members of the register set; CPU trace file range and trace header; `cpu.SystemBus` | this is an ND-500 boot harness (SINTRAN with the ND-500 monitor): with the ND-500 work, later. Then: read each against this repository's bus (it has a memory write watch of its own) and plan 7.7 |
-| `ND100/Nd100TcpConsoleBreakTests.cs` (4) | the old program's command console on the operator console's TCP line: Ctrl-E there stops the machine, command lines typed on that line are run, `CONT` runs the machine again (old class `ConsoleBreakSession`, 119 lines, in the old folder `Emulated.Debugger`, not copied). The part that sees Ctrl-E on the line (`ConsoleBreakLine`) is here and the machine stops on it. What is missing is the part that reads command lines from the line and runs them; in the old program `CONT` ran the machine on the same thread until the next Ctrl-E, here the host program runs the machine and starts it again (its debug gate), so the session has to be built in the host | built together with putting the ND machines into the host programs (decision 34, when the branch is merged; part of decision 35). The two tests then run against the host's command runner |
 | `ND110/MicrocodeGenerator/OpcodeMicrocodeGenerator.cs`, `ND110/ND110_CompareOpcodes.cs`, `ND110/ND110_CompareProgOpcodes.cs`, `ND110/ND110_FloatingPoint32.cs`, `ND110/ND110_GroupVectorTests.cs` | the old ND-110 test helper and its client for the remote ND-110 check (old folder `Emulated.Debugger`, not copied) | stays out (decision 25); named in `src/BUGS.md` |
 | `ND100/Nd100FlomonAutostartTests.cs` | the ND file system package of RetroIO | stays out (decision 24); named in `src/BUGS.md` |
 | `Telnet/TelnetPerformanceTests.cs` | the measuring package BenchmarkDotNet | stays out (decision 22); named in `src/BUGS.md` |
@@ -1315,7 +1309,10 @@ Answers of 2026-12-29, second round:
    io single byte. sintran doesnt do single byte [...] so for now it stays pout, if need arise we may put
    it back in".
 73. **Each network card has its own network settings in the settings window** (question 69): "do #2, but
-   only ask about network for network controllers".
+   only ask about network for network controllers". Built 2026-12-29 for the machines with a card list
+   (PC/XT, PC/AT): on the Ports page each network card in a slot is asked what its network is, the
+   adapter only for pcap, the port forwards only for the built-in NAT; a machine without a network card
+   is not asked. Saved with the card (`--isa3.net=nat`). Older saved settings go to the cards by themselves.
 74. **The ND-100's console works as text and as a TDV 2200** (2026-12-29): "nd-100 must work from
    retrocore-cli also, as console TEXT not graphics. bit also as console graphics aka TDV 2200 both in
    retrocore-cli and full retrocore". Built 2026-12-29: `console.terminal tdv2200` (or `tdv2215`) and the
@@ -1335,7 +1332,7 @@ Answers of 2026-12-29, second round:
    2026-12-29: `--cpus`, `--microcode` and `--accp` on `device.add`. Checked in the real `retrocore-cli`
    with a copy of the old ND-5000 set-up and its `.ini` file turned into a new set-up file: SINTRAN starts
    and logs in by itself; `CPU-STAT` runs with 1, 2 and 4 processors, on the ND-500, and on the ND-500
- " "    with its real microcode; with 0 SINTRAN says that there is no CPU. SINTRAN used processor 1 only: a
+   with its real microcode; with 0 SINTRAN says that there is no CPU. SINTRAN used processor 1 only: a
    program running on processors 2 to 4 has not been seen. Red: the ND-5000 with its real microcode
    (`src/BUGS.md`, the same in the old program).
 

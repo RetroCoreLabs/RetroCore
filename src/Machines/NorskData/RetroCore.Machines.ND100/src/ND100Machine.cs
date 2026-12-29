@@ -2901,6 +2901,7 @@ private void ClockIODevice(int i, in SchedulerTick tick)
         private void ConsoleBreakRequested()
         {
             RequestUserBreak("Ctrl-E on the TCP console");
+            OpenCommandLine();
         }
 
         #endregion Handle Keyboard input and screen output

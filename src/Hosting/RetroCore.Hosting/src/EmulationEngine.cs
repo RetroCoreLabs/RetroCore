@@ -1463,6 +1463,9 @@ namespace RetroCore.Hosting
             {
                 // The CPU may stand at a bus event (bus.stop).
                 _machine?.DebugBuses.Stops.LetGo();
+
+                // Or somebody on its console line stopped it (IConsoleCommandLine).
+                (_machine as RetroCore.Abstractions.Machines.Console.IConsoleCommandLine)?.EndStop();
             }
 
             // Running again after the engine stopped the machine (watchdog, overrun, guest

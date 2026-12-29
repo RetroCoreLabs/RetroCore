@@ -64,6 +64,7 @@ namespace RetroCore.Hosting.Machines.Engine
 
         /// <summary>The emulated terminal on the machine's console, when one is asked for.</summary>
         private readonly EmulatedConsoleTerminal _terminal;
+        private readonly ConsoleCommandLineServer _commandLine;
 
         /// <summary>Where the host's own messages go: the program's output.</summary>
         private readonly RetroCore.Commands.Abstractions.ICommandOutputSink _sink;
@@ -204,6 +205,19 @@ namespace RetroCore.Hosting.Machines.Engine
                 IsOnMachineThread = _engine.IsMachineLockHeldByCaller,
                 RunOnMachineThread = action => _engine.Invoke(() => action()),
             });
+
+            // Wire the DAP session's run-control events to the engine's auto-run
+            // flag. Without this, an IDE's "continue" would clear the CPU's
+            // StopMode but the engine would still not run the machine, because
+            // machine.create (or the WaitForClient pause on attach) left auto-run
+            // off. Symmetric for "pause".
+            dapSession.RunRequested += () => _runControl.SetAutoRun(true);
+            dapSession.PauseRequested += () => _runControl.SetAutoRun(false);
+
+            _commandLine = new ConsoleCommandLineServer(
+                _engine,
+                new Session.DispatcherHostCommandRunner(_boot.Dispatcher, _boot.Context),
+                _sink);
 
             _boot.Session.OnAttached += HandleSessionAttached;
             _boot.Session.OnDetached += HandleSessionDetached;
@@ -400,6 +414,7 @@ namespace RetroCore.Hosting.Machines.Engine
 
             // The emulated terminal its settings ask for goes on the console port next to it.
             _terminal.OnMachineAttached(machineBase);
+            _commandLine.OnMachineAttached(machineBase);
 
             // A battery-backed laptop (the Commodore LCD) saves and resumes its whole session.
             if (machineBase is IPersistentSessionMachine persistent)
@@ -444,6 +459,7 @@ namespace RetroCore.Hosting.Machines.Engine
 
             // The emulated terminal goes first: its cable is still in the machine's port.
             _terminal.OnMachineDetached();
+            _commandLine.OnMachineDetached();
 
             // Also closes every TCP, null and stdio transport put on the machine's ports, so a
             // machine.stop then machine.start does not leave a listener on the old port.
