@@ -65,7 +65,7 @@ namespace RetroCore.Debugger.Dap.Client.Tests.Transport
                     stream.Flush();
                     Thread.Sleep(1);
                 }
-                Thread.Sleep(200);
+                stream.CopyTo(Stream.Null);   // hangs up when the client has, never before
             });
 
             using TcpTransport t = new TcpTransport("127.0.0.1", _port);
@@ -79,6 +79,7 @@ namespace RetroCore.Debugger.Dap.Client.Tests.Transport
 
             Assert.That(gate.Wait(5000), Is.True);
             Assert.That(received, Is.InstanceOf<DapResponse>());
+            t.Close();
             serverTask.Wait(5000);
         }
 
@@ -99,7 +100,7 @@ namespace RetroCore.Debugger.Dap.Client.Tests.Transport
                 byte[] wire = framed.ToArray();
                 stream.Write(wire, 0, wire.Length);
                 stream.Flush();
-                Thread.Sleep(200);
+                stream.CopyTo(Stream.Null);   // hangs up when the client has, never before
             });
 
             using TcpTransport t = new TcpTransport("127.0.0.1", _port);
@@ -110,6 +111,7 @@ namespace RetroCore.Debugger.Dap.Client.Tests.Transport
             t.Send(new DapRequest { Seq = 1, Command = "a" });
 
             Assert.That(gate.Wait(5000), Is.True, "Expected two messages, got " + received);
+            t.Close();
             serverTask.Wait(5000);
         }
 
@@ -130,7 +132,7 @@ namespace RetroCore.Debugger.Dap.Client.Tests.Transport
                 byte[] body = JsonSerializer.SerializeToUtf8Bytes(fake, DapJsonOptions.Default);
                 ContentLengthWriter.Write(stream, body);
                 stream.Flush();
-                Thread.Sleep(200);
+                stream.CopyTo(Stream.Null);   // hangs up when the client has, never before
             });
 
             using TcpTransport t = new TcpTransport("127.0.0.1", _port);
@@ -142,6 +144,7 @@ namespace RetroCore.Debugger.Dap.Client.Tests.Transport
 
             Assert.That(gate.Wait(5000), Is.True);
             Assert.That(received!.Message, Is.EqualTo(big));
+            t.Close();
             serverTask.Wait(5000);
         }
 
@@ -166,7 +169,7 @@ namespace RetroCore.Debugger.Dap.Client.Tests.Transport
                 // Send the remainder.
                 stream.Write(wire, half, wire.Length - half);
                 stream.Flush();
-                Thread.Sleep(200);
+                stream.CopyTo(Stream.Null);   // hangs up when the client has, never before
             });
 
             using TcpTransport t = new TcpTransport("127.0.0.1", _port);
@@ -176,6 +179,7 @@ namespace RetroCore.Debugger.Dap.Client.Tests.Transport
             t.Send(new DapRequest { Seq = 1, Command = "a" });
 
             Assert.That(gate.Wait(5000), Is.True);
+            t.Close();
             serverTask.Wait(5000);
         }
     }
