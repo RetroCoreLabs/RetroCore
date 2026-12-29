@@ -584,6 +584,37 @@ namespace RetroCore.CPU.MC68K.Tests
             Assert.That(cpu.State.PC, Is.EqualTo(0x4002u), "Should advance past NOP");
         }
 
+        /// <summary>
+        /// MC68000UM, section 6.3.9.1 (bus error): "The value saved for the program counter is advanced
+        /// 2-10 bytes beyond the address of the first word of the instruction that made the reference
+        /// causing the bus error." The 68010 and later save the instruction's own address here, so
+        /// that an operating system can run it again.
+        /// </summary>
+        [TestCase(CpuLevel.M68000, true)]
+        [TestCase(CpuLevel.M68010, false)]
+        public void BusError_SavedProgramCounter_IsPastTheInstructionOnThe68000Only(CpuLevel level, bool advanced)
+        {
+            BusErrorMockBus bus = new BusErrorMockBus();
+            bus.AddBusErrorRange(0x80000, 0xFFFFF);
+            bus.WriteLong(0x00, 0x10000);
+            bus.WriteLong(0x04, 0x1000);
+            bus.WriteLong(0x08, 0x3000);
+            bus.WriteWord(0x1000, 0x3080); // MOVE.W D0,(A0)
+
+            MC68KCpu cpu = new MC68KCpu(bus, level);
+            cpu.Reset();
+            cpu.State.A0 = 0x80000;
+            cpu.ExecuteOneSafe();
+
+            Assert.That(cpu.State.PC, Is.EqualTo(0x3000u), "in the bus error routine");
+            uint sp = RegisterAccess.ReadA(ref cpu.State, 7);
+            uint saved = bus.ReadMemory32(level == CpuLevel.M68000 ? sp + 10 : sp + 2);
+            if (advanced)
+                Assert.That(saved, Is.InRange(0x1002u, 0x100Au), "68000: 2 to 10 bytes past the first word");
+            else
+                Assert.That(saved, Is.EqualTo(0x1000u), "68010: the instruction itself");
+        }
+
         [Test]
         public void ExecuteOneSafe_BusError_FromBus_RecoversGracefully()
         {

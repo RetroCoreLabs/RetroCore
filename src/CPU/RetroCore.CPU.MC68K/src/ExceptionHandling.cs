@@ -227,7 +227,17 @@ namespace RetroCore.CPU.MC68K
             // For bus errors, use PPC (start of faulting instruction) so the kernel
             // can restart the instruction after fixing the page table.
             // For address errors, use current PC (may have advanced).
-            uint framePC = vector == TrapVector.BusError ? cpu.PPC : cpu.PC;
+            //
+            // The plain 68000 is different: it does not save enough to run the instruction again.
+            // Motorola: "The value saved for the program counter is advanced 2-10 bytes beyond the
+            // address of the first word of the instruction that made the reference causing the bus
+            // error." So a bus error routine that only does RTE goes on after the instruction;
+            // with the instruction's own address it would fail on it again without end.
+            // The saved value here is the address the CPU has read up to, as for address errors.
+            // Motorola gives only the range, so the exact distance on the real chip is not known.
+            // Source: M68000 8-/16-/32-Bit Microprocessors User's Manual, section 6.3.9.1:
+            // https://bitsavers.org/components/motorola/68000/68000/M68000UM_AD_M68000_Microprocessor_Users_Manual_Rev8_1993.pdf#page=109
+            uint framePC = vector == TrapVector.BusError && cpu.Is010Plus != 0 ? cpu.PPC : cpu.PC;
 
             // Save current SR
             ushort oldSR = SRHelpers.GetSR(ref cpu);

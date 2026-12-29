@@ -806,8 +806,8 @@ namespace RetroCore.CPU.MC68K.Tests
             // SP+6: IR
             Assert.That(ReadWord(bus, sp + 6), Is.EqualTo((ushort)0x4E71), "68000 IR");
 
-            // SP+10: PC (PPC for bus error)
-            Assert.That(ReadLong(bus, sp + 10), Is.EqualTo(0x1000u), "68000 PC = PPC");
+            // SP+10: PC, 2-10 bytes past the instruction (M68000UM, section 6.3.9.1)
+            Assert.That(ReadLong(bus, sp + 10), Is.EqualTo(0x1002u), "68000 PC = the address reached");
         }
 
         [Test]

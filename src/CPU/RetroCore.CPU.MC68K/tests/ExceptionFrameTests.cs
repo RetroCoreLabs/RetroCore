@@ -621,9 +621,9 @@ namespace RetroCore.CPU.MC68K.Tests
             ushort frameSR = ReadWord(bus, sp + 8);
             Assert.That(frameSR, Is.EqualTo(expectedSR), "SR should match pre-exception value");
 
-            // SP+10: Program Counter (PPC for bus error)
+            // SP+10: Program Counter, 2-10 bytes past the instruction (M68000UM, section 6.3.9.1)
             uint framePC = ReadLong(bus, sp + 10);
-            Assert.That(framePC, Is.EqualTo(0x1000u), "PC should be PPC (0x1000) for bus error");
+            Assert.That(framePC, Is.EqualTo(0x1006u), "PC should be the address reached (0x1006) for bus error");
 
             // Total frame: 14 bytes
             Assert.That(sp, Is.EqualTo(INITIAL_SSP - 14), "SP should be decremented by 14 bytes");
@@ -696,7 +696,7 @@ namespace RetroCore.CPU.MC68K.Tests
         }
 
         [Test]
-        public void Frame68000_BusError_PC_IsPPC()
+        public void Frame68000_BusError_PC_IsPastTheInstruction()
         {
             MockSystemBus bus = new MockSystemBus();
             MC68KCpu cpu = Create68000(bus);
@@ -710,7 +710,8 @@ namespace RetroCore.CPU.MC68K.Tests
 
             uint sp = cpu.State.SSP;
             uint framePC = ReadLong(bus, sp + 10);
-            Assert.That(framePC, Is.EqualTo(0x2000u), "68000 bus error frame PC should be PPC");
+            // M68000UM, section 6.3.9.1: 2-10 bytes past the first word of the instruction.
+            Assert.That(framePC, Is.EqualTo(0x2008u), "68000 bus error frame PC should be the address reached");
         }
 
         [Test]
@@ -1272,9 +1273,9 @@ namespace RetroCore.CPU.MC68K.Tests
             uint faultAddr = ReadLong(bus, sp + 2);
             Assert.That(faultAddr, Is.EqualTo(0x00080000u), "Fault address");
 
-            // Verify PC = PPC
+            // Verify PC: 2-10 bytes past the instruction (M68000UM, section 6.3.9.1)
             uint framePC = ReadLong(bus, sp + 10);
-            Assert.That(framePC, Is.EqualTo(PROGRAM_START), "PC should be PPC");
+            Assert.That(framePC, Is.InRange(PROGRAM_START + 2, PROGRAM_START + 10), "PC should be past the instruction's first word");
         }
 
         [Test]
