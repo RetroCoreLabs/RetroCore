@@ -109,7 +109,7 @@ GitHub Packages (BUGS.md, "RetroIO's and RetroFrame's packages come from GitHub 
 
 ## Greeting screen (2026-12-07)
 
-Ronny's decision: a TN3270 client that connects is shown a greeting before the program writes
+A TN3270 client that connects is shown a greeting before the program writes
 anything. `Ibm3270Display.Greeting` (an `Ibm3270Greeting`, set by the machine; null or `Enabled`
 false = the empty screen as before) is sent to the client as one Erase/Write with keyboard restore.
 It is only what the client sees: the device's own screen stays empty, the program gets the same
@@ -118,7 +118,7 @@ the cursor only), and the program's first Erase/Write replaces it.
 
 Layout on the default 24 by 80 screen:
 
-- rows 0 to 5, RetroCore's own block (Ronny's limit: at most 7 rows), label plain, value
+- rows 0 to 5, RetroCore's own block (at most 7 rows), label plain, value
   intensified: `RetroCore: <version> (<commit>)  built: <date>`, `Host: <name>  system: <OS,
   architecture>`, `Date: <now, with UTC offset>`, `Server: <ip:port>  client: <ip:port>`,
   `Machine: <name>, model <CPU model>, CPU id <id>, <n> processor`, `Device: <0C0>  terminal:
@@ -173,7 +173,7 @@ cost 10 to 70 ms per screen under TK5 and differed from the reference.
 
 ## Shared serial server (2026-12-02)
 
-Ronny decided that 3270s share the machine's one shared-server port (design:
+3270s share the machine's one shared-server port (design:
 `src/docs/architecture/serial-port-shared-server-design.md`, "3270 terminals"). That
 server asks each client for its terminal type; a TN3270 client is handed to a
 `Tn3270SharedEndpoint`, whose session checks that it would have asked the same, reads the

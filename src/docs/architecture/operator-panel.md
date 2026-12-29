@@ -1,6 +1,6 @@
 # Operator panel - shared keys and lamps for every machine
 
-Decided by Ronny 2026-12-02. First user: the IBM System/360 and System/370 machines.
+First user: the IBM System/360 and System/370 machines.
 
 ## What it is
 
@@ -52,7 +52,7 @@ Device keys use the same `OperatorKey` type, per device instead of per machine:
 `S370MachineBase.DeviceKeys(address)` gives a card reader `ready`, `not-ready` and `eof`, a card
 punch and a 1403/3211 printer `ready` and `not-ready`, and a console `request`. The command
 `s370.button <address> [key]` lists (no key) or presses them. It replaced `s370.eof`, `s370.ready`
-and `s370.not-ready` (Ronny 2026-12-02).
+and `s370.not-ready`.
 
 ## The drawn panel
 

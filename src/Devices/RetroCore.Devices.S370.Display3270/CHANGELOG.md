@@ -12,7 +12,7 @@
   emulator does. Before, a 3278-3 or -4 client on TK5's model 2 displays was refused.
   `Tn3270SessionOptions.TakeClientModel`, `Tn3270ServerSession.Model`, `IDisplayStationPeer.Model`.
 
-- Greeting screen (Ronny, 2026-12-07): `Ibm3270Display.Greeting` shows a client that connects
+- Greeting screen: `Ibm3270Display.Greeting` shows a client that connects
   RetroCore's block (version, host, date and time, server and client address, machine, device
   number and terminal type) and TK5's greeting file (herclogo.txt) below it, its own information
   block left out. Only the client sees it; the device screen and the Device End are as before.

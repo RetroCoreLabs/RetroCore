@@ -173,17 +173,3 @@ Default configuration: **71 device addresses** - 15 DASD, 9 unit record and tape
 | Operator replies (scripts/ipl.rc, SCR101A_*) | IEA101A answered with an empty reply (default) or `R 00,CMD=02` (minimal); `D T` after message HHC00010A | Done by the emulator's script engine watching console messages | `console.auto-reply` (Machines.S370 README, "Unattended MVS IPL") |
 | Start scripts `tk5.rc`, `tk5_updates.rc`, `local.rc` | | Show the TK5 logo; run `scripts/tk5_updates/01-10` (comments only) and `local_scripts/01-10` (comments only) | nothing needed |
 | TSO users (manual page 42) | HERC01/HERC02 password CUL8TR, HERC03/HERC04 PASS4U, IBMUSER IBMPASS | Guest data, not configuration | nothing needed; useful for a logon test |
-
-## What is still missing
-
-Everything needed to IPL TK5 and log on to TSO is built: IPL from a device, the disks, the clocks
-and timers (with `time-zone` for TZOFFSET), the 3215 console with `console.auto-reply`, the 3270
-stations over TN3270, JES2's spool and paging volumes, the unit record devices, the 3287, the 3705
-(mode `ncp-hle` for TK5), the 2703 lines, the CTC, the 3420 tape, the extra instruction groups
-(`extension-*` settings), host TCP/IP and DIAGNOSE 8. Not built: crypto (message security)
-instructions, and:
-
-- NJE over TCP (090-097): commented out in TK5, not on the device list.
-- The 3791L cluster controllers at 668-66B (3705 plan, phase 10).
-
-The manuals each device was built from are listed in its package README.

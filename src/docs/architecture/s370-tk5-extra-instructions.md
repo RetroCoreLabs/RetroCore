@@ -15,7 +15,7 @@ and `03`):
   (opcode X'75', a host-socket instruction that is not IBM's).
 - Optional, commented out by default: two more crypto/extension settings.
 
-## The split (Ronny, 2026-12-02)
+## The split
 
 - **#1 (built):** instructions IBM itself defined later (ESA/390, z/Architecture), as
   OFF-by-default settings. Source: z/Architecture Principles of Operation SA22-7832-13,
@@ -78,7 +78,7 @@ gone on such a CPU.
 
 ## Decided 2026-12-02 and built: the mode and trap rows
 
-Ronny: "check with the oracle". IBM defines no System/370 mode for these, so each does what the
+IBM defines no System/370 mode for these, so each does what the
 reference implementation (the emulator TK5 was built for) does in System/370 mode. Its source
 was read as a specification only. In System/370 mode it is always in the 24-bit addressing
 mode and never changes it.
@@ -148,7 +148,7 @@ command stack when they attach to the machine.
 
 ### Crypto assists
 
-Not now (Ronny, 2026-12-02).
+Not built.
 
 ## Settings (`Machines.S370`, all OFF by default)
 

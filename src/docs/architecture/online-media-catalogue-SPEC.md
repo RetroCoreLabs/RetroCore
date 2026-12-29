@@ -1,21 +1,12 @@
 # Online media catalogue — specification (what it does, how, and why)
 
-Written 2026-10-31, when the catalogue, the picker, ratings, CPU families, the shipped pack, the
-Activity tab and the Metadata window were all built and tested. This is the document to read
-first. The others hold the history and the evidence:
-
-- `online-media-catalogue-DESIGN.md` — the decisions in the order Ronny made them, slice by slice.
-- `online-media-sources-RESEARCH-2026-10-31.md` — every site checked, per machine.
-- `online-media-briefs-and-ratings-ANALYSIS-2026-10-31.md` — the two outside briefs point by
-  point, the ratings sources, the measured numbers, and the open questions.
-
-Paths below are relative to `Nuget/`.
+Paths below are relative to `src/`.
 
 ## 1. What it is for
 
 A user picks a machine, opens the media picker, and finds a game, demo or program on a web
 archive, downloads it and mounts it, without knowing where any archive is or what format it
-uses. The same code serves every machine. Ronny's rules for it:
+uses. The same code serves every machine. The rules for it:
 
 - **One generic way for every machine.** No machine has its own window or its own site code.
 - **The logic lives in the shared packages, not in the UI.** The Avalonia app only shows what
@@ -119,9 +110,8 @@ on its own worker thread and posts the result to its UI thread.
                      "params": { }, "about": "why it is there, what was measured" } ] } ] }
 ```
 
-   Until 2026-11-01 these were `[OnlineMediaSource]` attributes on the machine classes; Ronny
-   decided on 2026-10-31 to "move them into shipped JSON", so a machine package says nothing
-   about websites. Each attribute's comment became the entry's `about`. A missing or broken
+   They are not attributes on the machine classes, so a machine package says nothing
+   about websites. Each entry's `about` says what the source is. A missing or broken
    resource throws `InvalidDataException`: it is a build mistake, and every machine would
    otherwise quietly have no sites. Three tests hold the file to the machines: one per machine
    package (every `[Machine]` class has its sources, by site and root), and two in the desktop
@@ -247,7 +237,7 @@ entry by entry: an entry with the same name replaces the shipped one, a new one 
   metadata is used until it is fixed.
 - The **Metadata** window edits only the user's entries (section 10).
 
-Why a file and not code: Ronny asked for "one common json metadata, editable". Platform names
+Why a file and not code: it has to be one shared file that can be edited. Platform names
 in a ratings database and CPU lists change more often than code should.
 
 ## 8. Ratings
@@ -257,8 +247,7 @@ in a ratings database and CPU lists change more often than code should.
   genres, years and alternate names for 190,154 games, and needs no account. IGDB needs a Twitch
   application per user; MobyGames was not checked. No licence page for the LaunchBox data was
   found.
-- **Never shipped; each copy fetches it itself.** Ronny, 2026-10-31: "either autodownload or
-  skip". `MediaCatalogueService.EnsureRatings(force, progress)` reads the `launchbox` entry of
+- **Never shipped; each copy fetches it itself.** `MediaCatalogueService.EnsureRatings(force, progress)` reads the `launchbox` entry of
   `ratingsDatabases` (section 7), downloads the file to
   `Cache/MediaCatalogue/ratings/launchbox/Metadata.zip.part`, renames it, imports it, and deletes
   the zip whether the import worked or not. 109 MB is never kept on the user's disk. The state
@@ -427,14 +416,3 @@ in a ratings database and CPU lists change more often than code should.
 - **The Internet Archive has no PowerPC Mac titles and no site gives a PC CPU per title**, so the
   CPU filter does real work only for 68k Macs today.
 - The WASM host needs a proxy, because World of Dragon sends no CORS header.
-
-## 16. Open questions for Ronny
-
-Answered 2026-10-31 (the options are in `online-media-briefs-and-ratings-ANALYSIS-2026-10-31.md`):
-
-- **The pack** is made by a small MediaPackBuilder tool before a release (built: section 12).
-- **LaunchBox ratings** are never shipped: each copy fetches them, or goes without (section 8, built).
-- **The site links** move from the `[OnlineMediaSource]` attributes into a shipped JSON file
-  (built: section 4.2).
-- **Contacts:** Ronny sends the Assembly64 client-id mail, asks Macintosh Garden for a dump and
-  GNO for permission, and gets a Demozoo key on his own account.

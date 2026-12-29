@@ -1086,71 +1086,6 @@ Nuget/Tools/AvaloniaMachineRunner/    — new sibling
 
 ---
 
-## Phased implementation
-
-Each phase is independently shippable and green at its boundary.
-
-1. **Framework extensions** — add `IDisplaySurface` / `IMachineSession` /
-   `IMachineCatalogue` / `MachineCatalogueEntry` / `ILogBridge` /
-   `CliIntegrationBootstrap` / `ICommandFormView` /
-   `ValidateParameterAsync` / `[CommandUi]` to new
-   `Cli.Hosts.Abstractions` and `Cli.Abstractions` as appropriate;
-   add `CommandRegistry.OnActiveCommandsChanged` event to `Cli.Core`;
-   add incremental `DiscoverFromAssembly` support; extend
-   `ReflectionDiscoverer` to pull constructor arguments from
-   `ICommandContext.Services`.
-2. **Machine catalogue + `MachineDescriptor` attribute** — add
-   `[Machine]` to `Emulation.Abstractions`; implement
-   `MachineCatalogue` with the five discovery paths; unit-test with
-   synthetic DLLs in a temp dir.
-3. **`machine.*` + `display.*` built-ins** — add `MachineCommandModule`
-   and `DisplayCommandModule` to `Cli.BuiltInCommands` with
-   `NullDisplaySurface` fallback. Integration tests against a stub
-   surface and stub catalogue.
-4. **Decorate existing machines with `[Machine]`** —
-   additive; machines without the attribute still work via `--dll`
-   direct entry but don't appear in the catalogue.
-5. **MachineRunner Cli integration** — extend `src/Apps/MachineRunner`
-   so its bootstrap calls `CliIntegrationBootstrap` and its main loop
-   becomes `ConsoleCliHost.RunAsync()` with the mode-toggle between
-   machine I/O and CLI. Numbered-list selection UX when `--dll` /
-   `--id` omitted.
-6. **Hosts.Sdl2 package** — `Sdl2DisplaySurface`,
-   `Sdl2CommandOutputSink`, `Sdl2CommandPrompter` without the overlay
-   yet. Unit tests.
-7. **Sdl2 overlay + selection screen** — dropdown input/output,
-   F12 toggle key, tab completion, menu rendering. SDL-rendered
-   machine-selection screen when launched without `--dll` / `--id`.
-   Unit tests for the ring buffer and the line reader.
-8. **GraphicsMachineRunner Cli integration** — wire the overlay into
-   the existing SDL event pump. Keyboard-divert logic. Machine I/O
-   pinned region if applicable.
-9. **Hosts.Avalonia package** — the full surface set: display
-   surface, sinks, prompter, menu builder (incl. `Machine` submenu),
-   REPL pane, log pane, terminal pane, form dialog (with
-   `[CommandUi]` override + async validator). Dock.Avalonia layout.
-   This is the largest single phase.
-10. **AvaloniaMachineRunner** — new executable under `Nuget/Tools/`.
-    Program.cs does the same DLL-loading dance as the other runners;
-    wires Avalonia surfaces; `Application.Run()`. Machine may be
-    null at launch — main menu's Machine submenu is the attach path.
-11. **DAP.Cli package** — ship `DapCommandModule`, testable with a
-    stubbed DapServer. Detach-time behaviour: `terminated` event,
-    listener stays open.
-12. **Per-machine command modules** — incremental. Each machine that
-    adopts the new ecosystem gains a `[CommandModule]` class in its
-    package. Doesn't block anything above.
-
-Optional later phases:
-
-- Avalonia command palette / toolbar / hotkey binding.
-- MachineRunner's `ProcessLaunchDisplaySurface` so `display.open` in
-  a console session can spawn `graphicsmachinerun` as a child.
-- Machine snapshot / state-save commands (framework-agnostic; any
-  of the three runners gains them).
-
----
-
 ## Answering the "no callback" requirement
 
 The user stated: *"today the architecture for opening the SDL2
@@ -1173,21 +1108,6 @@ The new architecture solves this in three layers:
 3. **Explicit command.** `display.open` is a first-class command
    with metadata — it appears in help, tab-completes, shows up in
    Avalonia's menu, and is scriptable. Not a hidden callback.
-
----
-
-## Resolved decisions
-
-| Question | Decision | Notes |
-|---|---|---|
-| Overlay toggle key | **F12** in SDL2 overlay and MachineRunner mode-toggle | Configurable per-runner via `--cli-toggle-key`. Avoids backquote's dead-key status on Norwegian/German/French layouts. |
-| MachineRunner stdin conflict | **F12 mode-toggle** between machine-IO and CLI modes | Mirrors SDL2 ergonomics. Rejected `:` prefix (retro CP/M-era software uses colons). |
-| Avalonia dock framework | **Dock.Avalonia** | MIT, actively maintained, VS-Code-style tool-window model, persisted layout. Alternatives (free-floating windows, hand-rolled splitters) were worse on flexibility/effort. |
-| DAP + machine lifecycle (detach) | Orderly shutdown: pause CPU → flush peripherals → **`terminated` event, listener stays open** → deactivate modules → release instance | `dap.stop` remains available for explicit listener kill. |
-| Form-dialog validation | **`ValidateParameterAsync` delegate on `IParameterDescriptor`** + per-field inline errors with debounce | Opt-in: commands without a validator get submit-and-show-error. |
-| Custom forms for complex commands | **`[CommandUi(typeof(CustomView))]`** attribute + `ICommandFormView` interface | Falls back to auto-generated form when attribute absent. SDL2/Console runners ignore the attribute. |
-| Runtime machine swap | **`IMachineSession.SwitchAsync(entry, ct)`** as a framework primitive (atomic) | Observers see one transition, not two. Backs the `machine.switch` command and the Avalonia "Switch to…" menu. |
-| Machine discovery | **`IMachineCatalogue`** scanning `--machines-path`, `RETROCORE_MACHINES`, `<exe>/Machines/`, `~/Documents/RetroCore/Machines/`, plus already-loaded assemblies | `--dll <path>` still works as direct-entry bypass. |
 
 ---
 

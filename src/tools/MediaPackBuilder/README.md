@@ -48,8 +48,7 @@ does not know is an error, so a mistyped option is reported instead of doing not
 - Only the shipped sources. The tool builds its registry with `MediaCatalogueRegistry.CreateDefault`
   over its own cache folder and never reads the user's own `online-sources.json`, so a pack
   never carries one person's private sites or keys.
-- The `ratings` folder is never packed. Ronny, 2026-10-31, on shipping the LaunchBox ratings:
-  "either autodownload or skip". Each copy of RetroCore fetches them itself.
+- The `ratings` folder is never packed. Each copy of RetroCore fetches them itself.
 - A site that fails is listed and the next one is built; the pack is still written with what
   did build.
 - Only sites with an index are packed. A search site (the Internet Archive, bbcmicro.co.uk) is

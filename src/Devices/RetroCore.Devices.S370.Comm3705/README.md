@@ -113,7 +113,7 @@ while the adapter has work it counts in scheduler clocks (`CanRunBehindNow`). Th
 
 ## NCP high-level emulation (mode ncp-hle)
 
-A **high-level emulation of IBM's NCP**, allowed by Ronny on 2026-12-03 for NCP only (everything else
+A **high-level emulation of IBM's NCP**, allowed for NCP only (everything else
 runs the real mechanism). It exists so TK5 (MVS 3.8J), whose VTAM and TCAM expect NCPs that are
 already loaded, works unchanged without IBM's NCP load modules. The 3705's processor does not run;
 `NcpHleController` is the channel side and `NcpHleNetwork` the SNA side.
@@ -134,7 +134,7 @@ already loaded, works unchanged without IBM's NCP load modules. The 3705's proce
   says IST604I for them: that is TK5's configuration and stays.
 - Proven with TK5: VTAM activates N07 to N15, TCAM's `F TP,ACTIV=T07` completes (IED382I), a TN3270
   client gets the logon screen, and LOGON HERC01 with its password reaches the TSO welcome. That needs
-  the 3274 to answer TSO's query out of turn, a deliberate choice by Ronny (CommLines README, "Query
+  the 3274 to answer TSO's query out of turn, a deliberate choice (CommLines README, "Query
   without change direction").
 
 ## Chosen

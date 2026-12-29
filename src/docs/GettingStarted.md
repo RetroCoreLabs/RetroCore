@@ -414,27 +414,3 @@ in the output directory before running reflection discovery, so a
 - **Demo README** —
   [`../src/Apps/RetroCore.Cli/README.md`](../src/Apps/RetroCore.Cli/README.md)
   is the demo's own reference.
-
-## Outstanding work — low priority
-
-These don't block daily use of the demo; logged here so the next
-Claude session can pick them up.
-
-1. **Concrete `TryLoadFile` overrides.** Dragon 32/64, Apple I/II,
-   Tiki-100 all have `StorageManager` mount-slots already — wiring
-   them into the virtual `MachineBase.TryLoadFile` would let drag-
-   drop of `.ccc` / `.rom` / `.cas` / `.dsk` actually boot carts and
-   mount tapes/disks. Current behaviour: binary files dropped on a
-   machine with no override are refused with a clear message.
-
-2. **Unit tests for the retrocore-cli input layer.** `MachineInputHelper`
-   (Live / Batch dispatch), `KeyboardCommandModule.FileLooksBinary`
-   heuristic, and the `kb.type` escape decoder have no unit tests
-   yet. The matrix-queue tests in `Chips.Base` already cover the
-   shift / ctrl / observation-gate machinery.
-
-3. **Declarative shifted chars on more matrix machines.** Tiki-100
-   now has `AddUppercaseLetterAsShifted` + `SetShiftKey`. Dragon has
-   the full shifted-punctuation table. Other matrix machines (future
-   C64, Spectrum, BBC Micro, etc.) will want the same when they
-   land.

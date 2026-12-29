@@ -25,42 +25,6 @@ Words used in this document, explained once:
 - **machine time**: time counted in emulated CPU clocks by the DeviceScheduler. No host clock.
 - **EBCDIC**: IBM's 8-bit character code.
 
-## 1. What exists today (read, 2026-12-01)
-
-- `src\CPU\RetroCore.CPU.S370\src\S370Opcodes.cs`: SIO (9C), TIO (9D), HIO (9E), TCH (9F) and
-  STIDC (B203) are rows with handler `S370Handlers.NotModeled`. Bit 15 of the instruction tells
-  SIO/SIOF, TIO/CLRIO and HIO/HDV apart (comment in the same file).
-- `src\Machines\Ibm\RetroCore.Machines.S370\src\S370MachineBase.cs`: storage built with
-  `MachineBuilder().Memory().Ram(...)`, `IProgramLoadable` copies a `.core` image to 0 and loads
-  the PSW from 0. `Run` calls `_cpu.ExecuteOne()` in batches; no DeviceScheduler yet.
-  Machines `s360-generic` and `s370-generic` with `[Machine(...)]`.
-- Framework pieces this design uses (all read):
-  - `src\Core\RetroCore.Machines.Base\src\MachineBase.cs`: `DeviceScheduler`
-    property (null until `EnableDeviceScheduler`), `CharacterDevices`
-    (`CharacterDeviceManager`), `Storage` (`StorageSlotRegistry`) and the `IStorageMountable`
-    surface, `StorageManager` / `AddController`.
-  - `src\Core\RetroCore.Machines.Base.Scheduler\src\DeviceScheduler.cs`:
-    `RegisterDeviceByFrequency`, `ProcessTicks(int cpuCycles)`, `CurrentTime` as `EmuTime`.
-  - `src\Core\RetroCore.Abstractions\src\Scheduling\IWakeableDevice.cs`: a device
-    says how many clocks it has nothing to do (`ClocksUntilWork`, `NoWorkUntilWoken`) and gets a
-    `DeviceWake` delegate. This is exactly what a channel needs: sleep until an operation ends.
-  - `src\Core\RetroCore.Abstractions\src\Storage\IStorageMountable.cs`: slots,
-    units, `MountFile`, `MediaProblem`, `DescribeUnit`, `CreateImage`.
-  - `src\Core\RetroCore.Abstractions\src\Machines\Console\IMachineConsole.cs` and
-    `ICharacterDeviceRegistry.cs`: byte-stream consoles (`TryWriteByte`, `OnBytesOutput`,
-    `Encoding`) that the cli and the Avalonia app attach to.
-  - `src\Core\RetroCore.Abstractions\src\Chips\ChipAttribute.cs` and the
-    `retrocore-chip-cli-decoration` skill: `[Chip]` / `[ChipRegisterMap]` for `chip.*` commands.
-  - `Nuget\_shared\localfeed\`: RetroIO packages, among them `RetroIO.Storage.Core`,
-    `RetroIO.Storage.Local` and **`RetroIO.Protocols.Tn3270`** (a TN3270 protocol package
-    exists; what it contains is not verified - read it before step D4).
-- Naming: `NAMING.md` in the RCL standards folder gives the roots `RetroCore.CPU.*`, `.Chips.*`, `.Buses.*`,
-  `.Devices.*`, `.Machines.*`; storage belongs to `RetroIO.*`.
-- **Not verified:** how a machine adds its own `.ini` commands. The only command module found in
-  the time spent was `src\Commands\RetroCore.Commands.BuiltIn\src\Modules\NetworkCommandModule.cs`
-  (`net.forward`). Step M1 starts by finding the machine-command hook; if there is none, that is a
-  question for Ronny, not a new mechanism made up on the side.
-
 ## 2. Packages
 
 One shared channel mechanism; each device family supplies only its own commands, sense data and
@@ -410,25 +374,6 @@ loaded. Errors leave the CPU stopped with the load light on.
 - A "MVS 3.8J (TK4- layout)" configuration file with the device addresses the TK4- system
   expects (read from its Hercules configuration file when it is on disk; **not verified**).
 
-## 9. Ordered work list with CPU dependencies
-
-| Step | Work | Needs from the CPU |
-|---|---|---|
-| C1 | I/O interruption swap (BC), system mask bits 0-6, pending-check hook | BC interruption code exists; add the I/O class |
-| H1 | Channel package: device table, CAW/CCW, chaining, CSW, SIO/TIO/HIO/TCH, BC masks, scheduler | C1 |
-| D1 | 3215/1052 console, `console0`, EBCDIC table | H1 |
-| R1 | Card reader + real IPL from a deck; stand-alone "hello" deck on the console | H1, D1 |
-| D2 | 1403 printer | H1 |
-| K1 | CKD engine + plain image format, 2311/2314 first (System/360 stand-alone programs) | H1 |
-| K2 | 3330/3350 geometries; compressed format reader | K1 |
-| C2 | EC mode PSW, control registers 0/2, I/O interruption in EC mode, SIOF, CLRIO, HDV, STIDC, block multiplexer | CPU-plan EC mode |
-| C3 | Storage keys on channel data transfer (CAW key against storage key) | CPU-plan SSK/ISK |
-| C4 | TOD clock, clock comparator, CPU timer, external interruptions | CPU-plan |
-| C5 | DAT (channel uses real addresses; MVS builds real CCWs; no channel change needed) | CPU-plan DAT |
-| D4 | 3270 display (local) | H1, C2 |
-| T1 | 3420 tape AWS | H1 |
-| M1 | Named 370 model, `.ini` device list, MVS 3.8J IPL to master console | all above |
-
 ## 10. Tests
 
 All unit tests use values from the manuals, in each package's `tests` folder; no hard waits.
@@ -455,19 +400,7 @@ All unit tests use values from the manuals, in each package's `tests` folder; no
      reply prompt), proving the screen/console text; needs the TK4- image on the media root,
      skipped-as-failed when missing per the testing skill.
 
-## Decisions (Ronny, 2026-12-01)
-
-- **Disk images:** the count-key-data image reader and writer is a new RetroIO package,
-  `RetroIO.Storage.Ckd`. Later, RetroCommander may use it to read and write these disks.
-- **EBCDIC:** code page 037 is the default. The table is chosen in the machine's settings,
-  the same way as every other RetroCore machine setting, NOT with a new `.ini` line. Where
-  this plan says ".ini setting", read "machine setting".
-- **3270:** a TN3270 network port comes first, so any 3270 terminal program can connect.
-- **MVS source:** the TK5 kit (MVS 3.8J with MVS already installed), which Ronny already has
-  from Hercules. Where it is on disk, and its disk image format, are to be checked before the
-  disk step.
-
-## TK5 facts (read from disk by the hyperion session, 2026-12-01)
+## TK5 facts
 
 Kit folder (outside the repository): the Hercules `mvs-tk5` folder; its config is
 `conf/tk5.cnf`, started by `mvs.bat`.
@@ -493,7 +426,7 @@ Kit folder (outside the repository): the Hercules `mvs-tk5` folder; its config i
   3390/3380 disks also arrived after the 370. A real-370 machine may therefore not boot TK5
   unchanged. This needs a decision before the MVS step.
 
-## 3270 path (Ronny's diagram, 2026-12-01)
+## 3270 path
 
 Diagram: `hercules-3270-flow.svg` in the S370 machine folder of the RetroCore documents
 (outside the repository). Six parts from left to right: guest OS, CPU, channel, 3270 device,
@@ -511,7 +444,7 @@ TN3270 server, 3270 client program.
   bits on each path. In RetroCore everything runs on the machine thread; the TCP side hands
   bytes to it through a queue.
 
-## Configuration, not fixed values (Ronny, through hyperion, 2026-12-01)
+## Configuration, not fixed values
 
 Nothing in the CPU, the channel code or the machine may assume one machine. The TK5 set-up
 above is ONE example configuration, never a built-in.
@@ -529,7 +462,7 @@ above is ONE example configuration, never a built-in.
   builds each table entry by looking up its type and passing it the arguments. The channel
   code only sees the device interface; it never names a device type, address or count.
 - **Where the table lives:** in the RetroCore machine settings, the way every RetroCore
-  machine is configured (Ronny, 2026-12-01: no new .ini files). Not decided yet: whether a
+  machine is configured (no new .ini files). Not decided yet: whether a
   Hercules configuration file (like TK5's `conf/tk5.cnf`) can also be read in as a way to fill
   the settings.
 - Tests build their own small device tables; no test or default depends on TK5's addresses.

@@ -184,7 +184,7 @@ both hosts as `console.key 3215-009 [key]`. Both hosts offer `panel.keys` and
 ## 3705 in NCP high-level emulation mode (ncp-hle)
 
 A 3705 entry can name mode `ncp-hle` instead of the default `real`: a **high-level emulation of
-NCP**, allowed by Ronny on 2026-12-03 for NCP only. No 3705 program runs; the controller answers TK5's
+NCP**, allowed for NCP only. No 3705 program runs; the controller answers TK5's
 VTAM and TCAM as the already loaded NCPs they expect. The values after the mode are the local NCP's
 name, the remote NCP's name, their subareas, the terminal number (IDNUM, hex) of the switched 3274 that
 dials in, its displays (1-32) and MAXSUBA (default 31). For TK5:
@@ -197,8 +197,7 @@ dials in, its displays (1-32) and MAXSUBA (default 31). For TK5:
 
 A TN3270 client reaches the 3274's displays through the shared 3270 server as
 `IBM-3278-2@NCP660`. TK5's logon screen comes up there, and LOGON HERC01 with its password reaches
-the TSO welcome (the 3274 answers TSO's query out of turn, a departure from IBM's 3274 manual chosen by
-Ronny on 2026-12-04; CommLines README). What is proven and what is open: Comm3705 README and `Nuget\BUGS.md`.
+the TSO welcome (the 3274 answers TSO's query out of turn, a departure from IBM's 3274 manual, chosen on purpose; CommLines README). What is proven and what is open: Comm3705 README.
 
 ## Initial program load (the load key)
 

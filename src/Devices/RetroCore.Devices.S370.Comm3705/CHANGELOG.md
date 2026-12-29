@@ -3,7 +3,7 @@
 ## Unreleased
 
 - NCP high-level emulation (`NcpHle\NcpHleController`, `NcpHleNetwork`, `NcpHleSettings`): a
-  high-level emulation of IBM's NCP, allowed by Ronny on 2026-12-03 as an exception to the rule that
+  high-level emulation of IBM's NCP, allowed as an exception to the rule that
   the real mechanism runs, for NCP only. With it no 3705 program runs: the controller takes the host's
   channel programs and answers as an already loaded local NCP and the remote NCP behind it (ACTPU, SDT,
   SETCV, ACTLINK, ACTCONNIN, CONTACT, CONTACTED, REQCONT, ANA, DACTPU, INOP; negative responses with

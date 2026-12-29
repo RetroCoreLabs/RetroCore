@@ -803,7 +803,7 @@ All builds enforce:
 
 ## 20. Contributing
 
-- Read `DOCS/CSharp_Coding_Standards.md` and `CLAUDE.md` first — the hard rules.
+- Read `DOCS/CSharp_Coding_Standards.md` first — the hard rules.
 - Hard rules specific to DAP: no LINQ, no `foreach`, no `Action<>`/`Func<>`
   events, named delegates only, no FluentAssertions, NUnit directly.
 - New DAP command or event → DTO in `Protocol/Requests` or
@@ -814,7 +814,6 @@ All builds enforce:
   add to `EnumWireFormatTests` or `RemainingEnumWireFormatTests`.
 - Breaking change → bump major version in all three package csprojs and
   write a `CHANGELOG.md` entry.
-- Never mention Claude / AI in commits (project rule).
 
 ---
 
@@ -856,7 +855,3 @@ All paths are repo-relative from the root.
 | `src/Debugger/RetroCore.Debugger.Dap.Client/src/docs/README.md` | Packed into `.nupkg`. |
 | `src/tests/RetroCore.Debugger.Dap.Parity.Tests/README.md` | Parity suite overview. |
 | `src/Apps/DapSmokeRunner/README.md` | Smoke runner usage. |
-
----
-
-*Last updated: 2026-04-17. 553 tests green + DapSmokeRunner PASS.*

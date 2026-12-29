@@ -311,20 +311,6 @@ Bugs we hit, each a class to watch for in the next JIT:
 - Tables not rehooked after reset (3.4).
 - A code clear in the middle of an operation that held addresses into the code pages.
 
-## 7. What is still open on RISC-V
-
-Measured by sampling billions 9 to 28 of the desktop boot, after direct jumps:
-
-- **Block lookup in C#** (`FindJitBlock`): about 15% of the run. Most lookups (365-398 million
-  of 650 million in 40 billion instructions) find a start not yet hot; neither a bigger cache nor
-  ordering the sets fixed that cheaply.
-- **The hart's loop around the calls** (`ExecuteBlock`): about 14.5%.
-- **Chain entry checks**: about 7.7%.
-- **Block code size**: 3,800 bytes a block.
-- **Why a lower threshold does not help.**
-- **A quiet-machine timing** of the desktop boot to the login prompt against the other
-  emulator's 49.2 s has not been taken since the last changes.
-
 ## 8. Carrying it to SPARC
 
 Read from our SPARC CPU code (`RetroCore.CPU.SPARC`) and the SPARC V8 manual; **not

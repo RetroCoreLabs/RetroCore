@@ -55,13 +55,12 @@ GA23-0061-2 pages 1-35 and 1-65 say a 3274 rejects a Read Partition Query whose 
 direction (or has end bracket) with negative response X'0829'. TSO on TK5 sends its query that way:
 its terminal mode MHP3278E says "extended data stream", TSO then asks the display what it can do
 right after its first screen, while it holds the direction of the half-duplex flip-flop session,
-and waits for the answer. With X'0829' TSO shows IKT00405I and loops. **Ronny decided on 2026-12-04
-that this 3274 departs from the manual here**: it passes the query to the display and sends the
+and waits for the answer. With X'0829' TSO shows IKT00405I and loops. **This 3274 departs from the manual here**: it passes the query to the display and sends the
 query reply as soon as the display gives it, out of turn, inside the host's bracket, with change
 direction on its last element. Only the query reply goes out of turn; anything else the operator
 sends still waits for the direction. With this, TSO logon through the 3705 reaches the TSO welcome.
 
-This is against the manuals; kept as a known departure, decided by Ronny on 2026-12-04 so that TK5 need not change (Nuget BUGS.md). Investigated 2026-12-04 from the
+This is against the manuals; kept as a known departure, chosen so that TK5 need not change. Investigated from the
 bytes of a whole run: TSO's BIND says query supported (byte 15 X'80', from TK5's mode MHP3278E,
 which SNASOL forces), the RH reaches the 3274 as the host wrote it, and TSO itself leaves the change
 direction off its query. The fix is in TK5 or TSO, not here; once it is made, this 3274 refuses the

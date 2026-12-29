@@ -1,29 +1,9 @@
 # Serial ports through one shared server - design
 
-Status: telnet side and SSH side BUILT (2026-11-18). SSH uses FxSsh 1.4.0 (Ronny's choice,
-section "SSH: the library" below).
+The telnet side and the SSH side are built. SSH uses FxSsh 1.4.0 (section "SSH: the library" below).
 
-Options rule (Ronny, 2026-11-12): every runtime option must be in the machine's .ini file (a line
+Options rule: every runtime option must be in the machine's .ini file (a line
 of its startup script) and in the help; a command-line flag is NOT required for every option.
-
-## What Ronny asked for
-
-- One telnet/SSH server per machine instead of one TCP listener per serial port.
-- After connecting, the user sees the machine's shared ports and picks one, or takes the first
-  free port with one key press.
-- It can be shared on the LAN, a WAN or the internet, with ONE address to give out.
-
-## Decisions (Ronny, 2026-11-12)
-
-- **Both telnet and SSH.** Telnet for the local network and old terminal programs; SSH for
-  anything further away.
-- **One server per machine.** The RetroCore app runs one machine at a time and stays that way;
-  more machines means more `retrocore-cli` processes, each with its own server and ports.
-- **Password login.** SSH asks for a user name and password (or a key) set in the machine's
-  configuration. Telnet listens on the local network only, unless switched on for all addresses
-  on purpose. The guest operating system's own login still follows.
-- **A busy port is busy.** One user per port; a port in use is shown as busy and cannot be
-  joined.
 
 ## What is built (2026-11-18)
 
@@ -261,7 +241,7 @@ Tests: `Sun3SharedTtybCarrierTests`, `Sun4mSharedTtybCarrierTests`, `MacSharedPo
 and `CtsPinChange_*` in the Zilog chip tests.
 ### 3270 terminals (2026-12-02)
 
-Ronny decided (2026-12-02): IBM 3270 display stations share the machine's one shared-server port
+IBM 3270 display stations share the machine's one shared-server port
 too. No second front door, no new hub: the same `console.mux` telnet port serves the serial port
 menu and the 3270s.
 
@@ -296,7 +276,7 @@ telnet side first sends `IAC DO TERMINAL-TYPE` (RFC 1091) to each new client, be
    `console.mux.3270.grouped-to-any on` lets such a client take a grouped station too;
    `console.mux.3270.assign named` gives no station at all without a selector.
 
-The `@` form is ours (Ronny's choice for this server), not from an RFC; TN3270 clients let the
+The `@` form is ours (a choice made for this server), not from an RFC; TN3270 clients let the
 user type any terminal type (x3270 and wc3270 have a terminal-name setting). "Of the client's
 model": a station behind a 3274 on a line takes only a client naming its own model. A display on the
 machine's own channels (TK5's local 3270s) takes a client of any model 2 to 5 and runs at the
@@ -408,226 +388,12 @@ app) build their commands through `CliIntegrationBootstrap`, so this is one piec
   `UI.RetroCore.Tests/Avalonia/MachineConfigSharedServerWindowTests.The3270Part_...`.
 
 **The server does not start by itself.** A machine with shared 3270s still needs a
-`console.mux <port>` line (or the settings window's telnet choice) for any port to open. Not
-built on purpose: the earlier decisions say "Start the server: not started" by default, telnet
-has no login, and Ronny's rule from 2026-11-18 is that nothing starts that the user did not ask
-for. Opening a listening port when a machine starts would change that, so it waits for his
-decision; no default port was chosen for it. The settings window's default telnet port is 2300
-(`SharedSerialServerScript.DefaultTelnetPort`, a chosen value from 2026-11-18).
-
-## Not done yet
-
-- **ND-100.** There is no ND-100 machine in the NuGet packages yet
-  (`Machines.ND100/TODO.md`: deferred, not started); the ND-100 that runs today is the old
-  `Emulated.*` code, which the shared server is not part of. The ND-100 terminals get the choice
-  when that machine is built.
-
-  Decided by Ronny, 2026-12-06, for the ND-100 terminals on this server:
-  - No menu is built in the old program. Its TCP port (for example D102's `tcp start 9102`
-    with `device add TERM n --port=9102`) keeps putting a new connection on the first line
-    with no TCP client until the ND-100 moves here.
-  - The menu is this server's menu (free and busy lines listed, a busy one refused),
-    not a second menu like the one in nd100x (`src/ndlib/telnetserver.c`).
-  - A key, `B`, lists the busy lines with who holds them (for debugging).
-  - **A new connection is never put on a busy line.** Busy also means a line where SINTRAN
-    still has a user logged in after the old connection died. The check goes in the
-    machine's answer to `ICharacterDeviceRegistry.IsBusy`. Today neither the old program nor
-    nd100x looks at this: both count a line free when no TCP client is attached.
-  - When SINTRAN logs the user out on a line, the server drops that line's TCP connection.
-
-  What is known for building this (measured 2026-12-06 on D102, BUGS.md top row):
-  - At the `@` prompt a hang-up logs the user out: the terminal reports "carrier missing"
-    (input status bit 11, ND-06.016.01) and one character is queued so SINTRAN reads the
-    status. Measured on D100 and D102, as SYSTEM and as NOTIS.
-  - While NOTIS-BG runs, a hang-up does not log out: NOTIS stays logged in (WHO-IS-ON), and
-    the next connection to that line found BG still there (NDInsight session, 2026-12-04
-    and 2026-12-05). In one case the line then answered nothing at all; D102's debugger
-    showed every typed character handed to the CPU, so the emulated terminal is not where
-    it stops.
-  - Logout on missing carrier is a per-terminal mode (`TerminalMode` monitor call, modes
-    8-15, ND-860228-2 page 532). From the NPL source (a different revision from the running
-    binary, not checked against its bytes): the terminal driver marks the line (`5LBRK` in
-    `DFLAG`), clears its buffers, and after 2 seconds restarts the waiting program with an
-    I/O error (`MP-P2-TERM-DRIV.NPL`, `XC-P2-1.NPL`); the logout is left to that program.
-  - Not found yet: where SINTRAN records who is logged in on each line (what WHO-IS-ON
-    lists), and how the emulator can see a logout. Both must be carved and checked on a
-    live machine before `IsBusy` and the drop on logout are written.
-
-  **Decided by Ronny, 2026-12-09 - this replaces the `IsBusy` / drop-on-logout plan above:**
-  - The hardware emulation never reads SINTRAN's internal tables. A version that found each
-    line's datafield and read its state word was written, proved live, and taken out again
-    (RetroCore b582cbaa1, removed in 45c231aae).
-  - A hang-up leaving the user logged in is accepted: it is what a real ND does with default
-    settings. Measured on a D100 copy: the emulated card reports the lost carrier, SINTRAN's
-    driver restarts the waiting program with an I/O error after 2 seconds, and QED kept
-    running. With `@TERMINAL-MODE,,,,YES` the same hang-up logged the user out. Login resets
-    that answer to NO. `@STOP-TERMINAL` frees a held line.
-  - LOGOUT gives no hardware signal on a terminal line: every control register write to
-    TERMINAL 5 was logged through login and LOGOUT, and nothing at logout means "hang up"
-    (only output control bit 2, which ND-06.016.01 calls unused and which is also written at
-    login). So a hard-wired line cannot close its connection on logout.
-  - SINTRAN itself always sets logout on missing carrier for TAD lines (remote terminals over
-    XMSG/COSMOS; `MAKETDFS` in `PH-P2-OPPSTART.NPL`). **Plan item:** besides TCP to an
-    emulated terminal line, a TCP port may be configured to give a TAD login instead, where a
-    hang-up logs out and LOGOUT ends the session as SINTRAN does for remote terminals. Not
-    started.
-
-  Work so far on that record (2026-12-06, SINTRAN K on D102; carve in NDInsight
-  `tools/sintran-segment-carver/versions/K-VSX-500`, symbols K03):
-  - The monitor call `TerminalStatus` (330 octal) returns a state word for any terminal,
-    -1 = no one logged in (ND-860228-2 page 536). Checked: K's monitor-call table is at
-    005545 (K03 `MCTAB`); slots 5 (`RDISK` 075154) and 144 (`MAGTP` 026353) match the
-    K03 symbols, and slot 330 is `TRTER` at 154733, in segment `003-S3COM`.
-  - Read in the disassembly, not yet proved live: `TRTER` calls `LOGPH` (logical device
-    number to device record, resident at 011577), `CHTER`, then `XGTDF` for word 24 (octal)
-    of the record, then `CHTAC` (073321), which compares word 1 of the record with that
-    value; if they differ, or word 22 (octal) is 0, the answer is -1. Which record this is
-    and what words 1, 22 and 24 mean is not proved.
-  - `LOGPH` live on D102 matches the carve. It splits the number into group (number / 64)
-    and index (number % 64, times 2), takes the group's table address from 004327 and a
-    bank from 006545, and reads two words through the TX instructions (address = bank,
-    then X). Those two cells read differently through the normal page table, the
-    alternate page table and the carve, and the address that gives does not hold a table,
-    so how `LOGPH` reaches its table is not settled.
-  - Measured by memory difference (D102, TERMINAL 9 = logical 48: memory before login,
-    logged in as SYSTEM, after logout; words that changed and changed back): in the first
-    1 MB 12 words, in 4 MB 162 (most in one block at 02464xxx, the new session's working
-    memory). None lies near the terminal's I/O address (1300 octal). Two identical records
-    (0033522 and 0366162) count 0 to 1, which looks like the user's own logged-in count
-    (per user, not per line; not proved). Pointer-like values 140030, 140050, 140760
-    change in what looks like a table of program descriptions (0260031, 0260360), which
-    would fit "the terminal is held by its own login session" - not proved.
-    Later checked: that table at 0260000 is a list of 8-word records whose first two words
-    look like waiting-list links, not terminal records, so this lead is closed.
-  - WHO-IS-ON uses the same test (read in the disassembly): K03 `WHOIS` = 066443 in
-    `003-S3COM` walks a list of terminal records until -1, and for each calls `XGTDF`
-    (005374) with 22 and 24 (octal) and then `CHTAC` (073321) - the same three calls in
-    the same order as `TRTER`. So this one test is SINTRAN's own "someone is logged in on
-    this line". What 22, 24 and `CHTAC` mean is still to be read and proved on D102.
-  - Read: `XGTDF` (resident 005374) returns word T of a datafield (or of its extended
-    part when word 3 bit 11 is set). Checked in K03 SYMBOL-1-LIST: `BSTAT` = 000022
-    (line 745) and `5BPAS` / `5BCOM` / `5BUSE` = 0 / 1 / 2 (lines 793-795). So word 22 that
-    both routines read is BSTATE, the terminal's login state: 0 = logged out, 1 = logged in
-    at the @ prompt, 2 = running a program. This is the value the emulator needs to read.
-    Still open: what word 24 and `CHTAC` add, and where a given terminal's datafield is in
-    memory (the background-program table `9FBPR` = K03 066642 does not read as a table at
-    physical 066642, so it is mapped elsewhere). The two 0-to-1 words from the memory
-    difference (0033522, 0366162) sit in records holding the text "SCRATCH", so they are
-    not a datafield's BSTATE.
-  - Measured again through level 3's data page table (`dspace:...@3`, 64K words, before
-    login / logged in / after logout on TERMINAL 9): 22 words change and change back. Word
-    007522 goes 0 to 1, but its record at 007500 is an open-file entry named
-    `SCRATCH04'` (the terminal's scratch file), so that is a file count, not BSTATE.
-    BSTATE did not show up in level 3's data space, so the datafields are mapped
-    somewhere else (another level's page table, or reached through the TX instructions as
-    `LOGPH` does). Through the same space, 066621 onwards holds 26-word records (the
-    background-program descriptions, `9FBPR` = 066642), each with a pointer 040100,
-    040120, ... into blocks at 040113, 040171, 040247, ... (056 apart). What those blocks
-    are is not proved.
-  - Found the `LOGPH` table (measured on D102; the debugger's `phys:` addresses count in
-    words): its two cells read through level 3's data space give table 020000 in bank 1,
-    so the table is at physical word 0x12000, two words per logical device number. Logical
-    47 (TERMINAL 8) holds 025331 / 025344 and logical 48 (TERMINAL 9) 025357 / 025372;
-    logical 1 (console) 024352 / 024365. These are the input / output datafields in
-    level 3's data space (word 2 of each is its own address).
-  - The terminal input datafields have the "extended" bit (word 3 = 114044, bit 11), so
-    `XGTDF` reads word T from physical bank (word -4 >> 6) at (word -3 + T): TERMINAL 8 at
-    bank 4, 013200; TERMINAL 9 at bank 4, 013600. Word 22 there is 000134 on both lines,
-    although TERMINAL 8 has NOTIS logged in and TERMINAL 9 nobody, and a login on TERMINAL
-    9 changed nothing in either part of its input datafield. So BSTATE is NOT in the
-    terminal's input datafield; `TRTER` / `WHOIS` must reach it through another record
-    (the background program's datafield, per RP-P2-1 `X:=CCBPTERM`). Not found yet.
-  - SINTRAN's own answer, 22:46: WHO-IS-ON on D102 (from TERMINAL 9) lists 1 SYSTEM,
-    39 NOTIS, 48 SYSTEM (the session asking), 769 SYSTEM, 670 SYSTEM. 39 decimal = 47
-    octal = TERMINAL 8, so SINTRAN does count the stuck line as logged in by NOTIS. The
-    numbers are logical device numbers in decimal.
-  - Read 2026-12-07: `CHTER` (066347) calls resident 020031, which looks the datafield
-    up in a -1-terminated list reached through word 14 and, when found, returns with the
-    same datafield. So `TRTER` then reads word 22 and 24 of the terminal's INPUT
-    datafield - and on D102 word 22 there was 000134 on both TERMINAL 8 (NOTIS logged in)
-    and TERMINAL 9 (nobody). So word 22 of the input datafield is not the login flag, and
-    the earlier step "word 22 = BSTATE" is wrong for this record: `BSTAT` = 22 is the
-    offset in the background program's datafield (RP-P2-1 `X:=CCBPTERM`), a different
-    record. What `TRTER` answers with, and where BSTATE lives, is still open.
-  - SOLVED 2026-12-07, measured on D102: the two bullets above were wrong because logical
-    47 was read as decimal; 47 is OCTAL (39 decimal). BSTATE IS in the terminal's input
-    datafield (NPL: `TTIFIELD.BSTATE`, MP-P2-TERM-DRIV `10DFOPP.BSTATE`, RP-P2-1
-    `X:=CCBPTERM; T:="BSTATE"; CALL XGTDFADDR`), offset 22 octal (K03 `BSTAT`).
-    How to find it on SINTRAN K (D102):
-    1. `LOGPH` table at physical word 0x12000 (bank 1, 020000), two words per logical
-       device number; the second word is the input datafield. Logical 1 (console)
-       024352, logical 47 (TERMINAL 8) 024604, logical 60 (TERMINAL 9) 024632.
-    2. If word 3 of the datafield has bit 11 set, the field is in the extended part
-       (bank = word -4 >> 6, address = word -3 + 22); otherwise it is word 22 of the
-       datafield in level 3's data space. TERMINAL 8 and 9 have word 3 = 114040 (bit 11
-       clear), so BSTATE = level 3 data word datafield + 22.
-    Measured on TERMINAL 9: 0 with nobody on the line; 011 after ESC (login prompt,
-    `5LOGI`); 1 logged in at @ (`5BCOM`); 0 after LOGOUT. TERMINAL 8 read 1 at the same
-    time (logged in). K03 values: `5BPAS`=0, `5BCOM`=1, `5BUSE`=2, `5BESC`=3, `5LOGI`=011,
-    `5ENMA`=013. So "busy" = BSTATE not 0. The table address and the datafield addresses
-    are SINTRAN K's; another SINTRAN version needs its own (read them from the cells
-    `LOGPH` uses, K: 004327 / 006545 in level 3's data space).
-  - CAUTION, 14:58 the same day: reading datafield + 22 through level 3's data page table
-    later gave 402 for TERMINAL 8 and 9 alike (and 400 for the console), and the same
-    values sit at physical 0100604 / 0100632 / 0100352, which did not change when ESC was
-    pressed on TERMINAL 8. So the clean 0 / 011 / 1 / 0 readings above came through a page
-    table that maps the datafields only some of the time; how the emulator reaches the
-    LIVE datafield reliably is not settled yet. Do not code from the addresses above.
-  - Hang-up while an ordinary program waits for input (2026-12-07, D102 TERMINAL 8):
-    logged in as SYSTEM, `COPY-FILE` waiting at "DESTINATION FILE:", TCP closed. A new
-    connection 70 s later landed on TERMINAL 8 and got the SINTRAN banner and ENTER, so
-    SINTRAN did log that user out. So the dead line is not general: it shows with NOTIS-BG,
-    which turns escape off (`DFLAG` 020001), as measured before.
-  - LIVE BSTATE FOUND, 2026-12-07 15:32, measured on D102 (SINTRAN K). This replaces the
-    CAUTION above; the 402 / 000134 values were read from the wrong place.
-    - A full physical-memory difference (4 MB; TERMINAL 9 free / after ESC / logged in /
-      after LOGOUT) found exactly one word going 0 -> 011 -> 1 -> 0: physical word
-      01004067 octal = 01004045 + 22.
-    - Bank 4 holds every terminal's full datafield, in blocks of 0400 words: input
-      datafields at ...045 and ...445 (word 3 = 114040), output datafields at ...200 and
-      ...600 (word 3 = 114044; their word 22 is 000134, which is what was read before).
-      At that moment exactly two input datafields had BSTATE 1: 01000045 (console) and
-      01004045 (TERMINAL 9, the session logged in); WHO-IS-ON listed 1, 48, 769, 670 -
-      769 and 670 are remote (TAD) connections without a datafield here.
-    - The way there, same answer through level 3's data space and through physical
-      memory: the resident datafield (the address in the `LOGPH` table, second word of
-      the entry) has the full datafield's place in its words -4 and -3:
-      physical = ((word -4) >> 6) * 65536 + (word -3). Console 024352 -> 000400 / 000045 ->
-      01000045; TERMINAL 8 024604 -> 000401 / 003445 -> 01003445; TERMINAL 9 024632 ->
-      000402 / 004045 -> 01004045. The resident datafields themselves sit at physical
-      (virtual + 054000) on D102 (024346 -> 0100346).
-    - So for SINTRAN K: busy = word 22 of the full datafield is not 0. The table address
-      (physical 0x12000) and the 054000 offset are D102 / SINTRAN K measurements; another
-      version or memory size must be measured again before code relies on them.
-  - The dead line, reproduced with BSTATE watched (D102, TERMINAL 8, 2026-12-07 16:10):
-    free 0; logged in as SYSTEM 1; `@NOTIS-BG` (terminal type 100) running 2; TCP
-    connection closed; BSTATE still 2 at every check for 30 s; a new connection was then
-    put on TERMINAL 8 by the old program's "no TCP client" rule and got no answer at all,
-    not even to ESC. So SINTRAN never logged that user out and the line stays held by
-    NOTIS-BG. With the BSTATE test (busy = not 0) the server would have refused this line.
-    TERMINAL 8 was left in that state.
-  - Rerun with "carrier missing" also in the output status register (commit 71e931487),
-    D102, TERMINAL 8, 2026-12-07 20:38: under NOTIS-BG, BSTATE still 2 at 15 s and 30 s
-    after the TCP close, and the next connection again landed on the held line. A user left
-    at the `@` prompt went 1 -> 0 within 10 s of the close, so SINTRAN's hang-up handling
-    works there. The SINTRAN source explains the difference. On a plain terminal line,
-    "carrier missing" only clears the buffer and, after 2 s, ends the program's waiting I/O
-    with an error (MP-P2-TERM-DRIV IOAPD, XC-P2-1 ITTOMR -> CLBF / IORESTART). The "always
-    log out on missing carrier" flag (5LBLOG) is set only for TAD remote terminals
-    (PH-P2-OPPSTART MAKETDFS, MP/RP-P2-TAD). A program that ignores the error, like
-    NOTIS-BG, keeps the line until `@STOP-TERMINAL`. Not checked on real hardware. So the
-    busy-line test (BSTATE not 0) is required, not only a safety net.
-  - Same night, more cases (D102, TERMINAL 8). QED, 7-bit with ESC enabled, is held exactly
-    like NOTIS-BG, so it is neither the 8-bit line change nor NOTIS-BG turning ESC off.
-    NOTIS-BG left with the EXIT function key (back at `@`) and then dropped: logged out
-    within 10 s. QED on the build from before the carrier fix (RetroCore 1.9.26.9,
-    06.Dec.2026): also held (BSTATE 2 at 15 s), so the fix changed nothing for a running
-    program. Rule today: a dropped line logs the user out only at the `@` prompt.
-
+`console.mux <port>` line (or the settings window's telnet choice) for any port to open. Not built on purpose: the server is not started by default, telnet has no login, and nothing starts that the user did not ask for. No default port was chosen for it. The settings window's default telnet port is 2300
+(`SharedSerialServerScript.DefaultTelnetPort`, a chosen value).
 
 ## SSH: the library
 
-Decided by Ronny, 2026-11-18: **FxSsh 1.4.0** (MIT). Its version is in the central
+The library is **FxSsh 1.4.0** (MIT). Its version is in the central
 `eng/build/Directory.Packages.props`.
 
 Why it was looked at (checked 2026-11-18): the server used FxSsh 1.1.0, which is unlisted on

@@ -2,7 +2,7 @@
 
 **Status:** Accepted.
 **Date:** 2026-05-22.
-**Context:** P2-4 of the DAP integration improvement plan. Anticipates ChatGPT's review of the DAP integration report which called out that the report "mixes current-PC frames, caller-site frames, and symbol-entry frames without clearly defining what a DAP frame represents".
+**Context:** a description of the debugger must not mix current-PC frames, caller-site frames and symbol-entry frames without defining what a DAP frame represents.
 
 ## Context
 
@@ -18,7 +18,7 @@ A DAP `StackFrame` has several string-ish fields (`Name`, `InstructionPointerRef
 
 ### The Frame quadruple
 
-To avoid the cross-talk ChatGPT flagged in its round-3 review, every DAP-renderable frame is formally defined by **four** PC values. Anything we render comes from exactly one of these four — picking the wrong one is how "current-PC frames, caller-site frames, and symbol-entry frames" end up mixed.
+To avoid cross-talk, every DAP-renderable frame is formally defined by **four** PC values. Anything we render comes from exactly one of these four — picking the wrong one is how "current-PC frames, caller-site frames, and symbol-entry frames" end up mixed.
 
 ```text
 Frame {

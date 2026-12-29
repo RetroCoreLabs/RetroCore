@@ -1,6 +1,6 @@
 # RetroCore DAP GUI Debugger — Functional & UX Specification
 
-**Audience:** the LLM (or developer) maintaining a graphical DAP client used to debug RetroCore-emulated machines.
+**Audience:** the developer maintaining a graphical DAP client used to debug RetroCore-emulated machines.
 **Purpose:** describe what the GUI must do, what the developer-user expects from it, and the RetroCore-specific contract the UI has to surface so the resulting tool is genuinely useful — not a generic DAP front-end that mostly works but trips on emulator-specific semantics.
 
 This document is intentionally framework-agnostic. Whether the GUI is built with SDL+ImGui, Qt, Avalonia, Electron, or browser-based, the same functional contract applies.

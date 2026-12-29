@@ -2,11 +2,7 @@
 
 Every step of this plan is built: the interruption system, the channel subsystem
 (`RetroCore.Buses.S370Channel`), the consoles, 3270s, disks, tapes and unit record devices on the
-device list, and the real IPL. TK5 (MVS 3.8J) boots to "system initialization complete". What is
-still to do is in `src/Machines/Ibm/RetroCore.Machines.S370/TODO.md` and the package READMEs.
-
-**Goal:** boot **MVS 3.8J**, the free public-domain IBM operating system for the System/370
-(confirmed by Ronny, 2026-12-01).
+device list, and the real IPL. TK5 (MVS 3.8J) boots to "system initialization complete". What does not work yet is in the package READMEs. **Goal:** boot **MVS 3.8J**, the free public-domain IBM operating system for the System/370.
 
 The IBM manuals are the authority: GA22-7000-4 (System/370 Principles of Operation),
 GA22-6821-8 (System/360 Principles of Operation), and the channel-to-device and device manuals

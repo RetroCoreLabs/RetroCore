@@ -17,21 +17,6 @@ Reference studied: the RetroTerm app (`$RETRO_REPOS\RetroTerm`) — proven multi
 We adopt its **patterns** (decouple geometry/style from legends from send-behaviour; render-mode
 dispatch; renderer decoupled from input), not its TDV-specific types.
 
-## Decisions (locked with the user)
-
-- **Geometry:** key-unit grid + sections (NOT absolute pixels). Keys positioned by Row + Column in
-  key-units (fractions allow staggering; spacers fill gaps) + Width/Height in key-units. Detached
-  clusters (numpad, nav, function row) are **sections**, each with an origin offset. The renderer
-  scales key-units → pixels and applies the theme. Resolution-independent.
-- **Packages:** the **model + fluent builder** live in `RetroCore.Abstractions.Input`
-  (data only). **One package per keyboard family:** `RetroCore.Keyboards.Cbm`,
-  `.Spectrum`, `.Sun`, `.Mac`, `.Apple` — each authors that family's shared layouts via the builder.
-  Machine packages reference the relevant family package.
-- **Modifiers:** extensible `KeyModifier` (None/Shift/Ctrl/Alt + SymbolShift/Commodore/Command/
-  Option/Meta/Extended). Each key's `Output` and `Legend` reference a modifier.
-- **Matrix machines:** `MatrixKeyboardBase` **auto-projects** to the model (basic 1–2 legends, zero
-  per-machine work) and may be **overridden** by an authored rich layout.
-
 ## Model (in `Abstractions.Input`, data-only + builder)
 
 ```
@@ -112,14 +97,3 @@ layout never changes.
 `Keyboards.Apple` (Apple I/II), `Keyboards.Cbm` (C64/128/VIC-20), `Keyboards.Spectrum` (ZX),
 `Keyboards.Mac` (M0110 / ADB), `Keyboards.Sun` (Type-4/5). Each exposes static authored layouts
 shared across the family's machines. Depend only on `Abstractions`.
-
-## Build order (each step builds + tests before the next)
-
-1. Model + builder in `Abstractions.Input` (+ NUnit tests for the builder geometry/outputs).
-2. `MatrixKeyboardBase.BuildKeyboardLayout` → new model; update Dragon32/64 + Tiki-100 + the
-   `IVirtualKeyboardMachine` contract; tests.
-3. `VirtualKeyboardController` modifier-aware output selection; tests.
-4. `VirtualKeyboardControl` renderer: sections + multi-legend + render-mode + theme colours.
-5. `Keyboards.Apple` with the Apple II layout (authored from the real photo); wire `AppleIIMachine`.
-6. Later families: `.Cbm`, `.Spectrum`, `.Sun`, `.Mac`.
-```

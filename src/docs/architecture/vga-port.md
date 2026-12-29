@@ -33,20 +33,3 @@ documented VGA register set and cross-checked against MAME and dosbox-x
 - Synthetic raster timing in `Tick()` drives the Input-Status-1 retrace bits the BIOS
   polls and latches a frame at the start of vertical retrace. It is not a
   cycle-accurate CRTC FSM (not needed for the listed modes).
-
-## Status
-
-- Phase 1 (VGA): DONE + 23 unit tests + full Chips.Ibm suite (52) green, 0 warnings
-  under `TreatWarningsAsErrors`. Covers register I/O, all write/read modes, chain-4,
-  odd/even, DAC, PEL mask, retrace toggling, and text / 13h / planar-16 rendering.
-- NOT yet wired into `pcat286` / `pcat386` — deferred deliberately (the 286 uses its
-  own BIOS INT 10h + the CGA text aperture; replacing CGA with VGA there needs the
-  variant to either power up CGA-text-compatible or load a VGA BIOS). See the wiring
-  decision in `Machines.PCAT\TODO.md`.
-
-## Phase 2 (later) — SVGA / VESA VBE 1.2
-
-HLE the VESA VBE INT 10h calls (4F00 controller info, 4F01 mode info, 4F02 set mode,
-4F03 get mode, 4F05 window/bank control), back them with a larger linear VRAM, and
-expose the active 64 KB bank through the `0xA0000` aperture. Target modes for Windows
-3.11: 640×480×256, 800×600×256, 1024×768×256.

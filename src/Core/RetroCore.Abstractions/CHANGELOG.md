@@ -120,8 +120,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Removed
 - **`Media.OnlineMediaSourceAttribute`** — the web archives a machine's software comes from are
   no longer attributes on the machine classes. They moved into `Sources/online-sources.json`,
-  shipped inside `RetroCore.Media.Catalogue` (Ronny, 2026-10-31: "Move them into
-  shipped JSON"), so a machine package says nothing about websites. `IMediaCatalogueProvider`
+  shipped inside `RetroCore.Media.Catalogue`, so a machine package says nothing about websites. `IMediaCatalogueProvider`
   is unchanged; its docs now point at the JSON.
 
 ### Added

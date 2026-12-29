@@ -5,7 +5,7 @@
 - A 3270 with its own port (2026-12-10): the listen value of the device entry takes `all` (the
   default), `local`, a network card's name or an IPv4 address (`3270:0C0:3270:2:all`).
 
-- 3270 greeting screen (Ronny, 2026-12-07): a TN3270 client that connects to a 3270 is shown
+- 3270 greeting screen: a TN3270 client that connects to a 3270 is shown
   RetroCore's version, this computer, the date and time, the server and client addresses, the
   machine and the device number, with TK5's greeting picture (herclogo.txt) below. Settings
   `tn3270-greeting` (default `true`) and `tn3270-greeting-file` (default `auto`: herclogo.txt beside
@@ -38,8 +38,7 @@
   service starts any TCP far end (`ITcpLineEnd`); `s370.line-status` says `calls HOST:PORT`. Help
   text and README say so. Test `A_2703_binary_synchronous_line_can_call_its_far_end`.
 
-- 3705 entries take a mode: `real` (default) or `ncp-hle`, a high-level emulation of NCP allowed by
-  Ronny on 2026-12-03 for NCP only: `3705:660:II:128:*:*:ncp-hle:N07:N08:7:8:00017:4`. The switched
+- 3705 entries take a mode: `real` (default) or `ncp-hle`, a high-level emulation of NCP, allowed for NCP only: `3705:660:II:128:*:*:ncp-hle:N07:N08:7:8:00017:4`. The switched
   3274's displays are in the shared 3270 server as group `NCP660` (`IBM-3278-2@NCP660`). Help text and
   README say so. [Explicit] `S370Tk5TpLinesTests.Boot_TK5_with_the_NCP_high_level_emulation`.
 - `Tn3270SharedEndpoint` (Display3270) queues a client's departure for the device before it frees the

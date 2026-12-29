@@ -239,8 +239,7 @@ Two fixes in the shared `CPU.SPARC` core, found by booting the SS2 and IPX:
   prints its banner on ttya, then the missing audio chip (0xF7201000) raises level 15 and it drops
   to its `>` prompt. Suites: Sun4c 164 passed / 1 skipped, Chips.Sun 615, Chips.Intel 109 / 1
   skipped, CPU.SPARC 969.
-- The tests that pinned the old MMU numbers and the old flat bus are rewritten to the spec, as
-  Ronny decided; all pass.
+- The tests that pinned the old MMU numbers and the old flat bus are rewritten to the spec; all pass.
 
 ### Counter/timer and IDPROM
 

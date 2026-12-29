@@ -28,7 +28,7 @@
 - `Ibm3274SnaUnit`: a Read Partition Query in a chain without change direction is passed to the
   display and its query reply is sent out of turn, in the host's bracket with change direction. This
   is a deliberate departure from GA23-0061-2 pages 1-35 and 1-65 (which reject it with X'0829'),
-  decided by Ronny on 2026-12-04 so TSO on TK5 works through the 3705 unchanged (README "Query
+  chosen so TSO on TK5 works through the 3705 unchanged (README "Query
   without change direction"). Before, the reply waited for a change direction that never came and
   the session hung. Test `A_query_without_change_direction_is_answered_out_of_turn`.
 
