@@ -20,23 +20,6 @@ machine or in the Dap package.
 - `DebuggerStopReason` enum — Breakpoint / Watchpoint / Step / Pause / Halt /
   Exception / Entry. Maps to DAP's "stopped" event reason.
 
-## `ISymbolProvider` — Phase D status
-
-Source-level breakpoints, function breakpoints, `symbolList`, `scopes`,
-`variables`, `stackTrace` source info, `disassemble` decoration, and the
-tracer's per-instruction labels all need a symbol oracle. The full
-interface ships here (`src/Symbols/`); concrete readers + the default
-provider live in
-[`RetroCore.Debugger.Symbols`](https://retrocorelabs.github.io/RetroCore.Debugger.Symbols/)
-(opt-in package — machines and the DAP server depend only on this
-interface).
-
-- **Phase D rollout + current pickup point:** Waves D1–D4 landed; **Wave
-  D5 (ND-100 PCC pipeline readers) is the next pickup**.
-- **Contract design:** symbol-type taxonomy aligned with STABS / a.out
-  / ELF (`STT_*`, `STB_*`, `STV_*`) / DWARF (`DW_TAG_*`), consumer-pattern
-  buckets (cold / warm / hot), DAP-request-to-method map, zero-alloc rules.
-
 ## Design notes
 
 - **Watchpoints intercept at the bus**, not the CPU. The `ISystemBus.MemoryAccessed`

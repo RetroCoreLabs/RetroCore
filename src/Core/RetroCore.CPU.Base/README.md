@@ -10,14 +10,6 @@ Shared self-contained pieces that every concrete CPU package wants:
 - **`InstructionFlags`** + `InstructionFlagsHelper` — cross-architecture instruction-metadata flags used for call-stack tracking, CFG construction, and data-flow analysis. Full behavioural docstrings preserved from `Emulated.HW`.
 - **`BreakPoint`** — small data class for identifying a debugger breakpoint.
 
-## What's *not* in here (deferred to a follow-up port)
-
-- `CpuBase` (3100-line wrapper) and `RegistersBase` (reflection-driven register metadata).
-- `IDisassembler` + `DisassemblyResult` / `DisassemblyResultPool` — transitively pull in `FetchedInstructionBase` / `InstructionBase` from `Emulated.HW`.
-- `IBreakpointManager` / `AdvancedBreakpoint` — currently coupled to `Emulated.DAP`. Will land once the DAP extraction plan is complete.
-
-These stay in `Emulated.HW\Common\CPU\` until the first native CPU (ND-100, Z80, MOS6502, …) is migrated to a NuGet package. The existing `CPU.MC68K`, `CPU.SPARC`, `CPU.PowerPC` packages do not inherit from `CpuBase` — they are standalone — so shipping CPU.Base without it does not block them.
-
 ## Depends on
 
 - `RetroCore.Abstractions`

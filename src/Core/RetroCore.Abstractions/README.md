@@ -18,7 +18,7 @@ No base classes (those live in `RetroCore.CPU.Base` and `RetroCore.Chips.Base`).
 ## Printers
 
 `Printing/` holds the printer layers (port, printer model, outputs), the page model, our own PDF
-writer and the printer models. The plan is `src/docs/architecture/printer-emulation-plan.md`.
+writer and the printer models.
 
 ### Epson FX-80 (`EpsonFx80Printer`)
 

@@ -79,30 +79,6 @@ in the Sun machine READMEs.
 - `RetroCore.Machines.Sun4c`
 - `RetroCore.Machines.Sun4m`
 
-## Status
-
-Bulk of the silicon is ported and unit-tested. Outstanding
-boot-blocking work is enumerated in [`TODO.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Chips/RetroCore.Chips.Sun/TODO.md):
-
-- **S2** — NVRAM CHRP partition checksum (Sun4m active).
-- **S3** — NVRAM default `boot-device` entry.
-- **S4** — Bt458 CMAP fast-path cache (perf, not boot-blocking).
-
-Plus the standing chip-metadata decoration audit (`SupportedVideoModes`,
-`CrystalHz`, `RecordFrameRendered`, `[ChipRegisterMap]` per the
-`retrocore-chip-cli-decoration` skill) — also tracked in `TODO.md`.
-
-## Standards
-
-- No LINQ / `foreach` / closures on hot paths.
-- Chip metadata follows the `retrocore-chip-cli-decoration` skill.
-- VRAM-shadow rule: when a memory-mapped framebuffer shares address
-  space with RAM, the RAM region MUST use `useFastPath:false`.
-- Reference emulators (see `docs/sun-reference-emulators.md`)
-  — see that document for the Sun-4m and Sun-4c references.
-
-<!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
-
 ## Installation
 
 ```bash

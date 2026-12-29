@@ -2,28 +2,6 @@
 
 Path in the repository: `src\Core\RetroCore.Abstractions\src\docs\console-architecture.md`
 
-## Problem
-
-Some emulated machines (Apple I, Generic8080, CP/M, ND-100 console-only,
-Sun-3 pre-init) deliver their primary output through a byte-stream serial
-port rather than a framebuffer. Some graphics machines ALSO have serial
-ports (Mac SE/30 modem, Tiki-100 SerA/SerB, ND-100 HDLC link, Sun-3
-zs-onboard). All of these need:
-
-- A uniform host-side surface for reading machine output and feeding back
-  keystrokes
-- A way to render the byte stream — natively as VT100/VT52/ANSI in the
-  host window, OR raw text for teletype-style machines
-- A way to expose the byte stream over the network (TCP/telnet, Hayes
-  modem, optionally SSH / websocket later)
-- Support for multiple ports per machine, each independently
-  renderer-attached and transport-attached
-
-Today's `IConsoleMachine` in `Machines.Base` is callback-based and assumes
-ONE port per machine (CPM80 / CpmZ80). It can't model multi-port machines
-and bakes the host-side IO into the machine class. We need a port-based
-abstraction.
-
 ## Five-layer model
 
 ```
@@ -156,28 +134,3 @@ Phase 2).
 | `RetroCore.Chips.Terminal` | existing | `Vt100Renderer : IConsoleRenderer`, `RawTextRenderer : IConsoleRenderer`, fonts, decoder (existing) |
 | `RetroCore.Transports.Tcp` | **NEW** | `NullTransport`, `StdInOutTransport`, `TcpListenTransport`, `TcpConnectTransport`, telnet IAC filter |
 | `RetroCore.Transports.Modem` | **NEW** | `HayesModemTransport` wrapping an inner `IConsoleTransport` — full AT command parser ported from the Tiki-100 reference |
-
-## Cross-references
-
-- `nd100x` reference (WSL `~/repos/nd100x/`): `src/devices/terminal/`,
-  `src/devices/hdlc/modem.{h,c}`, `src/devices/devices_types.h`
-- `tiki100` reference (WSL `~/repos/tiki100/`): `src/devices/serial/`
-- Existing legacy callback model:
-  `src/Core/RetroCore.Machines.Base/src/IConsoleMachine.cs`
-- Existing VT100 chip source:
-  `src/Chips/RetroCore.Chips.Terminal/src/Decoder/Termcap.cs`,
-  `src/FontBitmaps/FontVT100.cs`
-
-## Migration
-
-- Wave 1 (current): scaffold all interfaces + new package skeletons.
-  No machine wired up yet. Legacy `IConsoleMachine` in Machines.Base
-  untouched.
-- Wave 2: concrete `MachineConsole` + `Vt100Renderer`, bridge one
-  machine (CPM80) to expose `IMachineConsole`, wire retrocore-cli to
-  auto-render console hosts via VT100.
-- Wave 3: transports — `TcpListenTransport` + `TcpConnectTransport`
-  with Cli `console.attach tcp:listen:2323` style commands.
-- Wave 4: `HayesModemTransport` + the Tiki-100 wifi-modem use case.
-- Wave 5: migrate `IConsoleMachine` callbacks to the new port surface
-  + retire the old interface.

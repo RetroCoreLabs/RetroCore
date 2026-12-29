@@ -8,7 +8,7 @@ The `ISymbolProvider` interface itself lives one tier up in
 so machines and the DAP server can talk symbols without taking a
 dependency on the readers.
 
-## What's in here (Phase D Waves D1–D4)
+## What's in here
 
 - **Internal storage layer** (`src/Internal/`) — `FilePathInterner`,
   `AddressIndex` (sorted parallel arrays + binary search),
@@ -21,15 +21,6 @@ dependency on the readers.
   `ViceLabelProvider` is the first concrete `ISymbolProvider` impl.
 - **Benchmarks** (`benchmarks/`) — `SymbolLookupBenchmarks` with
   `[MemoryDiagnoser]` for the Bucket-1 hot-path lookups.
-
-## Phase D plan + status
-
-Currently paused after Wave D4 (VICE labels reader). Next pickup:
-**Wave D5 — ND-100 PCC pipeline readers** (PccStabs + PccAout +
-PccMap + `PccCompositeProvider`). The contract design + symbol-type
-taxonomy + consumer/lookup buckets + DAP-request-to-method map are
-captured in the `ISymbolProvider` XML doc comments (see the API
-reference on the right).
 
 ## Depends on
 

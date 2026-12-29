@@ -22,8 +22,7 @@ shipped inside this package as an embedded resource:
 Every machine in a group gets every source in it. Each machine package has a
 test that its `[Machine]` classes are all named with the sources they should
 have, and a test in the desktop app checks every id in the file is a real
-machine. Moved here from attributes on the machine classes on 2026-11-01
-(Ronny: "Move them into shipped JSON"). The user's own `Media/online-sources.json`
+machine. The user's own `Media/online-sources.json`
 under the RetroCore root is laid over this list: it adds sources, switches one
 off, or adds params to one (Demozoo's `apikey`).
 

@@ -28,18 +28,6 @@ Keyboard:
 - `Shift+Esc` — quit.
 - `Esc` on its own is mapped to the TIKI BRYT (break) key.
 
-## Phase 7 scope (first cut)
-
-- ✅ Window + framebuffer blit at 1024×256 native → 1024×512 window (2× Y scaling).
-- ✅ Key translation table — full ANSI + Nordic (Å / Æ / Ø) + numeric keypad + function keys + navigation cluster.
-- ⏳ **Audio** — AY-3-8912 output via `SDL_OpenAudioDevice` + mixer ring buffer.  Deferred to follow-up (machine emits audio samples via `SoundMixer.Render` — just needs a queue-based callback wiring).
-- ⏳ **Joystick** — TIKI-100 joystick ports.  Not in the first cut.
-
-## Known follow-ups before TIKO boot is confirmed
-
-- Floppy BIOS probe may need cycle-accurate CTC timing to tick at 50 Hz VBlank rate — current Run loop uses per-instruction `cycles` accumulation which is approximate.
-- Display's `HasFrame` latch + VSYNC event wiring from the machine's `OnCycle` hook through to the runner's frame pace (currently runs at fixed 50 Hz via `SDL_Delay`, independent of emulated VSYNC).
-
 ## License
 
 MIT.

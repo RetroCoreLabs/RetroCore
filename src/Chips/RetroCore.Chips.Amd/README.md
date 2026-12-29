@@ -23,24 +23,6 @@ it and adds Sun-specific DMA glue.
 - `RetroCore.Machines.Sun4m`
 - (future) Mac68k / DECstation packages.
 
-## Status
-
-Chip cores are ported and unit-tested. Boot-side DMA wiring is
-machine-specific — Sun-4m's LANCE DMA path goes through the IOMMU
-once enabled; tracked in
-[`Machines.Sun4m/TODO.md`](https://github.com/RetroCoreLabs/RetroCore.Machines.Sun4m/blob/master/TODO.md)
-M-section.
-
-## Standards
-
-- No LINQ / `foreach` / closures on hot paths
-  (`DOCS\CSharp_Coding_Standards.md`).
-- Chip metadata follows the `retrocore-chip-cli-decoration` skill.
-
-The package has no boot-blocking gaps today.
-
-<!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
-
 ## Installation
 
 ```bash

@@ -23,7 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **The site links are shipped JSON, not machine attributes.** `Sources/online-sources.json`
   (an embedded resource) lists 13 groups of machines and their sources: 91 machine-source
   pairs, exactly what the `[OnlineMediaSource]` attributes held, each with the comment that
-  stood above its attribute kept as `about`. Ronny, 2026-10-31: "Move them into shipped JSON".
+  stood above its attribute kept as `about`.
   `ShippedOnlineSources` reads it (`LoadShipped`, `Parse`, `ForMachine`), and
   `MediaSourceDeclaration` is one entry (site, root, description, params, about). A machine is
   named by the `Id` of its `[Machine]` attribute. The machine packages (Apple II, Atari ST, BBC
@@ -44,7 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   now closes the response after one timeout period with no byte, and the read fails with an
   `IOException`. A body shorter than its `Content-Length` is a failure too.
 - **The catalogue pack no longer carries the ratings files.** LaunchBox ratings are fetched by
-  each copy, never shipped (Ronny, 2026-10-31: "either autodownload or skip").
+  each copy, never shipped.
 
 - **`UntypedBacklog` hands out filled-in releases.** It returned the raw site copies, so when a
   host typed one in the background and put the typed copy on screen, that release lost its

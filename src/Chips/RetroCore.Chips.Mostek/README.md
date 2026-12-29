@@ -31,22 +31,6 @@ copy the result into `Mostek48T0x.NvramBytes[0..31]`.
 - `RetroCore.Machines.Sun4m` (MK48T08)
 - (future) SGI / DECstation / NeXT packages.
 
-## Status
-
-Chip cores are ported and unit-tested. The CHRP-partition checksum
-that OBP / SunOS verify on the NVRAM env-var partition is **NOT** yet
-computed when env-vars are written — see item **S2** in
-[`Chips.Sun/TODO.md`](https://github.com/RetroCoreLabs/RetroCore.Chips.Sun/blob/master/TODO.md).
-The helper to compute it will land in either this package or
-`Chips.Sun` depending on whether it's Sun-specific.
-
-## Standards
-
-- No LINQ / `foreach` / closures on hot paths.
-- Chip metadata follows the `retrocore-chip-cli-decoration` skill.
-
-<!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
-
 ## Installation
 
 ```bash

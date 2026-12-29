@@ -152,31 +152,6 @@ acknowledging (newaction edge) and the modem draining clears it.
   the Tlt/stop-to-start, detect **SRQ** (service request) by sampling RA3, then
   receive the device response. `function_072` (0x1FF) `goto vector_reset` restarts.
 
-## 8. HLE implementation plan (host-side faithful, ADB-bus short-circuited)
-
-The boot's ADB-init only observes the **host side** (newaction + shift register +
-PB3). So:
-
-1. **Reproduce §4–§6 faithfully** in `AppleADBModem`:
-   - newaction edge detection + the 16-entry phase/newaction transition table,
-   - `ShiftByteToHost(b)` / `ShiftByteFromHost()` driving VIA1 **CB1** 8× with CB2
-     bits (via the VIA's external-clock SR path) — **wire the modem→VIA1 CB1 path
-     (currently TODO)**,
-   - the `0x17`-flag IRQ (PB3) assert/clear sequence.
-2. **Short-circuit §7:** where the firmware bit-bangs the ADB bus, call the existing
-   `ADBBus.Talk/Listen` at packet level and feed result bytes back through
-   `ShiftByteToHost`. (Faithful where the ROM can see it — the VIA — pragmatic where
-   it can't — the bus.)
-3. **Tick** the modem from the `DeviceScheduler` at ~the firmware cadence so the
-   ROM's polls/timeouts (the `0x15/0x16` counters mirror real time) interlock.
-4. **Validate:** `RealRom_Capture_Via1AcrWrites` must reach **ACR=0x0C** + PC hits
-   in `[0xA600,0xA700)`; `RealRom_Capture_VblInterruptKillsBoot` must show T2 no
-   longer free-running; Apple ADB unit tests stay green.
-
-**Main risk = timing fidelity** (the ROM has ADB timeouts; an HLE that handshakes at
-the wrong cadence may not interlock). The LLE PIC1654S core (built in parallel) is
-the guaranteed-correct fallback — drop in this same `.bin` and run it.
-
 ## 9. Function index (address → role)
 
 | addr | name | role |

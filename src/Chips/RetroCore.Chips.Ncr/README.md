@@ -21,27 +21,8 @@ Sun-specific glue (DMA gate, IOMMU integration on Sun-4m) lives in
 
 - `RetroCore.Machines.Sun4c` (later — at its M3
   milestone for SunOS boot)
-- `RetroCore.Machines.Sun4m` (now — blocked on S1)
+- `RetroCore.Machines.Sun4m`
 - (future) NeXT / early Mac packages.
-
-## Status — ACTIVE BLOCKER for Sun4m SunOS boot
-
-The chip core accepts SELECT, but the SCSI target side returns no
-data for the CDBs OpenBoot's `boot disk` issues (`INQUIRY`,
-`TEST UNIT READY`, `REQUEST SENSE`, `READ CAPACITY`, `READ(6)`,
-`READ(10)`). OBP reports `No valid state has been set by load or
-init-program`. Full checklist in [`TODO.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Chips/RetroCore.Chips.Ncr/TODO.md) item **S1**.
-
-This is the single biggest blocker for SunOS 4.1.4 boot on Sun-4m.
-
-## Standards
-
-- No LINQ / `foreach` / closures on hot paths.
-- Chip metadata follows the `retrocore-chip-cli-decoration` skill.
-- Reference for the target-side state machine: QEMU `hw/scsi/esp.c`
-  + `hw/scsi/scsi-disk.c`.
-
-<!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 
 ## Installation
 

@@ -24,16 +24,6 @@ Machine packages wire the two together: ESP register accesses come
 in here, CDBs go out to `Buses.SCSI`, and phase-completion events
 come back to drive the 53C90 interrupt line.
 
-## Boot status (2026-05-19)
-
-The 53C90 register / FIFO / DMA surfaces are functional enough that
-Sun-4c boots SunOS off ESP-attached disks. **S1 — target-side command
-completion** is the active boot-blocking work item for Sun-4m: a
-small set of CDBs return data but never raise the "command complete"
-phase transition that OpenBIOS / kernel drivers wait on. See
-[`TODO.md`](https://github.com/RetroCoreLabs/RetroCore.Chips.Ncr/blob/master/TODO.md)
-for the current investigation notes.
-
 ## Get started
 
 ```csharp

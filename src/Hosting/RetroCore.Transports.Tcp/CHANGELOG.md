@@ -29,20 +29,3 @@ All notable changes to this package are documented in this file.
   the driver reported, because a line producing them is still misconfigured or noisy. RetroTerm
   found and fixed the same defect on 30 August 2026. Regression:
   `ParityReplace_IsOff_SoADriverParityErrorNeverBecomesAQuestionMark`.
-
-### Added (Wave 1 — console scaffolding)
-
-- Package scaffold + project layout mirroring `Chips.Terminal`.
-- `NullTransport` — concrete, drains output, no input. Real implementation.
-- `StdInOutTransport` — concrete, wires host `Console.In` / `Console.Out`
-  with a background reader thread. Real implementation. Constructor
-  overload accepts injected `TextReader` / `TextWriter` for unit tests.
-- `TcpListenTransport` — class skeleton with locked public surface.
-  Bodies throw `NotImplementedException`. Wave 3 work.
-- `TcpConnectTransport` — class skeleton with locked public surface.
-  Bodies throw `NotImplementedException`. Wave 3 work.
-- `TelnetIacFilter` — static filter stub; `Filter(ReadOnlySpan<byte>,
-  Span<byte>) → int` signature locked. Wave 3 implementation.
-- Unit-test project with `NullTransportTests` (3 contract tests passing)
-  and `StdInOutTransportTests` (placeholder `[Ignore]` tests documenting
-  the Wave 2 approach for stdin redirection).
