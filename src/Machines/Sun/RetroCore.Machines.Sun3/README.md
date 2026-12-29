@@ -399,7 +399,7 @@ and the machine-local history in
   mirror, or the FC=3 helper family. Covers POST LED progression, MMU
   init steps, the VA-indexed mirror contract, and the boot-blocker
   history (which fixes landed in which commit, and why).
-- Architectural briefing: `src/docs/architecture/sun3-machine-port-briefing.md` (monorepo-internal; not carried into the standalone repo)
+
 - Legacy source of truth: `Emulated.Machines/Sun/Sun3/MachineSun3.cs` + `MachineSun3Memory.cs`
 - MC68K CPU NuGet: `RetroCore.CPU.MC68K`
 - Sun-3 MMU + Sun-vendor chips: `RetroCore.Chips.Sun`

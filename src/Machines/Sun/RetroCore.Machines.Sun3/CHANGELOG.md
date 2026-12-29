@@ -66,13 +66,13 @@ All notable changes to `RetroCore.Machines.Sun3`.
   vector loading, flat-bus RAM/PROM access, and big-endian byte order.
 - `Sun3_60BootTests` — boot-to-POST regression gate scaffold, currently
   `[Ignore]`'d pending the PROM byte image and the FC=3 boot-mode
-  redirect chip wrappers (briefing steps 3-4). Matches the
+  redirect chip wrappers. Matches the
   `Sun4cSS2BootTests` precedent.
 - `Sun3MachinePerfTests` — 1 M-instruction tight NOP-loop perf gate on
   the Sun-3/60 machine. Hard floor: `> 1,000,000 instr/sec`. History
   recorded to `perf/perf-history.jsonl`.
 
-### Wired (briefing step 4 partial)
+### Wired
 
 - **CPU + MMU plug-in scaffolding**. `Sun3Machine` constructs a
   `Sun3MMU` and exposes it via `MmuChip`. `cpu.State.PhysicalBus` is
@@ -94,7 +94,7 @@ All notable changes to `RetroCore.Machines.Sun3`.
   brings the CPU up at the PROM entry without bus errors. Matches the
   documented Sun-3/60 v3.0.1 reset vector pair.
 
-### Deferred (tracked TODOs)
+### Not built in this version
 
 - **PROM byte loading** — placeholder 0xFF until the host-side path
   resolver lands and the 64 KB `sun3_60_v3.0.1.bin` is bundled through
@@ -103,8 +103,7 @@ All notable changes to `RetroCore.Machines.Sun3`.
   is `[Ignore]`'d until the PROM bytes arrive.
 - **FC=3 control-space chip wrappers** — `Sun3SegmapRegister`,
   `Sun3PagemapRegister`, `Sun3ContextRegister`, `Sun3EnableRegister`
-  and `Sun3IdpromChip` from the briefing's step 3 land in their own
-  commit. The Enable register is the gate that flips
+  and `Sun3IdpromChip` are not built yet. The Enable register is the gate that flips
   `cpu.State.Translator` between null (boot mode) and the MMU.
 - **OBIO chip wiring** — Z8530 SCC × 2 (keyboard/mouse + console),
   Intersil ICM7170 TOD, EEPROM, NCR5380 SI (Sun3SIBoard), AMD Am7990
@@ -114,8 +113,7 @@ All notable changes to `RetroCore.Machines.Sun3`.
   and cgtwo at PA 0xFF400000 (Carrera VME color). `SunBwTwo` already
   exists in `Chips.Sun` (Path-C compose pattern).
 - **Sun-3x boot fixes** — out of scope for this package; lands in
-  `RetroCore.Machines.Sun3x` (briefing's two-`[Machine]`-
-  class plan).
+  `RetroCore.Machines.Sun3x`.
 
 ### Notes
 

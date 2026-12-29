@@ -98,10 +98,10 @@ All notable changes to `RetroCore.Machines.Sun4c`.
   constructor `configId`. Default = SS2.
 - `Sun4cMachineConfig` + `Sun4cMachineVariant` — variant table lifted from
   `Emulated.Machines/Sun/Sun4/Sun4MachineConfig.cs`, scoped down to
-  sun4c only and extended with the briefing's `PmegCount` /
+  sun4c only and extended with the `PmegCount` /
   `ContextCount` / `IsSparcV8` / `HasScsi` / `PromSize` fields. Sun-4m
   configIds (`ss5`, `ss4`, `ss10`, `ss20`, `lx`, `4/30`, `classic`,
-  `scls`) explicitly rejected at parse time per briefing hard rule #7.
+  `scls`) explicitly rejected at parse time.
 - `Sun4cMachinePerfTests` — 1 M-instruction tight NOP-loop perf gate.
   First measurement on this developer host: **91.7 M instr/sec**
   (10.9 ns/instr). Hard floor: `> 1,000,000 instr/sec`.
@@ -442,7 +442,7 @@ Two fixes in the shared `CPU.SPARC` core, found by booting the SS2 and IPX:
 
 ### SS1+ as the primary boot regression gate
 
-The briefing's SS2 boot target was retargeted to SPARCstation 1+ —
+The boot target is the SPARCstation 1+, not the SS2 —
 see `docs/PROM-IMAGES.md`. We have the genuine SS1+ PROM
 (`525-1108-05_1.3_ver_4.bin`, the OBP 1.3 image MAME ships in its
 `sun4_65` set) sitting at
@@ -458,7 +458,7 @@ hardware with that same SS1+ PROM as a fallback because
   explicit unblocker: Ghidra-discover the `post_main_init` entry VA in
   the OBP 1.3 PROM and update `PostMainInitTodo`.
 
-### Console + keyboard SCC wiring (briefing option D)
+### Console + keyboard SCC wiring
 
 - **Two Z8530 SCCs** wired into `Sun4cMachine` at the canonical OBIO
   addresses — keyboard / mouse SCC at `0xF0000000`, serial console SCC
@@ -481,7 +481,7 @@ hardware with that same SS1+ PROM as a fallback because
   console + keyboard), correct address windows, distinct chip
   instances, Reset semantics, bus install verification.
 
-### SBus device wiring (briefing options B + C)
+### SBus device wiring
 
 - **NCR 53C90 ESP SCSI board** wired into `Sun4cMachine` at the canonical
   Sun-4c addresses — ESP register window at `0x08800000`, LSI L64854 DMA
@@ -503,15 +503,14 @@ hardware with that same SS1+ PROM as a fallback because
   DMA read / write round-trip through flat-bus RAM, display chip type
   per variant, framebuffer register + VRAM bases, Reset semantics.
 
-### Wired (briefing step 6 prep)
+### Wired
 
 - **MMU plug-in fully active**. `Sun4cMachine` now sets
   `cpu.State.PhysicalBus` to the bus at construction and subscribes to
   `Sun4cSystemEnable.OnNotBootChanged` so `cpu.State.Translator`
   toggles between `null` (boot mode → flat-bus PROM fetch) and
   `_mmu` (normal mode → MMU-mediated through `PhysicalBus.ReadPhysical*`)
-  at the exact instant PROM POST flips the `NOTBOOT` bit. Resolves
-  the briefing's "honest unknown #4".
+  at the exact instant PROM POST flips the `NOTBOOT` bit.
 - **Memory-space-aware bus**. `BuildBundle()` declares RAM and PROM in
   BOTH the flat-bus surface (boot mode) and the OBMEM / OBIO
   memory-space buckets (normal mode), sharing one byte[] backing
@@ -523,7 +522,7 @@ hardware with that same SS1+ PROM as a fallback because
   bus once and hands it to both. Regression-guarded by
   `Construction_CpuBusEqualsMachineBus`.
 
-### Deferred (tracked TODOs in `Sun4cMachine`)
+### Not built in this version
 
 - PROM byte loading — placeholder `0xFF` until the host-side path
   resolver is wired and SS2 PROM images are bundled. SS2 boot-to-POST

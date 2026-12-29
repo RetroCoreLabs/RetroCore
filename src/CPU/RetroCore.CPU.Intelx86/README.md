@@ -11,8 +11,7 @@ instructions. **Protected-mode architecture** (segmentation,
 paging, gates, task switching) is documented in
 `docs/protected-mode.md`. See `CHANGELOG.md` for release history.
 
-**Phase C v2 (2026-05-19) COMPLETE — 714 tests passing.**
-Protected mode now covers descriptor-walking segmentation
+Protected mode covers descriptor-walking segmentation
 (GDT/LDT), 32-bit paging with PSE/PGE, fault delivery (#GP/#PF/
 #NP/#SS/#TS/#DF/triple-fault), CPL transitions with TSS-based
 stack switch, conforming code segments, 16- and 32-bit interrupt/
@@ -27,9 +26,8 @@ with its exponent biased by 24576 and sets ES, the fault following at the next m
 instruction (i486 Programmer's Reference Manual 1992, 16.2.5). Code in `src/MathUnit/`, tests
 in `tests/Instructions/X87MathUnitTests.cs`.
 
-> Renamed from `RetroCore.CPU.Intel8086` in Phase 8
-> (2026-05-18). The original 8086 port was the first deliverable;
-> Wave 4.5b extended the dispatch table to cover the rest of the
+> Renamed from `RetroCore.CPU.Intel8086`. The original 8086 port came first;
+> the dispatch table was then extended to cover the rest of the
 > Intel real-mode family, so the package was renamed to reflect the
 > broader scope. Silicon-specific type names (`Cpu8086`,
 > `Intel8086Registers`, `RealModeSegmenter`, ...) are deliberately

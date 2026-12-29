@@ -11,7 +11,7 @@ Apple Macintosh 128K / 512K / Plus / SE machine emulator — MC68000 @ 7.8336 MH
 
 ## Floppy and hard disk, machine by machine
 
-Status 2026-11-02. The IIci is in its own package (`RetroCore.Machines.MacIIci`); it is listed so the family reads in one grid.
+The IIci is in its own package (`RetroCore.Machines.MacIIci`); it is listed so the family reads in one grid.
 
 |                          | Mac 128K `mac128` | Mac 512K `mac512` | Mac Plus `macclassic` | Mac SE `macse` | Mac IIci `macIIci` |
 |--------------------------|:-----------------:|:-----------------:|:---------------------:|:--------------:|:------------------:|
