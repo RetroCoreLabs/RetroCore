@@ -344,6 +344,10 @@ namespace RetroCore.Hosting
         /// <summary>Loop run flag; cleared to stop the thread.</summary>
         private volatile bool _running;
 
+        // The host drives the machine itself with TickFrame (a web page), so there is no thread and
+        // _running stays false. A frame of several slices must not take that for a stop.
+        private volatile bool _drivenByTickFrame;
+
         /// <summary>
         /// When set, the loop runs the machine for the whole of every frame instead of one
         /// sixtieth of its rated clock (see <see cref="FullSpeed"/>).
@@ -1301,6 +1305,7 @@ namespace RetroCore.Hosting
             }
 
             _running = true;
+            _drivenByTickFrame = false;
             _watchdogTripped = false;
             _thread = new Thread(RunLoop)
             {
@@ -1352,6 +1357,7 @@ namespace RetroCore.Hosting
             // seeding RunLoop performs before its loop so the first SampleEffectiveClock measures against a
             // real baseline rather than zero.
             Stopwatch stopwatch = _tickFrameStopwatch ??= StartTickFrameStopwatch();
+            _drivenByTickFrame = true;
 
             MachineBase? machine = _machine;
             if (machine == null)
@@ -2334,7 +2340,7 @@ namespace RetroCore.Hosting
         /// <returns>True when the frame must end.</returns>
         private bool SlicesMustStop(MachineBase machine, CPU.Base.CpuBase? cpu)
         {
-            return !_running || !_autoRun
+            return (!_running && !_drivenByTickFrame) || !_autoRun
                 || machine.RunState == MachineRunState.Halted
                 || (cpu != null && (cpu.StopMode & (CPU.Base.StopMode.PAUSED | CPU.Base.StopMode.STOP | CPU.Base.StopMode.HALT | CPU.Base.StopMode.CRASHED)) != 0)
                 || System.Threading.Volatile.Read(ref _controlWaiters) > 0;

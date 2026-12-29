@@ -167,6 +167,25 @@ namespace RetroCore.Hosting.Tests
         }
 
         /// <summary>
+        /// A web page has no engine thread and calls <see cref="EmulationEngine.TickFrame"/> itself. Full
+        /// speed there also runs the machine for the whole frame, not for one slice.
+        /// </summary>
+        [Test]
+        public void Full_RunsTheWholeFrame_AlsoWhenTheHostDrivesTheFrames()
+        {
+            const int Frames = 5;
+            using EmulationEngine engine = new EmulationEngine();
+            CountingMachine machine = new CountingMachine();
+            engine.AttachMachine(machine);
+            engine.FullSpeed = true;
+
+            for (int i = 0; i < Frames; i++) engine.TickFrame();
+
+            // One slice is a sixtieth of the rated clock.
+            Assert.That(machine.Cpu.TotalCycles, Is.GreaterThan((long)(RatedHz / 60 * Frames * 10)));
+        }
+
+        /// <summary>
         /// Full speed still lets another thread take control between frames, so a power-off or a
         /// machine swap is not shut out by a machine that never stops running.
         /// </summary>
