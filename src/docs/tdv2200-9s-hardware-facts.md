@@ -3,12 +3,10 @@
 What the emulated machine is built from. Every line says where it comes from:
 
 - **READ** - read in the ROM bytes or the Ghidra listing for this document, with the address.
-- **PEER** - read in Ghidra by another session (retroterm-ibm), not yet read again here.
-  Its notes are kept outside the repository, in the folder beside the ROM dumps
-  (`TDV-2200-9S-ROMs/README.md`).
+- **PEER** - read in Ghidra by someone else, not read again for this document.
 - **OPEN** - not known. Nothing is built on it until it is read, measured or photographed.
 
-Started 2026-12-05.
+
 
 ## The two computers
 
@@ -784,20 +782,6 @@ photo. It names no crystals.
   R5 28, R6 18 (READ). R1 7Fh has the interlace bit (TI's bit 0, the top bit; Tms9927.cs
   `Interlaced` reads bit 7) clear, so the 9937's extra mode is never used.
 
-## Still open (each one is a work item)
-
-1. Z80 crystal and NMI source (see the start-up measurement); ASSUMED for now (frame tick, 4 MHz).
-2. How the two pictures are combined and lined up (the board's picture is 768 x 340 shown,
-   720 x 336 drawn; the text is 80 x 25 cells of 14 lines).
-3. The 9 S character clock (47.2 Hz at the 2215's). The main board crystals are unreadable in
-   the photos (see "Photo check").
-4. What selects 1, 3, 4, 5 enable on the main board (the firmware never uses 1, 3 and 5; it only
-   looks for a start signature at C000 on 4).
-5. U63's address wiring, and what the upper four attribute bits drive.
-8. The real factory set-up contents (parameter bytes and test table).
-6. The second input device (light pen through the 6845, PEER) - to be driven by mouse clicks.
-7. Port 50 / 60 bits that differ from the 2215.
-
 ## Open facts answered from the firmware (2026-12-13)
 
 Read again in Ghidra (`/TDV2200-terminal` = U93/U32, `/TDV2200-graphics` = U61/U53) on 2026-12-13.
@@ -816,13 +800,13 @@ what the bit drives on the board is only known when a drawing or a measurement s
 | Port 60 (graphics board) | Read once, at 0DCA, right after 6845 R16/R17, into F00F, then 1F93. A finer pen position within the character is the leading reading. | READ (0DCA); meaning NOT KNOWN |
 | Port C0 (graphics board) | Written only at 0DAD, called only from 1F8F with A = 40h (also kept in F324), before a pen reading. Never read. | READ (1F8A-1F8F); effect NOT KNOWN |
 | Latch bits 3-7 | 3-4 above; 5 above; 6 = pen sequence (0D89 / 0D91); 7: no new reading this pass (the 2026-12-09 note says set once at 0EA8). | READ for 3-6; 7 not re-read |
-| Main-board selects 1, 3, 4, 5 | No change from "Research notes 2026-12-09": the start-up check at 025C/0271 jumps to 2102 before the C000 check, and no code uses 4000-57FF or A000-FFFF. What the selects are wired to needs the 9 S board drawing. | NOT KNOWN |
+| Main-board selects 1, 3, 4, 5 | No change from "Firmware notes": the start-up check at 025C/0271 jumps to 2102 before the C000 check, and no code uses 4000-57FF or A000-FFFF. What the selects are wired to needs the 9 S board drawing. | NOT KNOWN |
 | 9 S character clock | No code times anything against the character clock; the TMS9927 values give the frame shape only. | NOT KNOWN |
 | U63 pages above 4 KB, upper attribute bits | No new reading this pass; the 2026-12-09 note (bit 6 -> A12, bit 7 -> A13) is still a GUESS from what the codes draw. | NOT KNOWN |
 | ESC " 5 g: cross-hair or light pen | Keyboard cross-hair. 03B6 CP 5, JP Z 02E8; at 02E8 LD HL,1EB1 does not change the flags, so JR NZ (02EB) is not taken and HL = 1BF7, the keyboard cross-hair (GIN, F072 = 4), the same routine as ESC " 4 g (03B3 -> 02ED). The light-pen routine 1EB1 is never reached this way. Not measured on a run. | READ (03AA-03B8, 02E8-02F0, 1BF7); RUN not done |
 | Main-board SIO channel B (ports 02/03) | A full serial line: 09DF-0A12 resets channel B and programs WR4, WR5, WR3 and WR1 from set-up bytes 5F00-5F02, which are not on the set-up menu; it has a receive path (0327: IN 02 AND 5E1C into a queue) and a send queue (0385, 0CB2: OUT 02, idle flag 5D99). Which connector it reaches is not in the firmware. | READ (09DF-0A12, 0327, 0385, 0CB2); connector NOT KNOWN |
 
-## Research notes 2026-12-09 (firmware read by research agents; not yet checked byte by byte)
+## Firmware notes (not yet checked byte by byte)
 
 Each line is a reading with its ROM address. None is measured on a board. The owner's direction
 (2026-12-09): make the emulation work well enough and keep notes; do not chase the crystals.
@@ -869,7 +853,7 @@ Graphics board:
 - ESC " 5 g runs the keyboard cross-hair (03AA compares F07F directly; 02E8 falls through to
   02ED). The light pen is reached only through ESC SUB when ESC " 1 q has set F0A9.
 - ESC " n h uses table slot n (1BA6 doubles n onto 0430); n = 0 and n above 18 are refused.
-- Checked a second time by the RetroTerm session against U61 (2026-12-09): ESC " p ; 7 h goes to
+- Checked a second time against U61: ESC " p ; 7 h goes to
   slot 7 = 045B; p = 0 goes to 0D81 (SET 5 in F004), p = 1 to 0D79 (RES 5), both then 0E63
   (LD (F004),A; OUT (00),A). The command number comes first: ESC " 7 ; 0 h sets latch bit 5 and
   ESC " 7 ; 1 h clears it (NOTIS-BG sends 1B 22 37 3B 31 68 = ESC "7;1h before each chart, RetroTerm
