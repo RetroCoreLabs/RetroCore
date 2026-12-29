@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Buffers.Binary;
 using System.Text;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Commands.Abstractions;
@@ -14,6 +15,7 @@ using RetroCore.CPU.Base;
 using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.CPU.ND500.Helpers.Headers;
 using RetroCore.CPU.ND500.Sintran;
+using RetroCore.CPU.ND100.OldFramework.CPU;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.ND500;
 
@@ -378,6 +380,68 @@ namespace RetroCore.CPU.ND500.Tests.Commands
 
             Assert.That(Refused("nd500.aout.load " + file), Does.Contain("is not an ND-500 a.out file"));
             Assert.That(Refused("nd500.aout.load " + file + " --show x"), Does.Contain("--show takes the letters"));
+        }
+
+        /// <summary>
+        /// What the linker writes: a demand paged program (0413) has its text at 2048 and the high byte
+        /// first; a file that is not paged has it right after the header; early linker builds wrote the
+        /// low byte first.
+        /// </summary>
+        [TestCase(0x010Bu, 2048, false)]
+        [TestCase(0x0109u, 32, false)]
+        [TestCase(0x0109u, 32, true)]
+        public void AoutLoad_ReadsWhatTheLinkerWrites(uint kind, int textAt, bool lowByteFirst)
+        {
+            string file = Path.Combine(_folder, "prog.out");
+            File.WriteAllBytes(file, MakeAout(kind, textAt, lowByteFirst));
+
+            string text = Run("nd500.aout.load " + file + " --show dr");
+
+            Assert.That(text, Does.Contain("2 symbols"));
+            Assert.That(_machine.Bus.ReadMemory(0), Is.EqualTo(0x0C), "first byte of the text");
+            Assert.That(_machine.Bus.ReadMemory(7), Is.EqualTo(0x06), "last byte of the text");
+            Assert.That(_machine.Bus.ReadMemory(8), Is.EqualTo(0x12), "first byte of the data");
+            Assert.That(_machine.Bus.ReadMemory(11), Is.EqualTo(0x78), "last byte of the data");
+            Assert.That(Cpu.GetSymbols(4, SymbolType.Text), Does.Contain("_start"));
+            Assert.That(Cpu.GetSymbols(8, SymbolType.Data), Does.Contain("_val"), "a data symbol counts from the start of the data");
+        }
+
+        // 8 bytes of text, 4 of data, one relocation of the text, two symbols and their names.
+        private static byte[] MakeAout(uint kind, int textAt, bool lowByteFirst)
+        {
+            using MemoryStream file = new MemoryStream();
+            void Word(uint value)
+            {
+                Span<byte> bytes = stackalloc byte[4];
+                if (lowByteFirst) BinaryPrimitives.WriteUInt32LittleEndian(bytes, value);
+                else BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
+                file.Write(bytes);
+            }
+            void Symbol(uint name, byte type, uint value)
+            {
+                Word(name);
+                file.Write([type, 0, 0, 0]);
+                Word(value);
+            }
+
+            Word(kind);
+            Word(8);    // text
+            Word(4);    // data
+            Word(0);    // zeroed data
+            Word(24);   // symbols
+            Word(4);    // entry point
+            Word(8);    // relocations of the text
+            Word(0);    // relocations of the data
+            while (file.Length < textAt) file.WriteByte(0);
+            file.Write([0x0C, 0xC4, 0x00, 0x00, 0x00, 0x00, 0x1A, 0x06]);
+            file.Write([0x12, 0x34, 0x56, 0x78]);
+            Word(2);
+            Word(lowByteFirst ? 0x04000006u : 0x00000640u);   // the data segment, 4 bytes
+            Symbol(4, 0x05, 4);    // _start, text
+            Symbol(11, 0x06, 0);   // _val, data
+            Word(16);
+            file.Write("_start\0_val\0"u8);
+            return file.ToArray();
         }
 
         // ── stack and heap ──────────────────────────────────────────────────
