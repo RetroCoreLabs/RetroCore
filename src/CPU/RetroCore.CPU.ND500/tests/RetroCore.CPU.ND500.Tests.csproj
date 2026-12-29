@@ -22,6 +22,8 @@
     <ProjectReference Include="..\..\..\Machines\NorskData\RetroCore.Machines.ND100\src\RetroCore.Machines.ND100.csproj" />
     <!-- The ND-500 assembler the tests write their ND-500 test programs with. -->
     <ProjectReference Include="..\..\RetroCore.CPU.ND500.Assembler\src\RetroCore.CPU.ND500.Assembler.csproj" />
+    <!-- The command dispatcher, for the tests of the nd500.* commands. -->
+    <ProjectReference Include="..\..\..\Commands\RetroCore.Commands\src\RetroCore.Commands.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="RetroCore.Testing" />

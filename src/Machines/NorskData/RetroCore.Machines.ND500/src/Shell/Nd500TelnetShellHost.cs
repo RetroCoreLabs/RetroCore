@@ -60,6 +60,22 @@ namespace RetroCore.Machines.ND500.Shell
                 return 1;
             }
 
+            return Serve(cpu, sintranRoot, terminal);
+        }
+
+        /// <summary>
+        /// Serve one shell session on a terminal that listens already, and stop the terminal at the
+        /// end. The caller can end the session from another thread with <see cref="Nd500TelnetTerminal.Stop"/>.
+        /// </summary>
+        /// <param name="cpu">The ND-500 CPU the shell drives.</param>
+        /// <param name="sintranRoot">SINTRAN file-system root the shell resolves names against.</param>
+        /// <param name="terminal">The started terminal.</param>
+        /// <returns>0 when a session ran to completion, 1 when no client came before the terminal was stopped.</returns>
+        public static int Serve(CpuND500 cpu, string sintranRoot, Nd500TelnetTerminal terminal)
+        {
+            if (cpu == null) throw new ArgumentNullException(nameof(cpu));
+            if (terminal == null) throw new ArgumentNullException(nameof(terminal));
+
             try
             {
                 Logger.Log($"Waiting for a telnet client on port {terminal.LocalPort}...", Logger.LogLevel.Machine);

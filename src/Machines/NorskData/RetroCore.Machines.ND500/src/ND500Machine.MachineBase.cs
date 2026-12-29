@@ -121,6 +121,11 @@ namespace RetroCore.Machines.ND500
         /// </remarks>
         public override long Run(int maxInstructions)
         {
+#if SINTRAN_EMULATION
+            // A SINTRAN command line steps the processor on its own thread; nothing runs here then.
+            if (_shellHasProcessor) return 0;
+#endif
+
             EnterRunning();                       // also clears StopRequested
             long executed = 0;
             try

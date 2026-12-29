@@ -94,12 +94,12 @@ namespace RetroCore.CPU.ND500.Tests
 
             uint va = Va(5, 0x100);
 
-            bool first = _cpu.TryTranslateDataForInspection(va, out uint firstPhys);
+            bool first = TestMemory.ProgramReads(_cpu, va, out uint firstPhys);
             ushort cap = _cpu.GetDataCapability(0, 5);
             uint psn = (uint)(cap & 0x1FFF);
             uint guestWord = _cpu.ReadPhysicalWord32ForInspection(GuestPstBase + psn * 4);
 
-            bool second = _cpu.TryTranslateDataForInspection(va, out uint secondPhys);
+            bool second = TestMemory.ProgramReads(_cpu, va, out uint secondPhys);
 
             TestContext.WriteLine($"first={first} phys=0x{firstPhys:X8}");
             TestContext.WriteLine($"capability=0x{cap:X4} psn={psn} guest PST word=0x{guestWord:X8}");
@@ -127,7 +127,7 @@ namespace RetroCore.CPU.ND500.Tests
             _cpu.regs.PS = 0;
             _cpu.EnableDataMMU();
 
-            bool ok = _cpu.TryTranslateDataForInspection(Va(13, 0x200), out _);
+            bool ok = TestMemory.ProgramReads(_cpu, Va(13, 0x200), out _);
 
             Assert.That(ok, Is.False, "a user-domain access to an unmapped segment must not translate");
             Assert.That(_cpu.GetDataCapability(4, 13), Is.EqualTo(0),
@@ -145,7 +145,7 @@ namespace RetroCore.CPU.ND500.Tests
             _cpu.regs.PS = 0;
             _cpu.EnableDataMMU();
 
-            bool ok = _cpu.TryTranslateDataForInspection(Va(31, 0x200), out _);
+            bool ok = TestMemory.ProgramReads(_cpu, Va(31, 0x200), out _);
 
             Assert.That(ok, Is.False, "segment 31 is the SINTRAN window and is never demand-allocated");
             Assert.That(_cpu.GetDataCapability(0, 31), Is.EqualTo(0));
@@ -176,7 +176,7 @@ namespace RetroCore.CPU.ND500.Tests
             // way the guest table is laid out.
             WriteGuestPstWord(GuestPstBase + firstPhysSeg * 4, firstPhysSegPfn);
 
-            bool ok = _cpu.TryTranslateDataForInspection(Va(29, 0x40), out _);
+            bool ok = TestMemory.ProgramReads(_cpu, Va(29, 0x40), out _);
             Assert.That(ok, Is.True, "segment 29 must be demand-backed");
 
             ushort cap = _cpu.GetDataCapability(0, 29);

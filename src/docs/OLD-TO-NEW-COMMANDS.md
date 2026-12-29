@@ -1,6 +1,6 @@
 # Old debugger commands to new retrocore-cli commands
 
-This table is for people moving old scripts from the old RetroCore debugger console (`Emulated.Debugger`) to the new command set used by retrocore-cli (`Nuget/`). Made on 2026-12-10 by reading both codes: every `new DebugCommand(...)` under `Emulated.Debugger` and the method behind it, and every `[Command(...)]` in `Nuget/` (test and demo modules left out). A row gives a new command only where both the old handler and the new method were read and do the same job. "no new command found" means the whole list of new commands (names and descriptions) was gone through and nothing does that job. "not checked" means a new command looks related, but its code (or the old code) was not read, so it is not claimed as a match. Counts, one per row (239 rows, 236 different names; `ADDSYM`, `SYNC` and `S!` are registered twice): **matched 100** (48 of them are the machine start commands such as `C64`, `ND100`, `Sun3`), **no new command found 111**, **not checked 28**.
+This table is for people moving old scripts from the old RetroCore debugger console (`Emulated.Debugger`) to the new command set used by retrocore-cli (`Nuget/`). Made on 2026-12-10 by reading both codes: every `new DebugCommand(...)` under `Emulated.Debugger` and the method behind it, and every `[Command(...)]` in `Nuget/` (test and demo modules left out). A row gives a new command only where both the old handler and the new method were read and do the same job. "no new command found" means the whole list of new commands (names and descriptions) was gone through and nothing does that job. "not checked" means a new command looks related, but its code (or the old code) was not read, so it is not claimed as a match. Counts, one per row (239 rows, 236 different names; `ADDSYM`, `SYNC` and `S!` are registered twice): **matched 127** (48 of them are the machine start commands such as `C64`, `ND100`, `Sun3`), **no new command found 39**, **not checked 28**.
 
 Things that catch people out:
 
@@ -104,39 +104,39 @@ not in this table (`GOTO`, `GOSUB`, `RETURN`, `VAR`, `UNSET`, `IF`, `INCLUDE`, `
 
 | Old command | Alias of | What the old one did | New command | Differences / note |
 |---|---|---|---|---|
-| `AOUT500` |  | Load A.OUT file ND500 AOUT500 <filename> | no new command found |  |
+| `AOUT500` |  | Load A.OUT file ND500 AOUT500 <filename> | `nd500.aout.load` | |
 | `BPUN` |  | Load BPUN file ND100 ND110 | no new command found |  |
 | `CHARSET` |  | CHARSET [off/no/se/de] - Local console national char set ND100 CHARSET [off/no/se/de] | `nd100.console.charset` | With an ND-100 attached. |
 | `DIR` |  | DIR | `disk.dir`, `disk.get` | Reads Norsk Data disks too; works on a file, no machine needed. |
-| `DOMAIN` |  | Domain management (list/switch/symbols) ND500 DOMAIN [n/SWITCH n/SYMBOLS n] Unified domain management for ND-5 | no new command found |  |
-| `DOMLOAD` |  | DOMLOAD <file> [domain] [autostart] [-v] - Load DOM file ND500 DOMLOAD <filepath> [domain] [autostart] [-v/--v | no new command found |  |
+| `DOMAIN` |  | Domain management (list/switch/symbols) ND500 DOMAIN [n/SWITCH n/SYMBOLS n] Unified domain management for ND-5 | `nd500.domain.list`, `nd500.domain.show`, `nd500.domain.switch` | `DOMAIN SYMBOLS` has no new command: it set a number that nothing read. |
+| `DOMLOAD` |  | DOMLOAD <file> [domain] [autostart] [-v] - Load DOM file ND500 DOMLOAD <filepath> [domain] [autostart] [-v/--v | `nd500.domain.load` | `--domain n` for the domain, `--no-start` in place of leaving out autostart, `--verbose` for `-v`. |
 | `DUMP` |  | DUMP file | `nd100.file.lookat` | With an ND-100 attached. Writes text for SINTRAN's LOOK-AT MEMORY. |
-| `DUMPPT` |  | DUMPPT <psn> [start] [count] - Dump page table entries ND500 DUMPPT <psn> [start] [count] DUMPPT <psn> L2 <l1_ | no new command found |  |
-| `FILE` |  | Show details for open file FILE <file_number> Show detailed information for a specific open file.  Parameters: | no new command found |  |
-| `FILES` |  | List open SINTRAN files FILES List all open SINTRAN files.  Shows file numbers 64-127 (octal 100-177) with the | no new command found |  |
-| `HEAP` |  | HEAP - Dump heap variables at TOS register ND500 HEAP | no new command found |  |
-| `LISTPCB` |  | LISTPCB - List configured PCB domains ND500 LISTPCB | no new command found |  |
-| `LISTPST` |  | LISTPST - List configured PST entries ND500 LISTPST | no new command found |  |
-| `MEMMAP` |  | MEMMAP [domain/PHYS/PHYS DETAIL] - Display memory maps ND500 MEMMAP [domain/PHYS/PHYS DETAIL] | no new command found |  |
-| `MMU` |  | MMU [on/off] [program/data] - Control ND-500 MMU enable state ND500 MMU [on/off] [program/data] | no new command found |  |
-| `MMUSETUP` |  | MMUSETUP [numDomains] - Initialize ND-500 MMU with domains and segment 31 setup ND500 | no new command found |  |
-| `MON` |  | SINTRAN MON call management MON <subcommand> [args] | no new command found |  |
+| `DUMPPT` |  | DUMPPT <psn> [start] [count] - Dump page table entries ND500 DUMPPT <psn> [start] [count] DUMPPT <psn> L2 <l1_ | `nd500.mmu.table` | `--second n` in place of `L2 n`. |
+| `FILE` |  | Show details for open file FILE <file_number> Show detailed information for a specific open file.  Parameters: | `nd500.file.show` | |
+| `FILES` |  | List open SINTRAN files FILES List all open SINTRAN files.  Shows file numbers 64-127 (octal 100-177) with the | `nd500.file.list` | |
+| `HEAP` |  | HEAP - Dump heap variables at TOS register ND500 HEAP | `nd500.heap.show` | |
+| `LISTPCB` |  | LISTPCB - List configured PCB domains ND500 LISTPCB | `nd500.capability.list` | |
+| `LISTPST` |  | LISTPST - List configured PST entries ND500 LISTPST | `nd500.mmu.segments` | |
+| `MEMMAP` |  | MEMMAP [domain/PHYS/PHYS DETAIL] - Display memory maps ND500 MEMMAP [domain/PHYS/PHYS DETAIL] | `nd500.memory.map` | `--physical` and `--detail` in place of `PHYS` and `DETAIL`. |
+| `MMU` |  | MMU [on/off] [program/data] - Control ND-500 MMU enable state ND500 MMU [on/off] [program/data] | `nd500.mmu.set` | |
+| `MMUSETUP` |  | MMUSETUP [numDomains] - Initialize ND-500 MMU with domains and segment 31 setup ND500 | `nd500.mmu.demo` | |
+| `MON` |  | SINTRAN MON call management MON <subcommand> [args] | `nd500.mon.log`, `.status`, `.list`, `.info`, `.break` | `MON inprog` is `nd500.mon.break --in-progress`. |
 | `NDConnect` |  | Connect to ND110 Debugger | no new command found |  |
-| `PHYLADR` |  | PHYLADR <virtual_address> - Translate virtual to physical address ND500 PHYLADR <virtual_address> | no new command found |  |
+| `PHYLADR` |  | PHYLADR <virtual_address> - Translate virtual to physical address ND500 PHYLADR <virtual_address> | `nd500.mmu.translate` | |
 | `PROG` |  | Load PROG file ND100 ND110 | no new command found |  |
-| `PSEG` |  | PSEG <pseg_file> <dseg_file> [domain] - Load PSEG/DSEG files ND500 PSEG <pseg_file> <dseg_file> [domain] | no new command found |  |
+| `PSEG` |  | PSEG <pseg_file> <dseg_file> [domain] - Load PSEG/DSEG files ND500 PSEG <pseg_file> <dseg_file> [domain] | `nd500.segments.load` | |
 | `RR` |  | RR [address] - Remote read memory | no new command found |  |
-| `SHOWCAP` |  | SHOWCAP [domain] - Show capability tables for a domain ND500 | no new command found |  |
-| `SHOWMMU` |  | SHOWMMU [domain] - Show ND-500 MMU status and capabilities ND500 SHOWMMU [domain] | no new command found |  |
-| `SHOWPAGES` |  | SHOWPAGES <domain> [segment] - Show ND-500 page mappings ND500 SHOWPAGES <domain> [segment] | no new command found |  |
-| `SHOWPCB` |  | SHOWPCB [domain] - Show complete PCB structure ND500 SHOWPCB [domain] | no new command found |  |
-| `SHOWPST` |  | SHOWPST [psn] - Show PST entry details ND500 SHOWPST [psn] | no new command found |  |
-| `STACKFRAME` |  | STACKFRAME - Dump current stack frame at B register ND500 SF STACKFRAME | no new command found |  |
+| `SHOWCAP` |  | SHOWCAP [domain] - Show capability tables for a domain ND500 | `nd500.capability.show` | |
+| `SHOWMMU` |  | SHOWMMU [domain] - Show ND-500 MMU status and capabilities ND500 SHOWMMU [domain] | `nd500.mmu.show` | |
+| `SHOWPAGES` |  | SHOWPAGES <domain> [segment] - Show ND-500 page mappings ND500 SHOWPAGES <domain> [segment] | `nd500.mmu.pages` | |
+| `SHOWPCB` |  | SHOWPCB [domain] - Show complete PCB structure ND500 SHOWPCB [domain] | `nd500.domain.table` | |
+| `SHOWPST` |  | SHOWPST [psn] - Show PST entry details ND500 SHOWPST [psn] | `nd500.mmu.segment` | |
+| `STACKFRAME` |  | STACKFRAME - Dump current stack frame at B register ND500 SF STACKFRAME | `nd500.stack.frame` | |
 | `SYNC` |  | Sync REGS CORE -> ND110 | no new command found |  |
-| `UNLOAD` |  | UNLOAD <domain> - Unload domain ND500 UNLOAD <domain> Unload ND-500 domain and free all resources.  Frees:   - | no new command found |  |
-| `USER` |  | Show/set SINTRAN user USER [username] Show or set the current SINTRAN user.  The current user is used for path | no new command found |  |
+| `UNLOAD` |  | UNLOAD <domain> - Unload domain ND500 UNLOAD <domain> Unload ND-500 domain and free all resources.  Frees:   - | `nd500.domain.unload` | |
+| `USER` |  | Show/set SINTRAN user USER [username] Show or set the current SINTRAN user.  The current user is used for path | `nd500.user.show`, `nd500.user.set` | |
 | `WRM` |  | WRM [address] [value] - Remote write memory | no new command found |  |
-| `SF` | yes | SF - Dump current stack frame (alias) ND500 | no new command found |  |
+| `SF` | yes | SF - Dump current stack frame (alias) ND500 | `nd500.stack.frame` | |
 
 ## Configuration
 
@@ -232,8 +232,8 @@ not in this table (`GOTO`, `GOSUB`, `RETURN`, `VAR`, `UNSET`, `IF`, `INCLUDE`, `
 | Old command | Alias of | What the old one did | New command | Differences / note |
 |---|---|---|---|---|
 | `LOADS` |  | LOADS [filename] LOADS <filename> Loads a Motorola S-Record (SREC) format file into memory.  S-Record files co | no new command found |  |
-| `Nd500 attach` |  | Nd500 attach [--microword [path]] [--norunthread] Nd500 attach [--microword [path]] [--norunthread] Attaches a | no new command found |  |
-| `Nd5000` |  | Nd5000 attach [--microword [path]] [--accp] [--norunthread] Nd5000 attach [--microword [path]] [--accp] [--nor | no new command found |  |
+| `Nd500 attach` |  | Nd500 attach [--microword [path]] [--norunthread] Nd500 attach [--microword [path]] [--norunthread] Attaches a | `device.add` with `--cpus` | The processors come with the interface card. |
+| `Nd5000` |  | Nd5000 attach [--microword [path]] [--accp] [--norunthread] Nd5000 attach [--microword [path]] [--accp] [--nor | `device.add ND5000 0 --cpus=1` | 1 to 4 processors. |
 | `mount list` |  | List all mounted block devices mount list Lists all currently mounted block devices across all controllers.  D | machine.controllers | Both list controllers with what is mounted; table columns differ. |
 | `Attach` |  | Attach [device] [filename] Attach <device> <filename> | not checked (looks related: machine.load / machine.mount) | Not read. |
 | `LoadPapertape` |  | Load papertape - .ptap file LoadPapertape <filename> | not checked (looks related: machine.load / machine.mount) | Not read. |
@@ -256,7 +256,7 @@ not in this table (`GOTO`, `GOSUB`, `RETURN`, `VAR`, `UNSET`, `IF`, `INCLUDE`, `
 
 | Old command | Alias of | What the old one did | New command | Differences / note |
 |---|---|---|---|---|
-| `NDSHELL` |  | Enter the SINTRAN shell on the current ND-500 machine NDSHELL [--tcp=PORT] [--root=PATH] Enter the SINTRAN III | no new command found |  |
+| `NDSHELL` |  | Enter the SINTRAN shell on the current ND-500 machine NDSHELL [--tcp=PORT] [--root=PATH] Enter the SINTRAN III | `nd500.shell.serve` | `--port` in place of `--tcp`. It returns at once; the old one held the debugger until the session ended. |
 | `PC` |  | SET Program Counter | cpu.reg.set PC <addr> | Old PC with no address set PC to 0x200. New "pc" (alias of cpu.pc) only SHOWS the PC, it does not set it. |
 | `.` | yes | SET Program Counter | cpu.reg.set PC <addr> | Old PC with no address set PC to 0x200. New "pc" (alias of cpu.pc) only SHOWS the PC, it does not set it. |
 | `6502` |  | Initialize simple 6502 machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
@@ -277,7 +277,7 @@ not in this table (`GOTO`, `GOSUB`, `RETURN`, `VAR`, `UNSET`, `IF`, `INCLUDE`, `
 | `Macintosh` |  | Initialize Macintosh machine (128/512/PLUS) | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
 | `ND100` |  | Initialize ND-100 Machine. Optionally with specific {machine config} | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
 | `ND3201` |  | Initialize ND 3201 SCSI Controller | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
-| `ND500` |  | Initialize ND-500 Machine. Optionally with specific {machine config} ND500 [config] [--tcp=PORT] [--root=PATH] | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
+| `ND500` |  | Initialize ND-500 Machine. Optionally with specific {machine config} ND500 [config] [--tcp=PORT] [--root=PATH] | `machine.create nd500` | The stand-alone ND-500. `nd500.shell.serve --port n --root folder` for `--tcp` and `--root`. |
 | `PDPII` |  | Initialize PDP-11 Machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
 | `RISCV` |  | Initialize simple RiscV RV32I machine | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |
 | `Sun2` |  | Initialize Sun 2 VME machine (50/120) | machine.create <id> (then machine.run), or machine.start <id> | Old: builds the machine from the old in-process code. New: builds it from the catalogue; find the id with machine.list. Whether this exact machine is in the new catalogue was not checked. |

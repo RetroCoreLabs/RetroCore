@@ -24,11 +24,16 @@ namespace RetroCore.Machines.ND500
     /// <summary>
     /// Norsk Data ND-500 Machine
     /// </summary>
-    // Hidden: the host programs offer every machine of a package they carry, and make it with no
-    // arguments. This machine cannot be made that way, and its fitting to this repository is
-    // still to do (docs/ND-LEGACY-TO-NUGET-PORT-PLAN.md).
+    // The host programs offer every machine of a package they carry, and make it with no
+    // arguments: that constructor is in ND500Machine.Processors.cs.
     [Machine(
-        Hidden = true,
+        Id = "nd500",
+        DisplayName = "ND-500 (stand-alone)",
+        Description = "Norsk Data ND-500 processor without its ND-100. Runs one program (.dom file) at a time; the emulator answers the program's SINTRAN monitor calls itself.",
+        Vendor = "Norsk Data",
+        Family = "ND-500",
+        Tags = new[] { "minicomputer", "nd", "norsk-data", "nd500", "32-bit" },
+        CpuClockHz = DeviceTicksPerSecond, // the host counts what the CPU counts: instructions
         FolderName = "ND500",
         WindowTitle = "ND-500 Emulator",
         ScreenWidth = 640,
@@ -306,6 +311,10 @@ namespace RetroCore.Machines.ND500
 
         public override void Reset()
         {
+#if SINTRAN_EMULATION
+            // A session steps the processor on its own thread (ND500Machine.ShellSession.cs).
+            StopShellSession();
+#endif
             cpu?.Reset();
             // (old: mem?.Reset(), which reset the one RAM. The RAM is on the bus here; a RAM's
             // reset keeps its content, in the old code and in this repository.)

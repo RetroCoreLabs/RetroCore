@@ -260,7 +260,8 @@ namespace RetroCore.Machines.ND500.Shell
             var regs = _cpu.CpuRegisters;
 
             // Clear any leftover halt so a previously stopped CPU can run again.
-            _cpu.SetStopMode(_cpu.StopMode & ~StopMode.HALT);
+            // (Also a crash: the program that crashed is gone, this is another one.)
+            _cpu.SetStopMode(_cpu.StopMode & ~(StopMode.HALT | StopMode.CRASHED));
 
             // Sample the PC on the way to the ceiling. ONE reading at the trip says where the
             // program happened to be, which is not the same as where it is STUCK - a spread of
@@ -341,7 +342,19 @@ namespace RetroCore.Machines.ND500.Shell
 
                 // (old: _cpu.ExecuteOneClockCycle(false), the old base class's per-cycle call.
                 // ExecuteOne is the same step under this repository's name.)
-                _cpu.ExecuteOne();
+                try
+                {
+                    _cpu.ExecuteOne();
+                }
+                catch (Exception ex) when ((_cpu.StopMode & StopMode.CRASHED) != 0)
+                {
+                    // The processor stops as crashed and then throws, for a trap nobody handles.
+                    // The message is the whole report of it.
+                    WriteLine("PROGRAM STOPPED - " + (ex is CPUException trap
+                        ? trap.TrapCondition + " - " + trap.Description
+                        : ex.GetType().Name + " - " + ex.Message));
+                    return false;
+                }
             }
 
             if ((_cpu.StopMode & StopMode.CRASHED) != 0)

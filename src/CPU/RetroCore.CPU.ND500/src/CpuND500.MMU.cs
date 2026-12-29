@@ -868,7 +868,9 @@ namespace RetroCore.CPU.ND500
                 // capability is a genuine wild fault, not a demand-map trigger. SINTRAN's CED is always
                 // 0, so `currentDomain==0` alone does NOT keep it off SINTRAN; NdixMode does. Default
                 // NdixMode=false => off everywhere except an explicit NDIX run. See NdixMode.
+                // Nor for a look from the debugger, which changes nothing.
                 if (!isInstruction
+                    && !_suppressMmuFaults
                     && DemandSegmentsEnabled
                     && NdixMode
                     && currentDomain == 0
@@ -1209,7 +1211,8 @@ namespace RetroCore.CPU.ND500
                     // exactly as real SINTRAN grows a process's working pages. See
                     // TryGrowEmulationDataPage. Instruction fetches are excluded (a missing code page
                     // is a control-flow error, not a working-page touch).
-                    if (!pte.IsValid && !isInstruction)
+                    // A look from the debugger grows nothing: the program has not touched the page.
+                    if (!pte.IsValid && !isInstruction && !_suppressMmuFaults)
                     {
                         uint asiPteAddr = pageTableAddress + (uint)(L2_index * PageTableEntryStride);
                         if (TryGrowEmulationDataPage(asiPteAddr))
@@ -2130,7 +2133,10 @@ namespace RetroCore.CPU.ND500
                 {
                     uint indexTable = psEntry.PhysicalPFN << PGSHIFT;
                     uint pageInSegment = offsetInSegment >> PGSHIFT;
-                    PageTableEntry pte = ReadPageTableEntry(indexTable + pageInSegment * 4);
+                    // The entry is 2 bytes on the ND-500 and 4 on the ND-5000, as in every other
+                    // table. (old: pageInSegment * 4, which on the ND-500 read entry 2 for page 1,
+                    // so the capabilities of domains 8 and up came from the wrong page.)
+                    PageTableEntry pte = ReadPageTableEntry(indexTable + pageInSegment * (uint)PageTableEntryStride);
                     if (!pte.IsValid)
                     {
                         // Nanostate 6 CAPIT: "The index-entry contains zero. Page fault."

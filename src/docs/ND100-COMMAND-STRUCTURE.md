@@ -101,6 +101,54 @@ Make the machine with `machine.create`; `machine.start` runs it at once, with no
 | `nd100.debug-trace` | `log.level`, `log.dest` | shared |
 | `nd100.log-id` | `log.id` | built, shared |
 
+## ND-500 and ND-5000 processors
+
+The same commands work on the processors behind an ND-100 and on the stand-alone ND-500 machine.
+`--cpu n` chooses the processor, 1 to 4; without it the lowest number is taken. Numbers are read and
+shown in the number base that is set.
+
+Looking never changes anything: no page is marked as used and no trap is taken. The tables shown are
+the ones the processor itself uses. Behind an ND-100 those are SINTRAN's own tables in memory; on
+the stand-alone machine they are the ones the program loader filled in.
+
+A command that loads, unloads or switches is for the stand-alone machine only. Behind an ND-100 it is
+refused, because SINTRAN decides there what the processor runs.
+
+| Old | New | Stand-alone only |
+|---|---|---|
+| `SHOWMMU [domain]` | `nd500.mmu.show` | |
+| `PHYLADR <address>` | `nd500.mmu.translate <address> [--domain n] [--program] [--write]` | |
+| `SHOWPAGES <domain> [segment]` | `nd500.mmu.pages [segment] [--domain n] [--program]` | |
+| `DUMPPT <segment> [start] [count]`, `DUMPPT <segment> L2 <n>` | `nd500.mmu.table <physical segment> [start] [count] [--second n]` | |
+| `LISTPST` | `nd500.mmu.segments` | |
+| `SHOWPST [segment]` | `nd500.mmu.segment <physical segment>` | |
+| `MMU [on/off] [program/data]` | `nd500.mmu.set <on or off> [program or data]` | yes |
+| `MMUSETUP [domains]` | `nd500.mmu.demo [domains]` | yes |
+| `SHOWCAP [domain]` | `nd500.capability.show [domain]` | |
+| `LISTPCB` | `nd500.capability.list` | |
+| `SHOWPCB [domain]` | `nd500.domain.table [domain]` | |
+| `MEMMAP [domain]`, `MEMMAP PHYS [DETAIL]` | `nd500.memory.map [domain] [--physical] [--detail]` | |
+| `STACKFRAME`, `SF` | `nd500.stack.frame` | |
+| `HEAP` | `nd500.heap.show` | |
+| `DOMAIN`, `DOMAIN n` | `nd500.domain.list`, `nd500.domain.show <domain>` | |
+| `DOMAIN SWITCH n` | `nd500.domain.switch <domain>` | yes |
+| `DOMLOAD <file> [domain] [autostart] [-v]` | `nd500.domain.load <file> [--domain n] [--no-start] [--verbose]` | yes |
+| `UNLOAD <domain>` | `nd500.domain.unload <domain>` | yes |
+| `PSEG <program file> <data file> [domain]` | `nd500.segments.load <program file> <data file> [--domain n]` | yes |
+| `AOUT500 <file>` | `nd500.aout.load <file>` | yes |
+| `MON log`, `status`, `list`, `info`, `break`, `inprog` | `nd500.mon.log`, `.status`, `.list`, `.info`, `.break [--in-progress]` | yes |
+| `FILES`, `FILE <n>` | `nd500.file.list`, `nd500.file.show <n>` | yes |
+| `USER [name]` | `nd500.user.show`, `nd500.user.set <name>` | yes |
+| `NDSHELL [--tcp=port] [--root=path]` | `nd500.shell.serve [--port n] [--root path]` | yes |
+
+All rows are built. The stand-alone ND-500 is made with `machine.create nd500`.
+
+- `DOMAIN SYMBOLS n` has no new command: in the old program it set a number that nothing read.
+- `nd500.domain.load` starts the domain unless `--no-start` is given.
+- `nd500.shell.serve` returns at once; the command line runs beside the console. It is on the machine's
+  own console, or with `--port` on that TCP port for a telnet client. While it is on it has the
+  processor, and commands that change the processor are refused until `EXIT` is typed there.
+
 ## Still to be ported
 
 The ND-100's own copies of commands that every machine has (`nd100.mem`, `nd100.deposit`,

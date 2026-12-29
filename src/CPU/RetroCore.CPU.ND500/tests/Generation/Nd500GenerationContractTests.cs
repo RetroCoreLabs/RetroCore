@@ -216,7 +216,7 @@ namespace RetroCore.CPU.ND500.Tests.Generation
             _cpu.NdixMode = true;   // demand segments are NDIX-only (gated on NdixMode since 2026-09-14)
             _cpu.EnableDataMMU();
 
-            bool ok = _cpu.TryTranslateDataForInspection(TestVirtual, out uint physical);
+            bool ok = TestMemory.ProgramReads(_cpu, TestVirtual, out uint physical);
 
             Assert.That(ok, Is.True,
                 generation + ": a work segment with no capability must be demand-backed and translate");
@@ -273,7 +273,7 @@ namespace RetroCore.CPU.ND500.Tests.Generation
             const uint WorkSegment = 3;
             _cpu.SetDataCapability(0, WorkSegment, 0);
 
-            bool ok = _cpu.TryTranslateDataForInspection((WorkSegment << 27) | 0x20, out uint physical);
+            bool ok = TestMemory.ProgramReads(_cpu, (WorkSegment << 27) | 0x20, out uint physical);
 
             Assert.That(ok, Is.True, generation + ": the work segment must be demand-backed");
             Assert.That(physical, Is.Not.EqualTo(0u), generation + ": it must translate somewhere real");
