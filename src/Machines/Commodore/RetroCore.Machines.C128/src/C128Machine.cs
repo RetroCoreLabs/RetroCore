@@ -340,6 +340,8 @@ namespace RetroCore.Machines.C128
         // With two: whether the next one is the second.
         private bool _secondHalf;
 
+        private readonly CommodoreRestoreKey _restoreKey = new CommodoreRestoreKey();
+
         // The clock of the chips up to which the speed limiter has counted.
         private long _pacedUntil;
 
@@ -916,7 +918,10 @@ namespace RetroCore.Machines.C128
             // while the other was still asserting it. See SetIrqSource.
             _cia1.OnInterruptChanged += asserted => SetIrqSource(IrqSources.Cia1, asserted);
             _vic.OnInterruptChanged += asserted => SetIrqSource(IrqSources.Vic, asserted);
-            _cia2.OnInterruptChanged += asserted => SetCpuIrq(IrqType.NMI, asserted);
+            SharedInterruptLine nmi = new SharedInterruptLine(_cpu, IrqType.NMI);
+            nmi.Connect(_cia2);
+            nmi.Connect(_restoreKey);
+            _cia2.OnInterruptChanged += SetZ80Nmi;
 
             // ── Device scheduler ──
             // Every I/O chip is φ2-clocked at the 8502 rate; register them at interval
@@ -1308,9 +1313,9 @@ namespace RetroCore.Machines.C128
             switch (key)
             {
                 case HostKey.PageUp:
-                    // RESTORE — not a matrix key; it is wired straight to the CPU NMI
+                    // RESTORE - not a matrix key; it is wired straight to the CPU NMI
                     // line (RUN/STOP + RESTORE warm-starts BASIC), exactly as on the C64.
-                    _cpu.RaiseInterrupt(IrqType.NMI);
+                    _restoreKey.Press();
                     break;
                 case HostKey.RightAlt:
                     // Right Alt is AltGr. On Windows AltGr also injects a LeftCtrl,
@@ -1331,6 +1336,11 @@ namespace RetroCore.Machines.C128
             if (_keyboard.IsExtendedKey(key))
             {
                 _keyboard.ExtendedKeyUp(key);
+                return;
+            }
+            if (key == HostKey.PageUp)
+            {
+                _restoreKey.Release();
                 return;
             }
 
@@ -1962,6 +1972,7 @@ namespace RetroCore.Machines.C128
 
                     _z80SpeedLimiter.Add(z80Cycles);
                     _pacedUntil = DeviceScheduler?.CurrentTick ?? 0;   // or the 8502 would wait for this time once more
+                    if (_z80.StopMode != StopMode.NONE) return StoppedBy(_z80, executed);
                     executed++;
                     continue;
                 }
@@ -1969,9 +1980,17 @@ namespace RetroCore.Machines.C128
                 // Every bus access of the 8502 clocks the chips itself (ClockChips).
                 _cpu.ExecuteOne();
                 PaceCpu();
+                if (_cpu.StopMode != StopMode.NONE) return StoppedBy(_cpu, executed);
                 executed++;
             }
             EnterStopped();
+            return executed;
+        }
+
+        // The debugger has stopped the CPU that runs: nothing runs after the instruction that did it.
+        private long StoppedBy(CpuBase cpu, long executed)
+        {
+            EnterStoppedByCpu(cpu.StopMode, cpu.LastStopReason);
             return executed;
         }
 
@@ -2156,13 +2175,13 @@ namespace RetroCore.Machines.C128
             // Only touch the CPU when the MERGED line actually changes state.
             if (nowAsserted != wasAsserted)
             {
-                SetCpuIrq(IrqType.IRQ, nowAsserted);
+                SetCpuIrq(nowAsserted);
             }
         }
 
-        private void SetCpuIrq(IrqType type, bool asserted)
+        private void SetCpuIrq(bool asserted)
         {
-            // The C128 IRQ/NMI line is SHARED by both CPUs: whichever processor runs services the
+            // The C128 IRQ line is SHARED by both CPUs: whichever processor runs services the
             // request. Only the ACTIVE CPU is ticked in our Run
             // loop, so raise/clear the interrupt on BOTH cores: the 8502 takes it in native mode, and the
             // Z80 takes it in CP/M mode. This is REQUIRED for the CP/M keyboard: at the A> prompt the Z80
@@ -2172,34 +2191,28 @@ namespace RetroCore.Machines.C128
             // Z80 only sees the level of the line, and looks at it when it runs and has interrupts on. The
             // level stays while a chip holds it (SetIrqSource), so a handler that answers one of two chips
             // is called again for the other.
-            if (type == IrqType.NMI)
+            if (asserted)
             {
-                if (asserted)
-                {
-                    _cpu.RaiseInterrupt(IrqType.NMI);
-                    _z80.SetNMI();          // Z80 NMI is edge-latched — no level de-assert needed.
-                }
-                else
-                {
-                    _cpu.ClearInterrupt(IrqType.NMI);
-                }
+                _cpu.RaiseInterrupt(IrqType.IRQ);
+                // In IM 2 the vector's low byte is taken as 0 here (the vector is then I * 256),
+                // NOT the open-bus 0xFF default. What a real C128 puts on the data bus in the
+                // Z80's interrupt-acknowledge cycle is not measured; CP/M's keyboard interrupt
+                // works with 0.
+                _z80.SetIntLine(true, 0x00);
             }
             else
             {
-                if (asserted)
-                {
-                    _cpu.RaiseInterrupt(type);
-                    // In IM 2 the vector's low byte is taken as 0 here (the vector is then I * 256),
-                    // NOT the open-bus 0xFF default. What a real C128 puts on the data bus in the
-                    // Z80's interrupt-acknowledge cycle is not measured; CP/M's keyboard interrupt
-                    // works with 0.
-                    _z80.SetIntLine(true, 0x00);
-                }
-                else
-                {
-                    _cpu.ClearInterrupt(type);
-                    _z80.SetIntLine(false);
-                }
+                _cpu.ClearInterrupt(IrqType.IRQ);
+                _z80.SetIntLine(false);
+            }
+        }
+
+        // The Z80 is on the NMI line of CIA 2 as well, and remembers the edge.
+        private void SetZ80Nmi(bool asserted)
+        {
+            if (asserted)
+            {
+                _z80.SetNMI();
             }
         }
 
@@ -3128,21 +3141,9 @@ namespace RetroCore.Machines.C128
 
             int secondary = Peek(ZpSecondaryAddr);
 
-            // Fetch the file: "$" (or "$..." patterns) returns the directory program,
-            // any other name returns that file. Both carry a 2-byte load-address header.
-            byte[]? file;
-            if (name.Length == 0)
-            {
-                file = null;                       // LOAD"",8 — missing name, error
-            }
-            else if (name[0] == '$')
-            {
-                file = drive.GetDirectoryProgram();
-            }
-            else
-            {
-                file = drive.GetFile(name);
-            }
+            // Fetch the file, or the directory program for "$". Both carry a 2-byte load-address
+            // header. LOAD"",8 has no name: an error.
+            byte[]? file = name.Length == 0 ? null : drive.LoadFile(name);
 
             if (file == null || file.Length < 2)
             {

@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Controllers;
 using RetroCore.Abstractions.Iec;
@@ -126,7 +127,7 @@ namespace RetroCore.Machines.C64
     [MachineOption(Tab = MachineOptionTab.Controllers, Name = Commodore1351MouseOption.Name, Default = MouseDefault, RequiresReset = false,
         Values = Commodore1351MouseOption.Values, ValueLabels = Commodore1351MouseOption.Labels, ValueDescriptions = Commodore1351MouseOption.Descriptions,
         Description = Commodore1351MouseOption.Help)]
-    public sealed class C64Machine : MachineBase, IGraphicsMachine, IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, IAudioMachine, IProgramLoadable, ICartridgeMachine, IIecBusMachine, IIecTransportMachine, IPrinterMachine, IPrinterPortMachine, IConfigurableMachine, IScreenTextMachine, IPluggablePointerMachine, IDisposable
+    public sealed class C64Machine : MachineBase, IGraphicsMachine, IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, IAudioMachine, IProgramLoadable, ICartridgeButtonMachine, IIecBusMachine, IIecTransportMachine, IPrinterMachine, IPrinterPortMachine, IConfigurableMachine, IScreenTextMachine, IPluggablePointerMachine, IDisposable
     {
         private const int AudioSampleRate = 44_100;
 
@@ -258,6 +259,10 @@ namespace RetroCore.Machines.C64
         private bool ClockChips()
         {
             DeviceScheduler!.ProcessTick();
+            if (_board.Cartridge.FreezeButton.NeedsClock)
+            {
+                _board.Cartridge.ClockFreezeButton(_cpu.IsBusWrite);
+            }
             return !_vic.BaActive;
         }
 
@@ -370,26 +375,24 @@ namespace RetroCore.Machines.C64
         /// <summary>Press a host key into the keyboard matrix.</summary>
         /// <param name="key">UI-neutral host key.</param>
         /// <remarks>
-        /// The C64 has no dedicated cursor-left or cursor-up key — they are
-        /// SHIFT + cursor-right / SHIFT + cursor-down. Synthesise the Shift cell
-        /// alongside the base cursor cell so the PC arrow keys move all four ways.
+        /// Some keys of a PC are SHIFT and another key on a C64 (<see cref="KeyUnderShift"/>): the
+        /// SHIFT cell goes down with the other one.
         /// </remarks>
         void IInputMachine.KeyDown(HostKey key)
         {
+            HostKey? under = KeyUnderShift(key);
+            if (under != null)
+            {
+                _board.Keyboard.KeyDown(HostKey.LeftShift);
+                _board.Keyboard.KeyDown(under.Value);
+                return;
+            }
             switch (key)
             {
-                case HostKey.Left:
-                    _board.Keyboard.KeyDown(HostKey.LeftShift);
-                    _board.Keyboard.KeyDown(HostKey.Right);
-                    break;
-                case HostKey.Up:
-                    _board.Keyboard.KeyDown(HostKey.LeftShift);
-                    _board.Keyboard.KeyDown(HostKey.Down);
-                    break;
                 case HostKey.PageUp:
-                    // RESTORE — not a matrix key; it is wired straight to the CPU
+                    // RESTORE - not a matrix key; it is wired straight to the CPU
                     // NMI line (RUN/STOP + RESTORE warm-starts BASIC).
-                    _cpu.RaiseInterrupt(IrqType.NMI);
+                    _board.RestoreKey.Press();
                     break;
                 case HostKey.RightAlt:
                     // Right Alt is AltGr. On Windows AltGr also injects a LeftCtrl,
@@ -407,21 +410,36 @@ namespace RetroCore.Machines.C64
         /// <param name="key">UI-neutral host key.</param>
         void IInputMachine.KeyUp(HostKey key)
         {
+            HostKey? under = KeyUnderShift(key);
+            if (under != null)
+            {
+                _board.Keyboard.KeyUp(under.Value);
+                _board.Keyboard.KeyUp(HostKey.LeftShift);
+                return;
+            }
             switch (key)
             {
-                case HostKey.Left:
-                    _board.Keyboard.KeyUp(HostKey.Right);
-                    _board.Keyboard.KeyUp(HostKey.LeftShift);
-                    break;
-                case HostKey.Up:
-                    _board.Keyboard.KeyUp(HostKey.Down);
-                    _board.Keyboard.KeyUp(HostKey.LeftShift);
+                case HostKey.PageUp:
+                    _board.RestoreKey.Release();
                     break;
                 default:
                     _board.Keyboard.KeyUp(key);
                     break;
             }
         }
+
+        // The C64 key that gives this PC key together with SHIFT, or null. A C64 has two cursor keys and
+        // four function keys; SHIFT gives the other two and the other four.
+        private static HostKey? KeyUnderShift(HostKey key) => key switch
+        {
+            HostKey.Left => HostKey.Right,
+            HostKey.Up => HostKey.Down,
+            HostKey.F2 => HostKey.F1,
+            HostKey.F4 => HostKey.F3,
+            HostKey.F6 => HostKey.F5,
+            HostKey.F8 => HostKey.F7,
+            _ => null
+        };
 
         /// <summary>Queue one layout-correct character into the matrix (paste / live text-input path).</summary>
         /// <param name="c">Character as typed on the host.</param>
@@ -595,6 +613,12 @@ namespace RetroCore.Machines.C64
         /// <inheritdoc/>
         public CartridgeInfo? CurrentCartridge =>
             _board.Cartridge.Name == null ? null : new CartridgeInfo(_board.Cartridge.Name, isBuiltIn: false, _board.Cartridge.Describe());
+
+        /// <inheritdoc/>
+        public IReadOnlyList<string> CartridgeButtons => _board.Cartridge.Buttons;
+
+        /// <inheritdoc/>
+        public bool PressCartridgeButton(string name) => _board.Cartridge.Press(name);
 
         /// <summary>The C64 bundles no built-in cartridges; this always returns <c>false</c>.</summary>
         /// <param name="id">
@@ -826,19 +850,26 @@ namespace RetroCore.Machines.C64
         /// <inheritdoc/>
         public override long Run(int maxInstructions)
         {
-            EnterRunning();
-            long executed = 0;
-            while (executed < maxInstructions && !StopRequested)
+            long executed = RunScheduled(new BoardStep(this), maxInstructions);
+            _board.Cartridge.SaveWhenQuiet(DeviceScheduler!.CurrentTime.Nanoseconds);
+            return executed;
+        }
+
+        // One turn of the shared run loop (MachineBase.RunScheduled).
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly C64Machine _machine;
+
+            public BoardStep(C64Machine machine) => _machine = machine;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public void Execute()
             {
                 // The chips are advanced inside this call, one clock per bus access: see ClockChips.
-                _cpu.ExecuteOne();
+                _machine._cpu.ExecuteOne();
                 // The chips' clock, not the CPU's cycles: it goes on while the video chip holds the CPU.
-                _speedLimiter.FollowClock(DeviceScheduler!.CurrentTick);
-                executed++;
+                _machine._speedLimiter.FollowClock(_machine.DeviceScheduler!.CurrentTick);
             }
-            _board.Cartridge.SaveWhenQuiet(DeviceScheduler!.CurrentTime.Nanoseconds);
-            EnterStopped();
-            return executed;
         }
 
         /// <inheritdoc/>

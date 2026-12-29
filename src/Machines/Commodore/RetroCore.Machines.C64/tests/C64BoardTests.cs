@@ -6,6 +6,7 @@
 //
 
 using NUnit.Framework;
+using RetroCore.Chips.MOS.CIA.MOS6526;
 using RetroCore.Abstractions.Machines;
 
 namespace RetroCore.Machines.C64.Tests
@@ -40,18 +41,21 @@ namespace RetroCore.Machines.C64.Tests
         }
 
         /// <summary>
-        /// CIA 1, the VIC-II and the expansion port share IRQ; CIA 2 alone is on NMI.
+        /// CIA 1, the VIC-II and the expansion port share IRQ; CIA 2, the RESTORE key and the expansion port share
+        /// NMI (Commodore 64 Programmer's Reference Guide, "The Expansion Port": pin 4 is IRQ, pin D is NMI).
+        /// The freeze button of a cartridge pulls both.
         /// </summary>
         [Test]
         public void InterruptLines_HaveTheRightParts()
         {
             BoardWiring wiring = new C64Machine(null, null, null).Bus.Wiring!;
 
-            Assert.That(wiring.Irq, Has.Count.EqualTo(3));
+            Assert.That(wiring.Irq, Has.Count.EqualTo(4));
             Assert.That(wiring.Irq[0], Is.SameAs(wiring.Clocked[2].Device), "CIA 1");
             Assert.That(wiring.Irq[1], Is.SameAs(wiring.Clocked[0].Device), "VIC-II");
-            Assert.That(wiring.Nmi, Has.Count.EqualTo(1));
+            Assert.That(wiring.Nmi, Has.Count.EqualTo(3));
             Assert.That(wiring.Nmi[0], Is.SameAs(wiring.Clocked[3].Device), "CIA 2");
+            Assert.That(wiring.Nmi[1], Is.InstanceOf<CommodoreRestoreKey>());
         }
     }
 }

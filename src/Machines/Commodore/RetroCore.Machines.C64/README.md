@@ -207,7 +207,7 @@ keys that don't collide with the host:
 | **CLR/HOME**       | Home        |                                                             |
 | **INST/DEL**       | Backspace   |                                                             |
 | Cursor keys        | Arrow keys  | Left/Up are synthesised as Shift + Right / Shift + Down.    |
-| Function keys      | F1/F3/F5/F7 | F2/F4/F6/F8 are Shift + the odd key.                        |
+| Function keys      | F1 to F8    | F2/F4/F6/F8 are synthesised as Shift + F1/F3/F5/F7.         |
 
 ### Key combinations
 
@@ -252,18 +252,26 @@ Put a `.crt` file in with the cartridge window. The machine starts again with it
 | Type in the file | Cartridge | What works |
 |---|---|---|
 | 0 | Normal, 8 KB, 16 KB or Ultimax | all |
-| 1 | Action Replay 4 to 6 | ROM banks and RAM |
+| 1 | Action Replay 4 to 6 | ROM banks, RAM, and the freeze button |
 | 5, 15, 17, 19 | Ocean, C64GS, Dinamic, Magic Desk | ROM banks |
 | 8 | Super Games | ROM banks and the lock |
-| 9 | Atomic Power, Nordic Power | ROM banks, RAM, and the RAM at `$A000` |
+| 9 | Atomic Power, Nordic Power | ROM banks, RAM, the RAM at `$A000`, and the freeze button |
 | 32 | EasyFlash | ROM banks, RAM, and erasing and writing its two Am29F040 flash chips |
-| 36 | Retro Replay; with subtype 1 Nordic Replay | ROM banks, RAM, both registers |
+| 36 | Retro Replay; with subtype 1 Nordic Replay | ROM banks, RAM, both registers, and the freeze button |
 | 53 | Pagefox | both EPROMs and the RAM |
 
 Any other type shows its first bank only. The cartridge window says so.
 
-Not there: the freeze button of the Action Replay and its relatives, and the flash mode of the Retro
-Replay.
+Not there: the flash mode of the Retro Replay.
+
+**The freeze button.** Press **Freeze** in the cartridge window, or give the command
+`machine.cartridge.press freeze`. The running program stops and the menu of the cartridge comes up; "restart"
+in that menu lets the program go on where it was. As on the real cartridge, the freeze waits for the next
+interrupt the processor takes. A program that shut out the IRQ and holds the NMI line low is not stopped, and
+on a Retro Replay a program can switch the button off.
+
+How the memory looks during a freeze was measured on a Retro Replay and a Nordic Replay. The Action Replay,
+Atomic Power and Nordic Power are taken to be the same; that is not measured.
 
 What a program writes into an EasyFlash, a saved game for example, goes into a copy beside the file:
 `game.crt` gets `game.saved.crt`, a second after the last write. The next time `game.crt` is put in, the copy

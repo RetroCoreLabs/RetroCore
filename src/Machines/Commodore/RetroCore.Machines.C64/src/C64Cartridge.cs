@@ -44,6 +44,8 @@ namespace RetroCore.Machines.C64
         // The subtype of a Retro Replay that is a Nordic Replay.
         private const int SubTypeNordicReplay = 1;
 
+        private const string FreezeButtonName = "Freeze";
+
         private readonly C64IoBlock _ioBlock;
         private C64CrtImage? _image;
         private C64CartridgeBoard? _board;
@@ -80,6 +82,12 @@ namespace RetroCore.Machines.C64
         /// Gets a value indicating whether the cartridge must see the processor's accesses to its memory.
         /// </summary>
         internal bool WatchesMemory => _board != null && _board.WatchesMemory;
+
+        /// <summary>Gets the freeze button, for its pins on the interrupt lines.</summary>
+        internal C64FreezeButton FreezeButton { get; } = new C64FreezeButton();
+
+        /// <summary>Gets the names of the buttons on the cartridge.</summary>
+        internal string[] Buttons => _board != null && _board.HasFreezeButton ? new[] { FreezeButtonName } : Array.Empty<string>();
 
         /// <summary>Gets the 8 KB the cartridge shows at $8000. The bus holds this array; a bank is copied into it.</summary>
         internal byte[] RomLow { get; } = new byte[0x2000];
@@ -120,6 +128,7 @@ namespace RetroCore.Machines.C64
                 return false;
             }
             Save();
+            FreezeButton.Reset();
             Name = null;
             _image = null;
             _board = null;
@@ -143,9 +152,41 @@ namespace RetroCore.Machines.C64
         /// <summary>Passes the RESET line on to the cartridge, if there is one.</summary>
         internal void Reset()
         {
+            FreezeButton.Reset();
             if (_board != null)
             {
+                _board.IsFreezeButtonDown = false;
                 _board.Reset();
+                LinesChanged?.Invoke();
+            }
+        }
+
+        /// <summary>Presses a button of the cartridge.</summary>
+        /// <param name="name">Its name, upper or lower case.</param>
+        /// <returns><see langword="false"/> when the cartridge has no such button.</returns>
+        internal bool Press(string name)
+        {
+            if (_board == null || !_board.HasFreezeButton || !string.Equals(name, FreezeButtonName, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            FreezeButton.Press();
+            _board.IsFreezeButtonDown = true;
+            return true;
+        }
+
+        /// <summary>
+        /// One clock of the freeze button, before the bus access of that clock. Only needed while
+        /// <see cref="C64FreezeButton.NeedsClock"/>.
+        /// </summary>
+        /// <param name="processorWrites">Whether the processor writes in this clock.</param>
+        internal void ClockFreezeButton(bool processorWrites)
+        {
+            bool freeze = FreezeButton.Clock(processorWrites, _board!.CanFreeze);
+            _board.IsFreezeButtonDown = FreezeButton.IsDown;
+            if (freeze)
+            {
+                _board.Freeze();
                 LinesChanged?.Invoke();
             }
         }

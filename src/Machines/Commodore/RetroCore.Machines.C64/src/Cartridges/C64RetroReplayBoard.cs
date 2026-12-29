@@ -21,7 +21,7 @@ namespace RetroCore.Machines.C64.Cartridges
     ///   otherwise; bit 2 switches the freeze button off; bit 6 moves the page from $DF00 to $DE02-$DEFF, so
     ///   that a RAM expansion can have $DF00.
     /// - $DE00 and $DE01 read: the bank bits in 3, 4 and 7, AllowBank in 1, the page choice in 6. Bit 2 is the
-    ///   freeze button, which is not there yet.
+    ///   freeze button, also when it is switched off.
     ///
     /// Two differences between the two, measured on real ones (readmes of the aracidtest and ultimax programs
     /// of the C64 test collection): the RAM of a Retro Replay takes no write to $8000 in the 8 KB and 16 KB
@@ -39,6 +39,8 @@ namespace RetroCore.Machines.C64.Cartridges
 
         private const int BankBits = 0x98;
         private const int AllowBank = 0x02;
+        private const int NoFreeze = 0x04;
+        private const int ButtonDown = 0x04;
         private const int PageInIo1 = 0x40;
         private const int WrittenOnceBits = 0x46;
 
@@ -75,6 +77,16 @@ namespace RetroCore.Machines.C64.Cartridges
             _extended = 0;
             _extendedWritten = false;
             base.Reset();
+        }
+
+        /// <inheritdoc/>
+        internal override bool CanFreeze => base.CanFreeze && (_extended & NoFreeze) == 0;
+
+        /// <inheritdoc/>
+        internal override void Freeze()
+        {
+            _control = 0;
+            base.Freeze();
         }
 
         /// <inheritdoc/>
@@ -120,7 +132,8 @@ namespace RetroCore.Machines.C64.Cartridges
             }
             if (address == Register0 || address == Register1)
             {
-                value = (byte)((_control & BankBits) | (_extended & (AllowBank | PageInIo1)));
+                value = (byte)((_control & BankBits) | (_extended & (AllowBank | PageInIo1))
+                    | (IsFreezeButtonDown ? ButtonDown : 0));
                 return true;
             }
             if (!IsPage(address))
