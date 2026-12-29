@@ -373,9 +373,9 @@ Serial terminals are tested on two systems (the tests are run by name; they boot
 Clean-room behavioural references — cite before guessing hardware. RetroCore is MIT;
 none of these are copied, only summarised by path / port / register.
 
-- **MAME-derived spec (primary)**: `E:\Dev\Emulators\mame\PC_AT_286_386_MAME_SPEC.md`
+- **MAME-derived spec (primary)**: `PC_AT_286_386_MAME_SPEC.md`, kept outside this repository
   (AT-vs-XT deltas, memory/I/O maps, interrupt + DMA architecture, 14-phase bring-up,
-  test matrix). Source tree: MAME 0.277 at `E:\Dev\Emulators\mame` —
+  test matrix). Source tree: MAME 0.277 —
   `src/mame/pc/at.cpp` (`at_state`), `src/devices/machine/at.{h,cpp}` (`at_mb_device`),
   the per-chip devices (`pic8259`, `pit8253`, `am9517a`, `mc146818`, `at_keybc`,
   `8042kbdc`, `upd765`, `idectrl`, `pc_vga`).

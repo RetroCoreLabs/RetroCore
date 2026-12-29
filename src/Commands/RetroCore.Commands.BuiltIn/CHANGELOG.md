@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added - stops on a register being used
+- `watch.reg.set A read`, `write` and `readwrite` stop when an instruction uses the register. `write` meant the same as
+  `change` before; it still does on a processor that does not report the use.
+
+### Added - program files for every machine
+- `machine.load` (2026-12-29) takes Motorola S-record and Intel HEX files on every machine, known by their content,
+  and the programs of a machine that only the debugger could load before (C64, C128, ND-100, ND-500).
+- `machine.load <file> --address A` puts any file, or a part of it with `--offset` and `--length`, into memory as plain
+  bytes; `--start A` sets the program counter.
+
 ### Fixed - machine.mount with a file name alone
 - `machine.mount scsi NAME --type cdrom` (2026-12-29) looks in the folder of the chosen device type, and
   without `--type` in the folder of every kind the slot takes. It looked in the hard disk folder only.

@@ -355,6 +355,36 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
+        /// Sets CS:IP to the start of a program that was just loaded.
+        /// </summary>
+        /// <remarks>
+        /// In real mode CS is loaded too. A program file can name the code segment. For a start that is only an
+        /// address below 1 MB, IP gets its low 16 bits and CS the rest, so 7C00 hex becomes 0000:7C00. In protected
+        /// mode the start must lie in the current code segment, as for <see cref="TryGotoAddress"/>.
+        /// </remarks>
+        /// <param name="address">
+        /// The linear address of the start.
+        /// </param>
+        /// <param name="codeSegment">
+        /// The code segment, or null.
+        /// </param>
+        /// <param name="error">
+        /// Why the start was refused; null on success.
+        /// </param>
+        /// <returns>
+        /// True when CS:IP was set.
+        /// </returns>
+        public override bool TryStartAddress(uint address, ushort? codeSegment, out string? error)
+        {
+            ref CpuState8086 s = ref _regs.State;
+            if ((s.CR0 & 0x1u) == 0 && (codeSegment.HasValue || address <= 0xFFFFFu))
+            {
+                Translation.SegmentLoader.Load(ref s, Translation.SegmentRegisterIndex.Cs, codeSegment ?? (ushort)((address >> 16) << 12));
+            }
+            return TryGotoAddress(address, out error);
+        }
+
+        /// <summary>
         /// The address a debugger breakpoint names on this CPU: the LINEAR address of CS:EIP,
         /// the segment base plus EIP, before paging.
         /// </summary>

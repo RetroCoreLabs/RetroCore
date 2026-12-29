@@ -2053,7 +2053,7 @@ namespace RetroCore.Machines.ND100.Tests
             int abortsAfterPainting = 0;
             for (int a = 1; a <= Aborts; a++)
             {
-                Flush($"=====[ abort cycle #{a}: led-b03 WITH type 93 + open file, then ESC ]=====");
+                Flush($"=====[ abort cycle #{a}: led-b03 WITH type 93 + open file, then logged out from terminal 2 ]=====");
 
                 // Enter the monitor and do the operator steps INSIDE it. OPEN-FILE has to be
                 // at "N500:" and has to precede RUN - the program does not open that file,
@@ -2120,26 +2120,29 @@ namespace RetroCore.Machines.ND100.Tests
                 Flush($"[ABORT {a}] painting={painting} stuckAtMenu={stuckAtMenu}");
 
                 // THE ABORT, at the moment the screen is live.
-                int atEsc = ConsoleLength();
-                _machine.SerialDataOutput(ESC);
-                RunUntilAny(atEsc, 120_000, "@", "N500:");
-                string afterEsc = ConsoleText().Substring(System.Math.Max(0, atEsc));
-                Flush(afterEsc.TrimEnd());
-
-                // The abort is real only if the MACHINE says so - "*** N500 USER BREAK WHEN
-                // EXECUTING MONITOR CALL AT: ... ***" is the ND-500 stopped mid-monitor-call,
-                // which is the state the live session hit. A prompt we hoped for is not
-                // evidence.
-                bool userBreak = afterEsc.Contains("USER BREAK");
-                if (painting && userBreak) abortsAfterPainting++;
-                Flush($"[ABORT {a}] userBreakSeen={userBreak} countedAsRealAbort={painting && userBreak}");
+                // Not with the escape key: LED-B03 contains four calls of monitor call 405B
+                // (SwitchUserBreak), which makes the escape key start a routine of LED's own. Measured
+                // 2026-12-29: 120 seconds after the key LED still stood at its "LED:" prompt. So the
+                // system supervisor stops the process from another terminal, with LOGOUT-PROCESS
+                // (ND-60.136.04A, 8.10.8.2: the process is aborted and its user has to leave the monitor).
+                bool aborted = LogoutProcessFromSecondTerminal($"ABORT {a}", 1);
+                if (painting && aborted) abortsAfterPainting++;
+                Flush($"[ABORT {a}] processGone={aborted} countedAsRealAbort={painting && aborted}");
                 ReportServicer($"AFTER-PAINTING-ABORT {a}");
 
                 // Make sure we are back at "@" before the next placement, whichever prompt
                 // the break left us on.
                 int atBack = ConsoleLength();
-                Type("exit");
-                RunUntilAny(atBack, 60_000, "@");
+                Type("");
+                int prompt = RunUntilAny(atBack, 60_000, "N500:", "@");
+                Flush($"[ABORT {a}] first terminal after the abort: "
+                      + ConsoleText().Substring(System.Math.Max(0, atBack)).TrimEnd());
+                if (prompt == 0)
+                {
+                    atBack = ConsoleLength();
+                    Type("exit");
+                    RunUntilAny(atBack, 60_000, "@");
+                }
 
                 step++;
                 PlaceCpuStatAndReport(step, ref firstFailure);
@@ -2174,6 +2177,115 @@ namespace RetroCore.Machines.ND100.Tests
             // Observational on purpose, like both sibling fixtures: the deliverable is the
             // transcript plus the counters either side of each abort.
             Assert.Pass($"captured: first failing placement = {verdict} of {step}");
+        }
+
+        /// <summary>
+        /// True when the second terminal is logged in as SYSTEM.
+        /// </summary>
+        private bool _secondTerminalLoggedIn;
+
+        /// <summary>
+        /// Stops the ND-500 process of a terminal from the second terminal, as the system supervisor does.
+        /// </summary>
+        /// <param name="tag">
+        /// Text in front of each line of the report.
+        /// </param>
+        /// <param name="terminal">
+        /// The number of the terminal whose process is to stop.
+        /// </param>
+        /// <returns>
+        /// True when the process was in SINTRAN's own process list before the command and not after it.
+        /// </returns>
+        private bool LogoutProcessFromSecondTerminal(string tag, int terminal)
+        {
+            var cm = _machine.ConnectionManager;
+            Assert.That(cm.SwitchConsole(1), Is.True, "the second terminal must exist");
+            try
+            {
+                if (!_secondTerminalLoggedIn)
+                {
+                    int at = ConsoleLength();
+                    cm.SendKeyToActiveConsole(ESC);
+                    Assert.That(RunUntilAny(at, 60_000, "ENTER"), Is.GreaterThanOrEqualTo(0), "second terminal: login prompt");
+                    SecondTerminal(tag, "system", 60_000, "PASSWORD");
+                    SecondTerminal(tag, "", 60_000, "@");
+                    _secondTerminalLoggedIn = true;
+                }
+
+                SecondTerminal(tag, "nd-500", 120_000, "N500:");
+                int process = ProcessOfTerminal(SecondTerminal(tag, "process-status", 60_000, "N500:"), terminal);
+                Flush($"[{tag}] process of terminal {terminal} before the abort: {process}");
+                bool gone = false;
+                if (process >= 0)
+                {
+                    SecondTerminal(tag, $"logout-process {process}", 120_000, "N500:");
+                    gone = ProcessOfTerminal(SecondTerminal(tag, "process-status", 60_000, "N500:"), terminal) < 0;
+                }
+                SecondTerminal(tag, "exit", 60_000, "@");
+                return gone;
+            }
+            finally
+            {
+                cm.SwitchConsole(0);
+            }
+        }
+
+        /// <summary>
+        /// Types a line at the terminal that is switched on and waits for its answer.
+        /// </summary>
+        /// <param name="tag">
+        /// Text in front of each line of the report.
+        /// </param>
+        /// <param name="line">
+        /// What to type; the return key follows.
+        /// </param>
+        /// <param name="timeoutMs">
+        /// How long to wait, in milliseconds.
+        /// </param>
+        /// <param name="until">
+        /// The prompt that ends the answer. The test fails when it does not come.
+        /// </param>
+        /// <returns>
+        /// The answer, without the parity bits.
+        /// </returns>
+        private string SecondTerminal(string tag, string line, int timeoutMs, string until)
+        {
+            var cm = _machine.ConnectionManager;
+            int at = ConsoleLength();
+            for (int i = 0; i < line.Length; i++) cm.SendKeyToActiveConsole(line[i]);
+            cm.SendKeyToActiveConsole('\r');
+            int hit = RunUntilAny(at, timeoutMs, until);
+            char[] answer = ConsoleText().Substring(at).ToCharArray();
+            for (int i = 0; i < answer.Length; i++) answer[i] = (char)(answer[i] & 0x7F);
+            string text = new string(answer);
+            Flush($"[{tag}] second terminal, '{line}':\n{text.TrimEnd()}");
+            Assert.That(hit, Is.GreaterThanOrEqualTo(0), $"second terminal: '{line}' must end at '{until}'");
+            return text;
+        }
+
+        /// <summary>
+        /// Finds the process of a terminal in the answer to PROCESS-STATUS.
+        /// </summary>
+        /// <param name="list">
+        /// The answer: one row for each process, which begins with the process number and the terminal number.
+        /// </param>
+        /// <param name="terminal">
+        /// The terminal number to look for.
+        /// </param>
+        /// <returns>
+        /// The process number, or -1 when the terminal has none.
+        /// </returns>
+        private static int ProcessOfTerminal(string list, int terminal)
+        {
+            string[] rows = list.Split('\n');
+            for (int i = 0; i < rows.Length; i++)
+            {
+                string[] words = rows[i].Split(new[] { ' ', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                if (words.Length > 2 && int.TryParse(words[0], out int process)
+                    && int.TryParse(words[1], out int number) && number == terminal)
+                    return process;
+            }
+            return -1;
         }
 
         // =====================================================================

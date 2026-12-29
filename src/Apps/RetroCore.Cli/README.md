@@ -277,7 +277,9 @@ Once a machine is attached you can drive its keyboard from the overlay:
 - `kb.paste` — paste the host clipboard into the machine keyboard.
 - `kb.load <path>` — type a text file through the keyboard (binary files are refused).
 - `machine.load <path>` — load a program, snapshot, tape or disk with the machine's own
-  loader; nothing is typed, and a file the machine does not load is an error.
+  loader; nothing is typed, and a file the machine does not load is an error. Every machine also takes
+  Motorola S-record and Intel HEX files, and with `--address` any file as plain bytes:
+  `machine.load boot.bin --address 0x7C00 --start 0x7C00`.
 
 ### `kb.keys` — key chords (e.g. CTRL+ALT+ESC)
 

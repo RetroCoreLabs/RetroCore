@@ -111,7 +111,7 @@ namespace RetroCore.Debugger.Dap.Server.Monitoring
                 for (int i = 0; i < group.Registers.Count && i < MaxRegistersShown; i++)
                 {
                     RegisterEntry reg = group.Registers[i];
-                    sb.Append(reg.Name).Append('=');
+                    sb.Append(reg.Metadata?.Name ?? reg.Name).Append('=');   // the name the register is shown under
                     sb.AppendFormat(CultureInfo.InvariantCulture, "{0:X}", reg.Value);
                     sb.Append(' ');
                 }

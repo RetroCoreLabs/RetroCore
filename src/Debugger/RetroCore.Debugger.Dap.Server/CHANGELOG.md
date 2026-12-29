@@ -6,7 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added
+- A data break point on a register can wait for a use: access type `read` or `readWrite`, or the
+  condition `written` for every write. `dataBreakpointInfo` offers `read` where the CPU reports it.
+  Access type `write` keeps its meaning, the value changes.
+- `launch` takes Motorola S-record and Intel HEX files on every machine. With `textStart` the file is plain bytes for
+  that address and starts there.
+- Source lines, for every CPU whose symbols have line numbers: `setBreakpoints` places a breakpoint on a
+  line (or on the next line with code, up to ten lines down), a stack frame carries its file and line,
+  and `loadedSources` and `breakpointLocations` answer from the symbols. A line that cannot be placed
+  comes back unverified with the reason.
+
+### Changed
+- `source` gives the text of a file the loaded symbols name, or says why it cannot. It gave an empty text.
+- A `launch` whose program file is refused says why, when the machine tells.
+- `setInstructionBreakpoints` no longer removes breakpoints set by `setFunctionBreakpoints`. An address
+  that more than one list names keeps its breakpoint until the last of them lets go.
+
 ### Fixed
+- The activity log names registers as the debugger shows them (`A` on the ND-100, not `A_Current`).
+- A register is changed by the name it is shown under. `setVariable` and `cpu.reg.set` looked for the name
+  in the program code, so A, D, T, L, X and B of the ND-100 could not be changed.
 - `listDataBreakpoints` lists the memory breakpoints by number. Before, the order changed when one was taken away.
 - `listDataBreakpoints` gives each entry also as `setDataBreakpoints` takes it (`dataBreakpoint`), and a
   data id can be a range, `0x2000..0x20FF`. Before, the command `watch.set` read the earlier ones back

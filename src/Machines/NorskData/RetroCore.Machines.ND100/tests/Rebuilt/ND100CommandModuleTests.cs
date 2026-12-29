@@ -342,7 +342,8 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         // ── bpun ────────────────────────────────────────────────────────────
 
         // What the file RTCLOCK-TEST.BPUN holds, read out of its bytes by hand: its text part
-        // starts at location 160616 (octal); after the "!" come the load address 0, the count
+        // is a loader for location 160616 (octal) whose last two words are the jump 125001 and the
+        // address to jump to, 1; after the "!" come the load address 0, the count
         // 645 words, the words (the first two are 2 and 135152 octal, the last is 0) and the
         // checksum 11372 (octal), which is the sum of the words.
         [Test]
@@ -360,7 +361,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(_machine.mem.Bus.ReadMemory16(2), Is.EqualTo(Convert.ToInt32("135152", 8)));
             Assert.That(_machine.mem.Bus.ReadMemory16(644 * 2), Is.EqualTo(0), "the last word of the program");
             Assert.That(_machine.mem.Bus.ReadMemory16(645 * 2), Is.EqualTo(0x5555), "the word after the program is left alone");
-            Assert.That(_machine.cpu.CpuRegisters.PC, Is.EqualTo((uint)Convert.ToInt32("160616", 8)));
+            Assert.That(_machine.cpu.CpuRegisters.PC, Is.EqualTo(1u));
             Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Does.StartWith("BPUN loaded: 645 words at "));
         }
 

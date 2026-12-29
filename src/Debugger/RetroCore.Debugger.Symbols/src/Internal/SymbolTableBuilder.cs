@@ -161,7 +161,9 @@ namespace RetroCore.Debugger.Symbols.Internal
                 for (int i = 0; i < list.Count; i++) rows[i] = new SourceLineIndex.Row(list[i].Line, list[i].Pc);
                 byFile[kvp.Key] = rows;
             }
-            SourceLineIndex sourceLineIndex = byFile.Count == 0 ? SourceLineIndex.Empty : new SourceLineIndex(byFile);
+            SourceLineIndex sourceLineIndex = byFile.Count == 0
+                ? SourceLineIndex.Empty
+                : new SourceLineIndex(byFile, BuildAddressRows(entries));
 
             // Scope tree: pack variable indices into a flat array, then
             // sort regions by (StartPc asc, EndPc desc).
@@ -185,6 +187,49 @@ namespace RetroCore.Debugger.Symbols.Internal
             ScopeTree scopeTree = regions.Length == 0 ? ScopeTree.Empty : new ScopeTree(regions, packedVars);
 
             return new FrozenSymbolTable(entries, addressIndex, nameIndex, sourceLineIndex, scopeTree, _files);
+        }
+
+        /// <summary>
+        /// Makes the table from address to line. A function that has no line of its own at its first
+        /// address gets a row without a line there, so the lines in front of it end.
+        /// </summary>
+        /// <param name="entries">
+        /// All symbols.
+        /// </param>
+        /// <returns>
+        /// The rows, sorted by address, one for each address.
+        /// </returns>
+        private SourceLineIndex.AddressRow[] BuildAddressRows(SymbolEntry[] entries)
+        {
+            List<SourceLineIndex.AddressRow> rows = new List<SourceLineIndex.AddressRow>(_lineRows.Count);
+            for (int i = 0; i < _lineRows.Count; i++)
+            {
+                rows.Add(new SourceLineIndex.AddressRow(_lineRows[i].Pc, _lineRows[i].FileId, _lineRows[i].Line));
+            }
+            for (int i = 0; i < entries.Length; i++)
+            {
+                if (entries[i].Kind == SymbolKind.Function)
+                {
+                    rows.Add(new SourceLineIndex.AddressRow(entries[i].Address, 0, 0));
+                }
+            }
+            rows.Sort((a, b) =>
+            {
+                int c = a.Pc.CompareTo(b.Pc);
+                if (c == 0) c = a.Line.CompareTo(b.Line);
+                return c != 0 ? c : a.FileId.CompareTo(b.FileId);
+            });
+
+            // Of several rows at one address the last one counts: the line of the opening brace and
+            // that of the first statement often stand at the same address.
+            int kept = 0;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (kept > 0 && rows[kept - 1].Pc == rows[i].Pc) kept--;
+                rows[kept++] = rows[i];
+            }
+            rows.RemoveRange(kept, rows.Count - kept);
+            return rows.ToArray();
         }
 
         private void ThrowIfFrozen()

@@ -4,6 +4,11 @@ All notable changes to this package will be documented in this file.
 
 ## [Unreleased]
 
+### Added — the start of a loaded program (2026-12-29)
+
+`Cpu8086.TryStartAddress` sets CS and IP: from the code segment an Intel HEX file names, or from an address below
+1 MB, where IP gets the low 16 bits and CS the rest.
+
 ### Added — the i486 DX floating-point unit (2026-11-18)
 
 `Cpu8086.FitMathUnit(true)` fits the 486 DX's on-chip x87 unit (`src/MathUnit/`): every

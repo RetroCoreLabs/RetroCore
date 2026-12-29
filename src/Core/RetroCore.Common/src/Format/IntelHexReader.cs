@@ -30,8 +30,8 @@ namespace RetroCore.Common.Format
     ///   <item><description><b>04 — Extended Linear Address</b>: upper 16 bits of the next address window (used by 32-bit ROMs larger than 64 KB).</description></item>
     /// </list>
     /// <para>Records of type 03 (Start Segment Address) and 05 (Start Linear
-    /// Address) are silently skipped — the conversion only cares about the
-    /// data layout, not the entry-point hint.</para>
+    /// Address) play no part in the conversion, which only cares about the
+    /// data layout; <see cref="IntelHexProgramReader"/> gives the start address.</para>
     /// <para>Gaps between data records are filled with <c>0xFF</c> by
     /// default, matching ROM-dump convention (erased flash reads 0xFF).
     /// Override via <see cref="ConvertToBinary(string,uint,uint,byte)"/>.</para>
@@ -61,16 +61,59 @@ namespace RetroCore.Common.Format
         {
             if (hexText == null) throw new ArgumentNullException(nameof(hexText));
 
-            // First pass: collect every byte at its absolute address.
-            // Dictionary keeps memory usage proportional to actual data, not
-            // to the address span — important because some HEX files span
-            // multi-megabyte ranges with most of it empty.
-            System.Collections.Generic.Dictionary<uint, byte> data = new System.Collections.Generic.Dictionary<uint, byte>();
-            uint baseAddress = 0;                  // Set by record types 02 / 04
+            // The parts stay in the order of the file, so a byte that comes twice has its last value.
+            // Memory use is proportional to actual data, not to the address span - important because
+            // some HEX files span multi-megabyte ranges with most of it empty.
+            ProgramImage data = new ProgramImage("Intel HEX");
+            ReadRecords(hexText, data);
             uint minAddress = uint.MaxValue;
             uint maxAddress = 0;
+            for (int i = 0; i < data.Parts.Count; i++)
+            {
+                uint first = (uint)data.Parts[i].Address;
+                uint last = first + (uint)data.Parts[i].Bytes.Length - 1;
+                if (first < minAddress) minAddress = first;
+                if (last > maxAddress) maxAddress = last;
+            }
+
+            if (minAddress == uint.MaxValue)
+                return Array.Empty<byte>();             // No data records at all
+
+            uint start = forcedStartAddress > 0 ? forcedStartAddress : minAddress;
+            uint endExclusive = forcedEndAddress > 0 ? forcedEndAddress : (maxAddress + 1);
+            if (endExclusive <= start)
+                return Array.Empty<byte>();
+
+            byte[] image = new byte[endExclusive - start];
+            for (int i = 0; i < image.Length; i++) image[i] = gapFillByte;
+            for (int i = 0; i < data.Parts.Count; i++)
+            {
+                ReadOnlySpan<byte> part = data.Parts[i].Bytes.Span;
+                uint first = (uint)data.Parts[i].Address;
+                for (int n = 0; n < part.Length; n++)
+                {
+                    uint address = first + (uint)n;
+                    if (address >= start && address < endExclusive) image[address - start] = part[n];
+                }
+            }
+            return image;
+        }
+
+        /// <summary>
+        /// Reads all records into a program: the data, and the start address when the file has one.
+        /// </summary>
+        /// <param name="hexText">
+        /// The text of the file.
+        /// </param>
+        /// <param name="image">
+        /// The program that the records are added to.
+        /// </param>
+        internal static void ReadRecords(string hexText, ProgramImage image)
+        {
+            uint baseAddress = 0;                  // Set by record types 02 / 04
             int lineNum = 0;
 
+            Span<byte> payload = stackalloc byte[255];
             string[] lines = hexText.Split('\n');
             for (int li = 0; li < lines.Length; li++)
             {
@@ -110,19 +153,13 @@ namespace RetroCore.Common.Format
                         uint abs = baseAddress + (uint)addr;
                         for (int i = 0; i < count; i++)
                         {
-                            byte b = (byte)ParseHexByte(line, 9 + i * 2, lineNum);
-                            data[abs + (uint)i] = b;
+                            payload[i] = (byte)ParseHexByte(line, 9 + i * 2, lineNum);
                         }
-                        if (count > 0)
-                        {
-                            if (abs < minAddress) minAddress = abs;
-                            uint end = abs + (uint)count - 1;
-                            if (end > maxAddress) maxAddress = end;
-                        }
+                        image.AddLine(abs, payload.Slice(0, count));
                         break;
                     }
                     case 0x01:                      // EOF
-                        goto done;
+                        return;
                     case 0x02:                      // Extended Segment Address (16-bit, << 4)
                     {
                         if (count != 2)
@@ -139,31 +176,21 @@ namespace RetroCore.Common.Format
                         baseAddress = (uint)upper << 16;
                         break;
                     }
-                    case 0x03:                      // Start Segment Address — ignored
-                    case 0x05:                      // Start Linear Address — ignored
+                    case 0x03:                      // Start Segment Address: CS and IP of the 8086
+                    case 0x05:                      // Start Linear Address: 32 bits
+                    {
+                        if (count != 4)
+                            throw new FormatException($"line {lineNum}: record type {type:X2} must carry exactly 4 bytes (got {count})");
+                        uint high = (uint)((ParseHexByte(line, 9, lineNum) << 8) | ParseHexByte(line, 11, lineNum));
+                        uint low = (uint)((ParseHexByte(line, 13, lineNum) << 8) | ParseHexByte(line, 15, lineNum));
+                        image.EntryPoint = type == 0x03 ? (high << 4) + low : (high << 16) | low;
+                        image.EntrySegment = type == 0x03 ? (ushort)high : null;
                         break;
+                    }
                     default:
                         throw new FormatException($"line {lineNum}: unknown Intel HEX record type 0x{type:X2}");
                 }
             }
-        done:
-
-            if (minAddress == uint.MaxValue)
-                return Array.Empty<byte>();             // No data records at all
-
-            uint start = forcedStartAddress > 0 ? forcedStartAddress : minAddress;
-            uint endExclusive = forcedEndAddress > 0 ? forcedEndAddress : (maxAddress + 1);
-            if (endExclusive <= start)
-                return Array.Empty<byte>();
-
-            byte[] image = new byte[endExclusive - start];
-            for (int i = 0; i < image.Length; i++) image[i] = gapFillByte;
-            foreach (var kv in data)
-            {
-                if (kv.Key < start || kv.Key >= endExclusive) continue;
-                image[kv.Key - start] = kv.Value;
-            }
-            return image;
         }
 
         /// <summary>

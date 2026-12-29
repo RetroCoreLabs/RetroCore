@@ -39,14 +39,18 @@ namespace RetroCore.Buses.NDBus.Tests
         private const ushort Runner = 1;
         private const ushort Other = 2;
 
-        /// <summary>TSET b.0 on a byte that is taken, and a branch back to it: never stops by itself.</summary>
+        /// <summary>
+        /// TSET b.0 on a byte that is taken, and a branch back to it: never stops by itself.
+        /// </summary>
         private static readonly byte[] Spin = { 0xFD, 0x40, 0x40, 0xC6, 0xFD };
 
         private NDBusND500IF _card = null!;
         private CpuND500 _cpu = null!;
         private Nd500CpuProcessBridge _bridge = null!;
 
-        /// <summary>A card with a processor, one process that never stops and one that makes a monitor call.</summary>
+        /// <summary>
+        /// A card with a processor, one process that never stops and one that makes a monitor call.
+        /// </summary>
         [SetUp]
         public void SetUp()
         {
@@ -65,7 +69,9 @@ namespace RetroCore.Buses.NDBus.Tests
             Block(Other, OtherCode);
         }
 
-        /// <summary>Stops the processor's thread.</summary>
+        /// <summary>
+        /// Stops the processor's thread.
+        /// </summary>
         [TearDown]
         public void TearDown()
         {
@@ -130,7 +136,9 @@ namespace RetroCore.Buses.NDBus.Tests
             Assert.That(MessageStatus(MessageOfRunner), Is.EqualTo((ushort)N5MessageStatus.Waiting));
         }
 
-        /// <summary>A message for a second process, put in front of the running one, is served at once.</summary>
+        /// <summary>
+        /// A message for a second process, put in front of the running one, is served at once.
+        /// </summary>
         [Test]
         public void ASecondProcess_IsServedWhileTheFirstRuns_AndTheFirstGoesOn()
         {
@@ -147,7 +155,9 @@ namespace RetroCore.Buses.NDBus.Tests
             Assert.That(_bridge.Preempts, Is.EqualTo(1));
         }
 
-        /// <summary>An activate that names the running program's own message only holds it for a moment.</summary>
+        /// <summary>
+        /// An activate that names the running program's own message only holds it for a moment.
+        /// </summary>
         [Test]
         public void AnActivateWithTheRunningProgramsOwnMessage_LetsItGoOn()
         {
@@ -159,7 +169,9 @@ namespace RetroCore.Buses.NDBus.Tests
             Assert.That(_card.ActivatesWhileRunning, Is.EqualTo(1));
         }
 
-        /// <summary>A message behind that of a program that stops is taken without a new activate.</summary>
+        /// <summary>
+        /// A message behind that of a program that stops is taken without a new activate.
+        /// </summary>
         [Test]
         public void TheMessageBehindAProgramThatStops_IsTakenByItself()
         {

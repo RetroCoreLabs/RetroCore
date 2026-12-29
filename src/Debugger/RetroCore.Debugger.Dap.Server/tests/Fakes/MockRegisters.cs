@@ -31,6 +31,12 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Fakes
         [Register("C", Group = "Main", DisplayOrder = 2, Description = "General C")]
         public byte C { get; set; }
 
+        /// <summary>
+        /// A register shown under another name than its property has.
+        /// </summary>
+        [Register("X1", Group = "Main", DisplayOrder = 3, Description = "Index 1")]
+        public ushort FirstIndex { get; set; }
+
         /// <summary>Stack pointer.</summary>
         [Register("SP", Group = "Control", DisplayOrder = 0, Description = "Stack pointer", IsAddressRegister = true)]
         public ushort SP { get; set; }

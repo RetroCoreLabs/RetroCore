@@ -43,6 +43,10 @@ namespace RetroCore.Hosting.Machines.Session
         private object? _current;
         private MachineCatalogueEntry? _currentEntry;
 
+        // The number base the machine brought with it, and the one before it; null when it brought none.
+        private Numeric.NumericPresentation? _baseOfMachine;
+        private Numeric.NumericPresentation _baseBefore;
+
         /// <summary>Construct a session that loads assemblies via <c>Assembly.LoadFrom(string)</c>.</summary>
         /// <param name="factory">Optional factory. When <see langword="null"/>, the default LoadFrom+CreateInstance factory is used.</param>
         /// <param name="shutdown">Optional shutdown hook. When <see langword="null"/>, detach disposes a machine that is <see cref="IDisposable"/> and otherwise only releases the reference.</param>
@@ -84,8 +88,7 @@ namespace RetroCore.Hosting.Machines.Session
                         (_currentEntry?.Id ?? "unknown") +
                         "). Call Detach or Switch first.");
                 }
-                attached = _factory(entry);
-                LoadDeferredRom(attached);
+                attached = MakeMachine(entry);
                 attachedEntry = entry;
                 _current = attached;
                 _currentEntry = entry;
@@ -94,6 +97,24 @@ namespace RetroCore.Hosting.Machines.Session
             (attached as IDefaultMediaMachine)?.MountDefaultMedia();
             MachineAttached? handler = OnAttached;
             if (handler != null) handler(attached, attachedEntry);
+        }
+
+        private object MakeMachine(MachineCatalogueEntry entry)
+        {
+            _baseBefore = Numeric.currentNumericPresentation;
+            object machine = _factory(entry);
+            LoadDeferredRom(machine);
+            _baseOfMachine = Numeric.currentNumericPresentation == _baseBefore ? null : Numeric.currentNumericPresentation;
+            return machine;
+        }
+
+        // A machine can set the base numbers are typed and shown in: the ND-100 sets octal, for the whole
+        // program. It goes when the machine goes, or the next machine would read its addresses in octal.
+        // A base the user chose in the meantime stays.
+        private void GiveBackNumberBase()
+        {
+            if (_baseOfMachine == Numeric.currentNumericPresentation) Numeric.currentNumericPresentation = _baseBefore;
+            _baseOfMachine = null;
         }
 
         /// <summary>
@@ -163,6 +184,7 @@ namespace RetroCore.Hosting.Machines.Session
                 detached = _current;
                 detachedEntry = _currentEntry;
                 _shutdown(detached);
+                GiveBackNumberBase();
                 _current = null;
                 _currentEntry = null;
             }
@@ -188,8 +210,8 @@ namespace RetroCore.Hosting.Machines.Session
                 detachedEntry = _currentEntry;
                 if (detached != null) _shutdown(detached);
 
-                attached = _factory(entry);
-                LoadDeferredRom(attached);
+                GiveBackNumberBase();
+                attached = MakeMachine(entry);
                 attachedEntry = entry;
 
                 // Atomic swap — observers reading Current between the two event

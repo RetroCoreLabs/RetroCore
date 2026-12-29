@@ -60,6 +60,15 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Fakes
         /// <inheritdoc/>
         public override byte ReadCodeByteForDebugger(uint address) => CodeByte ?? base.ReadCodeByteForDebugger(address);
 
+        /// <summary>
+        /// True makes it a CPU that tells when an instruction reads or writes register A.
+        /// </summary>
+        public bool ReportsUseOfA { get; set; }
+
+        /// <inheritdoc/>
+        public override uint RegisterUseBit(string registerName)
+            => ReportsUseOfA && string.Equals(registerName, "A", System.StringComparison.OrdinalIgnoreCase) ? 1u : 0u;
+
         /// <summary>Test helper — install a disassembler used to populate trace-ring mnemonics.</summary>
         public void SetDisassembler(DisassemblerBase? disassembler) => _disassembler = disassembler;
 

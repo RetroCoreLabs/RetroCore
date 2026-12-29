@@ -720,13 +720,13 @@ namespace RetroCore.Debugger.Dap.Server
                     HandleTerminateThreads(resp);
                     return;
                 case DapCommands.BreakpointLocations:
-                    HandleBreakpointLocations(resp);
+                    HandleBreakpointLocations(request, resp);
                     return;
                 case DapCommands.SetInstructionBreakpoints:
                     HandleSetInstructionBreakpoints(request, resp);
                     return;
                 case DapCommands.SetBreakpoints:
-                    HandleSetBreakpoints(resp);
+                    HandleSetBreakpoints(request, resp);
                     return;
                 case DapCommands.SetFunctionBreakpoints:
                     HandleSetFunctionBreakpoints(request, resp);
@@ -771,7 +771,7 @@ namespace RetroCore.Debugger.Dap.Server
                     HandleLoadedSources(resp);
                     return;
                 case DapCommands.Source:
-                    HandleSource(resp);
+                    HandleSource(request, resp);
                     return;
                 case DapCommands.ExceptionInfo:
                     HandleExceptionInfo(resp);
@@ -844,7 +844,7 @@ namespace RetroCore.Debugger.Dap.Server
             bool programLoaded = false;
             if (launch != null && !string.IsNullOrEmpty(launch.Program))
             {
-                if (!TryLoadLaunchProgram(launch.Program, launch.StopOnEntry, out string loadProblem))
+                if (!TryLoadLaunchProgram(launch.Program, launch.TextStart, launch.StopOnEntry, out string loadProblem))
                 {
                     resp.Success = false;
                     resp.Message = loadProblem;
@@ -1017,8 +1017,12 @@ namespace RetroCore.Debugger.Dap.Server
             {
                 // A one-time stop of a step over or step out is not the client's break point
                 // and is not taken away below.
-                if (!entry.IsOneShot) previousIds.Add(entry.Id);
+                // A break point of a function list or of a source file's list stays as well.
+                if (entry.IsOneShot) continue;
+                if (_functionBreakpointAddresses.Contains(entry.Address) || IsSourceBreakpoint(entry.Address)) continue;
+                previousIds.Add(entry.Id);
             }
+            _instructionBreakpointAddresses.Clear();
 
             // A break point that is in the new list unchanged stays as it is.
             HashSet<int> kept = new HashSet<int>();
@@ -1056,6 +1060,7 @@ namespace RetroCore.Debugger.Dap.Server
                     bool same = _breakpoints.TryFindSame(finalAddr, bp.Condition, bp.HitCondition, bp.LogMessage, out int id);
                     if (!same) id = _breakpoints.Add(finalAddr, bp.Condition, bp.HitCondition, check, bp.LogMessage);
                     kept.Add(id);
+                    _instructionBreakpointAddresses.Add(finalAddr);
                     Protocol.Types.Breakpoint resolved = new Protocol.Types.Breakpoint
                     {
                         Id = id,
@@ -1314,15 +1319,6 @@ namespace RetroCore.Debugger.Dap.Server
             });
         }
 
-        private void HandleSetBreakpoints(DapResponse resp)
-        {
-            // Source-line breakpoints require a line→PC symbol map, which emulator adapters rarely
-            // have. Return success with an empty list so clients see "no source breakpoints" rather
-            // than an error — the emulator debugging flow uses setInstructionBreakpoints instead.
-            resp.Success = true;
-            resp.Body = new Protocol.Responses.SetBreakpointsResponseBody();
-        }
-
         /// <summary>
         /// Handle the DAP <c>setFunctionBreakpoints</c> command: resolve each
         /// requested function name through the attached machine's
@@ -1360,6 +1356,8 @@ namespace RetroCore.Debugger.Dap.Server
             _functionBreakpointAddresses.Clear();
             for (int i = 0; i < previousAddrs.Length; i++)
             {
+                // An address that another list names too keeps its break point.
+                if (_instructionBreakpointAddresses.Contains(previousAddrs[i]) || IsSourceBreakpoint(previousAddrs[i])) continue;
                 int id = _breakpoints.GetId(previousAddrs[i]);
                 if (id != 0) removedIds.Add(id);
             }
@@ -1717,19 +1715,20 @@ namespace RetroCore.Debugger.Dap.Server
             // that don't send the scope ref), fabricate a reg:NAME dataId. The follow-up
             // setDataBreakpoints then arms a CPU register watch. A register write is not
             // memory-observable, so we advertise Write + ReadWrite (the value-change semantics);
-            // the watch itself samples at the instruction boundary.
+            // the watch itself samples at the instruction boundary. Read is there only for a CPU that
+            // reports which registers an instruction uses.
             if (TryResolveRegisterDataId(args.Name, out string regDataId))
             {
+                List<Protocol.Enums.DapDataAccessType> kinds = new List<Protocol.Enums.DapDataAccessType>();
+                if (DebugCpu!.RegisterUseBit(args.Name) != 0) kinds.Add(Protocol.Enums.DapDataAccessType.Read);
+                kinds.Add(Protocol.Enums.DapDataAccessType.Write);
+                kinds.Add(Protocol.Enums.DapDataAccessType.ReadWrite);
                 resp.Success = true;
                 resp.Body = new Protocol.Responses.DataBreakpointInfoResponseBody
                 {
                     DataId = regDataId,
                     Description = "Register " + args.Name,
-                    AccessTypes = new List<Protocol.Enums.DapDataAccessType>
-                    {
-                        Protocol.Enums.DapDataAccessType.Write,
-                        Protocol.Enums.DapDataAccessType.ReadWrite,
-                    },
+                    AccessTypes = kinds,
                     CanPersist = false,
                 };
                 return;
@@ -1808,14 +1807,16 @@ namespace RetroCore.Debugger.Dap.Server
             for (int idx = start; idx < start + window; idx++)
             {
                 uint pc = idx == 0 ? currentPc : stack[stack.Count - idx];
-                frames.Add(new Protocol.Types.StackFrame
+                Protocol.Types.StackFrame frame = new Protocol.Types.StackFrame
                 {
                     Id = idx,
                     Name = RenderFrameName(pc, sp, _shownBase),
                     Line = 0,
                     Column = 0,
                     InstructionPointerReference = "0x" + pc.ToString("X"),
-                });
+                };
+                FillFrameSource(frame, pc, sp);
+                frames.Add(frame);
             }
 
             resp.Success = true;
@@ -2140,9 +2141,10 @@ namespace RetroCore.Debugger.Dap.Server
                 return;
             }
             // RegistersBase doesn't expose a write-by-name API — we reflect over the concrete type
-            // for a property matching the DAP-level variable name. Adapters that need richer write
+            // for a property matching the DAP-level variable name, by the name the register is shown
+            // under first (the ND-100 shows its property A_Current as A). Adapters that need richer write
             // semantics override this handler in a subclass.
-            System.Reflection.PropertyInfo? prop = regs.GetType().GetProperty(args.Name,
+            System.Reflection.PropertyInfo? prop = regs.FindRegisterProperty(args.Name) ?? regs.GetType().GetProperty(args.Name,
                 System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.IgnoreCase);
             if (prop == null || !prop.CanWrite)
             {
@@ -2625,21 +2627,6 @@ namespace RetroCore.Debugger.Dap.Server
             // so existing tests pin the contract.
             resp.Success = true;
             resp.Body = new Protocol.Responses.ModulesResponseBody();
-        }
-
-        private void HandleLoadedSources(DapResponse resp)
-        {
-            // Same as HandleModules — stub deferred to Phase D.
-            resp.Success = true;
-            resp.Body = new Protocol.Responses.LoadedSourcesResponseBody();
-        }
-
-        private void HandleSource(DapResponse resp)
-        {
-            // No real source content until ISymbolProvider lands. Return
-            // empty success so the IDE doesn't error.
-            resp.Success = true;
-            resp.Body = new Protocol.Responses.SourceResponseBody { Content = "" };
         }
 
         private void HandleExceptionInfo(DapResponse resp)
@@ -3177,23 +3164,6 @@ namespace RetroCore.Debugger.Dap.Server
             // the machine here — the host run loop's stop semantics handle that
             // when the session detaches.
             resp.Success = true;
-        }
-
-        /// <summary>
-        /// Handle <c>breakpointLocations</c>: enumerate valid BP positions
-        /// on a source line range. Emulator adapters work in instruction
-        /// space (via <c>setInstructionBreakpoints</c>), not source space.
-        /// Return empty + success — the IDE will grey out the
-        /// "more locations" affordance but source-line BPs still get a
-        /// best-effort handled in <c>setBreakpoints</c>.
-        /// </summary>
-        private void HandleBreakpointLocations(DapResponse resp)
-        {
-            resp.Success = true;
-            resp.Body = new Protocol.Responses.BreakpointLocationsResponseBody
-            {
-                Breakpoints = new List<Protocol.Responses.BreakpointLocation>(),
-            };
         }
 
         /// <summary>

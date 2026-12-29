@@ -28,17 +28,27 @@ namespace RetroCore.Buses.NDBus
     // asked to stop between two instructions, and its own thread then reads the queue.
     public partial class NDBusND500IF
     {
-        /// <summary>Where the processor's thread is to read the queue from: emulator byte address, 0 = nothing waits.</summary>
+        /// <summary>
+        /// Where the processor's thread is to read the queue from: emulator byte address, 0 = nothing waits.
+        /// </summary>
         private int _walkFrom;
 
-        /// <summary>Set when the waiting walk comes from an activate, and not from the link of an answered message.</summary>
+        /// <summary>
+        /// Set when the waiting walk comes from an activate, and not from the link of an answered message.
+        /// </summary>
         private volatile bool _walkIsActivate;
 
-        /// <summary>How many activates found the ND-500 running a program.</summary>
+        /// <summary>
+        /// How many activates found the ND-500 running a program.
+        /// </summary>
         public int ActivatesWhileRunning { get; private set; }
 
-        /// <summary>Hands an activate over to the processor's thread when it is running a program.</summary>
-        /// <returns>False when nothing runs: the queue is then read at once.</returns>
+        /// <summary>
+        /// Hands an activate over to the processor's thread when it is running a program.
+        /// </summary>
+        /// <returns>
+        /// False when nothing runs: the queue is then read at once.
+        /// </returns>
         private bool InterruptRunningProgram()
         {
             Nd500CpuProcessBridge? bridge = _realCpuBridge;
@@ -58,7 +68,9 @@ namespace RetroCore.Buses.NDBus
             return true;
         }
 
-        /// <summary>True when the message that MAR points at has not been taken.</summary>
+        /// <summary>
+        /// True when the message that MAR points at has not been taken.
+        /// </summary>
         private bool MessageStillWaits()
         {
             if (mar == 0)
@@ -69,7 +81,9 @@ namespace RetroCore.Buses.NDBus
             return (status & 0x1FFF) == (ushort)N5MessageStatus.ToNd500;
         }
 
-        /// <summary>The processor's own thread, parked: reads the queue when an activate or an answered message asks for it.</summary>
+        /// <summary>
+        /// The processor's own thread, parked: reads the queue when an activate or an answered message asks for it.
+        /// </summary>
         private void ServeWaitingActivate()
         {
             uint from = (uint)Interlocked.Exchange(ref _walkFrom, 0);
@@ -103,7 +117,9 @@ namespace RetroCore.Buses.NDBus
             Interlocked.CompareExchange(ref _walkFrom, (int)((linkValue & 0xFFFFFF) << 1), 0);
         }
 
-        /// <summary>Master clear: nothing waits any more.</summary>
+        /// <summary>
+        /// Master clear: nothing waits any more.
+        /// </summary>
         private void ForgetWaitingActivate()
         {
             Volatile.Write(ref _walkFrom, 0);

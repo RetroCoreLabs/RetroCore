@@ -292,8 +292,10 @@ namespace RetroCore.CPU.ND500.FileLoader
 
         private const uint HEADER_SIZE = 32;  // sizeof(struct exec)
 
-        private uint N_TXTOFF() => HEADER_SIZE;
-        private uint N_DATOFF(AoutHeader hdr) => N_TXTOFF() + hdr.a_text;
+        private const uint ZMAGIC_TEXT_OFFSET = 2048;  // a.out.h: a demand paged file has its text on the first page
+
+        private uint N_TXTOFF(AoutHeader hdr) => hdr.a_magic == ZMAGIC ? ZMAGIC_TEXT_OFFSET : HEADER_SIZE;
+        private uint N_DATOFF(AoutHeader hdr) => N_TXTOFF(hdr) + hdr.a_text;
         private uint N_TRELOFF(AoutHeader hdr) => N_DATOFF(hdr) + hdr.a_data;
         private uint N_DRELOFF(AoutHeader hdr) => N_TRELOFF(hdr) + hdr.a_trsize;
         private uint N_SYMOFF(AoutHeader hdr) => N_DRELOFF(hdr) + hdr.a_drsize;
@@ -397,7 +399,7 @@ namespace RetroCore.CPU.ND500.FileLoader
                     if (header.a_text > 0)
                     {
                         Logger.Dbg($"Loading text segment at {Numeric.Num2Str(TextBaseAddress)} ({header.a_text} bytes)", Logger.LogLevel.Information);
-                        fs.Seek(N_TXTOFF(), SeekOrigin.Begin);
+                        fs.Seek(N_TXTOFF(header), SeekOrigin.Begin);
                         textData = reader.ReadBytes((int)header.a_text);
                         WriteMemoryBytes(systemBus, TextBaseAddress, textData);
                     }
@@ -595,14 +597,27 @@ namespace RetroCore.CPU.ND500.FileLoader
             try
             {
                 AoutHeader header = new AoutHeader();
-                header.a_magic = reader.ReadUInt32();
-                header.a_text = reader.ReadUInt32();
-                header.a_data = reader.ReadUInt32();
-                header.a_bss = reader.ReadUInt32();
-                header.a_syms = reader.ReadUInt32();
-                header.a_entry = reader.ReadUInt32();
-                header.a_trsize = reader.ReadUInt32();
-                header.a_drsize = reader.ReadUInt32();
+                // The ND-500 has the high byte first, and so has the file. Files of an early linker build
+                // have the low byte first; the first word tells which it is (as nd500x does).
+                lowByteFirst = false;
+                header.a_magic = ReadUInt32BigEndian(reader);
+                if (header.IsBadMagic())
+                {
+                    uint turned = System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(header.a_magic);
+                    AoutHeader other = new AoutHeader { a_magic = turned };
+                    if (!other.IsBadMagic())
+                    {
+                        lowByteFirst = true;
+                        header.a_magic = turned;
+                    }
+                }
+                header.a_text = ReadFileUInt32(reader);
+                header.a_data = ReadFileUInt32(reader);
+                header.a_bss = ReadFileUInt32(reader);
+                header.a_syms = ReadFileUInt32(reader);
+                header.a_entry = ReadFileUInt32(reader);
+                header.a_trsize = ReadFileUInt32(reader);
+                header.a_drsize = ReadFileUInt32(reader);
                 return header;
             }
             catch (Exception ex)
@@ -611,6 +626,13 @@ namespace RetroCore.CPU.ND500.FileLoader
                 return null;
             }
         }
+
+        // Whether the open file has the low byte first; set with the header.
+        private bool lowByteFirst;
+
+        private uint ReadFileUInt32(BinaryReader reader) => lowByteFirst ? reader.ReadUInt32() : ReadUInt32BigEndian(reader);
+
+        private short ReadFileInt16(BinaryReader reader) => lowByteFirst ? reader.ReadInt16() : ReadInt16BigEndian(reader);
 
         /// <summary>
         /// Read big-endian uint32 from binary reader
@@ -681,17 +703,17 @@ namespace RetroCore.CPU.ND500.FileLoader
                     // Standard Unix nlist structure (12 bytes)
                     rawSymbols[i] = new SymbolTableEntry
                     {
-                        n_strx = reader.ReadUInt32(),   // Bytes 0-3: String offset
+                        n_strx = ReadFileUInt32(reader),   // Bytes 0-3: String offset
                         n_type = reader.ReadByte(),     // Byte 4: Type
                         n_other = reader.ReadByte(),    // Byte 5: Other
-                        n_desc = reader.ReadInt16(),    // Bytes 6-7: Desc
-                        n_value = reader.ReadUInt32()   // Bytes 8-11: Value/address
+                        n_desc = ReadFileInt16(reader),    // Bytes 6-7: Desc
+                        n_value = ReadFileUInt32(reader)   // Bytes 8-11: Value/address
                     };
                 }
 
                 // Read string table
                 fs.Seek(N_STROFF(header), SeekOrigin.Begin);
-                uint strsize = reader.ReadUInt32();
+                uint strsize = ReadFileUInt32(reader);
                 byte[] stringData = new byte[strsize];
                 fs.Seek(N_STROFF(header), SeekOrigin.Begin);
                 reader.Read(stringData, 0, (int)strsize);
@@ -826,7 +848,7 @@ namespace RetroCore.CPU.ND500.FileLoader
         /// </summary>
         public void DisplayFileLayout(AoutHeader header)
         {
-            uint txtoff = N_TXTOFF();
+            uint txtoff = N_TXTOFF(header);
             uint datoff = N_DATOFF(header);
             uint treloff = N_TRELOFF(header);
             uint dreloff = N_DRELOFF(header);
@@ -920,17 +942,17 @@ namespace RetroCore.CPU.ND500.FileLoader
                     // Standard Unix nlist structure (12 bytes)
                     symbols[i] = new SymbolTableEntry
                     {
-                        n_strx = reader.ReadUInt32(),   // Bytes 0-3: String offset
+                        n_strx = ReadFileUInt32(reader),   // Bytes 0-3: String offset
                         n_type = reader.ReadByte(),     // Byte 4: Type
                         n_other = reader.ReadByte(),    // Byte 5: Other
-                        n_desc = reader.ReadInt16(),    // Bytes 6-7: Desc
-                        n_value = reader.ReadUInt32()   // Bytes 8-11: Value/address
+                        n_desc = ReadFileInt16(reader),    // Bytes 6-7: Desc
+                        n_value = ReadFileUInt32(reader)   // Bytes 8-11: Value/address
                     };
                 }
 
                 // Read string table
                 fs.Seek(N_STROFF(header), SeekOrigin.Begin);
-                uint strsize = reader.ReadUInt32();
+                uint strsize = ReadFileUInt32(reader);
                 byte[] stringData = new byte[strsize];
                 fs.Seek(N_STROFF(header), SeekOrigin.Begin);
                 reader.Read(stringData, 0, (int)strsize);
@@ -1081,8 +1103,22 @@ namespace RetroCore.CPU.ND500.FileLoader
         /// </summary>
         private RelocationEntry ReadRelocationEntry(BinaryReader reader)
         {
-            uint address = reader.ReadUInt32();
-            uint packedFlags = reader.ReadUInt32();
+            uint address = ReadFileUInt32(reader);
+            uint packedFlags = ReadFileUInt32(reader);
+
+            if (!lowByteFirst)
+            {
+                // struct relocation_info of a.out.h as the ND-500 lays it out: the first field is at
+                // the top of the word. 24 bits symbol, pcrel, 2 bits length, extern, 4 bits unused.
+                return new RelocationEntry
+                {
+                    r_address = address,
+                    r_symbolnum = packedFlags >> 8,
+                    r_pcrel = (packedFlags & 0x80) != 0,
+                    r_length = (byte)((packedFlags >> 5) & 0x03),
+                    r_extern = (packedFlags & 0x10) != 0
+                };
+            }
 
             return new RelocationEntry
             {
@@ -1102,7 +1138,7 @@ namespace RetroCore.CPU.ND500.FileLoader
             try
             {
                 fs.Seek(N_STROFF(header), SeekOrigin.Begin);
-                uint strsize = reader.ReadUInt32();
+                uint strsize = ReadFileUInt32(reader);
 
                 byte[] stringData = new byte[strsize];
                 fs.Seek(N_STROFF(header), SeekOrigin.Begin);

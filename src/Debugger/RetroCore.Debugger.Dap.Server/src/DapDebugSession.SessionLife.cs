@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Globalization;
 using RetroCore.CPU.Base;
 using RetroCore.Debugger.Dap.Protocol.Enums;
 using RetroCore.Debugger.Dap.Protocol.Events;
@@ -108,22 +109,39 @@ namespace RetroCore.Debugger.Dap.Server
 
         // "launch" names a program file: the machine loads it its own way (IProgramLoadable -
         // the same door the host uses for a file dropped on the window). It is asked to start
-        // the program unless the client wants to stand at entry. False, with the reason, when
-        // the machine cannot take a program file or says no to this one.
-        private bool TryLoadLaunchProgram(string program, bool stopOnEntry, out string problem)
+        // the program unless the client wants to stand at entry. S-record and Intel HEX files go
+        // into every machine. False, with the reason, when the machine cannot take the file.
+        // With "textStart" the file is plain bytes for that address, and starts there.
+        private bool TryLoadLaunchProgram(string program, string? textStart, bool stopOnEntry, out string problem)
         {
-            problem = "";
-            if (_machine is not IProgramLoadable loadable)
+            if (_machine == null)
             {
                 problem = "This machine cannot load a program file: " + program;
                 return false;
             }
-            if (!loadable.LoadProgramFile(program, !stopOnEntry))
+            if (string.IsNullOrWhiteSpace(textStart)) return ProgramFileLoader.TryLoad(_machine, program, !stopOnEntry, out problem);
+
+            string digits = textStart.Trim();
+            if (digits.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) digits = digits.Substring(2);
+            if (!uint.TryParse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out uint address))
             {
-                problem = "Failed to load program: " + program;
+                problem = "launch: 'textStart' is a hexadecimal address, not '" + textStart + "'";
                 return false;
             }
-            return true;
+
+            byte[] bytes;
+            try
+            {
+                bytes = File.ReadAllBytes(program);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                problem = "Failed to load program: " + program + ". " + ex.Message;
+                return false;
+            }
+            if (ProgramFileLoader.TryLoadBytes(_machine, bytes, address, address, out problem)) return true;
+            problem = "Failed to load program: " + program + ". " + problem;
+            return false;
         }
 
         // The launch loaded a program and the client did not ask to stand at entry: a machine

@@ -144,6 +144,83 @@ namespace RetroCore.Debugger.Symbols.Tests.Internal
             Assert.That(loc.Line, Is.GreaterThan(0));
         }
 
+        /// <summary>
+        /// The line comes from the line table, not from where the function begins.
+        /// </summary>
+        /// <param name="address">
+        /// The address looked up.
+        /// </param>
+        /// <param name="expected">
+        /// The line of the last row at or below it.
+        /// </param>
+        [TestCase(0x1000u, 10)]
+        [TestCase(0x1017u, 11)]
+        [TestCase(0x1018u, 12)]
+        [TestCase(0x1023u, 12)]
+        [TestCase(0x1024u, 15)]
+        [TestCase(0x2004u, 25)]
+        public void SourceLine_IsTheLineOfTheInstruction(uint address, int expected)
+        {
+            FrozenSymbolTable t = BuildSampleTable();
+            Assert.That(t.TryGetSourceLocation(address, out SourceLocation loc), Is.True);
+            Assert.That(loc.Line, Is.EqualTo(expected));
+            Assert.That(t.TryGetSourceLine(address, out _, out int line), Is.True);
+            Assert.That(line, Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// A function without lines, for example from an assembler library, does not get the last
+        /// line of the function in front of it.
+        /// </summary>
+        [Test]
+        public void SourceLine_OfAFunctionWithoutLines_IsNotThatOfTheFunctionBefore()
+        {
+            SymbolTableBuilder b = new SymbolTableBuilder();
+            b.AddSymbol(Function("main", 0x1000u));
+            b.AddSourceLine("main.c", 7, 0x1000u);
+            b.AddSymbol(Function("mul16", 0x1100u));
+            FrozenSymbolTable t = b.Freeze();
+
+            Assert.That(t.TryGetSourceLocation(0x10FFu, out SourceLocation inMain), Is.True);
+            Assert.That(inMain.Line, Is.EqualTo(7));
+            Assert.That(t.TryGetSourceLocation(0x1104u, out _), Is.False);
+        }
+
+        /// <summary>
+        /// The editor's full path finds the file that the compiler wrote down with a shorter path.
+        /// </summary>
+        /// <param name="asked">
+        /// The path the editor sends.
+        /// </param>
+        /// <param name="expected">
+        /// The address found, 0 for none.
+        /// </param>
+        [TestCase("src/a/main.c", 0x100u)]
+        [TestCase("/home/me/prog/src/a/main.c", 0x100u)]
+        [TestCase("D:\\prog\\SRC\\B\\Main.c", 0x200u)]
+        [TestCase("/home/me/prog/util.c", 0x300u)]
+        [TestCase("/home/me/prog/notutil.c", 0u)]
+        [TestCase("main.c", 0u)]
+        [TestCase("/other/main.c", 0u)]
+        public void FindAddress_FindsTheFileByTheEndOfItsPath(string asked, uint expected)
+        {
+            SymbolTableBuilder b = new SymbolTableBuilder();
+            b.AddSourceLine("src/a/main.c", 5, 0x100u);
+            b.AddSourceLine("src/b/main.c", 5, 0x200u);
+            b.AddSourceLine("./util.c", 5, 0x300u);
+            FrozenSymbolTable t = b.Freeze();
+
+            AddressLookupResult r = t.FindAddress(asked, 5);
+            Assert.That(r.MatchKind, Is.EqualTo(expected == 0 ? SymbolMatchKind.None : SymbolMatchKind.Exact));
+            Assert.That(r.Address, Is.EqualTo(expected));
+        }
+
+        private static SymbolEntry Function(string name, uint address)
+        {
+            return new SymbolEntry(name, address, 0u, SymbolKind.Function, SymbolAttributes.None, SymbolBinding.Global,
+                SymbolVisibility.Default, default, null, null, null, 0, 0u);
+        }
+
         [Test]
         public void FindAddress_ExactLine_ReturnsExactMatch()
         {

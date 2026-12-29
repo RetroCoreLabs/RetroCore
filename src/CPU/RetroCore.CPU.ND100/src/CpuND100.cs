@@ -2115,7 +2115,9 @@ namespace RetroCore.CPU.ND100
                 traceEvent = new CpuTraceEvent(fi.StartAddress, fi.OpCode, fi.InstructionSize, fi.instruction.Flags, this);
                 TraceInstruction(in traceEvent, CpuTraceStage.BeforeExecution);
             }
-            fi.instruction.Execute.Invoke();
+            // Which registers it reads and writes is only worked out while a stop waits for that.
+            if (RegisterUseWanted) ExecuteAndReportRegisterUse(fi);
+            else fi.instruction.Execute.Invoke();
             if (trace) TraceInstruction(in traceEvent, CpuTraceStage.AfterExecution);
 
         }

@@ -217,6 +217,15 @@ Two commands, one for each way a file goes into a machine:
   file the machine does not load is an error, and so is a file the
   loader cannot use (an RV64 program on an RV32 machine), with the
   reason.
+- Every machine also takes Motorola S-record and Intel HEX files. They
+  are known by their content, go to the addresses in the file, and set
+  the program counter to its start address. Nothing is started.
+- `machine.load <path> --address 0x7C00 --start 0x7C00` puts any file
+  into memory as plain bytes. `--offset` and `--length` take a part of
+  it, and without `--start` the program counter stays. The address is
+  counted as the machine counts: words on the ND-100.
+- A machine whose start-up program sets up its memory (the Suns, the
+  Amiga 1200) refuses until that program has run.
 - `kb.load <path>` types a text file through the machine's keyboard
   path (scan-paced matrix queue or wall-clock drip-feed to the ASCII
   latch), newlines normalised to CR. It never asks the machine's

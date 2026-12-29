@@ -92,6 +92,51 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(_cpu.StopMode, Is.EqualTo(StopMode.NONE));
         }
 
+        // SAA 1, SAA 1, COPY SA DT, JMP back to the first; A and T are 1 already, so no value ever changes.
+        [TestCase("watch.reg.set A write", 1, 513u)]
+        [TestCase("watch.reg.set A readwrite", 1, 513u)]
+        [TestCase("watch.reg.set A read", 3, 515u)]
+        [TestCase("watch.reg.set T write", 3, 515u)]
+        [TestCase("watch.reg.set T rw", 3, 515u)]
+        [TestCase("watch.reg.set T read", 100, 0u)]
+        [TestCase("watch.reg.set A change", 100, 0u)]
+        [TestCase("watch.reg.set X readwrite", 100, 0u)]
+        public void AUseOfTheRegister_StopsAfterTheInstruction_AlsoWhenTheValueStays(string command, int instructions, uint stoppedAt)
+        {
+            _run.RunText("mem.write --physical --words 1000 170401 170401 146156 124375");
+            _cpu.CpuRegisters.PC = 512;
+            _run.RunText("cpu.reg.set A 1");
+            _run.RunText("cpu.reg.set T 1");
+            _run.RunText(command);
+            Assert.That(_run.Errors, Is.Empty);
+
+            Assert.That(_machine.Run(100), Is.EqualTo(instructions));
+            Assert.That(_cpu.StopMode, Is.EqualTo(stoppedAt == 0 ? StopMode.NONE : StopMode.PAUSED));
+            if (stoppedAt != 0) Assert.That(_cpu.CpuRegisters.PC, Is.EqualTo(stoppedAt));
+        }
+
+        [Test]
+        public void TheList_SaysWhatEachStopWaitsFor()
+        {
+            _run.RunText("watch.reg.set A read");
+            _run.RunText("watch.reg.set A write");
+            _run.RunText("watch.reg.set A readwrite");
+            _run.RunText("watch.reg.set A change");
+            Assert.That(_run.Errors, Is.Empty);
+            Assert.That(_run.Lines[0], Does.EndWith(": A is read"));
+            Assert.That(_run.Lines[1], Does.EndWith(": A is written"));
+            Assert.That(_run.Lines[2], Does.EndWith(": A is read or written"));
+            Assert.That(_run.Lines[3], Does.EndWith(": A changes"));
+
+            _run.Clear();
+            _run.RunText("watch.reg.list");
+            Assert.That(_run.Tables, Has.Count.EqualTo(1));
+            string[] expected = { "it is read", "it is written", "it is read or written", "it changes" };
+            for (int i = 0; i < expected.Length; i++) Assert.That(_run.Tables[0].Cell(i, 2), Is.EqualTo(expected[i]));
+            Assert.That(_cpu.GetArmedRegisterWatches(), Has.Length.EqualTo(4), "a new stop leaves the others as they are");
+            Assert.That(_cpu.GetArmedRegisterWatches()[0].Access, Is.EqualTo(RegisterWatchAccess.Read));
+        }
+
         [Test]
         public void AValueStop_StopsOnlyWhenTheValueIsReachedAgain_NotWhileItHolds()
         {
@@ -178,8 +223,8 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         }
 
         [TestCase("watch.reg.set NOPE", "Not set: Unknown register: NOPE")]
-        [TestCase("watch.reg.set A read", "watch.reg.set: a register being read cannot be seen: its value is looked at between instructions. Use change.")]
-        [TestCase("watch.reg.set A frob 1", "watch.reg.set: unknown condition 'frob': use change, ==, !=, <, >, <=, >=, bitset or bitclear.")]
+        [TestCase("watch.reg.set P read", "Not set: This processor does not tell when register P is read.")]
+        [TestCase("watch.reg.set A frob 1", "watch.reg.set: unknown condition 'frob': use change, read, write, readwrite, ==, !=, <, >, <=, >=, bitset or bitclear.")]
         [TestCase("watch.reg.set A ==", "watch.reg.set: '==' needs a value.")]
         [TestCase("watch.reg.set A == zz", "watch.reg.set: cannot read the value: zz")]
         [TestCase("watch.reg.set A change 5", "watch.reg.set: 'change' takes no value: 5")]

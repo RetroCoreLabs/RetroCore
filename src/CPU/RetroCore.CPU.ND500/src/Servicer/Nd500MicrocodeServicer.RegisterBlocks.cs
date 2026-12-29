@@ -47,9 +47,15 @@ namespace RetroCore.CPU.ND500.Servicer
             /// bytes apart; this is the same geometry the start path already uses, hoisted so the
             /// context SWITCH can address a process other than the one being started.
             /// </summary>
-            /// <param name="x5cpu">Process number.</param>
-            /// <param name="address">The byte address, or 0 when the start of the blocks is not known.</param>
-            /// <returns>True when the start of the blocks is known.</returns>
+            /// <param name="x5cpu">
+            /// Process number.
+            /// </param>
+            /// <param name="address">
+            /// The byte address, or 0 when the start of the blocks is not known.
+            /// </param>
+            /// <returns>
+            /// True when the start of the blocks is known.
+            /// </returns>
             /// <remarks>
             /// The real base is patched by SINTRAN into control-store cell <c>007773B</c> at CS-load
             /// and read from there; on a live SINTRAN III L, MEMORY-CONFIGURATION reports the register
@@ -73,10 +79,18 @@ namespace RetroCore.CPU.ND500.Servicer
                 return true;
             }
 
-            /// <summary>The address of a process's block, for a caller that cannot go on without it.</summary>
-            /// <param name="x5cpu">Process number.</param>
-            /// <returns>The byte address.</returns>
-            /// <exception cref="System.InvalidOperationException">The start of the blocks is not known.</exception>
+            /// <summary>
+            /// The address of a process's block, for a caller that cannot go on without it.
+            /// </summary>
+            /// <param name="x5cpu">
+            /// Process number.
+            /// </param>
+            /// <returns>
+            /// The byte address.
+            /// </returns>
+            /// <exception cref="System.InvalidOperationException">
+            /// The start of the blocks is not known.
+            /// </exception>
             public uint GetProcessContextAddress(ushort x5cpu)
             {
                 if (TryGetProcessContextAddress(x5cpu, out uint address))

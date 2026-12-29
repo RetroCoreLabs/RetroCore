@@ -173,30 +173,151 @@
   items:
   - name: RetroCore.Machines.Accp
     href: ../../Machines/NorskData/RetroCore.Machines.Accp/README.md
+    items:
+    - name: "ND ACCP (Samson)"
+      href: ../../Machines/NorskData/RetroCore.Machines.Accp/src/Help/Accp/about.md
+    - name: "First start"
+      href: ../../Machines/NorskData/RetroCore.Machines.Accp/src/Help/Accp/start.md
   - name: RetroCore.Machines.Amiga
     href: ../../Machines/Commodore/RetroCore.Machines.Amiga/README.md
+    items:
+    - name: "Amiga 500"
+      href: ../../Machines/Commodore/RetroCore.Machines.Amiga/src/Help/Amiga/about.md
+    - name: "First start"
+      href: ../../Machines/Commodore/RetroCore.Machines.Amiga/src/Help/Amiga/start.md
+    - name: "Floppies and hard disks"
+      href: ../../Machines/Commodore/RetroCore.Machines.Amiga/src/Help/Amiga/media.md
+    - name: "Problems"
+      href: ../../Machines/Commodore/RetroCore.Machines.Amiga/src/Help/Amiga/problems.md
   - name: RetroCore.Machines.AppleI
     href: ../../Machines/Apple/RetroCore.Machines.AppleI/README.md
+    items:
+    - name: "Apple I"
+      href: ../../Machines/Apple/RetroCore.Machines.AppleI/src/Help/AppleI/about.md
+    - name: "First start"
+      href: ../../Machines/Apple/RetroCore.Machines.AppleI/src/Help/AppleI/start.md
+    - name: "Tapes"
+      href: ../../Machines/Apple/RetroCore.Machines.AppleI/src/Help/AppleI/media.md
+    - name: "Problems"
+      href: ../../Machines/Apple/RetroCore.Machines.AppleI/src/Help/AppleI/problems.md
   - name: RetroCore.Machines.AppleII
     href: ../../Machines/Apple/RetroCore.Machines.AppleII/README.md
+    items:
+    - name: "Apple II"
+      href: ../../Machines/Apple/RetroCore.Machines.AppleII/src/Help/AppleII/about.md
+    - name: "First start"
+      href: ../../Machines/Apple/RetroCore.Machines.AppleII/src/Help/AppleII/start.md
+    - name: "Floppies and tapes"
+      href: ../../Machines/Apple/RetroCore.Machines.AppleII/src/Help/AppleII/media.md
+    - name: "Problems"
+      href: ../../Machines/Apple/RetroCore.Machines.AppleII/src/Help/AppleII/problems.md
   - name: RetroCore.Machines.AtariST
     href: ../../Machines/Atari/RetroCore.Machines.AtariST/README.md
+    items:
+    - name: "Atari ST"
+      href: ../../Machines/Atari/RetroCore.Machines.AtariST/src/Help/AtariST/about.md
+    - name: "First start"
+      href: ../../Machines/Atari/RetroCore.Machines.AtariST/src/Help/AtariST/start.md
+    - name: "Floppies and the hard disk"
+      href: ../../Machines/Atari/RetroCore.Machines.AtariST/src/Help/AtariST/media.md
+    - name: "Problems"
+      href: ../../Machines/Atari/RetroCore.Machines.AtariST/src/Help/AtariST/problems.md
   - name: RetroCore.Machines.BBCMicro
     href: ../../Machines/Acorn/RetroCore.Machines.BBCMicro/README.md
+    items:
+    - name: "BBC Micro Model B"
+      href: ../../Machines/Acorn/RetroCore.Machines.BBCMicro/src/Help/Bbc/about.md
+    - name: "First start"
+      href: ../../Machines/Acorn/RetroCore.Machines.BBCMicro/src/Help/Bbc/start.md
+    - name: "Disks, tapes and cartridges"
+      href: ../../Machines/Acorn/RetroCore.Machines.BBCMicro/src/Help/Bbc/media.md
+    - name: "Problems"
+      href: ../../Machines/Acorn/RetroCore.Machines.BBCMicro/src/Help/Bbc/problems.md
   - name: RetroCore.Machines.C128
     href: ../../Machines/Commodore/RetroCore.Machines.C128/README.md
+    items:
+    - name: "Commodore 128"
+      href: ../../Machines/Commodore/RetroCore.Machines.C128/src/Help/C128/about.md
+    - name: "First start"
+      href: ../../Machines/Commodore/RetroCore.Machines.C128/src/Help/C128/start.md
+    - name: "First start: Keys"
+      href: ../../Machines/Commodore/Help/Commodore/start.md
+    - name: "Disk drives"
+      href: ../../Machines/Commodore/RetroCore.Machines.C128/src/Help/C128/media.md
+    - name: "Media: Two kinds of drive"
+      href: ../../Machines/Commodore/Help/Commodore/media.md
+    - name: "GEOS 128 and CP/M"
+      href: ../../Machines/Commodore/RetroCore.Machines.C128/src/Help/C128/install.md
+    - name: "Problems: GEOS stops on a grey screen"
+      href: ../../Machines/Commodore/RetroCore.Machines.C128/src/Help/C128/problems.md
+    - name: "Problems"
+      href: ../../Machines/Commodore/Help/Commodore/problems.md
+    - name: "GEOS 128 in RetroCore"
+      href: ../../Machines/Commodore/RetroCore.Machines.C128/GEOS.md
+    - name: "GEOS 128 on the RetroCore Commodore 128: technical notes"
+      href: ../../Machines/Commodore/RetroCore.Machines.C128/GEOS128.md
   - name: RetroCore.Machines.C64
     href: ../../Machines/Commodore/RetroCore.Machines.C64/README.md
+    items:
+    - name: "Commodore 64"
+      href: ../../Machines/Commodore/RetroCore.Machines.C64/src/Help/C64/about.md
+    - name: "First start"
+      href: ../../Machines/Commodore/RetroCore.Machines.C64/src/Help/C64/start.md
+    - name: "First start: Keys"
+      href: ../../Machines/Commodore/Help/Commodore/start.md
+    - name: "Programs, disks and cartridges"
+      href: ../../Machines/Commodore/RetroCore.Machines.C64/src/Help/C64/media.md
+    - name: "Media: Two kinds of drive"
+      href: ../../Machines/Commodore/Help/Commodore/media.md
+    - name: "Problems"
+      href: ../../Machines/Commodore/Help/Commodore/problems.md
   - name: RetroCore.Machines.CPM80
     href: ../../Machines/Generic/RetroCore.Machines.CPM80/README.md
+    items:
+    - name: "CP/M 2.2 (8080)"
+      href: ../../Machines/Generic/RetroCore.Machines.CPM80/src/Help/Cpm80/about.md
+    - name: "First start"
+      href: ../../Machines/Generic/RetroCore.Machines.CPM80/src/Help/Cpm80/start.md
   - name: RetroCore.Machines.Coco
     href: ../../Machines/Tandy/RetroCore.Machines.Coco/README.md
+    items:
+    - name: "Tandy Color Computer 3"
+      href: ../../Machines/Tandy/RetroCore.Machines.Coco/src/Help/Coco/about.md
+    - name: "First start"
+      href: ../../Machines/Tandy/RetroCore.Machines.Coco/src/Help/Coco/start.md
+    - name: "Tapes, floppies and cartridges"
+      href: ../../Machines/Tandy/RetroCore.Machines.Coco/src/Help/Coco/media.md
+    - name: "Problems"
+      href: ../../Machines/Tandy/RetroCore.Machines.Coco/src/Help/Coco/problems.md
   - name: RetroCore.Machines.CommodoreLCD
     href: ../../Machines/Commodore/RetroCore.Machines.CommodoreLCD/README.md
+    items:
+    - name: "Commodore LCD"
+      href: ../../Machines/Commodore/RetroCore.Machines.CommodoreLCD/src/Help/CommodoreLcd/about.md
+    - name: "First start"
+      href: ../../Machines/Commodore/RetroCore.Machines.CommodoreLCD/src/Help/CommodoreLcd/start.md
+    - name: "Problems"
+      href: ../../Machines/Commodore/RetroCore.Machines.CommodoreLCD/src/Help/CommodoreLcd/problems.md
   - name: RetroCore.Machines.CpmZ80
     href: ../../Machines/Generic/RetroCore.Machines.CpmZ80/README.md
+    items:
+    - name: "Cpuville Z80 CP/M"
+      href: ../../Machines/Generic/RetroCore.Machines.CpmZ80/src/Help/CpmZ80/about.md
+    - name: "First start"
+      href: ../../Machines/Generic/RetroCore.Machines.CpmZ80/src/Help/CpmZ80/start.md
+    - name: "Disks"
+      href: ../../Machines/Generic/RetroCore.Machines.CpmZ80/src/Help/CpmZ80/media.md
   - name: RetroCore.Machines.Dragon
     href: ../../Machines/DragonData/RetroCore.Machines.Dragon/README.md
+    items:
+    - name: "Dragon 32"
+      href: ../../Machines/DragonData/RetroCore.Machines.Dragon/src/Help/Dragon/about.md
+    - name: "First start"
+      href: ../../Machines/DragonData/RetroCore.Machines.Dragon/src/Help/Dragon/start.md
+    - name: "Tapes, floppies and cartridges"
+      href: ../../Machines/DragonData/RetroCore.Machines.Dragon/src/Help/Dragon/media.md
+    - name: "Problems"
+      href: ../../Machines/DragonData/RetroCore.Machines.Dragon/src/Help/Dragon/problems.md
   - name: RetroCore.Machines.Generic6502
     href: ../../Machines/Generic/RetroCore.Machines.Generic6502/README.md
   - name: RetroCore.Machines.Generic6809
@@ -209,42 +330,227 @@
     href: ../../Machines/Generic/RetroCore.Machines.GenericZ80/README.md
   - name: RetroCore.Machines.M68000
     href: ../../Machines/Generic/RetroCore.Machines.M68000/README.md
+    items:
+    - name: "MC68000 Tiny BASIC"
+      href: ../../Machines/Generic/RetroCore.Machines.M68000/src/Help/TinyBasic68k/about.md
+    - name: "First start"
+      href: ../../Machines/Generic/RetroCore.Machines.M68000/src/Help/TinyBasic68k/start.md
   - name: RetroCore.Machines.MacClassic
     href: ../../Machines/Apple/RetroCore.Machines.MacClassic/README.md
+    items:
+    - name: "Macintosh Plus"
+      href: ../../Machines/Apple/RetroCore.Machines.MacClassic/src/Help/CompactMac/about.md
+    - name: "First start"
+      href: ../../Machines/Apple/RetroCore.Machines.MacClassic/src/Help/CompactMac/start.md
+    - name: "First start: Keys and mouse"
+      href: ../../Machines/Apple/Help/Macintosh/start.md
+    - name: "Disks"
+      href: ../../Machines/Apple/Help/Macintosh/media.md
+    - name: "Problems"
+      href: ../../Machines/Apple/Help/Macintosh/problems.md
   - name: RetroCore.Machines.MacIIci
     href: ../../Machines/Apple/RetroCore.Machines.MacIIci/README.md
+    items:
+    - name: "Macintosh IIci"
+      href: ../../Machines/Apple/RetroCore.Machines.MacIIci/src/Help/MacIIci/about.md
+    - name: "First start"
+      href: ../../Machines/Apple/RetroCore.Machines.MacIIci/src/Help/MacIIci/start.md
+    - name: "First start: Keys and mouse"
+      href: ../../Machines/Apple/Help/Macintosh/start.md
+    - name: "Disks"
+      href: ../../Machines/Apple/Help/Macintosh/media.md
+    - name: "Problems"
+      href: ../../Machines/Apple/Help/Macintosh/problems.md
   - name: RetroCore.Machines.ND100
     href: ../../Machines/NorskData/RetroCore.Machines.ND100/README.md
+    items:
+    - name: "Norsk Data ND-100"
+      href: ../../Machines/NorskData/RetroCore.Machines.ND100/src/Help/Nd100/about.md
+    - name: "First start"
+      href: ../../Machines/NorskData/RetroCore.Machines.ND100/src/Help/Nd100/start.md
+    - name: "Disks and floppies"
+      href: ../../Machines/NorskData/RetroCore.Machines.ND100/src/Help/Nd100/media.md
+    - name: "Network"
+      href: ../../Machines/NorskData/RetroCore.Machines.ND100/src/Help/Nd100/network.md
+    - name: "Problems"
+      href: ../../Machines/NorskData/RetroCore.Machines.ND100/src/Help/Nd100/problems.md
   - name: RetroCore.Machines.ND500
     href: ../../Machines/NorskData/RetroCore.Machines.ND500/README.md
+    items:
+    - name: "Norsk Data ND-500, alone"
+      href: ../../Machines/NorskData/RetroCore.Machines.ND500/src/Help/Nd500/about.md
+    - name: "First start"
+      href: ../../Machines/NorskData/RetroCore.Machines.ND500/src/Help/Nd500/start.md
   - name: RetroCore.Machines.PCAT
     href: ../../Machines/IbmPc/RetroCore.Machines.PCAT/README.md
+    items:
+    - name: "IBM PC/AT"
+      href: ../../Machines/IbmPc/RetroCore.Machines.PCAT/src/Help/Pcat/about.md
+    - name: "First start"
+      href: ../../Machines/IbmPc/RetroCore.Machines.PCAT/src/Help/Pcat/start.md
+    - name: "Disks"
+      href: ../../Machines/IbmPc/Help/Pc/media.md
+    - name: "Operating systems"
+      href: ../../Machines/IbmPc/RetroCore.Machines.PCAT/src/Help/Pcat/install.md
+    - name: "Network"
+      href: ../../Machines/IbmPc/Help/Pc/network.md
+    - name: "Problems"
+      href: ../../Machines/IbmPc/Help/Pc/problems.md
   - name: RetroCore.Machines.PCXT
     href: ../../Machines/IbmPc/RetroCore.Machines.PCXT/README.md
+    items:
+    - name: "IBM PC/XT"
+      href: ../../Machines/IbmPc/RetroCore.Machines.PCXT/src/Help/Pcxt/about.md
+    - name: "First start"
+      href: ../../Machines/IbmPc/RetroCore.Machines.PCXT/src/Help/Pcxt/start.md
+    - name: "Disks"
+      href: ../../Machines/IbmPc/Help/Pc/media.md
+    - name: "Operating systems"
+      href: ../../Machines/IbmPc/RetroCore.Machines.PCXT/src/Help/Pcxt/install.md
+    - name: "Network"
+      href: ../../Machines/IbmPc/Help/Pc/network.md
+    - name: "Problems"
+      href: ../../Machines/IbmPc/Help/Pc/problems.md
   - name: RetroCore.Machines.PcFamily
     href: ../../Machines/IbmPc/RetroCore.Machines.PcFamily/README.md
   - name: RetroCore.Machines.RiscV
     href: ../../Machines/Generic/RetroCore.Machines.RiscV/README.md
+    items:
+    - name: "RISC-V 64 (Linux)"
+      href: ../../Machines/Generic/RetroCore.Machines.RiscV/src/Help/RiscV/about.md
+    - name: "First start"
+      href: ../../Machines/Generic/RetroCore.Machines.RiscV/src/Help/RiscV/start.md
+    - name: "Problems"
+      href: ../../Machines/Generic/RetroCore.Machines.RiscV/src/Help/RiscV/problems.md
   - name: RetroCore.Machines.S370
     href: ../../Machines/Ibm/RetroCore.Machines.S370/README.md
+    items:
+    - name: "IBM System/370 (generic)"
+      href: ../../Machines/Ibm/RetroCore.Machines.S370/src/Help/S370/about.md
+    - name: "First start"
+      href: ../../Machines/Ibm/RetroCore.Machines.S370/src/Help/S370/start.md
+    - name: "Problems"
+      href: ../../Machines/Ibm/RetroCore.Machines.S370/src/Help/S370/problems.md
   - name: RetroCore.Machines.Sun2
     href: ../../Machines/Sun/RetroCore.Machines.Sun2/README.md
+    items:
+    - name: "Sun-2"
+      href: ../../Machines/Sun/RetroCore.Machines.Sun2/src/Help/Sun2/about.md
+    - name: "First start"
+      href: ../../Machines/Sun/RetroCore.Machines.Sun2/src/Help/Sun2/start.md
+    - name: "Disks and tapes"
+      href: ../../Machines/Sun/RetroCore.Machines.Sun2/src/Help/Sun2/media.md
+    - name: "Network"
+      href: ../../Machines/Sun/Help/Sun/network.md
+    - name: "Problems"
+      href: ../../Machines/Sun/RetroCore.Machines.Sun2/src/Help/Sun2/problems.md
+    - name: "Network for the Sun machines"
+      href: ../../Machines/Sun/NETWORK.md
   - name: RetroCore.Machines.Sun3
     href: ../../Machines/Sun/RetroCore.Machines.Sun3/README.md
+    items:
+    - name: "Sun-3"
+      href: ../../Machines/Sun/RetroCore.Machines.Sun3/src/Help/Sun3/about.md
+    - name: "First start"
+      href: ../../Machines/Sun/RetroCore.Machines.Sun3/src/Help/Sun3/start.md
+    - name: "Disks, tapes and CD"
+      href: ../../Machines/Sun/RetroCore.Machines.Sun3/src/Help/Sun3/media.md
+    - name: "Log in"
+      href: ../../Machines/Sun/RetroCore.Machines.Sun3/src/Help/Sun3/login.md
+    - name: "Network"
+      href: ../../Machines/Sun/Help/Sun/network.md
+    - name: "Problems"
+      href: ../../Machines/Sun/RetroCore.Machines.Sun3/src/Help/Sun3/problems.md
+    - name: "Network for the Sun machines"
+      href: ../../Machines/Sun/NETWORK.md
   - name: RetroCore.Machines.Sun4c
     href: ../../Machines/Sun/RetroCore.Machines.Sun4c/README.md
+    items:
+    - name: "About this machine"
+      href: ../../Machines/Sun/Help/Sparcstation/about.md
+    - name: "First start"
+      href: ../../Machines/Sun/Help/Sparcstation/start.md
+    - name: "Disks and the CD"
+      href: ../../Machines/Sun/Help/Sparcstation/media.md
+    - name: "Install SunOS 4.1.4"
+      href: ../../Machines/Sun/Help/Sparcstation/install.md
+    - name: "Log in"
+      href: ../../Machines/Sun/Help/Sparcstation/login.md
+    - name: "Network"
+      href: ../../Machines/Sun/Help/Sun/network.md
+    - name: "Network: Keep the address after a restart"
+      href: ../../Machines/Sun/Help/Sparcstation/network.md
+    - name: "Problems"
+      href: ../../Machines/Sun/Help/Sparcstation/problems.md
+    - name: "Install SunOS 4.1.4 on a SPARCstation"
+      href: ../../Machines/Sun/INSTALL-SUNOS.md
+    - name: "Network for the Sun machines"
+      href: ../../Machines/Sun/NETWORK.md
   - name: RetroCore.Machines.Sun4m
     href: ../../Machines/Sun/RetroCore.Machines.Sun4m/README.md
+    items:
+    - name: "About this machine"
+      href: ../../Machines/Sun/Help/Sparcstation/about.md
+    - name: "First start"
+      href: ../../Machines/Sun/Help/Sparcstation/start.md
+    - name: "Disks and the CD"
+      href: ../../Machines/Sun/Help/Sparcstation/media.md
+    - name: "Install SunOS 4.1.4"
+      href: ../../Machines/Sun/Help/Sparcstation/install.md
+    - name: "Log in"
+      href: ../../Machines/Sun/Help/Sparcstation/login.md
+    - name: "Network"
+      href: ../../Machines/Sun/Help/Sun/network.md
+    - name: "Network: Keep the address after a restart"
+      href: ../../Machines/Sun/Help/Sparcstation/network.md
+    - name: "Problems"
+      href: ../../Machines/Sun/Help/Sparcstation/problems.md
+    - name: "Install SunOS 4.1.4 on a SPARCstation"
+      href: ../../Machines/Sun/INSTALL-SUNOS.md
+    - name: "Network for the Sun machines"
+      href: ../../Machines/Sun/NETWORK.md
   - name: RetroCore.Machines.TDV2200
     href: ../../Machines/NorskData/RetroCore.Machines.TDV2200/README.md
+    items:
+    - name: "Tandberg TDV 2200/9 S"
+      href: ../../Machines/NorskData/RetroCore.Machines.TDV2200/src/Help/Tdv2200/about.md
+    - name: "First start"
+      href: ../../Machines/NorskData/RetroCore.Machines.TDV2200/src/Help/Tdv2200/start.md
+    - name: "Problems"
+      href: ../../Machines/NorskData/RetroCore.Machines.TDV2200/src/Help/Tdv2200/problems.md
   - name: RetroCore.Machines.TDV2215
     href: ../../Machines/NorskData/RetroCore.Machines.TDV2215/README.md
+    items:
+    - name: "Tandberg TDV 2215"
+      href: ../../Machines/NorskData/RetroCore.Machines.TDV2215/src/Help/Tdv2215/about.md
+    - name: "First start"
+      href: ../../Machines/NorskData/RetroCore.Machines.TDV2215/src/Help/Tdv2215/start.md
+    - name: "Problems"
+      href: ../../Machines/NorskData/RetroCore.Machines.TDV2215/src/Help/Tdv2215/problems.md
   - name: RetroCore.Machines.TdvFamily
     href: ../../Machines/NorskData/RetroCore.Machines.TdvFamily/README.md
   - name: RetroCore.Machines.Tiki100
     href: ../../Machines/Tiki/RetroCore.Machines.Tiki100/README.md
+    items:
+    - name: "TIKI-100"
+      href: ../../Machines/Tiki/RetroCore.Machines.Tiki100/src/Help/Tiki/about.md
+    - name: "First start"
+      href: ../../Machines/Tiki/RetroCore.Machines.Tiki100/src/Help/Tiki/start.md
+    - name: "Floppies and hard disks"
+      href: ../../Machines/Tiki/RetroCore.Machines.Tiki100/src/Help/Tiki/media.md
+    - name: "Problems"
+      href: ../../Machines/Tiki/RetroCore.Machines.Tiki100/src/Help/Tiki/problems.md
   - name: RetroCore.Machines.ZXSpectrum
     href: ../../Machines/Sinclair/RetroCore.Machines.ZXSpectrum/README.md
+    items:
+    - name: "ZX Spectrum"
+      href: ../../Machines/Sinclair/RetroCore.Machines.ZXSpectrum/src/Help/Spectrum/about.md
+    - name: "First start"
+      href: ../../Machines/Sinclair/RetroCore.Machines.ZXSpectrum/src/Help/Spectrum/start.md
+    - name: "Tapes"
+      href: ../../Machines/Sinclair/RetroCore.Machines.ZXSpectrum/src/Help/Spectrum/media.md
+    - name: "Problems"
+      href: ../../Machines/Sinclair/RetroCore.Machines.ZXSpectrum/src/Help/Spectrum/problems.md
 - name: Media
   items:
   - name: RetroCore.Media.Catalogue

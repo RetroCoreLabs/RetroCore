@@ -537,6 +537,41 @@ namespace RetroCore.CPU.Base
         }
 
         /// <summary>
+        /// The property behind a register the debugger shows, by the name it shows.
+        /// </summary>
+        /// <param name="name">
+        /// The register's shown name, or the name of its property; upper and lower case are the same.
+        /// </param>
+        /// <returns>
+        /// The property, or null when no shown register has that name.
+        /// </returns>
+        public PropertyInfo? FindRegisterProperty(string name) => FindRegisterProperty(GetType(), name, out _);
+
+        // The shown name goes first: a class may show one register under the property name of another.
+        private static PropertyInfo? FindRegisterProperty(Type concreteType, string name, out RegisterAttribute? attribute)
+        {
+            PropertyInfo[] props = concreteType.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+            PropertyInfo? byProperty = null;
+            attribute = null;
+            for (int i = 0; i < props.Length; i++)
+            {
+                RegisterAttribute? attr = props[i].GetCustomAttribute<RegisterAttribute>();
+                if (attr == null) continue;
+                if (string.Equals(attr.Name ?? props[i].Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    attribute = attr;
+                    return props[i];
+                }
+                if (byProperty == null && string.Equals(props[i].Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    byProperty = props[i];
+                    attribute = attr;
+                }
+            }
+            return byProperty;
+        }
+
+        /// <summary>
         /// Compile the accessor for <paramref name="name"/> on <paramref name="concreteType"/>.
         /// Returns a null accessor when no matching watchable register exists.
         /// </summary>
@@ -545,22 +580,7 @@ namespace RetroCore.CPU.Base
             // Find the [Register] property whose attribute Name (or, failing that, property
             // name) matches case-insensitively. We scan public instance properties — the same
             // surface GetRegisterInfo()/GetRegisterLayout() expose.
-            PropertyInfo[] props = concreteType.GetProperties(BindingFlags.Public | BindingFlags.Instance);
-            PropertyInfo? match = null;
-            RegisterAttribute? matchAttr = null;
-            for (int i = 0; i < props.Length; i++)
-            {
-                RegisterAttribute? attr = props[i].GetCustomAttribute<RegisterAttribute>();
-                if (attr == null) continue;
-                string regName = attr.Name ?? props[i].Name;
-                if (string.Equals(regName, name, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(props[i].Name, name, StringComparison.OrdinalIgnoreCase))
-                {
-                    match = props[i];
-                    matchAttr = attr;
-                    break;
-                }
-            }
+            PropertyInfo? match = FindRegisterProperty(concreteType, name, out RegisterAttribute? matchAttr);
 
             if (match == null || matchAttr == null) return (null, 0);
             if (match.GetGetMethod() == null) return (null, 0); // write-only — nothing to read

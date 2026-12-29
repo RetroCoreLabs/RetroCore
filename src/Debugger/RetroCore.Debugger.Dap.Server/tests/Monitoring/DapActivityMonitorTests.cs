@@ -111,7 +111,7 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Monitoring
             Assert.That(lines, Has.Count.EqualTo(2));
             Assert.That(lines[0], Does.StartWith("[DAP] ").And.Contain("stopped"));
             // Group "Main" comes first (order 1): A, B, C. SP is in the second group and is left out.
-            Assert.That(lines[1], Is.EqualTo("[DAP] Registers: A=AB B=1 C=0 "));
+            Assert.That(lines[1], Is.EqualTo("[DAP] Registers: A=AB B=1 C=0 X1=0 "));
         }
 
         [Test]
@@ -148,7 +148,7 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Monitoring
             regs.A = 0x0F;
             Assert.That(monitor.WriteRegisters(), Is.True);
 
-            Assert.That(lines, Is.EqualTo(new[] { "[DAP] Registers: A=F B=1 C=0 " }));
+            Assert.That(lines, Is.EqualTo(new[] { "[DAP] Registers: A=F B=1 C=0 X1=0 " }));
         }
 
         [Test]

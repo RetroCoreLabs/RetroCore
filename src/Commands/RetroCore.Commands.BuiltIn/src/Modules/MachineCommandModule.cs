@@ -19,6 +19,7 @@ using RetroCore.Abstractions.Iec;
 using RetroCore.Abstractions.Machines.OperatorPanel;
 using RetroCore.Abstractions.Printing;
 using RetroCore.Abstractions.Storage;
+using RetroCore.Common;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.Base.Storage;
@@ -2218,15 +2219,26 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <c>kb.load</c>.
         /// </summary>
         /// <remarks>
+        /// Every machine also takes Motorola S-record and Intel HEX files, which are known by their content, and
+        /// with <c>--address</c> any file as plain bytes (<see cref="ProgramFileLoader"/>). Only the program
+        /// counter is set then; nothing is started.
         /// On the machine's thread, as are <c>machine.mount</c> and <c>machine.unmount</c>: the loader
         /// changes memory, registers and, for a Spectrum tape, the scheduler's list of devices. Beside the
         /// running machine that stopped it with an error.
         /// </remarks>
         /// <param name="path">Absolute or working-directory-relative path to the file.</param>
+        /// <param name="address">Where plain bytes go. Without it the file says itself where it goes.</param>
+        /// <param name="length">How many bytes to take from the file; without it, the rest.</param>
+        /// <param name="offset">How many bytes of the file to pass over first.</param>
+        /// <param name="start">Where the program counter goes after plain bytes; without it, it stays.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.load", Category = CommandCategories.Media, Description = "Load a file with the attached machine's own loader: a program, snapshot, tape or disk, by file type. Nothing is typed; to type a text file use kb.load.", RequiresMachineThread = true)]
+        [Command("machine.load", Category = CommandCategories.Media, Description = "Load a file into the attached machine: its own programs, snapshots, tapes and disks by file type, and on every machine Motorola S-record and Intel HEX. With --address any file goes in as plain bytes. Nothing is typed; to type a text file use kb.load.", RequiresMachineThread = true)]
         public void Load(
             [Arg(Name = "path", Description = "Path to the file to load.")] string path,
+            [Opt(Name = "address", Description = "Take the file as plain bytes and put them at this address, counted as the machine counts.")] string address,
+            [Opt(Name = "length", Description = "With --address: how many bytes to load (default: the rest of the file).")] string length,
+            [Opt(Name = "offset", Description = "With --address: how many bytes of the file to pass over first (default 0).")] string offset,
+            [Opt(Name = "start", Description = "With --address: set the program counter to this address.")] string start,
             ICommandContext ctx)
         {
             if (string.IsNullOrWhiteSpace(path))
@@ -2253,11 +2265,30 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 ctx.Output.WriteError("File not found: " + absPath);
                 return;
             }
+            if (!string.IsNullOrWhiteSpace(address))
+            {
+                LoadPlainBytes(ctx, machine, id, absPath, address, length, offset, start);
+                return;
+            }
+            if (!string.IsNullOrWhiteSpace(length) || !string.IsNullOrWhiteSpace(offset) || !string.IsNullOrWhiteSpace(start))
+            {
+                ctx.Output.WriteError("machine.load: --length, --offset and --start are for plain bytes and need --address.");
+                return;
+            }
 
             bool loaded;
             try
             {
                 loaded = machine.TryLoadFile(absPath);
+                if (!loaded && ProgramFileLoader.Knows(machine, absPath))
+                {
+                    loaded = ProgramFileLoader.TryLoad(machine, absPath, autoRun: false, out string problem);
+                    if (!loaded)
+                    {
+                        ctx.Output.WriteError("machine.load: " + problem);
+                        return;
+                    }
+                }
             }
             catch (Exception ex)
             {
@@ -2272,6 +2303,52 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
             ctx.Output.WriteLine("machine.load: " + Path.GetFileName(absPath) + " loaded by " + id + ".");
+        }
+
+        // machine.load with --address: the bytes of a file, or a part of it, as they are.
+        private static void LoadPlainBytes(ICommandContext ctx, MachineBase machine, string id, string path, string address, string length, string offset, string start)
+        {
+            if (!TryReadLoadNumber(ctx, "address", address, out uint? to) || !TryReadLoadNumber(ctx, "length", length, out uint? count)
+                || !TryReadLoadNumber(ctx, "offset", offset, out uint? skip) || !TryReadLoadNumber(ctx, "start", start, out uint? entry)) return;
+
+            byte[] bytes;
+            try
+            {
+                bytes = File.ReadAllBytes(path);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                ctx.Output.WriteError("machine.load: " + ex.Message);
+                return;
+            }
+
+            long rest = bytes.Length - (long)(skip ?? 0);
+            if (rest <= 0 || count == 0 || count > rest)
+            {
+                ctx.Output.WriteError("machine.load: " + Path.GetFileName(path) + " has " + bytes.Length.ToString(CultureInfo.InvariantCulture) + " bytes; --offset and --length ask for others.");
+                return;
+            }
+            bytes = bytes.AsSpan((int)(skip ?? 0), (int)(count ?? rest)).ToArray();
+            if (!ProgramFileLoader.TryLoadBytes(machine, bytes, to!.Value, entry, out string problem))
+            {
+                ctx.Output.WriteError("machine.load: " + problem);
+                return;
+            }
+            ctx.Output.WriteLine("machine.load: " + bytes.Length.ToString(CultureInfo.InvariantCulture) + " bytes of " + Path.GetFileName(path) + " loaded by " + id + " at " + Numeric.Num2Str(to.Value, 4, false) + ".");
+        }
+
+        // Null for an option that was not typed. False, with the message written, for text that is no 32-bit number.
+        private static bool TryReadLoadNumber(ICommandContext ctx, string option, string text, out uint? value)
+        {
+            value = null;
+            if (string.IsNullOrWhiteSpace(text)) return true;
+            if (NumberText.TryParseTyped(text, out ulong typed) && typed <= uint.MaxValue)
+            {
+                value = (uint)typed;
+                return true;
+            }
+            ctx.Output.WriteError("machine.load: --" + option + " is a number, not '" + text + "'.");
+            return false;
         }
 
         /// <summary>

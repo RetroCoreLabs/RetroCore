@@ -33,8 +33,36 @@ namespace RetroCore.Debugger.Dap.Protocol.Types
         public string DataId { get; set; } = "";
 
         /// <summary>Read / Write / ReadWrite.</summary>
+        [JsonIgnore]
+        public DapDataAccessType AccessType
+        {
+            get => _accessType;
+            set
+            {
+                _accessType = value;
+                HasAccessType = true;
+            }
+        }
+
+        private DapDataAccessType _accessType;
+
+        /// <summary>
+        /// Whether <see cref="AccessType"/> was given. The standard lets a client leave it out.
+        /// </summary>
+        [JsonIgnore]
+        public bool HasAccessType { get; private set; }
+
+        // On the wire the field is there only when it was given.
+        [JsonInclude]
         [JsonPropertyName("accessType")]
-        public DapDataAccessType AccessType { get; set; }
+        private DapDataAccessType? AccessTypeOnTheWire
+        {
+            get => HasAccessType ? _accessType : null;
+            set
+            {
+                if (value.HasValue) AccessType = value.Value;
+            }
+        }
 
         /// <summary>Conditional expression.</summary>
         [JsonPropertyName("condition")]

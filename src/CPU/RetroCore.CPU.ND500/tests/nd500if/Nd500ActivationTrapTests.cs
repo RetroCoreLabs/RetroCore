@@ -46,7 +46,9 @@ namespace RetroCore.CPU.ND500.Tests
     {
         private sealed class FakeHost : IServicerHost
         {
-            /// <summary>Where SINTRAN's patched control store says the register blocks start; 0 = not loaded.</summary>
+            /// <summary>
+            /// Where SINTRAN's patched control store says the register blocks start; 0 = not loaded.
+            /// </summary>
             public uint RegisterBlockStart = 0x800;
 
             public bool TryGetContextBlockAreaBase(out uint byteBase)

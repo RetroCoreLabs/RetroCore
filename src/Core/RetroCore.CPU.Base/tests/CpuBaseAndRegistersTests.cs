@@ -236,6 +236,87 @@ namespace RetroCore.CPU.Base.Tests
             Assert.That(cpu.GetArmedRegisterWatches().Length, Is.EqualTo(1));
         }
 
+        // ── stops on the use of a register ───────────────────────────────────
+
+        private static int WatchUseOfAx(ToyCpu cpu, RegisterWatchAccess access)
+        {
+            RegisterWatch watch = new RegisterWatch
+            {
+                Read = regs => ((ToyRegisters)regs).AX,
+                RegisterName = "AX",
+                Access = access,
+            };
+            return cpu.ArmRegisterWatch(in watch);
+        }
+
+        /// <summary>
+        /// Stops for the use it waits for, once for each use, also when the value stays the same.
+        /// </summary>
+        [TestCase(RegisterWatchAccess.Read, 1u, 0u, true)]
+        [TestCase(RegisterWatchAccess.Read, 0u, 1u, false)]
+        [TestCase(RegisterWatchAccess.Write, 0u, 1u, true)]
+        [TestCase(RegisterWatchAccess.Write, 1u, 0u, false)]
+        [TestCase(RegisterWatchAccess.Read | RegisterWatchAccess.Write, 1u, 0u, true)]
+        [TestCase(RegisterWatchAccess.Read | RegisterWatchAccess.Write, 0u, 1u, true)]
+        [TestCase(RegisterWatchAccess.Read | RegisterWatchAccess.Write, 2u, 2u, false)]
+        public void AUseStop_StopsForTheUseItWaitsFor(RegisterWatchAccess access, uint read, uint written, bool stops)
+        {
+            ToyCpu cpu = new ToyCpu(new NullBus());
+            int id = WatchUseOfAx(cpu, access);
+            Assert.That(id, Is.GreaterThanOrEqualTo(0));
+            Assert.That(cpu.WantsRegisterUse, Is.True);
+            Assert.That(cpu.CheckBreakpointAndHaltIfHit(), Is.False, "nothing was used yet");
+
+            cpu.UseRegisters(read, written);
+
+            Assert.That(cpu.CheckBreakpointAndHaltIfHit(), Is.EqualTo(stops));
+            if (stops) Assert.That(cpu.LastRegisterWatchHits, Is.EqualTo(new[] { id }));
+            Assert.That(cpu.CheckBreakpointAndHaltIfHit(), Is.False, "one use is one stop");
+        }
+
+        /// <summary>
+        /// With no such stop set the CPU is not asked to work out what an instruction uses.
+        /// </summary>
+        [Test]
+        public void TheUseOfRegisters_IsWantedOnlyWhileAUseStopIsSet()
+        {
+            ToyCpu cpu = new ToyCpu(new NullBus());
+            Assert.That(cpu.WantsRegisterUse, Is.False);
+            WatchUseOfAx(cpu, RegisterWatchAccess.None);
+            Assert.That(cpu.WantsRegisterUse, Is.False, "a stop on the value needs no report");
+
+            int id = WatchUseOfAx(cpu, RegisterWatchAccess.Read);
+            Assert.That(cpu.WantsRegisterUse, Is.True);
+            cpu.RemoveRegisterWatch(id);
+            Assert.That(cpu.WantsRegisterUse, Is.False);
+            WatchUseOfAx(cpu, RegisterWatchAccess.Read);
+            cpu.ClearRegisterWatches();
+            Assert.That(cpu.WantsRegisterUse, Is.False);
+        }
+
+        [Test]
+        public void AUseStop_OnARegisterTheCpuDoesNotReport_IsRefused()
+        {
+            ToyCpu cpu = new ToyCpu(new NullBus()) { Reports = false };
+
+            Assert.That(WatchUseOfAx(cpu, RegisterWatchAccess.Read), Is.EqualTo(-1));
+            Assert.That(cpu.GetArmedRegisterWatches(), Is.Empty);
+        }
+
+        /// <summary>
+        /// A register is found by the name the debugger shows, and that name goes before a property's name.
+        /// </summary>
+        [Test]
+        public void ARegisterProperty_IsFoundByTheShownNameFirst()
+        {
+            TwoNameRegisters regs = new TwoNameRegisters();
+
+            Assert.That(regs.FindRegisterProperty("a")!.Name, Is.EqualTo("A_Current"));
+            Assert.That(regs.FindRegisterProperty("A_Current")!.Name, Is.EqualTo("A_Current"));
+            Assert.That(regs.FindRegisterProperty("B")!.Name, Is.EqualTo("Other"), "not the property B, which is shown as C");
+            Assert.That(regs.FindRegisterProperty("nothing"), Is.Null);
+        }
+
         // ── Test doubles ─────────────────────────────────────────────────────
 
         /// <summary>Minimal CpuBase subclass used by tests.</summary>
@@ -249,6 +330,11 @@ namespace RetroCore.CPU.Base.Tests
 
             public void ExecuteOneAndAccount(int cycles) => AccountInstruction(cycles);
 
+            public bool Reports { get; set; } = true;
+            public bool WantsRegisterUse => RegisterUseWanted;
+            public override uint RegisterUseBit(string registerName) => Reports ? 1u : 0u;
+            public void UseRegisters(uint read, uint written) => ReportRegisterUse(read, written);
+
             public void EnterStopModePublic(StopMode mode, string reason, uint faultingPc) => EnterStopMode(mode, reason, faultingPc);
             public void EnterBlockingStatePublic(BlockingState state, string description) => EnterBlockingState(state, description);
         }
@@ -259,6 +345,18 @@ namespace RetroCore.CPU.Base.Tests
         {
             [Register("AX", Group = "General", DisplayOrder = 0)]
             public uint AX { get; set; }
+        }
+
+        private sealed class TwoNameRegisters : RegistersBase
+        {
+            [Register("A")]
+            public uint A_Current { get; set; }
+
+            [Register("C")]
+            public uint B { get; set; }
+
+            [Register("B")]
+            public uint Other { get; set; }
         }
 
         /// <summary>Null bus that only exists so the tests can construct a CpuBase subclass.</summary>

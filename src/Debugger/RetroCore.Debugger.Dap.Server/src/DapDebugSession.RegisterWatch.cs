@@ -89,7 +89,13 @@ namespace RetroCore.Debugger.Dap.Server
                 return new Protocol.Types.Breakpoint { Verified = false, Message = "Unknown register: " + name };
             }
 
-            if (!TryParseRegisterCondition(bp.Condition, bitWidth,
+            if (!TryReadRegisterAccess(bp, name, out RegisterWatchAccess access, out string? note, out string accessError))
+            {
+                return new Protocol.Types.Breakpoint { Verified = false, Message = accessError };
+            }
+
+            string? condition = IsWrittenCondition(bp.Condition) ? null : bp.Condition;
+            if (!TryParseRegisterCondition(condition, bitWidth,
                     out RegisterWatchMode mode, out RegisterWatchOp op, out ulong mask, out ulong target, out string error))
             {
                 return new Protocol.Types.Breakpoint { Verified = false, Message = error };
@@ -103,6 +109,7 @@ namespace RetroCore.Debugger.Dap.Server
                 Op = op,
                 Target = target,
                 Mask = mask,
+                Access = access,
             };
             int armId = DebugCpu!.ArmRegisterWatch(in watch);
             if (armId < 0)
@@ -113,7 +120,56 @@ namespace RetroCore.Debugger.Dap.Server
                 return new Protocol.Types.Breakpoint { Verified = false, Message = "Register watch rejected: " + name };
             }
 
-            return new Protocol.Types.Breakpoint { Id = RegisterWatchWireIdBase + armId, Verified = true };
+            return new Protocol.Types.Breakpoint { Id = RegisterWatchWireIdBase + armId, Verified = true, Message = note };
+        }
+
+        // "written" as the condition: every write, also of the value that is there. The standard's
+        // access type "write" alone is what editors call "break on value change", and stays that.
+        private const string WrittenCondition = "written";
+
+        private static bool IsWrittenCondition(string? condition)
+        {
+            return condition != null && condition.AsSpan().Trim().Equals(WrittenCondition, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // What a break point on a register waits for: a use of the register, or its value (None).
+        // A CPU that does not report the use can still stop when the value changes; a read alone
+        // it cannot do at all, and that is refused.
+        private bool TryReadRegisterAccess(Protocol.Types.DataBreakpoint bp, string name, out RegisterWatchAccess access, out string? note, out string error)
+        {
+            access = RegisterWatchAccess.None;
+            note = null;
+            error = "";
+            bool written = IsWrittenCondition(bp.Condition);
+            if (written)
+            {
+                access = RegisterWatchAccess.Write;
+            }
+            else if (!bp.HasAccessType || bp.AccessType == Protocol.Enums.DapDataAccessType.Write)
+            {
+                return true;
+            }
+            else if (!string.IsNullOrWhiteSpace(bp.Condition))
+            {
+                if (bp.AccessType == Protocol.Enums.DapDataAccessType.ReadWrite) return true;
+                error = "A stop on a register being read takes no condition: " + bp.Condition;
+                return false;
+            }
+            else
+            {
+                access = bp.AccessType == Protocol.Enums.DapDataAccessType.Read ? RegisterWatchAccess.Read : RegisterWatchAccess.Read | RegisterWatchAccess.Write;
+            }
+
+            if (DebugCpu!.RegisterUseBit(name) != 0) return true;
+            if (access == RegisterWatchAccess.Read)
+            {
+                error = "This processor does not tell when register " + name + " is read.";
+                return false;
+            }
+
+            access = RegisterWatchAccess.None;
+            note = "This processor does not tell when register " + name + " is used: it stops when the value changes.";
+            return true;
         }
 
         /// <summary>
@@ -138,8 +194,10 @@ namespace RetroCore.Debugger.Dap.Server
                     {
                         // Armed on the CPU by somebody else, not by a client: written as a client would send it.
                         DataId = RegisterWatchDataIdPrefix + w.RegisterName,
-                        AccessType = Protocol.Enums.DapDataAccessType.Write,
-                        Condition = RegisterWatchCondition(in w),
+                        AccessType = w.Access == RegisterWatchAccess.Read ? Protocol.Enums.DapDataAccessType.Read
+                            : w.Access == (RegisterWatchAccess.Read | RegisterWatchAccess.Write) ? Protocol.Enums.DapDataAccessType.ReadWrite
+                            : Protocol.Enums.DapDataAccessType.Write,
+                        Condition = w.Access == RegisterWatchAccess.Write ? WrittenCondition : RegisterWatchCondition(in w),
                     },
                 });
             }
@@ -166,6 +224,13 @@ namespace RetroCore.Debugger.Dap.Server
         /// <summary>Render a one-line human-readable description of an armed register watch.</summary>
         private static string DescribeRegisterWatch(in RegisterWatch w)
         {
+            switch (w.Access)
+            {
+                case RegisterWatchAccess.Read: return "Register " + w.RegisterName + " is read";
+                case RegisterWatchAccess.Write: return "Register " + w.RegisterName + " is written";
+                case RegisterWatchAccess.Read | RegisterWatchAccess.Write: return "Register " + w.RegisterName + " is read or written";
+            }
+
             if (w.Mode == RegisterWatchMode.AnyChange)
             {
                 if (w.Mask == ulong.MaxValue) return "Register " + w.RegisterName + " any change";

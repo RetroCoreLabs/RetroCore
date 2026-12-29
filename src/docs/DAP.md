@@ -416,8 +416,7 @@ Wire-format broadcast over TCP is not yet implemented (needs a
 | Reverse (server→client) | `runInTerminal`, `startDebugging` |
 
 **All 42 commands are wired into the dispatcher.** Commands the generic
-base adapter doesn't usefully implement (source-line breakpoints, step-back,
-etc.) return `success=false` with an adapter-specific message instead of
+base adapter doesn't usefully implement (step-back, etc.) return `success=false` with an adapter-specific message instead of
 the generic "Command not supported" fallback. Machine-specific adapters
 override the dispatch switch to handle them.
 

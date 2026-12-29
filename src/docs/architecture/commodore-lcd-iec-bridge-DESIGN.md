@@ -9,8 +9,8 @@ bit-level load path) no longer holds.
 
 ## Verified hardware wiring (authoritative)
 
-From `CommodoreLcdMachine.cs`'s own comments (aligned with the mnaberez/clcd disasm at
-`E:\Dev\Emulators\clcd`) and confirmed in code:
+From `CommodoreLcdMachine.cs`'s own comments (aligned with the mnaberez/clcd disasm)
+and confirmed in code:
 
 - Two `MOS6522VIA`: **VIA0 @ `$F800`** (`_via0`), VIA1 @ `$F880` (`_via1`). The MMU
   forwards `$F800-$F9FF` to them; register select = `(addr - base) & 0x0F`.
@@ -29,4 +29,4 @@ IEC lines are open-collector / wired-OR: each PB bit both drives (low) and is re
 - `src\Machines\Commodore\RetroCore.Machines.CommodoreLCD\src\CommodoreLcdMachine.cs`
 - Template: `src\Machines\Commodore\RetroCore.Machines.C64\src\C64Machine.cs` (IEC block + `UpdateIecInputMask` + `KernalLoadTrap`)
 - Shared infra: `src\Devices\RetroCore.Devices.IEC\` (`IecDeviceFactory`, `IecBusManager`, `IECDiskDrive`, `IECPrinter`), `src\Buses\RetroCore.Buses.IEC\` (`IECBus`, `IecController`).
-- Reference: mnaberez/clcd disasm `E:\Dev\Emulators\clcd`; MAME `src\mame\cbm\clcd.cpp`.
+- Reference: mnaberez/clcd disasm; MAME `src\mame\cbm\clcd.cpp`.

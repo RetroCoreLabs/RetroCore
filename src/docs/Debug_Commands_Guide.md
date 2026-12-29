@@ -84,7 +84,7 @@ The address at the start of each `mem.dump` line counts as the processor does: o
 | `watch.clear`                             | `wc`          | `setDataBreakpoints`       | Clear every watchpoint.                                  |
 | `watch.list`                              | `wl`          | `listDataBreakpoints`      | List currently-installed watchpoints.                    |
 | `watch.off <n>`, `watch.on <n>`           | -             | `setBreakpointEnabled`     | Switch one watchpoint on memory or an I/O port off and on again by its number in the list. |
-| `watch.reg.set <reg> [condition] [value]` | -             | `setDataBreakpoints`       | Stop when a CPU register changes, or comes to meet a condition: `watch.reg.set A`, `watch.reg.set A > 100`, `watch.reg.set A bitset 0x40`. |
+| `watch.reg.set <reg> [condition] [value]` | -             | `setDataBreakpoints`       | Stop when a CPU register changes, or comes to meet a condition: `watch.reg.set A`, `watch.reg.set A > 100`, `watch.reg.set A bitset 0x40`. On the ND-100 also when an instruction uses it: `read`, `write` (also of the value that is there), `readwrite`. |
 | `watch.reg.list`                          | -             | `listDataBreakpoints`      | List the stops on registers. |
 | `watch.reg.clear [reg] [--id=N]`          | -             | `setDataBreakpoints`       | Take away the stops on one register, one stop by its number, or all of them. Watchpoints on memory stay. |
 

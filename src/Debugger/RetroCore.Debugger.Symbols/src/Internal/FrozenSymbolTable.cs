@@ -167,6 +167,13 @@ namespace RetroCore.Debugger.Symbols.Internal
         /// <inheritdoc cref="ISymbolProvider.TryGetSourceLocation"/>
         public bool TryGetSourceLocation(uint address, out SourceLocation location)
         {
+            if (_bySourceLine.TryFindLine(address, out uint fileId, out int line))
+            {
+                location = new SourceLocation(_files.GetPath(fileId), line, 0);
+                return true;
+            }
+
+            // No line for this address: the line the function itself is declared on.
             int idx = _byAddress.FindNearest(address);
             if (idx >= 0)
             {
@@ -184,7 +191,7 @@ namespace RetroCore.Debugger.Symbols.Internal
         /// <inheritdoc cref="ISymbolProvider.FindAddress"/>
         public AddressLookupResult FindAddress(string sourcePath, int line)
         {
-            if (!_files.TryGetId(sourcePath, out uint fileId)) return AddressLookupResult.NoMatch;
+            if (!TryFindFile(sourcePath, out uint fileId)) return AddressLookupResult.NoMatch;
             if (!_bySourceLine.TryFindNearest(fileId, line, out uint pc, out int resolved, out int diff))
                 return AddressLookupResult.NoMatch;
             SymbolMatchKind kind = diff == 0 ? SymbolMatchKind.Exact : SymbolMatchKind.Nearest;
@@ -194,7 +201,7 @@ namespace RetroCore.Debugger.Symbols.Internal
         /// <inheritdoc cref="ISymbolProvider.FindAllAddresses"/>
         public IReadOnlyList<uint> FindAllAddresses(string sourcePath, int line)
         {
-            if (!_files.TryGetId(sourcePath, out uint fileId)) return Array.Empty<uint>();
+            if (!TryFindFile(sourcePath, out uint fileId)) return Array.Empty<uint>();
             return _bySourceLine.FindAll(fileId, line);
         }
 
@@ -221,6 +228,12 @@ namespace RetroCore.Debugger.Symbols.Internal
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryGetSourceLine(uint address, out ReadOnlySpan<char> filePath, out int line)
         {
+            if (_bySourceLine.TryFindLine(address, out uint fileId, out line))
+            {
+                filePath = _files.GetPathSpan(fileId);
+                return true;
+            }
+
             int idx = _byAddress.FindNearest(address);
             if (idx < 0)
             {
@@ -263,7 +276,7 @@ namespace RetroCore.Debugger.Symbols.Internal
         /// <inheritdoc cref="ISymbolProvider.GetExecutableLines"/>
         public IReadOnlyList<SourceLineRef> GetExecutableLines(string sourcePath, int startLine, int endLine)
         {
-            if (!_files.TryGetId(sourcePath, out uint fileId)) return Array.Empty<SourceLineRef>();
+            if (!TryFindFile(sourcePath, out uint fileId)) return Array.Empty<SourceLineRef>();
             ReadOnlySpan<SourceLineIndex.Row> span = _bySourceLine.GetRange(fileId, startLine, endLine);
             if (span.Length == 0) return Array.Empty<SourceLineRef>();
 
@@ -291,6 +304,82 @@ namespace RetroCore.Debugger.Symbols.Internal
         public IReadOnlyList<SymbolEntry> EnumerateSymbols() => _entries;
 
         // ── Helpers ──────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Finds a source file by its path. The editor sends the full path on this computer; the
+        /// debug information holds the path that the compiler was given, often only the name. When
+        /// the paths differ, the file is the one whose whole path is the end of the other path.
+        /// </summary>
+        /// <param name="sourcePath">
+        /// The path to look for.
+        /// </param>
+        /// <param name="fileId">
+        /// The number of the file.
+        /// </param>
+        /// <returns>
+        /// False when no file fits, or when two fit equally well.
+        /// </returns>
+        private bool TryFindFile(string sourcePath, out uint fileId)
+        {
+            if (_files.TryGetId(sourcePath, out fileId)) return true;
+
+            int best = 0;
+            bool tie = false;
+            for (uint i = 0; i < (uint)_files.Count; i++)
+            {
+                int same = SharedTail(sourcePath, _files.GetPath(i));
+                if (same == 0 || same < best) continue;
+                tie = same == best;
+                best = same;
+                fileId = i;
+            }
+            return best > 0 && !tie;
+        }
+
+        /// <summary>
+        /// Compares two paths from the end. Both kinds of slash are the same, and so are capital and
+        /// small letters.
+        /// </summary>
+        /// <param name="a">
+        /// One path.
+        /// </param>
+        /// <param name="b">
+        /// The other path.
+        /// </param>
+        /// <returns>
+        /// The length of the shorter path when all of it is the end of the longer one and begins there
+        /// at a folder or file name; otherwise 0.
+        /// </returns>
+        private static int SharedTail(string a, string b)
+        {
+            ReadOnlySpan<char> x = WithoutDotFolder(a);
+            ReadOnlySpan<char> y = WithoutDotFolder(b);
+            if (x.Length > y.Length)
+            {
+                ReadOnlySpan<char> longer = x;
+                x = y;
+                y = longer;
+            }
+            if (x.Length == 0) return 0;
+
+            int skip = y.Length - x.Length;
+            for (int i = 0; i < x.Length; i++)
+            {
+                char p = x[i] == '\\' ? '/' : char.ToUpperInvariant(x[i]);
+                char q = y[skip + i] == '\\' ? '/' : char.ToUpperInvariant(y[skip + i]);
+                if (p != q) return 0;
+            }
+            bool wholeName = skip == 0 || x[0] == '/' || x[0] == '\\' || y[skip - 1] == '/' || y[skip - 1] == '\\';
+            return wholeName ? x.Length : 0;
+        }
+
+        // "./main.c" is "main.c".
+        private static ReadOnlySpan<char> WithoutDotFolder(string path)
+        {
+            ReadOnlySpan<char> p = path;
+            while (p.Length > 2 && p[0] == '.' && (p[1] == '/' || p[1] == '\\')) p = p.Slice(2);
+            return p;
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool KindPassesFilter(SymbolKind kind, SymbolScopeFilter filter)
