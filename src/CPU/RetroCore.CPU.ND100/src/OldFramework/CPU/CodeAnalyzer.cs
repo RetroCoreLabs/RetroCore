@@ -388,8 +388,7 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
             uint segmentSize = endAddr - startAddr + 1;
             for (uint i = 0; i < segmentSize; i++)
             {
-                byte value = _systemBus.ReadMemory(startAddr + i);
-                segment.Data.Add(value);
+                _decoder.ReadData(startAddr + i, segment.Data);
             }
 
             result.Segments.Add(segment);
@@ -409,10 +408,33 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
                 for (int segIdx = 0; segIdx < result.Segments.Count; segIdx++)
                 {
                     MemorySegment segment = result.Segments[segIdx];
-                    if (segment.Type != SegmentType.Data)
+                    if (segment.Type == SegmentType.Code)
                         continue;
 
-                    ScanSegmentForStrings(segment);
+                    // Only the first word of a text is referred to by an instruction, if any is, so a text
+                    // goes on from a data segment into the unused one after it: everything up to the
+                    // next code is searched as one piece.
+                    var piece = new MemorySegment { StartAddress = segment.StartAddress, Type = SegmentType.Data };
+                    int first = segIdx;
+                    int last = segIdx;
+                    piece.Data.AddRange(segment.Data);
+                    while (last + 1 < result.Segments.Count && result.Segments[last + 1].Type != SegmentType.Code)
+                    {
+                        last++;
+                        piece.Data.AddRange(result.Segments[last].Data);
+                    }
+                    piece.EndAddress = result.Segments[last].EndAddress;
+
+                    ScanSegmentForStrings(piece);
+
+                    // Each text belongs to the segment it starts in
+                    for (int i = 0; i < piece.Strings.Count; i++)
+                    {
+                        int owner = first;
+                        while (piece.Strings[i].Address > result.Segments[owner].EndAddress) owner++;
+                        result.Segments[owner].Strings.Add(piece.Strings[i]);
+                    }
+                    segIdx = last;
                 }
             }
             finally
@@ -433,7 +455,8 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
             {
                 byte b = data[i];
 
-                if (IsPrintableAscii(b))
+                // (the terminator can be a printable letter itself, as ' on the ND-100)
+                if (IsPrintableAscii(b) && b != (byte)_metadata.StringTerminator)
                 {
                     if (stringStart == -1)
                         stringStart = i;
@@ -475,9 +498,11 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
             for (int i = startIdx; i < endIdx; i++)
                 sb.Append((char)data[i]);
 
+            // One address holds one byte or more
+            uint bytesPerAddress = (uint)segment.Data.Count / (segment.EndAddress - segment.StartAddress + 1);
             segment.Strings.Add(new DetectedString
             {
-                Address = segment.StartAddress + (uint)startIdx,
+                Address = segment.StartAddress + (uint)startIdx / bytesPerAddress,
                 Length = (uint)length,
                 Content = sb.ToString(),
                 IsNullTerminated = isNullTerm

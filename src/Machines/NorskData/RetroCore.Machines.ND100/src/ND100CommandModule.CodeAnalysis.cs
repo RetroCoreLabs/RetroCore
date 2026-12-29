@@ -605,7 +605,8 @@ namespace RetroCore.Machines.ND100
             List<DetectedString> allStrings = new List<DetectedString>();
             for (int s = 0; s < analysis.Segments.Count; s++)
             {
-                if (analysis.Segments[s].Type == SegmentType.Data)
+                // Text nobody refers to directly stands in the unused segments
+                if (analysis.Segments[s].Type != SegmentType.Code)
                     allStrings.AddRange(analysis.Segments[s].Strings);
             }
 

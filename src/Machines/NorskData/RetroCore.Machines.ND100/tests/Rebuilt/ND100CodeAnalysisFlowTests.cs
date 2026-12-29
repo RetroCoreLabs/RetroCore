@@ -189,6 +189,40 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(run.Lines, Does.Contain("  Total accesses:       2"));
         }
 
+        [Test]
+        public void Strings_AreFound_AtTheirWordAddress_WithBothKindsOfEnd()
+        {
+            // 1000 LDA *2, 1001 WAIT, 1002 HELLO WORLD' (LDA reads its first word),
+            // 1010 the text SINTRAN and a zero, which no instruction refers to.
+            Put(Octal("1000"), "044002");
+            Put(Octal("1001"), "146142"); // EXIT
+            PutText(Octal("1002"), "HELLO WORLD'");
+            PutText(Octal("1010"), "SINTRAN\0");
+            SetUpScriptRunner run = new SetUpScriptRunner(_machine);
+
+            run.RunText("analysis.run 1000 1014");
+            run.Clear();
+            run.RunText("analysis.strings");
+
+            Assert.That(run.Errors, Is.Empty);
+            Assert.That(run.Lines, Is.EqualTo(new[]
+            {
+                "Detected String Literals:",
+                "========================",
+                "00001002: \"HELLO WORLD\" [11 bytes, ']",
+                "00001010: \"SINTRAN\" [7 bytes, \\0]",
+                string.Empty,
+                "Total strings found: 2",
+            }));
+        }
+
+        // Two letters in a word, the first in the upper half.
+        private void PutText(uint address, string text)
+        {
+            for (int i = 0; i < text.Length; i += 2)
+                _machine.mem.Bus.WriteMemory16((address + (uint)(i / 2)) << 1, (ushort)((text[i] << 8) | text[i + 1]));
+        }
+
         private GeneralRegisters RegisterBlock() => ((Registers)_cpu.CpuRegisters).currentRegisters;
 
         private static uint Octal(string number) => Convert.ToUInt32(number, 8);

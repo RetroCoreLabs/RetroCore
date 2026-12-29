@@ -113,6 +113,19 @@ namespace RetroCore.CPU.ND100
         }
 
         /// <summary>
+        /// Read the word at an address as two bytes, the upper half first: that is where the first
+        /// letter of a text stands.
+        /// </summary>
+        /// <param name="address">Word address</param>
+        /// <param name="data">The list the bytes are added to</param>
+        public void ReadData(uint address, System.Collections.Generic.List<byte> data)
+        {
+            ushort word = _cpu.FetchInstruction(address).OpCode;
+            data.Add((byte)(word >> 8));
+            data.Add((byte)word);
+        }
+
+        /// <summary>
         /// Get cycle count for instruction execution.
         /// Returns CPU cycles required to execute this instruction.
         /// </summary>

@@ -190,6 +190,16 @@ namespace RetroCore.CPU.ND500
         }
 
         /// <summary>
+        /// Read the byte at an address.
+        /// </summary>
+        /// <param name="address">Byte address</param>
+        /// <param name="data">The list the byte is added to</param>
+        public void ReadData(uint address, System.Collections.Generic.List<byte> data)
+        {
+            data.Add(_cpu.Bus.ReadMemory(address));
+        }
+
+        /// <summary>
         /// Get cycle count for instruction execution.
         /// Returns CPU cycles required to execute this instruction.
         /// </summary>

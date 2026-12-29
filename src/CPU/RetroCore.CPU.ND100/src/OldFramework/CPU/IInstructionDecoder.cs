@@ -126,6 +126,15 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
         void AddJumpTargets(FetchedInstructionBase fetched, System.Collections.Generic.List<uint> targets);
 
         /// <summary>
+        /// Read what stands at one address of the program, as bytes in the order text is stored: one
+        /// byte on a machine that counts its addresses in bytes, two on one that counts them in
+        /// 16 bit words.
+        /// </summary>
+        /// <param name="address">Address as the program sees it</param>
+        /// <param name="data">The list the bytes are added to</param>
+        void ReadData(uint address, System.Collections.Generic.List<byte> data);
+
+        /// <summary>
         /// Get cycle count for instruction execution.
         /// Returns number of clock cycles required to execute this instruction.
         ///
