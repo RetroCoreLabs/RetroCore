@@ -1929,6 +1929,10 @@ namespace RetroCore.Buses.NDBus
                     byte[] block = ReadBlockFromStorage(regs.selectedUnit, position, byteCount);
                     if (block == null)
                     {
+                        // No data off the disk means no read clocks: "missing read clocks" is status
+                        // b7 (ND-11.020.01 sec 2.5) and ends the operation abnormally, b12 (sec
+                        // 3.7.2 cause 3).
+                        regs.status |= ControllerRegs.StatusBits.HardwareError | ControllerRegs.StatusBits.AbnormalCompletion;
                         HandleError(DiskError.READ_ERROR);
                         return;
                     }
@@ -2017,6 +2021,8 @@ namespace RetroCore.Buses.NDBus
                     byte[] block = ReadBlockFromStorage(regs.selectedUnit, position, byteCount);
                     if (block == null)
                     {
+                        // Missing read clocks: b7 and b12, as in the read transfer above.
+                        regs.status |= ControllerRegs.StatusBits.HardwareError | ControllerRegs.StatusBits.AbnormalCompletion;
                         HandleError(DiskError.READ_ERROR);
                         return;
                     }
@@ -2065,6 +2071,8 @@ namespace RetroCore.Buses.NDBus
                     byte[] block = ReadBlockFromStorage(regs.selectedUnit, position, byteCount);
                     if (block == null)
                     {
+                        // Missing read clocks: b7 and b12, as in the read transfer above.
+                        regs.status |= ControllerRegs.StatusBits.HardwareError | ControllerRegs.StatusBits.AbnormalCompletion;
                         HandleError(DiskError.READ_ERROR);
                         return;
                     }
