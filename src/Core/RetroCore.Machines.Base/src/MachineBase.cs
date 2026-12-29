@@ -395,6 +395,12 @@ namespace RetroCore.Machines.Base
         /// </summary>
         private long _nvramTicksSinceAutoSave;
 
+        /// <summary>The scheduler's time, in nanoseconds, at the last autosave check.</summary>
+        private long _nvramCheckedAt;
+
+        /// <summary>The longest time between two autosave checks: one second of the machine's time, in nanoseconds.</summary>
+        private const long NvramAutoSaveNanoseconds = 1_000_000_000;
+
         /// <summary>
         /// Cooperative stop signal. Set by <see cref="Stop"/> (from any thread) and
         /// read by the derived <see cref="Run"/> loop at a coarse interval (typically
@@ -1524,7 +1530,8 @@ namespace RetroCore.Machines.Base
         /// single flash write rather than saving on every byte. A value of 0 disables periodic
         /// autosave (the image is then only written on <see cref="Stop"/> or an explicit
         /// <see cref="SaveNonVolatileMemory"/>). Default is ~25 million ≈ one second of emulated time
-        /// for a 25 MHz machine feeding instruction counts.
+        /// for a 25 MHz machine feeding instruction counts; a machine with a scheduler never waits
+        /// longer than one second of its own time, however slow its CPU is.
         /// </summary>
         public long NvramAutoSaveTickInterval { get; set; } = 25_000_000;
 
@@ -1534,7 +1541,8 @@ namespace RetroCore.Machines.Base
         /// number of ticks (typically instructions) that elapsed.
         /// </summary>
         /// <remarks>
-        /// The elapsed ticks accumulate; only once per <see cref="NvramAutoSaveTickInterval"/> does the
+        /// The elapsed ticks accumulate; only once per <see cref="NvramAutoSaveTickInterval"/>, or once
+        /// per second of the scheduler's time when that comes first, does the
         /// framework actually check the regions. On that check it autosaves <b>only the dirty regions</b>
         /// and clears their dirty flag (via <see cref="SaveNonVolatileMemory"/>), so a burst of writes
         /// between two checks collapses into a single flash write and the image is never written
@@ -1547,9 +1555,16 @@ namespace RetroCore.Machines.Base
             if (NvramAutoSaveTickInterval <= 0) return 0;          // periodic autosave disabled
 
             if (ticksElapsed > 0) _nvramTicksSinceAutoSave += ticksElapsed;
-            if (_nvramTicksSinceAutoSave < NvramAutoSaveTickInterval) return 0; // not time to check yet
+            // A slow machine needs far longer than a second for the default interval: a 1 MHz board
+            // over 25 seconds. A program killed in that time would lose the change, so the machine's
+            // own time counts too. It starts at zero again at power-on, which is earlier, not later.
+            long now = DeviceScheduler?.CurrentTime.Nanoseconds ?? 0;
+            if (now < _nvramCheckedAt) _nvramCheckedAt = now;
+            if (_nvramTicksSinceAutoSave < NvramAutoSaveTickInterval
+                && now - _nvramCheckedAt < NvramAutoSaveNanoseconds) return 0; // not time to check yet
 
             _nvramTicksSinceAutoSave = 0;
+            _nvramCheckedAt = now;
 
             // Autosave ONLY dirty regions, then clear their dirty flag — SaveNonVolatileMemory(force:false)
             // skips clean regions (no I/O) and calls ClearNvramDirty() on each one it writes.
@@ -1675,7 +1690,9 @@ namespace RetroCore.Machines.Base
                 try
                 {
                     Directory.CreateDirectory(dir);
-                    File.WriteAllBytes(path, mem.GetNvramSnapshot());
+                    // A program killed while it writes must not leave half a file: the machine
+                    // would start with it the next time.
+                    WholeFile.Write(path, mem.GetNvramSnapshot());
                     mem.ClearNvramDirty();
                     saved++;
                     Logger.Log($"[MachineBase] Saved NVRAM '{mem.NvramId}' ({mem.NvramSize} bytes) to {path}", Logger.LogLevel.Device);
@@ -2034,6 +2051,7 @@ namespace RetroCore.Machines.Base
                 throw new ArgumentException("CPU frequency must be positive", nameof(cpuFrequencyHz));
 
             DeviceScheduler = new DeviceScheduler(cpuFrequencyHz);
+            Ethernet.ConnectScheduler(DeviceScheduler);
 
             // Record the scheduler's base as the CPU clock ONLY when the machine has not already
             // declared one. For most machines the two are the same number and this saves them

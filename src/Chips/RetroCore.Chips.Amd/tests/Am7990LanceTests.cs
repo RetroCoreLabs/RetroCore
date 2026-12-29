@@ -525,6 +525,59 @@ namespace RetroCore.Chips.Amd.Tests
             Assert.That(ReadRDP() & CSR0_MERR, Is.EqualTo(0));
         }
 
+        // Data sheet 17881B, CSR0 bit 14: BABL "will be set after 1519 bytes have been transmitted,
+        // excluding preamble and start frame delimiter; the C-LANCE will continue to transmit until
+        // the whole packet is transmitted". So the 4 check bytes count.
+        // A buffer holds at most 4096 bytes, and a packet may lie in any number of buffers.
+        [TestCase(1514, 1, false)]
+        [TestCase(1515, 1, true)]
+        [TestCase(4096, 1, true)]
+        [TestCase(4096, 2, true)]
+        public void Transmit_ALongPacket_IsSentWhole_AndIsABabble(int bufferBytes, int buffers, bool babble)
+        {
+            int sent = 0;
+            _lance.OnPacketTransmit += (packet, length) => sent = length;
+            StartWithOneBufferEach();
+            // Two transmit descriptors instead of one.
+            WriteRDP(CSR0_STOP);
+            DmaWrite(0x1016, 0x2000);
+            SelectCSR(1); WriteRDP(0x1000);
+            SelectCSR(2); WriteRDP(0);
+            SelectCSR(0); WriteRDP(CSR0_INIT);
+            WriteRDP(CSR0_IDON | CSR0_STRT | CSR0_INEA);
+            for (uint i = 0; i < buffers; i++)
+            {
+                DmaWrite(0x3000 + (8 * i), 0x5000);
+                DmaWrite(0x3004 + (8 * i), unchecked((ushort)(0xF000 | -bufferBytes)));
+                DmaWrite(0x3002 + (8 * i), (ushort)(0x8000 | (i == 0 ? 0x0200 : 0) | (i == buffers - 1 ? 0x0100 : 0)));
+            }
+
+            WriteRDP(CSR0_TDMD | CSR0_INEA);
+
+            Assert.That(sent, Is.EqualTo((bufferBytes * buffers) + 4), "with the 4 check bytes");
+            Assert.That((ReadRDP() & CSR0_BABL) != 0, Is.EqualTo(babble));
+            Assert.That(DmaRead(0x3002) & 0x8000, Is.Zero, "the descriptor is given back");
+        }
+
+        [Test]
+        public void Loopback_OfALongPacket_DoesNotStopTheMachine()
+        {
+            // Internal loopback: mode bits 2 (LOOP) and 6 (INTL).
+            StartWithOneBufferEach();
+            WriteRDP(CSR0_STOP);
+            DmaWrite(0x1000, 0x8044);
+            SelectCSR(1); WriteRDP(0x1000);
+            SelectCSR(2); WriteRDP(0);
+            SelectCSR(0); WriteRDP(CSR0_INIT);
+            WriteRDP(CSR0_IDON | CSR0_STRT | CSR0_INEA);
+            DmaWrite(0x3000, 0x5000);
+            DmaWrite(0x3004, 0xF000);
+            DmaWrite(0x3002, 0x8300);
+
+            Assert.That(() => WriteRDP(CSR0_TDMD | CSR0_INEA), Throws.Nothing);
+            Assert.That(ReadRDP() & CSR0_BABL, Is.Not.Zero);
+        }
+
         [TestCase(0x2002u)]
         [TestCase(0x4010u)]
         [TestCase(0x2006u)]
@@ -543,12 +596,64 @@ namespace RetroCore.Chips.Amd.Tests
         [Test]
         public void EnqueueReceivedPacket_DroppedSilently_WhenQueueFull()
         {
-            // Fill the 16-entry queue with no draining (Tick not called).
+            // Fill the queue with no draining (Tick not called).
             byte[] dummy = new byte[64];
-            for (int i = 0; i < 20; i++)
+            for (int i = 0; i < 200; i++)
                 _lance.EnqueueReceivedPacket(dummy, 64);
             // No exception is the contract.
             Assert.Pass();
+        }
+
+        /// <summary>
+        /// Frames the host network hands over in one go reach the guest one after the other, at the
+        /// speed of the cable, and none is lost.
+        /// </summary>
+        /// <remarks>
+        /// 10 megabits per second is one bit in each clock of the 10 MHz chip. A frame takes 8 bytes
+        /// of preamble and start delimiter, its 1518 bytes, and 9.6 us before the next one (data sheet
+        /// 17881B, "Interframe Spacing"): 12,304 clocks. The built-in NAT hands over up to 64 frames
+        /// at once. When they all came within one clock, the guest had no time to empty its buffers.
+        /// </remarks>
+        [Test]
+        public void Receive_ABurstOfTheHost_ComesAtTheSpeedOfTheCable_AndNothingIsLost()
+        {
+            const int Frames = 64;
+            const long ClocksPerFrame = (8 + 1518) * 8 + 96;
+            const uint Ring = 0x3000;
+            byte[] mac = { 0x08, 0x00, 0x20, 0x11, 0x22, 0x33 };
+            BringUpRxTx(mac, 0);
+            _lance.AttachHostWake(() => { });
+            byte[] frame = new byte[1514];
+            Array.Copy(mac, frame, 6);
+            DmaWrite(Ring + 4, unchecked((ushort)-1518));
+            for (int i = 0; i < Frames; i++)
+            {
+                _lance.EnqueueReceivedPacket(frame, frame.Length);
+            }
+
+            int received = 0;
+            long clock = 0;
+            long last = 0;
+            while (received < Frames && clock < (Frames + 1) * ClocksPerFrame)
+            {
+                DmaWrite(Ring + 2, 0x8000);
+                _lance.Tick();
+                if ((DmaRead(Ring + 2) & 0x8000) == 0)
+                {
+                    if (received > 0)
+                    {
+                        Assert.That(clock - last, Is.EqualTo(ClocksPerFrame), $"frame {received}");
+                    }
+                    last = clock;
+                    received++;
+                    if (received == 1)
+                    {
+                        Assert.That(_lance.ClocksUntilWork(), Is.EqualTo(ClocksPerFrame - 1), "the chip sleeps until the next frame has come");
+                    }
+                }
+                clock++;
+            }
+            Assert.That(received, Is.EqualTo(Frames));
         }
 
         // ── IMemoryDevice address-range ───────────────────────────────────
@@ -1003,7 +1108,11 @@ namespace RetroCore.Chips.Amd.Tests
             // OWN=1 so we can observe whether the chip writes through it.
             DmaWrite(rxRingAddr + 2, (ushort)(0x8000 | ((0x5000 >> 16) & 0xFF)));
             _lance.EnqueueReceivedPacket(rejected, rejected.Length);
-            _lance.Tick();
+            for (int i = 0; i < 1000; i++)
+            {
+                // The first frame still holds the cable: (8 + 68) * 8 + 96 clocks.
+                _lance.Tick();
+            }
             ushort rmd1AfterReject = DmaRead(rxRingAddr + 2);
             Assert.That(rmd1AfterReject & 0x8000, Is.Not.EqualTo(0),
                 "rejected multicast must NOT cause the chip to clear OWN");
@@ -1037,7 +1146,11 @@ namespace RetroCore.Chips.Amd.Tests
             // Re-arm OWN, push a unicast for a different MAC.
             DmaWrite(rxRingAddr + 2, (ushort)(0x8000 | ((0x5000 >> 16) & 0xFF)));
             _lance.EnqueueReceivedPacket(other, other.Length);
-            _lance.Tick();
+            for (int i = 0; i < 1000; i++)
+            {
+                // The first frame still holds the cable: (8 + 68) * 8 + 96 clocks.
+                _lance.Tick();
+            }
             Assert.That(DmaRead(rxRingAddr + 2) & 0x8000, Is.Not.EqualTo(0),
                 "frame addressed to a different unicast MAC must be filtered");
         }
@@ -1082,6 +1195,50 @@ namespace RetroCore.Chips.Amd.Tests
                 | ((uint)captured[42] << 16)
                 | ((uint)captured[43] << 24);
             Assert.That(actual, Is.EqualTo(expected), "appended FCS must match Ethernet CRC-32 of payload");
+        }
+
+        /// <summary>
+        /// The host network gets a frame without its four check bytes, so the longest frame a
+        /// guest sends is 1514 bytes there.
+        /// </summary>
+        /// <remarks>
+        /// <c>IEthernetBackend.Send</c> takes "the frame buffer (no FCS)", and the built-in NAT
+        /// refuses a frame over 1514 bytes. With the check bytes left on, every full-size packet
+        /// of the guest was lost while the short ones arrived.
+        /// </remarks>
+        /// <param name="chipAppendsTheCheckBytes">
+        /// <c>false</c>: MODE bit DTCR is set and the last four bytes are the software's own.
+        /// </param>
+        /// <param name="bytesInTheBuffer">
+        /// The length in the transmit descriptor.
+        /// </param>
+        [TestCase(true, 1514)]
+        [TestCase(false, 1518)]
+        public void Controller_GivesTheHostNetworkAFrameWithoutCheckBytes(bool chipAppendsTheCheckBytes, int bytesInTheBuffer)
+        {
+            const ushort Dtcr = 0x0008;
+            byte[] mac = { 0x08, 0x00, 0x20, 0x77, 0x88, 0x99 };
+            BringUpRxTx(mac, 0, chipAppendsTheCheckBytes ? (ushort)0 : Dtcr);
+            Am7990EthernetController controller = new Am7990EthernetController("le", _lance);
+            byte[]? sent = null;
+            controller.FrameTransmitted += (frame, offset, length) => sent = new ReadOnlySpan<byte>(frame, offset, length).ToArray();
+
+            const uint Buffer = 0x4000;
+            for (int i = 0; i < bytesInTheBuffer; i++)
+            {
+                _ram[Buffer + i] = (byte)(0x30 + i);
+            }
+            const uint Ring = 0x2000;
+            DmaWrite(Ring + 4, unchecked((ushort)(-bytesInTheBuffer)));
+            DmaWrite(Ring + 2, 0x8300);
+            SelectCSR(0);
+            WriteRDP(0x0008);
+            _lance.Tick();
+            _lance.TransmitPoll();
+
+            Assert.That(sent, Is.Not.Null, "nothing was sent");
+            Assert.That(sent!.Length, Is.EqualTo(1514));
+            Assert.That(sent[1513], Is.EqualTo(unchecked((byte)(0x30 + 1513))), "the last data byte");
         }
 
         [Test]

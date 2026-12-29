@@ -8,6 +8,8 @@
 using System;
 using System.Collections.Generic;
 using RetroCore.Abstractions.Network;
+using RetroCore.Abstractions.Scheduling;
+using RetroCore.Machines.Base.Scheduler;
 using RetroIO.Network.Ethernet;
 
 namespace RetroCore.Machines.Base.Network
@@ -38,6 +40,17 @@ namespace RetroCore.Machines.Base.Network
         /// pads it to this length before any card sees it.
         /// </summary>
         public const int MinEthernetFrameBytes = 60;
+
+        /// <summary>
+        /// How often the machine takes the frames that wait at the host, per second of its own time.
+        /// </summary>
+        /// <remarks>
+        /// The host's loop takes them once per picture. A guest that sends one window of data and waits
+        /// for the answer then stands still for up to 16 ms each time: SunOS 4.1.4, with a window of 4096
+        /// bytes, took 40 KB/s over a TAP interface. A frame of 1500 bytes needs 1.2 ms on the cable, so
+        /// a look each millisecond adds less than one frame's time.
+        /// </remarks>
+        public const double HostPollHz = 1000.0;
 
         // ── Fields ──
 
@@ -72,6 +85,12 @@ namespace RetroCore.Machines.Base.Network
         /// the network too, and is polled with the backend (Nuget/TODO.md item 18).
         /// </summary>
         private RetroCore.Machines.Base.Console.IDialUpService? _dialUp;
+
+        /// <summary>The machine's scheduler, or <c>null</c> before it has one.</summary>
+        private DeviceScheduler? _scheduler;
+
+        /// <summary>The device that polls the backend, once it is registered with <see cref="_scheduler"/>.</summary>
+        private HostPoller? _poller;
 
         // ── Properties ──
 
@@ -133,6 +152,22 @@ namespace RetroCore.Machines.Base.Network
             _controllers.Add(controller);
             _announced.Add(new byte[6]);
             controller.FrameTransmitted += OnControllerTransmit;
+            StartPolling();
+        }
+
+        /// <summary>
+        /// Gives the manager the machine's scheduler, so that the frames waiting at the host are taken
+        /// <see cref="HostPollHz"/> times a second of machine time. A machine without a network card
+        /// gets no such device.
+        /// </summary>
+        /// <param name="scheduler">
+        /// The machine's new scheduler.
+        /// </param>
+        public void ConnectScheduler(DeviceScheduler scheduler)
+        {
+            _scheduler = scheduler;
+            _poller = null;
+            StartPolling();
         }
 
         /// <summary>
@@ -283,8 +318,9 @@ namespace RetroCore.Machines.Base.Network
 
         /// <summary>
         /// Drains any received frames buffered by the backend, delivering them to the
-        /// registered controllers on the CALLING thread. The host calls this once per
-        /// frame from the emulation thread (no-op when no backend is attached).
+        /// registered controllers on the CALLING thread, which is the emulation thread: the machine's
+        /// scheduler calls this <see cref="HostPollHz"/> times a second, and the host once per picture
+        /// (no-op when no backend is attached).
         /// </summary>
         public void Poll()
         {
@@ -304,6 +340,14 @@ namespace RetroCore.Machines.Base.Network
         }
 
         // ── Private methods ──
+
+        // The scheduler and the first card can come in either order.
+        private void StartPolling()
+        {
+            if (_scheduler == null || _poller != null || _controllers.Count == 0) return;
+            _poller = new HostPoller(this);
+            _scheduler.RegisterDeviceByFrequency(_poller, HostPollHz);
+        }
 
         /// <summary>
         /// Gives a backend that filters by card address (<see cref="IEthernetGuestAddresses"/>)
@@ -412,6 +456,24 @@ namespace RetroCore.Machines.Base.Network
             for (int i = 0; i < _controllers.Count; i++)
             {
                 _controllers[i].DeliverFrame(frame, offset, length);
+            }
+        }
+
+        // ── Nested types ──
+
+        // Polls the backend on the machine's thread, like the host's loop, but in between pictures too.
+        private sealed class HostPoller : ISchedulableDevice
+        {
+            private readonly EthernetManager _manager;
+
+            internal HostPoller(EthernetManager manager)
+            {
+                _manager = manager;
+            }
+
+            public void Clock(in SchedulerTick tick)
+            {
+                _manager.Poll();
             }
         }
     }

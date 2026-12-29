@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using RetroIO.Network.Ethernet;
 using RetroCore.Machines.Base.Network;
+using RetroCore.Machines.Base.Scheduler;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.Base.Tests.Network
@@ -52,6 +53,41 @@ namespace RetroCore.Machines.Base.Tests.Network
                 Assert.That(nic.Delivered[0][i], Is.EqualTo(0), "pad byte " + i);
             }
             Assert.That(mgr.RuntFramesPadded, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// A frame that comes in while the machine runs does not wait for the end of the picture.
+        /// </summary>
+        [TestCase(true, TestName = "AFrameFromTheHostWaitsAtMostAMillisecond_CardFirst")]
+        [TestCase(false, TestName = "AFrameFromTheHostWaitsAtMostAMillisecond_SchedulerFirst")]
+        public void AFrameFromTheHostWaitsAtMostAMillisecond(bool cardFirst)
+        {
+            const int ClockHz = 1_000_000;
+            EthernetManager mgr = new EthernetManager();
+            RecordingController nic = new RecordingController();
+            PushBackend backend = new PushBackend();
+            DeviceScheduler scheduler = new DeviceScheduler(ClockHz);
+            if (cardFirst) mgr.Register(nic);
+            mgr.ConnectScheduler(scheduler);
+            if (!cardFirst) mgr.Register(nic);
+            mgr.SetBackend(backend);
+
+            scheduler.ProcessTicks(ClockHz / 100);
+            backend.Waiting = new byte[60];
+            scheduler.ProcessTicks(ClockHz / 1000);
+            Assert.That(nic.Delivered.Count, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// A machine without a network card gets no poll.
+        /// </summary>
+        [Test]
+        public void WithoutACard_NothingIsPolled()
+        {
+            EthernetManager mgr = new EthernetManager();
+            DeviceScheduler scheduler = new DeviceScheduler(1_000_000);
+            mgr.ConnectScheduler(scheduler);
+            Assert.That(scheduler.GetScheduledDeviceInfo(), Is.EqualTo(new DeviceScheduler(1_000_000).GetScheduledDeviceInfo()));
         }
 
         [Test]
@@ -284,7 +320,15 @@ namespace RetroCore.Machines.Base.Tests.Network
 
             public void Send(byte[] frame, int offset, int length) { }
 
-            public void Poll() { }
+            // A frame the wire has brought, for the next Poll.
+            public byte[]? Waiting { get; set; }
+
+            public void Poll()
+            {
+                byte[]? frame = Waiting;
+                Waiting = null;
+                if (frame != null) Push(frame, 0, frame.Length);
+            }
 
             public void Start() => IsRunning = true;
 

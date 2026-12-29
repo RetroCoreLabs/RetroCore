@@ -998,7 +998,9 @@ namespace RetroCore.Chips.Sun
             {
                 InvalidateAll(drainFirst: (_csr & E_ERR_PEND) == 0);
             }
-            _lastAccessValid = false;
+            // The last address stays known: page 3-15 calls it polling when no DMA access came
+            // between, and a CPU access is none. With E_DSBL_WR_INVAL set, which SunOS does, only
+            // this makes the LANCE see a descriptor filled just before "transmit now".
         }
 
         /// <summary>
