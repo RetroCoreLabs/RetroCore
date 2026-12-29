@@ -366,11 +366,32 @@ namespace RetroCore.Machines.ND100
             if (fault != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(fault);
         }
 
+        /// <summary>Puts a new Ethernet card on a network, and tells when that did not work or the card has no use for one.</summary>
+        /// <param name="card">The card.</param>
+        /// <param name="netSpec">The network, as <c>LanceHostLink.SpecHelp</c> says.</param>
+        /// <param name="ctx">Context the message goes to.</param>
+        /// <returns><c>true</c> when the card is on the network.</returns>
+        private static bool TryAttachNetwork(NDBusDeviceBase card, string netSpec, ICommandContext ctx)
+        {
+            string message;
+            bool attached;
+            if (card is NDBusEthernetII ethernet) attached = ethernet.AttachNetwork(netSpec, out message);
+            else if (card is NDBusEthernetIIShared ethernetWithoutFirmware) attached = ethernetWithoutFirmware.AttachNetwork(netSpec, out message);
+            else
+            {
+                ctx.Output.WriteLine("Note: --net only applies to ETH and ETHHLE; ignored");
+                return false;
+            }
+
+            if (!attached) ctx.Output.WriteError(message + " The card is added without a network.");
+            return attached;
+        }
+
         /// <summary>The part of <c>device.add</c> that runs on the machine's thread: makes the card and tells what was added.</summary>
         private static void AddCard(ND100Machine machine, string deviceType, byte deviceParam, int tcpPort, int listenPort, string? connectEndpoint,
             string? netSpec, string? serialSpec, int lineBitRate, int termBaud, int termTxFifo, int termRxFifo, Nd500ProcessorChoice processors, ICommandContext ctx)
         {
-            NDBusDeviceBase? device = machine.CreateAndRegisterDevice(deviceType, deviceParam, tcpPort, listenPort, connectEndpoint, netSpec, serialSpec, lineBitRate);
+            NDBusDeviceBase? device = machine.CreateAndRegisterDevice(deviceType, deviceParam, tcpPort, listenPort, connectEndpoint, null, serialSpec, lineBitRate);
             if (device == null)
             {
                 ctx.Output.WriteError(machine.LastAddError ?? "The card could not be made");
@@ -387,6 +408,9 @@ namespace RetroCore.Machines.ND100
             {
                 ctx.Output.WriteLine("Note: --baud, --txfifo and --rxfifo only apply to TERM; ignored");
             }
+
+            // The network is attached here and not by the machine, which can only write to the log why it did not start.
+            if (!string.IsNullOrEmpty(netSpec) && !TryAttachNetwork(device, netSpec, ctx)) netSpec = null;
 
             string connectionInfo = string.Empty;
             if (!string.IsNullOrEmpty(netSpec))

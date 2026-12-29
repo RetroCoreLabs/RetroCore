@@ -206,6 +206,37 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(_machine.GetHardwareDevices().Length, Is.EqualTo(cardsBefore));
         }
 
+        [TestCase("ETH")]
+        [TestCase("ETHHLE")]
+        public void DeviceAdd_WithANetworkThatIsNotThere_SaysSo_AndTheCardHasNoNetwork(string card)
+        {
+            int cardsBefore = _machine.GetHardwareDevices().Length;
+
+            Assert.That(Run("device.add " + card + " 0 --net=rubbish"), Is.False);
+
+            Assert.That(LastError, Does.Contain("rubbish").And.Contain("without a network"), "the reason, and what became of the card");
+            Assert.That(_machine.GetHardwareDevices().Length, Is.EqualTo(cardsBefore + 1));
+            Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Does.StartWith("Added: ").And.Not.Contains("net="));
+        }
+
+        [TestCase("ETH")]
+        [TestCase("ETHHLE")]
+        public void DeviceAdd_WithTheBuiltInNetwork_PutsTheCardOnIt(string card)
+        {
+            Assert.That(Run("device.add " + card + " 0 --net=nat"), Is.True);
+
+            Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Does.EndWith(" net=nat)"));
+        }
+
+        [Test]
+        public void DeviceAdd_WithANetworkForACardThatHasNone_SaysItIsNotUsed()
+        {
+            Assert.That(Run("device.add SMD 0 --net=nat"), Is.True);
+
+            Assert.That(_ctx.Sink.Lines, Has.Some.Contains("--net only applies to ETH and ETHHLE"));
+            Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Does.StartWith("Added: ").And.Not.Contains("net="));
+        }
+
         [Test]
         public void TcpStart_OpensThePort_AndTheSecondStartOnItIsAnError()
         {
