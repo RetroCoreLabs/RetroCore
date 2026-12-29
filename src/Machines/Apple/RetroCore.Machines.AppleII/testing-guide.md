@@ -160,8 +160,7 @@ dotnet test RetroCore.CPU.MOS6502\tests\RetroCore.CPU.MOS6502.Tests.csproj `
   -c Debug --filter "FullyQualifiedName~Survey_CycleAccuracy"
 ```
 
-Read the output (and the full background, root-cause map, and fix approaches) in
-[`..\RetroCore.CPU.MOS6502\cycle-fix.md`](..\RetroCore.CPU.MOS6502\cycle-fix.md).
+Read the output.
 
 To validate cycles for a specific opcode programmatically, the runner exposes:
 `SingleStepTestRunner.RunTestFile(path, maxTests, validateCycles: true)` — the

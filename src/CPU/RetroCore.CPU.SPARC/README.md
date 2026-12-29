@@ -196,7 +196,7 @@ Note: QEMU's Sun-4c support is flagged as "experimental" compared to Sun-4m, but
 | Sun-4c MMU correctness | Complete |
 | Suitable first machine | SPARCstation 1 |
 | Fully supported machine class | All Sun-4c systems (SS1, SS2, IPC, IPX, SLC, ELC) |
-| Next architectural step | Sun-4m (SRMMU) — used by SS-5, SS-10, SS-20. See [Sun-4m implementation plan](docs/todo-sun-4m.md) |
+| Next architectural step | Sun-4m (SRMMU) — used by SS-5, SS-10, SS-20. |
 | UltraSPARC support | Requires completely new MMU (TSB/TLB, not PMEG-based) |
 
 ## Usage

@@ -2,7 +2,7 @@
 # Motorola MC68000 — DAP Debugger Support
 
 > Per-CPU companion to the cross-CPU
-> [DAP Integration Test Report](../../DOCS/DAP_Integration_Test_Report.md).
+> [DAP Integration Test Report](../../docs/DAP_Integration_Test_Report.md).
 > The filename `DAP.md` is identical in every CPU package; only the CPU-specific
 > tail (the last section) differs. This file is auto-generated from
 > `src/docs/dap-cpu-template.md` plus
@@ -135,7 +135,7 @@ sequenceDiagram
 Every DAP-renderable frame is defined by **four** PC values. Each surface in
 the IDE reads from exactly one — picking the wrong one is the bug class the
 integration tests pin against. The full ADR lives at
-[`src/docs/adr/0002-dap-frame-semantics.md`](src/docs/adr/0002-dap-frame-semantics.md).
+[`src/docs/adr/0002-dap-frame-semantics.md`](../../docs/adr/0002-dap-frame-semantics.md).
 
 | Field | Meaning | Read by |
 |---|---|---|
@@ -192,7 +192,7 @@ Latest Release-mode 1 M-instruction perf for `RetroCore.CPU.MC68K` is in
 |---|---|---|
 | `initialize` | ✅ | Returns capabilities including `supportsInstructionBreakpoints`, `supportsDisassembleRequest`, `supportsReadMemoryRequest`, `supportsWriteMemoryRequest`, `supportsSetVariable`. |
 | `launch` | ✅ | |
-| `attach` | ✅ | Attaches to a running session — see [`DOCS/DAP_GUI_Client_Spec.md`](../../DOCS/DAP_GUI_Client_Spec.md). |
+| `attach` | ✅ | Attaches to a running session — see [`src/docs/DAP_GUI_Client_Spec.md`](../../docs/DAP_GUI_Client_Spec.md). |
 | `setBreakpoints` | ✅ | Source-line and instruction-address. |
 | `setInstructionBreakpoints` | ✅ | |
 | `dataBreakpointInfo` / `setDataBreakpoints` | ✅ | Memory watchpoints (physical) **and** CPU register watches (`reg:NAME` dataId + optional condition). See §7.1. |
@@ -258,7 +258,7 @@ USP bit 27 -> 1        # via the GUI "Break on bit…" or CLI: watch reg:USP bit
 This CPU has **38 DAP integration tests** under `tests/DapIntegration/`.
 Each test emits a markdown report via the shared `DapTestReporter`; the
 cross-CPU aggregator stitches them into
-[`DOCS/DAP_Integration_Test_Report.md`](../../DOCS/DAP_Integration_Test_Report.md).
+[`src/docs/DAP_Integration_Test_Report.md`](../../docs/DAP_Integration_Test_Report.md).
 
 Run just this CPU's DAP tests:
 
@@ -386,19 +386,3 @@ the exact same registers byte-for-byte.
 | `Cpu68KDapStaleBreakpointTests.cs` | 2 | stepOut BP arms at recorded returnPc + fires on hit; stale stepOut BP after corrupted-RTS remains in table (ADR 0003 documented limit) |
 | `Cpu68KDapStepOutRobustnessTests.cs` | 1 | TRAP fires mid-SUB after stepOut BP armed — BP still fires correctly when SUB returns |
 | `Cpu68KDapAdversarialCompositionTests.cs` | 5 | Corrupted-return during nested unwind; self-modifying return looped 4×; corrupted recursion 3-deep with outermost-frame corruption; TRAP fires DURING corrupted-return unwind; 6-deep recursion + TWO corrupted returns interleaved across the unwind (REDIRECT2 fires 4th-from-outermost, REDIRECT1 fires 2nd-from-outermost, four clean RTSes interleaved, tracker stays non-negative + drains to 0) |
-
-The seven-phase integration plan is preserved at
-[`DAP_INTEGRATION_PLAN.md`](DAP_INTEGRATION_PLAN.md); the worklog from
-2026-05-23 documents every commit at
-[`src/docs/worklogs/2026-05-23_MC68K_DAP_Integration.md`](src/docs/worklogs/2026-05-23_MC68K_DAP_Integration.md).
-
-### 9.6 Manual test plan
-
-For a human-driven walkthrough that exercises every scenario above plus
-68K-only manual exercises not in the auto suite (F-line trap,
-divide-by-zero, address error, supervisor/user A7 toggle, MSP on 68020+,
-FPU register surface on 68040+), see
-[`../../DOCS/DAP_Manual_Test_Plan_MC68K.md`](../../DOCS/DAP_Manual_Test_Plan_MC68K.md).
-~80 step entries across 14 sections + 17 ready-to-load test programs.
-~90 minutes for the full suite, ~10 minutes for the smoke-only path.
-

@@ -2,8 +2,7 @@
 
 Path in the repository: `src\docs\virtual-keyboard-architecture.md`
 
-Planned next: real keyboard colours and better drawing, see
-[virtual-keyboard-look-plan.md](virtual-keyboard-look-plan.md).
+
 
 ## Goal
 

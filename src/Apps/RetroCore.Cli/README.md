@@ -404,7 +404,7 @@ without restarting the connected LLM client.
 **Connecting Claude Code:** it has no raw-TCP transport, so bridge the socket
 to stdio with `src/Commands/RetroCore.Commands.Mcp/tools/mcp-stdio-bridge.py`. Full
 steps (scopes, `.mcp.json`, `/mcp` verification) are in
-[`../../RetroCore.Commands.Mcp/CONNECTING.md`](../../RetroCore.Commands.Mcp/CONNECTING.md).
+[`src/Commands/RetroCore.Commands.Mcp/CONNECTING.md`](../../Commands/RetroCore.Commands.Mcp/CONNECTING.md).
 
 ## Font
 

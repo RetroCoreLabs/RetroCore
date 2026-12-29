@@ -110,10 +110,7 @@ Drop machine DLLs alongside `dapmachine.dll` or pass
   `CliIntegrationBootstrap` pre-registers `MachineCommandModule`
   with the 2-arg ctor (no `IMachineRunControl`), so those commands
   log a status line but don't toggle the worker thread. The DAP
-  delegate events (`continue` / `pause`) DO toggle correctly. A
-  bootstrap fix to inject `IMachineRunControl` from `ExtraServices`
-  is tracked in
-  [`src/docs/RetroCore.Debugger.TODO.md`](../../RetroCoreLabs.Debugger.TODO.md).
+  delegate events (`continue` / `pause`) DO toggle correctly. A fix would inject `IMachineRunControl` from `ExtraServices`; it is not built.
 - **No GUI, no console-output capture yet.** Machines that print to
   a framebuffer or serial port emit through their own channels; this
   host doesn't yet pipe those to stdout. Hook up via the
@@ -123,8 +120,6 @@ Drop machine DLLs alongside `dapmachine.dll` or pass
 ## Cross-references
 
 - DAP server design + lifecycle:
-  [`src/tools/Docs/DAP-MCP.md`](../Docs/DAP-MCP.md).
-- Phase D plan + status:
-  [`src/docs/RetroCore.Debugger.TODO.md`](../../RetroCoreLabs.Debugger.TODO.md).
+  [`src/tools/Docs/DAP-MCP.md`](../../tools/Docs/DAP-MCP.md).
 - Console architecture (Phase D-adjacent):
-  [`src/Core/RetroCore.Abstractions/src/docs/console-architecture.md`](../../RetroCore.Abstractions/src/docs/console-architecture.md).
+  [`src/Core/RetroCore.Abstractions/src/docs/console-architecture.md`](../../Core/RetroCore.Abstractions/src/docs/console-architecture.md).

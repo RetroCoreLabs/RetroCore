@@ -25,7 +25,7 @@
 # {{CPU_NAME}} — DAP Debugger Support
 
 > Per-CPU companion to the cross-CPU
-> [DAP Integration Test Report](../../DOCS/DAP_Integration_Test_Report.md).
+> [DAP Integration Test Report](../../docs/DAP_Integration_Test_Report.md).
 > The filename `DAP.md` is identical in every CPU package; only the CPU-specific
 > tail (the last section) differs. This file is auto-generated from
 > `src/docs/dap-cpu-template.md` plus
@@ -158,7 +158,7 @@ sequenceDiagram
 Every DAP-renderable frame is defined by **four** PC values. Each surface in
 the IDE reads from exactly one — picking the wrong one is the bug class the
 integration tests pin against. The full ADR lives at
-[`DOCS/ADR/0002-dap-frame-semantics.md`](../../DOCS/ADR/0002-dap-frame-semantics.md).
+[`DOCS/ADR/0002-dap-frame-semantics.md`](../../docs/adr/0002-dap-frame-semantics.md).
 
 | Field | Meaning | Read by |
 |---|---|---|
@@ -215,7 +215,7 @@ Latest Release-mode 1 M-instruction perf for `{{CPU_PACKAGE}}` is in
 |---|---|---|
 | `initialize` | ✅ | Returns capabilities including `supportsInstructionBreakpoints`, `supportsDisassembleRequest`, `supportsReadMemoryRequest`, `supportsWriteMemoryRequest`, `supportsSetVariable`. |
 | `launch` | ✅ | |
-| `attach` | ✅ | Attaches to a running session — see [`DOCS/DAP_GUI_Client_Spec.md`](../../DOCS/DAP_GUI_Client_Spec.md). |
+| `attach` | ✅ | Attaches to a running session — see [`src/docs/DAP_GUI_Client_Spec.md`](../../docs/DAP_GUI_Client_Spec.md). |
 | `setBreakpoints` | ✅ | Source-line and instruction-address. |
 | `setInstructionBreakpoints` | ✅ | |
 | `continue` | ✅ | |
@@ -267,7 +267,7 @@ Break on change / Break when value… / Break on bit…
 This CPU has **{{TEST_COUNT}} DAP integration tests** under `tests/DapIntegration/`.
 Each test emits a markdown report via the shared `DapTestReporter`; the
 cross-CPU aggregator stitches them into
-[`DOCS/DAP_Integration_Test_Report.md`](../../DOCS/DAP_Integration_Test_Report.md).
+[`src/docs/DAP_Integration_Test_Report.md`](../../docs/DAP_Integration_Test_Report.md).
 
 Run just this CPU's DAP tests:
 

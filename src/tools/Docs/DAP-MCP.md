@@ -136,13 +136,10 @@ matches the libdap implementation byte-for-byte.
 - **Phase D (`ISymbolProvider`)** — in flight. Waves D1–D4 + D9a
   (tracer integration + perf baseline) shipped 2026-05-18. Remaining
   waves D5–D8 wire the readers (ND-100 PCC stabs / a.out / linker map),
-  the machine integration, and the DAP handler fills. See
-  [`src/docs/RetroCore.Debugger.TODO.md`](../../RetroCoreLabs.Debugger.TODO.md)
-  for the current pickup point. Until D5–D7 land,
+  the machine integration, and the DAP handler fills. Until D5–D7 land,
   `setBreakpoints`, `setFunctionBreakpoints`, `symbolList`, and
   `source` content for source-bearing machines remain stubs;
-  `breakpointLocations` + `gotoTargets` come with D7. Design at
-  [`src/docs/symbol-provider.md`](../../docs/symbol-provider.md).
+  `breakpointLocations` + `gotoTargets` come with D7.
 
 ## `source` request behaviour (OQ-4 resolution)
 

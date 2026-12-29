@@ -356,8 +356,7 @@ Drop any `.ttf` file into the repo-local `fonts/` directory
 run-retrocore-cli.bat --font "C:\path\to\YourFont.ttf"
 ```
 
-See [`fonts/README.md`](../fonts/README.md) for suggested Google
-Fonts downloads.
+
 
 ### Adding more machines
 
@@ -409,8 +408,8 @@ in the output directory before running reflection discovery, so a
   [`RetroCore.Hosting.Machines.Architecture.md`](RetroCore.Hosting.Machines.Architecture.md)
   documents the runner topology, package tiers, and phased rollout.
 - **Stack README** —
-  [`../src/docs/RetroCore.Cli.README.md`](../src/docs/RetroCore.Cli.README.md)
+  [`RetroCore.Cli.README.md`](RetroCore.Cli.README.md)
   has per-package breakdowns + dependency graph.
 - **Demo README** —
-  [`../src/Apps/RetroCore.Cli/README.md`](../src/Apps/RetroCore.Cli/README.md)
+  [`src/Apps/RetroCore.Cli/README.md`](../Apps/RetroCore.Cli/README.md)
   is the demo's own reference.

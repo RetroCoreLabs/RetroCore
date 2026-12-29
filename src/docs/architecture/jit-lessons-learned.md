@@ -1,10 +1,6 @@
 # What the RISC-V JIT taught us, for the SPARC and PowerPC JITs
 
-Written 2026-11-02, at the end of the RISC-V JIT work (steps J1 to J7b in
-[riscv-jit-history.md](riscv-jit-history.md), once part of the plan). That record is the
-step-by-step account with every number in context; the open work is in
-[riscv-jit-plan.md](riscv-jit-plan.md); this document is the lessons pulled out of it, so the next JIT (SPARC, then PowerPC)
-does not have to learn them again.
+The lessons from building the RISC-V JIT, so the next JIT (SPARC, then PowerPC) does not have to learn them again.
 
 Every number here was measured on this project's own code, on one development machine (Intel Core
 i7-12700, Windows x64, Release builds), mostly on the Debian RISC-V desktop boot. Where something
@@ -314,7 +310,7 @@ Bugs we hit, each a class to watch for in the next JIT:
 ## 8. Carrying it to SPARC
 
 Read from our SPARC CPU code (`RetroCore.CPU.SPARC`) and the SPARC V8 manual; **not
-measured yet**. The J8 section of [riscv-jit-plan.md](riscv-jit-plan.md) has the step list.
+measured yet**.
 
 What carries over unchanged: `ExecutableMemory`, `X64Assembler`, the block cache, the inline page
 tables, the byte compare, the step-budget idea, direct jumps, the lockstep and arch-at-threshold-1

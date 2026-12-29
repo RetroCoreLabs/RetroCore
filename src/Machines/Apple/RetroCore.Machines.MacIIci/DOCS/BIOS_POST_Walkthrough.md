@@ -7,9 +7,7 @@ Happy Mac handoff (not yet reached in our emulator) or the
 fault-recovery serial monitor at `0x40842AA4` (where boot currently
 stalls). Toolbox / System Software / disk-driver code is OUT OF SCOPE.
 
-**Status:** in progress. See
-[`BIOS_POST_Walkthrough_PLAN.md`](BIOS_POST_Walkthrough_PLAN.md) for
-phase plan. Phases marked `✅` are complete; `⏸` are pending.
+Phases marked `✅` are complete; `⏸` are not written yet.
 
 ---
 
@@ -1050,13 +1048,6 @@ for what would have been VIA2 on Mac II.
 
 ## Cross-references
 
-- [`BIOS_POST_Walkthrough_PLAN.md`](BIOS_POST_Walkthrough_PLAN.md) — plan for this effort.
-- [`../TODO.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Apple/RetroCore.Machines.MacIIci/TODO.md) — current MacIIci port status.
-- `Emulated.Machines/Apple/MacII/MachineMacIIci.cs` — legacy machine class with extra notes.
-- MAME source: `E:\Dev\Emulators\mame\src\mame\apple\maciici.cpp` — MAME's IIci.
-- NetBSD source: `E:\Dev\Emulators\os\netbsd\sys\arch\mac68k\` — cold-boot driver init expectations.
 - Adrian's Digital Basement (YouTube) — videos demonstrating real-Mac diagnostic mode reached via serial terminal when hardware faults are detected at boot. The `*`-prefix command interpreter we end up in is the same one Adrian uses.
-- `feedback_no_rom_bypass_hacks` (user memory) — do not "fix" the stall by feeding fake SCC RX bytes. Find the failing chip-presence test.
-- `feedback_ghidra_annotate_renames` (user memory) — every `FUN_*`/`DAT_*` touched in this walkthrough must be renamed + commented in Ghidra.
 
 ---

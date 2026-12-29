@@ -109,18 +109,3 @@ the exact same registers byte-for-byte.
 | `Cpu68KDapStaleBreakpointTests.cs` | 2 | stepOut BP arms at recorded returnPc + fires on hit; stale stepOut BP after corrupted-RTS remains in table (ADR 0003 documented limit) |
 | `Cpu68KDapStepOutRobustnessTests.cs` | 1 | TRAP fires mid-SUB after stepOut BP armed — BP still fires correctly when SUB returns |
 | `Cpu68KDapAdversarialCompositionTests.cs` | 5 | Corrupted-return during nested unwind; self-modifying return looped 4×; corrupted recursion 3-deep with outermost-frame corruption; TRAP fires DURING corrupted-return unwind; 6-deep recursion + TWO corrupted returns interleaved across the unwind (REDIRECT2 fires 4th-from-outermost, REDIRECT1 fires 2nd-from-outermost, four clean RTSes interleaved, tracker stays non-negative + drains to 0) |
-
-The seven-phase integration plan is preserved at
-[`DAP_INTEGRATION_PLAN.md`](DAP_INTEGRATION_PLAN.md); the worklog from
-2026-05-23 documents every commit at
-[`../../DOCS/Worklogs/2026-05-23_MC68K_DAP_Integration.md`](../../DOCS/Worklogs/2026-05-23_MC68K_DAP_Integration.md).
-
-### 9.6 Manual test plan
-
-For a human-driven walkthrough that exercises every scenario above plus
-68K-only manual exercises not in the auto suite (F-line trap,
-divide-by-zero, address error, supervisor/user A7 toggle, MSP on 68020+,
-FPU register surface on 68040+), see
-[`../../DOCS/DAP_Manual_Test_Plan_MC68K.md`](../../DOCS/DAP_Manual_Test_Plan_MC68K.md).
-~80 step entries across 14 sections + 17 ready-to-load test programs.
-~90 minutes for the full suite, ~10 minutes for the smoke-only path.

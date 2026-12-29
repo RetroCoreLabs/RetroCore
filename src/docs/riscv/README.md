@@ -15,6 +15,4 @@ What stays here are the short developer pages, in [`howto/`](howto/):
 
 The lab programs and ELF files that RetroCore's own tests run are in
 `RetroCore.Machines.RiscV/tests/assets/labs/`. The course carries the same files
-in its `labs/` folder; keep the two copies the same. The work items for the course are in the
-RISC-V plan, section 10:
-[`../architecture/riscv-cpu-and-machines-plan.md`](../architecture/riscv-cpu-and-machines-plan.md).
+in its `labs/` folder; keep the two copies the same.

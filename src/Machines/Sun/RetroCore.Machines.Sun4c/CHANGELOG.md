@@ -74,8 +74,7 @@ All notable changes to `RetroCore.Machines.Sun4c`.
   each target is a hard disk of a chosen preset, Sun3Disk by default (its capacity follows the
   image, as before).
 
-- Initial Sun-4c machine package per
-  [`src/docs/architecture/sun4c-machine-port-briefing.md`](src/docs/architecture/sun4c-machine-port-briefing.md).
+- Initial Sun-4c machine package.
 - `Sun4cMachine` — single sealed `[Machine]`-decorated class covering all
   seven sun4c silicon variants (SS1, SS1+, SS2, IPC, IPX, ELC, SLC) via
   constructor `configId`. Default = SS2.

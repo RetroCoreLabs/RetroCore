@@ -32,8 +32,7 @@ All notable changes to `RetroCore.Machines.Sun3`.
   `machine.mount --model`), with Sun3Disk, EmulexMT02 and GenericCDROM as the defaults. The
   machine's own copy of the target bookkeeping is gone.
 
-- Initial Sun-3 machine package per
-  [`src/docs/architecture/sun3-machine-port-briefing.md`](src/docs/architecture/sun3-machine-port-briefing.md).
+- Initial Sun-3 machine package.
 - `Sun3Machine` — single sealed `[Machine]`-decorated class covering all
   seven Sun-3 silicon variants (3/50, 3/60, 3/75, 3/110, 3/140, 3/160,
   3/260) via constructor `configId`. Default = Sun-3/60.
