@@ -122,6 +122,9 @@ namespace RetroCore.Desktop.Tests.Avalonia
         public void LaunchWithASetupThatIsNotThere_SaysWhyInPlainSight()
         {
             using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreStartup");
+            // With a settings file here, the machine used last is not taken over from the old settings file
+            // (ui-prefs.json) of the user who runs the tests.
+            System.IO.File.WriteAllText(System.IO.Path.Combine(temp.Path, "config.json"), "{}");
             StartupArguments startup = StartupArguments.Parse(new[] { "--machine", TerminalId, "--setup", "Nothing" });
             MainWindow window = new MainWindow(startup.MachineId, null, startup.Options);
             try
