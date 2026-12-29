@@ -5,7 +5,6 @@ Maintenance scripts that operate across many `Nuget/RetroCoreLabs.*` packages at
 | Script | One-line purpose |
 |---|---|
 | [`run-all-tests.ps1`](#run-all-testsps1) | Sequential per-project `dotnet test` runner with hang detection + a progress log you can tail mid-run. |
-| [`sync-port-status.ps1`](#sync-port-statusps1) | Reconciles `src/PORT-STATUS.md` against each `Machines.*` package's `TODO.md` ` ```status ` fence. Required after editing any machine's status. |
 | [`aggregate-dap-test-report.ps1`](#aggregate-dap-test-reportps1) | Re-runs every CPU's DAP integration tests + stitches per-fixture Markdown into `DOCS/DAP_Integration_Test_Report.md`. |
 | [`expand-dap-doc.ps1`](#expand-dap-docps1) | Regenerates per-CPU `DAP.md` from the shared template + per-CPU tail. |
 | `c64/get-test-programs.sh`, `c64/run-test-programs.sh` | Fetch and run the C64 test program collection (bash). See the "C64 test programs" part of the [C64 README](../../Machines/Commodore/RetroCore.Machines.C64/README.md). |
@@ -60,29 +59,6 @@ The runner handles preconditions inline before invoking `dotnet test`:
 ### Adding a new project to the order
 
 The runner discovers `*.Tests.csproj` automatically — any new test project is picked up without code changes. To control its ordering relative to the existing buckets, add its short name (without `RetroCoreLabs.{Emulation,Cli}.` prefix and `.Tests` suffix) to the appropriate `$fast` / `$chips` / `$cpu` / `$cli` / `$dap` / `$machines` array near the top of the script. Projects not in any bucket run last in arbitrary order — the runner does not skip anything.
-
----
-
-## `sync-port-status.ps1`
-
-Walks every `Nuget/RetroCore.Machines.*/TODO.md`, extracts its first ` ```status ` fenced block, and rewrites the matching block in `src/PORT-STATUS.md` under the **"## In flight"** section.
-
-### Usage
-
-```powershell
-pwsh src\eng\scripts\sync-port-status.ps1            # check mode (default) — exit 1 on drift
-pwsh src\eng\scripts\sync-port-status.ps1 -Sync      # push TODO.md fences into PORT-STATUS.md
-```
-
-### When to run
-
-**Required after any change** under `Nuget/RetroCore.Machines.*/` — code, tests, the `TODO.md` status fence, the README, anywhere. See the project-level `CLAUDE.md` for the full rule. The TL;DR:
-
-1. Edit the machine's `TODO.md` status fence to reflect the new state.
-2. Run `pwsh src\eng\scripts\sync-port-status.ps1 -Sync` to push the change into `PORT-STATUS.md`.
-3. Commit both files together.
-
-`PORT-STATUS.md` is the master index every porting agent reads first. Letting it drift silently produces false "Done" claims for machines that don't boot.
 
 ---
 
